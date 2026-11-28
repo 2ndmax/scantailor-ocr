@@ -128,7 +128,12 @@ QPixmap SvgStyledIconEngine::scaledPixmap(const QSize& size,
     return {};
   }
   const qreal dpr = (std::isfinite(scale) && (scale > 0.0)) ? scale : 1.0;
+#if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
   const QSize pixelSize(std::max(1, qRound(size.width() * dpr)), std::max(1, qRound(size.height() * dpr)));
+#else
+  // Prior to Qt 6.8, QIcon::pixmap(size, dpr) passes device pixels into scaledPixmap().
+  const QSize pixelSize(std::max(1, size.width()), std::max(1, size.height()));
+#endif
   QImage img(pixelSize, QImage::Format_ARGB32_Premultiplied);
   if (img.isNull()) {
     return {};
