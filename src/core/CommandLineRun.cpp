@@ -2148,17 +2148,6 @@ CommandLineRun::ExitCode CommandLineRun::run(const Options& options,
     return PROJECT_UNUSABLE;
   }
 
-  const StageSequence& stages = *session->stages;
-  // A deleted output folder is acceptable when the project is still in place, because a run recreates
-  // it; projectNeedsRelinking covers that and the missing-image case.
-  if (projectNeedsRelinking(*session)) {
-    err << tr(
-        "The output folder or some images of the project are missing, for example because the project was "
-        "moved. Open it in ScanTailor OCR, relink it there and save it, then it can be processed here.")
-        << Qt::endl;
-    return PROJECT_UNUSABLE;
-  }
-
   // Apply --apply edits before export checks and before processing (D-05).
   ProjectEditApplier::ApplyReport applyReport;
   if (editDoc) {
@@ -2182,6 +2171,17 @@ CommandLineRun::ExitCode CommandLineRun::run(const Options& options,
     if (exportError) {
       return *exportError;
     }
+  }
+
+  const StageSequence& stages = *session->stages;
+  // A deleted output folder is acceptable when the project is still in place, because a run recreates
+  // it; projectNeedsRelinking covers that and the missing-image case.
+  if (projectNeedsRelinking(*session)) {
+    err << tr(
+        "The output folder or some images of the project are missing, for example because the project was "
+        "moved. Open it in ScanTailor OCR, relink it there and save it, then it can be processed here.")
+        << Qt::endl;
+    return PROJECT_UNUSABLE;
   }
 
   std::set<PageId> selectedPagesStorage;
