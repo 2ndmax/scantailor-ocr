@@ -145,7 +145,7 @@ def test_ensure_console_preserves_64bit_hwnd_and_handles_failure(
 
     # AllocConsole failure logs warning and returns False
     kernel32.AllocConsole.return_value = 0
-    monkeypatch.setattr(ctypes, "get_last_error", lambda: 5)
+    monkeypatch.setattr(ctypes, "get_last_error", lambda: 5, raising=False)
     caplog.set_level(logging.WARNING)
     assert console_mod.ensure_console() is False
     assert "AllocConsole failed with Win32 error 5" in caplog.text
