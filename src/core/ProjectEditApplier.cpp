@@ -207,75 +207,613 @@ bool parsePoint01(const QJsonValue& val, const QString& ctx, QPointF* out, QStri
   return true;
 }
 
+bool parseLayoutDirection(const QJsonValue& val, ProjectEditApplier::ProjectPatch* out, QString* error) {
+  if (!val.isString()) {
+    *error = QStringLiteral("project.layoutDirection must be \"LTR\" or \"RTL\".");
+    return false;
+  }
+  const QString dir = val.toString().trimmed().toUpper();
+  if (dir == QLatin1String("LTR")) {
+    out->layoutDirection = Qt::LeftToRight;
+    return true;
+  }
+  if (dir == QLatin1String("RTL")) {
+    out->layoutDirection = Qt::RightToLeft;
+    return true;
+  }
+  *error = QStringLiteral("Invalid project.layoutDirection \"%1\" (expected LTR or RTL).").arg(dir);
+  return false;
+}
+
+bool parseOcrLanguages(const QJsonValue& ocrVal, ProjectEditApplier::ProjectPatch* out, QString* error) {
+  if (!ocrVal.isObject()) {
+    *error = QStringLiteral("project.ocr must be an object.");
+    return false;
+  }
+  const QJsonObject ocrObj = ocrVal.toObject();
+  if (!checkAllowedKeys(ocrObj, QStringLiteral("project.ocr"), {QStringLiteral("languages")}, error)) {
+    return false;
+  }
+  if (!ocrObj.contains(QStringLiteral("languages"))) {
+    return true;
+  }
+  if (!ocrObj["languages"].isArray()) {
+    *error = QStringLiteral("project.ocr.languages must be an array of language codes.");
+    return false;
+  }
+  QStringList langs;
+  const QJsonArray langArr = ocrObj["languages"].toArray();
+  for (const auto& v : langArr) {
+    if (!v.isString() || v.toString().trimmed().isEmpty()) {
+      *error = QStringLiteral("project.ocr.languages entries must be non-empty strings.");
+      return false;
+    }
+    langs.append(v.toString().trimmed());
+  }
+  out->ocrLanguages = langs;
+  return true;
+}
+
+bool parseExportFormats(const QJsonValue& fmtVal, ProjectEditApplier::ProjectPatch* out, QString* error) {
+  if (!fmtVal.isArray()) {
+    *error = QStringLiteral("project.exportFormats must be an array.");
+    return false;
+  }
+  QStringList fmts;
+  const QJsonArray fmtArr = fmtVal.toArray();
+  for (const auto& v : fmtArr) {
+    if (!v.isString()) {
+      *error = QStringLiteral("project.exportFormats entries must be strings.");
+      return false;
+    }
+    const QString f = v.toString().trimmed().toLower();
+    if ((f != QLatin1String("pdf")) && (f != QLatin1String("txt")) && (f != QLatin1String("hocr"))
+        && (f != QLatin1String("alto"))) {
+      *error = QStringLiteral("Unknown export format \"%1\" in project.exportFormats.").arg(v.toString());
+      return false;
+    }
+    fmts.append(f);
+  }
+  out->exportFormats = fmts;
+  return true;
+}
+
 bool parseProjectPatch(const QJsonObject& obj, ProjectEditApplier::ProjectPatch* out, QString* error) {
   if (!checkAllowedKeys(obj, QStringLiteral("project"),
                         {QStringLiteral("layoutDirection"), QStringLiteral("ocr"), QStringLiteral("exportFormats")},
                         error)) {
     return false;
   }
-  if (obj.contains(QStringLiteral("layoutDirection"))) {
-    if (!obj["layoutDirection"].isString()) {
-      *error = QStringLiteral("project.layoutDirection must be \"LTR\" or \"RTL\".");
-      return false;
-    }
-    const QString dir = obj["layoutDirection"].toString().trimmed().toUpper();
-    if (dir == QLatin1String("LTR")) {
-      out->layoutDirection = Qt::LeftToRight;
-    } else if (dir == QLatin1String("RTL")) {
-      out->layoutDirection = Qt::RightToLeft;
-    } else {
-      *error = QStringLiteral("Invalid project.layoutDirection \"%1\" (expected LTR or RTL).").arg(dir);
-      return false;
-    }
+  if (obj.contains(QStringLiteral("layoutDirection")) && !parseLayoutDirection(obj["layoutDirection"], out, error)) {
+    return false;
   }
-  if (obj.contains(QStringLiteral("ocr"))) {
-    if (!obj["ocr"].isObject()) {
-      *error = QStringLiteral("project.ocr must be an object.");
-      return false;
-    }
-    const QJsonObject ocrObj = obj["ocr"].toObject();
-    if (!checkAllowedKeys(ocrObj, QStringLiteral("project.ocr"), {QStringLiteral("languages")}, error)) {
-      return false;
-    }
-    if (ocrObj.contains(QStringLiteral("languages"))) {
-      if (!ocrObj["languages"].isArray()) {
-        *error = QStringLiteral("project.ocr.languages must be an array of language codes.");
-        return false;
-      }
-      QStringList langs;
-      const QJsonArray langArr = ocrObj["languages"].toArray();
-      for (const QJsonValue& v : langArr) {
-        if (!v.isString() || v.toString().trimmed().isEmpty()) {
-          *error = QStringLiteral("project.ocr.languages entries must be non-empty strings.");
-          return false;
-        }
-        langs.append(v.toString().trimmed());
-      }
-      out->ocrLanguages = langs;
-    }
+  if (obj.contains(QStringLiteral("ocr")) && !parseOcrLanguages(obj["ocr"], out, error)) {
+    return false;
   }
-  if (obj.contains(QStringLiteral("exportFormats"))) {
-    if (!obj["exportFormats"].isArray()) {
-      *error = QStringLiteral("project.exportFormats must be an array.");
+  if (obj.contains(QStringLiteral("exportFormats")) && !parseExportFormats(obj["exportFormats"], out, error)) {
+    return false;
+  }
+  return true;
+}
+
+bool parseFixOrientationPatch(const QJsonObject& obj,
+                              const QString& context,
+                              ProjectEditApplier::StepPatches* out,
+                              QString* error) {
+  if (!obj.contains(QStringLiteral("fixOrientation"))) {
+    return true;
+  }
+  if (!obj["fixOrientation"].isObject()) {
+    *error = QStringLiteral("%1.fixOrientation must be an object.").arg(context);
+    return false;
+  }
+  const QJsonObject fo = obj["fixOrientation"].toObject();
+  if (!checkAllowedKeys(fo, context + QStringLiteral(".fixOrientation"), {QStringLiteral("rotation")}, error)) {
+    return false;
+  }
+  ProjectEditApplier::FixOrientationPatch patch;
+  if (fo.contains(QStringLiteral("rotation"))) {
+    if (!fo["rotation"].isDouble()) {
+      *error = QStringLiteral("%1.fixOrientation.rotation must be 0, 90, 180 or 270.").arg(context);
       return false;
     }
-    QStringList fmts;
-    const QJsonArray fmtArr = obj["exportFormats"].toArray();
-    for (const QJsonValue& v : fmtArr) {
-      if (!v.isString()) {
-        *error = QStringLiteral("project.exportFormats entries must be strings.");
-        return false;
-      }
-      const QString f = v.toString().trimmed().toLower();
-      if ((f != QLatin1String("pdf")) && (f != QLatin1String("txt")) && (f != QLatin1String("hocr"))
-          && (f != QLatin1String("alto"))) {
-        *error = QStringLiteral("Unknown export format \"%1\" in project.exportFormats.").arg(v.toString());
-        return false;
-      }
-      fmts.append(f);
+    const double raw = fo["rotation"].toDouble();
+    const int deg = static_cast<int>(std::lround(raw));
+    if ((std::abs(raw - deg) > 1e-6) || ((deg != 0) && (deg != 90) && (deg != 180) && (deg != 270))) {
+      *error = QStringLiteral("%1.fixOrientation.rotation must be 0, 90, 180 or 270.").arg(context);
+      return false;
     }
-    out->exportFormats = fmts;
+    patch.rotationDeg = deg;
   }
+  out->fixOrientation = patch;
+  return true;
+}
+
+bool parseSplitLineSpec(const QJsonValue& sl,
+                        const QString& context,
+                        ProjectEditApplier::SplitLineSpec* out,
+                        QString* error) {
+  if (sl.isDouble()) {
+    const double x = sl.toDouble();
+    if (!std::isfinite(x) || (x <= 0.0) || (x >= 1.0)) {
+      *error = QStringLiteral("%1.pageSplit.splitLine scalar x must be in (0, 1).").arg(context);
+      return false;
+    }
+    out->p1 = QPointF(x, 0.0);
+    out->p2 = QPointF(x, 1.0);
+    return true;
+  }
+  if (sl.isObject()) {
+    const QJsonObject slObj = sl.toObject();
+    if (!checkAllowedKeys(slObj, context + QStringLiteral(".pageSplit.splitLine"),
+                          {QStringLiteral("p1"), QStringLiteral("p2")}, error)) {
+      return false;
+    }
+    if (!parsePoint01(slObj["p1"], context + QStringLiteral(".pageSplit.splitLine.p1"), &out->p1, error)
+        || !parsePoint01(slObj["p2"], context + QStringLiteral(".pageSplit.splitLine.p2"), &out->p2, error)) {
+      return false;
+    }
+    return true;
+  }
+  *error = QStringLiteral("%1.pageSplit.splitLine must be a number in (0,1) or {p1, p2}.").arg(context);
+  return false;
+}
+
+bool parsePageSplitPatch(const QJsonObject& obj,
+                         const QString& context,
+                         const bool isDefaults,
+                         ProjectEditApplier::StepPatches* out,
+                         QString* error) {
+  if (!obj.contains(QStringLiteral("pageSplit"))) {
+    return true;
+  }
+  if (!obj["pageSplit"].isObject()) {
+    *error = QStringLiteral("%1.pageSplit must be an object.").arg(context);
+    return false;
+  }
+  const QJsonObject ps = obj["pageSplit"].toObject();
+  std::set<QString> psKeys = {QStringLiteral("layoutType")};
+  if (!isDefaults) {
+    psKeys.insert(QStringLiteral("mode"));
+    psKeys.insert(QStringLiteral("splitLine"));
+  }
+  if (!checkAllowedKeys(ps, context + QStringLiteral(".pageSplit"), psKeys, error)) {
+    return false;
+  }
+  ProjectEditApplier::PageSplitPatch patch;
+  if (ps.contains(QStringLiteral("layoutType"))) {
+    page_split::LayoutType lt = page_split::AUTO_LAYOUT_TYPE;
+    if (!parseLayoutType(ps["layoutType"], context + QStringLiteral(".pageSplit.layoutType"), &lt, error)) {
+      return false;
+    }
+    patch.layoutType = lt;
+  }
+  if (ps.contains(QStringLiteral("mode"))) {
+    AutoManualMode m = MODE_AUTO;
+    if (!parseAutoManualMode(ps["mode"], context + QStringLiteral(".pageSplit.mode"), &m, error)) {
+      return false;
+    }
+    patch.mode = m;
+  }
+  if (ps.contains(QStringLiteral("splitLine"))) {
+    ProjectEditApplier::SplitLineSpec spec;
+    if (!parseSplitLineSpec(ps["splitLine"], context, &spec, error)) {
+      return false;
+    }
+    patch.splitLine = spec;
+  }
+  // Intra-entry contradiction checks (D-18)
+  if (patch.mode && (*patch.mode == MODE_AUTO) && patch.splitLine) {
+    *error = QStringLiteral("Contradiction in %1.pageSplit: mode \"auto\" cannot be combined with splitLine.")
+                 .arg(context);
+    return false;
+  }
+  if (patch.layoutType && (*patch.layoutType == page_split::SINGLE_PAGE_UNCUT) && patch.splitLine) {
+    *error = QStringLiteral(
+                 "Contradiction in %1.pageSplit: layoutType \"single-uncut\" cannot be combined with splitLine.")
+                 .arg(context);
+    return false;
+  }
+  out->pageSplit = patch;
+  return true;
+}
+
+bool parseDeskewPatch(const QJsonObject& obj,
+                      const QString& context,
+                      ProjectEditApplier::StepPatches* out,
+                      QString* error) {
+  if (!obj.contains(QStringLiteral("deskew"))) {
+    return true;
+  }
+  if (!obj["deskew"].isObject()) {
+    *error = QStringLiteral("%1.deskew must be an object.").arg(context);
+    return false;
+  }
+  const QJsonObject dk = obj["deskew"].toObject();
+  if (!checkAllowedKeys(dk, context + QStringLiteral(".deskew"), {QStringLiteral("mode"), QStringLiteral("angleDeg")},
+                        error)) {
+    return false;
+  }
+  ProjectEditApplier::DeskewPatch patch;
+  if (dk.contains(QStringLiteral("mode"))) {
+    AutoManualMode m = MODE_AUTO;
+    if (!parseAutoManualMode(dk["mode"], context + QStringLiteral(".deskew.mode"), &m, error)) {
+      return false;
+    }
+    patch.mode = m;
+  }
+  if (dk.contains(QStringLiteral("angleDeg"))) {
+    if (!dk["angleDeg"].isDouble()) {
+      *error = QStringLiteral("%1.deskew.angleDeg must be a number.").arg(context);
+      return false;
+    }
+    const double angle = dk["angleDeg"].toDouble();
+    if (!std::isfinite(angle) || (angle < -deskew::MAX_DESKEW_ANGLE_DEG) || (angle > deskew::MAX_DESKEW_ANGLE_DEG)) {
+      *error = QStringLiteral("%1.deskew.angleDeg must be within [-45, 45].").arg(context);
+      return false;
+    }
+    patch.angleDegGui = angle;
+  }
+  // Intra-entry contradiction check (D-18)
+  if (patch.mode && (*patch.mode == MODE_AUTO) && patch.angleDegGui) {
+    *error = QStringLiteral("Contradiction in %1.deskew: mode \"auto\" cannot be combined with angleDeg.").arg(context);
+    return false;
+  }
+  out->deskew = patch;
+  return true;
+}
+
+bool parseContentBox(const QJsonValue& val, const QString& context, QRectF* out, QString* error) {
+  if (!val.isObject()) {
+    *error = QStringLiteral("%1.selectContent.contentBox must be an object {x, y, w, h}.").arg(context);
+    return false;
+  }
+  const QJsonObject box = val.toObject();
+  if (!checkAllowedKeys(box, context + QStringLiteral(".selectContent.contentBox"),
+                        {QStringLiteral("x"), QStringLiteral("y"), QStringLiteral("w"), QStringLiteral("h")}, error)) {
+    return false;
+  }
+  if (!box["x"].isDouble() || !box["y"].isDouble() || !box["w"].isDouble() || !box["h"].isDouble()) {
+    *error = QStringLiteral("%1.selectContent.contentBox requires numeric x, y, w, h.").arg(context);
+    return false;
+  }
+  const double x = box["x"].toDouble();
+  const double y = box["y"].toDouble();
+  const double w = box["w"].toDouble();
+  const double h = box["h"].toDouble();
+  if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(w) || !std::isfinite(h) || (x < 0.0) || (y < 0.0)
+      || (w <= 0.0) || (h <= 0.0) || (x + w > 1.001) || (y + h > 1.001)) {
+    *error = QStringLiteral("%1.selectContent.contentBox values must lie in [0, 1] with w > 0, h > 0.").arg(context);
+    return false;
+  }
+  *out = QRectF(x, y, std::min(w, 1.0 - x), std::min(h, 1.0 - y));
+  return true;
+}
+
+bool parseSelectContentPatch(const QJsonObject& obj,
+                             const QString& context,
+                             const bool isDefaults,
+                             ProjectEditApplier::StepPatches* out,
+                             QString* error) {
+  if (!obj.contains(QStringLiteral("selectContent"))) {
+    return true;
+  }
+  if (!obj["selectContent"].isObject()) {
+    *error = QStringLiteral("%1.selectContent must be an object.").arg(context);
+    return false;
+  }
+  const QJsonObject sc = obj["selectContent"].toObject();
+  std::set<QString> scKeys = {QStringLiteral("mode")};
+  if (!isDefaults) {
+    scKeys.insert(QStringLiteral("contentBox"));
+  }
+  if (!checkAllowedKeys(sc, context + QStringLiteral(".selectContent"), scKeys, error)) {
+    return false;
+  }
+  ProjectEditApplier::SelectContentPatch patch;
+  if (sc.contains(QStringLiteral("mode"))) {
+    AutoManualMode m = MODE_AUTO;
+    if (!parseAutoManualMode(sc["mode"], context + QStringLiteral(".selectContent.mode"), &m, error)) {
+      return false;
+    }
+    patch.mode = m;
+  }
+  if (sc.contains(QStringLiteral("contentBox"))) {
+    QRectF rect;
+    if (!parseContentBox(sc["contentBox"], context, &rect, error)) {
+      return false;
+    }
+    patch.contentBoxRel = rect;
+  }
+  if (patch.mode && (*patch.mode == MODE_AUTO) && patch.contentBoxRel) {
+    *error = QStringLiteral("Contradiction in %1.selectContent: mode \"auto\" cannot be combined with contentBox.")
+                 .arg(context);
+    return false;
+  }
+  out->selectContent = patch;
+  return true;
+}
+
+bool parseMarginValue(const QJsonObject& mg,
+                      const QString& context,
+                      const QString& key,
+                      std::optional<double>* dst,
+                      QString* error) {
+  if (!mg.contains(key)) {
+    return true;
+  }
+  if (!mg[key].isDouble()) {
+    *error = QStringLiteral("%1.margins.%2 must be a non-negative number.").arg(context, key);
+    return false;
+  }
+  const double v = mg[key].toDouble();
+  if (!std::isfinite(v) || (v < 0.0)) {
+    *error = QStringLiteral("%1.margins.%2 must be >= 0.").arg(context, key);
+    return false;
+  }
+  *dst = v;
+  return true;
+}
+
+bool parseVerticalAlignment(const QJsonValue& val,
+                            const QString& context,
+                            std::optional<page_layout::Alignment::Vertical>* out,
+                            QString* error) {
+  const QString v = val.toString().trimmed().toLower();
+  if (v == QLatin1String("top")) {
+    *out = page_layout::Alignment::TOP;
+    return true;
+  }
+  if (v == QLatin1String("vcenter") || v == QLatin1String("center")) {
+    *out = page_layout::Alignment::VCENTER;
+    return true;
+  }
+  if (v == QLatin1String("bottom")) {
+    *out = page_layout::Alignment::BOTTOM;
+    return true;
+  }
+  if (v == QLatin1String("auto")) {
+    *out = page_layout::Alignment::VAUTO;
+    return true;
+  }
+  if (v == QLatin1String("original")) {
+    *out = page_layout::Alignment::VORIGINAL;
+    return true;
+  }
+  *error = QStringLiteral("Invalid vertical alignment \"%1\" in %2.").arg(val.toString(), context);
+  return false;
+}
+
+bool parseHorizontalAlignment(const QJsonValue& val,
+                              const QString& context,
+                              std::optional<page_layout::Alignment::Horizontal>* out,
+                              QString* error) {
+  const QString h = val.toString().trimmed().toLower();
+  if (h == QLatin1String("left")) {
+    *out = page_layout::Alignment::LEFT;
+    return true;
+  }
+  if (h == QLatin1String("hcenter") || h == QLatin1String("center")) {
+    *out = page_layout::Alignment::HCENTER;
+    return true;
+  }
+  if (h == QLatin1String("right")) {
+    *out = page_layout::Alignment::RIGHT;
+    return true;
+  }
+  if (h == QLatin1String("auto")) {
+    *out = page_layout::Alignment::HAUTO;
+    return true;
+  }
+  if (h == QLatin1String("original")) {
+    *out = page_layout::Alignment::HORIGINAL;
+    return true;
+  }
+  *error = QStringLiteral("Invalid horizontal alignment \"%1\" in %2.").arg(val.toString(), context);
+  return false;
+}
+
+bool parseAlignmentPatch(const QJsonValue& val,
+                         const QString& context,
+                         ProjectEditApplier::AlignmentPatch* out,
+                         QString* error) {
+  if (!val.isObject()) {
+    *error = QStringLiteral("%1.margins.alignment must be an object.").arg(context);
+    return false;
+  }
+  const QJsonObject al = val.toObject();
+  if (!checkAllowedKeys(al, context + QStringLiteral(".margins.alignment"),
+                        {QStringLiteral("vertical"), QStringLiteral("horizontal"), QStringLiteral("null"),
+                         QStringLiteral("scaleToFit")},
+                        error)) {
+    return false;
+  }
+  ProjectEditApplier::AlignmentPatch ap;
+  if (al.contains(QStringLiteral("vertical"))
+      && !parseVerticalAlignment(al["vertical"], context, &ap.vertical, error)) {
+    return false;
+  }
+  if (al.contains(QStringLiteral("horizontal"))
+      && !parseHorizontalAlignment(al["horizontal"], context, &ap.horizontal, error)) {
+    return false;
+  }
+  if (al.contains(QStringLiteral("null"))) {
+    if (!al["null"].isBool()) {
+      *error = QStringLiteral("%1.margins.alignment.null must be a boolean.").arg(context);
+      return false;
+    }
+    ap.isNull = al["null"].toBool();
+  }
+  if (al.contains(QStringLiteral("scaleToFit"))) {
+    if (!al["scaleToFit"].isBool()) {
+      *error = QStringLiteral("%1.margins.alignment.scaleToFit must be a boolean.").arg(context);
+      return false;
+    }
+    ap.scaleToFit = al["scaleToFit"].toBool();
+  }
+  *out = ap;
+  return true;
+}
+
+bool parseMarginsPatch(const QJsonObject& obj,
+                       const QString& context,
+                       ProjectEditApplier::StepPatches* out,
+                       QString* error) {
+  if (!obj.contains(QStringLiteral("margins"))) {
+    return true;
+  }
+  if (!obj["margins"].isObject()) {
+    *error = QStringLiteral("%1.margins must be an object.").arg(context);
+    return false;
+  }
+  const QJsonObject mg = obj["margins"].toObject();
+  if (!checkAllowedKeys(mg, context + QStringLiteral(".margins"),
+                        {QStringLiteral("top"), QStringLiteral("bottom"), QStringLiteral("left"),
+                         QStringLiteral("right"), QStringLiteral("autoMargins"), QStringLiteral("alignment")},
+                        error)) {
+    return false;
+  }
+  ProjectEditApplier::MarginsPatch patch;
+  if (!parseMarginValue(mg, context, QStringLiteral("top"), &patch.top, error)
+      || !parseMarginValue(mg, context, QStringLiteral("bottom"), &patch.bottom, error)
+      || !parseMarginValue(mg, context, QStringLiteral("left"), &patch.left, error)
+      || !parseMarginValue(mg, context, QStringLiteral("right"), &patch.right, error)) {
+    return false;
+  }
+  if (mg.contains(QStringLiteral("autoMargins"))) {
+    if (!mg["autoMargins"].isBool()) {
+      *error = QStringLiteral("%1.margins.autoMargins must be a boolean.").arg(context);
+      return false;
+    }
+    patch.autoMargins = mg["autoMargins"].toBool();
+  }
+  if (mg.contains(QStringLiteral("alignment"))) {
+    ProjectEditApplier::AlignmentPatch ap;
+    if (!parseAlignmentPatch(mg["alignment"], context, &ap, error)) {
+      return false;
+    }
+    patch.alignment = ap;
+  }
+  out->margins = patch;
+  return true;
+}
+
+bool parseOutputDpi(const QJsonObject& op, const QString& context, std::optional<int>* dst, QString* error) {
+  if (!op.contains(QStringLiteral("dpi"))) {
+    return true;
+  }
+  if (!op["dpi"].isDouble()) {
+    *error = QStringLiteral("%1.output.dpi must be an integer >= 72.").arg(context);
+    return false;
+  }
+  const double raw = op["dpi"].toDouble();
+  const int dpi = static_cast<int>(std::lround(raw));
+  if ((std::abs(raw - dpi) > 1e-6) || (dpi < 72)) {
+    *error = QStringLiteral("%1.output.dpi must be an integer >= 72.").arg(context);
+    return false;
+  }
+  *dst = dpi;
+  return true;
+}
+
+bool parseOutputThreshold(const QJsonObject& op, const QString& context, std::optional<int>* dst, QString* error) {
+  if (!op.contains(QStringLiteral("thresholdAdjustment"))) {
+    return true;
+  }
+  if (!op["thresholdAdjustment"].isDouble()) {
+    *error = QStringLiteral("%1.output.thresholdAdjustment must be an integer.").arg(context);
+    return false;
+  }
+  const double raw = op["thresholdAdjustment"].toDouble();
+  const int adj = static_cast<int>(std::lround(raw));
+  if ((std::abs(raw - adj) > 1e-6) || (adj < -50) || (adj > 50)) {
+    *error = QStringLiteral("%1.output.thresholdAdjustment must be an integer in [-50, 50].").arg(context);
+    return false;
+  }
+  *dst = adj;
+  return true;
+}
+
+bool parseOutputBinarization(const QJsonObject& op,
+                             const QString& context,
+                             std::optional<output::BinarizationMethod>* dst,
+                             QString* error) {
+  if (!op.contains(QStringLiteral("binarizationMethod"))) {
+    return true;
+  }
+  output::BinarizationMethod bm = output::T_OTSU;
+  if (!op["binarizationMethod"].isString()
+      || !output::Filter::parseBinarizationMethodName(op["binarizationMethod"].toString(), &bm)) {
+    *error = QStringLiteral("Unknown binarizationMethod \"%1\" in %2.output.")
+                 .arg(op["binarizationMethod"].toString(), context);
+    return false;
+  }
+  *dst = bm;
+  return true;
+}
+
+bool parseOutputPatch(const QJsonObject& obj,
+                      const QString& context,
+                      ProjectEditApplier::StepPatches* out,
+                      QString* error) {
+  if (!obj.contains(QStringLiteral("output"))) {
+    return true;
+  }
+  if (!obj["output"].isObject()) {
+    *error = QStringLiteral("%1.output must be an object.").arg(context);
+    return false;
+  }
+  const QJsonObject op = obj["output"].toObject();
+  if (!checkAllowedKeys(
+          op, context + QStringLiteral(".output"),
+          {QStringLiteral("dpi"), QStringLiteral("colorMode"), QStringLiteral("binarizationMethod"),
+           QStringLiteral("thresholdAdjustment"), QStringLiteral("despeckle"), QStringLiteral("despeckleLevel"),
+           QStringLiteral("dewarping"), QStringLiteral("dewarpingMode")},
+          error)) {
+    return false;
+  }
+  if (op.contains(QStringLiteral("despeckle")) && op.contains(QStringLiteral("despeckleLevel"))) {
+    *error = QStringLiteral("%1.output: use either despeckle or despeckleLevel, not both.").arg(context);
+    return false;
+  }
+  if (op.contains(QStringLiteral("dewarping")) && op.contains(QStringLiteral("dewarpingMode"))) {
+    *error = QStringLiteral("%1.output: use either dewarping or dewarpingMode, not both.").arg(context);
+    return false;
+  }
+  output::Filter::PageSettingsPatch patch;
+  if (!parseOutputDpi(op, context, &patch.dpi, error)) {
+    return false;
+  }
+  if (op.contains(QStringLiteral("colorMode"))) {
+    output::ColorMode cm = output::BLACK_AND_WHITE;
+    if (!parseColorMode(op["colorMode"], context + QStringLiteral(".output.colorMode"), &cm, error)) {
+      return false;
+    }
+    patch.colorMode = cm;
+  }
+  if (!parseOutputBinarization(op, context, &patch.binarizationMethod, error)
+      || !parseOutputThreshold(op, context, &patch.thresholdAdjustment, error)) {
+    return false;
+  }
+  const QString despeckleKey
+      = op.contains(QStringLiteral("despeckle")) ? QStringLiteral("despeckle") : QStringLiteral("despeckleLevel");
+  if (op.contains(despeckleKey)) {
+    double level = 0.0;
+    if (!parseDespeckle(op[despeckleKey], context + QStringLiteral(".output.") + despeckleKey, &level, error)) {
+      return false;
+    }
+    patch.despeckleLevel = level;
+  }
+  const QString dewarpKey
+      = op.contains(QStringLiteral("dewarping")) ? QStringLiteral("dewarping") : QStringLiteral("dewarpingMode");
+  if (op.contains(dewarpKey)) {
+    output::DewarpingMode dm = output::OFF;
+    if (!parseDewarpingMode(op[dewarpKey], context + QStringLiteral(".output.") + dewarpKey, &dm, error)) {
+      return false;
+    }
+    patch.dewarpingMode = dm;
+  }
+  out->output = patch;
   return true;
 }
 
@@ -292,399 +830,44 @@ bool parseStepPatches(const QJsonObject& obj,
   if (!checkAllowedKeys(obj, context, allowed, error)) {
     return false;
   }
+  return parseFixOrientationPatch(obj, context, out, error) && parsePageSplitPatch(obj, context, isDefaults, out, error)
+         && parseDeskewPatch(obj, context, out, error) && parseSelectContentPatch(obj, context, isDefaults, out, error)
+         && parseMarginsPatch(obj, context, out, error) && parseOutputPatch(obj, context, out, error);
+}
 
-  // 1. fixOrientation
-  if (obj.contains(QStringLiteral("fixOrientation"))) {
-    if (!obj["fixOrientation"].isObject()) {
-      *error = QStringLiteral("%1.fixOrientation must be an object.").arg(context);
-      return false;
-    }
-    const QJsonObject fo = obj["fixOrientation"].toObject();
-    if (!checkAllowedKeys(fo, context + QStringLiteral(".fixOrientation"), {QStringLiteral("rotation")}, error)) {
-      return false;
-    }
-    ProjectEditApplier::FixOrientationPatch patch;
-    if (fo.contains(QStringLiteral("rotation"))) {
-      if (!fo["rotation"].isDouble()) {
-        *error = QStringLiteral("%1.fixOrientation.rotation must be 0, 90, 180 or 270.").arg(context);
-        return false;
-      }
-      const double raw = fo["rotation"].toDouble();
-      const int deg = static_cast<int>(std::lround(raw));
-      if ((std::abs(raw - deg) > 1e-6) || ((deg != 0) && (deg != 90) && (deg != 180) && (deg != 270))) {
-        *error = QStringLiteral("%1.fixOrientation.rotation must be 0, 90, 180 or 270.").arg(context);
-        return false;
-      }
-      patch.rotationDeg = deg;
-    }
-    out->fixOrientation = patch;
+bool parseFileTargetObject(const QJsonValue& item,
+                           const QString& itemCtx,
+                           ProjectEditApplier::PageSelector::FileTarget* out,
+                           QString* error) {
+  if (!item.isObject()) {
+    *error = QStringLiteral("%1 must be an object {file, side?}.").arg(itemCtx);
+    return false;
   }
-
-  // 2. pageSplit
-  if (obj.contains(QStringLiteral("pageSplit"))) {
-    if (!obj["pageSplit"].isObject()) {
-      *error = QStringLiteral("%1.pageSplit must be an object.").arg(context);
-      return false;
-    }
-    const QJsonObject ps = obj["pageSplit"].toObject();
-    std::set<QString> psKeys = {QStringLiteral("layoutType")};
-    if (!isDefaults) {
-      psKeys.insert(QStringLiteral("mode"));
-      psKeys.insert(QStringLiteral("splitLine"));
-    }
-    if (!checkAllowedKeys(ps, context + QStringLiteral(".pageSplit"), psKeys, error)) {
-      return false;
-    }
-    ProjectEditApplier::PageSplitPatch patch;
-    if (ps.contains(QStringLiteral("layoutType"))) {
-      page_split::LayoutType lt = page_split::AUTO_LAYOUT_TYPE;
-      if (!parseLayoutType(ps["layoutType"], context + QStringLiteral(".pageSplit.layoutType"), &lt, error)) {
-        return false;
-      }
-      patch.layoutType = lt;
-    }
-    if (ps.contains(QStringLiteral("mode"))) {
-      AutoManualMode m = MODE_AUTO;
-      if (!parseAutoManualMode(ps["mode"], context + QStringLiteral(".pageSplit.mode"), &m, error)) {
-        return false;
-      }
-      patch.mode = m;
-    }
-    if (ps.contains(QStringLiteral("splitLine"))) {
-      const QJsonValue sl = ps["splitLine"];
-      ProjectEditApplier::SplitLineSpec spec;
-      if (sl.isDouble()) {
-        const double x = sl.toDouble();
-        if (!std::isfinite(x) || (x <= 0.0) || (x >= 1.0)) {
-          *error = QStringLiteral("%1.pageSplit.splitLine scalar x must be in (0, 1).").arg(context);
-          return false;
-        }
-        spec.p1 = QPointF(x, 0.0);
-        spec.p2 = QPointF(x, 1.0);
-      } else if (sl.isObject()) {
-        const QJsonObject slObj = sl.toObject();
-        if (!checkAllowedKeys(slObj, context + QStringLiteral(".pageSplit.splitLine"),
-                              {QStringLiteral("p1"), QStringLiteral("p2")}, error)) {
-          return false;
-        }
-        if (!parsePoint01(slObj["p1"], context + QStringLiteral(".pageSplit.splitLine.p1"), &spec.p1, error)
-            || !parsePoint01(slObj["p2"], context + QStringLiteral(".pageSplit.splitLine.p2"), &spec.p2, error)) {
-          return false;
-        }
-      } else {
-        *error = QStringLiteral("%1.pageSplit.splitLine must be a number in (0,1) or {p1, p2}.").arg(context);
-        return false;
-      }
-      patch.splitLine = spec;
-    }
-    // Intra-entry contradiction checks (D-18)
-    if (patch.mode && (*patch.mode == MODE_AUTO) && patch.splitLine) {
-      *error = QStringLiteral("Contradiction in %1.pageSplit: mode \"auto\" cannot be combined with splitLine.")
-                   .arg(context);
-      return false;
-    }
-    if (patch.layoutType && (*patch.layoutType == page_split::SINGLE_PAGE_UNCUT) && patch.splitLine) {
-      *error = QStringLiteral(
-                   "Contradiction in %1.pageSplit: layoutType \"single-uncut\" cannot be combined with splitLine.")
-                   .arg(context);
-      return false;
-    }
-    out->pageSplit = patch;
+  const QJsonObject obj = item.toObject();
+  if (!checkAllowedKeys(obj, itemCtx, {QStringLiteral("file"), QStringLiteral("side")}, error)) {
+    return false;
   }
-
-  // 3. deskew
-  if (obj.contains(QStringLiteral("deskew"))) {
-    if (!obj["deskew"].isObject()) {
-      *error = QStringLiteral("%1.deskew must be an object.").arg(context);
-      return false;
-    }
-    const QJsonObject dk = obj["deskew"].toObject();
-    if (!checkAllowedKeys(dk, context + QStringLiteral(".deskew"), {QStringLiteral("mode"), QStringLiteral("angleDeg")},
-                          error)) {
-      return false;
-    }
-    ProjectEditApplier::DeskewPatch patch;
-    if (dk.contains(QStringLiteral("mode"))) {
-      AutoManualMode m = MODE_AUTO;
-      if (!parseAutoManualMode(dk["mode"], context + QStringLiteral(".deskew.mode"), &m, error)) {
-        return false;
-      }
-      patch.mode = m;
-    }
-    if (dk.contains(QStringLiteral("angleDeg"))) {
-      if (!dk["angleDeg"].isDouble()) {
-        *error = QStringLiteral("%1.deskew.angleDeg must be a number.").arg(context);
-        return false;
-      }
-      const double angle = dk["angleDeg"].toDouble();
-      if (!std::isfinite(angle) || (angle < -deskew::MAX_DESKEW_ANGLE_DEG) || (angle > deskew::MAX_DESKEW_ANGLE_DEG)) {
-        *error = QStringLiteral("%1.deskew.angleDeg must be within [-45, 45].").arg(context);
-        return false;
-      }
-      patch.angleDegGui = angle;
-    }
-    // Intra-entry contradiction check (D-18)
-    if (patch.mode && (*patch.mode == MODE_AUTO) && patch.angleDegGui) {
-      *error
-          = QStringLiteral("Contradiction in %1.deskew: mode \"auto\" cannot be combined with angleDeg.").arg(context);
-      return false;
-    }
-    out->deskew = patch;
+  if (!obj.contains(QStringLiteral("file")) || !obj["file"].isString() || obj["file"].toString().trimmed().isEmpty()) {
+    *error = QStringLiteral("%1 requires a non-empty \"file\" string.").arg(itemCtx);
+    return false;
   }
-
-  // 4. selectContent
-  if (obj.contains(QStringLiteral("selectContent"))) {
-    if (!obj["selectContent"].isObject()) {
-      *error = QStringLiteral("%1.selectContent must be an object.").arg(context);
+  out->file = obj["file"].toString().trimmed();
+  if (obj.contains(QStringLiteral("side"))) {
+    if (!obj["side"].isString()) {
+      *error = QStringLiteral("%1.side must be \"left\" or \"right\".").arg(itemCtx);
       return false;
     }
-    const QJsonObject sc = obj["selectContent"].toObject();
-    std::set<QString> scKeys = {QStringLiteral("mode")};
-    if (!isDefaults) {
-      scKeys.insert(QStringLiteral("contentBox"));
-    }
-    if (!checkAllowedKeys(sc, context + QStringLiteral(".selectContent"), scKeys, error)) {
+    const QString side = obj["side"].toString().trimmed().toLower();
+    if ((side == QLatin1String("left")) || (side == QLatin1String("l"))) {
+      out->side = PageId::LEFT_PAGE;
+    } else if ((side == QLatin1String("right")) || (side == QLatin1String("r"))) {
+      out->side = PageId::RIGHT_PAGE;
+    } else {
+      *error = QStringLiteral("Invalid side \"%1\" in %2 (expected \"left\" or \"right\").")
+                   .arg(obj["side"].toString(), itemCtx);
       return false;
     }
-    ProjectEditApplier::SelectContentPatch patch;
-    if (sc.contains(QStringLiteral("mode"))) {
-      AutoManualMode m = MODE_AUTO;
-      if (!parseAutoManualMode(sc["mode"], context + QStringLiteral(".selectContent.mode"), &m, error)) {
-        return false;
-      }
-      patch.mode = m;
-    }
-    if (sc.contains(QStringLiteral("contentBox"))) {
-      if (!sc["contentBox"].isObject()) {
-        *error = QStringLiteral("%1.selectContent.contentBox must be an object {x, y, w, h}.").arg(context);
-        return false;
-      }
-      const QJsonObject box = sc["contentBox"].toObject();
-      if (!checkAllowedKeys(box, context + QStringLiteral(".selectContent.contentBox"),
-                            {QStringLiteral("x"), QStringLiteral("y"), QStringLiteral("w"), QStringLiteral("h")},
-                            error)) {
-        return false;
-      }
-      if (!box["x"].isDouble() || !box["y"].isDouble() || !box["w"].isDouble() || !box["h"].isDouble()) {
-        *error = QStringLiteral("%1.selectContent.contentBox requires numeric x, y, w, h.").arg(context);
-        return false;
-      }
-      const double x = box["x"].toDouble();
-      const double y = box["y"].toDouble();
-      const double w = box["w"].toDouble();
-      const double h = box["h"].toDouble();
-      if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(w) || !std::isfinite(h) || (x < 0.0) || (y < 0.0)
-          || (w <= 0.0) || (h <= 0.0) || (x + w > 1.001) || (y + h > 1.001)) {
-        *error
-            = QStringLiteral("%1.selectContent.contentBox values must lie in [0, 1] with w > 0, h > 0.").arg(context);
-        return false;
-      }
-      patch.contentBoxRel = QRectF(x, y, std::min(w, 1.0 - x), std::min(h, 1.0 - y));
-    }
-    if (patch.mode && (*patch.mode == MODE_AUTO) && patch.contentBoxRel) {
-      *error = QStringLiteral("Contradiction in %1.selectContent: mode \"auto\" cannot be combined with contentBox.")
-                   .arg(context);
-      return false;
-    }
-    out->selectContent = patch;
   }
-
-  // 5. margins
-  if (obj.contains(QStringLiteral("margins"))) {
-    if (!obj["margins"].isObject()) {
-      *error = QStringLiteral("%1.margins must be an object.").arg(context);
-      return false;
-    }
-    const QJsonObject mg = obj["margins"].toObject();
-    if (!checkAllowedKeys(mg, context + QStringLiteral(".margins"),
-                          {QStringLiteral("top"), QStringLiteral("bottom"), QStringLiteral("left"),
-                           QStringLiteral("right"), QStringLiteral("autoMargins"), QStringLiteral("alignment")},
-                          error)) {
-      return false;
-    }
-    ProjectEditApplier::MarginsPatch patch;
-    auto readMargin = [&](const QString& key, std::optional<double>* dst) {
-      if (!mg.contains(key)) {
-        return true;
-      }
-      if (!mg[key].isDouble()) {
-        *error = QStringLiteral("%1.margins.%2 must be a non-negative number.").arg(context, key);
-        return false;
-      }
-      const double v = mg[key].toDouble();
-      if (!std::isfinite(v) || (v < 0.0)) {
-        *error = QStringLiteral("%1.margins.%2 must be >= 0.").arg(context, key);
-        return false;
-      }
-      *dst = v;
-      return true;
-    };
-    if (!readMargin(QStringLiteral("top"), &patch.top) || !readMargin(QStringLiteral("bottom"), &patch.bottom)
-        || !readMargin(QStringLiteral("left"), &patch.left) || !readMargin(QStringLiteral("right"), &patch.right)) {
-      return false;
-    }
-    if (mg.contains(QStringLiteral("autoMargins"))) {
-      if (!mg["autoMargins"].isBool()) {
-        *error = QStringLiteral("%1.margins.autoMargins must be a boolean.").arg(context);
-        return false;
-      }
-      patch.autoMargins = mg["autoMargins"].toBool();
-    }
-    if (mg.contains(QStringLiteral("alignment"))) {
-      if (!mg["alignment"].isObject()) {
-        *error = QStringLiteral("%1.margins.alignment must be an object.").arg(context);
-        return false;
-      }
-      const QJsonObject al = mg["alignment"].toObject();
-      if (!checkAllowedKeys(al, context + QStringLiteral(".margins.alignment"),
-                            {QStringLiteral("vertical"), QStringLiteral("horizontal"), QStringLiteral("null"),
-                             QStringLiteral("scaleToFit")},
-                            error)) {
-        return false;
-      }
-      ProjectEditApplier::AlignmentPatch ap;
-      if (al.contains(QStringLiteral("vertical"))) {
-        const QString v = al["vertical"].toString().trimmed().toLower();
-        if (v == QLatin1String("top")) {
-          ap.vertical = page_layout::Alignment::TOP;
-        } else if (v == QLatin1String("vcenter") || v == QLatin1String("center")) {
-          ap.vertical = page_layout::Alignment::VCENTER;
-        } else if (v == QLatin1String("bottom")) {
-          ap.vertical = page_layout::Alignment::BOTTOM;
-        } else if (v == QLatin1String("auto")) {
-          ap.vertical = page_layout::Alignment::VAUTO;
-        } else if (v == QLatin1String("original")) {
-          ap.vertical = page_layout::Alignment::VORIGINAL;
-        } else {
-          *error = QStringLiteral("Invalid vertical alignment \"%1\" in %2.").arg(al["vertical"].toString(), context);
-          return false;
-        }
-      }
-      if (al.contains(QStringLiteral("horizontal"))) {
-        const QString h = al["horizontal"].toString().trimmed().toLower();
-        if (h == QLatin1String("left")) {
-          ap.horizontal = page_layout::Alignment::LEFT;
-        } else if (h == QLatin1String("hcenter") || h == QLatin1String("center")) {
-          ap.horizontal = page_layout::Alignment::HCENTER;
-        } else if (h == QLatin1String("right")) {
-          ap.horizontal = page_layout::Alignment::RIGHT;
-        } else if (h == QLatin1String("auto")) {
-          ap.horizontal = page_layout::Alignment::HAUTO;
-        } else if (h == QLatin1String("original")) {
-          ap.horizontal = page_layout::Alignment::HORIGINAL;
-        } else {
-          *error
-              = QStringLiteral("Invalid horizontal alignment \"%1\" in %2.").arg(al["horizontal"].toString(), context);
-          return false;
-        }
-      }
-      if (al.contains(QStringLiteral("null"))) {
-        if (!al["null"].isBool()) {
-          *error = QStringLiteral("%1.margins.alignment.null must be a boolean.").arg(context);
-          return false;
-        }
-        ap.isNull = al["null"].toBool();
-      }
-      if (al.contains(QStringLiteral("scaleToFit"))) {
-        if (!al["scaleToFit"].isBool()) {
-          *error = QStringLiteral("%1.margins.alignment.scaleToFit must be a boolean.").arg(context);
-          return false;
-        }
-        ap.scaleToFit = al["scaleToFit"].toBool();
-      }
-      patch.alignment = ap;
-    }
-    out->margins = patch;
-  }
-
-  // 6. output
-  if (obj.contains(QStringLiteral("output"))) {
-    if (!obj["output"].isObject()) {
-      *error = QStringLiteral("%1.output must be an object.").arg(context);
-      return false;
-    }
-    const QJsonObject op = obj["output"].toObject();
-    if (!checkAllowedKeys(
-            op, context + QStringLiteral(".output"),
-            {QStringLiteral("dpi"), QStringLiteral("colorMode"), QStringLiteral("binarizationMethod"),
-             QStringLiteral("thresholdAdjustment"), QStringLiteral("despeckle"), QStringLiteral("despeckleLevel"),
-             QStringLiteral("dewarping"), QStringLiteral("dewarpingMode")},
-            error)) {
-      return false;
-    }
-    if (op.contains(QStringLiteral("despeckle")) && op.contains(QStringLiteral("despeckleLevel"))) {
-      *error = QStringLiteral("%1.output: use either despeckle or despeckleLevel, not both.").arg(context);
-      return false;
-    }
-    if (op.contains(QStringLiteral("dewarping")) && op.contains(QStringLiteral("dewarpingMode"))) {
-      *error = QStringLiteral("%1.output: use either dewarping or dewarpingMode, not both.").arg(context);
-      return false;
-    }
-    output::Filter::PageSettingsPatch patch;
-    if (op.contains(QStringLiteral("dpi"))) {
-      if (!op["dpi"].isDouble()) {
-        *error = QStringLiteral("%1.output.dpi must be an integer >= 72.").arg(context);
-        return false;
-      }
-      const double raw = op["dpi"].toDouble();
-      const int dpi = static_cast<int>(std::lround(raw));
-      if ((std::abs(raw - dpi) > 1e-6) || (dpi < 72)) {
-        *error = QStringLiteral("%1.output.dpi must be an integer >= 72.").arg(context);
-        return false;
-      }
-      patch.dpi = dpi;
-    }
-    if (op.contains(QStringLiteral("colorMode"))) {
-      output::ColorMode cm = output::BLACK_AND_WHITE;
-      if (!parseColorMode(op["colorMode"], context + QStringLiteral(".output.colorMode"), &cm, error)) {
-        return false;
-      }
-      patch.colorMode = cm;
-    }
-    if (op.contains(QStringLiteral("binarizationMethod"))) {
-      output::BinarizationMethod bm = output::T_OTSU;
-      if (!op["binarizationMethod"].isString()
-          || !output::Filter::parseBinarizationMethodName(op["binarizationMethod"].toString(), &bm)) {
-        *error = QStringLiteral("Unknown binarizationMethod \"%1\" in %2.output.")
-                     .arg(op["binarizationMethod"].toString(), context);
-        return false;
-      }
-      patch.binarizationMethod = bm;
-    }
-    if (op.contains(QStringLiteral("thresholdAdjustment"))) {
-      if (!op["thresholdAdjustment"].isDouble()) {
-        *error = QStringLiteral("%1.output.thresholdAdjustment must be an integer.").arg(context);
-        return false;
-      }
-      const double raw = op["thresholdAdjustment"].toDouble();
-      const int adj = static_cast<int>(std::lround(raw));
-      if ((std::abs(raw - adj) > 1e-6) || (adj < -50) || (adj > 50)) {
-        *error = QStringLiteral("%1.output.thresholdAdjustment must be an integer in [-50, 50].").arg(context);
-        return false;
-      }
-      patch.thresholdAdjustment = adj;
-    }
-    const QString despeckleKey
-        = op.contains(QStringLiteral("despeckle")) ? QStringLiteral("despeckle") : QStringLiteral("despeckleLevel");
-    if (op.contains(despeckleKey)) {
-      double level = 0.0;
-      if (!parseDespeckle(op[despeckleKey], context + QStringLiteral(".output.") + despeckleKey, &level, error)) {
-        return false;
-      }
-      patch.despeckleLevel = level;
-    }
-    const QString dewarpKey
-        = op.contains(QStringLiteral("dewarping")) ? QStringLiteral("dewarping") : QStringLiteral("dewarpingMode");
-    if (op.contains(dewarpKey)) {
-      output::DewarpingMode dm = output::OFF;
-      if (!parseDewarpingMode(op[dewarpKey], context + QStringLiteral(".output.") + dewarpKey, &dm, error)) {
-        return false;
-      }
-      patch.dewarpingMode = dm;
-    }
-    out->output = patch;
-  }
-
   return true;
 }
 
@@ -715,38 +898,10 @@ bool parsePageSelector(const QJsonValue& val,
     }
     out->kind = ProjectEditApplier::PageSelector::FILE_OBJECT_LIST;
     for (int i = 0; i < arr.size(); ++i) {
-      const QJsonValue item = arr[i];
       const QString itemCtx = QStringLiteral("%1.pages[%2]").arg(ctx).arg(i);
-      if (!item.isObject()) {
-        *error = QStringLiteral("%1 must be an object {file, side?}.").arg(itemCtx);
-        return false;
-      }
-      const QJsonObject obj = item.toObject();
-      if (!checkAllowedKeys(obj, itemCtx, {QStringLiteral("file"), QStringLiteral("side")}, error)) {
-        return false;
-      }
-      if (!obj.contains(QStringLiteral("file")) || !obj["file"].isString()
-          || obj["file"].toString().trimmed().isEmpty()) {
-        *error = QStringLiteral("%1 requires a non-empty \"file\" string.").arg(itemCtx);
-        return false;
-      }
       ProjectEditApplier::PageSelector::FileTarget ft;
-      ft.file = obj["file"].toString().trimmed();
-      if (obj.contains(QStringLiteral("side"))) {
-        if (!obj["side"].isString()) {
-          *error = QStringLiteral("%1.side must be \"left\" or \"right\".").arg(itemCtx);
-          return false;
-        }
-        const QString side = obj["side"].toString().trimmed().toLower();
-        if ((side == QLatin1String("left")) || (side == QLatin1String("l"))) {
-          ft.side = PageId::LEFT_PAGE;
-        } else if ((side == QLatin1String("right")) || (side == QLatin1String("r"))) {
-          ft.side = PageId::RIGHT_PAGE;
-        } else {
-          *error = QStringLiteral("Invalid side \"%1\" in %2 (expected \"left\" or \"right\").")
-                       .arg(obj["side"].toString(), itemCtx);
-          return false;
-        }
+      if (!parseFileTargetObject(arr[i], itemCtx, &ft, error)) {
+        return false;
       }
       out->fileTargets.push_back(std::move(ft));
     }
@@ -754,6 +909,69 @@ bool parsePageSelector(const QJsonValue& val,
   }
   *error = QStringLiteral("%1.pages must be \"all\", a page spec string, or an array of {file, side?}.").arg(ctx);
   return false;
+}
+
+bool resolveSpecStringSelector(const QString& specString,
+                               const PageSequence& allPages,
+                               const QString& ctx,
+                               std::set<PageId>* matched,
+                               std::set<PageId>* explicitHalfPages,
+                               QString* error) {
+  QString specErr;
+  if (!page_spec::resolve(specString, allPages, matched, &specErr)) {
+    *error = QStringLiteral("%1: %2").arg(ctx, specErr);
+    return false;
+  }
+  // Track explicit half selections when spec string names :L/:R.
+  for (const PageId& id : *matched) {
+    if (id.subPage() != PageId::SINGLE_PAGE) {
+      const PageId other(id.imageId(), (id.subPage() == PageId::LEFT_PAGE) ? PageId::RIGHT_PAGE : PageId::LEFT_PAGE);
+      if (matched->count(other) == 0) {
+        explicitHalfPages->insert(id);
+      }
+    }
+  }
+  return true;
+}
+
+bool matchSingleFileTarget(const ProjectEditApplier::PageSelector::FileTarget& ft,
+                           const PageSequence& allPages,
+                           std::set<PageId>* matched,
+                           std::set<PageId>* explicitHalfPages) {
+  const bool hasSep = ft.file.contains(QLatin1Char('/')) || ft.file.contains(QLatin1Char('\\'));
+  const QString cleanedPattern = hasSep ? QDir::cleanPath(QFileInfo(ft.file).absoluteFilePath()) : ft.file;
+  bool anyForTarget = false;
+  for (const PageInfo& page : allPages) {
+    const QFileInfo info(page.imageId().filePath());
+    const QString candidate = hasSep ? QDir::cleanPath(info.absoluteFilePath()) : info.fileName();
+    if (!page_spec::pathsEqualForMatch(candidate, cleanedPattern)) {
+      continue;
+    }
+    if (ft.side && (page.id().subPage() != *ft.side)) {
+      continue;
+    }
+    matched->insert(page.id());
+    if (ft.side) {
+      explicitHalfPages->insert(page.id());
+    }
+    anyForTarget = true;
+  }
+  return anyForTarget;
+}
+
+bool resolveFileTargetsSelector(const std::vector<ProjectEditApplier::PageSelector::FileTarget>& fileTargets,
+                                const PageSequence& allPages,
+                                const QString& ctx,
+                                std::set<PageId>* matched,
+                                std::set<PageId>* explicitHalfPages,
+                                QString* error) {
+  for (const ProjectEditApplier::PageSelector::FileTarget& ft : fileTargets) {
+    if (!matchSingleFileTarget(ft, allPages, matched, explicitHalfPages)) {
+      *error = QStringLiteral("%1: no page matches file \"%2\".").arg(ctx, ft.file);
+      return false;
+    }
+  }
+  return true;
 }
 
 bool resolveEditPages(const ProjectEditApplier::PageSelector& selector,
@@ -768,44 +986,12 @@ bool resolveEditPages(const ProjectEditApplier::PageSelector& selector,
       matched.insert(p.id());
     }
   } else if (selector.kind == ProjectEditApplier::PageSelector::SPEC_STRING) {
-    QString specErr;
-    if (!page_spec::resolve(selector.specString, allPages, &matched, &specErr)) {
-      *error = QStringLiteral("%1: %2").arg(ctx, specErr);
+    if (!resolveSpecStringSelector(selector.specString, allPages, ctx, &matched, explicitHalfPages, error)) {
       return false;
     }
-    // Track explicit half selections when spec string names :L/:R.
-    for (const PageId& id : matched) {
-      if (id.subPage() != PageId::SINGLE_PAGE) {
-        const PageId other(id.imageId(), (id.subPage() == PageId::LEFT_PAGE) ? PageId::RIGHT_PAGE : PageId::LEFT_PAGE);
-        if (matched.count(other) == 0) {
-          explicitHalfPages->insert(id);
-        }
-      }
-    }
   } else {
-    for (const ProjectEditApplier::PageSelector::FileTarget& ft : selector.fileTargets) {
-      const bool hasSep = ft.file.contains(QLatin1Char('/')) || ft.file.contains(QLatin1Char('\\'));
-      const QString cleanedPattern = hasSep ? QDir::cleanPath(QFileInfo(ft.file).absoluteFilePath()) : ft.file;
-      bool anyForTarget = false;
-      for (const PageInfo& page : allPages) {
-        const QFileInfo info(page.imageId().filePath());
-        const QString candidate = hasSep ? QDir::cleanPath(info.absoluteFilePath()) : info.fileName();
-        if (!page_spec::pathsEqualForMatch(candidate, cleanedPattern)) {
-          continue;
-        }
-        if (ft.side && (page.id().subPage() != *ft.side)) {
-          continue;
-        }
-        matched.insert(page.id());
-        if (ft.side) {
-          explicitHalfPages->insert(page.id());
-        }
-        anyForTarget = true;
-      }
-      if (!anyForTarget) {
-        *error = QStringLiteral("%1: no page matches file \"%2\".").arg(ctx, ft.file);
-        return false;
-      }
+    if (!resolveFileTargetsSelector(selector.fileTargets, allPages, ctx, &matched, explicitHalfPages, error)) {
+      return false;
     }
   }
   outPages->assign(matched.begin(), matched.end());
@@ -851,14 +1037,78 @@ void applyProjectToProcessingOptions(const ProjectEditApplier::ProjectPatch& pat
   }
 }
 
+OrthogonalRotation rotationFromDegrees(const int deg) {
+  OrthogonalRotation rot;
+  for (int i = 0; i < (deg / 90); ++i) {
+    rot.nextClockwiseDirection();
+  }
+  return rot;
+}
+
+void applyDefaultMargins(const ProjectEditApplier::MarginsPatch& margins, DefaultParams& target) {
+  DefaultParams::PageLayoutParams pl = target.getPageLayoutParams();
+  Margins m = pl.getHardMargins();
+  if (margins.top) {
+    m.setTop(*margins.top);
+  }
+  if (margins.bottom) {
+    m.setBottom(*margins.bottom);
+  }
+  if (margins.left) {
+    m.setLeft(*margins.left);
+  }
+  if (margins.right) {
+    m.setRight(*margins.right);
+  }
+  pl.setHardMargins(m);
+  if (margins.autoMargins) {
+    pl.setAutoMargins(*margins.autoMargins);
+  }
+  if (margins.alignment) {
+    pl.setAlignment(mergeAlignment(pl.getAlignment(), *margins.alignment));
+  }
+  target.setPageLayoutParams(pl);
+}
+
+void applyDefaultOutput(const output::Filter::PageSettingsPatch& patch, DefaultParams& target) {
+  DefaultParams::OutputParams op = target.getOutputParams();
+  if (patch.dpi) {
+    op.setDpi(Dpi(*patch.dpi, *patch.dpi));
+  }
+  if (patch.colorMode || patch.binarizationMethod || patch.thresholdAdjustment) {
+    output::ColorParams cp = op.getColorParams();
+    if (patch.colorMode) {
+      cp.setColorMode(*patch.colorMode);
+    }
+    if (patch.binarizationMethod || patch.thresholdAdjustment) {
+      output::BlackWhiteOptions bw = cp.blackWhiteOptions();
+      if (patch.binarizationMethod) {
+        bw.setBinarizationMethod(*patch.binarizationMethod);
+      }
+      if (patch.thresholdAdjustment) {
+        output::BlackWhiteOptions::MethodValues vals = bw.values();
+        vals.thresholdAdjustment = *patch.thresholdAdjustment;
+        bw.setValues(bw.getBinarizationMethod(), vals);
+      }
+      cp.setBlackWhiteOptions(bw);
+    }
+    op.setColorParams(cp);
+  }
+  if (patch.despeckleLevel) {
+    op.setDespeckleLevel(*patch.despeckleLevel);
+  }
+  if (patch.dewarpingMode) {
+    output::DewarpingOptions dewarp = op.getDewarpingOptions();
+    dewarp.setDewarpingMode(*patch.dewarpingMode);
+    op.setDewarpingOptions(dewarp);
+  }
+  target.setOutputParams(op);
+}
+
 void applyDefaultsToDefaultParams(const ProjectEditApplier::StepPatches& defaults, DefaultParams& target) {
   if (defaults.fixOrientation && defaults.fixOrientation->rotationDeg) {
     DefaultParams::FixOrientationParams fo = target.getFixOrientationParams();
-    OrthogonalRotation rot;
-    for (int step = 0; step < (*defaults.fixOrientation->rotationDeg / 90); ++step) {
-      rot.nextClockwiseDirection();
-    }
-    fo.setImageRotation(rot);
+    fo.setImageRotation(rotationFromDegrees(*defaults.fixOrientation->rotationDeg));
     target.setFixOrientationParams(fo);
   }
   if (defaults.pageSplit && defaults.pageSplit->layoutType) {
@@ -882,72 +1132,368 @@ void applyDefaultsToDefaultParams(const ProjectEditApplier::StepPatches& default
     target.setSelectContentParams(sc);
   }
   if (defaults.margins) {
-    DefaultParams::PageLayoutParams pl = target.getPageLayoutParams();
-    Margins m = pl.getHardMargins();
-    if (defaults.margins->top) {
-      m.setTop(*defaults.margins->top);
-    }
-    if (defaults.margins->bottom) {
-      m.setBottom(*defaults.margins->bottom);
-    }
-    if (defaults.margins->left) {
-      m.setLeft(*defaults.margins->left);
-    }
-    if (defaults.margins->right) {
-      m.setRight(*defaults.margins->right);
-    }
-    pl.setHardMargins(m);
-    if (defaults.margins->autoMargins) {
-      pl.setAutoMargins(*defaults.margins->autoMargins);
-    }
-    if (defaults.margins->alignment) {
-      pl.setAlignment(mergeAlignment(pl.getAlignment(), *defaults.margins->alignment));
-    }
-    target.setPageLayoutParams(pl);
+    applyDefaultMargins(*defaults.margins, target);
   }
   if (defaults.output) {
-    DefaultParams::OutputParams op = target.getOutputParams();
-    const auto& patch = *defaults.output;
-    if (patch.dpi) {
-      op.setDpi(Dpi(*patch.dpi, *patch.dpi));
-    }
-    if (patch.colorMode || patch.binarizationMethod || patch.thresholdAdjustment) {
-      output::ColorParams cp = op.getColorParams();
-      if (patch.colorMode) {
-        cp.setColorMode(*patch.colorMode);
-      }
-      if (patch.binarizationMethod || patch.thresholdAdjustment) {
-        output::BlackWhiteOptions bw = cp.blackWhiteOptions();
-        if (patch.binarizationMethod) {
-          bw.setBinarizationMethod(*patch.binarizationMethod);
-        }
-        if (patch.thresholdAdjustment) {
-          output::BlackWhiteOptions::MethodValues vals = bw.values();
-          vals.thresholdAdjustment = *patch.thresholdAdjustment;
-          bw.setValues(bw.getBinarizationMethod(), vals);
-        }
-        cp.setBlackWhiteOptions(bw);
-      }
-      op.setColorParams(cp);
-    }
-    if (patch.despeckleLevel) {
-      op.setDespeckleLevel(*patch.despeckleLevel);
-    }
-    if (patch.dewarpingMode) {
-      output::DewarpingOptions dewarp = op.getDewarpingOptions();
-      dewarp.setDewarpingMode(*patch.dewarpingMode);
-      op.setDewarpingOptions(dewarp);
-    }
-    target.setOutputParams(op);
+    applyDefaultOutput(*defaults.output, target);
   }
 }
 
-OrthogonalRotation rotationFromDegrees(const int deg) {
-  OrthogonalRotation rot;
-  for (int i = 0; i < (deg / 90); ++i) {
-    rot.nextClockwiseDirection();
+bool parseEditEntry(const QJsonValue& val, int index, ProjectEditApplier::EditEntry* out, QString* error) {
+  const QString ctx = QStringLiteral("edits[%1]").arg(index);
+  if (!val.isObject()) {
+    *error = QStringLiteral("%1 must be an object.").arg(ctx);
+    return false;
   }
-  return rot;
+  const QJsonObject entryObj = val.toObject();
+  if (!entryObj.contains(QStringLiteral("pages"))) {
+    *error = QStringLiteral("%1 is missing required \"pages\" field.").arg(ctx);
+    return false;
+  }
+  if (!parsePageSelector(entryObj["pages"], ctx, &out->pages, error)) {
+    return false;
+  }
+  if (!parseStepPatches(entryObj, ctx, false, &out->patches, error)) {
+    return false;
+  }
+  if (out->patches.empty()) {
+    *error = QStringLiteral("%1 specifies no settings to change.").arg(ctx);
+    return false;
+  }
+  return true;
+}
+
+bool parseEditsArray(const QJsonValue& editsVal, std::vector<ProjectEditApplier::EditEntry>* out, QString* error) {
+  if (!editsVal.isArray()) {
+    *error = QStringLiteral("edits must be an array.");
+    return false;
+  }
+  const QJsonArray arr = editsVal.toArray();
+  for (int i = 0; i < arr.size(); ++i) {
+    ProjectEditApplier::EditEntry entry;
+    if (!parseEditEntry(arr[i], i, &entry, error)) {
+      return false;
+    }
+    out->push_back(std::move(entry));
+  }
+  return true;
+}
+
+struct ResolvedEdit {
+  std::vector<PageId> pages;
+  const ProjectEditApplier::StepPatches* patches = nullptr;
+};
+
+struct HalfValue {
+  PageId::SubPage side = PageId::SINGLE_PAGE;
+  int rotationDeg = -1;
+  std::optional<page_split::LayoutType> layoutType;
+  bool hasSplitLine = false;
+  QPointF p1;
+  QPointF p2;
+};
+
+bool checkHalfPageOrientConflict(const PageId& pid,
+                                 const ProjectEditApplier::StepPatches& patches,
+                                 std::map<ImageId, HalfValue>& orientByHalf,
+                                 QString* error) {
+  if (!patches.fixOrientation || !patches.fixOrientation->rotationDeg) {
+    return true;
+  }
+  const int deg = *patches.fixOrientation->rotationDeg;
+  const auto it = orientByHalf.find(pid.imageId());
+  if ((it != orientByHalf.end()) && (it->second.side != pid.subPage()) && (it->second.rotationDeg != deg)) {
+    *error = QStringLiteral("Conflicting image-wide fixOrientation.rotation for left and right halves of \"%1\".")
+                 .arg(QFileInfo(pid.imageId().filePath()).fileName());
+    return false;
+  }
+  orientByHalf[pid.imageId()] = HalfValue{pid.subPage(), deg, std::nullopt, false, {}, {}};
+  return true;
+}
+
+bool checkHalfPageSplitConflict(const PageId& pid,
+                                const ProjectEditApplier::StepPatches& patches,
+                                std::map<ImageId, HalfValue>& splitByHalf,
+                                QString* error) {
+  if (!patches.pageSplit) {
+    return true;
+  }
+  const ProjectEditApplier::PageSplitPatch& ps = *patches.pageSplit;
+  const auto it = splitByHalf.find(pid.imageId());
+  if ((it != splitByHalf.end()) && (it->second.side != pid.subPage())) {
+    const bool layoutDiff = ps.layoutType && it->second.layoutType && (*ps.layoutType != *it->second.layoutType);
+    const bool lineDiff = ps.splitLine && it->second.hasSplitLine
+                          && ((ps.splitLine->p1 != it->second.p1) || (ps.splitLine->p2 != it->second.p2));
+    if (layoutDiff || lineDiff) {
+      *error = QStringLiteral("Conflicting image-wide pageSplit settings for left and right halves of \"%1\".")
+                   .arg(QFileInfo(pid.imageId().filePath()).fileName());
+      return false;
+    }
+  }
+  HalfValue hv;
+  hv.side = pid.subPage();
+  hv.layoutType = ps.layoutType;
+  if (ps.splitLine) {
+    hv.hasSplitLine = true;
+    hv.p1 = ps.splitLine->p1;
+    hv.p2 = ps.splitLine->p2;
+  }
+  splitByHalf[pid.imageId()] = hv;
+  return true;
+}
+
+bool checkHalfPageConflicts(const std::set<PageId>& explicitHalfPages,
+                            const ProjectEditApplier::StepPatches& patches,
+                            std::map<ImageId, HalfValue>& orientByHalf,
+                            std::map<ImageId, HalfValue>& splitByHalf,
+                            QString* error) {
+  for (const PageId& pid : explicitHalfPages) {
+    if (!checkHalfPageOrientConflict(pid, patches, orientByHalf, error)
+        || !checkHalfPageSplitConflict(pid, patches, splitByHalf, error)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+bool resolveAndValidateEdits(const std::vector<ProjectEditApplier::EditEntry>& edits,
+                             const PageSequence& allPages,
+                             std::vector<ResolvedEdit>* resolvedEdits,
+                             QString* error) {
+  resolvedEdits->reserve(edits.size());
+  std::map<ImageId, HalfValue> orientByHalf;
+  std::map<ImageId, HalfValue> splitByHalf;
+
+  for (size_t i = 0; i < edits.size(); ++i) {
+    const ProjectEditApplier::EditEntry& entry = edits[i];
+    const QString ctx = QStringLiteral("edits[%1]").arg(i);
+    ResolvedEdit resolved;
+    resolved.patches = &entry.patches;
+    std::set<PageId> explicitHalfPages;
+    if (!resolveEditPages(entry.pages, allPages, ctx, &resolved.pages, &explicitHalfPages, error)) {
+      return false;
+    }
+    if (!checkHalfPageConflicts(explicitHalfPages, entry.patches, orientByHalf, splitByHalf, error)) {
+      return false;
+    }
+    resolvedEdits->push_back(std::move(resolved));
+  }
+  return true;
+}
+
+bool isPageShadowedByDefaults(const ProjectEditApplier::StepPatches& defaults,
+                              const PageId& pid,
+                              StageSequence& stages) {
+  if (defaults.fixOrientation && !stages.fixOrientationFilter()->settings()->isRotationNull(pid.imageId())) {
+    return true;
+  }
+  if (defaults.pageSplit && (stages.pageSplitFilter()->settings()->getPageRecord(pid.imageId()).params() != nullptr)) {
+    return true;
+  }
+  if (defaults.deskew && !stages.deskewFilter()->settings()->isParamsNull(pid)) {
+    return true;
+  }
+  if (defaults.selectContent && !stages.selectContentFilter()->settings()->isParamsNull(pid)) {
+    return true;
+  }
+  if (defaults.margins && (stages.pageLayoutFilter()->settings()->getPageParams(pid) != nullptr)) {
+    return true;
+  }
+  if (defaults.output && stages.outputFilter()->hasOutputParams(pid)) {
+    return true;
+  }
+  return false;
+}
+
+void countDefaultsShadowedPages(const ProjectEditApplier::StepPatches& defaults,
+                                const PageSequence& allPages,
+                                StageSequence& stages,
+                                ProjectEditApplier::ApplyReport* report) {
+  for (const PageInfo& page : allPages) {
+    const PageId& pid = page.id();
+    if (isPageShadowedByDefaults(defaults, pid, stages)) {
+      report->defaultsShadowedPages.insert(pid);
+    }
+  }
+}
+
+void applyFixOrientationPatch(const ProjectEditApplier::FixOrientationPatch& fo,
+                              const PageId& pid,
+                              StageSequence& stages,
+                              ProjectEditApplier::ApplyReport* report) {
+  if (!fo.rotationDeg) {
+    return;
+  }
+  const OrthogonalRotation rot = rotationFromDegrees(*fo.rotationDeg);
+  stages.fixOrientationFilter()->settings()->applyRotation(pid.imageId(), rot);
+  if (report) {
+    report->explicitOrientationImages.insert(pid.imageId());
+  }
+}
+
+void applyPageSplitPatch(const ProjectEditApplier::PageSplitPatch& ps, const PageInfo& info, StageSequence& stages) {
+  const PageId& pid = info.id();
+  const auto splitSettings = stages.pageSplitFilter()->settings();
+  page_split::Settings::UpdateAction action;
+  if (ps.layoutType) {
+    action.setLayoutType(*ps.layoutType);
+  }
+  if (ps.splitLine) {
+    ImageTransformation xform(QRectF(QPointF(0.0, 0.0), info.metadata().size()), info.metadata().dpi());
+    xform.setPreRotation(stages.fixOrientationFilter()->settings()->getRotationFor(pid.imageId()));
+    const QRectF fullRect = xform.resultingRect();
+    const QLineF cutter(QPointF(fullRect.left() + ps.splitLine->p1.x() * fullRect.width(),
+                                fullRect.top() + ps.splitLine->p1.y() * fullRect.height()),
+                        QPointF(fullRect.left() + ps.splitLine->p2.x() * fullRect.width(),
+                                fullRect.top() + ps.splitLine->p2.y() * fullRect.height()));
+    const page_split::PageLayout layout(fullRect, cutter);
+    const page_split::Dependencies deps(info.metadata().size(), xform.preRotation(), xform.origPreCropArea(),
+                                        ps.layoutType.value_or(page_split::TWO_PAGES));
+    action.setParams(page_split::Params(layout, deps, MODE_MANUAL));
+    if (!ps.layoutType) {
+      action.setLayoutType(page_split::TWO_PAGES);
+    }
+  } else if (ps.mode && (*ps.mode == MODE_AUTO)) {
+    action.clearParams();
+  }
+  splitSettings->updatePage(pid.imageId(), action);
+}
+
+void applyDeskewPatch(const ProjectEditApplier::DeskewPatch& dk, const PageId& pid, StageSequence& stages) {
+  const auto dkSettings = stages.deskewFilter()->settings();
+  const std::unique_ptr<deskew::Params> existing = dkSettings->getPageParams(pid);
+  const deskew::Dependencies deps = existing ? existing->dependencies() : deskew::Dependencies();
+  const double oblique = existing ? existing->obliqueAngle() : 0.0;
+  const AutoManualMode obliqueMode = existing ? existing->obliqueMode() : MODE_AUTO;
+  const deskew::SkewDetection det = existing ? existing->detection() : deskew::DETECT_CONTENT;
+  if (dk.angleDegGui) {
+    const double internalDeg = deskew::spinBoxToDegrees(*dk.angleDegGui);
+    const AutoManualMode mode = dk.mode.value_or(MODE_MANUAL);
+    dkSettings->setPageParams(pid, deskew::Params(internalDeg, oblique, deps, mode, obliqueMode, det));
+  } else if (dk.mode) {
+    const double internalDeg = existing ? existing->deskewAngle() : 0.0;
+    dkSettings->setPageParams(pid, deskew::Params(internalDeg, oblique, deps, *dk.mode, obliqueMode, det));
+  }
+}
+
+ImageTransformation buildSelectContentTransform(const PageInfo& info, StageSequence& stages) {
+  const PageId& pid = info.id();
+  ImageTransformation xform(QRectF(QPointF(0.0, 0.0), info.metadata().size()), info.metadata().dpi());
+  xform.setPreRotation(stages.fixOrientationFilter()->settings()->getRotationFor(pid.imageId()));
+  const page_split::Settings::Record rec = stages.pageSplitFilter()->settings()->getPageRecord(pid.imageId());
+  if (rec.params() && !rec.params()->pageLayout().isNull()) {
+    xform.setPreCropArea(rec.params()->pageLayout().pageOutline(pid.subPage()));
+  }
+  if (const std::unique_ptr<deskew::Params> dkParams = stages.deskewFilter()->settings()->getPageParams(pid)) {
+    xform.setPostRotation(dkParams->deskewAngle());
+    if (dkParams->obliqueAngle() != 0.0) {
+      xform.setPostOblique(dkParams->obliqueAngle());
+    }
+  }
+  return xform;
+}
+
+void applySelectContentPatch(const ProjectEditApplier::SelectContentPatch& sc,
+                             const PageInfo& info,
+                             StageSequence& stages) {
+  const PageId& pid = info.id();
+  const auto scSettings = stages.selectContentFilter()->settings();
+  const std::unique_ptr<select_content::Params> existing = scSettings->getPageParams(pid);
+  if (sc.contentBoxRel) {
+    const ImageTransformation xform = buildSelectContentTransform(info, stages);
+    const QRectF refRect = (existing && !existing->pageRect().isEmpty()) ? existing->pageRect() : xform.resultingRect();
+    const QRectF contentRect(refRect.left() + sc.contentBoxRel->x() * refRect.width(),
+                             refRect.top() + sc.contentBoxRel->y() * refRect.height(),
+                             sc.contentBoxRel->width() * refRect.width(),
+                             sc.contentBoxRel->height() * refRect.height());
+    const QSizeF contentSizeMM = page_layout::Utils::calcRectSizeMM(xform, contentRect);
+    const select_content::Dependencies deps = existing ? existing->dependencies() : select_content::Dependencies();
+    const AutoManualMode pageMode = existing ? existing->pageDetectionMode() : MODE_AUTO;
+    const bool fineTune = existing ? existing->isFineTuningEnabled() : false;
+    select_content::Params newParams(contentRect, contentSizeMM, refRect, deps, sc.mode.value_or(MODE_MANUAL), pageMode,
+                                     fineTune);
+    scSettings->setPageParams(pid, newParams);
+    stages.pageLayoutFilter()->settings()->setContentSizeMM(pid, contentSizeMM);
+  } else if (sc.mode && (*sc.mode == MODE_AUTO)) {
+    scSettings->clearPageParams(pid);
+  } else if (sc.mode && existing) {
+    select_content::Params updated = *existing;
+    updated.setContentDetectionMode(*sc.mode);
+    scSettings->setPageParams(pid, updated);
+  }
+}
+
+void applyMarginsPatch(const ProjectEditApplier::MarginsPatch& mg, const PageId& pid, StageSequence& stages) {
+  const auto plSettings = stages.pageLayoutFilter()->settings();
+  if (mg.top || mg.bottom || mg.left || mg.right) {
+    Margins m = plSettings->getHardMarginsMM(pid);
+    if (mg.top) {
+      m.setTop(*mg.top);
+    }
+    if (mg.bottom) {
+      m.setBottom(*mg.bottom);
+    }
+    if (mg.left) {
+      m.setLeft(*mg.left);
+    }
+    if (mg.right) {
+      m.setRight(*mg.right);
+    }
+    plSettings->setHardMarginsMM(pid, m);
+  }
+  if (mg.autoMargins) {
+    plSettings->setPageAutoMarginsEnabled(pid, *mg.autoMargins);
+  }
+  if (mg.alignment) {
+    const page_layout::Alignment merged = mergeAlignment(plSettings->getPageAlignment(pid), *mg.alignment);
+    plSettings->setPageAlignment(pid, merged);
+  }
+}
+
+void applyOutputPatch(const output::Filter::PageSettingsPatch& op,
+                      const PageId& pid,
+                      StageSequence& stages,
+                      ProjectEditApplier::ApplyReport* report) {
+  stages.outputFilter()->applyPageSettings(pid, op);
+  if (op.colorMode && report) {
+    report->explicitColorModePages.insert(pid);
+  }
+}
+
+void applyEditToPages(const ResolvedEdit& edit,
+                      const std::map<PageId, PageInfo>& pageInfoById,
+                      StageSequence& stages,
+                      ProjectEditApplier::ApplyReport* report) {
+  const ProjectEditApplier::StepPatches& p = *edit.patches;
+  std::set<ImageId> appliedImages;
+
+  for (const PageId& pid : edit.pages) {
+    const PageInfo& info = pageInfoById.at(pid);
+    // Ensure uninitialized pages inherit project/profile defaults before applying partial edits.
+    stages.loadDefaultSettings(info);
+
+    const bool isNewImage = (appliedImages.count(pid.imageId()) == 0);
+    if (isNewImage && p.fixOrientation) {
+      applyFixOrientationPatch(*p.fixOrientation, pid, stages, report);
+    }
+    if (isNewImage && p.pageSplit) {
+      applyPageSplitPatch(*p.pageSplit, info, stages);
+    }
+    appliedImages.insert(pid.imageId());
+
+    if (p.deskew) {
+      applyDeskewPatch(*p.deskew, pid, stages);
+    }
+    if (p.selectContent) {
+      applySelectContentPatch(*p.selectContent, info, stages);
+    }
+    if (p.margins) {
+      applyMarginsPatch(*p.margins, pid, stages);
+    }
+    if (p.output) {
+      applyOutputPatch(*p.output, pid, stages, report);
+    }
+  }
 }
 }  // namespace
 
@@ -998,36 +1544,8 @@ bool ProjectEditApplier::parse(const QByteArray& jsonBytes, Document* doc, QStri
     parsed.defaults = def;
   }
 
-  if (root.contains(QStringLiteral("edits"))) {
-    if (!root["edits"].isArray()) {
-      *error = QStringLiteral("edits must be an array.");
-      return false;
-    }
-    const QJsonArray arr = root["edits"].toArray();
-    for (int i = 0; i < arr.size(); ++i) {
-      const QString ctx = QStringLiteral("edits[%1]").arg(i);
-      if (!arr[i].isObject()) {
-        *error = QStringLiteral("%1 must be an object.").arg(ctx);
-        return false;
-      }
-      const QJsonObject entryObj = arr[i].toObject();
-      if (!entryObj.contains(QStringLiteral("pages"))) {
-        *error = QStringLiteral("%1 is missing required \"pages\" field.").arg(ctx);
-        return false;
-      }
-      EditEntry entry;
-      if (!parsePageSelector(entryObj["pages"], ctx, &entry.pages, error)) {
-        return false;
-      }
-      if (!parseStepPatches(entryObj, ctx, false, &entry.patches, error)) {
-        return false;
-      }
-      if (entry.patches.empty()) {
-        *error = QStringLiteral("%1 specifies no settings to change.").arg(ctx);
-        return false;
-      }
-      parsed.edits.push_back(std::move(entry));
-    }
+  if (root.contains(QStringLiteral("edits")) && !parseEditsArray(root["edits"], &parsed.edits, error)) {
+    return false;
   }
 
   *doc = std::move(parsed);
@@ -1062,72 +1580,9 @@ bool ProjectEditApplier::applyToSession(const Document& doc,
   }
 
   // Phase 1: resolve all edit targets and check cross-half image conflicts (D-18 Option B) before mutating anything.
-  struct ResolvedEdit {
-    std::vector<PageId> pages;
-    const StepPatches* patches = nullptr;
-  };
   std::vector<ResolvedEdit> resolvedEdits;
-  resolvedEdits.reserve(doc.edits.size());
-
-  // Track image-wide settings (fixOrientation, pageSplit) set via explicit :left or :right halves.
-  struct HalfValue {
-    PageId::SubPage side = PageId::SINGLE_PAGE;
-    int rotationDeg = -1;
-    std::optional<page_split::LayoutType> layoutType;
-    bool hasSplitLine = false;
-    QPointF p1;
-    QPointF p2;
-  };
-  std::map<ImageId, HalfValue> orientByHalf;
-  std::map<ImageId, HalfValue> splitByHalf;
-
-  for (size_t i = 0; i < doc.edits.size(); ++i) {
-    const EditEntry& entry = doc.edits[i];
-    const QString ctx = QStringLiteral("edits[%1]").arg(i);
-    ResolvedEdit resolved;
-    resolved.patches = &entry.patches;
-    std::set<PageId> explicitHalfPages;
-    if (!resolveEditPages(entry.pages, allPages, ctx, &resolved.pages, &explicitHalfPages, error)) {
-      return false;
-    }
-
-    for (const PageId& pid : explicitHalfPages) {
-      if (entry.patches.fixOrientation && entry.patches.fixOrientation->rotationDeg) {
-        const int deg = *entry.patches.fixOrientation->rotationDeg;
-        const auto it = orientByHalf.find(pid.imageId());
-        if ((it != orientByHalf.end()) && (it->second.side != pid.subPage()) && (it->second.rotationDeg != deg)) {
-          *error = QStringLiteral("Conflicting image-wide fixOrientation.rotation for left and right halves of \"%1\".")
-                       .arg(QFileInfo(pid.imageId().filePath()).fileName());
-          return false;
-        }
-        orientByHalf[pid.imageId()] = HalfValue{pid.subPage(), deg, std::nullopt, false, {}, {}};
-      }
-      if (entry.patches.pageSplit) {
-        const PageSplitPatch& ps = *entry.patches.pageSplit;
-        const auto it = splitByHalf.find(pid.imageId());
-        if ((it != splitByHalf.end()) && (it->second.side != pid.subPage())) {
-          const bool layoutDiff = ps.layoutType && it->second.layoutType && (*ps.layoutType != *it->second.layoutType);
-          const bool lineDiff = ps.splitLine && it->second.hasSplitLine
-                                && ((ps.splitLine->p1 != it->second.p1) || (ps.splitLine->p2 != it->second.p2));
-          if (layoutDiff || lineDiff) {
-            *error = QStringLiteral("Conflicting image-wide pageSplit settings for left and right halves of \"%1\".")
-                         .arg(QFileInfo(pid.imageId().filePath()).fileName());
-            return false;
-          }
-        }
-        HalfValue hv;
-        hv.side = pid.subPage();
-        hv.layoutType = ps.layoutType;
-        if (ps.splitLine) {
-          hv.hasSplitLine = true;
-          hv.p1 = ps.splitLine->p1;
-          hv.p2 = ps.splitLine->p2;
-        }
-        splitByHalf[pid.imageId()] = hv;
-      }
-    }
-
-    resolvedEdits.push_back(std::move(resolved));
+  if (!resolveAndValidateEdits(doc.edits, allPages, &resolvedEdits, error)) {
+    return false;
   }
 
   // Phase 2: apply project, defaults, and edits.
@@ -1144,182 +1599,12 @@ bool ProjectEditApplier::applyToSession(const Document& doc,
   if (doc.defaults) {
     applyDefaultsToDefaultParams(*doc.defaults, *stages.defaultParams());
     if (existingProject && report) {
-      for (const PageInfo& page : allPages) {
-        const PageId& pid = page.id();
-        bool shadowed = false;
-        if (doc.defaults->fixOrientation && !stages.fixOrientationFilter()->settings()->isRotationNull(pid.imageId())) {
-          shadowed = true;
-        }
-        if (doc.defaults->pageSplit
-            && (stages.pageSplitFilter()->settings()->getPageRecord(pid.imageId()).params() != nullptr)) {
-          shadowed = true;
-        }
-        if (doc.defaults->deskew && !stages.deskewFilter()->settings()->isParamsNull(pid)) {
-          shadowed = true;
-        }
-        if (doc.defaults->selectContent && !stages.selectContentFilter()->settings()->isParamsNull(pid)) {
-          shadowed = true;
-        }
-        if (doc.defaults->margins && (stages.pageLayoutFilter()->settings()->getPageParams(pid) != nullptr)) {
-          shadowed = true;
-        }
-        if (doc.defaults->output && stages.outputFilter()->hasOutputParams(pid)) {
-          shadowed = true;
-        }
-        if (shadowed) {
-          report->defaultsShadowedPages.insert(pid);
-        }
-      }
+      countDefaultsShadowedPages(*doc.defaults, allPages, stages, report);
     }
   }
 
   for (const ResolvedEdit& edit : resolvedEdits) {
-    const StepPatches& p = *edit.patches;
-    std::set<ImageId> appliedImages;
-
-    for (const PageId& pid : edit.pages) {
-      const PageInfo& info = pageInfoById.at(pid);
-      // Ensure uninitialized pages inherit project/profile defaults before applying partial edits.
-      stages.loadDefaultSettings(info);
-
-      // 1. fixOrientation (per image)
-      if (p.fixOrientation && p.fixOrientation->rotationDeg && (appliedImages.count(pid.imageId()) == 0)) {
-        const OrthogonalRotation rot = rotationFromDegrees(*p.fixOrientation->rotationDeg);
-        stages.fixOrientationFilter()->settings()->applyRotation(pid.imageId(), rot);
-        if (report) {
-          report->explicitOrientationImages.insert(pid.imageId());
-        }
-      }
-
-      // 2. pageSplit (per image)
-      if (p.pageSplit && (appliedImages.count(pid.imageId()) == 0)) {
-        const PageSplitPatch& ps = *p.pageSplit;
-        const auto splitSettings = stages.pageSplitFilter()->settings();
-        page_split::Settings::UpdateAction action;
-        if (ps.layoutType) {
-          action.setLayoutType(*ps.layoutType);
-        }
-        if (ps.splitLine) {
-          ImageTransformation xform(QRectF(QPointF(0.0, 0.0), info.metadata().size()), info.metadata().dpi());
-          xform.setPreRotation(stages.fixOrientationFilter()->settings()->getRotationFor(pid.imageId()));
-          const QRectF fullRect = xform.resultingRect();
-          const QLineF cutter(QPointF(fullRect.left() + ps.splitLine->p1.x() * fullRect.width(),
-                                      fullRect.top() + ps.splitLine->p1.y() * fullRect.height()),
-                              QPointF(fullRect.left() + ps.splitLine->p2.x() * fullRect.width(),
-                                      fullRect.top() + ps.splitLine->p2.y() * fullRect.height()));
-          const page_split::PageLayout layout(fullRect, cutter);
-          const page_split::Dependencies deps(info.metadata().size(), xform.preRotation(), xform.origPreCropArea(),
-                                              ps.layoutType.value_or(page_split::TWO_PAGES));
-          action.setParams(page_split::Params(layout, deps, MODE_MANUAL));
-          if (!ps.layoutType) {
-            action.setLayoutType(page_split::TWO_PAGES);
-          }
-        } else if (ps.mode && (*ps.mode == MODE_AUTO)) {
-          action.clearParams();
-        }
-        splitSettings->updatePage(pid.imageId(), action);
-      }
-
-      appliedImages.insert(pid.imageId());
-
-      // 3. deskew (per page)
-      if (p.deskew) {
-        const DeskewPatch& dk = *p.deskew;
-        const auto dkSettings = stages.deskewFilter()->settings();
-        const std::unique_ptr<deskew::Params> existing = dkSettings->getPageParams(pid);
-        const deskew::Dependencies deps = existing ? existing->dependencies() : deskew::Dependencies();
-        const double oblique = existing ? existing->obliqueAngle() : 0.0;
-        const AutoManualMode obliqueMode = existing ? existing->obliqueMode() : MODE_AUTO;
-        const deskew::SkewDetection det = existing ? existing->detection() : deskew::DETECT_CONTENT;
-        if (dk.angleDegGui) {
-          const double internalDeg = deskew::spinBoxToDegrees(*dk.angleDegGui);
-          const AutoManualMode mode = dk.mode.value_or(MODE_MANUAL);
-          dkSettings->setPageParams(pid, deskew::Params(internalDeg, oblique, deps, mode, obliqueMode, det));
-        } else if (dk.mode) {
-          const double internalDeg = existing ? existing->deskewAngle() : 0.0;
-          dkSettings->setPageParams(pid, deskew::Params(internalDeg, oblique, deps, *dk.mode, obliqueMode, det));
-        }
-      }
-
-      // 4. selectContent (per page)
-      if (p.selectContent) {
-        const SelectContentPatch& sc = *p.selectContent;
-        const auto scSettings = stages.selectContentFilter()->settings();
-        const std::unique_ptr<select_content::Params> existing = scSettings->getPageParams(pid);
-        if (sc.contentBoxRel) {
-          ImageTransformation xform(QRectF(QPointF(0.0, 0.0), info.metadata().size()), info.metadata().dpi());
-          xform.setPreRotation(stages.fixOrientationFilter()->settings()->getRotationFor(pid.imageId()));
-          const page_split::Settings::Record rec = stages.pageSplitFilter()->settings()->getPageRecord(pid.imageId());
-          if (rec.params() && !rec.params()->pageLayout().isNull()) {
-            xform.setPreCropArea(rec.params()->pageLayout().pageOutline(pid.subPage()));
-          }
-          if (const std::unique_ptr<deskew::Params> dkParams = stages.deskewFilter()->settings()->getPageParams(pid)) {
-            xform.setPostRotation(dkParams->deskewAngle());
-            if (dkParams->obliqueAngle() != 0.0) {
-              xform.setPostOblique(dkParams->obliqueAngle());
-            }
-          }
-          const QRectF refRect
-              = (existing && !existing->pageRect().isEmpty()) ? existing->pageRect() : xform.resultingRect();
-          const QRectF contentRect(refRect.left() + sc.contentBoxRel->x() * refRect.width(),
-                                   refRect.top() + sc.contentBoxRel->y() * refRect.height(),
-                                   sc.contentBoxRel->width() * refRect.width(),
-                                   sc.contentBoxRel->height() * refRect.height());
-          const QSizeF contentSizeMM = page_layout::Utils::calcRectSizeMM(xform, contentRect);
-          const select_content::Dependencies deps
-              = existing ? existing->dependencies() : select_content::Dependencies();
-          const AutoManualMode pageMode = existing ? existing->pageDetectionMode() : MODE_AUTO;
-          const bool fineTune = existing ? existing->isFineTuningEnabled() : false;
-          select_content::Params newParams(contentRect, contentSizeMM, refRect, deps, sc.mode.value_or(MODE_MANUAL),
-                                           pageMode, fineTune);
-          scSettings->setPageParams(pid, newParams);
-          stages.pageLayoutFilter()->settings()->setContentSizeMM(pid, contentSizeMM);
-        } else if (sc.mode && (*sc.mode == MODE_AUTO)) {
-          scSettings->clearPageParams(pid);
-        } else if (sc.mode && existing) {
-          select_content::Params updated = *existing;
-          updated.setContentDetectionMode(*sc.mode);
-          scSettings->setPageParams(pid, updated);
-        }
-      }
-
-      // 5. margins (per page)
-      if (p.margins) {
-        const MarginsPatch& mg = *p.margins;
-        const auto plSettings = stages.pageLayoutFilter()->settings();
-        if (mg.top || mg.bottom || mg.left || mg.right) {
-          Margins m = plSettings->getHardMarginsMM(pid);
-          if (mg.top) {
-            m.setTop(*mg.top);
-          }
-          if (mg.bottom) {
-            m.setBottom(*mg.bottom);
-          }
-          if (mg.left) {
-            m.setLeft(*mg.left);
-          }
-          if (mg.right) {
-            m.setRight(*mg.right);
-          }
-          plSettings->setHardMarginsMM(pid, m);
-        }
-        if (mg.autoMargins) {
-          plSettings->setPageAutoMarginsEnabled(pid, *mg.autoMargins);
-        }
-        if (mg.alignment) {
-          const page_layout::Alignment merged = mergeAlignment(plSettings->getPageAlignment(pid), *mg.alignment);
-          plSettings->setPageAlignment(pid, merged);
-        }
-      }
-
-      // 6. output (per page)
-      if (p.output) {
-        stages.outputFilter()->applyPageSettings(pid, *p.output);
-        if (p.output->colorMode && report) {
-          report->explicitColorModePages.insert(pid);
-        }
-      }
-    }
+    applyEditToPages(edit, pageInfoById, stages, report);
   }
 
   return true;
