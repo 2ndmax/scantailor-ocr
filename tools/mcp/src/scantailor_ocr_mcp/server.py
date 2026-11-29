@@ -45,6 +45,65 @@ def _format_cli_error(prefix: str, err: str) -> str:
     return f"{prefix}: {detail}" if detail else prefix
 
 
+def _diff_dicts(before: dict[str, Any], after: dict[str, Any]) -> dict[str, Any]:
+    changes: dict[str, Any] = {}
+    for key in sorted(set(before.keys()) | set(after.keys())):
+        in_b = key in before
+        in_a = key in after
+        if in_b and not in_a:
+            changes[key] = {"before": before[key], "after": None}
+        elif not in_b and in_a:
+            changes[key] = {"before": None, "after": after[key]}
+        elif before[key] != after[key]:
+            if isinstance(before[key], dict) and isinstance(after[key], dict):
+                nested = _diff_dicts(before[key], after[key])
+                if nested:
+                    changes[key] = nested
+            else:
+                changes[key] = {"before": before[key], "after": after[key]}
+    return changes
+
+
+def _page_diff_key(page: dict[str, Any]) -> str:
+    base = Path(str(page.get("file", ""))).name
+    if "page" in page:
+        base = f"{base}#{page['page']}"
+    if "subPage" in page:
+        base = f"{base}:{page['subPage']}"
+    return base
+
+
+def _diff_projects(before: dict[str, Any], after: dict[str, Any]) -> dict[str, Any]:
+    project_diff = _diff_dicts(before.get("project", {}), after.get("project", {}))
+    defaults_diff = _diff_dicts(before.get("defaults", {}), after.get("defaults", {}))
+
+    ignored_page_keys = {"file", "outputFile", "pageIndex", "dpiSource"}
+
+    def _strip_page(p: dict[str, Any]) -> dict[str, Any]:
+        return {k: v for k, v in p.items() if k not in ignored_page_keys}
+
+    before_pages = {_page_diff_key(p): p for p in before.get("pages", [])}
+    after_pages = {_page_diff_key(p): p for p in after.get("pages", [])}
+
+    added = sorted(set(after_pages.keys()) - set(before_pages.keys()))
+    removed = sorted(set(before_pages.keys()) - set(after_pages.keys()))
+    changed_pages: list[dict[str, Any]] = []
+    for key in sorted(set(before_pages.keys()) & set(after_pages.keys())):
+        delta = _diff_dicts(_strip_page(before_pages[key]), _strip_page(after_pages[key]))
+        if delta:
+            changed_pages.append({"page": key, "changes": delta})
+
+    has_changes = bool(project_diff or defaults_diff or added or removed or changed_pages)
+    return {
+        "hasChanges": has_changes,
+        "project": project_diff,
+        "defaults": defaults_diff,
+        "pagesAdded": added,
+        "pagesRemoved": removed,
+        "pagesChanged": changed_pages,
+    }
+
+
 def build_server(
     configured_roots: list[Path], max_runs: int = 1
 ) -> tuple[MCPServer, dict[str, Any]]:
@@ -424,6 +483,55 @@ def build_server(
             apply_document=apply_doc,
         )
         return {"job_id": job.id, "state": "running"}
+
+    @server.tool(
+        description=(
+            "Compare two .ScanTailor project files semantically using --project-info (no raw XML "
+            "noise). Reports differences in project settings, defaults, added/removed pages, and "
+            "per-page filter settings. Reads only; both paths must lie inside an allowed folder."
+        )
+    )
+    async def project_diff(
+        before_project: str,
+        after_project: str,
+        ctx: Context = None,  # type: ignore[assignment]
+    ) -> dict[str, Any]:
+        await _ensure_capable()
+        for label, path in (("before_project", before_project), ("after_project", after_project)):
+            if not path.lower().endswith(".scantailor"):
+                _tool_error(f"{label} path must end with .ScanTailor.")
+        roots = await allowed_roots(ctx, state["configured_roots"])
+        if not roots:
+            _tool_error(
+                "No allowed folders. Pass --allow-root <folder> when starting the server, "
+                "or let the client provide roots."
+            )
+        try:
+            before_resolved = resolve_allowed_path(before_project, roots)
+            after_resolved = resolve_allowed_path(after_project, roots)
+        except ValueError as exc:
+            _tool_error(str(exc))
+
+        async def _load_info(path: Path) -> dict[str, Any]:
+            rc, out, err = await _run_cli(["--project-info", str(path)])
+            if rc == 1:
+                _tool_error(_format_cli_error("CLI usage error", err))
+            if rc == 2:
+                _tool_error(_format_cli_error(f"Project unreadable ({path.name})", err))
+            if rc != 0:
+                _tool_error(_format_cli_error(f"CLI failed (exit {rc})", err))
+            try:
+                return validate_cli_json(out)
+            except ValueError as exc:
+                _tool_error(str(exc))
+
+        before_data = await _load_info(before_resolved)
+        after_data = await _load_info(after_resolved)
+        return {
+            "state": "succeeded",
+            "exit_code": 0,
+            "diff": _diff_projects(before_data, after_data),
+        }
 
     return server, state
 

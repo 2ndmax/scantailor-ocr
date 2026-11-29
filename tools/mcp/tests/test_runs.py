@@ -994,3 +994,58 @@ def test_run_start_with_defaults_edits_and_project_apply_edits(cli, tmp_path: Pa
             assert info2.structured_content["project"]["pages"][0]["output"]["colorMode"] == "mixed"
 
     asyncio.run(main())
+
+
+def test_project_diff_detects_changed_page_settings(cli, tmp_path: Path):
+    allowed = tmp_path / "allowed"
+    allowed.mkdir()
+    book = make_book(allowed / "book", 2)
+
+    async def main():
+        server, _ = build_server([allowed])
+        async with Client(server) as client:
+            r = await client.call_tool(
+                "run_start",
+                {"folder": str(book), "profile": "Default", "last_step": "margins"},
+            )
+            sc, _ = await wait_finished(client, r.structured_content["job_id"])
+            assert sc["state"] == "succeeded"
+
+            project = book / "book.ScanTailor"
+            snapshot = book / "before.ScanTailor"
+            shutil.copyfile(project, snapshot)
+
+            # Identical projects -> hasChanges False
+            d0 = await client.call_tool(
+                "project_diff",
+                {"before_project": str(snapshot), "after_project": str(project)},
+            )
+            assert d0.is_error is False
+            assert d0.structured_content["diff"]["hasChanges"] is False
+
+            # Apply an edit to page 1 and diff again
+            r_edit = await client.call_tool(
+                "project_apply_edits",
+                {
+                    "project": str(project),
+                    "edits": [{"pages": "1", "output": {"colorMode": "color-grayscale"}}],
+                    "pages": [1],
+                    "last_step": "margins",
+                },
+            )
+            sc_edit, _ = await wait_finished(client, r_edit.structured_content["job_id"])
+            assert sc_edit["state"] == "succeeded"
+
+            d1 = await client.call_tool(
+                "project_diff",
+                {"before_project": str(snapshot), "after_project": str(project)},
+            )
+            assert d1.is_error is False
+            diff = d1.structured_content["diff"]
+            assert diff["hasChanges"] is True
+            assert len(diff["pagesChanged"]) == 1
+            assert diff["pagesChanged"][0]["changes"]["output"]["colorMode"]["after"] == (
+                "color-grayscale"
+            )
+
+    asyncio.run(main())
