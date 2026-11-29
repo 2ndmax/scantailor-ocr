@@ -372,7 +372,6 @@ GrayImage grayMScaleMap(GrayImage const& src, int const radius, float const coef
   float immean, imt, kover, sensitivity, sensdiv, senspos, sensinv;
   unsigned int pim, immin, immax, cnth, cntw, level = 0;
   unsigned int maskbl, maskover, tim;
-  unsigned long int idx;
 
   whcp = (h + w) >> 1;
   blsz = 1;

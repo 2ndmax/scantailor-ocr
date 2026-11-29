@@ -45,7 +45,10 @@ struct ChannelLuts {
   std::array<uint8_t, 256> blue;
 };
 
-ChannelLuts buildChannelLuts(const uint8_t tone[256], const int temperature, const int tint, const bool inverted) {
+ChannelLuts buildChannelLuts(const std::array<uint8_t, 256>& tone,
+                             const int temperature,
+                             const int tint,
+                             const bool inverted) {
   // Temperature: positive = warmer (more red, less blue). Tint: positive = magenta (less green).
   const double redFactor = 1.0 + temperature / 100.0 * 0.30;
   const double blueFactor = 1.0 - temperature / 100.0 * 0.30;
@@ -224,7 +227,7 @@ void PhotoAdjustments::setBlacks(const int value) {
   m_blacks = clampValue(value);
 }
 
-void PhotoAdjustments::buildToneTable(uint8_t table[256]) const {
+void PhotoAdjustments::buildToneTable(std::array<uint8_t, 256>& table) const {
   // The formulas of ScanTailor Spectre, applied in the order of the sliders:
   // exposure sets the overall brightness, contrast shapes the midtones, highlights and shadows
   // the bright and dark parts, whites and blacks the ends of the range.
@@ -279,7 +282,7 @@ void PhotoAdjustments::applyInPlace(QImage& image, const BinaryImage* mask, cons
     throw std::invalid_argument("PhotoAdjustments: the mask doesn't match the image.");
   }
 
-  uint8_t tone[256];
+  std::array<uint8_t, 256> tone{};
   buildToneTable(tone);
   const ChannelLuts luts = buildChannelLuts(tone, m_temperature, m_tint, inverted);
 

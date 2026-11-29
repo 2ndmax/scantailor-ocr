@@ -8,6 +8,7 @@
 
 #include <QDomDocument>
 #include <QImage>
+#include <array>
 #include <boost/test/unit_test.hpp>
 
 namespace Tests {
@@ -45,7 +46,7 @@ BOOST_AUTO_TEST_CASE(default_is_neutral_and_changes_nothing) {
   BOOST_CHECK(adjustments.isDefault());
   BOOST_CHECK(adjustments.isNeutral());
 
-  uint8_t table[256];
+  std::array<uint8_t, 256> table{};
   adjustments.buildToneTable(table);
   for (int i = 0; i < 256; ++i) {
     BOOST_REQUIRE_EQUAL(table[i], i);
@@ -191,7 +192,7 @@ BOOST_AUTO_TEST_CASE(temperature_warms_and_tint_changes_green) {
 BOOST_AUTO_TEST_CASE(highlights_and_shadows_brighten_when_positive) {
   PhotoAdjustments highlights;
   highlights.setHighlights(50);
-  uint8_t table[256];
+  std::array<uint8_t, 256> table{};
   highlights.buildToneTable(table);
   BOOST_CHECK_GT(table[200], 200);
   BOOST_CHECK_EQUAL(table[20], 20);

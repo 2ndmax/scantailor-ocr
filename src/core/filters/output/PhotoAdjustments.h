@@ -4,6 +4,7 @@
 #ifndef SCANTAILOR_OUTPUT_PHOTOADJUSTMENTS_H_
 #define SCANTAILOR_OUTPUT_PHOTOADJUSTMENTS_H_
 
+#include <array>
 #include <cstdint>
 
 class QDomDocument;
@@ -86,7 +87,7 @@ class PhotoAdjustments {
   void setKeepWhite(bool keep) { m_keepWhite = keep; }
 
   /** The tone curve without temperature and tint, for tests. */
-  void buildToneTable(uint8_t table[256]) const;
+  void buildToneTable(std::array<uint8_t, 256>& table) const;
 
  private:
   int m_temperature = 0;
