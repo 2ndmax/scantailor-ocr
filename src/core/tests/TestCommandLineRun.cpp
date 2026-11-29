@@ -11,6 +11,7 @@
 #include <PageId.h>
 #include <PageSequence.h>
 #include <ProcessingOptions.h>
+#include <ProjectEditApplier.h>
 #include <ProjectFiles.h>
 #include <ProjectLock.h>
 #include <ProjectPages.h>
@@ -3451,13 +3452,24 @@ BOOST_AUTO_TEST_CASE(test_project_info_includes_settings_defaults_and_pages_filt
     BOOST_CHECK(info["project"].toObject()["ocr"].toObject().contains(QStringLiteral("languages")));
     BOOST_CHECK_GT(info["defaults"].toObject()["output"].toObject()["dpi"].toInt(), 0);
 
+    const QJsonArray images = info["images"].toArray();
+    BOOST_REQUIRE_EQUAL(images.size(), 2);
+    const QJsonObject img1 = images[0].toObject();
+    BOOST_CHECK_EQUAL(img1["imageIndex"].toInt(), 1);
+    BOOST_CHECK(img1.contains(QStringLiteral("file")));
+    BOOST_CHECK(img1.contains(QStringLiteral("dpi")));
+    BOOST_CHECK_EQUAL(img1["dpiSource"].toString().toStdString(), "file");
+    BOOST_CHECK_EQUAL(img1["fixOrientation"].toObject()["rotation"].toInt(), 0);
+    BOOST_CHECK(img1["pageSplit"].toObject().contains(QStringLiteral("layoutType")));
+
     const QJsonArray pages = info["pages"].toArray();
     BOOST_REQUIRE_EQUAL(pages.size(), 2);
     const QJsonObject p1 = pages[0].toObject();
     BOOST_CHECK_EQUAL(p1["pageIndex"].toInt(), 1);
-    BOOST_CHECK_EQUAL(p1["fixOrientation"].toObject()["rotation"].toInt(), 0);
-    BOOST_CHECK(p1["pageSplit"].toObject().contains(QStringLiteral("layoutType")));
+    BOOST_CHECK(!p1.contains(QStringLiteral("fixOrientation")));
+    BOOST_CHECK(!p1.contains(QStringLiteral("pageSplit")));
     BOOST_CHECK(p1["deskew"].toObject().contains(QStringLiteral("angleDeg")));
+    BOOST_CHECK(p1["deskew"].toObject().contains(QStringLiteral("obliqueMode")));
     BOOST_CHECK(p1["selectContent"].toObject().contains(QStringLiteral("contentBox")));
     const QJsonObject box = p1["selectContent"].toObject()["contentBox"].toObject();
     BOOST_CHECK_GE(box["x"].toDouble(), 0.0);
@@ -3476,6 +3488,9 @@ BOOST_AUTO_TEST_CASE(test_project_info_includes_settings_defaults_and_pages_filt
                       CommandLineRun::SUCCESS);
 
     const QJsonObject info = QJsonDocument::fromJson(infoOut.toUtf8()).object();
+    const QJsonArray images = info["images"].toArray();
+    BOOST_REQUIRE_EQUAL(images.size(), 1);
+    BOOST_CHECK_EQUAL(images[0].toObject()["imageIndex"].toInt(), 2);
     const QJsonArray pages = info["pages"].toArray();
     BOOST_REQUIRE_EQUAL(pages.size(), 1);
     BOOST_CHECK_EQUAL(pages[0].toObject()["pageIndex"].toInt(), 2);
@@ -3490,7 +3505,7 @@ BOOST_AUTO_TEST_CASE(test_apply_json_defaults_edits_cascade_and_validation) {
   BOOST_REQUIRE(!Tests::saveTextPageScan(inputDir + QStringLiteral("/p1.png"), 300).imageInfo().empty());
   BOOST_REQUIRE(!Tests::saveTextPageScan(inputDir + QStringLiteral("/p2.png"), 300).imageInfo().empty());
 
-  // 1. Folder mode with project + defaults + edits (applied before processing, D-05/D-12/D-17)
+  // 1. Folder mode with project + defaults + imageEdits + edits (applied before processing, D-05/D-12/D-17)
   {
     const QByteArray applyJson = R"json({
       "schemaVersion": 1,
@@ -3503,6 +3518,12 @@ BOOST_AUTO_TEST_CASE(test_apply_json_defaults_edits_cascade_and_validation) {
         "pageSplit": { "layoutType": "single-uncut" },
         "output": { "dpi": 400, "colorMode": "black-and-white" }
       },
+      "imageEdits": [
+        {
+          "images": [{ "file": "p2.png" }],
+          "fixOrientation": { "rotation": 90 }
+        }
+      ],
       "edits": [
         {
           "pages": [{ "file": "p1.png" }],
@@ -3538,12 +3559,15 @@ BOOST_AUTO_TEST_CASE(test_apply_json_defaults_edits_cascade_and_validation) {
     BOOST_CHECK_EQUAL(info["project"].toObject()["ocr"].toObject()["languages"].toArray()[0].toString().toStdString(),
                       "deu");
 
+    const QJsonArray images = info["images"].toArray();
+    BOOST_REQUIRE_EQUAL(images.size(), 2);
+    BOOST_CHECK_EQUAL(images[0].toObject()["fixOrientation"].toObject()["rotation"].toInt(), 270);
+    BOOST_CHECK_EQUAL(images[1].toObject()["fixOrientation"].toObject()["rotation"].toInt(), 90);
+
     const QJsonArray pages = info["pages"].toArray();
     BOOST_REQUIRE_EQUAL(pages.size(), 2);
     const QJsonObject p1 = pages[0].toObject();
     const QJsonObject p2 = pages[1].toObject();
-    BOOST_CHECK_EQUAL(p1["fixOrientation"].toObject()["rotation"].toInt(), 270);
-    BOOST_CHECK_EQUAL(p2["fixOrientation"].toObject()["rotation"].toInt(), 270);
     BOOST_CHECK_CLOSE(p1["deskew"].toObject()["angleDeg"].toDouble(), 1.5, 1e-4);
     BOOST_CHECK_EQUAL(p1["deskew"].toObject()["mode"].toString().toStdString(), "manual");
     BOOST_CHECK_EQUAL(p1["output"].toObject()["dpi"].toInt(), 400);
@@ -3600,12 +3624,26 @@ BOOST_AUTO_TEST_CASE(test_apply_json_defaults_edits_cascade_and_validation) {
     BOOST_CHECK_EQUAL(pages[0].toObject()["selectContent"].toObject()["mode"].toString().toStdString(), "manual");
   }
 
-  // 3. Intra-entry contradiction and unknown field -> USAGE_ERROR (Exit 1), nothing applied (D-18)
-  for (const QByteArray& badJson : {
-           QByteArray(R"json({"schemaVersion":1,"edits":[{"pages":"1","deskew":{"mode":"auto","angleDeg":2.0}}]})json"),
-           QByteArray(R"json({"schemaVersion":1,"unknownKey":{}})json"),
-           QByteArray(R"json({"schemaVersion":1,"edits":[{"pages":"99","deskew":{"angleDeg":1.0}}]})json"),
-       }) {
+  // 3. Rejects image-level keys in edits[], side suffixes in imageEdits[], splitLine+splitLines, and bad selectors
+  for (
+      const QByteArray& badJson : {
+          QByteArray(R"json({"schemaVersion":1,"edits":[{"pages":"1","deskew":{"mode":"auto","angleDeg":2.0}}]})json"),
+          QByteArray(R"json({"schemaVersion":1,"edits":[{"pages":"1","fixOrientation":{"rotation":90}}]})json"),
+          QByteArray(
+              R"json({"schemaVersion":1,"edits":[{"pages":"1","pageSplit":{"layoutType":"single-uncut"}}]})json"),
+          QByteArray(
+              R"json({"schemaVersion":1,"imageEdits":[{"images":"p1.png:L","fixOrientation":{"rotation":90}}]})json"),
+          QByteArray(R"json({"schemaVersion":1,"imageEdits":[{"images":"1:R","fixOrientation":{"rotation":90}}]})json"),
+          QByteArray(
+              R"json({"schemaVersion":1,"imageEdits":[{"images":"1","pageSplit":{"layoutType":"two-pages","splitLine":0.5,"splitLines":[0.5]}}]})json"),
+          QByteArray(
+              R"json({"schemaVersion":1,"imageEdits":[{"images":"1","pageSplit":{"layoutType":"two-pages","splitLines":[0.2,0.8]}}]})json"),
+          QByteArray(
+              R"json({"schemaVersion":1,"edits":[{"pages":"1","deskew":{"obliqueMode":"auto","obliqueDeg":1.0}}]})json"),
+          QByteArray(R"json({"schemaVersion":1,"unknownKey":{}})json"),
+          QByteArray(R"json({"schemaVersion":1,"edits":[{"pages":"99","deskew":{"angleDeg":1.0}}]})json"),
+          QByteArray(R"json({"schemaVersion":1,"imageEdits":[{"images":"99","fixOrientation":{"rotation":90}}]})json"),
+      }) {
     CommandLineRun::Options opts;
     opts.projectFile = projectFile;
     opts.lastStep = CommandLineRun::Options::MARGINS;
@@ -3616,6 +3654,281 @@ BOOST_AUTO_TEST_CASE(test_apply_json_defaults_edits_cascade_and_validation) {
     QTextStream errStream(&err);
     const std::atomic<bool> cancel(false);
     BOOST_CHECK_EQUAL(CommandLineRun::run(opts, outStream, errStream, cancel), CommandLineRun::USAGE_ERROR);
+  }
+}
+
+BOOST_AUTO_TEST_CASE(apply_project_info_roundtrip_parity) {
+  // Test A: project + defaults roundtrip
+  {
+    QTemporaryDir dir;
+    BOOST_REQUIRE(dir.isValid());
+    const QString inputDir = dir.filePath("book_a");
+    BOOST_REQUIRE(QDir().mkpath(inputDir));
+    BOOST_REQUIRE(!Tests::saveTextPageScan(inputDir + QStringLiteral("/p1.png"), 300).imageInfo().empty());
+
+    const QByteArray applyJson = R"json({
+      "schemaVersion": 1,
+      "project": {
+        "layoutDirection": "RTL",
+        "ocr": { "languages": ["deu", "eng"] },
+        "exportFormats": ["pdf", "txt", "hocr", "alto"]
+      },
+      "defaults": {
+        "fixOrientation": { "rotation": 90 },
+        "pageSplit": { "layoutType": "single-uncut" },
+        "deskew": { "mode": "manual", "angleDeg": 1.25, "obliqueMode": "manual" },
+        "selectContent": { "mode": "manual" },
+        "margins": {
+          "top": 11.5,
+          "bottom": 12.5,
+          "left": 8.0,
+          "right": 9.0,
+          "autoMargins": true,
+          "alignment": { "vertical": "top", "horizontal": "left", "null": false, "scaleToFit": true }
+        },
+        "output": {
+          "dpi": 400,
+          "dpiY": 450,
+          "colorMode": "mixed",
+          "binarizationMethod": "sauvola",
+          "thresholdAdjustment": -7,
+          "despeckleLevel": 1.0,
+          "dewarpingMode": "marginal"
+        }
+      }
+    })json";
+
+    CommandLineRun::Options opts;
+    opts.inputFolder = inputDir;
+    opts.profile = QStringLiteral("Default");
+    opts.lastStep = CommandLineRun::Options::MARGINS;
+    opts.applyJson = applyJson;
+
+    QString out;
+    QString err;
+    QTextStream outStream(&out);
+    QTextStream errStream(&err);
+    BOOST_CHECK_EQUAL(CommandLineRun::run(opts, outStream, errStream, std::atomic<bool>(false)),
+                      CommandLineRun::SUCCESS);
+
+    const QString projectFile = inputDir + QStringLiteral("/book_a.ScanTailor");
+    QString infoOut;
+    QString infoErr;
+    QTextStream infoOutStream(&infoOut);
+    QTextStream infoErrStream(&infoErr);
+    BOOST_CHECK_EQUAL(CommandLineRun::projectInfo(projectFile, infoOutStream, infoErrStream), CommandLineRun::SUCCESS);
+    const QJsonObject info = QJsonDocument::fromJson(infoOut.toUtf8()).object();
+
+    const QJsonObject proj = info["project"].toObject();
+    BOOST_CHECK_EQUAL(proj["layoutDirection"].toString().toStdString(), "RTL");
+    BOOST_REQUIRE_EQUAL(proj["ocr"].toObject()["languages"].toArray().size(), 2);
+    BOOST_CHECK_EQUAL(proj["ocr"].toObject()["languages"].toArray()[0].toString().toStdString(), "deu");
+    BOOST_CHECK_EQUAL(proj["ocr"].toObject()["languages"].toArray()[1].toString().toStdString(), "eng");
+    BOOST_CHECK_EQUAL(proj["exportFormats"].toArray().size(), 4);
+
+    const QJsonObject def = info["defaults"].toObject();
+    BOOST_CHECK_EQUAL(def["fixOrientation"].toObject()["rotation"].toInt(), 90);
+    BOOST_CHECK_EQUAL(def["pageSplit"].toObject()["layoutType"].toString().toStdString(), "single-uncut");
+    BOOST_CHECK_EQUAL(def["deskew"].toObject()["mode"].toString().toStdString(), "manual");
+    BOOST_CHECK_CLOSE(def["deskew"].toObject()["angleDeg"].toDouble(), 1.25, 1e-4);
+    BOOST_CHECK_EQUAL(def["deskew"].toObject()["obliqueMode"].toString().toStdString(), "manual");
+    BOOST_CHECK_EQUAL(def["selectContent"].toObject()["mode"].toString().toStdString(), "manual");
+    const QJsonObject mg = def["margins"].toObject();
+    BOOST_CHECK_CLOSE(mg["top"].toDouble(), 11.5, 1e-4);
+    BOOST_CHECK_CLOSE(mg["bottom"].toDouble(), 12.5, 1e-4);
+    BOOST_CHECK_CLOSE(mg["left"].toDouble(), 8.0, 1e-4);
+    BOOST_CHECK_CLOSE(mg["right"].toDouble(), 9.0, 1e-4);
+    BOOST_CHECK_EQUAL(mg["autoMargins"].toBool(), true);
+    BOOST_CHECK_EQUAL(mg["alignment"].toObject()["vertical"].toString().toStdString(), "top");
+    BOOST_CHECK_EQUAL(mg["alignment"].toObject()["horizontal"].toString().toStdString(), "left");
+    BOOST_CHECK_EQUAL(mg["alignment"].toObject()["null"].toBool(), false);
+    BOOST_CHECK_EQUAL(mg["alignment"].toObject()["scaleToFit"].toBool(), true);
+    const QJsonObject op = def["output"].toObject();
+    BOOST_CHECK_EQUAL(op["dpi"].toInt(), 400);
+    BOOST_CHECK_EQUAL(op["dpiY"].toInt(), 450);
+    BOOST_CHECK_EQUAL(op["colorMode"].toString().toStdString(), "mixed");
+    BOOST_CHECK_EQUAL(op["binarizationMethod"].toString().toStdString(), "sauvola");
+    BOOST_CHECK_EQUAL(op["thresholdAdjustment"].toInt(), -7);
+    BOOST_CHECK_CLOSE(op["despeckleLevel"].toDouble(), 1.0, 1e-4);
+    BOOST_CHECK_EQUAL(op["dewarpingMode"].toString().toStdString(), "marginal");
+
+    QJsonObject roundtrip;
+    roundtrip["schemaVersion"] = 1;
+    roundtrip["project"] = proj;
+    roundtrip["defaults"] = def;
+    ProjectEditApplier::Document reparsed;
+    QString parseErr;
+    BOOST_CHECK_MESSAGE(ProjectEditApplier::parse(QJsonDocument(roundtrip).toJson(), &reparsed, &parseErr),
+                        parseErr.toStdString());
+  }
+
+  // Test B: imageEdits <-> images & edits <-> pages roundtrip (+ imageEdits layout change before edits)
+  {
+    QTemporaryDir dir;
+    BOOST_REQUIRE(dir.isValid());
+    const QString inputDir = dir.filePath("book_b");
+    BOOST_REQUIRE(QDir().mkpath(inputDir));
+    BOOST_REQUIRE(!Tests::saveTextPageScan(inputDir + QStringLiteral("/p1.png"), 300).imageInfo().empty());
+    BOOST_REQUIRE(!Tests::saveTextPageScan(inputDir + QStringLiteral("/p2.png"), 300).imageInfo().empty());
+
+    const QByteArray applyJson = R"json({
+      "schemaVersion": 1,
+      "imageEdits": [
+        {
+          "images": "1",
+          "fixOrientation": { "rotation": 90 },
+          "pageSplit": {
+            "layoutType": "page-plus-offcut",
+            "mode": "manual",
+            "splitLines": [
+              { "p1": { "x": 0.1, "y": 0.0 }, "p2": { "x": 0.1, "y": 1.0 } },
+              { "p1": { "x": 0.9, "y": 0.0 }, "p2": { "x": 0.9, "y": 1.0 } }
+            ]
+          }
+        },
+        {
+          "images": "2",
+          "pageSplit": {
+            "layoutType": "two-pages",
+            "mode": "manual",
+            "splitLines": [0.5]
+          }
+        }
+      ],
+      "edits": [
+        {
+          "pages": "1",
+          "deskew": { "mode": "manual", "angleDeg": -2.5, "obliqueMode": "manual", "obliqueDeg": 1.5 },
+          "selectContent": { "mode": "manual", "contentBox": { "x": 0.15, "y": 0.2, "w": 0.7, "h": 0.6 } },
+          "margins": {
+            "top": 12.0,
+            "bottom": 14.0,
+            "left": 9.0,
+            "right": 11.0,
+            "autoMargins": false,
+            "alignment": { "vertical": "bottom", "horizontal": "right", "null": false, "scaleToFit": true }
+          },
+          "output": {
+            "dpi": 350,
+            "dpiY": 400,
+            "colorMode": "color-grayscale",
+            "binarizationMethod": "wolf",
+            "thresholdAdjustment": 8,
+            "despeckleLevel": 2.0,
+            "dewarpingMode": "trapezoid"
+          }
+        },
+        {
+          "pages": "p2.png:R",
+          "deskew": { "obliqueMode": "manual", "obliqueDeg": -1.0 }
+        }
+      ]
+    })json";
+
+    CommandLineRun::Options opts;
+    opts.inputFolder = inputDir;
+    opts.profile = QStringLiteral("Default");
+    opts.lastStep = CommandLineRun::Options::MARGINS;
+    opts.applyJson = applyJson;
+
+    QString out;
+    QString err;
+    QTextStream outStream(&out);
+    QTextStream errStream(&err);
+    BOOST_CHECK_MESSAGE(
+        CommandLineRun::run(opts, outStream, errStream, std::atomic<bool>(false)) == CommandLineRun::SUCCESS,
+        err.toStdString());
+
+    const QString projectFile = inputDir + QStringLiteral("/book_b.ScanTailor");
+    QString infoOut;
+    QString infoErr;
+    QTextStream infoOutStream(&infoOut);
+    QTextStream infoErrStream(&infoErr);
+    BOOST_CHECK_EQUAL(CommandLineRun::projectInfo(projectFile, infoOutStream, infoErrStream), CommandLineRun::SUCCESS);
+    const QJsonObject info = QJsonDocument::fromJson(infoOut.toUtf8()).object();
+
+    const QJsonArray images = info["images"].toArray();
+    BOOST_REQUIRE_EQUAL(images.size(), 2);
+    const QJsonObject img0 = images[0].toObject();
+    BOOST_CHECK_EQUAL(img0["fixOrientation"].toObject()["rotation"].toInt(), 90);
+    const QJsonObject ps0 = img0["pageSplit"].toObject();
+    BOOST_CHECK_EQUAL(ps0["layoutType"].toString().toStdString(), "page-plus-offcut");
+    BOOST_CHECK_EQUAL(ps0["mode"].toString().toStdString(), "manual");
+    BOOST_REQUIRE_EQUAL(ps0["splitLines"].toArray().size(), 2);
+    BOOST_CHECK_CLOSE(ps0["splitLines"].toArray()[0].toObject()["p1"].toObject()["x"].toDouble(), 0.1, 1e-3);
+    BOOST_CHECK_CLOSE(ps0["splitLines"].toArray()[1].toObject()["p1"].toObject()["x"].toDouble(), 0.9, 1e-3);
+
+    const QJsonArray pages = info["pages"].toArray();
+    // Image 1 -> 1 page (page-plus-offcut), Image 2 -> 2 pages (two-pages) => 3 pages total.
+    BOOST_REQUIRE_EQUAL(pages.size(), 3);
+    const QJsonObject page0 = pages[0].toObject();
+    const QJsonObject dk0 = page0["deskew"].toObject();
+    BOOST_CHECK_EQUAL(dk0["mode"].toString().toStdString(), "manual");
+    BOOST_CHECK_CLOSE(dk0["angleDeg"].toDouble(), -2.5, 1e-4);
+    BOOST_CHECK_EQUAL(dk0["obliqueMode"].toString().toStdString(), "manual");
+    BOOST_CHECK_CLOSE(dk0["obliqueDeg"].toDouble(), 1.5, 1e-4);
+
+    const QJsonObject sc0 = page0["selectContent"].toObject();
+    BOOST_CHECK_EQUAL(sc0["mode"].toString().toStdString(), "manual");
+    BOOST_CHECK_CLOSE(sc0["contentBox"].toObject()["x"].toDouble(), 0.15, 1e-4);
+    BOOST_CHECK_CLOSE(sc0["contentBox"].toObject()["y"].toDouble(), 0.2, 1e-4);
+    BOOST_CHECK_CLOSE(sc0["contentBox"].toObject()["w"].toDouble(), 0.7, 1e-4);
+    BOOST_CHECK_CLOSE(sc0["contentBox"].toObject()["h"].toDouble(), 0.6, 1e-4);
+
+    const QJsonObject mg0 = page0["margins"].toObject();
+    BOOST_CHECK_CLOSE(mg0["top"].toDouble(), 12.0, 1e-4);
+    BOOST_CHECK_CLOSE(mg0["bottom"].toDouble(), 14.0, 1e-4);
+    BOOST_CHECK_CLOSE(mg0["left"].toDouble(), 9.0, 1e-4);
+    BOOST_CHECK_CLOSE(mg0["right"].toDouble(), 11.0, 1e-4);
+    BOOST_CHECK_EQUAL(mg0["autoMargins"].toBool(), false);
+    BOOST_CHECK_EQUAL(mg0["alignment"].toObject()["vertical"].toString().toStdString(), "bottom");
+    BOOST_CHECK_EQUAL(mg0["alignment"].toObject()["horizontal"].toString().toStdString(), "right");
+    BOOST_CHECK_EQUAL(mg0["alignment"].toObject()["null"].toBool(), false);
+    BOOST_CHECK_EQUAL(mg0["alignment"].toObject()["scaleToFit"].toBool(), true);
+
+    const QJsonObject op0 = page0["output"].toObject();
+    BOOST_CHECK_EQUAL(op0["dpi"].toInt(), 350);
+    BOOST_CHECK_EQUAL(op0["dpiY"].toInt(), 400);
+    BOOST_CHECK_EQUAL(op0["colorMode"].toString().toStdString(), "color-grayscale");
+    BOOST_CHECK_EQUAL(op0["binarizationMethod"].toString().toStdString(), "wolf");
+    BOOST_CHECK_EQUAL(op0["thresholdAdjustment"].toInt(), 8);
+    BOOST_CHECK_CLOSE(op0["despeckleLevel"].toDouble(), 2.0, 1e-4);
+    BOOST_CHECK_EQUAL(op0["dewarpingMode"].toString().toStdString(), "trapezoid");
+
+    // Verify 2:R oblique patch preserved from imageEdits -> edits resolution
+    const QJsonObject page2Right = pages[2].toObject();
+    BOOST_CHECK_EQUAL(page2Right["subPage"].toString().toStdString(), "right");
+    BOOST_CHECK_EQUAL(page2Right["deskew"].toObject()["obliqueMode"].toString().toStdString(), "manual");
+    BOOST_CHECK_CLOSE(page2Right["deskew"].toObject()["obliqueDeg"].toDouble(), -1.0, 1e-4);
+
+    // Strip explicit read-only allowlist from images[0] and pages[0] and re-parse as imageEdits[0] and edits[0]
+    QJsonObject imageEdit0 = img0;
+    for (const QString& roKey : {QStringLiteral("file"), QStringLiteral("page"), QStringLiteral("imageIndex"),
+                                 QStringLiteral("dpi"), QStringLiteral("dpiSource")}) {
+      imageEdit0.remove(roKey);
+    }
+    imageEdit0["images"] = QStringLiteral("1");
+
+    QJsonObject pageEdit0 = page0;
+    for (const QString& roKey : {QStringLiteral("file"), QStringLiteral("page"), QStringLiteral("subPage"),
+                                 QStringLiteral("dpi"), QStringLiteral("dpiSource"), QStringLiteral("colorMode"),
+                                 QStringLiteral("outputFile"), QStringLiteral("pageIndex")}) {
+      pageEdit0.remove(roKey);
+    }
+    QJsonObject scEdit0 = pageEdit0["selectContent"].toObject();
+    scEdit0.remove(QStringLiteral("widthMM"));
+    scEdit0.remove(QStringLiteral("heightMM"));
+    pageEdit0["selectContent"] = scEdit0;
+    pageEdit0["pages"] = QStringLiteral("1");
+
+    QJsonObject roundtrip;
+    roundtrip["schemaVersion"] = 1;
+    roundtrip["imageEdits"] = QJsonArray{imageEdit0};
+    roundtrip["edits"] = QJsonArray{pageEdit0};
+    ProjectEditApplier::Document reparsed;
+    QString parseErr;
+    BOOST_CHECK_MESSAGE(ProjectEditApplier::parse(QJsonDocument(roundtrip).toJson(), &reparsed, &parseErr),
+                        parseErr.toStdString());
   }
 }
 

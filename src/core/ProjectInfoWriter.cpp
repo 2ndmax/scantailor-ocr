@@ -24,6 +24,7 @@
 #include "filters/deskew/Params.h"
 #include "filters/deskew/Settings.h"
 #include "filters/fix_orientation/Settings.h"
+#include "filters/output/Filter.h"
 #include "filters/page_layout/Alignment.h"
 #include "filters/page_layout/Params.h"
 #include "filters/page_layout/Settings.h"
@@ -130,6 +131,7 @@ QJsonObject serializeDefaults(const DefaultParams& defParams) {
   QJsonObject dk;
   dk["mode"] = cli_json::autoManualModeName(defParams.getDeskewParams().getMode());
   dk["angleDeg"] = deskew::degreesToSpinBox(defParams.getDeskewParams().getDeskewAngleDeg());
+  dk["obliqueMode"] = defParams.getDeskewParams().isAutoOblique() ? QStringLiteral("auto") : QStringLiteral("manual");
   defaultsObj["deskew"] = dk;
 
   QJsonObject sc;
@@ -148,9 +150,15 @@ QJsonObject serializeDefaults(const DefaultParams& defParams) {
   defaultsObj["margins"] = mg;
 
   const DefaultParams::OutputParams& outDef = defParams.getOutputParams();
+  const output::BlackWhiteOptions& bw = outDef.getColorParams().blackWhiteOptions();
   QJsonObject op;
   op["dpi"] = outDef.getDpi().horizontal();
+  if (outDef.getDpi().vertical() != outDef.getDpi().horizontal()) {
+    op["dpiY"] = outDef.getDpi().vertical();
+  }
   op["colorMode"] = cli_json::colorModeName(outDef.getColorParams().colorMode());
+  op["binarizationMethod"] = output::Filter::formatBinarizationMethodName(bw.getBinarizationMethod());
+  op["thresholdAdjustment"] = bw.values().thresholdAdjustment;
   op["despeckleLevel"] = outDef.getDespeckleLevel();
   op["dewarpingMode"] = output::DewarpingOptions::formatDewarpingMode(outDef.getDewarpingOptions().dewarpingMode());
   defaultsObj["output"] = op;
@@ -206,6 +214,7 @@ void appendPageDeskew(const StageSequence& stages, const PageId& pageId, QJsonOb
   QJsonObject dk;
   dk["mode"] = cli_json::autoManualModeName(dkParams->mode());
   dk["angleDeg"] = deskew::degreesToSpinBox(dkParams->deskewAngle());
+  dk["obliqueMode"] = cli_json::autoManualModeName(dkParams->obliqueMode());
   dk["obliqueDeg"] = dkParams->obliqueAngle();
   pageObj["deskew"] = dk;
 }
@@ -266,18 +275,77 @@ QJsonObject serializePageOutput(const StageSequence& stages, const PageId& pageI
   return op;
 }
 
+QJsonObject serializeImage(const PageInfo& image, const int imageIndex, const StageSequence& stages) {
+  QJsonObject imgObj;
+  imgObj["file"] = cli_json::nativePath(image.imageId().filePath());
+  if (image.imageId().isMultiPageFile()) {
+    imgObj["page"] = image.imageId().page();
+  }
+  imgObj["imageIndex"] = imageIndex;
+  imgObj["dpi"] = cli_json::dpiObject(image.metadata().dpi());
+  imgObj["dpiSource"] = QStringLiteral("file");
+  imgObj["fixOrientation"] = serializePageFixOrientation(stages, image.imageId());
+  imgObj["pageSplit"] = serializePageSplit(stages, image.imageId());
+  return imgObj;
+}
+
+std::set<ImageId> collectSelectedImages(const PageSequence& allPages, const std::set<PageId>* selectedPages) {
+  std::set<ImageId> selectedImages;
+  if (!selectedPages) {
+    return selectedImages;
+  }
+  for (const PageInfo& page : allPages) {
+    if (page_spec::isPageInSelection(page.id(), selectedPages)) {
+      selectedImages.insert(page.imageId());
+    }
+  }
+  return selectedImages;
+}
+
+QJsonArray serializeImages(const ProjectSession& session,
+                           const PageSequence& allPages,
+                           const std::set<PageId>* selectedPages) {
+  const StageSequence& stages = *session.stages;
+  const PageSequence allImages = session.pages->toPageSequence(IMAGE_VIEW);
+  const std::set<ImageId> selectedImages = collectSelectedImages(allPages, selectedPages);
+
+  QJsonArray images;
+  int imageIndex = 0;
+  for (const PageInfo& image : allImages) {
+    ++imageIndex;
+    if (selectedPages && (selectedImages.count(image.imageId()) == 0)) {
+      continue;
+    }
+    images.append(serializeImage(image, imageIndex, stages));
+  }
+  return images;
+}
+
 QJsonObject serializePage(const PageInfo& page, const int pageIndex, const ProjectSession& session) {
   const StageSequence& stages = *session.stages;
   const output::ColorMode mode = stages.outputFilter()->colorMode(page.id());
   QJsonObject pageObj = cli_json::basePageObject(page, session, QStringLiteral("file"), mode);
   pageObj["pageIndex"] = pageIndex;
-  pageObj["fixOrientation"] = serializePageFixOrientation(stages, page.imageId());
-  pageObj["pageSplit"] = serializePageSplit(stages, page.imageId());
   appendPageDeskew(stages, page.id(), pageObj);
   appendPageSelectContent(stages, page.id(), pageObj);
   appendPageMargins(stages, page.id(), pageObj);
   pageObj["output"] = serializePageOutput(stages, page.id());
   return pageObj;
+}
+
+QJsonArray serializePages(const ProjectSession& session,
+                          const PageSequence& allPages,
+                          const std::set<PageId>* selectedPages) {
+  QJsonArray pages;
+  int pageIndex = 0;
+  for (const PageInfo& page : allPages) {
+    ++pageIndex;
+    if (selectedPages && !page_spec::isPageInSelection(page.id(), selectedPages)) {
+      continue;
+    }
+    pages.append(serializePage(page, pageIndex, session));
+  }
+  return pages;
 }
 
 }  // namespace
@@ -296,17 +364,8 @@ void writeProjectInfo(const QString& projectFile,
   root["outputFolder"] = cli_json::nativePath(session.outFileNameGen.outDir());
   root["project"] = serializeProjectMetadata(session);
   root["defaults"] = serializeDefaults(*stages.defaultParams());
-
-  QJsonArray pages;
-  int pageIndex = 0;
-  for (const PageInfo& page : allPages) {
-    ++pageIndex;
-    if (selectedPages && !page_spec::isPageInSelection(page.id(), selectedPages)) {
-      continue;
-    }
-    pages.append(serializePage(page, pageIndex, session));
-  }
-  root["pages"] = pages;
+  root["images"] = serializeImages(session, allPages, selectedPages);
+  root["pages"] = serializePages(session, allPages, selectedPages);
 
   out << QJsonDocument(root).toJson(QJsonDocument::Indented);
 }

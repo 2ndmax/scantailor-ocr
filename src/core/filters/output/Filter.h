@@ -102,6 +102,7 @@ class Filter : public AbstractFilter {
 
   struct PageSettingsPatch {
     std::optional<int> dpi;
+    std::optional<int> dpiY;
     std::optional<ColorMode> colorMode;
     std::optional<BinarizationMethod> binarizationMethod;
     std::optional<int> thresholdAdjustment;
@@ -111,6 +112,9 @@ class Filter : public AbstractFilter {
 
   /** Applies partial V1 output settings to \p pageId (used by --apply). */
   void applyPageSettings(const PageId& pageId, const PageSettingsPatch& patch);
+
+  /** Formats a binarization method name (e.g. "otsu", "sauvola"). */
+  static QString formatBinarizationMethodName(BinarizationMethod method);
 
   /** Parses a binarization method name (e.g. "otsu", "sauvola"); false if unknown. */
   static bool parseBinarizationMethodName(const QString& name, BinarizationMethod* out);

@@ -181,6 +181,10 @@ Filter::PageSettingsSummary Filter::pageSettingsSummary(const PageId& pageId) co
   return s;
 }
 
+QString Filter::formatBinarizationMethodName(const BinarizationMethod method) {
+  return binarizationMethodName(method);
+}
+
 bool Filter::parseBinarizationMethodName(const QString& name, BinarizationMethod* out) {
   const QString lower = name.trimmed().toLower();
   for (int i = 0; i < BlackWhiteOptions::METHOD_COUNT; ++i) {
@@ -195,8 +199,10 @@ bool Filter::parseBinarizationMethodName(const QString& name, BinarizationMethod
 
 void Filter::applyPageSettings(const PageId& pageId, const PageSettingsPatch& patch) {
   const Params current = m_settings->getParams(pageId);
-  if (patch.dpi) {
-    m_settings->setDpi(pageId, Dpi(*patch.dpi, *patch.dpi));
+  if (patch.dpi || patch.dpiY) {
+    const int x = patch.dpi ? *patch.dpi : current.outputDpi().horizontal();
+    const int y = patch.dpiY ? *patch.dpiY : (patch.dpi ? *patch.dpi : current.outputDpi().vertical());
+    m_settings->setDpi(pageId, Dpi(x, y));
   }
   if (patch.colorMode || patch.binarizationMethod || patch.thresholdAdjustment) {
     ColorParams cp = current.colorParams();

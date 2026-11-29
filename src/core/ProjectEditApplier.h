@@ -47,12 +47,14 @@ class ProjectEditApplier {
   struct PageSplitPatch {
     std::optional<page_split::LayoutType> layoutType;
     std::optional<AutoManualMode> mode;
-    std::optional<SplitLineSpec> splitLine;
+    std::vector<SplitLineSpec> splitLines;  // 1 line for two-pages, 1-2 lines for page-plus-offcut
   };
 
   struct DeskewPatch {
     std::optional<AutoManualMode> mode;
     std::optional<double> angleDegGui;  // GUI sign convention: positive = CCW
+    std::optional<AutoManualMode> obliqueMode;
+    std::optional<double> obliqueDeg;  // within [-5, 5]
   };
 
   struct SelectContentPatch {
@@ -87,6 +89,29 @@ class ProjectEditApplier {
     bool empty() const { return !fixOrientation && !pageSplit && !deskew && !selectContent && !margins && !output; }
   };
 
+  struct ImagePatches {
+    std::optional<FixOrientationPatch> fixOrientation;
+    std::optional<PageSplitPatch> pageSplit;
+
+    bool empty() const { return !fixOrientation && !pageSplit; }
+  };
+
+  struct ImageSelector {
+    enum Kind { ALL, SPEC_STRING, FILE_OBJECT_LIST };
+    struct FileTarget {
+      QString file;
+      std::optional<int> page;  // optional 1-based page number for multi-page files
+    };
+    Kind kind = ALL;
+    QString specString;
+    std::vector<FileTarget> fileTargets;
+  };
+
+  struct ImageEditEntry {
+    ImageSelector images;
+    ImagePatches patches;
+  };
+
   struct PageSelector {
     enum Kind { ALL, SPEC_STRING, FILE_OBJECT_LIST };
     struct FileTarget {
@@ -107,13 +132,14 @@ class ProjectEditApplier {
     int schemaVersion = 1;
     std::optional<ProjectPatch> project;
     std::optional<StepPatches> defaults;
+    std::vector<ImageEditEntry> imageEdits;
     std::vector<EditEntry> edits;
   };
 
   struct ApplyReport {
     /** Pages that already had per-page values in an existing project when defaults were applied (D-13). */
     std::set<PageId> defaultsShadowedPages;
-    /** Images whose orientation was explicitly set by edits (protected from --orientation-detect, D-07). */
+    /** Images whose orientation was explicitly set by imageEdits (protected from --orientation-detect, D-07). */
     std::set<ImageId> explicitOrientationImages;
     /** Pages whose color mode was explicitly set by edits (protected from --color-mode-detect, D-07). */
     std::set<PageId> explicitColorModePages;
@@ -132,8 +158,8 @@ class ProjectEditApplier {
   static void applyToStartValues(const Document& doc, DefaultParams& startValues);
 
   /**
-   * Validates page selectors and cross-half image conflicts (D-18), then applies \c project,
-   * \c defaults, and \c edits to \p session. On error, \p session is left unmodified.
+   * Validates image and page selectors before mutating anything, then applies \c project,
+   * \c defaults, \c imageEdits, and \c edits to \p session. On error, \p session is left unmodified.
    */
   static bool applyToSession(const Document& doc,
                              ProjectSession& session,
