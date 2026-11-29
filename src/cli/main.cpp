@@ -128,6 +128,7 @@ struct CliOptions {
   QCommandLineOption dpiFixOption;
   QCommandLineOption projectFileOption;
   QCommandLineOption outputFolderOption;
+  QCommandLineOption firstStepOption;
   QCommandLineOption lastStepOption;
   QCommandLineOption colorModeDetectOption;
   QCommandLineOption orientationDetectOption;
@@ -186,6 +187,10 @@ CliOptions configureParser(QCommandLineParser& parser) {
           CommandLineRun::tr("The folder the output of the new project goes to instead of <input>/out; it is "
                              "created when it doesn't exist."),
           CommandLineRun::tr("folder")),
+      QCommandLineOption(QStringList{QStringLiteral("first-step"), QStringLiteral("start-stage")},
+                         CommandLineRun::tr("The first step of the run on an existing project (skips earlier passes): "
+                                            "fix-orientation, split-pages, deskew, select-content, margins or output."),
+                         CommandLineRun::tr("step")),
       QCommandLineOption(
           QStringLiteral("last-step"),
           CommandLineRun::tr("The last step of the run: fix-orientation, split-pages, deskew, select-content, "
@@ -299,6 +304,7 @@ CliOptions configureParser(QCommandLineParser& parser) {
   parser.addOption(cliOptions.dpiFixOption);
   parser.addOption(cliOptions.projectFileOption);
   parser.addOption(cliOptions.outputFolderOption);
+  parser.addOption(cliOptions.firstStepOption);
   parser.addOption(cliOptions.lastStepOption);
   parser.addOption(cliOptions.colorModeDetectOption);
   parser.addOption(cliOptions.orientationDetectOption);
@@ -596,6 +602,19 @@ bool parseExportOptions(const QCommandLineParser& parser,
                         const CliOptions& cliOptions,
                         QTextStream& err,
                         CommandLineRun::Options& options) {
+  if (parser.isSet(cliOptions.firstStepOption)) {
+    CommandLineRun::Options::LastStep firstStep = CommandLineRun::Options::FIX_ORIENTATION;
+    const QString firstStepStr = parser.value(cliOptions.firstStepOption);
+    if (!CommandLineRun::Options::parseLastStep(firstStepStr, &firstStep)) {
+      err << CommandLineRun::tr(
+                 "Unknown step after --first-step: %1. The steps are: fix-orientation, split-pages, "
+                 "deskew, select-content, margins and output.")
+                 .arg(firstStepStr)
+          << Qt::endl;
+      return false;
+    }
+    options.firstStep = firstStep;
+  }
   const bool lastStepSet = parser.isSet(cliOptions.lastStepOption);
   if (lastStepSet
       && !CommandLineRun::Options::parseLastStep(parser.value(cliOptions.lastStepOption), &options.lastStep)) {

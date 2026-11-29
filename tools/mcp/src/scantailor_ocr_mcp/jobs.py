@@ -379,6 +379,7 @@ class JobManager:
         output_folder: str | None = None,
         color_mode_detect: bool = False,
         orientation_detect: str | None = None,
+        first_step: str | None = None,
         last_step: str | None = None,
         threads: int | None = None,
         pages: str | list[str | int] | None = None,
@@ -412,6 +413,12 @@ class JobManager:
             _tool_error("Creation options cannot be used with 'project'.")
 
         # types
+        if first_step is not None and (
+            not isinstance(first_step, str)
+            or first_step not in LAST_STEPS
+            or first_step == "export"
+        ):
+            _tool_error(f"Unknown first_step: {first_step}.")
         if last_step is not None and (
             not isinstance(last_step, str) or last_step not in LAST_STEPS
         ):
@@ -562,6 +569,8 @@ class JobManager:
             args.append(f"--apply={apply_path}")
         if pages_spec is not None:
             args.append(f"--pages={pages_spec}")
+        if first_step is not None:
+            args.append(f"--first-step={first_step}")
         if last_step is not None:
             args.append(f"--last-step={last_step}")
         if threads is not None:

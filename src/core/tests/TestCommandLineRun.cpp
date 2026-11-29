@@ -3658,4 +3658,50 @@ BOOST_AUTO_TEST_CASE(test_render_contact_sheet_builds_grid_manifest_and_png) {
   BOOST_CHECK_EQUAL(img.height(), manifest["height"].toInt());
 }
 
+BOOST_AUTO_TEST_CASE(test_first_step_skips_earlier_passes_on_existing_project) {
+  QTemporaryDir dir;
+  BOOST_REQUIRE(dir.isValid());
+  const QString inputDir = dir.filePath("book");
+  BOOST_REQUIRE(QDir().mkpath(inputDir));
+  BOOST_REQUIRE(!Tests::saveTextPageScan(inputDir + QStringLiteral("/p1.png"), 300).imageInfo().empty());
+
+  // Initial run up to margins
+  {
+    CommandLineRun::Options opts;
+    opts.inputFolder = inputDir;
+    opts.profile = QStringLiteral("Default");
+    opts.lastStep = CommandLineRun::Options::MARGINS;
+    QString out;
+    QString err;
+    QTextStream outStream(&out);
+    QTextStream errStream(&err);
+    const std::atomic<bool> cancel(false);
+    BOOST_CHECK_EQUAL(CommandLineRun::run(opts, outStream, errStream, cancel), CommandLineRun::SUCCESS);
+  }
+
+  // Second run starting at output: only the output pass runs (no split-pages or margins pass-start events).
+  const QString projectFile = inputDir + QStringLiteral("/book.ScanTailor");
+  {
+    CommandLineRun::Options opts;
+    opts.projectFile = projectFile;
+    opts.firstStep = CommandLineRun::Options::OUTPUT;
+    opts.lastStep = CommandLineRun::Options::OUTPUT;
+    QString out;
+    QString err;
+    QString progress;
+    QTextStream outStream(&out);
+    QTextStream errStream(&err);
+    QTextStream progressStream(&progress);
+    const std::atomic<bool> cancel(false);
+    BOOST_CHECK_EQUAL(CommandLineRun::run(opts, outStream, errStream, cancel, &progressStream),
+                      CommandLineRun::SUCCESS);
+    BOOST_CHECK(progress.contains(QStringLiteral("\"event\":\"pass-start\"")));
+    BOOST_CHECK(progress.contains(QStringLiteral("\"step\":\"output\"")));
+    BOOST_CHECK(!progress.contains(QStringLiteral("\"step\":\"split-pages\"")));
+    BOOST_CHECK(!progress.contains(QStringLiteral("\"step\":\"margins\"")));
+    BOOST_CHECK_EQUAL(QDir(inputDir + QStringLiteral("/out")).entryList({QStringLiteral("*.tif")}, QDir::Files).size(),
+                      1);
+  }
+}
+
 BOOST_AUTO_TEST_SUITE_END()

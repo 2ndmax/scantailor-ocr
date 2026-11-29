@@ -489,16 +489,19 @@ StageSequence::ProcessAllResult StageSequence::processAll(const std::shared_ptr<
                                                           const int lastFilterIdx,
                                                           const ProgressCallback& progress,
                                                           const AfterMarginsCallback& afterMargins,
-                                                          const std::set<PageId>* selectedPages) const {
+                                                          const std::set<PageId>* selectedPages,
+                                                          const int firstFilterIdx) const {
   ProcessAllResult result;
   std::set<ImageId> failedImages;
-  // The passes of a full run: up to Split, up to Margins, then Output. The bound cuts the last of
-  // them: a pass runs for its own step, and only the Output pass for the output filter or above.
-  if (!processPass(IMAGE_VIEW, std::min(m_pageSplitFilterIdx, lastFilterIdx), thumbnailCache, outFileNameGen,
-                   failedImages, result, progress, selectedPages)) {
-    return result;
+  // The passes of a full run: up to Split, up to Margins, then Output. firstFilterIdx can skip
+  // passes whose results are already stored in an existing project.
+  if (firstFilterIdx <= m_pageSplitFilterIdx) {
+    if (!processPass(IMAGE_VIEW, std::min(m_pageSplitFilterIdx, lastFilterIdx), thumbnailCache, outFileNameGen,
+                     failedImages, result, progress, selectedPages)) {
+      return result;
+    }
   }
-  if (lastFilterIdx > m_pageSplitFilterIdx) {
+  if ((firstFilterIdx <= m_pageLayoutFilterIdx) && (lastFilterIdx > m_pageSplitFilterIdx)) {
     const int marginsLast = std::min(m_pageLayoutFilterIdx, lastFilterIdx);
     if (!processPass(PAGE_VIEW, marginsLast, thumbnailCache, outFileNameGen, failedImages, result, progress,
                      selectedPages)) {
@@ -510,17 +513,17 @@ StageSequence::ProcessAllResult StageSequence::processAll(const std::shared_ptr<
         return result;
       }
     }
-    if (lastFilterIdx >= m_outputFilterIdx) {
-      if (!selectedPages) {
-        if (!m_pageLayoutFilter->checkReadyForOutput(*m_pages)) {
+  }
+  if (lastFilterIdx >= m_outputFilterIdx) {
+    if (!selectedPages) {
+      if (!m_pageLayoutFilter->checkReadyForOutput(*m_pages)) {
+        return result;
+      }
+    } else {
+      for (const PageInfo& page : m_pages->toPageSequence(PAGE_VIEW)) {
+        if (isPageSelected(page, PAGE_VIEW, selectedPages)
+            && !m_pageLayoutFilter->settings()->getPageParams(page.id())) {
           return result;
-        }
-      } else {
-        for (const PageInfo& page : m_pages->toPageSequence(PAGE_VIEW)) {
-          if (isPageSelected(page, PAGE_VIEW, selectedPages)
-              && !m_pageLayoutFilter->settings()->getPageParams(page.id())) {
-            return result;
-          }
         }
       }
     }

@@ -1409,6 +1409,21 @@ bool validateRunOptions(const CommandLineRun::Options& options, QTextStream& err
       return false;
     }
   }
+  if (options.firstStep) {
+    if (folderMode) {
+      err << CommandLineRun::tr("The option --first-step is only for existing projects.") << Qt::endl;
+      return false;
+    }
+    if (*options.firstStep == CommandLineRun::Options::EXPORT) {
+      err << CommandLineRun::tr("The option --first-step must be a processing step (fix-orientation through output).")
+          << Qt::endl;
+      return false;
+    }
+    if (*options.firstStep > options.lastStep) {
+      err << CommandLineRun::tr("The step after --first-step can't be later than --last-step.") << Qt::endl;
+      return false;
+    }
+  }
   return true;
 }
 
@@ -2210,12 +2225,13 @@ CommandLineRun::ExitCode CommandLineRun::run(const Options& options,
   }
 
   // Without thumbnails: they are pixmaps, which need a GUI.
+  const int runFirstFilterIdx = options.firstStep ? filterIndexForLastStep(stages, *options.firstStep) : 0;
   StageSequence::ProcessAllResult processed;
   if (cancel || orientationDetectionCancelled) {
     processed.cancelled = true;
   } else {
-    processed
-        = stages.processAll(nullptr, session->outFileNameGen, runLastFilterIdx, progress, afterMargins, selectedPages);
+    processed = stages.processAll(nullptr, session->outFileNameGen, runLastFilterIdx, progress, afterMargins,
+                                  selectedPages, runFirstFilterIdx);
   }
   for (const StageSequence::PageFailure& failure : processed.failures) {
     err << failureMessage(failure) << Qt::endl;

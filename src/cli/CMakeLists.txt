@@ -72,6 +72,8 @@ if (BUILD_TESTS)
   add_cli_test(cli_render_preview_unknown_step 1 --render-preview="${CMAKE_CURRENT_BINARY_DIR}/prev" --preview-step=bogus "${CMAKE_CURRENT_BINARY_DIR}/missing.ScanTailor")
   add_cli_test(cli_empty_apply 1 --apply= "${CMAKE_CURRENT_BINARY_DIR}/missing.ScanTailor")
   add_cli_test(cli_missing_apply_file 1 --apply="${CMAKE_CURRENT_BINARY_DIR}/no_such_edits.json" "${CMAKE_CURRENT_BINARY_DIR}/missing.ScanTailor")
+  add_cli_test(cli_first_step_after_last_step 1 --first-step=output --last-step=margins "${CMAKE_CURRENT_BINARY_DIR}/missing.ScanTailor")
+  add_cli_test(cli_first_step_in_folder_mode 1 --first-step=output "${CMAKE_CURRENT_BINARY_DIR}")
   # CommandLineRun::PROJECT_UNUSABLE
   add_cli_test(cli_missing_project 2 "${CMAKE_CURRENT_BINARY_DIR}/missing.ScanTailor")
 

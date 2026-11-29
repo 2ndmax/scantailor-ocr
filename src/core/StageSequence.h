@@ -162,7 +162,8 @@ class StageSequence {
                               int lastFilterIdx,
                               const ProgressCallback& progress = {},
                               const AfterMarginsCallback& afterMargins = {},
-                              const std::set<PageId>* selectedPages = nullptr) const;
+                              const std::set<PageId>* selectedPages = nullptr,
+                              int firstFilterIdx = 0) const;
 
   /**
    * The task that updates the thumbnails up to the step \p lastFilterIdx from the stored results.

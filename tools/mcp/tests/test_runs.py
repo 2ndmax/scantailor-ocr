@@ -1089,3 +1089,30 @@ def test_contact_sheet_preview_returns_grid_image(cli, tmp_path: Path):
             assert len(img_block.data) > 100
 
     asyncio.run(main())
+
+
+def test_run_start_with_first_step_output(cli, tmp_path: Path):
+    allowed = tmp_path / "allowed"
+    allowed.mkdir()
+    book = make_book(allowed / "book", 1)
+
+    async def main():
+        server, _ = build_server([allowed])
+        async with Client(server) as client:
+            r1 = await client.call_tool(
+                "run_start",
+                {"folder": str(book), "profile": "Default", "last_step": "margins"},
+            )
+            sc1, _ = await wait_finished(client, r1.structured_content["job_id"])
+            assert sc1["state"] == "succeeded"
+
+            project = book / "book.ScanTailor"
+            r2 = await client.call_tool(
+                "run_start",
+                {"project": str(project), "first_step": "output", "last_step": "output"},
+            )
+            sc2, _ = await wait_finished(client, r2.structured_content["job_id"])
+            assert sc2["state"] == "succeeded"
+            assert any((book / "out").glob("*.tif"))
+
+    asyncio.run(main())
