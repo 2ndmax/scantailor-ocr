@@ -46,6 +46,8 @@ class OutputFileNameGenerator {
 
   const QString& outDir() const { return m_outDir; }
 
+  void setOutDir(const QString& outDir) { m_outDir = outDir; }
+
   FileNameDisambiguator* disambiguator() { return m_disambiguator.get(); }
 
   const FileNameDisambiguator* disambiguator() const { return m_disambiguator.get(); }

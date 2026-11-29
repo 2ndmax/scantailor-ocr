@@ -118,6 +118,17 @@ bool Filter::hasOutputParams(const PageId& pageId) const {
   return m_settings->getOutputParams(pageId) != nullptr;
 }
 
+Filter::DewarpingSummary Filter::dewarpingSummary(const PageId& pageId) const {
+  const Params params = m_settings->getParams(pageId);
+  const DewarpingOptions& opts = params.dewarpingOptions();
+  DewarpingSummary s;
+  s.mode = DewarpingOptions::formatDewarpingMode(opts.dewarpingMode());
+  s.isOff = (opts.dewarpingMode() == OFF);
+  s.modelValid = params.distortionModel().isValid();
+  s.noModelFound = opts.noModelFound();
+  return s;
+}
+
 bool Filter::detectColorMode(const PageInfo& pageInfo,
                              const GeometryCollector& geometry,
                              const TaskStatus& status,

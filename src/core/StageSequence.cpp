@@ -38,6 +38,8 @@
 #include "filters/output/Task.h"
 #include "filters/output/Utils.h"
 #include "filters/page_layout/CacheDrivenTask.h"
+#include "filters/page_layout/Params.h"
+#include "filters/page_layout/Settings.h"
 #include "filters/page_layout/Task.h"
 #include "filters/page_split/CacheDrivenTask.h"
 #include "filters/page_split/Task.h"
@@ -414,6 +416,21 @@ void handlePageOutcome(PassState& state, const PageOutcome& outcome) {
     state.stopping = true;
   }
 }
+bool isPageSelected(const PageInfo& page, const PageView view, const std::set<PageId>* selectedPages) {
+  if (!selectedPages) {
+    return true;
+  }
+  if (view == IMAGE_VIEW) {
+    return std::any_of(selectedPages->begin(), selectedPages->end(),
+                       [&page](const PageId& id) { return id.imageId() == page.imageId(); });
+  }
+  if (selectedPages->count(page.id()) != 0) {
+    return true;
+  }
+  // If an unsplit image was selected before Pass 1 split it into left/right halves, include both halves.
+  return (page.id().subPage() != PageId::SINGLE_PAGE)
+         && (selectedPages->count(PageId(page.imageId(), PageId::SINGLE_PAGE)) != 0);
+}
 }  // namespace
 
 bool StageSequence::processPass(const PageView view,
@@ -422,10 +439,13 @@ bool StageSequence::processPass(const PageView view,
                                 const OutputFileNameGenerator& outFileNameGen,
                                 std::set<ImageId>& failedImages,
                                 ProcessAllResult& result,
-                                const ProgressCallback& progress) const {
+                                const ProgressCallback& progress,
+                                const std::set<PageId>* selectedPages) const {
   std::vector<PageInfo> pages;
   for (const PageInfo& page : m_pages->toPageSequence(view)) {
-    pages.push_back(page);
+    if (isPageSelected(page, view, selectedPages)) {
+      pages.push_back(page);
+    }
   }
   PassState state(*this, m_pages, lastFilterIdx, thumbnailCache, outFileNameGen, failedImages, progress,
                   std::move(pages));
@@ -468,18 +488,20 @@ StageSequence::ProcessAllResult StageSequence::processAll(const std::shared_ptr<
                                                           const OutputFileNameGenerator& outFileNameGen,
                                                           const int lastFilterIdx,
                                                           const ProgressCallback& progress,
-                                                          const AfterMarginsCallback& afterMargins) const {
+                                                          const AfterMarginsCallback& afterMargins,
+                                                          const std::set<PageId>* selectedPages) const {
   ProcessAllResult result;
   std::set<ImageId> failedImages;
   // The passes of a full run: up to Split, up to Margins, then Output. The bound cuts the last of
   // them: a pass runs for its own step, and only the Output pass for the output filter or above.
   if (!processPass(IMAGE_VIEW, std::min(m_pageSplitFilterIdx, lastFilterIdx), thumbnailCache, outFileNameGen,
-                   failedImages, result, progress)) {
+                   failedImages, result, progress, selectedPages)) {
     return result;
   }
   if (lastFilterIdx > m_pageSplitFilterIdx) {
     const int marginsLast = std::min(m_pageLayoutFilterIdx, lastFilterIdx);
-    if (!processPass(PAGE_VIEW, marginsLast, thumbnailCache, outFileNameGen, failedImages, result, progress)) {
+    if (!processPass(PAGE_VIEW, marginsLast, thumbnailCache, outFileNameGen, failedImages, result, progress,
+                     selectedPages)) {
       return result;
     }
     if (afterMargins && (lastFilterIdx >= m_pageLayoutFilterIdx)) {
@@ -488,8 +510,19 @@ StageSequence::ProcessAllResult StageSequence::processAll(const std::shared_ptr<
         return result;
       }
     }
-    if ((lastFilterIdx >= m_outputFilterIdx) && !m_pageLayoutFilter->checkReadyForOutput(*m_pages)) {
-      return result;
+    if (lastFilterIdx >= m_outputFilterIdx) {
+      if (!selectedPages) {
+        if (!m_pageLayoutFilter->checkReadyForOutput(*m_pages)) {
+          return result;
+        }
+      } else {
+        for (const PageInfo& page : m_pages->toPageSequence(PAGE_VIEW)) {
+          if (isPageSelected(page, PAGE_VIEW, selectedPages)
+              && !m_pageLayoutFilter->settings()->getPageParams(page.id())) {
+            return result;
+          }
+        }
+      }
     }
   }
   // The sizes may be known from an earlier run, but the pages of a failed image would keep their
@@ -498,8 +531,8 @@ StageSequence::ProcessAllResult StageSequence::processAll(const std::shared_ptr<
     return result;
   }
   if (lastFilterIdx >= m_outputFilterIdx) {
-    result.output
-        = processPass(PAGE_VIEW, m_outputFilterIdx, thumbnailCache, outFileNameGen, failedImages, result, progress);
+    result.output = processPass(PAGE_VIEW, m_outputFilterIdx, thumbnailCache, outFileNameGen, failedImages, result,
+                                progress, selectedPages);
   }
   return result;
 }

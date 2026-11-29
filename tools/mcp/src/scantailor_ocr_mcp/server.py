@@ -3,9 +3,13 @@
 from __future__ import annotations
 
 import argparse
+import base64
+import json
 import logging
+import shutil
 import subprocess
 import sys
+import tempfile
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, NoReturn
@@ -13,6 +17,7 @@ from typing import Any, NoReturn
 import anyio
 from mcp.server.mcpserver import Context, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
+from mcp.types import ImageContent, TextContent
 
 from .cli import (
     ENV_VAR,
@@ -161,6 +166,11 @@ def build_server(
             "each page's color mode after the Margins step and reports it per page. "
             "'last_step' stops after 'fix-orientation', 'split-pages', 'deskew', "
             "'select-content', 'margins', 'output' (default), or 'export'. "
+            "Use 'pages' (e.g. '1,3-5', 'IMG_0012.jpg:L', or a list of indices/filenames) to "
+            "process or export only a subset of pages. "
+            "Set 'save_project' to false for a non-destructive dry run (--no-save) that leaves "
+            "the project file and regular output files untouched (use 'last_step' <= 'margins', "
+            "or pass a separate 'output_folder' for probe outputs). "
             "Export options (require 'export' or omitted 'last_step'): 'export_folder' sets "
             "the destination folder (instead of the project file's folder), 'export_name' sets "
             "the output base filename without extension, and 'export_formats' lists formats "
@@ -179,6 +189,8 @@ def build_server(
         orientation_detect: str | None = None,
         last_step: str | None = None,
         threads: int | None = None,
+        pages: str | list[str | int] | None = None,
+        save_project: bool = True,
         export_folder: str | None = None,
         export_name: str | None = None,
         export_formats: list[str] | None = None,
@@ -197,6 +209,8 @@ def build_server(
             orientation_detect=orientation_detect,
             last_step=last_step,
             threads=threads,
+            pages=pages,
+            save_project=save_project,
             export_folder=export_folder,
             export_name=export_name,
             export_formats=export_formats,
@@ -226,6 +240,98 @@ def build_server(
             return {"job_id": job.id, "state": job.state, "cancel_requested": False}
         await job.cancel()
         return {"job_id": job.id, "state": job.state, "cancel_requested": job.cancel_requested}
+
+    @server.tool(
+        description=(
+            "Render a scaled PNG preview of a page from an existing .ScanTailor project and "
+            "return it directly as an image (plus JSON metadata). Reads only; does not modify "
+            "the project or output files. 'page' is a 1-based page index or filename (with "
+            "optional :L/:R). 'step' is one of 'fix-orientation', 'split-pages', 'deskew', "
+            "'select-content', 'margins', 'output' (default: 'output' if present, else latest "
+            "computed step). 'overlay' (default true) draws GUI-analog guides."
+        )
+    )
+    async def page_preview(
+        project: str,
+        page: str | int,
+        step: str | None = None,
+        max_size: int = 1200,
+        overlay: bool = True,
+        ctx: Context = None,  # type: ignore[assignment]
+    ) -> list[TextContent | ImageContent]:
+        await _ensure_capable()
+        if not project.lower().endswith(".scantailor"):
+            _tool_error("Project path must end with .ScanTailor.")
+        if isinstance(page, bool) or (isinstance(page, int) and page < 1):
+            _tool_error("The page parameter must be a positive integer or a page filename.")
+        page_spec = str(page).strip() if isinstance(page, str) else str(page)
+        if not page_spec:
+            _tool_error("The page parameter must not be empty.")
+        valid_steps = (
+            "fix-orientation",
+            "split-pages",
+            "deskew",
+            "select-content",
+            "margins",
+            "output",
+        )
+        if step is not None and step not in valid_steps:
+            _tool_error(f"Unknown preview step: {step}.")
+        if (
+            isinstance(max_size, bool)
+            or not isinstance(max_size, int)
+            or not (64 <= max_size <= 2048)
+        ):
+            _tool_error("max_size must be an integer between 64 and 2048.")
+
+        roots = await allowed_roots(ctx, state["configured_roots"])
+        if not roots:
+            _tool_error(
+                "No allowed folders. Pass --allow-root <folder> when starting the server, "
+                "or let the client provide roots."
+            )
+        try:
+            resolved = resolve_allowed_path(project, roots)
+        except ValueError as exc:
+            _tool_error(str(exc))
+
+        preview_dir = Path(tempfile.mkdtemp(prefix="scantailor-ocr-preview-"))
+        try:
+            args = [
+                f"--render-preview={preview_dir}",
+                f"--pages={page_spec}",
+                f"--preview-size={max_size}",
+            ]
+            if step is not None:
+                args.append(f"--preview-step={step}")
+            if not overlay:
+                args.append("--no-overlay")
+            args.append(str(resolved))
+
+            rc, out, err = await _run_cli(args)
+            if rc == 1:
+                _tool_error(_format_cli_error("CLI usage error", err))
+            if rc != 0:
+                _tool_error(_format_cli_error(f"CLI preview failed (exit {rc})", err))
+            try:
+                manifest = validate_cli_json(out)
+            except ValueError as exc:
+                _tool_error(str(exc))
+            previews = manifest.get("previews")
+            if not isinstance(previews, list) or len(previews) == 0:
+                _tool_error("CLI produced no preview image.")
+            first = previews[0]
+            png_path = Path(first["previewFile"])
+            if not png_path.is_file():
+                _tool_error(f"Preview image missing: {png_path}.")
+            b64 = base64.b64encode(png_path.read_bytes()).decode("ascii")
+            meta = {k: v for k, v in first.items() if k != "previewFile"}
+            return [
+                TextContent(type="text", text=json.dumps(meta)),
+                ImageContent(type="image", data=b64, mime_type="image/png"),
+            ]
+        finally:
+            shutil.rmtree(preview_dir, ignore_errors=True)
 
     return server, state
 

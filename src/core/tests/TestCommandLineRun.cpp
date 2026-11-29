@@ -3080,4 +3080,289 @@ BOOST_AUTO_TEST_CASE(test_project_info_missing_dpi_and_json_failure_types) {
   }
 }
 
+BOOST_AUTO_TEST_CASE(test_no_save_dry_run_leaves_project_and_regular_outputs_untouched) {
+  QTemporaryDir dir;
+  BOOST_REQUIRE(dir.isValid());
+  const QString projectFile = createProject(dir, 300);
+  BOOST_REQUIRE(!projectFile.isEmpty());
+  const QString regularOut = dir.filePath("out");
+  QFile beforeFile(projectFile);
+  BOOST_REQUIRE(beforeFile.open(QIODevice::ReadOnly));
+  const QByteArray originalBytes = beforeFile.readAll();
+  beforeFile.close();
+
+  // 1. Project mode, --no-save with --last-step margins: project file unchanged, no output written, report written.
+  {
+    const QString reportFile = dir.filePath("dry_margins.json");
+    CommandLineRun::Options opts;
+    opts.projectFile = projectFile;
+    opts.lastStep = CommandLineRun::Options::MARGINS;
+    opts.saveProject = false;
+    opts.reportFile = reportFile;
+
+    QString out;
+    QString err;
+    QTextStream outStream(&out);
+    QTextStream errStream(&err);
+    const std::atomic<bool> cancel(false);
+    BOOST_CHECK_EQUAL(CommandLineRun::run(opts, outStream, errStream, cancel), CommandLineRun::SUCCESS);
+
+    QFile afterFile(projectFile);
+    BOOST_REQUIRE(afterFile.open(QIODevice::ReadOnly));
+    BOOST_CHECK(afterFile.readAll() == originalBytes);
+    BOOST_CHECK(QDir(regularOut).entryList({QStringLiteral("*.tif")}, QDir::Files).isEmpty());
+
+    const QJsonObject report = readReport(reportFile);
+    BOOST_CHECK(!report["run"].toObject()["saved"].toBool());
+    BOOST_CHECK_EQUAL(report["pages"].toArray().size(), 1);
+  }
+
+  // 2. Project mode, --no-save with --last-step output and separate --output-folder: probe TIFFs in probe folder only.
+  {
+    const QString probeOut = dir.filePath("probe_out");
+    const QString reportFile = dir.filePath("dry_output.json");
+    CommandLineRun::Options opts;
+    opts.projectFile = projectFile;
+    opts.lastStep = CommandLineRun::Options::OUTPUT;
+    opts.saveProject = false;
+    opts.outputFolder = probeOut;
+    opts.reportFile = reportFile;
+
+    QString out;
+    QString err;
+    QTextStream outStream(&out);
+    QTextStream errStream(&err);
+    const std::atomic<bool> cancel(false);
+    BOOST_CHECK_EQUAL(CommandLineRun::run(opts, outStream, errStream, cancel), CommandLineRun::SUCCESS);
+
+    QFile afterFile(projectFile);
+    BOOST_REQUIRE(afterFile.open(QIODevice::ReadOnly));
+    BOOST_CHECK(afterFile.readAll() == originalBytes);
+    BOOST_CHECK(QDir(regularOut).entryList({QStringLiteral("*.tif")}, QDir::Files).isEmpty());
+    BOOST_CHECK_EQUAL(QDir(probeOut).entryList({QStringLiteral("*.tif")}, QDir::Files).size(), 1);
+    BOOST_CHECK(!readReport(reportFile)["run"].toObject()["saved"].toBool());
+  }
+
+  // 3. Project mode, --no-save with --output-folder pointing to the project's regular output folder is refused.
+  {
+    CommandLineRun::Options opts;
+    opts.projectFile = projectFile;
+    opts.lastStep = CommandLineRun::Options::OUTPUT;
+    opts.saveProject = false;
+    opts.outputFolder = regularOut;
+
+    QString out;
+    QString err;
+    QTextStream outStream(&out);
+    QTextStream errStream(&err);
+    const std::atomic<bool> cancel(false);
+    BOOST_CHECK_EQUAL(CommandLineRun::run(opts, outStream, errStream, cancel), CommandLineRun::PROJECT_UNUSABLE);
+    BOOST_CHECK(err.contains(QStringLiteral("--output-folder")));
+  }
+
+  // 4. Folder mode, --no-save with --last-step margins: creates neither project file nor out folder.
+  {
+    const QString inputDir = dir.filePath("folder_dry");
+    BOOST_REQUIRE(QDir().mkpath(inputDir));
+    BOOST_REQUIRE(!Tests::saveTextPageScan(inputDir + QStringLiteral("/page.png"), 300).imageInfo().empty());
+    const QString reportFile = dir.filePath("folder_dry_report.json");
+
+    CommandLineRun::Options opts;
+    opts.inputFolder = inputDir;
+    opts.profile = QStringLiteral("Default");
+    opts.lastStep = CommandLineRun::Options::MARGINS;
+    opts.saveProject = false;
+    opts.reportFile = reportFile;
+
+    QString out;
+    QString err;
+    QTextStream outStream(&out);
+    QTextStream errStream(&err);
+    const std::atomic<bool> cancel(false);
+    BOOST_CHECK_EQUAL(CommandLineRun::run(opts, outStream, errStream, cancel), CommandLineRun::SUCCESS);
+    BOOST_CHECK(!QFileInfo::exists(inputDir + QStringLiteral("/folder_dry.ScanTailor")));
+    BOOST_CHECK(!QFileInfo::exists(inputDir + QStringLiteral("/out")));
+    BOOST_CHECK(!readReport(reportFile)["run"].toObject()["saved"].toBool());
+  }
+}
+
+BOOST_AUTO_TEST_CASE(test_pages_selection_processes_subset_and_marks_others_skipped) {
+  QTemporaryDir dir;
+  BOOST_REQUIRE(dir.isValid());
+  const QString inputDir = dir.filePath("book");
+  BOOST_REQUIRE(QDir().mkpath(inputDir));
+  std::vector<ImageFileInfo> files;
+  for (const QString& name : {QStringLiteral("p1.png"), QStringLiteral("p2.png"), QStringLiteral("p3.png")}) {
+    files.push_back(Tests::saveTextPageScan(inputDir + QLatin1Char('/') + name, 300));
+    BOOST_REQUIRE(!files.back().imageInfo().empty());
+  }
+  const QString outDir = dir.filePath("out");
+  BOOST_REQUIRE(QDir().mkpath(outDir));
+  const DefaultParams startValues;
+  const ProjectSession session = ProjectSession::createNew(
+      ProjectPages::createNew(files, startValues.getPageSplitParams().getPageOrder()), outDir, inputDir, startValues);
+  const QString projectFile = dir.filePath("book.ScanTailor");
+  BOOST_REQUIRE(session.write(projectFile));
+
+  // 1. Select page 2 by 1-based index: only p2.tif is created; p1 and p3 are marked skipped in report.
+  {
+    const QString reportFile = dir.filePath("r1.json");
+    CommandLineRun::Options opts;
+    opts.projectFile = projectFile;
+    opts.lastStep = CommandLineRun::Options::OUTPUT;
+    opts.pages = QStringLiteral("2");
+    opts.reportFile = reportFile;
+
+    QString out;
+    QString err;
+    QTextStream outStream(&out);
+    QTextStream errStream(&err);
+    const std::atomic<bool> cancel(false);
+    BOOST_CHECK_EQUAL(CommandLineRun::run(opts, outStream, errStream, cancel), CommandLineRun::SUCCESS);
+
+    const QStringList tifs = QDir(outDir).entryList({QStringLiteral("*.tif")}, QDir::Files);
+    BOOST_REQUIRE_EQUAL(tifs.size(), 1);
+    BOOST_CHECK(tifs.at(0).contains(QStringLiteral("p2")));
+
+    const QJsonArray pages = readReport(reportFile)["pages"].toArray();
+    BOOST_REQUIRE_EQUAL(pages.size(), 3);
+    BOOST_CHECK_EQUAL(pages[0].toObject()["status"].toString().toStdString(), "skipped");
+    BOOST_CHECK_EQUAL(pages[1].toObject()["status"].toString().toStdString(), "ok");
+    BOOST_CHECK_EQUAL(pages[2].toObject()["status"].toString().toStdString(), "skipped");
+  }
+
+  // 2. Select p1.png and p3.png by filename: p1.tif and p3.tif are created; p2 is skipped.
+  {
+    const QString reportFile = dir.filePath("r2.json");
+    CommandLineRun::Options opts;
+    opts.projectFile = projectFile;
+    opts.lastStep = CommandLineRun::Options::OUTPUT;
+    opts.pages = QStringLiteral("p1.png,p3.png");
+    opts.reportFile = reportFile;
+
+    QString out;
+    QString err;
+    QTextStream outStream(&out);
+    QTextStream errStream(&err);
+    const std::atomic<bool> cancel(false);
+    BOOST_CHECK_EQUAL(CommandLineRun::run(opts, outStream, errStream, cancel), CommandLineRun::SUCCESS);
+    BOOST_CHECK_EQUAL(QDir(outDir).entryList({QStringLiteral("*.tif")}, QDir::Files).size(), 3);
+
+    const QJsonArray pages = readReport(reportFile)["pages"].toArray();
+    BOOST_REQUIRE_EQUAL(pages.size(), 3);
+    BOOST_CHECK_EQUAL(pages[0].toObject()["status"].toString().toStdString(), "ok");
+    BOOST_CHECK_EQUAL(pages[1].toObject()["status"].toString().toStdString(), "skipped");
+    BOOST_CHECK_EQUAL(pages[2].toObject()["status"].toString().toStdString(), "ok");
+  }
+
+  // 3. Out-of-range index or unknown filename -> USAGE_ERROR.
+  for (const QString& badSpec : {QStringLiteral("99"), QStringLiteral("missing.png"), QStringLiteral("2-1")}) {
+    CommandLineRun::Options opts;
+    opts.projectFile = projectFile;
+    opts.pages = badSpec;
+    QString out;
+    QString err;
+    QTextStream outStream(&out);
+    QTextStream errStream(&err);
+    const std::atomic<bool> cancel(false);
+    BOOST_CHECK_EQUAL(CommandLineRun::run(opts, outStream, errStream, cancel), CommandLineRun::USAGE_ERROR);
+  }
+}
+
+BOOST_AUTO_TEST_CASE(test_report_includes_page_quality_metrics_and_deviation_thresholds) {
+  QTemporaryDir dir;
+  BOOST_REQUIRE(dir.isValid());
+  const QString inputDir = dir.filePath("book");
+  BOOST_REQUIRE(QDir().mkpath(inputDir));
+  for (int i = 1; i <= 3; ++i) {
+    BOOST_REQUIRE(!Tests::saveTextPageScan(inputDir + QStringLiteral("/p%1.png").arg(i), 300).imageInfo().empty());
+  }
+  const QString reportFile = dir.filePath("metrics_report.json");
+
+  CommandLineRun::Options opts;
+  opts.inputFolder = inputDir;
+  opts.profile = QStringLiteral("Default");
+  opts.lastStep = CommandLineRun::Options::OUTPUT;
+  opts.reportFile = reportFile;
+  opts.deskewDeviation = CommandLineRun::Options::DeviationThreshold{1.2, 0.5};
+
+  QString out;
+  QString err;
+  QTextStream outStream(&out);
+  QTextStream errStream(&err);
+  const std::atomic<bool> cancel(false);
+  BOOST_CHECK_EQUAL(CommandLineRun::run(opts, outStream, errStream, cancel), CommandLineRun::SUCCESS);
+
+  const QJsonObject report = readReport(reportFile);
+  const QJsonObject thresholds = report["run"].toObject()["deviationThresholds"].toObject();
+  BOOST_CHECK_CLOSE(thresholds["deskew"].toObject()["coef"].toDouble(), 1.2, 1e-6);
+  BOOST_CHECK_CLOSE(thresholds["deskew"].toObject()["threshold"].toDouble(), 0.5, 1e-6);
+
+  const QJsonArray pages = report["pages"].toArray();
+  BOOST_REQUIRE_EQUAL(pages.size(), 3);
+  const QJsonObject metrics = pages[0].toObject()["metrics"].toObject();
+  BOOST_CHECK(metrics.contains(QStringLiteral("deviant")));
+  BOOST_CHECK_EQUAL(metrics["split"].toObject()["layoutType"].toString().toStdString(), "single-uncut");
+  BOOST_CHECK(metrics["deskew"].toObject().contains(QStringLiteral("angleDeg")));
+  BOOST_CHECK_EQUAL(metrics["deskew"].toObject()["mode"].toString().toStdString(), "auto");
+  BOOST_CHECK(!metrics["selectContent"].toObject()["empty"].toBool());
+  BOOST_CHECK_GT(metrics["selectContent"].toObject()["widthMM"].toDouble(), 0.0);
+  BOOST_CHECK(metrics["margins"].toObject().contains(QStringLiteral("autoMargins")));
+  BOOST_CHECK_EQUAL(metrics["dewarping"].toObject()["mode"].toString().toStdString(), "off");
+}
+
+BOOST_AUTO_TEST_CASE(test_render_preview_renders_all_six_steps_without_modifying_project) {
+  QTemporaryDir dir;
+  BOOST_REQUIRE(dir.isValid());
+  const QString inputDir = dir.filePath("book");
+  BOOST_REQUIRE(QDir().mkpath(inputDir));
+  BOOST_REQUIRE(!Tests::saveTextPageScan(inputDir + QStringLiteral("/p1.png"), 300).imageInfo().empty());
+
+  QString out;
+  QString err;
+  BOOST_CHECK_EQUAL(
+      runFolder(inputDir, &out, &err, std::nullopt, std::nullopt, std::nullopt, QStringLiteral("Default")),
+      CommandLineRun::SUCCESS);
+  const QString projectFile = inputDir + QStringLiteral("/book.ScanTailor");
+  QFile before(projectFile);
+  BOOST_REQUIRE(before.open(QIODevice::ReadOnly));
+  const QByteArray originalBytes = before.readAll();
+  before.close();
+
+  const std::vector<PreviewRenderer::Step> steps
+      = {PreviewRenderer::FIX_ORIENTATION, PreviewRenderer::SPLIT_PAGES, PreviewRenderer::DESKEW,
+         PreviewRenderer::SELECT_CONTENT,  PreviewRenderer::MARGINS,     PreviewRenderer::OUTPUT};
+  for (const PreviewRenderer::Step step : steps) {
+    const QString prevDir = dir.filePath(QStringLiteral("prev_%1").arg(PreviewRenderer::stepName(step)));
+    CommandLineRun::PreviewOptions opts;
+    opts.projectFile = projectFile;
+    opts.previewFolder = prevDir;
+    opts.pages = QStringLiteral("1");
+    opts.step = step;
+    opts.maxSize = 400;
+    opts.overlay = true;
+
+    QString pOut;
+    QString pErr;
+    QTextStream outStream(&pOut);
+    QTextStream errStream(&pErr);
+    BOOST_CHECK_EQUAL(CommandLineRun::renderPreview(opts, outStream, errStream), CommandLineRun::SUCCESS);
+
+    const QJsonObject manifest = QJsonDocument::fromJson(pOut.toUtf8()).object();
+    BOOST_CHECK_EQUAL(manifest["schemaVersion"].toInt(), 1);
+    const QJsonArray previews = manifest["previews"].toArray();
+    BOOST_REQUIRE_EQUAL(previews.size(), 1);
+    const QJsonObject entry = previews[0].toObject();
+    BOOST_CHECK_EQUAL(entry["step"].toString().toStdString(), PreviewRenderer::stepName(step).toStdString());
+    BOOST_CHECK_LE(entry["width"].toInt(), 400);
+    BOOST_CHECK_LE(entry["height"].toInt(), 400);
+    const QImage img(entry["previewFile"].toString());
+    BOOST_CHECK(!img.isNull());
+  }
+
+  QFile after(projectFile);
+  BOOST_REQUIRE(after.open(QIODevice::ReadOnly));
+  BOOST_CHECK(after.readAll() == originalBytes);
+}
+
 BOOST_AUTO_TEST_SUITE_END()

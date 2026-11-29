@@ -21,8 +21,9 @@ Or run each test program on its own:
 ```
 
 `ctest` also runs the `cli_*` tests: they start the command line tool `scantailor-ocr-cli`. Most
-check only its exit code, for `--version`, `--help` and wrong command lines, including the
-options for creating a project given with an existing project.
+check only its exit code, for `--version`, `--help`, starting without a Qt platform plugin
+(`cli_no_platform_plugin`, with `QT_QPA_PLATFORM=nonexistent` and empty `QT_PLUGIN_PATH`), and wrong
+command lines, including the options for creating a project given with an existing project.
 `cli_folder_export_formats_without_last_step` (`src/cli/cli_folder_export_test.cpp`) runs the
 tool on a folder with a drawn page and reads its report: an export option without `--last-step`
 has to lead the run to the export, a rule that lives in `main.cpp`. On Windows,

@@ -76,6 +76,16 @@ class Filter : public AbstractFilter {
    */
   bool hasOutputParams(const PageId& pageId) const;
 
+  struct DewarpingSummary {
+    QString mode;
+    bool isOff = true;
+    bool modelValid = false;
+    bool noModelFound = false;
+  };
+
+  /** Dewarping status of the page for reporting. */
+  DewarpingSummary dewarpingSummary(const PageId& pageId) const;
+
   /**
    * Detects the color mode of a page and sets it. The geometry comes from the steps before (see
    * GeometryCollector), so no image but the source is processed. Returns false if the source could

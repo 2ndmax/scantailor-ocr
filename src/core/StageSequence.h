@@ -7,6 +7,7 @@
 #include <QStringList>
 #include <functional>
 #include <memory>
+#include <set>
 #include <vector>
 
 #include "AbstractFilter.h"
@@ -160,7 +161,8 @@ class StageSequence {
                               const OutputFileNameGenerator& outFileNameGen,
                               int lastFilterIdx,
                               const ProgressCallback& progress = {},
-                              const AfterMarginsCallback& afterMargins = {}) const;
+                              const AfterMarginsCallback& afterMargins = {},
+                              const std::set<PageId>* selectedPages = nullptr) const;
 
   /**
    * The task that updates the thumbnails up to the step \p lastFilterIdx from the stored results.
@@ -233,7 +235,8 @@ class StageSequence {
                    const OutputFileNameGenerator& outFileNameGen,
                    std::set<ImageId>& failedImages,
                    ProcessAllResult& result,
-                   const ProgressCallback& progress) const;
+                   const ProgressCallback& progress,
+                   const std::set<PageId>* selectedPages = nullptr) const;
 
   std::shared_ptr<ProjectPages> m_pages;
   // Before the filters, which get it when they are created.

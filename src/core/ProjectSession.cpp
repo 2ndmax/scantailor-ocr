@@ -78,8 +78,9 @@ ProjectSession ProjectSession::createNew(const std::shared_ptr<ProjectPages>& pa
                                          const QString& outDir,
                                          const QString& inputDir,
                                          const DefaultParams& startValues,
-                                         const bool createThumbnails) {
-  return setUp(pages, outDir, inputDir, nullptr, startValues, ProjectSession::LoadMode::Normal, createThumbnails);
+                                         const bool createThumbnails,
+                                         const ProjectSession::LoadMode mode) {
+  return setUp(pages, outDir, inputDir, nullptr, startValues, mode, createThumbnails);
 }
 
 ProjectSession ProjectSession::load(const ProjectReader& reader,

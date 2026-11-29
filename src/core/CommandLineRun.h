@@ -8,10 +8,14 @@
 #include <QString>
 #include <atomic>
 #include <optional>
+#include <set>
 
 #include "Dpi.h"
+#include "PageId.h"
+#include "PreviewRenderer.h"
 #include "ProcessingOptions.h"
 
+class PageSequence;
 class QTextStream;
 
 /**
@@ -80,6 +84,18 @@ class CommandLineRun {
     QString orientationDetect;
     /** --threads: the number of threads of this run; unset without it. */
     std::optional<int> threads;
+    /** --pages: subset of pages to process/export (1-based indices/ranges and/or file[:L|R]); unset for all. */
+    std::optional<QString> pages;
+    /** --no-save: false for a dry run that leaves the project file and regular output files untouched. */
+    bool saveProject = true;
+    /** Optional override for GUI deviation thresholds (coef, threshold) used for report triage flags. */
+    struct DeviationThreshold {
+      double coef = 0.0;
+      double threshold = 0.0;
+    };
+    std::optional<DeviationThreshold> deskewDeviation;
+    std::optional<DeviationThreshold> contentDeviation;
+    std::optional<DeviationThreshold> marginsDeviation;
 
     /**
      * The existing folder for the exported files. Not set for the folder of the project file; a set
@@ -105,6 +121,7 @@ class CommandLineRun {
      *       "margins", "output" or "export".
      *   exitCode: integer, one of the ExitCode values above; reports exist for 0, 3, 4 and 5.
      *   canceled: bool, true when a cancel was requested.
+     *   saved: bool, true when the project file was saved (false with --no-save).
      * pages: array, one object per page in the order of the page view:
      *   file: string, the native path of the image file.
      *   page: integer, the 1-based page of a multi-page file; absent for a single-page file.
@@ -189,11 +206,35 @@ class CommandLineRun {
    */
   static ExitCode projectInfo(const QString& projectFile, QTextStream& out, QTextStream& err);
 
+  struct PreviewOptions {
+    QString projectFile;
+    QString previewFolder;
+    std::optional<QString> pages;
+    std::optional<PreviewRenderer::Step> step;
+    int maxSize = 1200;
+    bool overlay = true;
+  };
+
+  /**
+   * Renders scaled PNG previews of selected pages of an existing project without modifying the
+   * project file or output files, and writes a JSON manifest (schemaVersion 1) on \p out.
+   */
+  static ExitCode renderPreview(const PreviewOptions& options, QTextStream& out, QTextStream& err);
+
   /**
    * Reads a list of the formats pdf, txt, hocr and alto, separated by commas or plus signs.
    * Returns false for an empty list or anything else in it.
    */
   static bool parseFormats(const QString& list, ProcessingOptions::Formats* formats);
+
+  /** Validates the syntax of a --pages specification (1-based indices/ranges and/or file[:L|R]). */
+  static bool validatePageSpec(const QString& spec, QString* error = nullptr);
+
+  /** Resolves a --pages specification against \p pages; returns false if any entry is invalid or unmatched. */
+  static bool resolvePageSpec(const QString& spec,
+                              const PageSequence& pages,
+                              std::set<PageId>* selected,
+                              QString* error = nullptr);
 };
 
 #endif  // SCANTAILOR_CORE_COMMANDLINERUN_H_

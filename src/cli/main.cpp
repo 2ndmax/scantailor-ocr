@@ -18,6 +18,7 @@
 #include <QCoreApplication>
 #include <QTextStream>
 #include <atomic>
+#include <cmath>
 #include <csignal>
 #include <optional>
 
@@ -100,6 +101,23 @@ bool parseDpiValue(const QString& text, Dpi* dpi) {
   return true;
 }
 
+bool parseDeviationThreshold(const QString& text, CommandLineRun::Options::DeviationThreshold* out) {
+  const QStringList parts = text.trimmed().split(QLatin1Char(','));
+  if (parts.size() != 2) {
+    return false;
+  }
+  bool okCoef = false;
+  bool okThresh = false;
+  const double coef = parts.at(0).trimmed().toDouble(&okCoef);
+  const double threshold = parts.at(1).trimmed().toDouble(&okThresh);
+  if (!okCoef || !okThresh || !std::isfinite(coef) || !std::isfinite(threshold) || (coef < 0.0) || (threshold < 0.0)) {
+    return false;
+  }
+  out->coef = coef;
+  out->threshold = threshold;
+  return true;
+}
+
 struct CliOptions {
   QCommandLineOption helpOption;
   QCommandLineOption versionOption;
@@ -115,10 +133,19 @@ struct CliOptions {
   QCommandLineOption nameOption;
   QCommandLineOption formatsOption;
   QCommandLineOption threadsOption;
+  QCommandLineOption pagesOption;
+  QCommandLineOption noSaveOption;
+  QCommandLineOption deskewDeviationOption;
+  QCommandLineOption contentDeviationOption;
+  QCommandLineOption marginsDeviationOption;
   QCommandLineOption reportFileOption;
   QCommandLineOption progressJsonOption;
   QCommandLineOption profileListOption;
   QCommandLineOption projectInfoOption;
+  QCommandLineOption renderPreviewOption;
+  QCommandLineOption previewStepOption;
+  QCommandLineOption previewSizeOption;
+  QCommandLineOption noOverlayOption;
 };
 
 CliOptions configureParser(QCommandLineParser& parser) {
@@ -190,9 +217,33 @@ CliOptions configureParser(QCommandLineParser& parser) {
           CommandLineRun::tr("The number of threads of the run, instead of the setting of the program; at least 1."),
           CommandLineRun::tr("n")),
       QCommandLineOption(
+          QStringLiteral("pages"),
+          CommandLineRun::tr("Process or export only the selected pages: 1-based indices/ranges (e.g. 1,3-5) and/or "
+                             "filenames (e.g. IMG_0012.jpg, IMG_0012.jpg:L)."),
+          CommandLineRun::tr("spec")),
+      QCommandLineOption(
+          QStringLiteral("no-save"),
+          CommandLineRun::tr("Dry run: do not save the project file and do not modify regular output files. "
+                             "With --last-step output, pass --output-folder to write probe outputs elsewhere.")),
+      QCommandLineOption(
+          QStringLiteral("deskew-deviation"),
+          CommandLineRun::tr(
+              "Override deskew deviation thresholds for report triage as coef,threshold (e.g. 1.5,1.0)."),
+          CommandLineRun::tr("coef,threshold")),
+      QCommandLineOption(
+          QStringLiteral("content-deviation"),
+          CommandLineRun::tr(
+              "Override select-content deviation thresholds for report triage as coef,threshold (e.g. 0.35,0.0)."),
+          CommandLineRun::tr("coef,threshold")),
+      QCommandLineOption(
+          QStringLiteral("margins-deviation"),
+          CommandLineRun::tr(
+              "Override margins deviation thresholds for report triage as coef,threshold (e.g. 0.35,0.0)."),
+          CommandLineRun::tr("coef,threshold")),
+      QCommandLineOption(
           QStringLiteral("report-file"),
           CommandLineRun::tr("The JSON report of the run, written at the end: the mode, the project file, the "
-                             "profile and the last step, the exit code and cancelled, the pages with their DPI, "
+                             "profile and the last step, the exit code and canceled, the pages with their DPI, "
                              "color mode, output file and status, and the exports and the files passed over."),
           CommandLineRun::tr("file")),
       QCommandLineOption(
@@ -206,7 +257,24 @@ CliOptions configureParser(QCommandLineParser& parser) {
       QCommandLineOption(
           QStringLiteral("project-info"),
           CommandLineRun::tr("The pages of the project file, with their file, DPI, color mode and output file, as JSON "
-                             "on the standard output. Needs a project file."))};
+                             "on the standard output. Needs a project file.")),
+      QCommandLineOption(
+          QStringLiteral("render-preview"),
+          CommandLineRun::tr("Render scaled PNG previews of an existing project into the given folder and print a "
+                             "JSON manifest on the standard output. Does not modify the project."),
+          CommandLineRun::tr("folder")),
+      QCommandLineOption(
+          QStringLiteral("preview-step"),
+          CommandLineRun::tr("The step to render with --render-preview: fix-orientation, split-pages, deskew, "
+                             "select-content, margins or output. Default: output if present, else latest step."),
+          CommandLineRun::tr("step")),
+      QCommandLineOption(
+          QStringLiteral("preview-size"),
+          CommandLineRun::tr("Maximum edge length in pixels for --render-preview (at least 64, default 1200)."),
+          CommandLineRun::tr("px")),
+      QCommandLineOption(QStringLiteral("no-overlay"),
+                         CommandLineRun::tr("Disable GUI-analog overlays (split lines, grid, content box, margins) in "
+                                            "--render-preview."))};
 
   parser.addOption(cliOptions.profileOption);
   parser.addOption(cliOptions.dpiOption);
@@ -220,10 +288,19 @@ CliOptions configureParser(QCommandLineParser& parser) {
   parser.addOption(cliOptions.nameOption);
   parser.addOption(cliOptions.formatsOption);
   parser.addOption(cliOptions.threadsOption);
+  parser.addOption(cliOptions.pagesOption);
+  parser.addOption(cliOptions.noSaveOption);
+  parser.addOption(cliOptions.deskewDeviationOption);
+  parser.addOption(cliOptions.contentDeviationOption);
+  parser.addOption(cliOptions.marginsDeviationOption);
   parser.addOption(cliOptions.reportFileOption);
   parser.addOption(cliOptions.progressJsonOption);
   parser.addOption(cliOptions.profileListOption);
   parser.addOption(cliOptions.projectInfoOption);
+  parser.addOption(cliOptions.renderPreviewOption);
+  parser.addOption(cliOptions.previewStepOption);
+  parser.addOption(cliOptions.previewSizeOption);
+  parser.addOption(cliOptions.noOverlayOption);
   parser.addPositionalArgument(CommandLineRun::tr("folder or project file"),
                                CommandLineRun::tr("The input folder for a new project or an existing project file."));
   return cliOptions;
@@ -275,6 +352,69 @@ int runInfoMode(const QCommandLineParser& parser, const CliOptions& cliOptions, 
     return CommandLineRun::USAGE_ERROR;
   }
   return CommandLineRun::projectInfo(projectInfoArg, out, err);
+}
+
+int runPreviewMode(const QCommandLineParser& parser, const CliOptions& cliOptions, QTextStream& out, QTextStream& err) {
+  for (const QString& name : parser.optionNames()) {
+    if ((name != QLatin1String("render-preview")) && (name != QLatin1String("pages"))
+        && (name != QLatin1String("preview-step")) && (name != QLatin1String("preview-size"))
+        && (name != QLatin1String("no-overlay"))) {
+      err << CommandLineRun::tr("The option --%1 can't be used with --render-preview.").arg(name) << Qt::endl;
+      return CommandLineRun::USAGE_ERROR;
+    }
+  }
+  if (parser.positionalArguments().size() != 1) {
+    err << CommandLineRun::tr("--render-preview needs one project file.") << Qt::endl;
+    return CommandLineRun::USAGE_ERROR;
+  }
+  const QString projectArg = parser.positionalArguments().at(0);
+  if (!projectArg.endsWith(QStringLiteral(".ScanTailor"), Qt::CaseInsensitive)) {
+    err << CommandLineRun::tr("--render-preview needs a project file (.ScanTailor), not \"%1\".").arg(projectArg)
+        << Qt::endl;
+    return CommandLineRun::USAGE_ERROR;
+  }
+
+  CommandLineRun::PreviewOptions opts;
+  opts.projectFile = projectArg;
+  opts.previewFolder = parser.value(cliOptions.renderPreviewOption);
+  if (opts.previewFolder.trimmed().isEmpty()) {
+    err << CommandLineRun::tr("The option --render-preview needs a value.") << Qt::endl;
+    return CommandLineRun::USAGE_ERROR;
+  }
+  if (parser.isSet(cliOptions.pagesOption)) {
+    const QString pagesVal = parser.value(cliOptions.pagesOption);
+    if (pagesVal.trimmed().isEmpty()) {
+      err << CommandLineRun::tr("The option --pages needs a value.") << Qt::endl;
+      return CommandLineRun::USAGE_ERROR;
+    }
+    opts.pages = pagesVal;
+  }
+  if (parser.isSet(cliOptions.previewStepOption)) {
+    PreviewRenderer::Step parsedStep = PreviewRenderer::OUTPUT;
+    const QString stepStr = parser.value(cliOptions.previewStepOption);
+    if (!PreviewRenderer::parseStep(stepStr, &parsedStep)) {
+      err << CommandLineRun::tr(
+                 "Unknown step after --preview-step: %1. The steps are: fix-orientation, split-pages, "
+                 "deskew, select-content, margins and output.")
+                 .arg(stepStr)
+          << Qt::endl;
+      return CommandLineRun::USAGE_ERROR;
+    }
+    opts.step = parsedStep;
+  }
+  if (parser.isSet(cliOptions.previewSizeOption)) {
+    bool ok = false;
+    const int size = parser.value(cliOptions.previewSizeOption).toInt(&ok);
+    if (!ok || (size < 64)) {
+      err << CommandLineRun::tr("Invalid size after --preview-size: %1; must be an integer >= 64.")
+                 .arg(parser.value(cliOptions.previewSizeOption))
+          << Qt::endl;
+      return CommandLineRun::USAGE_ERROR;
+    }
+    opts.maxSize = size;
+  }
+  opts.overlay = !parser.isSet(cliOptions.noOverlayOption);
+  return CommandLineRun::renderPreview(opts, out, err);
 }
 
 bool requireNonEmptyValue(const QCommandLineParser& parser,
@@ -410,6 +550,30 @@ bool parseRunOptions(const QCommandLineParser& parser,
     }
     options.threads = threads;
   }
+  if (!readOptionalString(parser, cliOptions.pagesOption, err, &options.pages)) {
+    return false;
+  }
+  options.saveProject = !parser.isSet(cliOptions.noSaveOption);
+  auto readDeviation
+      = [&](const QCommandLineOption& opt, std::optional<CommandLineRun::Options::DeviationThreshold>* target) {
+          if (!parser.isSet(opt)) {
+            return true;
+          }
+          CommandLineRun::Options::DeviationThreshold parsed;
+          if (!parseDeviationThreshold(parser.value(opt), &parsed)) {
+            err << CommandLineRun::tr("Invalid value after --%1: %2; pass coef,threshold (e.g. 1.5,1.0).")
+                       .arg(opt.names().first(), parser.value(opt))
+                << Qt::endl;
+            return false;
+          }
+          *target = parsed;
+          return true;
+        };
+  if (!readDeviation(cliOptions.deskewDeviationOption, &options.deskewDeviation)
+      || !readDeviation(cliOptions.contentDeviationOption, &options.contentDeviation)
+      || !readDeviation(cliOptions.marginsDeviationOption, &options.marginsDeviation)) {
+    return false;
+  }
   if (!readOptionalString(parser, cliOptions.reportFileOption, err, &options.reportFile)) {
     return false;
   }
@@ -456,6 +620,15 @@ int main(int argc, char* argv[]) {
   }
   if (parser.isSet(cliOptions.profileListOption) || parser.isSet(cliOptions.projectInfoOption)) {
     return runInfoMode(parser, cliOptions, out, err);
+  }
+  if (parser.isSet(cliOptions.renderPreviewOption)) {
+    return runPreviewMode(parser, cliOptions, out, err);
+  }
+  if (parser.isSet(cliOptions.previewStepOption) || parser.isSet(cliOptions.previewSizeOption)
+      || parser.isSet(cliOptions.noOverlayOption)) {
+    err << CommandLineRun::tr("The options --preview-step, --preview-size and --no-overlay need --render-preview.")
+        << Qt::endl;
+    return CommandLineRun::USAGE_ERROR;
   }
 
   if (parser.positionalArguments().size() != 1) {

@@ -20,6 +20,7 @@ set(common_sources
     PdfImageEncoder.cpp PdfImageEncoder.h
     PdfPageOrder.cpp PdfPageOrder.h
     PdfWriter.cpp PdfWriter.h
+    PreviewRenderer.cpp PreviewRenderer.h
     ProcessingTaskQueue.cpp ProcessingTaskQueue.h
     ProjectFiles.cpp ProjectFiles.h
     ProjectReader.cpp ProjectReader.h

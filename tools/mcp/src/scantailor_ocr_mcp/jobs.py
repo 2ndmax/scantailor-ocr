@@ -381,6 +381,8 @@ class JobManager:
         orientation_detect: str | None = None,
         last_step: str | None = None,
         threads: int | None = None,
+        pages: str | list[str | int] | None = None,
+        save_project: bool = True,
         export_folder: str | None = None,
         export_name: str | None = None,
         export_formats: list[str] | None = None,
@@ -401,7 +403,7 @@ class JobManager:
             or dpi is not None
             or dpi_fix is not None
             or project_file is not None
-            or output_folder is not None
+            or (output_folder is not None and save_project)
             or bool(color_mode_detect)
             or orientation_detect is not None
         )
@@ -422,6 +424,30 @@ class JobManager:
         if threads is not None:
             if not _is_int(threads) or threads < 1:
                 _tool_error("The threads parameter must be an integer >= 1.")
+        pages_spec: str | None = None
+        if pages is not None:
+            if isinstance(pages, str):
+                pages_spec = pages.strip()
+            elif isinstance(pages, list):
+                if len(pages) == 0:
+                    _tool_error("The pages parameter must not be empty.")
+                items: list[str] = []
+                for item in pages:
+                    if _is_int(item):
+                        if item < 1:
+                            _tool_error(f"Invalid page index in pages: {item}.")
+                        items.append(str(item))
+                    elif isinstance(item, str) and item.strip():
+                        items.append(item.strip())
+                    else:
+                        _tool_error("The pages list must contain positive integers or filenames.")
+                pages_spec = ",".join(items)
+            else:
+                _tool_error(
+                    "The pages parameter must be a string or a list of page indices/filenames."
+                )
+            if not pages_spec:
+                _tool_error("The pages parameter must not be empty.")
         if export_formats is not None:
             if not isinstance(export_formats, list):
                 _tool_error("The export_formats parameter must be a list of: pdf, txt, hocr, alto.")
@@ -519,7 +545,13 @@ class JobManager:
                 args.append(f"--orientation-detect={orientation_detect}")
         else:
             args.append(str(project_resolved))
+            if not save_project and output_folder_resolved is not None:
+                args.append(f"--output-folder={output_folder_resolved}")
 
+        if not save_project:
+            args.append("--no-save")
+        if pages_spec is not None:
+            args.append(f"--pages={pages_spec}")
         if last_step is not None:
             args.append(f"--last-step={last_step}")
         if threads is not None:

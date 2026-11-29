@@ -38,7 +38,8 @@ struct ProjectSession {
                                   const QString& outDir,
                                   const QString& inputDir,
                                   const DefaultParams& startValues,
-                                  bool createThumbnails = true);
+                                  bool createThumbnails = true,
+                                  LoadMode mode = LoadMode::Normal);
 
   /** A project read from its file. Settings the file lacks come from \p fallback. */
   static ProjectSession load(const ProjectReader& reader,

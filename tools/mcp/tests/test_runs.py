@@ -773,3 +773,116 @@ def test_run_cancel_finished_job(cli, tmp_path: Path):
             }
 
     asyncio.run(main())
+
+
+def test_run_no_save_dry_run(cli, tmp_path: Path):
+    allowed = tmp_path / "allowed"
+    allowed.mkdir()
+    book = make_book(allowed / "book", 1)
+
+    async def main():
+        server, _ = build_server([allowed])
+        async with Client(server) as client:
+            # First create a project up to margins
+            r = await client.call_tool(
+                "run_start",
+                {"folder": str(book), "profile": "Default", "last_step": "margins"},
+            )
+            sc, _ = await wait_finished(client, r.structured_content["job_id"])
+            assert sc["state"] == "succeeded"
+            assert sc["report"]["run"]["saved"] is True
+            project = book / "book.ScanTailor"
+            original_bytes = project.read_bytes()
+
+            # Dry run on existing project with separate probe output folder
+            probe_out = allowed / "probe_out"
+            r2 = await client.call_tool(
+                "run_start",
+                {
+                    "project": str(project),
+                    "last_step": "output",
+                    "save_project": False,
+                    "output_folder": str(probe_out),
+                },
+            )
+            sc2, _ = await wait_finished(client, r2.structured_content["job_id"])
+            assert sc2["state"] == "succeeded"
+            assert sc2["report"]["run"]["saved"] is False
+            assert project.read_bytes() == original_bytes
+            assert any(probe_out.glob("*.tif"))
+            regular_out = book / "out"
+            assert not regular_out.exists() or not any(regular_out.glob("*.tif"))
+
+    asyncio.run(main())
+
+
+def test_run_pages_subset(cli, tmp_path: Path):
+    allowed = tmp_path / "allowed"
+    allowed.mkdir()
+    book = make_book(allowed / "book", 3)
+
+    async def main():
+        server, _ = build_server([allowed])
+        async with Client(server) as client:
+            r = await client.call_tool(
+                "run_start",
+                {
+                    "folder": str(book),
+                    "profile": "Default",
+                    "last_step": "output",
+                    "pages": [2],
+                },
+            )
+            sc, _ = await wait_finished(client, r.structured_content["job_id"])
+            assert sc["state"] == "succeeded"
+            statuses = [p["status"] for p in sc["report"]["pages"]]
+            assert statuses == ["skipped", "ok", "skipped"]
+            metrics = sc["report"]["pages"][1]["metrics"]
+            assert "deviant" in metrics
+            assert metrics["split"]["layoutType"] in (
+                "single-uncut",
+                "page-plus-offcut",
+                "two-pages",
+            )
+            assert "angleDeg" in metrics["deskew"]
+            assert isinstance(metrics["selectContent"]["empty"], bool)
+            out_tifs = list((book / "out").glob("*.tif"))
+            assert len(out_tifs) == 1
+
+    asyncio.run(main())
+
+
+def test_page_preview_returns_image_content(cli, tmp_path: Path):
+    allowed = tmp_path / "allowed"
+    allowed.mkdir()
+    book = make_book(allowed / "book", 1)
+
+    async def main():
+        server, _ = build_server([allowed])
+        async with Client(server) as client:
+            r = await client.call_tool(
+                "run_start",
+                {"folder": str(book), "profile": "Default", "last_step": "output"},
+            )
+            sc, _ = await wait_finished(client, r.structured_content["job_id"])
+            assert sc["state"] == "succeeded"
+
+            project = book / "book.ScanTailor"
+            prev = await client.call_tool(
+                "page_preview",
+                {
+                    "project": str(project),
+                    "page": 1,
+                    "step": "select-content",
+                    "max_size": 400,
+                },
+            )
+            assert prev.is_error is False
+            content_types = [c.type for c in prev.content]
+            assert "text" in content_types
+            assert "image" in content_types
+            img_block = next(c for c in prev.content if c.type == "image")
+            assert img_block.mime_type == "image/png"
+            assert len(img_block.data) > 100
+
+    asyncio.run(main())

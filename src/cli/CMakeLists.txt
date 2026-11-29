@@ -26,6 +26,12 @@ if (BUILD_TESTS)
 
   add_cli_test(cli_version 0 --version)
   add_cli_test(cli_help 0 --help)
+  # Guard against pulling in a Qt platform plugin (QGuiApplication/QApplication):
+  # scantailor-ocr-cli must run on QCoreApplication alone even when no platform plugin exists.
+  add_cli_test(cli_no_platform_plugin 0 --version)
+  set_tests_properties(
+      cli_no_platform_plugin
+      PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=nonexistent;QT_PLUGIN_PATH=;QT_FORCE_STDERR_LOGGING=1")
   # CommandLineRun::USAGE_ERROR
   add_cli_test(cli_without_project 1)
   add_cli_test(cli_unknown_option 1 --unknown-option)
@@ -57,6 +63,13 @@ if (BUILD_TESTS)
   add_cli_test(cli_project_info_with_folder 1 --project-info "${CMAKE_CURRENT_BINARY_DIR}")
   add_cli_test(cli_project_info_with_last_step 1 --project-info --last-step=margins "${CMAKE_CURRENT_BINARY_DIR}/missing.ScanTailor")
   add_cli_test(cli_project_info_without_arg 1 --project-info)
+  add_cli_test(cli_no_save_with_export 1 --no-save --last-step=export "${CMAKE_CURRENT_BINARY_DIR}/missing.ScanTailor")
+  add_cli_test(cli_no_save_output_without_output_folder 1 --no-save "${CMAKE_CURRENT_BINARY_DIR}/missing.ScanTailor")
+  add_cli_test(cli_empty_pages 1 --pages= "${CMAKE_CURRENT_BINARY_DIR}/missing.ScanTailor")
+  add_cli_test(cli_invalid_pages_range 1 --pages=5-3 "${CMAKE_CURRENT_BINARY_DIR}/missing.ScanTailor")
+  add_cli_test(cli_invalid_pages_zero 1 --pages=0 "${CMAKE_CURRENT_BINARY_DIR}/missing.ScanTailor")
+  add_cli_test(cli_preview_step_without_render_preview 1 --preview-step=deskew "${CMAKE_CURRENT_BINARY_DIR}/missing.ScanTailor")
+  add_cli_test(cli_render_preview_unknown_step 1 --render-preview="${CMAKE_CURRENT_BINARY_DIR}/prev" --preview-step=bogus "${CMAKE_CURRENT_BINARY_DIR}/missing.ScanTailor")
   # CommandLineRun::PROJECT_UNUSABLE
   add_cli_test(cli_missing_project 2 "${CMAKE_CURRENT_BINARY_DIR}/missing.ScanTailor")
 
