@@ -63,6 +63,7 @@ def test_list_tools(cli: Path, allowed: Path):
                 "run_status",
                 "run_cancel",
                 "page_preview",
+                "project_apply_edits",
             ]
             for t in tools.tools:
                 assert t.input_schema is not None

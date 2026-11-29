@@ -205,6 +205,10 @@ def build_server(
             "Set 'save_project' to false for a non-destructive dry run (--no-save) that leaves "
             "the project file and regular output files untouched (use 'last_step' <= 'margins', "
             "or pass a separate 'output_folder' for probe outputs). "
+            "Optional pre-processing settings (applied before processing via --apply): "
+            "'project_settings' (layoutDirection, ocr.languages, exportFormats), "
+            "'defaults' (start values for new folder-mode projects; profile on disk stays "
+            "unchanged), and 'edits' (list of per-page nested overrides with 'pages' selector). "
             "Export options (require 'export' or omitted 'last_step'): 'export_folder' sets "
             "the destination folder (instead of the project file's folder), 'export_name' sets "
             "the output base filename without extension, and 'export_formats' lists formats "
@@ -225,11 +229,23 @@ def build_server(
         threads: int | None = None,
         pages: str | list[str | int] | None = None,
         save_project: bool = True,
+        project_settings: dict[str, Any] | None = None,
+        defaults: dict[str, Any] | None = None,
+        edits: list[dict[str, Any]] | None = None,
         export_folder: str | None = None,
         export_name: str | None = None,
         export_formats: list[str] | None = None,
         ctx: Context = None,  # type: ignore[assignment]
     ) -> dict[str, Any]:
+        apply_doc: dict[str, Any] | None = None
+        if project_settings is not None or defaults is not None or edits is not None:
+            apply_doc = {"schemaVersion": 1}
+            if project_settings is not None:
+                apply_doc["project"] = project_settings
+            if defaults is not None:
+                apply_doc["defaults"] = defaults
+            if edits is not None:
+                apply_doc["edits"] = edits
         job = await job_manager.start_job(
             ctx,
             folder=folder,
@@ -245,6 +261,7 @@ def build_server(
             threads=threads,
             pages=pages,
             save_project=save_project,
+            apply_document=apply_doc,
             export_folder=export_folder,
             export_name=export_name,
             export_formats=export_formats,
@@ -366,6 +383,47 @@ def build_server(
             ]
         finally:
             shutil.rmtree(preview_dir, ignore_errors=True)
+
+    @server.tool(
+        description=(
+            "Apply per-page edits and/or project-wide settings to an existing .ScanTailor project "
+            "via scantailor-ocr-cli --apply and reprocess up to 'last_step'. Returns a job_id "
+            "(poll with run_status). Each entry in 'edits' uses the same nested schema as "
+            "project_info (e.g. {'pages': [{'file': 'IMG_0012.jpg', 'side': 'left'}], "
+            "'deskew': {'angleDeg': 1.4}, 'output': {'colorMode': 'color-grayscale'}}). "
+            "For existing projects, consider running with save_project=false first to verify "
+            "before saving."
+        )
+    )
+    async def project_apply_edits(
+        project: str,
+        edits: list[dict[str, Any]] | None = None,
+        project_settings: dict[str, Any] | None = None,
+        pages: str | list[str | int] | None = None,
+        last_step: str = "output",
+        save_project: bool = True,
+        output_folder: str | None = None,
+        threads: int | None = None,
+        ctx: Context = None,  # type: ignore[assignment]
+    ) -> dict[str, Any]:
+        if edits is None and project_settings is None:
+            _tool_error("Provide at least one of 'edits' or 'project_settings'.")
+        apply_doc: dict[str, Any] = {"schemaVersion": 1}
+        if project_settings is not None:
+            apply_doc["project"] = project_settings
+        if edits is not None:
+            apply_doc["edits"] = edits
+        job = await job_manager.start_job(
+            ctx,
+            project=project,
+            last_step=last_step,
+            pages=pages,
+            save_project=save_project,
+            output_folder=output_folder,
+            threads=threads,
+            apply_document=apply_doc,
+        )
+        return {"job_id": job.id, "state": "running"}
 
     return server, state
 

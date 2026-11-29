@@ -917,3 +917,80 @@ def test_project_info_extended_and_pages_filter(cli, tmp_path: Path):
             assert "output" in page
 
     asyncio.run(main())
+
+
+def test_run_start_with_defaults_edits_and_project_apply_edits(cli, tmp_path: Path):
+    allowed = tmp_path / "allowed"
+    allowed.mkdir()
+    book = make_book(allowed / "book", 2)
+
+    async def main():
+        server, _ = build_server([allowed])
+        async with Client(server) as client:
+            # 1. Folder mode with defaults + edits applied before processing
+            r = await client.call_tool(
+                "run_start",
+                {
+                    "folder": str(book),
+                    "profile": "Default",
+                    "last_step": "output",
+                    "defaults": {
+                        "fixOrientation": {"rotation": 270},
+                        "pageSplit": {"layoutType": "single-uncut"},
+                        "output": {"dpi": 400},
+                    },
+                    "edits": [
+                        {
+                            "pages": "1",
+                            "deskew": {"angleDeg": 1.25},
+                            "output": {"colorMode": "color-grayscale"},
+                        }
+                    ],
+                },
+            )
+            sc, _ = await wait_finished(client, r.structured_content["job_id"])
+            assert sc["state"] == "succeeded"
+
+            project = book / "book.ScanTailor"
+            info = await client.call_tool("project_info", {"project": str(project)})
+            pages = info.structured_content["project"]["pages"]
+            assert len(pages) == 2
+            assert pages[0]["fixOrientation"]["rotation"] == 270
+            assert pages[0]["output"]["dpi"] == 400
+            assert pages[0]["output"]["colorMode"] == "color-grayscale"
+            assert abs(pages[0]["deskew"]["angleDeg"] - 1.25) < 1e-3
+
+            # 2. project_apply_edits dry run (save_project=False) leaves project unchanged
+            before_bytes = project.read_bytes()
+            r_dry = await client.call_tool(
+                "project_apply_edits",
+                {
+                    "project": str(project),
+                    "edits": [{"pages": "2", "output": {"colorMode": "mixed"}}],
+                    "pages": [2],
+                    "last_step": "margins",
+                    "save_project": False,
+                },
+            )
+            sc_dry, _ = await wait_finished(client, r_dry.structured_content["job_id"])
+            assert sc_dry["state"] == "succeeded"
+            assert project.read_bytes() == before_bytes
+
+            # 3. project_apply_edits with save_project=True persists the edit
+            r_save = await client.call_tool(
+                "project_apply_edits",
+                {
+                    "project": str(project),
+                    "edits": [{"pages": "2", "output": {"colorMode": "mixed"}}],
+                    "pages": [2],
+                    "last_step": "margins",
+                    "save_project": True,
+                },
+            )
+            sc_save, _ = await wait_finished(client, r_save.structured_content["job_id"])
+            assert sc_save["state"] == "succeeded"
+
+            info2 = await client.call_tool("project_info", {"project": str(project), "pages": [2]})
+            assert info2.structured_content["project"]["pages"][0]["output"]["colorMode"] == "mixed"
+
+    asyncio.run(main())

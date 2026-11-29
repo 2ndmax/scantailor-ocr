@@ -383,6 +383,7 @@ class JobManager:
         threads: int | None = None,
         pages: str | list[str | int] | None = None,
         save_project: bool = True,
+        apply_document: dict[str, Any] | None = None,
         export_folder: str | None = None,
         export_name: str | None = None,
         export_formats: list[str] | None = None,
@@ -525,6 +526,13 @@ class JobManager:
         job_id = uuid.uuid4().hex
         report_dir = Path(tempfile.mkdtemp(prefix=f"scantailor-ocr-mcp-{job_id}-"))
         report_path = report_dir / f"{job_id}.json"
+        apply_path: Path | None = None
+        if apply_document is not None:
+            if not isinstance(apply_document, dict):
+                shutil.rmtree(report_dir, ignore_errors=True)
+                _tool_error("The apply document must be a JSON object.")
+            apply_path = report_dir / "apply.json"
+            apply_path.write_text(json.dumps(apply_document), encoding="utf-8")
 
         args: list[str] = []
         if has_folder:
@@ -550,6 +558,8 @@ class JobManager:
 
         if not save_project:
             args.append("--no-save")
+        if apply_path is not None:
+            args.append(f"--apply={apply_path}")
         if pages_spec is not None:
             args.append(f"--pages={pages_spec}")
         if last_step is not None:
