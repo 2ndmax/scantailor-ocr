@@ -290,3 +290,70 @@ PreviewRenderer::Result PreviewRenderer::render(const ProjectSession& session,
   res.image = canvas.convertToFormat(QImage::Format_RGB32);
   return res;
 }
+
+PreviewRenderer::ContactSheetResult PreviewRenderer::renderContactSheet(
+    const ProjectSession& session,
+    const std::vector<std::pair<int, PageInfo>>& pages,
+    const ContactSheetOptions& options) {
+  ContactSheetResult out;
+  if (pages.empty()) {
+    out.error = QStringLiteral("No pages selected for contact sheet.");
+    return out;
+  }
+  const int tileSize = std::max(64, options.tileSize);
+  const int cols = std::max(1, std::min(options.columns, static_cast<int>(pages.size())));
+  const int rows = (static_cast<int>(pages.size()) + cols - 1) / cols;
+  constexpr int padding = 10;
+
+  const int sheetW = padding + cols * (tileSize + padding);
+  const int sheetH = padding + rows * (tileSize + padding);
+  QImage sheet(sheetW, sheetH, QImage::Format_RGB32);
+  sheet.fill(QColor(235, 235, 235));
+
+  QPainter painter(&sheet);
+  painter.setRenderHint(QPainter::SmoothPixmapTransform, true);
+
+  Options tileOpts;
+  tileOpts.step = options.step;
+  tileOpts.maxSize = tileSize;
+  tileOpts.overlay = options.overlay;
+
+  out.columns = cols;
+  out.rows = rows;
+  out.tiles.reserve(pages.size());
+
+  for (size_t i = 0; i < pages.size(); ++i) {
+    const int row = static_cast<int>(i) / cols;
+    const int col = static_cast<int>(i) % cols;
+    const int x0 = padding + col * (tileSize + padding);
+    const int y0 = padding + row * (tileSize + padding);
+
+    const Result tileRes = render(session, pages[i].second, tileOpts);
+    if (!tileRes.ok()) {
+      out.error = tileRes.error;
+      return out;
+    }
+
+    // Light frame per tile slot
+    painter.fillRect(x0, y0, tileSize, tileSize, QColor(248, 248, 248));
+    const int dx = x0 + (tileSize - tileRes.image.width()) / 2;
+    const int dy = y0 + (tileSize - tileRes.image.height()) / 2;
+    painter.drawImage(dx, dy, tileRes.image);
+    painter.setPen(QPen(QColor(160, 160, 160), 1.0));
+    painter.setBrush(Qt::NoBrush);
+    painter.drawRect(x0, y0, tileSize - 1, tileSize - 1);
+
+    ContactSheetTile meta;
+    meta.row = row;
+    meta.col = col;
+    meta.pageIndex = pages[i].first;
+    meta.renderedStep = tileRes.renderedStep;
+    meta.width = tileRes.image.width();
+    meta.height = tileRes.image.height();
+    out.tiles.push_back(meta);
+  }
+
+  painter.end();
+  out.image = std::move(sheet);
+  return out;
+}

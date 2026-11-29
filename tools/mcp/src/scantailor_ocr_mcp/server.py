@@ -533,6 +533,116 @@ def build_server(
             "diff": _diff_projects(before_data, after_data),
         }
 
+    @server.tool(
+        description=(
+            "Render multiple pages of an existing .ScanTailor project into a single contact-sheet "
+            "grid PNG and return it directly as an image plus a JSON tile manifest (row/col per "
+            "page). Reads only; does not modify the project. Useful for triaging many pages in one "
+            "call."
+        )
+    )
+    async def contact_sheet_preview(
+        project: str,
+        pages: str | list[str | int] | None = None,
+        step: str | None = None,
+        columns: int = 4,
+        tile_size: int = 360,
+        overlay: bool = True,
+        ctx: Context = None,  # type: ignore[assignment]
+    ) -> list[TextContent | ImageContent]:
+        await _ensure_capable()
+        if not project.lower().endswith(".scantailor"):
+            _tool_error("Project path must end with .ScanTailor.")
+        pages_spec: str | None = None
+        if pages is not None:
+            if isinstance(pages, str):
+                pages_spec = pages.strip()
+            elif isinstance(pages, list):
+                if len(pages) == 0:
+                    _tool_error("The pages parameter must not be empty.")
+                items: list[str] = []
+                for item in pages:
+                    if isinstance(item, int) and not isinstance(item, bool):
+                        if item < 1:
+                            _tool_error(f"Invalid page index in pages: {item}.")
+                        items.append(str(item))
+                    elif isinstance(item, str) and item.strip():
+                        items.append(item.strip())
+                    else:
+                        _tool_error("The pages list must contain positive integers or filenames.")
+                pages_spec = ",".join(items)
+            else:
+                _tool_error(
+                    "The pages parameter must be a string or a list of page indices/filenames."
+                )
+            if not pages_spec:
+                _tool_error("The pages parameter must not be empty.")
+        valid_steps = (
+            "fix-orientation",
+            "split-pages",
+            "deskew",
+            "select-content",
+            "margins",
+            "output",
+        )
+        if step is not None and step not in valid_steps:
+            _tool_error(f"Unknown preview step: {step}.")
+        if isinstance(columns, bool) or not isinstance(columns, int) or not (1 <= columns <= 8):
+            _tool_error("columns must be an integer between 1 and 8.")
+        if (
+            isinstance(tile_size, bool)
+            or not isinstance(tile_size, int)
+            or not (64 <= tile_size <= 800)
+        ):
+            _tool_error("tile_size must be an integer between 64 and 800.")
+
+        roots = await allowed_roots(ctx, state["configured_roots"])
+        if not roots:
+            _tool_error(
+                "No allowed folders. Pass --allow-root <folder> when starting the server, "
+                "or let the client provide roots."
+            )
+        try:
+            resolved = resolve_allowed_path(project, roots)
+        except ValueError as exc:
+            _tool_error(str(exc))
+
+        tmp_dir = Path(tempfile.mkdtemp(prefix="scantailor-ocr-contact-"))
+        sheet_path = tmp_dir / "contact_sheet.png"
+        try:
+            args = [
+                f"--render-contact-sheet={sheet_path}",
+                f"--contact-cols={columns}",
+                f"--preview-size={tile_size}",
+            ]
+            if pages_spec is not None:
+                args.append(f"--pages={pages_spec}")
+            if step is not None:
+                args.append(f"--preview-step={step}")
+            if not overlay:
+                args.append("--no-overlay")
+            args.append(str(resolved))
+
+            rc, out, err = await _run_cli(args)
+            if rc == 1:
+                _tool_error(_format_cli_error("CLI usage error", err))
+            if rc != 0:
+                _tool_error(_format_cli_error(f"CLI contact sheet failed (exit {rc})", err))
+            try:
+                manifest = validate_cli_json(out)
+            except ValueError as exc:
+                _tool_error(str(exc))
+            if not sheet_path.is_file():
+                _tool_error("CLI produced no contact sheet image.")
+            b64 = base64.b64encode(sheet_path.read_bytes()).decode("ascii")
+            meta = {k: v for k, v in manifest.items() if k != "contactSheetFile"}
+            return [
+                TextContent(type="text", text=json.dumps(meta)),
+                ImageContent(type="image", data=b64, mime_type="image/png"),
+            ]
+        finally:
+            shutil.rmtree(tmp_dir, ignore_errors=True)
+
     return server, state
 
 

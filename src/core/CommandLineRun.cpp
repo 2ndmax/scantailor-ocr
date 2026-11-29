@@ -2687,3 +2687,113 @@ CommandLineRun::ExitCode CommandLineRun::renderPreview(const PreviewOptions& opt
   out << QJsonDocument(root).toJson(QJsonDocument::Indented);
   return anyFailed ? PAGES_FAILED : SUCCESS;
 }
+
+CommandLineRun::ExitCode CommandLineRun::renderContactSheet(const ContactSheetOptions& options,
+                                                            QTextStream& out,
+                                                            QTextStream& err) {
+  if (options.outputFile.trimmed().isEmpty()) {
+    err << tr("The file after --render-contact-sheet is empty.") << Qt::endl;
+    return USAGE_ERROR;
+  }
+  const QString outFilePath = QFileInfo(options.outputFile).absoluteFilePath();
+  const QString pathReason = path_names::invalidNewPathReason(outFilePath);
+  if (!pathReason.isEmpty()) {
+    err << pathReason << Qt::endl;
+    return USAGE_ERROR;
+  }
+  if (options.columns < 1) {
+    err << tr("The column count after --contact-cols must be at least 1.") << Qt::endl;
+    return USAGE_ERROR;
+  }
+  if (options.tileSize < 64) {
+    err << tr("The tile size after --preview-size must be at least 64 pixels.") << Qt::endl;
+    return USAGE_ERROR;
+  }
+  if (options.pages) {
+    QString specError;
+    if (!validatePageSpec(*options.pages, &specError)) {
+      err << specError << Qt::endl;
+      return USAGE_ERROR;
+    }
+  }
+
+  ProjectReader::FileResult read = ProjectReader::readFile(options.projectFile);
+  if (read.error != ProjectReader::FileError::NONE) {
+    err << nativePath(options.projectFile) << ": " << ProjectReader::errorMessage(read.error) << Qt::endl;
+    return PROJECT_UNUSABLE;
+  }
+  std::optional<ProjectSession> session
+      = loadExistingProject(*read.reader, err, ProjectSession::LoadMode::WithoutSideEffects);
+  if (!session) {
+    return PROJECT_UNUSABLE;
+  }
+  if (projectNeedsRelinking(*session)) {
+    err << tr(
+        "The output folder or some images of the project are missing, for example because the project was "
+        "moved. Open it in ScanTailor OCR, relink it there and save it, then it can be processed here.")
+        << Qt::endl;
+    return PROJECT_UNUSABLE;
+  }
+
+  const PageSequence allPages = session->pages->toPageSequence(PAGE_VIEW);
+  std::set<PageId> selectedPages;
+  if (options.pages) {
+    QString specError;
+    if (!resolvePageSpec(*options.pages, allPages, &selectedPages, &specError)) {
+      err << specError << Qt::endl;
+      return USAGE_ERROR;
+    }
+  }
+
+  std::vector<std::pair<int, PageInfo>> targets;
+  int pageIndex = 0;
+  for (const PageInfo& page : allPages) {
+    ++pageIndex;
+    if (options.pages && !isPageInSelection(page.id(), &selectedPages)) {
+      continue;
+    }
+    targets.emplace_back(pageIndex, page);
+  }
+
+  PreviewRenderer::ContactSheetOptions sheetOpts;
+  sheetOpts.step = options.step;
+  sheetOpts.columns = options.columns;
+  sheetOpts.tileSize = options.tileSize;
+  sheetOpts.overlay = options.overlay;
+
+  const PreviewRenderer::ContactSheetResult res = PreviewRenderer::renderContactSheet(*session, targets, sheetOpts);
+  if (!res.ok()) {
+    err << res.error << Qt::endl;
+    return PAGES_FAILED;
+  }
+
+  if (!QDir().mkpath(QFileInfo(outFilePath).absolutePath()) || !res.image.save(outFilePath, "PNG")) {
+    err << tr("Unable to write contact sheet image: %1").arg(nativePath(outFilePath)) << Qt::endl;
+    return PROJECT_UNUSABLE;
+  }
+
+  QJsonArray tiles;
+  for (size_t i = 0; i < res.tiles.size(); ++i) {
+    const auto& t = res.tiles[i];
+    QJsonObject entry = pageIdentity(targets[i].second);
+    entry["pageIndex"] = t.pageIndex;
+    entry["row"] = t.row;
+    entry["col"] = t.col;
+    entry["step"] = PreviewRenderer::stepName(t.renderedStep);
+    entry["width"] = t.width;
+    entry["height"] = t.height;
+    tiles.append(entry);
+  }
+
+  QJsonObject root;
+  root["schemaVersion"] = 1;
+  root["projectFile"] = nativePath(options.projectFile);
+  root["contactSheetFile"] = nativePath(outFilePath);
+  root["columns"] = res.columns;
+  root["rows"] = res.rows;
+  root["width"] = res.image.width();
+  root["height"] = res.image.height();
+  root["tiles"] = tiles;
+  out << QJsonDocument(root).toJson(QJsonDocument::Indented);
+  return SUCCESS;
+}

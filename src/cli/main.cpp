@@ -146,6 +146,8 @@ struct CliOptions {
   QCommandLineOption profileListOption;
   QCommandLineOption projectInfoOption;
   QCommandLineOption renderPreviewOption;
+  QCommandLineOption renderContactSheetOption;
+  QCommandLineOption contactColsOption;
   QCommandLineOption previewStepOption;
   QCommandLineOption previewSizeOption;
   QCommandLineOption noOverlayOption;
@@ -272,6 +274,14 @@ CliOptions configureParser(QCommandLineParser& parser) {
                              "JSON manifest on the standard output. Does not modify the project."),
           CommandLineRun::tr("folder")),
       QCommandLineOption(
+          QStringLiteral("render-contact-sheet"),
+          CommandLineRun::tr("Render a multi-page contact sheet PNG of an existing project to the given file and "
+                             "print a JSON grid manifest on the standard output. Does not modify the project."),
+          CommandLineRun::tr("file")),
+      QCommandLineOption(QStringLiteral("contact-cols"),
+                         CommandLineRun::tr("Number of columns for --render-contact-sheet (at least 1, default 4)."),
+                         CommandLineRun::tr("n")),
+      QCommandLineOption(
           QStringLiteral("preview-step"),
           CommandLineRun::tr("The step to render with --render-preview: fix-orientation, split-pages, deskew, "
                              "select-content, margins or output. Default: output if present, else latest step."),
@@ -307,6 +317,8 @@ CliOptions configureParser(QCommandLineParser& parser) {
   parser.addOption(cliOptions.profileListOption);
   parser.addOption(cliOptions.projectInfoOption);
   parser.addOption(cliOptions.renderPreviewOption);
+  parser.addOption(cliOptions.renderContactSheetOption);
+  parser.addOption(cliOptions.contactColsOption);
   parser.addOption(cliOptions.previewStepOption);
   parser.addOption(cliOptions.previewSizeOption);
   parser.addOption(cliOptions.noOverlayOption);
@@ -437,6 +449,83 @@ int runPreviewMode(const QCommandLineParser& parser, const CliOptions& cliOption
   }
   opts.overlay = !parser.isSet(cliOptions.noOverlayOption);
   return CommandLineRun::renderPreview(opts, out, err);
+}
+
+int runContactSheetMode(const QCommandLineParser& parser,
+                        const CliOptions& cliOptions,
+                        QTextStream& out,
+                        QTextStream& err) {
+  for (const QString& name : parser.optionNames()) {
+    if ((name != QLatin1String("render-contact-sheet")) && (name != QLatin1String("pages"))
+        && (name != QLatin1String("preview-step")) && (name != QLatin1String("preview-size"))
+        && (name != QLatin1String("contact-cols")) && (name != QLatin1String("no-overlay"))) {
+      err << CommandLineRun::tr("The option --%1 can't be used with --render-contact-sheet.").arg(name) << Qt::endl;
+      return CommandLineRun::USAGE_ERROR;
+    }
+  }
+  if (parser.positionalArguments().size() != 1) {
+    err << CommandLineRun::tr("--render-contact-sheet needs one project file.") << Qt::endl;
+    return CommandLineRun::USAGE_ERROR;
+  }
+  const QString projectArg = parser.positionalArguments().at(0);
+  if (!projectArg.endsWith(QStringLiteral(".ScanTailor"), Qt::CaseInsensitive)) {
+    err << CommandLineRun::tr("--render-contact-sheet needs a project file (.ScanTailor), not \"%1\".").arg(projectArg)
+        << Qt::endl;
+    return CommandLineRun::USAGE_ERROR;
+  }
+
+  CommandLineRun::ContactSheetOptions opts;
+  opts.projectFile = projectArg;
+  opts.outputFile = parser.value(cliOptions.renderContactSheetOption);
+  if (opts.outputFile.trimmed().isEmpty()) {
+    err << CommandLineRun::tr("The option --render-contact-sheet needs a value.") << Qt::endl;
+    return CommandLineRun::USAGE_ERROR;
+  }
+  if (parser.isSet(cliOptions.pagesOption)) {
+    const QString pagesVal = parser.value(cliOptions.pagesOption);
+    if (pagesVal.trimmed().isEmpty()) {
+      err << CommandLineRun::tr("The option --pages needs a value.") << Qt::endl;
+      return CommandLineRun::USAGE_ERROR;
+    }
+    opts.pages = pagesVal;
+  }
+  if (parser.isSet(cliOptions.previewStepOption)) {
+    PreviewRenderer::Step parsedStep = PreviewRenderer::OUTPUT;
+    const QString stepStr = parser.value(cliOptions.previewStepOption);
+    if (!PreviewRenderer::parseStep(stepStr, &parsedStep)) {
+      err << CommandLineRun::tr(
+                 "Unknown step after --preview-step: %1. The steps are: fix-orientation, split-pages, "
+                 "deskew, select-content, margins and output.")
+                 .arg(stepStr)
+          << Qt::endl;
+      return CommandLineRun::USAGE_ERROR;
+    }
+    opts.step = parsedStep;
+  }
+  if (parser.isSet(cliOptions.previewSizeOption)) {
+    bool ok = false;
+    const int size = parser.value(cliOptions.previewSizeOption).toInt(&ok);
+    if (!ok || (size < 64)) {
+      err << CommandLineRun::tr("Invalid size after --preview-size: %1; must be an integer >= 64.")
+                 .arg(parser.value(cliOptions.previewSizeOption))
+          << Qt::endl;
+      return CommandLineRun::USAGE_ERROR;
+    }
+    opts.tileSize = size;
+  }
+  if (parser.isSet(cliOptions.contactColsOption)) {
+    bool ok = false;
+    const int cols = parser.value(cliOptions.contactColsOption).toInt(&ok);
+    if (!ok || (cols < 1)) {
+      err << CommandLineRun::tr("Invalid column count after --contact-cols: %1; must be an integer >= 1.")
+                 .arg(parser.value(cliOptions.contactColsOption))
+          << Qt::endl;
+      return CommandLineRun::USAGE_ERROR;
+    }
+    opts.columns = cols;
+  }
+  opts.overlay = !parser.isSet(cliOptions.noOverlayOption);
+  return CommandLineRun::renderContactSheet(opts, out, err);
 }
 
 bool requireNonEmptyValue(const QCommandLineParser& parser,
@@ -667,9 +756,14 @@ int main(int argc, char* argv[]) {
   if (parser.isSet(cliOptions.renderPreviewOption)) {
     return runPreviewMode(parser, cliOptions, out, err);
   }
+  if (parser.isSet(cliOptions.renderContactSheetOption)) {
+    return runContactSheetMode(parser, cliOptions, out, err);
+  }
   if (parser.isSet(cliOptions.previewStepOption) || parser.isSet(cliOptions.previewSizeOption)
-      || parser.isSet(cliOptions.noOverlayOption)) {
-    err << CommandLineRun::tr("The options --preview-step, --preview-size and --no-overlay need --render-preview.")
+      || parser.isSet(cliOptions.contactColsOption) || parser.isSet(cliOptions.noOverlayOption)) {
+    err << CommandLineRun::tr(
+        "The options --preview-step, --preview-size, --contact-cols and --no-overlay need --render-preview or "
+        "--render-contact-sheet.")
         << Qt::endl;
     return CommandLineRun::USAGE_ERROR;
   }

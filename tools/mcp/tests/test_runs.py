@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import shutil
 import subprocess
@@ -1047,5 +1048,44 @@ def test_project_diff_detects_changed_page_settings(cli, tmp_path: Path):
             assert diff["pagesChanged"][0]["changes"]["output"]["colorMode"]["after"] == (
                 "color-grayscale"
             )
+
+    asyncio.run(main())
+
+
+def test_contact_sheet_preview_returns_grid_image(cli, tmp_path: Path):
+    allowed = tmp_path / "allowed"
+    allowed.mkdir()
+    book = make_book(allowed / "book", 3)
+
+    async def main():
+        server, _ = build_server([allowed])
+        async with Client(server) as client:
+            r = await client.call_tool(
+                "run_start",
+                {"folder": str(book), "profile": "Default", "last_step": "margins"},
+            )
+            sc, _ = await wait_finished(client, r.structured_content["job_id"])
+            assert sc["state"] == "succeeded"
+
+            project = book / "book.ScanTailor"
+            cs = await client.call_tool(
+                "contact_sheet_preview",
+                {
+                    "project": str(project),
+                    "pages": "1-3",
+                    "step": "select-content",
+                    "columns": 2,
+                    "tile_size": 200,
+                },
+            )
+            assert cs.is_error is False
+            text_block = next(c for c in cs.content if c.type == "text")
+            img_block = next(c for c in cs.content if c.type == "image")
+            meta = json.loads(text_block.text)
+            assert meta["columns"] == 2
+            assert meta["rows"] == 2
+            assert len(meta["tiles"]) == 3
+            assert img_block.mime_type == "image/png"
+            assert len(img_block.data) > 100
 
     asyncio.run(main())

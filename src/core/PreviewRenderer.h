@@ -7,6 +7,8 @@
 #include <QImage>
 #include <QString>
 #include <optional>
+#include <utility>
+#include <vector>
 
 class PageInfo;
 struct ProjectSession;
@@ -41,6 +43,39 @@ class PreviewRenderer {
   static bool parseStep(const QString& name, Step* step);
 
   static Result render(const ProjectSession& session, const PageInfo& page, const Options& options);
+
+  struct ContactSheetOptions {
+    std::optional<Step> step;
+    int tileSize = 360;
+    int columns = 4;
+    bool overlay = true;
+  };
+
+  struct ContactSheetTile {
+    int row = 0;
+    int col = 0;
+    int pageIndex = 0;
+    Step renderedStep = FIX_ORIENTATION;
+    int width = 0;
+    int height = 0;
+  };
+
+  struct ContactSheetResult {
+    QImage image;
+    int columns = 0;
+    int rows = 0;
+    std::vector<ContactSheetTile> tiles;
+    QString error;
+
+    bool ok() const { return !image.isNull() && error.isEmpty(); }
+  };
+
+  /**
+   * Renders multiple pages into a single grid PNG without using fonts/QGuiApplication.
+   */
+  static ContactSheetResult renderContactSheet(const ProjectSession& session,
+                                               const std::vector<std::pair<int, PageInfo>>& pages,
+                                               const ContactSheetOptions& options);
 };
 
 #endif  // SCANTAILOR_CORE_PREVIEWRENDERER_H_

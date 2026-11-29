@@ -3619,4 +3619,43 @@ BOOST_AUTO_TEST_CASE(test_apply_json_defaults_edits_cascade_and_validation) {
   }
 }
 
+BOOST_AUTO_TEST_CASE(test_render_contact_sheet_builds_grid_manifest_and_png) {
+  QTemporaryDir dir;
+  BOOST_REQUIRE(dir.isValid());
+  const QString inputDir = dir.filePath("book");
+  BOOST_REQUIRE(QDir().mkpath(inputDir));
+  for (int i = 1; i <= 3; ++i) {
+    BOOST_REQUIRE(!Tests::saveTextPageScan(inputDir + QStringLiteral("/p%1.png").arg(i), 300).imageInfo().empty());
+  }
+  QString out;
+  QString err;
+  BOOST_CHECK_EQUAL(
+      runFolder(inputDir, &out, &err, std::nullopt, std::nullopt, std::nullopt, QStringLiteral("Default")),
+      CommandLineRun::SUCCESS);
+  const QString projectFile = inputDir + QStringLiteral("/book.ScanTailor");
+
+  const QString sheetPath = dir.filePath("sheet.png");
+  CommandLineRun::ContactSheetOptions opts;
+  opts.projectFile = projectFile;
+  opts.outputFile = sheetPath;
+  opts.columns = 2;
+  opts.tileSize = 200;
+  opts.step = PreviewRenderer::SELECT_CONTENT;
+
+  QString cOut;
+  QString cErr;
+  QTextStream outStream(&cOut);
+  QTextStream errStream(&cErr);
+  BOOST_CHECK_EQUAL(CommandLineRun::renderContactSheet(opts, outStream, errStream), CommandLineRun::SUCCESS);
+
+  const QJsonObject manifest = QJsonDocument::fromJson(cOut.toUtf8()).object();
+  BOOST_CHECK_EQUAL(manifest["columns"].toInt(), 2);
+  BOOST_CHECK_EQUAL(manifest["rows"].toInt(), 2);
+  BOOST_CHECK_EQUAL(manifest["tiles"].toArray().size(), 3);
+  const QImage img(sheetPath);
+  BOOST_CHECK(!img.isNull());
+  BOOST_CHECK_EQUAL(img.width(), manifest["width"].toInt());
+  BOOST_CHECK_EQUAL(img.height(), manifest["height"].toInt());
+}
+
 BOOST_AUTO_TEST_SUITE_END()

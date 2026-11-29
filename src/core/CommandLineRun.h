@@ -228,6 +228,22 @@ class CommandLineRun {
    */
   static ExitCode renderPreview(const PreviewOptions& options, QTextStream& out, QTextStream& err);
 
+  struct ContactSheetOptions {
+    QString projectFile;
+    QString outputFile;
+    std::optional<QString> pages;
+    std::optional<PreviewRenderer::Step> step;
+    int columns = 4;
+    int tileSize = 360;
+    bool overlay = true;
+  };
+
+  /**
+   * Renders a multi-page contact sheet PNG without modifying the project or output files, and
+   * prints a JSON manifest (schemaVersion 1) on \p out.
+   */
+  static ExitCode renderContactSheet(const ContactSheetOptions& options, QTextStream& out, QTextStream& err);
+
   /**
    * Reads a list of the formats pdf, txt, hocr and alto, separated by commas or plus signs.
    * Returns false for an empty list or anything else in it.
