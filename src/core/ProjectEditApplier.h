@@ -1,0 +1,145 @@
+// Copyright (C) 2026  ScanTailor OCR contributors
+// Use of this source code is governed by the GNU GPLv3 license that can be found in the LICENSE file.
+
+#ifndef SCANTAILOR_CORE_PROJECTEDITAPPLIER_H_
+#define SCANTAILOR_CORE_PROJECTEDITAPPLIER_H_
+
+#include <QByteArray>
+#include <QPointF>
+#include <QRectF>
+#include <QString>
+#include <QStringList>
+#include <optional>
+#include <set>
+#include <vector>
+
+#include "AutoManualMode.h"
+#include "ImageId.h"
+#include "PageId.h"
+#include "filters/output/Filter.h"
+#include "filters/page_layout/Alignment.h"
+#include "filters/page_split/LayoutType.h"
+
+class DefaultParams;
+struct ProjectSession;
+
+/**
+ * Parses, validates, and applies versioned JSON edit files (--apply <file|->) to start values
+ * and/or a ProjectSession, following D-04..D-08 and D-12..D-18.
+ */
+class ProjectEditApplier {
+ public:
+  struct ProjectPatch {
+    std::optional<Qt::LayoutDirection> layoutDirection;
+    std::optional<QStringList> ocrLanguages;
+    std::optional<QStringList> exportFormats;
+  };
+
+  struct FixOrientationPatch {
+    std::optional<int> rotationDeg;  // 0, 90, 180, 270
+  };
+
+  struct SplitLineSpec {
+    QPointF p1;  // relative 0..1
+    QPointF p2;  // relative 0..1
+  };
+
+  struct PageSplitPatch {
+    std::optional<page_split::LayoutType> layoutType;
+    std::optional<AutoManualMode> mode;
+    std::optional<SplitLineSpec> splitLine;
+  };
+
+  struct DeskewPatch {
+    std::optional<AutoManualMode> mode;
+    std::optional<double> angleDegGui;  // GUI sign convention: positive = CCW
+  };
+
+  struct SelectContentPatch {
+    std::optional<AutoManualMode> mode;
+    std::optional<QRectF> contentBoxRel;  // relative 0..1 in step space
+  };
+
+  struct AlignmentPatch {
+    std::optional<page_layout::Alignment::Vertical> vertical;
+    std::optional<page_layout::Alignment::Horizontal> horizontal;
+    std::optional<bool> isNull;
+    std::optional<bool> scaleToFit;
+  };
+
+  struct MarginsPatch {
+    std::optional<double> top;
+    std::optional<double> bottom;
+    std::optional<double> left;
+    std::optional<double> right;
+    std::optional<bool> autoMargins;
+    std::optional<AlignmentPatch> alignment;
+  };
+
+  struct StepPatches {
+    std::optional<FixOrientationPatch> fixOrientation;
+    std::optional<PageSplitPatch> pageSplit;
+    std::optional<DeskewPatch> deskew;
+    std::optional<SelectContentPatch> selectContent;
+    std::optional<MarginsPatch> margins;
+    std::optional<output::Filter::PageSettingsPatch> output;
+
+    bool empty() const { return !fixOrientation && !pageSplit && !deskew && !selectContent && !margins && !output; }
+  };
+
+  struct PageSelector {
+    enum Kind { ALL, SPEC_STRING, FILE_OBJECT_LIST };
+    struct FileTarget {
+      QString file;
+      std::optional<PageId::SubPage> side;
+    };
+    Kind kind = ALL;
+    QString specString;
+    std::vector<FileTarget> fileTargets;
+  };
+
+  struct EditEntry {
+    PageSelector pages;
+    StepPatches patches;
+  };
+
+  struct Document {
+    int schemaVersion = 1;
+    std::optional<ProjectPatch> project;
+    std::optional<StepPatches> defaults;
+    std::vector<EditEntry> edits;
+  };
+
+  struct ApplyReport {
+    /** Pages that already had per-page values in an existing project when defaults were applied (D-13). */
+    std::set<PageId> defaultsShadowedPages;
+    /** Images whose orientation was explicitly set by edits (protected from --orientation-detect, D-07). */
+    std::set<ImageId> explicitOrientationImages;
+    /** Pages whose color mode was explicitly set by edits (protected from --color-mode-detect, D-07). */
+    std::set<PageId> explicitColorModePages;
+  };
+
+  /**
+   * Parses and validates a JSON edit document (all-or-nothing syntax, range, and intra-entry
+   * contradiction checks). Returns false with a clear message in \p error on any violation.
+   */
+  static bool parse(const QByteArray& jsonBytes, Document* doc, QString* error);
+
+  /**
+   * Applies \c project and \c defaults to \p startValues (a copy of the profile's defaults; the
+   * profile on disk is never modified, D-06). Used in folder mode before creating the session.
+   */
+  static void applyToStartValues(const Document& doc, DefaultParams& startValues);
+
+  /**
+   * Validates page selectors and cross-half image conflicts (D-18), then applies \c project,
+   * \c defaults, and \c edits to \p session. On error, \p session is left unmodified.
+   */
+  static bool applyToSession(const Document& doc,
+                             ProjectSession& session,
+                             bool existingProject,
+                             ApplyReport* report,
+                             QString* error);
+};
+
+#endif  // SCANTAILOR_CORE_PROJECTEDITAPPLIER_H_

@@ -88,6 +88,8 @@ class CommandLineRun {
     std::optional<int> threads;
     /** --pages: subset of pages to process/export (1-based indices/ranges and/or file[:L|R]); unset for all. */
     std::optional<QString> pages;
+    /** --apply: raw UTF-8 JSON edit document (schemaVersion 1) applied before processing. */
+    std::optional<QByteArray> applyJson;
     /** --no-save: false for a dry run that leaves the project file and regular output files untouched. */
     bool saveProject = true;
     /** Optional override for GUI deviation thresholds (coef, threshold) used for report triage flags. */

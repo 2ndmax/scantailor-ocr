@@ -181,6 +181,52 @@ Filter::PageSettingsSummary Filter::pageSettingsSummary(const PageId& pageId) co
   return s;
 }
 
+bool Filter::parseBinarizationMethodName(const QString& name, BinarizationMethod* out) {
+  const QString lower = name.trimmed().toLower();
+  for (int i = 0; i < BlackWhiteOptions::METHOD_COUNT; ++i) {
+    const auto method = static_cast<BinarizationMethod>(i);
+    if (binarizationMethodName(method) == lower) {
+      *out = method;
+      return true;
+    }
+  }
+  return false;
+}
+
+void Filter::applyPageSettings(const PageId& pageId, const PageSettingsPatch& patch) {
+  const Params current = m_settings->getParams(pageId);
+  if (patch.dpi) {
+    m_settings->setDpi(pageId, Dpi(*patch.dpi, *patch.dpi));
+  }
+  if (patch.colorMode || patch.binarizationMethod || patch.thresholdAdjustment) {
+    ColorParams cp = current.colorParams();
+    if (patch.colorMode) {
+      cp.setColorMode(*patch.colorMode);
+    }
+    if (patch.binarizationMethod || patch.thresholdAdjustment) {
+      BlackWhiteOptions bw = cp.blackWhiteOptions();
+      if (patch.binarizationMethod) {
+        bw.setBinarizationMethod(*patch.binarizationMethod);
+      }
+      if (patch.thresholdAdjustment) {
+        BlackWhiteOptions::MethodValues vals = bw.values();
+        vals.thresholdAdjustment = *patch.thresholdAdjustment;
+        bw.setValues(bw.getBinarizationMethod(), vals);
+      }
+      cp.setBlackWhiteOptions(bw);
+    }
+    m_settings->setColorParams(pageId, cp);
+  }
+  if (patch.despeckleLevel) {
+    m_settings->setDespeckleLevel(pageId, *patch.despeckleLevel);
+  }
+  if (patch.dewarpingMode) {
+    DewarpingOptions dewarp = current.dewarpingOptions();
+    dewarp.setDewarpingMode(*patch.dewarpingMode);
+    m_settings->setDewarpingOptions(pageId, dewarp);
+  }
+}
+
 bool Filter::detectColorMode(const PageInfo& pageInfo,
                              const GeometryCollector& geometry,
                              const TaskStatus& status,

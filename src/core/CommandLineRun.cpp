@@ -38,6 +38,7 @@
 #include "PageSequence.h"
 #include "PathNames.h"
 #include "ProcessingOptions.h"
+#include "ProjectEditApplier.h"
 #include "ProjectFiles.h"
 #include "ProjectLock.h"
 #include "ProjectPages.h"
@@ -489,6 +490,7 @@ bool validateAndApplyDpi(const CommandLineRun::Options& options,
  */
 std::optional<ProjectSession> createFolderProject(const CommandLineRun::Options& options,
                                                   const QString& projectFile,
+                                                  const ProjectEditApplier::Document* editDoc,
                                                   QTextStream& out,
                                                   QTextStream& err,
                                                   QString* profileOut,
@@ -518,6 +520,9 @@ std::optional<ProjectSession> createFolderProject(const CommandLineRun::Options&
   }
   // The report names the profile that was used, not the spelling of --profile.
   *profileOut = profileName;
+  if (editDoc) {
+    ProjectEditApplier::applyToStartValues(*editDoc, startValues);
+  }
 
   std::vector<ImageFileInfo> files;
   if (!loadFolderFiles(inputDir, err, &files, passedOver)) {
@@ -1112,6 +1117,7 @@ bool writeReportFile(
     const ProjectSession& session,
     const std::set<PageId>* selectedPages,
     const bool aggregateSizeChanged,
+    const std::set<PageId>& defaultsShadowedPages,
     const QStringList& passedOver,
     const std::vector<std::pair<PageId, output::ColorMode>>& detectedPages,
     const std::vector<std::pair<ImageId, fix_orientation::OrientationDetection::PageResult>>& detectedOrientations,
@@ -1199,6 +1205,15 @@ bool writeReportFile(
   run["saved"] = options.saveProject;
   if (aggregateSizeChanged) {
     run["aggregateSizeChanged"] = true;
+  }
+  if (!defaultsShadowedPages.empty()) {
+    QJsonArray shadowed;
+    for (const PageInfo& page : session.pages->toPageSequence(PAGE_VIEW)) {
+      if (defaultsShadowedPages.count(page.id()) != 0) {
+        shadowed.append(pageIdentity(page));
+      }
+    }
+    run["defaultsShadowedPages"] = shadowed;
   }
   QJsonObject thresholdsObj;
   thresholdsObj["deskew"] = thresholdObject(deviationThresholds.deskew);
@@ -1400,6 +1415,7 @@ bool validateRunOptions(const CommandLineRun::Options& options, QTextStream& err
 /** Opens an existing project file or creates a new folder-mode project and checks output writability. */
 std::optional<ProjectSession> openRunSession(const CommandLineRun::Options& options,
                                              const QString& projectFile,
+                                             const ProjectEditApplier::Document* editDoc,
                                              QTextStream& out,
                                              QTextStream& err,
                                              QString* usedProfile,
@@ -1408,7 +1424,7 @@ std::optional<ProjectSession> openRunSession(const CommandLineRun::Options& opti
   const bool folderMode = !options.inputFolder.isEmpty();
   std::optional<ProjectSession> session;
   if (folderMode) {
-    session = createFolderProject(options, projectFile, out, err, usedProfile, passedOver, fixedFiles);
+    session = createFolderProject(options, projectFile, editDoc, out, err, usedProfile, passedOver, fixedFiles);
   } else {
     const ProjectReader::FileResult read = ProjectReader::readFile(projectFile);
     if (read.error != ProjectReader::FileError::NONE) {
@@ -1582,6 +1598,7 @@ bool runOrientationDetection(
     const QString& method,
     const ProjectSession& session,
     const std::set<PageId>* selectedPages,
+    const std::set<ImageId>& explicitOrientationImages,
     QTextStream& out,
     const std::atomic<bool>& cancel,
     QTextStream* progressJson,
@@ -1589,6 +1606,9 @@ bool runOrientationDetection(
   const bool bookRule = (method == QStringLiteral("book"));
   std::vector<PageInfo> pages;
   for (const PageInfo& page : session.pages->toPageSequence(IMAGE_VIEW)) {
+    if (explicitOrientationImages.count(page.imageId()) != 0) {
+      continue;
+    }
     if (!selectedPages || std::any_of(selectedPages->begin(), selectedPages->end(), [&page](const PageId& id) {
           return id.imageId() == page.imageId();
         })) {
@@ -1672,6 +1692,7 @@ QString formatColorModeSummary(const output::ColorModeDetection::Result& result)
 /** Runs --color-mode-detect after the Margins pass; returns false if cancelled. */
 bool runColorModeDetection(const ProjectSession& session,
                            const std::set<PageId>* selectedPages,
+                           const std::set<PageId>& explicitColorModePages,
                            QTextStream& out,
                            const std::atomic<bool>& cancel,
                            QTextStream* progressJson,
@@ -1679,6 +1700,9 @@ bool runColorModeDetection(const ProjectSession& session,
                            bool* detectionCancelled) {
   std::vector<PageInfo> pages;
   for (const PageInfo& page : session.pages->toPageSequence(PAGE_VIEW)) {
+    if (explicitColorModePages.count(page.id()) != 0) {
+      continue;
+    }
     if (isPageInSelection(page.id(), selectedPages)) {
       pages.push_back(page);
     }
@@ -1807,6 +1831,7 @@ CommandLineRun::ExitCode finalizeRun(
     const ProjectSession& session,
     const std::set<PageId>* selectedPages,
     const bool aggregateSizeChanged,
+    const std::set<PageId>& defaultsShadowedPages,
     const StageSequence::ProcessAllResult& processed,
     const bool cancelled,
     const QStringList& passedOver,
@@ -1825,8 +1850,8 @@ CommandLineRun::ExitCode finalizeRun(
     // cancelled follows the exit code: any cancellation, including one during the export, is exit 5.
     if (!writeReportFile(*options.reportFile, projectFile, usedProfile, options, exitCode,
                          exitCode == CommandLineRun::CANCELLED, session, selectedPages, aggregateSizeChanged,
-                         passedOver, detectedPages, detectedOrientations, exportedFiles, processed.failures, fixedFiles,
-                         err)
+                         defaultsShadowedPages, passedOver, detectedPages, detectedOrientations, exportedFiles,
+                         processed.failures, fixedFiles, err)
         && (exitCode == CommandLineRun::SUCCESS)) {
       exitCode = CommandLineRun::EXPORT_FAILED;
     }
@@ -2060,6 +2085,16 @@ CommandLineRun::ExitCode CommandLineRun::run(const Options& options,
   if (!validateRunOptions(options, err)) {
     return USAGE_ERROR;
   }
+  std::optional<ProjectEditApplier::Document> editDoc;
+  if (options.applyJson) {
+    ProjectEditApplier::Document parsed;
+    QString parseError;
+    if (!ProjectEditApplier::parse(*options.applyJson, &parsed, &parseError)) {
+      err << parseError << Qt::endl;
+      return USAGE_ERROR;
+    }
+    editDoc = std::move(parsed);
+  }
   const bool exporting = options.exports();
 
   // The project file: the one of the project, or the default of the new project of the folder.
@@ -2091,18 +2126,11 @@ CommandLineRun::ExitCode CommandLineRun::run(const Options& options,
   QStringList passedOver;
   QStringList fixedFiles;
   QString usedProfile;
+  const ProjectEditApplier::Document* editDocPtr = editDoc ? &*editDoc : nullptr;
   std::optional<ProjectSession> session
-      = openRunSession(options, projectFile, out, err, &usedProfile, &passedOver, &fixedFiles);
+      = openRunSession(options, projectFile, editDocPtr, out, err, &usedProfile, &passedOver, &fixedFiles);
   if (!session) {
     return PROJECT_UNUSABLE;
-  }
-  ExportPaths exportPaths;
-  if (exporting) {
-    const std::optional<ExitCode> exportError
-        = prepareRunExport(options, projectFile, exportBase, *session, out, err, &formats, &exportPaths);
-    if (exportError) {
-      return *exportError;
-    }
   }
 
   const StageSequence& stages = *session->stages;
@@ -2114,6 +2142,31 @@ CommandLineRun::ExitCode CommandLineRun::run(const Options& options,
         "moved. Open it in ScanTailor OCR, relink it there and save it, then it can be processed here.")
         << Qt::endl;
     return PROJECT_UNUSABLE;
+  }
+
+  // Apply --apply edits before export checks and before processing (D-05).
+  ProjectEditApplier::ApplyReport applyReport;
+  if (editDoc) {
+    QString applyError;
+    const bool existingProject = options.inputFolder.isEmpty();
+    if (!ProjectEditApplier::applyToSession(*editDoc, *session, existingProject, &applyReport, &applyError)) {
+      err << applyError << Qt::endl;
+      return USAGE_ERROR;
+    }
+    if (!applyReport.defaultsShadowedPages.empty()) {
+      err << tr("Warning: defaults in --apply did not affect %n page(s) that already have their own settings.", nullptr,
+                static_cast<int>(applyReport.defaultsShadowedPages.size()))
+          << Qt::endl;
+    }
+  }
+
+  ExportPaths exportPaths;
+  if (exporting) {
+    const std::optional<ExitCode> exportError
+        = prepareRunExport(options, projectFile, exportBase, *session, out, err, &formats, &exportPaths);
+    if (exportError) {
+      return *exportError;
+    }
   }
 
   std::set<PageId> selectedPagesStorage;
@@ -2139,8 +2192,9 @@ CommandLineRun::ExitCode CommandLineRun::run(const Options& options,
   std::vector<std::pair<ImageId, fix_orientation::OrientationDetection::PageResult>> detectedOrientations;
   bool orientationDetectionCancelled = false;
   if (!options.orientationDetect.isEmpty()) {
-    orientationDetectionCancelled = runOrientationDetection(options.orientationDetect, *session, selectedPages, out,
-                                                            cancel, progressJson, &detectedOrientations);
+    orientationDetectionCancelled = runOrientationDetection(options.orientationDetect, *session, selectedPages,
+                                                            applyReport.explicitOrientationImages, out, cancel,
+                                                            progressJson, &detectedOrientations);
   }
 
   // --color-mode-detect: as the app's Detect Color Mode, between the Margins and the Output passes.
@@ -2150,8 +2204,8 @@ CommandLineRun::ExitCode CommandLineRun::run(const Options& options,
   StageSequence::AfterMarginsCallback afterMargins;
   if (options.colorModeDetect) {
     afterMargins = [&] {
-      return runColorModeDetection(*session, selectedPages, out, cancel, progressJson, &detectedPages,
-                                   &detectionCancelled);
+      return runColorModeDetection(*session, selectedPages, applyReport.explicitColorModePages, out, cancel,
+                                   progressJson, &detectedPages, &detectionCancelled);
     };
   }
 
@@ -2186,8 +2240,8 @@ CommandLineRun::ExitCode CommandLineRun::run(const Options& options,
   }
 
   return finalizeRun(options, projectFile, usedProfile, exportBase, exportPaths, formats, *session, selectedPages,
-                     aggregateSizeChanged, processed, cancelled, passedOver, detectedPages, detectedOrientations,
-                     fixedFiles, out, err, cancel, progressJson);
+                     aggregateSizeChanged, applyReport.defaultsShadowedPages, processed, cancelled, passedOver,
+                     detectedPages, detectedOrientations, fixedFiles, out, err, cancel, progressJson);
 }
 
 CommandLineRun::ExitCode CommandLineRun::profileList(QTextStream& out, QTextStream&, const QString& profileDir) {

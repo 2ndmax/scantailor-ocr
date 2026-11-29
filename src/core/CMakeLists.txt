@@ -22,6 +22,7 @@ set(common_sources
     PdfWriter.cpp PdfWriter.h
     PreviewRenderer.cpp PreviewRenderer.h
     ProcessingTaskQueue.cpp ProcessingTaskQueue.h
+    ProjectEditApplier.cpp ProjectEditApplier.h
     ProjectFiles.cpp ProjectFiles.h
     ProjectLock.cpp ProjectLock.h
     ProjectReader.cpp ProjectReader.h

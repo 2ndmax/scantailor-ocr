@@ -7,6 +7,7 @@
 #include <QCoreApplication>
 #include <QImage>
 #include <memory>
+#include <optional>
 
 #include "AbstractFilter.h"
 
@@ -98,6 +99,21 @@ class Filter : public AbstractFilter {
 
   /** Output settings of the page for --project-info. */
   PageSettingsSummary pageSettingsSummary(const PageId& pageId) const;
+
+  struct PageSettingsPatch {
+    std::optional<int> dpi;
+    std::optional<ColorMode> colorMode;
+    std::optional<BinarizationMethod> binarizationMethod;
+    std::optional<int> thresholdAdjustment;
+    std::optional<double> despeckleLevel;
+    std::optional<DewarpingMode> dewarpingMode;
+  };
+
+  /** Applies partial V1 output settings to \p pageId (used by --apply). */
+  void applyPageSettings(const PageId& pageId, const PageSettingsPatch& patch);
+
+  /** Parses a binarization method name (e.g. "otsu", "sauvola"); false if unknown. */
+  static bool parseBinarizationMethodName(const QString& name, BinarizationMethod* out);
 
   /**
    * Detects the color mode of a page and sets it. The geometry comes from the steps before (see

@@ -16,10 +16,12 @@
 #include <QCommandLineOption>
 #include <QCommandLineParser>
 #include <QCoreApplication>
+#include <QFile>
 #include <QTextStream>
 #include <atomic>
 #include <cmath>
 #include <csignal>
+#include <cstdio>
 #include <optional>
 
 #include "version.h"
@@ -134,6 +136,7 @@ struct CliOptions {
   QCommandLineOption formatsOption;
   QCommandLineOption threadsOption;
   QCommandLineOption pagesOption;
+  QCommandLineOption applyOption;
   QCommandLineOption noSaveOption;
   QCommandLineOption deskewDeviationOption;
   QCommandLineOption contentDeviationOption;
@@ -222,6 +225,11 @@ CliOptions configureParser(QCommandLineParser& parser) {
                              "filenames (e.g. IMG_0012.jpg, IMG_0012.jpg:L)."),
           CommandLineRun::tr("spec")),
       QCommandLineOption(
+          QStringLiteral("apply"),
+          CommandLineRun::tr("Apply settings from a versioned JSON edit file (or '-' to read JSON from stdin) "
+                             "before processing."),
+          CommandLineRun::tr("file|-")),
+      QCommandLineOption(
           QStringLiteral("no-save"),
           CommandLineRun::tr("Dry run: do not save the project file and do not modify regular output files. "
                              "With --last-step output, pass --output-folder to write probe outputs elsewhere.")),
@@ -289,6 +297,7 @@ CliOptions configureParser(QCommandLineParser& parser) {
   parser.addOption(cliOptions.formatsOption);
   parser.addOption(cliOptions.threadsOption);
   parser.addOption(cliOptions.pagesOption);
+  parser.addOption(cliOptions.applyOption);
   parser.addOption(cliOptions.noSaveOption);
   parser.addOption(cliOptions.deskewDeviationOption);
   parser.addOption(cliOptions.contentDeviationOption);
@@ -565,6 +574,27 @@ bool parseRunOptions(const QCommandLineParser& parser,
   }
   if (!readOptionalString(parser, cliOptions.pagesOption, err, &options.pages)) {
     return false;
+  }
+  if (parser.isSet(cliOptions.applyOption)) {
+    QString applyPath;
+    if (!requireNonEmptyValue(parser, cliOptions.applyOption, err, &applyPath)) {
+      return false;
+    }
+    if (applyPath == QLatin1String("-")) {
+      QFile stdinFile;
+      if (!stdinFile.open(stdin, QIODevice::ReadOnly)) {
+        err << CommandLineRun::tr("Could not read JSON from standard input for --apply -.") << Qt::endl;
+        return false;
+      }
+      options.applyJson = stdinFile.readAll();
+    } else {
+      QFile file(applyPath);
+      if (!file.open(QIODevice::ReadOnly)) {
+        err << CommandLineRun::tr("Could not read --apply file: %1").arg(applyPath) << Qt::endl;
+        return false;
+      }
+      options.applyJson = file.readAll();
+    }
   }
   options.saveProject = !parser.isSet(cliOptions.noSaveOption);
   auto readDeviation

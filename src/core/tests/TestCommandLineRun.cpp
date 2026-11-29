@@ -3482,4 +3482,141 @@ BOOST_AUTO_TEST_CASE(test_project_info_includes_settings_defaults_and_pages_filt
   }
 }
 
+BOOST_AUTO_TEST_CASE(test_apply_json_defaults_edits_cascade_and_validation) {
+  QTemporaryDir dir;
+  BOOST_REQUIRE(dir.isValid());
+  const QString inputDir = dir.filePath("book");
+  BOOST_REQUIRE(QDir().mkpath(inputDir));
+  BOOST_REQUIRE(!Tests::saveTextPageScan(inputDir + QStringLiteral("/p1.png"), 300).imageInfo().empty());
+  BOOST_REQUIRE(!Tests::saveTextPageScan(inputDir + QStringLiteral("/p2.png"), 300).imageInfo().empty());
+
+  // 1. Folder mode with project + defaults + edits (applied before processing, D-05/D-12/D-17)
+  {
+    const QByteArray applyJson = R"json({
+      "schemaVersion": 1,
+      "project": {
+        "layoutDirection": "RTL",
+        "ocr": { "languages": ["deu"] }
+      },
+      "defaults": {
+        "fixOrientation": { "rotation": 270 },
+        "pageSplit": { "layoutType": "single-uncut" },
+        "output": { "dpi": 400, "colorMode": "black-and-white" }
+      },
+      "edits": [
+        {
+          "pages": [{ "file": "p1.png" }],
+          "deskew": { "angleDeg": 1.5 },
+          "margins": { "top": 12.0, "bottom": 12.0, "left": 10.0, "right": 10.0 },
+          "output": { "colorMode": "color-grayscale", "despeckle": "cautious" }
+        }
+      ]
+    })json";
+
+    CommandLineRun::Options opts;
+    opts.inputFolder = inputDir;
+    opts.profile = QStringLiteral("Default");
+    opts.lastStep = CommandLineRun::Options::OUTPUT;
+    opts.applyJson = applyJson;
+
+    QString out;
+    QString err;
+    QTextStream outStream(&out);
+    QTextStream errStream(&err);
+    const std::atomic<bool> cancel(false);
+    BOOST_CHECK_EQUAL(CommandLineRun::run(opts, outStream, errStream, cancel), CommandLineRun::SUCCESS);
+
+    const QString projectFile = inputDir + QStringLiteral("/book.ScanTailor");
+    QString infoOut;
+    QString infoErr;
+    QTextStream infoOutStream(&infoOut);
+    QTextStream infoErrStream(&infoErr);
+    BOOST_CHECK_EQUAL(CommandLineRun::projectInfo(projectFile, infoOutStream, infoErrStream), CommandLineRun::SUCCESS);
+    const QJsonObject info = QJsonDocument::fromJson(infoOut.toUtf8()).object();
+    BOOST_CHECK_EQUAL(info["project"].toObject()["layoutDirection"].toString().toStdString(), "RTL");
+    BOOST_REQUIRE_EQUAL(info["project"].toObject()["ocr"].toObject()["languages"].toArray().size(), 1);
+    BOOST_CHECK_EQUAL(info["project"].toObject()["ocr"].toObject()["languages"].toArray()[0].toString().toStdString(),
+                      "deu");
+
+    const QJsonArray pages = info["pages"].toArray();
+    BOOST_REQUIRE_EQUAL(pages.size(), 2);
+    const QJsonObject p1 = pages[0].toObject();
+    const QJsonObject p2 = pages[1].toObject();
+    BOOST_CHECK_EQUAL(p1["fixOrientation"].toObject()["rotation"].toInt(), 270);
+    BOOST_CHECK_EQUAL(p2["fixOrientation"].toObject()["rotation"].toInt(), 270);
+    BOOST_CHECK_CLOSE(p1["deskew"].toObject()["angleDeg"].toDouble(), 1.5, 1e-4);
+    BOOST_CHECK_EQUAL(p1["deskew"].toObject()["mode"].toString().toStdString(), "manual");
+    BOOST_CHECK_EQUAL(p1["output"].toObject()["dpi"].toInt(), 400);
+    BOOST_CHECK_EQUAL(p1["output"].toObject()["colorMode"].toString().toStdString(), "color-grayscale");
+    BOOST_CHECK_EQUAL(p2["output"].toObject()["colorMode"].toString().toStdString(), "black-and-white");
+  }
+
+  const QString projectFile = inputDir + QStringLiteral("/book.ScanTailor");
+
+  // 2. Existing project: cascade ("all" then specific) + shadowed defaults warning (D-13/D-18) + relative contentBox
+  {
+    const QString reportFile = dir.filePath("apply_report.json");
+    const QByteArray applyJson = R"json({
+      "schemaVersion": 1,
+      "defaults": {
+        "fixOrientation": { "rotation": 90 }
+      },
+      "edits": [
+        { "pages": "all", "output": { "colorMode": "black-and-white" } },
+        {
+          "pages": [{ "file": "p1.png" }],
+          "selectContent": { "contentBox": { "x": 0.1, "y": 0.1, "w": 0.8, "h": 0.8 } },
+          "output": { "colorMode": "mixed" }
+        }
+      ]
+    })json";
+
+    CommandLineRun::Options opts;
+    opts.projectFile = projectFile;
+    opts.lastStep = CommandLineRun::Options::MARGINS;
+    opts.applyJson = applyJson;
+    opts.reportFile = reportFile;
+
+    QString out;
+    QString err;
+    QTextStream outStream(&out);
+    QTextStream errStream(&err);
+    const std::atomic<bool> cancel(false);
+    BOOST_CHECK_EQUAL(CommandLineRun::run(opts, outStream, errStream, cancel), CommandLineRun::SUCCESS);
+    BOOST_CHECK(err.contains(QStringLiteral("defaults")));
+
+    const QJsonObject report = readReport(reportFile);
+    BOOST_CHECK_EQUAL(report["run"].toObject()["defaultsShadowedPages"].toArray().size(), 2);
+
+    QString infoOut;
+    QString infoErr;
+    QTextStream infoOutStream(&infoOut);
+    QTextStream infoErrStream(&infoErr);
+    BOOST_CHECK_EQUAL(CommandLineRun::projectInfo(projectFile, infoOutStream, infoErrStream), CommandLineRun::SUCCESS);
+    const QJsonArray pages = QJsonDocument::fromJson(infoOut.toUtf8()).object()["pages"].toArray();
+    BOOST_CHECK_EQUAL(pages[0].toObject()["output"].toObject()["colorMode"].toString().toStdString(), "mixed");
+    BOOST_CHECK_EQUAL(pages[1].toObject()["output"].toObject()["colorMode"].toString().toStdString(),
+                      "black-and-white");
+    BOOST_CHECK_EQUAL(pages[0].toObject()["selectContent"].toObject()["mode"].toString().toStdString(), "manual");
+  }
+
+  // 3. Intra-entry contradiction and unknown field -> USAGE_ERROR (Exit 1), nothing applied (D-18)
+  for (const QByteArray& badJson : {
+           QByteArray(R"json({"schemaVersion":1,"edits":[{"pages":"1","deskew":{"mode":"auto","angleDeg":2.0}}]})json"),
+           QByteArray(R"json({"schemaVersion":1,"unknownKey":{}})json"),
+           QByteArray(R"json({"schemaVersion":1,"edits":[{"pages":"99","deskew":{"angleDeg":1.0}}]})json"),
+       }) {
+    CommandLineRun::Options opts;
+    opts.projectFile = projectFile;
+    opts.lastStep = CommandLineRun::Options::MARGINS;
+    opts.applyJson = badJson;
+    QString out;
+    QString err;
+    QTextStream outStream(&out);
+    QTextStream errStream(&err);
+    const std::atomic<bool> cancel(false);
+    BOOST_CHECK_EQUAL(CommandLineRun::run(opts, outStream, errStream, cancel), CommandLineRun::USAGE_ERROR);
+  }
+}
+
 BOOST_AUTO_TEST_SUITE_END()
