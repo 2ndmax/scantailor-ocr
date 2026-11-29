@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from collections.abc import Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, NoReturn
@@ -73,35 +74,96 @@ def _page_diff_key(page: dict[str, Any]) -> str:
     return base
 
 
+def _image_diff_key(image: dict[str, Any]) -> str:
+    base = Path(str(image.get("file", ""))).name
+    if image.get("page") is not None:
+        base = f"{base}#{image['page']}"
+    return base
+
+
+def _diff_entries(
+    before_items: list[dict[str, Any]],
+    after_items: list[dict[str, Any]],
+    key_fn: Callable[[dict[str, Any]], str],
+    ignored_keys: set[str],
+    label: str,
+) -> tuple[list[str], list[str], list[dict[str, Any]]]:
+    def _strip(item: dict[str, Any]) -> dict[str, Any]:
+        return {k: v for k, v in item.items() if k not in ignored_keys}
+
+    before_map = {key_fn(item): item for item in before_items}
+    after_map = {key_fn(item): item for item in after_items}
+
+    added = sorted(set(after_map.keys()) - set(before_map.keys()))
+    removed = sorted(set(before_map.keys()) - set(after_map.keys()))
+    changed: list[dict[str, Any]] = []
+    for key in sorted(set(before_map.keys()) & set(after_map.keys())):
+        delta = _diff_dicts(_strip(before_map[key]), _strip(after_map[key]))
+        if delta:
+            changed.append({label: key, "changes": delta})
+    return added, removed, changed
+
+
 def _diff_projects(before: dict[str, Any], after: dict[str, Any]) -> dict[str, Any]:
     project_diff = _diff_dicts(before.get("project", {}), after.get("project", {}))
     defaults_diff = _diff_dicts(before.get("defaults", {}), after.get("defaults", {}))
 
-    ignored_page_keys = {"file", "outputFile", "pageIndex", "dpiSource"}
+    pages_added, pages_removed, pages_changed = _diff_entries(
+        before.get("pages", []),
+        after.get("pages", []),
+        _page_diff_key,
+        {"file", "outputFile", "pageIndex", "dpiSource"},
+        "page",
+    )
+    images_added, images_removed, images_changed = _diff_entries(
+        before.get("images", []),
+        after.get("images", []),
+        _image_diff_key,
+        {"file", "imageIndex", "dpiSource"},
+        "image",
+    )
 
-    def _strip_page(p: dict[str, Any]) -> dict[str, Any]:
-        return {k: v for k, v in p.items() if k not in ignored_page_keys}
-
-    before_pages = {_page_diff_key(p): p for p in before.get("pages", [])}
-    after_pages = {_page_diff_key(p): p for p in after.get("pages", [])}
-
-    added = sorted(set(after_pages.keys()) - set(before_pages.keys()))
-    removed = sorted(set(before_pages.keys()) - set(after_pages.keys()))
-    changed_pages: list[dict[str, Any]] = []
-    for key in sorted(set(before_pages.keys()) & set(after_pages.keys())):
-        delta = _diff_dicts(_strip_page(before_pages[key]), _strip_page(after_pages[key]))
-        if delta:
-            changed_pages.append({"page": key, "changes": delta})
-
-    has_changes = bool(project_diff or defaults_diff or added or removed or changed_pages)
+    has_changes = bool(
+        project_diff
+        or defaults_diff
+        or pages_added
+        or pages_removed
+        or pages_changed
+        or images_added
+        or images_removed
+        or images_changed
+    )
     return {
         "hasChanges": has_changes,
         "project": project_diff,
         "defaults": defaults_diff,
-        "pagesAdded": added,
-        "pagesRemoved": removed,
-        "pagesChanged": changed_pages,
+        "pagesAdded": pages_added,
+        "pagesRemoved": pages_removed,
+        "pagesChanged": pages_changed,
+        "imagesAdded": images_added,
+        "imagesRemoved": images_removed,
+        "imagesChanged": images_changed,
     }
+
+
+def _build_apply_document(
+    project_settings: dict[str, Any] | None = None,
+    defaults: dict[str, Any] | None = None,
+    edits: list[dict[str, Any]] | None = None,
+    image_edits: list[dict[str, Any]] | None = None,
+) -> dict[str, Any] | None:
+    if project_settings is None and defaults is None and edits is None and image_edits is None:
+        return None
+    apply_doc: dict[str, Any] = {"schemaVersion": 1}
+    if project_settings is not None:
+        apply_doc["project"] = project_settings
+    if defaults is not None:
+        apply_doc["defaults"] = defaults
+    if edits is not None:
+        apply_doc["edits"] = edits
+    if image_edits is not None:
+        apply_doc["imageEdits"] = image_edits
+    return apply_doc
 
 
 def build_server(
@@ -180,10 +242,10 @@ def build_server(
 
     @server.tool(
         description=(
-            "Read a .ScanTailor project's settings, defaults, pages, and per-page filter "
-            "settings. Reads only, creates nothing. The project path must lie inside an "
-            "allowed folder. Pass optional 'pages' (e.g. '1,3-5' or ['IMG_0012.jpg:L']) to "
-            "return only a subset of pages."
+            "Read a .ScanTailor project's settings, defaults, images (fixOrientation, pageSplit), "
+            "and pages (deskew, selectContent, margins, output). Reads only, creates nothing. The "
+            "project path must lie inside an allowed folder. Pass optional 'pages' (e.g. '1,3-5' "
+            "or ['IMG_0012.jpg:L']) to return only a subset of pages."
         )
     )
     async def project_info(
@@ -267,7 +329,11 @@ def build_server(
             "Optional pre-processing settings (applied before processing via --apply): "
             "'project_settings' (layoutDirection, ocr.languages, exportFormats), "
             "'defaults' (start values for new folder-mode projects; profile on disk stays "
-            "unchanged), and 'edits' (list of per-page nested overrides with 'pages' selector). "
+            "unchanged), 'edits' (per-page overrides for deskew, selectContent, margins, and "
+            "output with 'pages' selector), and 'image_edits' (per-image overrides for "
+            "fixOrientation and pageSplit). "
+            "Deviation triage overrides: 'deskew_deviation', 'content_deviation', and "
+            "'margins_deviation' accept 'coef,threshold' strings (e.g. '1.5,1.0'). "
             "Export options (require 'export' or omitted 'last_step'): 'export_folder' sets "
             "the destination folder (instead of the project file's folder), 'export_name' sets "
             "the output base filename without extension, and 'export_formats' lists formats "
@@ -292,20 +358,21 @@ def build_server(
         project_settings: dict[str, Any] | None = None,
         defaults: dict[str, Any] | None = None,
         edits: list[dict[str, Any]] | None = None,
+        image_edits: list[dict[str, Any]] | None = None,
+        deskew_deviation: str | None = None,
+        content_deviation: str | None = None,
+        margins_deviation: str | None = None,
         export_folder: str | None = None,
         export_name: str | None = None,
         export_formats: list[str] | None = None,
         ctx: Context = None,  # type: ignore[assignment]
     ) -> dict[str, Any]:
-        apply_doc: dict[str, Any] | None = None
-        if project_settings is not None or defaults is not None or edits is not None:
-            apply_doc = {"schemaVersion": 1}
-            if project_settings is not None:
-                apply_doc["project"] = project_settings
-            if defaults is not None:
-                apply_doc["defaults"] = defaults
-            if edits is not None:
-                apply_doc["edits"] = edits
+        apply_doc = _build_apply_document(
+            project_settings=project_settings,
+            defaults=defaults,
+            edits=edits,
+            image_edits=image_edits,
+        )
         job = await job_manager.start_job(
             ctx,
             folder=folder,
@@ -323,6 +390,9 @@ def build_server(
             pages=pages,
             save_project=save_project,
             apply_document=apply_doc,
+            deskew_deviation=deskew_deviation,
+            content_deviation=content_deviation,
+            margins_deviation=margins_deviation,
             export_folder=export_folder,
             export_name=export_name,
             export_formats=export_formats,
@@ -447,18 +517,20 @@ def build_server(
 
     @server.tool(
         description=(
-            "Apply per-page edits and/or project-wide settings to an existing .ScanTailor project "
-            "via scantailor-ocr-cli --apply and reprocess up to 'last_step'. Returns a job_id "
-            "(poll with run_status). Each entry in 'edits' uses the same nested schema as "
-            "project_info (e.g. {'pages': [{'file': 'IMG_0012.jpg', 'side': 'left'}], "
-            "'deskew': {'angleDeg': 1.4}, 'output': {'colorMode': 'color-grayscale'}}). "
-            "For existing projects, consider running with save_project=false first to verify "
-            "before saving."
+            "Apply per-page edits, per-image edits, and/or project-wide settings to an existing "
+            ".ScanTailor project via scantailor-ocr-cli --apply and reprocess up to 'last_step'. "
+            "Returns a job_id (poll with run_status). 'edits' holds per-page overrides (deskew, "
+            "selectContent, margins, output) using the same nested schema as project_info (e.g. "
+            "{'pages': [{'file': 'IMG_0012.jpg', 'side': 'left'}], 'deskew': {'angleDeg': 1.4}, "
+            "'output': {'colorMode': 'color-grayscale'}}). 'image_edits' holds per-image "
+            "overrides (fixOrientation, pageSplit). For existing projects, consider running with "
+            "save_project=false first to verify before saving."
         )
     )
     async def project_apply_edits(
         project: str,
         edits: list[dict[str, Any]] | None = None,
+        image_edits: list[dict[str, Any]] | None = None,
         project_settings: dict[str, Any] | None = None,
         pages: str | list[str | int] | None = None,
         first_step: str | None = None,
@@ -468,13 +540,13 @@ def build_server(
         threads: int | None = None,
         ctx: Context = None,  # type: ignore[assignment]
     ) -> dict[str, Any]:
-        if edits is None and project_settings is None:
-            _tool_error("Provide at least one of 'edits' or 'project_settings'.")
-        apply_doc: dict[str, Any] = {"schemaVersion": 1}
-        if project_settings is not None:
-            apply_doc["project"] = project_settings
-        if edits is not None:
-            apply_doc["edits"] = edits
+        apply_doc = _build_apply_document(
+            project_settings=project_settings,
+            edits=edits,
+            image_edits=image_edits,
+        )
+        if apply_doc is None:
+            _tool_error("Provide at least one of 'edits', 'image_edits', or 'project_settings'.")
         job = await job_manager.start_job(
             ctx,
             project=project,
@@ -491,8 +563,9 @@ def build_server(
     @server.tool(
         description=(
             "Compare two .ScanTailor project files semantically using --project-info (no raw XML "
-            "noise). Reports differences in project settings, defaults, added/removed pages, and "
-            "per-page filter settings. Reads only; both paths must lie inside an allowed folder."
+            "noise). Reports differences in project settings, defaults, added/removed/changed "
+            "pages, and added/removed/changed images. Reads only; both paths must lie inside an "
+            "allowed folder."
         )
     )
     async def project_diff(

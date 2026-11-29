@@ -6,6 +6,7 @@ import asyncio
 import contextlib
 import json
 import logging
+import math
 import shutil
 import signal
 import subprocess
@@ -81,6 +82,18 @@ def parse_dpi_value(value: str) -> bool:
         if int(part) <= 0:
             return False
     return True
+
+
+def parse_deviation_value(value: str) -> bool:
+    parts = value.strip().split(",")
+    if len(parts) != 2:
+        return False
+    try:
+        coef = float(parts[0].strip())
+        threshold = float(parts[1].strip())
+    except ValueError:
+        return False
+    return math.isfinite(coef) and math.isfinite(threshold) and coef >= 0.0 and threshold >= 0.0
 
 
 def default_project_file(folder: Path) -> Path:
@@ -385,6 +398,9 @@ class JobManager:
         pages: str | list[str | int] | None = None,
         save_project: bool = True,
         apply_document: dict[str, Any] | None = None,
+        deskew_deviation: str | None = None,
+        content_deviation: str | None = None,
+        margins_deviation: str | None = None,
         export_folder: str | None = None,
         export_name: str | None = None,
         export_formats: list[str] | None = None,
@@ -469,6 +485,15 @@ class JobManager:
         if dpi_fix is not None:
             if not isinstance(dpi_fix, str) or not parse_dpi_value(dpi_fix):
                 _tool_error(f"Invalid dpi_fix value: {dpi_fix}.")
+        deviation_options = (
+            ("deskew_deviation", "--deskew-deviation", deskew_deviation),
+            ("content_deviation", "--content-deviation", content_deviation),
+            ("margins_deviation", "--margins-deviation", margins_deviation),
+        )
+        for opt_name, _flag, opt_val in deviation_options:
+            if opt_val is not None:
+                if not isinstance(opt_val, str) or not parse_deviation_value(opt_val):
+                    _tool_error(f"Invalid {opt_name} value: {opt_val} (expected 'coef,threshold').")
 
         roots = await allowed_roots(ctx, self.configured_roots)
         if not roots:
@@ -575,6 +600,9 @@ class JobManager:
             args.append(f"--last-step={last_step}")
         if threads is not None:
             args.append(f"--threads={threads}")
+        for _opt_name, flag, opt_val in deviation_options:
+            if opt_val is not None:
+                args.append(f"{flag}={opt_val.strip()}")
         if export_folder_resolved is not None:
             args.append(f"--export-folder={export_folder_resolved}")
         if export_name is not None:

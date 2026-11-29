@@ -913,9 +913,14 @@ def test_project_info_extended_and_pages_filter(cli, tmp_path: Path):
             assert len(data["pages"]) == 1
             page = data["pages"][0]
             assert page["pageIndex"] == 2
-            assert "fixOrientation" in page
+            assert "fixOrientation" not in page
+            assert "pageSplit" not in page
             assert "deskew" in page
             assert "output" in page
+            assert "images" in data
+            assert len(data["images"]) >= 1
+            assert "fixOrientation" in data["images"][0]
+            assert "pageSplit" in data["images"][0]
 
     asyncio.run(main())
 
@@ -954,9 +959,13 @@ def test_run_start_with_defaults_edits_and_project_apply_edits(cli, tmp_path: Pa
 
             project = book / "book.ScanTailor"
             info = await client.call_tool("project_info", {"project": str(project)})
-            pages = info.structured_content["project"]["pages"]
+            project_data = info.structured_content["project"]
+            pages = project_data["pages"]
+            images = project_data["images"]
             assert len(pages) == 2
-            assert pages[0]["fixOrientation"]["rotation"] == 270
+            assert len(images) == 2
+            assert images[0]["fixOrientation"]["rotation"] == 270
+            assert images[0]["pageSplit"]["layoutType"] == "single-uncut"
             assert pages[0]["output"]["dpi"] == 400
             assert pages[0]["output"]["colorMode"] == "color-grayscale"
             assert abs(pages[0]["deskew"]["angleDeg"] - 1.25) < 1e-3
@@ -1114,5 +1123,136 @@ def test_run_start_with_first_step_output(cli, tmp_path: Path):
             sc2, _ = await wait_finished(client, r2.structured_content["job_id"])
             assert sc2["state"] == "succeeded"
             assert any((book / "out").glob("*.tif"))
+
+    asyncio.run(main())
+
+
+def test_run_start_and_project_apply_edits_with_image_edits(cli, tmp_path: Path):
+    allowed = tmp_path / "allowed"
+    allowed.mkdir()
+    book = make_book(allowed / "book", 2)
+
+    async def main():
+        server, _ = build_server([allowed])
+        async with Client(server) as client:
+            r = await client.call_tool(
+                "run_start",
+                {
+                    "folder": str(book),
+                    "profile": "Default",
+                    "last_step": "margins",
+                    "image_edits": [{"images": "1", "fixOrientation": {"rotation": 90}}],
+                },
+            )
+            sc, _ = await wait_finished(client, r.structured_content["job_id"])
+            assert sc["state"] == "succeeded"
+
+            project = book / "book.ScanTailor"
+            info = await client.call_tool("project_info", {"project": str(project)})
+            images = info.structured_content["project"]["images"]
+            assert len(images) == 2
+            assert images[0]["fixOrientation"]["rotation"] == 90
+
+            r_edit = await client.call_tool(
+                "project_apply_edits",
+                {
+                    "project": str(project),
+                    "image_edits": [
+                        {
+                            "images": "2",
+                            "fixOrientation": {"rotation": 180},
+                            "pageSplit": {
+                                "layoutType": "two-pages",
+                                "mode": "manual",
+                                "splitLine": 0.45,
+                            },
+                        }
+                    ],
+                    "last_step": "margins",
+                    "save_project": True,
+                },
+            )
+            sc_edit, _ = await wait_finished(client, r_edit.structured_content["job_id"])
+            assert sc_edit["state"] == "succeeded"
+
+            info2 = await client.call_tool("project_info", {"project": str(project)})
+            images2 = info2.structured_content["project"]["images"]
+            assert images2[1]["fixOrientation"]["rotation"] == 180
+            assert images2[1]["pageSplit"]["layoutType"] == "two-pages"
+            assert images2[1]["pageSplit"]["splitLines"]
+
+    asyncio.run(main())
+
+
+def test_project_diff_detects_changed_image_settings(cli, tmp_path: Path):
+    allowed = tmp_path / "allowed"
+    allowed.mkdir()
+    book = make_book(allowed / "book", 2)
+
+    async def main():
+        server, _ = build_server([allowed])
+        async with Client(server) as client:
+            r = await client.call_tool(
+                "run_start",
+                {"folder": str(book), "profile": "Default", "last_step": "margins"},
+            )
+            sc, _ = await wait_finished(client, r.structured_content["job_id"])
+            assert sc["state"] == "succeeded"
+
+            project = book / "book.ScanTailor"
+            snapshot = book / "before.ScanTailor"
+            shutil.copyfile(project, snapshot)
+
+            r_edit = await client.call_tool(
+                "project_apply_edits",
+                {
+                    "project": str(project),
+                    "image_edits": [{"images": "1", "fixOrientation": {"rotation": 90}}],
+                    "last_step": "margins",
+                },
+            )
+            sc_edit, _ = await wait_finished(client, r_edit.structured_content["job_id"])
+            assert sc_edit["state"] == "succeeded"
+
+            d1 = await client.call_tool(
+                "project_diff",
+                {"before_project": str(snapshot), "after_project": str(project)},
+            )
+            assert d1.is_error is False
+            diff = d1.structured_content["diff"]
+            assert diff["hasChanges"] is True
+            assert len(diff["imagesChanged"]) == 1
+            assert diff["imagesChanged"][0]["changes"]["fixOrientation"]["rotation"]["after"] == 90
+
+    asyncio.run(main())
+
+
+def test_run_start_deviation_thresholds(cli, tmp_path: Path):
+    allowed = tmp_path / "allowed"
+    allowed.mkdir()
+    book = make_book(allowed / "book", 2)
+
+    async def main():
+        server, state = build_server([allowed])
+        async with Client(server) as client:
+            r = await client.call_tool(
+                "run_start",
+                {
+                    "folder": str(book),
+                    "profile": "Default",
+                    "last_step": "margins",
+                    "deskew_deviation": "1.5,1.0",
+                    "content_deviation": "0.35,0.0",
+                    "margins_deviation": "0.35,0.0",
+                },
+            )
+            assert r.is_error is False
+            job_id = r.structured_content["job_id"]
+            job = state["job_manager"].jobs[job_id]
+            assert "--deskew-deviation=1.5,1.0" in job.args
+            assert "--content-deviation=0.35,0.0" in job.args
+            assert "--margins-deviation=0.35,0.0" in job.args
+            sc, _ = await wait_finished(client, job_id)
+            assert sc["state"] == "succeeded"
 
     asyncio.run(main())

@@ -3,16 +3,24 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import subprocess
 from pathlib import Path
 
+import anyio
 import pytest
 from mcp.client.client import Client
 from PIL import Image, ImageDraw
 
 from scantailor_ocr_mcp import server as server_mod
-from scantailor_ocr_mcp.server import build_server, parse_args
+from scantailor_ocr_mcp.jobs import parse_deviation_value
+from scantailor_ocr_mcp.server import (
+    _build_apply_document,
+    _diff_projects,
+    build_server,
+    parse_args,
+)
 
 
 def run_async(coro):
@@ -343,3 +351,224 @@ def test_main_expands_tilde_allow_root(tmp_path: Path, monkeypatch: pytest.Monke
     assert captured["roots"] == [books.resolve()]
     assert captured["max_runs"] == 1
     assert captured["transport"] == "stdio"
+
+
+def test_diff_projects_images_added_removed_changed():
+    before = {
+        "project": {},
+        "defaults": {},
+        "pages": [],
+        "images": [
+            {
+                "file": "C:/before/page1.png",
+                "imageIndex": 1,
+                "dpi": {"horizontal": 300, "vertical": 300},
+                "dpiSource": "image",
+                "fixOrientation": {"rotation": 0},
+                "pageSplit": {"layoutType": "single-uncut"},
+            },
+            {
+                "file": "C:/before/scan.tif",
+                "page": 1,
+                "imageIndex": 2,
+                "dpi": {"horizontal": 300, "vertical": 300},
+                "dpiSource": "image",
+                "fixOrientation": {"rotation": 0},
+            },
+            {
+                "file": "C:/before/removed.png",
+                "imageIndex": 3,
+                "fixOrientation": {"rotation": 0},
+            },
+        ],
+    }
+    after = {
+        "project": {},
+        "defaults": {},
+        "pages": [],
+        "images": [
+            {
+                # Only volatile/read-only fields differ -> no change reported.
+                "file": "D:/after/page1.png",
+                "imageIndex": 10,
+                "dpi": {"horizontal": 300, "vertical": 300},
+                "dpiSource": "cli",
+                "fixOrientation": {"rotation": 0},
+                "pageSplit": {"layoutType": "single-uncut"},
+            },
+            {
+                "file": "D:/after/scan.tif",
+                "page": 1,
+                "imageIndex": 11,
+                "dpi": {"horizontal": 300, "vertical": 300},
+                "dpiSource": "image",
+                "fixOrientation": {"rotation": 90},
+            },
+            {
+                "file": "D:/after/added.png",
+                "imageIndex": 12,
+                "fixOrientation": {"rotation": 0},
+            },
+        ],
+    }
+    diff = _diff_projects(before, after)
+    assert diff["hasChanges"] is True
+    assert diff["imagesAdded"] == ["added.png"]
+    assert diff["imagesRemoved"] == ["removed.png"]
+    assert diff["imagesChanged"] == [
+        {
+            "image": "scan.tif#1",
+            "changes": {"fixOrientation": {"rotation": {"before": 0, "after": 90}}},
+        }
+    ]
+
+
+def test_build_apply_document_includes_image_edits():
+    assert _build_apply_document() is None
+    doc = _build_apply_document(
+        image_edits=[{"images": "1", "fixOrientation": {"rotation": 90}}],
+    )
+    assert doc == {
+        "schemaVersion": 1,
+        "imageEdits": [{"images": "1", "fixOrientation": {"rotation": 90}}],
+    }
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("1.5,1.0", True),
+        ("0.35, 0.0", True),
+        ("0,0", True),
+        ("", False),
+        ("1.5", False),
+        ("1.5,1.0,2.0", False),
+        ("-0.1,1.0", False),
+        ("1.0,-0.1", False),
+        ("abc,1.0", False),
+        ("nan,1.0", False),
+        ("inf,1.0", False),
+    ],
+)
+def test_parse_deviation_value(raw: str, expected: bool):
+    assert parse_deviation_value(raw) is expected
+
+
+def test_project_apply_edits_requires_any_edit_field(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    allowed = tmp_path / "allowed"
+    allowed.mkdir()
+    project = allowed / "book.ScanTailor"
+    project.write_text("<project/>")
+
+    monkeypatch.setattr("scantailor_ocr_mcp.server.find_cli", lambda: Path("fake-cli"))
+    monkeypatch.setattr("scantailor_ocr_mcp.server.is_capable", lambda _cli: (True, ""))
+    monkeypatch.setattr("scantailor_ocr_mcp.server.cli_version", lambda _cli: "test")
+
+    async def main():
+        server, state = build_server([allowed])
+        async with Client(server, raise_exceptions=False) as client:
+            r = await client.call_tool("project_apply_edits", {"project": str(project)})
+            assert r.is_error is True
+            assert "image_edits" in r.content[0].text
+            assert state["job_manager"].jobs == {}
+
+    run_async(main())
+
+
+def test_run_start_deviation_args_and_image_edits_apply_json(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    allowed = tmp_path / "allowed"
+    allowed.mkdir()
+    book = allowed / "book"
+    book.mkdir()
+
+    monkeypatch.setattr("scantailor_ocr_mcp.server.find_cli", lambda: Path("fake-cli"))
+    monkeypatch.setattr("scantailor_ocr_mcp.server.is_capable", lambda _cli: (True, ""))
+    monkeypatch.setattr("scantailor_ocr_mcp.server.cli_version", lambda _cli: "test")
+
+    captured_apply: list[dict] = []
+
+    class _FakeStream:
+        async def receive(self, _n: int) -> bytes:
+            return b""
+
+    class _FakeProcess:
+        def __init__(self):
+            self.stdout = _FakeStream()
+            self.stderr = _FakeStream()
+            self.returncode = 0
+
+        async def wait(self) -> int:
+            return 0
+
+        async def aclose(self) -> None:
+            return None
+
+    async def _fake_open_process(cmd, **_kwargs):
+        for arg in cmd:
+            if arg.startswith("--apply="):
+                apply_path = Path(arg.split("=", 1)[1])
+                captured_apply.append(json.loads(apply_path.read_text(encoding="utf-8")))
+        return _FakeProcess()
+
+    monkeypatch.setattr(anyio, "open_process", _fake_open_process)
+
+    async def main():
+        server, state = build_server([allowed])
+        async with Client(server, raise_exceptions=False) as client:
+            # Invalid deviation value is rejected before starting a job.
+            bad = await client.call_tool(
+                "run_start",
+                {"folder": str(book), "deskew_deviation": "bad"},
+            )
+            assert bad.is_error is True
+            assert state["job_manager"].jobs == {}
+
+            r = await client.call_tool(
+                "run_start",
+                {
+                    "folder": str(book),
+                    "last_step": "margins",
+                    "deskew_deviation": "1.5,1.0",
+                    "content_deviation": "0.35,0.0",
+                    "margins_deviation": "0.4,0.5",
+                    "image_edits": [{"images": "1", "fixOrientation": {"rotation": 90}}],
+                },
+            )
+            assert r.is_error is False
+            job_id = r.structured_content["job_id"]
+            job = state["job_manager"].jobs[job_id]
+            await job.finished.wait()
+            assert "--deskew-deviation=1.5,1.0" in job.args
+            assert "--content-deviation=0.35,0.0" in job.args
+            assert "--margins-deviation=0.4,0.5" in job.args
+            assert captured_apply == [
+                {
+                    "schemaVersion": 1,
+                    "imageEdits": [{"images": "1", "fixOrientation": {"rotation": 90}}],
+                }
+            ]
+
+            # Also check project_apply_edits forwards imageEdits into apply.json.
+            project = allowed / "book.ScanTailor"
+            project.write_text("<project/>")
+            r2 = await client.call_tool(
+                "project_apply_edits",
+                {
+                    "project": str(project),
+                    "last_step": "margins",
+                    "image_edits": [{"images": "1", "pageSplit": {"layoutType": "single-uncut"}}],
+                },
+            )
+            assert r2.is_error is False
+            job2 = state["job_manager"].jobs[r2.structured_content["job_id"]]
+            await job2.finished.wait()
+            assert captured_apply[-1] == {
+                "schemaVersion": 1,
+                "imageEdits": [{"images": "1", "pageSplit": {"layoutType": "single-uncut"}}],
+            }
+
+    run_async(main())
