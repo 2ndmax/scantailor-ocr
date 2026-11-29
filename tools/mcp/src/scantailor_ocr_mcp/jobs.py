@@ -254,7 +254,7 @@ class Job:
             self.state = "export_failed" if report is not None else "crashed"
         elif rc == 5:
             self.state = "cancelled" if report is not None else "crashed"
-        elif rc in (1, 2):
+        elif rc in (1, 2, 6):
             self.state = "refused"
         else:
             self.state = "crashed"

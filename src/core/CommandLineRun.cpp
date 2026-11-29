@@ -39,6 +39,7 @@
 #include "PathNames.h"
 #include "ProcessingOptions.h"
 #include "ProjectFiles.h"
+#include "ProjectLock.h"
 #include "ProjectPages.h"
 #include "ProjectReader.h"
 #include "ProjectSession.h"
@@ -231,7 +232,8 @@ bool loadFolderFiles(const QString& inputDir,
   QFileInfoList all(QDir(inputDir).entryInfoList(QDir::Files));
   std::sort(all.begin(), all.end(), SmartFilenameOrdering());
   for (const QFileInfo& file : all) {
-    if (!usablePaths.contains(file.filePath())) {
+    if (!usablePaths.contains(file.filePath())
+        && !file.fileName().endsWith(QStringLiteral(".ScanTailor.lock"), Qt::CaseInsensitive)) {
       passedOver->append(file.filePath());
     }
   }
@@ -2070,6 +2072,20 @@ CommandLineRun::ExitCode CommandLineRun::run(const Options& options,
   }
   // Only now that all usage checks passed does the budget of this run replace the program's one.
   const ThreadBudgetGuard threadBudgetGuard(options.threads);
+
+  // Acquire the project lock for writing runs so GUI and CLI never overwrite each other (D-15).
+  ProjectLock projectLock;
+  if (options.saveProject) {
+    const QFileInfo projectInfo(projectFile);
+    const bool shouldLock = options.inputFolder.isEmpty() ? projectInfo.exists() : projectInfo.absoluteDir().exists();
+    if (shouldLock) {
+      ProjectLock::LockInfo holder;
+      if (!projectLock.acquire(projectFile, &holder)) {
+        err << ProjectLock::formatLockedMessage(projectFile, holder) << Qt::endl;
+        return PROJECT_LOCKED;
+      }
+    }
+  }
 
   // The project session: of the file, or new of the folder.
   QStringList passedOver;

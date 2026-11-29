@@ -31,6 +31,7 @@
 #include "OutputFileNameGenerator.h"
 #include "PageId.h"
 #include "PageView.h"
+#include "ProjectLock.h"
 #include "ScanInsertion.h"
 #include "SelectedPage.h"
 #include "StatusBarPanel.h"
@@ -498,6 +499,7 @@ class MainWindow : public QMainWindow, private FilterUiInterface, private Ui::Ma
   // Shared with the thumbnail factories, which may outlive a change of project.
   std::shared_ptr<FilterUiSequence> m_filterUis;
   QString m_projectFile;
+  ProjectLock m_projectLock;
   // The input directory of a project without images, written into the project file.
   QString m_emptyProjectInputDir;
   OutputFileNameGenerator m_outFileNameGen;

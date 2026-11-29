@@ -23,6 +23,7 @@ set(common_sources
     PreviewRenderer.cpp PreviewRenderer.h
     ProcessingTaskQueue.cpp ProcessingTaskQueue.h
     ProjectFiles.cpp ProjectFiles.h
+    ProjectLock.cpp ProjectLock.h
     ProjectReader.cpp ProjectReader.h
     ProjectSession.cpp ProjectSession.h
     ProjectWriter.cpp ProjectWriter.h

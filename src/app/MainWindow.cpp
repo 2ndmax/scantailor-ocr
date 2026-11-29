@@ -408,6 +408,11 @@ void MainWindow::switchToNewProject(const ProjectSession& project,
   m_emptyProjectInputDir = project.emptyProjectInputDir;
   m_pages = project.pages;
   m_projectFile = projectFilePath;
+  if (m_projectFile.isEmpty()) {
+    m_projectLock.release();
+  } else {
+    m_projectLock.acquire(m_projectFile);
+  }
   // Changes to the page list (inserting, removing, splitting pages) should
   // trigger the auto-save just like switching pages does. The signal may
   // come from a worker thread, the connection is queued then.
@@ -1792,6 +1797,15 @@ bool MainWindow::saveProjectAsTriggered() {
     return false;
   }
 
+  const QString targetKey = QDir::cleanPath(QFileInfo(projectFile).absoluteFilePath());
+  if (targetKey != m_projectLock.projectFile()) {
+    ProjectLock::LockInfo holder;
+    if (ProjectLock::isLockedByOther(projectFile, &holder)) {
+      QMessageBox::warning(this, tr("Project Locked"), ProjectLock::formatLockedMessage(projectFile, holder));
+      return false;
+    }
+  }
+
   if (!saveProjectWithFeedback(projectFile)) {
     return false;
   }
@@ -1801,6 +1815,11 @@ bool MainWindow::saveProjectAsTriggered() {
 
 void MainWindow::setSavedProjectFile(const QString& projectFile) {
   m_projectFile = projectFile;
+  if (m_projectFile.isEmpty()) {
+    m_projectLock.release();
+  } else {
+    m_projectLock.acquire(m_projectFile);
+  }
   updateWindowTitle();
   // Importing scans needs a saved project.
   updateAutoImportPanel();
@@ -1861,6 +1880,14 @@ void MainWindow::openProject(const QString& projectFile) {
 }
 
 void MainWindow::openProject(const QString& projectFile, const int selectStep) {
+  const QString targetKey = QDir::cleanPath(QFileInfo(projectFile).absoluteFilePath());
+  if (!projectFile.isEmpty() && (targetKey != m_projectLock.projectFile())) {
+    ProjectLock::LockInfo holder;
+    if (ProjectLock::isLockedByOther(projectFile, &holder)) {
+      QMessageBox::warning(this, tr("Project Locked"), ProjectLock::formatLockedMessage(projectFile, holder));
+      return;
+    }
+  }
   m_pendingSelectStep = selectStep;
   auto* context = new ProjectOpeningContext(this, projectFile);
   connect(context, &ProjectOpeningContext::done, this, &MainWindow::projectOpened);

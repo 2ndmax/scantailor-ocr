@@ -12,6 +12,7 @@
 #include <PageSequence.h>
 #include <ProcessingOptions.h>
 #include <ProjectFiles.h>
+#include <ProjectLock.h>
 #include <ProjectPages.h>
 #include <ProjectReader.h>
 #include <ProjectSession.h>
@@ -3363,6 +3364,62 @@ BOOST_AUTO_TEST_CASE(test_render_preview_renders_all_six_steps_without_modifying
   QFile after(projectFile);
   BOOST_REQUIRE(after.open(QIODevice::ReadOnly));
   BOOST_CHECK(after.readAll() == originalBytes);
+}
+
+BOOST_AUTO_TEST_CASE(test_project_lock_blocks_concurrent_cli_write_and_releases) {
+  QTemporaryDir dir;
+  BOOST_REQUIRE(dir.isValid());
+  const QString projectFile = createProject(dir, 300);
+  BOOST_REQUIRE(!projectFile.isEmpty());
+
+  // Hold the lock (simulating an open GUI window): CLI write run is refused with PROJECT_LOCKED (6).
+  ProjectLock guiLock;
+  BOOST_REQUIRE(guiLock.acquire(projectFile));
+  BOOST_CHECK(QFileInfo::exists(ProjectLock::lockFilePath(projectFile)));
+  BOOST_CHECK(ProjectLock::isLockedByOther(projectFile));
+
+  {
+    CommandLineRun::Options opts;
+    opts.projectFile = projectFile;
+    opts.lastStep = CommandLineRun::Options::MARGINS;
+    QString out;
+    QString err;
+    QTextStream outStream(&out);
+    QTextStream errStream(&err);
+    const std::atomic<bool> cancel(false);
+    BOOST_CHECK_EQUAL(CommandLineRun::run(opts, outStream, errStream, cancel), CommandLineRun::PROJECT_LOCKED);
+    BOOST_CHECK(err.contains(QStringLiteral("PID")) || err.contains(QStringLiteral("locked")));
+  }
+
+  // Dry run (--no-save) is read-only and still allowed while locked.
+  {
+    CommandLineRun::Options opts;
+    opts.projectFile = projectFile;
+    opts.lastStep = CommandLineRun::Options::MARGINS;
+    opts.saveProject = false;
+    QString out;
+    QString err;
+    QTextStream outStream(&out);
+    QTextStream errStream(&err);
+    const std::atomic<bool> cancel(false);
+    BOOST_CHECK_EQUAL(CommandLineRun::run(opts, outStream, errStream, cancel), CommandLineRun::SUCCESS);
+  }
+
+  // Release the lock: CLI write run succeeds and cleans up its lock file afterwards.
+  guiLock.release();
+  BOOST_CHECK(!QFileInfo::exists(ProjectLock::lockFilePath(projectFile)));
+  {
+    CommandLineRun::Options opts;
+    opts.projectFile = projectFile;
+    opts.lastStep = CommandLineRun::Options::MARGINS;
+    QString out;
+    QString err;
+    QTextStream outStream(&out);
+    QTextStream errStream(&err);
+    const std::atomic<bool> cancel(false);
+    BOOST_CHECK_EQUAL(CommandLineRun::run(opts, outStream, errStream, cancel), CommandLineRun::SUCCESS);
+    BOOST_CHECK(!QFileInfo::exists(ProjectLock::lockFilePath(projectFile)));
+  }
 }
 
 BOOST_AUTO_TEST_SUITE_END()

@@ -40,7 +40,9 @@ class CommandLineRun {
     /** The export failed. */
     EXPORT_FAILED = 4,
     /** Processing was cancelled. */
-    CANCELLED = 5
+    CANCELLED = 5,
+    /** The project is locked by another process (e.g. open in the GUI). */
+    PROJECT_LOCKED = 6
   };
 
   struct Options {
