@@ -36,6 +36,7 @@
 #include "ImageFileInfo.h"
 #include "OcrLanguages.h"
 #include "PageSequence.h"
+#include "PageSpec.h"
 #include "PathNames.h"
 #include "ProcessingOptions.h"
 #include "ProjectEditApplier.h"
@@ -764,17 +765,7 @@ bool setUpOcr(const ProcessingOptions& project, ExportOptions* options, QTextStr
   return false;
 }
 
-/** Whether \p pageId is included in \p selectedPages (null means all pages). */
-bool isPageInSelection(const PageId& pageId, const std::set<PageId>* selectedPages) {
-  if (!selectedPages) {
-    return true;
-  }
-  if (selectedPages->count(pageId) != 0) {
-    return true;
-  }
-  return (pageId.subPage() != PageId::SINGLE_PAGE)
-         && (selectedPages->count(PageId(pageId.imageId(), PageId::SINGLE_PAGE)) != 0);
-}
+using page_spec::isPageInSelection;
 
 /** Creates \p formats from the output files, with the project's settings. */
 CommandLineRun::ExitCode exportFiles(const ExportPaths& paths,
@@ -1907,148 +1898,15 @@ bool CommandLineRun::parseFormats(const QString& list, ProcessingOptions::Format
   return true;
 }
 
-namespace {
-struct PageSpecToken {
-  enum Kind { INDEX_RANGE, FILE_MATCH };
-  Kind kind = INDEX_RANGE;
-  int startIndex = 0;  // 1-based
-  int endIndex = 0;    // 1-based
-  QString filePattern;
-  std::optional<PageId::SubPage> subPage;
-  QString raw;
-};
-
-bool parsePageSpecTokens(const QString& spec, std::vector<PageSpecToken>* tokens, QString* error) {
-  auto fail = [&](const QString& msg) {
-    if (error) {
-      *error = msg;
-    }
-    return false;
-  };
-  const QString trimmed = spec.trimmed();
-  if (trimmed.isEmpty()) {
-    return fail(CommandLineRun::tr("The value after --pages is empty."));
-  }
-  static const QRegularExpression sep(QStringLiteral("[,;]"));
-  static const QRegularExpression indexRe(QStringLiteral("^(\\d+)(?:-(\\d+))?$"));
-  const QStringList parts = trimmed.split(sep);
-  for (const QString& rawPart : parts) {
-    const QString part = rawPart.trimmed();
-    if (part.isEmpty()) {
-      return fail(CommandLineRun::tr("Empty entry in --pages: %1").arg(spec));
-    }
-    PageSpecToken tok;
-    tok.raw = part;
-    const QRegularExpressionMatch idxMatch = indexRe.match(part);
-    if (idxMatch.hasMatch()) {
-      bool okStart = false;
-      const int start = idxMatch.captured(1).toInt(&okStart);
-      int end = start;
-      bool okEnd = true;
-      if (!idxMatch.captured(2).isEmpty()) {
-        end = idxMatch.captured(2).toInt(&okEnd);
-      }
-      if (!okStart || !okEnd || (start < 1) || (end < start)) {
-        return fail(CommandLineRun::tr("Invalid page range in --pages: %1").arg(part));
-      }
-      tok.kind = PageSpecToken::INDEX_RANGE;
-      tok.startIndex = start;
-      tok.endIndex = end;
-      tokens->push_back(std::move(tok));
-      continue;
-    }
-    // File pattern, optionally with :L / :R / :left / :right suffix (avoiding Windows drive colon like C:\...).
-    QString filePart = part;
-    std::optional<PageId::SubPage> subPage;
-    const qsizetype lastColon = part.lastIndexOf(QLatin1Char(':'));
-    if (lastColon > 1) {
-      const QString suffix = part.mid(lastColon + 1).toLower();
-      if (suffix.isEmpty()) {
-        return fail(CommandLineRun::tr("Invalid side suffix in --pages: %1").arg(part));
-      }
-      if ((suffix == QLatin1String("l")) || (suffix == QLatin1String("left"))) {
-        subPage = PageId::LEFT_PAGE;
-        filePart = part.left(lastColon);
-      } else if ((suffix == QLatin1String("r")) || (suffix == QLatin1String("right"))) {
-        subPage = PageId::RIGHT_PAGE;
-        filePart = part.left(lastColon);
-      } else if (!filePart.contains(QLatin1Char('/')) && !filePart.contains(QLatin1Char('\\'))) {
-        return fail(CommandLineRun::tr("Unknown side suffix after ':' in --pages: %1 (use :L or :R).").arg(part));
-      }
-    }
-    if (filePart.trimmed().isEmpty() || filePart.startsWith(QLatin1Char('-'))) {
-      return fail(CommandLineRun::tr("Invalid entry in --pages: %1").arg(part));
-    }
-    tok.kind = PageSpecToken::FILE_MATCH;
-    tok.filePattern = filePart;
-    tok.subPage = subPage;
-    tokens->push_back(std::move(tok));
-  }
-  return true;
-}
-
-bool pathsEqualForMatch(const QString& a, const QString& b) {
-#ifdef Q_OS_WIN
-  return QString::compare(a, b, Qt::CaseInsensitive) == 0;
-#else
-  return a == b;
-#endif
-}
-}  // namespace
-
 bool CommandLineRun::validatePageSpec(const QString& spec, QString* error) {
-  std::vector<PageSpecToken> tokens;
-  return parsePageSpecTokens(spec, &tokens, error);
+  return page_spec::validate(spec, error);
 }
 
 bool CommandLineRun::resolvePageSpec(const QString& spec,
                                      const PageSequence& pages,
                                      std::set<PageId>* selected,
                                      QString* error) {
-  std::vector<PageSpecToken> tokens;
-  if (!parsePageSpecTokens(spec, &tokens, error)) {
-    return false;
-  }
-  const int count = static_cast<int>(pages.numPages());
-  std::set<PageId> result;
-  for (const PageSpecToken& tok : tokens) {
-    if (tok.kind == PageSpecToken::INDEX_RANGE) {
-      if (tok.endIndex > count) {
-        if (error) {
-          *error = tr("Page index out of range in --pages: %1 (project has %2 page(s)).").arg(tok.raw).arg(count);
-        }
-        return false;
-      }
-      for (int idx = tok.startIndex; idx <= tok.endIndex; ++idx) {
-        result.insert(pages.pageAt(static_cast<size_t>(idx - 1)).id());
-      }
-      continue;
-    }
-    const bool hasSep = tok.filePattern.contains(QLatin1Char('/')) || tok.filePattern.contains(QLatin1Char('\\'));
-    const QString cleanedPattern
-        = hasSep ? QDir::cleanPath(QFileInfo(tok.filePattern).absoluteFilePath()) : tok.filePattern;
-    bool matched = false;
-    for (const PageInfo& page : pages) {
-      const QFileInfo info(page.imageId().filePath());
-      const QString candidate = hasSep ? QDir::cleanPath(info.absoluteFilePath()) : info.fileName();
-      if (!pathsEqualForMatch(candidate, cleanedPattern)) {
-        continue;
-      }
-      if (tok.subPage && (page.id().subPage() != *tok.subPage)) {
-        continue;
-      }
-      result.insert(page.id());
-      matched = true;
-    }
-    if (!matched) {
-      if (error) {
-        *error = tr("No page in the project matches \"%1\" in --pages.").arg(tok.raw);
-      }
-      return false;
-    }
-  }
-  *selected = std::move(result);
-  return true;
+  return page_spec::resolve(spec, pages, selected, error);
 }
 
 QString CommandLineRun::Options::stepName(const LastStep step) {

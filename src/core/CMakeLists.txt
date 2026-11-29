@@ -16,6 +16,7 @@ set(common_sources
     OcrLanguages.cpp OcrLanguages.h
     OcrTextOutputs.cpp OcrTextOutputs.h
     PageOrientationPropagator.cpp PageOrientationPropagator.h
+    PageSpec.cpp PageSpec.h
     PathNames.cpp PathNames.h
     PdfImageEncoder.cpp PdfImageEncoder.h
     PdfPageOrder.cpp PdfPageOrder.h

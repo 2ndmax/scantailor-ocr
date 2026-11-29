@@ -15,12 +15,12 @@
 #include <map>
 #include <set>
 
-#include "CommandLineRun.h"
 #include "DefaultParams.h"
 #include "ImageTransformation.h"
 #include "Margins.h"
 #include "OrthogonalRotation.h"
 #include "PageSequence.h"
+#include "PageSpec.h"
 #include "ProjectPages.h"
 #include "ProjectSession.h"
 #include "StageSequence.h"
@@ -699,7 +699,7 @@ bool parsePageSelector(const QJsonValue& val,
       return true;
     }
     QString specErr;
-    if (!CommandLineRun::validatePageSpec(s, &specErr)) {
+    if (!page_spec::validate(s, &specErr)) {
       *error = QStringLiteral("Invalid pages selector in %1: %2").arg(ctx, specErr);
       return false;
     }
@@ -756,14 +756,6 @@ bool parsePageSelector(const QJsonValue& val,
   return false;
 }
 
-bool pathsMatch(const QString& a, const QString& b) {
-#ifdef Q_OS_WIN
-  return QString::compare(a, b, Qt::CaseInsensitive) == 0;
-#else
-  return a == b;
-#endif
-}
-
 bool resolveEditPages(const ProjectEditApplier::PageSelector& selector,
                       const PageSequence& allPages,
                       const QString& ctx,
@@ -777,7 +769,7 @@ bool resolveEditPages(const ProjectEditApplier::PageSelector& selector,
     }
   } else if (selector.kind == ProjectEditApplier::PageSelector::SPEC_STRING) {
     QString specErr;
-    if (!CommandLineRun::resolvePageSpec(selector.specString, allPages, &matched, &specErr)) {
+    if (!page_spec::resolve(selector.specString, allPages, &matched, &specErr)) {
       *error = QStringLiteral("%1: %2").arg(ctx, specErr);
       return false;
     }
@@ -798,7 +790,7 @@ bool resolveEditPages(const ProjectEditApplier::PageSelector& selector,
       for (const PageInfo& page : allPages) {
         const QFileInfo info(page.imageId().filePath());
         const QString candidate = hasSep ? QDir::cleanPath(info.absoluteFilePath()) : info.fileName();
-        if (!pathsMatch(candidate, cleanedPattern)) {
+        if (!page_spec::pathsEqualForMatch(candidate, cleanedPattern)) {
           continue;
         }
         if (ft.side && (page.id().subPage() != *ft.side)) {
