@@ -21,6 +21,8 @@ class FilterData {
 
   FilterData(const FilterData& other);
 
+  FilterData& operator=(const FilterData& other) = default;
+
   imageproc::BinaryThreshold bwThreshold() const;
 
   const ImageTransformation& xform() const;

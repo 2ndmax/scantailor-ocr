@@ -161,7 +161,7 @@ QByteArray unpredict(const QByteArray& filtered, const int bytesPerRow, const in
   BOOST_REQUIRE_GE(height, 0);
   BOOST_REQUIRE_EQUAL(filtered.size(), static_cast<qsizetype>(height) * (bytesPerRow + 1));
 
-  QByteArray out(bytesPerRow * height, 0);
+  QByteArray out(static_cast<qsizetype>(bytesPerRow) * height, 0);
   for (int y = 0; y < height; ++y) {
     const auto* src = reinterpret_cast<const uchar*>(filtered.constData()) + y * (bytesPerRow + 1);
     auto* cur = reinterpret_cast<uchar*>(out.data()) + y * bytesPerRow;

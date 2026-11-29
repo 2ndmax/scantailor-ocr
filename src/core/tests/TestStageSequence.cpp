@@ -125,7 +125,7 @@ BOOST_AUTO_TEST_CASE(test_parallel_progress) {
   BOOST_CHECK_EQUAL(doneByPass.size(), 3u);
   const std::vector<int> expected{1, 2, 3};
   for (const auto& [pass, done] : doneByPass) {
-    BOOST_CHECK_EQUAL_COLLECTIONS(done.begin(), done.end(), expected.begin(), expected.end());
+    BOOST_TEST(done == expected, boost::test_tools::per_element());
   }
 }
 

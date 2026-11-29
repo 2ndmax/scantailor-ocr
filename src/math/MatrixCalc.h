@@ -171,7 +171,7 @@ Mat<T> Mat<T>::inv() const {
     throw std::invalid_argument("MatrixCalc::inv: matrix must be non-empty square");
   }
 
-  T* identData = alloc->allocT(rows * cols);
+  T* identData = alloc->allocT(static_cast<size_t>(rows) * cols);
   Mat ident(alloc, identData, rows, cols);
   const int todo = rows * cols;
   for (int i = 0; i < todo; ++i) {
@@ -189,7 +189,7 @@ Mat<T> Mat<T>::solve(const Mat& b) const {
     throw std::invalid_argument("MatrixCalc::solve: invalid matrix dimensions");
   }
 
-  T* xData = alloc->allocT(cols * b.cols);
+  T* xData = alloc->allocT(static_cast<size_t>(cols) * b.cols);
   T* tbuffer = alloc->allocT(static_cast<size_t>(cols) * (rows + b.cols));
   size_t* pbuffer = alloc->allocP(rows);
   LinearSolver(rows, cols, b.cols).solve(data, xData, b.data, tbuffer, pbuffer);
@@ -207,7 +207,7 @@ Mat<T> Mat<T>::trans() const {
     return Mat<T>(alloc, data, cols, rows);
   }
 
-  T* pTrans = alloc->allocT(cols * rows);
+  T* pTrans = alloc->allocT(static_cast<size_t>(cols) * rows);
   transWrite(pTrans);
   return Mat(alloc, pTrans, cols, rows);
 }
@@ -256,7 +256,7 @@ Mat<T> Mat<T>::transWrite(VecNT<N, T>& vec) const {
 /** Unary minus. */
 template <typename T>
 Mat<T> Mat<T>::operator-() const {
-  T* pRes = alloc->allocT(rows * cols);
+  T* pRes = alloc->allocT(static_cast<size_t>(rows) * cols);
   Mat<T> res(alloc, pRes, rows, cols);
 
   const int todo = rows * cols;
@@ -272,7 +272,7 @@ Mat<T> operator+(const Mat<T>& m1, const Mat<T>& m2) {
     throw std::invalid_argument("MatrixCalc::operator+: dimension mismatch");
   }
 
-  T* pRes = m1.alloc->allocT(m1.rows * m1.cols);
+  T* pRes = m1.alloc->allocT(static_cast<size_t>(m1.rows) * m1.cols);
   Mat<T> res(m1.alloc, pRes, m1.rows, m1.cols);
 
   const int todo = m1.rows * m1.cols;
@@ -288,7 +288,7 @@ Mat<T> operator-(const Mat<T>& m1, const Mat<T>& m2) {
     throw std::invalid_argument("MatrixCalc::operator-: dimension mismatch");
   }
 
-  T* pRes = m1.alloc->allocT(m1.rows * m1.cols);
+  T* pRes = m1.alloc->allocT(static_cast<size_t>(m1.rows) * m1.cols);
   Mat<T> res(m1.alloc, pRes, m1.rows, m1.cols);
 
   const int todo = m1.rows * m1.cols;
@@ -304,7 +304,7 @@ Mat<T> operator*(const Mat<T>& m1, const Mat<T>& m2) {
     throw std::invalid_argument("MatrixCalc::operator*: dimension mismatch");
   }
 
-  T* pRes = m1.alloc->allocT(m1.rows * m2.cols);
+  T* pRes = m1.alloc->allocT(static_cast<size_t>(m1.rows) * m2.cols);
   Mat<T> res(m1.alloc, pRes, m1.rows, m2.cols);
 
   for (int rcol = 0; rcol < res.cols; ++rcol) {

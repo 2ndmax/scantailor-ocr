@@ -560,7 +560,7 @@ bool MainWindow::eventFilter(QObject* obj, QEvent* ev) {
       const QPoint& angleDelta = wheelEvent->angleDelta();
       const int wheelDist = angleDelta.x() + angleDelta.y();
       if (std::abs(wheelDist) >= 30) {
-        scaleThumbnails(std::copysign(1, wheelDist));
+        scaleThumbnails(wheelDist >= 0 ? 1 : -1);
       }
       wheelEvent->accept();
       return true;

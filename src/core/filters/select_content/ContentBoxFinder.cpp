@@ -574,7 +574,7 @@ void ContentBoxFinder::inPlaceRemoveAreasTouchingBorders(imageproc::BinaryImage&
   const auto maxSpreadDist = static_cast<uint16_t>(std::min<int>(spreadDist, std::numeric_limits<uint16_t>::max() - 1));
 
   const int mapStride = width + 2;
-  std::vector<uint16_t> map(mapStride * (height + 2), std::numeric_limits<uint16_t>::max());
+  std::vector<uint16_t> map(static_cast<size_t>(mapStride) * (height + 2), std::numeric_limits<uint16_t>::max());
 
   const uint32_t* cbLine = contentBlocks.data();
   const int cbStride = contentBlocks.wordsPerLine();
@@ -795,7 +795,7 @@ std::optional<LineWindow> findInitialLineWindow(const SlicedHistogram& hist,
   int totalWeight = 0;
   for (int i = first; i <= last; ++i) {
     const int val = hist[i];
-    weightedY += val * i;
+    weightedY += static_cast<int64_t>(val) * i;
     totalWeight += val;
   }
 
