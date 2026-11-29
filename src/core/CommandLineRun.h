@@ -206,7 +206,10 @@ class CommandLineRun {
    *
    * Nothing is created or saved: no output folder, cache or thumbnails.
    */
-  static ExitCode projectInfo(const QString& projectFile, QTextStream& out, QTextStream& err);
+  static ExitCode projectInfo(const QString& projectFile,
+                              QTextStream& out,
+                              QTextStream& err,
+                              const std::optional<QString>& pagesSpec = std::nullopt);
 
   struct PreviewOptions {
     QString projectFile;

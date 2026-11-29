@@ -3422,4 +3422,64 @@ BOOST_AUTO_TEST_CASE(test_project_lock_blocks_concurrent_cli_write_and_releases)
   }
 }
 
+BOOST_AUTO_TEST_CASE(test_project_info_includes_settings_defaults_and_pages_filter) {
+  QTemporaryDir dir;
+  BOOST_REQUIRE(dir.isValid());
+  const QString inputDir = dir.filePath("book");
+  BOOST_REQUIRE(QDir().mkpath(inputDir));
+  BOOST_REQUIRE(!Tests::saveTextPageScan(inputDir + QStringLiteral("/p1.png"), 300).imageInfo().empty());
+  BOOST_REQUIRE(!Tests::saveTextPageScan(inputDir + QStringLiteral("/p2.png"), 300).imageInfo().empty());
+
+  QString out;
+  QString err;
+  BOOST_CHECK_EQUAL(
+      runFolder(inputDir, &out, &err, std::nullopt, std::nullopt, std::nullopt, QStringLiteral("Default")),
+      CommandLineRun::SUCCESS);
+  const QString projectFile = inputDir + QStringLiteral("/book.ScanTailor");
+
+  // Full project info
+  {
+    QString infoOut;
+    QString infoErr;
+    QTextStream outStream(&infoOut);
+    QTextStream errStream(&infoErr);
+    BOOST_CHECK_EQUAL(CommandLineRun::projectInfo(projectFile, outStream, errStream), CommandLineRun::SUCCESS);
+
+    const QJsonObject info = QJsonDocument::fromJson(infoOut.toUtf8()).object();
+    BOOST_CHECK_EQUAL(info["schemaVersion"].toInt(), 1);
+    BOOST_CHECK_EQUAL(info["project"].toObject()["layoutDirection"].toString().toStdString(), "LTR");
+    BOOST_CHECK(info["project"].toObject()["ocr"].toObject().contains(QStringLiteral("languages")));
+    BOOST_CHECK_GT(info["defaults"].toObject()["output"].toObject()["dpi"].toInt(), 0);
+
+    const QJsonArray pages = info["pages"].toArray();
+    BOOST_REQUIRE_EQUAL(pages.size(), 2);
+    const QJsonObject p1 = pages[0].toObject();
+    BOOST_CHECK_EQUAL(p1["pageIndex"].toInt(), 1);
+    BOOST_CHECK_EQUAL(p1["fixOrientation"].toObject()["rotation"].toInt(), 0);
+    BOOST_CHECK(p1["pageSplit"].toObject().contains(QStringLiteral("layoutType")));
+    BOOST_CHECK(p1["deskew"].toObject().contains(QStringLiteral("angleDeg")));
+    BOOST_CHECK(p1["selectContent"].toObject().contains(QStringLiteral("contentBox")));
+    const QJsonObject box = p1["selectContent"].toObject()["contentBox"].toObject();
+    BOOST_CHECK_GE(box["x"].toDouble(), 0.0);
+    BOOST_CHECK_LE(box["x"].toDouble() + box["w"].toDouble(), 1.0 + 1e-6);
+    BOOST_CHECK(p1["margins"].toObject().contains(QStringLiteral("alignment")));
+    BOOST_CHECK(!p1["output"].toObject()["binarizationMethod"].toString().isEmpty());
+  }
+
+  // Filtered project info (--pages 2)
+  {
+    QString infoOut;
+    QString infoErr;
+    QTextStream outStream(&infoOut);
+    QTextStream errStream(&infoErr);
+    BOOST_CHECK_EQUAL(CommandLineRun::projectInfo(projectFile, outStream, errStream, QStringLiteral("2")),
+                      CommandLineRun::SUCCESS);
+
+    const QJsonObject info = QJsonDocument::fromJson(infoOut.toUtf8()).object();
+    const QJsonArray pages = info["pages"].toArray();
+    BOOST_REQUIRE_EQUAL(pages.size(), 1);
+    BOOST_CHECK_EQUAL(pages[0].toObject()["pageIndex"].toInt(), 2);
+  }
+}
+
 BOOST_AUTO_TEST_SUITE_END()

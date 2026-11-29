@@ -329,10 +329,14 @@ int runInfoMode(const QCommandLineParser& parser, const CliOptions& cliOptions, 
   }
   const QString modeOption = profileListMode ? QStringLiteral("profile-list") : QStringLiteral("project-info");
   for (const QString& name : parser.optionNames()) {
-    if (name != modeOption) {
-      err << CommandLineRun::tr("The option --%1 can't be used with --%2.").arg(name, modeOption) << Qt::endl;
-      return CommandLineRun::USAGE_ERROR;
+    if (name == modeOption) {
+      continue;
     }
+    if (projectInfoMode && (name == QLatin1String("pages"))) {
+      continue;
+    }
+    err << CommandLineRun::tr("The option --%1 can't be used with --%2.").arg(name, modeOption) << Qt::endl;
+    return CommandLineRun::USAGE_ERROR;
   }
   if (profileListMode) {
     if (!parser.positionalArguments().isEmpty()) {
@@ -351,7 +355,16 @@ int runInfoMode(const QCommandLineParser& parser, const CliOptions& cliOptions, 
         << Qt::endl;
     return CommandLineRun::USAGE_ERROR;
   }
-  return CommandLineRun::projectInfo(projectInfoArg, out, err);
+  std::optional<QString> pagesSpec;
+  if (parser.isSet(cliOptions.pagesOption)) {
+    const QString pagesVal = parser.value(cliOptions.pagesOption);
+    if (pagesVal.trimmed().isEmpty()) {
+      err << CommandLineRun::tr("The option --pages needs a value.") << Qt::endl;
+      return CommandLineRun::USAGE_ERROR;
+    }
+    pagesSpec = pagesVal;
+  }
+  return CommandLineRun::projectInfo(projectInfoArg, out, err, pagesSpec);
 }
 
 int runPreviewMode(const QCommandLineParser& parser, const CliOptions& cliOptions, QTextStream& out, QTextStream& err) {

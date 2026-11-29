@@ -86,6 +86,19 @@ class Filter : public AbstractFilter {
   /** Dewarping status of the page for reporting. */
   DewarpingSummary dewarpingSummary(const PageId& pageId) const;
 
+  struct PageSettingsSummary {
+    int dpiX = 600;
+    int dpiY = 600;
+    ColorMode colorMode = BLACK_AND_WHITE;
+    QString binarizationMethod;
+    int thresholdAdjustment = 0;
+    double despeckleLevel = 0.0;
+    QString dewarpingMode;
+  };
+
+  /** Output settings of the page for --project-info. */
+  PageSettingsSummary pageSettingsSummary(const PageId& pageId) const;
+
   /**
    * Detects the color mode of a page and sets it. The geometry comes from the steps before (see
    * GeometryCollector), so no image but the source is processed. Returns false if the source could

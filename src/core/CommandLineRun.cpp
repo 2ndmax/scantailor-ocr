@@ -2235,7 +2235,18 @@ CommandLineRun::ExitCode CommandLineRun::profileList(QTextStream& out, QTextStre
   return SUCCESS;
 }
 
-CommandLineRun::ExitCode CommandLineRun::projectInfo(const QString& projectFile, QTextStream& out, QTextStream& err) {
+CommandLineRun::ExitCode CommandLineRun::projectInfo(const QString& projectFile,
+                                                     QTextStream& out,
+                                                     QTextStream& err,
+                                                     const std::optional<QString>& pagesSpec) {
+  if (pagesSpec) {
+    QString specError;
+    if (!validatePageSpec(*pagesSpec, &specError)) {
+      err << specError << Qt::endl;
+      return USAGE_ERROR;
+    }
+  }
+
   // Read like a run.
   ProjectReader::FileResult read = ProjectReader::readFile(projectFile);
   if (read.error != ProjectReader::FileError::NONE) {
@@ -2256,16 +2267,253 @@ CommandLineRun::ExitCode CommandLineRun::projectInfo(const QString& projectFile,
     return PROJECT_UNUSABLE;
   }
 
+  const PageSequence allPages = session->pages->toPageSequence(PAGE_VIEW);
+  std::set<PageId> selectedPages;
+  if (pagesSpec) {
+    QString specError;
+    if (!resolvePageSpec(*pagesSpec, allPages, &selectedPages, &specError)) {
+      err << specError << Qt::endl;
+      return USAGE_ERROR;
+    }
+  }
+
+  auto layoutTypeName = [](const page_split::LayoutType type) {
+    switch (type) {
+      case page_split::AUTO_LAYOUT_TYPE:
+        return QStringLiteral("auto");
+      case page_split::SINGLE_PAGE_UNCUT:
+        return QStringLiteral("single-uncut");
+      case page_split::PAGE_PLUS_OFFCUT:
+        return QStringLiteral("page-plus-offcut");
+      case page_split::TWO_PAGES:
+        return QStringLiteral("two-pages");
+    }
+    return QStringLiteral("auto");
+  };
+
+  auto alignmentObject = [](const page_layout::Alignment& align) {
+    auto vName = [](const page_layout::Alignment::Vertical v) {
+      switch (v) {
+        case page_layout::Alignment::TOP:
+          return QStringLiteral("top");
+        case page_layout::Alignment::VCENTER:
+          return QStringLiteral("vcenter");
+        case page_layout::Alignment::BOTTOM:
+          return QStringLiteral("bottom");
+        case page_layout::Alignment::VAUTO:
+          return QStringLiteral("auto");
+        case page_layout::Alignment::VORIGINAL:
+          return QStringLiteral("original");
+      }
+      return QStringLiteral("vcenter");
+    };
+    auto hName = [](const page_layout::Alignment::Horizontal h) {
+      switch (h) {
+        case page_layout::Alignment::LEFT:
+          return QStringLiteral("left");
+        case page_layout::Alignment::HCENTER:
+          return QStringLiteral("hcenter");
+        case page_layout::Alignment::RIGHT:
+          return QStringLiteral("right");
+        case page_layout::Alignment::HAUTO:
+          return QStringLiteral("auto");
+        case page_layout::Alignment::HORIGINAL:
+          return QStringLiteral("original");
+      }
+      return QStringLiteral("hcenter");
+    };
+    QJsonObject obj;
+    obj["vertical"] = vName(align.vertical());
+    obj["horizontal"] = hName(align.horizontal());
+    obj["null"] = align.isNull();
+    obj["scaleToFit"] = align.isScaleToFit();
+    return obj;
+  };
+
+  const StageSequence& stages = *session->stages;
+  const ProcessingOptions& procOpts = *stages.processingOptions();
+  const DefaultParams& defParams = *stages.defaultParams();
+
+  QJsonObject projectObj;
+  projectObj["layoutDirection"]
+      = (session->pages->layoutDirection() == Qt::RightToLeft) ? QStringLiteral("RTL") : QStringLiteral("LTR");
+  QJsonObject ocrObj;
+  ocrObj["languages"] = QJsonArray::fromStringList(procOpts.ocr.languages);
+  projectObj["ocr"] = ocrObj;
+  QJsonArray exportFormats;
+  if (procOpts.formats.pdf) {
+    exportFormats.append(QStringLiteral("pdf"));
+  }
+  if (procOpts.formats.txt) {
+    exportFormats.append(QStringLiteral("txt"));
+  }
+  if (procOpts.formats.hocr) {
+    exportFormats.append(QStringLiteral("hocr"));
+  }
+  if (procOpts.formats.alto) {
+    exportFormats.append(QStringLiteral("alto"));
+  }
+  projectObj["exportFormats"] = exportFormats;
+
+  QJsonObject defaultsObj;
+  {
+    QJsonObject fo;
+    fo["rotation"] = defParams.getFixOrientationParams().getImageRotation().toDegrees();
+    defaultsObj["fixOrientation"] = fo;
+
+    QJsonObject ps;
+    ps["layoutType"] = layoutTypeName(defParams.getPageSplitParams().getLayoutType());
+    defaultsObj["pageSplit"] = ps;
+
+    QJsonObject dk;
+    dk["mode"] = autoManualModeName(defParams.getDeskewParams().getMode());
+    dk["angleDeg"] = deskew::degreesToSpinBox(defParams.getDeskewParams().getDeskewAngleDeg());
+    defaultsObj["deskew"] = dk;
+
+    QJsonObject sc;
+    sc["mode"] = defParams.getSelectContentParams().isContentDetectEnabled() ? QStringLiteral("auto")
+                                                                             : QStringLiteral("manual");
+    defaultsObj["selectContent"] = sc;
+
+    const DefaultParams::PageLayoutParams& pl = defParams.getPageLayoutParams();
+    QJsonObject mg;
+    mg["top"] = pl.getHardMargins().top();
+    mg["bottom"] = pl.getHardMargins().bottom();
+    mg["left"] = pl.getHardMargins().left();
+    mg["right"] = pl.getHardMargins().right();
+    mg["autoMargins"] = pl.isAutoMargins();
+    mg["alignment"] = alignmentObject(pl.getAlignment());
+    defaultsObj["margins"] = mg;
+
+    const DefaultParams::OutputParams& outDef = defParams.getOutputParams();
+    QJsonObject op;
+    op["dpi"] = outDef.getDpi().horizontal();
+    op["colorMode"] = colorModeName(outDef.getColorParams().colorMode());
+    op["despeckleLevel"] = outDef.getDespeckleLevel();
+    op["dewarpingMode"] = output::DewarpingOptions::formatDewarpingMode(outDef.getDewarpingOptions().dewarpingMode());
+    defaultsObj["output"] = op;
+  }
+
   QJsonObject root;
   root["schemaVersion"] = 1;
   root["mode"] = QStringLiteral("project");
   root["projectFile"] = nativePath(projectFile);
   root["outputFolder"] = nativePath(session->outFileNameGen.outDir());
+  root["project"] = projectObj;
+  root["defaults"] = defaultsObj;
 
   QJsonArray pages;
-  for (const PageInfo& page : session->pages->toPageSequence(PAGE_VIEW)) {
-    const output::ColorMode mode = session->stages->outputFilter()->colorMode(page.id());
-    pages.append(basePageObject(page, *session, QStringLiteral("file"), mode));
+  int pageIndex = 0;
+  for (const PageInfo& page : allPages) {
+    ++pageIndex;
+    if (pagesSpec && !isPageInSelection(page.id(), &selectedPages)) {
+      continue;
+    }
+    const output::ColorMode mode = stages.outputFilter()->colorMode(page.id());
+    QJsonObject pageObj = basePageObject(page, *session, QStringLiteral("file"), mode);
+    pageObj["pageIndex"] = pageIndex;
+
+    // 1. fixOrientation
+    {
+      QJsonObject fo;
+      fo["rotation"] = stages.fixOrientationFilter()->settings()->getRotationFor(page.imageId()).toDegrees();
+      pageObj["fixOrientation"] = fo;
+    }
+
+    // 2. pageSplit
+    {
+      const page_split::Settings::Record splitRecord
+          = stages.pageSplitFilter()->settings()->getPageRecord(page.imageId());
+      QJsonObject ps;
+      ps["layoutType"] = layoutTypeName(splitRecord.combinedLayoutType());
+      if (const page_split::Params* splitParams = splitRecord.params()) {
+        ps["layoutType"] = pageLayoutTypeName(splitParams->pageLayout().type());
+        ps["mode"] = autoManualModeName(splitParams->splitLineMode());
+        const QRectF bounds = splitParams->pageLayout().uncutOutline().boundingRect();
+        const int numCutters = splitParams->pageLayout().numCutters();
+        if ((numCutters > 0) && (bounds.width() > 0.0) && (bounds.height() > 0.0)) {
+          QJsonArray lines;
+          for (int i = 0; i < numCutters; ++i) {
+            const QLineF line = splitParams->pageLayout().inscribedCutterLine(i);
+            QJsonObject p1;
+            p1["x"] = (line.p1().x() - bounds.left()) / bounds.width();
+            p1["y"] = (line.p1().y() - bounds.top()) / bounds.height();
+            QJsonObject p2;
+            p2["x"] = (line.p2().x() - bounds.left()) / bounds.width();
+            p2["y"] = (line.p2().y() - bounds.top()) / bounds.height();
+            QJsonObject lineObj;
+            lineObj["p1"] = p1;
+            lineObj["p2"] = p2;
+            lines.append(lineObj);
+          }
+          ps["splitLines"] = lines;
+        }
+      }
+      pageObj["pageSplit"] = ps;
+    }
+
+    // 3. deskew (GUI sign convention)
+    if (const std::unique_ptr<deskew::Params> dkParams = stages.deskewFilter()->settings()->getPageParams(page.id())) {
+      QJsonObject dk;
+      dk["mode"] = autoManualModeName(dkParams->mode());
+      dk["angleDeg"] = deskew::degreesToSpinBox(dkParams->deskewAngle());
+      dk["obliqueDeg"] = dkParams->obliqueAngle();
+      pageObj["deskew"] = dk;
+    }
+
+    // 4. selectContent (relative 0..1 coordinates in step space, D-16)
+    if (const std::unique_ptr<select_content::Params> scParams
+        = stages.selectContentFilter()->settings()->getPageParams(page.id())) {
+      QJsonObject sc;
+      sc["mode"] = autoManualModeName(scParams->contentDetectionMode());
+      const QRectF contentRect = scParams->contentRect();
+      const QRectF pageRect = scParams->pageRect();
+      if (!contentRect.isEmpty() && (pageRect.width() > 0.0) && (pageRect.height() > 0.0)) {
+        QJsonObject box;
+        box["x"] = (contentRect.left() - pageRect.left()) / pageRect.width();
+        box["y"] = (contentRect.top() - pageRect.top()) / pageRect.height();
+        box["w"] = contentRect.width() / pageRect.width();
+        box["h"] = contentRect.height() / pageRect.height();
+        sc["contentBox"] = box;
+      }
+      if (!contentRect.isEmpty()) {
+        sc["widthMM"] = scParams->contentSizeMM().width();
+        sc["heightMM"] = scParams->contentSizeMM().height();
+      }
+      pageObj["selectContent"] = sc;
+    }
+
+    // 5. margins
+    if (const std::unique_ptr<page_layout::Params> plParams
+        = stages.pageLayoutFilter()->settings()->getPageParams(page.id())) {
+      QJsonObject mg;
+      const Margins& m = plParams->hardMarginsMM();
+      mg["top"] = m.top();
+      mg["bottom"] = m.bottom();
+      mg["left"] = m.left();
+      mg["right"] = m.right();
+      mg["autoMargins"] = plParams->isAutoMarginsEnabled();
+      mg["alignment"] = alignmentObject(plParams->alignment());
+      pageObj["margins"] = mg;
+    }
+
+    // 6. output
+    {
+      const output::Filter::PageSettingsSummary outSummary = stages.outputFilter()->pageSettingsSummary(page.id());
+      QJsonObject op;
+      op["dpi"] = outSummary.dpiX;
+      if (outSummary.dpiY != outSummary.dpiX) {
+        op["dpiY"] = outSummary.dpiY;
+      }
+      op["colorMode"] = colorModeName(outSummary.colorMode);
+      op["binarizationMethod"] = outSummary.binarizationMethod;
+      op["thresholdAdjustment"] = outSummary.thresholdAdjustment;
+      op["despeckleLevel"] = outSummary.despeckleLevel;
+      op["dewarpingMode"] = outSummary.dewarpingMode;
+      pageObj["output"] = op;
+    }
+
+    pages.append(pageObj);
   }
   root["pages"] = pages;
 

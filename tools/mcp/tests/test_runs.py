@@ -886,3 +886,34 @@ def test_page_preview_returns_image_content(cli, tmp_path: Path):
             assert len(img_block.data) > 100
 
     asyncio.run(main())
+
+
+def test_project_info_extended_and_pages_filter(cli, tmp_path: Path):
+    allowed = tmp_path / "allowed"
+    allowed.mkdir()
+    book = make_book(allowed / "book", 2)
+
+    async def main():
+        server, _ = build_server([allowed])
+        async with Client(server) as client:
+            r = await client.call_tool(
+                "run_start",
+                {"folder": str(book), "profile": "Default", "last_step": "output"},
+            )
+            sc, _ = await wait_finished(client, r.structured_content["job_id"])
+            assert sc["state"] == "succeeded"
+
+            project = book / "book.ScanTailor"
+            info = await client.call_tool("project_info", {"project": str(project), "pages": [2]})
+            assert info.is_error is False
+            data = info.structured_content["project"]
+            assert data["project"]["layoutDirection"] == "LTR"
+            assert "output" in data["defaults"]
+            assert len(data["pages"]) == 1
+            page = data["pages"][0]
+            assert page["pageIndex"] == 2
+            assert "fixOrientation" in page
+            assert "deskew" in page
+            assert "output" in page
+
+    asyncio.run(main())

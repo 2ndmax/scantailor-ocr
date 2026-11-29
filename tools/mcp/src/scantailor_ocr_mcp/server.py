@@ -121,14 +121,44 @@ def build_server(
 
     @server.tool(
         description=(
-            "Read a .ScanTailor project's pages and output folder. Reads only, creates "
-            "nothing. The project path must lie inside an allowed folder."
+            "Read a .ScanTailor project's settings, defaults, pages, and per-page filter "
+            "settings. Reads only, creates nothing. The project path must lie inside an "
+            "allowed folder. Pass optional 'pages' (e.g. '1,3-5' or ['IMG_0012.jpg:L']) to "
+            "return only a subset of pages."
         )
     )
-    async def project_info(project: str, ctx: Context) -> dict[str, Any]:
+    async def project_info(
+        project: str,
+        pages: str | list[str | int] | None = None,
+        ctx: Context = None,  # type: ignore[assignment]
+    ) -> dict[str, Any]:
         await _ensure_capable()
         if not project.lower().endswith(".scantailor"):
             _tool_error("Project path must end with .ScanTailor.")
+        pages_spec: str | None = None
+        if pages is not None:
+            if isinstance(pages, str):
+                pages_spec = pages.strip()
+            elif isinstance(pages, list):
+                if len(pages) == 0:
+                    _tool_error("The pages parameter must not be empty.")
+                items: list[str] = []
+                for item in pages:
+                    if isinstance(item, int) and not isinstance(item, bool):
+                        if item < 1:
+                            _tool_error(f"Invalid page index in pages: {item}.")
+                        items.append(str(item))
+                    elif isinstance(item, str) and item.strip():
+                        items.append(item.strip())
+                    else:
+                        _tool_error("The pages list must contain positive integers or filenames.")
+                pages_spec = ",".join(items)
+            else:
+                _tool_error(
+                    "The pages parameter must be a string or a list of page indices/filenames."
+                )
+            if not pages_spec:
+                _tool_error("The pages parameter must not be empty.")
         roots = await allowed_roots(ctx, state["configured_roots"])
         if not roots:
             _tool_error(
@@ -139,7 +169,11 @@ def build_server(
             resolved = resolve_allowed_path(project, roots)
         except ValueError as exc:
             _tool_error(str(exc))
-        rc, out, err = await _run_cli(["--project-info", str(resolved)])
+        args = ["--project-info"]
+        if pages_spec is not None:
+            args.append(f"--pages={pages_spec}")
+        args.append(str(resolved))
+        rc, out, err = await _run_cli(args)
         if rc == 1:
             _tool_error(_format_cli_error("CLI usage error", err))
         if rc == 2:

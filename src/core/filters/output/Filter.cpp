@@ -129,6 +129,58 @@ Filter::DewarpingSummary Filter::dewarpingSummary(const PageId& pageId) const {
   return s;
 }
 
+namespace {
+QString binarizationMethodName(const BinarizationMethod method) {
+  switch (method) {
+    case T_OTSU:
+      return QStringLiteral("otsu");
+    case T_SAUVOLA:
+      return QStringLiteral("sauvola");
+    case T_WOLF:
+      return QStringLiteral("wolf");
+    case T_FOX:
+      return QStringLiteral("fox");
+    case T_WINDOW:
+      return QStringLiteral("window");
+    case T_BRADLEY:
+      return QStringLiteral("bradley");
+    case T_GRAD:
+      return QStringLiteral("grad");
+    case T_EDGEPLUS:
+      return QStringLiteral("edgeplus");
+    case T_BLURDIV:
+      return QStringLiteral("blurdiv");
+    case T_EDGEDIV:
+      return QStringLiteral("edgediv");
+    case T_GATOS:
+      return QStringLiteral("gatos");
+    case T_NICK:
+      return QStringLiteral("nick");
+    case T_SINGH:
+      return QStringLiteral("singh");
+    case T_ROBUST:
+      return QStringLiteral("robust");
+    case T_MULTISCALE:
+      return QStringLiteral("multiscale");
+  }
+  return QStringLiteral("otsu");
+}
+}  // namespace
+
+Filter::PageSettingsSummary Filter::pageSettingsSummary(const PageId& pageId) const {
+  const Params params = m_settings->getParams(pageId);
+  const BlackWhiteOptions& bw = params.colorParams().blackWhiteOptions();
+  PageSettingsSummary s;
+  s.dpiX = params.outputDpi().horizontal();
+  s.dpiY = params.outputDpi().vertical();
+  s.colorMode = params.colorParams().colorMode();
+  s.binarizationMethod = binarizationMethodName(bw.getBinarizationMethod());
+  s.thresholdAdjustment = bw.values().thresholdAdjustment;
+  s.despeckleLevel = params.despeckleLevel();
+  s.dewarpingMode = DewarpingOptions::formatDewarpingMode(params.dewarpingOptions().dewarpingMode());
+  return s;
+}
+
 bool Filter::detectColorMode(const PageInfo& pageInfo,
                              const GeometryCollector& geometry,
                              const TaskStatus& status,
