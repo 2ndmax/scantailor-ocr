@@ -1,6 +1,7 @@
 set(common_sources
     BackgroundExecutor.cpp BackgroundExecutor.h
     BackgroundTask.cpp BackgroundTask.h
+    CliJsonHelpers.cpp CliJsonHelpers.h
     CommandLineRun.cpp CommandLineRun.h
     ConnectionManager.cpp ConnectionManager.h
     ContentBoxPropagator.cpp ContentBoxPropagator.h
@@ -25,11 +26,13 @@ set(common_sources
     ProcessingTaskQueue.cpp ProcessingTaskQueue.h
     ProjectEditApplier.cpp ProjectEditApplier.h
     ProjectFiles.cpp ProjectFiles.h
+    ProjectInfoWriter.cpp ProjectInfoWriter.h
     ProjectLock.cpp ProjectLock.h
     ProjectReader.cpp ProjectReader.h
     ProjectSession.cpp ProjectSession.h
     ProjectWriter.cpp ProjectWriter.h
     RecentProjects.cpp RecentProjects.h
+    RunReportWriter.cpp RunReportWriter.h
     ScanInsertion.cpp ScanInsertion.h
     SelectedPage.cpp SelectedPage.h
     SettingsSetup.cpp SettingsSetup.h

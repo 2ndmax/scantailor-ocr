@@ -10,12 +10,10 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QRegularExpression>
-#include <QSaveFile>
 #include <QSet>
 #include <QTextStream>
 #include <algorithm>
 #include <cmath>
-#include <map>
 #include <utility>
 #include <vector>
 
@@ -29,8 +27,7 @@
 #include <PageView.h>
 #include <SmartFilenameOrdering.h>
 
-#include <QFile>
-
+#include "CliJsonHelpers.h"
 #include "DefaultParams.h"
 #include "ExportJob.h"
 #include "ImageFileInfo.h"
@@ -41,26 +38,29 @@
 #include "ProcessingOptions.h"
 #include "ProjectEditApplier.h"
 #include "ProjectFiles.h"
+#include "ProjectInfoWriter.h"
 #include "ProjectLock.h"
 #include "ProjectPages.h"
 #include "ProjectReader.h"
 #include "ProjectSession.h"
+#include "RunReportWriter.h"
 #include "StageSequence.h"
 #include "ThreadBudget.h"
-#include "filters/deskew/Params.h"
-#include "filters/deskew/Settings.h"
 #include "filters/fix_orientation/OrientationDetection.h"
 #include "filters/fix_orientation/Settings.h"
 #include "filters/output/ColorModeDetection.h"
-#include "filters/page_layout/Params.h"
 #include "filters/page_layout/Settings.h"
-#include "filters/page_split/Params.h"
-#include "filters/page_split/Settings.h"
-#include "filters/select_content/Params.h"
-#include "filters/select_content/Settings.h"
 
 namespace {
-void writeProgressLine(QTextStream& json, const QString& event, QJsonObject fields);
+
+using cli_json::colorModeName;
+using cli_json::errorKindName;
+using cli_json::nativePath;
+using cli_json::nativePaths;
+using cli_json::pageIdentity;
+using cli_json::pageName;
+using cli_json::writeProgressLine;
+using page_spec::isPageInSelection;
 
 /** The built-in profiles and their old name: "Source" is the old name of "Minimal". A profile
  * with \c listed == false is accepted by --profile but not shown by --profile-list. */
@@ -106,29 +106,6 @@ std::optional<QString> programProfileName() {
     return std::nullopt;
   }
   return provider.getProfileName();
-}
-
-QString nativePath(const QString& path) {
-  return QDir::toNativeSeparators(path);
-}
-
-/** The page as the user finds it: its file, and which page of it. */
-QString pageName(const PageId& page) {
-  QString name = nativePath(page.imageId().filePath());
-  if (page.imageId().isMultiPageFile()) {
-    name = CommandLineRun::tr("%1, page %2 of the file").arg(name).arg(page.imageId().page());
-  }
-  switch (page.subPage()) {
-    case PageId::SINGLE_PAGE:
-      break;
-    case PageId::LEFT_PAGE:
-      name = CommandLineRun::tr("%1, left page").arg(name);
-      break;
-    case PageId::RIGHT_PAGE:
-      name = CommandLineRun::tr("%1, right page").arg(name);
-      break;
-  }
-  return name;
 }
 
 QString failureMessage(const StageSequence::PageFailure& failure) {
@@ -187,6 +164,27 @@ bool dpiIsRedFor(const QSize& size, const Dpi& dpi) {
   return !ImageMetadata(size, dpi).isDpiOK();
 }
 
+/** Loads one image file and reports load or partial-read errors to \p err. */
+std::optional<ImageFileInfo> loadSingleFolderImage(const QFileInfo& file, QTextStream& err) {
+  QStringList loadErrors;
+  QStringList partialReads;
+  std::optional<ImageFileInfo> loaded = ImageFileInfo::load(file, &loadErrors, &partialReads);
+  if (!loaded.has_value()) {
+    for (const QString& reason : loadErrors) {
+      err << file.filePath() << ": " << reason << Qt::endl;
+    }
+    return std::nullopt;
+  }
+  if (!loaded->partialReads().isEmpty()) {
+    err << file.filePath() << ": " << CommandLineRun::tr("The file is only partly readable.") << Qt::endl;
+    for (const QString& reason : loaded->partialReads()) {
+      err << "  " << reason << Qt::endl;
+    }
+    return std::nullopt;
+  }
+  return loaded;
+}
+
 /**
  * The importable images of the folder of a new project, sorted as the app sorts them, loaded
  * with their metadata. Refuses, after telling \p err, a file that can't be read or is only
@@ -210,26 +208,12 @@ bool loadFolderFiles(const QString& inputDir,
 
   bool failed = false;
   for (const QFileInfo& file : images) {
-    QStringList loadErrors;
-    QStringList partialReads;
-    std::optional<ImageFileInfo> loaded = ImageFileInfo::load(file, &loadErrors, &partialReads);
-    if (!loaded.has_value()) {
-      for (const QString& reason : loadErrors) {
-        err << file.filePath() << ": " << reason << Qt::endl;
-      }
-      // All bad files are named, not only the first one the folder happens to list.
+    // All bad files are named, not only the first one the folder happens to list.
+    if (std::optional<ImageFileInfo> loaded = loadSingleFolderImage(file, err)) {
+      files->push_back(std::move(*loaded));
+    } else {
       failed = true;
-      continue;
     }
-    if (!loaded->partialReads().isEmpty()) {
-      err << file.filePath() << ": " << CommandLineRun::tr("The file is only partly readable.") << Qt::endl;
-      for (const QString& reason : loaded->partialReads()) {
-        err << "  " << reason << Qt::endl;
-      }
-      failed = true;
-      continue;
-    }
-    files->push_back(std::move(*loaded));
   }
   QFileInfoList all(QDir(inputDir).entryInfoList(QDir::Files));
   std::sort(all.begin(), all.end(), SmartFilenameOrdering());
@@ -599,6 +583,68 @@ std::optional<ProjectSession> loadExistingProject(const ProjectReader& reader,
   return ProjectSession::load(reader, DefaultParams(), mode, false);
 }
 
+/** Whether the project must be relinked before it can be processed; a deleted output folder is
+ * acceptable when the project is still in place, because a run recreates it. */
+bool projectNeedsRelinking(const ProjectSession& session) {
+  const ProjectPages& pages = *session.pages;
+  const QString outDir = session.outFileNameGen.outDir();
+  if (!project_files::allImagesExist(pages)) {
+    return true;
+  }
+  if (!QDir(outDir).exists()) {
+    return !project_files::isProjectInPlace(pages, outDir, QString());
+  }
+  return false;
+}
+
+/** Opens an existing project read-only, validates relinking, and resolves an optional --pages filter. */
+std::optional<ProjectSession> openReadOnlySession(const QString& projectFile,
+                                                  const std::optional<QString>& pagesSpec,
+                                                  QTextStream& err,
+                                                  std::set<PageId>* selectedPagesOut,
+                                                  CommandLineRun::ExitCode* earlyExit) {
+  if (pagesSpec) {
+    QString specError;
+    if (!CommandLineRun::validatePageSpec(*pagesSpec, &specError)) {
+      err << specError << Qt::endl;
+      *earlyExit = CommandLineRun::USAGE_ERROR;
+      return std::nullopt;
+    }
+  }
+
+  ProjectReader::FileResult read = ProjectReader::readFile(projectFile);
+  if (read.error != ProjectReader::FileError::NONE) {
+    err << nativePath(projectFile) << ": " << ProjectReader::errorMessage(read.error) << Qt::endl;
+    *earlyExit = CommandLineRun::PROJECT_UNUSABLE;
+    return std::nullopt;
+  }
+  std::optional<ProjectSession> session
+      = loadExistingProject(*read.reader, err, ProjectSession::LoadMode::WithoutSideEffects);
+  if (!session) {
+    *earlyExit = CommandLineRun::PROJECT_UNUSABLE;
+    return std::nullopt;
+  }
+  if (projectNeedsRelinking(*session)) {
+    err << CommandLineRun::tr(
+        "The output folder or some images of the project are missing, for example because the project was "
+        "moved. Open it in ScanTailor OCR, relink it there and save it, then it can be processed here.")
+        << Qt::endl;
+    *earlyExit = CommandLineRun::PROJECT_UNUSABLE;
+    return std::nullopt;
+  }
+
+  if (pagesSpec) {
+    QString specError;
+    if (!CommandLineRun::resolvePageSpec(*pagesSpec, session->pages->toPageSequence(PAGE_VIEW), selectedPagesOut,
+                                         &specError)) {
+      err << specError << Qt::endl;
+      *earlyExit = CommandLineRun::USAGE_ERROR;
+      return std::nullopt;
+    }
+  }
+  return session;
+}
+
 /**
  * The checks of the command line that need no project content. Returns the absolute path and
  * name of the exported files through \p exportBase, or false after telling \p err what is wrong.
@@ -765,8 +811,6 @@ bool setUpOcr(const ProcessingOptions& project, ExportOptions* options, QTextStr
   return false;
 }
 
-using page_spec::isPageInSelection;
-
 /** Creates \p formats from the output files, with the project's settings. */
 CommandLineRun::ExitCode exportFiles(const ExportPaths& paths,
                                      const ProcessingOptions::Formats& formats,
@@ -842,228 +886,6 @@ CommandLineRun::ExitCode exportFiles(const ExportPaths& paths,
   return CommandLineRun::EXPORT_FAILED;
 }
 
-/** The name of a color mode, as the report of --report-file writes it. */
-QString colorModeName(const output::ColorMode mode) {
-  switch (mode) {
-    case output::BLACK_AND_WHITE:
-      return QStringLiteral("black-and-white");
-    case output::COLOR_GRAYSCALE:
-      return QStringLiteral("color-grayscale");
-    case output::MIXED:
-      return QStringLiteral("mixed");
-  }
-  return QString();
-}
-
-QString autoManualModeName(const AutoManualMode mode) {
-  return (mode == MODE_MANUAL) ? QStringLiteral("manual") : QStringLiteral("auto");
-}
-
-QString pageLayoutTypeName(const page_split::PageLayout::Type type) {
-  switch (type) {
-    case page_split::PageLayout::SINGLE_PAGE_UNCUT:
-      return QStringLiteral("single-uncut");
-    case page_split::PageLayout::SINGLE_PAGE_CUT:
-      return QStringLiteral("page-plus-offcut");
-    case page_split::PageLayout::TWO_PAGES:
-      return QStringLiteral("two-pages");
-  }
-  return QStringLiteral("single-uncut");
-}
-
-struct EffectiveDeviationThresholds {
-  CommandLineRun::Options::DeviationThreshold deskew;
-  CommandLineRun::Options::DeviationThreshold content;
-  CommandLineRun::Options::DeviationThreshold margins;
-};
-
-EffectiveDeviationThresholds resolveDeviationThresholds(const CommandLineRun::Options& options) {
-  const ApplicationSettings& appSettings = ApplicationSettings::getInstance();
-  EffectiveDeviationThresholds t;
-  t.deskew = options.deskewDeviation
-                 ? *options.deskewDeviation
-                 : CommandLineRun::Options::DeviationThreshold{appSettings.getDeskewDeviationCoef(),
-                                                               appSettings.getDeskewDeviationThreshold()};
-  t.content = options.contentDeviation
-                  ? *options.contentDeviation
-                  : CommandLineRun::Options::DeviationThreshold{appSettings.getSelectContentDeviationCoef(),
-                                                                appSettings.getSelectContentDeviationThreshold()};
-  t.margins = options.marginsDeviation
-                  ? *options.marginsDeviation
-                  : CommandLineRun::Options::DeviationThreshold{appSettings.getMarginsDeviationCoef(),
-                                                                appSettings.getMarginsDeviationThreshold()};
-  return t;
-}
-
-QJsonObject thresholdObject(const CommandLineRun::Options::DeviationThreshold& t) {
-  QJsonObject obj;
-  obj["coef"] = t.coef;
-  obj["threshold"] = t.threshold;
-  return obj;
-}
-
-QJsonObject buildPageMetrics(const PageInfo& page,
-                             const ProjectSession& session,
-                             const CommandLineRun::Options& options,
-                             const EffectiveDeviationThresholds& thresholds) {
-  QJsonObject metrics;
-  bool anyDeviant = false;
-  const StageSequence& stages = *session.stages;
-
-  // Split
-  const page_split::Settings::Record splitRecord = stages.pageSplitFilter()->settings()->getPageRecord(page.imageId());
-  if (const page_split::Params* splitParams = splitRecord.params()) {
-    QJsonObject splitObj;
-    splitObj["layoutType"] = pageLayoutTypeName(splitParams->pageLayout().type());
-    splitObj["mode"] = autoManualModeName(splitParams->splitLineMode());
-    metrics["split"] = splitObj;
-  }
-
-  // Deskew (GUI sign convention: positive = counter-clockwise)
-  const auto deskewSettings = stages.deskewFilter()->settings();
-  if (const std::unique_ptr<deskew::Params> deskewParams = deskewSettings->getPageParams(page.id())) {
-    const bool deviant
-        = deskewSettings->deviationProvider().isDeviant(page.id(), thresholds.deskew.coef, thresholds.deskew.threshold);
-    QJsonObject deskewObj;
-    deskewObj["angleDeg"] = deskew::degreesToSpinBox(deskewParams->deskewAngle());
-    deskewObj["obliqueDeg"] = deskewParams->obliqueAngle();
-    deskewObj["mode"] = autoManualModeName(deskewParams->mode());
-    deskewObj["deviant"] = deviant;
-    metrics["deskew"] = deskewObj;
-    anyDeviant = anyDeviant || deviant;
-  }
-
-  // Select content
-  const auto contentSettings = stages.selectContentFilter()->settings();
-  if (const std::unique_ptr<select_content::Params> contentParams = contentSettings->getPageParams(page.id())) {
-    const QRectF contentRect = contentParams->contentRect();
-    const QRectF pageRect = contentParams->pageRect();
-    const bool empty = contentRect.isEmpty();
-    bool touchesEdge = false;
-    if (!empty && !pageRect.isEmpty()) {
-      constexpr double edgeTolPx = 2.0;
-      touchesEdge = (std::abs(contentRect.left() - pageRect.left()) <= edgeTolPx)
-                    || (std::abs(contentRect.top() - pageRect.top()) <= edgeTolPx)
-                    || (std::abs(pageRect.right() - contentRect.right()) <= edgeTolPx)
-                    || (std::abs(pageRect.bottom() - contentRect.bottom()) <= edgeTolPx);
-    }
-    const bool deviant = contentSettings->deviationProvider().isDeviant(page.id(), thresholds.content.coef,
-                                                                        thresholds.content.threshold);
-    QJsonObject contentObj;
-    contentObj["empty"] = empty;
-    contentObj["mode"] = autoManualModeName(contentParams->contentDetectionMode());
-    if (!empty) {
-      contentObj["widthMM"] = contentParams->contentSizeMM().width();
-      contentObj["heightMM"] = contentParams->contentSizeMM().height();
-    }
-    contentObj["touchesPageEdge"] = touchesEdge;
-    contentObj["deviant"] = deviant;
-    metrics["selectContent"] = contentObj;
-    anyDeviant = anyDeviant || deviant || empty || touchesEdge;
-  }
-
-  // Margins (page layout)
-  const auto layoutSettings = stages.pageLayoutFilter()->settings();
-  if (const std::unique_ptr<page_layout::Params> layoutParams = layoutSettings->getPageParams(page.id())) {
-    const bool deviant = layoutSettings->deviationProvider().isDeviant(page.id(), thresholds.margins.coef,
-                                                                       thresholds.margins.threshold);
-    QJsonObject marginsObj;
-    marginsObj["autoMargins"] = layoutParams->isAutoMarginsEnabled();
-    marginsObj["deviant"] = deviant;
-    metrics["margins"] = marginsObj;
-    anyDeviant = anyDeviant || deviant;
-  }
-
-  // Dewarping (output)
-  const output::Filter::DewarpingSummary dewarp = stages.outputFilter()->dewarpingSummary(page.id());
-  if ((options.lastStep >= CommandLineRun::Options::OUTPUT) || stages.outputFilter()->hasOutputParams(page.id())
-      || !dewarp.isOff) {
-    QJsonObject dewarpObj;
-    dewarpObj["mode"] = dewarp.mode;
-    dewarpObj["modelValid"] = dewarp.modelValid;
-    dewarpObj["noModelFound"] = dewarp.noModelFound;
-    metrics["dewarping"] = dewarpObj;
-    if (!dewarp.isOff && dewarp.noModelFound) {
-      anyDeviant = true;
-    }
-  }
-
-  metrics["deviant"] = anyDeviant;
-  return metrics;
-}
-
-/** The name of the kind of a failed page, as the report of --report-file writes it. */
-QString errorKindName(const StageSequence::PageFailure::Kind kind) {
-  switch (kind) {
-    case StageSequence::PageFailure::LOAD_FAILED:
-      return QStringLiteral("LOAD_FAILED");
-    case StageSequence::PageFailure::PROCESSING_FAILED:
-      return QStringLiteral("PROCESSING_FAILED");
-    case StageSequence::PageFailure::OUTPUT_TOO_LARGE:
-      return QStringLiteral("OUTPUT_TOO_LARGE");
-    case StageSequence::PageFailure::OUTPUT_NOT_WRITTEN:
-      return QStringLiteral("OUTPUT_NOT_WRITTEN");
-  }
-  return QString();
-}
-
-/** The key of a page in the report: the file, the page of the file and the half of a split page. */
-QString pageKey(const PageId& page) {
-  return page.imageId().filePath() + QLatin1Char('#') + QString::number(page.imageId().page()) + QLatin1Char('#')
-         + QString::number(static_cast<int>(page.subPage()));
-}
-
-/** The object with the two axes of a DPI. */
-QJsonObject dpiObject(const Dpi& dpi) {
-  QJsonObject object;
-  object["horizontal"] = dpi.horizontal();
-  object["vertical"] = dpi.vertical();
-  return object;
-}
-
-/** The file, page and subPage of a page, as the report and the progress write them. */
-QJsonObject pageIdentity(const PageInfo& page) {
-  QJsonObject object;
-  object["file"] = nativePath(page.imageId().filePath());
-  if (page.imageId().isMultiPageFile()) {
-    object["page"] = page.imageId().page();
-  }
-  if (page.id().subPage() != PageId::SINGLE_PAGE) {
-    object["subPage"] = page.id().subPage() == PageId::LEFT_PAGE ? QStringLiteral("left") : QStringLiteral("right");
-  }
-  return object;
-}
-
-/** The fields of a page that --project-info and the report share: file, page, subPage, dpi,
- * dpiSource, colorMode and outputFile. */
-QJsonObject basePageObject(const PageInfo& page,
-                           const ProjectSession& session,
-                           const QString& dpiSource,
-                           const output::ColorMode colorMode) {
-  QJsonObject object = pageIdentity(page);
-  object["dpi"] = dpiObject(page.metadata().dpi());
-  object["dpiSource"] = dpiSource;
-  object["colorMode"] = colorModeName(colorMode);
-  object["outputFile"] = nativePath(session.outFileNameGen.filePathFor(page.id()));
-  return object;
-}
-
-/** The native paths of \p paths as a JSON array, shared by the report and the progress. */
-QJsonArray nativePaths(const QStringList& paths) {
-  QJsonArray array;
-  for (const QString& path : paths) {
-    array.append(nativePath(path));
-  }
-  return array;
-}
-
-/** Writes one compact JSON line of the progress output. */
-void writeProgressLine(QTextStream& json, const QString& event, QJsonObject fields) {
-  fields["schemaVersion"] = 1;
-  fields["event"] = event;
-  json << QJsonDocument(fields).toJson(QJsonDocument::Compact) << Qt::endl;
-}
-
 /** The filter index the run stops at for \p step. */
 int filterIndexForLastStep(const StageSequence& stages, CommandLineRun::Options::LastStep step) {
   switch (step) {
@@ -1092,156 +914,6 @@ QString stepNameForFilterIndex(const StageSequence& stages, const int filterIdx)
     }
   }
   return QString();
-}
-
-/**
- * Writes the report of the run to \p reportFile: the schema is the one in the doc of
- * Options::reportFile. Returns false after telling \p err why it couldn't be written.
- */
-bool writeReportFile(
-    const QString& reportFile,
-    const QString& projectFile,
-    const QString& usedProfile,
-    const CommandLineRun::Options& options,
-    const CommandLineRun::ExitCode exitCode,
-    const bool cancelled,
-    const ProjectSession& session,
-    const std::set<PageId>* selectedPages,
-    const bool aggregateSizeChanged,
-    const std::set<PageId>& defaultsShadowedPages,
-    const QStringList& passedOver,
-    const std::vector<std::pair<PageId, output::ColorMode>>& detectedPages,
-    const std::vector<std::pair<ImageId, fix_orientation::OrientationDetection::PageResult>>& detectedOrientations,
-    const QStringList& exportedFiles,
-    const std::vector<StageSequence::PageFailure>& pageFailures,
-    const QStringList& fixedFiles,
-    QTextStream& err) {
-  std::map<QString, const StageSequence::PageFailure*> failuresByPage;
-  for (const StageSequence::PageFailure& failure : pageFailures) {
-    failuresByPage.emplace(pageKey(failure.page), &failure);
-  }
-  std::map<QString, output::ColorMode> detected;
-  for (const std::pair<PageId, output::ColorMode>& entry : detectedPages) {
-    detected.emplace(pageKey(entry.first), entry.second);
-  }
-  std::map<ImageId, fix_orientation::OrientationDetection::PageResult> detectedOrientation;
-  for (const std::pair<ImageId, fix_orientation::OrientationDetection::PageResult>& entry : detectedOrientations) {
-    detectedOrientation.emplace(entry.first, entry.second);
-  }
-
-  const EffectiveDeviationThresholds deviationThresholds = resolveDeviationThresholds(options);
-
-  QJsonArray pages;
-  for (const PageInfo& page : session.pages->toPageSequence(PAGE_VIEW)) {
-    const QFileInfo file(page.imageId().filePath());
-
-    const QString dpiSource = (options.dpi || fixedFiles.contains(file.absoluteFilePath()))
-                                  ? QStringLiteral("command-line")
-                                  : QStringLiteral("file");
-    // Without detection, the page keeps the mode it has in the project. The flag says which of the
-    // two the report shows.
-    const auto detectedPage = detected.find(pageKey(page.id()));
-    const bool colorModeDetected = detectedPage != detected.end();
-    const output::ColorMode mode
-        = detectedPage != detected.end() ? detectedPage->second : session.stages->outputFilter()->colorMode(page.id());
-    QJsonObject pageObject = basePageObject(page, session, dpiSource, mode);
-    pageObject["colorModeDetected"] = colorModeDetected;
-    pageObject["rotation"]
-        = session.stages->fixOrientationFilter()->settings()->getRotationFor(page.imageId()).toDegrees();
-    if (!options.orientationDetect.isEmpty()) {
-      const auto detectedOrientationIt = detectedOrientation.find(page.imageId());
-      if (detectedOrientationIt != detectedOrientation.end()) {
-        const fix_orientation::OrientationDetection::PageResult::Status status = detectedOrientationIt->second.status;
-        QString value;
-        switch (status) {
-          case fix_orientation::OrientationDetection::PageResult::DETECTED:
-            value = QStringLiteral("detected");
-            break;
-          case fix_orientation::OrientationDetection::PageResult::BOOK_RULE:
-            value = QStringLiteral("book-rule");
-            break;
-          case fix_orientation::OrientationDetection::PageResult::UNDECIDED:
-            value = QStringLiteral("undecided");
-            break;
-          case fix_orientation::OrientationDetection::PageResult::FAILED:
-            value = QStringLiteral("failed");
-            break;
-        }
-        pageObject["rotationDetection"] = value;
-      }
-    }
-    const auto failure = failuresByPage.find(pageKey(page.id()));
-    if (failure != failuresByPage.end()) {
-      pageObject["status"] = QStringLiteral("failed");
-      pageObject["errorKind"] = errorKindName(failure->second->kind);
-      pageObject["reasons"] = QJsonArray::fromStringList(failure->second->reasons);
-    } else if (!isPageInSelection(page.id(), selectedPages)) {
-      pageObject["status"] = QStringLiteral("skipped");
-    } else {
-      pageObject["status"] = QStringLiteral("ok");
-    }
-    pageObject["metrics"] = buildPageMetrics(page, session, options, deviationThresholds);
-    pages.append(pageObject);
-  }
-
-  QJsonArray exports = QJsonArray::fromStringList(exportedFiles);
-
-  QJsonObject run;
-  run["mode"] = options.inputFolder.isEmpty() ? QStringLiteral("project") : QStringLiteral("folder");
-  run["projectFile"] = nativePath(projectFile);
-  run["profile"] = usedProfile;
-  run["lastStep"] = CommandLineRun::Options::stepName(options.lastStep);
-  run["exitCode"] = static_cast<int>(exitCode);
-  run["canceled"] = cancelled;
-  run["saved"] = options.saveProject;
-  if (aggregateSizeChanged) {
-    run["aggregateSizeChanged"] = true;
-  }
-  if (!defaultsShadowedPages.empty()) {
-    QJsonArray shadowed;
-    for (const PageInfo& page : session.pages->toPageSequence(PAGE_VIEW)) {
-      if (defaultsShadowedPages.count(page.id()) != 0) {
-        shadowed.append(pageIdentity(page));
-      }
-    }
-    run["defaultsShadowedPages"] = shadowed;
-  }
-  QJsonObject thresholdsObj;
-  thresholdsObj["deskew"] = thresholdObject(deviationThresholds.deskew);
-  thresholdsObj["selectContent"] = thresholdObject(deviationThresholds.content);
-  thresholdsObj["margins"] = thresholdObject(deviationThresholds.margins);
-  run["deviationThresholds"] = thresholdsObj;
-
-  const QJsonArray passedOverFiles = nativePaths(passedOver);
-
-  QJsonObject report;
-  report["schemaVersion"] = 1;
-  report["run"] = run;
-  report["pages"] = pages;
-  report["exports"] = exports;
-  report["passedOver"] = passedOverFiles;
-
-  QSaveFile file(reportFile);
-  const QByteArray payload = QJsonDocument(report).toJson(QJsonDocument::Indented);
-  if (!file.open(QIODevice::WriteOnly) || (file.write(payload) != payload.size()) || !file.commit()) {
-    err << CommandLineRun::tr("The report file could not be written: %1").arg(nativePath(reportFile)) << Qt::endl;
-    return false;
-  }
-  return true;
-}
-
-/** Whether the project must be relinked before it can be processed; a deleted output folder is
- * acceptable when the project is still in place, because a run recreates it. */
-bool projectNeedsRelinking(const ProjectSession& session) {
-  const ProjectPages& pages = *session.pages;
-  const QString outDir = session.outFileNameGen.outDir();
-  if (!project_files::allImagesExist(pages)) {
-    return true;
-  }
-  if (!QDir(outDir).exists()) {
-    return !project_files::isProjectInPlace(pages, outDir, QString());
-  }
-  return false;
 }
 
 /** Temporarily overrides ThreadBudget::maxThreads() for the lifetime of one CLI run. */
@@ -1334,16 +1006,8 @@ bool validateFolderModeOnlyOptions(const CommandLineRun::Options& options, QText
   return true;
 }
 
-/** Validates all command-line options before opening or creating a project. */
-bool validateRunOptions(const CommandLineRun::Options& options, QTextStream& err) {
-  if (!validateReportFile(options, err)) {
-    return false;
-  }
-  // ---- The usage checks of the command line ----
-  if (!validateFolderModeOnlyOptions(options, err)) {
-    return false;
-  }
-  const bool folderMode = !options.inputFolder.isEmpty();
+/** Validates --color-mode-detect and --orientation-detect options. */
+bool validateDetectionOptions(const CommandLineRun::Options& options, const bool folderMode, QTextStream& err) {
   // --color-mode-detect runs from the Margins step on, the geometry only exists there.
   if (options.colorModeDetect) {
     if (!folderMode) {
@@ -1368,18 +1032,11 @@ bool validateRunOptions(const CommandLineRun::Options& options, QTextStream& err
       return false;
     }
   }
-  // --threads: the budget of this run; the setting of the program stays as it is.
-  if (options.threads && (*options.threads < 1)) {
-    err << CommandLineRun::tr("The number of threads after --threads is too small; it must be at least 1.") << Qt::endl;
-    return false;
-  }
-  if (options.pages) {
-    QString specError;
-    if (!CommandLineRun::validatePageSpec(*options.pages, &specError)) {
-      err << specError << Qt::endl;
-      return false;
-    }
-  }
+  return true;
+}
+
+/** Validates --first-step, --last-step, --no-save, and export option combinations. */
+bool validateStepAndSaveOptions(const CommandLineRun::Options& options, const bool folderMode, QTextStream& err) {
   // The export options lead the run to the export; an explicit earlier last step contradicts them.
   if ((options.exportDir || options.exportName || options.formats)
       && (options.lastStep != CommandLineRun::Options::EXPORT)) {
@@ -1418,6 +1075,99 @@ bool validateRunOptions(const CommandLineRun::Options& options, QTextStream& err
   return true;
 }
 
+/** Validates all command-line options before opening or creating a project. */
+bool validateRunOptions(const CommandLineRun::Options& options, QTextStream& err) {
+  if (!validateReportFile(options, err) || !validateFolderModeOnlyOptions(options, err)) {
+    return false;
+  }
+  const bool folderMode = !options.inputFolder.isEmpty();
+  if (!validateDetectionOptions(options, folderMode, err)) {
+    return false;
+  }
+  // --threads: the budget of this run; the setting of the program stays as it is.
+  if (options.threads && (*options.threads < 1)) {
+    err << CommandLineRun::tr("The number of threads after --threads is too small; it must be at least 1.") << Qt::endl;
+    return false;
+  }
+  if (options.pages) {
+    QString specError;
+    if (!CommandLineRun::validatePageSpec(*options.pages, &specError)) {
+      err << specError << Qt::endl;
+      return false;
+    }
+  }
+  return validateStepAndSaveOptions(options, folderMode, err);
+}
+
+/** Applies --output-folder in --no-save project mode, validating and creating the folder if needed. */
+bool applyDryRunOutputFolder(const CommandLineRun::Options& options, ProjectSession& session, QTextStream& err) {
+  if (options.saveProject || !options.outputFolder) {
+    return true;
+  }
+  const QString probeOutDir = QFileInfo(*options.outputFolder).absoluteFilePath();
+  const QString reason = path_names::invalidNewPathReason(probeOutDir);
+  if (!reason.isEmpty()) {
+    err << reason << Qt::endl;
+    return false;
+  }
+  if (isSameFolder(probeOutDir, session.outFileNameGen.outDir())) {
+    err << CommandLineRun::tr("With --no-save, --output-folder must differ from the project's output folder.")
+        << Qt::endl;
+    return false;
+  }
+  if ((options.lastStep >= CommandLineRun::Options::OUTPUT) && !QDir(probeOutDir).mkpath(probeOutDir)) {
+    err << CommandLineRun::tr("Unable to create the output folder: %1").arg(nativePath(probeOutDir)) << Qt::endl;
+    return false;
+  }
+  session.outFileNameGen.setOutDir(probeOutDir);
+  return true;
+}
+
+/** Opens an existing project file for a run and applies any dry-run output folder override. */
+std::optional<ProjectSession> openExistingRunSession(const CommandLineRun::Options& options,
+                                                     const QString& projectFile,
+                                                     QTextStream& err) {
+  const ProjectReader::FileResult read = ProjectReader::readFile(projectFile);
+  if (read.error != ProjectReader::FileError::NONE) {
+    err << nativePath(projectFile) << ": " << ProjectReader::errorMessage(read.error) << Qt::endl;
+    return std::nullopt;
+  }
+  if (options.saveProject && !path_names::canWriteFile(projectFile)) {
+    err << projectNotSavableMessage(projectFile) << Qt::endl;
+    return std::nullopt;
+  }
+  const ProjectSession::LoadMode loadMode
+      = options.saveProject ? ProjectSession::LoadMode::Normal : ProjectSession::LoadMode::WithoutSideEffects;
+  std::optional<ProjectSession> session = loadExistingProject(*read.reader, err, loadMode);
+  if (!session || !applyDryRunOutputFolder(options, *session, err)) {
+    return std::nullopt;
+  }
+  return session;
+}
+
+/** Checks that the session's output folder can be written to when processing writes there. */
+bool checkOutputFolderWritable(const CommandLineRun::Options& options,
+                               const bool folderMode,
+                               const ProjectSession& session,
+                               QTextStream& err) {
+  // The output folder takes the output and the cache of the pages; one that takes no files would
+  // fail every page. A missing one of a project is left to the relinking check below, which tells
+  // what to do; a missing one of a new project is created during processing.
+  // REVIEW-NOTE (2026-11): an existing output folder that takes no new files -> refused here. Not
+  // tested because a test can't make a folder unwritable on Windows without changing its access
+  // rights; path_names::isWritableDir, which decides it, is tested on its own.
+  if (!options.saveProject && (options.lastStep < CommandLineRun::Options::OUTPUT)) {
+    return true;
+  }
+  const QString outDir = session.outFileNameGen.outDir();
+  if (QFileInfo(outDir).isDir() ? !path_names::isWritableDir(outDir)
+                                : (folderMode && !path_names::canCreateOrWriteDir(outDir))) {
+    err << CommandLineRun::tr("The output folder can't be written to: %1").arg(nativePath(outDir)) << Qt::endl;
+    return false;
+  }
+  return true;
+}
+
 /** Opens an existing project file or creates a new folder-mode project and checks output writability. */
 std::optional<ProjectSession> openRunSession(const CommandLineRun::Options& options,
                                              const QString& projectFile,
@@ -1428,62 +1178,74 @@ std::optional<ProjectSession> openRunSession(const CommandLineRun::Options& opti
                                              QStringList* passedOver,
                                              QStringList* fixedFiles) {
   const bool folderMode = !options.inputFolder.isEmpty();
-  std::optional<ProjectSession> session;
-  if (folderMode) {
-    session = createFolderProject(options, projectFile, editDoc, out, err, usedProfile, passedOver, fixedFiles);
-  } else {
-    const ProjectReader::FileResult read = ProjectReader::readFile(projectFile);
-    if (read.error != ProjectReader::FileError::NONE) {
-      err << nativePath(projectFile) << ": " << ProjectReader::errorMessage(read.error) << Qt::endl;
-      return std::nullopt;
-    }
-    if (options.saveProject && !path_names::canWriteFile(projectFile)) {
-      err << projectNotSavableMessage(projectFile) << Qt::endl;
-      return std::nullopt;
-    }
-    const ProjectSession::LoadMode loadMode
-        = options.saveProject ? ProjectSession::LoadMode::Normal : ProjectSession::LoadMode::WithoutSideEffects;
-    session = loadExistingProject(*read.reader, err, loadMode);
-    if (session && !options.saveProject && options.outputFolder) {
-      const QString probeOutDir = QFileInfo(*options.outputFolder).absoluteFilePath();
-      const QString reason = path_names::invalidNewPathReason(probeOutDir);
-      if (!reason.isEmpty()) {
-        err << reason << Qt::endl;
-        return std::nullopt;
-      }
-      if (isSameFolder(probeOutDir, session->outFileNameGen.outDir())) {
-        err << CommandLineRun::tr("With --no-save, --output-folder must differ from the project's output folder.")
-            << Qt::endl;
-        return std::nullopt;
-      }
-      if ((options.lastStep >= CommandLineRun::Options::OUTPUT) && !QDir(probeOutDir).mkpath(probeOutDir)) {
-        err << CommandLineRun::tr("Unable to create the output folder: %1").arg(nativePath(probeOutDir)) << Qt::endl;
-        return std::nullopt;
-      }
-      session->outFileNameGen.setOutDir(probeOutDir);
-    }
-  }
-  if (!session) {
+  std::optional<ProjectSession> session
+      = folderMode ? createFolderProject(options, projectFile, editDoc, out, err, usedProfile, passedOver, fixedFiles)
+                   : openExistingRunSession(options, projectFile, err);
+  if (!session || !checkOutputFolderWritable(options, folderMode, *session, err)) {
     return std::nullopt;
-  }
-  // The output folder takes the output and the cache of the pages; one that takes no files would
-  // fail every page. A missing one of a project is left to the relinking check below, which tells
-  // what to do; a missing one of a new project is created during processing.
-  // REVIEW-NOTE (2026-11): an existing output folder that takes no new files -> refused here. Not
-  // tested because a test can't make a folder unwritable on Windows without changing its access
-  // rights; path_names::isWritableDir, which decides it, is tested on its own.
-  if (options.saveProject || (options.lastStep >= CommandLineRun::Options::OUTPUT)) {
-    const QString outDir = session->outFileNameGen.outDir();
-    if (QFileInfo(outDir).isDir() ? !path_names::isWritableDir(outDir)
-                                  : (folderMode && !path_names::canCreateOrWriteDir(outDir))) {
-      err << CommandLineRun::tr("The output folder can't be written to: %1").arg(nativePath(outDir)) << Qt::endl;
-      return std::nullopt;
-    }
   }
   if (folderMode && !passedOver->isEmpty()) {
     out << CommandLineRun::tr("%n other file(s) passed over.", nullptr, passedOver->size()) << Qt::endl;
   }
   return session;
+}
+
+/** Parses --apply JSON if provided; returns false on error after writing to \p err. */
+bool parseApplyEditDocument(const CommandLineRun::Options& options,
+                            std::optional<ProjectEditApplier::Document>* editDoc,
+                            QTextStream& err) {
+  if (!options.applyJson) {
+    return true;
+  }
+  ProjectEditApplier::Document parsed;
+  QString parseError;
+  if (!ProjectEditApplier::parse(*options.applyJson, &parsed, &parseError)) {
+    err << parseError << Qt::endl;
+    return false;
+  }
+  *editDoc = std::move(parsed);
+  return true;
+}
+
+/** Acquires the project lock for writing runs so GUI and CLI never overwrite each other (D-15). */
+std::optional<CommandLineRun::ExitCode> acquireRunLockIfNeeded(const CommandLineRun::Options& options,
+                                                               const QString& projectFile,
+                                                               ProjectLock& projectLock,
+                                                               QTextStream& err) {
+  if (!options.saveProject) {
+    return std::nullopt;
+  }
+  const QFileInfo projectInfo(projectFile);
+  const bool shouldLock = options.inputFolder.isEmpty() ? projectInfo.exists() : projectInfo.absoluteDir().exists();
+  if (!shouldLock) {
+    return std::nullopt;
+  }
+  ProjectLock::LockInfo holder;
+  if (!projectLock.acquire(projectFile, &holder)) {
+    err << ProjectLock::formatLockedMessage(projectFile, holder) << Qt::endl;
+    return CommandLineRun::PROJECT_LOCKED;
+  }
+  return std::nullopt;
+}
+
+/** Applies --apply edits to \p session and warns if defaults were shadowed. */
+bool applyEditDocumentToSession(const ProjectEditApplier::Document& editDoc,
+                                const bool existingProject,
+                                ProjectSession& session,
+                                ProjectEditApplier::ApplyReport* applyReport,
+                                QTextStream& err) {
+  QString applyError;
+  if (!ProjectEditApplier::applyToSession(editDoc, session, existingProject, applyReport, &applyError)) {
+    err << applyError << Qt::endl;
+    return false;
+  }
+  if (!applyReport->defaultsShadowedPages.empty()) {
+    err << CommandLineRun::tr(
+        "Warning: defaults in --apply did not affect %n page(s) that already have their own settings.", nullptr,
+        static_cast<int>(applyReport->defaultsShadowedPages.size()))
+        << Qt::endl;
+  }
+  return true;
 }
 
 /** Resolves export formats/paths and verifies OCR languages and overwrite safety; nullopt on success. */
@@ -1521,6 +1283,24 @@ std::optional<CommandLineRun::ExitCode> prepareRunExport(const CommandLineRun::O
   // Before the processing, which may take long: a wrong name is noticed right away.
   out << CommandLineRun::tr("The export will create: %1").arg(describeOutputs(*exportPaths, *formats)) << Qt::endl;
   return std::nullopt;
+}
+
+/** Resolves --pages selection for a run, or leaves \p selectedPages null when unselected. */
+bool resolveRunSelectedPages(const CommandLineRun::Options& options,
+                             const ProjectSession& session,
+                             std::set<PageId>* storage,
+                             const std::set<PageId>** selectedPages,
+                             QTextStream& err) {
+  if (!options.pages) {
+    return true;
+  }
+  QString specError;
+  if (!CommandLineRun::resolvePageSpec(*options.pages, session.pages->toPageSequence(PAGE_VIEW), storage, &specError)) {
+    err << specError << Qt::endl;
+    return false;
+  }
+  *selectedPages = storage;
+  return true;
 }
 
 /** Writes pass-start (when entering a new pass) and page progress JSON lines for stage processing. */
@@ -1740,6 +1520,28 @@ bool runColorModeDetection(const ProjectSession& session,
   return !result.cancelled && !cancel;
 }
 
+/** Checks whether processing a --pages subset changed the aggregate page layout size. */
+bool checkAggregateSizeChanged(const CommandLineRun::Options& options,
+                               const std::set<PageId>* selectedPages,
+                               const QSizeF& aggregateBefore,
+                               const StageSequence& stages,
+                               QTextStream& err) {
+  if (!selectedPages || (options.lastStep < CommandLineRun::Options::MARGINS) || !aggregateBefore.isValid()) {
+    return false;
+  }
+  const QSizeF aggregateAfter = stages.pageLayoutFilter()->settings()->getAggregateHardSizeMM();
+  if (!aggregateAfter.isValid()) {
+    return false;
+  }
+  if ((std::abs(aggregateAfter.width() - aggregateBefore.width()) > 0.01)
+      || (std::abs(aggregateAfter.height() - aggregateBefore.height()) > 0.01)) {
+    err << CommandLineRun::tr("Warning: the aggregate page size changed; other aligned pages may need reprocessing.")
+        << Qt::endl;
+    return true;
+  }
+  return false;
+}
+
 /** Creates the export folder if needed and runs the export job. */
 CommandLineRun::ExitCode runExportStep(const CommandLineRun::Options& options,
                                        const QString& exportBase,
@@ -1854,11 +1656,22 @@ CommandLineRun::ExitCode finalizeRun(
                                     cancelled, out, err, cancel, progressJson, &exportedFiles);
   if (options.reportFile) {
     // cancelled follows the exit code: any cancellation, including one during the export, is exit 5.
-    if (!writeReportFile(*options.reportFile, projectFile, usedProfile, options, exitCode,
-                         exitCode == CommandLineRun::CANCELLED, session, selectedPages, aggregateSizeChanged,
-                         defaultsShadowedPages, passedOver, detectedPages, detectedOrientations, exportedFiles,
-                         processed.failures, fixedFiles, err)
-        && (exitCode == CommandLineRun::SUCCESS)) {
+    const run_report::ReportData reportData{projectFile,
+                                            usedProfile,
+                                            options,
+                                            exitCode,
+                                            exitCode == CommandLineRun::CANCELLED,
+                                            session,
+                                            selectedPages,
+                                            aggregateSizeChanged,
+                                            defaultsShadowedPages,
+                                            passedOver,
+                                            detectedPages,
+                                            detectedOrientations,
+                                            exportedFiles,
+                                            processed.failures,
+                                            fixedFiles};
+    if (!run_report::writeReportFile(*options.reportFile, reportData, err) && (exitCode == CommandLineRun::SUCCESS)) {
       exitCode = CommandLineRun::EXPORT_FAILED;
     }
   }
@@ -1872,6 +1685,94 @@ CommandLineRun::ExitCode finalizeRun(
     writeProgressLine(*progressJson, QStringLiteral("run-end"), runEnd);
   }
   return exitCode;
+}
+
+/** Validates PreviewOptions and resolves the target preview directory. */
+bool validatePreviewOptions(const CommandLineRun::PreviewOptions& options, QString* previewDir, QTextStream& err) {
+  if (options.previewFolder.trimmed().isEmpty()) {
+    err << CommandLineRun::tr("The folder after --render-preview is empty.") << Qt::endl;
+    return false;
+  }
+  *previewDir = QFileInfo(options.previewFolder).absoluteFilePath();
+  const QString pathReason = path_names::invalidNewPathReason(*previewDir);
+  if (!pathReason.isEmpty()) {
+    err << pathReason << Qt::endl;
+    return false;
+  }
+  if (options.maxSize < 64) {
+    err << CommandLineRun::tr("The size after --preview-size must be at least 64 pixels.") << Qt::endl;
+    return false;
+  }
+  return true;
+}
+
+QString previewSideSuffix(const PageId::SubPage subPage) {
+  if (subPage == PageId::LEFT_PAGE) {
+    return QStringLiteral("_L");
+  }
+  if (subPage == PageId::RIGHT_PAGE) {
+    return QStringLiteral("_R");
+  }
+  return QString();
+}
+
+/** Renders and saves one preview image, returning its manifest entry or nullopt on failure. */
+std::optional<QJsonObject> renderSinglePreviewPage(const ProjectSession& session,
+                                                   const PageInfo& page,
+                                                   const int pageIndex,
+                                                   const QString& previewDir,
+                                                   const CommandLineRun::PreviewOptions& options,
+                                                   const PreviewRenderer::Options& renderOpts,
+                                                   QTextStream& err) {
+  const PreviewRenderer::Result res = PreviewRenderer::render(session, page, renderOpts);
+  if (!res.ok()) {
+    err << pageName(page.id()) << ": " << res.error << Qt::endl;
+    return std::nullopt;
+  }
+  const QString stem = QFileInfo(page.imageId().filePath()).completeBaseName();
+  const QString sideSuffix = previewSideSuffix(page.id().subPage());
+  const QString stepStr = PreviewRenderer::stepName(res.renderedStep);
+  const QString fileName
+      = QStringLiteral("%1_%2%3_%4.png").arg(pageIndex, 4, 10, QLatin1Char('0')).arg(stem, sideSuffix, stepStr);
+  const QString previewPath = QDir(previewDir).filePath(fileName);
+  if (!res.image.save(previewPath, "PNG")) {
+    err << CommandLineRun::tr("Unable to write preview image: %1").arg(nativePath(previewPath)) << Qt::endl;
+    return std::nullopt;
+  }
+  QJsonObject entry = pageIdentity(page);
+  entry["pageIndex"] = pageIndex;
+  entry["step"] = stepStr;
+  entry["overlay"] = options.overlay && (res.renderedStep != PreviewRenderer::FIX_ORIENTATION)
+                     && (res.renderedStep != PreviewRenderer::OUTPUT);
+  entry["width"] = res.image.width();
+  entry["height"] = res.image.height();
+  entry["previewFile"] = nativePath(previewPath);
+  return entry;
+}
+
+/** Validates ContactSheetOptions and resolves the target output file path. */
+bool validateContactSheetOptions(const CommandLineRun::ContactSheetOptions& options,
+                                 QString* outFilePath,
+                                 QTextStream& err) {
+  if (options.outputFile.trimmed().isEmpty()) {
+    err << CommandLineRun::tr("The file after --render-contact-sheet is empty.") << Qt::endl;
+    return false;
+  }
+  *outFilePath = QFileInfo(options.outputFile).absoluteFilePath();
+  const QString pathReason = path_names::invalidNewPathReason(*outFilePath);
+  if (!pathReason.isEmpty()) {
+    err << pathReason << Qt::endl;
+    return false;
+  }
+  if (options.columns < 1) {
+    err << CommandLineRun::tr("The column count after --contact-cols must be at least 1.") << Qt::endl;
+    return false;
+  }
+  if (options.tileSize < 64) {
+    err << CommandLineRun::tr("The tile size after --preview-size must be at least 64 pixels.") << Qt::endl;
+    return false;
+  }
+  return true;
 }
 
 }  // namespace
@@ -1959,16 +1860,9 @@ CommandLineRun::ExitCode CommandLineRun::run(const Options& options,
     return USAGE_ERROR;
   }
   std::optional<ProjectEditApplier::Document> editDoc;
-  if (options.applyJson) {
-    ProjectEditApplier::Document parsed;
-    QString parseError;
-    if (!ProjectEditApplier::parse(*options.applyJson, &parsed, &parseError)) {
-      err << parseError << Qt::endl;
-      return USAGE_ERROR;
-    }
-    editDoc = std::move(parsed);
+  if (!parseApplyEditDocument(options, &editDoc, err)) {
+    return USAGE_ERROR;
   }
-  const bool exporting = options.exports();
 
   // The project file: the one of the project, or the default of the new project of the folder.
   const QString projectFile
@@ -1981,21 +1875,11 @@ CommandLineRun::ExitCode CommandLineRun::run(const Options& options,
   // Only now that all usage checks passed does the budget of this run replace the program's one.
   const ThreadBudgetGuard threadBudgetGuard(options.threads);
 
-  // Acquire the project lock for writing runs so GUI and CLI never overwrite each other (D-15).
   ProjectLock projectLock;
-  if (options.saveProject) {
-    const QFileInfo projectInfo(projectFile);
-    const bool shouldLock = options.inputFolder.isEmpty() ? projectInfo.exists() : projectInfo.absoluteDir().exists();
-    if (shouldLock) {
-      ProjectLock::LockInfo holder;
-      if (!projectLock.acquire(projectFile, &holder)) {
-        err << ProjectLock::formatLockedMessage(projectFile, holder) << Qt::endl;
-        return PROJECT_LOCKED;
-      }
-    }
+  if (const std::optional<ExitCode> lockError = acquireRunLockIfNeeded(options, projectFile, projectLock, err)) {
+    return *lockError;
   }
 
-  // The project session: of the file, or new of the folder.
   QStringList passedOver;
   QStringList fixedFiles;
   QString usedProfile;
@@ -2008,32 +1892,18 @@ CommandLineRun::ExitCode CommandLineRun::run(const Options& options,
 
   // Apply --apply edits before export checks and before processing (D-05).
   ProjectEditApplier::ApplyReport applyReport;
-  if (editDoc) {
-    QString applyError;
-    const bool existingProject = options.inputFolder.isEmpty();
-    if (!ProjectEditApplier::applyToSession(*editDoc, *session, existingProject, &applyReport, &applyError)) {
-      err << applyError << Qt::endl;
-      return USAGE_ERROR;
-    }
-    if (!applyReport.defaultsShadowedPages.empty()) {
-      err << tr("Warning: defaults in --apply did not affect %n page(s) that already have their own settings.", nullptr,
-                static_cast<int>(applyReport.defaultsShadowedPages.size()))
-          << Qt::endl;
-    }
+  if (editDoc && !applyEditDocumentToSession(*editDoc, options.inputFolder.isEmpty(), *session, &applyReport, err)) {
+    return USAGE_ERROR;
   }
 
   ExportPaths exportPaths;
-  if (exporting) {
-    const std::optional<ExitCode> exportError
-        = prepareRunExport(options, projectFile, exportBase, *session, out, err, &formats, &exportPaths);
-    if (exportError) {
+  if (options.exports()) {
+    if (const std::optional<ExitCode> exportError
+        = prepareRunExport(options, projectFile, exportBase, *session, out, err, &formats, &exportPaths)) {
       return *exportError;
     }
   }
 
-  const StageSequence& stages = *session->stages;
-  // A deleted output folder is acceptable when the project is still in place, because a run recreates
-  // it; projectNeedsRelinking covers that and the missing-image case.
   if (projectNeedsRelinking(*session)) {
     err << tr(
         "The output folder or some images of the project are missing, for example because the project was "
@@ -2044,24 +1914,16 @@ CommandLineRun::ExitCode CommandLineRun::run(const Options& options,
 
   std::set<PageId> selectedPagesStorage;
   const std::set<PageId>* selectedPages = nullptr;
-  if (options.pages) {
-    QString specError;
-    if (!resolvePageSpec(*options.pages, session->pages->toPageSequence(PAGE_VIEW), &selectedPagesStorage,
-                         &specError)) {
-      err << specError << Qt::endl;
-      return USAGE_ERROR;
-    }
-    selectedPages = &selectedPagesStorage;
+  if (!resolveRunSelectedPages(options, *session, &selectedPagesStorage, &selectedPages, err)) {
+    return USAGE_ERROR;
   }
 
+  const StageSequence& stages = *session->stages;
   const QSizeF aggregateBefore = stages.pageLayoutFilter()->settings()->getAggregateHardSizeMM();
-
   const StageSequence::ProgressCallback progress
       = makeStageProgressCallback(stages, session->outFileNameGen, out, cancel, progressJson);
-  // The filter of the run's last step; the export runs after the Output step.
   const int runLastFilterIdx = filterIndexForLastStep(stages, options.lastStep);
 
-  // --orientation-detect: before the first step, in the folder mode.
   std::vector<std::pair<ImageId, fix_orientation::OrientationDetection::PageResult>> detectedOrientations;
   bool orientationDetectionCancelled = false;
   if (!options.orientationDetect.isEmpty()) {
@@ -2070,8 +1932,6 @@ CommandLineRun::ExitCode CommandLineRun::run(const Options& options,
                                                             progressJson, &detectedOrientations);
   }
 
-  // --color-mode-detect: as the app's Detect Color Mode, between the Margins and the Output passes.
-  // The hook also runs when the last step is Margins, where there is no Output pass.
   std::vector<std::pair<PageId, output::ColorMode>> detectedPages;
   bool detectionCancelled = false;
   StageSequence::AfterMarginsCallback afterMargins;
@@ -2095,17 +1955,7 @@ CommandLineRun::ExitCode CommandLineRun::run(const Options& options,
     err << failureMessage(failure) << Qt::endl;
   }
   const bool cancelled = processed.cancelled || detectionCancelled || orientationDetectionCancelled;
-
-  bool aggregateSizeChanged = false;
-  if (selectedPages && (options.lastStep >= Options::MARGINS) && aggregateBefore.isValid()) {
-    const QSizeF aggregateAfter = stages.pageLayoutFilter()->settings()->getAggregateHardSizeMM();
-    if (aggregateAfter.isValid()
-        && ((std::abs(aggregateAfter.width() - aggregateBefore.width()) > 0.01)
-            || (std::abs(aggregateAfter.height() - aggregateBefore.height()) > 0.01))) {
-      aggregateSizeChanged = true;
-      err << tr("Warning: the aggregate page size changed; other aligned pages may need reprocessing.") << Qt::endl;
-    }
-  }
+  const bool aggregateSizeChanged = checkAggregateSizeChanged(options, selectedPages, aggregateBefore, stages, err);
 
   // Also after a failure or cancelling: the steps stored their results for the pages done.
   if (options.saveProject && !session->write(projectFile)) {
@@ -2146,10 +1996,7 @@ CommandLineRun::ExitCode CommandLineRun::profileList(QTextStream& out, QTextStre
   std::vector<QString> sorted(fileNames.begin(), fileNames.end());
   std::sort(sorted.begin(), sorted.end());
   for (const QString& name : sorted) {
-    if (isBuiltinProfileName(name)) {
-      continue;
-    }
-    if (!manager->readProfile(name)) {
+    if (isBuiltinProfileName(name) || !manager->readProfile(name)) {
       continue;
     }
     QJsonObject entry;
@@ -2167,341 +2014,31 @@ CommandLineRun::ExitCode CommandLineRun::projectInfo(const QString& projectFile,
                                                      QTextStream& out,
                                                      QTextStream& err,
                                                      const std::optional<QString>& pagesSpec) {
-  if (pagesSpec) {
-    QString specError;
-    if (!validatePageSpec(*pagesSpec, &specError)) {
-      err << specError << Qt::endl;
-      return USAGE_ERROR;
-    }
-  }
-
-  // Read like a run.
-  ProjectReader::FileResult read = ProjectReader::readFile(projectFile);
-  if (read.error != ProjectReader::FileError::NONE) {
-    err << nativePath(projectFile) << ": " << ProjectReader::errorMessage(read.error) << Qt::endl;
-    return PROJECT_UNUSABLE;
-  }
-  std::optional<ProjectSession> session
-      = loadExistingProject(*read.reader, err, ProjectSession::LoadMode::WithoutSideEffects);
-  if (!session) {
-    return PROJECT_UNUSABLE;
-  }
-  // Relink check with deleted output folder accepted when in place.
-  if (projectNeedsRelinking(*session)) {
-    err << tr(
-        "The output folder or some images of the project are missing, for example because the project was "
-        "moved. Open it in ScanTailor OCR, relink it there and save it, then it can be processed here.")
-        << Qt::endl;
-    return PROJECT_UNUSABLE;
-  }
-
-  const PageSequence allPages = session->pages->toPageSequence(PAGE_VIEW);
   std::set<PageId> selectedPages;
-  if (pagesSpec) {
-    QString specError;
-    if (!resolvePageSpec(*pagesSpec, allPages, &selectedPages, &specError)) {
-      err << specError << Qt::endl;
-      return USAGE_ERROR;
-    }
+  ExitCode earlyExit = SUCCESS;
+  const std::optional<ProjectSession> session
+      = openReadOnlySession(projectFile, pagesSpec, err, &selectedPages, &earlyExit);
+  if (!session) {
+    return earlyExit;
   }
-
-  auto layoutTypeName = [](const page_split::LayoutType type) {
-    switch (type) {
-      case page_split::AUTO_LAYOUT_TYPE:
-        return QStringLiteral("auto");
-      case page_split::SINGLE_PAGE_UNCUT:
-        return QStringLiteral("single-uncut");
-      case page_split::PAGE_PLUS_OFFCUT:
-        return QStringLiteral("page-plus-offcut");
-      case page_split::TWO_PAGES:
-        return QStringLiteral("two-pages");
-    }
-    return QStringLiteral("auto");
-  };
-
-  auto alignmentObject = [](const page_layout::Alignment& align) {
-    auto vName = [](const page_layout::Alignment::Vertical v) {
-      switch (v) {
-        case page_layout::Alignment::TOP:
-          return QStringLiteral("top");
-        case page_layout::Alignment::VCENTER:
-          return QStringLiteral("vcenter");
-        case page_layout::Alignment::BOTTOM:
-          return QStringLiteral("bottom");
-        case page_layout::Alignment::VAUTO:
-          return QStringLiteral("auto");
-        case page_layout::Alignment::VORIGINAL:
-          return QStringLiteral("original");
-      }
-      return QStringLiteral("vcenter");
-    };
-    auto hName = [](const page_layout::Alignment::Horizontal h) {
-      switch (h) {
-        case page_layout::Alignment::LEFT:
-          return QStringLiteral("left");
-        case page_layout::Alignment::HCENTER:
-          return QStringLiteral("hcenter");
-        case page_layout::Alignment::RIGHT:
-          return QStringLiteral("right");
-        case page_layout::Alignment::HAUTO:
-          return QStringLiteral("auto");
-        case page_layout::Alignment::HORIGINAL:
-          return QStringLiteral("original");
-      }
-      return QStringLiteral("hcenter");
-    };
-    QJsonObject obj;
-    obj["vertical"] = vName(align.vertical());
-    obj["horizontal"] = hName(align.horizontal());
-    obj["null"] = align.isNull();
-    obj["scaleToFit"] = align.isScaleToFit();
-    return obj;
-  };
-
-  const StageSequence& stages = *session->stages;
-  const ProcessingOptions& procOpts = *stages.processingOptions();
-  const DefaultParams& defParams = *stages.defaultParams();
-
-  QJsonObject projectObj;
-  projectObj["layoutDirection"]
-      = (session->pages->layoutDirection() == Qt::RightToLeft) ? QStringLiteral("RTL") : QStringLiteral("LTR");
-  QJsonObject ocrObj;
-  ocrObj["languages"] = QJsonArray::fromStringList(procOpts.ocr.languages);
-  projectObj["ocr"] = ocrObj;
-  QJsonArray exportFormats;
-  if (procOpts.formats.pdf) {
-    exportFormats.append(QStringLiteral("pdf"));
-  }
-  if (procOpts.formats.txt) {
-    exportFormats.append(QStringLiteral("txt"));
-  }
-  if (procOpts.formats.hocr) {
-    exportFormats.append(QStringLiteral("hocr"));
-  }
-  if (procOpts.formats.alto) {
-    exportFormats.append(QStringLiteral("alto"));
-  }
-  projectObj["exportFormats"] = exportFormats;
-
-  QJsonObject defaultsObj;
-  {
-    QJsonObject fo;
-    fo["rotation"] = defParams.getFixOrientationParams().getImageRotation().toDegrees();
-    defaultsObj["fixOrientation"] = fo;
-
-    QJsonObject ps;
-    ps["layoutType"] = layoutTypeName(defParams.getPageSplitParams().getLayoutType());
-    defaultsObj["pageSplit"] = ps;
-
-    QJsonObject dk;
-    dk["mode"] = autoManualModeName(defParams.getDeskewParams().getMode());
-    dk["angleDeg"] = deskew::degreesToSpinBox(defParams.getDeskewParams().getDeskewAngleDeg());
-    defaultsObj["deskew"] = dk;
-
-    QJsonObject sc;
-    sc["mode"] = defParams.getSelectContentParams().isContentDetectEnabled() ? QStringLiteral("auto")
-                                                                             : QStringLiteral("manual");
-    defaultsObj["selectContent"] = sc;
-
-    const DefaultParams::PageLayoutParams& pl = defParams.getPageLayoutParams();
-    QJsonObject mg;
-    mg["top"] = pl.getHardMargins().top();
-    mg["bottom"] = pl.getHardMargins().bottom();
-    mg["left"] = pl.getHardMargins().left();
-    mg["right"] = pl.getHardMargins().right();
-    mg["autoMargins"] = pl.isAutoMargins();
-    mg["alignment"] = alignmentObject(pl.getAlignment());
-    defaultsObj["margins"] = mg;
-
-    const DefaultParams::OutputParams& outDef = defParams.getOutputParams();
-    QJsonObject op;
-    op["dpi"] = outDef.getDpi().horizontal();
-    op["colorMode"] = colorModeName(outDef.getColorParams().colorMode());
-    op["despeckleLevel"] = outDef.getDespeckleLevel();
-    op["dewarpingMode"] = output::DewarpingOptions::formatDewarpingMode(outDef.getDewarpingOptions().dewarpingMode());
-    defaultsObj["output"] = op;
-  }
-
-  QJsonObject root;
-  root["schemaVersion"] = 1;
-  root["mode"] = QStringLiteral("project");
-  root["projectFile"] = nativePath(projectFile);
-  root["outputFolder"] = nativePath(session->outFileNameGen.outDir());
-  root["project"] = projectObj;
-  root["defaults"] = defaultsObj;
-
-  QJsonArray pages;
-  int pageIndex = 0;
-  for (const PageInfo& page : allPages) {
-    ++pageIndex;
-    if (pagesSpec && !isPageInSelection(page.id(), &selectedPages)) {
-      continue;
-    }
-    const output::ColorMode mode = stages.outputFilter()->colorMode(page.id());
-    QJsonObject pageObj = basePageObject(page, *session, QStringLiteral("file"), mode);
-    pageObj["pageIndex"] = pageIndex;
-
-    // 1. fixOrientation
-    {
-      QJsonObject fo;
-      fo["rotation"] = stages.fixOrientationFilter()->settings()->getRotationFor(page.imageId()).toDegrees();
-      pageObj["fixOrientation"] = fo;
-    }
-
-    // 2. pageSplit
-    {
-      const page_split::Settings::Record splitRecord
-          = stages.pageSplitFilter()->settings()->getPageRecord(page.imageId());
-      QJsonObject ps;
-      ps["layoutType"] = layoutTypeName(splitRecord.combinedLayoutType());
-      if (const page_split::Params* splitParams = splitRecord.params()) {
-        ps["layoutType"] = pageLayoutTypeName(splitParams->pageLayout().type());
-        ps["mode"] = autoManualModeName(splitParams->splitLineMode());
-        const QRectF bounds = splitParams->pageLayout().uncutOutline().boundingRect();
-        const int numCutters = splitParams->pageLayout().numCutters();
-        if ((numCutters > 0) && (bounds.width() > 0.0) && (bounds.height() > 0.0)) {
-          QJsonArray lines;
-          for (int i = 0; i < numCutters; ++i) {
-            const QLineF line = splitParams->pageLayout().inscribedCutterLine(i);
-            QJsonObject p1;
-            p1["x"] = (line.p1().x() - bounds.left()) / bounds.width();
-            p1["y"] = (line.p1().y() - bounds.top()) / bounds.height();
-            QJsonObject p2;
-            p2["x"] = (line.p2().x() - bounds.left()) / bounds.width();
-            p2["y"] = (line.p2().y() - bounds.top()) / bounds.height();
-            QJsonObject lineObj;
-            lineObj["p1"] = p1;
-            lineObj["p2"] = p2;
-            lines.append(lineObj);
-          }
-          ps["splitLines"] = lines;
-        }
-      }
-      pageObj["pageSplit"] = ps;
-    }
-
-    // 3. deskew (GUI sign convention)
-    if (const std::unique_ptr<deskew::Params> dkParams = stages.deskewFilter()->settings()->getPageParams(page.id())) {
-      QJsonObject dk;
-      dk["mode"] = autoManualModeName(dkParams->mode());
-      dk["angleDeg"] = deskew::degreesToSpinBox(dkParams->deskewAngle());
-      dk["obliqueDeg"] = dkParams->obliqueAngle();
-      pageObj["deskew"] = dk;
-    }
-
-    // 4. selectContent (relative 0..1 coordinates in step space, D-16)
-    if (const std::unique_ptr<select_content::Params> scParams
-        = stages.selectContentFilter()->settings()->getPageParams(page.id())) {
-      QJsonObject sc;
-      sc["mode"] = autoManualModeName(scParams->contentDetectionMode());
-      const QRectF contentRect = scParams->contentRect();
-      const QRectF pageRect = scParams->pageRect();
-      if (!contentRect.isEmpty() && (pageRect.width() > 0.0) && (pageRect.height() > 0.0)) {
-        QJsonObject box;
-        box["x"] = (contentRect.left() - pageRect.left()) / pageRect.width();
-        box["y"] = (contentRect.top() - pageRect.top()) / pageRect.height();
-        box["w"] = contentRect.width() / pageRect.width();
-        box["h"] = contentRect.height() / pageRect.height();
-        sc["contentBox"] = box;
-      }
-      if (!contentRect.isEmpty()) {
-        sc["widthMM"] = scParams->contentSizeMM().width();
-        sc["heightMM"] = scParams->contentSizeMM().height();
-      }
-      pageObj["selectContent"] = sc;
-    }
-
-    // 5. margins
-    if (const std::unique_ptr<page_layout::Params> plParams
-        = stages.pageLayoutFilter()->settings()->getPageParams(page.id())) {
-      QJsonObject mg;
-      const Margins& m = plParams->hardMarginsMM();
-      mg["top"] = m.top();
-      mg["bottom"] = m.bottom();
-      mg["left"] = m.left();
-      mg["right"] = m.right();
-      mg["autoMargins"] = plParams->isAutoMarginsEnabled();
-      mg["alignment"] = alignmentObject(plParams->alignment());
-      pageObj["margins"] = mg;
-    }
-
-    // 6. output
-    {
-      const output::Filter::PageSettingsSummary outSummary = stages.outputFilter()->pageSettingsSummary(page.id());
-      QJsonObject op;
-      op["dpi"] = outSummary.dpiX;
-      if (outSummary.dpiY != outSummary.dpiX) {
-        op["dpiY"] = outSummary.dpiY;
-      }
-      op["colorMode"] = colorModeName(outSummary.colorMode);
-      op["binarizationMethod"] = outSummary.binarizationMethod;
-      op["thresholdAdjustment"] = outSummary.thresholdAdjustment;
-      op["despeckleLevel"] = outSummary.despeckleLevel;
-      op["dewarpingMode"] = outSummary.dewarpingMode;
-      pageObj["output"] = op;
-    }
-
-    pages.append(pageObj);
-  }
-  root["pages"] = pages;
-
-  out << QJsonDocument(root).toJson(QJsonDocument::Indented);
+  project_info::writeProjectInfo(projectFile, *session, pagesSpec ? &selectedPages : nullptr, out);
   return SUCCESS;
 }
 
 CommandLineRun::ExitCode CommandLineRun::renderPreview(const PreviewOptions& options,
                                                        QTextStream& out,
                                                        QTextStream& err) {
-  if (options.previewFolder.trimmed().isEmpty()) {
-    err << tr("The folder after --render-preview is empty.") << Qt::endl;
+  QString previewDir;
+  if (!validatePreviewOptions(options, &previewDir, err)) {
     return USAGE_ERROR;
   }
-  const QString previewDir = QFileInfo(options.previewFolder).absoluteFilePath();
-  const QString pathReason = path_names::invalidNewPathReason(previewDir);
-  if (!pathReason.isEmpty()) {
-    err << pathReason << Qt::endl;
-    return USAGE_ERROR;
-  }
-  if (options.maxSize < 64) {
-    err << tr("The size after --preview-size must be at least 64 pixels.") << Qt::endl;
-    return USAGE_ERROR;
-  }
-  if (options.pages) {
-    QString specError;
-    if (!validatePageSpec(*options.pages, &specError)) {
-      err << specError << Qt::endl;
-      return USAGE_ERROR;
-    }
-  }
-
-  ProjectReader::FileResult read = ProjectReader::readFile(options.projectFile);
-  if (read.error != ProjectReader::FileError::NONE) {
-    err << nativePath(options.projectFile) << ": " << ProjectReader::errorMessage(read.error) << Qt::endl;
-    return PROJECT_UNUSABLE;
-  }
-  std::optional<ProjectSession> session
-      = loadExistingProject(*read.reader, err, ProjectSession::LoadMode::WithoutSideEffects);
-  if (!session) {
-    return PROJECT_UNUSABLE;
-  }
-  if (projectNeedsRelinking(*session)) {
-    err << tr(
-        "The output folder or some images of the project are missing, for example because the project was "
-        "moved. Open it in ScanTailor OCR, relink it there and save it, then it can be processed here.")
-        << Qt::endl;
-    return PROJECT_UNUSABLE;
-  }
-
-  const PageSequence allPages = session->pages->toPageSequence(PAGE_VIEW);
   std::set<PageId> selectedPages;
-  if (options.pages) {
-    QString specError;
-    if (!resolvePageSpec(*options.pages, allPages, &selectedPages, &specError)) {
-      err << specError << Qt::endl;
-      return USAGE_ERROR;
-    }
+  ExitCode earlyExit = SUCCESS;
+  const std::optional<ProjectSession> session
+      = openReadOnlySession(options.projectFile, options.pages, err, &selectedPages, &earlyExit);
+  if (!session) {
+    return earlyExit;
   }
-
   if (!QDir().mkpath(previewDir)) {
     err << tr("Unable to create the preview folder: %1").arg(nativePath(previewDir)) << Qt::endl;
     return PROJECT_UNUSABLE;
@@ -2515,42 +2052,17 @@ CommandLineRun::ExitCode CommandLineRun::renderPreview(const PreviewOptions& opt
   QJsonArray previews;
   bool anyFailed = false;
   int pageIndex = 0;
-  for (const PageInfo& page : allPages) {
+  for (const PageInfo& page : session->pages->toPageSequence(PAGE_VIEW)) {
     ++pageIndex;
     if (options.pages && !isPageInSelection(page.id(), &selectedPages)) {
       continue;
     }
-    const PreviewRenderer::Result res = PreviewRenderer::render(*session, page, renderOpts);
-    if (!res.ok()) {
-      err << pageName(page.id()) << ": " << res.error << Qt::endl;
+    if (const std::optional<QJsonObject> entry
+        = renderSinglePreviewPage(*session, page, pageIndex, previewDir, options, renderOpts, err)) {
+      previews.append(*entry);
+    } else {
       anyFailed = true;
-      continue;
     }
-    const QString stem = QFileInfo(page.imageId().filePath()).completeBaseName();
-    QString sideSuffix;
-    if (page.id().subPage() == PageId::LEFT_PAGE) {
-      sideSuffix = QStringLiteral("_L");
-    } else if (page.id().subPage() == PageId::RIGHT_PAGE) {
-      sideSuffix = QStringLiteral("_R");
-    }
-    const QString stepStr = PreviewRenderer::stepName(res.renderedStep);
-    const QString fileName
-        = QStringLiteral("%1_%2%3_%4.png").arg(pageIndex, 4, 10, QLatin1Char('0')).arg(stem, sideSuffix, stepStr);
-    const QString previewPath = QDir(previewDir).filePath(fileName);
-    if (!res.image.save(previewPath, "PNG")) {
-      err << tr("Unable to write preview image: %1").arg(nativePath(previewPath)) << Qt::endl;
-      anyFailed = true;
-      continue;
-    }
-    QJsonObject entry = pageIdentity(page);
-    entry["pageIndex"] = pageIndex;
-    entry["step"] = stepStr;
-    entry["overlay"] = options.overlay && (res.renderedStep != PreviewRenderer::FIX_ORIENTATION)
-                       && (res.renderedStep != PreviewRenderer::OUTPUT);
-    entry["width"] = res.image.width();
-    entry["height"] = res.image.height();
-    entry["previewFile"] = nativePath(previewPath);
-    previews.append(entry);
   }
 
   QJsonObject root;
@@ -2565,68 +2077,25 @@ CommandLineRun::ExitCode CommandLineRun::renderPreview(const PreviewOptions& opt
 CommandLineRun::ExitCode CommandLineRun::renderContactSheet(const ContactSheetOptions& options,
                                                             QTextStream& out,
                                                             QTextStream& err) {
-  if (options.outputFile.trimmed().isEmpty()) {
-    err << tr("The file after --render-contact-sheet is empty.") << Qt::endl;
+  QString outFilePath;
+  if (!validateContactSheetOptions(options, &outFilePath, err)) {
     return USAGE_ERROR;
   }
-  const QString outFilePath = QFileInfo(options.outputFile).absoluteFilePath();
-  const QString pathReason = path_names::invalidNewPathReason(outFilePath);
-  if (!pathReason.isEmpty()) {
-    err << pathReason << Qt::endl;
-    return USAGE_ERROR;
-  }
-  if (options.columns < 1) {
-    err << tr("The column count after --contact-cols must be at least 1.") << Qt::endl;
-    return USAGE_ERROR;
-  }
-  if (options.tileSize < 64) {
-    err << tr("The tile size after --preview-size must be at least 64 pixels.") << Qt::endl;
-    return USAGE_ERROR;
-  }
-  if (options.pages) {
-    QString specError;
-    if (!validatePageSpec(*options.pages, &specError)) {
-      err << specError << Qt::endl;
-      return USAGE_ERROR;
-    }
-  }
-
-  ProjectReader::FileResult read = ProjectReader::readFile(options.projectFile);
-  if (read.error != ProjectReader::FileError::NONE) {
-    err << nativePath(options.projectFile) << ": " << ProjectReader::errorMessage(read.error) << Qt::endl;
-    return PROJECT_UNUSABLE;
-  }
-  std::optional<ProjectSession> session
-      = loadExistingProject(*read.reader, err, ProjectSession::LoadMode::WithoutSideEffects);
-  if (!session) {
-    return PROJECT_UNUSABLE;
-  }
-  if (projectNeedsRelinking(*session)) {
-    err << tr(
-        "The output folder or some images of the project are missing, for example because the project was "
-        "moved. Open it in ScanTailor OCR, relink it there and save it, then it can be processed here.")
-        << Qt::endl;
-    return PROJECT_UNUSABLE;
-  }
-
-  const PageSequence allPages = session->pages->toPageSequence(PAGE_VIEW);
   std::set<PageId> selectedPages;
-  if (options.pages) {
-    QString specError;
-    if (!resolvePageSpec(*options.pages, allPages, &selectedPages, &specError)) {
-      err << specError << Qt::endl;
-      return USAGE_ERROR;
-    }
+  ExitCode earlyExit = SUCCESS;
+  const std::optional<ProjectSession> session
+      = openReadOnlySession(options.projectFile, options.pages, err, &selectedPages, &earlyExit);
+  if (!session) {
+    return earlyExit;
   }
 
   std::vector<std::pair<int, PageInfo>> targets;
   int pageIndex = 0;
-  for (const PageInfo& page : allPages) {
+  for (const PageInfo& page : session->pages->toPageSequence(PAGE_VIEW)) {
     ++pageIndex;
-    if (options.pages && !isPageInSelection(page.id(), &selectedPages)) {
-      continue;
+    if (!options.pages || isPageInSelection(page.id(), &selectedPages)) {
+      targets.emplace_back(pageIndex, page);
     }
-    targets.emplace_back(pageIndex, page);
   }
 
   PreviewRenderer::ContactSheetOptions sheetOpts;
@@ -2640,7 +2109,6 @@ CommandLineRun::ExitCode CommandLineRun::renderContactSheet(const ContactSheetOp
     err << res.error << Qt::endl;
     return PAGES_FAILED;
   }
-
   if (!QDir().mkpath(QFileInfo(outFilePath).absolutePath()) || !res.image.save(outFilePath, "PNG")) {
     err << tr("Unable to write contact sheet image: %1").arg(nativePath(outFilePath)) << Qt::endl;
     return PROJECT_UNUSABLE;
