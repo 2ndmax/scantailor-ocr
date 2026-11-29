@@ -636,10 +636,10 @@ bool parseExportOptions(const QCommandLineParser& parser,
          && readOptionalString(parser, cliOptions.formatsOption, err, &options.formats);
 }
 
-bool parseRunOptions(const QCommandLineParser& parser,
-                     const CliOptions& cliOptions,
-                     QTextStream& err,
-                     CommandLineRun::Options& options) {
+bool parseProjectTarget(const QCommandLineParser& parser,
+                        const CliOptions& cliOptions,
+                        QTextStream& err,
+                        CommandLineRun::Options& options) {
   const QString argument = parser.positionalArguments().at(0);
   if (argument.endsWith(QStringLiteral(".ScanTailor"), Qt::CaseInsensitive)) {
     options.projectFile = argument;
@@ -648,84 +648,114 @@ bool parseRunOptions(const QCommandLineParser& parser,
   }
   // The values are read in both modes; run() decides which of them are allowed where. That keeps
   // the checks of the command line in one place and reports an unusable combination as a usage error.
-  if (parser.isSet(cliOptions.projectFileOption)) {
-    if (options.inputFolder.isEmpty()) {
-      err << CommandLineRun::tr(
-          "The project file is the argument of the call; --project-file is for the "
-          "folder mode.")
-          << Qt::endl;
-      return false;
-    }
-    if (!requireNonEmptyValue(parser, cliOptions.projectFileOption, err, &options.projectFile)) {
-      return false;
-    }
+  if (!parser.isSet(cliOptions.projectFileOption)) {
+    return true;
   }
-  if (!readOptionalString(parser, cliOptions.outputFolderOption, err, &options.outputFolder)
+  if (options.inputFolder.isEmpty()) {
+    err << CommandLineRun::tr(
+        "The project file is the argument of the call; --project-file is for the "
+        "folder mode.")
+        << Qt::endl;
+    return false;
+  }
+  return requireNonEmptyValue(parser, cliOptions.projectFileOption, err, &options.projectFile);
+}
+
+bool parseThreadsOption(const QCommandLineParser& parser,
+                        const CliOptions& cliOptions,
+                        QTextStream& err,
+                        CommandLineRun::Options& options) {
+  if (!parser.isSet(cliOptions.threadsOption)) {
+    return true;
+  }
+  bool ok = false;
+  const int threads = parser.value(cliOptions.threadsOption).toInt(&ok);
+  if (!ok || (threads < 1)) {
+    err << CommandLineRun::tr("Unknown thread number after --threads: %1; it must be at least 1.")
+               .arg(parser.value(cliOptions.threadsOption))
+        << Qt::endl;
+    return false;
+  }
+  options.threads = threads;
+  return true;
+}
+
+bool parseApplyOption(const QCommandLineParser& parser,
+                      const CliOptions& cliOptions,
+                      QTextStream& err,
+                      CommandLineRun::Options& options) {
+  if (!parser.isSet(cliOptions.applyOption)) {
+    return true;
+  }
+  QString applyPath;
+  if (!requireNonEmptyValue(parser, cliOptions.applyOption, err, &applyPath)) {
+    return false;
+  }
+  if (applyPath == QLatin1String("-")) {
+    QFile stdinFile;
+    if (!stdinFile.open(stdin, QIODevice::ReadOnly)) {
+      err << CommandLineRun::tr("Could not read JSON from standard input for --apply -.") << Qt::endl;
+      return false;
+    }
+    options.applyJson = stdinFile.readAll();
+    return true;
+  }
+  QFile file(applyPath);
+  if (!file.open(QIODevice::ReadOnly)) {
+    err << CommandLineRun::tr("Could not read --apply file: %1").arg(applyPath) << Qt::endl;
+    return false;
+  }
+  options.applyJson = file.readAll();
+  return true;
+}
+
+bool readDeviationOption(const QCommandLineParser& parser,
+                         const QCommandLineOption& opt,
+                         QTextStream& err,
+                         std::optional<CommandLineRun::Options::DeviationThreshold>* target) {
+  if (!parser.isSet(opt)) {
+    return true;
+  }
+  CommandLineRun::Options::DeviationThreshold parsed;
+  if (!parseDeviationThreshold(parser.value(opt), &parsed)) {
+    err << CommandLineRun::tr("Invalid value after --%1: %2; pass coef,threshold (e.g. 1.5,1.0).")
+               .arg(opt.names().first(), parser.value(opt))
+        << Qt::endl;
+    return false;
+  }
+  *target = parsed;
+  return true;
+}
+
+bool parseDeviationOptions(const QCommandLineParser& parser,
+                           const CliOptions& cliOptions,
+                           QTextStream& err,
+                           CommandLineRun::Options& options) {
+  return readDeviationOption(parser, cliOptions.deskewDeviationOption, err, &options.deskewDeviation)
+         && readDeviationOption(parser, cliOptions.contentDeviationOption, err, &options.contentDeviation)
+         && readDeviationOption(parser, cliOptions.marginsDeviationOption, err, &options.marginsDeviation);
+}
+
+bool parseRunOptions(const QCommandLineParser& parser,
+                     const CliOptions& cliOptions,
+                     QTextStream& err,
+                     CommandLineRun::Options& options) {
+  if (!parseProjectTarget(parser, cliOptions, err, options)
+      || !readOptionalString(parser, cliOptions.outputFolderOption, err, &options.outputFolder)
       || !requireNonEmptyValue(parser, cliOptions.profileOption, err, &options.profile)
       || !parseDpiOptions(parser, cliOptions, err, options)) {
     return false;
   }
   options.colorModeDetect = parser.isSet(cliOptions.colorModeDetectOption);
-  if (!requireNonEmptyValue(parser, cliOptions.orientationDetectOption, err, &options.orientationDetect)) {
+  if (!requireNonEmptyValue(parser, cliOptions.orientationDetectOption, err, &options.orientationDetect)
+      || !parseThreadsOption(parser, cliOptions, err, options)
+      || !readOptionalString(parser, cliOptions.pagesOption, err, &options.pages)
+      || !parseApplyOption(parser, cliOptions, err, options)) {
     return false;
-  }
-  if (parser.isSet(cliOptions.threadsOption)) {
-    bool ok = false;
-    const int threads = parser.value(cliOptions.threadsOption).toInt(&ok);
-    if (!ok || (threads < 1)) {
-      err << CommandLineRun::tr("Unknown thread number after --threads: %1; it must be at least 1.")
-                 .arg(parser.value(cliOptions.threadsOption))
-          << Qt::endl;
-      return false;
-    }
-    options.threads = threads;
-  }
-  if (!readOptionalString(parser, cliOptions.pagesOption, err, &options.pages)) {
-    return false;
-  }
-  if (parser.isSet(cliOptions.applyOption)) {
-    QString applyPath;
-    if (!requireNonEmptyValue(parser, cliOptions.applyOption, err, &applyPath)) {
-      return false;
-    }
-    if (applyPath == QLatin1String("-")) {
-      QFile stdinFile;
-      if (!stdinFile.open(stdin, QIODevice::ReadOnly)) {
-        err << CommandLineRun::tr("Could not read JSON from standard input for --apply -.") << Qt::endl;
-        return false;
-      }
-      options.applyJson = stdinFile.readAll();
-    } else {
-      QFile file(applyPath);
-      if (!file.open(QIODevice::ReadOnly)) {
-        err << CommandLineRun::tr("Could not read --apply file: %1").arg(applyPath) << Qt::endl;
-        return false;
-      }
-      options.applyJson = file.readAll();
-    }
   }
   options.saveProject = !parser.isSet(cliOptions.noSaveOption);
-  auto readDeviation
-      = [&](const QCommandLineOption& opt, std::optional<CommandLineRun::Options::DeviationThreshold>* target) {
-          if (!parser.isSet(opt)) {
-            return true;
-          }
-          CommandLineRun::Options::DeviationThreshold parsed;
-          if (!parseDeviationThreshold(parser.value(opt), &parsed)) {
-            err << CommandLineRun::tr("Invalid value after --%1: %2; pass coef,threshold (e.g. 1.5,1.0).")
-                       .arg(opt.names().first(), parser.value(opt))
-                << Qt::endl;
-            return false;
-          }
-          *target = parsed;
-          return true;
-        };
-  if (!readDeviation(cliOptions.deskewDeviationOption, &options.deskewDeviation)
-      || !readDeviation(cliOptions.contentDeviationOption, &options.contentDeviation)
-      || !readDeviation(cliOptions.marginsDeviationOption, &options.marginsDeviation)) {
-    return false;
-  }
-  if (!readOptionalString(parser, cliOptions.reportFileOption, err, &options.reportFile)) {
+  if (!parseDeviationOptions(parser, cliOptions, err, options)
+      || !readOptionalString(parser, cliOptions.reportFileOption, err, &options.reportFile)) {
     return false;
   }
   return parseExportOptions(parser, cliOptions, err, options);

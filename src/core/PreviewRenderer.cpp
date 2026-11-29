@@ -128,6 +128,88 @@ void drawMarginsOverlay(QPainter& painter,
     painter.drawRect(mappedContent);
   }
 }
+
+PreviewRenderer::Result renderOutputStep(const ProjectSession& session, const PageInfo& page, const int maxSize) {
+  PreviewRenderer::Result res;
+  res.renderedStep = PreviewRenderer::OUTPUT;
+  const QString outFile = session.outFileNameGen.filePathFor(page.id());
+  if (!QFileInfo::exists(outFile)) {
+    res.error = QStringLiteral("Output file does not exist yet: %1").arg(outFile);
+    return res;
+  }
+  QImage outImg = ImageLoader::load(outFile, 0);
+  if (outImg.isNull()) {
+    res.error = QStringLiteral("Could not load output image: %1").arg(outFile);
+    return res;
+  }
+  res.image = scaleDownToMax(outImg, maxSize);
+  return res;
+}
+
+void applyStepTransform(const StageSequence& stages,
+                        const PageInfo& page,
+                        const PreviewRenderer::Step step,
+                        const page_split::Params* splitParams,
+                        ImageTransformation& xform) {
+  xform.setPreRotation(stages.fixOrientationFilter()->settings()->getRotationFor(page.imageId()));
+  if (step < PreviewRenderer::DESKEW) {
+    return;
+  }
+  if (splitParams && !splitParams->pageLayout().isNull()) {
+    xform.setPreCropArea(splitParams->pageLayout().pageOutline(page.id().subPage()));
+  }
+  if (const std::unique_ptr<deskew::Params> deskewParams
+      = stages.deskewFilter()->settings()->getPageParams(page.id())) {
+    xform.setPostRotation(deskewParams->deskewAngle());
+    if (deskewParams->obliqueAngle() != 0.0) {
+      xform.setPostOblique(deskewParams->obliqueAngle());
+    }
+  }
+}
+
+QPolygonF computeMarginsOuterPoly(const StageSequence& stages,
+                                  const ImageTransformation& xform,
+                                  const select_content::Params& contentParams,
+                                  const page_layout::Params& layoutParams) {
+  const QRectF adaptedContent = page_layout::Utils::adaptContentRect(xform, contentParams.contentRect());
+  const QPolygonF contentPhys = xform.transformBack().map(QPolygonF(adaptedContent));
+  const auto layoutSettings = stages.pageLayoutFilter()->settings();
+  const QPolygonF pagePhys = page_layout::Utils::calcPageRectPhys(
+      xform, contentPhys, layoutParams, layoutSettings->getAggregateHardSizeMM(), layoutSettings->outputSizeOptions());
+  return xform.transform().map(pagePhys);
+}
+
+void drawStepOverlay(QPainter& painter,
+                     const QTransform& sceneToCanvas,
+                     const QRect& canvasRect,
+                     const PreviewRenderer::Step step,
+                     const page_split::Params* splitParams,
+                     const select_content::Params* contentParams,
+                     const QPolygonF& outerPagePoly) {
+  switch (step) {
+    case PreviewRenderer::FIX_ORIENTATION:
+    case PreviewRenderer::OUTPUT:
+      break;
+    case PreviewRenderer::SPLIT_PAGES:
+      if (splitParams && !splitParams->pageLayout().isNull()) {
+        drawSplitOverlay(painter, sceneToCanvas, splitParams->pageLayout());
+      }
+      break;
+    case PreviewRenderer::DESKEW:
+      drawDeskewGrid(painter, canvasRect);
+      break;
+    case PreviewRenderer::SELECT_CONTENT:
+      if (contentParams) {
+        drawSelectContentOverlay(painter, sceneToCanvas, *contentParams);
+      }
+      break;
+    case PreviewRenderer::MARGINS:
+      if (contentParams && !outerPagePoly.isEmpty()) {
+        drawMarginsOverlay(painter, sceneToCanvas, canvasRect, outerPagePoly, contentParams->contentRect());
+      }
+      break;
+  }
+}
 }  // namespace
 
 QString PreviewRenderer::stepName(const Step step) {
@@ -170,26 +252,13 @@ bool PreviewRenderer::parseStep(const QString& name, Step* step) {
 PreviewRenderer::Result PreviewRenderer::render(const ProjectSession& session,
                                                 const PageInfo& page,
                                                 const Options& options) {
-  Result res;
   const Step step = options.step ? *options.step : resolveAutoStep(session, page);
-  res.renderedStep = step;
-
-  const StageSequence& stages = *session.stages;
-
   if (step == OUTPUT) {
-    const QString outFile = session.outFileNameGen.filePathFor(page.id());
-    if (!QFileInfo::exists(outFile)) {
-      res.error = QStringLiteral("Output file does not exist yet: %1").arg(outFile);
-      return res;
-    }
-    QImage outImg = ImageLoader::load(outFile, 0);
-    if (outImg.isNull()) {
-      res.error = QStringLiteral("Could not load output image: %1").arg(outFile);
-      return res;
-    }
-    res.image = scaleDownToMax(outImg, options.maxSize);
-    return res;
+    return renderOutputStep(session, page, options.maxSize);
   }
+
+  Result res;
+  res.renderedStep = step;
 
   const QImage origImage = ImageLoader::load(page.imageId());
   if (origImage.isNull()) {
@@ -197,24 +266,12 @@ PreviewRenderer::Result PreviewRenderer::render(const ProjectSession& session,
     return res;
   }
 
-  ImageTransformation xform(origImage.rect(), page.metadata().dpi());
-  xform.setPreRotation(stages.fixOrientationFilter()->settings()->getRotationFor(page.imageId()));
-
+  const StageSequence& stages = *session.stages;
   const page_split::Settings::Record splitRecord = stages.pageSplitFilter()->settings()->getPageRecord(page.imageId());
   const page_split::Params* splitParams = splitRecord.params();
 
-  if (step >= DESKEW) {
-    if (splitParams && !splitParams->pageLayout().isNull()) {
-      xform.setPreCropArea(splitParams->pageLayout().pageOutline(page.id().subPage()));
-    }
-    if (const std::unique_ptr<deskew::Params> deskewParams
-        = stages.deskewFilter()->settings()->getPageParams(page.id())) {
-      xform.setPostRotation(deskewParams->deskewAngle());
-      if (deskewParams->obliqueAngle() != 0.0) {
-        xform.setPostOblique(deskewParams->obliqueAngle());
-      }
-    }
-  }
+  ImageTransformation xform(origImage.rect(), page.metadata().dpi());
+  applyStepTransform(stages, page, step, splitParams, xform);
 
   const std::unique_ptr<select_content::Params> contentParams
       = (step >= SELECT_CONTENT) ? stages.selectContentFilter()->settings()->getPageParams(page.id()) : nullptr;
@@ -224,13 +281,7 @@ PreviewRenderer::Result PreviewRenderer::render(const ProjectSession& session,
   QRectF sceneRect = xform.resultingRect();
   QPolygonF outerPagePoly;
   if ((step == MARGINS) && contentParams && layoutParams) {
-    const QRectF adaptedContent = page_layout::Utils::adaptContentRect(xform, contentParams->contentRect());
-    const QPolygonF contentPhys = xform.transformBack().map(QPolygonF(adaptedContent));
-    const auto layoutSettings = stages.pageLayoutFilter()->settings();
-    const QPolygonF pagePhys = page_layout::Utils::calcPageRectPhys(xform, contentPhys, *layoutParams,
-                                                                    layoutSettings->getAggregateHardSizeMM(),
-                                                                    layoutSettings->outputSizeOptions());
-    outerPagePoly = xform.transform().map(pagePhys);
+    outerPagePoly = computeMarginsOuterPoly(stages, xform, *contentParams, *layoutParams);
     sceneRect = sceneRect.united(outerPagePoly.boundingRect());
   }
 
@@ -261,29 +312,7 @@ PreviewRenderer::Result PreviewRenderer::render(const ProjectSession& session,
   painter.restore();
 
   if (options.overlay) {
-    switch (step) {
-      case FIX_ORIENTATION:
-      case OUTPUT:
-        break;
-      case SPLIT_PAGES:
-        if (splitParams && !splitParams->pageLayout().isNull()) {
-          drawSplitOverlay(painter, sceneToCanvas, splitParams->pageLayout());
-        }
-        break;
-      case DESKEW:
-        drawDeskewGrid(painter, canvas.rect());
-        break;
-      case SELECT_CONTENT:
-        if (contentParams) {
-          drawSelectContentOverlay(painter, sceneToCanvas, *contentParams);
-        }
-        break;
-      case MARGINS:
-        if (contentParams && !outerPagePoly.isEmpty()) {
-          drawMarginsOverlay(painter, sceneToCanvas, canvas.rect(), outerPagePoly, contentParams->contentRect());
-        }
-        break;
-    }
+    drawStepOverlay(painter, sceneToCanvas, canvas.rect(), step, splitParams, contentParams.get(), outerPagePoly);
   }
 
   painter.end();
