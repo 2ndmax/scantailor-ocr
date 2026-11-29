@@ -77,7 +77,7 @@ class InteractiveXSpline : public InteractionHandler {
 
   void shiftControlPointsAlongAxis(int idx, const QPointF& storagePt, bool swapSides);
 
-  void rotateAndScaleControlPoints(int idx, const QPointF& origin, const QPointF& oldPos, const QPointF& storagePt);
+  void rotateAndScaleControlPoints(const QPointF& origin, const QPointF& oldPos, const QPointF& storagePt);
 
   void dragFinished();
 

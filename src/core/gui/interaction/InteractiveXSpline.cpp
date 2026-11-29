@@ -194,8 +194,7 @@ void InteractiveXSpline::shiftControlPointsAlongAxis(const int idx, const QPoint
   }
 }
 
-void InteractiveXSpline::rotateAndScaleControlPoints(const int idx,
-                                                     const QPointF& origin,
+void InteractiveXSpline::rotateAndScaleControlPoints(const QPointF& origin,
                                                      const QPointF& oldPos,
                                                      const QPointF& storagePt) {
   const int numControlPoints = m_spline.numControlPoints();
@@ -241,7 +240,7 @@ void InteractiveXSpline::controlPointMoveRequest(int idx, const QPointF& pos, Qt
   const QPointF oldPos(m_spline.controlPointPosition(idx));
   if (Vec2d(oldPos - origin).squaredNorm() > 1.0) {
     // rotationAndScale() would throw an exception if oldPos == origin.
-    rotateAndScaleControlPoints(idx, origin, oldPos, storagePt);
+    rotateAndScaleControlPoints(origin, oldPos, storagePt);
   } else {
     // Move the endpoint and distribute midpoints uniformly.
     const QLineF line(origin, storagePt);

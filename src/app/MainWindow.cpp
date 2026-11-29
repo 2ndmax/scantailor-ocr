@@ -1630,7 +1630,7 @@ void MainWindow::orientationDetectionRequested(const std::set<PageId>& pages, bo
   }
 
   const QString summary = fix_orientation::OrientationDetection::summary(
-      result, pages, bookRule, [this](const PageId& pageId) { return pageNameForMessages(pageId); });
+      result, pages, bookRule, [](const PageId& pageId) { return pageNameForMessages(pageId); });
   QMessageBox::information(this, tr("Detect Orientation"), summary);
 }
 

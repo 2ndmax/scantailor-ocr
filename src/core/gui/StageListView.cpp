@@ -54,8 +54,6 @@ class StageListView::LeftColDelegate : public ChangedStateItemDelegate<QStyledIt
 
  private:
   using SuperClass = ChangedStateItemDelegate<QStyledItemDelegate>;
-
-  StageListView* m_view;
 };
 
 
@@ -422,7 +420,7 @@ Qt::ItemFlags StageListView::Model::flags(const QModelIndex& index) const {
 
 /*================= StageListView::LeftColDelegate ===================*/
 
-StageListView::LeftColDelegate::LeftColDelegate(StageListView* view) : SuperClass(view), m_view(view) {}
+StageListView::LeftColDelegate::LeftColDelegate(StageListView* view) : SuperClass(view) {}
 
 void StageListView::LeftColDelegate::paint(QPainter* painter,
                                            const QStyleOptionViewItem& option,

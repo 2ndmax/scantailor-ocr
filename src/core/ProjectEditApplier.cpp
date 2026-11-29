@@ -243,7 +243,8 @@ bool parseProjectPatch(const QJsonObject& obj, ProjectEditApplier::ProjectPatch*
         return false;
       }
       QStringList langs;
-      for (const QJsonValue& v : ocrObj["languages"].toArray()) {
+      const QJsonArray langArr = ocrObj["languages"].toArray();
+      for (const QJsonValue& v : langArr) {
         if (!v.isString() || v.toString().trimmed().isEmpty()) {
           *error = QStringLiteral("project.ocr.languages entries must be non-empty strings.");
           return false;
@@ -259,7 +260,8 @@ bool parseProjectPatch(const QJsonObject& obj, ProjectEditApplier::ProjectPatch*
       return false;
     }
     QStringList fmts;
-    for (const QJsonValue& v : obj["exportFormats"].toArray()) {
+    const QJsonArray fmtArr = obj["exportFormats"].toArray();
+    for (const QJsonValue& v : fmtArr) {
       if (!v.isString()) {
         *error = QStringLiteral("project.exportFormats entries must be strings.");
         return false;
@@ -1001,7 +1003,7 @@ bool ProjectEditApplier::parse(const QByteArray& jsonBytes, Document* doc, QStri
     if (!parseStepPatches(root["defaults"].toObject(), QStringLiteral("defaults"), true, &def, error)) {
       return false;
     }
-    parsed.defaults = std::move(def);
+    parsed.defaults = def;
   }
 
   if (root.contains(QStringLiteral("edits"))) {
@@ -1151,7 +1153,7 @@ bool ProjectEditApplier::applyToSession(const Document& doc,
     applyDefaultsToDefaultParams(*doc.defaults, *stages.defaultParams());
     if (existingProject && report) {
       for (const PageInfo& page : allPages) {
-        const PageId pid = page.id();
+        const PageId& pid = page.id();
         bool shadowed = false;
         if (doc.defaults->fixOrientation && !stages.fixOrientationFilter()->settings()->isRotationNull(pid.imageId())) {
           shadowed = true;

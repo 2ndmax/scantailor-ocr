@@ -292,6 +292,7 @@ double trapezoidEdgeSlope(const std::vector<QPointF>& ends) {
     return std::numeric_limits<double>::quiet_NaN();
   }
   std::vector<QPointF> swapped;  // x and y exchanged: an edge is a function of y.
+  swapped.reserve(direction.agreeingEnds.size());
   for (const QPointF& end : direction.agreeingEnds) {
     swapped.emplace_back(end.y(), end.x());
   }

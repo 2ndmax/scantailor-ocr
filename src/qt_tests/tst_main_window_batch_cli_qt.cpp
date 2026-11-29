@@ -136,7 +136,8 @@ class ModalDialogWatchdog : public QObject {
   }
 
   auto* filterList = mw.findChild<StageListView*>(QStringLiteral("filterList"));
-  if (!checkOrFail(filterList != nullptr, "MainWindow filterList not found", __FILE__, __LINE__)) {
+  if (!filterList) {
+    QTest::qFail("MainWindow filterList not found", __FILE__, __LINE__);
     return false;
   }
 
