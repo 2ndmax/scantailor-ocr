@@ -3,29 +3,36 @@
 
 #include "ProjectInfoWriter.h"
 
+#include <tiff.h>
+
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLineF>
 #include <QRectF>
+#include <QSizeF>
 #include <QTextStream>
 
 #include "CliJsonHelpers.h"
 #include "DefaultParams.h"
 #include "Margins.h"
+#include "OcrEngine.h"
 #include "PageInfo.h"
 #include "PageSequence.h"
 #include "PageSpec.h"
 #include "PageView.h"
+#include "PdfCompression.h"
 #include "ProcessingOptions.h"
 #include "ProjectPages.h"
 #include "ProjectSession.h"
 #include "StageSequence.h"
+#include "TiffWriter.h"
 #include "filters/deskew/Params.h"
 #include "filters/deskew/Settings.h"
 #include "filters/fix_orientation/Settings.h"
 #include "filters/output/Filter.h"
 #include "filters/page_layout/Alignment.h"
+#include "filters/page_layout/OutputSizeOptions.h"
 #include "filters/page_layout/Params.h"
 #include "filters/page_layout/Settings.h"
 #include "filters/page_split/LayoutType.h"
@@ -92,13 +99,110 @@ QJsonObject alignmentObject(const page_layout::Alignment& align) {
   return obj;
 }
 
+QString ocrPageLayoutName(const int pageLayout) {
+  switch (pageLayout) {
+    case OcrEngine::AUTOMATIC_LAYOUT:
+      return QStringLiteral("auto");
+    case OcrEngine::SINGLE_COLUMN:
+      return QStringLiteral("single-column");
+    case OcrEngine::SINGLE_BLOCK:
+      return QStringLiteral("single-block");
+    default:
+      return QStringLiteral("auto");
+  }
+}
+
+QString pdfCompressionName(const PdfCompression comp) {
+  switch (comp) {
+    case PdfCompression::NONE:
+      return QStringLiteral("none");
+    case PdfCompression::DEFLATE:
+      return QStringLiteral("deflate");
+    case PdfCompression::JPEG:
+      return QStringLiteral("jpeg");
+    case PdfCompression::JPEG2000:
+      return QStringLiteral("jpeg2000");
+    case PdfCompression::CCITT_G4:
+      return QStringLiteral("ccitt-g4");
+    case PdfCompression::JBIG2:
+      return QStringLiteral("jbig2");
+  }
+  return QStringLiteral("none");
+}
+
+QString tiffCompressionName(const int comp) {
+  switch (comp) {
+    case COMPRESSION_NONE:
+      return QStringLiteral("none");
+    case COMPRESSION_LZW:
+      return QStringLiteral("lzw");
+    case COMPRESSION_DEFLATE:
+      return QStringLiteral("deflate");
+    case COMPRESSION_LZMA:
+      return QStringLiteral("lzma");
+    case COMPRESSION_CCITTFAX4:
+      return QStringLiteral("ccitt-g4");
+    case COMPRESSION_JPEG:
+      return QStringLiteral("jpeg");
+    default:
+      return QStringLiteral("none");
+  }
+}
+
+QJsonObject sizeMMObject(const QSizeF& sz) {
+  QJsonObject obj;
+  obj["width"] = sz.isValid() ? sz.width() : 0.0;
+  obj["height"] = sz.isValid() ? sz.height() : 0.0;
+  return obj;
+}
+
+QJsonObject serializePdfOptions(const ProcessingOptions::Pdf& pdf) {
+  QJsonObject obj;
+  obj["colorCompression"] = pdfCompressionName(pdf.colorCompression);
+  obj["colorQuality"] = pdf.colorQuality;
+  obj["backgroundScale"] = pdf.backgroundScale;
+  obj["paletteCompression"] = pdfCompressionName(pdf.paletteCompression);
+  obj["paletteQuality"] = pdf.paletteQuality;
+  obj["bitonalCompression"] = pdfCompressionName(pdf.bitonalCompression);
+  obj["pdfA"] = pdf.pdfA;
+  obj["textLayer"] = pdf.textLayer;
+  return obj;
+}
+
+QJsonObject serializeTiffCompression(const TiffWriter::Compression& tiff) {
+  QJsonObject obj;
+  obj["bw"] = tiffCompressionName(tiff.bw);
+  obj["color"] = tiffCompressionName(tiff.color);
+  obj["jpegQuality"] = tiff.jpegQuality;
+  obj["palette"] = tiffCompressionName(tiff.palette);
+  return obj;
+}
+
+QJsonObject serializeOutputSizeOptions(const page_layout::OutputSizeOptions& oso) {
+  QJsonObject obj;
+  obj["ownTargetSize"] = oso.hasOwnTargetSize();
+  obj["targetSizeMM"] = sizeMMObject(oso.targetSizeMM());
+  obj["maxEnlargePercent"] = oso.maxEnlargePercent();
+  obj["minReducePercent"] = oso.minReducePercent();
+  return obj;
+}
+
+QJsonObject serializePageDetection(const select_content::Settings& scSettings) {
+  QJsonObject obj;
+  obj["boxMM"] = sizeMMObject(scSettings.pageDetectionBox());
+  obj["tolerance"] = scSettings.pageDetectionTolerance();
+  return obj;
+}
+
 QJsonObject serializeProjectMetadata(const ProjectSession& session) {
-  const ProcessingOptions& procOpts = *session.stages->processingOptions();
+  const StageSequence& stages = *session.stages;
+  const ProcessingOptions& procOpts = *stages.processingOptions();
   QJsonObject projectObj;
   projectObj["layoutDirection"]
       = (session.pages->layoutDirection() == Qt::RightToLeft) ? QStringLiteral("RTL") : QStringLiteral("LTR");
   QJsonObject ocrObj;
   ocrObj["languages"] = QJsonArray::fromStringList(procOpts.ocr.languages);
+  ocrObj["pageLayout"] = ocrPageLayoutName(procOpts.ocr.pageLayout);
   projectObj["ocr"] = ocrObj;
   QJsonArray exportFormats;
   if (procOpts.formats.pdf) {
@@ -114,6 +218,13 @@ QJsonObject serializeProjectMetadata(const ProjectSession& session) {
     exportFormats.append(QStringLiteral("alto"));
   }
   projectObj["exportFormats"] = exportFormats;
+  projectObj["pdf"] = serializePdfOptions(procOpts.pdf);
+  projectObj["tiffCompression"] = serializeTiffCompression(procOpts.tiffCompression);
+  projectObj["blackOnWhiteDetection"] = procOpts.blackOnWhiteDetection;
+  projectObj["blackOnWhiteAtOutput"] = procOpts.blackOnWhiteAtOutput;
+  projectObj["outputSizeOptions"]
+      = serializeOutputSizeOptions(stages.pageLayoutFilter()->settings()->outputSizeOptions());
+  projectObj["pageDetection"] = serializePageDetection(*stages.selectContentFilter()->settings());
   return projectObj;
 }
 

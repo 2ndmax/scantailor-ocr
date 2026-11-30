@@ -3,6 +3,8 @@
 
 #include "ProjectEditApplier.h"
 
+#include <tiff.h>
+
 #include <QDir>
 #include <QFileInfo>
 #include <QJsonArray>
@@ -15,11 +17,13 @@
 #include <cmath>
 #include <map>
 #include <set>
+#include <utility>
 
 #include "DefaultParams.h"
 #include "ImageInfo.h"
 #include "ImageTransformation.h"
 #include "Margins.h"
+#include "OcrEngine.h"
 #include "OrthogonalRotation.h"
 #include "PageSequence.h"
 #include "PageSpec.h"
@@ -31,6 +35,7 @@
 #include "filters/deskew/Settings.h"
 #include "filters/fix_orientation/Settings.h"
 #include "filters/output/DespeckleLevel.h"
+#include "filters/page_layout/OutputSizeOptions.h"
 #include "filters/page_layout/Params.h"
 #include "filters/page_layout/Settings.h"
 #include "filters/page_layout/Utils.h"
@@ -210,7 +215,141 @@ bool parsePoint01(const QJsonValue& val, const QString& ctx, QPointF* out, QStri
   return true;
 }
 
-bool parseLayoutDirection(const QJsonValue& val, ProjectEditApplier::ProjectPatch* out, QString* error) {
+template <typename EnumT, size_t N>
+bool parseMappedField(const QJsonObject& obj,
+                      const QString& ctx,
+                      const QString& key,
+                      const std::pair<const char*, EnumT> (&entries)[N],
+                      std::optional<EnumT>* out,
+                      QString* error) {
+  if (!obj.contains(key)) {
+    return true;
+  }
+  const QJsonValue val = obj[key];
+  const QString fieldCtx = ctx + QLatin1Char('.') + key;
+  if (!val.isString()) {
+    *error = QStringLiteral("%1 must be a string.").arg(fieldCtx);
+    return false;
+  }
+  const QString s = val.toString().trimmed().toLower();
+  for (const auto& entry : entries) {
+    if (s == QLatin1String(entry.first)) {
+      *out = entry.second;
+      return true;
+    }
+  }
+  *error = QStringLiteral("Unknown value \"%1\" in %2.").arg(val.toString(), fieldCtx);
+  return false;
+}
+
+bool parseOptionalBool(const QJsonObject& obj,
+                       const QString& ctx,
+                       const QString& key,
+                       std::optional<bool>* out,
+                       QString* error) {
+  if (!obj.contains(key)) {
+    return true;
+  }
+  if (!obj[key].isBool()) {
+    *error = QStringLiteral("%1.%2 must be a boolean.").arg(ctx, key);
+    return false;
+  }
+  *out = obj[key].toBool();
+  return true;
+}
+
+bool parseOptionalIntInRange(const QJsonObject& obj,
+                             const QString& ctx,
+                             const QString& key,
+                             const int minVal,
+                             const int maxVal,
+                             std::optional<int>* out,
+                             QString* error) {
+  if (!obj.contains(key)) {
+    return true;
+  }
+  const QJsonValue val = obj[key];
+  if (!val.isDouble()) {
+    *error = QStringLiteral("%1.%2 must be an integer in [%3, %4].").arg(ctx, key).arg(minVal).arg(maxVal);
+    return false;
+  }
+  const double raw = val.toDouble();
+  if (!std::isfinite(raw)) {
+    *error = QStringLiteral("%1.%2 must be an integer in [%3, %4].").arg(ctx, key).arg(minVal).arg(maxVal);
+    return false;
+  }
+  const int rounded = static_cast<int>(std::lround(raw));
+  if ((std::abs(raw - rounded) > 1e-6) || (rounded < minVal) || (rounded > maxVal)) {
+    *error = QStringLiteral("%1.%2 must be an integer in [%3, %4].").arg(ctx, key).arg(minVal).arg(maxVal);
+    return false;
+  }
+  *out = rounded;
+  return true;
+}
+
+bool parseOptionalDoubleInRange(const QJsonObject& obj,
+                                const QString& ctx,
+                                const QString& key,
+                                const double minVal,
+                                const double maxVal,
+                                std::optional<double>* out,
+                                QString* error) {
+  if (!obj.contains(key)) {
+    return true;
+  }
+  const QJsonValue val = obj[key];
+  if (!val.isDouble()) {
+    *error = QStringLiteral("%1.%2 must be a number in [%3, %4].").arg(ctx, key).arg(minVal).arg(maxVal);
+    return false;
+  }
+  const double v = val.toDouble();
+  if (!std::isfinite(v) || (v < minVal) || (v > maxVal)) {
+    *error = QStringLiteral("%1.%2 must be a number in [%3, %4].").arg(ctx, key).arg(minVal).arg(maxVal);
+    return false;
+  }
+  *out = v;
+  return true;
+}
+
+bool parseOptionalSizeMM(const QJsonObject& obj,
+                         const QString& ctx,
+                         const QString& key,
+                         std::optional<QSizeF>* out,
+                         QString* error) {
+  if (!obj.contains(key)) {
+    return true;
+  }
+  const QString fieldCtx = ctx + QLatin1Char('.') + key;
+  if (!obj[key].isObject()) {
+    *error = QStringLiteral("%1 must be an object with width and height.").arg(fieldCtx);
+    return false;
+  }
+  const QJsonObject sz = obj[key].toObject();
+  if (!checkAllowedKeys(sz, fieldCtx, {QStringLiteral("width"), QStringLiteral("height")}, error)) {
+    return false;
+  }
+  const QJsonValue wVal = sz.value(QStringLiteral("width"));
+  const QJsonValue hVal = sz.value(QStringLiteral("height"));
+  if (!wVal.isDouble() || !hVal.isDouble()) {
+    *error = QStringLiteral("%1 requires numeric width and height.").arg(fieldCtx);
+    return false;
+  }
+  const double w = wVal.toDouble();
+  const double h = hVal.toDouble();
+  constexpr double kMaxMM = page_layout::OutputSizeOptions::MAX_TARGET_SIZE_MM;
+  if (!std::isfinite(w) || !std::isfinite(h) || (w < 0.0) || (w > kMaxMM) || (h < 0.0) || (h > kMaxMM)) {
+    *error = QStringLiteral("%1 dimensions must be finite numbers in [0, %2].").arg(fieldCtx).arg(kMaxMM);
+    return false;
+  }
+  *out = QSizeF(w, h);
+  return true;
+}
+
+bool parseLayoutDirection(const QJsonObject& projectObj, ProjectEditApplier::ProjectPatch* out, QString* error) {
+  if (!projectObj.contains(QStringLiteral("layoutDirection"))) {
+    return true;
+  }
+  const QJsonValue val = projectObj["layoutDirection"];
   if (!val.isString()) {
     *error = QStringLiteral("project.layoutDirection must be \"LTR\" or \"RTL\".");
     return false;
@@ -228,24 +367,13 @@ bool parseLayoutDirection(const QJsonValue& val, ProjectEditApplier::ProjectPatc
   return false;
 }
 
-bool parseOcrLanguages(const QJsonValue& ocrVal, ProjectEditApplier::ProjectPatch* out, QString* error) {
-  if (!ocrVal.isObject()) {
-    *error = QStringLiteral("project.ocr must be an object.");
-    return false;
-  }
-  const QJsonObject ocrObj = ocrVal.toObject();
-  if (!checkAllowedKeys(ocrObj, QStringLiteral("project.ocr"), {QStringLiteral("languages")}, error)) {
-    return false;
-  }
-  if (!ocrObj.contains(QStringLiteral("languages"))) {
-    return true;
-  }
-  if (!ocrObj["languages"].isArray()) {
+bool parseOcrLanguagesList(const QJsonValue& langsVal, QStringList* out, QString* error) {
+  if (!langsVal.isArray()) {
     *error = QStringLiteral("project.ocr.languages must be an array of language codes.");
     return false;
   }
   QStringList langs;
-  const QJsonArray langArr = ocrObj["languages"].toArray();
+  const QJsonArray langArr = langsVal.toArray();
   for (const auto& v : langArr) {
     if (!v.isString() || v.toString().trimmed().isEmpty()) {
       *error = QStringLiteral("project.ocr.languages entries must be non-empty strings.");
@@ -253,11 +381,43 @@ bool parseOcrLanguages(const QJsonValue& ocrVal, ProjectEditApplier::ProjectPatc
     }
     langs.append(v.toString().trimmed());
   }
-  out->ocrLanguages = langs;
+  *out = std::move(langs);
   return true;
 }
 
-bool parseExportFormats(const QJsonValue& fmtVal, ProjectEditApplier::ProjectPatch* out, QString* error) {
+bool parseOcrPatch(const QJsonObject& projectObj, ProjectEditApplier::ProjectPatch* out, QString* error) {
+  if (!projectObj.contains(QStringLiteral("ocr"))) {
+    return true;
+  }
+  if (!projectObj["ocr"].isObject()) {
+    *error = QStringLiteral("project.ocr must be an object.");
+    return false;
+  }
+  const QJsonObject ocrObj = projectObj["ocr"].toObject();
+  const QString ctx = QStringLiteral("project.ocr");
+  if (!checkAllowedKeys(ocrObj, ctx, {QStringLiteral("languages"), QStringLiteral("pageLayout")}, error)) {
+    return false;
+  }
+  if (ocrObj.contains(QStringLiteral("languages"))) {
+    QStringList langs;
+    if (!parseOcrLanguagesList(ocrObj["languages"], &langs, error)) {
+      return false;
+    }
+    out->ocrLanguages = std::move(langs);
+  }
+  static constexpr std::pair<const char*, int> kOcrLayoutMap[] = {
+      {"auto", OcrEngine::AUTOMATIC_LAYOUT},
+      {"single-column", OcrEngine::SINGLE_COLUMN},
+      {"single-block", OcrEngine::SINGLE_BLOCK},
+  };
+  return parseMappedField(ocrObj, ctx, QStringLiteral("pageLayout"), kOcrLayoutMap, &out->ocrPageLayout, error);
+}
+
+bool parseExportFormats(const QJsonObject& projectObj, ProjectEditApplier::ProjectPatch* out, QString* error) {
+  if (!projectObj.contains(QStringLiteral("exportFormats"))) {
+    return true;
+  }
+  const QJsonValue fmtVal = projectObj["exportFormats"];
   if (!fmtVal.isArray()) {
     *error = QStringLiteral("project.exportFormats must be an array.");
     return false;
@@ -281,22 +441,169 @@ bool parseExportFormats(const QJsonValue& fmtVal, ProjectEditApplier::ProjectPat
   return true;
 }
 
-bool parseProjectPatch(const QJsonObject& obj, ProjectEditApplier::ProjectPatch* out, QString* error) {
-  if (!checkAllowedKeys(obj, QStringLiteral("project"),
-                        {QStringLiteral("layoutDirection"), QStringLiteral("ocr"), QStringLiteral("exportFormats")},
+bool parsePdfPatch(const QJsonObject& projectObj, ProjectEditApplier::ProjectPatch* out, QString* error) {
+  if (!projectObj.contains(QStringLiteral("pdf"))) {
+    return true;
+  }
+  const QString ctx = QStringLiteral("project.pdf");
+  if (!projectObj["pdf"].isObject()) {
+    *error = QStringLiteral("%1 must be an object.").arg(ctx);
+    return false;
+  }
+  const QJsonObject pdfObj = projectObj["pdf"].toObject();
+  if (!checkAllowedKeys(
+          pdfObj, ctx,
+          {QStringLiteral("colorCompression"), QStringLiteral("colorQuality"), QStringLiteral("backgroundScale"),
+           QStringLiteral("paletteCompression"), QStringLiteral("paletteQuality"), QStringLiteral("bitonalCompression"),
+           QStringLiteral("pdfA"), QStringLiteral("textLayer")},
+          error)) {
+    return false;
+  }
+  static constexpr std::pair<const char*, PdfCompression> kPdfColorMap[] = {
+      {"none", PdfCompression::NONE},
+      {"deflate", PdfCompression::DEFLATE},
+      {"jpeg", PdfCompression::JPEG},
+      {"jpeg2000", PdfCompression::JPEG2000},
+  };
+  static constexpr std::pair<const char*, PdfCompression> kPdfBitonalMap[] = {
+      {"none", PdfCompression::NONE},
+      {"deflate", PdfCompression::DEFLATE},
+      {"ccitt-g4", PdfCompression::CCITT_G4},
+      {"jbig2", PdfCompression::JBIG2},
+  };
+  ProjectEditApplier::PdfPatch patch;
+  const bool ok
+      = parseMappedField(pdfObj, ctx, QStringLiteral("colorCompression"), kPdfColorMap, &patch.colorCompression, error)
+        && parseOptionalIntInRange(pdfObj, ctx, QStringLiteral("colorQuality"), 10, 100, &patch.colorQuality, error)
+        && parseOptionalIntInRange(pdfObj, ctx, QStringLiteral("backgroundScale"), 1, 3, &patch.backgroundScale, error)
+        && parseMappedField(pdfObj, ctx, QStringLiteral("paletteCompression"), kPdfColorMap, &patch.paletteCompression,
+                            error)
+        && parseOptionalIntInRange(pdfObj, ctx, QStringLiteral("paletteQuality"), 10, 100, &patch.paletteQuality, error)
+        && parseMappedField(pdfObj, ctx, QStringLiteral("bitonalCompression"), kPdfBitonalMap,
+                            &patch.bitonalCompression, error)
+        && parseOptionalBool(pdfObj, ctx, QStringLiteral("pdfA"), &patch.pdfA, error)
+        && parseOptionalBool(pdfObj, ctx, QStringLiteral("textLayer"), &patch.textLayer, error);
+  if (!ok) {
+    return false;
+  }
+  out->pdf = patch;
+  return true;
+}
+
+bool parseTiffCompressionPatch(const QJsonObject& projectObj, ProjectEditApplier::ProjectPatch* out, QString* error) {
+  if (!projectObj.contains(QStringLiteral("tiffCompression"))) {
+    return true;
+  }
+  const QString ctx = QStringLiteral("project.tiffCompression");
+  if (!projectObj["tiffCompression"].isObject()) {
+    *error = QStringLiteral("%1 must be an object.").arg(ctx);
+    return false;
+  }
+  const QJsonObject tcObj = projectObj["tiffCompression"].toObject();
+  if (!checkAllowedKeys(
+          tcObj, ctx,
+          {QStringLiteral("bw"), QStringLiteral("color"), QStringLiteral("jpegQuality"), QStringLiteral("palette")},
+          error)) {
+    return false;
+  }
+  static constexpr std::pair<const char*, int> kTiffBwMap[] = {
+      {"none", COMPRESSION_NONE},          {"lzw", COMPRESSION_LZW},
+      {"deflate", COMPRESSION_DEFLATE},    {"lzma", COMPRESSION_LZMA},
+      {"ccitt-g4", COMPRESSION_CCITTFAX4},
+  };
+  static constexpr std::pair<const char*, int> kTiffColorMap[] = {
+      {"none", COMPRESSION_NONE}, {"lzw", COMPRESSION_LZW},   {"deflate", COMPRESSION_DEFLATE},
+      {"lzma", COMPRESSION_LZMA}, {"jpeg", COMPRESSION_JPEG},
+  };
+  static constexpr std::pair<const char*, int> kTiffPaletteMap[] = {
+      {"none", COMPRESSION_NONE},
+      {"lzw", COMPRESSION_LZW},
+      {"deflate", COMPRESSION_DEFLATE},
+      {"lzma", COMPRESSION_LZMA},
+  };
+  ProjectEditApplier::TiffCompressionPatch patch;
+  const bool ok
+      = parseMappedField(tcObj, ctx, QStringLiteral("bw"), kTiffBwMap, &patch.bw, error)
+        && parseMappedField(tcObj, ctx, QStringLiteral("color"), kTiffColorMap, &patch.color, error)
+        && parseOptionalIntInRange(tcObj, ctx, QStringLiteral("jpegQuality"), TiffWriter::Compression::MIN_JPEG_QUALITY,
+                                   TiffWriter::Compression::MAX_JPEG_QUALITY, &patch.jpegQuality, error)
+        && parseMappedField(tcObj, ctx, QStringLiteral("palette"), kTiffPaletteMap, &patch.palette, error);
+  if (!ok) {
+    return false;
+  }
+  out->tiffCompression = patch;
+  return true;
+}
+
+bool parseOutputSizeOptionsPatch(const QJsonObject& projectObj, ProjectEditApplier::ProjectPatch* out, QString* error) {
+  if (!projectObj.contains(QStringLiteral("outputSizeOptions"))) {
+    return true;
+  }
+  const QString ctx = QStringLiteral("project.outputSizeOptions");
+  if (!projectObj["outputSizeOptions"].isObject()) {
+    *error = QStringLiteral("%1 must be an object.").arg(ctx);
+    return false;
+  }
+  const QJsonObject osObj = projectObj["outputSizeOptions"].toObject();
+  if (!checkAllowedKeys(osObj, ctx,
+                        {QStringLiteral("ownTargetSize"), QStringLiteral("targetSizeMM"),
+                         QStringLiteral("maxEnlargePercent"), QStringLiteral("minReducePercent")},
                         error)) {
     return false;
   }
-  if (obj.contains(QStringLiteral("layoutDirection")) && !parseLayoutDirection(obj["layoutDirection"], out, error)) {
+  ProjectEditApplier::OutputSizeOptionsPatch patch;
+  const bool ok = parseOptionalBool(osObj, ctx, QStringLiteral("ownTargetSize"), &patch.ownTargetSize, error)
+                  && parseOptionalSizeMM(osObj, ctx, QStringLiteral("targetSizeMM"), &patch.targetSizeMM, error)
+                  && parseOptionalIntInRange(osObj, ctx, QStringLiteral("maxEnlargePercent"), 100, 1000,
+                                             &patch.maxEnlargePercent, error)
+                  && parseOptionalIntInRange(osObj, ctx, QStringLiteral("minReducePercent"), 1, 100,
+                                             &patch.minReducePercent, error);
+  if (!ok) {
     return false;
   }
-  if (obj.contains(QStringLiteral("ocr")) && !parseOcrLanguages(obj["ocr"], out, error)) {
-    return false;
-  }
-  if (obj.contains(QStringLiteral("exportFormats")) && !parseExportFormats(obj["exportFormats"], out, error)) {
-    return false;
-  }
+  out->outputSizeOptions = patch;
   return true;
+}
+
+bool parsePageDetectionPatch(const QJsonObject& projectObj, ProjectEditApplier::ProjectPatch* out, QString* error) {
+  if (!projectObj.contains(QStringLiteral("pageDetection"))) {
+    return true;
+  }
+  const QString ctx = QStringLiteral("project.pageDetection");
+  if (!projectObj["pageDetection"].isObject()) {
+    *error = QStringLiteral("%1 must be an object.").arg(ctx);
+    return false;
+  }
+  const QJsonObject pdObj = projectObj["pageDetection"].toObject();
+  if (!checkAllowedKeys(pdObj, ctx, {QStringLiteral("boxMM"), QStringLiteral("tolerance")}, error)) {
+    return false;
+  }
+  ProjectEditApplier::PageDetectionPatch patch;
+  const bool ok
+      = parseOptionalSizeMM(pdObj, ctx, QStringLiteral("boxMM"), &patch.boxMM, error)
+        && parseOptionalDoubleInRange(pdObj, ctx, QStringLiteral("tolerance"), 0.0, 1.0, &patch.tolerance, error);
+  if (!ok) {
+    return false;
+  }
+  out->pageDetection = patch;
+  return true;
+}
+
+bool parseProjectPatch(const QJsonObject& obj, ProjectEditApplier::ProjectPatch* out, QString* error) {
+  const QString ctx = QStringLiteral("project");
+  if (!checkAllowedKeys(obj, ctx,
+                        {QStringLiteral("layoutDirection"), QStringLiteral("ocr"), QStringLiteral("exportFormats"),
+                         QStringLiteral("pdf"), QStringLiteral("tiffCompression"),
+                         QStringLiteral("blackOnWhiteDetection"), QStringLiteral("blackOnWhiteAtOutput"),
+                         QStringLiteral("outputSizeOptions"), QStringLiteral("pageDetection")},
+                        error)) {
+    return false;
+  }
+  return parseLayoutDirection(obj, out, error) && parseOcrPatch(obj, out, error) && parseExportFormats(obj, out, error)
+         && parsePdfPatch(obj, out, error) && parseTiffCompressionPatch(obj, out, error)
+         && parseOptionalBool(obj, ctx, QStringLiteral("blackOnWhiteDetection"), &out->blackOnWhiteDetection, error)
+         && parseOptionalBool(obj, ctx, QStringLiteral("blackOnWhiteAtOutput"), &out->blackOnWhiteAtOutput, error)
+         && parseOutputSizeOptionsPatch(obj, out, error) && parsePageDetectionPatch(obj, out, error);
 }
 
 bool parseFixOrientationPatch(const QJsonObject& obj,
@@ -1334,25 +1641,103 @@ page_layout::Alignment mergeAlignment(page_layout::Alignment base, const Project
   return base;
 }
 
-void applyProjectToProcessingOptions(const ProjectEditApplier::ProjectPatch& patch, ProcessingOptions& opts) {
-  if (patch.ocrLanguages) {
-    opts.ocr.languages = *patch.ocrLanguages;
+template <typename T>
+void assignIfSet(const std::optional<T>& src, T& dst) {
+  if (src) {
+    dst = *src;
   }
+}
+
+void applyPdfPatch(const ProjectEditApplier::PdfPatch& patch, ProcessingOptions::Pdf& pdf) {
+  assignIfSet(patch.colorCompression, pdf.colorCompression);
+  assignIfSet(patch.colorQuality, pdf.colorQuality);
+  assignIfSet(patch.backgroundScale, pdf.backgroundScale);
+  assignIfSet(patch.paletteCompression, pdf.paletteCompression);
+  assignIfSet(patch.paletteQuality, pdf.paletteQuality);
+  assignIfSet(patch.bitonalCompression, pdf.bitonalCompression);
+  assignIfSet(patch.pdfA, pdf.pdfA);
+  assignIfSet(patch.textLayer, pdf.textLayer);
+}
+
+void applyTiffCompressionPatch(const ProjectEditApplier::TiffCompressionPatch& patch, TiffWriter::Compression& tiff) {
+  assignIfSet(patch.bw, tiff.bw);
+  assignIfSet(patch.color, tiff.color);
+  assignIfSet(patch.jpegQuality, tiff.jpegQuality);
+  assignIfSet(patch.palette, tiff.palette);
+}
+
+void applyExportFormatsPatch(const QStringList& formatsList, ProcessingOptions::Formats& formats) {
+  formats.pdf = false;
+  formats.txt = false;
+  formats.hocr = false;
+  formats.alto = false;
+  for (const QString& f : formatsList) {
+    if (f == QLatin1String("pdf")) {
+      formats.pdf = true;
+    } else if (f == QLatin1String("txt")) {
+      formats.txt = true;
+    } else if (f == QLatin1String("hocr")) {
+      formats.hocr = true;
+    } else if (f == QLatin1String("alto")) {
+      formats.alto = true;
+    }
+  }
+}
+
+void applyProjectToProcessingOptions(const ProjectEditApplier::ProjectPatch& patch, ProcessingOptions& opts) {
+  assignIfSet(patch.ocrLanguages, opts.ocr.languages);
+  assignIfSet(patch.ocrPageLayout, opts.ocr.pageLayout);
   if (patch.exportFormats) {
-    opts.formats.pdf = false;
-    opts.formats.txt = false;
-    opts.formats.hocr = false;
-    opts.formats.alto = false;
-    for (const QString& f : *patch.exportFormats) {
-      if (f == QLatin1String("pdf")) {
-        opts.formats.pdf = true;
-      } else if (f == QLatin1String("txt")) {
-        opts.formats.txt = true;
-      } else if (f == QLatin1String("hocr")) {
-        opts.formats.hocr = true;
-      } else if (f == QLatin1String("alto")) {
-        opts.formats.alto = true;
-      }
+    applyExportFormatsPatch(*patch.exportFormats, opts.formats);
+  }
+  if (patch.pdf) {
+    applyPdfPatch(*patch.pdf, opts.pdf);
+  }
+  if (patch.tiffCompression) {
+    applyTiffCompressionPatch(*patch.tiffCompression, opts.tiffCompression);
+  }
+  assignIfSet(patch.blackOnWhiteDetection, opts.blackOnWhiteDetection);
+  assignIfSet(patch.blackOnWhiteAtOutput, opts.blackOnWhiteAtOutput);
+}
+
+page_layout::OutputSizeOptions mergeOutputSizeOptions(page_layout::OutputSizeOptions base,
+                                                      const ProjectEditApplier::OutputSizeOptionsPatch& patch) {
+  if (patch.ownTargetSize) {
+    base.setOwnTargetSize(*patch.ownTargetSize);
+  }
+  if (patch.targetSizeMM) {
+    base.setTargetSizeMM(*patch.targetSizeMM);
+  }
+  if (patch.maxEnlargePercent) {
+    base.setMaxEnlargePercent(*patch.maxEnlargePercent);
+  }
+  if (patch.minReducePercent) {
+    base.setMinReducePercent(*patch.minReducePercent);
+  }
+  return base;
+}
+
+void applyProjectToSession(const ProjectEditApplier::ProjectPatch& project, ProjectSession& session) {
+  if (project.layoutDirection) {
+    session.pages->setLayoutDirection(*project.layoutDirection);
+    session.outFileNameGen.setLayoutDirection(*project.layoutDirection);
+  }
+  StageSequence& stages = *session.stages;
+  if (project.outputSizeOptions) {
+    const auto plSettings = stages.pageLayoutFilter()->settings();
+    plSettings->setOutputSizeOptions(
+        mergeOutputSizeOptions(plSettings->outputSizeOptions(), *project.outputSizeOptions));
+    DefaultParams::PageLayoutParams pl = stages.defaultParams()->getPageLayoutParams();
+    pl.setOutputSizeOptions(mergeOutputSizeOptions(pl.getOutputSizeOptions(), *project.outputSizeOptions));
+    stages.defaultParams()->setPageLayoutParams(pl);
+  }
+  if (project.pageDetection) {
+    const auto scSettings = stages.selectContentFilter()->settings();
+    if (project.pageDetection->boxMM) {
+      scSettings->setPageDetectionBox(*project.pageDetection->boxMM);
+    }
+    if (project.pageDetection->tolerance) {
+      scSettings->setPageDetectionTolerance(*project.pageDetection->tolerance);
     }
   }
 }
@@ -2010,6 +2395,16 @@ void ProjectEditApplier::applyToStartValues(const Document& doc, DefaultParams& 
       ps.setPageOrder(*doc.project->layoutDirection);
       startValues.setPageSplitParams(ps);
     }
+    if (doc.project->outputSizeOptions) {
+      DefaultParams::PageLayoutParams pl = startValues.getPageLayoutParams();
+      pl.setOutputSizeOptions(mergeOutputSizeOptions(pl.getOutputSizeOptions(), *doc.project->outputSizeOptions));
+      startValues.setPageLayoutParams(pl);
+    }
+    if (doc.project->pageDetection && doc.project->pageDetection->boxMM) {
+      DefaultParams::SelectContentParams sc = startValues.getSelectContentParams();
+      sc.setPageRectSize(*doc.project->pageDetection->boxMM);
+      startValues.setSelectContentParams(sc);
+    }
   }
   if (doc.defaults) {
     applyDefaultsToDefaultParams(*doc.defaults, startValues);
@@ -2055,10 +2450,7 @@ bool ProjectEditApplier::applyToSession(const Document& doc,
   // Phase 2: apply project, defaults, imageEdits, and edits.
   if (doc.project) {
     applyProjectToProcessingOptions(*doc.project, *stages.processingOptions());
-    if (doc.project->layoutDirection) {
-      session.pages->setLayoutDirection(*doc.project->layoutDirection);
-      session.outFileNameGen.setLayoutDirection(*doc.project->layoutDirection);
-    }
+    applyProjectToSession(*doc.project, session);
   }
 
   if (doc.defaults) {

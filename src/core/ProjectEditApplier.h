@@ -7,6 +7,7 @@
 #include <QByteArray>
 #include <QPointF>
 #include <QRectF>
+#include <QSizeF>
 #include <QString>
 #include <QStringList>
 #include <optional>
@@ -16,6 +17,7 @@
 #include "AutoManualMode.h"
 #include "ImageId.h"
 #include "PageId.h"
+#include "PdfCompression.h"
 #include "filters/output/Filter.h"
 #include "filters/page_layout/Alignment.h"
 #include "filters/page_split/LayoutType.h"
@@ -29,10 +31,47 @@ struct ProjectSession;
  */
 class ProjectEditApplier {
  public:
+  struct PdfPatch {
+    std::optional<PdfCompression> colorCompression;
+    std::optional<int> colorQuality;
+    std::optional<int> backgroundScale;
+    std::optional<PdfCompression> paletteCompression;
+    std::optional<int> paletteQuality;
+    std::optional<PdfCompression> bitonalCompression;
+    std::optional<bool> pdfA;
+    std::optional<bool> textLayer;
+  };
+
+  struct TiffCompressionPatch {
+    std::optional<int> bw;
+    std::optional<int> color;
+    std::optional<int> jpegQuality;
+    std::optional<int> palette;
+  };
+
+  struct OutputSizeOptionsPatch {
+    std::optional<bool> ownTargetSize;
+    std::optional<QSizeF> targetSizeMM;
+    std::optional<int> maxEnlargePercent;
+    std::optional<int> minReducePercent;
+  };
+
+  struct PageDetectionPatch {
+    std::optional<QSizeF> boxMM;
+    std::optional<double> tolerance;
+  };
+
   struct ProjectPatch {
     std::optional<Qt::LayoutDirection> layoutDirection;
     std::optional<QStringList> ocrLanguages;
+    std::optional<int> ocrPageLayout;
     std::optional<QStringList> exportFormats;
+    std::optional<PdfPatch> pdf;
+    std::optional<TiffCompressionPatch> tiffCompression;
+    std::optional<bool> blackOnWhiteDetection;
+    std::optional<bool> blackOnWhiteAtOutput;
+    std::optional<OutputSizeOptionsPatch> outputSizeOptions;
+    std::optional<PageDetectionPatch> pageDetection;
   };
 
   struct FixOrientationPatch {

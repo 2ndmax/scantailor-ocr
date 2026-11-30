@@ -8,6 +8,7 @@
 #include <DefaultParamsProvider.h>
 #include <ImageFileInfo.h>
 #include <ImageId.h>
+#include <OcrEngine.h>
 #include <PageId.h>
 #include <PageSequence.h>
 #include <ProcessingOptions.h>
@@ -3670,8 +3671,36 @@ BOOST_AUTO_TEST_CASE(apply_project_info_roundtrip_parity) {
       "schemaVersion": 1,
       "project": {
         "layoutDirection": "RTL",
-        "ocr": { "languages": ["deu", "eng"] },
-        "exportFormats": ["pdf", "txt", "hocr", "alto"]
+        "ocr": { "languages": ["deu", "eng"], "pageLayout": "single-column" },
+        "exportFormats": ["pdf", "txt", "hocr", "alto"],
+        "pdf": {
+          "colorCompression": "jpeg2000",
+          "colorQuality": 72,
+          "backgroundScale": 3,
+          "paletteCompression": "jpeg",
+          "paletteQuality": 64,
+          "bitonalCompression": "ccitt-g4",
+          "pdfA": false,
+          "textLayer": false
+        },
+        "tiffCompression": {
+          "bw": "deflate",
+          "color": "jpeg",
+          "jpegQuality": 77,
+          "palette": "lzma"
+        },
+        "blackOnWhiteDetection": false,
+        "blackOnWhiteAtOutput": false,
+        "outputSizeOptions": {
+          "ownTargetSize": true,
+          "targetSizeMM": { "width": 148.5, "height": 210.0 },
+          "maxEnlargePercent": 220,
+          "minReducePercent": 40
+        },
+        "pageDetection": {
+          "boxMM": { "width": 140.0, "height": 205.5 },
+          "tolerance": 0.25
+        }
       },
       "defaults": {
         "fixOrientation": { "rotation": 90 },
@@ -3721,10 +3750,43 @@ BOOST_AUTO_TEST_CASE(apply_project_info_roundtrip_parity) {
 
     const QJsonObject proj = info["project"].toObject();
     BOOST_CHECK_EQUAL(proj["layoutDirection"].toString().toStdString(), "RTL");
-    BOOST_REQUIRE_EQUAL(proj["ocr"].toObject()["languages"].toArray().size(), 2);
-    BOOST_CHECK_EQUAL(proj["ocr"].toObject()["languages"].toArray()[0].toString().toStdString(), "deu");
-    BOOST_CHECK_EQUAL(proj["ocr"].toObject()["languages"].toArray()[1].toString().toStdString(), "eng");
+    const QJsonObject ocr = proj["ocr"].toObject();
+    BOOST_REQUIRE_EQUAL(ocr["languages"].toArray().size(), 2);
+    BOOST_CHECK_EQUAL(ocr["languages"].toArray()[0].toString().toStdString(), "deu");
+    BOOST_CHECK_EQUAL(ocr["languages"].toArray()[1].toString().toStdString(), "eng");
+    BOOST_CHECK_EQUAL(ocr["pageLayout"].toString().toStdString(), "single-column");
     BOOST_CHECK_EQUAL(proj["exportFormats"].toArray().size(), 4);
+
+    const QJsonObject pdf = proj["pdf"].toObject();
+    BOOST_CHECK_EQUAL(pdf["colorCompression"].toString().toStdString(), "jpeg2000");
+    BOOST_CHECK_EQUAL(pdf["colorQuality"].toInt(), 72);
+    BOOST_CHECK_EQUAL(pdf["backgroundScale"].toInt(), 3);
+    BOOST_CHECK_EQUAL(pdf["paletteCompression"].toString().toStdString(), "jpeg");
+    BOOST_CHECK_EQUAL(pdf["paletteQuality"].toInt(), 64);
+    BOOST_CHECK_EQUAL(pdf["bitonalCompression"].toString().toStdString(), "ccitt-g4");
+    BOOST_CHECK_EQUAL(pdf["pdfA"].toBool(), false);
+    BOOST_CHECK_EQUAL(pdf["textLayer"].toBool(), false);
+
+    const QJsonObject tc = proj["tiffCompression"].toObject();
+    BOOST_CHECK_EQUAL(tc["bw"].toString().toStdString(), "deflate");
+    BOOST_CHECK_EQUAL(tc["color"].toString().toStdString(), "jpeg");
+    BOOST_CHECK_EQUAL(tc["jpegQuality"].toInt(), 77);
+    BOOST_CHECK_EQUAL(tc["palette"].toString().toStdString(), "lzma");
+
+    BOOST_CHECK_EQUAL(proj["blackOnWhiteDetection"].toBool(), false);
+    BOOST_CHECK_EQUAL(proj["blackOnWhiteAtOutput"].toBool(), false);
+
+    const QJsonObject oso = proj["outputSizeOptions"].toObject();
+    BOOST_CHECK_EQUAL(oso["ownTargetSize"].toBool(), true);
+    BOOST_CHECK_CLOSE(oso["targetSizeMM"].toObject()["width"].toDouble(), 148.5, 1e-4);
+    BOOST_CHECK_CLOSE(oso["targetSizeMM"].toObject()["height"].toDouble(), 210.0, 1e-4);
+    BOOST_CHECK_EQUAL(oso["maxEnlargePercent"].toInt(), 220);
+    BOOST_CHECK_EQUAL(oso["minReducePercent"].toInt(), 40);
+
+    const QJsonObject pd = proj["pageDetection"].toObject();
+    BOOST_CHECK_CLOSE(pd["boxMM"].toObject()["width"].toDouble(), 140.0, 1e-4);
+    BOOST_CHECK_CLOSE(pd["boxMM"].toObject()["height"].toDouble(), 205.5, 1e-4);
+    BOOST_CHECK_CLOSE(pd["tolerance"].toDouble(), 0.25, 1e-4);
 
     const QJsonObject def = info["defaults"].toObject();
     BOOST_CHECK_EQUAL(def["fixOrientation"].toObject()["rotation"].toInt(), 90);
@@ -3930,6 +3992,103 @@ BOOST_AUTO_TEST_CASE(apply_project_info_roundtrip_parity) {
     BOOST_CHECK_MESSAGE(ProjectEditApplier::parse(QJsonDocument(roundtrip).toJson(), &reparsed, &parseErr),
                         parseErr.toStdString());
   }
+}
+
+BOOST_AUTO_TEST_CASE(apply_project_settings_validation_and_defaults) {
+  // Invalid project settings are rejected with a hard parse error.
+  for (
+      const QByteArray& badJson : {
+          QByteArray(R"json({"schemaVersion":1,"project":{"ocr":{"pageLayout":"invalid"}}})json"),
+          QByteArray(R"json({"schemaVersion":1,"project":{"ocr":{"pageLayout":0}}})json"),
+          QByteArray(R"json({"schemaVersion":1,"project":{"ocr":{"unknown":true}}})json"),
+          QByteArray(R"json({"schemaVersion":1,"project":{"pdf":{"colorCompression":"ccitt-g4"}}})json"),
+          QByteArray(R"json({"schemaVersion":1,"project":{"pdf":{"paletteCompression":"jbig2"}}})json"),
+          QByteArray(R"json({"schemaVersion":1,"project":{"pdf":{"bitonalCompression":"jpeg"}}})json"),
+          QByteArray(R"json({"schemaVersion":1,"project":{"pdf":{"colorQuality":9}}})json"),
+          QByteArray(R"json({"schemaVersion":1,"project":{"pdf":{"colorQuality":101}}})json"),
+          QByteArray(R"json({"schemaVersion":1,"project":{"pdf":{"colorQuality":85.5}}})json"),
+          QByteArray(R"json({"schemaVersion":1,"project":{"pdf":{"paletteQuality":5}}})json"),
+          QByteArray(R"json({"schemaVersion":1,"project":{"pdf":{"paletteQuality":120}}})json"),
+          QByteArray(R"json({"schemaVersion":1,"project":{"pdf":{"backgroundScale":0}}})json"),
+          QByteArray(R"json({"schemaVersion":1,"project":{"pdf":{"backgroundScale":4}}})json"),
+          QByteArray(R"json({"schemaVersion":1,"project":{"pdf":{"backgroundScale":1.5}}})json"),
+          QByteArray(R"json({"schemaVersion":1,"project":{"pdf":{"pdfA":1}}})json"),
+          QByteArray(R"json({"schemaVersion":1,"project":{"pdf":{"textLayer":"yes"}}})json"),
+          QByteArray(R"json({"schemaVersion":1,"project":{"pdf":{"unknownKey":1}}})json"),
+          QByteArray(R"json({"schemaVersion":1,"project":{"tiffCompression":{"bw":"jpeg"}}})json"),
+          QByteArray(R"json({"schemaVersion":1,"project":{"tiffCompression":{"color":"ccitt-g4"}}})json"),
+          QByteArray(R"json({"schemaVersion":1,"project":{"tiffCompression":{"palette":"jpeg"}}})json"),
+          QByteArray(R"json({"schemaVersion":1,"project":{"tiffCompression":{"jpegQuality":9}}})json"),
+          QByteArray(R"json({"schemaVersion":1,"project":{"tiffCompression":{"jpegQuality":101}}})json"),
+          QByteArray(R"json({"schemaVersion":1,"project":{"tiffCompression":{"extra":1}}})json"),
+          QByteArray(R"json({"schemaVersion":1,"project":{"blackOnWhiteDetection":1}})json"),
+          QByteArray(R"json({"schemaVersion":1,"project":{"blackOnWhiteAtOutput":"false"}})json"),
+          QByteArray(R"json({"schemaVersion":1,"project":{"outputSizeOptions":{"ownTargetSize":"no"}}})json"),
+          QByteArray(
+              R"json({"schemaVersion":1,"project":{"outputSizeOptions":{"targetSizeMM":{"width":-1.0,"height":10.0}}}})json"),
+          QByteArray(
+              R"json({"schemaVersion":1,"project":{"outputSizeOptions":{"targetSizeMM":{"width":100000.0,"height":10.0}}}})json"),
+          QByteArray(R"json({"schemaVersion":1,"project":{"outputSizeOptions":{"targetSizeMM":{"width":10.0}}}})json"),
+          QByteArray(
+              R"json({"schemaVersion":1,"project":{"outputSizeOptions":{"targetSizeMM":{"width":10.0,"height":10.0,"depth":1.0}}}})json"),
+          QByteArray(R"json({"schemaVersion":1,"project":{"outputSizeOptions":{"maxEnlargePercent":99}}})json"),
+          QByteArray(R"json({"schemaVersion":1,"project":{"outputSizeOptions":{"maxEnlargePercent":1001}}})json"),
+          QByteArray(R"json({"schemaVersion":1,"project":{"outputSizeOptions":{"minReducePercent":0}}})json"),
+          QByteArray(R"json({"schemaVersion":1,"project":{"outputSizeOptions":{"minReducePercent":101}}})json"),
+          QByteArray(R"json({"schemaVersion":1,"project":{"outputSizeOptions":{"unknown":true}}})json"),
+          QByteArray(R"json({"schemaVersion":1,"project":{"pageDetection":{"tolerance":1.01}}})json"),
+          QByteArray(R"json({"schemaVersion":1,"project":{"pageDetection":{"tolerance":-0.01}}})json"),
+          QByteArray(R"json({"schemaVersion":1,"project":{"pageDetection":{"tolerance":"0.1"}}})json"),
+          QByteArray(
+              R"json({"schemaVersion":1,"project":{"pageDetection":{"boxMM":{"width":10.0,"height":-1.0}}}})json"),
+          QByteArray(
+              R"json({"schemaVersion":1,"project":{"pageDetection":{"boxMM":{"width":10.0,"height":20.0,"extra":0}}}})json"),
+          QByteArray(R"json({"schemaVersion":1,"project":{"pageDetection":{"unknown":1}}})json"),
+          QByteArray(R"json({"schemaVersion":1,"project":{"unknownSection":{}}})json"),
+      }) {
+    ProjectEditApplier::Document doc;
+    QString err;
+    BOOST_CHECK_MESSAGE(!ProjectEditApplier::parse(badJson, &doc, &err), badJson.constData());
+    BOOST_CHECK(!err.isEmpty());
+  }
+
+  // Default invalid targetSizeMM serializes to {0.0, 0.0} in --project-info, and partial patches merge cleanly.
+  QTemporaryDir dir;
+  BOOST_REQUIRE(dir.isValid());
+  const QString projectFile = createProject(dir, 300);
+  BOOST_REQUIRE(!projectFile.isEmpty());
+
+  QString infoOut;
+  QString infoErr;
+  QTextStream infoOutStream(&infoOut);
+  QTextStream infoErrStream(&infoErr);
+  BOOST_CHECK_EQUAL(CommandLineRun::projectInfo(projectFile, infoOutStream, infoErrStream), CommandLineRun::SUCCESS);
+  const QJsonObject initialProj = QJsonDocument::fromJson(infoOut.toUtf8()).object()["project"].toObject();
+  const QJsonObject initialTarget = initialProj["outputSizeOptions"].toObject()["targetSizeMM"].toObject();
+  BOOST_CHECK_CLOSE(initialTarget["width"].toDouble(), 0.0, 1e-6);
+  BOOST_CHECK_CLOSE(initialTarget["height"].toDouble(), 0.0, 1e-6);
+  BOOST_CHECK_EQUAL(initialProj["ocr"].toObject()["pageLayout"].toString().toStdString(), "auto");
+
+  // applyToStartValues sets outputSizeOptions and pageDetection.boxMM on DefaultParams.
+  const QByteArray patchJson = R"json({
+    "schemaVersion": 1,
+    "project": {
+      "ocr": { "pageLayout": "single-block" },
+      "pdf": { "colorQuality": 90 },
+      "outputSizeOptions": { "maxEnlargePercent": 180 },
+      "pageDetection": { "boxMM": { "width": 150.0, "height": 220.0 }, "tolerance": 0.2 }
+    }
+  })json";
+  ProjectEditApplier::Document doc;
+  QString parseErr;
+  BOOST_REQUIRE_MESSAGE(ProjectEditApplier::parse(patchJson, &doc, &parseErr), parseErr.toStdString());
+  DefaultParams startValues;
+  ProjectEditApplier::applyToStartValues(doc, startValues);
+  BOOST_CHECK_EQUAL(startValues.getProcessingOptions().ocr.pageLayout, static_cast<int>(OcrEngine::SINGLE_BLOCK));
+  BOOST_CHECK_EQUAL(startValues.getProcessingOptions().pdf.colorQuality, 90);
+  BOOST_CHECK_EQUAL(startValues.getPageLayoutParams().getOutputSizeOptions().maxEnlargePercent(), 180);
+  BOOST_CHECK_CLOSE(startValues.getSelectContentParams().getPageRectSize().width(), 150.0, 1e-4);
+  BOOST_CHECK_CLOSE(startValues.getSelectContentParams().getPageRectSize().height(), 220.0, 1e-4);
 }
 
 BOOST_AUTO_TEST_CASE(test_render_contact_sheet_builds_grid_manifest_and_png) {
