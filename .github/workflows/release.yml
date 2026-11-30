@@ -94,7 +94,7 @@ jobs:
           "| File | Size | SHA256 |`n|---|---|---|`n| $($zip.Name) | $([Math]::Round($zip.Length / 1MB, 1)) MB | ``$hash`` |" >> $env:GITHUB_STEP_SUMMARY
 
       - name: Upload Windows ZIP artifact
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows-zip
           path: build/package/*.zip
@@ -131,7 +131,7 @@ jobs:
         run: ./build-deb.sh build
 
       - name: Upload .deb artifact
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: deb-package
           path: scantailor-ocr_*_amd64.deb
@@ -230,7 +230,7 @@ jobs:
           mv "$OUT" "../scantailor-ocr-${VERSION}-x86_64.AppImage"
 
       - name: Upload AppImage artifact
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: appimage
           path: scantailor-ocr-*-x86_64.AppImage
