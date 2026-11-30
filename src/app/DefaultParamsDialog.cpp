@@ -156,6 +156,7 @@ DefaultParamsDialog::DefaultParamsDialog(QWidget* parent)
   QList<QGridLayout*> binarizationGrids = binarizationOptions->findChildren<QGridLayout*>();
   binarizationGrids.append(allMethodsLayout);
   WidgetUtils::alignLabelColumns(binarizationGrids);
+  WidgetUtils::alignLabelColumns({pageDetectionGridLayout, gridLayout_6, contentDetectOptionsGrid});
   // The fields of the enhancement filters start at the same place; column 0 is the indent.
   WidgetUtils::alignLabelColumns(
       {chromaOptionsLayout, subtractBgOptionsLayout, knnOptionsLayout, wienerOptionsLayout, sharpenOptionsLayout}, 1);
@@ -172,8 +173,8 @@ DefaultParamsDialog::DefaultParamsDialog(QWidget* parent)
   for (QSpinBox* spinBox : {maxEnlargeSpinBox, minReduceSpinBox}) {
     WidgetUtils::setNumberFieldWidth(spinBox, 1000);
   }
-  for (QSpinBox* spinBox : {fillFactorSpinBox, borderToleranceSpinBox, pictureShapeSensitivitySB,
-                            colorDetectionMinColorSB, colorDetectionMinPictureSB}) {
+  for (QSpinBox* spinBox : {fillFactorSpinBox, borderToleranceSpinBox, pageDetectionToleranceSB,
+                            pictureShapeSensitivitySB, colorDetectionMinColorSB, colorDetectionMinPictureSB}) {
     WidgetUtils::setNumberFieldWidth(spinBox, 100);
   }
   // Pixel fields of the filters are as wide as "999 px", fields without a unit as "-100".
@@ -435,11 +436,16 @@ void DefaultParamsDialog::updateDeskewDisplay(const DefaultParams::DeskewParams&
   }
 }
 
+void DefaultParamsDialog::updatePageDetectControls(const AutoManualMode mode) {
+  pageDetectOptions->setEnabled(mode != MODE_DISABLED);
+  fineTuneBtn->setEnabled(mode == MODE_AUTO);
+  pageDetectionWidget->setEnabled(mode == MODE_AUTO);
+  dimensionsWidget->setEnabled(mode == MODE_MANUAL);
+}
+
 void DefaultParamsDialog::updateSelectContentDisplay(const DefaultParams::SelectContentParams& params) {
   const AutoManualMode pageDetectMode = params.getPageDetectMode();
-  pageDetectOptions->setEnabled(pageDetectMode != MODE_DISABLED);
-  fineTuneBtn->setEnabled(pageDetectMode == MODE_AUTO);
-  dimensionsWidget->setEnabled(pageDetectMode == MODE_MANUAL);
+  updatePageDetectControls(pageDetectMode);
   switch (pageDetectMode) {
     case MODE_AUTO:
       pageDetectAutoBtn->setChecked(true);
@@ -462,6 +468,11 @@ void DefaultParamsDialog::updateSelectContentDisplay(const DefaultParams::Select
   borderToleranceSpinBox->setValue(detection.borderTolerance());
   ignorePageBoxCB->setChecked(detection.ignorePageBox());
   contentDetectOptions->setEnabled(params.isContentDetectEnabled());
+
+  const QSizeF& pageDetectionBox = params.getPageDetectionBox();
+  pageDetectionBoxWidthSB->setValue(pageDetectionBox.width());
+  pageDetectionBoxHeightSB->setValue(pageDetectionBox.height());
+  pageDetectionToleranceSB->setValue(qRound(params.getPageDetectionTolerance() * 100));
 
   QSizeF pageRectSize = params.getPageRectSize();
   widthSpinBox->setValue(pageRectSize.width());
@@ -795,25 +806,21 @@ void DefaultParamsDialog::pageDetectAutoToggled(const bool checked) {
   if (!checked) {
     return;  // The button checked instead does the work.
   }
-  pageDetectOptions->setEnabled(true);
-  fineTuneBtn->setEnabled(true);
-  dimensionsWidget->setEnabled(false);
+  updatePageDetectControls(MODE_AUTO);
 }
 
 void DefaultParamsDialog::pageDetectManualToggled(const bool checked) {
   if (!checked) {
     return;
   }
-  pageDetectOptions->setEnabled(true);
-  fineTuneBtn->setEnabled(false);
-  dimensionsWidget->setEnabled(true);
+  updatePageDetectControls(MODE_MANUAL);
 }
 
 void DefaultParamsDialog::pageDetectDisableToggled(const bool checked) {
   if (!checked) {
     return;
   }
-  pageDetectOptions->setEnabled(false);
+  updatePageDetectControls(MODE_DISABLED);
 }
 
 void DefaultParamsDialog::autoMarginsToggled(const bool checked) {
@@ -1105,6 +1112,8 @@ std::unique_ptr<DefaultParams> DefaultParamsDialog::buildParams() const {
                                                          fineTuneBtn->isChecked());
   selectContentParams.setDetectionOptions(select_content::DetectionOptions(
       fillFactorSpinBox->value(), borderToleranceSpinBox->value(), ignorePageBoxCB->isChecked()));
+  selectContentParams.setPageDetectionBox(QSizeF(pageDetectionBoxWidthSB->value(), pageDetectionBoxHeightSB->value()));
+  selectContentParams.setPageDetectionTolerance(pageDetectionToleranceSB->value() / 100.0);
 
   Alignment alignment;
   switch (hAlignmentModeCB->currentIndex()) {
@@ -1251,7 +1260,8 @@ void DefaultParamsDialog::updateUnits(const Units units) {
   for (QDoubleSpinBox* spinBox : {topMarginSpinBox, bottomMarginSpinBox, leftMarginSpinBox, rightMarginSpinBox}) {
     WidgetUtils::setUpLengthField(spinBox, units, widestMargin);
   }
-  for (QDoubleSpinBox* spinBox : {widthSpinBox, heightSpinBox, targetWidthSpinBox, targetHeightSpinBox}) {
+  for (QDoubleSpinBox* spinBox : {widthSpinBox, heightSpinBox, pageDetectionBoxWidthSB, pageDetectionBoxHeightSB,
+                                  targetWidthSpinBox, targetHeightSpinBox}) {
     WidgetUtils::setUpLengthField(spinBox, units, widestSize);
   }
 }

@@ -4442,8 +4442,9 @@ BOOST_AUTO_TEST_CASE(apply_project_settings_validation_and_defaults) {
   BOOST_CHECK_EQUAL(startValues.getProcessingOptions().ocr.pageLayout, static_cast<int>(OcrEngine::SINGLE_BLOCK));
   BOOST_CHECK_EQUAL(startValues.getProcessingOptions().pdf.colorQuality, 90);
   BOOST_CHECK_EQUAL(startValues.getPageLayoutParams().getOutputSizeOptions().maxEnlargePercent(), 180);
-  BOOST_CHECK_CLOSE(startValues.getSelectContentParams().getPageRectSize().width(), 150.0, 1e-4);
-  BOOST_CHECK_CLOSE(startValues.getSelectContentParams().getPageRectSize().height(), 220.0, 1e-4);
+  BOOST_CHECK_CLOSE(startValues.getSelectContentParams().getPageDetectionBox().width(), 150.0, 1e-4);
+  BOOST_CHECK_CLOSE(startValues.getSelectContentParams().getPageDetectionBox().height(), 220.0, 1e-4);
+  BOOST_CHECK_CLOSE(startValues.getSelectContentParams().getPageDetectionTolerance(), 0.2, 1e-4);
 }
 
 BOOST_AUTO_TEST_CASE(test_render_contact_sheet_builds_grid_manifest_and_png) {

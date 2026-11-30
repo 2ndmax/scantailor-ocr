@@ -102,6 +102,10 @@ int StageSequence::findFilter(const FilterPtr& filter) const {
 void StageSequence::startNewProject(const DefaultParams& startValues) {
   *m_processingOptions = startValues.getProcessingOptions();
   *m_defaultParams = startValues;
+  const DefaultParams inMm = m_defaultParams->inUnits(MILLIMETRES);
+  const DefaultParams::SelectContentParams& sc = inMm.getSelectContentParams();
+  m_selectContentFilter->settings()->setPageDetectionBox(sc.getPageDetectionBox());
+  m_selectContentFilter->settings()->setPageDetectionTolerance(sc.getPageDetectionTolerance());
   m_pageLayoutFilter->loadNewProjectSettings(m_defaultParams->getPageLayoutParams(),
                                              m_defaultParams->getOutputParams().getDpi(), m_defaultParams->getUnits());
 }

@@ -26,6 +26,10 @@ class SelectContentParams {
 
   QDomElement toXml(QDomDocument& doc, const QString& name) const;
 
+  bool operator==(const SelectContentParams& other) const;
+
+  bool operator!=(const SelectContentParams& other) const;
+
   const QSizeF& getPageRectSize() const;
 
   void setPageRectSize(const QSizeF& pageRectSize);
@@ -46,12 +50,24 @@ class SelectContentParams {
 
   void setDetectionOptions(const DetectionOptions& options);
 
+  /** Expected page size in the profile's units for automatic page detection; (0, 0) means unconstrained. */
+  const QSizeF& getPageDetectionBox() const;
+
+  void setPageDetectionBox(const QSizeF& box);
+
+  /** Allowed relative size deviation in [0.0, 1.0] for automatic page detection. */
+  double getPageDetectionTolerance() const;
+
+  void setPageDetectionTolerance(double tolerance);
+
  private:
   QSizeF m_pageRectSize;
   bool m_contentDetectEnabled;
   AutoManualMode m_pageDetectMode;
   bool m_fineTuneCorners;
   DetectionOptions m_detectionOptions;
+  QSizeF m_pageDetectionBox = QSizeF(0.0, 0.0);
+  double m_pageDetectionTolerance = 0.1;
 };
 }  // namespace select_content
 

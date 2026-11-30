@@ -79,6 +79,10 @@ DefaultParams DefaultParams::inUnits(const Units units) const {
 
   SelectContentParams selectContentParams(m_selectContentParams);
   selectContentParams.setPageRectSize(convert(selectContentParams.getPageRectSize()));
+  const QSizeF& detectionBox = selectContentParams.getPageDetectionBox();
+  if ((detectionBox.width() > 0.0) || (detectionBox.height() > 0.0)) {
+    selectContentParams.setPageDetectionBox(convert(detectionBox));
+  }
   converted.setSelectContentParams(selectContentParams);
 
   PageLayoutParams pageLayoutParams(m_pageLayoutParams);

@@ -1158,6 +1158,137 @@
                   </widget>
                  </item>
                  <item>
+                  <widget class="QWidget" name="pageDetectionWidget" native="true">
+                   <layout class="QHBoxLayout" name="pageDetectionHorizontalLayout">
+                    <property name="leftMargin">
+                     <number>0</number>
+                    </property>
+                    <property name="topMargin">
+                     <number>0</number>
+                    </property>
+                    <property name="rightMargin">
+                     <number>0</number>
+                    </property>
+                    <property name="bottomMargin">
+                     <number>0</number>
+                    </property>
+                    <item>
+                     <layout class="QGridLayout" name="pageDetectionGridLayout">
+                      <item row="0" column="0">
+                       <widget class="QLabel" name="pageDetectionBoxWidthLabel">
+                        <property name="buddy">
+                         <cstring>pageDetectionBoxWidthSB</cstring>
+                        </property>
+                        <property name="toolTip">
+                         <string>Expected width of the page for automatic detection (0 = auto, any width).</string>
+                        </property>
+                        <property name="text">
+                         <string>Expected width:</string>
+                        </property>
+                       </widget>
+                      </item>
+                      <item row="0" column="1">
+                       <widget class="QDoubleSpinBox" name="pageDetectionBoxWidthSB">
+                        <property name="toolTip">
+                         <string>Expected width of the page for automatic detection (0 = auto, any width).</string>
+                        </property>
+                        <property name="decimals">
+                         <number>1</number>
+                        </property>
+                        <property name="minimum">
+                         <double>0.000000000000000</double>
+                        </property>
+                        <property name="maximum">
+                         <double>99999.000000000000000</double>
+                        </property>
+                       </widget>
+                      </item>
+                      <item row="1" column="0">
+                       <widget class="QLabel" name="pageDetectionBoxHeightLabel">
+                        <property name="buddy">
+                         <cstring>pageDetectionBoxHeightSB</cstring>
+                        </property>
+                        <property name="toolTip">
+                         <string>Expected height of the page for automatic detection (0 = auto, any height).</string>
+                        </property>
+                        <property name="text">
+                         <string>Expected height:</string>
+                        </property>
+                       </widget>
+                      </item>
+                      <item row="1" column="1">
+                       <widget class="QDoubleSpinBox" name="pageDetectionBoxHeightSB">
+                        <property name="toolTip">
+                         <string>Expected height of the page for automatic detection (0 = auto, any height).</string>
+                        </property>
+                        <property name="decimals">
+                         <number>1</number>
+                        </property>
+                        <property name="minimum">
+                         <double>0.000000000000000</double>
+                        </property>
+                        <property name="maximum">
+                         <double>99999.000000000000000</double>
+                        </property>
+                       </widget>
+                      </item>
+                      <item row="2" column="0">
+                       <widget class="QLabel" name="pageDetectionToleranceLabel">
+                        <property name="buddy">
+                         <cstring>pageDetectionToleranceSB</cstring>
+                        </property>
+                        <property name="toolTip">
+                         <string>Allowed deviation from the expected page size during automatic detection.</string>
+                        </property>
+                        <property name="text">
+                         <string>Size tolerance:</string>
+                        </property>
+                       </widget>
+                      </item>
+                      <item row="2" column="1">
+                       <widget class="QSpinBox" name="pageDetectionToleranceSB">
+                        <property name="toolTip">
+                         <string>Allowed deviation from the expected page size during automatic detection.</string>
+                        </property>
+                        <property name="keyboardTracking">
+                         <bool>false</bool>
+                        </property>
+                        <property name="suffix">
+                         <string notr="true"> %</string>
+                        </property>
+                        <property name="minimum">
+                         <number>0</number>
+                        </property>
+                        <property name="maximum">
+                         <number>100</number>
+                        </property>
+                        <property name="singleStep">
+                         <number>1</number>
+                        </property>
+                        <property name="value">
+                         <number>10</number>
+                        </property>
+                       </widget>
+                      </item>
+                     </layout>
+                    </item>
+                    <item>
+                     <spacer name="pageDetectionHorizontalSpacer">
+                      <property name="orientation">
+                       <enum>Qt::Horizontal</enum>
+                      </property>
+                      <property name="sizeHint" stdset="0">
+                       <size>
+                        <width>1</width>
+                        <height>1</height>
+                       </size>
+                      </property>
+                     </spacer>
+                    </item>
+                   </layout>
+                  </widget>
+                 </item>
+                 <item>
                   <widget class="QWidget" name="dimensionsWidget" native="true">
                    <layout class="QHBoxLayout" name="horizontalLayout_4">
                     <property name="leftMargin">

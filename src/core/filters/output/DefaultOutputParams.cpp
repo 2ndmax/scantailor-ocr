@@ -60,7 +60,7 @@ QDomElement DefaultOutputParams::toXml(QDomDocument& doc, const QString& name) c
   el.appendChild(m_splittingOptions.toXml(doc, "splittingOptions"));
   el.appendChild(m_pictureShapeOptions.toXml(doc, "pictureShapeOptions"));
   el.setAttribute("depthPerception", foundation::Utils::doubleToString(m_depthPerception.value()));
-  el.appendChild(m_dewarpingOptions.toXml(doc, "dewarpingOptions"));
+  el.appendChild(m_dewarpingOptions.toXml(doc, "dewarpingOptions", /*includeResults=*/false));
   el.setAttribute("despeckleLevel", foundation::Utils::doubleToString(m_despeckleLevel));
   return el;
 }

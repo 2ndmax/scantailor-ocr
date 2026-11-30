@@ -139,6 +139,8 @@ class DefaultParamsDialog : public QDialog, private Ui::DefaultParamsDialog {
 
   void updateSelectContentDisplay(const DefaultParams::SelectContentParams& params);
 
+  void updatePageDetectControls(AutoManualMode mode);
+
   void updatePageLayoutDisplay(const DefaultParams::PageLayoutParams& params);
 
   void updateOutputDisplay(const DefaultParams::OutputParams& params);

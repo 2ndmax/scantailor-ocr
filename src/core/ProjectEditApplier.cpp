@@ -21,6 +21,7 @@
 #include <utility>
 
 #include "DefaultParams.h"
+#include "Dpi.h"
 #include "ImageFileInfo.h"
 #include "ImageInfo.h"
 #include "ImageTransformation.h"
@@ -32,6 +33,7 @@
 #include "ProjectPages.h"
 #include "ProjectSession.h"
 #include "StageSequence.h"
+#include "UnitsConverter.h"
 #include "filters/deskew/Dependencies.h"
 #include "filters/deskew/Params.h"
 #include "filters/deskew/Settings.h"
@@ -1941,6 +1943,30 @@ page_layout::OutputSizeOptions mergeOutputSizeOptions(page_layout::OutputSizeOpt
   return base;
 }
 
+QSizeF pageDetectionBoxInUnits(const QSizeF& boxMM, const Units targetUnits) {
+  if ((targetUnits == MILLIMETRES) || (targetUnits == PIXELS)) {
+    return boxMM;
+  }
+  if ((boxMM.width() <= 0.0) && (boxMM.height() <= 0.0)) {
+    return QSizeF(0.0, 0.0);
+  }
+  double w = boxMM.width();
+  double h = boxMM.height();
+  UnitsConverter((Dpi())).convert(w, h, MILLIMETRES, targetUnits);
+  return QSizeF(w, h);
+}
+
+void applyPageDetectionToDefaultParams(const ProjectEditApplier::PageDetectionPatch& patch, DefaultParams& target) {
+  DefaultParams::SelectContentParams sc = target.getSelectContentParams();
+  if (patch.boxMM) {
+    sc.setPageDetectionBox(pageDetectionBoxInUnits(*patch.boxMM, target.getUnits()));
+  }
+  if (patch.tolerance) {
+    sc.setPageDetectionTolerance(*patch.tolerance);
+  }
+  target.setSelectContentParams(sc);
+}
+
 void applyProjectToSession(const ProjectEditApplier::ProjectPatch& project, ProjectSession& session) {
   if (project.layoutDirection) {
     session.pages->setLayoutDirection(*project.layoutDirection);
@@ -1963,6 +1989,7 @@ void applyProjectToSession(const ProjectEditApplier::ProjectPatch& project, Proj
     if (project.pageDetection->tolerance) {
       scSettings->setPageDetectionTolerance(*project.pageDetection->tolerance);
     }
+    applyPageDetectionToDefaultParams(*project.pageDetection, *stages.defaultParams());
   }
 }
 
@@ -2931,10 +2958,8 @@ void ProjectEditApplier::applyToStartValues(const Document& doc, DefaultParams& 
       pl.setOutputSizeOptions(mergeOutputSizeOptions(pl.getOutputSizeOptions(), *doc.project->outputSizeOptions));
       startValues.setPageLayoutParams(pl);
     }
-    if (doc.project->pageDetection && doc.project->pageDetection->boxMM) {
-      DefaultParams::SelectContentParams sc = startValues.getSelectContentParams();
-      sc.setPageRectSize(*doc.project->pageDetection->boxMM);
-      startValues.setSelectContentParams(sc);
+    if (doc.project->pageDetection) {
+      applyPageDetectionToDefaultParams(*doc.project->pageDetection, startValues);
     }
   }
   if (doc.defaults) {

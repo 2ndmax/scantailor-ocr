@@ -27,16 +27,18 @@ DewarpingOptions::DewarpingOptions(const QDomElement& el)
       m_evenOutLetterWidths(el.attribute("evenOutLetterWidths") == "1"),
       m_noModelFound(el.attribute("noModelFound") == "1") {}
 
-QDomElement DewarpingOptions::toXml(QDomDocument& doc, const QString& name) const {
+QDomElement DewarpingOptions::toXml(QDomDocument& doc, const QString& name, const bool includeResults) const {
   QDomElement el(doc.createElement(name));
   el.setAttribute("mode", formatDewarpingMode(m_mode));
   el.setAttribute("postDeskew", m_needPostDeskew ? "1" : "0");
-  el.setAttribute("postDeskewAngle", Utils::doubleToString(m_postDeskewAngle));
+  if (includeResults) {
+    el.setAttribute("postDeskewAngle", Utils::doubleToString(m_postDeskewAngle));
+  }
   if (m_evenOutLetterWidths) {
     // Only written when on, so projects not using it contain nothing unknown to other versions.
     el.setAttribute("evenOutLetterWidths", "1");
   }
-  if (m_noModelFound) {
+  if (includeResults && m_noModelFound) {
     // Only written for such pages, for the same reason.
     el.setAttribute("noModelFound", "1");
   }

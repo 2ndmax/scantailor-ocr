@@ -16,7 +16,7 @@ class DewarpingOptions {
 
   explicit DewarpingOptions(const QDomElement& el);
 
-  QDomElement toXml(QDomDocument& doc, const QString& name) const;
+  QDomElement toXml(QDomDocument& doc, const QString& name, bool includeResults = true) const;
 
   bool operator==(const DewarpingOptions& other) const;
 

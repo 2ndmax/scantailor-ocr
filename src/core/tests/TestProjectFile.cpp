@@ -14,6 +14,10 @@
 #include <ProjectPages.h>
 #include <ProjectReader.h>
 #include <ProjectWriter.h>
+#include <StageSequence.h>
+#include <filters/output/DewarpingOptions.h>
+#include <filters/select_content/Filter.h>
+#include <filters/select_content/Settings.h>
 #include <version.h>
 
 #include <QDir>
@@ -651,5 +655,83 @@ BOOST_AUTO_TEST_CASE(test_bw_threshold_out_of_range_falls_back) {
     const ImageSettings::PageParams params(doc.documentElement());
     BOOST_CHECK_EQUAL(int(params.getBwThreshold()), value);
   }
+}
+
+BOOST_AUTO_TEST_CASE(test_default_params_omit_dewarping_runtime_results) {
+  output::DewarpingOptions dewarp(output::AUTO);
+  dewarp.setPostDeskewAngle(3.25);
+  dewarp.setNoModelFound(true);
+
+  DefaultParams profile;
+  DefaultParams::OutputParams out = profile.getOutputParams();
+  out.setDewarpingOptions(dewarp);
+  profile.setOutputParams(out);
+
+  QDomDocument doc;
+  const QDomElement root = profile.toXml(doc, "default-params");
+  const QDomElement dewarpEl = root.namedItem("output-params").toElement().namedItem("dewarpingOptions").toElement();
+  BOOST_REQUIRE(!dewarpEl.isNull());
+  BOOST_CHECK(!dewarpEl.hasAttribute("postDeskewAngle"));
+  BOOST_CHECK(!dewarpEl.hasAttribute("noModelFound"));
+
+  // Per-page serialization (default includeResults=true) still preserves runtime results.
+  const QDomElement pageDewarpEl = dewarp.toXml(doc, "dewarpingOptions");
+  BOOST_CHECK(pageDewarpEl.hasAttribute("postDeskewAngle"));
+  BOOST_CHECK(pageDewarpEl.hasAttribute("noModelFound"));
+}
+
+BOOST_AUTO_TEST_CASE(test_select_content_page_detection_roundtrip_units_and_stage_sequence) {
+  DefaultParams profile;
+  DefaultParams::SelectContentParams sc = profile.getSelectContentParams();
+  sc.setPageDetectMode(MODE_AUTO);
+  sc.setPageDetectionBox(QSizeF(148.5, 210.0));
+  sc.setPageDetectionTolerance(0.25);
+  profile.setSelectContentParams(sc);
+
+  QDomDocument doc;
+  const QDomElement xml = profile.toXml(doc, "default-params");
+  const QDomElement scEl = xml.namedItem("select-content-params").toElement();
+  BOOST_REQUIRE(!scEl.isNull());
+  BOOST_CHECK(!scEl.namedItem("page-detection-box").isNull());
+  BOOST_CHECK_EQUAL(scEl.attribute("pageDetectionTolerance").toDouble(), 0.25);
+
+  const DefaultParams restored(xml);
+  BOOST_CHECK(restored.getSelectContentParams() == sc);
+  BOOST_CHECK_CLOSE(restored.getSelectContentParams().getPageDetectionBox().width(), 148.5, 1e-6);
+  BOOST_CHECK_CLOSE(restored.getSelectContentParams().getPageDetectionBox().height(), 210.0, 1e-6);
+  BOOST_CHECK_CLOSE(restored.getSelectContentParams().getPageDetectionTolerance(), 0.25, 1e-6);
+
+  // Unit conversion mm <-> cm <-> in.
+  const DefaultParams inCm = restored.inUnits(CENTIMETRES);
+  BOOST_CHECK_CLOSE(inCm.getSelectContentParams().getPageDetectionBox().width(), 14.85, 1e-6);
+  BOOST_CHECK_CLOSE(inCm.getSelectContentParams().getPageDetectionBox().height(), 21.0, 1e-6);
+  const DefaultParams inInches = restored.inUnits(INCHES);
+  BOOST_CHECK_CLOSE(inInches.getSelectContentParams().getPageDetectionBox().width(), 148.5 / 25.4, 1e-6);
+  BOOST_CHECK_CLOSE(inInches.getSelectContentParams().getPageDetectionBox().height(), 210.0 / 25.4, 1e-6);
+  const DefaultParams backToMm = inCm.inUnits(MILLIMETRES);
+  BOOST_CHECK_CLOSE(backToMm.getSelectContentParams().getPageDetectionBox().width(), 148.5, 1e-6);
+  BOOST_CHECK_CLOSE(backToMm.getSelectContentParams().getPageDetectionBox().height(), 210.0, 1e-6);
+
+  // StageSequence::startNewProject converts profile units to millimetres and applies to select_content::Settings.
+  auto pages = std::make_shared<ProjectPages>();
+  StageSequence stages(pages);
+  stages.startNewProject(inCm);
+  const auto scSettings = stages.selectContentFilter()->settings();
+  BOOST_CHECK_CLOSE(scSettings->pageDetectionBox().width(), 148.5, 1e-6);
+  BOOST_CHECK_CLOSE(scSettings->pageDetectionBox().height(), 210.0, 1e-6);
+  BOOST_CHECK_CLOSE(scSettings->pageDetectionTolerance(), 0.25, 1e-6);
+
+  // Default 0x0 box is omitted from XML and restores safely; out-of-range tolerance is clamped.
+  DefaultParams::SelectContentParams emptyBox;
+  emptyBox.setPageDetectionTolerance(1.5);
+  BOOST_CHECK_CLOSE(emptyBox.getPageDetectionTolerance(), 1.0, 1e-9);
+  emptyBox.setPageDetectionTolerance(-0.5);
+  BOOST_CHECK_CLOSE(emptyBox.getPageDetectionTolerance(), 0.0, 1e-9);
+  BOOST_CHECK(emptyBox.toXml(doc, "select-content-params").namedItem("page-detection-box").isNull());
+  const DefaultParams::SelectContentParams fromEmptyXml(doc.createElement("select-content-params"));
+  BOOST_CHECK_EQUAL(fromEmptyXml.getPageDetectionBox().width(), 0.0);
+  BOOST_CHECK_EQUAL(fromEmptyXml.getPageDetectionBox().height(), 0.0);
+  BOOST_CHECK_CLOSE(fromEmptyXml.getPageDetectionTolerance(), 0.1, 1e-9);
+  BOOST_CHECK(emptyBox != sc);
 }
 BOOST_AUTO_TEST_SUITE_END()
