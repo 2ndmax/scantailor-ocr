@@ -150,17 +150,19 @@ project) or `project` (an existing `.ScanTailor`), never both.
 
 - *Creation options (`folder` only):* `profile` (name from `profile_list` or a
   `.stp` file in an allowed folder), `dpi`, `dpi_fix`, `project_file`,
-  `output_folder` (also allowed with `project` when `save_project=false`),
-  `orientation_detect` (`"pages"` or `"book"`), and `color_mode_detect` (bool,
-  requires `last_step` `"margins"` or later). When `color_mode_detect=True`,
-  optional tuning flags refine detection: `color_detect_min_color` (`0.0..1.0`),
-  `color_detect_use_picture_zones` (bool), and `color_detect_min_picture`
-  (`0.01..0.95`); passing any `color_detect_*` option without
-  `color_mode_detect=True` is refused. `orientation_detect` detects page
-  orientation before the first step (`"pages"` rotates only certain pages;
+  `output_folder` (also allowed with `project` when `save_project=false`).
+- *Detection options (`folder` and `project`):* `orientation_detect` (`"pages"`
+  or `"book"`, requires `first_step` `"fix-orientation"` or omitted) detects
+  page orientation before the first step (`"pages"` rotates only certain pages;
   `"book"` also rotates uncertain pages like their neighbors or the majority,
   and the report carries `rotationDetection` per page where `"undecided"` needs
-  a manual check).
+  a manual check); `color_mode_detect` (bool, requires `first_step` before
+  `"output"` and `last_step` `"margins"` or later) detects each page's color
+  mode after the Margins step. When `color_mode_detect=True`, optional tuning
+  flags refine detection: `color_detect_min_color` (`0.0..1.0`),
+  `color_detect_use_picture_zones` (bool), and `color_detect_min_picture`
+  (`0.01..0.95`); passing any `color_detect_*` option without
+  `color_mode_detect=True` is refused.
 - *Execution & subset options:* `first_step` (`fix-orientation`, `split-pages`,
   `deskew`, `select-content`, `margins`, `output`), `last_step` (same plus
   `export`; default `output`), `pages` (string or list of indices/filenames),
@@ -171,7 +173,8 @@ project) or `project` (an existing `.ScanTailor`), never both.
 - *Deviation triage overrides:* `deskew_deviation`, `content_deviation`,
   `margins_deviation` as `"coef,threshold"` strings (e.g. `"1.5,1.0"`).
 - *Export options:* `export_folder`, `export_name`, `export_formats`
-  (`pdf`, `txt`, `hocr`, `alto`).
+  (`pdf`, `txt`, `hocr`, `alto`; cannot be combined with
+  `project_settings.exportFormats`).
 
 A second run of a project that is still running, or more runs than `--max-runs`,
 is refused with `isError`.

@@ -601,9 +601,14 @@ def test_run_orientation_detect_tool_errors(cli, tmp_path: Path):
             )
             assert r.is_error is True
             assert "'pages' or 'book'" in r.content[0].text
-            # orientation_detect with project
+            # orientation_detect with first_step != fix-orientation
             r = await client.call_tool(
-                "run_start", {"project": str(proj), "orientation_detect": "pages"}
+                "run_start",
+                {
+                    "project": str(proj),
+                    "orientation_detect": "pages",
+                    "first_step": "deskew",
+                },
             )
             assert r.is_error is True
             # neither call started a run
@@ -1375,5 +1380,45 @@ def test_project_apply_edits_p1a_and_p1b_settings(cli, tmp_path: Path):
                 "bottom": 25,
             }
             assert data["pages"][0]["output"]["blackOnWhite"] is False
+
+    asyncio.run(main())
+
+
+def test_run_start_project_mode_color_mode_detect(cli, tmp_path: Path):
+    allowed = tmp_path / "allowed"
+    allowed.mkdir()
+    book = make_book(allowed / "book", 1)
+
+    async def main():
+        server, state = build_server([allowed])
+        async with Client(server) as client:
+            r1 = await client.call_tool(
+                "run_start",
+                {"folder": str(book), "profile": "Default", "last_step": "margins"},
+            )
+            assert r1.is_error is False
+            sc1, _ = await wait_finished(client, r1.structured_content["job_id"])
+            assert sc1["state"] == "succeeded"
+
+            project = book / "book.ScanTailor"
+            r2 = await client.call_tool(
+                "run_start",
+                {
+                    "project": str(project),
+                    "color_mode_detect": True,
+                    "color_detect_min_color": 0.5,
+                    "last_step": "margins",
+                },
+            )
+            assert r2.is_error is False
+            job_id = r2.structured_content["job_id"]
+            job = state["job_manager"].jobs[job_id]
+            assert "--color-mode-detect" in job.args
+            assert "--color-detect-min-color=0.5" in job.args
+            sc2, _ = await wait_finished(client, job_id)
+            assert sc2["state"] == "succeeded"
+            page = sc2["report"]["pages"][0]
+            assert page["colorModeDetected"] is True
+            assert page["colorMode"] in ("black-and-white", "color-grayscale", "mixed")
 
     asyncio.run(main())

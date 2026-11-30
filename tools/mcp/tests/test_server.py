@@ -727,3 +727,139 @@ def test_run_start_color_detect_cli_args(tmp_path: Path, monkeypatch: pytest.Mon
             assert not any(a.startswith("--color-detect-") for a in job3.args)
 
     run_async(main())
+
+
+def test_run_start_rejects_export_formats_conflict(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    allowed = tmp_path / "allowed"
+    allowed.mkdir()
+    book = allowed / "book"
+    book.mkdir()
+    project = allowed / "book.ScanTailor"
+    project.write_text("<project/>")
+    _install_fake_cli(monkeypatch)
+
+    async def main():
+        server, state = build_server([allowed])
+        jm = state["job_manager"]
+        async with Client(server, raise_exceptions=False) as client:
+            r1 = await client.call_tool(
+                "run_start",
+                {
+                    "folder": str(book),
+                    "export_formats": ["pdf"],
+                    "project_settings": {"exportFormats": ["txt"]},
+                },
+            )
+            assert r1.is_error is True
+            assert "Cannot combine export_formats with project_settings.exportFormats." in (
+                r1.content[0].text
+            )
+
+            r2 = await client.call_tool(
+                "run_start",
+                {
+                    "project": str(project),
+                    "export_formats": ["pdf"],
+                    "project_settings": {"exportFormats": ["pdf"]},
+                },
+            )
+            assert r2.is_error is True
+            assert "Cannot combine export_formats with project_settings.exportFormats." in (
+                r2.content[0].text
+            )
+
+            # Non-conflicting project_settings without exportFormats is allowed.
+            r3 = await client.call_tool(
+                "run_start",
+                {
+                    "project": str(project),
+                    "export_formats": ["pdf"],
+                    "project_settings": {"layoutDirection": "LTR"},
+                },
+            )
+            assert r3.is_error is False
+            job3 = jm.jobs[r3.structured_content["job_id"]]
+            await job3.finished.wait()
+            assert "--export-formats=pdf" in job3.args
+
+    run_async(main())
+
+
+def test_run_start_project_mode_detection_and_first_step_validation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    allowed = tmp_path / "allowed"
+    allowed.mkdir()
+    project1 = allowed / "book1.ScanTailor"
+    project1.write_text("<project/>")
+    project2 = allowed / "book2.ScanTailor"
+    project2.write_text("<project/>")
+    _install_fake_cli(monkeypatch)
+
+    async def main():
+        server, state = build_server([allowed])
+        jm = state["job_manager"]
+        async with Client(server, raise_exceptions=False) as client:
+            # Invalid first_step combinations are rejected before starting a job.
+            r_bad_od = await client.call_tool(
+                "run_start",
+                {
+                    "project": str(project1),
+                    "orientation_detect": "pages",
+                    "first_step": "deskew",
+                },
+            )
+            assert r_bad_od.is_error is True
+            assert "fix-orientation" in r_bad_od.content[0].text
+
+            r_bad_cd = await client.call_tool(
+                "run_start",
+                {
+                    "project": str(project1),
+                    "color_mode_detect": True,
+                    "first_step": "output",
+                },
+            )
+            assert r_bad_cd.is_error is True
+            assert "output" in r_bad_cd.content[0].text
+            assert jm.jobs == {}
+
+            # Valid project-mode orientation_detect and color_mode_detect pass CLI flags through.
+            r_ok = await client.call_tool(
+                "run_start",
+                {
+                    "project": str(project1),
+                    "orientation_detect": "book",
+                    "color_mode_detect": True,
+                    "color_detect_min_color": 0.5,
+                    "color_detect_use_picture_zones": False,
+                    "color_detect_min_picture": 0.25,
+                    "last_step": "margins",
+                },
+            )
+            assert r_ok.is_error is False
+            job1 = jm.jobs[r_ok.structured_content["job_id"]]
+            await job1.finished.wait()
+            assert "--orientation-detect=book" in job1.args
+            assert "--color-mode-detect" in job1.args
+            assert "--color-detect-min-color=0.5" in job1.args
+            assert "--color-detect-picture-zones=false" in job1.args
+            assert "--color-detect-min-picture=0.25" in job1.args
+
+            # Explicit first_step="fix-orientation" with orientation_detect is accepted.
+            r_ok2 = await client.call_tool(
+                "run_start",
+                {
+                    "project": str(project2),
+                    "orientation_detect": "pages",
+                    "first_step": "fix-orientation",
+                    "last_step": "margins",
+                },
+            )
+            assert r_ok2.is_error is False
+            job2 = jm.jobs[r_ok2.structured_content["job_id"]]
+            await job2.finished.wait()
+            assert "--orientation-detect=pages" in job2.args
+            assert "--first-step=fix-orientation" in job2.args
+
+    run_async(main())

@@ -438,8 +438,6 @@ class JobManager:
             or dpi_fix is not None
             or project_file is not None
             or (output_folder is not None and save_project)
-            or bool(color_mode_detect)
-            or orientation_detect is not None
         )
         if has_project and creation_options_used:
             _tool_error("Creation options cannot be used with 'project'.")
@@ -484,6 +482,14 @@ class JobManager:
                 "book",
             ):
                 _tool_error("The orientation_detect parameter must be 'pages' or 'book'.")
+        if (
+            orientation_detect is not None
+            and first_step is not None
+            and first_step != "fix-orientation"
+        ):
+            _tool_error("orientation_detect requires first_step='fix-orientation' or omitted.")
+        if color_mode_detect and first_step == "output":
+            _tool_error("color_mode_detect cannot be used with first_step='output'.")
         if threads is not None:
             if not _is_int(threads) or threads < 1:
                 _tool_error("The threads parameter must be an integer >= 1.")
@@ -518,6 +524,13 @@ class JobManager:
                 _tool_error("export_formats must not be empty.")
             if any(not isinstance(f, str) or f not in EXPORT_FORMATS for f in export_formats):
                 _tool_error("The export_formats parameter must be a list of: pdf, txt, hocr, alto.")
+        if (
+            export_formats is not None
+            and isinstance(apply_document, dict)
+            and isinstance(apply_document.get("project"), dict)
+            and "exportFormats" in apply_document["project"]
+        ):
+            _tool_error("Cannot combine export_formats with project_settings.exportFormats.")
         if dpi is not None:
             if not isinstance(dpi, str) or not parse_dpi_value(dpi):
                 _tool_error(f"Invalid dpi value: {dpi}.")
@@ -618,21 +631,22 @@ class JobManager:
                 args.append(f"--project-file={project_file_resolved}")
             if output_folder_resolved is not None:
                 args.append(f"--output-folder={output_folder_resolved}")
-            if color_mode_detect:
-                args.append("--color-mode-detect")
-                if min_color_val is not None:
-                    args.append(f"--color-detect-min-color={min_color_val}")
-                if color_detect_use_picture_zones is not None:
-                    zones_flag = "true" if color_detect_use_picture_zones else "false"
-                    args.append(f"--color-detect-picture-zones={zones_flag}")
-                if min_picture_val is not None:
-                    args.append(f"--color-detect-min-picture={min_picture_val}")
-            if orientation_detect is not None:
-                args.append(f"--orientation-detect={orientation_detect}")
         else:
             args.append(str(project_resolved))
             if not save_project and output_folder_resolved is not None:
                 args.append(f"--output-folder={output_folder_resolved}")
+
+        if color_mode_detect:
+            args.append("--color-mode-detect")
+            if min_color_val is not None:
+                args.append(f"--color-detect-min-color={min_color_val}")
+            if color_detect_use_picture_zones is not None:
+                zones_flag = "true" if color_detect_use_picture_zones else "false"
+                args.append(f"--color-detect-picture-zones={zones_flag}")
+            if min_picture_val is not None:
+                args.append(f"--color-detect-min-picture={min_picture_val}")
+        if orientation_detect is not None:
+            args.append(f"--orientation-detect={orientation_detect}")
 
         if not save_project:
             args.append("--no-save")
