@@ -84,6 +84,12 @@ class CommandLineRun {
     std::optional<Dpi> dpiFix;
     /** --color-mode-detect: after the Margins step, as the app's Detect Color Mode does. */
     bool colorModeDetect = false;
+    /** --color-detect-min-color: override minimum colored share [0.0, 1.0] for --color-mode-detect. */
+    std::optional<double> colorDetectMinColor;
+    /** --color-detect-picture-zones: override picture zone second opinion for --color-mode-detect. */
+    std::optional<bool> colorDetectUsePictureZones;
+    /** --color-detect-min-picture: override minimum picture zone share [0.01, 0.95] for --color-mode-detect. */
+    std::optional<double> colorDetectMinPicture;
     /** --orientation-detect: "pages" or "book"; empty without it. */
     QString orientationDetect;
     /** --threads: the number of threads of this run; unset without it. */

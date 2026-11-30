@@ -59,6 +59,19 @@ def _is_int(value: Any) -> bool:
     return isinstance(value, int) and not isinstance(value, bool)
 
 
+def _validate_float_range(value: Any, name: str, min_val: float, max_val: float) -> float:
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, (int, float))
+        or not math.isfinite(float(value))
+    ):
+        _tool_error(f"{name} must be a finite number between {min_val} and {max_val}.")
+    num = float(value)
+    if not (min_val <= num <= max_val):
+        _tool_error(f"{name} must be between {min_val} and {max_val}.")
+    return num
+
+
 def _parse_int(value: Any, default: int = 0) -> int:
     if isinstance(value, bool):
         return default
@@ -391,6 +404,9 @@ class JobManager:
         project_file: str | None = None,
         output_folder: str | None = None,
         color_mode_detect: bool = False,
+        color_detect_min_color: float | None = None,
+        color_detect_use_picture_zones: bool | None = None,
+        color_detect_min_picture: float | None = None,
         orientation_detect: str | None = None,
         first_step: str | None = None,
         last_step: str | None = None,
@@ -427,6 +443,29 @@ class JobManager:
         )
         if has_project and creation_options_used:
             _tool_error("Creation options cannot be used with 'project'.")
+
+        has_color_detect_options = (
+            color_detect_min_color is not None
+            or color_detect_use_picture_zones is not None
+            or color_detect_min_picture is not None
+        )
+        if has_color_detect_options and not color_mode_detect:
+            _tool_error("color_detect_* options require color_mode_detect=True.")
+
+        min_color_val: float | None = None
+        if color_detect_min_color is not None:
+            min_color_val = _validate_float_range(
+                color_detect_min_color, "color_detect_min_color", 0.0, 1.0
+            )
+        if color_detect_use_picture_zones is not None and not isinstance(
+            color_detect_use_picture_zones, bool
+        ):
+            _tool_error("color_detect_use_picture_zones must be a boolean.")
+        min_picture_val: float | None = None
+        if color_detect_min_picture is not None:
+            min_picture_val = _validate_float_range(
+                color_detect_min_picture, "color_detect_min_picture", 0.01, 0.95
+            )
 
         # types
         if first_step is not None and (
@@ -581,6 +620,13 @@ class JobManager:
                 args.append(f"--output-folder={output_folder_resolved}")
             if color_mode_detect:
                 args.append("--color-mode-detect")
+                if min_color_val is not None:
+                    args.append(f"--color-detect-min-color={min_color_val}")
+                if color_detect_use_picture_zones is not None:
+                    zones_flag = "true" if color_detect_use_picture_zones else "false"
+                    args.append(f"--color-detect-picture-zones={zones_flag}")
+                if min_picture_val is not None:
+                    args.append(f"--color-detect-min-picture={min_picture_val}")
             if orientation_detect is not None:
                 args.append(f"--orientation-detect={orientation_detect}")
         else:

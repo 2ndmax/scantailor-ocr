@@ -1006,8 +1006,39 @@ bool validateFolderModeOnlyOptions(const CommandLineRun::Options& options, QText
   return true;
 }
 
+/** Validates --color-detect-* overrides (requires --color-mode-detect and finite in-range values). */
+bool validateColorDetectOptions(const CommandLineRun::Options& options, QTextStream& err) {
+  const bool hasOverrides = options.colorDetectMinColor.has_value() || options.colorDetectUsePictureZones.has_value()
+                            || options.colorDetectMinPicture.has_value();
+  if (!hasOverrides) {
+    return true;
+  }
+  if (!options.colorModeDetect) {
+    err << CommandLineRun::tr("--color-detect-* options require --color-mode-detect.") << Qt::endl;
+    return false;
+  }
+  if (options.colorDetectMinColor
+      && (!std::isfinite(*options.colorDetectMinColor) || (*options.colorDetectMinColor < 0.0)
+          || (*options.colorDetectMinColor > 1.0))) {
+    err << CommandLineRun::tr("Invalid --color-detect-min-color value: must be a finite number in [0.0, 1.0].")
+        << Qt::endl;
+    return false;
+  }
+  if (options.colorDetectMinPicture
+      && (!std::isfinite(*options.colorDetectMinPicture) || (*options.colorDetectMinPicture < 0.01)
+          || (*options.colorDetectMinPicture > 0.95))) {
+    err << CommandLineRun::tr("Invalid --color-detect-min-picture value: must be a finite number in [0.01, 0.95].")
+        << Qt::endl;
+    return false;
+  }
+  return true;
+}
+
 /** Validates --color-mode-detect and --orientation-detect options. */
 bool validateDetectionOptions(const CommandLineRun::Options& options, const bool folderMode, QTextStream& err) {
+  if (!validateColorDetectOptions(options, err)) {
+    return false;
+  }
   // --color-mode-detect runs from the Margins step on, the geometry only exists there.
   if (options.colorModeDetect) {
     if (!folderMode) {
@@ -1475,8 +1506,46 @@ QString formatColorModeSummary(const output::ColorModeDetection::Result& result)
   return summary;
 }
 
+/** Temporarily overrides ProcessingOptions::colorDetection for one --color-mode-detect pass. */
+class ColorDetectionOptionsGuard {
+ public:
+  ColorDetectionOptionsGuard(ProcessingOptions& processingOptions, const CommandLineRun::Options& runOptions)
+      : m_active(runOptions.colorDetectMinColor.has_value() || runOptions.colorDetectUsePictureZones.has_value()
+                 || runOptions.colorDetectMinPicture.has_value()),
+        m_target(&processingOptions.colorDetection),
+        m_saved(processingOptions.colorDetection) {
+    if (!m_active) {
+      return;
+    }
+    if (runOptions.colorDetectMinColor) {
+      m_target->minColorShare = *runOptions.colorDetectMinColor;
+    }
+    if (runOptions.colorDetectUsePictureZones) {
+      m_target->usePictureZones = *runOptions.colorDetectUsePictureZones;
+    }
+    if (runOptions.colorDetectMinPicture) {
+      m_target->minPictureShare = *runOptions.colorDetectMinPicture;
+    }
+  }
+
+  ~ColorDetectionOptionsGuard() {
+    if (m_active) {
+      *m_target = m_saved;
+    }
+  }
+
+  ColorDetectionOptionsGuard(const ColorDetectionOptionsGuard&) = delete;
+  ColorDetectionOptionsGuard& operator=(const ColorDetectionOptionsGuard&) = delete;
+
+ private:
+  bool m_active;
+  ColorModeDetector::Options* m_target;
+  ColorModeDetector::Options m_saved;
+};
+
 /** Runs --color-mode-detect after the Margins pass; returns false if cancelled. */
-bool runColorModeDetection(const ProjectSession& session,
+bool runColorModeDetection(const CommandLineRun::Options& options,
+                           const ProjectSession& session,
                            const std::set<PageId>* selectedPages,
                            const std::set<PageId>& explicitColorModePages,
                            QTextStream& out,
@@ -1494,6 +1563,7 @@ bool runColorModeDetection(const ProjectSession& session,
     }
   }
   const StageSequence& stages = *session.stages;
+  const ColorDetectionOptionsGuard colorDetectionGuard(*stages.processingOptions(), options);
   const std::shared_ptr<CompositeCacheDrivenTask> geometryTask(
       stages.createCacheDrivenTask(stages.outputFilterIdx(), session.outFileNameGen));
   const NullTaskStatus status;
@@ -1937,7 +2007,7 @@ CommandLineRun::ExitCode CommandLineRun::run(const Options& options,
   StageSequence::AfterMarginsCallback afterMargins;
   if (options.colorModeDetect) {
     afterMargins = [&] {
-      return runColorModeDetection(*session, selectedPages, applyReport.explicitColorModePages, out, cancel,
+      return runColorModeDetection(options, *session, selectedPages, applyReport.explicitColorModePages, out, cancel,
                                    progressJson, &detectedPages, &detectionCancelled);
     };
   }

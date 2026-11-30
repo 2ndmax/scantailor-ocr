@@ -13,12 +13,13 @@ import tempfile
 from collections.abc import Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any, NoReturn
+from typing import Annotated, Any, NoReturn
 
 import anyio
 from mcp.server.mcpserver import Context, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ImageContent, TextContent
+from pydantic import BeforeValidator
 
 from .cli import (
     ENV_VAR,
@@ -39,6 +40,12 @@ def _tool_error(message: str) -> NoReturn:
     if message and not message.endswith((".", "!", "?")):
         message = f"{message}."
     raise ToolError(message)
+
+
+def _reject_bool(value: Any) -> Any:
+    if isinstance(value, bool):
+        raise ValueError("Boolean is not a valid numeric value.")
+    return value
 
 
 def _format_cli_error(prefix: str, err: str) -> str:
@@ -318,7 +325,9 @@ def build_server(
             "'book' also rotates uncertain pages like their neighbors or the majority, and "
             "the report carries 'rotationDetection' per page where 'undecided' needs a manual "
             "check); 'color_mode_detect' (bool, requires last_step 'margins' or later) detects "
-            "each page's color mode after the Margins step and reports it per page. "
+            "each page's color mode after the Margins step and reports it per page; optional "
+            "tuning flags 'color_detect_min_color' (0.0..1.0), 'color_detect_use_picture_zones' "
+            "(bool), and 'color_detect_min_picture' (0.01..0.95) require 'color_mode_detect=True'. "
             "'last_step' stops after 'fix-orientation', 'split-pages', 'deskew', "
             "'select-content', 'margins', 'output' (default), or 'export'. "
             "Use 'pages' (e.g. '1,3-5', 'IMG_0012.jpg:L', or a list of indices/filenames) to "
@@ -349,6 +358,9 @@ def build_server(
         project_file: str | None = None,
         output_folder: str | None = None,
         color_mode_detect: bool = False,
+        color_detect_min_color: Annotated[float | None, BeforeValidator(_reject_bool)] = None,
+        color_detect_use_picture_zones: bool | None = None,
+        color_detect_min_picture: Annotated[float | None, BeforeValidator(_reject_bool)] = None,
         orientation_detect: str | None = None,
         first_step: str | None = None,
         last_step: str | None = None,
@@ -383,6 +395,9 @@ def build_server(
             project_file=project_file,
             output_folder=output_folder,
             color_mode_detect=color_mode_detect,
+            color_detect_min_color=color_detect_min_color,
+            color_detect_use_picture_zones=color_detect_use_picture_zones,
+            color_detect_min_picture=color_detect_min_picture,
             orientation_detect=orientation_detect,
             first_step=first_step,
             last_step=last_step,

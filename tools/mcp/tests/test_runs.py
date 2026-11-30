@@ -1256,3 +1256,124 @@ def test_run_start_deviation_thresholds(cli, tmp_path: Path):
             assert sc["state"] == "succeeded"
 
     asyncio.run(main())
+
+
+def test_run_start_color_detect_tuning_options(cli, tmp_path: Path):
+    allowed = tmp_path / "allowed"
+    allowed.mkdir()
+    book = make_book(allowed / "book", 1)
+
+    async def main():
+        server, state = build_server([allowed])
+        async with Client(server) as client:
+            r = await client.call_tool(
+                "run_start",
+                {
+                    "folder": str(book),
+                    "profile": "Default",
+                    "last_step": "margins",
+                    "color_mode_detect": True,
+                    "color_detect_min_color": 0.5,
+                    "color_detect_use_picture_zones": True,
+                    "color_detect_min_picture": 0.25,
+                },
+            )
+            assert r.is_error is False
+            job_id = r.structured_content["job_id"]
+            job = state["job_manager"].jobs[job_id]
+            assert "--color-mode-detect" in job.args
+            assert "--color-detect-min-color=0.5" in job.args
+            assert "--color-detect-picture-zones=true" in job.args
+            assert "--color-detect-min-picture=0.25" in job.args
+            sc, _ = await wait_finished(client, job_id)
+            assert sc["state"] == "succeeded"
+            page = sc["report"]["pages"][0]
+            assert page["colorModeDetected"] is True
+            assert page["colorMode"] in ("black-and-white", "color-grayscale", "mixed")
+
+    asyncio.run(main())
+
+
+def test_project_apply_edits_p1a_and_p1b_settings(cli, tmp_path: Path):
+    allowed = tmp_path / "allowed"
+    allowed.mkdir()
+    book = make_book(allowed / "book", 1)
+
+    async def main():
+        server, _ = build_server([allowed])
+        async with Client(server) as client:
+            r = await client.call_tool(
+                "run_start",
+                {"folder": str(book), "profile": "Default", "last_step": "margins"},
+            )
+            sc, _ = await wait_finished(client, r.structured_content["job_id"])
+            assert sc["state"] == "succeeded"
+
+            project = book / "book.ScanTailor"
+            r_edit = await client.call_tool(
+                "project_apply_edits",
+                {
+                    "project": str(project),
+                    "last_step": "margins",
+                    "save_project": True,
+                    "project_settings": {
+                        "ocr": {"pageLayout": "single-column"},
+                        "pdf": {
+                            "colorCompression": "jpeg",
+                            "colorQuality": 85,
+                            "pdfA": True,
+                            "textLayer": False,
+                        },
+                        "outputSizeOptions": {
+                            "ownTargetSize": True,
+                            "targetSizeMM": {"width": 150.0, "height": 220.0},
+                            "maxEnlargePercent": 150,
+                            "minReducePercent": 50,
+                        },
+                    },
+                    "image_edits": [
+                        {
+                            "images": "1",
+                            "fixOrientation": {
+                                "trim": {
+                                    "enabled": True,
+                                    "left": 10,
+                                    "top": 20,
+                                    "right": 15,
+                                    "bottom": 25,
+                                }
+                            },
+                        }
+                    ],
+                    "edits": [{"pages": "1", "output": {"blackOnWhite": False}}],
+                },
+            )
+            assert r_edit.is_error is False
+            sc_edit, _ = await wait_finished(client, r_edit.structured_content["job_id"])
+            assert sc_edit["state"] == "succeeded"
+
+            info = await client.call_tool("project_info", {"project": str(project)})
+            assert info.is_error is False
+            data = info.structured_content["project"]
+            proj = data["project"]
+            assert proj["ocr"]["pageLayout"] == "single-column"
+            assert proj["pdf"]["colorCompression"] == "jpeg"
+            assert proj["pdf"]["colorQuality"] == 85
+            assert proj["pdf"]["pdfA"] is True
+            assert proj["pdf"]["textLayer"] is False
+            assert proj["outputSizeOptions"]["ownTargetSize"] is True
+            assert abs(proj["outputSizeOptions"]["targetSizeMM"]["width"] - 150.0) < 1e-3
+            assert abs(proj["outputSizeOptions"]["targetSizeMM"]["height"] - 220.0) < 1e-3
+            assert proj["outputSizeOptions"]["maxEnlargePercent"] == 150
+            assert proj["outputSizeOptions"]["minReducePercent"] == 50
+
+            assert data["images"][0]["fixOrientation"]["trim"] == {
+                "enabled": True,
+                "left": 10,
+                "top": 20,
+                "right": 15,
+                "bottom": 25,
+            }
+            assert data["pages"][0]["output"]["blackOnWhite"] is False
+
+    asyncio.run(main())

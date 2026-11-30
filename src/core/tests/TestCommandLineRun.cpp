@@ -41,6 +41,7 @@
 #include <atomic>
 #include <boost/test/unit_test.hpp>
 #include <cstdint>
+#include <limits>
 #include <map>
 #include <memory>
 #include <optional>
@@ -4465,6 +4466,105 @@ BOOST_AUTO_TEST_CASE(test_first_step_skips_earlier_passes_on_existing_project) {
     BOOST_CHECK_EQUAL(QDir(inputDir + QStringLiteral("/out")).entryList({QStringLiteral("*.tif")}, QDir::Files).size(),
                       1);
   }
+}
+
+BOOST_AUTO_TEST_CASE(test_color_detect_options_validation) {
+  QTemporaryDir dir;
+  BOOST_REQUIRE(dir.isValid());
+  const QString inputDir = dir.filePath("in");
+  BOOST_REQUIRE(QDir().mkpath(inputDir));
+  BOOST_REQUIRE(!Tests::saveTextPageScan(inputDir + QStringLiteral("/page.png"), 300).imageInfo().empty());
+
+  const auto runWith = [&](const CommandLineRun::Options& opts) {
+    QString out;
+    QString err;
+    QTextStream outStream(&out);
+    QTextStream errStream(&err);
+    const CommandLineRun::ExitCode code = CommandLineRun::run(opts, outStream, errStream, std::atomic<bool>(false));
+    return std::pair(code, err);
+  };
+
+  // Any colorDetect* override without colorModeDetect -> USAGE_ERROR.
+  for (int i = 0; i < 3; ++i) {
+    CommandLineRun::Options opts;
+    opts.inputFolder = inputDir;
+    opts.projectFile = dir.filePath(QStringLiteral("req_%1.ScanTailor").arg(i));
+    opts.outputFolder = dir.filePath(QStringLiteral("out_req_%1").arg(i));
+    if (i == 0) {
+      opts.colorDetectMinColor = 0.5;
+    } else if (i == 1) {
+      opts.colorDetectUsePictureZones = true;
+    } else {
+      opts.colorDetectMinPicture = 0.25;
+    }
+    const auto [code, err] = runWith(opts);
+    BOOST_CHECK_EQUAL(code, CommandLineRun::USAGE_ERROR);
+    BOOST_CHECK(err.contains(QStringLiteral("--color-detect-* options require --color-mode-detect.")));
+  }
+
+  // Invalid colorDetectMinColor values -> USAGE_ERROR.
+  for (const double badMinColor :
+       {-0.1, 1.5, std::numeric_limits<double>::quiet_NaN(), std::numeric_limits<double>::infinity()}) {
+    CommandLineRun::Options opts;
+    opts.inputFolder = inputDir;
+    opts.projectFile = dir.filePath("bad_min_color.ScanTailor");
+    opts.outputFolder = dir.filePath("out_bad_min_color");
+    opts.colorModeDetect = true;
+    opts.colorDetectMinColor = badMinColor;
+    const auto [code, err] = runWith(opts);
+    BOOST_CHECK_EQUAL(code, CommandLineRun::USAGE_ERROR);
+    BOOST_CHECK(!err.isEmpty());
+  }
+
+  // Invalid colorDetectMinPicture values -> USAGE_ERROR.
+  for (const double badMinPicture :
+       {0.0, 0.99, std::numeric_limits<double>::quiet_NaN(), std::numeric_limits<double>::infinity()}) {
+    CommandLineRun::Options opts;
+    opts.inputFolder = inputDir;
+    opts.projectFile = dir.filePath("bad_min_picture.ScanTailor");
+    opts.outputFolder = dir.filePath("out_bad_min_picture");
+    opts.colorModeDetect = true;
+    opts.colorDetectMinPicture = badMinPicture;
+    const auto [code, err] = runWith(opts);
+    BOOST_CHECK_EQUAL(code, CommandLineRun::USAGE_ERROR);
+    BOOST_CHECK(!err.isEmpty());
+  }
+}
+
+BOOST_AUTO_TEST_CASE(test_color_detect_options_override_without_persisting) {
+  QTemporaryDir dir;
+  BOOST_REQUIRE(dir.isValid());
+  const QString inputDir = dir.filePath("in");
+  BOOST_REQUIRE(QDir().mkpath(inputDir));
+  BOOST_REQUIRE(!saveColorPageScan(inputDir + QStringLiteral("/page.png")).isEmpty());
+
+  const ColorModeDetector::Options defaultColorDetection = DefaultParams().getProcessingOptions().colorDetection;
+  const QString projectFile = dir.filePath("project.ScanTailor");
+
+  CommandLineRun::Options opts;
+  opts.inputFolder = inputDir;
+  opts.projectFile = projectFile;
+  opts.colorModeDetect = true;
+  opts.colorDetectMinColor = 0.5;
+  opts.colorDetectUsePictureZones = true;
+  opts.colorDetectMinPicture = 0.25;
+
+  QString out;
+  QString err;
+  QTextStream outStream(&out);
+  QTextStream errStream(&err);
+  BOOST_CHECK_EQUAL(CommandLineRun::run(opts, outStream, errStream, std::atomic<bool>(false)), CommandLineRun::SUCCESS);
+  BOOST_CHECK_MESSAGE(err.isEmpty(), err.toStdString());
+  BOOST_CHECK(out.contains(QStringLiteral("Color mode detected for 1 page(s)")));
+
+  const ProjectReader::FileResult read = ProjectReader::readFile(projectFile);
+  BOOST_REQUIRE(read.reader);
+  const ProjectSession loaded = ProjectSession::load(*read.reader, DefaultParams());
+  const ColorModeDetector::Options savedColorDetection = loaded.stages->processingOptions()->colorDetection;
+  BOOST_CHECK(savedColorDetection == defaultColorDetection);
+  BOOST_CHECK_CLOSE(savedColorDetection.minColorShare, defaultColorDetection.minColorShare, 1e-9);
+  BOOST_CHECK_EQUAL(savedColorDetection.usePictureZones, defaultColorDetection.usePictureZones);
+  BOOST_CHECK_CLOSE(savedColorDetection.minPictureShare, defaultColorDetection.minPictureShare, 1e-9);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

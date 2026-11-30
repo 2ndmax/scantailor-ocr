@@ -131,6 +131,9 @@ struct CliOptions {
   QCommandLineOption firstStepOption;
   QCommandLineOption lastStepOption;
   QCommandLineOption colorModeDetectOption;
+  QCommandLineOption colorDetectMinColorOption;
+  QCommandLineOption colorDetectPictureZonesOption;
+  QCommandLineOption colorDetectMinPictureOption;
   QCommandLineOption orientationDetectOption;
   QCommandLineOption folderOption;
   QCommandLineOption nameOption;
@@ -200,6 +203,17 @@ CliOptions configureParser(QCommandLineParser& parser) {
           QStringLiteral("color-mode-detect"),
           CommandLineRun::tr("Detect the color mode of the pages after the Margins step, as the app's Detect "
                              "Color Mode does, and report it per page.")),
+      QCommandLineOption(QStringLiteral("color-detect-min-color"),
+                         CommandLineRun::tr("Override minimum colored share in [0.0, 1.0] for --color-mode-detect."),
+                         CommandLineRun::tr("0..1")),
+      QCommandLineOption(
+          QStringLiteral("color-detect-picture-zones"),
+          CommandLineRun::tr("Override picture zone second opinion for --color-mode-detect (true or false)."),
+          CommandLineRun::tr("true|false")),
+      QCommandLineOption(
+          QStringLiteral("color-detect-min-picture"),
+          CommandLineRun::tr("Override minimum picture zone share in [0.01, 0.95] for --color-mode-detect."),
+          CommandLineRun::tr("0.01..0.95")),
       QCommandLineOption(
           QStringLiteral("orientation-detect"),
           CommandLineRun::tr(
@@ -307,6 +321,9 @@ CliOptions configureParser(QCommandLineParser& parser) {
   parser.addOption(cliOptions.firstStepOption);
   parser.addOption(cliOptions.lastStepOption);
   parser.addOption(cliOptions.colorModeDetectOption);
+  parser.addOption(cliOptions.colorDetectMinColorOption);
+  parser.addOption(cliOptions.colorDetectPictureZonesOption);
+  parser.addOption(cliOptions.colorDetectMinPictureOption);
   parser.addOption(cliOptions.orientationDetectOption);
   parser.addOption(cliOptions.folderOption);
   parser.addOption(cliOptions.nameOption);
@@ -736,6 +753,69 @@ bool parseDeviationOptions(const QCommandLineParser& parser,
          && readDeviationOption(parser, cliOptions.marginsDeviationOption, err, &options.marginsDeviation);
 }
 
+bool parseBoundedDoubleOption(const QCommandLineParser& parser,
+                              const QCommandLineOption& option,
+                              const double minVal,
+                              const double maxVal,
+                              QTextStream& err,
+                              std::optional<double>* target) {
+  if (!parser.isSet(option)) {
+    return true;
+  }
+  const QString raw = parser.value(option);
+  bool ok = false;
+  const double value = raw.trimmed().toDouble(&ok);
+  if (!ok || !std::isfinite(value) || (value < minVal) || (value > maxVal)) {
+    err << CommandLineRun::tr("Invalid value after --%1: %2; must be a finite number in [%3, %4].")
+               .arg(option.names().first(), raw)
+               .arg(minVal)
+               .arg(maxVal)
+        << Qt::endl;
+    return false;
+  }
+  *target = value;
+  return true;
+}
+
+bool parseBoolValue(const QString& text, bool* out) {
+  const QString normalized = text.trimmed().toLower();
+  if ((normalized == QLatin1String("true")) || (normalized == QLatin1String("1"))
+      || (normalized == QLatin1String("yes"))) {
+    *out = true;
+    return true;
+  }
+  if ((normalized == QLatin1String("false")) || (normalized == QLatin1String("0"))
+      || (normalized == QLatin1String("no"))) {
+    *out = false;
+    return true;
+  }
+  return false;
+}
+
+bool parseColorDetectOptions(const QCommandLineParser& parser,
+                             const CliOptions& cliOptions,
+                             QTextStream& err,
+                             CommandLineRun::Options& options) {
+  if (!parseBoundedDoubleOption(parser, cliOptions.colorDetectMinColorOption, 0.0, 1.0, err,
+                                &options.colorDetectMinColor)
+      || !parseBoundedDoubleOption(parser, cliOptions.colorDetectMinPictureOption, 0.01, 0.95, err,
+                                   &options.colorDetectMinPicture)) {
+    return false;
+  }
+  if (parser.isSet(cliOptions.colorDetectPictureZonesOption)) {
+    const QString raw = parser.value(cliOptions.colorDetectPictureZonesOption);
+    bool parsed = false;
+    if (!parseBoolValue(raw, &parsed)) {
+      err << CommandLineRun::tr("Invalid value after --%1: %2; pass true or false.")
+                 .arg(cliOptions.colorDetectPictureZonesOption.names().first(), raw)
+          << Qt::endl;
+      return false;
+    }
+    options.colorDetectUsePictureZones = parsed;
+  }
+  return true;
+}
+
 bool parseRunOptions(const QCommandLineParser& parser,
                      const CliOptions& cliOptions,
                      QTextStream& err,
@@ -747,7 +827,8 @@ bool parseRunOptions(const QCommandLineParser& parser,
     return false;
   }
   options.colorModeDetect = parser.isSet(cliOptions.colorModeDetectOption);
-  if (!requireNonEmptyValue(parser, cliOptions.orientationDetectOption, err, &options.orientationDetect)
+  if (!parseColorDetectOptions(parser, cliOptions, err, options)
+      || !requireNonEmptyValue(parser, cliOptions.orientationDetectOption, err, &options.orientationDetect)
       || !parseThreadsOption(parser, cliOptions, err, options)
       || !readOptionalString(parser, cliOptions.pagesOption, err, &options.pages)
       || !parseApplyOption(parser, cliOptions, err, options)) {

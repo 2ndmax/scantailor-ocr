@@ -7,10 +7,12 @@ import json
 import os
 import subprocess
 from pathlib import Path
+from types import SimpleNamespace
 
 import anyio
 import pytest
 from mcp.client.client import Client
+from mcp.server.mcpserver.exceptions import ToolError
 from PIL import Image, ImageDraw
 
 from scantailor_ocr_mcp import server as server_mod
@@ -477,19 +479,12 @@ def test_project_apply_edits_requires_any_edit_field(
     run_async(main())
 
 
-def test_run_start_deviation_args_and_image_edits_apply_json(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-):
-    allowed = tmp_path / "allowed"
-    allowed.mkdir()
-    book = allowed / "book"
-    book.mkdir()
-
+def _install_fake_cli(
+    monkeypatch: pytest.MonkeyPatch, captured_apply: list[dict] | None = None
+) -> None:
     monkeypatch.setattr("scantailor_ocr_mcp.server.find_cli", lambda: Path("fake-cli"))
     monkeypatch.setattr("scantailor_ocr_mcp.server.is_capable", lambda _cli: (True, ""))
     monkeypatch.setattr("scantailor_ocr_mcp.server.cli_version", lambda _cli: "test")
-
-    captured_apply: list[dict] = []
 
     class _FakeStream:
         async def receive(self, _n: int) -> bytes:
@@ -508,13 +503,26 @@ def test_run_start_deviation_args_and_image_edits_apply_json(
             return None
 
     async def _fake_open_process(cmd, **_kwargs):
-        for arg in cmd:
-            if arg.startswith("--apply="):
-                apply_path = Path(arg.split("=", 1)[1])
-                captured_apply.append(json.loads(apply_path.read_text(encoding="utf-8")))
+        if captured_apply is not None:
+            for arg in cmd:
+                if arg.startswith("--apply="):
+                    apply_path = Path(arg.split("=", 1)[1])
+                    captured_apply.append(json.loads(apply_path.read_text(encoding="utf-8")))
         return _FakeProcess()
 
     monkeypatch.setattr(anyio, "open_process", _fake_open_process)
+
+
+def test_run_start_deviation_args_and_image_edits_apply_json(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    allowed = tmp_path / "allowed"
+    allowed.mkdir()
+    book = allowed / "book"
+    book.mkdir()
+
+    captured_apply: list[dict] = []
+    _install_fake_cli(monkeypatch, captured_apply)
 
     async def main():
         server, state = build_server([allowed])
@@ -570,5 +578,152 @@ def test_run_start_deviation_args_and_image_edits_apply_json(
                 "schemaVersion": 1,
                 "imageEdits": [{"images": "1", "pageSplit": {"layoutType": "single-uncut"}}],
             }
+
+    run_async(main())
+
+
+def test_run_start_color_detect_validation(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    allowed = tmp_path / "allowed"
+    allowed.mkdir()
+    book = allowed / "book"
+    book.mkdir()
+    _install_fake_cli(monkeypatch)
+
+    async def main():
+        server, state = build_server([allowed])
+        jm = state["job_manager"]
+        async with Client(server, raise_exceptions=False) as client:
+            # Without color_mode_detect=True, every color_detect_* option is rejected.
+            for extra in (
+                {"color_detect_min_color": 0.5},
+                {"color_detect_use_picture_zones": True},
+                {"color_detect_min_picture": 0.25},
+            ):
+                r = await client.call_tool("run_start", {"folder": str(book), **extra})
+                assert r.is_error is True
+                assert "color_detect_* options require color_mode_detect=True" in r.content[0].text
+
+            # Out-of-range values rejected via MCP tool call.
+            for bad_args in (
+                {"color_detect_min_color": -0.01},
+                {"color_detect_min_color": 1.01},
+                {"color_detect_min_picture": 0.009},
+                {"color_detect_min_picture": 0.96},
+            ):
+                r = await client.call_tool(
+                    "run_start",
+                    {"folder": str(book), "color_mode_detect": True, **bad_args},
+                )
+                assert r.is_error is True
+
+            # Booleans rejected for float parameters via MCP tool call.
+            for bool_val in (True, False):
+                r1 = await client.call_tool(
+                    "run_start",
+                    {
+                        "folder": str(book),
+                        "color_mode_detect": True,
+                        "color_detect_min_color": bool_val,
+                    },
+                )
+                assert r1.is_error is True
+                r2 = await client.call_tool(
+                    "run_start",
+                    {
+                        "folder": str(book),
+                        "color_mode_detect": True,
+                        "color_detect_min_picture": bool_val,
+                    },
+                )
+                assert r2.is_error is True
+
+        # Non-finite floats and booleans rejected directly in JobManager.start_job.
+        ctx = SimpleNamespace(session=None)
+        for bad_val in (float("nan"), float("inf"), float("-inf"), True, False):
+            with pytest.raises(ToolError):
+                await jm.start_job(
+                    ctx,
+                    folder=str(book),
+                    color_mode_detect=True,
+                    color_detect_min_color=bad_val,  # type: ignore[arg-type]
+                )
+            with pytest.raises(ToolError):
+                await jm.start_job(
+                    ctx,
+                    folder=str(book),
+                    color_mode_detect=True,
+                    color_detect_min_picture=bad_val,  # type: ignore[arg-type]
+                )
+
+        assert jm.jobs == {}
+
+    run_async(main())
+
+
+def test_run_start_color_detect_cli_args(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    allowed = tmp_path / "allowed"
+    allowed.mkdir()
+    book1 = allowed / "book1"
+    book1.mkdir()
+    book2 = allowed / "book2"
+    book2.mkdir()
+    book3 = allowed / "book3"
+    book3.mkdir()
+    _install_fake_cli(monkeypatch)
+
+    async def main():
+        server, state = build_server([allowed])
+        async with Client(server, raise_exceptions=False) as client:
+            r1 = await client.call_tool(
+                "run_start",
+                {
+                    "folder": str(book1),
+                    "last_step": "margins",
+                    "color_mode_detect": True,
+                    "color_detect_min_color": 0.5,
+                    "color_detect_use_picture_zones": True,
+                    "color_detect_min_picture": 0.25,
+                },
+            )
+            assert r1.is_error is False
+            job1 = state["job_manager"].jobs[r1.structured_content["job_id"]]
+            await job1.finished.wait()
+            assert "--color-mode-detect" in job1.args
+            assert "--color-detect-min-color=0.5" in job1.args
+            assert "--color-detect-picture-zones=true" in job1.args
+            assert "--color-detect-min-picture=0.25" in job1.args
+
+            r2 = await client.call_tool(
+                "run_start",
+                {
+                    "folder": str(book2),
+                    "last_step": "margins",
+                    "color_mode_detect": True,
+                    "color_detect_min_color": 0.0,
+                    "color_detect_use_picture_zones": False,
+                    "color_detect_min_picture": 0.95,
+                },
+            )
+            assert r2.is_error is False
+            job2 = state["job_manager"].jobs[r2.structured_content["job_id"]]
+            await job2.finished.wait()
+            assert "--color-mode-detect" in job2.args
+            assert "--color-detect-min-color=0.0" in job2.args
+            assert "--color-detect-picture-zones=false" in job2.args
+            assert "--color-detect-min-picture=0.95" in job2.args
+
+            r3 = await client.call_tool(
+                "run_start",
+                {
+                    "folder": str(book3),
+                    "last_step": "margins",
+                    "color_mode_detect": True,
+                },
+            )
+            assert r3.is_error is False
+            job3 = state["job_manager"].jobs[r3.structured_content["job_id"]]
+            await job3.finished.wait()
+            assert "--color-mode-detect" in job3.args
+            assert not any(a.startswith("--color-detect-") for a in job3.args)
 
     run_async(main())
