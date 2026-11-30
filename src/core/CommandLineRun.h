@@ -139,7 +139,7 @@ class CommandLineRun {
      *   page: integer, the 1-based page of a multi-page file; absent for a single-page file.
      *   subPage: string, "left" or "right"; absent unless the page is split.
      *   dpi: object with the integers horizontal and vertical.
-     *   dpiSource: string, "command-line" or "file".
+     *   dpiSource: string, "command-line", "apply" or "file".
      *   colorMode: string, "black-and-white", "color-grayscale" or "mixed".
      *   colorModeDetected: bool, true when --color-mode-detect supplied colorMode.
      *   rotation: integer, the orientation of the page's image in degrees clockwise, as stored in the project.

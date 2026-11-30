@@ -21,6 +21,7 @@
 #include <utility>
 
 #include "DefaultParams.h"
+#include "ImageFileInfo.h"
 #include "ImageInfo.h"
 #include "ImageTransformation.h"
 #include "Margins.h"
@@ -2807,6 +2808,9 @@ void applyImageEdit(const ResolvedImageEdit& edit,
       const ImageMetadata updatedMeta(info.metadata().size(), *p.dpi);
       pages.updateImageMetadata(imageId, updatedMeta);
       info = findImageInfo(pages, imageId);
+      if (report) {
+        report->explicitDpiImages.insert(imageId);
+      }
     }
     stages.fixOrientationFilter()->loadDefaultSettings(info, stages.defaultParams()->getFixOrientationParams());
     stages.pageSplitFilter()->loadDefaultSettings(info, stages.defaultParams()->getPageSplitParams());
@@ -2936,6 +2940,63 @@ void ProjectEditApplier::applyToStartValues(const Document& doc, DefaultParams& 
   if (doc.defaults) {
     applyDefaultsToDefaultParams(*doc.defaults, startValues);
   }
+}
+
+bool ProjectEditApplier::applyImageDpisToFiles(const Document& doc,
+                                               std::vector<ImageFileInfo>* files,
+                                               QString* error,
+                                               std::set<ImageId>* dpiAppliedImages) {
+  if (!files) {
+    return true;
+  }
+  const bool hasDpiEdit = std::any_of(doc.imageEdits.begin(), doc.imageEdits.end(),
+                                      [](const ImageEditEntry& entry) { return entry.patches.dpi.has_value(); });
+  if (!hasDpiEdit) {
+    return true;
+  }
+
+  PageSequence allImages;
+  std::map<ImageId, std::pair<size_t, size_t>> indexById;
+  for (size_t fileIdx = 0; fileIdx < files->size(); ++fileIdx) {
+    const ImageFileInfo& file = (*files)[fileIdx];
+    const QString absPath = file.fileInfo().absoluteFilePath();
+    const int numImages = static_cast<int>(file.imageInfo().size());
+    for (int imgIdx = 0; imgIdx < numImages; ++imgIdx) {
+      const ImageId id = ImageId::ofImageInFile(absPath, numImages, imgIdx);
+      allImages.append(
+          PageInfo(PageId(id, PageId::SINGLE_PAGE), file.imageInfo()[static_cast<size_t>(imgIdx)], 1, false, false));
+      indexById.emplace(id, std::pair(fileIdx, static_cast<size_t>(imgIdx)));
+    }
+  }
+
+  struct PendingDpiUpdate {
+    std::vector<ImageId> images;
+    Dpi dpi;
+  };
+  std::vector<PendingDpiUpdate> updates;
+  for (size_t i = 0; i < doc.imageEdits.size(); ++i) {
+    const ImageEditEntry& entry = doc.imageEdits[i];
+    if (!entry.patches.dpi) {
+      continue;
+    }
+    const QString ctx = QStringLiteral("imageEdits[%1]").arg(i);
+    std::vector<ImageId> matched;
+    if (!resolveEditImages(entry.images, allImages, ctx, &matched, error)) {
+      return false;
+    }
+    updates.push_back({std::move(matched), *entry.patches.dpi});
+  }
+
+  for (const PendingDpiUpdate& upd : updates) {
+    for (const ImageId& id : upd.images) {
+      const auto [fileIdx, imgIdx] = indexById.at(id);
+      (*files)[fileIdx].imageInfo()[imgIdx].setDpi(upd.dpi);
+      if (dpiAppliedImages) {
+        dpiAppliedImages->insert(id);
+      }
+    }
+  }
+  return true;
 }
 
 bool ProjectEditApplier::applyToSession(const Document& doc,

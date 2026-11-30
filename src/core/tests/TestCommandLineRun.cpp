@@ -2697,22 +2697,85 @@ BOOST_AUTO_TEST_CASE(test_report_has_rotation_without_detection) {
   BOOST_CHECK(!page.contains("rotationDetection"));
 }
 
-// Usage errors.
-BOOST_AUTO_TEST_CASE(test_orientation_detect_only_folder_mode) {
+// Usage errors and project-mode detection.
+BOOST_AUTO_TEST_CASE(test_project_mode_orientation_and_color_detect) {
   QTemporaryDir dir;
   BOOST_REQUIRE(dir.isValid());
-  const QString projectFile = createProject(dir, 300);
-  BOOST_REQUIRE(!projectFile.isEmpty());
-  CommandLineRun::Options options;
-  options.projectFile = projectFile;
-  options.orientationDetect = QStringLiteral("pages");
-  QString out;
-  QString err;
-  QTextStream outStream(&out);
-  QTextStream errStream(&err);
-  BOOST_CHECK_EQUAL(CommandLineRun::run(options, outStream, errStream, std::atomic<bool>(false)),
-                    CommandLineRun::USAGE_ERROR);
-  BOOST_CHECK(!err.isEmpty());
+  const QString inputDir = dir.filePath("in");
+  BOOST_REQUIRE(QDir().mkpath(inputDir));
+  BOOST_REQUIRE(!Tests::saveTextPage(inputDir + QStringLiteral("/rot90.png"), 90, 300).imageInfo().empty());
+  BOOST_REQUIRE(!saveColorPageScan(inputDir + QStringLiteral("/color.png")).isEmpty());
+
+  const QString projectFile = dir.filePath("proj.ScanTailor");
+  {
+    CommandLineRun::Options initOpts;
+    initOpts.inputFolder = inputDir;
+    initOpts.projectFile = projectFile;
+    initOpts.lastStep = CommandLineRun::Options::FIX_ORIENTATION;
+    QString out;
+    QString err;
+    QTextStream outStream(&out);
+    QTextStream errStream(&err);
+    BOOST_CHECK_EQUAL(CommandLineRun::run(initOpts, outStream, errStream, std::atomic<bool>(false)),
+                      CommandLineRun::SUCCESS);
+  }
+
+  // Incompatible --first-step combinations -> USAGE_ERROR.
+  {
+    CommandLineRun::Options opts;
+    opts.projectFile = projectFile;
+    opts.orientationDetect = QStringLiteral("pages");
+    opts.firstStep = CommandLineRun::Options::SPLIT_PAGES;
+    QString out;
+    QString err;
+    QTextStream outStream(&out);
+    QTextStream errStream(&err);
+    BOOST_CHECK_EQUAL(CommandLineRun::run(opts, outStream, errStream, std::atomic<bool>(false)),
+                      CommandLineRun::USAGE_ERROR);
+    BOOST_CHECK(err.contains(QStringLiteral("--orientation-detect")));
+  }
+  {
+    CommandLineRun::Options opts;
+    opts.projectFile = projectFile;
+    opts.colorModeDetect = true;
+    opts.firstStep = CommandLineRun::Options::OUTPUT;
+    QString out;
+    QString err;
+    QTextStream outStream(&out);
+    QTextStream errStream(&err);
+    BOOST_CHECK_EQUAL(CommandLineRun::run(opts, outStream, errStream, std::atomic<bool>(false)),
+                      CommandLineRun::USAGE_ERROR);
+    BOOST_CHECK(err.contains(QStringLiteral("--color-mode-detect")));
+  }
+
+  // Project-mode run with both orientationDetect and colorModeDetect (incl. colorDetectMinColor) -> SUCCESS.
+  {
+    const QString reportFile = dir.filePath("proj_detect_report.json");
+    CommandLineRun::Options opts;
+    opts.projectFile = projectFile;
+    opts.orientationDetect = QStringLiteral("pages");
+    opts.colorModeDetect = true;
+    opts.colorDetectMinColor = 0.01;
+    opts.lastStep = CommandLineRun::Options::OUTPUT;
+    opts.reportFile = reportFile;
+    QString out;
+    QString err;
+    QTextStream outStream(&out);
+    QTextStream errStream(&err);
+    BOOST_CHECK_EQUAL(CommandLineRun::run(opts, outStream, errStream, std::atomic<bool>(false)),
+                      CommandLineRun::SUCCESS);
+    BOOST_CHECK_MESSAGE(err.isEmpty(), err.toStdString());
+    BOOST_CHECK(out.contains(QStringLiteral("Color mode detected for 2 page(s)")));
+
+    const QJsonObject report = readReport(reportFile);
+    const QJsonArray pages = report["pages"].toArray();
+    BOOST_REQUIRE_EQUAL(pages.size(), 2);
+    for (const QJsonValue& v : pages) {
+      const QJsonObject p = v.toObject();
+      BOOST_CHECK(p.contains(QStringLiteral("rotationDetection")));
+      BOOST_CHECK(p[QStringLiteral("colorModeDetected")].toBool());
+    }
+  }
 }
 
 BOOST_AUTO_TEST_CASE(test_orientation_detect_unknown_value) {
@@ -4565,6 +4628,193 @@ BOOST_AUTO_TEST_CASE(test_color_detect_options_override_without_persisting) {
   BOOST_CHECK_CLOSE(savedColorDetection.minColorShare, defaultColorDetection.minColorShare, 1e-9);
   BOOST_CHECK_EQUAL(savedColorDetection.usePictureZones, defaultColorDetection.usePictureZones);
   BOOST_CHECK_CLOSE(savedColorDetection.minPictureShare, defaultColorDetection.minPictureShare, 1e-9);
+}
+
+BOOST_AUTO_TEST_CASE(test_deviation_thresholds_ignore_application_settings) {
+  struct ScopedDeskewThresholdRestore {
+    ApplicationSettings& settings = ApplicationSettings::getInstance();
+    double savedThreshold = settings.getDeskewDeviationThreshold();
+    double savedCoef = settings.getDeskewDeviationCoef();
+    ~ScopedDeskewThresholdRestore() {
+      settings.setDeskewDeviationThreshold(savedThreshold);
+      settings.setDeskewDeviationCoef(savedCoef);
+    }
+  } restore;
+
+  restore.settings.setDeskewDeviationThreshold(9.5);
+  restore.settings.setDeskewDeviationCoef(4.2);
+
+  QTemporaryDir dir;
+  BOOST_REQUIRE(dir.isValid());
+  const QString projectFile = createProject(dir, 300);
+  BOOST_REQUIRE(!projectFile.isEmpty());
+
+  // Without CLI override, deterministic defaults (1.5 / 1.0) are used, ignoring ApplicationSettings.
+  {
+    const QString reportFile = dir.filePath("default_thresh_report.json");
+    QString out;
+    QString err;
+    BOOST_CHECK_EQUAL(run(projectFile, &out, &err, std::nullopt, std::nullopt, std::nullopt, std::atomic<bool>(false),
+                          CommandLineRun::Options::MARGINS, reportFile),
+                      CommandLineRun::SUCCESS);
+    const QJsonObject thresholds = readReport(reportFile)["run"].toObject()["deviationThresholds"].toObject();
+    BOOST_CHECK_CLOSE(thresholds["deskew"].toObject()["coef"].toDouble(), 1.5, 1e-6);
+    BOOST_CHECK_CLOSE(thresholds["deskew"].toObject()["threshold"].toDouble(), 1.0, 1e-6);
+  }
+
+  // With CLI override, options.deskewDeviation takes effect.
+  {
+    const QString reportFile = dir.filePath("override_thresh_report.json");
+    CommandLineRun::Options opts;
+    opts.projectFile = projectFile;
+    opts.lastStep = CommandLineRun::Options::MARGINS;
+    opts.reportFile = reportFile;
+    opts.deskewDeviation = CommandLineRun::Options::DeviationThreshold{2.25, 0.75};
+    QString out;
+    QString err;
+    QTextStream outStream(&out);
+    QTextStream errStream(&err);
+    BOOST_CHECK_EQUAL(CommandLineRun::run(opts, outStream, errStream, std::atomic<bool>(false)),
+                      CommandLineRun::SUCCESS);
+    const QJsonObject thresholds = readReport(reportFile)["run"].toObject()["deviationThresholds"].toObject();
+    BOOST_CHECK_CLOSE(thresholds["deskew"].toObject()["coef"].toDouble(), 2.25, 1e-6);
+    BOOST_CHECK_CLOSE(thresholds["deskew"].toObject()["threshold"].toDouble(), 0.75, 1e-6);
+  }
+}
+
+BOOST_AUTO_TEST_CASE(test_export_formats_and_apply_export_formats_rejected) {
+  QTemporaryDir dir;
+  BOOST_REQUIRE(dir.isValid());
+  const QString projectFile = createProject(dir, 300);
+  BOOST_REQUIRE(!projectFile.isEmpty());
+  const QByteArray originalBytes = Tests::readFile(projectFile);
+
+  CommandLineRun::Options opts;
+  opts.projectFile = projectFile;
+  opts.lastStep = CommandLineRun::Options::EXPORT;
+  opts.formats = QStringLiteral("pdf");
+  opts.applyJson = QByteArray(R"json({
+    "schemaVersion": 1,
+    "project": { "exportFormats": ["txt"] }
+  })json");
+
+  QString out;
+  QString err;
+  QTextStream outStream(&out);
+  QTextStream errStream(&err);
+  BOOST_CHECK_EQUAL(CommandLineRun::run(opts, outStream, errStream, std::atomic<bool>(false)),
+                    CommandLineRun::USAGE_ERROR);
+  BOOST_CHECK(err.contains(QStringLiteral("--export-formats")));
+  BOOST_CHECK(err.contains(QStringLiteral("exportFormats")));
+  // Project file and output folder remain completely untouched.
+  BOOST_CHECK(Tests::readFile(projectFile) == originalBytes);
+  BOOST_CHECK(QDir(dir.filePath("out")).entryList({QStringLiteral("*.tif")}, QDir::Files).isEmpty());
+}
+
+BOOST_AUTO_TEST_CASE(test_folder_mode_image_edits_dpi_before_validation) {
+  // 1. Image without DPI header gets DPI from imageEdits[].dpi (without --dpi / --dpi-fix) -> SUCCESS,
+  // dpiSource="apply".
+  {
+    QTemporaryDir dir;
+    BOOST_REQUIRE(dir.isValid());
+    const QString inputDir = dir.filePath("in");
+    BOOST_REQUIRE(QDir().mkpath(inputDir));
+    BOOST_REQUIRE(!Tests::saveTextPageScan(inputDir + QStringLiteral("/no_dpi.png"), 0).imageInfo().empty());
+    BOOST_REQUIRE(!Tests::saveTextPageScan(inputDir + QStringLiteral("/has_dpi.png"), 300).imageInfo().empty());
+
+    const QString reportFile = dir.filePath("report.json");
+    CommandLineRun::Options opts;
+    opts.inputFolder = inputDir;
+    opts.projectFile = dir.filePath("p.ScanTailor");
+    opts.outputFolder = dir.filePath("out");
+    opts.lastStep = CommandLineRun::Options::FIX_ORIENTATION;
+    opts.reportFile = reportFile;
+    opts.applyJson = QByteArray(R"json({
+      "schemaVersion": 1,
+      "imageEdits": [
+        { "images": [{ "file": "no_dpi.png" }], "dpi": 300 }
+      ]
+    })json");
+
+    QString out;
+    QString err;
+    QTextStream outStream(&out);
+    QTextStream errStream(&err);
+    BOOST_CHECK_EQUAL(CommandLineRun::run(opts, outStream, errStream, std::atomic<bool>(false)),
+                      CommandLineRun::SUCCESS);
+    BOOST_CHECK_MESSAGE(err.isEmpty(), err.toStdString());
+
+    const QJsonArray pages = readReport(reportFile)["pages"].toArray();
+    BOOST_REQUIRE_EQUAL(pages.size(), 2);
+    for (const QJsonValue& v : pages) {
+      const QJsonObject p = v.toObject();
+      if (p["file"].toString().endsWith(QStringLiteral("no_dpi.png"))) {
+        BOOST_CHECK_EQUAL(p["dpi"].toObject()["horizontal"].toInt(), 300);
+        BOOST_CHECK_EQUAL(p["dpiSource"].toString().toStdString(), "apply");
+      } else {
+        BOOST_CHECK_EQUAL(p["dpi"].toObject()["horizontal"].toInt(), 300);
+        BOOST_CHECK_EQUAL(p["dpiSource"].toString().toStdString(), "file");
+      }
+    }
+  }
+
+  // 2. --dpi-fix does not overwrite valid imageEdits[].dpi, and --dpi leaves matched imageEdits[].dpi victorious.
+  {
+    QTemporaryDir dir;
+    BOOST_REQUIRE(dir.isValid());
+    const QString inputDir = dir.filePath("in");
+    BOOST_REQUIRE(QDir().mkpath(inputDir));
+    BOOST_REQUIRE(!Tests::saveTextPageScan(inputDir + QStringLiteral("/p1.png"), 0).imageInfo().empty());
+    BOOST_REQUIRE(!Tests::saveTextPageScan(inputDir + QStringLiteral("/p2.png"), 0).imageInfo().empty());
+
+    const QString reportFix = dir.filePath("report_fix.json");
+    CommandLineRun::Options optsFix;
+    optsFix.inputFolder = inputDir;
+    optsFix.projectFile = dir.filePath("p_fix.ScanTailor");
+    optsFix.outputFolder = dir.filePath("out_fix");
+    optsFix.dpiFix = Dpi(300, 300);
+    optsFix.lastStep = CommandLineRun::Options::FIX_ORIENTATION;
+    optsFix.reportFile = reportFix;
+    optsFix.applyJson = QByteArray(R"json({
+      "schemaVersion": 1,
+      "imageEdits": [
+        { "images": [{ "file": "p1.png" }], "dpi": 400 }
+      ]
+    })json");
+
+    QString out;
+    QString err;
+    QTextStream outStream(&out);
+    QTextStream errStream(&err);
+    BOOST_CHECK_EQUAL(CommandLineRun::run(optsFix, outStream, errStream, std::atomic<bool>(false)),
+                      CommandLineRun::SUCCESS);
+    const QJsonArray fixPages = readReport(reportFix)["pages"].toArray();
+    BOOST_REQUIRE_EQUAL(fixPages.size(), 2);
+    BOOST_CHECK_EQUAL(fixPages[0].toObject()["dpi"].toObject()["horizontal"].toInt(), 400);
+    BOOST_CHECK_EQUAL(fixPages[0].toObject()["dpiSource"].toString().toStdString(), "apply");
+    BOOST_CHECK_EQUAL(fixPages[1].toObject()["dpi"].toObject()["horizontal"].toInt(), 300);
+    BOOST_CHECK_EQUAL(fixPages[1].toObject()["dpiSource"].toString().toStdString(), "command-line");
+
+    const QString reportDpi = dir.filePath("report_dpi.json");
+    CommandLineRun::Options optsDpi;
+    optsDpi.inputFolder = inputDir;
+    optsDpi.projectFile = dir.filePath("p_dpi.ScanTailor");
+    optsDpi.outputFolder = dir.filePath("out_dpi");
+    optsDpi.dpi = Dpi(300, 300);
+    optsDpi.lastStep = CommandLineRun::Options::FIX_ORIENTATION;
+    optsDpi.reportFile = reportDpi;
+    optsDpi.applyJson = optsFix.applyJson;
+    out.clear();
+    err.clear();
+    BOOST_CHECK_EQUAL(CommandLineRun::run(optsDpi, outStream, errStream, std::atomic<bool>(false)),
+                      CommandLineRun::SUCCESS);
+    const QJsonArray dpiPages = readReport(reportDpi)["pages"].toArray();
+    BOOST_REQUIRE_EQUAL(dpiPages.size(), 2);
+    BOOST_CHECK_EQUAL(dpiPages[0].toObject()["dpi"].toObject()["horizontal"].toInt(), 400);
+    BOOST_CHECK_EQUAL(dpiPages[0].toObject()["dpiSource"].toString().toStdString(), "apply");
+    BOOST_CHECK_EQUAL(dpiPages[1].toObject()["dpi"].toObject()["horizontal"].toInt(), 300);
+    BOOST_CHECK_EQUAL(dpiPages[1].toObject()["dpiSource"].toString().toStdString(), "command-line");
+  }
 }
 
 BOOST_AUTO_TEST_SUITE_END()

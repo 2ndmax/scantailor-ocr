@@ -12,7 +12,6 @@
 #include <cmath>
 #include <map>
 
-#include "ApplicationSettings.h"
 #include "CliJsonHelpers.h"
 #include "PageSequence.h"
 #include "PageSpec.h"
@@ -203,9 +202,12 @@ QJsonObject buildReportPageObject(const PageInfo& page,
                                   const ReportLookups& lookups,
                                   const EffectiveDeviationThresholds& thresholds) {
   const QFileInfo file(page.imageId().filePath());
-  const QString dpiSource = (data.options.dpi || data.fixedFiles.contains(file.absoluteFilePath()))
-                                ? QStringLiteral("command-line")
-                                : QStringLiteral("file");
+  QString dpiSource = QStringLiteral("file");
+  if (data.applyDpiImages.count(page.imageId()) != 0) {
+    dpiSource = QStringLiteral("apply");
+  } else if (data.options.dpi || data.fixedFiles.contains(file.absoluteFilePath())) {
+    dpiSource = QStringLiteral("command-line");
+  }
   // Without detection, the page keeps the mode it has in the project. The flag says which of the
   // two the report shows.
   const auto detectedPage = lookups.detectedColorModes.find(pageKey(page.id()));
@@ -270,20 +272,16 @@ QJsonObject buildReportRunObject(const ReportData& data, const EffectiveDeviatio
 }  // namespace
 
 EffectiveDeviationThresholds resolveDeviationThresholds(const CommandLineRun::Options& options) {
-  const ApplicationSettings& appSettings = ApplicationSettings::getInstance();
+  // Fixed deterministic defaults (matching ApplicationSettings defaults) so CLI reports are
+  // independent of local GUI user preferences.
+  constexpr CommandLineRun::Options::DeviationThreshold kDefaultDeskew{1.5, 1.0};
+  constexpr CommandLineRun::Options::DeviationThreshold kDefaultSelectContent{0.35, 1.0};
+  constexpr CommandLineRun::Options::DeviationThreshold kDefaultMargins{0.35, 1.0};
+
   EffectiveDeviationThresholds t;
-  t.deskew = options.deskewDeviation
-                 ? *options.deskewDeviation
-                 : CommandLineRun::Options::DeviationThreshold{appSettings.getDeskewDeviationCoef(),
-                                                               appSettings.getDeskewDeviationThreshold()};
-  t.content = options.contentDeviation
-                  ? *options.contentDeviation
-                  : CommandLineRun::Options::DeviationThreshold{appSettings.getSelectContentDeviationCoef(),
-                                                                appSettings.getSelectContentDeviationThreshold()};
-  t.margins = options.marginsDeviation
-                  ? *options.marginsDeviation
-                  : CommandLineRun::Options::DeviationThreshold{appSettings.getMarginsDeviationCoef(),
-                                                                appSettings.getMarginsDeviationThreshold()};
+  t.deskew = options.deskewDeviation.value_or(kDefaultDeskew);
+  t.content = options.contentDeviation.value_or(kDefaultSelectContent);
+  t.margins = options.marginsDeviation.value_or(kDefaultMargins);
   return t;
 }
 

@@ -46,6 +46,7 @@ struct ReportData {
   const QStringList& exportedFiles;
   const std::vector<StageSequence::PageFailure>& pageFailures;
   const QStringList& fixedFiles;
+  const std::set<ImageId>& applyDpiImages;
 };
 
 EffectiveDeviationThresholds resolveDeviationThresholds(const CommandLineRun::Options& options);

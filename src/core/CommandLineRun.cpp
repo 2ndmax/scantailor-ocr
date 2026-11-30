@@ -480,7 +480,8 @@ std::optional<ProjectSession> createFolderProject(const CommandLineRun::Options&
                                                   QTextStream& err,
                                                   QString* profileOut,
                                                   QStringList* passedOver,
-                                                  QStringList* fixedFilesOut) {
+                                                  QStringList* fixedFilesOut,
+                                                  CommandLineRun::ExitCode* errorExit) {
   const QString inputDir = QFileInfo(options.inputFolder).absoluteFilePath();
   if (!QDir(inputDir).exists()) {
     err << CommandLineRun::tr("The input folder doesn't exist: %1").arg(nativePath(inputDir)) << Qt::endl;
@@ -512,6 +513,14 @@ std::optional<ProjectSession> createFolderProject(const CommandLineRun::Options&
   std::vector<ImageFileInfo> files;
   if (!loadFolderFiles(inputDir, err, &files, passedOver)) {
     return std::nullopt;
+  }
+  if (editDoc) {
+    QString applyDpiError;
+    if (!ProjectEditApplier::applyImageDpisToFiles(*editDoc, &files, &applyDpiError)) {
+      err << applyDpiError << Qt::endl;
+      *errorExit = CommandLineRun::USAGE_ERROR;
+      return std::nullopt;
+    }
   }
   QStringList fixedFiles;
   if (!validateAndApplyDpi(options, out, err, files, &fixedFiles)) {
@@ -1035,25 +1044,26 @@ bool validateColorDetectOptions(const CommandLineRun::Options& options, QTextStr
 }
 
 /** Validates --color-mode-detect and --orientation-detect options. */
-bool validateDetectionOptions(const CommandLineRun::Options& options, const bool folderMode, QTextStream& err) {
+bool validateDetectionOptions(const CommandLineRun::Options& options, QTextStream& err) {
   if (!validateColorDetectOptions(options, err)) {
     return false;
   }
   // --color-mode-detect runs from the Margins step on, the geometry only exists there.
   if (options.colorModeDetect) {
-    if (!folderMode) {
-      err << CommandLineRun::tr("The option --color-mode-detect is only for the folder mode.") << Qt::endl;
-      return false;
-    }
     if (options.lastStep < CommandLineRun::Options::MARGINS) {
       err << CommandLineRun::tr("The option --color-mode-detect needs --last-step margins or later.") << Qt::endl;
       return false;
     }
+    if (options.firstStep && (*options.firstStep == CommandLineRun::Options::OUTPUT)) {
+      err << CommandLineRun::tr("--color-mode-detect cannot be combined with --first-step=output.") << Qt::endl;
+      return false;
+    }
   }
-  // --orientation-detect runs in the folder mode, before the first step.
+  // --orientation-detect runs before the first step (fix-orientation).
   if (!options.orientationDetect.isEmpty()) {
-    if (!folderMode) {
-      err << CommandLineRun::tr("The option --orientation-detect is only for the folder mode.") << Qt::endl;
+    if (options.firstStep && (*options.firstStep != CommandLineRun::Options::FIX_ORIENTATION)) {
+      err << CommandLineRun::tr("--orientation-detect cannot be combined with --first-step after fix-orientation.")
+          << Qt::endl;
       return false;
     }
     if (options.orientationDetect != QStringLiteral("pages") && options.orientationDetect != QStringLiteral("book")) {
@@ -1111,10 +1121,10 @@ bool validateRunOptions(const CommandLineRun::Options& options, QTextStream& err
   if (!validateReportFile(options, err) || !validateFolderModeOnlyOptions(options, err)) {
     return false;
   }
-  const bool folderMode = !options.inputFolder.isEmpty();
-  if (!validateDetectionOptions(options, folderMode, err)) {
+  if (!validateDetectionOptions(options, err)) {
     return false;
   }
+  const bool folderMode = !options.inputFolder.isEmpty();
   // --threads: the budget of this run; the setting of the program stays as it is.
   if (options.threads && (*options.threads < 1)) {
     err << CommandLineRun::tr("The number of threads after --threads is too small; it must be at least 1.") << Qt::endl;
@@ -1207,11 +1217,14 @@ std::optional<ProjectSession> openRunSession(const CommandLineRun::Options& opti
                                              QTextStream& err,
                                              QString* usedProfile,
                                              QStringList* passedOver,
-                                             QStringList* fixedFiles) {
+                                             QStringList* fixedFiles,
+                                             CommandLineRun::ExitCode* errorExit) {
+  *errorExit = CommandLineRun::PROJECT_UNUSABLE;
   const bool folderMode = !options.inputFolder.isEmpty();
-  std::optional<ProjectSession> session
-      = folderMode ? createFolderProject(options, projectFile, editDoc, out, err, usedProfile, passedOver, fixedFiles)
-                   : openExistingRunSession(options, projectFile, err);
+  std::optional<ProjectSession> session = folderMode
+                                              ? createFolderProject(options, projectFile, editDoc, out, err,
+                                                                    usedProfile, passedOver, fixedFiles, errorExit)
+                                              : openExistingRunSession(options, projectFile, err);
   if (!session || !checkOutputFolderWritable(options, folderMode, *session, err)) {
     return std::nullopt;
   }
@@ -1221,7 +1234,7 @@ std::optional<ProjectSession> openRunSession(const CommandLineRun::Options& opti
   return session;
 }
 
-/** Parses --apply JSON if provided; returns false on error after writing to \p err. */
+/** Parses --apply JSON if provided and checks option conflicts; returns false on error after writing to \p err. */
 bool parseApplyEditDocument(const CommandLineRun::Options& options,
                             std::optional<ProjectEditApplier::Document>* editDoc,
                             QTextStream& err) {
@@ -1232,6 +1245,10 @@ bool parseApplyEditDocument(const CommandLineRun::Options& options,
   QString parseError;
   if (!ProjectEditApplier::parse(*options.applyJson, &parsed, &parseError)) {
     err << parseError << Qt::endl;
+    return false;
+  }
+  if (options.formats && parsed.project && parsed.project->exportFormats) {
+    err << CommandLineRun::tr("Cannot combine --export-formats with project.exportFormats in --apply.") << Qt::endl;
     return false;
   }
   *editDoc = std::move(parsed);
@@ -1709,7 +1726,7 @@ CommandLineRun::ExitCode finalizeRun(
     const ProjectSession& session,
     const std::set<PageId>* selectedPages,
     const bool aggregateSizeChanged,
-    const std::set<PageId>& defaultsShadowedPages,
+    const ProjectEditApplier::ApplyReport& applyReport,
     const StageSequence::ProcessAllResult& processed,
     const bool cancelled,
     const QStringList& passedOver,
@@ -1734,13 +1751,14 @@ CommandLineRun::ExitCode finalizeRun(
                                             session,
                                             selectedPages,
                                             aggregateSizeChanged,
-                                            defaultsShadowedPages,
+                                            applyReport.defaultsShadowedPages,
                                             passedOver,
                                             detectedPages,
                                             detectedOrientations,
                                             exportedFiles,
                                             processed.failures,
-                                            fixedFiles};
+                                            fixedFiles,
+                                            applyReport.explicitDpiImages};
     if (!run_report::writeReportFile(*options.reportFile, reportData, err) && (exitCode == CommandLineRun::SUCCESS)) {
       exitCode = CommandLineRun::EXPORT_FAILED;
     }
@@ -1954,10 +1972,11 @@ CommandLineRun::ExitCode CommandLineRun::run(const Options& options,
   QStringList fixedFiles;
   QString usedProfile;
   const ProjectEditApplier::Document* editDocPtr = editDoc ? &*editDoc : nullptr;
+  ExitCode openError = PROJECT_UNUSABLE;
   std::optional<ProjectSession> session
-      = openRunSession(options, projectFile, editDocPtr, out, err, &usedProfile, &passedOver, &fixedFiles);
+      = openRunSession(options, projectFile, editDocPtr, out, err, &usedProfile, &passedOver, &fixedFiles, &openError);
   if (!session) {
-    return PROJECT_UNUSABLE;
+    return openError;
   }
 
   // Apply --apply edits before export checks and before processing (D-05).
@@ -2034,8 +2053,8 @@ CommandLineRun::ExitCode CommandLineRun::run(const Options& options,
   }
 
   return finalizeRun(options, projectFile, usedProfile, exportBase, exportPaths, formats, *session, selectedPages,
-                     aggregateSizeChanged, applyReport.defaultsShadowedPages, processed, cancelled, passedOver,
-                     detectedPages, detectedOrientations, fixedFiles, out, err, cancel, progressJson);
+                     aggregateSizeChanged, applyReport, processed, cancelled, passedOver, detectedPages,
+                     detectedOrientations, fixedFiles, out, err, cancel, progressJson);
 }
 
 CommandLineRun::ExitCode CommandLineRun::profileList(QTextStream& out, QTextStream&, const QString& profileDir) {

@@ -25,6 +25,7 @@
 #include "filters/page_split/SplitDetectionMethod.h"
 
 class DefaultParams;
+class ImageFileInfo;
 struct ProjectSession;
 
 /**
@@ -207,6 +208,8 @@ class ProjectEditApplier {
     std::set<ImageId> explicitOrientationImages;
     /** Pages whose color mode was explicitly set by edits (protected from --color-mode-detect, D-07). */
     std::set<PageId> explicitColorModePages;
+    /** Images whose DPI was explicitly set by imageEdits. */
+    std::set<ImageId> explicitDpiImages;
   };
 
   /**
@@ -220,6 +223,16 @@ class ProjectEditApplier {
    * profile on disk is never modified, D-06). Used in folder mode before creating the session.
    */
   static void applyToStartValues(const Document& doc, DefaultParams& startValues);
+
+  /**
+   * Applies any \c imageEdits[].dpi overrides in \p doc to \p files before DPI validation in
+   * folder mode. Returns false with \p error if an image selector with a \c dpi override fails
+   * to resolve.
+   */
+  static bool applyImageDpisToFiles(const Document& doc,
+                                    std::vector<ImageFileInfo>* files,
+                                    QString* error,
+                                    std::set<ImageId>* dpiAppliedImages = nullptr);
 
   /**
    * Validates image and page selectors before mutating anything, then applies \c project,
