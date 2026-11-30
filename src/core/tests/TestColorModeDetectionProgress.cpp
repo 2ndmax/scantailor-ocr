@@ -55,7 +55,7 @@ BOOST_AUTO_TEST_CASE(callback_called_per_page) {
   // names the pages in their order, with the mode that Result::detected has for them.
   std::vector<std::pair<PageId, output::ColorMode>> reported;
   const output::ColorModeDetection::Result result = output::ColorModeDetection::run(
-      session.stages->outputFilter(), pages, geometryTask, status, {},
+      session.stages->outputFilter(), pages, geometryTask, ColorModeDetector::Options(), status, {},
       [&](const PageInfo& page, const output::ColorModeDetection::PageResult& pageResult) {
         BOOST_CHECK(pageResult.status == output::ColorModeDetection::PageResult::DETECTED);
         reported.emplace_back(page.id(), pageResult.mode);
@@ -87,7 +87,7 @@ BOOST_AUTO_TEST_CASE(callback_tells_a_skipped_page) {
 
   std::vector<PageId> skipped;
   const output::ColorModeDetection::Result result = output::ColorModeDetection::run(
-      session.stages->outputFilter(), pages, geometryTask, status, {},
+      session.stages->outputFilter(), pages, geometryTask, ColorModeDetector::Options(), status, {},
       [&](const PageInfo& page, const output::ColorModeDetection::PageResult& pageResult) {
         if (pageResult.status == output::ColorModeDetection::PageResult::SKIPPED) {
           skipped.push_back(page.id());
@@ -121,7 +121,7 @@ BOOST_AUTO_TEST_CASE(failed_and_cancelled_pages_update_counters) {
   }
   std::vector<output::ColorModeDetection::PageResult::Status> statuses;
   const output::ColorModeDetection::Result failedRes = output::ColorModeDetection::run(
-      session.stages->outputFilter(), pages, geometryTask, status, {},
+      session.stages->outputFilter(), pages, geometryTask, ColorModeDetector::Options(), status, {},
       [&](const PageInfo&, const output::ColorModeDetection::PageResult& pr) { statuses.push_back(pr.status); });
   BOOST_CHECK(!failedRes.cancelled);
   BOOST_CHECK_EQUAL(failedRes.failed, 1);
@@ -131,7 +131,7 @@ BOOST_AUTO_TEST_CASE(failed_and_cancelled_pages_update_counters) {
   // Cancel immediately after the first page -> cancelled flag set and remaining pages skipped.
   int progressCalls = 0;
   const output::ColorModeDetection::Result cancelRes = output::ColorModeDetection::run(
-      session.stages->outputFilter(), pages, geometryTask, status, [&](const int done) {
+      session.stages->outputFilter(), pages, geometryTask, ColorModeDetector::Options(), status, [&](const int done) {
         ++progressCalls;
         return done < 1;
       });

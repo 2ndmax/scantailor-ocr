@@ -346,6 +346,7 @@ void Filter::applyPageSettings(const PageId& pageId, const PageSettingsPatch& pa
 
 bool Filter::detectColorMode(const PageInfo& pageInfo,
                              const GeometryCollector& geometry,
+                             const ColorModeDetector::Options& options,
                              const TaskStatus& status,
                              ColorMode* detectedMode) {
   const QImage source = ImageLoader::load(pageInfo.id().imageId());
@@ -367,7 +368,7 @@ bool Filter::detectColorMode(const PageInfo& pageInfo,
     content.setDotsPerMeterX(dpm.horizontal());
     content.setDotsPerMeterY(dpm.vertical());
 
-    switch (ColorModeDetector::detect(content, m_processingOptions->colorDetection, status)) {
+    switch (ColorModeDetector::detect(content, options, status)) {
       case ColorModeDetector::Mode::BlackWhite:
         mode = BLACK_AND_WHITE;
         break;

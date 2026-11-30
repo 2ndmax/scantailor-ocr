@@ -1544,7 +1544,8 @@ void MainWindow::colorModeDetectionRequested(const std::set<PageId>& pages) {
   // between pages; a worker thread would change how cancelling and progress work.
   const NullTaskStatus status;
   const output::ColorModeDetection::Result result = output::ColorModeDetection::run(
-      m_stages->outputFilter(), todo, geometryTask, status, [&progress](const int done) {
+      m_stages->outputFilter(), todo, geometryTask, ApplicationSettings::getInstance().getColorDetectionOptions(),
+      status, [&progress](const int done) {
         progress.setValue(done);
         return !progress.wasCanceled();
       });

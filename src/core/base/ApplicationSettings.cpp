@@ -58,6 +58,12 @@ const int ApplicationSettings::MIN_DESKEW_HANDLE_DISTANCE = 30;
 const int ApplicationSettings::MAX_DESKEW_HANDLE_DISTANCE = 100;
 // The key of the former slider in the batch processing panel, so that its value is kept.
 const QString ApplicationSettings::PROCESSING_THREADS_KEY = "batch_processing_threads";
+const QString ApplicationSettings::COLOR_DETECTION_MIN_COLOR_SHARE_KEY = "color_detection_min_color_share";
+const QString ApplicationSettings::COLOR_DETECTION_USE_PICTURE_ZONES_KEY = "color_detection_use_picture_zones";
+const QString ApplicationSettings::COLOR_DETECTION_MIN_PICTURE_SHARE_KEY = "color_detection_min_picture_share";
+const double ApplicationSettings::DEFAULT_COLOR_DETECTION_MIN_COLOR_SHARE = 0.03;
+const bool ApplicationSettings::DEFAULT_COLOR_DETECTION_USE_PICTURE_ZONES = false;
+const double ApplicationSettings::DEFAULT_COLOR_DETECTION_MIN_PICTURE_SHARE = 0.05;
 
 QString ApplicationSettings::getKey(const QString& keyName) {
   return ApplicationSettings::ROOT_KEY + '/' + keyName;
@@ -300,4 +306,51 @@ void ApplicationSettings::setProcessingThreads(const int threads) {
   const int value = qBound(1, threads, ThreadBudget::availableThreads());
   writeValue(getKey(PROCESSING_THREADS_KEY), value);
   ThreadBudget::setMaxThreads(value);
+}
+
+static double boundedOrDefault(const QVariant& raw, const double minVal, const double maxVal, const double defaultVal) {
+  bool ok = false;
+  const double value = raw.toDouble(&ok);
+  if (!ok || !std::isfinite(value)) {
+    return defaultVal;
+  }
+  return qBound(minVal, value, maxVal);
+}
+
+double ApplicationSettings::getColorDetectionMinColorShare() const {
+  return boundedOrDefault(
+      readValue(getKey(COLOR_DETECTION_MIN_COLOR_SHARE_KEY), DEFAULT_COLOR_DETECTION_MIN_COLOR_SHARE), 0.0, 1.0,
+      DEFAULT_COLOR_DETECTION_MIN_COLOR_SHARE);
+}
+
+void ApplicationSettings::setColorDetectionMinColorShare(const double share) {
+  const double value = std::isfinite(share) ? qBound(0.0, share, 1.0) : DEFAULT_COLOR_DETECTION_MIN_COLOR_SHARE;
+  writeValue(getKey(COLOR_DETECTION_MIN_COLOR_SHARE_KEY), value);
+}
+
+bool ApplicationSettings::getColorDetectionUsePictureZones() const {
+  return readValue(getKey(COLOR_DETECTION_USE_PICTURE_ZONES_KEY), DEFAULT_COLOR_DETECTION_USE_PICTURE_ZONES).toBool();
+}
+
+void ApplicationSettings::setColorDetectionUsePictureZones(const bool enabled) {
+  writeValue(getKey(COLOR_DETECTION_USE_PICTURE_ZONES_KEY), enabled);
+}
+
+double ApplicationSettings::getColorDetectionMinPictureShare() const {
+  return boundedOrDefault(
+      readValue(getKey(COLOR_DETECTION_MIN_PICTURE_SHARE_KEY), DEFAULT_COLOR_DETECTION_MIN_PICTURE_SHARE), 0.01, 0.95,
+      DEFAULT_COLOR_DETECTION_MIN_PICTURE_SHARE);
+}
+
+void ApplicationSettings::setColorDetectionMinPictureShare(const double share) {
+  const double value = std::isfinite(share) ? qBound(0.01, share, 0.95) : DEFAULT_COLOR_DETECTION_MIN_PICTURE_SHARE;
+  writeValue(getKey(COLOR_DETECTION_MIN_PICTURE_SHARE_KEY), value);
+}
+
+ColorModeDetector::Options ApplicationSettings::getColorDetectionOptions() const {
+  ColorModeDetector::Options opts;
+  opts.minColorShare = getColorDetectionMinColorShare();
+  opts.usePictureZones = getColorDetectionUsePictureZones();
+  opts.minPictureShare = getColorDetectionMinPictureShare();
+  return opts;
 }

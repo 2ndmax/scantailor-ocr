@@ -28,8 +28,10 @@
 #include "../Params.h"
 #include "../PictureZoneComparator.h"
 #include "../Settings.h"
+#include "ApplicationSettings.h"
 #include "ApplyParamsDialog.h"
 #include "BinarizationMethods.h"
+#include "ColorModeDetector.h"
 #include "CoreUtils.h"
 #include "OptionsWidgetBinarizationLocal.h"
 #include "OptionsWidgetBinarizationOtsu.h"
@@ -266,17 +268,17 @@ void OptionsWidget::colorModeChanged(const ColorMode mode) {
 }
 
 void OptionsWidget::colorDetectionMinColorChanged(const int percent) {
-  m_processingOptions->colorDetection.minColorShare = percent / 100.0;
+  ApplicationSettings::getInstance().setColorDetectionMinColorShare(percent / 100.0);
 }
 
 void OptionsWidget::colorDetectionZonesToggled(const bool checked) {
-  m_processingOptions->colorDetection.usePictureZones = checked;
+  ApplicationSettings::getInstance().setColorDetectionUsePictureZones(checked);
   colorDetectionMinPictureLabel->setEnabled(checked);
   colorDetectionMinPictureSB->setEnabled(checked);
 }
 
 void OptionsWidget::colorDetectionMinPictureChanged(const int percent) {
-  m_processingOptions->colorDetection.minPictureShare = percent / 100.0;
+  ApplicationSettings::getInstance().setColorDetectionMinPictureShare(percent / 100.0);
 }
 
 void OptionsWidget::colorDetectionButtonClicked() {
@@ -788,7 +790,7 @@ void OptionsWidget::updateColorsDisplay() {
   colorModeBWBtn->setChecked(colorMode == BLACK_AND_WHITE);
   colorModeColorBtn->setChecked(colorMode == COLOR_GRAYSCALE);
   colorModeMixedBtn->setChecked(colorMode == MIXED);
-  const ColorModeDetector::Options& colorDetection = m_processingOptions->colorDetection;
+  const ColorModeDetector::Options colorDetection = ApplicationSettings::getInstance().getColorDetectionOptions();
   colorDetectionMinColorSB->setValue(qRound(colorDetection.minColorShare * 100));
   colorDetectionZonesCB->setChecked(colorDetection.usePictureZones);
   colorDetectionMinPictureSB->setValue(qRound(colorDetection.minPictureShare * 100));

@@ -4596,13 +4596,28 @@ BOOST_AUTO_TEST_CASE(test_color_detect_options_validation) {
 }
 
 BOOST_AUTO_TEST_CASE(test_color_detect_options_override_without_persisting) {
+  struct ScopedColorDetectionSettingsRestore {
+    ApplicationSettings& settings = ApplicationSettings::getInstance();
+    double savedMinColor = settings.getColorDetectionMinColorShare();
+    bool savedZones = settings.getColorDetectionUsePictureZones();
+    double savedMinPicture = settings.getColorDetectionMinPictureShare();
+    ~ScopedColorDetectionSettingsRestore() {
+      settings.setColorDetectionMinColorShare(savedMinColor);
+      settings.setColorDetectionUsePictureZones(savedZones);
+      settings.setColorDetectionMinPictureShare(savedMinPicture);
+    }
+  } restore;
+
+  restore.settings.setColorDetectionMinColorShare(0.11);
+  restore.settings.setColorDetectionUsePictureZones(false);
+  restore.settings.setColorDetectionMinPictureShare(0.22);
+
   QTemporaryDir dir;
   BOOST_REQUIRE(dir.isValid());
   const QString inputDir = dir.filePath("in");
   BOOST_REQUIRE(QDir().mkpath(inputDir));
   BOOST_REQUIRE(!saveColorPageScan(inputDir + QStringLiteral("/page.png")).isEmpty());
 
-  const ColorModeDetector::Options defaultColorDetection = DefaultParams().getProcessingOptions().colorDetection;
   const QString projectFile = dir.filePath("project.ScanTailor");
 
   CommandLineRun::Options opts;
@@ -4621,14 +4636,12 @@ BOOST_AUTO_TEST_CASE(test_color_detect_options_override_without_persisting) {
   BOOST_CHECK_MESSAGE(err.isEmpty(), err.toStdString());
   BOOST_CHECK(out.contains(QStringLiteral("Color mode detected for 1 page(s)")));
 
-  const ProjectReader::FileResult read = ProjectReader::readFile(projectFile);
-  BOOST_REQUIRE(read.reader);
-  const ProjectSession loaded = ProjectSession::load(*read.reader, DefaultParams());
-  const ColorModeDetector::Options savedColorDetection = loaded.stages->processingOptions()->colorDetection;
-  BOOST_CHECK(savedColorDetection == defaultColorDetection);
-  BOOST_CHECK_CLOSE(savedColorDetection.minColorShare, defaultColorDetection.minColorShare, 1e-9);
-  BOOST_CHECK_EQUAL(savedColorDetection.usePictureZones, defaultColorDetection.usePictureZones);
-  BOOST_CHECK_CLOSE(savedColorDetection.minPictureShare, defaultColorDetection.minPictureShare, 1e-9);
+  const QByteArray projectXml = Tests::readFile(projectFile);
+  BOOST_CHECK(!projectXml.contains("<color-detection"));
+
+  BOOST_CHECK_CLOSE(restore.settings.getColorDetectionMinColorShare(), 0.11, 1e-9);
+  BOOST_CHECK_EQUAL(restore.settings.getColorDetectionUsePictureZones(), false);
+  BOOST_CHECK_CLOSE(restore.settings.getColorDetectionMinPictureShare(), 0.22, 1e-9);
 }
 
 BOOST_AUTO_TEST_CASE(test_deviation_thresholds_ignore_application_settings) {

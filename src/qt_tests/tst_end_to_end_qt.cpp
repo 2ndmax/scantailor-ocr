@@ -226,7 +226,8 @@ void TestEndToEndQt::testAllSteps() {
     output::GeometryCollector geometry;
     geometryTask->process(page, &geometry);
     return geometry.hasGeometry()
-           && project.stages->outputFilter()->detectColorMode(page, geometry, NullTaskStatus(), mode);
+           && project.stages->outputFilter()->detectColorMode(page, geometry, ColorModeDetector::Options(),
+                                                              NullTaskStatus(), mode);
   };
   // Each mode starts as one that is not expected, so a mode left unset fails as well.
   output::ColorMode textMode = output::MIXED;

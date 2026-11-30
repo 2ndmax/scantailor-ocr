@@ -9,6 +9,7 @@
 #include <utility>
 #include <vector>
 
+#include "ColorModeDetector.h"
 #include "ColorParams.h"
 #include "PageId.h"
 #include "PageInfo.h"
@@ -58,6 +59,7 @@ class ColorModeDetection {
    * \param pages The pages to look at.
    * \param geometryTask The cache-driven task of the steps up to the Margins step; one whose steps
    *        ran less finds no geometry and the page is skipped.
+   * \param options Color mode detection thresholds and picture-zone setting.
    * \param status Passed to detectColorMode().
    * \param progress Called before each page with the number of pages done so far, from 0; the run
    *        stops when it returns false.
@@ -66,6 +68,7 @@ class ColorModeDetection {
   static Result run(const std::shared_ptr<Filter>& filter,
                     const std::vector<PageInfo>& pages,
                     const std::shared_ptr<CompositeCacheDrivenTask>& geometryTask,
+                    const ColorModeDetector::Options& options,
                     const TaskStatus& status,
                     const std::function<bool(int)>& progress = {},
                     const PageResultCallback& pageResult = {});

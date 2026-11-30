@@ -41,7 +41,6 @@
 #include <OrthogonalRotation.h>
 #include <PolynomialSurface.h>
 #include <Posterizer.h>
-#include <ProcessingOptions.h>
 #include <RasterDewarper.h>
 #include <Sharpen.h>
 #include <SkewFinder.h>
@@ -367,23 +366,18 @@ void colorProcessing(const Input& in) {
   }
 }
 
-// 7: the automatic color mode of the Output step, on the content area, with the options read as a
-// project file or profile stores them (<processing-options>).
+// 7: the automatic color mode of the Output step, on the content area.
 void colorModeDetection(const Input& in) {
   // As output::Filter skips smaller content areas.
   if ((in.image.width() < 16) || (in.image.height() < 16)) {
     return;
   }
   const uint8_t* s = in.settings;
-  QDomDocument doc;
-  QDomElement el = doc.createElement(QStringLiteral("processing-options"));
-  QDomElement colorEl = doc.createElement(QStringLiteral("color-detection"));
-  colorEl.setAttribute(QStringLiteral("minColor"), s8(s[0]));
-  colorEl.setAttribute(QStringLiteral("pictureZones"), (s[1] & 1) ? 1 : 0);
-  colorEl.setAttribute(QStringLiteral("minPicture"), s8(s[2]));
-  el.appendChild(colorEl);
-  const ProcessingOptions options(el, ProcessingOptions());
-  (void) ColorModeDetector::detect(in.image, options.colorDetection, NullTaskStatus());
+  ColorModeDetector::Options options;
+  options.minColorShare = std::clamp(s8(s[0]), 0, 100) / 100.0;
+  options.usePictureZones = (s[1] & 1) != 0;
+  options.minPictureShare = std::clamp(s8(s[2]), 1, 95) / 100.0;
+  (void) ColorModeDetector::detect(in.image, options, NullTaskStatus());
 }
 
 // The order is the group number of the seeds; append new groups at the end.

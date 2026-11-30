@@ -157,9 +157,6 @@ BOOST_AUTO_TEST_CASE(test_processing_options_are_stored_in_the_project) {
 
   ProcessingOptions options;
   options.tiffCompression = {COMPRESSION_LZW, COMPRESSION_JPEG, 70, COMPRESSION_DEFLATE};
-  options.colorDetection.minColorShare = 0.07;
-  options.colorDetection.usePictureZones = true;
-  options.colorDetection.minPictureShare = 0.12;
   options.blackOnWhiteDetection = false;
   options.blackOnWhiteAtOutput = false;
   options.pdf.colorCompression = PdfCompression::JPEG2000;
@@ -178,7 +175,10 @@ BOOST_AUTO_TEST_CASE(test_processing_options_are_stored_in_the_project) {
   BOOST_REQUIRE(
       ProjectWriter(pages, SelectedPage(), outGen, tempDir.path()).write(projectFile, {}, options, DefaultParams()));
 
-  const ProjectReader reader(readDocument(projectFile), projectFile);
+  const QDomDocument doc = readDocument(projectFile);
+  BOOST_CHECK(doc.elementsByTagName("color-detection").isEmpty());
+
+  const ProjectReader reader(doc, projectFile);
   BOOST_REQUIRE(reader.success());
   // The fallback must not show through.
   const ProcessingOptions read = reader.readProcessingOptions(ProcessingOptions());
@@ -186,7 +186,6 @@ BOOST_AUTO_TEST_CASE(test_processing_options_are_stored_in_the_project) {
   BOOST_CHECK_EQUAL(read.tiffCompression.color, COMPRESSION_JPEG);
   BOOST_CHECK_EQUAL(read.tiffCompression.jpegQuality, 70);
   BOOST_CHECK_EQUAL(read.tiffCompression.palette, COMPRESSION_DEFLATE);
-  BOOST_CHECK(read.colorDetection == options.colorDetection);
   BOOST_CHECK(!read.blackOnWhiteDetection);
   BOOST_CHECK(!read.blackOnWhiteAtOutput);
   BOOST_CHECK(read.pdf.colorCompression == PdfCompression::JPEG2000);
@@ -376,14 +375,25 @@ BOOST_AUTO_TEST_CASE(test_projects_without_processing_options_take_the_fallback)
 
   ProcessingOptions fallback;
   fallback.tiffCompression.color = COMPRESSION_JPEG;
-  fallback.colorDetection.minColorShare = 0.1;
   fallback.blackOnWhiteAtOutput = false;
   fallback.ocr.languages = QStringList{"ita"};
   const ProcessingOptions read = reader.readProcessingOptions(fallback);
   BOOST_CHECK_EQUAL(read.tiffCompression.color, COMPRESSION_JPEG);
-  BOOST_CHECK(read.colorDetection == fallback.colorDetection);
   BOOST_CHECK(!read.blackOnWhiteAtOutput);
   BOOST_CHECK(read.ocr.languages == QStringList{"ita"});
+
+  // Old project files containing <color-detection> must still load without error.
+  const QDomDocument legacyDoc
+      = parse(QStringLiteral("<project version=\"10\">"
+                             "<processing-options>"
+                             "<color-detection minColor=\"7\" pictureZones=\"1\" minPicture=\"12\"/>"
+                             "<black-on-white detection=\"0\" output=\"1\"/>"
+                             "</processing-options>"
+                             "</project>"));
+  const ProjectReader legacyReader(legacyDoc);
+  const ProcessingOptions legacyRead = legacyReader.readProcessingOptions(ProcessingOptions());
+  BOOST_CHECK(!legacyRead.blackOnWhiteDetection);
+  BOOST_CHECK(legacyRead.blackOnWhiteAtOutput);
 }
 
 BOOST_AUTO_TEST_CASE(test_metadata_update_keeps_pages_of_multi_page_files) {

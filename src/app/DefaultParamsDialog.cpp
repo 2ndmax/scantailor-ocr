@@ -173,8 +173,8 @@ DefaultParamsDialog::DefaultParamsDialog(QWidget* parent)
   for (QSpinBox* spinBox : {maxEnlargeSpinBox, minReduceSpinBox}) {
     WidgetUtils::setNumberFieldWidth(spinBox, 1000);
   }
-  for (QSpinBox* spinBox : {fillFactorSpinBox, borderToleranceSpinBox, pageDetectionToleranceSB,
-                            pictureShapeSensitivitySB, colorDetectionMinColorSB, colorDetectionMinPictureSB}) {
+  for (QSpinBox* spinBox :
+       {fillFactorSpinBox, borderToleranceSpinBox, pageDetectionToleranceSB, pictureShapeSensitivitySB}) {
     WidgetUtils::setNumberFieldWidth(spinBox, 100);
   }
   // Pixel fields of the filters are as wide as "999 px", fields without a unit as "-100".
@@ -696,8 +696,6 @@ void DefaultParamsDialog::setupUiConnections() {
   CONNECT(bottomMarginSpinBox, &QDoubleSpinBox::valueChanged, this, &DefaultParamsDialog::vertMarginsChanged);
   CONNECT(leftMarginSpinBox, &QDoubleSpinBox::valueChanged, this, &DefaultParamsDialog::horMarginsChanged);
   CONNECT(rightMarginSpinBox, &QDoubleSpinBox::valueChanged, this, &DefaultParamsDialog::horMarginsChanged);
-  CONNECT(colorDetectionZonesCB, &QAbstractButton::toggled, colorDetectionMinPictureLabel, &QWidget::setEnabled);
-  CONNECT(colorDetectionZonesCB, &QAbstractButton::toggled, colorDetectionMinPictureSB, &QWidget::setEnabled);
   CONNECT(blackOnWhiteDetectionCB, &QAbstractButton::toggled, blackOnWhiteDetectionAtOutputCB, &QWidget::setEnabled);
   CONNECT(colorModeBWBtn, &QAbstractButton::clicked, this, [this] { colorModeChanged(BLACK_AND_WHITE); });
   CONNECT(colorModeColorBtn, &QAbstractButton::clicked, this, [this] { colorModeChanged(COLOR_GRAYSCALE); });
@@ -999,13 +997,6 @@ void DefaultParamsDialog::updateProcessingDisplay(const ProcessingOptions& optio
   blackOnWhiteDetectionAtOutputCB->setChecked(options.blackOnWhiteAtOutput);
   blackOnWhiteDetectionAtOutputCB->setEnabled(options.blackOnWhiteDetection);
 
-  // Output tab.
-  colorDetectionMinColorSB->setValue(qRound(options.colorDetection.minColorShare * 100));
-  colorDetectionZonesCB->setChecked(options.colorDetection.usePictureZones);
-  colorDetectionMinPictureSB->setValue(qRound(options.colorDetection.minPictureShare * 100));
-  colorDetectionMinPictureLabel->setEnabled(colorDetectionZonesCB->isChecked());
-  colorDetectionMinPictureSB->setEnabled(colorDetectionZonesCB->isChecked());
-
   // The TIFF compression (Output tab) and the Export tab.
   m_tiffCompressionPanel->setCompression(options.tiffCompression);
   m_exportFormatsPanel->setOptions(options);
@@ -1027,9 +1018,6 @@ ProcessingOptions DefaultParamsDialog::buildProcessingOptions() const {
   ProcessingOptions options;
   options.blackOnWhiteDetection = blackOnWhiteDetectionCB->isChecked();
   options.blackOnWhiteAtOutput = blackOnWhiteDetectionAtOutputCB->isChecked();
-  options.colorDetection.minColorShare = colorDetectionMinColorSB->value() / 100.0;
-  options.colorDetection.usePictureZones = colorDetectionZonesCB->isChecked();
-  options.colorDetection.minPictureShare = colorDetectionMinPictureSB->value() / 100.0;
   options.tiffCompression = m_tiffCompressionPanel->compression();
   m_pdfCompressionPanel->storeOptions(options.pdf);
   m_exportFormatsPanel->storeOptions(options);

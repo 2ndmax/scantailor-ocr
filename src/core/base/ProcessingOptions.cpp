@@ -7,7 +7,6 @@
 #include <QDomElement>
 #include <QtGlobal>
 #include <algorithm>
-#include <cmath>
 #include <iterator>
 
 namespace {
@@ -56,11 +55,6 @@ constexpr PdfCompression PDF_COLOR_COMPRESSIONS[]
     = {PdfCompression::NONE, PdfCompression::DEFLATE, PdfCompression::JPEG, PdfCompression::JPEG2000};
 constexpr PdfCompression PDF_BITONAL_COMPRESSIONS[]
     = {PdfCompression::NONE, PdfCompression::DEFLATE, PdfCompression::CCITT_G4, PdfCompression::JBIG2};
-
-// The shares of the color mode detection are stored in percent, as they are shown.
-int toPercent(const double share) {
-  return static_cast<int>(std::lround(share * 100));
-}
 }  // namespace
 
 ProcessingOptions::ProcessingOptions(const QDomElement& el, const ProcessingOptions& fallback) {
@@ -72,12 +66,6 @@ ProcessingOptions::ProcessingOptions(const QDomElement& el, const ProcessingOpti
       = intAttribute(tiffEl, "jpegQuality", tiff.jpegQuality, TiffWriter::Compression::MIN_JPEG_QUALITY,
                      TiffWriter::Compression::MAX_JPEG_QUALITY);
   tiffCompression.palette = compressionAttribute(tiffEl, "palette", tiff.palette, PALETTE_COMPRESSIONS);
-
-  const QDomElement colorEl = el.namedItem("color-detection").toElement();
-  const ColorModeDetector::Options& color = fallback.colorDetection;
-  colorDetection.minColorShare = intAttribute(colorEl, "minColor", toPercent(color.minColorShare), 0, 100) / 100.0;
-  colorDetection.usePictureZones = boolAttribute(colorEl, "pictureZones", color.usePictureZones);
-  colorDetection.minPictureShare = intAttribute(colorEl, "minPicture", toPercent(color.minPictureShare), 1, 95) / 100.0;
 
   const QDomElement blackOnWhiteEl = el.namedItem("black-on-white").toElement();
   blackOnWhiteDetection = boolAttribute(blackOnWhiteEl, "detection", fallback.blackOnWhiteDetection);
@@ -124,12 +112,6 @@ QDomElement ProcessingOptions::toXml(QDomDocument& doc, const QString& name) con
   tiffEl.setAttribute("jpegQuality", tiffCompression.jpegQuality);
   tiffEl.setAttribute("palette", tiffCompression.palette);
   el.appendChild(tiffEl);
-
-  QDomElement colorEl = doc.createElement("color-detection");
-  colorEl.setAttribute("minColor", toPercent(colorDetection.minColorShare));
-  colorEl.setAttribute("pictureZones", colorDetection.usePictureZones ? "1" : "0");
-  colorEl.setAttribute("minPicture", toPercent(colorDetection.minPictureShare));
-  el.appendChild(colorEl);
 
   QDomElement blackOnWhiteEl = doc.createElement("black-on-white");
   blackOnWhiteEl.setAttribute("detection", blackOnWhiteDetection ? "1" : "0");

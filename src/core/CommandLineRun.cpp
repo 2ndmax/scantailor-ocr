@@ -18,6 +18,7 @@
 #include <vector>
 
 #include <ApplicationSettings.h>
+#include <ColorModeDetector.h>
 #include <CompositeCacheDrivenTask.h>
 #include <CoreUtils.h>
 #include <DefaultParamsProfileManager.h>
@@ -1523,43 +1524,6 @@ QString formatColorModeSummary(const output::ColorModeDetection::Result& result)
   return summary;
 }
 
-/** Temporarily overrides ProcessingOptions::colorDetection for one --color-mode-detect pass. */
-class ColorDetectionOptionsGuard {
- public:
-  ColorDetectionOptionsGuard(ProcessingOptions& processingOptions, const CommandLineRun::Options& runOptions)
-      : m_active(runOptions.colorDetectMinColor.has_value() || runOptions.colorDetectUsePictureZones.has_value()
-                 || runOptions.colorDetectMinPicture.has_value()),
-        m_target(&processingOptions.colorDetection),
-        m_saved(processingOptions.colorDetection) {
-    if (!m_active) {
-      return;
-    }
-    if (runOptions.colorDetectMinColor) {
-      m_target->minColorShare = *runOptions.colorDetectMinColor;
-    }
-    if (runOptions.colorDetectUsePictureZones) {
-      m_target->usePictureZones = *runOptions.colorDetectUsePictureZones;
-    }
-    if (runOptions.colorDetectMinPicture) {
-      m_target->minPictureShare = *runOptions.colorDetectMinPicture;
-    }
-  }
-
-  ~ColorDetectionOptionsGuard() {
-    if (m_active) {
-      *m_target = m_saved;
-    }
-  }
-
-  ColorDetectionOptionsGuard(const ColorDetectionOptionsGuard&) = delete;
-  ColorDetectionOptionsGuard& operator=(const ColorDetectionOptionsGuard&) = delete;
-
- private:
-  bool m_active;
-  ColorModeDetector::Options* m_target;
-  ColorModeDetector::Options m_saved;
-};
-
 /** Runs --color-mode-detect after the Margins pass; returns false if cancelled. */
 bool runColorModeDetection(const CommandLineRun::Options& options,
                            const ProjectSession& session,
@@ -1580,7 +1544,16 @@ bool runColorModeDetection(const CommandLineRun::Options& options,
     }
   }
   const StageSequence& stages = *session.stages;
-  const ColorDetectionOptionsGuard colorDetectionGuard(*stages.processingOptions(), options);
+  ColorModeDetector::Options detectOpts;
+  if (options.colorDetectMinColor) {
+    detectOpts.minColorShare = *options.colorDetectMinColor;
+  }
+  if (options.colorDetectUsePictureZones) {
+    detectOpts.usePictureZones = *options.colorDetectUsePictureZones;
+  }
+  if (options.colorDetectMinPicture) {
+    detectOpts.minPictureShare = *options.colorDetectMinPicture;
+  }
   const std::shared_ptr<CompositeCacheDrivenTask> geometryTask(
       stages.createCacheDrivenTask(stages.outputFilterIdx(), session.outFileNameGen));
   const NullTaskStatus status;
@@ -1593,7 +1566,7 @@ bool runColorModeDetection(const CommandLineRun::Options& options,
   }
   int colorModeDone = 0;
   const output::ColorModeDetection::Result result = output::ColorModeDetection::run(
-      stages.outputFilter(), pages, geometryTask, status, [&cancel](const int) { return !cancel; },
+      stages.outputFilter(), pages, geometryTask, detectOpts, status, [&cancel](const int) { return !cancel; },
       [&](const PageInfo& page, const output::ColorModeDetection::PageResult& pr) {
         if (!progressJson) {
           return;

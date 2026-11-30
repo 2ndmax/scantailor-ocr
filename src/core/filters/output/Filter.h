@@ -14,6 +14,7 @@
 namespace output {
 class DefaultOutputParams;
 }
+#include "ColorModeDetector.h"
 #include "ColorParams.h"
 #include "DefaultOutputParams.h"
 #include "FilterResult.h"
@@ -154,6 +155,7 @@ class Filter : public AbstractFilter {
    */
   bool detectColorMode(const PageInfo& pageInfo,
                        const GeometryCollector& geometry,
+                       const ColorModeDetector::Options& options,
                        const TaskStatus& status,
                        ColorMode* detectedMode = nullptr);
 

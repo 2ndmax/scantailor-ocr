@@ -15,6 +15,8 @@
 #include <QString>
 #include <QStringList>
 
+#include "ColorModeDetector.h"
+
 class ApplicationSettings {
   DECLARE_NON_COPYABLE(ApplicationSettings)
  private:
@@ -134,6 +136,20 @@ class ApplicationSettings {
 
   void setProcessingThreads(int threads);
 
+  double getColorDetectionMinColorShare() const;
+
+  void setColorDetectionMinColorShare(double share);
+
+  bool getColorDetectionUsePictureZones() const;
+
+  void setColorDetectionUsePictureZones(bool enabled);
+
+  double getColorDetectionMinPictureShare() const;
+
+  void setColorDetectionMinPictureShare(double share);
+
+  ColorModeDetector::Options getColorDetectionOptions() const;
+
  private:
   static inline QString getKey(const QString& keyName);
 
@@ -177,12 +193,18 @@ class ApplicationSettings {
   static const QString OUTPUT_SHOW_GUIDES_KEY;
   static const QString DESKEW_HANDLE_DISTANCE_KEY;
   static const QString PROCESSING_THREADS_KEY;
+  static const QString COLOR_DETECTION_MIN_COLOR_SHARE_KEY;
+  static const QString COLOR_DETECTION_USE_PICTURE_ZONES_KEY;
+  static const QString COLOR_DETECTION_MIN_PICTURE_SHARE_KEY;
 
   static const int DEFAULT_ZONE_CREATION_MODE;  // 0 = polygonal
   static const bool DEFAULT_OUTPUT_SHOW_GUIDES;
   static const QString PAGE_LAYOUT_SHOW_MIDDLE_RECT_KEY;
   static const bool DEFAULT_PAGE_LAYOUT_SHOW_MIDDLE_RECT;
   static const int DEFAULT_DESKEW_HANDLE_DISTANCE;
+  static const double DEFAULT_COLOR_DETECTION_MIN_COLOR_SHARE;
+  static const bool DEFAULT_COLOR_DETECTION_USE_PICTURE_ZONES;
+  static const double DEFAULT_COLOR_DETECTION_MIN_PICTURE_SHARE;
 
   QVariant readValue(const QString& key, const QVariant& defaultValue) const;
 

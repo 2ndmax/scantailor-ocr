@@ -13,6 +13,7 @@ namespace output {
 ColorModeDetection::Result ColorModeDetection::run(const std::shared_ptr<Filter>& filter,
                                                    const std::vector<PageInfo>& pages,
                                                    const std::shared_ptr<CompositeCacheDrivenTask>& geometryTask,
+                                                   const ColorModeDetector::Options& options,
                                                    const TaskStatus& status,
                                                    const std::function<bool(int)>& progress,
                                                    const PageResultCallback& pageResult) {
@@ -35,7 +36,7 @@ ColorModeDetection::Result ColorModeDetection::run(const std::shared_ptr<Filter>
       continue;
     }
     ColorMode mode = COLOR_GRAYSCALE;
-    if (!filter->detectColorMode(pages[i], geometry, status, &mode)) {
+    if (!filter->detectColorMode(pages[i], geometry, options, status, &mode)) {
       ++result.failed;
       if (pageResult) {
         PageResult pr;

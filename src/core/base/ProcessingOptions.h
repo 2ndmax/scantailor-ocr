@@ -6,7 +6,6 @@
 
 #include <QStringList>
 
-#include "ColorModeDetector.h"
 #include "PdfCompression.h"
 #include "TiffWriter.h"
 
@@ -16,7 +15,7 @@ class QString;
 
 /**
  * The settings of a project that apply to all its pages: how the output files are compressed,
- * how the PDF is made and the settings of the color mode and white on black detections.
+ * how the PDF is made and the settings of the white on black detection.
  *
  * Each project stores them; new projects, and projects from before they were stored, take them
  * from the default parameters (DefaultParams). The stages get them from StageSequence, and each
@@ -90,8 +89,6 @@ struct ProcessingOptions {
 
   /** For the output files. */
   TiffWriter::Compression tiffCompression;
-  /** For "Detect Color Mode". */
-  ColorModeDetector::Options colorDetection;
   /** Whether the deskew step detects light content on a dark background. */
   bool blackOnWhiteDetection = true;
   /** Whether the output step takes over the detected background, unless it was set by hand. */
