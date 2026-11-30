@@ -15,6 +15,7 @@
 #include <QRegularExpression>
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <map>
 #include <set>
 #include <utility>
@@ -33,7 +34,9 @@
 #include "filters/deskew/Dependencies.h"
 #include "filters/deskew/Params.h"
 #include "filters/deskew/Settings.h"
+#include "filters/fix_orientation/ImageTrim.h"
 #include "filters/fix_orientation/Settings.h"
+#include "filters/fix_orientation/Utils.h"
 #include "filters/output/DespeckleLevel.h"
 #include "filters/page_layout/OutputSizeOptions.h"
 #include "filters/page_layout/Params.h"
@@ -45,6 +48,7 @@
 #include "filters/page_split/Settings.h"
 #include "filters/page_split/Utils.h"
 #include "filters/select_content/Dependencies.h"
+#include "filters/select_content/DetectionOptions.h"
 #include "filters/select_content/Params.h"
 #include "filters/select_content/Settings.h"
 
@@ -274,12 +278,12 @@ bool parseOptionalIntInRange(const QJsonObject& obj,
     return false;
   }
   const double raw = val.toDouble();
-  if (!std::isfinite(raw)) {
+  if (!std::isfinite(raw) || (raw < static_cast<double>(minVal)) || (raw > static_cast<double>(maxVal))) {
     *error = QStringLiteral("%1.%2 must be an integer in [%3, %4].").arg(ctx, key).arg(minVal).arg(maxVal);
     return false;
   }
   const int rounded = static_cast<int>(std::lround(raw));
-  if ((std::abs(raw - rounded) > 1e-6) || (rounded < minVal) || (rounded > maxVal)) {
+  if (std::abs(raw - rounded) > 1e-6) {
     *error = QStringLiteral("%1.%2 must be an integer in [%3, %4].").arg(ctx, key).arg(minVal).arg(maxVal);
     return false;
   }
@@ -606,8 +610,65 @@ bool parseProjectPatch(const QJsonObject& obj, ProjectEditApplier::ProjectPatch*
          && parseOutputSizeOptionsPatch(obj, out, error) && parsePageDetectionPatch(obj, out, error);
 }
 
+bool parseOptionalNonNegativeInt(const QJsonObject& obj,
+                                 const QString& ctx,
+                                 const QString& key,
+                                 std::optional<int>* out,
+                                 QString* error) {
+  if (!obj.contains(key)) {
+    return true;
+  }
+  const QJsonValue val = obj[key];
+  if (!val.isDouble()) {
+    *error = QStringLiteral("%1.%2 must be an integer >= 0.").arg(ctx, key);
+    return false;
+  }
+  const double raw = val.toDouble();
+  if (!std::isfinite(raw) || (raw < 0.0) || (raw > static_cast<double>(std::numeric_limits<int>::max()))) {
+    *error = QStringLiteral("%1.%2 must be an integer >= 0.").arg(ctx, key);
+    return false;
+  }
+  const int rounded = static_cast<int>(std::lround(raw));
+  if (std::abs(raw - rounded) > 1e-6) {
+    *error = QStringLiteral("%1.%2 must be an integer >= 0.").arg(ctx, key);
+    return false;
+  }
+  *out = rounded;
+  return true;
+}
+
+bool parseImageTrimPatch(const QJsonValue& val,
+                         const QString& context,
+                         ProjectEditApplier::ImageTrimPatch* out,
+                         QString* error) {
+  const QString trimCtx = context + QStringLiteral(".fixOrientation.trim");
+  if (!val.isObject()) {
+    *error = QStringLiteral("%1 must be an object.").arg(trimCtx);
+    return false;
+  }
+  const QJsonObject trimObj = val.toObject();
+  if (!checkAllowedKeys(trimObj, trimCtx,
+                        {QStringLiteral("enabled"), QStringLiteral("left"), QStringLiteral("top"),
+                         QStringLiteral("right"), QStringLiteral("bottom")},
+                        error)) {
+    return false;
+  }
+  ProjectEditApplier::ImageTrimPatch patch;
+  const bool ok = parseOptionalBool(trimObj, trimCtx, QStringLiteral("enabled"), &patch.enabled, error)
+                  && parseOptionalNonNegativeInt(trimObj, trimCtx, QStringLiteral("left"), &patch.left, error)
+                  && parseOptionalNonNegativeInt(trimObj, trimCtx, QStringLiteral("top"), &patch.top, error)
+                  && parseOptionalNonNegativeInt(trimObj, trimCtx, QStringLiteral("right"), &patch.right, error)
+                  && parseOptionalNonNegativeInt(trimObj, trimCtx, QStringLiteral("bottom"), &patch.bottom, error);
+  if (!ok) {
+    return false;
+  }
+  *out = patch;
+  return true;
+}
+
 bool parseFixOrientationPatch(const QJsonObject& obj,
                               const QString& context,
+                              const bool isDefaults,
                               std::optional<ProjectEditApplier::FixOrientationPatch>* out,
                               QString* error) {
   if (!obj.contains(QStringLiteral("fixOrientation"))) {
@@ -618,7 +679,11 @@ bool parseFixOrientationPatch(const QJsonObject& obj,
     return false;
   }
   const QJsonObject fo = obj["fixOrientation"].toObject();
-  if (!checkAllowedKeys(fo, context + QStringLiteral(".fixOrientation"), {QStringLiteral("rotation")}, error)) {
+  std::set<QString> allowed = {QStringLiteral("rotation")};
+  if (!isDefaults) {
+    allowed.insert(QStringLiteral("trim"));
+  }
+  if (!checkAllowedKeys(fo, context + QStringLiteral(".fixOrientation"), allowed, error)) {
     return false;
   }
   ProjectEditApplier::FixOrientationPatch patch;
@@ -634,6 +699,13 @@ bool parseFixOrientationPatch(const QJsonObject& obj,
       return false;
     }
     patch.rotationDeg = deg;
+  }
+  if (fo.contains(QStringLiteral("trim"))) {
+    ProjectEditApplier::ImageTrimPatch trimPatch;
+    if (!parseImageTrimPatch(fo["trim"], context, &trimPatch, error)) {
+      return false;
+    }
+    patch.trim = trimPatch;
   }
   *out = patch;
   return true;
@@ -728,7 +800,7 @@ bool parsePageSplitPatch(const QJsonObject& obj,
     return false;
   }
   const QJsonObject ps = obj["pageSplit"].toObject();
-  std::set<QString> psKeys = {QStringLiteral("layoutType")};
+  std::set<QString> psKeys = {QStringLiteral("layoutType"), QStringLiteral("detectionMethod")};
   if (!isDefaults) {
     psKeys.insert(QStringLiteral("mode"));
     psKeys.insert(QStringLiteral("splitLine"));
@@ -749,6 +821,14 @@ bool parsePageSplitPatch(const QJsonObject& obj,
       return false;
     }
     patch.layoutType = lt;
+  }
+  static constexpr std::pair<const char*, page_split::SplitDetectionMethod> kDetectionMethodMap[] = {
+      {"edges", page_split::EDGES_DETECTION},
+      {"spine-line", page_split::SPINE_LINE_DETECTION},
+  };
+  if (!parseMappedField(ps, context + QStringLiteral(".pageSplit"), QStringLiteral("detectionMethod"),
+                        kDetectionMethodMap, &patch.detectionMethod, error)) {
+    return false;
   }
   if (ps.contains(QStringLiteral("mode"))) {
     AutoManualMode m = MODE_AUTO;
@@ -853,18 +933,18 @@ bool parseDeskewPatch(const QJsonObject& obj,
   return true;
 }
 
-bool parseContentBox(const QJsonValue& val, const QString& context, QRectF* out, QString* error) {
+bool parseNormalizedRect01(const QJsonValue& val, const QString& fieldCtx, QRectF* out, QString* error) {
   if (!val.isObject()) {
-    *error = QStringLiteral("%1.selectContent.contentBox must be an object {x, y, w, h}.").arg(context);
+    *error = QStringLiteral("%1 must be an object {x, y, w, h}.").arg(fieldCtx);
     return false;
   }
   const QJsonObject box = val.toObject();
-  if (!checkAllowedKeys(box, context + QStringLiteral(".selectContent.contentBox"),
+  if (!checkAllowedKeys(box, fieldCtx,
                         {QStringLiteral("x"), QStringLiteral("y"), QStringLiteral("w"), QStringLiteral("h")}, error)) {
     return false;
   }
   if (!box["x"].isDouble() || !box["y"].isDouble() || !box["w"].isDouble() || !box["h"].isDouble()) {
-    *error = QStringLiteral("%1.selectContent.contentBox requires numeric x, y, w, h.").arg(context);
+    *error = QStringLiteral("%1 requires numeric x, y, w, h.").arg(fieldCtx);
     return false;
   }
   const double x = box["x"].toDouble();
@@ -873,10 +953,57 @@ bool parseContentBox(const QJsonValue& val, const QString& context, QRectF* out,
   const double h = box["h"].toDouble();
   if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(w) || !std::isfinite(h) || (x < 0.0) || (y < 0.0)
       || (w <= 0.0) || (h <= 0.0) || (x + w > 1.001) || (y + h > 1.001)) {
-    *error = QStringLiteral("%1.selectContent.contentBox values must lie in [0, 1] with w > 0, h > 0.").arg(context);
+    *error = QStringLiteral("%1 values must lie in [0, 1] with w > 0, h > 0.").arg(fieldCtx);
     return false;
   }
   *out = QRectF(x, y, std::min(w, 1.0 - x), std::min(h, 1.0 - y));
+  return true;
+}
+
+bool parseDetectionOptionsPatch(const QJsonValue& val,
+                                const QString& ctx,
+                                ProjectEditApplier::DetectionOptionsPatch* out,
+                                QString* error) {
+  const QString detCtx = ctx + QStringLiteral(".selectContent.detectionOptions");
+  if (!val.isObject()) {
+    *error = QStringLiteral("%1 must be an object.").arg(detCtx);
+    return false;
+  }
+  const QJsonObject detObj = val.toObject();
+  if (!checkAllowedKeys(
+          detObj, detCtx,
+          {QStringLiteral("fillFactor"), QStringLiteral("borderTolerance"), QStringLiteral("ignorePageBox")}, error)) {
+    return false;
+  }
+  ProjectEditApplier::DetectionOptionsPatch patch;
+  const bool ok = parseOptionalIntInRange(detObj, detCtx, QStringLiteral("fillFactor"),
+                                          select_content::DetectionOptions::MIN_FILL_FACTOR,
+                                          select_content::DetectionOptions::MAX_FILL_FACTOR, &patch.fillFactor, error)
+                  && parseOptionalIntInRange(detObj, detCtx, QStringLiteral("borderTolerance"), 0,
+                                             select_content::DetectionOptions::MAX_BORDER_TOLERANCE,
+                                             &patch.borderTolerance, error)
+                  && parseOptionalBool(detObj, detCtx, QStringLiteral("ignorePageBox"), &patch.ignorePageBox, error);
+  if (!ok) {
+    return false;
+  }
+  *out = patch;
+  return true;
+}
+
+bool validateSelectContentPatch(const ProjectEditApplier::SelectContentPatch& patch,
+                                const QString& context,
+                                QString* error) {
+  if (patch.mode && (*patch.mode == MODE_AUTO) && patch.contentBoxRel) {
+    *error = QStringLiteral("Contradiction in %1.selectContent: mode \"auto\" cannot be combined with contentBox.")
+                 .arg(context);
+    return false;
+  }
+  if (patch.pageDetectionMode && (*patch.pageDetectionMode != MODE_MANUAL) && patch.pageRectRel) {
+    *error = QStringLiteral(
+                 "Contradiction in %1.selectContent: pageDetectionMode \"%2\" cannot be combined with pageRect.")
+                 .arg(context, autoManualModeToString(*patch.pageDetectionMode));
+    return false;
+  }
   return true;
 }
 
@@ -888,36 +1015,61 @@ bool parseSelectContentPatch(const QJsonObject& obj,
   if (!obj.contains(QStringLiteral("selectContent"))) {
     return true;
   }
+  const QString scCtx = context + QStringLiteral(".selectContent");
   if (!obj["selectContent"].isObject()) {
-    *error = QStringLiteral("%1.selectContent must be an object.").arg(context);
+    *error = QStringLiteral("%1 must be an object.").arg(scCtx);
     return false;
   }
   const QJsonObject sc = obj["selectContent"].toObject();
-  std::set<QString> scKeys = {QStringLiteral("mode")};
+  std::set<QString> scKeys = {QStringLiteral("mode"), QStringLiteral("pageDetectionMode"),
+                              QStringLiteral("fineTuneCorners"), QStringLiteral("detectionOptions")};
   if (!isDefaults) {
     scKeys.insert(QStringLiteral("contentBox"));
+    scKeys.insert(QStringLiteral("pageRect"));
   }
-  if (!checkAllowedKeys(sc, context + QStringLiteral(".selectContent"), scKeys, error)) {
+  if (!checkAllowedKeys(sc, scCtx, scKeys, error)) {
     return false;
   }
   ProjectEditApplier::SelectContentPatch patch;
   if (sc.contains(QStringLiteral("mode"))) {
     AutoManualMode m = MODE_AUTO;
-    if (!parseAutoManualMode(sc["mode"], context + QStringLiteral(".selectContent.mode"), &m, error)) {
+    if (!parseAutoManualMode(sc["mode"], scCtx + QStringLiteral(".mode"), &m, error)) {
       return false;
     }
     patch.mode = m;
   }
+  static constexpr std::pair<const char*, AutoManualMode> kPageDetectionModeMap[] = {
+      {"auto", MODE_AUTO},
+      {"manual", MODE_MANUAL},
+      {"disabled", MODE_DISABLED},
+  };
+  if (!parseMappedField(sc, scCtx, QStringLiteral("pageDetectionMode"), kPageDetectionModeMap, &patch.pageDetectionMode,
+                        error)
+      || !parseOptionalBool(sc, scCtx, QStringLiteral("fineTuneCorners"), &patch.fineTuneCorners, error)) {
+    return false;
+  }
+  if (sc.contains(QStringLiteral("detectionOptions"))) {
+    ProjectEditApplier::DetectionOptionsPatch detPatch;
+    if (!parseDetectionOptionsPatch(sc["detectionOptions"], context, &detPatch, error)) {
+      return false;
+    }
+    patch.detectionOptions = detPatch;
+  }
   if (sc.contains(QStringLiteral("contentBox"))) {
     QRectF rect;
-    if (!parseContentBox(sc["contentBox"], context, &rect, error)) {
+    if (!parseNormalizedRect01(sc["contentBox"], scCtx + QStringLiteral(".contentBox"), &rect, error)) {
       return false;
     }
     patch.contentBoxRel = rect;
   }
-  if (patch.mode && (*patch.mode == MODE_AUTO) && patch.contentBoxRel) {
-    *error = QStringLiteral("Contradiction in %1.selectContent: mode \"auto\" cannot be combined with contentBox.")
-                 .arg(context);
+  if (sc.contains(QStringLiteral("pageRect"))) {
+    QRectF rect;
+    if (!parseNormalizedRect01(sc["pageRect"], scCtx + QStringLiteral(".pageRect"), &rect, error)) {
+      return false;
+    }
+    patch.pageRectRel = rect;
+  }
+  if (!validateSelectContentPatch(patch, context, error)) {
     return false;
   }
   out->selectContent = patch;
@@ -1088,6 +1240,25 @@ bool parseMarginsPatch(const QJsonObject& obj,
   return true;
 }
 
+bool parseDpiAxisValue(const QJsonValue& val, const QString& fieldCtx, int* out, QString* error) {
+  if (!val.isDouble()) {
+    *error = QStringLiteral("%1 must be an integer >= 72.").arg(fieldCtx);
+    return false;
+  }
+  const double raw = val.toDouble();
+  if (!std::isfinite(raw) || (raw < 72.0) || (raw > static_cast<double>(std::numeric_limits<int>::max()))) {
+    *error = QStringLiteral("%1 must be an integer >= 72.").arg(fieldCtx);
+    return false;
+  }
+  const int dpi = static_cast<int>(std::lround(raw));
+  if ((std::abs(raw - dpi) > 1e-6) || (dpi < 72)) {
+    *error = QStringLiteral("%1 must be an integer >= 72.").arg(fieldCtx);
+    return false;
+  }
+  *out = dpi;
+  return true;
+}
+
 bool parseOutputDpiField(const QJsonObject& op,
                          const QString& context,
                          const QString& key,
@@ -1096,14 +1267,8 @@ bool parseOutputDpiField(const QJsonObject& op,
   if (!op.contains(key)) {
     return true;
   }
-  if (!op[key].isDouble()) {
-    *error = QStringLiteral("%1.output.%2 must be an integer >= 72.").arg(context, key);
-    return false;
-  }
-  const double raw = op[key].toDouble();
-  const int dpi = static_cast<int>(std::lround(raw));
-  if ((std::abs(raw - dpi) > 1e-6) || (dpi < 72)) {
-    *error = QStringLiteral("%1.output.%2 must be an integer >= 72.").arg(context, key);
+  int dpi = 0;
+  if (!parseDpiAxisValue(op[key], QStringLiteral("%1.output.%2").arg(context, key), &dpi, error)) {
     return false;
   }
   *dst = dpi;
@@ -1146,32 +1311,105 @@ bool parseOutputBinarization(const QJsonObject& op,
   return true;
 }
 
+bool parseOutputColorAndFilling(const QJsonObject& op,
+                                const QString& context,
+                                output::Filter::PageSettingsPatch* patch,
+                                QString* error) {
+  const QString outCtx = context + QStringLiteral(".output");
+  if (op.contains(QStringLiteral("colorMode"))) {
+    output::ColorMode cm = output::BLACK_AND_WHITE;
+    if (!parseColorMode(op["colorMode"], outCtx + QStringLiteral(".colorMode"), &cm, error)) {
+      return false;
+    }
+    patch->colorMode = cm;
+  }
+  static constexpr std::pair<const char*, output::FillingColor> kFillingColorMap[] = {
+      {"background", output::FILL_BACKGROUND},
+      {"white", output::FILL_WHITE},
+      {"black", output::FILL_BLACK},
+  };
+  return parseOutputBinarization(op, context, &patch->binarizationMethod, error)
+         && parseOutputThreshold(op, context, &patch->thresholdAdjustment, error)
+         && parseOptionalBool(op, outCtx, QStringLiteral("fillOffcut"), &patch->fillOffcut, error)
+         && parseOptionalBool(op, outCtx, QStringLiteral("fillOutsidePageBox"), &patch->fillOutsidePageBox, error)
+         && parseOptionalBool(op, outCtx, QStringLiteral("fillMargins"), &patch->fillMargins, error)
+         && parseMappedField(op, outCtx, QStringLiteral("fillingColor"), kFillingColorMap, &patch->fillingColor, error)
+         && parseOptionalBool(op, outCtx, QStringLiteral("normalizeIlluminationBW"), &patch->normalizeIlluminationBW,
+                              error)
+         && parseOptionalBool(op, outCtx, QStringLiteral("normalizeIlluminationColor"),
+                              &patch->normalizeIlluminationColor, error)
+         && parseOptionalBool(op, outCtx, QStringLiteral("grayscaleOutput"), &patch->grayscaleOutput, error);
+}
+
+bool parseOutputDewarpingAndDepth(const QJsonObject& op,
+                                  const QString& context,
+                                  output::Filter::PageSettingsPatch* patch,
+                                  QString* error) {
+  const QString outCtx = context + QStringLiteral(".output");
+  const QString dewarpKey
+      = op.contains(QStringLiteral("dewarping")) ? QStringLiteral("dewarping") : QStringLiteral("dewarpingMode");
+  if (op.contains(dewarpKey)) {
+    output::DewarpingMode dm = output::OFF;
+    if (!parseDewarpingMode(op[dewarpKey], outCtx + QLatin1Char('.') + dewarpKey, &dm, error)) {
+      return false;
+    }
+    patch->dewarpingMode = dm;
+  }
+  return parseOptionalBool(op, outCtx, QStringLiteral("dewarpingPostDeskew"), &patch->dewarpingPostDeskew, error)
+         && parseOptionalBool(op, outCtx, QStringLiteral("dewarpingEvenOutLetterWidths"),
+                              &patch->dewarpingEvenOutLetterWidths, error)
+         && parseOptionalDoubleInRange(op, outCtx, QStringLiteral("depthPerception"),
+                                       output::DepthPerception::minValue(), output::DepthPerception::maxValue(),
+                                       &patch->depthPerception, error);
+}
+
 bool parseOutputPatch(const QJsonObject& obj,
                       const QString& context,
+                      const bool isDefaults,
                       ProjectEditApplier::StepPatches* out,
                       QString* error) {
   if (!obj.contains(QStringLiteral("output"))) {
     return true;
   }
+  const QString outCtx = context + QStringLiteral(".output");
   if (!obj["output"].isObject()) {
-    *error = QStringLiteral("%1.output must be an object.").arg(context);
+    *error = QStringLiteral("%1 must be an object.").arg(outCtx);
     return false;
   }
   const QJsonObject op = obj["output"].toObject();
-  if (!checkAllowedKeys(
-          op, context + QStringLiteral(".output"),
-          {QStringLiteral("dpi"), QStringLiteral("dpiY"), QStringLiteral("colorMode"),
-           QStringLiteral("binarizationMethod"), QStringLiteral("thresholdAdjustment"), QStringLiteral("despeckle"),
-           QStringLiteral("despeckleLevel"), QStringLiteral("dewarping"), QStringLiteral("dewarpingMode")},
-          error)) {
+  std::set<QString> allowed = {
+      QStringLiteral("dpi"),
+      QStringLiteral("dpiY"),
+      QStringLiteral("colorMode"),
+      QStringLiteral("binarizationMethod"),
+      QStringLiteral("thresholdAdjustment"),
+      QStringLiteral("despeckle"),
+      QStringLiteral("despeckleLevel"),
+      QStringLiteral("dewarping"),
+      QStringLiteral("dewarpingMode"),
+      QStringLiteral("fillOffcut"),
+      QStringLiteral("fillOutsidePageBox"),
+      QStringLiteral("fillMargins"),
+      QStringLiteral("fillingColor"),
+      QStringLiteral("normalizeIlluminationBW"),
+      QStringLiteral("normalizeIlluminationColor"),
+      QStringLiteral("grayscaleOutput"),
+      QStringLiteral("dewarpingPostDeskew"),
+      QStringLiteral("dewarpingEvenOutLetterWidths"),
+      QStringLiteral("depthPerception"),
+  };
+  if (!isDefaults) {
+    allowed.insert(QStringLiteral("blackOnWhite"));
+  }
+  if (!checkAllowedKeys(op, outCtx, allowed, error)) {
     return false;
   }
   if (op.contains(QStringLiteral("despeckle")) && op.contains(QStringLiteral("despeckleLevel"))) {
-    *error = QStringLiteral("%1.output: use either despeckle or despeckleLevel, not both.").arg(context);
+    *error = QStringLiteral("%1: use either despeckle or despeckleLevel, not both.").arg(outCtx);
     return false;
   }
   if (op.contains(QStringLiteral("dewarping")) && op.contains(QStringLiteral("dewarpingMode"))) {
-    *error = QStringLiteral("%1.output: use either dewarping or dewarpingMode, not both.").arg(context);
+    *error = QStringLiteral("%1: use either dewarping or dewarpingMode, not both.").arg(outCtx);
     return false;
   }
   output::Filter::PageSettingsPatch patch;
@@ -1179,34 +1417,19 @@ bool parseOutputPatch(const QJsonObject& obj,
       || !parseOutputDpiField(op, context, QStringLiteral("dpiY"), &patch.dpiY, error)) {
     return false;
   }
-  if (op.contains(QStringLiteral("colorMode"))) {
-    output::ColorMode cm = output::BLACK_AND_WHITE;
-    if (!parseColorMode(op["colorMode"], context + QStringLiteral(".output.colorMode"), &cm, error)) {
-      return false;
-    }
-    patch.colorMode = cm;
-  }
-  if (!parseOutputBinarization(op, context, &patch.binarizationMethod, error)
-      || !parseOutputThreshold(op, context, &patch.thresholdAdjustment, error)) {
-    return false;
-  }
   const QString despeckleKey
       = op.contains(QStringLiteral("despeckle")) ? QStringLiteral("despeckle") : QStringLiteral("despeckleLevel");
   if (op.contains(despeckleKey)) {
     double level = 0.0;
-    if (!parseDespeckle(op[despeckleKey], context + QStringLiteral(".output.") + despeckleKey, &level, error)) {
+    if (!parseDespeckle(op[despeckleKey], outCtx + QLatin1Char('.') + despeckleKey, &level, error)) {
       return false;
     }
     patch.despeckleLevel = level;
   }
-  const QString dewarpKey
-      = op.contains(QStringLiteral("dewarping")) ? QStringLiteral("dewarping") : QStringLiteral("dewarpingMode");
-  if (op.contains(dewarpKey)) {
-    output::DewarpingMode dm = output::OFF;
-    if (!parseDewarpingMode(op[dewarpKey], context + QStringLiteral(".output.") + dewarpKey, &dm, error)) {
-      return false;
-    }
-    patch.dewarpingMode = dm;
+  if (!parseOutputColorAndFilling(op, context, &patch, error)
+      || !parseOutputDewarpingAndDepth(op, context, &patch, error)
+      || !parseOptionalBool(op, outCtx, QStringLiteral("blackOnWhite"), &patch.blackOnWhite, error)) {
+    return false;
   }
   out->output = patch;
   return true;
@@ -1238,13 +1461,13 @@ bool parseStepPatches(const QJsonObject& obj,
     return false;
   }
   if (isDefaults
-      && (!parseFixOrientationPatch(obj, context, &out->fixOrientation, error)
+      && (!parseFixOrientationPatch(obj, context, true, &out->fixOrientation, error)
           || !parsePageSplitPatch(obj, context, true, &out->pageSplit, error))) {
     return false;
   }
   return parseDeskewPatch(obj, context, isDefaults, out, error)
          && parseSelectContentPatch(obj, context, isDefaults, out, error) && parseMarginsPatch(obj, context, out, error)
-         && parseOutputPatch(obj, context, out, error);
+         && parseOutputPatch(obj, context, isDefaults, out, error);
 }
 
 bool isWindowsDrivePrefixColon(const QString& part, const qsizetype colonPos) {
@@ -1775,6 +1998,52 @@ void applyDefaultMargins(const ProjectEditApplier::MarginsPatch& margins, Defaul
   target.setPageLayoutParams(pl);
 }
 
+void applyDefaultBlackWhite(const output::Filter::PageSettingsPatch& patch, output::ColorParams& cp) {
+  if (!patch.binarizationMethod && !patch.thresholdAdjustment && !patch.normalizeIlluminationBW) {
+    return;
+  }
+  output::BlackWhiteOptions bw = cp.blackWhiteOptions();
+  if (patch.binarizationMethod) {
+    bw.setBinarizationMethod(*patch.binarizationMethod);
+  }
+  if (patch.thresholdAdjustment) {
+    output::BlackWhiteOptions::MethodValues vals = bw.values();
+    vals.thresholdAdjustment = *patch.thresholdAdjustment;
+    bw.setValues(bw.getBinarizationMethod(), vals);
+  }
+  if (patch.normalizeIlluminationBW) {
+    bw.setNormalizeIllumination(*patch.normalizeIlluminationBW);
+  }
+  cp.setBlackWhiteOptions(bw);
+}
+
+void applyDefaultColorCommon(const output::Filter::PageSettingsPatch& patch, output::ColorParams& cp) {
+  if (!patch.fillOffcut && !patch.fillOutsidePageBox && !patch.fillMargins && !patch.fillingColor
+      && !patch.normalizeIlluminationColor && !patch.grayscaleOutput) {
+    return;
+  }
+  output::ColorCommonOptions cc = cp.colorCommonOptions();
+  if (patch.fillOffcut) {
+    cc.setFillOffcut(*patch.fillOffcut);
+  }
+  if (patch.fillOutsidePageBox) {
+    cc.setFillOutsidePageBox(*patch.fillOutsidePageBox);
+  }
+  if (patch.fillMargins) {
+    cc.setFillMargins(*patch.fillMargins);
+  }
+  if (patch.fillingColor) {
+    cc.setFillingColor(*patch.fillingColor);
+  }
+  if (patch.normalizeIlluminationColor) {
+    cc.setNormalizeIllumination(*patch.normalizeIlluminationColor);
+  }
+  if (patch.grayscaleOutput) {
+    cc.setGrayscaleOutput(*patch.grayscaleOutput);
+  }
+  cp.setColorCommonOptions(cc);
+}
+
 void applyDefaultOutput(const output::Filter::PageSettingsPatch& patch, DefaultParams& target) {
   DefaultParams::OutputParams op = target.getOutputParams();
   if (patch.dpi || patch.dpiY) {
@@ -1782,34 +2051,61 @@ void applyDefaultOutput(const output::Filter::PageSettingsPatch& patch, DefaultP
     const int y = patch.dpiY ? *patch.dpiY : (patch.dpi ? *patch.dpi : op.getDpi().vertical());
     op.setDpi(Dpi(x, y));
   }
-  if (patch.colorMode || patch.binarizationMethod || patch.thresholdAdjustment) {
-    output::ColorParams cp = op.getColorParams();
-    if (patch.colorMode) {
-      cp.setColorMode(*patch.colorMode);
-    }
-    if (patch.binarizationMethod || patch.thresholdAdjustment) {
-      output::BlackWhiteOptions bw = cp.blackWhiteOptions();
-      if (patch.binarizationMethod) {
-        bw.setBinarizationMethod(*patch.binarizationMethod);
-      }
-      if (patch.thresholdAdjustment) {
-        output::BlackWhiteOptions::MethodValues vals = bw.values();
-        vals.thresholdAdjustment = *patch.thresholdAdjustment;
-        bw.setValues(bw.getBinarizationMethod(), vals);
-      }
-      cp.setBlackWhiteOptions(bw);
-    }
-    op.setColorParams(cp);
+  output::ColorParams cp = op.getColorParams();
+  if (patch.colorMode) {
+    cp.setColorMode(*patch.colorMode);
   }
+  applyDefaultBlackWhite(patch, cp);
+  applyDefaultColorCommon(patch, cp);
+  op.setColorParams(cp);
+
   if (patch.despeckleLevel) {
     op.setDespeckleLevel(*patch.despeckleLevel);
   }
-  if (patch.dewarpingMode) {
+  if (patch.dewarpingMode || patch.dewarpingPostDeskew || patch.dewarpingEvenOutLetterWidths) {
     output::DewarpingOptions dewarp = op.getDewarpingOptions();
-    dewarp.setDewarpingMode(*patch.dewarpingMode);
+    if (patch.dewarpingMode) {
+      dewarp.setDewarpingMode(*patch.dewarpingMode);
+    }
+    if (patch.dewarpingPostDeskew) {
+      dewarp.setPostDeskew(*patch.dewarpingPostDeskew);
+    }
+    if (patch.dewarpingEvenOutLetterWidths) {
+      dewarp.setEvenOutLetterWidths(*patch.dewarpingEvenOutLetterWidths);
+    }
     op.setDewarpingOptions(dewarp);
   }
+  if (patch.depthPerception) {
+    op.setDepthPerception(output::DepthPerception(*patch.depthPerception));
+  }
   target.setOutputParams(op);
+}
+
+void applyDefaultSelectContent(const ProjectEditApplier::SelectContentPatch& patch, DefaultParams& target) {
+  DefaultParams::SelectContentParams sc = target.getSelectContentParams();
+  if (patch.mode) {
+    sc.setContentDetectEnabled(*patch.mode == MODE_AUTO);
+  }
+  if (patch.pageDetectionMode) {
+    sc.setPageDetectMode(*patch.pageDetectionMode);
+  }
+  if (patch.fineTuneCorners) {
+    sc.setFineTuneCorners(*patch.fineTuneCorners);
+  }
+  if (patch.detectionOptions) {
+    select_content::DetectionOptions detOpts = sc.getDetectionOptions();
+    if (patch.detectionOptions->fillFactor) {
+      detOpts.setFillFactor(*patch.detectionOptions->fillFactor);
+    }
+    if (patch.detectionOptions->borderTolerance) {
+      detOpts.setBorderTolerance(*patch.detectionOptions->borderTolerance);
+    }
+    if (patch.detectionOptions->ignorePageBox) {
+      detOpts.setIgnorePageBox(*patch.detectionOptions->ignorePageBox);
+    }
+    sc.setDetectionOptions(detOpts);
+  }
+  target.setSelectContentParams(sc);
 }
 
 void applyDefaultsToDefaultParams(const ProjectEditApplier::StepPatches& defaults, DefaultParams& target) {
@@ -1818,9 +2114,14 @@ void applyDefaultsToDefaultParams(const ProjectEditApplier::StepPatches& default
     fo.setImageRotation(rotationFromDegrees(*defaults.fixOrientation->rotationDeg));
     target.setFixOrientationParams(fo);
   }
-  if (defaults.pageSplit && defaults.pageSplit->layoutType) {
+  if (defaults.pageSplit && (defaults.pageSplit->layoutType || defaults.pageSplit->detectionMethod)) {
     DefaultParams::PageSplitParams ps = target.getPageSplitParams();
-    ps.setLayoutType(*defaults.pageSplit->layoutType);
+    if (defaults.pageSplit->layoutType) {
+      ps.setLayoutType(*defaults.pageSplit->layoutType);
+    }
+    if (defaults.pageSplit->detectionMethod) {
+      ps.setDetectionMethod(*defaults.pageSplit->detectionMethod);
+    }
     target.setPageSplitParams(ps);
   }
   if (defaults.deskew) {
@@ -1836,10 +2137,8 @@ void applyDefaultsToDefaultParams(const ProjectEditApplier::StepPatches& default
     }
     target.setDeskewParams(dk);
   }
-  if (defaults.selectContent && defaults.selectContent->mode) {
-    DefaultParams::SelectContentParams sc = target.getSelectContentParams();
-    sc.setContentDetectEnabled(*defaults.selectContent->mode == MODE_AUTO);
-    target.setSelectContentParams(sc);
+  if (defaults.selectContent) {
+    applyDefaultSelectContent(*defaults.selectContent, target);
   }
   if (defaults.margins) {
     applyDefaultMargins(*defaults.margins, target);
@@ -1847,6 +2146,38 @@ void applyDefaultsToDefaultParams(const ProjectEditApplier::StepPatches& default
   if (defaults.output) {
     applyDefaultOutput(*defaults.output, target);
   }
+}
+
+bool parseImageDpi(const QJsonValue& val, const QString& ctx, Dpi* out, QString* error) {
+  const QString dpiCtx = ctx + QStringLiteral(".dpi");
+  if (val.isDouble()) {
+    int dpi = 0;
+    if (!parseDpiAxisValue(val, dpiCtx, &dpi, error)) {
+      return false;
+    }
+    *out = Dpi(dpi, dpi);
+    return true;
+  }
+  if (!val.isObject()) {
+    *error = QStringLiteral("%1 must be an integer >= 72 or {horizontal, vertical}.").arg(dpiCtx);
+    return false;
+  }
+  const QJsonObject dpiObj = val.toObject();
+  if (!checkAllowedKeys(dpiObj, dpiCtx, {QStringLiteral("horizontal"), QStringLiteral("vertical")}, error)) {
+    return false;
+  }
+  if (!dpiObj.contains(QStringLiteral("horizontal")) || !dpiObj.contains(QStringLiteral("vertical"))) {
+    *error = QStringLiteral("%1 requires both \"horizontal\" and \"vertical\".").arg(dpiCtx);
+    return false;
+  }
+  int h = 0;
+  int v = 0;
+  if (!parseDpiAxisValue(dpiObj["horizontal"], dpiCtx + QStringLiteral(".horizontal"), &h, error)
+      || !parseDpiAxisValue(dpiObj["vertical"], dpiCtx + QStringLiteral(".vertical"), &v, error)) {
+    return false;
+  }
+  *out = Dpi(h, v);
+  return true;
 }
 
 bool parseImageEditEntry(const QJsonValue& val, int index, ProjectEditApplier::ImageEditEntry* out, QString* error) {
@@ -1860,15 +2191,33 @@ bool parseImageEditEntry(const QJsonValue& val, int index, ProjectEditApplier::I
     *error = QStringLiteral("%1 is missing required \"images\" field.").arg(ctx);
     return false;
   }
-  if (!checkAllowedKeys(entryObj, ctx,
-                        {QStringLiteral("images"), QStringLiteral("fixOrientation"), QStringLiteral("pageSplit")},
-                        error)) {
+  if (!checkAllowedKeys(
+          entryObj, ctx,
+          {QStringLiteral("images"), QStringLiteral("dpi"), QStringLiteral("leftHalfRemoved"),
+           QStringLiteral("rightHalfRemoved"), QStringLiteral("fixOrientation"), QStringLiteral("pageSplit")},
+          error)) {
     return false;
   }
   if (!parseImageSelector(entryObj["images"], ctx, &out->images, error)) {
     return false;
   }
-  if (!parseFixOrientationPatch(entryObj, ctx, &out->patches.fixOrientation, error)
+  if (entryObj.contains(QStringLiteral("dpi"))) {
+    Dpi dpi;
+    if (!parseImageDpi(entryObj["dpi"], ctx, &dpi, error)) {
+      return false;
+    }
+    out->patches.dpi = dpi;
+  }
+  if (!parseOptionalBool(entryObj, ctx, QStringLiteral("leftHalfRemoved"), &out->patches.leftHalfRemoved, error)
+      || !parseOptionalBool(entryObj, ctx, QStringLiteral("rightHalfRemoved"), &out->patches.rightHalfRemoved, error)) {
+    return false;
+  }
+  if (out->patches.leftHalfRemoved && *out->patches.leftHalfRemoved && out->patches.rightHalfRemoved
+      && *out->patches.rightHalfRemoved) {
+    *error = QStringLiteral("Contradiction in %1: leftHalfRemoved and rightHalfRemoved cannot both be true.").arg(ctx);
+    return false;
+  }
+  if (!parseFixOrientationPatch(entryObj, ctx, false, &out->patches.fixOrientation, error)
       || !parsePageSplitPatch(entryObj, ctx, false, &out->patches.pageSplit, error)) {
     return false;
   }
@@ -1959,34 +2308,111 @@ page_split::LayoutType effectiveSplitLayoutType(const ProjectEditApplier::PageSp
   return fallback;
 }
 
-void simulateImageEditLayout(const ResolvedImageEdit& edit,
-                             const ProjectEditApplier::Document& doc,
-                             ProjectPages& simPages,
-                             StageSequence& stages) {
-  const ProjectEditApplier::ImagePatches& p = *edit.patches;
-  for (const ImageId& imageId : edit.images) {
-    const auto rec = stages.pageSplitFilter()->settings()->getPageRecord(imageId);
-    page_split::LayoutType fallback = rec.combinedLayoutType();
-    if ((fallback == page_split::AUTO_LAYOUT_TYPE) && doc.defaults && doc.defaults->pageSplit
-        && doc.defaults->pageSplit->layoutType) {
-      fallback = *doc.defaults->pageSplit->layoutType;
-    }
-    if (p.pageSplit) {
-      const page_split::LayoutType lt = effectiveSplitLayoutType(*p.pageSplit, fallback);
-      if (lt == page_split::TWO_PAGES) {
-        simPages.setLayoutTypeFor(imageId, ProjectPages::TWO_PAGE_LAYOUT);
-      } else if ((lt == page_split::SINGLE_PAGE_UNCUT) || (lt == page_split::PAGE_PLUS_OFFCUT)) {
-        simPages.setLayoutTypeFor(imageId, ProjectPages::ONE_PAGE_LAYOUT);
-      } else {
-        const OrthogonalRotation rot = (p.fixOrientation && p.fixOrientation->rotationDeg)
-                                           ? rotationFromDegrees(*p.fixOrientation->rotationDeg)
-                                           : stages.fixOrientationFilter()->settings()->getRotationFor(imageId);
-        simPages.autoSetLayoutTypeFor(imageId, rot);
-      }
-    } else if (p.fixOrientation && p.fixOrientation->rotationDeg && (fallback == page_split::AUTO_LAYOUT_TYPE)) {
-      simPages.autoSetLayoutTypeFor(imageId, rotationFromDegrees(*p.fixOrientation->rotationDeg));
+PageInfo findImageInfo(const ProjectPages& pages, const ImageId& imageId) {
+  const PageSequence allImages = pages.toPageSequence(IMAGE_VIEW);
+  for (const PageInfo& img : allImages) {
+    if (img.imageId() == imageId) {
+      return img;
     }
   }
+  return PageInfo();
+}
+
+bool applySingleHalfRemoval(ProjectPages& pages,
+                            const ImageId& imageId,
+                            const PageId::SubPage side,
+                            const bool remove,
+                            QString* error) {
+  const PageInfo info = findImageInfo(pages, imageId);
+  const bool currentlyRemoved = (side == PageId::LEFT_PAGE) ? info.leftHalfRemoved() : info.rightHalfRemoved();
+  if (!remove) {
+    if (currentlyRemoved) {
+      pages.unremovePage(PageId(imageId, side));
+    }
+    return true;
+  }
+  if (currentlyRemoved) {
+    return true;
+  }
+  if (info.imageSubPages() < 2) {
+    if (error) {
+      *error = QStringLiteral("cannot remove half of single-page image \"%1\".").arg(imageId.filePath());
+    }
+    return false;
+  }
+  pages.removePages({PageId(imageId, side)});
+  return true;
+}
+
+bool applyHalfRemoval(ProjectPages& pages,
+                      const ImageId& imageId,
+                      const std::optional<bool> leftHalfRemoved,
+                      const std::optional<bool> rightHalfRemoved,
+                      QString* error) {
+  if (leftHalfRemoved && !*leftHalfRemoved) {
+    applySingleHalfRemoval(pages, imageId, PageId::LEFT_PAGE, false, error);
+  }
+  if (rightHalfRemoved && !*rightHalfRemoved) {
+    applySingleHalfRemoval(pages, imageId, PageId::RIGHT_PAGE, false, error);
+  }
+  if (leftHalfRemoved && *leftHalfRemoved && !applySingleHalfRemoval(pages, imageId, PageId::LEFT_PAGE, true, error)) {
+    return false;
+  }
+  if (rightHalfRemoved && *rightHalfRemoved
+      && !applySingleHalfRemoval(pages, imageId, PageId::RIGHT_PAGE, true, error)) {
+    return false;
+  }
+  return true;
+}
+
+bool simulateSingleImageLayout(const ProjectEditApplier::ImagePatches& p,
+                               const ProjectEditApplier::Document& doc,
+                               const ImageId& imageId,
+                               ProjectPages& simPages,
+                               std::map<ImageId, OrthogonalRotation>& simRotations,
+                               std::map<ImageId, page_split::LayoutType>& simLayouts,
+                               QString* error) {
+  if (p.dpi) {
+    const PageInfo simInfo = findImageInfo(simPages, imageId);
+    simPages.updateImageMetadata(imageId, ImageMetadata(simInfo.metadata().size(), *p.dpi));
+  }
+  if (p.fixOrientation && p.fixOrientation->rotationDeg) {
+    simRotations[imageId] = rotationFromDegrees(*p.fixOrientation->rotationDeg);
+  }
+  page_split::LayoutType fallback = simLayouts[imageId];
+  if ((fallback == page_split::AUTO_LAYOUT_TYPE) && doc.defaults && doc.defaults->pageSplit
+      && doc.defaults->pageSplit->layoutType) {
+    fallback = *doc.defaults->pageSplit->layoutType;
+  }
+  if (p.pageSplit) {
+    const page_split::LayoutType lt = effectiveSplitLayoutType(*p.pageSplit, fallback);
+    simLayouts[imageId] = lt;
+    if (lt == page_split::TWO_PAGES) {
+      simPages.setLayoutTypeFor(imageId, ProjectPages::TWO_PAGE_LAYOUT);
+    } else if ((lt == page_split::SINGLE_PAGE_UNCUT) || (lt == page_split::PAGE_PLUS_OFFCUT)) {
+      simPages.setLayoutTypeFor(imageId, ProjectPages::ONE_PAGE_LAYOUT);
+    } else {
+      simPages.autoSetLayoutTypeFor(imageId, simRotations[imageId]);
+    }
+  } else if (p.fixOrientation && p.fixOrientation->rotationDeg && (fallback == page_split::AUTO_LAYOUT_TYPE)) {
+    simPages.autoSetLayoutTypeFor(imageId, simRotations[imageId]);
+  }
+  return applyHalfRemoval(simPages, imageId, p.leftHalfRemoved, p.rightHalfRemoved, error);
+}
+
+bool simulateImageEditLayout(const ResolvedImageEdit& edit,
+                             const ProjectEditApplier::Document& doc,
+                             ProjectPages& simPages,
+                             std::map<ImageId, OrthogonalRotation>& simRotations,
+                             std::map<ImageId, page_split::LayoutType>& simLayouts,
+                             QString* error) {
+  const ProjectEditApplier::ImagePatches& p = *edit.patches;
+  for (const ImageId& imageId : edit.images) {
+    if (!simulateSingleImageLayout(p, doc, imageId, simPages, simRotations, simLayouts, error)) {
+      return false;
+    }
+  }
+  return true;
 }
 
 bool resolveImageEdits(const std::vector<ProjectEditApplier::ImageEditEntry>& imageEdits,
@@ -2065,13 +2491,31 @@ void applyFixOrientationPatch(const ProjectEditApplier::FixOrientationPatch& fo,
                               const ImageId& imageId,
                               StageSequence& stages,
                               ProjectEditApplier::ApplyReport* report) {
-  if (!fo.rotationDeg) {
-    return;
+  if (fo.rotationDeg) {
+    const OrthogonalRotation rot = rotationFromDegrees(*fo.rotationDeg);
+    stages.fixOrientationFilter()->settings()->applyRotation(imageId, rot);
+    if (report) {
+      report->explicitOrientationImages.insert(imageId);
+    }
   }
-  const OrthogonalRotation rot = rotationFromDegrees(*fo.rotationDeg);
-  stages.fixOrientationFilter()->settings()->applyRotation(imageId, rot);
-  if (report) {
-    report->explicitOrientationImages.insert(imageId);
+  if (fo.trim) {
+    fix_orientation::ImageTrim trim = stages.fixOrientationFilter()->settings()->getTrim(imageId);
+    if (fo.trim->enabled) {
+      trim.enabled = *fo.trim->enabled;
+    }
+    if (fo.trim->left) {
+      trim.left = *fo.trim->left;
+    }
+    if (fo.trim->top) {
+      trim.top = *fo.trim->top;
+    }
+    if (fo.trim->right) {
+      trim.right = *fo.trim->right;
+    }
+    if (fo.trim->bottom) {
+      trim.bottom = *fo.trim->bottom;
+    }
+    stages.fixOrientationFilter()->settings()->setTrim(imageId, trim);
   }
 }
 
@@ -2120,14 +2564,19 @@ void applyPageSplitPatch(const ProjectEditApplier::PageSplitPatch& ps,
                          StageSequence& stages) {
   const ImageId& imageId = info.imageId();
   const auto splitSettings = stages.pageSplitFilter()->settings();
+  if (ps.detectionMethod) {
+    splitSettings->setDetectionMethod(imageId, *ps.detectionMethod);
+  }
   const page_split::Settings::Record existingRecord = splitSettings->getPageRecord(imageId);
   page_split::Settings::UpdateAction action;
   if (ps.layoutType) {
     action.setLayoutType(*ps.layoutType);
   }
+  const auto foSettings = stages.fixOrientationFilter()->settings();
   if (!ps.splitLines.empty()) {
     ImageTransformation xform(QRectF(QPointF(0.0, 0.0), info.metadata().size()), info.metadata().dpi());
-    xform.setPreRotation(stages.fixOrientationFilter()->settings()->getRotationFor(imageId));
+    fix_orientation::Utils::applyRotationAndTrim(xform, foSettings->getRotationFor(imageId),
+                                                 foSettings->getTrim(imageId));
     const QRectF fullRect = xform.resultingRect();
     const page_split::LayoutType effectiveLayout = effectiveSplitLayoutType(ps, existingRecord.combinedLayoutType());
     const page_split::PageLayout layout = buildPageLayoutFromSplitLines(fullRect, effectiveLayout, ps.splitLines);
@@ -2147,7 +2596,8 @@ void applyPageSplitPatch(const ProjectEditApplier::PageSplitPatch& ps,
     const page_split::LayoutType effectiveLayout = ps.layoutType.value_or(existingRecord.combinedLayoutType());
     if (effectiveLayout == page_split::SINGLE_PAGE_UNCUT) {
       ImageTransformation xform(QRectF(QPointF(0.0, 0.0), info.metadata().size()), info.metadata().dpi());
-      xform.setPreRotation(stages.fixOrientationFilter()->settings()->getRotationFor(imageId));
+      fix_orientation::Utils::applyRotationAndTrim(xform, foSettings->getRotationFor(imageId),
+                                                   foSettings->getTrim(imageId));
       const page_split::PageLayout layout(xform.resultingRect());
       const page_split::Dependencies deps(info.metadata().size(), xform.preRotation(), xform.origPreCropArea(),
                                           effectiveLayout);
@@ -2191,7 +2641,9 @@ void applyDeskewPatch(const ProjectEditApplier::DeskewPatch& dk, const PageId& p
 ImageTransformation buildSelectContentTransform(const PageInfo& info, StageSequence& stages) {
   const PageId& pid = info.id();
   ImageTransformation xform(QRectF(QPointF(0.0, 0.0), info.metadata().size()), info.metadata().dpi());
-  xform.setPreRotation(stages.fixOrientationFilter()->settings()->getRotationFor(pid.imageId()));
+  const auto foSettings = stages.fixOrientationFilter()->settings();
+  fix_orientation::Utils::applyRotationAndTrim(xform, foSettings->getRotationFor(pid.imageId()),
+                                               foSettings->getTrim(pid.imageId()));
   const page_split::Settings::Record rec = stages.pageSplitFilter()->settings()->getPageRecord(pid.imageId());
   if (rec.params() && !rec.params()->pageLayout().isNull()) {
     xform.setPreCropArea(page_split::Utils::pageArea(rec.params()->pageLayout(), pid.subPage(), xform.preCropArea()));
@@ -2205,39 +2657,105 @@ ImageTransformation buildSelectContentTransform(const PageInfo& info, StageSeque
   return xform;
 }
 
+void applySelectContentOptions(const ProjectEditApplier::SelectContentPatch& sc,
+                               const StageSequence& stages,
+                               select_content::Params& updated) {
+  if (sc.pageDetectionMode) {
+    updated.setPageDetectionMode(*sc.pageDetectionMode);
+  }
+  if (sc.fineTuneCorners) {
+    updated.setFineTuneCornersEnabled(*sc.fineTuneCorners);
+  }
+  if (sc.detectionOptions) {
+    select_content::DetectionOptions detOpts
+        = updated.detectionOptions().value_or(stages.defaultParams()->getSelectContentParams().getDetectionOptions());
+    if (sc.detectionOptions->fillFactor) {
+      detOpts.setFillFactor(*sc.detectionOptions->fillFactor);
+    }
+    if (sc.detectionOptions->borderTolerance) {
+      detOpts.setBorderTolerance(*sc.detectionOptions->borderTolerance);
+    }
+    if (sc.detectionOptions->ignorePageBox) {
+      detOpts.setIgnorePageBox(*sc.detectionOptions->ignorePageBox);
+    }
+    updated.setDetectionOptions(detOpts);
+  }
+}
+
+QRectF scaleNormalizedRect(const QRectF& refRect, const QRectF& relRect) {
+  return QRectF(refRect.left() + relRect.x() * refRect.width(), refRect.top() + relRect.y() * refRect.height(),
+                relRect.width() * refRect.width(), relRect.height() * refRect.height());
+}
+
+select_content::Dependencies buildSelectContentDeps(const ProjectEditApplier::SelectContentPatch& sc,
+                                                    const select_content::Params* existing,
+                                                    const select_content::Params& updated,
+                                                    const ImageTransformation& xform) {
+  const bool forceOutline = sc.pageRectRel.has_value() || sc.contentBoxRel.has_value();
+  const QPolygonF outline = forceOutline ? xform.resultingPreCropArea()
+                                         : (existing ? existing->dependencies().rotatedPageOutline() : QPolygonF());
+  AutoManualMode depsPageMode = updated.pageDetectionMode();
+  if (!sc.pageRectRel && sc.pageDetectionMode && (*sc.pageDetectionMode != MODE_MANUAL)) {
+    depsPageMode = MODE_MANUAL;
+  }
+  const bool depsFineTune = (!sc.pageRectRel && sc.fineTuneCorners && existing) ? existing->isFineTuningEnabled()
+                                                                                : updated.isFineTuningEnabled();
+  if (sc.contentBoxRel) {
+    return select_content::Dependencies(outline, updated.contentDetectionMode(), depsPageMode, depsFineTune,
+                                        updated.detectionOptions());
+  }
+  const bool forceContentUpdate
+      = (sc.mode && (*sc.mode != MODE_MANUAL)) || (sc.pageRectRel && (updated.contentDetectionMode() != MODE_MANUAL));
+  const AutoManualMode depsContentMode
+      = forceContentUpdate ? ((updated.contentDetectionMode() == MODE_AUTO) ? MODE_DISABLED : MODE_AUTO)
+                           : (existing ? existing->contentDetectionMode() : updated.contentDetectionMode());
+  const std::optional<select_content::DetectionOptions> depsDetOpts
+      = existing ? existing->detectionOptions() : std::nullopt;
+  select_content::Dependencies deps(outline, depsContentMode, depsPageMode, depsFineTune, depsDetOpts);
+  if (sc.detectionOptions) {
+    deps.assumeDefaultDetectionOptionsIfUnknown();
+  }
+  return deps;
+}
+
 void applySelectContentPatch(const ProjectEditApplier::SelectContentPatch& sc,
                              const PageInfo& info,
                              StageSequence& stages) {
   const PageId& pid = info.id();
   const auto scSettings = stages.selectContentFilter()->settings();
   const std::unique_ptr<select_content::Params> existing = scSettings->getPageParams(pid);
-  if (sc.contentBoxRel) {
-    const ImageTransformation xform = buildSelectContentTransform(info, stages);
-    const bool hasMeasuredPageRect
-        = existing && !existing->pageRect().isEmpty() && !existing->dependencies().rotatedPageOutline().isEmpty();
-    const QRectF refRect = hasMeasuredPageRect ? existing->pageRect() : xform.resultingRect();
-    const QRectF contentRect(refRect.left() + sc.contentBoxRel->x() * refRect.width(),
-                             refRect.top() + sc.contentBoxRel->y() * refRect.height(),
-                             sc.contentBoxRel->width() * refRect.width(),
-                             sc.contentBoxRel->height() * refRect.height());
-    const QSizeF contentSizeMM = page_layout::Utils::calcRectSizeMM(xform, contentRect);
-    const AutoManualMode contentMode = sc.mode.value_or(MODE_MANUAL);
-    const AutoManualMode pageMode = existing ? existing->pageDetectionMode() : MODE_DISABLED;
-    const bool fineTune = existing ? existing->isFineTuningEnabled() : false;
-    const select_content::Dependencies deps
-        = hasMeasuredPageRect
-              ? existing->dependencies()
-              : select_content::Dependencies(xform.resultingPreCropArea(), contentMode, pageMode, fineTune);
-    select_content::Params newParams(contentRect, contentSizeMM, refRect, deps, contentMode, pageMode, fineTune);
-    scSettings->setPageParams(pid, newParams);
-    stages.pageLayoutFilter()->settings()->setContentSizeMM(pid, contentSizeMM);
-  } else if (sc.mode && (*sc.mode == MODE_AUTO)) {
-    scSettings->clearPageParams(pid);
-  } else if (sc.mode && existing) {
-    select_content::Params updated = *existing;
-    updated.setContentDetectionMode(*sc.mode);
-    scSettings->setPageParams(pid, updated);
+  select_content::Params updated = existing ? *existing : select_content::Params(select_content::Dependencies());
+  applySelectContentOptions(sc, stages, updated);
+
+  const ImageTransformation xform = buildSelectContentTransform(info, stages);
+  if (sc.pageRectRel) {
+    updated.setPageRect(scaleNormalizedRect(xform.resultingRect(), *sc.pageRectRel));
+    if (!sc.pageDetectionMode) {
+      updated.setPageDetectionMode(MODE_MANUAL);
+    }
   }
+  if (sc.contentBoxRel) {
+    const bool hasMeasuredPageRect
+        = sc.pageRectRel.has_value()
+          || (existing && !existing->pageRect().isEmpty() && !existing->dependencies().rotatedPageOutline().isEmpty());
+    const QRectF refRect
+        = sc.pageRectRel ? updated.pageRect() : (hasMeasuredPageRect ? existing->pageRect() : xform.resultingRect());
+    const QRectF contentRect = scaleNormalizedRect(refRect, *sc.contentBoxRel);
+    const QSizeF contentSizeMM = page_layout::Utils::calcRectSizeMM(xform, contentRect);
+    updated.setPageRect(refRect);
+    updated.setContentRect(contentRect);
+    updated.setContentSizeMM(contentSizeMM);
+    updated.setContentDetectionMode(sc.mode.value_or(MODE_MANUAL));
+    stages.pageLayoutFilter()->settings()->setContentSizeMM(pid, contentSizeMM);
+  } else if (sc.mode) {
+    updated.setContentDetectionMode(*sc.mode);
+    if (*sc.mode == MODE_AUTO) {
+      updated.setContentRect(QRectF());
+      updated.setContentSizeMM(QSizeF());
+    }
+  }
+  updated.setDependencies(buildSelectContentDeps(sc, existing.get(), updated, xform));
+  scSettings->setPageParams(pid, updated);
 }
 
 void applyMarginsPatch(const ProjectEditApplier::MarginsPatch& mg, const PageId& pid, StageSequence& stages) {
@@ -2278,13 +2796,18 @@ void applyOutputPatch(const output::Filter::PageSettingsPatch& op,
 }
 
 void applyImageEdit(const ResolvedImageEdit& edit,
-                    const std::map<ImageId, PageInfo>& imageInfoById,
+                    std::map<ImageId, PageInfo>& imageInfoById,
                     ProjectPages& pages,
                     StageSequence& stages,
                     ProjectEditApplier::ApplyReport* report) {
   const ProjectEditApplier::ImagePatches& p = *edit.patches;
   for (const ImageId& imageId : edit.images) {
-    const PageInfo& info = imageInfoById.at(imageId);
+    PageInfo& info = imageInfoById.at(imageId);
+    if (p.dpi) {
+      const ImageMetadata updatedMeta(info.metadata().size(), *p.dpi);
+      pages.updateImageMetadata(imageId, updatedMeta);
+      info = findImageInfo(pages, imageId);
+    }
     stages.fixOrientationFilter()->loadDefaultSettings(info, stages.defaultParams()->getFixOrientationParams());
     stages.pageSplitFilter()->loadDefaultSettings(info, stages.defaultParams()->getPageSplitParams());
 
@@ -2296,6 +2819,10 @@ void applyImageEdit(const ResolvedImageEdit& edit,
     } else if (p.fixOrientation && p.fixOrientation->rotationDeg) {
       stages.pageSplitFilter()->pageOrientationUpdate(imageId, rotationFromDegrees(*p.fixOrientation->rotationDeg));
     }
+    if (p.leftHalfRemoved || p.rightHalfRemoved) {
+      applyHalfRemoval(pages, imageId, p.leftHalfRemoved, p.rightHalfRemoved, nullptr);
+    }
+    info = findImageInfo(pages, imageId);
   }
 }
 
@@ -2423,8 +2950,13 @@ bool ProjectEditApplier::applyToSession(const Document& doc,
   std::vector<ImageInfo> simImages;
   simImages.reserve(allImages.numPages());
   std::map<ImageId, PageInfo> imageInfoById;
+  std::map<ImageId, OrthogonalRotation> simRotations;
+  std::map<ImageId, page_split::LayoutType> simLayouts;
   for (const PageInfo& img : allImages) {
     imageInfoById.emplace(img.imageId(), img);
+    simRotations.emplace(img.imageId(), stages.fixOrientationFilter()->settings()->getRotationFor(img.imageId()));
+    simLayouts.emplace(img.imageId(),
+                       stages.pageSplitFilter()->settings()->getPageRecord(img.imageId()).combinedLayoutType());
     simImages.emplace_back(img.imageId(), img.metadata(), img.imageSubPages(), img.leftHalfRemoved(),
                            img.rightHalfRemoved());
   }
@@ -2439,7 +2971,9 @@ bool ProjectEditApplier::applyToSession(const Document& doc,
     return false;
   }
   for (const ResolvedImageEdit& imgEdit : resolvedImageEdits) {
-    simulateImageEditLayout(imgEdit, doc, simPages, stages);
+    if (!simulateImageEditLayout(imgEdit, doc, simPages, simRotations, simLayouts, error)) {
+      return false;
+    }
   }
 
   std::vector<ResolvedEdit> resolvedEdits;

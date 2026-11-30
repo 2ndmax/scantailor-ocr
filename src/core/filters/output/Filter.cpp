@@ -170,6 +170,8 @@ QString binarizationMethodName(const BinarizationMethod method) {
 Filter::PageSettingsSummary Filter::pageSettingsSummary(const PageId& pageId) const {
   const Params params = m_settings->getParams(pageId);
   const BlackWhiteOptions& bw = params.colorParams().blackWhiteOptions();
+  const ColorCommonOptions& cc = params.colorParams().colorCommonOptions();
+  const DewarpingOptions& dw = params.dewarpingOptions();
   PageSettingsSummary s;
   s.dpiX = params.outputDpi().horizontal();
   s.dpiY = params.outputDpi().vertical();
@@ -177,7 +179,18 @@ Filter::PageSettingsSummary Filter::pageSettingsSummary(const PageId& pageId) co
   s.binarizationMethod = binarizationMethodName(bw.getBinarizationMethod());
   s.thresholdAdjustment = bw.values().thresholdAdjustment;
   s.despeckleLevel = params.despeckleLevel();
-  s.dewarpingMode = DewarpingOptions::formatDewarpingMode(params.dewarpingOptions().dewarpingMode());
+  s.dewarpingMode = DewarpingOptions::formatDewarpingMode(dw.dewarpingMode());
+  s.fillOffcut = cc.fillOffcut();
+  s.fillOutsidePageBox = cc.fillOutsidePageBox();
+  s.fillMargins = cc.fillMargins();
+  s.fillingColor = cc.getFillingColor();
+  s.normalizeIlluminationBW = bw.normalizeIllumination();
+  s.normalizeIlluminationColor = cc.normalizeIllumination();
+  s.grayscaleOutput = cc.isGrayscaleOutput();
+  s.dewarpingPostDeskew = dw.needPostDeskew();
+  s.dewarpingEvenOutLetterWidths = dw.evenOutLetterWidths();
+  s.depthPerception = params.depthPerception().value();
+  s.blackOnWhite = params.isBlackOnWhite();
   return s;
 }
 
@@ -197,6 +210,105 @@ bool Filter::parseBinarizationMethodName(const QString& name, BinarizationMethod
   return false;
 }
 
+QString Filter::formatFillingColorName(const FillingColor color) {
+  switch (color) {
+    case FILL_BACKGROUND:
+      return QStringLiteral("background");
+    case FILL_WHITE:
+      return QStringLiteral("white");
+    case FILL_BLACK:
+      return QStringLiteral("black");
+  }
+  return QStringLiteral("background");
+}
+
+bool Filter::parseFillingColorName(const QString& name, FillingColor* out) {
+  const QString lower = name.trimmed().toLower();
+  if (lower == QLatin1String("background")) {
+    *out = FILL_BACKGROUND;
+    return true;
+  }
+  if (lower == QLatin1String("white")) {
+    *out = FILL_WHITE;
+    return true;
+  }
+  if (lower == QLatin1String("black")) {
+    *out = FILL_BLACK;
+    return true;
+  }
+  return false;
+}
+
+namespace {
+bool hasBlackWhitePatch(const Filter::PageSettingsPatch& patch) {
+  return patch.binarizationMethod || patch.thresholdAdjustment || patch.normalizeIlluminationBW;
+}
+
+bool hasColorCommonPatch(const Filter::PageSettingsPatch& patch) {
+  return patch.fillOffcut || patch.fillOutsidePageBox || patch.fillMargins || patch.fillingColor
+         || patch.normalizeIlluminationColor || patch.grayscaleOutput;
+}
+
+void applyBlackWhitePatch(const Filter::PageSettingsPatch& patch, ColorParams& cp) {
+  BlackWhiteOptions bw = cp.blackWhiteOptions();
+  if (patch.binarizationMethod) {
+    bw.setBinarizationMethod(*patch.binarizationMethod);
+  }
+  if (patch.thresholdAdjustment) {
+    BlackWhiteOptions::MethodValues vals = bw.values();
+    vals.thresholdAdjustment = *patch.thresholdAdjustment;
+    bw.setValues(bw.getBinarizationMethod(), vals);
+  }
+  if (patch.normalizeIlluminationBW) {
+    bw.setNormalizeIllumination(*patch.normalizeIlluminationBW);
+  }
+  cp.setBlackWhiteOptions(bw);
+}
+
+void applyColorCommonPatch(const Filter::PageSettingsPatch& patch, ColorParams& cp) {
+  ColorCommonOptions cc = cp.colorCommonOptions();
+  if (patch.fillOffcut) {
+    cc.setFillOffcut(*patch.fillOffcut);
+  }
+  if (patch.fillOutsidePageBox) {
+    cc.setFillOutsidePageBox(*patch.fillOutsidePageBox);
+  }
+  if (patch.fillMargins) {
+    cc.setFillMargins(*patch.fillMargins);
+  }
+  if (patch.fillingColor) {
+    cc.setFillingColor(*patch.fillingColor);
+  }
+  if (patch.normalizeIlluminationColor) {
+    cc.setNormalizeIllumination(*patch.normalizeIlluminationColor);
+  }
+  if (patch.grayscaleOutput) {
+    cc.setGrayscaleOutput(*patch.grayscaleOutput);
+  }
+  cp.setColorCommonOptions(cc);
+}
+
+void applyDewarpingPatch(const Filter::PageSettingsPatch& patch,
+                         const Params& current,
+                         Settings& settings,
+                         const PageId& pageId) {
+  if (!patch.dewarpingMode && !patch.dewarpingPostDeskew && !patch.dewarpingEvenOutLetterWidths) {
+    return;
+  }
+  DewarpingOptions dewarp = current.dewarpingOptions();
+  if (patch.dewarpingMode) {
+    dewarp.setDewarpingMode(*patch.dewarpingMode);
+  }
+  if (patch.dewarpingPostDeskew) {
+    dewarp.setPostDeskew(*patch.dewarpingPostDeskew);
+  }
+  if (patch.dewarpingEvenOutLetterWidths) {
+    dewarp.setEvenOutLetterWidths(*patch.dewarpingEvenOutLetterWidths);
+  }
+  settings.setDewarpingOptions(pageId, dewarp);
+}
+}  // namespace
+
 void Filter::applyPageSettings(const PageId& pageId, const PageSettingsPatch& patch) {
   const Params current = m_settings->getParams(pageId);
   if (patch.dpi || patch.dpiY) {
@@ -204,32 +316,31 @@ void Filter::applyPageSettings(const PageId& pageId, const PageSettingsPatch& pa
     const int y = patch.dpiY ? *patch.dpiY : (patch.dpi ? *patch.dpi : current.outputDpi().vertical());
     m_settings->setDpi(pageId, Dpi(x, y));
   }
-  if (patch.colorMode || patch.binarizationMethod || patch.thresholdAdjustment) {
+  if (patch.colorMode || hasBlackWhitePatch(patch) || hasColorCommonPatch(patch)) {
     ColorParams cp = current.colorParams();
     if (patch.colorMode) {
       cp.setColorMode(*patch.colorMode);
     }
-    if (patch.binarizationMethod || patch.thresholdAdjustment) {
-      BlackWhiteOptions bw = cp.blackWhiteOptions();
-      if (patch.binarizationMethod) {
-        bw.setBinarizationMethod(*patch.binarizationMethod);
-      }
-      if (patch.thresholdAdjustment) {
-        BlackWhiteOptions::MethodValues vals = bw.values();
-        vals.thresholdAdjustment = *patch.thresholdAdjustment;
-        bw.setValues(bw.getBinarizationMethod(), vals);
-      }
-      cp.setBlackWhiteOptions(bw);
+    if (hasBlackWhitePatch(patch)) {
+      applyBlackWhitePatch(patch, cp);
+    }
+    if (hasColorCommonPatch(patch)) {
+      applyColorCommonPatch(patch, cp);
     }
     m_settings->setColorParams(pageId, cp);
   }
   if (patch.despeckleLevel) {
     m_settings->setDespeckleLevel(pageId, *patch.despeckleLevel);
   }
-  if (patch.dewarpingMode) {
-    DewarpingOptions dewarp = current.dewarpingOptions();
-    dewarp.setDewarpingMode(*patch.dewarpingMode);
-    m_settings->setDewarpingOptions(pageId, dewarp);
+  applyDewarpingPatch(patch, current, *m_settings, pageId);
+  if (patch.depthPerception) {
+    m_settings->setDepthPerception(pageId, DepthPerception(*patch.depthPerception));
+  }
+  if (patch.blackOnWhite) {
+    m_settings->setBlackOnWhite(pageId, *patch.blackOnWhite);
+    OutputProcessingParams opp = m_settings->getOutputProcessingParams(pageId);
+    opp.setBlackOnWhiteSetManually(true);
+    m_settings->setOutputProcessingParams(pageId, opp);
   }
 }
 

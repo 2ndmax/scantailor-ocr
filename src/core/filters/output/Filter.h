@@ -95,6 +95,17 @@ class Filter : public AbstractFilter {
     int thresholdAdjustment = 0;
     double despeckleLevel = 0.0;
     QString dewarpingMode;
+    bool fillOffcut = true;
+    bool fillOutsidePageBox = false;
+    bool fillMargins = true;
+    FillingColor fillingColor = FILL_BACKGROUND;
+    bool normalizeIlluminationBW = false;
+    bool normalizeIlluminationColor = false;
+    bool grayscaleOutput = false;
+    bool dewarpingPostDeskew = true;
+    bool dewarpingEvenOutLetterWidths = false;
+    double depthPerception = DepthPerception::defaultValue();
+    bool blackOnWhite = true;
   };
 
   /** Output settings of the page for --project-info. */
@@ -108,6 +119,17 @@ class Filter : public AbstractFilter {
     std::optional<int> thresholdAdjustment;
     std::optional<double> despeckleLevel;
     std::optional<DewarpingMode> dewarpingMode;
+    std::optional<bool> fillOffcut;
+    std::optional<bool> fillOutsidePageBox;
+    std::optional<bool> fillMargins;
+    std::optional<FillingColor> fillingColor;
+    std::optional<bool> normalizeIlluminationBW;
+    std::optional<bool> normalizeIlluminationColor;
+    std::optional<bool> grayscaleOutput;
+    std::optional<bool> dewarpingPostDeskew;
+    std::optional<bool> dewarpingEvenOutLetterWidths;
+    std::optional<double> depthPerception;
+    std::optional<bool> blackOnWhite;
   };
 
   /** Applies partial V1 output settings to \p pageId (used by --apply). */
@@ -118,6 +140,12 @@ class Filter : public AbstractFilter {
 
   /** Parses a binarization method name (e.g. "otsu", "sauvola"); false if unknown. */
   static bool parseBinarizationMethodName(const QString& name, BinarizationMethod* out);
+
+  /** Formats a filling color name ("background", "white", "black"). */
+  static QString formatFillingColorName(FillingColor color);
+
+  /** Parses a filling color name ("background", "white", "black"); false if unknown. */
+  static bool parseFillingColorName(const QString& name, FillingColor* out);
 
   /**
    * Detects the color mode of a page and sets it. The geometry comes from the steps before (see

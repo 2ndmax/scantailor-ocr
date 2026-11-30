@@ -15,12 +15,14 @@
 #include <vector>
 
 #include "AutoManualMode.h"
+#include "Dpi.h"
 #include "ImageId.h"
 #include "PageId.h"
 #include "PdfCompression.h"
 #include "filters/output/Filter.h"
 #include "filters/page_layout/Alignment.h"
 #include "filters/page_split/LayoutType.h"
+#include "filters/page_split/SplitDetectionMethod.h"
 
 class DefaultParams;
 struct ProjectSession;
@@ -74,8 +76,17 @@ class ProjectEditApplier {
     std::optional<PageDetectionPatch> pageDetection;
   };
 
+  struct ImageTrimPatch {
+    std::optional<bool> enabled;
+    std::optional<int> left;
+    std::optional<int> top;
+    std::optional<int> right;
+    std::optional<int> bottom;
+  };
+
   struct FixOrientationPatch {
     std::optional<int> rotationDeg;  // 0, 90, 180, 270
+    std::optional<ImageTrimPatch> trim;
   };
 
   struct SplitLineSpec {
@@ -85,6 +96,7 @@ class ProjectEditApplier {
 
   struct PageSplitPatch {
     std::optional<page_split::LayoutType> layoutType;
+    std::optional<page_split::SplitDetectionMethod> detectionMethod;
     std::optional<AutoManualMode> mode;
     std::vector<SplitLineSpec> splitLines;  // 1 line for two-pages, 1-2 lines for page-plus-offcut
   };
@@ -96,9 +108,19 @@ class ProjectEditApplier {
     std::optional<double> obliqueDeg;  // within [-5, 5]
   };
 
+  struct DetectionOptionsPatch {
+    std::optional<int> fillFactor;
+    std::optional<int> borderTolerance;
+    std::optional<bool> ignorePageBox;
+  };
+
   struct SelectContentPatch {
     std::optional<AutoManualMode> mode;
     std::optional<QRectF> contentBoxRel;  // relative 0..1 in step space
+    std::optional<AutoManualMode> pageDetectionMode;
+    std::optional<QRectF> pageRectRel;  // relative 0..1 in rotatedPageOutline space
+    std::optional<bool> fineTuneCorners;
+    std::optional<DetectionOptionsPatch> detectionOptions;
   };
 
   struct AlignmentPatch {
@@ -129,10 +151,13 @@ class ProjectEditApplier {
   };
 
   struct ImagePatches {
+    std::optional<Dpi> dpi;
+    std::optional<bool> leftHalfRemoved;
+    std::optional<bool> rightHalfRemoved;
     std::optional<FixOrientationPatch> fixOrientation;
     std::optional<PageSplitPatch> pageSplit;
 
-    bool empty() const { return !fixOrientation && !pageSplit; }
+    bool empty() const { return !dpi && !leftHalfRemoved && !rightHalfRemoved && !fixOrientation && !pageSplit; }
   };
 
   struct ImageSelector {

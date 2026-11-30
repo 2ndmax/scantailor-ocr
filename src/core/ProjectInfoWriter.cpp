@@ -29,6 +29,7 @@
 #include "TiffWriter.h"
 #include "filters/deskew/Params.h"
 #include "filters/deskew/Settings.h"
+#include "filters/fix_orientation/ImageTrim.h"
 #include "filters/fix_orientation/Settings.h"
 #include "filters/output/Filter.h"
 #include "filters/page_layout/Alignment.h"
@@ -38,6 +39,8 @@
 #include "filters/page_split/LayoutType.h"
 #include "filters/page_split/Params.h"
 #include "filters/page_split/Settings.h"
+#include "filters/page_split/SplitDetectionMethod.h"
+#include "filters/select_content/DetectionOptions.h"
 #include "filters/select_content/Params.h"
 #include "filters/select_content/Settings.h"
 
@@ -228,6 +231,33 @@ QJsonObject serializeProjectMetadata(const ProjectSession& session) {
   return projectObj;
 }
 
+QJsonObject normalizedRectObject(const QRectF& rect, const QRectF& refRect) {
+  QJsonObject obj;
+  obj["x"] = (rect.left() - refRect.left()) / refRect.width();
+  obj["y"] = (rect.top() - refRect.top()) / refRect.height();
+  obj["w"] = rect.width() / refRect.width();
+  obj["h"] = rect.height() / refRect.height();
+  return obj;
+}
+
+QJsonObject detectionOptionsObject(const select_content::DetectionOptions& opts) {
+  QJsonObject obj;
+  obj["fillFactor"] = opts.fillFactor();
+  obj["borderTolerance"] = opts.borderTolerance();
+  obj["ignorePageBox"] = opts.ignorePageBox();
+  return obj;
+}
+
+QJsonObject trimObject(const fix_orientation::ImageTrim& trim) {
+  QJsonObject obj;
+  obj["enabled"] = trim.enabled;
+  obj["left"] = trim.left;
+  obj["top"] = trim.top;
+  obj["right"] = trim.right;
+  obj["bottom"] = trim.bottom;
+  return obj;
+}
+
 QJsonObject serializeDefaults(const DefaultParams& defParams) {
   QJsonObject defaultsObj;
 
@@ -235,8 +265,10 @@ QJsonObject serializeDefaults(const DefaultParams& defParams) {
   fo["rotation"] = defParams.getFixOrientationParams().getImageRotation().toDegrees();
   defaultsObj["fixOrientation"] = fo;
 
+  const DefaultParams::PageSplitParams& psDef = defParams.getPageSplitParams();
   QJsonObject ps;
-  ps["layoutType"] = layoutTypeName(defParams.getPageSplitParams().getLayoutType());
+  ps["layoutType"] = layoutTypeName(psDef.getLayoutType());
+  ps["detectionMethod"] = page_split::splitDetectionMethodToString(psDef.getDetectionMethod());
   defaultsObj["pageSplit"] = ps;
 
   QJsonObject dk;
@@ -245,9 +277,12 @@ QJsonObject serializeDefaults(const DefaultParams& defParams) {
   dk["obliqueMode"] = defParams.getDeskewParams().isAutoOblique() ? QStringLiteral("auto") : QStringLiteral("manual");
   defaultsObj["deskew"] = dk;
 
+  const DefaultParams::SelectContentParams& scDef = defParams.getSelectContentParams();
   QJsonObject sc;
-  sc["mode"]
-      = defParams.getSelectContentParams().isContentDetectEnabled() ? QStringLiteral("auto") : QStringLiteral("manual");
+  sc["mode"] = scDef.isContentDetectEnabled() ? QStringLiteral("auto") : QStringLiteral("manual");
+  sc["pageDetectionMode"] = autoManualModeToString(scDef.getPageDetectMode());
+  sc["fineTuneCorners"] = scDef.isFineTuneCorners();
+  sc["detectionOptions"] = detectionOptionsObject(scDef.getDetectionOptions());
   defaultsObj["selectContent"] = sc;
 
   const DefaultParams::PageLayoutParams& pl = defParams.getPageLayoutParams();
@@ -262,6 +297,8 @@ QJsonObject serializeDefaults(const DefaultParams& defParams) {
 
   const DefaultParams::OutputParams& outDef = defParams.getOutputParams();
   const output::BlackWhiteOptions& bw = outDef.getColorParams().blackWhiteOptions();
+  const output::ColorCommonOptions& cc = outDef.getColorParams().colorCommonOptions();
+  const output::DewarpingOptions& dw = outDef.getDewarpingOptions();
   QJsonObject op;
   op["dpi"] = outDef.getDpi().horizontal();
   if (outDef.getDpi().vertical() != outDef.getDpi().horizontal()) {
@@ -271,7 +308,17 @@ QJsonObject serializeDefaults(const DefaultParams& defParams) {
   op["binarizationMethod"] = output::Filter::formatBinarizationMethodName(bw.getBinarizationMethod());
   op["thresholdAdjustment"] = bw.values().thresholdAdjustment;
   op["despeckleLevel"] = outDef.getDespeckleLevel();
-  op["dewarpingMode"] = output::DewarpingOptions::formatDewarpingMode(outDef.getDewarpingOptions().dewarpingMode());
+  op["dewarpingMode"] = output::DewarpingOptions::formatDewarpingMode(dw.dewarpingMode());
+  op["fillOffcut"] = cc.fillOffcut();
+  op["fillOutsidePageBox"] = cc.fillOutsidePageBox();
+  op["fillMargins"] = cc.fillMargins();
+  op["fillingColor"] = output::Filter::formatFillingColorName(cc.getFillingColor());
+  op["normalizeIlluminationBW"] = bw.normalizeIllumination();
+  op["normalizeIlluminationColor"] = cc.normalizeIllumination();
+  op["grayscaleOutput"] = cc.isGrayscaleOutput();
+  op["dewarpingPostDeskew"] = dw.needPostDeskew();
+  op["dewarpingEvenOutLetterWidths"] = dw.evenOutLetterWidths();
+  op["depthPerception"] = outDef.getDepthPerception().value();
   defaultsObj["output"] = op;
 
   return defaultsObj;
@@ -296,15 +343,19 @@ QJsonArray serializeSplitLines(const page_split::PageLayout& layout, const QRect
 }
 
 QJsonObject serializePageFixOrientation(const StageSequence& stages, const ImageId& imageId) {
+  const auto foSettings = stages.fixOrientationFilter()->settings();
   QJsonObject fo;
-  fo["rotation"] = stages.fixOrientationFilter()->settings()->getRotationFor(imageId).toDegrees();
+  fo["rotation"] = foSettings->getRotationFor(imageId).toDegrees();
+  fo["trim"] = trimObject(foSettings->getTrim(imageId));
   return fo;
 }
 
 QJsonObject serializePageSplit(const StageSequence& stages, const ImageId& imageId) {
-  const page_split::Settings::Record splitRecord = stages.pageSplitFilter()->settings()->getPageRecord(imageId);
+  const auto splitSettings = stages.pageSplitFilter()->settings();
+  const page_split::Settings::Record splitRecord = splitSettings->getPageRecord(imageId);
   QJsonObject ps;
   ps["layoutType"] = layoutTypeName(splitRecord.combinedLayoutType());
+  ps["detectionMethod"] = page_split::splitDetectionMethodToString(splitSettings->detectionMethod(imageId));
   if (const page_split::Params* splitParams = splitRecord.params()) {
     ps["layoutType"] = cli_json::pageLayoutTypeName(splitParams->pageLayout().type());
     ps["mode"] = cli_json::autoManualModeName(splitParams->splitLineMode());
@@ -338,19 +389,23 @@ void appendPageSelectContent(const StageSequence& stages, const PageId& pageId, 
   }
   QJsonObject sc;
   sc["mode"] = cli_json::autoManualModeName(scParams->contentDetectionMode());
+  sc["pageDetectionMode"] = autoManualModeToString(scParams->pageDetectionMode());
   const QRectF contentRect = scParams->contentRect();
   const QRectF pageRect = scParams->pageRect();
+  const QRectF outlineRect = scParams->dependencies().rotatedPageOutline().boundingRect();
+  if (!pageRect.isEmpty() && (outlineRect.width() > 0.0) && (outlineRect.height() > 0.0)) {
+    sc["pageRect"] = normalizedRectObject(pageRect, outlineRect);
+  }
   if (!contentRect.isEmpty() && (pageRect.width() > 0.0) && (pageRect.height() > 0.0)) {
-    QJsonObject box;
-    box["x"] = (contentRect.left() - pageRect.left()) / pageRect.width();
-    box["y"] = (contentRect.top() - pageRect.top()) / pageRect.height();
-    box["w"] = contentRect.width() / pageRect.width();
-    box["h"] = contentRect.height() / pageRect.height();
-    sc["contentBox"] = box;
+    sc["contentBox"] = normalizedRectObject(contentRect, pageRect);
   }
   if (!contentRect.isEmpty()) {
     sc["widthMM"] = scParams->contentSizeMM().width();
     sc["heightMM"] = scParams->contentSizeMM().height();
+  }
+  sc["fineTuneCorners"] = scParams->isFineTuningEnabled();
+  if (scParams->detectionOptions()) {
+    sc["detectionOptions"] = detectionOptionsObject(*scParams->detectionOptions());
   }
   pageObj["selectContent"] = sc;
 }
@@ -383,6 +438,17 @@ QJsonObject serializePageOutput(const StageSequence& stages, const PageId& pageI
   op["thresholdAdjustment"] = outSummary.thresholdAdjustment;
   op["despeckleLevel"] = outSummary.despeckleLevel;
   op["dewarpingMode"] = outSummary.dewarpingMode;
+  op["fillOffcut"] = outSummary.fillOffcut;
+  op["fillOutsidePageBox"] = outSummary.fillOutsidePageBox;
+  op["fillMargins"] = outSummary.fillMargins;
+  op["fillingColor"] = output::Filter::formatFillingColorName(outSummary.fillingColor);
+  op["normalizeIlluminationBW"] = outSummary.normalizeIlluminationBW;
+  op["normalizeIlluminationColor"] = outSummary.normalizeIlluminationColor;
+  op["grayscaleOutput"] = outSummary.grayscaleOutput;
+  op["dewarpingPostDeskew"] = outSummary.dewarpingPostDeskew;
+  op["dewarpingEvenOutLetterWidths"] = outSummary.dewarpingEvenOutLetterWidths;
+  op["depthPerception"] = outSummary.depthPerception;
+  op["blackOnWhite"] = outSummary.blackOnWhite;
   return op;
 }
 
@@ -395,6 +461,8 @@ QJsonObject serializeImage(const PageInfo& image, const int imageIndex, const St
   imgObj["imageIndex"] = imageIndex;
   imgObj["dpi"] = cli_json::dpiObject(image.metadata().dpi());
   imgObj["dpiSource"] = QStringLiteral("file");
+  imgObj["leftHalfRemoved"] = image.leftHalfRemoved();
+  imgObj["rightHalfRemoved"] = image.rightHalfRemoved();
   imgObj["fixOrientation"] = serializePageFixOrientation(stages, image.imageId());
   imgObj["pageSplit"] = serializePageSplit(stages, image.imageId());
   return imgObj;
