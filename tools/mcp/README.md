@@ -48,8 +48,10 @@ Options (from `--help`):
 - `--max-runs N` -- maximum concurrent runs; default 1.
 - `--log-level {DEBUG,INFO,WARNING,ERROR}` -- default `INFO`.
 
-Without at least one allowed folder the server still starts, but `project_info`
-and `run_start` refuse every path: there is no folder they are allowed to touch.
+Without at least one allowed folder the server still starts, but tools that
+take paths (`project_info`, `project_diff`, `run_start`, `project_apply_edits`,
+`page_preview`, `contact_sheet_preview`) refuse every path: there is no folder
+they are allowed to touch.
 
 **Allowed folders.** A path is allowed when it lies inside a folder the client
 supplies through MCP `roots`, or inside a folder given with `--allow-root`. Every
@@ -129,26 +131,50 @@ after editing.
 uses and the profiles a run can use (`Default`, `Minimal`, plus file profiles),
 with their source (`built-in` or `file`). Read only, creates nothing.
 
-**`project_info`** (`project`: a `.ScanTailor` file). Returns the output
-folder and the pages (file, page number, half, DPI, color mode, output file).
-Read only, creates nothing. Refused with `state: refused` when the project
-cannot be read.
+**`project_info`** (`project`: a `.ScanTailor` file; optional `pages`: page
+selector string such as `"1,3-5"` or `"IMG_0012.jpg:L"`, or list of 1-based
+indices/filenames). Returns project metadata, defaults, `images`
+(`fixOrientation`, `pageSplit`), and `pages` (`deskew`, `selectContent`,
+`margins`, `output`). Read only, creates nothing. Refused with `state: refused`
+when the project cannot be read.
+
+**`project_diff`** (`before_project`, `after_project`: `.ScanTailor` files).
+Compares two projects semantically via `--project-info` (ignoring volatile path
+and index noise) and returns `hasChanges`, `project`, `defaults`,
+`pagesAdded`/`pagesRemoved`/`pagesChanged`, and
+`imagesAdded`/`imagesRemoved`/`imagesChanged`. Read only, creates nothing.
 
 **`run_start`** (`folder` or `project`, plus options). Starts a run and returns
 a `job_id` immediately; poll with `run_status`. Either `folder` (create a new
-project) or `project` (an existing `.ScanTailor`), never both. Creation options
-(`profile`, `dpi`, `dpi_fix`, `project_file`, `output_folder`,
-`color_mode_detect`, `orientation_detect`) are only valid with `folder`; `profile` is a name from
-`profile_list` or a `.stp` file in an allowed folder. Common options: `last_step`
-(one of `fix-orientation`, `split-pages`, `deskew`, `select-content`,
-`margins`, `output`, `export`; default `output`), `threads`, `export_folder`,
-`export_name`, `export_formats` (`pdf`, `txt`, `hocr`, `alto`). `orientation_detect`
-(`pages` or `book`) detects page orientation before the first step: `pages` rotates
-only pages whose orientation is certain, `book` also rotates uncertain pages like
-their neighbors or the majority; the report then carries `rotationDetection` per
-page, and pages marked `undecided` need a manual check. A second run of
-a project that is still running, or more runs than `--max-runs`, is refused
-with `isError`.
+project) or `project` (an existing `.ScanTailor`), never both.
+
+- *Creation options (`folder` only):* `profile` (name from `profile_list` or a
+  `.stp` file in an allowed folder), `dpi`, `dpi_fix`, `project_file`,
+  `output_folder` (also allowed with `project` when `save_project=false`),
+  `orientation_detect` (`"pages"` or `"book"`), and `color_mode_detect` (bool,
+  requires `last_step` `"margins"` or later). When `color_mode_detect=True`,
+  optional tuning flags refine detection: `color_detect_min_color` (`0.0..1.0`),
+  `color_detect_use_picture_zones` (bool), and `color_detect_min_picture`
+  (`0.01..0.95`); passing any `color_detect_*` option without
+  `color_mode_detect=True` is refused. `orientation_detect` detects page
+  orientation before the first step (`"pages"` rotates only certain pages;
+  `"book"` also rotates uncertain pages like their neighbors or the majority,
+  and the report carries `rotationDetection` per page where `"undecided"` needs
+  a manual check).
+- *Execution & subset options:* `first_step` (`fix-orientation`, `split-pages`,
+  `deskew`, `select-content`, `margins`, `output`), `last_step` (same plus
+  `export`; default `output`), `pages` (string or list of indices/filenames),
+  `save_project` (default `true`; `false` passes `--no-save` for a
+  non-destructive dry run), `threads`.
+- *Pre-processing edits (`--apply`):* `project_settings`, `defaults` (`folder`
+  start values; profile on disk stays unchanged), `image_edits`, `edits`.
+- *Deviation triage overrides:* `deskew_deviation`, `content_deviation`,
+  `margins_deviation` as `"coef,threshold"` strings (e.g. `"1.5,1.0"`).
+- *Export options:* `export_folder`, `export_name`, `export_formats`
+  (`pdf`, `txt`, `hocr`, `alto`).
+
+A second run of a project that is still running, or more runs than `--max-runs`,
+is refused with `isError`.
 
 **`run_status`** (`job_id`). Returns the state:
 
@@ -159,7 +185,7 @@ with `isError`.
 | `pages_failed` | 3 | some pages failed |
 | `export_failed` | 4 | export failed |
 | `cancelled` | 5 | canceled |
-| `refused` | 1 or 2 | CLI refused the run; carries `message` |
+| `refused` | 1 or 2 (or 6) | CLI refused the run; carries `message` |
 | `crashed` | other | the CLI ended unexpectedly, or without its report; carries `message` |
 
 The states for exit codes 0, 3, 4 and 5 carry the full report under `report`.
@@ -168,14 +194,65 @@ The states for exit codes 0, 3, 4 and 5 carry the full report under `report`.
 the report are saved. Returns immediately; the final result is available through
 `run_status`. A finished job is not an error.
 
+**`project_apply_edits`** (`project`, at least one of `edits`, `image_edits`,
+`project_settings`; optional `pages`, `first_step`, `last_step` default
+`"output"`, `save_project` default `true`, `output_folder`, `threads`). Applies
+settings/overrides to an existing `.ScanTailor` project via `--apply` and
+reprocesses up to `last_step`. Returns `job_id` immediately (poll with
+`run_status`). Consider `save_project=false` first to verify before saving.
+
+**`page_preview`** (`project`, `page`: 1-based index or filename with optional
+`:L`/`:R`; optional `step` in `fix-orientation`, `split-pages`, `deskew`,
+`select-content`, `margins`, `output`, `max_size` `64..2048` default `1200`,
+`overlay` default `true`). Renders a scaled PNG preview of one page without
+modifying the project and returns JSON metadata plus an `ImageContent` block.
+
+**`contact_sheet_preview`** (`project`; optional `pages`, `step`, `columns`
+`1..8` default `4`, `tile_size` `64..800` default `360`, `overlay` default
+`true`). Renders multiple pages into one contact-sheet PNG grid and returns a
+JSON tile manifest plus an `ImageContent` block. Read only, creates nothing.
+
 Path inputs must lie inside an allowed folder, otherwise the tool fails with
 `isError`.
 
 The CLI's JSON (camelCase keys) is returned unchanged under `profiles` /
 `project` / `report`; the server's own keys are snake_case.
 
-The field definitions live in `src/core/CommandLineRun.h`; this README does not
-repeat them.
+The field definitions live in `src/core/CommandLineRun.h` and
+`src/core/ProjectEditApplier.h`; this README does not repeat every enum detail.
+
+## Edit and settings schema (`schemaVersion: 1`)
+
+`run_start` and `project_apply_edits` build a `schemaVersion: 1` JSON document
+for `--apply` from `project_settings` (`project`), `defaults`, `image_edits`
+(`imageEdits`), and `edits`:
+
+- **`project`** (`project_settings`):
+  - `layoutDirection`: `"LTR"` | `"RTL"`
+  - `ocr`: `{languages: [string], pageLayout: "auto" | "single-column" | "single-block"}`
+  - `exportFormats`: list from `"pdf"`, `"txt"`, `"hocr"`, `"alto"`
+  - `pdf`: `{colorCompression, colorQuality (10..100), backgroundScale (1..3), paletteCompression, paletteQuality (10..100), bitonalCompression, pdfA, textLayer}` (`none`, `deflate`, `jpeg`, `jpeg2000`; bitonal: `none`, `deflate`, `ccitt-g4`, `jbig2`)
+  - `tiffCompression`: `{bw, color, jpegQuality, palette}` (`none`, `lzw`, `deflate`, `lzma`; `ccitt-g4` for `bw`; `jpeg` for `color`)
+  - `blackOnWhiteDetection` (bool), `blackOnWhiteAtOutput` (bool)
+  - `outputSizeOptions`: `{ownTargetSize (bool), targetSizeMM: {width, height}, maxEnlargePercent (100..1000), minReducePercent (1..100)}`
+  - `pageDetection`: `{boxMM: {width, height}, tolerance (0.0..1.0)}`
+- **`defaults`** (start values for `folder` runs; per-step objects without selectors):
+  `fixOrientation` (`rotation`), `pageSplit` (`layoutType`, `detectionMethod`),
+  `deskew` (`mode`, `angleDeg`, `obliqueMode`), `selectContent` (`mode`,
+  `pageDetectionMode`, `fineTuneCorners`, `detectionOptions`), `margins`
+  (`top`, `bottom`, `left`, `right`, `autoMargins`, `alignment`), and `output`
+  (same fields as `edits[].output` except `blackOnWhite`).
+- **`imageEdits`** (`image_edits`, list of `{images, ...}`):
+  - `images`: `"all"`, spec string (e.g. `"1,3-5"`), or `[{file, page?}]`
+  - `dpi` (`>= 72` or `{horizontal, vertical}`), `leftHalfRemoved`, `rightHalfRemoved`
+  - `fixOrientation`: `{rotation (0|90|180|270), trim: {enabled, left, top, right, bottom}}`
+  - `pageSplit`: `{layoutType, detectionMethod ("edges"|"spine-line"), mode, splitLine | splitLines}`
+- **`edits`** (`edits`, list of `{pages, ...}`):
+  - `pages`: `"all"`, spec string (e.g. `"1,3-5"`, `"IMG_0012.jpg:L"`), or `[{file, side?}]`
+  - `deskew`: `{mode, angleDeg, obliqueMode, obliqueDeg}`
+  - `selectContent`: `{mode, contentBox: {x,y,w,h}, pageDetectionMode ("auto"|"manual"|"disabled"), pageRect: {x,y,w,h}, fineTuneCorners, detectionOptions: {fillFactor, borderTolerance, ignorePageBox}}`
+  - `margins`: `{top, bottom, left, right, autoMargins, alignment: {vertical, horizontal, null, scaleToFit}}`
+  - `output`: `{dpi, dpiY, colorMode, binarizationMethod, thresholdAdjustment, despeckle|despeckleLevel, dewarping|dewarpingMode, fillOffcut, fillOutsidePageBox, fillMargins, fillingColor, normalizeIlluminationBW, normalizeIlluminationColor, grayscaleOutput, dewarpingPostDeskew, dewarpingEvenOutLetterWidths, depthPerception, blackOnWhite}`
 
 ## A typical run for an agent
 
