@@ -110,6 +110,8 @@ class Filter : public AbstractFilter {
     PictureShapeOptions pictureShape;
     SplittingOptions splitting;
     PhotoAdjustments photoAdjustments;
+    ColorCommonOptions colorCommon;
+    BlackWhiteOptions blackWhite;
   };
 
   /** Output settings of the page for --project-info. */
@@ -139,6 +141,52 @@ class Filter : public AbstractFilter {
     std::optional<bool> keepWhite;
   };
 
+  struct WienerPatch {
+    std::optional<double> coef;
+    std::optional<int> windowSize;
+  };
+
+  struct SubtractBackgroundPatch {
+    std::optional<double> coef;
+    std::optional<int> radius;
+    std::optional<bool> white;
+  };
+
+  struct ChromaDenoisePatch {
+    std::optional<bool> enabled;
+    std::optional<int> radius;
+    std::optional<int> grayLimit;
+  };
+
+  struct KnnPatch {
+    std::optional<double> coef;
+    std::optional<int> radius;
+  };
+
+  struct SharpenPatch {
+    std::optional<double> coef;
+    std::optional<int> radius;
+  };
+
+  struct PosterizationPatch {
+    std::optional<bool> enabled;
+    std::optional<int> level;
+    std::optional<bool> normalizationEnabled;
+    std::optional<bool> forceBlackAndWhite;
+  };
+
+  struct ColorSegmenterPatch {
+    std::optional<bool> enabled;
+    std::optional<int> noiseReduction;
+    std::optional<int> redThresholdAdjustment;
+    std::optional<int> greenThresholdAdjustment;
+    std::optional<int> blueThresholdAdjustment;
+    std::optional<bool> posterize;
+    std::optional<bool> kmeans;
+    std::optional<int> kmeansColors;
+    std::optional<bool> kmeansBlackFixed;
+  };
+
   struct PageSettingsPatch {
     std::optional<int> dpi;
     std::optional<int> dpiY;
@@ -161,6 +209,20 @@ class Filter : public AbstractFilter {
     std::optional<PictureShapePatch> pictureShape;
     std::optional<SplittingPatch> splitting;
     std::optional<PhotoAdjustmentsPatch> photoAdjustments;
+    std::optional<WienerPatch> wiener;
+    std::optional<SubtractBackgroundPatch> subtractBackground;
+    std::optional<ChromaDenoisePatch> chromaDenoise;
+    std::optional<KnnPatch> knn;
+    std::optional<SharpenPatch> sharpen;
+    std::optional<PosterizationPatch> posterization;
+    std::optional<bool> savitzkyGolaySmoothing;
+    std::optional<bool> morphologicalSmoothing;
+    std::optional<double> methodCoef;
+    std::optional<int> methodWindowSize;
+    std::optional<int> lowerBound;
+    std::optional<int> upperBound;
+    std::optional<double> coloredDimming;
+    std::optional<ColorSegmenterPatch> colorSegmenter;
   };
 
   /** Applies partial V1 output settings to \p pageId (used by --apply). */
@@ -174,6 +236,12 @@ class Filter : public AbstractFilter {
 
   /** Applies a partial PhotoAdjustmentsPatch to \p target. */
   static void applyPhotoAdjustmentsPatch(const PhotoAdjustmentsPatch& patch, PhotoAdjustments& target);
+
+  /** Applies BlackWhiteOptions fields from \p patch to \p cp (no-op if none set). */
+  static void applyBlackWhitePatch(const PageSettingsPatch& patch, ColorParams& cp);
+
+  /** Applies ColorCommonOptions fields from \p patch to \p cp (no-op if none set). */
+  static void applyColorCommonPatch(const PageSettingsPatch& patch, ColorParams& cp);
 
   /** Formats a binarization method name (e.g. "otsu", "sauvola"). */
   static QString formatBinarizationMethodName(BinarizationMethod method);

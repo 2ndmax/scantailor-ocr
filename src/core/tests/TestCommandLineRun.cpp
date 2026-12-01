@@ -3817,6 +3817,30 @@ BOOST_AUTO_TEST_CASE(apply_project_info_roundtrip_parity) {
             "whites": -10,
             "blacks": 12,
             "keepWhite": true
+          },
+          "wiener": { "coef": 0.45, "windowSize": 9 },
+          "subtractBackground": { "coef": 0.6, "radius": 80, "white": true },
+          "chromaDenoise": { "enabled": true, "radius": 6, "grayLimit": 32 },
+          "knn": { "coef": 0.35, "radius": 11 },
+          "sharpen": { "coef": 1.25, "radius": 4 },
+          "posterization": { "enabled": true, "level": 12, "normalizationEnabled": true, "forceBlackAndWhite": false },
+          "savitzkyGolaySmoothing": false,
+          "morphologicalSmoothing": false,
+          "methodCoef": 0.55,
+          "methodWindowSize": 120,
+          "lowerBound": 15,
+          "upperBound": 240,
+          "coloredDimming": 0.75,
+          "colorSegmenter": {
+            "enabled": true,
+            "noiseReduction": 15,
+            "redThresholdAdjustment": -12,
+            "greenThresholdAdjustment": 18,
+            "blueThresholdAdjustment": -24,
+            "posterize": true,
+            "kmeans": true,
+            "kmeansColors": 9,
+            "kmeansBlackFixed": false
           }
         }
       }
@@ -3947,6 +3971,45 @@ BOOST_AUTO_TEST_CASE(apply_project_info_roundtrip_parity) {
     BOOST_CHECK_EQUAL(defPa["whites"].toInt(), -10);
     BOOST_CHECK_EQUAL(defPa["blacks"].toInt(), 12);
     BOOST_CHECK_EQUAL(defPa["keepWhite"].toBool(), true);
+    const QJsonObject defWiener = op["wiener"].toObject();
+    BOOST_CHECK_CLOSE(defWiener["coef"].toDouble(), 0.45, 1e-4);
+    BOOST_CHECK_EQUAL(defWiener["windowSize"].toInt(), 9);
+    const QJsonObject defSubBg = op["subtractBackground"].toObject();
+    BOOST_CHECK_CLOSE(defSubBg["coef"].toDouble(), 0.6, 1e-4);
+    BOOST_CHECK_EQUAL(defSubBg["radius"].toInt(), 80);
+    BOOST_CHECK_EQUAL(defSubBg["white"].toBool(), true);
+    const QJsonObject defChroma = op["chromaDenoise"].toObject();
+    BOOST_CHECK_EQUAL(defChroma["enabled"].toBool(), true);
+    BOOST_CHECK_EQUAL(defChroma["radius"].toInt(), 6);
+    BOOST_CHECK_EQUAL(defChroma["grayLimit"].toInt(), 32);
+    const QJsonObject defKnn = op["knn"].toObject();
+    BOOST_CHECK_CLOSE(defKnn["coef"].toDouble(), 0.35, 1e-4);
+    BOOST_CHECK_EQUAL(defKnn["radius"].toInt(), 11);
+    const QJsonObject defSharpen = op["sharpen"].toObject();
+    BOOST_CHECK_CLOSE(defSharpen["coef"].toDouble(), 1.25, 1e-4);
+    BOOST_CHECK_EQUAL(defSharpen["radius"].toInt(), 4);
+    const QJsonObject defPost = op["posterization"].toObject();
+    BOOST_CHECK_EQUAL(defPost["enabled"].toBool(), true);
+    BOOST_CHECK_EQUAL(defPost["level"].toInt(), 12);
+    BOOST_CHECK_EQUAL(defPost["normalizationEnabled"].toBool(), true);
+    BOOST_CHECK_EQUAL(defPost["forceBlackAndWhite"].toBool(), false);
+    BOOST_CHECK_EQUAL(op["savitzkyGolaySmoothing"].toBool(), false);
+    BOOST_CHECK_EQUAL(op["morphologicalSmoothing"].toBool(), false);
+    BOOST_CHECK_CLOSE(op["methodCoef"].toDouble(), 0.55, 1e-4);
+    BOOST_CHECK_EQUAL(op["methodWindowSize"].toInt(), 120);
+    BOOST_CHECK_EQUAL(op["lowerBound"].toInt(), 15);
+    BOOST_CHECK_EQUAL(op["upperBound"].toInt(), 240);
+    BOOST_CHECK_CLOSE(op["coloredDimming"].toDouble(), 0.75, 1e-4);
+    const QJsonObject defCs = op["colorSegmenter"].toObject();
+    BOOST_CHECK_EQUAL(defCs["enabled"].toBool(), true);
+    BOOST_CHECK_EQUAL(defCs["noiseReduction"].toInt(), 15);
+    BOOST_CHECK_EQUAL(defCs["redThresholdAdjustment"].toInt(), -12);
+    BOOST_CHECK_EQUAL(defCs["greenThresholdAdjustment"].toInt(), 18);
+    BOOST_CHECK_EQUAL(defCs["blueThresholdAdjustment"].toInt(), -24);
+    BOOST_CHECK_EQUAL(defCs["posterize"].toBool(), true);
+    BOOST_CHECK_EQUAL(defCs["kmeans"].toBool(), true);
+    BOOST_CHECK_EQUAL(defCs["kmeansColors"].toInt(), 9);
+    BOOST_CHECK_EQUAL(defCs["kmeansBlackFixed"].toBool(), false);
 
     QJsonObject roundtrip;
     roundtrip["schemaVersion"] = 1;
@@ -4064,6 +4127,30 @@ BOOST_AUTO_TEST_CASE(apply_project_info_roundtrip_parity) {
               "whites": 20,
               "blacks": -30,
               "keepWhite": true
+            },
+            "wiener": { "coef": 0.75, "windowSize": 15 },
+            "subtractBackground": { "coef": 0.4, "radius": 120, "white": true },
+            "chromaDenoise": { "enabled": true, "radius": 8, "grayLimit": 45 },
+            "knn": { "coef": 0.85, "radius": 14 },
+            "sharpen": { "coef": 2.1, "radius": 7 },
+            "posterization": { "enabled": true, "level": 24, "normalizationEnabled": true, "forceBlackAndWhite": false },
+            "savitzkyGolaySmoothing": false,
+            "morphologicalSmoothing": false,
+            "methodCoef": 0.42,
+            "methodWindowSize": 85,
+            "lowerBound": 20,
+            "upperBound": 235,
+            "coloredDimming": -0.5,
+            "colorSegmenter": {
+              "enabled": true,
+              "noiseReduction": 22,
+              "redThresholdAdjustment": 10,
+              "greenThresholdAdjustment": -15,
+              "blueThresholdAdjustment": 30,
+              "posterize": true,
+              "kmeans": true,
+              "kmeansColors": 4,
+              "kmeansBlackFixed": false
             }
           }
         },
@@ -4202,6 +4289,45 @@ BOOST_AUTO_TEST_CASE(apply_project_info_roundtrip_parity) {
     BOOST_CHECK_EQUAL(paOut0["whites"].toInt(), 20);
     BOOST_CHECK_EQUAL(paOut0["blacks"].toInt(), -30);
     BOOST_CHECK_EQUAL(paOut0["keepWhite"].toBool(), true);
+    const QJsonObject wienerOut0 = op0["wiener"].toObject();
+    BOOST_CHECK_CLOSE(wienerOut0["coef"].toDouble(), 0.75, 1e-4);
+    BOOST_CHECK_EQUAL(wienerOut0["windowSize"].toInt(), 15);
+    const QJsonObject subBgOut0 = op0["subtractBackground"].toObject();
+    BOOST_CHECK_CLOSE(subBgOut0["coef"].toDouble(), 0.4, 1e-4);
+    BOOST_CHECK_EQUAL(subBgOut0["radius"].toInt(), 120);
+    BOOST_CHECK_EQUAL(subBgOut0["white"].toBool(), true);
+    const QJsonObject chromaOut0 = op0["chromaDenoise"].toObject();
+    BOOST_CHECK_EQUAL(chromaOut0["enabled"].toBool(), true);
+    BOOST_CHECK_EQUAL(chromaOut0["radius"].toInt(), 8);
+    BOOST_CHECK_EQUAL(chromaOut0["grayLimit"].toInt(), 45);
+    const QJsonObject knnOut0 = op0["knn"].toObject();
+    BOOST_CHECK_CLOSE(knnOut0["coef"].toDouble(), 0.85, 1e-4);
+    BOOST_CHECK_EQUAL(knnOut0["radius"].toInt(), 14);
+    const QJsonObject sharpenOut0 = op0["sharpen"].toObject();
+    BOOST_CHECK_CLOSE(sharpenOut0["coef"].toDouble(), 2.1, 1e-4);
+    BOOST_CHECK_EQUAL(sharpenOut0["radius"].toInt(), 7);
+    const QJsonObject postOut0 = op0["posterization"].toObject();
+    BOOST_CHECK_EQUAL(postOut0["enabled"].toBool(), true);
+    BOOST_CHECK_EQUAL(postOut0["level"].toInt(), 24);
+    BOOST_CHECK_EQUAL(postOut0["normalizationEnabled"].toBool(), true);
+    BOOST_CHECK_EQUAL(postOut0["forceBlackAndWhite"].toBool(), false);
+    BOOST_CHECK_EQUAL(op0["savitzkyGolaySmoothing"].toBool(), false);
+    BOOST_CHECK_EQUAL(op0["morphologicalSmoothing"].toBool(), false);
+    BOOST_CHECK_CLOSE(op0["methodCoef"].toDouble(), 0.42, 1e-4);
+    BOOST_CHECK_EQUAL(op0["methodWindowSize"].toInt(), 85);
+    BOOST_CHECK_EQUAL(op0["lowerBound"].toInt(), 20);
+    BOOST_CHECK_EQUAL(op0["upperBound"].toInt(), 235);
+    BOOST_CHECK_CLOSE(op0["coloredDimming"].toDouble(), -0.5, 1e-4);
+    const QJsonObject csOut0 = op0["colorSegmenter"].toObject();
+    BOOST_CHECK_EQUAL(csOut0["enabled"].toBool(), true);
+    BOOST_CHECK_EQUAL(csOut0["noiseReduction"].toInt(), 22);
+    BOOST_CHECK_EQUAL(csOut0["redThresholdAdjustment"].toInt(), 10);
+    BOOST_CHECK_EQUAL(csOut0["greenThresholdAdjustment"].toInt(), -15);
+    BOOST_CHECK_EQUAL(csOut0["blueThresholdAdjustment"].toInt(), 30);
+    BOOST_CHECK_EQUAL(csOut0["posterize"].toBool(), true);
+    BOOST_CHECK_EQUAL(csOut0["kmeans"].toBool(), true);
+    BOOST_CHECK_EQUAL(csOut0["kmeansColors"].toInt(), 4);
+    BOOST_CHECK_EQUAL(csOut0["kmeansBlackFixed"].toBool(), false);
 
     // Verify 2:R and 3:R oblique patches preserved from imageEdits -> edits resolution
     const QJsonObject page2Right = pages[2].toObject();
@@ -4597,6 +4723,354 @@ BOOST_AUTO_TEST_CASE(apply_p2a_validation_and_partial_patches) {
   BOOST_CHECK_EQUAL(pa0["contrast"].toInt(), -30);
   BOOST_CHECK_EQUAL(pa0["shadows"].toInt(), 50);
   BOOST_CHECK_EQUAL(pa0["keepWhite"].toBool(), true);
+}
+
+BOOST_AUTO_TEST_CASE(apply_p2b_validation_and_partial_patches) {
+  // 1. Parse-time validation errors for P2-B fields
+  for (
+      const QByteArray& badJson : {
+          QByteArray(R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"wiener":1}}]})json"),
+          QByteArray(R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"wiener":{"coef":-0.01}}}]})json"),
+          QByteArray(R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"wiener":{"coef":1.01}}}]})json"),
+          QByteArray(R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"wiener":{"windowSize":2}}}]})json"),
+          QByteArray(R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"wiener":{"windowSize":100}}}]})json"),
+          QByteArray(R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"wiener":{"windowSize":5.5}}}]})json"),
+          QByteArray(R"json({"schemaVersion":1,"defaults":{"output":{"wiener":{"unknown":1}}}})json"),
+          QByteArray(R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"subtractBackground":true}}]})json"),
+          QByteArray(
+              R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"subtractBackground":{"coef":-0.1}}}]})json"),
+          QByteArray(
+              R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"subtractBackground":{"coef":1.1}}}]})json"),
+          QByteArray(
+              R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"subtractBackground":{"radius":0}}}]})json"),
+          QByteArray(
+              R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"subtractBackground":{"radius":301}}}]})json"),
+          QByteArray(
+              R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"subtractBackground":{"white":1}}}]})json"),
+          QByteArray(R"json({"schemaVersion":1,"defaults":{"output":{"subtractBackground":{"extra":0}}}})json"),
+          QByteArray(R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"chromaDenoise":false}}]})json"),
+          QByteArray(
+              R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"chromaDenoise":{"enabled":"yes"}}}]})json"),
+          QByteArray(R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"chromaDenoise":{"radius":0}}}]})json"),
+          QByteArray(R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"chromaDenoise":{"radius":11}}}]})json"),
+          QByteArray(
+              R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"chromaDenoise":{"grayLimit":-1}}}]})json"),
+          QByteArray(
+              R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"chromaDenoise":{"grayLimit":256}}}]})json"),
+          QByteArray(R"json({"schemaVersion":1,"defaults":{"output":{"chromaDenoise":{"extra":1}}}})json"),
+          QByteArray(R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"knn":[]}}]})json"),
+          QByteArray(R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"knn":{"coef":0.005}}}]})json"),
+          QByteArray(R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"knn":{"coef":0.0099}}}]})json"),
+          QByteArray(R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"knn":{"coef":-0.01}}}]})json"),
+          QByteArray(R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"knn":{"coef":1.01}}}]})json"),
+          QByteArray(R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"knn":{"radius":0}}}]})json"),
+          QByteArray(R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"knn":{"radius":21}}}]})json"),
+          QByteArray(R"json({"schemaVersion":1,"defaults":{"output":{"knn":{"unknown":true}}}})json"),
+          QByteArray(R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"sharpen":0}}]})json"),
+          QByteArray(R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"sharpen":{"coef":-0.1}}}]})json"),
+          QByteArray(R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"sharpen":{"coef":3.01}}}]})json"),
+          QByteArray(R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"sharpen":{"radius":0}}}]})json"),
+          QByteArray(R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"sharpen":{"radius":11}}}]})json"),
+          QByteArray(R"json({"schemaVersion":1,"defaults":{"output":{"sharpen":{"extra":1}}}})json"),
+          QByteArray(R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"posterization":"on"}}]})json"),
+          QByteArray(R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"posterization":{"enabled":1}}}]})json"),
+          QByteArray(R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"posterization":{"level":1}}}]})json"),
+          QByteArray(R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"posterization":{"level":256}}}]})json"),
+          QByteArray(R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"posterization":{"level":4.5}}}]})json"),
+          QByteArray(
+              R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"posterization":{"normalizationEnabled":"no"}}}]})json"),
+          QByteArray(
+              R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"posterization":{"forceBlackAndWhite":0}}}]})json"),
+          QByteArray(R"json({"schemaVersion":1,"defaults":{"output":{"posterization":{"unknown":true}}}})json"),
+          QByteArray(R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"savitzkyGolaySmoothing":1}}]})json"),
+          QByteArray(
+              R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"morphologicalSmoothing":"false"}}]})json"),
+          QByteArray(R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"methodCoef":-1000.1}}]})json"),
+          QByteArray(R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"methodCoef":1000.1}}]})json"),
+          QByteArray(R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"methodWindowSize":2}}]})json"),
+          QByteArray(R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"methodWindowSize":10.5}}]})json"),
+          QByteArray(R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"lowerBound":-1}}]})json"),
+          QByteArray(R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"lowerBound":256}}]})json"),
+          QByteArray(R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"upperBound":-1}}]})json"),
+          QByteArray(R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"upperBound":256}}]})json"),
+          QByteArray(R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"coloredDimming":-1.01}}]})json"),
+          QByteArray(R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"coloredDimming":2.01}}]})json"),
+          QByteArray(R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"colorSegmenter":false}}]})json"),
+          QByteArray(
+              R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"colorSegmenter":{"enabled":1}}}]})json"),
+          QByteArray(
+              R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"colorSegmenter":{"noiseReduction":-1}}}]})json"),
+          QByteArray(
+              R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"colorSegmenter":{"noiseReduction":1000}}}]})json"),
+          QByteArray(
+              R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"colorSegmenter":{"redThresholdAdjustment":-100}}}]})json"),
+          QByteArray(
+              R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"colorSegmenter":{"redThresholdAdjustment":100}}}]})json"),
+          QByteArray(
+              R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"colorSegmenter":{"greenThresholdAdjustment":-100}}}]})json"),
+          QByteArray(
+              R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"colorSegmenter":{"blueThresholdAdjustment":100}}}]})json"),
+          QByteArray(
+              R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"colorSegmenter":{"posterize":"yes"}}}]})json"),
+          QByteArray(R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"colorSegmenter":{"kmeans":1}}}]})json"),
+          QByteArray(
+              R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"colorSegmenter":{"kmeansColors":1}}}]})json"),
+          QByteArray(
+              R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"colorSegmenter":{"kmeansColors":17}}}]})json"),
+          QByteArray(
+              R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"colorSegmenter":{"kmeansBlackFixed":0}}}]})json"),
+          QByteArray(R"json({"schemaVersion":1,"defaults":{"output":{"colorSegmenter":{"unknownKey":true}}}})json"),
+      }) {
+    ProjectEditApplier::Document doc;
+    QString err;
+    BOOST_CHECK_MESSAGE(!ProjectEditApplier::parse(badJson, &doc, &err), badJson.constData());
+    BOOST_CHECK(!err.isEmpty());
+  }
+
+  for (const QByteArray& goodKnn : {
+           QByteArray(R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"knn":{"coef":0.0}}}]})json"),
+           QByteArray(R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"knn":{"coef":0.01}}}]})json"),
+       }) {
+    ProjectEditApplier::Document doc;
+    QString err;
+    BOOST_CHECK_MESSAGE(ProjectEditApplier::parse(goodKnn, &doc, &err), err.toStdString());
+  }
+
+  // 2. Partial patching & binarizationMethod switch with methodCoef/methodWindowSize
+  QTemporaryDir dir;
+  BOOST_REQUIRE(dir.isValid());
+  const QString inputDir = dir.filePath("book_p2b");
+  BOOST_REQUIRE(QDir().mkpath(inputDir));
+  BOOST_REQUIRE(!Tests::saveTextPageScan(inputDir + QStringLiteral("/p1.png"), 300).imageInfo().empty());
+  const QString projectFile = inputDir + QStringLiteral("/book_p2b.ScanTailor");
+
+  {
+    CommandLineRun::Options opts;
+    opts.inputFolder = inputDir;
+    opts.profile = QStringLiteral("Default");
+    opts.lastStep = CommandLineRun::Options::MARGINS;
+    opts.applyJson = R"json({
+      "schemaVersion": 1,
+      "defaults": {
+        "output": {
+          "wiener": { "coef": 0.25, "windowSize": 7 },
+          "posterization": { "enabled": true, "level": 10, "normalizationEnabled": true, "forceBlackAndWhite": false },
+          "binarizationMethod": "sauvola",
+          "methodCoef": 0.48,
+          "methodWindowSize": 95,
+          "colorSegmenter": { "enabled": true, "noiseReduction": 12, "kmeans": true, "kmeansColors": 8 }
+        }
+      },
+      "edits": [
+        {
+          "pages": "1",
+          "output": {
+            "wiener": { "coef": 0.6, "windowSize": 11 },
+            "subtractBackground": { "coef": 0.5, "radius": 100, "white": false },
+            "chromaDenoise": { "enabled": true, "radius": 5, "grayLimit": 40 },
+            "knn": { "coef": 0.4, "radius": 12 },
+            "sharpen": { "coef": 1.5, "radius": 6 },
+            "posterization": { "enabled": true, "level": 16, "normalizationEnabled": true, "forceBlackAndWhite": false },
+            "savitzkyGolaySmoothing": false,
+            "morphologicalSmoothing": true,
+            "binarizationMethod": "sauvola",
+            "methodCoef": 0.65,
+            "methodWindowSize": 150,
+            "lowerBound": 10,
+            "upperBound": 245,
+            "coloredDimming": 0.5,
+            "colorSegmenter": {
+              "enabled": true,
+              "noiseReduction": 20,
+              "redThresholdAdjustment": 15,
+              "greenThresholdAdjustment": -10,
+              "blueThresholdAdjustment": 5,
+              "posterize": true,
+              "kmeans": true,
+              "kmeansColors": 10,
+              "kmeansBlackFixed": false
+            }
+          }
+        }
+      ]
+    })json";
+    QString out;
+    QString err;
+    QTextStream outStream(&out);
+    QTextStream errStream(&err);
+    BOOST_CHECK_MESSAGE(
+        CommandLineRun::run(opts, outStream, errStream, std::atomic<bool>(false)) == CommandLineRun::SUCCESS,
+        err.toStdString());
+  }
+
+  // Partial update on defaults and page 1, including switching binarizationMethod -> wolf + methodCoef/methodWindowSize
+  {
+    CommandLineRun::Options opts;
+    opts.projectFile = projectFile;
+    opts.lastStep = CommandLineRun::Options::MARGINS;
+    opts.applyJson = R"json({
+      "schemaVersion": 1,
+      "defaults": {
+        "output": {
+          "wiener": { "windowSize": 13 },
+          "colorSegmenter": { "kmeansColors": 5 }
+        }
+      },
+      "edits": [
+        {
+          "pages": "1",
+          "output": {
+            "wiener": { "windowSize": 17 },
+            "subtractBackground": { "white": true },
+            "chromaDenoise": { "grayLimit": 60 },
+            "knn": { "radius": 18 },
+            "sharpen": { "coef": 2.5 },
+            "posterization": { "level": 32 },
+            "binarizationMethod": "wolf",
+            "methodCoef": 0.77,
+            "methodWindowSize": 64,
+            "lowerBound": 18,
+            "colorSegmenter": { "blueThresholdAdjustment": -33, "kmeansColors": 7 }
+          }
+        }
+      ]
+    })json";
+    QString out;
+    QString err;
+    QTextStream outStream(&out);
+    QTextStream errStream(&err);
+    BOOST_CHECK_MESSAGE(
+        CommandLineRun::run(opts, outStream, errStream, std::atomic<bool>(false)) == CommandLineRun::SUCCESS,
+        err.toStdString());
+  }
+
+  {
+    QString infoOut;
+    QString infoErr;
+    QTextStream infoOutStream(&infoOut);
+    QTextStream infoErrStream(&infoErr);
+    BOOST_CHECK_EQUAL(CommandLineRun::projectInfo(projectFile, infoOutStream, infoErrStream), CommandLineRun::SUCCESS);
+    const QJsonObject info = QJsonDocument::fromJson(infoOut.toUtf8()).object();
+
+    const QJsonObject defOut = info["defaults"].toObject()["output"].toObject();
+    BOOST_CHECK_CLOSE(defOut["wiener"].toObject()["coef"].toDouble(), 0.25, 1e-4);
+    BOOST_CHECK_EQUAL(defOut["wiener"].toObject()["windowSize"].toInt(), 13);
+    BOOST_CHECK_EQUAL(defOut["colorSegmenter"].toObject()["enabled"].toBool(), true);
+    BOOST_CHECK_EQUAL(defOut["colorSegmenter"].toObject()["noiseReduction"].toInt(), 12);
+    BOOST_CHECK_EQUAL(defOut["colorSegmenter"].toObject()["kmeansColors"].toInt(), 5);
+
+    const QJsonArray pages = info["pages"].toArray();
+    BOOST_REQUIRE_EQUAL(pages.size(), 1);
+    const QJsonObject out0 = pages[0].toObject()["output"].toObject();
+    BOOST_CHECK_CLOSE(out0["wiener"].toObject()["coef"].toDouble(), 0.6, 1e-4);
+    BOOST_CHECK_EQUAL(out0["wiener"].toObject()["windowSize"].toInt(), 17);
+    BOOST_CHECK_CLOSE(out0["subtractBackground"].toObject()["coef"].toDouble(), 0.5, 1e-4);
+    BOOST_CHECK_EQUAL(out0["subtractBackground"].toObject()["radius"].toInt(), 100);
+    BOOST_CHECK_EQUAL(out0["subtractBackground"].toObject()["white"].toBool(), true);
+    BOOST_CHECK_EQUAL(out0["chromaDenoise"].toObject()["enabled"].toBool(), true);
+    BOOST_CHECK_EQUAL(out0["chromaDenoise"].toObject()["radius"].toInt(), 5);
+    BOOST_CHECK_EQUAL(out0["chromaDenoise"].toObject()["grayLimit"].toInt(), 60);
+    BOOST_CHECK_CLOSE(out0["knn"].toObject()["coef"].toDouble(), 0.4, 1e-4);
+    BOOST_CHECK_EQUAL(out0["knn"].toObject()["radius"].toInt(), 18);
+    BOOST_CHECK_CLOSE(out0["sharpen"].toObject()["coef"].toDouble(), 2.5, 1e-4);
+    BOOST_CHECK_EQUAL(out0["sharpen"].toObject()["radius"].toInt(), 6);
+    BOOST_CHECK_EQUAL(out0["posterization"].toObject()["enabled"].toBool(), true);
+    BOOST_CHECK_EQUAL(out0["posterization"].toObject()["level"].toInt(), 32);
+    BOOST_CHECK_EQUAL(out0["posterization"].toObject()["normalizationEnabled"].toBool(), true);
+    BOOST_CHECK_EQUAL(out0["posterization"].toObject()["forceBlackAndWhite"].toBool(), false);
+    BOOST_CHECK_EQUAL(out0["savitzkyGolaySmoothing"].toBool(), false);
+    BOOST_CHECK_EQUAL(out0["morphologicalSmoothing"].toBool(), true);
+    BOOST_CHECK_EQUAL(out0["binarizationMethod"].toString().toStdString(), "wolf");
+    BOOST_CHECK_CLOSE(out0["methodCoef"].toDouble(), 0.77, 1e-4);
+    BOOST_CHECK_EQUAL(out0["methodWindowSize"].toInt(), 64);
+    BOOST_CHECK_EQUAL(out0["lowerBound"].toInt(), 18);
+    BOOST_CHECK_EQUAL(out0["upperBound"].toInt(), 245);
+    BOOST_CHECK_CLOSE(out0["coloredDimming"].toDouble(), 0.5, 1e-4);
+    const QJsonObject cs0 = out0["colorSegmenter"].toObject();
+    BOOST_CHECK_EQUAL(cs0["enabled"].toBool(), true);
+    BOOST_CHECK_EQUAL(cs0["noiseReduction"].toInt(), 20);
+    BOOST_CHECK_EQUAL(cs0["redThresholdAdjustment"].toInt(), 15);
+    BOOST_CHECK_EQUAL(cs0["greenThresholdAdjustment"].toInt(), -10);
+    BOOST_CHECK_EQUAL(cs0["blueThresholdAdjustment"].toInt(), -33);
+    BOOST_CHECK_EQUAL(cs0["posterize"].toBool(), true);
+    BOOST_CHECK_EQUAL(cs0["kmeans"].toBool(), true);
+    BOOST_CHECK_EQUAL(cs0["kmeansColors"].toInt(), 7);
+    BOOST_CHECK_EQUAL(cs0["kmeansBlackFixed"].toBool(), false);
+  }
+
+  // Switching back to sauvola without methodCoef/methodWindowSize preserves sauvola's stored values,
+  // and setting knn.coef = 0.01 keeps knn.radius intact across XML roundtrip.
+  {
+    CommandLineRun::Options opts;
+    opts.projectFile = projectFile;
+    opts.lastStep = CommandLineRun::Options::MARGINS;
+    opts.applyJson = R"json({
+      "schemaVersion": 1,
+      "edits": [
+        {
+          "pages": "1",
+          "output": {
+            "binarizationMethod": "sauvola",
+            "knn": { "coef": 0.01 }
+          }
+        }
+      ]
+    })json";
+    QString out;
+    QString err;
+    QTextStream outStream(&out);
+    QTextStream errStream(&err);
+    BOOST_CHECK_MESSAGE(
+        CommandLineRun::run(opts, outStream, errStream, std::atomic<bool>(false)) == CommandLineRun::SUCCESS,
+        err.toStdString());
+
+    QString infoOut;
+    QString infoErr;
+    QTextStream infoOutStream(&infoOut);
+    QTextStream infoErrStream(&infoErr);
+    BOOST_CHECK_EQUAL(CommandLineRun::projectInfo(projectFile, infoOutStream, infoErrStream), CommandLineRun::SUCCESS);
+    const QJsonObject out0
+        = QJsonDocument::fromJson(infoOut.toUtf8()).object()["pages"].toArray()[0].toObject()["output"].toObject();
+    BOOST_CHECK_EQUAL(out0["binarizationMethod"].toString().toStdString(), "sauvola");
+    BOOST_CHECK_CLOSE(out0["methodCoef"].toDouble(), 0.65, 1e-4);
+    BOOST_CHECK_EQUAL(out0["methodWindowSize"].toInt(), 150);
+    BOOST_CHECK_CLOSE(out0["knn"].toObject()["coef"].toDouble(), 0.01, 1e-4);
+    BOOST_CHECK_EQUAL(out0["knn"].toObject()["radius"].toInt(), 18);
+  }
+
+  // Setting knn.coef = 0.0 disables knn cleanly.
+  {
+    CommandLineRun::Options opts;
+    opts.projectFile = projectFile;
+    opts.lastStep = CommandLineRun::Options::MARGINS;
+    opts.applyJson = R"json({
+      "schemaVersion": 1,
+      "edits": [
+        {
+          "pages": "1",
+          "output": {
+            "knn": { "coef": 0.0 }
+          }
+        }
+      ]
+    })json";
+    QString out;
+    QString err;
+    QTextStream outStream(&out);
+    QTextStream errStream(&err);
+    BOOST_CHECK_MESSAGE(
+        CommandLineRun::run(opts, outStream, errStream, std::atomic<bool>(false)) == CommandLineRun::SUCCESS,
+        err.toStdString());
+
+    QString infoOut;
+    QString infoErr;
+    QTextStream infoOutStream(&infoOut);
+    QTextStream infoErrStream(&infoErr);
+    BOOST_CHECK_EQUAL(CommandLineRun::projectInfo(projectFile, infoOutStream, infoErrStream), CommandLineRun::SUCCESS);
+    const QJsonObject out0
+        = QJsonDocument::fromJson(infoOut.toUtf8()).object()["pages"].toArray()[0].toObject()["output"].toObject();
+    BOOST_CHECK_CLOSE(out0["knn"].toObject()["coef"].toDouble(), 0.0, 1e-4);
+  }
 }
 
 BOOST_AUTO_TEST_CASE(apply_project_settings_validation_and_defaults) {

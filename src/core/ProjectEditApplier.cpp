@@ -294,6 +294,35 @@ bool parseOptionalIntInRange(const QJsonObject& obj,
   return true;
 }
 
+bool parseOptionalIntAtLeast(const QJsonObject& obj,
+                             const QString& ctx,
+                             const QString& key,
+                             const int minVal,
+                             std::optional<int>* out,
+                             QString* error) {
+  if (!obj.contains(key)) {
+    return true;
+  }
+  const QJsonValue val = obj[key];
+  if (!val.isDouble()) {
+    *error = QStringLiteral("%1.%2 must be an integer >= %3.").arg(ctx, key).arg(minVal);
+    return false;
+  }
+  const double raw = val.toDouble();
+  if (!std::isfinite(raw) || (raw < static_cast<double>(minVal))
+      || (raw > static_cast<double>(std::numeric_limits<int>::max()))) {
+    *error = QStringLiteral("%1.%2 must be an integer >= %3.").arg(ctx, key).arg(minVal);
+    return false;
+  }
+  const int rounded = static_cast<int>(std::lround(raw));
+  if (std::abs(raw - rounded) > 1e-6) {
+    *error = QStringLiteral("%1.%2 must be an integer >= %3.").arg(ctx, key).arg(minVal);
+    return false;
+  }
+  *out = rounded;
+  return true;
+}
+
 bool parseOptionalDoubleInRange(const QJsonObject& obj,
                                 const QString& ctx,
                                 const QString& key,
@@ -315,6 +344,53 @@ bool parseOptionalDoubleInRange(const QJsonObject& obj,
     return false;
   }
   *out = v;
+  return true;
+}
+
+bool parseOptionalKnnCoef(const QJsonObject& obj,
+                          const QString& ctx,
+                          const QString& key,
+                          std::optional<double>* out,
+                          QString* error) {
+  if (!obj.contains(key)) {
+    return true;
+  }
+  const QJsonValue val = obj[key];
+  if (!val.isDouble()) {
+    *error = QStringLiteral("%1.%2 must be 0.0 or a number in [0.01, 1.0].").arg(ctx, key);
+    return false;
+  }
+  const double v = val.toDouble();
+  if (!std::isfinite(v) || ((v != 0.0) && ((v < 0.01) || (v > 1.0)))) {
+    *error = QStringLiteral("%1.%2 must be 0.0 or a number in [0.01, 1.0].").arg(ctx, key);
+    return false;
+  }
+  *out = (v == 0.0) ? 0.0 : v;
+  return true;
+}
+
+bool extractAllowedSubObject(const QJsonObject& parent,
+                             const QString& parentCtx,
+                             const QString& key,
+                             const std::set<QString>& allowed,
+                             QJsonObject* outObj,
+                             QString* outCtx,
+                             bool* present,
+                             QString* error) {
+  if (!parent.contains(key)) {
+    *present = false;
+    return true;
+  }
+  *outCtx = parentCtx + QLatin1Char('.') + key;
+  if (!parent[key].isObject()) {
+    *error = QStringLiteral("%1 must be an object.").arg(*outCtx);
+    return false;
+  }
+  *outObj = parent[key].toObject();
+  if (!checkAllowedKeys(*outObj, *outCtx, allowed, error)) {
+    return false;
+  }
+  *present = true;
   return true;
 }
 
@@ -1528,6 +1604,225 @@ bool parsePhotoAdjustmentsPatch(const QJsonObject& op,
   return true;
 }
 
+bool parseWienerPatch(const QJsonObject& op,
+                      const QString& outCtx,
+                      std::optional<output::Filter::WienerPatch>* out,
+                      QString* error) {
+  QJsonObject obj;
+  QString ctx;
+  bool present = false;
+  if (!extractAllowedSubObject(op, outCtx, QStringLiteral("wiener"),
+                               {QStringLiteral("coef"), QStringLiteral("windowSize")}, &obj, &ctx, &present, error)) {
+    return false;
+  }
+  if (!present) {
+    return true;
+  }
+  output::Filter::WienerPatch patch;
+  if (!parseOptionalDoubleInRange(obj, ctx, QStringLiteral("coef"), 0.0, 1.0, &patch.coef, error)
+      || !parseOptionalIntInRange(obj, ctx, QStringLiteral("windowSize"), 3, 99, &patch.windowSize, error)) {
+    return false;
+  }
+  *out = patch;
+  return true;
+}
+
+bool parseSubtractBackgroundPatch(const QJsonObject& op,
+                                  const QString& outCtx,
+                                  std::optional<output::Filter::SubtractBackgroundPatch>* out,
+                                  QString* error) {
+  QJsonObject obj;
+  QString ctx;
+  bool present = false;
+  if (!extractAllowedSubObject(op, outCtx, QStringLiteral("subtractBackground"),
+                               {QStringLiteral("coef"), QStringLiteral("radius"), QStringLiteral("white")}, &obj, &ctx,
+                               &present, error)) {
+    return false;
+  }
+  if (!present) {
+    return true;
+  }
+  output::Filter::SubtractBackgroundPatch patch;
+  if (!parseOptionalDoubleInRange(obj, ctx, QStringLiteral("coef"), 0.0, 1.0, &patch.coef, error)
+      || !parseOptionalIntInRange(obj, ctx, QStringLiteral("radius"), 1, 300, &patch.radius, error)
+      || !parseOptionalBool(obj, ctx, QStringLiteral("white"), &patch.white, error)) {
+    return false;
+  }
+  *out = patch;
+  return true;
+}
+
+bool parseChromaDenoisePatch(const QJsonObject& op,
+                             const QString& outCtx,
+                             std::optional<output::Filter::ChromaDenoisePatch>* out,
+                             QString* error) {
+  QJsonObject obj;
+  QString ctx;
+  bool present = false;
+  if (!extractAllowedSubObject(op, outCtx, QStringLiteral("chromaDenoise"),
+                               {QStringLiteral("enabled"), QStringLiteral("radius"), QStringLiteral("grayLimit")}, &obj,
+                               &ctx, &present, error)) {
+    return false;
+  }
+  if (!present) {
+    return true;
+  }
+  output::Filter::ChromaDenoisePatch patch;
+  if (!parseOptionalBool(obj, ctx, QStringLiteral("enabled"), &patch.enabled, error)
+      || !parseOptionalIntInRange(obj, ctx, QStringLiteral("radius"), 1, 10, &patch.radius, error)
+      || !parseOptionalIntInRange(obj, ctx, QStringLiteral("grayLimit"), 0, 255, &patch.grayLimit, error)) {
+    return false;
+  }
+  *out = patch;
+  return true;
+}
+
+bool parseKnnPatch(const QJsonObject& op,
+                   const QString& outCtx,
+                   std::optional<output::Filter::KnnPatch>* out,
+                   QString* error) {
+  QJsonObject obj;
+  QString ctx;
+  bool present = false;
+  if (!extractAllowedSubObject(op, outCtx, QStringLiteral("knn"), {QStringLiteral("coef"), QStringLiteral("radius")},
+                               &obj, &ctx, &present, error)) {
+    return false;
+  }
+  if (!present) {
+    return true;
+  }
+  output::Filter::KnnPatch patch;
+  if (!parseOptionalKnnCoef(obj, ctx, QStringLiteral("coef"), &patch.coef, error)
+      || !parseOptionalIntInRange(obj, ctx, QStringLiteral("radius"), 1, 20, &patch.radius, error)) {
+    return false;
+  }
+  *out = patch;
+  return true;
+}
+
+bool parseSharpenPatch(const QJsonObject& op,
+                       const QString& outCtx,
+                       std::optional<output::Filter::SharpenPatch>* out,
+                       QString* error) {
+  QJsonObject obj;
+  QString ctx;
+  bool present = false;
+  if (!extractAllowedSubObject(op, outCtx, QStringLiteral("sharpen"),
+                               {QStringLiteral("coef"), QStringLiteral("radius")}, &obj, &ctx, &present, error)) {
+    return false;
+  }
+  if (!present) {
+    return true;
+  }
+  output::Filter::SharpenPatch patch;
+  if (!parseOptionalDoubleInRange(obj, ctx, QStringLiteral("coef"), 0.0, 3.0, &patch.coef, error)
+      || !parseOptionalIntInRange(obj, ctx, QStringLiteral("radius"), 1, 10, &patch.radius, error)) {
+    return false;
+  }
+  *out = patch;
+  return true;
+}
+
+bool parsePosterizationPatch(const QJsonObject& op,
+                             const QString& outCtx,
+                             std::optional<output::Filter::PosterizationPatch>* out,
+                             QString* error) {
+  QJsonObject obj;
+  QString ctx;
+  bool present = false;
+  if (!extractAllowedSubObject(op, outCtx, QStringLiteral("posterization"),
+                               {QStringLiteral("enabled"), QStringLiteral("level"),
+                                QStringLiteral("normalizationEnabled"), QStringLiteral("forceBlackAndWhite")},
+                               &obj, &ctx, &present, error)) {
+    return false;
+  }
+  if (!present) {
+    return true;
+  }
+  output::Filter::PosterizationPatch patch;
+  if (!parseOptionalBool(obj, ctx, QStringLiteral("enabled"), &patch.enabled, error)
+      || !parseOptionalIntInRange(obj, ctx, QStringLiteral("level"), 2, 255, &patch.level, error)
+      || !parseOptionalBool(obj, ctx, QStringLiteral("normalizationEnabled"), &patch.normalizationEnabled, error)
+      || !parseOptionalBool(obj, ctx, QStringLiteral("forceBlackAndWhite"), &patch.forceBlackAndWhite, error)) {
+    return false;
+  }
+  *out = patch;
+  return true;
+}
+
+bool parseColorSegmenterPatch(const QJsonObject& op,
+                              const QString& outCtx,
+                              std::optional<output::Filter::ColorSegmenterPatch>* out,
+                              QString* error) {
+  QJsonObject obj;
+  QString ctx;
+  bool present = false;
+  if (!extractAllowedSubObject(
+          op, outCtx, QStringLiteral("colorSegmenter"),
+          {QStringLiteral("enabled"), QStringLiteral("noiseReduction"), QStringLiteral("redThresholdAdjustment"),
+           QStringLiteral("greenThresholdAdjustment"), QStringLiteral("blueThresholdAdjustment"),
+           QStringLiteral("posterize"), QStringLiteral("kmeans"), QStringLiteral("kmeansColors"),
+           QStringLiteral("kmeansBlackFixed")},
+          &obj, &ctx, &present, error)) {
+    return false;
+  }
+  if (!present) {
+    return true;
+  }
+  output::Filter::ColorSegmenterPatch patch;
+  const bool ok
+      = parseOptionalBool(obj, ctx, QStringLiteral("enabled"), &patch.enabled, error)
+        && parseOptionalIntInRange(obj, ctx, QStringLiteral("noiseReduction"), 0, 999, &patch.noiseReduction, error)
+        && parseOptionalIntInRange(obj, ctx, QStringLiteral("redThresholdAdjustment"), -99, 99,
+                                   &patch.redThresholdAdjustment, error)
+        && parseOptionalIntInRange(obj, ctx, QStringLiteral("greenThresholdAdjustment"), -99, 99,
+                                   &patch.greenThresholdAdjustment, error)
+        && parseOptionalIntInRange(obj, ctx, QStringLiteral("blueThresholdAdjustment"), -99, 99,
+                                   &patch.blueThresholdAdjustment, error)
+        && parseOptionalBool(obj, ctx, QStringLiteral("posterize"), &patch.posterize, error)
+        && parseOptionalBool(obj, ctx, QStringLiteral("kmeans"), &patch.kmeans, error)
+        && parseOptionalIntInRange(obj, ctx, QStringLiteral("kmeansColors"),
+                                   output::BlackWhiteOptions::ColorSegmenterOptions::MIN_KMEANS_COLORS,
+                                   output::BlackWhiteOptions::ColorSegmenterOptions::MAX_KMEANS_COLORS,
+                                   &patch.kmeansColors, error)
+        && parseOptionalBool(obj, ctx, QStringLiteral("kmeansBlackFixed"), &patch.kmeansBlackFixed, error);
+  if (!ok) {
+    return false;
+  }
+  *out = patch;
+  return true;
+}
+
+bool parseColorCommonDetailPatches(const QJsonObject& op,
+                                   const QString& outCtx,
+                                   output::Filter::PageSettingsPatch* patch,
+                                   QString* error) {
+  return parseWienerPatch(op, outCtx, &patch->wiener, error)
+         && parseSubtractBackgroundPatch(op, outCtx, &patch->subtractBackground, error)
+         && parseChromaDenoisePatch(op, outCtx, &patch->chromaDenoise, error)
+         && parseKnnPatch(op, outCtx, &patch->knn, error) && parseSharpenPatch(op, outCtx, &patch->sharpen, error)
+         && parsePosterizationPatch(op, outCtx, &patch->posterization, error);
+}
+
+bool parseBlackWhiteDetailFields(const QJsonObject& op,
+                                 const QString& outCtx,
+                                 output::Filter::PageSettingsPatch* patch,
+                                 QString* error) {
+  return parseOptionalBool(op, outCtx, QStringLiteral("savitzkyGolaySmoothing"), &patch->savitzkyGolaySmoothing, error)
+         && parseOptionalBool(op, outCtx, QStringLiteral("morphologicalSmoothing"), &patch->morphologicalSmoothing,
+                              error)
+         && parseOptionalDoubleInRange(op, outCtx, QStringLiteral("methodCoef"), -1000.0, 1000.0, &patch->methodCoef,
+                                       error)
+         && parseOptionalIntAtLeast(op, outCtx, QStringLiteral("methodWindowSize"),
+                                    output::BlackWhiteOptions::MIN_WINDOW_SIZE, &patch->methodWindowSize, error)
+         && parseOptionalIntInRange(op, outCtx, QStringLiteral("lowerBound"), 0, 255, &patch->lowerBound, error)
+         && parseOptionalIntInRange(op, outCtx, QStringLiteral("upperBound"), 0, 255, &patch->upperBound, error)
+         && parseOptionalDoubleInRange(op, outCtx, QStringLiteral("coloredDimming"),
+                                       output::BlackWhiteOptions::MIN_COLORED_DIMMING,
+                                       output::BlackWhiteOptions::MAX_COLORED_DIMMING, &patch->coloredDimming, error)
+         && parseColorSegmenterPatch(op, outCtx, &patch->colorSegmenter, error);
+}
+
 bool parseOutputPatch(const QJsonObject& obj,
                       const QString& context,
                       const bool isDefaults,
@@ -1565,6 +1860,20 @@ bool parseOutputPatch(const QJsonObject& obj,
       QStringLiteral("pictureShape"),
       QStringLiteral("splitting"),
       QStringLiteral("photoAdjustments"),
+      QStringLiteral("wiener"),
+      QStringLiteral("subtractBackground"),
+      QStringLiteral("chromaDenoise"),
+      QStringLiteral("knn"),
+      QStringLiteral("sharpen"),
+      QStringLiteral("posterization"),
+      QStringLiteral("savitzkyGolaySmoothing"),
+      QStringLiteral("morphologicalSmoothing"),
+      QStringLiteral("methodCoef"),
+      QStringLiteral("methodWindowSize"),
+      QStringLiteral("lowerBound"),
+      QStringLiteral("upperBound"),
+      QStringLiteral("coloredDimming"),
+      QStringLiteral("colorSegmenter"),
   };
   if (!isDefaults) {
     allowed.insert(QStringLiteral("blackOnWhite"));
@@ -1599,7 +1908,9 @@ bool parseOutputPatch(const QJsonObject& obj,
       || !parseOptionalBool(op, outCtx, QStringLiteral("blackOnWhite"), &patch.blackOnWhite, error)
       || !parsePictureShapePatch(op, outCtx, &patch.pictureShape, error)
       || !parseSplittingPatch(op, outCtx, &patch.splitting, error)
-      || !parsePhotoAdjustmentsPatch(op, outCtx, &patch.photoAdjustments, error)) {
+      || !parsePhotoAdjustmentsPatch(op, outCtx, &patch.photoAdjustments, error)
+      || !parseColorCommonDetailPatches(op, outCtx, &patch, error)
+      || !parseBlackWhiteDetailFields(op, outCtx, &patch, error)) {
     return false;
   }
   out->output = patch;
@@ -2204,52 +2515,6 @@ void applyDefaultMargins(const ProjectEditApplier::MarginsPatch& margins, Defaul
   target.setPageLayoutParams(pl);
 }
 
-void applyDefaultBlackWhite(const output::Filter::PageSettingsPatch& patch, output::ColorParams& cp) {
-  if (!patch.binarizationMethod && !patch.thresholdAdjustment && !patch.normalizeIlluminationBW) {
-    return;
-  }
-  output::BlackWhiteOptions bw = cp.blackWhiteOptions();
-  if (patch.binarizationMethod) {
-    bw.setBinarizationMethod(*patch.binarizationMethod);
-  }
-  if (patch.thresholdAdjustment) {
-    output::BlackWhiteOptions::MethodValues vals = bw.values();
-    vals.thresholdAdjustment = *patch.thresholdAdjustment;
-    bw.setValues(bw.getBinarizationMethod(), vals);
-  }
-  if (patch.normalizeIlluminationBW) {
-    bw.setNormalizeIllumination(*patch.normalizeIlluminationBW);
-  }
-  cp.setBlackWhiteOptions(bw);
-}
-
-void applyDefaultColorCommon(const output::Filter::PageSettingsPatch& patch, output::ColorParams& cp) {
-  if (!patch.fillOffcut && !patch.fillOutsidePageBox && !patch.fillMargins && !patch.fillingColor
-      && !patch.normalizeIlluminationColor && !patch.grayscaleOutput) {
-    return;
-  }
-  output::ColorCommonOptions cc = cp.colorCommonOptions();
-  if (patch.fillOffcut) {
-    cc.setFillOffcut(*patch.fillOffcut);
-  }
-  if (patch.fillOutsidePageBox) {
-    cc.setFillOutsidePageBox(*patch.fillOutsidePageBox);
-  }
-  if (patch.fillMargins) {
-    cc.setFillMargins(*patch.fillMargins);
-  }
-  if (patch.fillingColor) {
-    cc.setFillingColor(*patch.fillingColor);
-  }
-  if (patch.normalizeIlluminationColor) {
-    cc.setNormalizeIllumination(*patch.normalizeIlluminationColor);
-  }
-  if (patch.grayscaleOutput) {
-    cc.setGrayscaleOutput(*patch.grayscaleOutput);
-  }
-  cp.setColorCommonOptions(cc);
-}
-
 void applyDefaultOutput(const output::Filter::PageSettingsPatch& patch, DefaultParams& target) {
   DefaultParams::OutputParams op = target.getOutputParams();
   if (patch.dpi || patch.dpiY) {
@@ -2261,8 +2526,8 @@ void applyDefaultOutput(const output::Filter::PageSettingsPatch& patch, DefaultP
   if (patch.colorMode) {
     cp.setColorMode(*patch.colorMode);
   }
-  applyDefaultBlackWhite(patch, cp);
-  applyDefaultColorCommon(patch, cp);
+  output::Filter::applyBlackWhitePatch(patch, cp);
+  output::Filter::applyColorCommonPatch(patch, cp);
   if (patch.photoAdjustments) {
     output::PhotoAdjustments pa = cp.photoAdjustments();
     output::Filter::applyPhotoAdjustmentsPatch(*patch.photoAdjustments, pa);

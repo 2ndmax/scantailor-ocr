@@ -288,6 +288,87 @@ QJsonObject photoAdjustmentsObject(const output::PhotoAdjustments& pa) {
   return obj;
 }
 
+QJsonObject wienerObject(const output::ColorCommonOptions& cc) {
+  QJsonObject obj;
+  obj["coef"] = cc.wienerCoef();
+  obj["windowSize"] = cc.wienerWindowSize();
+  return obj;
+}
+
+QJsonObject subtractBackgroundObject(const output::ColorCommonOptions& cc) {
+  QJsonObject obj;
+  obj["coef"] = cc.subtractBackgroundCoef();
+  obj["radius"] = cc.subtractBackgroundRadius();
+  obj["white"] = cc.subtractBackgroundWhite();
+  return obj;
+}
+
+QJsonObject chromaDenoiseObject(const output::ColorCommonOptions& cc) {
+  QJsonObject obj;
+  obj["enabled"] = cc.chromaDenoise();
+  obj["radius"] = cc.chromaRadius();
+  obj["grayLimit"] = cc.chromaGrayLimit();
+  return obj;
+}
+
+QJsonObject knnObject(const output::ColorCommonOptions& cc) {
+  QJsonObject obj;
+  obj["coef"] = cc.knnCoef();
+  obj["radius"] = cc.knnRadius();
+  return obj;
+}
+
+QJsonObject sharpenObject(const output::ColorCommonOptions& cc) {
+  QJsonObject obj;
+  obj["coef"] = cc.sharpenCoef();
+  obj["radius"] = cc.sharpenRadius();
+  return obj;
+}
+
+QJsonObject posterizationObject(const output::ColorCommonOptions::PosterizationOptions& post) {
+  QJsonObject obj;
+  obj["enabled"] = post.isEnabled();
+  obj["level"] = post.getLevel();
+  obj["normalizationEnabled"] = post.isNormalizationEnabled();
+  obj["forceBlackAndWhite"] = post.isForceBlackAndWhite();
+  return obj;
+}
+
+QJsonObject colorSegmenterObject(const output::BlackWhiteOptions::ColorSegmenterOptions& cs) {
+  QJsonObject obj;
+  obj["enabled"] = cs.isEnabled();
+  obj["noiseReduction"] = cs.getNoiseReduction();
+  obj["redThresholdAdjustment"] = cs.getRedThresholdAdjustment();
+  obj["greenThresholdAdjustment"] = cs.getGreenThresholdAdjustment();
+  obj["blueThresholdAdjustment"] = cs.getBlueThresholdAdjustment();
+  obj["posterize"] = cs.isPosterizeEnabled();
+  obj["kmeans"] = cs.isKMeansEnabled();
+  obj["kmeansColors"] = cs.getKMeansColors();
+  obj["kmeansBlackFixed"] = cs.isKMeansBlackFixed();
+  return obj;
+}
+
+void appendColorCommonDetails(const output::ColorCommonOptions& cc, QJsonObject& op) {
+  op["wiener"] = wienerObject(cc);
+  op["subtractBackground"] = subtractBackgroundObject(cc);
+  op["chromaDenoise"] = chromaDenoiseObject(cc);
+  op["knn"] = knnObject(cc);
+  op["sharpen"] = sharpenObject(cc);
+  op["posterization"] = posterizationObject(cc.getPosterizationOptions());
+}
+
+void appendBlackWhiteDetails(const output::BlackWhiteOptions& bw, QJsonObject& op) {
+  const output::BlackWhiteOptions::MethodValues vals = bw.values();
+  op["savitzkyGolaySmoothing"] = bw.isSavitzkyGolaySmoothingEnabled();
+  op["morphologicalSmoothing"] = bw.isMorphologicalSmoothingEnabled();
+  op["methodCoef"] = vals.coef;
+  op["methodWindowSize"] = vals.windowSize;
+  op["lowerBound"] = bw.getLowerBound();
+  op["upperBound"] = bw.getUpperBound();
+  op["coloredDimming"] = bw.getColoredDimming();
+  op["colorSegmenter"] = colorSegmenterObject(bw.getColorSegmenterOptions());
+}
+
 QJsonObject serializeDefaults(const DefaultParams& defParams) {
   const DefaultParams defMm = (defParams.getUnits() != MILLIMETRES) ? defParams.inUnits(MILLIMETRES) : defParams;
   QJsonObject defaultsObj;
@@ -355,6 +436,8 @@ QJsonObject serializeDefaults(const DefaultParams& defParams) {
   op["pictureShape"] = pictureShapeObject(outDef.getPictureShapeOptions());
   op["splitting"] = splittingObject(outDef.getSplittingOptions());
   op["photoAdjustments"] = photoAdjustmentsObject(outDef.getColorParams().photoAdjustments());
+  appendColorCommonDetails(cc, op);
+  appendBlackWhiteDetails(bw, op);
   defaultsObj["output"] = op;
 
   return defaultsObj;
@@ -490,6 +573,8 @@ QJsonObject serializePageOutput(const StageSequence& stages, const PageId& pageI
   op["pictureShape"] = pictureShapeObject(outSummary.pictureShape);
   op["splitting"] = splittingObject(outSummary.splitting);
   op["photoAdjustments"] = photoAdjustmentsObject(outSummary.photoAdjustments);
+  appendColorCommonDetails(outSummary.colorCommon, op);
+  appendBlackWhiteDetails(outSummary.blackWhite, op);
   return op;
 }
 

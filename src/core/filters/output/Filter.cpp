@@ -194,6 +194,8 @@ Filter::PageSettingsSummary Filter::pageSettingsSummary(const PageId& pageId) co
   s.pictureShape = params.pictureShapeOptions();
   s.splitting = params.splittingOptions();
   s.photoAdjustments = params.colorParams().photoAdjustments();
+  s.colorCommon = cc;
+  s.blackWhite = bw;
   return s;
 }
 
@@ -319,52 +321,179 @@ void Filter::applyPhotoAdjustmentsPatch(const PhotoAdjustmentsPatch& patch, Phot
 }
 
 namespace {
+bool hasBlackWhiteDetailPatch(const Filter::PageSettingsPatch& patch) {
+  return patch.savitzkyGolaySmoothing || patch.morphologicalSmoothing || patch.methodCoef || patch.methodWindowSize
+         || patch.lowerBound || patch.upperBound || patch.coloredDimming || patch.colorSegmenter;
+}
+
 bool hasBlackWhitePatch(const Filter::PageSettingsPatch& patch) {
-  return patch.binarizationMethod || patch.thresholdAdjustment || patch.normalizeIlluminationBW;
+  return patch.binarizationMethod || patch.thresholdAdjustment || patch.normalizeIlluminationBW
+         || hasBlackWhiteDetailPatch(patch);
 }
 
 bool hasColorCommonPatch(const Filter::PageSettingsPatch& patch) {
   return patch.fillOffcut || patch.fillOutsidePageBox || patch.fillMargins || patch.fillingColor
-         || patch.normalizeIlluminationColor || patch.grayscaleOutput;
+         || patch.normalizeIlluminationColor || patch.grayscaleOutput || patch.wiener || patch.subtractBackground
+         || patch.chromaDenoise || patch.knn || patch.sharpen || patch.posterization;
 }
 
-void applyBlackWhitePatch(const Filter::PageSettingsPatch& patch, ColorParams& cp) {
-  BlackWhiteOptions bw = cp.blackWhiteOptions();
-  if (patch.binarizationMethod) {
-    bw.setBinarizationMethod(*patch.binarizationMethod);
+void applyWienerPatch(const Filter::WienerPatch& patch, ColorCommonOptions& cc) {
+  if (patch.coef) {
+    cc.setWienerCoef(*patch.coef);
   }
+  if (patch.windowSize) {
+    cc.setWienerWindowSize(*patch.windowSize);
+  }
+}
+
+void applySubtractBackgroundPatch(const Filter::SubtractBackgroundPatch& patch, ColorCommonOptions& cc) {
+  if (patch.coef) {
+    cc.setSubtractBackgroundCoef(*patch.coef);
+  }
+  if (patch.radius) {
+    cc.setSubtractBackgroundRadius(*patch.radius);
+  }
+  if (patch.white) {
+    cc.setSubtractBackgroundWhite(*patch.white);
+  }
+}
+
+void applyChromaDenoisePatch(const Filter::ChromaDenoisePatch& patch, ColorCommonOptions& cc) {
+  if (patch.enabled) {
+    cc.setChromaDenoise(*patch.enabled);
+  }
+  if (patch.radius) {
+    cc.setChromaRadius(*patch.radius);
+  }
+  if (patch.grayLimit) {
+    cc.setChromaGrayLimit(*patch.grayLimit);
+  }
+}
+
+void applyKnnPatch(const Filter::KnnPatch& patch, ColorCommonOptions& cc) {
+  if (patch.coef) {
+    cc.setKnnCoef(*patch.coef);
+  }
+  if (patch.radius) {
+    cc.setKnnRadius(*patch.radius);
+  }
+}
+
+void applySharpenPatch(const Filter::SharpenPatch& patch, ColorCommonOptions& cc) {
+  if (patch.coef) {
+    cc.setSharpenCoef(*patch.coef);
+  }
+  if (patch.radius) {
+    cc.setSharpenRadius(*patch.radius);
+  }
+}
+
+void applyPosterizationPatch(const Filter::PosterizationPatch& patch, ColorCommonOptions& cc) {
+  ColorCommonOptions::PosterizationOptions post = cc.getPosterizationOptions();
+  if (patch.enabled) {
+    post.setEnabled(*patch.enabled);
+  }
+  if (patch.level) {
+    post.setLevel(*patch.level);
+  }
+  if (patch.normalizationEnabled) {
+    post.setNormalizationEnabled(*patch.normalizationEnabled);
+  }
+  if (patch.forceBlackAndWhite) {
+    post.setForceBlackAndWhite(*patch.forceBlackAndWhite);
+  }
+  cc.setPosterizationOptions(post);
+}
+
+void applyColorCommonDetailPatch(const Filter::PageSettingsPatch& patch, ColorCommonOptions& cc) {
+  if (patch.wiener) {
+    applyWienerPatch(*patch.wiener, cc);
+  }
+  if (patch.subtractBackground) {
+    applySubtractBackgroundPatch(*patch.subtractBackground, cc);
+  }
+  if (patch.chromaDenoise) {
+    applyChromaDenoisePatch(*patch.chromaDenoise, cc);
+  }
+  if (patch.knn) {
+    applyKnnPatch(*patch.knn, cc);
+  }
+  if (patch.sharpen) {
+    applySharpenPatch(*patch.sharpen, cc);
+  }
+  if (patch.posterization) {
+    applyPosterizationPatch(*patch.posterization, cc);
+  }
+}
+
+void applyColorSegmenterPatch(const Filter::ColorSegmenterPatch& patch, BlackWhiteOptions& bw) {
+  BlackWhiteOptions::ColorSegmenterOptions cs = bw.getColorSegmenterOptions();
+  if (patch.enabled) {
+    cs.setEnabled(*patch.enabled);
+  }
+  if (patch.noiseReduction) {
+    cs.setNoiseReduction(*patch.noiseReduction);
+  }
+  if (patch.redThresholdAdjustment) {
+    cs.setRedThresholdAdjustment(*patch.redThresholdAdjustment);
+  }
+  if (patch.greenThresholdAdjustment) {
+    cs.setGreenThresholdAdjustment(*patch.greenThresholdAdjustment);
+  }
+  if (patch.blueThresholdAdjustment) {
+    cs.setBlueThresholdAdjustment(*patch.blueThresholdAdjustment);
+  }
+  if (patch.posterize) {
+    cs.setPosterizeEnabled(*patch.posterize);
+  }
+  if (patch.kmeans) {
+    cs.setKMeansEnabled(*patch.kmeans);
+  }
+  if (patch.kmeansColors) {
+    cs.setKMeansColors(*patch.kmeansColors);
+  }
+  if (patch.kmeansBlackFixed) {
+    cs.setKMeansBlackFixed(*patch.kmeansBlackFixed);
+  }
+  bw.setColorSegmenterOptions(cs);
+}
+
+void applyBlackWhiteMethodValues(const Filter::PageSettingsPatch& patch, BlackWhiteOptions& bw) {
+  if (!patch.thresholdAdjustment && !patch.methodCoef && !patch.methodWindowSize) {
+    return;
+  }
+  BlackWhiteOptions::MethodValues vals = bw.values();
   if (patch.thresholdAdjustment) {
-    BlackWhiteOptions::MethodValues vals = bw.values();
     vals.thresholdAdjustment = *patch.thresholdAdjustment;
-    bw.setValues(bw.getBinarizationMethod(), vals);
   }
-  if (patch.normalizeIlluminationBW) {
-    bw.setNormalizeIllumination(*patch.normalizeIlluminationBW);
+  if (patch.methodCoef) {
+    vals.coef = *patch.methodCoef;
   }
-  cp.setBlackWhiteOptions(bw);
+  if (patch.methodWindowSize) {
+    vals.windowSize = *patch.methodWindowSize;
+  }
+  bw.setValues(bw.getBinarizationMethod(), vals);
 }
 
-void applyColorCommonPatch(const Filter::PageSettingsPatch& patch, ColorParams& cp) {
-  ColorCommonOptions cc = cp.colorCommonOptions();
-  if (patch.fillOffcut) {
-    cc.setFillOffcut(*patch.fillOffcut);
+void applyBlackWhiteDetailPatch(const Filter::PageSettingsPatch& patch, BlackWhiteOptions& bw) {
+  if (patch.savitzkyGolaySmoothing) {
+    bw.setSavitzkyGolaySmoothingEnabled(*patch.savitzkyGolaySmoothing);
   }
-  if (patch.fillOutsidePageBox) {
-    cc.setFillOutsidePageBox(*patch.fillOutsidePageBox);
+  if (patch.morphologicalSmoothing) {
+    bw.setMorphologicalSmoothingEnabled(*patch.morphologicalSmoothing);
   }
-  if (patch.fillMargins) {
-    cc.setFillMargins(*patch.fillMargins);
+  if (patch.lowerBound) {
+    bw.setLowerBound(*patch.lowerBound);
   }
-  if (patch.fillingColor) {
-    cc.setFillingColor(*patch.fillingColor);
+  if (patch.upperBound) {
+    bw.setUpperBound(*patch.upperBound);
   }
-  if (patch.normalizeIlluminationColor) {
-    cc.setNormalizeIllumination(*patch.normalizeIlluminationColor);
+  if (patch.coloredDimming) {
+    bw.setColoredDimming(*patch.coloredDimming);
   }
-  if (patch.grayscaleOutput) {
-    cc.setGrayscaleOutput(*patch.grayscaleOutput);
+  if (patch.colorSegmenter) {
+    applyColorSegmenterPatch(*patch.colorSegmenter, bw);
   }
-  cp.setColorCommonOptions(cc);
 }
 
 void applyDewarpingPatch(const Filter::PageSettingsPatch& patch,
@@ -388,6 +517,49 @@ void applyDewarpingPatch(const Filter::PageSettingsPatch& patch,
 }
 }  // namespace
 
+void Filter::applyBlackWhitePatch(const PageSettingsPatch& patch, ColorParams& cp) {
+  if (!hasBlackWhitePatch(patch)) {
+    return;
+  }
+  BlackWhiteOptions bw = cp.blackWhiteOptions();
+  if (patch.binarizationMethod) {
+    bw.setBinarizationMethod(*patch.binarizationMethod);
+  }
+  applyBlackWhiteMethodValues(patch, bw);
+  if (patch.normalizeIlluminationBW) {
+    bw.setNormalizeIllumination(*patch.normalizeIlluminationBW);
+  }
+  applyBlackWhiteDetailPatch(patch, bw);
+  cp.setBlackWhiteOptions(bw);
+}
+
+void Filter::applyColorCommonPatch(const PageSettingsPatch& patch, ColorParams& cp) {
+  if (!hasColorCommonPatch(patch)) {
+    return;
+  }
+  ColorCommonOptions cc = cp.colorCommonOptions();
+  if (patch.fillOffcut) {
+    cc.setFillOffcut(*patch.fillOffcut);
+  }
+  if (patch.fillOutsidePageBox) {
+    cc.setFillOutsidePageBox(*patch.fillOutsidePageBox);
+  }
+  if (patch.fillMargins) {
+    cc.setFillMargins(*patch.fillMargins);
+  }
+  if (patch.fillingColor) {
+    cc.setFillingColor(*patch.fillingColor);
+  }
+  if (patch.normalizeIlluminationColor) {
+    cc.setNormalizeIllumination(*patch.normalizeIlluminationColor);
+  }
+  if (patch.grayscaleOutput) {
+    cc.setGrayscaleOutput(*patch.grayscaleOutput);
+  }
+  applyColorCommonDetailPatch(patch, cc);
+  cp.setColorCommonOptions(cc);
+}
+
 void Filter::applyPageSettings(const PageId& pageId, const PageSettingsPatch& patch) {
   const Params current = m_settings->getParams(pageId);
   if (patch.dpi || patch.dpiY) {
@@ -400,12 +572,8 @@ void Filter::applyPageSettings(const PageId& pageId, const PageSettingsPatch& pa
     if (patch.colorMode) {
       cp.setColorMode(*patch.colorMode);
     }
-    if (hasBlackWhitePatch(patch)) {
-      applyBlackWhitePatch(patch, cp);
-    }
-    if (hasColorCommonPatch(patch)) {
-      applyColorCommonPatch(patch, cp);
-    }
+    applyBlackWhitePatch(patch, cp);
+    applyColorCommonPatch(patch, cp);
     if (patch.photoAdjustments) {
       PhotoAdjustments pa = cp.photoAdjustments();
       applyPhotoAdjustmentsPatch(*patch.photoAdjustments, pa);
