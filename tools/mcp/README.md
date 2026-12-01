@@ -241,7 +241,7 @@ for `--apply` from `project_settings` (`project`), `defaults`, `image_edits`
   - `pageDetection`: `{boxMM: {width, height}, tolerance (0.0..1.0)}`
 - **`defaults`** (start values for `folder` runs or project-level default updates via `project_apply_edits`; per-step objects without selectors):
   `fixOrientation` (`rotation`), `pageSplit` (`layoutType`, `detectionMethod`),
-  `deskew` (`mode`, `angleDeg`, `obliqueMode`), `selectContent` (`mode`,
+  `deskew` (`mode`, `angleDeg`, `obliqueMode`, `detection`), `selectContent` (`mode`,
   `pageDetectionMode`, `pageRectSize: {width, height}` in mm, `fineTuneCorners`,
   `detectionOptions`), `margins`
   (`top`, `bottom`, `left`, `right`, `autoMargins`, `alignment`), and `output`
@@ -253,10 +253,10 @@ for `--apply` from `project_settings` (`project`), `defaults`, `image_edits`
   - `pageSplit`: `{layoutType, detectionMethod ("edges"|"spine-line"), mode, splitLine | splitLines}`
 - **`edits`** (`edits`, list of `{pages, ...}`):
   - `pages`: `"all"`, spec string (e.g. `"1,3-5"`, `"IMG_0012.jpg:L"`), or `[{file, side?}]`
-  - `deskew`: `{mode, angleDeg, obliqueMode, obliqueDeg}`
+  - `deskew`: `{mode, angleDeg, obliqueMode, obliqueDeg, detection ("content"|"top-edge")}`
   - `selectContent`: `{mode ("auto"|"manual"|"disabled"), contentBox: {x,y,w,h}, pageDetectionMode ("auto"|"manual"|"disabled"), pageRect: {x,y,w,h}, fineTuneCorners, detectionOptions: {fillFactor, borderTolerance, ignorePageBox}}`
   - `margins`: `{top, bottom, left, right, autoMargins, alignment: {vertical, horizontal, null, scaleToFit}}`
-  - `output`: `{dpi, dpiY, colorMode, binarizationMethod, thresholdAdjustment, despeckle|despeckleLevel, dewarping|dewarpingMode, fillOffcut, fillOutsidePageBox, fillMargins, fillingColor, normalizeIlluminationBW, normalizeIlluminationColor, grayscaleOutput, dewarpingPostDeskew, dewarpingEvenOutLetterWidths, depthPerception, blackOnWhite}`
+  - `output`: `{dpi, dpiY, colorMode, binarizationMethod, thresholdAdjustment, methodCoef, methodWindowSize, despeckle|despeckleLevel, dewarping|dewarpingMode, fillOffcut, fillOutsidePageBox, fillMargins, fillingColor, normalizeIlluminationBW, normalizeIlluminationColor, grayscaleOutput, dewarpingPostDeskew, dewarpingEvenOutLetterWidths, depthPerception, blackOnWhite, savitzkyGolaySmoothing, morphologicalSmoothing, lowerBound, upperBound, coloredDimming, pictureShape: {shape, sensitivity, higherSearchSensitivity}, splitting: {splitOutput, mode, originalBackground}, photoAdjustments: {temperature, tint, exposure, contrast, highlights, shadows, whites, blacks, keepWhite}, wiener: {coef, windowSize}, subtractBackground: {coef, radius, white}, chromaDenoise: {enabled, radius, grayLimit}, knn: {coef, radius}, sharpen: {coef, radius}, posterization: {enabled, level, normalizationEnabled, forceBlackAndWhite}, colorSegmenter: {enabled, noiseReduction, redThresholdAdjustment, greenThresholdAdjustment, blueThresholdAdjustment, posterize, kmeans, kmeansColors, kmeansBlackFixed}}`
 
 ## A typical run for an agent
 

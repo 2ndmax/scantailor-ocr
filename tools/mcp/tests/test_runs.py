@@ -1472,3 +1472,137 @@ def test_project_apply_edits_defaults_and_select_content_disabled(cli, tmp_path:
             assert data["pages"][0]["selectContent"]["mode"] == "disabled"
 
     asyncio.run(main())
+
+
+def test_project_apply_edits_p2_output_and_deskew_settings(cli, tmp_path: Path):
+    allowed = tmp_path / "allowed"
+    allowed.mkdir()
+    book = make_book(allowed / "book", 1)
+
+    async def main():
+        server, _ = build_server([allowed])
+        async with Client(server) as client:
+            r = await client.call_tool(
+                "run_start",
+                {"folder": str(book), "profile": "Default", "last_step": "margins"},
+            )
+            sc, _ = await wait_finished(client, r.structured_content["job_id"])
+            assert sc["state"] == "succeeded"
+
+            project = book / "book.ScanTailor"
+            r_edit = await client.call_tool(
+                "project_apply_edits",
+                {
+                    "project": str(project),
+                    "last_step": "margins",
+                    "save_project": True,
+                    "edits": [
+                        {
+                            "pages": "1",
+                            "deskew": {"detection": "top-edge"},
+                            "output": {
+                                "pictureShape": {
+                                    "shape": "rectangular",
+                                    "sensitivity": 60,
+                                    "higherSearchSensitivity": True,
+                                },
+                                "splitting": {
+                                    "splitOutput": True,
+                                    "mode": "color",
+                                    "originalBackground": True,
+                                },
+                                "photoAdjustments": {
+                                    "temperature": 15,
+                                    "tint": -10,
+                                    "exposure": 0.5,
+                                    "contrast": 20,
+                                    "highlights": -15,
+                                    "shadows": 10,
+                                    "whites": 5,
+                                    "blacks": -5,
+                                    "keepWhite": True,
+                                },
+                                "wiener": {"coef": 0.5, "windowSize": 7},
+                                "sharpen": {"coef": 0.5, "radius": 3},
+                                "posterization": {
+                                    "enabled": True,
+                                    "level": 8,
+                                    "normalizationEnabled": True,
+                                    "forceBlackAndWhite": False,
+                                },
+                                "colorSegmenter": {
+                                    "enabled": True,
+                                    "noiseReduction": 5,
+                                    "redThresholdAdjustment": 2,
+                                    "greenThresholdAdjustment": -1,
+                                    "blueThresholdAdjustment": 3,
+                                    "posterize": True,
+                                    "kmeans": True,
+                                    "kmeansColors": 4,
+                                    "kmeansBlackFixed": False,
+                                },
+                                "savitzkyGolaySmoothing": False,
+                                "lowerBound": 5,
+                                "upperBound": 240,
+                            },
+                        }
+                    ],
+                },
+            )
+            assert r_edit.is_error is False
+            sc_edit, _ = await wait_finished(client, r_edit.structured_content["job_id"])
+            assert sc_edit["state"] == "succeeded"
+
+            info = await client.call_tool("project_info", {"project": str(project)})
+            assert info.is_error is False
+            page = info.structured_content["project"]["pages"][0]
+            assert page["deskew"]["detection"] == "top-edge"
+
+            out = page["output"]
+            assert out["pictureShape"] == {
+                "shape": "rectangular",
+                "sensitivity": 60,
+                "higherSearchSensitivity": True,
+            }
+            assert out["splitting"] == {
+                "splitOutput": True,
+                "mode": "color",
+                "originalBackground": True,
+            }
+            pa = out["photoAdjustments"]
+            assert pa["temperature"] == 15
+            assert pa["tint"] == -10
+            assert abs(pa["exposure"] - 0.5) < 1e-3
+            assert pa["contrast"] == 20
+            assert pa["highlights"] == -15
+            assert pa["shadows"] == 10
+            assert pa["whites"] == 5
+            assert pa["blacks"] == -5
+            assert pa["keepWhite"] is True
+
+            assert abs(out["wiener"]["coef"] - 0.5) < 1e-3
+            assert out["wiener"]["windowSize"] == 7
+            assert abs(out["sharpen"]["coef"] - 0.5) < 1e-3
+            assert out["sharpen"]["radius"] == 3
+            assert out["posterization"] == {
+                "enabled": True,
+                "level": 8,
+                "normalizationEnabled": True,
+                "forceBlackAndWhite": False,
+            }
+            assert out["colorSegmenter"] == {
+                "enabled": True,
+                "noiseReduction": 5,
+                "redThresholdAdjustment": 2,
+                "greenThresholdAdjustment": -1,
+                "blueThresholdAdjustment": 3,
+                "posterize": True,
+                "kmeans": True,
+                "kmeansColors": 4,
+                "kmeansBlackFixed": False,
+            }
+            assert out["savitzkyGolaySmoothing"] is False
+            assert out["lowerBound"] == 5
+            assert out["upperBound"] == 240
+
+    asyncio.run(main())
