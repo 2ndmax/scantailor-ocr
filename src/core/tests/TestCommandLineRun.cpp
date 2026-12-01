@@ -3771,7 +3771,7 @@ BOOST_AUTO_TEST_CASE(apply_project_info_roundtrip_parity) {
       "defaults": {
         "fixOrientation": { "rotation": 90 },
         "pageSplit": { "layoutType": "single-uncut", "detectionMethod": "edges" },
-        "deskew": { "mode": "manual", "angleDeg": 1.25, "obliqueMode": "manual" },
+        "deskew": { "mode": "manual", "angleDeg": 1.25, "obliqueMode": "manual", "detection": "top-edge" },
         "selectContent": {
           "mode": "manual",
           "pageDetectionMode": "auto",
@@ -3804,7 +3804,20 @@ BOOST_AUTO_TEST_CASE(apply_project_info_roundtrip_parity) {
           "grayscaleOutput": true,
           "dewarpingPostDeskew": false,
           "dewarpingEvenOutLetterWidths": true,
-          "depthPerception": 1.5
+          "depthPerception": 1.5,
+          "pictureShape": { "shape": "rectangular", "sensitivity": 72, "higherSearchSensitivity": true },
+          "splitting": { "splitOutput": true, "mode": "color", "originalBackground": true },
+          "photoAdjustments": {
+            "temperature": 15,
+            "tint": -20,
+            "exposure": 0.75,
+            "contrast": 25,
+            "highlights": -30,
+            "shadows": 40,
+            "whites": -10,
+            "blacks": 12,
+            "keepWhite": true
+          }
         }
       }
     })json";
@@ -3877,6 +3890,7 @@ BOOST_AUTO_TEST_CASE(apply_project_info_roundtrip_parity) {
     BOOST_CHECK_EQUAL(def["deskew"].toObject()["mode"].toString().toStdString(), "manual");
     BOOST_CHECK_CLOSE(def["deskew"].toObject()["angleDeg"].toDouble(), 1.25, 1e-4);
     BOOST_CHECK_EQUAL(def["deskew"].toObject()["obliqueMode"].toString().toStdString(), "manual");
+    BOOST_CHECK_EQUAL(def["deskew"].toObject()["detection"].toString().toStdString(), "top-edge");
     const QJsonObject defSc = def["selectContent"].toObject();
     BOOST_CHECK_EQUAL(defSc["mode"].toString().toStdString(), "manual");
     BOOST_CHECK_EQUAL(defSc["pageDetectionMode"].toString().toStdString(), "auto");
@@ -3915,6 +3929,24 @@ BOOST_AUTO_TEST_CASE(apply_project_info_roundtrip_parity) {
     BOOST_CHECK_EQUAL(op["dewarpingEvenOutLetterWidths"].toBool(), true);
     BOOST_CHECK_CLOSE(op["depthPerception"].toDouble(), 1.5, 1e-4);
     BOOST_CHECK(!op.contains(QStringLiteral("blackOnWhite")));
+    const QJsonObject defPs = op["pictureShape"].toObject();
+    BOOST_CHECK_EQUAL(defPs["shape"].toString().toStdString(), "rectangular");
+    BOOST_CHECK_EQUAL(defPs["sensitivity"].toInt(), 72);
+    BOOST_CHECK_EQUAL(defPs["higherSearchSensitivity"].toBool(), true);
+    const QJsonObject defSp = op["splitting"].toObject();
+    BOOST_CHECK_EQUAL(defSp["splitOutput"].toBool(), true);
+    BOOST_CHECK_EQUAL(defSp["mode"].toString().toStdString(), "color");
+    BOOST_CHECK_EQUAL(defSp["originalBackground"].toBool(), true);
+    const QJsonObject defPa = op["photoAdjustments"].toObject();
+    BOOST_CHECK_EQUAL(defPa["temperature"].toInt(), 15);
+    BOOST_CHECK_EQUAL(defPa["tint"].toInt(), -20);
+    BOOST_CHECK_CLOSE(defPa["exposure"].toDouble(), 0.75, 1e-4);
+    BOOST_CHECK_EQUAL(defPa["contrast"].toInt(), 25);
+    BOOST_CHECK_EQUAL(defPa["highlights"].toInt(), -30);
+    BOOST_CHECK_EQUAL(defPa["shadows"].toInt(), 40);
+    BOOST_CHECK_EQUAL(defPa["whites"].toInt(), -10);
+    BOOST_CHECK_EQUAL(defPa["blacks"].toInt(), 12);
+    BOOST_CHECK_EQUAL(defPa["keepWhite"].toBool(), true);
 
     QJsonObject roundtrip;
     roundtrip["schemaVersion"] = 1;
@@ -3978,7 +4010,13 @@ BOOST_AUTO_TEST_CASE(apply_project_info_roundtrip_parity) {
       "edits": [
         {
           "pages": "1",
-          "deskew": { "mode": "manual", "angleDeg": -2.5, "obliqueMode": "manual", "obliqueDeg": 1.5 },
+          "deskew": {
+            "mode": "manual",
+            "angleDeg": -2.5,
+            "obliqueMode": "manual",
+            "obliqueDeg": 1.5,
+            "detection": "top-edge"
+          },
           "selectContent": {
             "mode": "manual",
             "contentBox": { "x": 0.15, "y": 0.2, "w": 0.7, "h": 0.6 },
@@ -4013,7 +4051,20 @@ BOOST_AUTO_TEST_CASE(apply_project_info_roundtrip_parity) {
             "dewarpingPostDeskew": false,
             "dewarpingEvenOutLetterWidths": true,
             "depthPerception": 2.5,
-            "blackOnWhite": false
+            "blackOnWhite": false,
+            "pictureShape": { "shape": "off", "sensitivity": 35, "higherSearchSensitivity": true },
+            "splitting": { "splitOutput": true, "mode": "color", "originalBackground": true },
+            "photoAdjustments": {
+              "temperature": -25,
+              "tint": 18,
+              "exposure": -1.25,
+              "contrast": -15,
+              "highlights": 35,
+              "shadows": -45,
+              "whites": 20,
+              "blacks": -30,
+              "keepWhite": true
+            }
           }
         },
         {
@@ -4085,6 +4136,7 @@ BOOST_AUTO_TEST_CASE(apply_project_info_roundtrip_parity) {
     BOOST_CHECK_CLOSE(dk0["angleDeg"].toDouble(), -2.5, 1e-4);
     BOOST_CHECK_EQUAL(dk0["obliqueMode"].toString().toStdString(), "manual");
     BOOST_CHECK_CLOSE(dk0["obliqueDeg"].toDouble(), 1.5, 1e-4);
+    BOOST_CHECK_EQUAL(dk0["detection"].toString().toStdString(), "top-edge");
 
     const QJsonObject sc0 = page0["selectContent"].toObject();
     BOOST_CHECK_EQUAL(sc0["mode"].toString().toStdString(), "manual");
@@ -4132,6 +4184,24 @@ BOOST_AUTO_TEST_CASE(apply_project_info_roundtrip_parity) {
     BOOST_CHECK_EQUAL(op0["dewarpingEvenOutLetterWidths"].toBool(), true);
     BOOST_CHECK_CLOSE(op0["depthPerception"].toDouble(), 2.5, 1e-4);
     BOOST_CHECK_EQUAL(op0["blackOnWhite"].toBool(), false);
+    const QJsonObject psOut0 = op0["pictureShape"].toObject();
+    BOOST_CHECK_EQUAL(psOut0["shape"].toString().toStdString(), "off");
+    BOOST_CHECK_EQUAL(psOut0["sensitivity"].toInt(), 35);
+    BOOST_CHECK_EQUAL(psOut0["higherSearchSensitivity"].toBool(), true);
+    const QJsonObject spOut0 = op0["splitting"].toObject();
+    BOOST_CHECK_EQUAL(spOut0["splitOutput"].toBool(), true);
+    BOOST_CHECK_EQUAL(spOut0["mode"].toString().toStdString(), "color");
+    BOOST_CHECK_EQUAL(spOut0["originalBackground"].toBool(), true);
+    const QJsonObject paOut0 = op0["photoAdjustments"].toObject();
+    BOOST_CHECK_EQUAL(paOut0["temperature"].toInt(), -25);
+    BOOST_CHECK_EQUAL(paOut0["tint"].toInt(), 18);
+    BOOST_CHECK_CLOSE(paOut0["exposure"].toDouble(), -1.25, 1e-4);
+    BOOST_CHECK_EQUAL(paOut0["contrast"].toInt(), -15);
+    BOOST_CHECK_EQUAL(paOut0["highlights"].toInt(), 35);
+    BOOST_CHECK_EQUAL(paOut0["shadows"].toInt(), -45);
+    BOOST_CHECK_EQUAL(paOut0["whites"].toInt(), 20);
+    BOOST_CHECK_EQUAL(paOut0["blacks"].toInt(), -30);
+    BOOST_CHECK_EQUAL(paOut0["keepWhite"].toBool(), true);
 
     // Verify 2:R and 3:R oblique patches preserved from imageEdits -> edits resolution
     const QJsonObject page2Right = pages[2].toObject();
@@ -4352,6 +4422,181 @@ BOOST_AUTO_TEST_CASE(apply_p1b_validation_and_partial_patches) {
     BOOST_CHECK_EQUAL(
         session.stages->outputFilter()->settings()->getOutputProcessingParams(p1Id).isBlackOnWhiteSetManually(), true);
   }
+}
+
+BOOST_AUTO_TEST_CASE(apply_p2a_validation_and_partial_patches) {
+  // 1. Parse-time validation errors for P2-A fields
+  for (
+      const QByteArray& badJson : {
+          QByteArray(R"json({"schemaVersion":1,"defaults":{"deskew":{"detection":"invalid"}}})json"),
+          QByteArray(R"json({"schemaVersion":1,"edits":[{"pages":"1","deskew":{"detection":"bottom-edge"}}]})json"),
+          QByteArray(R"json({"schemaVersion":1,"edits":[{"pages":"1","deskew":{"detection":1}}]})json"),
+          QByteArray(R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"pictureShape":"free"}}]})json"),
+          QByteArray(
+              R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"pictureShape":{"shape":"circle"}}}]})json"),
+          QByteArray(
+              R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"pictureShape":{"sensitivity":-1}}}]})json"),
+          QByteArray(
+              R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"pictureShape":{"sensitivity":101}}}]})json"),
+          QByteArray(
+              R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"pictureShape":{"sensitivity":50.5}}}]})json"),
+          QByteArray(
+              R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"pictureShape":{"higherSearchSensitivity":"yes"}}}]})json"),
+          QByteArray(
+              R"json({"schemaVersion":1,"defaults":{"output":{"pictureShape":{"shape":"free","extra":1}}}})json"),
+          QByteArray(R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"splitting":true}}]})json"),
+          QByteArray(R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"splitting":{"mode":"gray"}}}]})json"),
+          QByteArray(R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"splitting":{"splitOutput":1}}}]})json"),
+          QByteArray(
+              R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"splitting":{"originalBackground":"no"}}}]})json"),
+          QByteArray(R"json({"schemaVersion":1,"defaults":{"output":{"splitting":{"unknownKey":false}}}})json"),
+          QByteArray(R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"photoAdjustments":[]}}]})json"),
+          QByteArray(
+              R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"photoAdjustments":{"temperature":-101}}}]})json"),
+          QByteArray(
+              R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"photoAdjustments":{"temperature":101}}}]})json"),
+          QByteArray(
+              R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"photoAdjustments":{"temperature":1.5}}}]})json"),
+          QByteArray(
+              R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"photoAdjustments":{"tint":-101}}}]})json"),
+          QByteArray(
+              R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"photoAdjustments":{"contrast":101}}}]})json"),
+          QByteArray(
+              R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"photoAdjustments":{"highlights":-101}}}]})json"),
+          QByteArray(
+              R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"photoAdjustments":{"shadows":101}}}]})json"),
+          QByteArray(
+              R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"photoAdjustments":{"whites":-101}}}]})json"),
+          QByteArray(
+              R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"photoAdjustments":{"blacks":101}}}]})json"),
+          QByteArray(
+              R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"photoAdjustments":{"exposure":2.01}}}]})json"),
+          QByteArray(
+              R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"photoAdjustments":{"exposure":-2.01}}}]})json"),
+          QByteArray(
+              R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"photoAdjustments":{"keepWhite":1}}}]})json"),
+          QByteArray(R"json({"schemaVersion":1,"defaults":{"output":{"photoAdjustments":{"saturation":10}}}})json"),
+      }) {
+    ProjectEditApplier::Document doc;
+    QString err;
+    BOOST_CHECK_MESSAGE(!ProjectEditApplier::parse(badJson, &doc, &err), badJson.constData());
+    BOOST_CHECK(!err.isEmpty());
+  }
+
+  // 2. Partial patching & preservation of deskew.detection, pictureShape, splitting, and photoAdjustments
+  QTemporaryDir dir;
+  BOOST_REQUIRE(dir.isValid());
+  const QString inputDir = dir.filePath("book_p2a");
+  BOOST_REQUIRE(QDir().mkpath(inputDir));
+  BOOST_REQUIRE(!Tests::saveTextPageScan(inputDir + QStringLiteral("/p1.png"), 300).imageInfo().empty());
+  const QString projectFile = inputDir + QStringLiteral("/book_p2a.ScanTailor");
+
+  {
+    CommandLineRun::Options opts;
+    opts.inputFolder = inputDir;
+    opts.profile = QStringLiteral("Default");
+    opts.lastStep = CommandLineRun::Options::MARGINS;
+    opts.applyJson = R"json({
+      "schemaVersion": 1,
+      "defaults": {
+        "deskew": { "detection": "top-edge" },
+        "output": {
+          "photoAdjustments": { "temperature": 12, "exposure": 0.5, "keepWhite": true }
+        }
+      },
+      "edits": [
+        {
+          "pages": "1",
+          "deskew": { "detection": "top-edge" },
+          "output": {
+            "pictureShape": { "shape": "rectangular", "sensitivity": 80, "higherSearchSensitivity": true },
+            "splitting": { "splitOutput": true, "mode": "color", "originalBackground": true },
+            "photoAdjustments": { "temperature": 20, "tint": -10, "exposure": 0.5, "contrast": 15, "keepWhite": true }
+          }
+        }
+      ]
+    })json";
+    QString out;
+    QString err;
+    QTextStream outStream(&out);
+    QTextStream errStream(&err);
+    BOOST_CHECK_MESSAGE(
+        CommandLineRun::run(opts, outStream, errStream, std::atomic<bool>(false)) == CommandLineRun::SUCCESS,
+        err.toStdString());
+  }
+
+  // Partial update: omit deskew.detection, patch subset of pictureShape/splitting/photoAdjustments
+  {
+    CommandLineRun::Options opts;
+    opts.projectFile = projectFile;
+    opts.lastStep = CommandLineRun::Options::MARGINS;
+    opts.applyJson = R"json({
+      "schemaVersion": 1,
+      "defaults": {
+        "output": {
+          "photoAdjustments": { "contrast": -20 }
+        }
+      },
+      "edits": [
+        {
+          "pages": "1",
+          "deskew": { "mode": "manual", "angleDeg": 1.0 },
+          "output": {
+            "pictureShape": { "sensitivity": 45 },
+            "splitting": { "originalBackground": false },
+            "photoAdjustments": { "contrast": -30, "shadows": 50 }
+          }
+        }
+      ]
+    })json";
+    QString out;
+    QString err;
+    QTextStream outStream(&out);
+    QTextStream errStream(&err);
+    BOOST_CHECK_MESSAGE(
+        CommandLineRun::run(opts, outStream, errStream, std::atomic<bool>(false)) == CommandLineRun::SUCCESS,
+        err.toStdString());
+  }
+
+  QString infoOut;
+  QString infoErr;
+  QTextStream infoOutStream(&infoOut);
+  QTextStream infoErrStream(&infoErr);
+  BOOST_CHECK_EQUAL(CommandLineRun::projectInfo(projectFile, infoOutStream, infoErrStream), CommandLineRun::SUCCESS);
+  const QJsonObject info = QJsonDocument::fromJson(infoOut.toUtf8()).object();
+
+  const QJsonObject def = info["defaults"].toObject();
+  BOOST_CHECK_EQUAL(def["deskew"].toObject()["detection"].toString().toStdString(), "top-edge");
+  const QJsonObject defPa = def["output"].toObject()["photoAdjustments"].toObject();
+  BOOST_CHECK_EQUAL(defPa["temperature"].toInt(), 12);
+  BOOST_CHECK_CLOSE(defPa["exposure"].toDouble(), 0.5, 1e-4);
+  BOOST_CHECK_EQUAL(defPa["contrast"].toInt(), -20);
+  BOOST_CHECK_EQUAL(defPa["keepWhite"].toBool(), true);
+
+  const QJsonArray pages = info["pages"].toArray();
+  BOOST_REQUIRE_EQUAL(pages.size(), 1);
+  const QJsonObject page0 = pages[0].toObject();
+  BOOST_CHECK_EQUAL(page0["deskew"].toObject()["detection"].toString().toStdString(), "top-edge");
+  BOOST_CHECK_CLOSE(page0["deskew"].toObject()["angleDeg"].toDouble(), 1.0, 1e-4);
+
+  const QJsonObject out0 = page0["output"].toObject();
+  const QJsonObject ps0 = out0["pictureShape"].toObject();
+  BOOST_CHECK_EQUAL(ps0["shape"].toString().toStdString(), "rectangular");
+  BOOST_CHECK_EQUAL(ps0["sensitivity"].toInt(), 45);
+  BOOST_CHECK_EQUAL(ps0["higherSearchSensitivity"].toBool(), true);
+
+  const QJsonObject sp0 = out0["splitting"].toObject();
+  BOOST_CHECK_EQUAL(sp0["splitOutput"].toBool(), true);
+  BOOST_CHECK_EQUAL(sp0["mode"].toString().toStdString(), "color");
+  BOOST_CHECK_EQUAL(sp0["originalBackground"].toBool(), false);
+
+  const QJsonObject pa0 = out0["photoAdjustments"].toObject();
+  BOOST_CHECK_EQUAL(pa0["temperature"].toInt(), 20);
+  BOOST_CHECK_EQUAL(pa0["tint"].toInt(), -10);
+  BOOST_CHECK_CLOSE(pa0["exposure"].toDouble(), 0.5, 1e-4);
+  BOOST_CHECK_EQUAL(pa0["contrast"].toInt(), -30);
+  BOOST_CHECK_EQUAL(pa0["shadows"].toInt(), 50);
+  BOOST_CHECK_EQUAL(pa0["keepWhite"].toBool(), true);
 }
 
 BOOST_AUTO_TEST_CASE(apply_project_settings_validation_and_defaults) {

@@ -107,10 +107,37 @@ class Filter : public AbstractFilter {
     bool dewarpingEvenOutLetterWidths = false;
     double depthPerception = DepthPerception::defaultValue();
     bool blackOnWhite = true;
+    PictureShapeOptions pictureShape;
+    SplittingOptions splitting;
+    PhotoAdjustments photoAdjustments;
   };
 
   /** Output settings of the page for --project-info. */
   PageSettingsSummary pageSettingsSummary(const PageId& pageId) const;
+
+  struct PictureShapePatch {
+    std::optional<PictureShape> shape;
+    std::optional<int> sensitivity;
+    std::optional<bool> higherSearchSensitivity;
+  };
+
+  struct SplittingPatch {
+    std::optional<bool> splitOutput;
+    std::optional<SplittingMode> mode;
+    std::optional<bool> originalBackground;
+  };
+
+  struct PhotoAdjustmentsPatch {
+    std::optional<int> temperature;
+    std::optional<int> tint;
+    std::optional<double> exposure;
+    std::optional<int> contrast;
+    std::optional<int> highlights;
+    std::optional<int> shadows;
+    std::optional<int> whites;
+    std::optional<int> blacks;
+    std::optional<bool> keepWhite;
+  };
 
   struct PageSettingsPatch {
     std::optional<int> dpi;
@@ -131,10 +158,22 @@ class Filter : public AbstractFilter {
     std::optional<bool> dewarpingEvenOutLetterWidths;
     std::optional<double> depthPerception;
     std::optional<bool> blackOnWhite;
+    std::optional<PictureShapePatch> pictureShape;
+    std::optional<SplittingPatch> splitting;
+    std::optional<PhotoAdjustmentsPatch> photoAdjustments;
   };
 
   /** Applies partial V1 output settings to \p pageId (used by --apply). */
   void applyPageSettings(const PageId& pageId, const PageSettingsPatch& patch);
+
+  /** Applies a partial PictureShapePatch to \p target. */
+  static void applyPictureShapePatch(const PictureShapePatch& patch, PictureShapeOptions& target);
+
+  /** Applies a partial SplittingPatch to \p target. */
+  static void applySplittingPatch(const SplittingPatch& patch, SplittingOptions& target);
+
+  /** Applies a partial PhotoAdjustmentsPatch to \p target. */
+  static void applyPhotoAdjustmentsPatch(const PhotoAdjustmentsPatch& patch, PhotoAdjustments& target);
 
   /** Formats a binarization method name (e.g. "otsu", "sauvola"). */
   static QString formatBinarizationMethodName(BinarizationMethod method);
@@ -147,6 +186,12 @@ class Filter : public AbstractFilter {
 
   /** Parses a filling color name ("background", "white", "black"); false if unknown. */
   static bool parseFillingColorName(const QString& name, FillingColor* out);
+
+  /** Formats a picture shape name ("off", "free", "rectangular"). */
+  static QString formatPictureShapeName(PictureShape shape);
+
+  /** Formats a splitting mode name ("bw", "color"). */
+  static QString formatSplittingModeName(SplittingMode mode);
 
   /**
    * Detects the color mode of a page and sets it. The geometry comes from the steps before (see

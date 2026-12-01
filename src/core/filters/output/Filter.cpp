@@ -191,6 +191,9 @@ Filter::PageSettingsSummary Filter::pageSettingsSummary(const PageId& pageId) co
   s.dewarpingEvenOutLetterWidths = dw.evenOutLetterWidths();
   s.depthPerception = params.depthPerception().value();
   s.blackOnWhite = params.isBlackOnWhite();
+  s.pictureShape = params.pictureShapeOptions();
+  s.splitting = params.splittingOptions();
+  s.photoAdjustments = params.colorParams().photoAdjustments();
   return s;
 }
 
@@ -237,6 +240,82 @@ bool Filter::parseFillingColorName(const QString& name, FillingColor* out) {
     return true;
   }
   return false;
+}
+
+QString Filter::formatPictureShapeName(const PictureShape shape) {
+  switch (shape) {
+    case OFF_SHAPE:
+      return QStringLiteral("off");
+    case FREE_SHAPE:
+      return QStringLiteral("free");
+    case RECTANGULAR_SHAPE:
+      return QStringLiteral("rectangular");
+  }
+  return QStringLiteral("free");
+}
+
+QString Filter::formatSplittingModeName(const SplittingMode mode) {
+  switch (mode) {
+    case BLACK_AND_WHITE_FOREGROUND:
+      return QStringLiteral("bw");
+    case COLOR_FOREGROUND:
+      return QStringLiteral("color");
+  }
+  return QStringLiteral("bw");
+}
+
+void Filter::applyPictureShapePatch(const PictureShapePatch& patch, PictureShapeOptions& target) {
+  if (patch.shape) {
+    target.setPictureShape(*patch.shape);
+  }
+  if (patch.sensitivity) {
+    target.setSensitivity(*patch.sensitivity);
+  }
+  if (patch.higherSearchSensitivity) {
+    target.setHigherSearchSensitivity(*patch.higherSearchSensitivity);
+  }
+}
+
+void Filter::applySplittingPatch(const SplittingPatch& patch, SplittingOptions& target) {
+  if (patch.splitOutput) {
+    target.setSplitOutput(*patch.splitOutput);
+  }
+  if (patch.mode) {
+    target.setSplittingMode(*patch.mode);
+  }
+  if (patch.originalBackground) {
+    target.setOriginalBackgroundEnabled(*patch.originalBackground);
+  }
+}
+
+void Filter::applyPhotoAdjustmentsPatch(const PhotoAdjustmentsPatch& patch, PhotoAdjustments& target) {
+  if (patch.temperature) {
+    target.setTemperature(*patch.temperature);
+  }
+  if (patch.tint) {
+    target.setTint(*patch.tint);
+  }
+  if (patch.exposure) {
+    target.setExposure(*patch.exposure);
+  }
+  if (patch.contrast) {
+    target.setContrast(*patch.contrast);
+  }
+  if (patch.highlights) {
+    target.setHighlights(*patch.highlights);
+  }
+  if (patch.shadows) {
+    target.setShadows(*patch.shadows);
+  }
+  if (patch.whites) {
+    target.setWhites(*patch.whites);
+  }
+  if (patch.blacks) {
+    target.setBlacks(*patch.blacks);
+  }
+  if (patch.keepWhite) {
+    target.setKeepWhite(*patch.keepWhite);
+  }
 }
 
 namespace {
@@ -316,7 +395,7 @@ void Filter::applyPageSettings(const PageId& pageId, const PageSettingsPatch& pa
     const int y = patch.dpiY ? *patch.dpiY : (patch.dpi ? *patch.dpi : current.outputDpi().vertical());
     m_settings->setDpi(pageId, Dpi(x, y));
   }
-  if (patch.colorMode || hasBlackWhitePatch(patch) || hasColorCommonPatch(patch)) {
+  if (patch.colorMode || hasBlackWhitePatch(patch) || hasColorCommonPatch(patch) || patch.photoAdjustments) {
     ColorParams cp = current.colorParams();
     if (patch.colorMode) {
       cp.setColorMode(*patch.colorMode);
@@ -327,7 +406,22 @@ void Filter::applyPageSettings(const PageId& pageId, const PageSettingsPatch& pa
     if (hasColorCommonPatch(patch)) {
       applyColorCommonPatch(patch, cp);
     }
+    if (patch.photoAdjustments) {
+      PhotoAdjustments pa = cp.photoAdjustments();
+      applyPhotoAdjustmentsPatch(*patch.photoAdjustments, pa);
+      cp.setPhotoAdjustments(pa);
+    }
     m_settings->setColorParams(pageId, cp);
+  }
+  if (patch.pictureShape) {
+    PictureShapeOptions ps = current.pictureShapeOptions();
+    applyPictureShapePatch(*patch.pictureShape, ps);
+    m_settings->setPictureShapeOptions(pageId, ps);
+  }
+  if (patch.splitting) {
+    SplittingOptions sp = current.splittingOptions();
+    applySplittingPatch(*patch.splitting, sp);
+    m_settings->setSplittingOptions(pageId, sp);
   }
   if (patch.despeckleLevel) {
     m_settings->setDespeckleLevel(pageId, *patch.despeckleLevel);

@@ -258,6 +258,36 @@ QJsonObject trimObject(const fix_orientation::ImageTrim& trim) {
   return obj;
 }
 
+QJsonObject pictureShapeObject(const output::PictureShapeOptions& ps) {
+  QJsonObject obj;
+  obj["shape"] = output::Filter::formatPictureShapeName(ps.getPictureShape());
+  obj["sensitivity"] = ps.getSensitivity();
+  obj["higherSearchSensitivity"] = ps.isHigherSearchSensitivity();
+  return obj;
+}
+
+QJsonObject splittingObject(const output::SplittingOptions& sp) {
+  QJsonObject obj;
+  obj["splitOutput"] = sp.isSplitOutput();
+  obj["mode"] = output::Filter::formatSplittingModeName(sp.getSplittingMode());
+  obj["originalBackground"] = sp.isOriginalBackgroundEnabled();
+  return obj;
+}
+
+QJsonObject photoAdjustmentsObject(const output::PhotoAdjustments& pa) {
+  QJsonObject obj;
+  obj["temperature"] = pa.temperature();
+  obj["tint"] = pa.tint();
+  obj["exposure"] = pa.exposure();
+  obj["contrast"] = pa.contrast();
+  obj["highlights"] = pa.highlights();
+  obj["shadows"] = pa.shadows();
+  obj["whites"] = pa.whites();
+  obj["blacks"] = pa.blacks();
+  obj["keepWhite"] = pa.keepWhite();
+  return obj;
+}
+
 QJsonObject serializeDefaults(const DefaultParams& defParams) {
   const DefaultParams defMm = (defParams.getUnits() != MILLIMETRES) ? defParams.inUnits(MILLIMETRES) : defParams;
   QJsonObject defaultsObj;
@@ -276,6 +306,7 @@ QJsonObject serializeDefaults(const DefaultParams& defParams) {
   dk["mode"] = cli_json::autoManualModeName(defMm.getDeskewParams().getMode());
   dk["angleDeg"] = deskew::degreesToSpinBox(defMm.getDeskewParams().getDeskewAngleDeg());
   dk["obliqueMode"] = defMm.getDeskewParams().isAutoOblique() ? QStringLiteral("auto") : QStringLiteral("manual");
+  dk["detection"] = deskew::skewDetectionToString(defMm.getDeskewParams().getDetection());
   defaultsObj["deskew"] = dk;
 
   const DefaultParams::SelectContentParams& scDef = defMm.getSelectContentParams();
@@ -321,6 +352,9 @@ QJsonObject serializeDefaults(const DefaultParams& defParams) {
   op["dewarpingPostDeskew"] = dw.needPostDeskew();
   op["dewarpingEvenOutLetterWidths"] = dw.evenOutLetterWidths();
   op["depthPerception"] = outDef.getDepthPerception().value();
+  op["pictureShape"] = pictureShapeObject(outDef.getPictureShapeOptions());
+  op["splitting"] = splittingObject(outDef.getSplittingOptions());
+  op["photoAdjustments"] = photoAdjustmentsObject(outDef.getColorParams().photoAdjustments());
   defaultsObj["output"] = op;
 
   return defaultsObj;
@@ -380,6 +414,7 @@ void appendPageDeskew(const StageSequence& stages, const PageId& pageId, QJsonOb
   dk["angleDeg"] = deskew::degreesToSpinBox(dkParams->deskewAngle());
   dk["obliqueMode"] = cli_json::autoManualModeName(dkParams->obliqueMode());
   dk["obliqueDeg"] = dkParams->obliqueAngle();
+  dk["detection"] = deskew::skewDetectionToString(dkParams->detection());
   pageObj["deskew"] = dk;
 }
 
@@ -452,6 +487,9 @@ QJsonObject serializePageOutput(const StageSequence& stages, const PageId& pageI
   op["dewarpingEvenOutLetterWidths"] = outSummary.dewarpingEvenOutLetterWidths;
   op["depthPerception"] = outSummary.depthPerception;
   op["blackOnWhite"] = outSummary.blackOnWhite;
+  op["pictureShape"] = pictureShapeObject(outSummary.pictureShape);
+  op["splitting"] = splittingObject(outSummary.splitting);
+  op["photoAdjustments"] = photoAdjustmentsObject(outSummary.photoAdjustments);
   return op;
 }
 

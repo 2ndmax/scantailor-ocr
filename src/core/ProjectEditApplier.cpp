@@ -894,7 +894,8 @@ bool parseDeskewPatch(const QJsonObject& obj,
     return false;
   }
   const QJsonObject dk = obj["deskew"].toObject();
-  std::set<QString> allowed = {QStringLiteral("mode"), QStringLiteral("angleDeg"), QStringLiteral("obliqueMode")};
+  std::set<QString> allowed = {QStringLiteral("mode"), QStringLiteral("angleDeg"), QStringLiteral("obliqueMode"),
+                               QStringLiteral("detection")};
   if (!isDefaults) {
     allowed.insert(QStringLiteral("obliqueDeg"));
   }
@@ -924,6 +925,14 @@ bool parseDeskewPatch(const QJsonObject& obj,
   if (dk.contains(QStringLiteral("obliqueDeg"))
       && !parseDeskewAngle(dk["obliqueDeg"], context, QStringLiteral("obliqueDeg"), deskew::MAX_OBLIQUE_ANGLE_DEG,
                            &patch.obliqueDeg, error)) {
+    return false;
+  }
+  static constexpr std::pair<const char*, deskew::SkewDetection> kDeskewDetectionMap[] = {
+      {"content", deskew::DETECT_CONTENT},
+      {"top-edge", deskew::DETECT_TOP_EDGE},
+  };
+  if (!parseMappedField(dk, context + QStringLiteral(".deskew"), QStringLiteral("detection"), kDeskewDetectionMap,
+                        &patch.detection, error)) {
     return false;
   }
   // Intra-entry contradiction checks (D-18)
@@ -1408,6 +1417,117 @@ bool parseOutputDewarpingAndDepth(const QJsonObject& op,
                                        &patch->depthPerception, error);
 }
 
+bool parsePictureShapePatch(const QJsonObject& op,
+                            const QString& outCtx,
+                            std::optional<output::Filter::PictureShapePatch>* out,
+                            QString* error) {
+  if (!op.contains(QStringLiteral("pictureShape"))) {
+    return true;
+  }
+  const QString ctx = outCtx + QStringLiteral(".pictureShape");
+  if (!op["pictureShape"].isObject()) {
+    *error = QStringLiteral("%1 must be an object.").arg(ctx);
+    return false;
+  }
+  const QJsonObject psObj = op["pictureShape"].toObject();
+  if (!checkAllowedKeys(
+          psObj, ctx,
+          {QStringLiteral("shape"), QStringLiteral("sensitivity"), QStringLiteral("higherSearchSensitivity")}, error)) {
+    return false;
+  }
+  static constexpr std::pair<const char*, output::PictureShape> kShapeMap[] = {
+      {"off", output::OFF_SHAPE},
+      {"free", output::FREE_SHAPE},
+      {"rectangular", output::RECTANGULAR_SHAPE},
+  };
+  output::Filter::PictureShapePatch patch;
+  const bool ok
+      = parseMappedField(psObj, ctx, QStringLiteral("shape"), kShapeMap, &patch.shape, error)
+        && parseOptionalIntInRange(psObj, ctx, QStringLiteral("sensitivity"), 0, 100, &patch.sensitivity, error)
+        && parseOptionalBool(psObj, ctx, QStringLiteral("higherSearchSensitivity"), &patch.higherSearchSensitivity,
+                             error);
+  if (!ok) {
+    return false;
+  }
+  *out = patch;
+  return true;
+}
+
+bool parseSplittingPatch(const QJsonObject& op,
+                         const QString& outCtx,
+                         std::optional<output::Filter::SplittingPatch>* out,
+                         QString* error) {
+  if (!op.contains(QStringLiteral("splitting"))) {
+    return true;
+  }
+  const QString ctx = outCtx + QStringLiteral(".splitting");
+  if (!op["splitting"].isObject()) {
+    *error = QStringLiteral("%1 must be an object.").arg(ctx);
+    return false;
+  }
+  const QJsonObject spObj = op["splitting"].toObject();
+  if (!checkAllowedKeys(spObj, ctx,
+                        {QStringLiteral("splitOutput"), QStringLiteral("mode"), QStringLiteral("originalBackground")},
+                        error)) {
+    return false;
+  }
+  static constexpr std::pair<const char*, output::SplittingMode> kSplittingModeMap[] = {
+      {"bw", output::BLACK_AND_WHITE_FOREGROUND},
+      {"color", output::COLOR_FOREGROUND},
+  };
+  output::Filter::SplittingPatch patch;
+  const bool ok
+      = parseOptionalBool(spObj, ctx, QStringLiteral("splitOutput"), &patch.splitOutput, error)
+        && parseMappedField(spObj, ctx, QStringLiteral("mode"), kSplittingModeMap, &patch.mode, error)
+        && parseOptionalBool(spObj, ctx, QStringLiteral("originalBackground"), &patch.originalBackground, error);
+  if (!ok) {
+    return false;
+  }
+  *out = patch;
+  return true;
+}
+
+bool parsePhotoAdjustmentsPatch(const QJsonObject& op,
+                                const QString& outCtx,
+                                std::optional<output::Filter::PhotoAdjustmentsPatch>* out,
+                                QString* error) {
+  if (!op.contains(QStringLiteral("photoAdjustments"))) {
+    return true;
+  }
+  const QString ctx = outCtx + QStringLiteral(".photoAdjustments");
+  if (!op["photoAdjustments"].isObject()) {
+    *error = QStringLiteral("%1 must be an object.").arg(ctx);
+    return false;
+  }
+  const QJsonObject paObj = op["photoAdjustments"].toObject();
+  if (!checkAllowedKeys(paObj, ctx,
+                        {QStringLiteral("temperature"), QStringLiteral("tint"), QStringLiteral("exposure"),
+                         QStringLiteral("contrast"), QStringLiteral("highlights"), QStringLiteral("shadows"),
+                         QStringLiteral("whites"), QStringLiteral("blacks"), QStringLiteral("keepWhite")},
+                        error)) {
+    return false;
+  }
+  output::Filter::PhotoAdjustmentsPatch patch;
+  const std::pair<const char*, std::optional<int>*> intFields[] = {
+      {"temperature", &patch.temperature}, {"tint", &patch.tint},       {"contrast", &patch.contrast},
+      {"highlights", &patch.highlights},   {"shadows", &patch.shadows}, {"whites", &patch.whites},
+      {"blacks", &patch.blacks},
+  };
+  for (const auto& f : intFields) {
+    if (!parseOptionalIntInRange(paObj, ctx, QLatin1String(f.first), output::PhotoAdjustments::MIN_VALUE,
+                                 output::PhotoAdjustments::MAX_VALUE, f.second, error)) {
+      return false;
+    }
+  }
+  if (!parseOptionalDoubleInRange(paObj, ctx, QStringLiteral("exposure"), output::PhotoAdjustments::MIN_EXPOSURE,
+                                  output::PhotoAdjustments::MAX_EXPOSURE, &patch.exposure, error)
+      || !parseOptionalBool(paObj, ctx, QStringLiteral("keepWhite"), &patch.keepWhite, error)) {
+    return false;
+  }
+  *out = patch;
+  return true;
+}
+
 bool parseOutputPatch(const QJsonObject& obj,
                       const QString& context,
                       const bool isDefaults,
@@ -1442,6 +1562,9 @@ bool parseOutputPatch(const QJsonObject& obj,
       QStringLiteral("dewarpingPostDeskew"),
       QStringLiteral("dewarpingEvenOutLetterWidths"),
       QStringLiteral("depthPerception"),
+      QStringLiteral("pictureShape"),
+      QStringLiteral("splitting"),
+      QStringLiteral("photoAdjustments"),
   };
   if (!isDefaults) {
     allowed.insert(QStringLiteral("blackOnWhite"));
@@ -1473,7 +1596,10 @@ bool parseOutputPatch(const QJsonObject& obj,
   }
   if (!parseOutputColorAndFilling(op, context, &patch, error)
       || !parseOutputDewarpingAndDepth(op, context, &patch, error)
-      || !parseOptionalBool(op, outCtx, QStringLiteral("blackOnWhite"), &patch.blackOnWhite, error)) {
+      || !parseOptionalBool(op, outCtx, QStringLiteral("blackOnWhite"), &patch.blackOnWhite, error)
+      || !parsePictureShapePatch(op, outCtx, &patch.pictureShape, error)
+      || !parseSplittingPatch(op, outCtx, &patch.splitting, error)
+      || !parsePhotoAdjustmentsPatch(op, outCtx, &patch.photoAdjustments, error)) {
     return false;
   }
   out->output = patch;
@@ -2137,7 +2263,23 @@ void applyDefaultOutput(const output::Filter::PageSettingsPatch& patch, DefaultP
   }
   applyDefaultBlackWhite(patch, cp);
   applyDefaultColorCommon(patch, cp);
+  if (patch.photoAdjustments) {
+    output::PhotoAdjustments pa = cp.photoAdjustments();
+    output::Filter::applyPhotoAdjustmentsPatch(*patch.photoAdjustments, pa);
+    cp.setPhotoAdjustments(pa);
+  }
   op.setColorParams(cp);
+
+  if (patch.pictureShape) {
+    output::PictureShapeOptions ps = op.getPictureShapeOptions();
+    output::Filter::applyPictureShapePatch(*patch.pictureShape, ps);
+    op.setPictureShapeOptions(ps);
+  }
+  if (patch.splitting) {
+    output::SplittingOptions sp = op.getSplittingOptions();
+    output::Filter::applySplittingPatch(*patch.splitting, sp);
+    op.setSplittingOptions(sp);
+  }
 
   if (patch.despeckleLevel) {
     op.setDespeckleLevel(*patch.despeckleLevel);
@@ -2217,6 +2359,9 @@ void applyDefaultsToDefaultParams(const ProjectEditApplier::StepPatches& default
     }
     if (defaults.deskew->obliqueMode) {
       dk.setAutoOblique(*defaults.deskew->obliqueMode == MODE_AUTO);
+    }
+    if (defaults.deskew->detection) {
+      dk.setDetection(*defaults.deskew->detection);
     }
     target.setDeskewParams(dk);
   }
@@ -2698,7 +2843,7 @@ void applyDeskewPatch(const ProjectEditApplier::DeskewPatch& dk, const PageId& p
   const auto dkSettings = stages.deskewFilter()->settings();
   const std::unique_ptr<deskew::Params> existing = dkSettings->getPageParams(pid);
   const deskew::Dependencies deps = existing ? existing->dependencies() : deskew::Dependencies();
-  const deskew::SkewDetection det = existing ? existing->detection() : deskew::DETECT_CONTENT;
+  const deskew::SkewDetection det = dk.detection.value_or(existing ? existing->detection() : deskew::DETECT_CONTENT);
 
   double internalDeg = existing ? existing->deskewAngle() : 0.0;
   AutoManualMode mode = existing ? existing->mode() : MODE_AUTO;

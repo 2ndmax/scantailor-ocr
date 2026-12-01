@@ -19,6 +19,7 @@
 #include "ImageId.h"
 #include "PageId.h"
 #include "PdfCompression.h"
+#include "filters/deskew/SkewDetection.h"
 #include "filters/output/Filter.h"
 #include "filters/page_layout/Alignment.h"
 #include "filters/page_split/LayoutType.h"
@@ -107,6 +108,7 @@ class ProjectEditApplier {
     std::optional<double> angleDegGui;  // GUI sign convention: positive = CCW
     std::optional<AutoManualMode> obliqueMode;
     std::optional<double> obliqueDeg;  // within [-5, 5]
+    std::optional<deskew::SkewDetection> detection;
   };
 
   struct DetectionOptionsPatch {
