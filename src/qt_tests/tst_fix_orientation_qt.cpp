@@ -348,7 +348,8 @@ void TestFixOrientationQt::testThumbnailOfPage() {
   const std::unique_ptr<QGraphicsItem> thumbnail
       = filter_ui_checks::thumbnailFor(one, one.page(IMAGE_VIEW), one.project.stages->fixOrientationFilterIdx());
   QVERIFY(thumbnail != nullptr);
-  QVERIFY(typeid(*thumbnail) == typeid(ThumbnailBase));
+  const QGraphicsItem& thumbnailItem = *thumbnail;
+  QVERIFY(typeid(thumbnailItem) == typeid(ThumbnailBase));
 }
 
 void TestFixOrientationQt::testOrientationDetectionButtonRequestsDetection() {

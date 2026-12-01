@@ -560,7 +560,7 @@ double hsvKMeansInPlace(QImage& dst,
               mean_v[i] = hsv_v;
               dist_c[i] = dist;
               dist_min = dist;
-              dist_bg[i] = (mask_line[x >> 5] & (msb >> (x & 31))) ? false : true;
+              dist_bg[i] = !(mask_line[x >> 5] & (msb >> (x & 31)));
             }
           }
         }

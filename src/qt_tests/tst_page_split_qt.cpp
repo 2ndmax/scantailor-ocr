@@ -69,13 +69,15 @@ void TestPageSplitQt::testThumbnailOfPage() {
   const int filterIdx = one.project.stages->pageSplitFilterIdx();
   const std::unique_ptr<QGraphicsItem> before = filter_ui_checks::thumbnailFor(one, page, filterIdx);
   QVERIFY(before != nullptr);
-  QVERIFY(typeid(*before) == typeid(IncompleteThumbnail));
+  const QGraphicsItem& beforeItem = *before;
+  QVERIFY(typeid(beforeItem) == typeid(IncompleteThumbnail));
 
   filter_ui_checks::RecordingUi ui;
   QVERIFY(filter_ui_checks::showPage(one, page, filterIdx, ui));
   const std::unique_ptr<QGraphicsItem> after = filter_ui_checks::thumbnailFor(one, page, filterIdx);
   QVERIFY(after != nullptr);
-  QVERIFY(typeid(*after) == typeid(Thumbnail));
+  const QGraphicsItem& afterItem = *after;
+  QVERIFY(typeid(afterItem) == typeid(Thumbnail));
 }
 
 void TestPageSplitQt::testHandlesStayCenteredAtHiDpi() {

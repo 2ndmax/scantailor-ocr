@@ -206,7 +206,7 @@ QImage renderComparisonImage(const imageproc::GrayImage& gray100,
                              const std::vector<double>& profile) {
   // The picture: the 100 dpi image above, the column darkness and the spine score below.
   const int plotHeight = 160;
-  const QImage base = gray100.toQImage();
+  const QImage& base = gray100.toQImage();
   QImage visual(base.width(), base.height() + plotHeight, QImage::Format_RGB32);
   visual.fill(Qt::white);
   QPainter painter(&visual);

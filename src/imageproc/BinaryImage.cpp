@@ -995,10 +995,7 @@ bool BinaryImage::isLineMonotone(const uint32_t* const line,
   }
   // The last (possibly incomplete) word.
   const int word = (line[lastWordIdx] ^ modifier) & lastWordMask;
-  if (word) {
-    return false;
-  }
-  return true;
+  return word == 0;
 }
 
 int BinaryImage::leftmostBitOffset(const uint32_t* const line, const int offsetLimit, const uint32_t modifier) {

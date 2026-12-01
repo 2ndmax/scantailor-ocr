@@ -252,7 +252,7 @@ std::unique_ptr<OutputImage> detail::Processor::processWithDewarping(ZoneSet& pi
     maybeDespeckleInPlace(dewarpedBwContent, m_inputs.outRect, m_inputs.outRect, m_despeckleLevel, specklesImage,
                           m_dpi);
 
-    return produceBinaryOutput(std::move(dewarpedBwContent), dewarped, fillZones, origToOutput);
+    return produceBinaryOutput(dewarpedBwContent, dewarped, fillZones, origToOutput);
   }
 
   BinaryImage dewarpedBwMask;

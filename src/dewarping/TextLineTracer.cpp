@@ -898,10 +898,7 @@ bool TextLineTracer::isInsideBounds(const QPointF& pt, const QLineF& leftBound, 
     rightNormalInside = -rightNormalInside;
   }
   const QPointF rightVec(pt - rightBound.p1());
-  if (rightNormalInside.x() * rightVec.x() + rightNormalInside.y() * rightVec.y() < 0) {
-    return false;
-  }
-  return true;
+  return rightNormalInside.x() * rightVec.x() + rightNormalInside.y() * rightVec.y() >= 0;
 }
 
 void TextLineTracer::filterShortCurves(std::list<std::vector<QPointF>>& polylines,

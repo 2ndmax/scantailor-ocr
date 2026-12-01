@@ -85,7 +85,7 @@ std::unique_ptr<OutputImage> detail::Processor::processWithoutDewarping(ZoneSet&
       drawOver(colorImage, m_geometry.croppedContentRect, maybeNormalized, m_geometry.contentRectInWorkingCs);
     }
     maybeNormalized = QImage();
-    return produceBinaryOutput(std::move(dst), colorImage, fillZones, origToOutput);
+    return produceBinaryOutput(dst, colorImage, fillZones, origToOutput);
   }
   // (BW only / Color segment) end
 

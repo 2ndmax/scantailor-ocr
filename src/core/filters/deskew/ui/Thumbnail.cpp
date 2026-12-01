@@ -39,19 +39,32 @@ void Thumbnail::prePaintOverImage(QPainter& painter,
 
   const QPointF center(boundingRect.center());
   QVector<QLineF> lines;
-  // REVIEW-NOTE (2026-10): the loops below count with a double -> rounding errors could shift
-  // the grid lines or change the number of steps. Not fixed because steps of 8 on
-  // thumbnail-sized coordinates are exact in double, and each loop ends after at most size / 8 steps.
-  for (double y = center.y(); y > 0.0; y -= cellSize) {
+  for (int i = 0;; ++i) {
+    const double y = center.y() - i * cellSize;
+    if (!(y > 0.0)) {
+      break;
+    }
     lines.push_back(QLineF(left, y, right, y));
   }
-  for (double y = center.y(); (y += cellSize) < h;) {
+  for (int i = 1;; ++i) {
+    const double y = center.y() + i * cellSize;
+    if (!(y < h)) {
+      break;
+    }
     lines.push_back(QLineF(left, y, right, y));
   }
-  for (double x = center.x(); x > 0.0; x -= cellSize) {
+  for (int i = 0;; ++i) {
+    const double x = center.x() - i * cellSize;
+    if (!(x > 0.0)) {
+      break;
+    }
     lines.push_back(QLineF(x, top, x, bottom));
   }
-  for (double x = center.x(); (x += cellSize) < w;) {
+  for (int i = 1;; ++i) {
+    const double x = center.x() + i * cellSize;
+    if (!(x < w)) {
+      break;
+    }
     lines.push_back(QLineF(x, top, x, bottom));
   }
   painter.drawLines(lines);

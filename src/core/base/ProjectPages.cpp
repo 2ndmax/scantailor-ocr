@@ -426,7 +426,7 @@ std::vector<PageInfo> ProjectPages::insertImageImpl(const ImageInfo& newImage,
   }
   if (it == end) {
     // Existing image not found.
-    if (!((beforeOrAfter == BEFORE) && existing.isNull())) {
+    if ((beforeOrAfter != BEFORE) || !existing.isNull()) {
       return logicalPages;
     }  // Otherwise we can still handle that case.
   }

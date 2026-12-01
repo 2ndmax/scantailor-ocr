@@ -223,7 +223,7 @@ void OptionsWidget::commitCurrentParams() {
 void OptionsWidget::updateDependenciesIfNecessary() {
   // On switching to manual mode the page dependencies isn't updated
   // as Task::process isn't called, so we need to update it manually.
-  if (!(m_uiData.contentDetectionMode() == MODE_MANUAL || m_uiData.pageDetectionMode() == MODE_MANUAL)) {
+  if ((m_uiData.contentDetectionMode() != MODE_MANUAL) && (m_uiData.pageDetectionMode() != MODE_MANUAL)) {
     return;
   }
 

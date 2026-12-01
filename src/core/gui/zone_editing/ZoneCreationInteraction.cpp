@@ -285,8 +285,8 @@ void ZoneCreationInteraction::updateStatusTip() {
 }
 
 bool ZoneCreationInteraction::isDragHandlerPermitted(const InteractionState& /*interaction*/) const {
-  return !((currentZoneCreationMode() == ZoneCreationMode::LASSO) && m_leftMouseButtonPressed
-           && (m_mouseButtonModifiers == Qt::NoModifier));
+  return (currentZoneCreationMode() != ZoneCreationMode::LASSO) || !m_leftMouseButtonPressed
+         || (m_mouseButtonModifiers != Qt::NoModifier);
 }
 
 ZoneCreationMode ZoneCreationInteraction::currentZoneCreationMode() const {

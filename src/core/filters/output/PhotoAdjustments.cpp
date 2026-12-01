@@ -119,7 +119,7 @@ void applyToIndexed8(QImage& image,
     auto* line = image.scanLine(y);
     for (int x = 0; x < width; ++x) {
       const uint8_t value = identity ? line[x] : toGray[line[x]];
-      const bool change = (!maskLine || isWhiteInMask(maskLine, x)) && !(keepWhite && value == white);
+      const bool change = (!maskLine || isWhiteInMask(maskLine, x)) && (!keepWhite || (value != white));
       line[x] = change ? luts.gray[value] : value;
     }
     maskLine += maskStride;

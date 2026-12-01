@@ -132,7 +132,7 @@ Dpm parseResolution(const unsigned char* data) {
   }
   const double vertical = double(vNum) / vDen * std::pow(10.0, vExp);
   const double horizontal = double(hNum) / hDen * std::pow(10.0, hExp);
-  if (!(vertical >= 1.0 && vertical < INT_MAX) || !(horizontal >= 1.0 && horizontal < INT_MAX)) {
+  if ((vertical < 1.0) || (vertical >= INT_MAX) || (horizontal < 1.0) || (horizontal >= INT_MAX)) {
     return Dpm();
   }
   return Dpm(static_cast<int>(std::lround(horizontal)), static_cast<int>(std::lround(vertical)));

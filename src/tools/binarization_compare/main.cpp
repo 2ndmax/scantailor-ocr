@@ -188,10 +188,7 @@ bool processPage(const QFileInfo& file, const QDir& outDir) {
                          {"results", results}};
   QSaveFile infoFile(pageDir.filePath("info.json"));
   const QByteArray infoBytes = QJsonDocument(info).toJson();
-  if (!infoFile.open(QIODevice::WriteOnly) || (infoFile.write(infoBytes) != infoBytes.size()) || !infoFile.commit()) {
-    return false;
-  }
-  return true;
+  return infoFile.open(QIODevice::WriteOnly) && (infoFile.write(infoBytes) == infoBytes.size()) && infoFile.commit();
 }
 int runMain(int argc, char** argv) {
   QCoreApplication app(argc, argv);

@@ -294,7 +294,7 @@ DistortionModel modelOf(const Method method,
     }
   }
   TopBottomEdgeTracer::trace(gray, builder.verticalBounds(), builder, status);
-  const QImage background = gray.toQImage();
+  const QImage& background = gray.toQImage();
   return builder.tryBuildModel(dbg, &background);
 }
 

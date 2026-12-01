@@ -42,7 +42,7 @@ RgbHistogram::RgbHistogram(const QImage& img) {
   if (img.isNull()) {
     return;
   }
-  if (!((img.format() == QImage::Format_RGB32) || (img.format() == QImage::Format_ARGB32))) {
+  if ((img.format() != QImage::Format_RGB32) && (img.format() != QImage::Format_ARGB32)) {
     throw std::invalid_argument("RgbHistogram: wrong image format");
   }
 
@@ -53,7 +53,7 @@ RgbHistogram::RgbHistogram(const QImage& img, const BinaryImage& mask) {
   if (img.isNull()) {
     return;
   }
-  if (!((img.format() == QImage::Format_RGB32) || (img.format() == QImage::Format_ARGB32))) {
+  if ((img.format() != QImage::Format_RGB32) && (img.format() != QImage::Format_ARGB32)) {
     throw std::invalid_argument("RgbHistogram: wrong image format");
   }
   if (img.size() != mask.size()) {
@@ -110,8 +110,8 @@ void grayHistToArray(int* rawHist, const GrayscaleHistogram& hist) {
 }
 
 void checkImageIsValid(const QImage& img) {
-  if (!((img.format() == QImage::Format_RGB32) || (img.format() == QImage::Format_ARGB32)
-        || ((img.format() == QImage::Format_Indexed8) && img.isGrayscale()))) {
+  if ((img.format() != QImage::Format_RGB32) && (img.format() != QImage::Format_ARGB32)
+      && ((img.format() != QImage::Format_Indexed8) || !img.isGrayscale())) {
     throw std::invalid_argument("BackgroundColorCalculator: wrong image format");
   }
 }

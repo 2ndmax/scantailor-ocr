@@ -68,7 +68,7 @@ QImage textOf(const imageproc::GrayImage& gray) {
   if (gray.isNull()) {
     return QImage();
   }
-  const QImage grayQ = gray.toQImage();
+  const QImage& grayQ = gray.toQImage();
   return BinaryImage(grayQ, imageproc::BinaryThreshold::otsuThreshold(grayQ)).toQImage();
 }
 
