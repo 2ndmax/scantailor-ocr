@@ -335,13 +335,15 @@ bool Task::writeMainOutputImage(const QString& outFilePath, QImage& outImg) {
     return false;
   }
   deleteMutuallyExclusiveOutputFiles();
-  // Show the stored file rather than the computed image, the same as when the page is
-  // shown later without processing. With lossy compression such as JPEG they differ.
-  QFile outFile(outFilePath);
-  if (outFile.open(QIODevice::ReadOnly)) {
-    const QImage storedImg = ImageLoader::load(outFile, 0);
-    if (!storedImg.isNull() && (storedImg.size() == outImg.size())) {
-      outImg = storedImg;
+  if (!m_batchProcessing || m_thumbnailCache) {
+    // Show the stored file rather than the computed image, the same as when the page is
+    // shown later without processing. With lossy compression such as JPEG they differ.
+    QFile outFile(outFilePath);
+    if (outFile.open(QIODevice::ReadOnly)) {
+      const QImage storedImg = ImageLoader::load(outFile, 0);
+      if (!storedImg.isNull() && (storedImg.size() == outImg.size())) {
+        outImg = storedImg;
+      }
     }
   }
   return true;
@@ -479,8 +481,9 @@ FilterResultPtr Task::process(const TaskStatus& status, const FilterData& data, 
   BinaryImage specklesImg;
   const bool needReprocess = !isCacheUpToDate(paths, newOutputImageParams, newPictureZones, newFillZones, renderParams,
                                               needPictureEditor, needSpecklesImage)
-                             || !loadCachedOutputs(paths, renderParams, needPictureEditor, needSpecklesImage, outImg,
-                                                   automaskImg, specklesImg);
+                             || (!m_batchProcessing
+                                 && !loadCachedOutputs(paths, renderParams, needPictureEditor, needSpecklesImage,
+                                                       outImg, automaskImg, specklesImg));
 
   if (needReprocess) {
     // Even in batch processing mode we should still write automask, because it
