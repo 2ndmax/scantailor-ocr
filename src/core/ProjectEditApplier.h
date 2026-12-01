@@ -119,7 +119,8 @@ class ProjectEditApplier {
     std::optional<AutoManualMode> mode;
     std::optional<QRectF> contentBoxRel;  // relative 0..1 in step space
     std::optional<AutoManualMode> pageDetectionMode;
-    std::optional<QRectF> pageRectRel;  // relative 0..1 in rotatedPageOutline space
+    std::optional<QRectF> pageRectRel;     // relative 0..1 in rotatedPageOutline space
+    std::optional<QSizeF> pageRectSizeMM;  // defaults-only: initial page size in mm
     std::optional<bool> fineTuneCorners;
     std::optional<DetectionOptionsPatch> detectionOptions;
   };

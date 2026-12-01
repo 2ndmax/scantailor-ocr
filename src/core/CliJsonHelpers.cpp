@@ -52,7 +52,15 @@ QString colorModeName(const output::ColorMode mode) {
 }
 
 QString autoManualModeName(const AutoManualMode mode) {
-  return (mode == MODE_MANUAL) ? QStringLiteral("manual") : QStringLiteral("auto");
+  switch (mode) {
+    case MODE_AUTO:
+      return QStringLiteral("auto");
+    case MODE_MANUAL:
+      return QStringLiteral("manual");
+    case MODE_DISABLED:
+      return QStringLiteral("disabled");
+  }
+  return QStringLiteral("auto");
 }
 
 QString pageLayoutTypeName(const page_split::PageLayout::Type type) {

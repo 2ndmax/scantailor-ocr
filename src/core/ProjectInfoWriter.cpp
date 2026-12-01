@@ -259,33 +259,35 @@ QJsonObject trimObject(const fix_orientation::ImageTrim& trim) {
 }
 
 QJsonObject serializeDefaults(const DefaultParams& defParams) {
+  const DefaultParams defMm = (defParams.getUnits() != MILLIMETRES) ? defParams.inUnits(MILLIMETRES) : defParams;
   QJsonObject defaultsObj;
 
   QJsonObject fo;
-  fo["rotation"] = defParams.getFixOrientationParams().getImageRotation().toDegrees();
+  fo["rotation"] = defMm.getFixOrientationParams().getImageRotation().toDegrees();
   defaultsObj["fixOrientation"] = fo;
 
-  const DefaultParams::PageSplitParams& psDef = defParams.getPageSplitParams();
+  const DefaultParams::PageSplitParams& psDef = defMm.getPageSplitParams();
   QJsonObject ps;
   ps["layoutType"] = layoutTypeName(psDef.getLayoutType());
   ps["detectionMethod"] = page_split::splitDetectionMethodToString(psDef.getDetectionMethod());
   defaultsObj["pageSplit"] = ps;
 
   QJsonObject dk;
-  dk["mode"] = cli_json::autoManualModeName(defParams.getDeskewParams().getMode());
-  dk["angleDeg"] = deskew::degreesToSpinBox(defParams.getDeskewParams().getDeskewAngleDeg());
-  dk["obliqueMode"] = defParams.getDeskewParams().isAutoOblique() ? QStringLiteral("auto") : QStringLiteral("manual");
+  dk["mode"] = cli_json::autoManualModeName(defMm.getDeskewParams().getMode());
+  dk["angleDeg"] = deskew::degreesToSpinBox(defMm.getDeskewParams().getDeskewAngleDeg());
+  dk["obliqueMode"] = defMm.getDeskewParams().isAutoOblique() ? QStringLiteral("auto") : QStringLiteral("manual");
   defaultsObj["deskew"] = dk;
 
-  const DefaultParams::SelectContentParams& scDef = defParams.getSelectContentParams();
+  const DefaultParams::SelectContentParams& scDef = defMm.getSelectContentParams();
   QJsonObject sc;
   sc["mode"] = scDef.isContentDetectEnabled() ? QStringLiteral("auto") : QStringLiteral("manual");
   sc["pageDetectionMode"] = autoManualModeToString(scDef.getPageDetectMode());
+  sc["pageRectSize"] = sizeMMObject(scDef.getPageRectSize());
   sc["fineTuneCorners"] = scDef.isFineTuneCorners();
   sc["detectionOptions"] = detectionOptionsObject(scDef.getDetectionOptions());
   defaultsObj["selectContent"] = sc;
 
-  const DefaultParams::PageLayoutParams& pl = defParams.getPageLayoutParams();
+  const DefaultParams::PageLayoutParams& pl = defMm.getPageLayoutParams();
   QJsonObject mg;
   mg["top"] = pl.getHardMargins().top();
   mg["bottom"] = pl.getHardMargins().bottom();
@@ -295,7 +297,7 @@ QJsonObject serializeDefaults(const DefaultParams& defParams) {
   mg["alignment"] = alignmentObject(pl.getAlignment());
   defaultsObj["margins"] = mg;
 
-  const DefaultParams::OutputParams& outDef = defParams.getOutputParams();
+  const DefaultParams::OutputParams& outDef = defMm.getOutputParams();
   const output::BlackWhiteOptions& bw = outDef.getColorParams().blackWhiteOptions();
   const output::ColorCommonOptions& cc = outDef.getColorParams().colorCommonOptions();
   const output::DewarpingOptions& dw = outDef.getDewarpingOptions();
@@ -396,7 +398,8 @@ void appendPageSelectContent(const StageSequence& stages, const PageId& pageId, 
   if (!pageRect.isEmpty() && (outlineRect.width() > 0.0) && (outlineRect.height() > 0.0)) {
     sc["pageRect"] = normalizedRectObject(pageRect, outlineRect);
   }
-  if (!contentRect.isEmpty() && (pageRect.width() > 0.0) && (pageRect.height() > 0.0)) {
+  if ((scParams->contentDetectionMode() != MODE_DISABLED) && !contentRect.isEmpty() && (pageRect.width() > 0.0)
+      && (pageRect.height() > 0.0)) {
     sc["contentBox"] = normalizedRectObject(contentRect, pageRect);
   }
   if (!contentRect.isEmpty()) {

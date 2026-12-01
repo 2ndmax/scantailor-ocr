@@ -322,7 +322,8 @@ bool parseOptionalSizeMM(const QJsonObject& obj,
                          const QString& ctx,
                          const QString& key,
                          std::optional<QSizeF>* out,
-                         QString* error) {
+                         QString* error,
+                         const bool allowZero = true) {
   if (!obj.contains(key)) {
     return true;
   }
@@ -344,8 +345,11 @@ bool parseOptionalSizeMM(const QJsonObject& obj,
   const double w = wVal.toDouble();
   const double h = hVal.toDouble();
   constexpr double kMaxMM = page_layout::OutputSizeOptions::MAX_TARGET_SIZE_MM;
-  if (!std::isfinite(w) || !std::isfinite(h) || (w < 0.0) || (w > kMaxMM) || (h < 0.0) || (h > kMaxMM)) {
-    *error = QStringLiteral("%1 dimensions must be finite numbers in [0, %2].").arg(fieldCtx).arg(kMaxMM);
+  const bool validLower = allowZero ? ((w >= 0.0) && (h >= 0.0)) : ((w > 0.0) && (h > 0.0));
+  if (!std::isfinite(w) || !std::isfinite(h) || !validLower || (w > kMaxMM) || (h > kMaxMM)) {
+    *error = QStringLiteral("%1 dimensions must be finite numbers in %2, %3].")
+                 .arg(fieldCtx, allowZero ? QStringLiteral("[0") : QStringLiteral("(0"))
+                 .arg(kMaxMM);
     return false;
   }
   *out = QSizeF(w, h);
@@ -996,9 +1000,9 @@ bool parseDetectionOptionsPatch(const QJsonValue& val,
 bool validateSelectContentPatch(const ProjectEditApplier::SelectContentPatch& patch,
                                 const QString& context,
                                 QString* error) {
-  if (patch.mode && (*patch.mode == MODE_AUTO) && patch.contentBoxRel) {
-    *error = QStringLiteral("Contradiction in %1.selectContent: mode \"auto\" cannot be combined with contentBox.")
-                 .arg(context);
+  if (patch.mode && (*patch.mode != MODE_MANUAL) && patch.contentBoxRel) {
+    *error = QStringLiteral("Contradiction in %1.selectContent: contentBox cannot be combined with mode \"%2\".")
+                 .arg(context, autoManualModeToString(*patch.mode));
     return false;
   }
   if (patch.pageDetectionMode && (*patch.pageDetectionMode != MODE_MANUAL) && patch.pageRectRel) {
@@ -1008,6 +1012,61 @@ bool validateSelectContentPatch(const ProjectEditApplier::SelectContentPatch& pa
     return false;
   }
   return true;
+}
+
+bool parseOptionalNormalizedRect01(const QJsonObject& obj,
+                                   const QString& ctx,
+                                   const QString& key,
+                                   std::optional<QRectF>* out,
+                                   QString* error) {
+  if (!obj.contains(key)) {
+    return true;
+  }
+  QRectF rect;
+  if (!parseNormalizedRect01(obj[key], ctx + QLatin1Char('.') + key, &rect, error)) {
+    return false;
+  }
+  *out = rect;
+  return true;
+}
+
+bool parseOptionalDetectionOptions(const QJsonObject& obj,
+                                   const QString& context,
+                                   std::optional<ProjectEditApplier::DetectionOptionsPatch>* out,
+                                   QString* error) {
+  if (!obj.contains(QStringLiteral("detectionOptions"))) {
+    return true;
+  }
+  ProjectEditApplier::DetectionOptionsPatch detPatch;
+  if (!parseDetectionOptionsPatch(obj["detectionOptions"], context, &detPatch, error)) {
+    return false;
+  }
+  *out = detPatch;
+  return true;
+}
+
+bool parseSelectContentMode(const QJsonObject& sc,
+                            const QString& scCtx,
+                            const bool isDefaults,
+                            std::optional<AutoManualMode>* out,
+                            QString* error) {
+  if (!sc.contains(QStringLiteral("mode"))) {
+    return true;
+  }
+  if (isDefaults) {
+    AutoManualMode m = MODE_AUTO;
+    if (!parseAutoManualMode(sc["mode"], scCtx + QStringLiteral(".mode"), &m, error)) {
+      return false;
+    }
+    *out = m;
+    return true;
+  }
+  static constexpr std::pair<const char*, AutoManualMode> kContentModeMap[] = {
+      {"auto", MODE_AUTO},
+      {"manual", MODE_MANUAL},
+      {"disabled", MODE_DISABLED},
+  };
+  return parseMappedField(sc, scCtx, QStringLiteral("mode"), kContentModeMap, out, error);
 }
 
 bool parseSelectContentPatch(const QJsonObject& obj,
@@ -1024,55 +1083,38 @@ bool parseSelectContentPatch(const QJsonObject& obj,
     return false;
   }
   const QJsonObject sc = obj["selectContent"].toObject();
-  std::set<QString> scKeys = {QStringLiteral("mode"), QStringLiteral("pageDetectionMode"),
-                              QStringLiteral("fineTuneCorners"), QStringLiteral("detectionOptions")};
-  if (!isDefaults) {
-    scKeys.insert(QStringLiteral("contentBox"));
-    scKeys.insert(QStringLiteral("pageRect"));
-  }
-  if (!checkAllowedKeys(sc, scCtx, scKeys, error)) {
+  if (!isDefaults && sc.contains(QStringLiteral("pageRectSize"))) {
+    *error
+        = QStringLiteral("%1.pageRectSize is only valid in defaults.selectContent; use pageRect for pages.").arg(scCtx);
     return false;
   }
-  ProjectEditApplier::SelectContentPatch patch;
-  if (sc.contains(QStringLiteral("mode"))) {
-    AutoManualMode m = MODE_AUTO;
-    if (!parseAutoManualMode(sc["mode"], scCtx + QStringLiteral(".mode"), &m, error)) {
-      return false;
-    }
-    patch.mode = m;
+  const std::set<QString> scKeys
+      = isDefaults
+            ? std::set<QString>{QStringLiteral("mode"), QStringLiteral("pageDetectionMode"),
+                                QStringLiteral("pageRectSize"), QStringLiteral("fineTuneCorners"),
+                                QStringLiteral("detectionOptions")}
+            : std::set<QString>{
+                  QStringLiteral("mode"),     QStringLiteral("contentBox"),      QStringLiteral("pageDetectionMode"),
+                  QStringLiteral("pageRect"), QStringLiteral("fineTuneCorners"), QStringLiteral("detectionOptions")};
+  if (!checkAllowedKeys(sc, scCtx, scKeys, error)) {
+    return false;
   }
   static constexpr std::pair<const char*, AutoManualMode> kPageDetectionModeMap[] = {
       {"auto", MODE_AUTO},
       {"manual", MODE_MANUAL},
       {"disabled", MODE_DISABLED},
   };
-  if (!parseMappedField(sc, scCtx, QStringLiteral("pageDetectionMode"), kPageDetectionModeMap, &patch.pageDetectionMode,
-                        error)
-      || !parseOptionalBool(sc, scCtx, QStringLiteral("fineTuneCorners"), &patch.fineTuneCorners, error)) {
-    return false;
-  }
-  if (sc.contains(QStringLiteral("detectionOptions"))) {
-    ProjectEditApplier::DetectionOptionsPatch detPatch;
-    if (!parseDetectionOptionsPatch(sc["detectionOptions"], context, &detPatch, error)) {
-      return false;
-    }
-    patch.detectionOptions = detPatch;
-  }
-  if (sc.contains(QStringLiteral("contentBox"))) {
-    QRectF rect;
-    if (!parseNormalizedRect01(sc["contentBox"], scCtx + QStringLiteral(".contentBox"), &rect, error)) {
-      return false;
-    }
-    patch.contentBoxRel = rect;
-  }
-  if (sc.contains(QStringLiteral("pageRect"))) {
-    QRectF rect;
-    if (!parseNormalizedRect01(sc["pageRect"], scCtx + QStringLiteral(".pageRect"), &rect, error)) {
-      return false;
-    }
-    patch.pageRectRel = rect;
-  }
-  if (!validateSelectContentPatch(patch, context, error)) {
+  ProjectEditApplier::SelectContentPatch patch;
+  const bool ok = parseSelectContentMode(sc, scCtx, isDefaults, &patch.mode, error)
+                  && parseMappedField(sc, scCtx, QStringLiteral("pageDetectionMode"), kPageDetectionModeMap,
+                                      &patch.pageDetectionMode, error)
+                  && parseOptionalSizeMM(sc, scCtx, QStringLiteral("pageRectSize"), &patch.pageRectSizeMM, error, false)
+                  && parseOptionalBool(sc, scCtx, QStringLiteral("fineTuneCorners"), &patch.fineTuneCorners, error)
+                  && parseOptionalDetectionOptions(sc, context, &patch.detectionOptions, error)
+                  && parseOptionalNormalizedRect01(sc, scCtx, QStringLiteral("contentBox"), &patch.contentBoxRel, error)
+                  && parseOptionalNormalizedRect01(sc, scCtx, QStringLiteral("pageRect"), &patch.pageRectRel, error)
+                  && validateSelectContentPatch(patch, context, error);
+  if (!ok) {
     return false;
   }
   out->selectContent = patch;
@@ -1926,13 +1968,34 @@ void applyProjectToProcessingOptions(const ProjectEditApplier::ProjectPatch& pat
   assignIfSet(patch.blackOnWhiteAtOutput, opts.blackOnWhiteAtOutput);
 }
 
+double mmToUnits(const double mm, const Units targetUnits) {
+  if ((targetUnits == MILLIMETRES) || (targetUnits == PIXELS)) {
+    return mm;
+  }
+  double h = mm;
+  double v = mm;
+  UnitsConverter((Dpi())).convert(h, v, MILLIMETRES, targetUnits);
+  return h;
+}
+
+QSizeF sizeMMToUnits(const QSizeF& sizeMM, const Units targetUnits) {
+  if (!sizeMM.isValid() || (targetUnits == MILLIMETRES) || (targetUnits == PIXELS)) {
+    return sizeMM;
+  }
+  if ((sizeMM.width() <= 0.0) && (sizeMM.height() <= 0.0)) {
+    return QSizeF(0.0, 0.0);
+  }
+  return QSizeF(mmToUnits(sizeMM.width(), targetUnits), mmToUnits(sizeMM.height(), targetUnits));
+}
+
 page_layout::OutputSizeOptions mergeOutputSizeOptions(page_layout::OutputSizeOptions base,
-                                                      const ProjectEditApplier::OutputSizeOptionsPatch& patch) {
+                                                      const ProjectEditApplier::OutputSizeOptionsPatch& patch,
+                                                      const Units targetUnits) {
   if (patch.ownTargetSize) {
     base.setOwnTargetSize(*patch.ownTargetSize);
   }
   if (patch.targetSizeMM) {
-    base.setTargetSizeMM(*patch.targetSizeMM);
+    base.setTargetSizeMM(sizeMMToUnits(*patch.targetSizeMM, targetUnits));
   }
   if (patch.maxEnlargePercent) {
     base.setMaxEnlargePercent(*patch.maxEnlargePercent);
@@ -1943,23 +2006,10 @@ page_layout::OutputSizeOptions mergeOutputSizeOptions(page_layout::OutputSizeOpt
   return base;
 }
 
-QSizeF pageDetectionBoxInUnits(const QSizeF& boxMM, const Units targetUnits) {
-  if ((targetUnits == MILLIMETRES) || (targetUnits == PIXELS)) {
-    return boxMM;
-  }
-  if ((boxMM.width() <= 0.0) && (boxMM.height() <= 0.0)) {
-    return QSizeF(0.0, 0.0);
-  }
-  double w = boxMM.width();
-  double h = boxMM.height();
-  UnitsConverter((Dpi())).convert(w, h, MILLIMETRES, targetUnits);
-  return QSizeF(w, h);
-}
-
 void applyPageDetectionToDefaultParams(const ProjectEditApplier::PageDetectionPatch& patch, DefaultParams& target) {
   DefaultParams::SelectContentParams sc = target.getSelectContentParams();
   if (patch.boxMM) {
-    sc.setPageDetectionBox(pageDetectionBoxInUnits(*patch.boxMM, target.getUnits()));
+    sc.setPageDetectionBox(sizeMMToUnits(*patch.boxMM, target.getUnits()));
   }
   if (patch.tolerance) {
     sc.setPageDetectionTolerance(*patch.tolerance);
@@ -1976,9 +2026,10 @@ void applyProjectToSession(const ProjectEditApplier::ProjectPatch& project, Proj
   if (project.outputSizeOptions) {
     const auto plSettings = stages.pageLayoutFilter()->settings();
     plSettings->setOutputSizeOptions(
-        mergeOutputSizeOptions(plSettings->outputSizeOptions(), *project.outputSizeOptions));
+        mergeOutputSizeOptions(plSettings->outputSizeOptions(), *project.outputSizeOptions, MILLIMETRES));
     DefaultParams::PageLayoutParams pl = stages.defaultParams()->getPageLayoutParams();
-    pl.setOutputSizeOptions(mergeOutputSizeOptions(pl.getOutputSizeOptions(), *project.outputSizeOptions));
+    pl.setOutputSizeOptions(mergeOutputSizeOptions(pl.getOutputSizeOptions(), *project.outputSizeOptions,
+                                                   stages.defaultParams()->getUnits()));
     stages.defaultParams()->setPageLayoutParams(pl);
   }
   if (project.pageDetection) {
@@ -2004,17 +2055,18 @@ OrthogonalRotation rotationFromDegrees(const int deg) {
 void applyDefaultMargins(const ProjectEditApplier::MarginsPatch& margins, DefaultParams& target) {
   DefaultParams::PageLayoutParams pl = target.getPageLayoutParams();
   Margins m = pl.getHardMargins();
+  const Units targetUnits = target.getUnits();
   if (margins.top) {
-    m.setTop(*margins.top);
+    m.setTop(mmToUnits(*margins.top, targetUnits));
   }
   if (margins.bottom) {
-    m.setBottom(*margins.bottom);
+    m.setBottom(mmToUnits(*margins.bottom, targetUnits));
   }
   if (margins.left) {
-    m.setLeft(*margins.left);
+    m.setLeft(mmToUnits(*margins.left, targetUnits));
   }
   if (margins.right) {
-    m.setRight(*margins.right);
+    m.setRight(mmToUnits(*margins.right, targetUnits));
   }
   pl.setHardMargins(m);
   if (margins.autoMargins) {
@@ -2116,6 +2168,9 @@ void applyDefaultSelectContent(const ProjectEditApplier::SelectContentPatch& pat
   }
   if (patch.pageDetectionMode) {
     sc.setPageDetectMode(*patch.pageDetectionMode);
+  }
+  if (patch.pageRectSizeMM) {
+    sc.setPageRectSize(sizeMMToUnits(*patch.pageRectSizeMM, target.getUnits()));
   }
   if (patch.fineTuneCorners) {
     sc.setFineTuneCorners(*patch.fineTuneCorners);
@@ -2777,7 +2832,7 @@ void applySelectContentPatch(const ProjectEditApplier::SelectContentPatch& sc,
     stages.pageLayoutFilter()->settings()->setContentSizeMM(pid, contentSizeMM);
   } else if (sc.mode) {
     updated.setContentDetectionMode(*sc.mode);
-    if (*sc.mode == MODE_AUTO) {
+    if ((*sc.mode == MODE_AUTO) || (*sc.mode == MODE_DISABLED)) {
       updated.setContentRect(QRectF());
       updated.setContentSizeMM(QSizeF());
     }
@@ -2955,7 +3010,8 @@ void ProjectEditApplier::applyToStartValues(const Document& doc, DefaultParams& 
     }
     if (doc.project->outputSizeOptions) {
       DefaultParams::PageLayoutParams pl = startValues.getPageLayoutParams();
-      pl.setOutputSizeOptions(mergeOutputSizeOptions(pl.getOutputSizeOptions(), *doc.project->outputSizeOptions));
+      pl.setOutputSizeOptions(
+          mergeOutputSizeOptions(pl.getOutputSizeOptions(), *doc.project->outputSizeOptions, startValues.getUnits()));
       startValues.setPageLayoutParams(pl);
     }
     if (doc.project->pageDetection) {

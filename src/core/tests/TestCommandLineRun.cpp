@@ -23,6 +23,7 @@
 #include <filters/fix_orientation/Settings.h>
 #include <filters/output/Settings.h>
 
+#include <QDateTime>
 #include <QDir>
 #include <QDomDocument>
 #include <QFile>
@@ -37,6 +38,7 @@
 #include <QRegularExpression>
 #include <QTemporaryDir>
 #include <QTextStream>
+#include <QThread>
 #include <algorithm>
 #include <atomic>
 #include <boost/test/unit_test.hpp>
@@ -3773,6 +3775,7 @@ BOOST_AUTO_TEST_CASE(apply_project_info_roundtrip_parity) {
         "selectContent": {
           "mode": "manual",
           "pageDetectionMode": "auto",
+          "pageRectSize": { "width": 180.0, "height": 260.5 },
           "fineTuneCorners": true,
           "detectionOptions": { "fillFactor": 75, "borderTolerance": 20, "ignorePageBox": true }
         },
@@ -3877,6 +3880,8 @@ BOOST_AUTO_TEST_CASE(apply_project_info_roundtrip_parity) {
     const QJsonObject defSc = def["selectContent"].toObject();
     BOOST_CHECK_EQUAL(defSc["mode"].toString().toStdString(), "manual");
     BOOST_CHECK_EQUAL(defSc["pageDetectionMode"].toString().toStdString(), "auto");
+    BOOST_CHECK_CLOSE(defSc["pageRectSize"].toObject()["width"].toDouble(), 180.0, 1e-4);
+    BOOST_CHECK_CLOSE(defSc["pageRectSize"].toObject()["height"].toDouble(), 260.5, 1e-4);
     BOOST_CHECK_EQUAL(defSc["fineTuneCorners"].toBool(), true);
     BOOST_CHECK_EQUAL(defSc["detectionOptions"].toObject()["fillFactor"].toInt(), 75);
     BOOST_CHECK_EQUAL(defSc["detectionOptions"].toObject()["borderTolerance"].toInt(), 20);
@@ -4829,6 +4834,295 @@ BOOST_AUTO_TEST_CASE(test_folder_mode_image_edits_dpi_before_validation) {
     BOOST_CHECK_EQUAL(dpiPages[1].toObject()["dpi"].toObject()["horizontal"].toInt(), 300);
     BOOST_CHECK_EQUAL(dpiPages[1].toObject()["dpiSource"].toString().toStdString(), "command-line");
   }
+}
+
+BOOST_AUTO_TEST_CASE(test_apply_select_content_mode_disabled_and_page_rect_size_validation) {
+  // 1. Parse validation: disabled + contentBox rejected, defaults mode "disabled" rejected,
+  // edits[].selectContent.pageRectSize rejected, invalid pageRectSize rejected.
+  {
+    ProjectEditApplier::Document doc;
+    QString err;
+    const QByteArray disabledWithBox
+        = R"json({"schemaVersion":1,"edits":[{"pages":"1","selectContent":{"mode":"disabled","contentBox":{"x":0.1,"y":0.1,"w":0.8,"h":0.8}}}]})json";
+    BOOST_CHECK(!ProjectEditApplier::parse(disabledWithBox, &doc, &err));
+    BOOST_CHECK(err.contains(QStringLiteral("contentBox cannot be combined with mode \"disabled\"")));
+
+    err.clear();
+    const QByteArray editPageRectSize
+        = R"json({"schemaVersion":1,"edits":[{"pages":"1","selectContent":{"pageRectSize":{"width":210,"height":297}}}]})json";
+    BOOST_CHECK(!ProjectEditApplier::parse(editPageRectSize, &doc, &err));
+    BOOST_CHECK(err.contains(QStringLiteral("pageRect")));
+  }
+
+  for (
+      const QByteArray& badJson : {
+          QByteArray(R"json({"schemaVersion":1,"defaults":{"selectContent":{"mode":"disabled"}}})json"),
+          QByteArray(
+              R"json({"schemaVersion":1,"defaults":{"selectContent":{"pageRectSize":{"width":0,"height":297}}}})json"),
+          QByteArray(
+              R"json({"schemaVersion":1,"defaults":{"selectContent":{"pageRectSize":{"width":210,"height":0}}}})json"),
+          QByteArray(
+              R"json({"schemaVersion":1,"defaults":{"selectContent":{"pageRectSize":{"width":-10,"height":297}}}})json"),
+          QByteArray(
+              R"json({"schemaVersion":1,"defaults":{"selectContent":{"pageRectSize":{"width":100000,"height":297}}}})json"),
+          QByteArray(R"json({"schemaVersion":1,"defaults":{"selectContent":{"pageRectSize":{"width":210}}}})json"),
+          QByteArray(
+              R"json({"schemaVersion":1,"defaults":{"selectContent":{"pageRectSize":{"width":210,"height":297,"extra":1}}}})json"),
+      }) {
+    ProjectEditApplier::Document doc;
+    QString err;
+    BOOST_CHECK_MESSAGE(!ProjectEditApplier::parse(badJson, &doc, &err), badJson.constData());
+    BOOST_CHECK(!err.isEmpty());
+  }
+
+  // 2. Apply edits[].selectContent.mode = "disabled" to a page that previously had a contentBox.
+  QTemporaryDir dir;
+  BOOST_REQUIRE(dir.isValid());
+  const QString inputDir = dir.filePath("book");
+  BOOST_REQUIRE(QDir().mkpath(inputDir));
+  BOOST_REQUIRE(!Tests::saveTextPageScan(inputDir + QStringLiteral("/p1.png"), 300).imageInfo().empty());
+
+  {
+    CommandLineRun::Options opts;
+    opts.inputFolder = inputDir;
+    opts.profile = QStringLiteral("Default");
+    opts.lastStep = CommandLineRun::Options::MARGINS;
+    opts.applyJson = R"json({
+      "schemaVersion": 1,
+      "edits": [
+        {
+          "pages": "1",
+          "selectContent": { "mode": "manual", "contentBox": { "x": 0.1, "y": 0.1, "w": 0.8, "h": 0.8 } }
+        }
+      ]
+    })json";
+    QString out;
+    QString err;
+    QTextStream outStream(&out);
+    QTextStream errStream(&err);
+    BOOST_REQUIRE_EQUAL(CommandLineRun::run(opts, outStream, errStream, std::atomic<bool>(false)),
+                        CommandLineRun::SUCCESS);
+  }
+
+  const QString projectFile = inputDir + QStringLiteral("/book.ScanTailor");
+  for (const CommandLineRun::Options::LastStep step :
+       {CommandLineRun::Options::DESKEW, CommandLineRun::Options::MARGINS}) {
+    CommandLineRun::Options opts;
+    opts.projectFile = projectFile;
+    opts.lastStep = step;
+    opts.applyJson = R"json({
+      "schemaVersion": 1,
+      "edits": [
+        {
+          "pages": "1",
+          "selectContent": { "mode": "disabled" }
+        }
+      ]
+    })json";
+    QString out;
+    QString err;
+    QTextStream outStream(&out);
+    QTextStream errStream(&err);
+    BOOST_CHECK_MESSAGE(
+        CommandLineRun::run(opts, outStream, errStream, std::atomic<bool>(false)) == CommandLineRun::SUCCESS,
+        err.toStdString());
+
+    QString infoOut;
+    QString infoErr;
+    QTextStream infoOutStream(&infoOut);
+    QTextStream infoErrStream(&infoErr);
+    BOOST_CHECK_EQUAL(CommandLineRun::projectInfo(projectFile, infoOutStream, infoErrStream), CommandLineRun::SUCCESS);
+    const QJsonObject info = QJsonDocument::fromJson(infoOut.toUtf8()).object();
+    const QJsonArray pages = info["pages"].toArray();
+    BOOST_REQUIRE_EQUAL(pages.size(), 1);
+    const QJsonObject sc = pages[0].toObject()["selectContent"].toObject();
+    BOOST_CHECK_EQUAL(sc["mode"].toString().toStdString(), "disabled");
+    BOOST_CHECK(!sc.contains(QStringLiteral("contentBox")));
+  }
+}
+
+BOOST_AUTO_TEST_CASE(test_apply_non_mm_profile_unit_conversion) {
+  QTemporaryDir dir;
+  BOOST_REQUIRE(dir.isValid());
+  const QString inputDir = dir.filePath("book");
+  const QString profilesDir = dir.filePath("profiles");
+  BOOST_REQUIRE(QDir().mkpath(inputDir));
+  BOOST_REQUIRE(QDir().mkpath(profilesDir));
+  BOOST_REQUIRE(!Tests::saveTextPageScan(inputDir + QStringLiteral("/p1.png"), 300).imageInfo().empty());
+
+  DefaultParams cmProfile = DefaultParams().inUnits(CENTIMETRES);
+  BOOST_REQUIRE(cmProfile.getUnits() == CENTIMETRES);
+  BOOST_REQUIRE(DefaultParamsProfileManager(profilesDir).writeProfile(cmProfile, QStringLiteral("cm_profile")));
+  const QString profilePath = profilesDir + QStringLiteral("/cm_profile.stp");
+
+  const QByteArray applyJson = R"json({
+    "schemaVersion": 1,
+    "project": {
+      "outputSizeOptions": {
+        "ownTargetSize": true,
+        "targetSizeMM": { "width": 150.0, "height": 220.0 }
+      },
+      "pageDetection": {
+        "boxMM": { "width": 140.0, "height": 210.0 }
+      }
+    },
+    "defaults": {
+      "selectContent": {
+        "pageRectSize": { "width": 190.0, "height": 270.0 }
+      },
+      "margins": {
+        "top": 15.0,
+        "bottom": 20.0,
+        "left": 10.0,
+        "right": 25.0
+      }
+    }
+  })json";
+
+  // 1. Direct check on applyToStartValues with CENTIMETRES and INCHES profiles.
+  {
+    ProjectEditApplier::Document doc;
+    QString err;
+    BOOST_REQUIRE_MESSAGE(ProjectEditApplier::parse(applyJson, &doc, &err), err.toStdString());
+
+    DefaultParams startCm = DefaultParams().inUnits(CENTIMETRES);
+    ProjectEditApplier::applyToStartValues(doc, startCm);
+    BOOST_CHECK_CLOSE(startCm.getPageLayoutParams().getHardMargins().top(), 1.5, 1e-4);
+    BOOST_CHECK_CLOSE(startCm.getPageLayoutParams().getHardMargins().bottom(), 2.0, 1e-4);
+    BOOST_CHECK_CLOSE(startCm.getPageLayoutParams().getHardMargins().left(), 1.0, 1e-4);
+    BOOST_CHECK_CLOSE(startCm.getPageLayoutParams().getHardMargins().right(), 2.5, 1e-4);
+    BOOST_CHECK_CLOSE(startCm.getPageLayoutParams().getOutputSizeOptions().targetSizeMM().width(), 15.0, 1e-4);
+    BOOST_CHECK_CLOSE(startCm.getPageLayoutParams().getOutputSizeOptions().targetSizeMM().height(), 22.0, 1e-4);
+    BOOST_CHECK_CLOSE(startCm.getSelectContentParams().getPageRectSize().width(), 19.0, 1e-4);
+    BOOST_CHECK_CLOSE(startCm.getSelectContentParams().getPageRectSize().height(), 27.0, 1e-4);
+    BOOST_CHECK_CLOSE(startCm.getSelectContentParams().getPageDetectionBox().width(), 14.0, 1e-4);
+    BOOST_CHECK_CLOSE(startCm.getSelectContentParams().getPageDetectionBox().height(), 21.0, 1e-4);
+
+    DefaultParams startIn = DefaultParams().inUnits(INCHES);
+    ProjectEditApplier::applyToStartValues(doc, startIn);
+    BOOST_CHECK_CLOSE(startIn.getPageLayoutParams().getHardMargins().left(), 10.0 / 25.4, 1e-4);
+    BOOST_CHECK_CLOSE(startIn.getPageLayoutParams().getOutputSizeOptions().targetSizeMM().width(), 150.0 / 25.4, 1e-4);
+    BOOST_CHECK_CLOSE(startIn.getSelectContentParams().getPageRectSize().width(), 190.0 / 25.4, 1e-4);
+  }
+
+  // 2. End-to-end folder run with cm_profile.stp + --project-info returns mm everywhere.
+  CommandLineRun::Options opts;
+  opts.inputFolder = inputDir;
+  opts.profile = profilePath;
+  opts.lastStep = CommandLineRun::Options::MARGINS;
+  opts.applyJson = applyJson;
+
+  QString out;
+  QString err;
+  QTextStream outStream(&out);
+  QTextStream errStream(&err);
+  BOOST_CHECK_MESSAGE(
+      CommandLineRun::run(opts, outStream, errStream, std::atomic<bool>(false)) == CommandLineRun::SUCCESS,
+      err.toStdString());
+
+  const QString projectFile = inputDir + QStringLiteral("/book.ScanTailor");
+  QString infoOut;
+  QString infoErr;
+  QTextStream infoOutStream(&infoOut);
+  QTextStream infoErrStream(&infoErr);
+  BOOST_CHECK_EQUAL(CommandLineRun::projectInfo(projectFile, infoOutStream, infoErrStream), CommandLineRun::SUCCESS);
+  const QJsonObject info = QJsonDocument::fromJson(infoOut.toUtf8()).object();
+
+  const QJsonObject oso = info["project"].toObject()["outputSizeOptions"].toObject();
+  BOOST_CHECK_CLOSE(oso["targetSizeMM"].toObject()["width"].toDouble(), 150.0, 1e-4);
+  BOOST_CHECK_CLOSE(oso["targetSizeMM"].toObject()["height"].toDouble(), 220.0, 1e-4);
+
+  const QJsonObject pd = info["project"].toObject()["pageDetection"].toObject();
+  BOOST_CHECK_CLOSE(pd["boxMM"].toObject()["width"].toDouble(), 140.0, 1e-4);
+  BOOST_CHECK_CLOSE(pd["boxMM"].toObject()["height"].toDouble(), 210.0, 1e-4);
+
+  const QJsonObject def = info["defaults"].toObject();
+  const QJsonObject defPageRectSize = def["selectContent"].toObject()["pageRectSize"].toObject();
+  BOOST_CHECK_CLOSE(defPageRectSize["width"].toDouble(), 190.0, 1e-4);
+  BOOST_CHECK_CLOSE(defPageRectSize["height"].toDouble(), 270.0, 1e-4);
+
+  const QJsonObject defMargins = def["margins"].toObject();
+  BOOST_CHECK_CLOSE(defMargins["top"].toDouble(), 15.0, 1e-4);
+  BOOST_CHECK_CLOSE(defMargins["bottom"].toDouble(), 20.0, 1e-4);
+  BOOST_CHECK_CLOSE(defMargins["left"].toDouble(), 10.0, 1e-4);
+  BOOST_CHECK_CLOSE(defMargins["right"].toDouble(), 25.0, 1e-4);
+
+  const QJsonObject pageMargins = info["pages"].toArray()[0].toObject()["margins"].toObject();
+  BOOST_CHECK_CLOSE(pageMargins["top"].toDouble(), 15.0, 1e-4);
+  BOOST_CHECK_CLOSE(pageMargins["bottom"].toDouble(), 20.0, 1e-4);
+  BOOST_CHECK_CLOSE(pageMargins["left"].toDouble(), 10.0, 1e-4);
+  BOOST_CHECK_CLOSE(pageMargins["right"].toDouble(), 25.0, 1e-4);
+}
+
+BOOST_AUTO_TEST_CASE(test_output_batch_cache_hit_and_missing_file_rerender) {
+  QTemporaryDir dir;
+  BOOST_REQUIRE(dir.isValid());
+  const QString inputDir = dir.filePath("book");
+  BOOST_REQUIRE(QDir().mkpath(inputDir));
+  BOOST_REQUIRE(!Tests::saveTextPageScan(inputDir + QStringLiteral("/p1.png"), 300).imageInfo().empty());
+
+  const QString projectFile = inputDir + QStringLiteral("/book.ScanTailor");
+  {
+    CommandLineRun::Options opts;
+    opts.inputFolder = inputDir;
+    opts.profile = QStringLiteral("Default");
+    opts.lastStep = CommandLineRun::Options::OUTPUT;
+    QString out;
+    QString err;
+    QTextStream outStream(&out);
+    QTextStream errStream(&err);
+    BOOST_CHECK_EQUAL(CommandLineRun::run(opts, outStream, errStream, std::atomic<bool>(false)),
+                      CommandLineRun::SUCCESS);
+  }
+
+  const QDir outDir(inputDir + QStringLiteral("/out"));
+  const QStringList tifs = outDir.entryList({QStringLiteral("*.tif")}, QDir::Files);
+  BOOST_REQUIRE_EQUAL(tifs.size(), 1);
+  const QString outFile = outDir.filePath(tifs[0]);
+  const QFileInfo firstInfo(outFile);
+  const QDateTime firstMtime = firstInfo.lastModified();
+  const qint64 firstSize = firstInfo.size();
+  BOOST_REQUIRE(firstSize > 0);
+
+  // Advance past the 1-second mtime boundary so an accidental rewrite would produce a newer timestamp.
+  while (QDateTime::currentSecsSinceEpoch() <= firstMtime.toSecsSinceEpoch()) {
+    QThread::msleep(50);
+  }
+
+  // Second run on unchanged project: cache hit skips re-rendering and leaves the existing TIFF untouched.
+  {
+    CommandLineRun::Options opts;
+    opts.projectFile = projectFile;
+    opts.lastStep = CommandLineRun::Options::OUTPUT;
+    QString out;
+    QString err;
+    QTextStream outStream(&out);
+    QTextStream errStream(&err);
+    BOOST_CHECK_EQUAL(CommandLineRun::run(opts, outStream, errStream, std::atomic<bool>(false)),
+                      CommandLineRun::SUCCESS);
+  }
+  const QFileInfo secondInfo(outFile);
+  BOOST_CHECK(secondInfo.exists());
+  BOOST_CHECK_EQUAL(secondInfo.size(), firstSize);
+  BOOST_CHECK(secondInfo.lastModified() == firstMtime);
+
+  // Delete the output TIFF: cache check detects the missing file and cleanly re-renders it.
+  BOOST_REQUIRE(QFile::remove(outFile));
+  BOOST_REQUIRE(!QFileInfo::exists(outFile));
+  {
+    CommandLineRun::Options opts;
+    opts.projectFile = projectFile;
+    opts.lastStep = CommandLineRun::Options::OUTPUT;
+    QString out;
+    QString err;
+    QTextStream outStream(&out);
+    QTextStream errStream(&err);
+    BOOST_CHECK_EQUAL(CommandLineRun::run(opts, outStream, errStream, std::atomic<bool>(false)),
+                      CommandLineRun::SUCCESS);
+  }
+  const QFileInfo thirdInfo(outFile);
+  BOOST_CHECK(thirdInfo.exists());
+  BOOST_CHECK_EQUAL(thirdInfo.size(), firstSize);
 }
 
 BOOST_AUTO_TEST_SUITE_END()
