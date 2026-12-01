@@ -537,13 +537,14 @@ def build_server(
 
     @server.tool(
         description=(
-            "Apply per-page edits, per-image edits, and/or project-wide settings to an existing "
-            ".ScanTailor project via scantailor-ocr-cli --apply and reprocess up to 'last_step'. "
-            "Returns a job_id (poll with run_status). 'edits' holds per-page overrides (deskew, "
-            "selectContent, margins, output) using the same nested schema as project_info (e.g. "
-            "{'pages': [{'file': 'IMG_0012.jpg', 'side': 'left'}], 'deskew': {'angleDeg': 1.4}, "
-            "'output': {'colorMode': 'color-grayscale'}}). 'image_edits' holds per-image "
-            "overrides (fixOrientation, pageSplit). For existing projects, consider running with "
+            "Apply per-page edits, per-image edits, project defaults, and/or project-wide "
+            "settings to an existing .ScanTailor project via scantailor-ocr-cli --apply and "
+            "reprocess up to 'last_step'. Returns a job_id (poll with run_status). 'edits' holds "
+            "per-page overrides (deskew, selectContent, margins, output) using the same nested "
+            "schema as project_info (e.g. {'pages': [{'file': 'IMG_0012.jpg', 'side': 'left'}], "
+            "'deskew': {'angleDeg': 1.4}, 'output': {'colorMode': 'color-grayscale'}}). "
+            "'image_edits' holds per-image overrides (fixOrientation, pageSplit), and 'defaults' "
+            "updates project-level default settings. For existing projects, consider running with "
             "save_project=false first to verify before saving."
         )
     )
@@ -551,6 +552,7 @@ def build_server(
         project: str,
         edits: list[dict[str, Any]] | None = None,
         image_edits: list[dict[str, Any]] | None = None,
+        defaults: dict[str, Any] | None = None,
         project_settings: dict[str, Any] | None = None,
         pages: str | list[str | int] | None = None,
         first_step: str | None = None,
@@ -562,11 +564,14 @@ def build_server(
     ) -> dict[str, Any]:
         apply_doc = _build_apply_document(
             project_settings=project_settings,
+            defaults=defaults,
             edits=edits,
             image_edits=image_edits,
         )
         if apply_doc is None:
-            _tool_error("Provide at least one of 'edits', 'image_edits', or 'project_settings'.")
+            _tool_error(
+                "Provide at least one of 'edits', 'image_edits', 'defaults', or 'project_settings'."
+            )
         job = await job_manager.start_job(
             ctx,
             project=project,

@@ -473,8 +473,51 @@ def test_project_apply_edits_requires_any_edit_field(
         async with Client(server, raise_exceptions=False) as client:
             r = await client.call_tool("project_apply_edits", {"project": str(project)})
             assert r.is_error is True
-            assert "image_edits" in r.content[0].text
+            msg = r.content[0].text
+            for field in ("edits", "image_edits", "defaults", "project_settings"):
+                assert field in msg
             assert state["job_manager"].jobs == {}
+
+    run_async(main())
+
+
+def test_project_apply_edits_forwards_defaults_to_apply_json(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    allowed = tmp_path / "allowed"
+    allowed.mkdir()
+    project = allowed / "book.ScanTailor"
+    project.write_text("<project/>")
+
+    captured_apply: list[dict] = []
+    _install_fake_cli(monkeypatch, captured_apply)
+
+    defaults = {"selectContent": {"pageRectSize": {"width": 140.0, "height": 210.0}}}
+    assert _build_apply_document(defaults=defaults) == {
+        "schemaVersion": 1,
+        "defaults": defaults,
+    }
+
+    async def main():
+        server, state = build_server([allowed])
+        async with Client(server, raise_exceptions=False) as client:
+            r = await client.call_tool(
+                "project_apply_edits",
+                {
+                    "project": str(project),
+                    "last_step": "margins",
+                    "defaults": defaults,
+                },
+            )
+            assert r.is_error is False
+            job = state["job_manager"].jobs[r.structured_content["job_id"]]
+            await job.finished.wait()
+            assert captured_apply == [
+                {
+                    "schemaVersion": 1,
+                    "defaults": defaults,
+                }
+            ]
 
     run_async(main())
 

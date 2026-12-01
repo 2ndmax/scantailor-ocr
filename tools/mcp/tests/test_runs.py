@@ -1422,3 +1422,53 @@ def test_run_start_project_mode_color_mode_detect(cli, tmp_path: Path):
             assert page["colorMode"] in ("black-and-white", "color-grayscale", "mixed")
 
     asyncio.run(main())
+
+
+def test_project_apply_edits_defaults_and_select_content_disabled(cli, tmp_path: Path):
+    allowed = tmp_path / "allowed"
+    allowed.mkdir()
+    book = make_book(allowed / "book", 2)
+
+    async def main():
+        server, _ = build_server([allowed])
+        async with Client(server) as client:
+            r = await client.call_tool(
+                "run_start",
+                {"folder": str(book), "profile": "Default", "last_step": "margins"},
+            )
+            sc, _ = await wait_finished(client, r.structured_content["job_id"])
+            assert sc["state"] == "succeeded"
+
+            project = book / "book.ScanTailor"
+            r_edit = await client.call_tool(
+                "project_apply_edits",
+                {
+                    "project": str(project),
+                    "last_step": "margins",
+                    "save_project": True,
+                    "defaults": {
+                        "selectContent": {
+                            "pageRectSize": {"width": 140.0, "height": 210.0},
+                        }
+                    },
+                    "edits": [
+                        {
+                            "pages": "1",
+                            "selectContent": {"mode": "disabled"},
+                        }
+                    ],
+                },
+            )
+            assert r_edit.is_error is False
+            sc_edit, _ = await wait_finished(client, r_edit.structured_content["job_id"])
+            assert sc_edit["state"] == "succeeded"
+
+            info = await client.call_tool("project_info", {"project": str(project)})
+            assert info.is_error is False
+            data = info.structured_content["project"]
+            page_rect_size = data["defaults"]["selectContent"]["pageRectSize"]
+            assert abs(page_rect_size["width"] - 140.0) < 1e-3
+            assert abs(page_rect_size["height"] - 210.0) < 1e-3
+            assert data["pages"][0]["selectContent"]["mode"] == "disabled"
+
+    asyncio.run(main())

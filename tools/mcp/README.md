@@ -198,10 +198,10 @@ the report are saved. Returns immediately; the final result is available through
 `run_status`. A finished job is not an error.
 
 **`project_apply_edits`** (`project`, at least one of `edits`, `image_edits`,
-`project_settings`; optional `pages`, `first_step`, `last_step` default
-`"output"`, `save_project` default `true`, `output_folder`, `threads`). Applies
-settings/overrides to an existing `.ScanTailor` project via `--apply` and
-reprocesses up to `last_step`. Returns `job_id` immediately (poll with
+`defaults`, `project_settings`; optional `pages`, `first_step`, `last_step`
+default `"output"`, `save_project` default `true`, `output_folder`, `threads`).
+Applies settings/overrides to an existing `.ScanTailor` project via `--apply`
+and reprocesses up to `last_step`. Returns `job_id` immediately (poll with
 `run_status`). Consider `save_project=false` first to verify before saving.
 
 **`page_preview`** (`project`, `page`: 1-based index or filename with optional
@@ -239,10 +239,11 @@ for `--apply` from `project_settings` (`project`), `defaults`, `image_edits`
   - `blackOnWhiteDetection` (bool), `blackOnWhiteAtOutput` (bool)
   - `outputSizeOptions`: `{ownTargetSize (bool), targetSizeMM: {width, height}, maxEnlargePercent (100..1000), minReducePercent (1..100)}`
   - `pageDetection`: `{boxMM: {width, height}, tolerance (0.0..1.0)}`
-- **`defaults`** (start values for `folder` runs; per-step objects without selectors):
+- **`defaults`** (start values for `folder` runs or project-level default updates via `project_apply_edits`; per-step objects without selectors):
   `fixOrientation` (`rotation`), `pageSplit` (`layoutType`, `detectionMethod`),
   `deskew` (`mode`, `angleDeg`, `obliqueMode`), `selectContent` (`mode`,
-  `pageDetectionMode`, `fineTuneCorners`, `detectionOptions`), `margins`
+  `pageDetectionMode`, `pageRectSize: {width, height}` in mm, `fineTuneCorners`,
+  `detectionOptions`), `margins`
   (`top`, `bottom`, `left`, `right`, `autoMargins`, `alignment`), and `output`
   (same fields as `edits[].output` except `blackOnWhite`).
 - **`imageEdits`** (`image_edits`, list of `{images, ...}`):
@@ -253,7 +254,7 @@ for `--apply` from `project_settings` (`project`), `defaults`, `image_edits`
 - **`edits`** (`edits`, list of `{pages, ...}`):
   - `pages`: `"all"`, spec string (e.g. `"1,3-5"`, `"IMG_0012.jpg:L"`), or `[{file, side?}]`
   - `deskew`: `{mode, angleDeg, obliqueMode, obliqueDeg}`
-  - `selectContent`: `{mode, contentBox: {x,y,w,h}, pageDetectionMode ("auto"|"manual"|"disabled"), pageRect: {x,y,w,h}, fineTuneCorners, detectionOptions: {fillFactor, borderTolerance, ignorePageBox}}`
+  - `selectContent`: `{mode ("auto"|"manual"|"disabled"), contentBox: {x,y,w,h}, pageDetectionMode ("auto"|"manual"|"disabled"), pageRect: {x,y,w,h}, fineTuneCorners, detectionOptions: {fillFactor, borderTolerance, ignorePageBox}}`
   - `margins`: `{top, bottom, left, right, autoMargins, alignment: {vertical, horizontal, null, scaleToFit}}`
   - `output`: `{dpi, dpiY, colorMode, binarizationMethod, thresholdAdjustment, despeckle|despeckleLevel, dewarping|dewarpingMode, fillOffcut, fillOutsidePageBox, fillMargins, fillingColor, normalizeIlluminationBW, normalizeIlluminationColor, grayscaleOutput, dewarpingPostDeskew, dewarpingEvenOutLetterWidths, depthPerception, blackOnWhite}`
 
