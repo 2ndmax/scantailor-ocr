@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "edits": [
+    {
+      "pages": "all",
+      "deskew": { "mode": "manual", "angleDeg": -1.25, "obliqueMode": "manual", "obliqueDeg": 0.25 },
+      "selectContent": {
+        "mode": "manual",
+        "contentBox": { "x": 0.1, "y": 0.1, "w": 0.8, "h": 0.8 },
+        "pageDetectionMode": "manual",
+        "pageRect": { "x": 0.05, "y": 0.05, "w": 0.9, "h": 0.9 }
+      },
+      "margins": { "top": 5.5, "bottom": 6.0, "left": 4.0, "right": 4.5, "alignment": { "isNull": true } }
+    },
+    {
+      "pages": [{ "file": "page1.tif" }],
+      "output": {
+        "dpi": 400,
+        "dpiY": 400,
+        "colorMode": "mixed",
+        "dewarping": "auto",
+        "dewarpingOptions": { "needPostDeskew": true, "evenOutLetterWidths": false },
+        "depthPerception": 2.2,
+        "fillMargins": true,
+        "fillOffcut": true,
+        "fillOutsidePageBox": false,
+        "fillingColor": "background",
+        "normalizeIllumination": true,
+        "blackOnWhite": true,
+        "pictureShapeOptions": { "pictureShape": "rectangular", "sensitivity": 80, "higherSearchSensitivity": true },
+        "splittingOptions": { "splitOutput": true, "splittingMode": "bw-foreground", "originalBackgroundEnabled": false },
+        "photoAdjustments": { "temperature": 10, "tint": -5, "exposure": 0.25, "contrast": 15, "highlights": -10, "shadows": 20, "whites": 5, "blacks": -5, "keepWhite": true }
+      }
+    }
+  ]
+}

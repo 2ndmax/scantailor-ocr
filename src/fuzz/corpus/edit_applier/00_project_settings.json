@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "project": {
+    "layoutDirection": "ltr",
+    "ocr": { "languages": ["deu", "eng"], "pageLayout": 3 },
+    "exportFormats": ["pdf", "txt"],
+    "pdf": {
+      "pdfA": true,
+      "textLayer": true,
+      "bitonalCompression": "jbig2",
+      "colorCompression": "jpeg",
+      "colorQuality": 85,
+      "backgroundScale": 2
+    },
+    "tiffCompression": { "bw": "ccitt_g4", "color": "lzw", "jpegQuality": 80, "palette": "deflate" },
+    "blackOnWhiteDetection": true,
+    "blackOnWhiteAtOutput": false,
+    "outputSizeOptions": { "ownTargetSize": true, "targetSizeMM": { "width": 210, "height": 297 }, "maxEnlargePercent": 150, "minReducePercent": 50 },
+    "pageDetection": { "boxMM": { "width": 148, "height": 210 }, "tolerance": 0.1 }
+  }
+}

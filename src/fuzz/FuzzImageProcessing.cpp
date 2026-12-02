@@ -38,6 +38,7 @@
 #include <ImageTransformation.h>
 #include <KnnDenoiser.h>
 #include <NullTaskStatus.h>
+#include <OrientationDetector.h>
 #include <OrthogonalRotation.h>
 #include <PolynomialSurface.h>
 #include <Posterizer.h>
@@ -53,6 +54,7 @@
 #include <QDomDocument>
 #include <QImage>
 #include <algorithm>
+#include <cstdlib>
 #include <cstring>
 #include <iterator>
 #include <new>
@@ -64,6 +66,7 @@
 #include "filters/output/BlackWhiteOptions.h"
 #include "filters/output/ColorCommonOptions.h"
 #include "filters/output/DepthPerception.h"
+#include "filters/output/PhotoAdjustments.h"
 #include "filters/page_split/PageLayout.h"
 #include "filters/page_split/PageLayoutEstimator.h"
 #include "filters/select_content/ContentBoxFinder.h"
@@ -380,16 +383,50 @@ void colorModeDetection(const Input& in) {
   (void) ColorModeDetector::detect(in.image, options, NullTaskStatus());
 }
 
+// 8: automatic 0/90/180/270 orientation detection via Leptonica.
+void orientationDetection(const Input& in) {
+  const OrientationDetector::Result res = OrientationDetector::detect(in.image, in.dpi);
+  if ((res.angle != 0) && (res.angle != 90) && (res.angle != 180) && (res.angle != 270)) {
+    std::abort();
+  }
+}
+
+// 9: manual photo adjustments (tone curve, white balance, optional mask and inverted mode).
+void photoAdjustments(const Input& in) {
+  const uint8_t* s = in.settings;
+  output::PhotoAdjustments adj;
+  adj.setTemperature(std::clamp(s8(s[0]), -100, 100));
+  adj.setTint(std::clamp(s8(s[1]), -100, 100));
+  adj.setExposure(std::clamp(s8(s[2]) / 50.0, -2.0, 2.0));
+  adj.setContrast(std::clamp(s8(s[3]), -100, 100));
+  adj.setHighlights(std::clamp(s8(s[4]), -100, 100));
+  adj.setShadows(std::clamp(s8(s[5]), -100, 100));
+  adj.setWhites(std::clamp(s8(s[6]), -100, 100));
+  adj.setBlacks(std::clamp(s8(s[7] & 0x7F), -100, 100));
+  adj.setKeepWhite((s[7] & 0x80) != 0);
+
+  QImage img = in.image;
+  const bool inverted = (s[6] & 1) != 0;
+  if ((s[5] & 1) != 0) {
+    const BinaryImage mask(GrayImage(img), 128);
+    adj.applyInPlace(img, &mask, inverted);
+  } else {
+    adj.applyInPlace(img, nullptr, inverted);
+  }
+}
+
 // The order is the group number of the seeds; append new groups at the end.
 void (*const groups[])(const Input&) = {
-    binarization,        // 0
-    despeckling,         // 1
-    deskewing,           // 2
-    pageSplitting,       // 3
-    contentSelection,    // 4
-    autoDewarping,       // 5
-    colorProcessing,     // 6
-    colorModeDetection,  // 7
+    binarization,          // 0
+    despeckling,           // 1
+    deskewing,             // 2
+    pageSplitting,         // 3
+    contentSelection,      // 4
+    autoDewarping,         // 5
+    colorProcessing,       // 6
+    colorModeDetection,    // 7
+    orientationDetection,  // 8
+    photoAdjustments,      // 9
 };
 }  // namespace
 

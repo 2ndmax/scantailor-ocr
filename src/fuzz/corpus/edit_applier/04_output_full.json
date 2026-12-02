@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "edits": [
+    {
+      "pages": "1-2",
+      "output": {
+        "colorMode": "color",
+        "grayscaleOutput": false,
+        "blackWhiteOptions": {
+          "binarizationMethod": "wolf",
+          "thresholdAdjustment": 4,
+          "windowSize": 200,
+          "coef": 0.3,
+          "lowerBound": 10,
+          "upperBound": 245,
+          "coloredDimming": { "enabled": true, "strength": 50 },
+          "colorSegmenterOptions": { "enabled": true, "noiseReduction": 7, "redThresholdAdjustment": 0, "greenThresholdAdjustment": 0, "blueThresholdAdjustment": 0 }
+        },
+        "denoise": {
+          "wiener": { "enabled": true, "windowSize": 5, "strength": 25 },
+          "subtractBackground": { "enabled": true, "windowSize": 50 },
+          "chromaDenoise": { "enabled": true, "strength": 30 },
+          "knn": { "enabled": false, "windowSize": 5, "strength": 10 }
+        },
+        "sharpen": { "enabled": true, "amount": 40, "radius": 1.5, "threshold": 3 },
+        "posterization": { "enabled": true, "level": 4, "normalizationEnabled": true, "forceBlackAndWhite": false }
+      }
+    }
+  ]
+}

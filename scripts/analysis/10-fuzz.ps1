@@ -99,7 +99,7 @@ $targets = @(
     @{ Name = 'fuzz_project_reader'; Title = 'reading project files'; Seeds = 'project'; Dict = 'project.dict' }
     @{ Name = 'fuzz_filter_params'; Title = 'filter settings in project files'; Seeds = 'filter_params'
        Dict = 'filter_params.dict' }
-    @{ Name = 'fuzz_image_processing'; Title = 'processing a page (binarization, despeckling, deskew, split, content, dewarping, color)'
+    @{ Name = 'fuzz_image_processing'; Title = 'processing a page (binarization, despeckling, deskew, split, content, dewarping, color, orientation, photo)'
        Seeds = 'processing'; Dict = ''; Args = $slowInputs }
     @{ Name = 'fuzz_profile_reader'; Title = 'reading profile files (default parameters)'; Seeds = 'profile'
        Dict = 'profile.dict' }
@@ -109,6 +109,12 @@ $targets = @(
        Seeds = 'geometry'; Dict = 'geometry.dict' }
     @{ Name = 'fuzz_pdf_export'; Title = 'the PDF export of a page (image compression, text layer, file structure), with plausibility checks'
        Seeds = 'pdf_export'; Dict = '' }
+    @{ Name = 'fuzz_project_edit_applier'; Title = 'parsing and applying --apply JSON edit files, with JSON roundtrip checks'
+       Seeds = 'edit_applier'; Dict = 'edit_applier.dict' }
+    @{ Name = 'fuzz_imageproc_diff'; Title = 'differential imageproc checks (seedFillGray vs slow, padded strides, binary vs gray)'
+       Seeds = 'imageproc_diff'; Dict = '' }
+    @{ Name = 'fuzz_text_and_relink'; Title = 'OCR text outputs (XML/ALTO escaping), ProjectRelinker, and SmartFilenameOrdering'
+       Seeds = 'text_and_relink'; Dict = '' }
 )
 # The findings of all targets are reported, also of those not run this time: the log is written
 # anew, and 90-merge-findings.ps1 reads only this one.

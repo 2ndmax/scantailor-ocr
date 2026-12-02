@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "defaults": {
+    "fixOrientation": { "rotation": 90 },
+    "pageSplit": { "layoutType": "two-pages", "detectionMethod": "content" },
+    "deskew": { "mode": "auto", "detection": "top-edge", "obliqueMode": "manual", "obliqueDeg": 0.5 },
+    "selectContent": {
+      "mode": "auto",
+      "pageDetectionMode": "manual",
+      "pageRectSizeMM": { "width": 150, "height": 220 },
+      "fineTuneCorners": true,
+      "detectionOptions": { "fillFactor": 60, "borderTolerance": 15, "ignorePageBox": false }
+    },
+    "margins": { "top": 10, "bottom": 12, "left": 8, "right": 8, "autoMargins": false, "alignment": { "vertical": "center", "horizontal": "center", "scaleToFit": true } },
+    "output": { "dpi": 600, "colorMode": "bw", "binarizationMethod": "sauvola", "thresholdAdjustment": -5, "despeckle": 2.0 }
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "imageEdits": [
+    {
+      "images": "1",
+      "dpi": "600x300",
+      "fixOrientation": { "rotation": 180, "trim": { "enabled": true, "left": 10, "top": 20, "right": 10, "bottom": 20 } }
+    },
+    {
+      "images": [{ "file": "spread.tif" }],
+      "leftHalfRemoved": false,
+      "rightHalfRemoved": false,
+      "pageSplit": {
+        "layoutType": "two-pages",
+        "mode": "manual",
+        "splitLines": [{ "p1": { "x": 0.5, "y": 0.0 }, "p2": { "x": 0.5, "y": 1.0 } }]
+      }
+    }
+  ]
+}
