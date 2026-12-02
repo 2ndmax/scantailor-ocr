@@ -1146,9 +1146,7 @@ def test_project_modify_pages_cli_args_and_forwarding(
     run_async(main())
 
 
-def test_project_modify_pages_validation_errors(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-):
+def test_project_modify_pages_validation_errors(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     allowed = (tmp_path / "allowed").resolve()
     allowed.mkdir()
     outside = (tmp_path / "outside").resolve()
@@ -1393,9 +1391,7 @@ def test_project_relink_dry_run_prefix_map_and_options(
     run_async(main())
 
 
-def test_project_relink_refused_and_cli_errors(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-):
+def test_project_relink_refused_and_cli_errors(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     allowed = (tmp_path / "allowed").resolve()
     allowed.mkdir()
     project = allowed / "book.ScanTailor"
@@ -1448,9 +1444,7 @@ def test_project_relink_refused_and_cli_errors(
     run_async(main())
 
 
-def test_project_relink_validation_errors(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-):
+def test_project_relink_validation_errors(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     allowed = (tmp_path / "allowed").resolve()
     allowed.mkdir()
     outside = (tmp_path / "outside").resolve()

@@ -863,9 +863,7 @@ def build_server(
             resolved_out = (
                 resolve_allowed_path(output_folder, roots) if output_folder is not None else None
             )
-            resolved_save_as = (
-                resolve_allowed_path(save_as, roots) if save_as is not None else None
-            )
+            resolved_save_as = resolve_allowed_path(save_as, roots) if save_as is not None else None
             resolved_prefixes: list[tuple[str, Path]] = []
             if prefix_map is not None:
                 for old_prefix, new_prefix in prefix_map.items():

@@ -77,9 +77,7 @@ def _normalize_pages_spec(value: Any, name: str) -> str:
                 _tool_error(f"The {name} list must contain positive integers or filenames.")
         spec = ",".join(items)
     else:
-        _tool_error(
-            f"The {name} parameter must be a string or a list of page indices/filenames."
-        )
+        _tool_error(f"The {name} parameter must be a string or a list of page indices/filenames.")
     if not spec:
         _tool_error(f"The {name} parameter must not be empty.")
     return spec
