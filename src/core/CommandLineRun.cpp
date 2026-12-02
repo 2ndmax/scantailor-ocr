@@ -552,11 +552,18 @@ std::optional<ProjectSession> createFolderProject(const CommandLineRun::Options&
 
 /**
  * The session of a project file: refuses, after telling \p err, what it can't be processed with
- * (an older or damaged project, one without images or without a usable DPI).
+ * (an older or damaged project, one without images or without a usable DPI). When \p runOptions
+ * and/or \p editDoc are passed from a run, repairs missing/doubtful DPIs via imageEdits[].dpi
+ * and/or --dpi-fix before the missing-DPI check.
  */
 std::optional<ProjectSession> loadExistingProject(const ProjectReader& reader,
                                                   QTextStream& err,
-                                                  ProjectSession::LoadMode mode) {
+                                                  ProjectSession::LoadMode mode,
+                                                  const CommandLineRun::Options* runOptions = nullptr,
+                                                  const ProjectEditApplier::Document* editDoc = nullptr,
+                                                  QTextStream* out = nullptr,
+                                                  QStringList* fixedFilesOut = nullptr,
+                                                  CommandLineRun::ExitCode* errorExit = nullptr) {
   // The app asks what to do with these; here they are left to the app.
   if (reader.isFromOlderVersion()) {
     err << CommandLineRun::tr(
@@ -578,6 +585,36 @@ std::optional<ProjectSession> loadExistingProject(const ProjectReader& reader,
     err << CommandLineRun::tr("The project has no images.") << Qt::endl;
     return std::nullopt;
   }
+
+  const bool hasApplyDpiEdits
+      = editDoc
+        && std::any_of(editDoc->imageEdits.begin(), editDoc->imageEdits.end(),
+                       [](const ProjectEditApplier::ImageEditEntry& entry) { return entry.patches.dpi.has_value(); });
+  const bool hasDpiFix = runOptions && runOptions->dpiFix.has_value();
+  if (hasApplyDpiEdits || hasDpiFix) {
+    std::vector<ImageFileInfo> files = reader.pages()->toImageFileInfo();
+    if (hasApplyDpiEdits) {
+      QString applyDpiError;
+      if (!ProjectEditApplier::applyImageDpisToFiles(*editDoc, &files, &applyDpiError)) {
+        err << applyDpiError << Qt::endl;
+        if (errorExit) {
+          *errorExit = CommandLineRun::USAGE_ERROR;
+        }
+        return std::nullopt;
+      }
+    }
+    if (hasDpiFix && out) {
+      QStringList fixedFiles;
+      if (!validateAndApplyDpi(*runOptions, *out, err, files, &fixedFiles)) {
+        return std::nullopt;
+      }
+      if (fixedFilesOut != nullptr) {
+        *fixedFilesOut = std::move(fixedFiles);
+      }
+    }
+    reader.pages()->updateMetadataFrom(files);
+  }
+
   const QStringList noDpi = filesWithoutDpi(*reader.pages());
   if (!noDpi.isEmpty()) {
     err << CommandLineRun::tr(
@@ -981,17 +1018,18 @@ bool validateReportFile(const CommandLineRun::Options& options, QTextStream& err
   return true;
 }
 
-/** Validates options that only apply to folder mode (--output-folder, --profile, --dpi, --dpi-fix). */
+/** Validates folder-mode-only options (--output-folder, --profile, --dpi) and --dpi/--dpi-fix exclusion. */
 bool validateFolderModeOnlyOptions(const CommandLineRun::Options& options, QTextStream& err) {
+  if (options.dpi && options.dpiFix) {
+    err << CommandLineRun::tr("The options --dpi and --dpi-fix exclude each other.") << Qt::endl;
+    return false;
+  }
   if (!options.inputFolder.isEmpty()) {
-    if (options.dpi && options.dpiFix) {
-      err << CommandLineRun::tr("The options --dpi and --dpi-fix exclude each other.") << Qt::endl;
-      return false;
-    }
     return true;
   }
   // The project of a file: its values are its own; the options of the creation don't apply,
-  // except --output-folder with --no-save to direct dry-run output into a separate folder.
+  // except --output-folder with --no-save to direct dry-run output into a separate folder,
+  // and --dpi-fix to repair missing or doubtful DPIs.
   if (options.outputFolder && options.saveProject) {
     err << CommandLineRun::tr("The option --output-folder is only for the folder mode, which creates the project.")
         << Qt::endl;
@@ -1004,12 +1042,6 @@ bool validateFolderModeOnlyOptions(const CommandLineRun::Options& options, QText
   }
   if (options.dpi) {
     err << CommandLineRun::tr("The option --dpi is only for the folder mode; the project knows the DPI of its images.")
-        << Qt::endl;
-    return false;
-  }
-  if (options.dpiFix) {
-    err << CommandLineRun::tr(
-        "The option --dpi-fix is only for the folder mode; the project knows the DPI of its images.")
         << Qt::endl;
     return false;
   }
@@ -1117,6 +1149,37 @@ bool validateStepAndSaveOptions(const CommandLineRun::Options& options, const bo
   return true;
 }
 
+/** Validates --save-as in project mode (rejected in folder mode, with --no-save, or without .ScanTailor). */
+bool validateSaveAsOption(const CommandLineRun::Options& options, const bool folderMode, QTextStream& err) {
+  if (!options.saveAs) {
+    return true;
+  }
+  if (folderMode) {
+    err << CommandLineRun::tr("The option --save-as is only for project mode; use --project-file in folder mode.")
+        << Qt::endl;
+    return false;
+  }
+  if (!options.saveProject) {
+    err << CommandLineRun::tr("The options --save-as and --no-save exclude each other.") << Qt::endl;
+    return false;
+  }
+  if (options.saveAs->trimmed().isEmpty()) {
+    err << CommandLineRun::tr("The file after --save-as is empty.") << Qt::endl;
+    return false;
+  }
+  if (!options.saveAs->endsWith(QStringLiteral(".ScanTailor"), Qt::CaseInsensitive)) {
+    err << CommandLineRun::tr("The file after --save-as must end with .ScanTailor: %1").arg(*options.saveAs)
+        << Qt::endl;
+    return false;
+  }
+  const QString reason = path_names::invalidNewPathReason(*options.saveAs);
+  if (!reason.isEmpty()) {
+    err << reason << Qt::endl;
+    return false;
+  }
+  return true;
+}
+
 /** Validates all command-line options before opening or creating a project. */
 bool validateRunOptions(const CommandLineRun::Options& options, QTextStream& err) {
   if (!validateReportFile(options, err) || !validateFolderModeOnlyOptions(options, err)) {
@@ -1126,6 +1189,9 @@ bool validateRunOptions(const CommandLineRun::Options& options, QTextStream& err
     return false;
   }
   const bool folderMode = !options.inputFolder.isEmpty();
+  if (!validateSaveAsOption(options, folderMode, err)) {
+    return false;
+  }
   // --threads: the budget of this run; the setting of the program stays as it is.
   if (options.threads && (*options.threads < 1)) {
     err << CommandLineRun::tr("The number of threads after --threads is too small; it must be at least 1.") << Qt::endl;
@@ -1167,20 +1233,35 @@ bool applyDryRunOutputFolder(const CommandLineRun::Options& options, ProjectSess
 
 /** Opens an existing project file for a run and applies any dry-run output folder override. */
 std::optional<ProjectSession> openExistingRunSession(const CommandLineRun::Options& options,
-                                                     const QString& projectFile,
-                                                     QTextStream& err) {
-  const ProjectReader::FileResult read = ProjectReader::readFile(projectFile);
+                                                     const QString& sourceProjectFile,
+                                                     const QString& targetProjectFile,
+                                                     const ProjectEditApplier::Document* editDoc,
+                                                     QTextStream& out,
+                                                     QTextStream& err,
+                                                     QStringList* fixedFiles,
+                                                     CommandLineRun::ExitCode* errorExit) {
+  const ProjectReader::FileResult read = ProjectReader::readFile(sourceProjectFile);
   if (read.error != ProjectReader::FileError::NONE) {
-    err << nativePath(projectFile) << ": " << ProjectReader::errorMessage(read.error) << Qt::endl;
+    err << nativePath(sourceProjectFile) << ": " << ProjectReader::errorMessage(read.error) << Qt::endl;
     return std::nullopt;
   }
-  if (options.saveProject && !path_names::canWriteFile(projectFile)) {
-    err << projectNotSavableMessage(projectFile) << Qt::endl;
-    return std::nullopt;
+  if (options.saveProject) {
+    const QFileInfo targetInfo(targetProjectFile);
+    if (!targetInfo.absoluteDir().exists()) {
+      err << CommandLineRun::tr("The folder of the project file doesn't exist: %1")
+                 .arg(nativePath(targetInfo.absoluteDir().absolutePath()))
+          << Qt::endl;
+      return std::nullopt;
+    }
+    if (!path_names::canWriteFile(targetProjectFile)) {
+      err << projectNotSavableMessage(targetProjectFile) << Qt::endl;
+      return std::nullopt;
+    }
   }
   const ProjectSession::LoadMode loadMode
       = options.saveProject ? ProjectSession::LoadMode::Normal : ProjectSession::LoadMode::WithoutSideEffects;
-  std::optional<ProjectSession> session = loadExistingProject(*read.reader, err, loadMode);
+  std::optional<ProjectSession> session
+      = loadExistingProject(*read.reader, err, loadMode, &options, editDoc, &out, fixedFiles, errorExit);
   if (!session || !applyDryRunOutputFolder(options, *session, err)) {
     return std::nullopt;
   }
@@ -1212,7 +1293,8 @@ bool checkOutputFolderWritable(const CommandLineRun::Options& options,
 
 /** Opens an existing project file or creates a new folder-mode project and checks output writability. */
 std::optional<ProjectSession> openRunSession(const CommandLineRun::Options& options,
-                                             const QString& projectFile,
+                                             const QString& sourceProjectFile,
+                                             const QString& targetProjectFile,
                                              const ProjectEditApplier::Document* editDoc,
                                              QTextStream& out,
                                              QTextStream& err,
@@ -1223,9 +1305,10 @@ std::optional<ProjectSession> openRunSession(const CommandLineRun::Options& opti
   *errorExit = CommandLineRun::PROJECT_UNUSABLE;
   const bool folderMode = !options.inputFolder.isEmpty();
   std::optional<ProjectSession> session = folderMode
-                                              ? createFolderProject(options, projectFile, editDoc, out, err,
+                                              ? createFolderProject(options, targetProjectFile, editDoc, out, err,
                                                                     usedProfile, passedOver, fixedFiles, errorExit)
-                                              : openExistingRunSession(options, projectFile, err);
+                                              : openExistingRunSession(options, sourceProjectFile, targetProjectFile,
+                                                                       editDoc, out, err, fixedFiles, errorExit);
   if (!session || !checkOutputFolderWritable(options, folderMode, *session, err)) {
     return std::nullopt;
   }
@@ -1265,7 +1348,8 @@ std::optional<CommandLineRun::ExitCode> acquireRunLockIfNeeded(const CommandLine
     return std::nullopt;
   }
   const QFileInfo projectInfo(projectFile);
-  const bool shouldLock = options.inputFolder.isEmpty() ? projectInfo.exists() : projectInfo.absoluteDir().exists();
+  const bool shouldLock
+      = (options.inputFolder.isEmpty() && !options.saveAs) ? projectInfo.exists() : projectInfo.absoluteDir().exists();
   if (!shouldLock) {
     return std::nullopt;
   }
@@ -1280,11 +1364,13 @@ std::optional<CommandLineRun::ExitCode> acquireRunLockIfNeeded(const CommandLine
 /** Applies --apply edits to \p session and warns if defaults were shadowed. */
 bool applyEditDocumentToSession(const ProjectEditApplier::Document& editDoc,
                                 const bool existingProject,
+                                const bool renameOutputFiles,
                                 ProjectSession& session,
                                 ProjectEditApplier::ApplyReport* applyReport,
                                 QTextStream& err) {
   QString applyError;
-  if (!ProjectEditApplier::applyToSession(editDoc, session, existingProject, applyReport, &applyError)) {
+  if (!ProjectEditApplier::applyToSession(editDoc, session, existingProject, applyReport, &applyError,
+                                          renameOutputFiles)) {
     err << applyError << Qt::endl;
     return false;
   }
@@ -1926,18 +2012,19 @@ CommandLineRun::ExitCode CommandLineRun::run(const Options& options,
   }
 
   // The project file: the one of the project, or the default of the new project of the folder.
-  const QString projectFile
+  const QString sourceProjectFile
       = options.projectFile.isEmpty() ? project_files::defaultProjectFile(options.inputFolder) : options.projectFile;
+  const QString targetProjectFile = options.saveAs ? QFileInfo(*options.saveAs).absoluteFilePath() : sourceProjectFile;
   QString exportBase;
   ProcessingOptions::Formats formats;
-  if (!checkExportOptions(options, projectFile, &exportBase, &formats, err)) {
+  if (!checkExportOptions(options, targetProjectFile, &exportBase, &formats, err)) {
     return USAGE_ERROR;
   }
   // Only now that all usage checks passed does the budget of this run replace the program's one.
   const ThreadBudgetGuard threadBudgetGuard(options.threads);
 
   ProjectLock projectLock;
-  if (const std::optional<ExitCode> lockError = acquireRunLockIfNeeded(options, projectFile, projectLock, err)) {
+  if (const std::optional<ExitCode> lockError = acquireRunLockIfNeeded(options, targetProjectFile, projectLock, err)) {
     return *lockError;
   }
 
@@ -1946,22 +2033,24 @@ CommandLineRun::ExitCode CommandLineRun::run(const Options& options,
   QString usedProfile;
   const ProjectEditApplier::Document* editDocPtr = editDoc ? &*editDoc : nullptr;
   ExitCode openError = PROJECT_UNUSABLE;
-  std::optional<ProjectSession> session
-      = openRunSession(options, projectFile, editDocPtr, out, err, &usedProfile, &passedOver, &fixedFiles, &openError);
+  std::optional<ProjectSession> session = openRunSession(options, sourceProjectFile, targetProjectFile, editDocPtr, out,
+                                                         err, &usedProfile, &passedOver, &fixedFiles, &openError);
   if (!session) {
     return openError;
   }
 
   // Apply --apply edits before export checks and before processing (D-05).
   ProjectEditApplier::ApplyReport applyReport;
-  if (editDoc && !applyEditDocumentToSession(*editDoc, options.inputFolder.isEmpty(), *session, &applyReport, err)) {
+  if (editDoc
+      && !applyEditDocumentToSession(*editDoc, options.inputFolder.isEmpty(), options.saveProject, *session,
+                                     &applyReport, err)) {
     return USAGE_ERROR;
   }
 
   ExportPaths exportPaths;
   if (options.exports()) {
     if (const std::optional<ExitCode> exportError
-        = prepareRunExport(options, projectFile, exportBase, *session, out, err, &formats, &exportPaths)) {
+        = prepareRunExport(options, targetProjectFile, exportBase, *session, out, err, &formats, &exportPaths)) {
       return *exportError;
     }
   }
@@ -2020,12 +2109,12 @@ CommandLineRun::ExitCode CommandLineRun::run(const Options& options,
   const bool aggregateSizeChanged = checkAggregateSizeChanged(options, selectedPages, aggregateBefore, stages, err);
 
   // Also after a failure or cancelling: the steps stored their results for the pages done.
-  if (options.saveProject && !session->write(projectFile)) {
-    err << tr("The project file could not be saved: %1").arg(nativePath(projectFile)) << Qt::endl;
+  if (options.saveProject && !session->write(targetProjectFile)) {
+    err << tr("The project file could not be saved: %1").arg(nativePath(targetProjectFile)) << Qt::endl;
     return PROJECT_UNUSABLE;
   }
 
-  return finalizeRun(options, projectFile, usedProfile, exportBase, exportPaths, formats, *session, selectedPages,
+  return finalizeRun(options, targetProjectFile, usedProfile, exportBase, exportPaths, formats, *session, selectedPages,
                      aggregateSizeChanged, applyReport, processed, cancelled, passedOver, detectedPages,
                      detectedOrientations, fixedFiles, out, err, cancel, progressJson);
 }

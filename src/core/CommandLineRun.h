@@ -59,6 +59,11 @@ class CommandLineRun {
     };
 
     QString projectFile;
+    /**
+     * --save-as: destination .ScanTailor path in project mode; leaves the source project file
+     * untouched. Forbidden in folder mode and with --no-save.
+     */
+    std::optional<QString> saveAs;
 
     /**
      * The last step of the run; the export runs after the Output step when it is EXPORT.

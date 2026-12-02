@@ -30,6 +30,7 @@
 #include "OrthogonalRotation.h"
 #include "PageSequence.h"
 #include "PageSpec.h"
+#include "PageView.h"
 #include "ProjectPages.h"
 #include "ProjectSession.h"
 #include "StageSequence.h"
@@ -41,6 +42,7 @@
 #include "filters/fix_orientation/Settings.h"
 #include "filters/fix_orientation/Utils.h"
 #include "filters/output/DespeckleLevel.h"
+#include "filters/output/Utils.h"
 #include "filters/page_layout/OutputSizeOptions.h"
 #include "filters/page_layout/Params.h"
 #include "filters/page_layout/Settings.h"
@@ -2454,10 +2456,21 @@ void applyPageDetectionToDefaultParams(const ProjectEditApplier::PageDetectionPa
   target.setSelectContentParams(sc);
 }
 
-void applyProjectToSession(const ProjectEditApplier::ProjectPatch& project, ProjectSession& session) {
+void applyProjectToSession(const ProjectEditApplier::ProjectPatch& project,
+                           ProjectSession& session,
+                           const bool renameOutputFiles) {
   if (project.layoutDirection) {
     session.pages->setLayoutDirection(*project.layoutDirection);
-    session.outFileNameGen.setLayoutDirection(*project.layoutDirection);
+    if (renameOutputFiles && (*project.layoutDirection != session.outFileNameGen.layoutDirection())) {
+      std::vector<ImageId> images;
+      for (const PageInfo& pageInfo : session.pages->toPageSequence(IMAGE_VIEW)) {
+        images.push_back(pageInfo.imageId());
+      }
+      session.outFileNameGen.setLayoutDirectionRenamingFiles(
+          *project.layoutDirection, images, output::Utils::outputFileDirs(session.outFileNameGen.outDir()));
+    } else {
+      session.outFileNameGen.setLayoutDirection(*project.layoutDirection);
+    }
   }
   StageSequence& stages = *session.stages;
   if (project.outputSizeOptions) {
@@ -3453,7 +3466,9 @@ bool ProjectEditApplier::applyImageDpisToFiles(const Document& doc,
     const QString absPath = file.fileInfo().absoluteFilePath();
     const int numImages = static_cast<int>(file.imageInfo().size());
     for (int imgIdx = 0; imgIdx < numImages; ++imgIdx) {
-      const ImageId id = ImageId::ofImageInFile(absPath, numImages, imgIdx);
+      const ImageId id = (static_cast<size_t>(imgIdx) < file.pageNumbers().size())
+                             ? ImageId(absPath, file.pageNumbers()[static_cast<size_t>(imgIdx)])
+                             : ImageId::ofImageInFile(absPath, numImages, imgIdx);
       allImages.append(
           PageInfo(PageId(id, PageId::SINGLE_PAGE), file.imageInfo()[static_cast<size_t>(imgIdx)], 1, false, false));
       indexById.emplace(id, std::pair(fileIdx, static_cast<size_t>(imgIdx)));
@@ -3494,7 +3509,8 @@ bool ProjectEditApplier::applyToSession(const Document& doc,
                                         ProjectSession& session,
                                         const bool existingProject,
                                         ApplyReport* report,
-                                        QString* error) {
+                                        QString* error,
+                                        const bool renameOutputFiles) {
   StageSequence& stages = *session.stages;
   const PageSequence allImages = session.pages->toPageSequence(IMAGE_VIEW);
   const PageSequence initialPages = session.pages->toPageSequence(PAGE_VIEW);
@@ -3536,7 +3552,7 @@ bool ProjectEditApplier::applyToSession(const Document& doc,
   // Phase 2: apply project, defaults, imageEdits, and edits.
   if (doc.project) {
     applyProjectToProcessingOptions(*doc.project, *stages.processingOptions());
-    applyProjectToSession(*doc.project, session);
+    applyProjectToSession(*doc.project, session, renameOutputFiles);
   }
 
   if (doc.defaults) {

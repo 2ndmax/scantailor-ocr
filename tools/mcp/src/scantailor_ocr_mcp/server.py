@@ -320,8 +320,10 @@ def build_server(
             "Either 'folder' (create a new project) or 'project' (an existing .ScanTailor) "
             "is required, never both. Poll run_status for progress; cancel with run_cancel. "
             "Do not process a project that is open in ScanTailor OCR. "
-            "Creation options (folder only): 'profile', 'dpi', 'dpi_fix', 'project_file', and "
+            "Creation options (folder only): 'profile', 'dpi', 'project_file', and "
             "'output_folder' (also allowed with 'project' when 'save_project=false'). "
+            "DPI override (folder and project): 'dpi_fix' (<n> or <HxV>, e.g. '300' or "
+            "'300x300') overrides image DPI metadata (mutually exclusive with 'dpi'). "
             "Detection options (folder and project): 'orientation_detect' ('pages' or 'book', "
             "requires first_step 'fix-orientation' or omitted) detects page orientation before "
             "the first step ('pages' rotates only certain pages; 'book' also rotates uncertain "
@@ -339,6 +341,9 @@ def build_server(
             "Set 'save_project' to false for a non-destructive dry run (--no-save) that leaves "
             "the project file and regular output files untouched (use 'last_step' <= 'margins', "
             "or pass a separate 'output_folder' for probe outputs). "
+            "Pass 'save_as' (project mode only; must end with .ScanTailor inside an allowed "
+            "folder; cannot be combined with 'save_project=false') to save the run to a new "
+            "project file while leaving the source project untouched. "
             "Optional pre-processing settings (applied before processing via --apply): "
             "'project_settings' (layoutDirection, ocr.languages, exportFormats), "
             "'defaults' (start values for new folder-mode projects; profile on disk stays "
@@ -372,6 +377,7 @@ def build_server(
         threads: int | None = None,
         pages: str | list[str | int] | None = None,
         save_project: bool = True,
+        save_as: str | None = None,
         project_settings: dict[str, Any] | None = None,
         defaults: dict[str, Any] | None = None,
         edits: list[dict[str, Any]] | None = None,
@@ -409,6 +415,7 @@ def build_server(
             threads=threads,
             pages=pages,
             save_project=save_project,
+            save_as=save_as,
             apply_document=apply_doc,
             deskew_deviation=deskew_deviation,
             content_deviation=content_deviation,
@@ -545,7 +552,10 @@ def build_server(
             "'deskew': {'angleDeg': 1.4}, 'output': {'colorMode': 'color-grayscale'}}). "
             "'image_edits' holds per-image overrides (fixOrientation, pageSplit), and 'defaults' "
             "updates project-level default settings. For existing projects, consider running with "
-            "save_project=false first to verify before saving."
+            "save_project=false first to verify before saving, or pass 'save_as' (a .ScanTailor "
+            "path inside an allowed folder; cannot be combined with save_project=false) to save "
+            "the edited project to a new file without modifying the source project. Optional "
+            "'dpi_fix' (<n> or <HxV>) overrides image DPI metadata."
         )
     )
     async def project_apply_edits(
@@ -558,7 +568,9 @@ def build_server(
         first_step: str | None = None,
         last_step: str = "output",
         save_project: bool = True,
+        save_as: str | None = None,
         output_folder: str | None = None,
+        dpi_fix: str | None = None,
         threads: int | None = None,
         ctx: Context = None,  # type: ignore[assignment]
     ) -> dict[str, Any]:
@@ -579,7 +591,9 @@ def build_server(
             last_step=last_step,
             pages=pages,
             save_project=save_project,
+            save_as=save_as,
             output_folder=output_folder,
+            dpi_fix=dpi_fix,
             threads=threads,
             apply_document=apply_doc,
         )

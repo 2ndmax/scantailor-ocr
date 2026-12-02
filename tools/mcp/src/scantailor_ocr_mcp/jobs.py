@@ -413,6 +413,7 @@ class JobManager:
         threads: int | None = None,
         pages: str | list[str | int] | None = None,
         save_project: bool = True,
+        save_as: str | None = None,
         apply_document: dict[str, Any] | None = None,
         deskew_deviation: str | None = None,
         content_deviation: str | None = None,
@@ -435,12 +436,19 @@ class JobManager:
         creation_options_used = (
             profile is not None
             or dpi is not None
-            or dpi_fix is not None
             or project_file is not None
             or (output_folder is not None and save_project)
         )
         if has_project and creation_options_used:
             _tool_error("Creation options cannot be used with 'project'.")
+
+        if save_as is not None:
+            if has_folder:
+                _tool_error("save_as is only for existing projects; use project_file with folder.")
+            if not save_project:
+                _tool_error("save_as cannot be used with save_project=False.")
+            if not isinstance(save_as, str) or not save_as.lower().endswith(".scantailor"):
+                _tool_error("save_as path must end with .ScanTailor.")
 
         has_color_detect_options = (
             color_detect_min_color is not None
@@ -537,6 +545,8 @@ class JobManager:
         if dpi_fix is not None:
             if not isinstance(dpi_fix, str) or not parse_dpi_value(dpi_fix):
                 _tool_error(f"Invalid dpi_fix value: {dpi_fix}.")
+        if dpi is not None and dpi_fix is not None:
+            _tool_error("Cannot combine 'dpi' with 'dpi_fix'.")
         deviation_options = (
             ("deskew_deviation", "--deskew-deviation", deskew_deviation),
             ("content_deviation", "--content-deviation", content_deviation),
@@ -566,6 +576,7 @@ class JobManager:
         project_file_resolved = (
             _resolve_allowed(project_file, roots) if project_file is not None else None
         )
+        save_as_resolved = _resolve_allowed(save_as, roots) if save_as is not None else None
         output_folder_resolved = (
             _resolve_allowed(output_folder, roots) if output_folder is not None else None
         )
@@ -625,16 +636,19 @@ class JobManager:
                 args.append(f"--profile={profile_value}")
             if dpi is not None:
                 args.append(f"--dpi={dpi}")
-            if dpi_fix is not None:
-                args.append(f"--dpi-fix={dpi_fix}")
             if project_file_resolved is not None:
                 args.append(f"--project-file={project_file_resolved}")
             if output_folder_resolved is not None:
                 args.append(f"--output-folder={output_folder_resolved}")
         else:
             args.append(str(project_resolved))
+            if save_as_resolved is not None:
+                args.append(f"--save-as={save_as_resolved}")
             if not save_project and output_folder_resolved is not None:
                 args.append(f"--output-folder={output_folder_resolved}")
+
+        if dpi_fix is not None:
+            args.append(f"--dpi-fix={dpi_fix}")
 
         if color_mode_detect:
             args.append("--color-mode-detect")

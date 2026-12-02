@@ -906,3 +906,152 @@ def test_run_start_project_mode_detection_and_first_step_validation(
             assert "--first-step=fix-orientation" in job2.args
 
     run_async(main())
+
+
+def test_run_start_save_as_validation_and_forwarding(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    allowed = (tmp_path / "allowed").resolve()
+    allowed.mkdir()
+    outside = (tmp_path / "outside").resolve()
+    outside.mkdir()
+    book = allowed / "book"
+    book.mkdir()
+    project = allowed / "book.ScanTailor"
+    project.write_text("<project/>")
+    _install_fake_cli(monkeypatch)
+
+    async def main():
+        server, state = build_server([allowed])
+        jm = state["job_manager"]
+        async with Client(server, raise_exceptions=False) as client:
+            # Rejected with folder
+            r_folder = await client.call_tool(
+                "run_start",
+                {"folder": str(book), "save_as": str(allowed / "copy.ScanTailor")},
+            )
+            assert r_folder.is_error is True
+            assert "only for existing projects" in r_folder.content[0].text
+
+            # Rejected with save_project=False
+            r_nosave = await client.call_tool(
+                "run_start",
+                {
+                    "project": str(project),
+                    "save_project": False,
+                    "save_as": str(allowed / "copy.ScanTailor"),
+                },
+            )
+            assert r_nosave.is_error is True
+            assert "save_project=False" in r_nosave.content[0].text
+
+            # Rejected without .ScanTailor suffix
+            r_suffix = await client.call_tool(
+                "run_start",
+                {"project": str(project), "save_as": str(allowed / "copy.txt")},
+            )
+            assert r_suffix.is_error is True
+            assert ".ScanTailor" in r_suffix.content[0].text
+
+            # Rejected outside allowed_roots
+            r_outside = await client.call_tool(
+                "run_start",
+                {"project": str(project), "save_as": str(outside / "copy.ScanTailor")},
+            )
+            assert r_outside.is_error is True
+            assert "outside the allowed folders" in r_outside.content[0].text
+
+            assert jm.jobs == {}
+
+            # Accepted with project + save_as (case-insensitive suffix and normalized path)
+            unnormalized_target = allowed / "sub" / ".." / "copy.scantailor"
+            expected_target = (allowed / "copy.scantailor").resolve()
+            r_ok = await client.call_tool(
+                "run_start",
+                {"project": str(project), "save_as": str(unnormalized_target)},
+            )
+            assert r_ok.is_error is False
+            job = jm.jobs[r_ok.structured_content["job_id"]]
+            await job.finished.wait()
+            assert f"--save-as={expected_target}" in job.args
+
+    run_async(main())
+
+
+def test_run_start_dpi_fix_in_project_mode_and_dpi_exclusivity(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    allowed = (tmp_path / "allowed").resolve()
+    allowed.mkdir()
+    book = allowed / "book"
+    book.mkdir()
+    project = allowed / "book.ScanTailor"
+    project.write_text("<project/>")
+    _install_fake_cli(monkeypatch)
+
+    async def main():
+        server, state = build_server([allowed])
+        jm = state["job_manager"]
+        async with Client(server, raise_exceptions=False) as client:
+            # project + dpi is still rejected as a creation option
+            r_dpi = await client.call_tool(
+                "run_start",
+                {"project": str(project), "dpi": "300"},
+            )
+            assert r_dpi.is_error is True
+            assert "Creation options cannot be used with 'project'" in r_dpi.content[0].text
+
+            # folder + dpi + dpi_fix is rejected as mutually exclusive
+            r_both = await client.call_tool(
+                "run_start",
+                {"folder": str(book), "dpi": "300", "dpi_fix": "300"},
+            )
+            assert r_both.is_error is True
+            assert "dpi_fix" in r_both.content[0].text
+
+            assert jm.jobs == {}
+
+            # project + dpi_fix succeeds and passes --dpi-fix=...
+            r_ok = await client.call_tool(
+                "run_start",
+                {"project": str(project), "dpi_fix": "300x400"},
+            )
+            assert r_ok.is_error is False
+            job = jm.jobs[r_ok.structured_content["job_id"]]
+            await job.finished.wait()
+            assert "--dpi-fix=300x400" in job.args
+
+    run_async(main())
+
+
+def test_project_apply_edits_forwards_save_as_and_dpi_fix(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    allowed = (tmp_path / "allowed").resolve()
+    allowed.mkdir()
+    project = allowed / "book.ScanTailor"
+    project.write_text("<project/>")
+    target = allowed / "edited.ScanTailor"
+    _install_fake_cli(monkeypatch)
+
+    async def main():
+        server, state = build_server([allowed])
+        jm = state["job_manager"]
+        async with Client(server, raise_exceptions=False) as client:
+            r = await client.call_tool(
+                "project_apply_edits",
+                {
+                    "project": str(project),
+                    "edits": [{"pages": "1", "output": {"colorMode": "color-grayscale"}}],
+                    "save_as": str(target),
+                    "dpi_fix": "300",
+                    "last_step": "margins",
+                },
+            )
+            assert r.is_error is False
+            job = jm.jobs[r.structured_content["job_id"]]
+            await job.finished.wait()
+            assert f"--save-as={target}" in job.args
+            assert "--dpi-fix=300" in job.args
+
+    run_async(main())

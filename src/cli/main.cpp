@@ -127,6 +127,7 @@ struct CliOptions {
   QCommandLineOption dpiOption;
   QCommandLineOption dpiFixOption;
   QCommandLineOption projectFileOption;
+  QCommandLineOption saveAsOption;
   QCommandLineOption outputFolderOption;
   QCommandLineOption firstStepOption;
   QCommandLineOption lastStepOption;
@@ -177,13 +178,18 @@ CliOptions configureParser(QCommandLineParser& parser) {
           CommandLineRun::tr("n or HxV")),
       QCommandLineOption(
           QStringLiteral("dpi-fix"),
-          CommandLineRun::tr("The DPI of the images that need fixing (red and yellow) in the new project: a "
-                             "number, or horizontal and vertical values like 600x300."),
+          CommandLineRun::tr("The DPI of the images that need fixing (red and yellow): a number, or horizontal and "
+                             "vertical values like 600x300."),
           CommandLineRun::tr("n or HxV")),
       QCommandLineOption(
           QStringLiteral("project-file"),
           CommandLineRun::tr("The file of the new project instead of the default of the input folder; its folder "
                              "must exist."),
+          CommandLineRun::tr("file")),
+      QCommandLineOption(
+          QStringLiteral("save-as"),
+          CommandLineRun::tr("Save the processed project under a new .ScanTailor path instead of overwriting the "
+                             "source project file (project mode only; its folder must exist)."),
           CommandLineRun::tr("file")),
       QCommandLineOption(
           QStringLiteral("output-folder"),
@@ -317,6 +323,7 @@ CliOptions configureParser(QCommandLineParser& parser) {
   parser.addOption(cliOptions.dpiOption);
   parser.addOption(cliOptions.dpiFixOption);
   parser.addOption(cliOptions.projectFileOption);
+  parser.addOption(cliOptions.saveAsOption);
   parser.addOption(cliOptions.outputFolderOption);
   parser.addOption(cliOptions.firstStepOption);
   parser.addOption(cliOptions.lastStepOption);
@@ -821,6 +828,7 @@ bool parseRunOptions(const QCommandLineParser& parser,
                      QTextStream& err,
                      CommandLineRun::Options& options) {
   if (!parseProjectTarget(parser, cliOptions, err, options)
+      || !readOptionalString(parser, cliOptions.saveAsOption, err, &options.saveAs)
       || !readOptionalString(parser, cliOptions.outputFolderOption, err, &options.outputFolder)
       || !requireNonEmptyValue(parser, cliOptions.profileOption, err, &options.profile)
       || !parseDpiOptions(parser, cliOptions, err, options)) {

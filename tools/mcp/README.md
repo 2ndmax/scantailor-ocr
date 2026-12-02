@@ -149,8 +149,10 @@ a `job_id` immediately; poll with `run_status`. Either `folder` (create a new
 project) or `project` (an existing `.ScanTailor`), never both.
 
 - *Creation options (`folder` only):* `profile` (name from `profile_list` or a
-  `.stp` file in an allowed folder), `dpi`, `dpi_fix`, `project_file`,
+  `.stp` file in an allowed folder), `dpi`, `project_file`,
   `output_folder` (also allowed with `project` when `save_project=false`).
+- *DPI override (`folder` and `project`):* `dpi_fix` (`<n>` or `<HxV>`,
+  mutually exclusive with `dpi`).
 - *Detection options (`folder` and `project`):* `orientation_detect` (`"pages"`
   or `"book"`, requires `first_step` `"fix-orientation"` or omitted) detects
   page orientation before the first step (`"pages"` rotates only certain pages;
@@ -167,7 +169,9 @@ project) or `project` (an existing `.ScanTailor`), never both.
   `deskew`, `select-content`, `margins`, `output`), `last_step` (same plus
   `export`; default `output`), `pages` (string or list of indices/filenames),
   `save_project` (default `true`; `false` passes `--no-save` for a
-  non-destructive dry run), `threads`.
+  non-destructive dry run), `save_as` (`project` only; saves to a new
+  `.ScanTailor` path in an allowed folder while leaving the source project
+  untouched; cannot be combined with `save_project=false`), `threads`.
 - *Pre-processing edits (`--apply`):* `project_settings`, `defaults` (`folder`
   start values; profile on disk stays unchanged), `image_edits`, `edits`.
 - *Deviation triage overrides:* `deskew_deviation`, `content_deviation`,
@@ -199,10 +203,12 @@ the report are saved. Returns immediately; the final result is available through
 
 **`project_apply_edits`** (`project`, at least one of `edits`, `image_edits`,
 `defaults`, `project_settings`; optional `pages`, `first_step`, `last_step`
-default `"output"`, `save_project` default `true`, `output_folder`, `threads`).
-Applies settings/overrides to an existing `.ScanTailor` project via `--apply`
-and reprocesses up to `last_step`. Returns `job_id` immediately (poll with
-`run_status`). Consider `save_project=false` first to verify before saving.
+default `"output"`, `save_project` default `true`, `save_as`, `output_folder`,
+`dpi_fix`, `threads`). Applies settings/overrides to an existing `.ScanTailor`
+project via `--apply` and reprocesses up to `last_step`. Returns `job_id`
+immediately (poll with `run_status`). Consider `save_project=false` first to
+verify before saving, or pass `save_as` to write to a new `.ScanTailor` file
+without modifying the source project.
 
 **`page_preview`** (`project`, `page`: 1-based index or filename with optional
 `:L`/`:R`; optional `step` in `fix-orientation`, `split-pages`, `deskew`,

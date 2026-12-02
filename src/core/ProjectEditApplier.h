@@ -229,8 +229,8 @@ class ProjectEditApplier {
 
   /**
    * Applies any \c imageEdits[].dpi overrides in \p doc to \p files before DPI validation in
-   * folder mode. Returns false with \p error if an image selector with a \c dpi override fails
-   * to resolve.
+   * folder or project mode. Returns false with \p error if an image selector with a \c dpi
+   * override fails to resolve.
    */
   static bool applyImageDpisToFiles(const Document& doc,
                                     std::vector<ImageFileInfo>* files,
@@ -240,12 +240,15 @@ class ProjectEditApplier {
   /**
    * Validates image and page selectors before mutating anything, then applies \c project,
    * \c defaults, \c imageEdits, and \c edits to \p session. On error, \p session is left unmodified.
+   * When \p renameOutputFiles is true, changing \c project.layoutDirection also renames existing
+   * split-page output files to match the new direction.
    */
   static bool applyToSession(const Document& doc,
                              ProjectSession& session,
                              bool existingProject,
                              ApplyReport* report,
-                             QString* error);
+                             QString* error,
+                             bool renameOutputFiles = true);
 };
 
 #endif  // SCANTAILOR_CORE_PROJECTEDITAPPLIER_H_

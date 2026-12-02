@@ -5844,4 +5844,435 @@ BOOST_AUTO_TEST_CASE(test_output_batch_cache_hit_and_missing_file_rerender) {
   BOOST_CHECK_EQUAL(thirdInfo.size(), firstSize);
 }
 
+BOOST_AUTO_TEST_CASE(test_save_as_in_project_mode) {
+  // 1. --save-as leaves a read-only source project untouched, writes the target project, and
+  // reports the target path as run.projectFile.
+  {
+    QTemporaryDir dir;
+    BOOST_REQUIRE(dir.isValid());
+    const QString sourceProject
+        = createProject(dir, 300, QStringList(), QStringLiteral("out"), formatsOf(true, false, false, false));
+    BOOST_REQUIRE(!sourceProject.isEmpty());
+    const QByteArray sourceBytesBefore = Tests::readFile(sourceProject);
+    const ScopedReadOnlyFile readOnlySource(sourceProject);
+    BOOST_REQUIRE(readOnlySource.ok());
+
+    const QString copyDir = dir.filePath("saved");
+    BOOST_REQUIRE(QDir().mkpath(copyDir));
+    const QString targetProject = copyDir + QStringLiteral("/renamed.ScanTailor");
+    const QString reportFile = dir.filePath("report.json");
+
+    CommandLineRun::Options opts;
+    opts.projectFile = sourceProject;
+    opts.saveAs = targetProject;
+    opts.lastStep = CommandLineRun::Options::EXPORT;
+    opts.formats = QStringLiteral("pdf");
+    opts.reportFile = reportFile;
+
+    QString out;
+    QString err;
+    QTextStream outStream(&out);
+    QTextStream errStream(&err);
+    BOOST_CHECK_MESSAGE(
+        CommandLineRun::run(opts, outStream, errStream, std::atomic<bool>(false)) == CommandLineRun::SUCCESS,
+        err.toStdString());
+    BOOST_CHECK_EQUAL(Tests::readFile(sourceProject).toStdString(), sourceBytesBefore.toStdString());
+    BOOST_CHECK(QFileInfo::exists(targetProject));
+    // Default export uses targetProject's folder and base name.
+    BOOST_CHECK(QFileInfo::exists(copyDir + QStringLiteral("/renamed.pdf")));
+    BOOST_CHECK(!QFileInfo::exists(dir.filePath("project.pdf")));
+
+    const QJsonObject report = readReport(reportFile);
+    const QJsonObject runObj = report["run"].toObject();
+    BOOST_CHECK_EQUAL(runObj["projectFile"].toString().toStdString(),
+                      QDir::toNativeSeparators(QFileInfo(targetProject).absoluteFilePath()).toStdString());
+    BOOST_CHECK(runObj["saved"].toBool());
+
+    const ProjectReader::FileResult saved = ProjectReader::readFile(targetProject);
+    BOOST_REQUIRE(saved.reader);
+    const ProjectSession loaded = ProjectSession::load(*saved.reader, DefaultParams());
+    const PageId page(ImageId(dir.filePath("page.png")), PageId::SINGLE_PAGE);
+    BOOST_CHECK(loaded.stages->outputFilter()->settings()->getOutputParams(page) != nullptr);
+  }
+
+  // 2. Overwriting an existing writable .ScanTailor target succeeds and leaves source untouched.
+  {
+    QTemporaryDir dir;
+    BOOST_REQUIRE(dir.isValid());
+    const QString sourceProject = createProject(dir, 300);
+    BOOST_REQUIRE(!sourceProject.isEmpty());
+    const QByteArray sourceBytesBefore = Tests::readFile(sourceProject);
+    const QString targetProject = dir.filePath("existing_target.ScanTailor");
+    BOOST_REQUIRE(Tests::writeFile(targetProject, "<project/>"));
+
+    CommandLineRun::Options opts;
+    opts.projectFile = sourceProject;
+    opts.saveAs = targetProject;
+    opts.lastStep = CommandLineRun::Options::MARGINS;
+    QString out;
+    QString err;
+    QTextStream outStream(&out);
+    QTextStream errStream(&err);
+    BOOST_CHECK_EQUAL(CommandLineRun::run(opts, outStream, errStream, std::atomic<bool>(false)),
+                      CommandLineRun::SUCCESS);
+    BOOST_CHECK_EQUAL(Tests::readFile(sourceProject).toStdString(), sourceBytesBefore.toStdString());
+    const ProjectReader::FileResult saved = ProjectReader::readFile(targetProject);
+    BOOST_REQUIRE(saved.reader);
+    BOOST_CHECK_EQUAL(saved.reader->pages()->numImages(), 1);
+  }
+
+  // 3. ProjectLock is acquired on targetProjectFile.
+  {
+    QTemporaryDir dir;
+    BOOST_REQUIRE(dir.isValid());
+    const QString sourceProject = createProject(dir, 300);
+    BOOST_REQUIRE(!sourceProject.isEmpty());
+    const QString targetProject = dir.filePath("locked_target.ScanTailor");
+
+    ProjectLock externalLock;
+    BOOST_REQUIRE(externalLock.acquire(targetProject));
+
+    CommandLineRun::Options opts;
+    opts.projectFile = sourceProject;
+    opts.saveAs = targetProject;
+    opts.lastStep = CommandLineRun::Options::MARGINS;
+    QString out;
+    QString err;
+    QTextStream outStream(&out);
+    QTextStream errStream(&err);
+    BOOST_CHECK_EQUAL(CommandLineRun::run(opts, outStream, errStream, std::atomic<bool>(false)),
+                      CommandLineRun::PROJECT_LOCKED);
+    BOOST_CHECK(!QFileInfo::exists(targetProject));
+  }
+
+  // 4. Usage errors and unwritable target checks.
+  {
+    QTemporaryDir dir;
+    BOOST_REQUIRE(dir.isValid());
+    const QString inputDir = dir.filePath("in");
+    BOOST_REQUIRE(QDir().mkpath(inputDir));
+    BOOST_REQUIRE(!Tests::saveTextPageScan(inputDir + QStringLiteral("/p1.png"), 300).imageInfo().empty());
+    const QString sourceProject = createProject(dir, 300);
+    BOOST_REQUIRE(!sourceProject.isEmpty());
+
+    auto runWith = [](const CommandLineRun::Options& opts) {
+      QString out;
+      QString err;
+      QTextStream outStream(&out);
+      QTextStream errStream(&err);
+      return CommandLineRun::run(opts, outStream, errStream, std::atomic<bool>(false));
+    };
+
+    // Forbidden in folder mode.
+    {
+      CommandLineRun::Options opts;
+      opts.inputFolder = inputDir;
+      opts.saveAs = dir.filePath("copy.ScanTailor");
+      BOOST_CHECK_EQUAL(runWith(opts), CommandLineRun::USAGE_ERROR);
+    }
+    // Forbidden with --no-save.
+    {
+      CommandLineRun::Options opts;
+      opts.projectFile = sourceProject;
+      opts.saveAs = dir.filePath("copy.ScanTailor");
+      opts.saveProject = false;
+      opts.lastStep = CommandLineRun::Options::MARGINS;
+      BOOST_CHECK_EQUAL(runWith(opts), CommandLineRun::USAGE_ERROR);
+    }
+    // Requires .ScanTailor extension.
+    {
+      CommandLineRun::Options opts;
+      opts.projectFile = sourceProject;
+      opts.saveAs = dir.filePath("copy.txt");
+      BOOST_CHECK_EQUAL(runWith(opts), CommandLineRun::USAGE_ERROR);
+    }
+    // Empty value rejected.
+    {
+      CommandLineRun::Options opts;
+      opts.projectFile = sourceProject;
+      opts.saveAs = QStringLiteral("   ");
+      BOOST_CHECK_EQUAL(runWith(opts), CommandLineRun::USAGE_ERROR);
+    }
+    // Missing parent folder rejected before processing.
+    {
+      CommandLineRun::Options opts;
+      opts.projectFile = sourceProject;
+      opts.saveAs = dir.filePath("no_such_dir/copy.ScanTailor");
+      BOOST_CHECK_EQUAL(runWith(opts), CommandLineRun::PROJECT_UNUSABLE);
+      BOOST_CHECK(QDir(dir.filePath("out")).entryList({"*.tif"}, QDir::Files).isEmpty());
+    }
+    // Read-only existing target rejected before processing.
+    {
+      const QString roTarget = dir.filePath("ro_target.ScanTailor");
+      BOOST_REQUIRE(Tests::writeFile(roTarget, "<project/>"));
+      const ScopedReadOnlyFile readOnlyTarget(roTarget);
+      BOOST_REQUIRE(readOnlyTarget.ok());
+      CommandLineRun::Options opts;
+      opts.projectFile = sourceProject;
+      opts.saveAs = roTarget;
+      BOOST_CHECK_EQUAL(runWith(opts), CommandLineRun::PROJECT_UNUSABLE);
+      BOOST_CHECK(QDir(dir.filePath("out")).entryList({"*.tif"}, QDir::Files).isEmpty());
+    }
+  }
+}
+
+BOOST_AUTO_TEST_CASE(test_project_mode_dpi_repair) {
+  auto makeTwoImageProject = [](const QTemporaryDir& dir, const int dpi1, const int dpi2) -> QString {
+    const std::vector<ImageFileInfo> files{
+        Tests::saveTextPageScan(dir.filePath("p1.png"), dpi1),
+        Tests::saveTextPageScan(dir.filePath("p2.png"), dpi2),
+    };
+    if (files[0].imageInfo().empty() || files[1].imageInfo().empty()) {
+      return QString();
+    }
+    const QString outDir = dir.filePath("out");
+    QDir().mkpath(outDir);
+    const DefaultParams startValues;
+    const ProjectSession session
+        = ProjectSession::createNew(ProjectPages::createNew(files, startValues.getPageSplitParams().getPageOrder()),
+                                    outDir, QString(), startValues);
+    const QString projectFile = dir.filePath("project.ScanTailor");
+    return session.write(projectFile) ? projectFile : QString();
+  };
+
+  // 1. --dpi-fix repairs both red (0) and yellow (72) DPIs in an existing project, saves them,
+  // and reports dpiSource="command-line". Read-only projectInfo still refuses missing DPI.
+  {
+    QTemporaryDir dir;
+    BOOST_REQUIRE(dir.isValid());
+    const QString projectFile = makeTwoImageProject(dir, 0, 72);
+    BOOST_REQUIRE(!projectFile.isEmpty());
+
+    // Without --dpi-fix or --apply, run and projectInfo both refuse.
+    {
+      QString out;
+      QString err;
+      BOOST_CHECK_EQUAL(run(projectFile, &out, &err), CommandLineRun::PROJECT_UNUSABLE);
+      out.clear();
+      err.clear();
+      QTextStream infoOut(&out);
+      QTextStream infoErr(&err);
+      BOOST_CHECK_EQUAL(CommandLineRun::projectInfo(projectFile, infoOut, infoErr), CommandLineRun::PROJECT_UNUSABLE);
+    }
+
+    // --no-save with --dpi-fix processes without modifying the project file on disk.
+    {
+      const QByteArray bytesBefore = Tests::readFile(projectFile);
+      CommandLineRun::Options dryOpts;
+      dryOpts.projectFile = projectFile;
+      dryOpts.dpiFix = Dpi(300, 300);
+      dryOpts.saveProject = false;
+      dryOpts.lastStep = CommandLineRun::Options::MARGINS;
+      QString out;
+      QString err;
+      QTextStream outStream(&out);
+      QTextStream errStream(&err);
+      BOOST_CHECK_EQUAL(CommandLineRun::run(dryOpts, outStream, errStream, std::atomic<bool>(false)),
+                        CommandLineRun::SUCCESS);
+      BOOST_CHECK_EQUAL(Tests::readFile(projectFile).toStdString(), bytesBefore.toStdString());
+    }
+
+    // Red --dpi-fix value is refused.
+    {
+      CommandLineRun::Options badOpts;
+      badOpts.projectFile = projectFile;
+      badOpts.dpiFix = Dpi(10, 10);
+      badOpts.lastStep = CommandLineRun::Options::MARGINS;
+      QString out;
+      QString err;
+      QTextStream outStream(&out);
+      QTextStream errStream(&err);
+      BOOST_CHECK_EQUAL(CommandLineRun::run(badOpts, outStream, errStream, std::atomic<bool>(false)),
+                        CommandLineRun::PROJECT_UNUSABLE);
+      BOOST_CHECK(err.contains(QStringLiteral("red")));
+    }
+
+    // Saving --dpi-fix run persists the fixed DPIs.
+    const QString reportFile = dir.filePath("report_fix.json");
+    CommandLineRun::Options opts;
+    opts.projectFile = projectFile;
+    opts.dpiFix = Dpi(300, 300);
+    opts.lastStep = CommandLineRun::Options::MARGINS;
+    opts.reportFile = reportFile;
+    QString out;
+    QString err;
+    QTextStream outStream(&out);
+    QTextStream errStream(&err);
+    BOOST_CHECK_MESSAGE(
+        CommandLineRun::run(opts, outStream, errStream, std::atomic<bool>(false)) == CommandLineRun::SUCCESS,
+        err.toStdString());
+    BOOST_CHECK(out.contains(QStringLiteral("Fixed the DPI of 2 file(s) to 300 dpi")));
+
+    const QJsonArray pages = readReport(reportFile)["pages"].toArray();
+    BOOST_REQUIRE_EQUAL(pages.size(), 2);
+    for (const QJsonValue& v : pages) {
+      const QJsonObject p = v.toObject();
+      BOOST_CHECK_EQUAL(p["dpi"].toObject()["horizontal"].toInt(), 300);
+      BOOST_CHECK_EQUAL(p["dpiSource"].toString().toStdString(), "command-line");
+    }
+
+    // projectInfo now succeeds on the repaired project.
+    out.clear();
+    err.clear();
+    BOOST_CHECK_EQUAL(CommandLineRun::projectInfo(projectFile, outStream, errStream), CommandLineRun::SUCCESS);
+  }
+
+  // 2. --apply imageEdits[].dpi repairs missing DPIs in existing projects, and combines cleanly
+  // with --dpi-fix.
+  {
+    QTemporaryDir dir;
+    BOOST_REQUIRE(dir.isValid());
+    const QString projectFile = makeTwoImageProject(dir, 0, 0);
+    BOOST_REQUIRE(!projectFile.isEmpty());
+
+    // Invalid image selector in imageEdits[].dpi -> USAGE_ERROR.
+    {
+      CommandLineRun::Options opts;
+      opts.projectFile = projectFile;
+      opts.lastStep = CommandLineRun::Options::MARGINS;
+      opts.applyJson = QByteArray(R"json({
+        "schemaVersion": 1,
+        "imageEdits": [ { "images": [{ "file": "no_such_image.png" }], "dpi": 300 } ]
+      })json");
+      QString out;
+      QString err;
+      QTextStream outStream(&out);
+      QTextStream errStream(&err);
+      BOOST_CHECK_EQUAL(CommandLineRun::run(opts, outStream, errStream, std::atomic<bool>(false)),
+                        CommandLineRun::USAGE_ERROR);
+    }
+
+    // Partial fix without --dpi-fix leaves second image red -> PROJECT_UNUSABLE.
+    {
+      CommandLineRun::Options opts;
+      opts.projectFile = projectFile;
+      opts.lastStep = CommandLineRun::Options::MARGINS;
+      opts.applyJson = QByteArray(R"json({
+        "schemaVersion": 1,
+        "imageEdits": [ { "images": [{ "file": "p1.png" }], "dpi": 400 } ]
+      })json");
+      QString out;
+      QString err;
+      QTextStream outStream(&out);
+      QTextStream errStream(&err);
+      BOOST_CHECK_EQUAL(CommandLineRun::run(opts, outStream, errStream, std::atomic<bool>(false)),
+                        CommandLineRun::PROJECT_UNUSABLE);
+    }
+
+    // --apply fixes p1.png to 400 DPI and --dpi-fix fixes remaining p2.png to 300 DPI.
+    {
+      const QString reportFile = dir.filePath("report_combo.json");
+      CommandLineRun::Options opts;
+      opts.projectFile = projectFile;
+      opts.dpiFix = Dpi(300, 300);
+      opts.lastStep = CommandLineRun::Options::MARGINS;
+      opts.reportFile = reportFile;
+      opts.applyJson = QByteArray(R"json({
+        "schemaVersion": 1,
+        "imageEdits": [ { "images": [{ "file": "p1.png" }], "dpi": 400 } ]
+      })json");
+      QString out;
+      QString err;
+      QTextStream outStream(&out);
+      QTextStream errStream(&err);
+      BOOST_CHECK_MESSAGE(
+          CommandLineRun::run(opts, outStream, errStream, std::atomic<bool>(false)) == CommandLineRun::SUCCESS,
+          err.toStdString());
+      BOOST_CHECK(out.contains(QStringLiteral("Fixed the DPI of 1 file(s) to 300 dpi")));
+
+      const QJsonArray pages = readReport(reportFile)["pages"].toArray();
+      BOOST_REQUIRE_EQUAL(pages.size(), 2);
+      BOOST_CHECK_EQUAL(pages[0].toObject()["dpi"].toObject()["horizontal"].toInt(), 400);
+      BOOST_CHECK_EQUAL(pages[0].toObject()["dpiSource"].toString().toStdString(), "apply");
+      BOOST_CHECK_EQUAL(pages[1].toObject()["dpi"].toObject()["horizontal"].toInt(), 300);
+      BOOST_CHECK_EQUAL(pages[1].toObject()["dpiSource"].toString().toStdString(), "command-line");
+    }
+  }
+}
+
+BOOST_AUTO_TEST_CASE(test_apply_layout_direction_renames_output_files) {
+  QTemporaryDir dir;
+  BOOST_REQUIRE(dir.isValid());
+  const std::vector<ImageFileInfo> files{Tests::saveTextPageScan(dir.filePath(QStringLiteral("book.png")), 300)};
+  BOOST_REQUIRE(!files.front().imageInfo().empty());
+  const QString outDir = dir.filePath(QStringLiteral("out"));
+  BOOST_REQUIRE(QDir().mkpath(outDir));
+  DefaultParams startValues;
+  startValues.setPageSplitParams(page_split::PageSplitParams(page_split::TWO_PAGES));
+  const ProjectSession session = ProjectSession::createNew(
+      ProjectPages::createNew(files, startValues.getPageSplitParams().getPageOrder()), outDir, QString(), startValues);
+  const QString projectFile = dir.filePath(QStringLiteral("project.ScanTailor"));
+  BOOST_REQUIRE(session.write(projectFile));
+
+  // Initial LTR run creates book_1L.tif and book_2R.tif.
+  {
+    QString out;
+    QString err;
+    BOOST_CHECK_EQUAL(run(projectFile, &out, &err), CommandLineRun::SUCCESS);
+  }
+  const QString ltrLeft = outDir + QStringLiteral("/book_1L.tif");
+  const QString ltrRight = outDir + QStringLiteral("/book_2R.tif");
+  const QString rtlLeft = outDir + QStringLiteral("/book_2L.tif");
+  const QString rtlRight = outDir + QStringLiteral("/book_1R.tif");
+  BOOST_REQUIRE(QFileInfo::exists(ltrLeft));
+  BOOST_REQUIRE(QFileInfo::exists(ltrRight));
+  const QByteArray leftBytes = Tests::readFile(ltrLeft);
+  const QByteArray rightBytes = Tests::readFile(ltrRight);
+
+  // Under --no-save, changing layoutDirection to RTL must NOT rename existing output files.
+  {
+    const QString probeOut = dir.filePath(QStringLiteral("probe_out"));
+    CommandLineRun::Options opts;
+    opts.projectFile = projectFile;
+    opts.saveProject = false;
+    opts.outputFolder = probeOut;
+    opts.lastStep = CommandLineRun::Options::OUTPUT;
+    opts.applyJson = QByteArray(R"json({
+      "schemaVersion": 1,
+      "project": { "layoutDirection": "RTL" }
+    })json");
+    QString out;
+    QString err;
+    QTextStream outStream(&out);
+    QTextStream errStream(&err);
+    BOOST_CHECK_MESSAGE(
+        CommandLineRun::run(opts, outStream, errStream, std::atomic<bool>(false)) == CommandLineRun::SUCCESS,
+        err.toStdString());
+    BOOST_CHECK(QFileInfo::exists(ltrLeft));
+    BOOST_CHECK(QFileInfo::exists(ltrRight));
+    BOOST_CHECK(!QFileInfo::exists(rtlLeft));
+    BOOST_CHECK(!QFileInfo::exists(rtlRight));
+    BOOST_CHECK(QFileInfo::exists(probeOut + QStringLiteral("/book_2L.tif")));
+    BOOST_CHECK(QFileInfo::exists(probeOut + QStringLiteral("/book_1R.tif")));
+  }
+
+  // When saving (even stopping at margins before Output), changing LTR -> RTL renames _1L/_2R to _2L/_1R.
+  {
+    CommandLineRun::Options opts;
+    opts.projectFile = projectFile;
+    opts.lastStep = CommandLineRun::Options::MARGINS;
+    opts.applyJson = QByteArray(R"json({
+      "schemaVersion": 1,
+      "project": { "layoutDirection": "RTL" }
+    })json");
+    QString out;
+    QString err;
+    QTextStream outStream(&out);
+    QTextStream errStream(&err);
+    BOOST_CHECK_MESSAGE(
+        CommandLineRun::run(opts, outStream, errStream, std::atomic<bool>(false)) == CommandLineRun::SUCCESS,
+        err.toStdString());
+    BOOST_CHECK(!QFileInfo::exists(ltrLeft));
+    BOOST_CHECK(!QFileInfo::exists(ltrRight));
+    BOOST_CHECK(QFileInfo::exists(rtlLeft));
+    BOOST_CHECK(QFileInfo::exists(rtlRight));
+    BOOST_CHECK(Tests::readFile(rtlLeft) == leftBytes);
+    BOOST_CHECK(Tests::readFile(rtlRight) == rightBytes);
+
+    const ProjectReader::FileResult saved = ProjectReader::readFile(projectFile);
+    BOOST_REQUIRE(saved.reader);
+    BOOST_CHECK(saved.reader->pages()->layoutDirection() == Qt::RightToLeft);
+  }
+}
+
 BOOST_AUTO_TEST_SUITE_END()
