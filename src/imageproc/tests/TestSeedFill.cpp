@@ -6,12 +6,17 @@
 #include <Connectivity.h>
 #include <Grayscale.h>
 #include <SeedFill.h>
+#include <SeedFillGeneric.h>
 
 #include <QImage>
 #include <QPoint>
 #include <QSize>
+#include <algorithm>
 #include <boost/test/unit_test.hpp>
+#include <cstdint>
+#include <random>
 #include <stdexcept>
+#include <vector>
 
 #include "Utils.h"
 
@@ -152,6 +157,63 @@ BOOST_AUTO_TEST_CASE(test_seed_fill_gray_slow_validation) {
   BOOST_CHECK_THROW(seedFillGraySlow(GrayImage(), GrayImage(QSize(4, 4)), CONN4), std::invalid_argument);
   BOOST_CHECK_THROW(seedFillGraySlow(GrayImage(QSize(4, 4)), GrayImage(), CONN8), std::invalid_argument);
   BOOST_CHECK_THROW(seedFillGraySlow(GrayImage(QSize(4, 4)), GrayImage(QSize(5, 4)), CONN4), std::invalid_argument);
+}
+
+BOOST_AUTO_TEST_CASE(test_gray_reenqueue_regression) {
+  std::mt19937 rng(0x5EED48u);
+  std::uniform_int_distribution<int> dist(0, 9);
+
+  for (const Connectivity conn : {CONN4, CONN8}) {
+    for (int iter = 0; iter < 1000; ++iter) {
+      GrayImage seed(QSize(5, 5));
+      GrayImage mask(QSize(5, 5));
+      for (int y = 0; y < 5; ++y) {
+        uint8_t* seedLine = seed.data() + y * seed.stride();
+        uint8_t* maskLine = mask.data() + y * mask.stride();
+        for (int x = 0; x < 5; ++x) {
+          seedLine[x] = static_cast<uint8_t>(dist(rng));
+          maskLine[x] = static_cast<uint8_t>(dist(rng));
+        }
+      }
+      const GrayImage fillNew(seedFillGray(seed, mask, conn));
+      const GrayImage fillOld(seedFillGraySlow(seed, mask, conn));
+      BOOST_REQUIRE(fillNew == fillOld);
+    }
+  }
+}
+
+BOOST_AUTO_TEST_CASE(test_generic_mask_stride) {
+  std::mt19937 rng(0x5721DEu);
+  std::uniform_int_distribution<int> dist(0, 255);
+  constexpr int w = 5;
+  constexpr int h = 5;
+  constexpr int paddedStride = 8;
+
+  const auto spreadOp = [](const uint8_t a, const uint8_t b) { return std::min(a, b); };
+  const auto maskOp = [](const uint8_t a, const uint8_t b) { return std::max(a, b); };
+
+  for (const Connectivity conn : {CONN4, CONN8}) {
+    for (int iter = 0; iter < 200; ++iter) {
+      std::vector<uint8_t> seedTight(w * h);
+      std::vector<uint8_t> maskTight(w * h);
+      std::vector<uint8_t> maskPadded(paddedStride * h, 0xAA);
+
+      for (int y = 0; y < h; ++y) {
+        for (int x = 0; x < w; ++x) {
+          seedTight[y * w + x] = static_cast<uint8_t>(dist(rng));
+          const auto m = static_cast<uint8_t>(dist(rng));
+          maskTight[y * w + x] = m;
+          maskPadded[y * paddedStride + x] = m;
+        }
+      }
+
+      std::vector<uint8_t> seedPadded = seedTight;
+      seedFillGenericInPlace(spreadOp, maskOp, conn, seedTight.data(), w, QSize(w, h), maskTight.data(), w);
+      seedFillGenericInPlace(spreadOp, maskOp, conn, seedPadded.data(), w, QSize(w, h), maskPadded.data(),
+                             paddedStride);
+      BOOST_REQUIRE(seedTight == seedPadded);
+    }
+  }
 }
 
 BOOST_AUTO_TEST_SUITE_END()
