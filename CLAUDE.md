@@ -15,9 +15,10 @@ These rules apply to every change in this repository. Building is described in
    (`CommandLineRun`), and `core_tests` tests it under `QCoreApplication`.
    `core`, `core_base` and the steps' processing libraries don't link Qt Widgets; widget
    code goes in `core_gui` (`src/core/gui`) or a `<step>_ui` library
-   (`filters/<step>/ui`). The build checks this with `core_link_check` (see
-   [BUILDING.md](BUILDING.md#libraries)); it cannot see widget code that is
-   only used inline in a header, so still check includes of
+   (`filters/<step>/ui`). The build checks this with `core_link_check`,
+   `core_base_link_check`, `step_include_check` and `cli_no_platform_plugin`
+   (see [BUILDING.md](BUILDING.md#libraries)); `core_link_check` cannot see
+   widget code that is only used inline in a header, so still check includes of
    `<QtWidgets/...>` in core code.
 3. **Fix once, not per copy.** If a bug sits in duplicated code, merge the
    duplicates into one shared function first, then fix it there.

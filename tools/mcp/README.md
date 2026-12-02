@@ -126,6 +126,16 @@ the shell's `PATH` (`where uv` on Windows, `which uv` elsewhere, shows the path
 of `uv`). The config is read only when Claude Desktop starts, so restart the app
 after editing.
 
+## Registering in Antigravity and other MCP clients
+
+Other stdio MCP clients use the same `"mcpServers"` JSON block shown above.
+In Antigravity, add the `"scantailor-ocr"` entry to
+`%USERPROFILE%\.gemini\config\mcp_config.json` (or
+`%USERPROFILE%\.gemini\antigravity\mcp_config.json` on older installations where
+only that file exists), then reload MCP servers with `/mcp` or restart the
+client. On Windows, `scripts\setup\06-setup-mcp.ps1` writes this entry
+automatically.
+
 ## The tools
 
 **`profile_list`** (no input). Returns the profile a run without `--profile`
@@ -178,7 +188,8 @@ project) or `project` (an existing `.ScanTailor`), never both.
 - *Deviation triage overrides:* `deskew_deviation`, `content_deviation`,
   `margins_deviation` as `"coef,threshold"` strings (e.g. `"1.5,1.0"`).
 - *Export options:* `export_folder`, `export_name`, `export_formats`
-  (`pdf`, `txt`, `hocr`, `alto`; cannot be combined with
+  (`pdf`, `txt`, `hocr`, `alto`; require `last_step="export"` or omitted
+  `last_step`; `export_formats` cannot be combined with
   `project_settings.exportFormats`).
 
 A second run of a project that is still running, or more runs than `--max-runs`,
@@ -252,7 +263,9 @@ Path inputs must lie inside an allowed folder, otherwise the tool fails with
 `isError`.
 
 The CLI's JSON (camelCase keys) is returned unchanged under `profiles` /
-`project` / `report` / `relink`; the server's own keys are snake_case.
+`project` / `report` / `relink`; `project_diff` returns `"diff"`, and
+`page_preview` / `contact_sheet_preview` return JSON metadata alongside an
+`ImageContent` (PNG) block. The server's own keys are snake_case.
 
 The field definitions live in `src/core/CommandLineRun.h` and
 `src/core/ProjectEditApplier.h`; this README does not repeat every enum detail.

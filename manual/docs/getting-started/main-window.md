@@ -122,8 +122,8 @@ Settings live in three places:
 | Where | What | Where to change it |
 |---|---|---|
 | **Per page** | Almost everything in the options panels | The options panel of the step |
-| **Per project** | Page order, TIFF and PDF compression, export formats, OCR languages, color mode detection | The panels that say "applies to the whole project" |
-| **Program** | Language, units, colors, threads, auto-save | [Program Settings](../reference/program-settings.md) |
+| **Per project** | Page order, TIFF and PDF compression, export formats, OCR languages | The panels that say "applies to the whole project" |
+| **Program** | Language, units, colors, threads, auto-save, color mode detection | [Program Settings](../reference/program-settings.md) and *Color Mode Detection* |
 
 New pages and new projects start with the values of the
 [Default Parameters](../reference/default-parameters.md).

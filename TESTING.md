@@ -22,8 +22,10 @@ Or run each test program on its own:
 
 `ctest` also runs the `cli_*` tests: they start the command line tool `scantailor-ocr-cli`. Most
 check only its exit code, for `--version`, `--help`, starting without a Qt platform plugin
-(`cli_no_platform_plugin`, with `QT_QPA_PLATFORM=nonexistent` and empty `QT_PLUGIN_PATH`), and wrong
-command lines, including the options for creating a project given with an existing project.
+(`cli_no_platform_plugin`, with `QT_QPA_PLATFORM=nonexistent` and empty `QT_PLUGIN_PATH`), wrong
+command lines and invalid option combinations (for creating a project with an existing project,
+`--apply`, `--pages`, `--save-as`, `--no-save`, `--first-step`, `--insert-image`/`--remove-pages`,
+`--relink`, `--render-preview`, etc.), and missing-project errors (exit code 2).
 `cli_folder_export_formats_without_last_step` (`src/cli/cli_folder_export_test.cpp`) runs the
 tool on a folder with a drawn page and reads its report: an export option without `--last-step`
 has to lead the run to the export, a rule that lives in `main.cpp`. On Windows,
@@ -51,9 +53,9 @@ packages itself:
 
 ```bash
 cd tools/mcp
-uv run pytest
-uv run ruff format --check
-uv run ruff check
+uv run --locked pytest
+uv run --locked ruff format --check .
+uv run --locked ruff check .
 ```
 
 On Windows, `qt_tests` writes nothing to the console; its results go to files with
@@ -98,6 +100,13 @@ systems. No image files are stored in the repository: the scans are drawn in the
   checks the color mode detection (text page black and white, picture page mixed).
 - **testColorOutputCompression**: a color page is written with the TIFF compression set in the
   project (JPEG) and exported to PDF as JPEG (`/Filter /DCTDecode`).
+- **testMissingImage** and **testMissingImageAfterEarlierRun**: an image that cannot be loaded stops
+  output with `LOAD_FAILED` (also after an earlier run, so stale output files are not left behind).
+- **testOutputTooLarge** and **testSplitTooLarge**: an excessive output DPI reports
+  `OUTPUT_TOO_LARGE` (naming `ImageSizeLimit::MAX_SIDE`) rather than failing unexpectedly,
+  deterministically across thread counts (1 vs 4 threads) on a two-page spread.
+- **testCancelWithoutThumbnails**: cancels `processAll` mid-output without thumbnails, keeps pages
+  finished so far, and finishes the remaining pages when run again.
 - **testPdfExport**: `StageSequence::pdfExportPages` and `ExportOptions::fromProject` build
   the PDF of the test project (no OCR). Checked: complete file (every entry of the
   cross-reference table points at its object), 4 pages in project order, page size from pixels
@@ -105,6 +114,8 @@ systems. No image files are stored in the repository: the scans are drawn in the
   CCITT G4), a missing output file makes the export fail without touching an existing PDF, and
   changing a page in *Output* marks only that page with `isOutdated()` while keeping its
   existing output file.
+- **testMixedSplitOutputMrcPdfAndAutoDewarping**: processes a mixed page with split output and auto
+  dewarping and exports it to an MRC PDF (`/ImageMask true`).
 
 It takes a few seconds. Text recognition is not checked, as the CI runners have no language
 files.

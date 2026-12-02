@@ -57,8 +57,8 @@ always takes precedence.
 ## Color Mode Detection
 
 **Detect ...** looks at the chosen pages and sets their color mode (black and white,
-color / grayscale or mixed), without creating output files. Its settings apply to the
-whole project:
+color / grayscale or mixed), without creating output files. Its settings are stored
+program-wide and apply to all pages when detection runs:
 
 | Setting | Meaning |
 |---|---|

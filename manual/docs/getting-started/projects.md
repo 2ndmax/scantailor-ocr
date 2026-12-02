@@ -52,7 +52,9 @@ Most scanners write it into the file. If it is missing or implausible, the
 | Exit ScanTailor OCR | ++ctrl+q++ |
 
 The start page lists the recent projects. Projects are saved safely: the old file is
-only replaced once the new one is completely written.
+only replaced once the new one is completely written. While a project is open in the app
+or being modified by the command line tool or MCP server, a lockfile
+(`<project>.ScanTailor.lock`) prevents both from changing it at the same time.
 
 **Auto-save** saves the project one minute after you worked on it, without asking. Turn
 it on in [Program Settings](../reference/program-settings.md). A new project is

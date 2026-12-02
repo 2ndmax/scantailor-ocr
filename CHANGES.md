@@ -33,12 +33,13 @@ topic, not by version.
   Project files store them per method; in a project of ScanTailor Advanced, the saved values count
   for the method set on the page, all others start with their defaults.
 * **Settings for the whole project are stored in the project:** TIFF and PDF compression, the
-  export formats, text recognition (languages, text layout), color mode detection and white on
-  black detection. A project can be reproduced on another computer, and each book can have its
-  own settings. New projects take them from the default parameters, older projects (also those
-  of ScanTailor Advanced) when they are first opened. Up to version 1.0.10 these were program
-  settings; their values are not taken over, so they start with the standard values and have to
-  be set once in the default parameters.
+  export formats, text recognition (languages, text layout) and white on black detection. A project
+  can be reproduced on another computer, and each book can have its own settings. New projects
+  take them from the default parameters, older projects (also those of ScanTailor Advanced) when
+  they are first opened. Up to version 1.0.10 these were program settings; their values are not
+  taken over, so they start with the standard values and have to be set once in the default
+  parameters. (The sliders of color mode detection are stored program-wide, while the command line
+  tool accepts `--color-detect-*` overrides.)
 * **Each project keeps its start values,** a copy of the default parameters that pages added
   later start with. Changing the profile no longer changes an open project; after OK in the
   Default Parameters, a question offers to use the new values for the open project, too.
@@ -465,56 +466,92 @@ topic, not by version.
   start values and the page order (`Default`, `Minimal`, `Custom` or a saved profile; `Source` is
   taken as the old name of `Minimal`); without it, the profile set in the app is used. The tool
   names the profile it used and refuses one it can't read. `--dpi <n|HxV>` sets the resolution
-  of all images, `--dpi-fix <n|HxV>` only that of the images the app's Fix DPI dialog marks;
-  without either, images without a usable resolution are refused and doubtful ones listed as a
-  warning. The project file is `<folder>/<folder name>.ScanTailor` or `--project-file <file>`,
-  the output `<folder>/out` or `--output-folder <folder>`. An existing project file is refused,
-  with the call that processes it.
-* **Steps, export and the whole run:** `--last-step <step>` ends the run at `fix-orientation`,
-  `split-pages`, `deskew`, `select-content`, `margins`, `output` (the default) or `export`.
-  `--color-mode-detect` (folder only, at least up to `margins`) detects the color mode of all
-  pages after *Margins*, as Detect Color Mode in the app does, so the output already uses it.
-  `--orientation-detect=pages|book` (folder only) detects the orientation of all pages before the
-  first step, as Orientation Detection in the app does; `book` also rotates uncertain pages like
-  their neighbors or the majority.
+  of all images in folder mode; `--dpi-fix <n|HxV>` sets the resolution only of the images the
+  app's Fix DPI dialog marks, and works in both folder mode and existing-project mode. Without
+  either, images without a usable resolution are refused and doubtful ones listed as a warning. The
+  project file is `<folder>/<folder name>.ScanTailor` or `--project-file <file>`, the output
+  `<folder>/out` or `--output-folder <folder>`. An existing project file is refused, with the call
+  that processes it.
+* **Steps, editing, inspection, export and the whole run:** `--first-step` / `--start-stage <step>`
+  starts an existing-project run at `fix-orientation`, `split-pages`, `deskew`, `select-content`,
+  `margins` or `output`, skipping earlier passes. `--last-step <step>` ends the run at one of those
+  steps or `export` (`output` is the default). `--pages <spec>` limits processing, export,
+  `--project-info` or previews to selected pages (1-based indices/ranges like `1,3-5` and/or
+  filenames like `IMG_0012.jpg` or `IMG_0012.jpg:L`). `--apply <file|->` reads a `schemaVersion: 1`
+  JSON edit file (or `-` from standard input) with `project`, `defaults`, `imageEdits` and `edits`
+  and applies those settings before processing. `--save-as <file>` saves an existing project to a
+  new `.ScanTailor` path without changing the source project file; `--no-save` runs without saving
+  the project file or regular output files (with `--last-step output`, `--output-folder` sends probe
+  outputs elsewhere). `--insert-image <file>` (repeatable, with optional `--insert-before` /
+  `--insert-after <image>`) and `--remove-pages <spec>` add images or remove pages in an existing
+  project before processing.
+  `--color-mode-detect` (works in both folder and project mode; requires `--last-step margins` or
+  later and not `--first-step output`) detects the color mode of pages after *Margins*, as Detect
+  Color Mode in the app does, so the output already uses it; `--color-detect-min-color <0..1>`,
+  `--color-detect-picture-zones <true|false>` and `--color-detect-min-picture <0.01..0.95>` override
+  the program-wide detection settings for that run. `--orientation-detect=pages|book` (works in
+  both folder and project mode before the first step; cannot follow `--first-step` after
+  `fix-orientation`) detects orientation before the first step, as Orientation Detection in the
+  app does; `book` also rotates uncertain pages like their neighbors or the majority.
   `--export-folder <folder>`, `--export-name <name>` and `--export-formats <list>` (e.g.
   `pdf,txt,alto`) lead the run to the export, which `--last-step export` does with the settings
   of the project alone; what isn't given comes from the project: next to the project file, named
   like it, in the ticked formats. The export folder is created when needed, and the files are
   named before processing. `--threads <n>` limits this run without changing the setting of the
-  app. `--report-file <file.json>` writes a report of the run (mode, project file, profile, last
-  step, exit code; for each page its file, resolution and where it came from, color mode and
-  whether it was detected, its orientation and, with `--orientation-detect`, how it was found,
-  output file, status and why it failed; the exported files and the
-  files passed over). The schema is versioned (`schemaVersion`) and its keys aren't translated.
-  The report is written for every run that gets to processing, also when pages failed or the
-  run was canceled. `--progress-json` writes the progress as JSON lines on the standard output,
-  one per page of each pass, with the export and the end of the run; all other text then goes to
-  the standard error. `--profile-list` lists the profiles `--profile` takes and the one a run
-  without it uses; `--project-info` describes the pages of a project (file, DPI, color mode,
-  output file) without processing or creating anything. Both write JSON on the standard output.
-* **Checks, canceling and exit codes:** an option for a step the run doesn't reach, an option
-  for creating a project together with an existing project, `--color-mode-detect` with an
-  existing project, and `--orientation-detect` with an existing project or an unknown method are
-  command line errors. Everything that can be checked is checked before
-  processing, so a long run isn't lost at its end: the project file and the report must be
-  writable, the export and output folders writable or possible to create, and the OCR languages
-  the export needs installed. A refused run creates no folder. The tool refuses what the app
-  would ask about: projects of older versions, images without DPI, projects whose output folder
-  or images are missing (relinking) and OCR languages that aren't installed (it downloads
-  nothing). It also refuses wrong export options, an invalid name and an export that would
-  replace the project file, one of its images or a folder holding them. Ctrl+C starts no further
-  page and lets those already running finish; the pages done keep their output, and the project
-  is saved with them. A second Ctrl+C no longer ends the command line tool at once. On Windows,
-  Ctrl+Break cancels the same way, so another program can stop the tool cleanly. Exit codes:
-  0 done, 1 wrong command line, 2 input unusable (project, folder, profile, resolution, OCR
-  languages) or project not saved, 3 pages failed at the last step, 4 export failed, 5 canceled.
+  app. `--deskew-deviation <coef,threshold>`, `--content-deviation <coef,threshold>` and
+  `--margins-deviation <coef,threshold>` override the thresholds used for report triage flags.
+  `--report-file <file.json>` writes a report of the run (`mode`, `projectFile`, `profile`,
+  `lastStep`, `exitCode`, `canceled`, `saved`, `deviationThresholds`, plus `aggregateSizeChanged` and
+  `defaultsShadowedPages` when applicable; for each page its file, resolution and `dpiSource`
+  (`"command-line"`, `"apply"` or `"file"`), color mode and whether it was detected, its orientation
+  and, with `--orientation-detect`, how it was found, output file, `status` (`"ok"`, `"failed"` or
+  `"skipped"`), why it failed, and per-page `metrics` including per-step and overall `deviant`
+  triage flags; the exported files and the files passed over). The schema is versioned
+  (`schemaVersion`) and its keys aren't translated. The report is written for every run that gets
+  to processing, also when pages failed or the run was canceled. `--progress-json` writes the
+  progress as JSON lines on the standard output, one per page of each pass, with the export and the
+  end of the run; all other text then goes to the standard error.
+  `--profile-list` lists the profiles `--profile` takes and the one a run without it uses;
+  `--project-info` (also accepting `--pages`) reports `outputFolder`, `project`, `defaults`,
+  `images` and per-page settings without processing or creating anything. Both write JSON on the
+  standard output. `--render-preview <folder>` (with `--preview-step`, `--preview-size`,
+  `--no-overlay`, `--pages`) renders scaled PNG previews and prints a JSON manifest;
+  `--render-contact-sheet <file>` (with `--contact-cols`, `--preview-step`, `--preview-size`,
+  `--no-overlay`, `--pages`) renders a multi-page contact-sheet PNG grid and prints a JSON
+  manifest. `--relink` (with `--relink-prefix <old=new>`, `--output-folder`, `--save-as`,
+  `--no-save`) relinks moved image files and/or updates the output folder headlessly and prints a
+  JSON summary.
+* **Checks, locking, canceling and exit codes:** invalid option combinations—such as options for a
+  step the run doesn't reach, folder-creation options (`--profile`, `--dpi`, `--project-file`,
+  writing `--output-folder`) with an existing project, `--first-step` in folder mode or after
+  `--last-step`, `--color-detect-*` without `--color-mode-detect`, `--orientation-detect` with
+  `--first-step` after `fix-orientation`, `--save-as` in folder mode or with `--no-save`,
+  `--no-save` with `--last-step export` (or `output` without `--output-folder`), or an unknown
+  method/step—are command line errors. Everything that can be checked is checked before processing,
+  so a long run isn't lost at its end: the project file and the report must be writable, the export
+  and output folders writable or possible to create, and the OCR languages the export needs
+  installed. A refused run creates no folder. The tool refuses what the app would ask about:
+  projects of older versions, images without DPI (unless repaired with `--dpi-fix` or `--apply`),
+  projects whose output folder or images are missing (use `--relink` to relink headlessly), and OCR
+  languages that aren't installed (it downloads nothing). It also refuses wrong export options, an
+  invalid name and an export that would replace the project file, one of its images or a folder
+  holding them. Writing runs and the GUI share an advisory lockfile (`<project>.ScanTailor.lock`)
+  so they do not overwrite each other; a locked project exits with code 6 (`PROJECT_LOCKED`). Ctrl+C
+  starts no further page and lets those already running finish; the pages done keep their output,
+  and the project is saved with them. A second Ctrl+C no longer ends the command line tool at once.
+  On Windows, Ctrl+Break cancels the same way, so another program can stop the tool cleanly. Exit
+  codes: 0 done, 1 wrong command line, 2 input unusable (project, folder, profile, resolution, OCR
+  languages) or project not saved, 3 pages failed at the last step, 4 export failed, 5 canceled, 6
+  project locked by another process.
 * The command line tool processes several pages at once, as many as set under "Processor
   threads" in the settings; with 8 threads about five times as fast as one page after the other,
   with the same output. Memory use grows with the number of pages at once.
-* An MCP server (`tools/mcp`) lets an agent drive the command line tool: list the profiles,
-  describe a project, and start, follow and cancel runs, only in the folders it is allowed to
-  use.
+* An MCP server (`tools/mcp`) lets an agent drive the command line tool inside allowed folders via
+  11 tools: `profile_list`, `project_info`, `project_diff`, `run_start`, `run_status`,
+  `run_cancel`, `project_apply_edits`, `project_modify_pages`, `page_preview`,
+  `contact_sheet_preview` and `project_relink`. Ideas for the CLI inspection, preview and editing
+  workflow and the MCP server were inspired by `andriusval/scantailor-universal` (including
+  `tools/st-mcp`) and `andriusval/scantailor-advanced`.
 * At the end of batch processing, the system beep sounds when the alarm command doesn't start,
   e.g. on Linux without SoX, whose `play` is the default there; before, it stayed silent.
 * Batch processing no longer prepares the view of each page it passes (downscaled images, the

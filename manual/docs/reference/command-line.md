@@ -1,8 +1,9 @@
 # Command Line Tool
 
-`scantailor-ocr-cli` processes a project without opening a window, for example to run
-many books one after the other, or on a server. It does exactly what the batch processing
-of the app does, with the same results.
+`scantailor-ocr-cli` processes, inspects, previews, edits, and relinks projects without
+opening a window, for example to run many books one after the other, on a server, or from
+an AI agent. Processing runs do exactly what the batch processing of the app does, with
+the same results.
 
 ```text
 scantailor-ocr-cli [options] <folder or project file>
@@ -10,7 +11,7 @@ scantailor-ocr-cli [options] <folder or project file>
 
 The tool's messages use the language set in the app. `--help` lists all options.
 
-## Two modes
+## Modes
 
 === "Existing project"
 
@@ -18,8 +19,10 @@ The tool's messages use the language set in the app. `--help` lists all options.
     scantailor-ocr-cli Book.ScanTailor
     ```
 
-    Processes the pages of the project, with its own settings, and saves the project.
-    Prepare the project in the app, then let the tool do the long work.
+    Processes the pages of the project, with its own settings, and saves the project (or
+    saves to a new file with `--save-as`, or runs without saving with `--no-save`).
+    Prepare the project in the app, or pass edits with `--apply`, then let the tool do
+    the long work.
 
 === "Folder"
 
@@ -35,44 +38,123 @@ The tool's messages use the language set in the app. `--help` lists all options.
     An existing project file is never overwritten: the tool refuses and names the call
     that processes it.
 
+=== "Inspection"
+
+    ```text
+    scantailor-ocr-cli --profile-list
+    scantailor-ocr-cli --project-info Book.ScanTailor
+    ```
+
+    Reads profiles or project structure as JSON (`schemaVersion: 1`) on standard output
+    without modifying anything. `--project-info` accepts `--pages <spec>` to inspect a
+    subset of pages.
+
+=== "Visual previews"
+
+    ```text
+    scantailor-ocr-cli --render-preview .\previews --pages 1-4 Book.ScanTailor
+    scantailor-ocr-cli --render-contact-sheet sheet.png Book.ScanTailor
+    ```
+
+    Renders scaled PNG previews of individual pages (`--render-preview`) or a multi-page
+    grid (`--render-contact-sheet`) from an existing project, and prints a JSON manifest
+    on standard output. Does not modify the project or output files.
+
+=== "Relinking"
+
+    ```text
+    scantailor-ocr-cli --relink --relink-prefix D:\OldScans=E:\NewScans Book.ScanTailor
+    ```
+
+    Updates moved image paths and/or the project's output folder headlessly without
+    running image processing, and prints a JSON summary on standard output.
+
 ## Options
 
 ### Creating the project (folder mode only)
 
 | Option | Meaning |
 |---|---|
-| `--profile <name or file>` | The start values: `Default`, `Minimal`, `Custom`, a saved profile, or a `.stp` file. Without it, the profile set in the app is used. |
-| `--dpi <n or HxV>` | The DPI of all images, e.g. `300` or `600x300`. |
-| `--dpi-fix <n or HxV>` | The DPI of only the images that need fixing (red and yellow in *Fix DPI*). |
-| `--project-file <file>` | The project file instead of the default. |
-| `--output-folder <folder>` | The output folder instead of `<folder>\out`. |
-| `--orientation-detect <pages or book>` | Detects the orientation of all pages before the first step. `pages` rotates pages whose orientation is certain; `book` also rotates uncertain pages like their neighbors or the majority. |
-| `--color-mode-detect` | Detects the color mode of all pages after *Margins*, as *Detect Color Mode* in the app does. Needs `--last-step margins` or later. |
+| `--profile <name or file>` | The start values: `Default`, `Minimal`, a saved profile, or a `.stp` file. Without it, the profile set in the app is used. |
+| `--dpi <n or HxV>` | The DPI of all images of the new project, e.g. `300` or `600x300` (mutually exclusive with `--dpi-fix`). |
+| `--project-file <file>` | The project file instead of `<folder>\<folder name>.ScanTailor`; its folder must exist. |
 
-Without `--dpi` or `--dpi-fix`, images without a usable resolution are refused and
-doubtful ones listed as a warning.
+Without `--dpi` or `--dpi-fix` (or `imageEdits[].dpi` in `--apply`), images without a
+usable resolution are refused and doubtful ones listed as a warning.
 
-### Steps and export
+### Preparation, detection, and edits
 
 | Option | Meaning |
 |---|---|
+| `--dpi-fix <n or HxV>` | Sets the DPI of only the images that need fixing (missing or implausible — red and yellow in *Fix DPI*). Works in both folder and existing-project modes (and for `--insert-image`), repairing missing DPIs before processing begins. |
+| `--output-folder <folder>` | In folder mode, the output folder instead of `<folder>\out` (created if needed). In existing-project mode, allowed only with `--no-save` to direct dry-run output into a separate folder (must differ from the project's output folder). Also allowed with `--relink`. |
+| `--orientation-detect <pages or book>` | Detects page orientation before the first step (folder and existing-project modes; requires `--first-step fix-orientation` or omitted). `pages` rotates pages whose orientation is certain; `book` also rotates uncertain pages like their neighbors or the majority. Images given an explicit rotation via `--apply` are left untouched. |
+| `--color-mode-detect` | Detects the color mode of pages after *Margins*, as *Detect Color Mode* in the app does, and reports it per page (folder and existing-project modes). Needs `--last-step margins` or later, and cannot be combined with `--first-step output`. Pages given an explicit color mode via `--apply` are left untouched. |
+| `--color-detect-min-color <0..1>` | Overrides the minimum colored share (`0.0` to `1.0`) for `--color-mode-detect`. |
+| `--color-detect-picture-zones <true\|false>` | Overrides whether `--color-mode-detect` also looks for picture zones (`true` or `false`). |
+| `--color-detect-min-picture <0.01..0.95>` | Overrides the minimum picture-zone share (`0.01` to `0.95`) for `--color-mode-detect`. |
+| `--apply <file\|->` | Applies settings and edits from a JSON document (`schemaVersion: 1`, or `-` for standard input) before processing. Top-level keys: `project` (project-wide settings such as `layoutDirection`, `ocr`, `exportFormats`, `pdf`, `tiffCompression`, `blackOnWhiteDetection`, `outputSizeOptions`, `pageDetection`), `defaults` (step start values without selectors; does not alter saved profiles on disk), `imageEdits` (per-image overrides for `dpi`, half removal, `fixOrientation`, `pageSplit`), and `edits` (per-page overrides for `deskew`, `selectContent`, `margins`, `output`). |
+
+All `--color-detect-*` options require `--color-mode-detect`.
+
+### Modifying project pages (existing-project mode only)
+
+| Option | Meaning |
+|---|---|
+| `--insert-image <file>` | Inserts an image file into the project before processing (repeatable; appended at the end unless `--insert-before` or `--insert-after` is given). |
+| `--insert-before <image>` | Inserts `--insert-image` files before this existing image (1-based index or filename/path; requires `--insert-image`, excludes `--insert-after`). |
+| `--insert-after <image>` | Inserts `--insert-image` files after this existing image (1-based index or filename/path; requires `--insert-image`, excludes `--insert-before`). |
+| `--remove-pages <spec>` | Removes pages from the project before processing, using `--pages` syntax (e.g. `1,3-5` or `img.png:L`). |
+
+### Steps, subsets, saving, and export
+
+| Option | Meaning |
+|---|---|
+| `--first-step <step>`, `--start-stage <step>` | Existing-project mode only: starts at `fix-orientation`, `split-pages`, `deskew`, `select-content`, `margins`, or `output`, skipping earlier passes. Cannot be later than `--last-step`. |
 | `--last-step <step>` | Where the run ends: `fix-orientation`, `split-pages`, `deskew`, `select-content`, `margins`, `output` (default) or `export`. |
-| `--export-folder <folder>` | The folder for the exported files instead of the folder of the project file. |
+| `--pages <spec>` | Processes or exports (or inspects/previews) only the selected pages: 1-based indices/ranges (e.g. `1,3-5`) and/or filenames with optional `:L` or `:R` side suffix (e.g. `IMG_0012.jpg`, `IMG_0012.jpg:L`). |
+| `--save-as <file>` | Existing-project mode (and `--relink`): saves to a new `.ScanTailor` path instead of overwriting the source project file; its folder must exist. Excludes `--no-save`. |
+| `--no-save` | Dry run: does not save the project file and does not modify regular output files (and with `--relink`, checks paths without saving). Cannot be used with `--last-step export` or `--save-as`. With `--last-step output`, pass `--output-folder` to write probe outputs elsewhere, or stop earlier with `--last-step margins`. |
+| `--export-folder <folder>` | The folder for the exported files instead of the folder of the project file; created if needed. |
 | `--export-name <name>` | The file name of the export, without extension. |
 | `--export-formats <list>` | The formats instead of those ticked in the project: `pdf`, `txt`, `hocr`, `alto`, separated by commas or plus signs. |
 
 The export options lead the run to the export by themselves; `--last-step export` does
 the same with the settings of the project alone.
 
-### The whole run
+### Reports, inspection, and performance
 
 | Option | Meaning |
 |---|---|
-| `--threads <n>` | The number of threads of this run, instead of the setting of the app. |
-| `--report-file <file.json>` | Writes a JSON report at the end: project, profile, last step, exit code, and for each page its file, resolution, color mode, output file and status, plus the exported files. |
+| `--threads <n>` | The number of threads of this run, instead of the setting of the app (at least `1`). |
+| `--deskew-deviation <coef,threshold>` | Overrides deskew deviation thresholds for report triage (`coef,threshold`, e.g. `1.5,1.0`). |
+| `--content-deviation <coef,threshold>` | Overrides select-content deviation thresholds for report triage (`coef,threshold`, e.g. `0.35,0.0`). |
+| `--margins-deviation <coef,threshold>` | Overrides margins deviation thresholds for report triage (`coef,threshold`, e.g. `0.35,0.0`). |
+| `--report-file <file.json>` | Writes a JSON report (`schemaVersion: 1`) at the end: `run` metadata (mode, project file, profile, last step, exit code, canceled, saved, deviation thresholds), `pages` (file, DPI, `dpiSource`, color mode, `colorModeDetected`, rotation, optional `rotationDetection`, output file, status, and per-step triage `metrics`), `exports`, and `passedOver` files. |
 | `--progress-json` | The progress as JSON lines on the standard output, one per event; all other text goes to the standard error. |
-| `--profile-list` | Lists the profiles `--profile` takes, as JSON, and names the one used without it. |
-| `--project-info` | Describes the pages of a project (file, DPI, color mode, output file) as JSON, without processing anything. |
+| `--profile-list` | Lists the profiles `--profile` takes, as JSON (`schemaVersion: 1`), and names the one used without it. |
+| `--project-info` | Describes a project's metadata, `defaults`, `images`, and `pages` (file, DPI, color mode, output file, and step parameters) as JSON (`schemaVersion: 1`), without modifying anything. Supports `--pages`. |
+
+### Visual previews
+
+| Option | Meaning |
+|---|---|
+| `--render-preview <folder>` | Renders scaled PNG previews of an existing project into `<folder>` and prints a JSON manifest (`schemaVersion: 1`) on standard output. Read-only. |
+| `--render-contact-sheet <file>` | Renders a multi-page contact sheet PNG of an existing project to `<file>` and prints a JSON grid manifest (`schemaVersion: 1`) on standard output. Read-only. |
+| `--preview-step <step>` | Step to render: `fix-orientation`, `split-pages`, `deskew`, `select-content`, `margins`, or `output`. Default: `output` if the output file exists, else the latest computed step. |
+| `--preview-size <px>` | Maximum edge length in pixels for `--render-preview` (default `1200`, at least `64`), or tile size in pixels for `--render-contact-sheet` (default `360`, at least `64`). |
+| `--contact-cols <n>` | Number of columns for `--render-contact-sheet` (at least `1`, default `4`). |
+| `--no-overlay` | Disables GUI-analog overlays (split lines, deskew grid, content and page boxes, margins) in `--render-preview` and `--render-contact-sheet`. |
+
+### Headless relinking
+
+| Option | Meaning |
+|---|---|
+| `--relink` | Relinks moved image files and/or changes the project's output folder without processing images, printing a JSON summary (`schemaVersion: 1`, `missingCount`, `relinkedCount`, `files`, etc.) on standard output. |
+| `--relink-prefix <old=new>` | Replaces a file or folder path prefix when relinking, as `old=new` (repeatable; requires `--relink`). |
+| `--output-folder <folder>` | Updates the project's output folder during `--relink`. |
+| `--save-as <file>` | Saves the relinked project to a new `.ScanTailor` file while leaving the source project untouched. |
+| `--no-save` | Dry run during `--relink`: checks paths and reports missing/relinked counts without writing the project file. |
 
 ## Examples
 
@@ -98,6 +180,18 @@ Export a prepared project as PDF and ALTO into another folder:
 scantailor-ocr-cli --export-folder D:\Export --export-formats pdf,alto Book.ScanTailor
 ```
 
+Reprocess pages 1–5 from *Deskew* onward into a new project file after fixing missing DPIs:
+
+```text
+scantailor-ocr-cli --dpi-fix 300 --first-step deskew --pages 1-5 --save-as Book-edited.ScanTailor Book.ScanTailor
+```
+
+Relink moved scans to a new drive and check the result:
+
+```text
+scantailor-ocr-cli --relink --relink-prefix D:\Scans=E:\Scans --output-folder E:\Scans\out Book.ScanTailor
+```
+
 ## Checks before the run
 
 Everything that can be checked is checked **before** processing starts, so a long run
@@ -108,15 +202,22 @@ The tool refuses what the app would ask about, instead of guessing:
 
 - projects saved by ScanTailor Advanced or an older version (open and save them once in
   the app),
-- images without a resolution (set it in the app, or pass `--dpi`),
-- projects whose images or output folder are missing (relink them in the app),
+- images without a usable resolution (set it in the app, pass `--dpi` in folder mode,
+  pass `--dpi-fix`, or supply `imageEdits[].dpi` via `--apply`),
+- projects whose images or output folder are missing (relink them in the app or with
+  `--relink`),
 - OCR languages that aren't installed (the tool downloads nothing),
 - an export that would replace the project file or one of its images.
 
-!!! warning "Not while the project is open in the app"
-    Don't process a project with the tool while it is open in the app. The app doesn't
-    notice the changes and would overwrite them when it saves. Reopen the project in the
-    app afterwards.
+!!! warning "Concurrent access and project locking"
+    ScanTailor OCR and `scantailor-ocr-cli` share an advisory cross-process lockfile
+    (`<project>.ScanTailor.lock`) so concurrent writes cannot overwrite each other.
+    Any run (or saving `--relink`) targeting a project that is open in the app or locked
+    by another writing CLI process is refused with exit code `6`.
+
+    Read-only inspection, visual previews, and `--no-save` dry runs do not take the lock,
+    and `--save-as` writes to a different file; even then, an already-open app window
+    keeps its own in-memory copy until you reopen the project.
 
 ## Canceling
 
@@ -134,3 +235,4 @@ cancels the same way.
 | 3 | Pages failed at the last step |
 | 4 | Export failed |
 | 5 | Canceled |
+| 6 | Project is locked by another process (for example, open in the app) |

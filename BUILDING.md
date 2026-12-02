@@ -199,8 +199,8 @@ from the user interface:
   `qt_tests` call `initAppResources()` (`src/app/AppResources.h`) once at the start.
 
 Each library depends only on those listed above it, and a step only on the steps after it. The
-program is only `main.cpp` and links `app_lib`, as does `qt_tests`; the command line tool `scantailor-ocr-cli`, `core_tests` and the
-developer tools link only `core`, so they don't need the Qt Widgets libraries. Code that needs a
+program is only `main.cpp` and links `app_lib`, as does `qt_tests`; the command line tool `scantailor-ocr-cli` links only `core`, and `core_tests` and the
+developer tools link `core` plus widget-free libraries (`core_base`, `dewarping`, `deskew`, `page_split`, etc.), never `core_gui` or `stages_ui`, so they don't need the Qt Widgets libraries. Code that needs a
 widget belongs in `core_gui` or a `<step>_ui` library; code a step needs belongs in `core_base`,
 code that needs several steps in `core`.
 
@@ -219,6 +219,9 @@ The build checks the layers:
   so a step that calls code of `core` doesn't link.
 * The test `step_include_check` fails if a step includes headers of a step it doesn't link
   (see [TESTING.md](TESTING.md#running-the-tests)).
+* The test `cli_no_platform_plugin` runs `scantailor-ocr-cli --version` without a Qt platform
+  plugin (`QT_QPA_PLATFORM=nonexistent` and empty `QT_PLUGIN_PATH`) to ensure the CLI starts with
+  `QCoreApplication` alone.
 
 A step describes what the window shows as data (e.g. `TaskResult`, `ThumbnailData`); its
 `FilterUi` turns that into widgets.
@@ -239,7 +242,7 @@ A step describes what the window shows as data (e.g. `TaskResult`, `ThumbnailDat
   folder next to the program (default `ON`).
 * `-DDEVELOPER_VERSION=ON` – enable the internal debug features (default: `ON` for Debug
   builds, `OFF` otherwise).
-* `-DNATIVE_ARCH=ON` – GCC only: optimize for the CPU of the build machine. The
+* `-DNATIVE_ARCH=ON` – GCC and Clang: optimize for the CPU of the build machine. The
   program then may not run on other computers.
 * `-DENABLE_CODE_ANALYSIS=ON` – extra warnings and static code analysis. Slow; best used in a
   separate build folder (see below).

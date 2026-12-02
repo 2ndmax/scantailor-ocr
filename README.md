@@ -8,10 +8,10 @@ ScanTailor OCR cleans up scanned pages and turns them into a **compact, searchab
 * **Text recognition (OCR)** with Tesseract adds an invisible text layer, so the PDF can be
   searched and its text copied. More languages can be downloaded in the program.
 * **Text formats** TXT, hOCR and ALTO for further processing, also without a PDF.
-* A **command line tool**, `scantailor-ocr-cli`, processes a project and exports it without
-  opening a window.
-* An **MCP server** in [tools/mcp](tools/mcp/README.md) lets an agent such as Claude Code or
-  Claude Desktop drive the command line tool.
+* A **command line tool**, `scantailor-ocr-cli`, creates, inspects, edits, previews, relinks,
+  processes and exports projects headlessly without opening a window.
+* An **MCP server** in [tools/mcp](tools/mcp/README.md) exposes the full workflow (11 tools)
+  to AI agents such as Antigravity, Claude Code, Claude Desktop and other MCP clients.
 
 Website: [www.ScanTailorOCR.eu](https://www.ScanTailorOCR.eu)
 
@@ -30,8 +30,8 @@ Besides the export, the text recognition and the command line tool, among other 
 * automatic import of new scans from a watched folder
 * more output options: split output with the original background, grayscale output, TIFF
   compression, removal of color noise
-* the settings for the whole project (compression, text recognition, color mode detection)
-  are stored in the project, so it gives the same result on another computer
+* the settings for the whole project (compression, text recognition) are stored in the project,
+  so it gives the same result on another computer
 * one consistent layout and wording for the options panels of all steps
 * the program in English and German
 
@@ -59,7 +59,47 @@ of ScanTailor Advanced. Taken over from it:
 * automatic detection of the color mode in *Output*
 * photo adjustments in *Output* (exposure, contrast, highlights, shadows, whites and blacks)
 
+### Inspired by andriusval's ScanTailor forks
+
+Ideas for automatic orientation detection (neighbor and book-wide majority rules) as well as
+concepts for the headless CLI inspection, preview and editing workflow and the MCP server were
+inspired by [andriusval/scantailor-universal](https://github.com/andriusval/scantailor-universal)
+(including its `tools/st-mcp`) and
+[andriusval/scantailor-advanced](https://github.com/andriusval/scantailor-advanced), and
+implemented independently on top of ScanTailor OCR's widget-free core.
+
 The details, including what was deliberately not adopted, are in [CHANGES.md](CHANGES.md).
+
+## Command line and MCP server
+
+ScanTailor OCR can be driven completely headlessly — either directly from scripts or by an AI
+agent — while producing standard `.ScanTailor` projects that can be opened and refined in the
+GUI at any time:
+
+* **`scantailor-ocr-cli`** ([CLI reference](manual/docs/reference/command-line.md)):
+  * **Folder and project modes:** create new projects from image folders or process existing
+    projects selectively by step range (`--first-step` / `--last-step`) and page subset
+    (`--pages`), with optional non-destructive dry runs (`--no-save`) and `--save-as`.
+  * **Inspection and visual previews:** dump structured project/page settings
+    (`--project-info`), render single-page step previews (`--render-preview`) or multi-page
+    contact sheets (`--render-contact-sheet`) with overlays, and collect per-page metrics and
+    deviation flags in JSON reports (`--report-file`).
+  * **Scriptable editing and maintenance:** apply versioned JSON edits (`--apply`, covering
+    project, defaults, image and per-page settings), insert images or remove pages
+    (`--insert-image`, `--remove-pages`), fix missing DPIs (`--dpi-fix`), run orientation and
+    color mode detection, and relink moved source/output paths headlessly (`--relink`).
+  * **Safe coexistence with the GUI:** a cross-process lockfile prevents concurrent writes when
+    a project is open in the GUI.
+* **MCP server (`tools/mcp`)** ([MCP setup & API](tools/mcp/README.md),
+  [manual overview](manual/docs/reference/mcp.md)):
+  * Wraps `scantailor-ocr-cli` as a thin Python MCP server with **11 tools**: `profile_list`,
+    `project_info`, `project_diff`, `run_start`, `run_status`, `run_cancel`,
+    `project_apply_edits`, `project_modify_pages`, `page_preview`, `contact_sheet_preview` and
+    `project_relink`.
+  * Enables an AI agent (Antigravity, Claude Code, Claude Desktop, or any MCP client) to run a
+    complete **create → inspect/preview → adjust → verify → export** loop within configured
+    `allowed_roots`. On Windows, `scripts/setup/06-setup-mcp.ps1` installs and registers it
+    automatically.
 
 ## Download
 
@@ -95,16 +135,16 @@ ScanTailor OCR started from
 interactive post-processing tool for scanned pages (page splitting, deskewing, content
 selection, margins, dewarping and more).
 
-All changes made since were developed entirely with the help of
-[Claude Code](https://claude.com/claude-code), an AI coding assistant: the new features,
-adoptions and fixes, the translations, the documentation and the website were planned, built
-and tested in this way.
+All changes made since were developed with the help of AI coding assistants — initially
+**Claude** ([Claude Code](https://claude.com/claude-code)), and later **Gemini 4 Neon**: the
+new features, adoptions and fixes, the translations, the documentation and the website were
+planned, built and tested in this way.
 
 This would not have been possible without the work of others. Sincere thanks go to everyone
 who contributed to ScanTailor and its forks, from the original ScanTailor to ScanTailor
-Advanced, ScanTailor Experimental and ScanTailor Spectre. They came up with new features,
-developed them and built them into their projects with a lot of effort and dedication, and
-ScanTailor OCR builds on all of it.
+Advanced, ScanTailor Experimental, ScanTailor Spectre and andriusval's forks. They came up with
+new features, developed them and built them into their projects with a lot of effort and
+dedication, and ScanTailor OCR builds on all of it.
 
 ## Building
 

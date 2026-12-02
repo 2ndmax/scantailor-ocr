@@ -38,8 +38,10 @@ builds on it.
 - **Curious how the methods differ?** [Methods Explained](methods/index.md) shows what
   the binarization methods, filters, dewarping and compression actually do, with
   examples.
-- **Processing many books?** The [command line tool](reference/command-line.md) runs a
-  whole project without a window.
+- **Processing many books or automating workflows?** The
+  [command line tool](reference/command-line.md) (`scantailor-ocr-cli`) runs and inspects
+  projects without a window, and the [MCP server](reference/mcp.md) brings those
+  workflows to AI assistants.
 
 !!! tip "Tooltips"
     Almost every button, field and check box in ScanTailor OCR has a tooltip. Hover over

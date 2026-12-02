@@ -30,9 +30,9 @@ in both places:
 | **Import** | Rotation |
 | **Split Pages** | Page type, split line method, page order |
 | **Deskew** | Deskew and oblique, white on black detection |
-| **Select Content** | Page box and content box with their detection settings |
+| **Select Content** | Page box (detection box **Width**, **Height**, and **Tolerance**) and content box with their detection settings |
 | **Margins** | Margins, output size, alignment |
-| **Output** | Resolution, color mode, filters, threshold, color mode detection, TIFF compression, ... |
+| **Output** | Resolution, color mode, filters, threshold, TIFF compression, ... |
 | **Export** | Formats, text recognition, PDF compression |
 
 ### White on Black Detection (tab Deskew)
@@ -51,11 +51,14 @@ Each project keeps its own copy of the start values. Changing the profile theref
 doesn't change an open project. After **OK**, ScanTailor OCR asks whether the new values
 should also be used for the open project; pages added to it later then start with them.
 
-The settings of the whole project (compression, export formats, OCR languages, color
-mode detection, white on black detection) are taken from the profile when a project is
-created, and are stored in the project from then on.
+The settings of the whole project (compression, export formats, OCR languages, white on
+black detection) are taken from the profile when a project is created, and are stored in
+the project from then on. The sliders for color mode detection in the *Output* step are
+saved program-wide instead.
 
 ## Profiles on the command line
 
 The command line tool takes a profile with `--profile <name>` or a profile file with
-`--profile <file.stp>`. See [Command Line Tool](command-line.md).
+`--profile <file.stp>`; `--profile-list` shows all available profiles as JSON. You can
+also override default step values for a run without changing the saved profile on disk
+by passing `defaults` in a `--apply` JSON file. See [Command Line Tool](command-line.md).

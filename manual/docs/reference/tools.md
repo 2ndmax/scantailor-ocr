@@ -22,6 +22,9 @@ The images are shown in a tree of folders, each with a traffic light:
   vertical) and click **Apply to selection**.
 - **OK** takes over the resolutions of all images.
 
+On the command line, `--dpi-fix` repairs missing or implausible resolutions without
+opening the window; see [Command Line Tool](command-line.md).
+
 !!! tip "Finding the right DPI"
     If you don't know the resolution, measure: a page of 210 mm (A4 width) that is 2480
     pixels wide was scanned at 2480 ÷ 210 × 25.4 ≈ 300 DPI. The status bar shows the size
@@ -42,3 +45,7 @@ by itself when a project with missing files is opened.
 Changes apply at once. A relinking that would make several images use the same file is
 refused. If the output folder is missing, it is created again once all images are in
 place.
+
+On the command line, `--relink` updates moved paths and the output folder headlessly; AI
+agents can do the same via the `project_relink` tool of the [MCP Server](mcp.md). See
+[Command Line Tool](command-line.md).

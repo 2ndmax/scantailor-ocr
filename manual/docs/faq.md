@@ -83,7 +83,9 @@
 
 ??? question "I moved my project and now images are missing."
     Use *Tools > Relink ...* to tell the project where the images and the output folder
-    are now. See [Relink](reference/tools.md#relink).
+    are now. See [Relink](reference/tools.md#relink). Projects can also be relinked
+    from the [command line](reference/command-line.md) (`--relink`) or via
+    [MCP](reference/mcp.md) (`project_relink`).
 
 ??? question "Can I open my ScanTailor Advanced projects?"
     Yes. ScanTailor OCR offers a backup copy first, because ScanTailor Advanced can't
