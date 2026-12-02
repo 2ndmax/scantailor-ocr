@@ -219,7 +219,7 @@
    <item>
     <widget class="CollapsibleGroupBox" name="colorDetectionPanel">
      <property name="toolTip">
-      <string>Detects the color mode of pages. The settings apply to the whole project.</string>
+      <string>Detects the color mode of pages. The settings are remembered across projects.</string>
      </property>
      <property name="title">
       <string>Color Mode Detection</string>

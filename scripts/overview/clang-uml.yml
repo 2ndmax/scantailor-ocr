@@ -46,4 +46,4 @@ diagrams:
         - PageInfo
         - PageSequence
     from:
-      - function: "StageSequence::processAll(const std::shared_ptr<ThumbnailPixmapCache> &,const OutputFileNameGenerator &,const ProgressCallback &) const"
+      - function: "StageSequence::processAll(const std::shared_ptr<ThumbnailPixmapCache> &,const OutputFileNameGenerator &,int,const ProgressCallback &,const AfterMarginsCallback &,const std::set<PageId> *,int) const"

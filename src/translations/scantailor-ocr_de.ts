@@ -755,14 +755,14 @@ ScanTailor OCR läuft weiter. Speichern Sie Ihr Projekt zur Sicherheit unter ein
         <translation>n oder HxV</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="145"/>
-        <source>The DPI of the images that need fixing (red and yellow) in the new project: a number, or horizontal and vertical values like 600x300.</source>
-        <translation>DPI der im neuen Projekt zu korrigierenden Bilder (rot und gelb): eine Zahl oder horizontale und vertikale Werte wie 600x300.</translation>
+        <location filename="../cli/main.cpp" line="187"/>
+        <source>The DPI of the images that need fixing (red and yellow): a number, or horizontal and vertical values like 600x300.</source>
+        <translation>DPI der zu korrigierenden Bilder (rot und gelb): eine Zahl oder horizontale und vertikale Werte wie 600x300.</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="174"/>
-        <source>Detect the orientation of the pages in folder mode, before the first step: pages rotates the pages whose orientation is certain; book also rotates uncertain pages like their neighbors or the majority.</source>
-        <translation>Erkennt die Orientierung der Seiten im Ordnermodus vor dem ersten Schritt: pages dreht die Seiten, deren Orientierung sicher ist; book dreht auch unsichere Seiten wie ihre Nachbarn oder die Mehrheit.</translation>
+        <location filename="../cli/main.cpp" line="231"/>
+        <source>Detect the orientation of the pages before the first step: pages rotates the pages whose orientation is certain; book also rotates uncertain pages like their neighbors or the majority.</source>
+        <translation>Erkennt die Orientierung der Seiten vor dem ersten Schritt: pages dreht die Seiten, deren Orientierung sicher ist; book dreht auch unsichere Seiten wie ihre Nachbarn oder die Mehrheit.</translation>
     </message>
     <message>
         <location filename="../cli/main.cpp" line="177"/>
@@ -6928,8 +6928,8 @@ Keine: Jeder Buchstabe behält seine eigene Durchschnittsfarbe. Tontrennung: fes
     </message>
     <message>
         <location filename="../core/filters/output/ui/OptionsWidget.ui" line="222"/>
-        <source>Detects the color mode of pages. The settings apply to the whole project.</source>
-        <translation>Erkennt den Farbmodus von Seiten. Die Einstellungen gelten für das ganze Projekt.</translation>
+        <source>Detects the color mode of pages. The settings are remembered across projects.</source>
+        <translation>Erkennt den Farbmodus von Seiten. Die Einstellungen werden projektübergreifend gespeichert.</translation>
     </message>
     <message>
         <location filename="../core/filters/output/ui/OptionsWidget.ui" line="2529"/>

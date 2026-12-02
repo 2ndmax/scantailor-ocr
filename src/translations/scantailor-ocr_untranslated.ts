@@ -750,7 +750,7 @@ ScanTailor OCR continues to run, but to be safe, save your project under a new n
     </message>
     <message>
         <location filename="../cli/main.cpp" line="174"/>
-        <source>Detect the orientation of the pages in folder mode, before the first step: pages rotates the pages whose orientation is certain; book also rotates uncertain pages like their neighbors or the majority.</source>
+        <source>Detect the orientation of the pages before the first step: pages rotates the pages whose orientation is certain; book also rotates uncertain pages like their neighbors or the majority.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -6101,7 +6101,7 @@ Without an internet connection, the installed languages can still be used. Langu
     </message>
     <message>
         <location filename="../core/filters/output/ui/OptionsWidget.ui" line="222"/>
-        <source>Detects the color mode of pages. The settings apply to the whole project.</source>
+        <source>Detects the color mode of pages. The settings are remembered across projects.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

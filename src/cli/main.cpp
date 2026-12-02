@@ -229,7 +229,7 @@ CliOptions configureParser(QCommandLineParser& parser) {
       QCommandLineOption(
           QStringLiteral("orientation-detect"),
           CommandLineRun::tr(
-              "Detect the orientation of the pages in folder mode, before the first step: "
+              "Detect the orientation of the pages before the first step: "
               "pages rotates the pages whose orientation is certain; book also rotates uncertain pages like "
               "their neighbors or the majority."),
           CommandLineRun::tr("method")),
