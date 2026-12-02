@@ -6,6 +6,7 @@
 
 #include <QCoreApplication>
 #include <QString>
+#include <QStringList>
 #include <atomic>
 #include <optional>
 #include <set>
@@ -105,6 +106,14 @@ class CommandLineRun {
     std::optional<QByteArray> applyJson;
     /** --no-save: false for a dry run that leaves the project file and regular output files untouched. */
     bool saveProject = true;
+    /** --insert-image <file> (repeatable; project mode only): images to insert into the project. */
+    QStringList insertImages;
+    /** --insert-before <image> (project mode only): insert before this image (index or filename/path). */
+    std::optional<QString> insertBefore;
+    /** --insert-after <image> (project mode only): insert after this image (index or filename/path). */
+    std::optional<QString> insertAfter;
+    /** --remove-pages <spec> (project mode only): pages to remove using PageSpec syntax. */
+    std::optional<QString> removePages;
     /** Optional override for GUI deviation thresholds (coef, threshold) used for report triage flags. */
     struct DeviationThreshold {
       double coef = 0.0;

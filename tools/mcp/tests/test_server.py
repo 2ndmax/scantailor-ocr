@@ -74,6 +74,7 @@ def test_list_tools(cli: Path, allowed: Path):
                 "run_cancel",
                 "page_preview",
                 "project_apply_edits",
+                "project_modify_pages",
                 "project_diff",
                 "contact_sheet_preview",
             ]
@@ -1053,5 +1054,233 @@ def test_project_apply_edits_forwards_save_as_and_dpi_fix(
             await job.finished.wait()
             assert f"--save-as={target}" in job.args
             assert "--dpi-fix=300" in job.args
+
+    run_async(main())
+
+
+def test_project_modify_pages_cli_args_and_forwarding(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    allowed = (tmp_path / "allowed").resolve()
+    allowed.mkdir()
+    project = allowed / "book.ScanTailor"
+    project.write_text("<project/>")
+    img1 = allowed / "extra1.png"
+    img2 = allowed / "sub" / "extra2.png"
+    img2.parent.mkdir()
+    img1.write_bytes(b"png1")
+    img2.write_bytes(b"png2")
+    unnormalized_img2 = allowed / "sub" / ".." / "sub" / "extra2.png"
+    target = allowed / "modified.ScanTailor"
+    _install_fake_cli(monkeypatch)
+
+    async def main():
+        server, state = build_server([allowed])
+        jm = state["job_manager"]
+        async with Client(server, raise_exceptions=False) as client:
+            # 1. Insert multiple images with insert_before, dpi_fix, and save_as
+            r1 = await client.call_tool(
+                "project_modify_pages",
+                {
+                    "project": str(project),
+                    "insert_images": [str(img1), str(unnormalized_img2)],
+                    "insert_before": " 2 ",
+                    "dpi_fix": "300x400",
+                    "save_as": str(target),
+                    "last_step": "margins",
+                    "threads": 2,
+                },
+            )
+            assert r1.is_error is False
+            assert r1.structured_content["state"] == "running"
+            job1 = jm.jobs[r1.structured_content["job_id"]]
+            await job1.finished.wait()
+            assert job1.args[0] == str(project)
+            assert f"--insert-image={img1}" in job1.args
+            assert f"--insert-image={img2}" in job1.args
+            assert job1.args.index(f"--insert-image={img1}") < job1.args.index(
+                f"--insert-image={img2}"
+            )
+            assert "--insert-before=2" in job1.args
+            assert "--dpi-fix=300x400" in job1.args
+            assert f"--save-as={target}" in job1.args
+            assert "--last-step=margins" in job1.args
+            assert "--threads=2" in job1.args
+
+            # 2. Remove pages as string + insert_after + pages subset + save_project=False
+            r2 = await client.call_tool(
+                "project_modify_pages",
+                {
+                    "project": str(project),
+                    "insert_images": [str(img1)],
+                    "insert_after": "IMG_0012.jpg",
+                    "remove_pages": "1,3-5,IMG_0012.jpg:L",
+                    "pages": "1-2",
+                    "save_project": False,
+                },
+            )
+            assert r2.is_error is False
+            job2 = jm.jobs[r2.structured_content["job_id"]]
+            await job2.finished.wait()
+            assert f"--insert-image={img1}" in job2.args
+            assert "--insert-after=IMG_0012.jpg" in job2.args
+            assert "--remove-pages=1,3-5,IMG_0012.jpg:L" in job2.args
+            assert "--pages=1-2" in job2.args
+            assert "--no-save" in job2.args
+
+            # 3. Remove pages as list of indices and filenames
+            r3 = await client.call_tool(
+                "project_modify_pages",
+                {
+                    "project": str(project),
+                    "remove_pages": [1, "3-5", "IMG_0012.jpg:L"],
+                },
+            )
+            assert r3.is_error is False
+            job3 = jm.jobs[r3.structured_content["job_id"]]
+            await job3.finished.wait()
+            assert "--remove-pages=1,3-5,IMG_0012.jpg:L" in job3.args
+            assert not any(a.startswith("--insert-") for a in job3.args)
+
+    run_async(main())
+
+
+def test_project_modify_pages_validation_errors(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    allowed = (tmp_path / "allowed").resolve()
+    allowed.mkdir()
+    outside = (tmp_path / "outside").resolve()
+    outside.mkdir()
+    book = allowed / "book"
+    book.mkdir()
+    project = allowed / "book.ScanTailor"
+    project.write_text("<project/>")
+    img_ok = allowed / "ok.png"
+    img_ok.write_bytes(b"ok")
+    img_outside = outside / "secret.png"
+    img_outside.write_bytes(b"no")
+    _install_fake_cli(monkeypatch)
+
+    async def main():
+        server, state = build_server([allowed])
+        jm = state["job_manager"]
+        async with Client(server, raise_exceptions=False) as client:
+            # Neither insert_images nor remove_pages
+            r_neither = await client.call_tool(
+                "project_modify_pages",
+                {"project": str(project)},
+            )
+            assert r_neither.is_error is True
+            assert "insert_images" in r_neither.content[0].text
+            assert "remove_pages" in r_neither.content[0].text
+
+            # insert_before + insert_after together
+            r_both = await client.call_tool(
+                "project_modify_pages",
+                {
+                    "project": str(project),
+                    "insert_images": [str(img_ok)],
+                    "insert_before": "1",
+                    "insert_after": "2",
+                },
+            )
+            assert r_both.is_error is True
+            assert "insert_before" in r_both.content[0].text
+            assert "insert_after" in r_both.content[0].text
+
+            # insert_before without insert_images
+            r_before_only = await client.call_tool(
+                "project_modify_pages",
+                {
+                    "project": str(project),
+                    "insert_before": "1",
+                    "remove_pages": "2",
+                },
+            )
+            assert r_before_only.is_error is True
+            assert "insert_images" in r_before_only.content[0].text
+
+            # insert_after without insert_images
+            r_after_only = await client.call_tool(
+                "project_modify_pages",
+                {
+                    "project": str(project),
+                    "insert_after": "1",
+                    "remove_pages": "2",
+                },
+            )
+            assert r_after_only.is_error is True
+            assert "insert_images" in r_after_only.content[0].text
+
+            # Empty / invalid insert_images
+            for bad_images in ([], [""], ["   "]):
+                r_bad_imgs = await client.call_tool(
+                    "project_modify_pages",
+                    {"project": str(project), "insert_images": bad_images},
+                )
+                assert r_bad_imgs.is_error is True
+
+            # Empty insert_before / insert_after
+            for key in ("insert_before", "insert_after"):
+                r_empty_pos = await client.call_tool(
+                    "project_modify_pages",
+                    {
+                        "project": str(project),
+                        "insert_images": [str(img_ok)],
+                        key: "   ",
+                    },
+                )
+                assert r_empty_pos.is_error is True
+
+            # Empty / invalid remove_pages
+            for bad_remove in ("", "   ", [], [0], [-1], [True]):
+                r_bad_rem = await client.call_tool(
+                    "project_modify_pages",
+                    {"project": str(project), "remove_pages": bad_remove},
+                )
+                assert r_bad_rem.is_error is True
+
+            # Image path outside allowed_roots (direct and via ..)
+            for bad_path in (
+                img_outside,
+                allowed / "sub" / ".." / ".." / "outside" / "secret.png",
+            ):
+                r_outside = await client.call_tool(
+                    "project_modify_pages",
+                    {
+                        "project": str(project),
+                        "insert_images": [str(img_ok), str(bad_path)],
+                    },
+                )
+                assert r_outside.is_error is True
+                assert "outside the allowed folders" in r_outside.content[0].text
+
+            # Non-.ScanTailor project
+            r_non_proj = await client.call_tool(
+                "project_modify_pages",
+                {
+                    "project": str(allowed / "not_a_project.txt"),
+                    "remove_pages": "1",
+                },
+            )
+            assert r_non_proj.is_error is True
+            assert ".ScanTailor" in r_non_proj.content[0].text
+
+            # Folder mode rejection directly in JobManager.start_job
+            ctx = SimpleNamespace(session=None)
+            for kwargs in (
+                {"insert_images": [str(img_ok)]},
+                {"insert_before": "1"},
+                {"insert_after": "1"},
+                {"remove_pages": "1"},
+            ):
+                with pytest.raises(ToolError, match="only allowed with 'project'"):
+                    await jm.start_job(ctx, folder=str(book), **kwargs)
+
+            with pytest.raises(ToolError, match="positive integers or filenames"):
+                await jm.start_job(ctx, project=str(project), remove_pages=[True])  # type: ignore[list-item]
+
+            assert jm.jobs == {}
 
     run_async(main())

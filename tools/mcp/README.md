@@ -50,13 +50,13 @@ Options (from `--help`):
 
 Without at least one allowed folder the server still starts, but tools that
 take paths (`project_info`, `project_diff`, `run_start`, `project_apply_edits`,
-`page_preview`, `contact_sheet_preview`) refuse every path: there is no folder
-they are allowed to touch.
+`project_modify_pages`, `page_preview`, `contact_sheet_preview`) refuse every
+path: there is no folder they are allowed to touch.
 
 **Allowed folders.** A path is allowed when it lies inside a folder the client
 supplies through MCP `roots`, or inside a folder given with `--allow-root`. Every
 path an agent passes (input folder, project file, output folder, export folder,
-a profile file) is resolved to an absolute, normalized path with symbolic links
+inserted images, a profile file) is resolved to an absolute, normalized path with symbolic links
 followed before the check; a path that escapes an allowed folder is refused.
 Without any allowed folder nothing that takes a path works. The server logs the
 roots it gets from the client, or that the client provides none.
@@ -209,6 +209,20 @@ project via `--apply` and reprocesses up to `last_step`. Returns `job_id`
 immediately (poll with `run_status`). Consider `save_project=false` first to
 verify before saving, or pass `save_as` to write to a new `.ScanTailor` file
 without modifying the source project.
+
+**`project_modify_pages`** (`project`, at least one of `insert_images`,
+`remove_pages`; optional `insert_before`, `insert_after`, `dpi_fix`,
+`save_as`, `save_project` default `true`, `last_step`, `pages`, `threads`).
+Inserts new image files into and/or removes pages/images from an existing
+`.ScanTailor` project and reprocesses. Returns `job_id` immediately (poll with
+`run_status`). `insert_images` takes a list of image paths inside an allowed
+folder; `insert_before` and `insert_after` (1-based image index or filename,
+mutually exclusive, require `insert_images`) control where images are inserted
+(default: appended at the end). `remove_pages` takes a page selector string
+(e.g. `"1,3-5"`, `"IMG_0012.jpg"`, `"IMG_0012.jpg:L"`) or list of 1-based
+indices/filenames. Compatible with `dpi_fix`, `save_project=false` (dry run via
+`--no-save`), and `save_as` (save to a new `.ScanTailor` file while leaving the
+source project untouched).
 
 **`page_preview`** (`project`, `page`: 1-based index or filename with optional
 `:L`/`:R`; optional `step` in `fix-orientation`, `split-pages`, `deskew`,

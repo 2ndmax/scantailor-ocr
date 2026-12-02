@@ -59,6 +59,32 @@ def _is_int(value: Any) -> bool:
     return isinstance(value, int) and not isinstance(value, bool)
 
 
+def _normalize_pages_spec(value: Any, name: str) -> str:
+    if isinstance(value, str):
+        spec = value.strip()
+    elif isinstance(value, list):
+        if len(value) == 0:
+            _tool_error(f"The {name} parameter must not be empty.")
+        items: list[str] = []
+        for item in value:
+            if _is_int(item):
+                if item < 1:
+                    _tool_error(f"Invalid page index in {name}: {item}.")
+                items.append(str(item))
+            elif isinstance(item, str) and item.strip():
+                items.append(item.strip())
+            else:
+                _tool_error(f"The {name} list must contain positive integers or filenames.")
+        spec = ",".join(items)
+    else:
+        _tool_error(
+            f"The {name} parameter must be a string or a list of page indices/filenames."
+        )
+    if not spec:
+        _tool_error(f"The {name} parameter must not be empty.")
+    return spec
+
+
 def _validate_float_range(value: Any, name: str, min_val: float, max_val: float) -> float:
     if (
         isinstance(value, bool)
@@ -421,6 +447,10 @@ class JobManager:
         export_folder: str | None = None,
         export_name: str | None = None,
         export_formats: list[str] | None = None,
+        insert_images: list[str] | None = None,
+        insert_before: str | None = None,
+        insert_after: str | None = None,
+        remove_pages: str | list[str | int] | None = None,
     ) -> Job:
         self._ensure_capable()
         if self._shutting_down:
@@ -441,6 +471,38 @@ class JobManager:
         )
         if has_project and creation_options_used:
             _tool_error("Creation options cannot be used with 'project'.")
+
+        has_page_modifications = (
+            insert_images is not None
+            or insert_before is not None
+            or insert_after is not None
+            or remove_pages is not None
+        )
+        if has_folder and has_page_modifications:
+            _tool_error(
+                "insert_images, insert_before, insert_after, and remove_pages are only allowed "
+                "with 'project'."
+            )
+
+        if insert_images is not None:
+            if (
+                not isinstance(insert_images, list)
+                or len(insert_images) == 0
+                or any(not isinstance(p, str) or not p.strip() for p in insert_images)
+            ):
+                _tool_error("insert_images must be a non-empty list of non-empty file paths.")
+        if insert_before is not None and (
+            not isinstance(insert_before, str) or not insert_before.strip()
+        ):
+            _tool_error("insert_before must be a non-empty string.")
+        if insert_after is not None and (
+            not isinstance(insert_after, str) or not insert_after.strip()
+        ):
+            _tool_error("insert_after must be a non-empty string.")
+        if insert_before is not None and insert_after is not None:
+            _tool_error("Cannot combine 'insert_before' with 'insert_after'.")
+        if (insert_before is not None or insert_after is not None) and insert_images is None:
+            _tool_error("insert_before and insert_after require insert_images.")
 
         if save_as is not None:
             if has_folder:
@@ -501,30 +563,12 @@ class JobManager:
         if threads is not None:
             if not _is_int(threads) or threads < 1:
                 _tool_error("The threads parameter must be an integer >= 1.")
-        pages_spec: str | None = None
-        if pages is not None:
-            if isinstance(pages, str):
-                pages_spec = pages.strip()
-            elif isinstance(pages, list):
-                if len(pages) == 0:
-                    _tool_error("The pages parameter must not be empty.")
-                items: list[str] = []
-                for item in pages:
-                    if _is_int(item):
-                        if item < 1:
-                            _tool_error(f"Invalid page index in pages: {item}.")
-                        items.append(str(item))
-                    elif isinstance(item, str) and item.strip():
-                        items.append(item.strip())
-                    else:
-                        _tool_error("The pages list must contain positive integers or filenames.")
-                pages_spec = ",".join(items)
-            else:
-                _tool_error(
-                    "The pages parameter must be a string or a list of page indices/filenames."
-                )
-            if not pages_spec:
-                _tool_error("The pages parameter must not be empty.")
+        pages_spec = _normalize_pages_spec(pages, "pages") if pages is not None else None
+        remove_pages_spec = (
+            _normalize_pages_spec(remove_pages, "remove_pages")
+            if remove_pages is not None
+            else None
+        )
         if export_formats is not None:
             if not isinstance(export_formats, list):
                 _tool_error("The export_formats parameter must be a list of: pdf, txt, hocr, alto.")
@@ -582,6 +626,11 @@ class JobManager:
         )
         export_folder_resolved = (
             _resolve_allowed(export_folder, roots) if export_folder is not None else None
+        )
+        insert_images_resolved = (
+            [_resolve_allowed(img_path, roots) for img_path in insert_images]
+            if insert_images is not None
+            else []
         )
 
         profile_value: str | None = None
@@ -646,6 +695,14 @@ class JobManager:
                 args.append(f"--save-as={save_as_resolved}")
             if not save_project and output_folder_resolved is not None:
                 args.append(f"--output-folder={output_folder_resolved}")
+            for img_resolved in insert_images_resolved:
+                args.append(f"--insert-image={img_resolved}")
+            if insert_before is not None:
+                args.append(f"--insert-before={insert_before.strip()}")
+            if insert_after is not None:
+                args.append(f"--insert-after={insert_after.strip()}")
+            if remove_pages_spec is not None:
+                args.append(f"--remove-pages={remove_pages_spec}")
 
         if dpi_fix is not None:
             args.append(f"--dpi-fix={dpi_fix}")

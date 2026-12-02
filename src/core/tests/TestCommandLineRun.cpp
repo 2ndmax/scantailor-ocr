@@ -6275,4 +6275,513 @@ BOOST_AUTO_TEST_CASE(test_apply_layout_direction_renames_output_files) {
   }
 }
 
+BOOST_AUTO_TEST_CASE(test_insert_image_positions_and_empty_project) {
+  QTemporaryDir dir;
+  BOOST_REQUIRE(dir.isValid());
+  const std::vector<ImageFileInfo> initialFiles{
+      Tests::saveTextPageScan(dir.filePath(QStringLiteral("p1.png")), 300),
+      Tests::saveTextPageScan(dir.filePath(QStringLiteral("p2.png")), 300),
+  };
+  BOOST_REQUIRE(!initialFiles[0].imageInfo().empty() && !initialFiles[1].imageInfo().empty());
+  const QString outDir = dir.filePath(QStringLiteral("out"));
+  BOOST_REQUIRE(QDir().mkpath(outDir));
+  const DefaultParams startValues;
+  const ProjectSession session = ProjectSession::createNew(
+      ProjectPages::createNew(initialFiles, startValues.getPageSplitParams().getPageOrder()), outDir, QString(),
+      startValues);
+  const QString projectFile = dir.filePath(QStringLiteral("project.ScanTailor"));
+  BOOST_REQUIRE(session.write(projectFile));
+
+  const QString p3 = dir.filePath(QStringLiteral("p3.png"));
+  const QString p4 = dir.filePath(QStringLiteral("p4.png"));
+  const QString b1 = dir.filePath(QStringLiteral("b1.png"));
+  const QString b2 = dir.filePath(QStringLiteral("b2.png"));
+  const QString a1 = dir.filePath(QStringLiteral("a1.png"));
+  const QString a2 = dir.filePath(QStringLiteral("a2.png"));
+  for (const QString& path : {p3, p4, b1, b2, a1, a2}) {
+    BOOST_REQUIRE(!Tests::saveTextPageScan(path, 300).imageInfo().empty());
+  }
+
+  auto pageFileNames = [](const QString& proj) {
+    const ProjectReader::FileResult res = ProjectReader::readFile(proj);
+    BOOST_REQUIRE(res.reader);
+    QStringList names;
+    for (const PageInfo& info : res.reader->pages()->toPageSequence(PAGE_VIEW)) {
+      names.append(QFileInfo(info.imageId().filePath()).fileName());
+    }
+    return names;
+  };
+
+  // 1. Insert at end (default, no anchor).
+  {
+    CommandLineRun::Options opts;
+    opts.projectFile = projectFile;
+    opts.lastStep = CommandLineRun::Options::MARGINS;
+    opts.insertImages = {p3, p4};
+    QString out;
+    QString err;
+    QTextStream outStream(&out);
+    QTextStream errStream(&err);
+    BOOST_CHECK_MESSAGE(
+        CommandLineRun::run(opts, outStream, errStream, std::atomic<bool>(false)) == CommandLineRun::SUCCESS,
+        err.toStdString());
+    const QStringList expected{QStringLiteral("p1.png"), QStringLiteral("p2.png"), QStringLiteral("p3.png"),
+                               QStringLiteral("p4.png")};
+    BOOST_CHECK(pageFileNames(projectFile) == expected);
+  }
+
+  // 2. Insert before filename "p2.png" preserves command-line order.
+  {
+    CommandLineRun::Options opts;
+    opts.projectFile = projectFile;
+    opts.lastStep = CommandLineRun::Options::MARGINS;
+    opts.insertImages = {b1, b2};
+    opts.insertBefore = QStringLiteral("p2.png");
+    QString out;
+    QString err;
+    QTextStream outStream(&out);
+    QTextStream errStream(&err);
+    BOOST_CHECK_MESSAGE(
+        CommandLineRun::run(opts, outStream, errStream, std::atomic<bool>(false)) == CommandLineRun::SUCCESS,
+        err.toStdString());
+    const QStringList expected{QStringLiteral("p1.png"), QStringLiteral("b1.png"), QStringLiteral("b2.png"),
+                               QStringLiteral("p2.png"), QStringLiteral("p3.png"), QStringLiteral("p4.png")};
+    BOOST_CHECK(pageFileNames(projectFile) == expected);
+  }
+
+  // 3. Insert after 1-based index "1" (p1.png) preserves command-line order.
+  {
+    CommandLineRun::Options opts;
+    opts.projectFile = projectFile;
+    opts.lastStep = CommandLineRun::Options::MARGINS;
+    opts.insertImages = {a1, a2};
+    opts.insertAfter = QStringLiteral("1");
+    QString out;
+    QString err;
+    QTextStream outStream(&out);
+    QTextStream errStream(&err);
+    BOOST_CHECK_MESSAGE(
+        CommandLineRun::run(opts, outStream, errStream, std::atomic<bool>(false)) == CommandLineRun::SUCCESS,
+        err.toStdString());
+    const QStringList expected{QStringLiteral("p1.png"), QStringLiteral("a1.png"), QStringLiteral("a2.png"),
+                               QStringLiteral("b1.png"), QStringLiteral("b2.png"), QStringLiteral("p2.png"),
+                               QStringLiteral("p3.png"), QStringLiteral("p4.png")};
+    BOOST_CHECK(pageFileNames(projectFile) == expected);
+  }
+
+  // 4. Invalid anchors return USAGE_ERROR.
+  for (const QString& badAnchor : {QStringLiteral("0"), QStringLiteral("99"), QStringLiteral("no_such.png")}) {
+    CommandLineRun::Options opts;
+    opts.projectFile = projectFile;
+    opts.lastStep = CommandLineRun::Options::MARGINS;
+    opts.insertImages = {dir.filePath(QStringLiteral("unused.png"))};
+    opts.insertBefore = badAnchor;
+    QString out;
+    QString err;
+    QTextStream outStream(&out);
+    QTextStream errStream(&err);
+    BOOST_CHECK_EQUAL(CommandLineRun::run(opts, outStream, errStream, std::atomic<bool>(false)),
+                      CommandLineRun::USAGE_ERROR);
+  }
+
+  // 5. Empty project (0 images) fails normally, but succeeds when inserting an image.
+  {
+    const QString emptyOut = dir.filePath(QStringLiteral("empty_out"));
+    BOOST_REQUIRE(QDir().mkpath(emptyOut));
+    const ProjectSession emptySession
+        = ProjectSession::createNew(std::make_shared<ProjectPages>(), emptyOut, dir.path(), startValues);
+    const QString emptyProject = dir.filePath(QStringLiteral("empty.ScanTailor"));
+    BOOST_REQUIRE(emptySession.write(emptyProject));
+
+    {
+      QString out;
+      QString err;
+      BOOST_CHECK_EQUAL(run(emptyProject, &out, &err), CommandLineRun::PROJECT_UNUSABLE);
+    }
+
+    CommandLineRun::Options opts;
+    opts.projectFile = emptyProject;
+    opts.insertImages = {dir.filePath(QStringLiteral("p1.png"))};
+    opts.lastStep = CommandLineRun::Options::OUTPUT;
+    QString out;
+    QString err;
+    QTextStream outStream(&out);
+    QTextStream errStream(&err);
+    BOOST_CHECK_MESSAGE(
+        CommandLineRun::run(opts, outStream, errStream, std::atomic<bool>(false)) == CommandLineRun::SUCCESS,
+        err.toStdString());
+    BOOST_CHECK(pageFileNames(emptyProject) == QStringList({QStringLiteral("p1.png")}));
+    BOOST_CHECK(QFileInfo::exists(emptyOut + QStringLiteral("/p1.tif")));
+  }
+}
+
+BOOST_AUTO_TEST_CASE(test_insert_multipage_tiff_and_duplicate_rejection) {
+  QTemporaryDir dir;
+  BOOST_REQUIRE(dir.isValid());
+  const QString p1 = dir.filePath(QStringLiteral("p1.png"));
+  const QString p2 = dir.filePath(QStringLiteral("p2.png"));
+  const std::vector<ImageFileInfo> initialFiles{Tests::saveTextPageScan(p1, 300), Tests::saveTextPageScan(p2, 300)};
+  BOOST_REQUIRE(!initialFiles[0].imageInfo().empty() && !initialFiles[1].imageInfo().empty());
+  const QString outDir = dir.filePath(QStringLiteral("out"));
+  BOOST_REQUIRE(QDir().mkpath(outDir));
+  const DefaultParams startValues;
+  const ProjectSession session = ProjectSession::createNew(
+      ProjectPages::createNew(initialFiles, startValues.getPageSplitParams().getPageOrder()), outDir, QString(),
+      startValues);
+  const QString projectFile = dir.filePath(QStringLiteral("project.ScanTailor"));
+  BOOST_REQUIRE(session.write(projectFile));
+
+  const QString multiTiff = dir.filePath(QStringLiteral("multi.tif"));
+  QImage pageA(400, 600, QImage::Format_RGB888);
+  pageA.fill(Qt::white);
+  QImage pageB(400, 600, QImage::Format_RGB888);
+  pageB.fill(Qt::white);
+  BOOST_REQUIRE(writeTwoPageTiff(multiTiff, pageA, pageB));
+
+  // Reject inserting duplicate already in project.
+  {
+    CommandLineRun::Options opts;
+    opts.projectFile = projectFile;
+    opts.lastStep = CommandLineRun::Options::MARGINS;
+    opts.insertImages = {p1};
+    QString out;
+    QString err;
+    QTextStream outStream(&out);
+    QTextStream errStream(&err);
+    BOOST_CHECK_EQUAL(CommandLineRun::run(opts, outStream, errStream, std::atomic<bool>(false)),
+                      CommandLineRun::USAGE_ERROR);
+  }
+
+  // Reject duplicates within insertImages itself.
+  {
+    CommandLineRun::Options opts;
+    opts.projectFile = projectFile;
+    opts.lastStep = CommandLineRun::Options::MARGINS;
+    opts.insertImages = {multiTiff, multiTiff};
+    QString out;
+    QString err;
+    QTextStream outStream(&out);
+    QTextStream errStream(&err);
+    BOOST_CHECK_EQUAL(CommandLineRun::run(opts, outStream, errStream, std::atomic<bool>(false)),
+                      CommandLineRun::USAGE_ERROR);
+  }
+
+  // Reject missing file with PROJECT_UNUSABLE.
+  {
+    CommandLineRun::Options opts;
+    opts.projectFile = projectFile;
+    opts.lastStep = CommandLineRun::Options::MARGINS;
+    opts.insertImages = {dir.filePath(QStringLiteral("does_not_exist.png"))};
+    QString out;
+    QString err;
+    QTextStream outStream(&out);
+    QTextStream errStream(&err);
+    BOOST_CHECK_EQUAL(CommandLineRun::run(opts, outStream, errStream, std::atomic<bool>(false)),
+                      CommandLineRun::PROJECT_UNUSABLE);
+  }
+
+  // Insert multi-page TIFF after p1.png -> expands all pages in order.
+  {
+    CommandLineRun::Options opts;
+    opts.projectFile = projectFile;
+    opts.lastStep = CommandLineRun::Options::OUTPUT;
+    opts.insertImages = {multiTiff};
+    opts.insertAfter = QStringLiteral("p1.png");
+    QString out;
+    QString err;
+    QTextStream outStream(&out);
+    QTextStream errStream(&err);
+    BOOST_CHECK_MESSAGE(
+        CommandLineRun::run(opts, outStream, errStream, std::atomic<bool>(false)) == CommandLineRun::SUCCESS,
+        err.toStdString());
+
+    const ProjectReader::FileResult saved = ProjectReader::readFile(projectFile);
+    BOOST_REQUIRE(saved.reader);
+    const PageSequence seq = saved.reader->pages()->toPageSequence(PAGE_VIEW);
+    BOOST_REQUIRE_EQUAL(seq.numPages(), 4);
+    BOOST_CHECK_EQUAL(QFileInfo(seq.pageAt(0).imageId().filePath()).fileName().toStdString(), "p1.png");
+    BOOST_CHECK_EQUAL(QFileInfo(seq.pageAt(1).imageId().filePath()).fileName().toStdString(), "multi.tif");
+    BOOST_CHECK_EQUAL(seq.pageAt(1).imageId().page(), 1);
+    BOOST_CHECK_EQUAL(QFileInfo(seq.pageAt(2).imageId().filePath()).fileName().toStdString(), "multi.tif");
+    BOOST_CHECK_EQUAL(seq.pageAt(2).imageId().page(), 2);
+    BOOST_CHECK_EQUAL(QFileInfo(seq.pageAt(3).imageId().filePath()).fileName().toStdString(), "p2.png");
+  }
+
+  // Ambiguous filename anchor ("multi.tif" matches 2 images) is rejected with USAGE_ERROR,
+  // while 1-based index ("2") resolves cleanly.
+  {
+    const QString extra = dir.filePath(QStringLiteral("extra.png"));
+    BOOST_REQUIRE(!Tests::saveTextPageScan(extra, 300).imageInfo().empty());
+    CommandLineRun::Options badOpts;
+    badOpts.projectFile = projectFile;
+    badOpts.lastStep = CommandLineRun::Options::MARGINS;
+    badOpts.insertImages = {extra};
+    badOpts.insertAfter = QStringLiteral("multi.tif");
+    QString out;
+    QString err;
+    QTextStream outStream(&out);
+    QTextStream errStream(&err);
+    BOOST_CHECK_EQUAL(CommandLineRun::run(badOpts, outStream, errStream, std::atomic<bool>(false)),
+                      CommandLineRun::USAGE_ERROR);
+
+    CommandLineRun::Options okOpts;
+    okOpts.projectFile = projectFile;
+    okOpts.lastStep = CommandLineRun::Options::MARGINS;
+    okOpts.insertImages = {extra};
+    okOpts.insertAfter = QStringLiteral("2");
+    out.clear();
+    err.clear();
+    BOOST_CHECK_MESSAGE(
+        CommandLineRun::run(okOpts, outStream, errStream, std::atomic<bool>(false)) == CommandLineRun::SUCCESS,
+        err.toStdString());
+    const ProjectReader::FileResult saved = ProjectReader::readFile(projectFile);
+    BOOST_REQUIRE(saved.reader);
+    const PageSequence seq = saved.reader->pages()->toPageSequence(PAGE_VIEW);
+    BOOST_REQUIRE_EQUAL(seq.numPages(), 5);
+    BOOST_CHECK_EQUAL(QFileInfo(seq.pageAt(2).imageId().filePath()).fileName().toStdString(), "extra.png");
+  }
+}
+
+BOOST_AUTO_TEST_CASE(test_insert_image_dpi_validation_and_repair) {
+  QTemporaryDir dir;
+  BOOST_REQUIRE(dir.isValid());
+  const QString projectFile = createProject(dir, 300);
+  BOOST_REQUIRE(!projectFile.isEmpty());
+  const QString noDpiImg = dir.filePath(QStringLiteral("nodpi.png"));
+  BOOST_REQUIRE(!Tests::saveTextPageScan(noDpiImg, 1).imageInfo().empty());
+
+  // 1. Without --dpi-fix, missing DPI on inserted image fails with PROJECT_UNUSABLE.
+  {
+    const QByteArray bytesBefore = Tests::readFile(projectFile);
+    CommandLineRun::Options opts;
+    opts.projectFile = projectFile;
+    opts.lastStep = CommandLineRun::Options::MARGINS;
+    opts.insertImages = {noDpiImg};
+    QString out;
+    QString err;
+    QTextStream outStream(&out);
+    QTextStream errStream(&err);
+    BOOST_CHECK_EQUAL(CommandLineRun::run(opts, outStream, errStream, std::atomic<bool>(false)),
+                      CommandLineRun::PROJECT_UNUSABLE);
+    BOOST_CHECK_EQUAL(Tests::readFile(projectFile).toStdString(), bytesBefore.toStdString());
+  }
+
+  // 2. Red --dpi-fix value is rejected with PROJECT_UNUSABLE.
+  {
+    CommandLineRun::Options opts;
+    opts.projectFile = projectFile;
+    opts.lastStep = CommandLineRun::Options::MARGINS;
+    opts.insertImages = {noDpiImg};
+    opts.dpiFix = Dpi(1, 1);
+    QString out;
+    QString err;
+    QTextStream outStream(&out);
+    QTextStream errStream(&err);
+    BOOST_CHECK_EQUAL(CommandLineRun::run(opts, outStream, errStream, std::atomic<bool>(false)),
+                      CommandLineRun::PROJECT_UNUSABLE);
+  }
+
+  // 3. With valid --dpi-fix, inserted image is repaired and reported with dpiSource="command-line".
+  {
+    const QString reportFile = dir.filePath(QStringLiteral("report.json"));
+    CommandLineRun::Options opts;
+    opts.projectFile = projectFile;
+    opts.lastStep = CommandLineRun::Options::MARGINS;
+    opts.insertImages = {noDpiImg};
+    opts.dpiFix = Dpi(300, 300);
+    opts.reportFile = reportFile;
+    QString out;
+    QString err;
+    QTextStream outStream(&out);
+    QTextStream errStream(&err);
+    BOOST_CHECK_MESSAGE(
+        CommandLineRun::run(opts, outStream, errStream, std::atomic<bool>(false)) == CommandLineRun::SUCCESS,
+        err.toStdString());
+
+    const QJsonArray pages = readReport(reportFile)[QStringLiteral("pages")].toArray();
+    BOOST_REQUIRE_EQUAL(pages.size(), 2);
+    BOOST_CHECK_EQUAL(pages[1].toObject()[QStringLiteral("dpi")].toObject()[QStringLiteral("horizontal")].toInt(), 300);
+    BOOST_CHECK_EQUAL(pages[1].toObject()[QStringLiteral("dpiSource")].toString().toStdString(), "command-line");
+  }
+}
+
+BOOST_AUTO_TEST_CASE(test_remove_pages_whole_and_no_save) {
+  QTemporaryDir dir;
+  BOOST_REQUIRE(dir.isValid());
+  const std::vector<ImageFileInfo> files{
+      Tests::saveTextPageScan(dir.filePath(QStringLiteral("p1.png")), 300),
+      Tests::saveTextPageScan(dir.filePath(QStringLiteral("p2.png")), 300),
+  };
+  BOOST_REQUIRE(!files[0].imageInfo().empty() && !files[1].imageInfo().empty());
+  const QString outDir = dir.filePath(QStringLiteral("out"));
+  BOOST_REQUIRE(QDir().mkpath(outDir));
+  const DefaultParams startValues;
+  const ProjectSession session = ProjectSession::createNew(
+      ProjectPages::createNew(files, startValues.getPageSplitParams().getPageOrder()), outDir, QString(), startValues);
+  const QString projectFile = dir.filePath(QStringLiteral("project.ScanTailor"));
+  BOOST_REQUIRE(session.write(projectFile));
+
+  {
+    QString out;
+    QString err;
+    BOOST_CHECK_EQUAL(run(projectFile, &out, &err), CommandLineRun::SUCCESS);
+  }
+  const QString out1 = outDir + QStringLiteral("/p1.tif");
+  const QString out2 = outDir + QStringLiteral("/p2.tif");
+  BOOST_REQUIRE(QFileInfo::exists(out1));
+  BOOST_REQUIRE(QFileInfo::exists(out2));
+
+  // 1. Under --no-save, removing p1.png leaves project and output TIFFs untouched.
+  {
+    const QByteArray bytesBefore = Tests::readFile(projectFile);
+    CommandLineRun::Options dryOpts;
+    dryOpts.projectFile = projectFile;
+    dryOpts.saveProject = false;
+    dryOpts.lastStep = CommandLineRun::Options::MARGINS;
+    dryOpts.removePages = QStringLiteral("1");
+    QString out;
+    QString err;
+    QTextStream outStream(&out);
+    QTextStream errStream(&err);
+    BOOST_CHECK_MESSAGE(
+        CommandLineRun::run(dryOpts, outStream, errStream, std::atomic<bool>(false)) == CommandLineRun::SUCCESS,
+        err.toStdString());
+    BOOST_CHECK_EQUAL(Tests::readFile(projectFile).toStdString(), bytesBefore.toStdString());
+    BOOST_CHECK(QFileInfo::exists(out1));
+    BOOST_CHECK(QFileInfo::exists(out2));
+  }
+
+  // 2. Saving run removes p1.png from project AND erases p1.tif while keeping p2.tif.
+  {
+    CommandLineRun::Options opts;
+    opts.projectFile = projectFile;
+    opts.lastStep = CommandLineRun::Options::MARGINS;
+    opts.removePages = QStringLiteral("p1.png");
+    QString out;
+    QString err;
+    QTextStream outStream(&out);
+    QTextStream errStream(&err);
+    BOOST_CHECK_MESSAGE(
+        CommandLineRun::run(opts, outStream, errStream, std::atomic<bool>(false)) == CommandLineRun::SUCCESS,
+        err.toStdString());
+    BOOST_CHECK(!QFileInfo::exists(out1));
+    BOOST_CHECK(QFileInfo::exists(out2));
+
+    const ProjectReader::FileResult saved = ProjectReader::readFile(projectFile);
+    BOOST_REQUIRE(saved.reader);
+    const PageSequence seq = saved.reader->pages()->toPageSequence(PAGE_VIEW);
+    BOOST_REQUIRE_EQUAL(seq.numPages(), 1);
+    BOOST_CHECK_EQUAL(QFileInfo(seq.pageAt(0).imageId().filePath()).fileName().toStdString(), "p2.png");
+  }
+}
+
+BOOST_AUTO_TEST_CASE(test_remove_split_half_page_keeps_other_half) {
+  QTemporaryDir dir;
+  BOOST_REQUIRE(dir.isValid());
+  const std::vector<ImageFileInfo> files{Tests::saveTextPageScan(dir.filePath(QStringLiteral("spread.png")), 300)};
+  BOOST_REQUIRE(!files.front().imageInfo().empty());
+  const QString outDir = dir.filePath(QStringLiteral("out"));
+  BOOST_REQUIRE(QDir().mkpath(outDir));
+  DefaultParams startValues;
+  startValues.setPageSplitParams(page_split::PageSplitParams(page_split::TWO_PAGES));
+  const ProjectSession session = ProjectSession::createNew(
+      ProjectPages::createNew(files, startValues.getPageSplitParams().getPageOrder()), outDir, QString(), startValues);
+  const QString projectFile = dir.filePath(QStringLiteral("project.ScanTailor"));
+  BOOST_REQUIRE(session.write(projectFile));
+
+  {
+    QString out;
+    QString err;
+    BOOST_CHECK_EQUAL(run(projectFile, &out, &err), CommandLineRun::SUCCESS);
+  }
+  const QString leftTiff = outDir + QStringLiteral("/spread_1L.tif");
+  const QString rightTiff = outDir + QStringLiteral("/spread_2R.tif");
+  BOOST_REQUIRE(QFileInfo::exists(leftTiff));
+  BOOST_REQUIRE(QFileInfo::exists(rightTiff));
+
+  CommandLineRun::Options opts;
+  opts.projectFile = projectFile;
+  opts.lastStep = CommandLineRun::Options::MARGINS;
+  opts.removePages = QStringLiteral("spread.png:L");
+  QString out;
+  QString err;
+  QTextStream outStream(&out);
+  QTextStream errStream(&err);
+  BOOST_CHECK_MESSAGE(
+      CommandLineRun::run(opts, outStream, errStream, std::atomic<bool>(false)) == CommandLineRun::SUCCESS,
+      err.toStdString());
+
+  BOOST_CHECK(!QFileInfo::exists(leftTiff));
+  BOOST_CHECK(QFileInfo::exists(rightTiff));
+
+  const ProjectReader::FileResult saved = ProjectReader::readFile(projectFile);
+  BOOST_REQUIRE(saved.reader);
+  const PageSequence seq = saved.reader->pages()->toPageSequence(PAGE_VIEW);
+  BOOST_REQUIRE_EQUAL(seq.numPages(), 1);
+  BOOST_CHECK(seq.pageAt(0).id().subPage() == PageId::RIGHT_PAGE);
+  BOOST_CHECK(seq.pageAt(0).leftHalfRemoved());
+  BOOST_CHECK(!seq.pageAt(0).rightHalfRemoved());
+}
+
+BOOST_AUTO_TEST_CASE(test_remove_and_insert_combined_with_save_as_and_empty_guard) {
+  QTemporaryDir dir;
+  BOOST_REQUIRE(dir.isValid());
+  const QString projectFile = createProject(dir, 300);
+  BOOST_REQUIRE(!projectFile.isEmpty());
+  {
+    QString out;
+    QString err;
+    BOOST_CHECK_EQUAL(run(projectFile, &out, &err), CommandLineRun::SUCCESS);
+  }
+  const QString oldOutTiff = dir.filePath(QStringLiteral("out/page.tif"));
+  BOOST_REQUIRE(QFileInfo::exists(oldOutTiff));
+  const QByteArray sourceBytesBefore = Tests::readFile(projectFile);
+
+  // 1. Removing all pages without inserting a replacement fails with PROJECT_UNUSABLE and keeps files intact.
+  {
+    CommandLineRun::Options opts;
+    opts.projectFile = projectFile;
+    opts.lastStep = CommandLineRun::Options::MARGINS;
+    opts.removePages = QStringLiteral("1");
+    QString out;
+    QString err;
+    QTextStream outStream(&out);
+    QTextStream errStream(&err);
+    BOOST_CHECK_EQUAL(CommandLineRun::run(opts, outStream, errStream, std::atomic<bool>(false)),
+                      CommandLineRun::PROJECT_UNUSABLE);
+    BOOST_CHECK_EQUAL(Tests::readFile(projectFile).toStdString(), sourceBytesBefore.toStdString());
+    BOOST_CHECK(QFileInfo::exists(oldOutTiff));
+  }
+
+  // 2. Combined --remove-pages + --insert-image + --save-as leaves source project untouched and writes target.
+  const QString replacement = dir.filePath(QStringLiteral("replacement.png"));
+  BOOST_REQUIRE(!Tests::saveTextPageScan(replacement, 300).imageInfo().empty());
+  const QString targetProject = dir.filePath(QStringLiteral("updated.ScanTailor"));
+  {
+    CommandLineRun::Options opts;
+    opts.projectFile = projectFile;
+    opts.saveAs = targetProject;
+    opts.lastStep = CommandLineRun::Options::OUTPUT;
+    opts.removePages = QStringLiteral("1");
+    opts.insertImages = {replacement};
+    QString out;
+    QString err;
+    QTextStream outStream(&out);
+    QTextStream errStream(&err);
+    BOOST_CHECK_MESSAGE(
+        CommandLineRun::run(opts, outStream, errStream, std::atomic<bool>(false)) == CommandLineRun::SUCCESS,
+        err.toStdString());
+
+    BOOST_CHECK_EQUAL(Tests::readFile(projectFile).toStdString(), sourceBytesBefore.toStdString());
+    BOOST_CHECK(!QFileInfo::exists(oldOutTiff));
+    BOOST_CHECK(QFileInfo::exists(dir.filePath(QStringLiteral("out/replacement.tif"))));
+
+    const ProjectReader::FileResult saved = ProjectReader::readFile(targetProject);
+    BOOST_REQUIRE(saved.reader);
+    const PageSequence seq = saved.reader->pages()->toPageSequence(PAGE_VIEW);
+    BOOST_REQUIRE_EQUAL(seq.numPages(), 1);
+    BOOST_CHECK_EQUAL(QFileInfo(seq.pageAt(0).imageId().filePath()).fileName().toStdString(), "replacement.png");
+  }
+}
+
 BOOST_AUTO_TEST_SUITE_END()

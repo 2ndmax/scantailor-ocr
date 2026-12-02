@@ -28,11 +28,14 @@
 #include <PageView.h>
 #include <SmartFilenameOrdering.h>
 
+#include "BeforeOrAfter.h"
 #include "CliJsonHelpers.h"
 #include "DefaultParams.h"
 #include "ExportJob.h"
 #include "ImageFileInfo.h"
+#include "ImageInfo.h"
 #include "OcrLanguages.h"
+#include "OrthogonalRotation.h"
 #include "PageSequence.h"
 #include "PageSpec.h"
 #include "PathNames.h"
@@ -50,6 +53,7 @@
 #include "filters/fix_orientation/OrientationDetection.h"
 #include "filters/fix_orientation/Settings.h"
 #include "filters/output/ColorModeDetection.h"
+#include "filters/output/Utils.h"
 #include "filters/page_layout/Settings.h"
 
 namespace {
@@ -581,7 +585,8 @@ std::optional<ProjectSession> loadExistingProject(const ProjectReader& reader,
         << Qt::endl;
     return std::nullopt;
   }
-  if (reader.pages()->numImages() == 0) {
+  const bool allowEmptyProject = (runOptions != nullptr) && !runOptions->insertImages.isEmpty();
+  if (!allowEmptyProject && (reader.pages()->numImages() == 0)) {
     err << CommandLineRun::tr("The project has no images.") << Qt::endl;
     return std::nullopt;
   }
@@ -1180,6 +1185,69 @@ bool validateSaveAsOption(const CommandLineRun::Options& options, const bool fol
   return true;
 }
 
+/** Validates project-structure mutation options (--insert-image, --insert-before, --insert-after, --remove-pages). */
+bool validateStructureOptions(const CommandLineRun::Options& options, const bool folderMode, QTextStream& err) {
+  const bool hasInsert = !options.insertImages.isEmpty();
+  if (folderMode) {
+    if (hasInsert) {
+      err << CommandLineRun::tr("The option --insert-image is only for existing projects.") << Qt::endl;
+      return false;
+    }
+    if (options.insertBefore) {
+      err << CommandLineRun::tr("The option --insert-before is only for existing projects.") << Qt::endl;
+      return false;
+    }
+    if (options.insertAfter) {
+      err << CommandLineRun::tr("The option --insert-after is only for existing projects.") << Qt::endl;
+      return false;
+    }
+    if (options.removePages) {
+      err << CommandLineRun::tr("The option --remove-pages is only for existing projects.") << Qt::endl;
+      return false;
+    }
+    return true;
+  }
+
+  for (const QString& path : options.insertImages) {
+    if (path.trimmed().isEmpty()) {
+      err << CommandLineRun::tr("The option --insert-image needs a value.") << Qt::endl;
+      return false;
+    }
+  }
+  if (options.insertBefore && options.insertAfter) {
+    err << CommandLineRun::tr("The options --insert-before and --insert-after exclude each other.") << Qt::endl;
+    return false;
+  }
+  if (options.insertBefore) {
+    if (options.insertBefore->trimmed().isEmpty()) {
+      err << CommandLineRun::tr("The option --insert-before needs a value.") << Qt::endl;
+      return false;
+    }
+    if (!hasInsert) {
+      err << CommandLineRun::tr("The option --insert-before requires --insert-image.") << Qt::endl;
+      return false;
+    }
+  }
+  if (options.insertAfter) {
+    if (options.insertAfter->trimmed().isEmpty()) {
+      err << CommandLineRun::tr("The option --insert-after needs a value.") << Qt::endl;
+      return false;
+    }
+    if (!hasInsert) {
+      err << CommandLineRun::tr("The option --insert-after requires --insert-image.") << Qt::endl;
+      return false;
+    }
+  }
+  if (options.removePages) {
+    QString specError;
+    if (!CommandLineRun::validatePageSpec(*options.removePages, &specError)) {
+      err << specError << Qt::endl;
+      return false;
+    }
+  }
+  return true;
+}
+
 /** Validates all command-line options before opening or creating a project. */
 bool validateRunOptions(const CommandLineRun::Options& options, QTextStream& err) {
   if (!validateReportFile(options, err) || !validateFolderModeOnlyOptions(options, err)) {
@@ -1189,7 +1257,7 @@ bool validateRunOptions(const CommandLineRun::Options& options, QTextStream& err
     return false;
   }
   const bool folderMode = !options.inputFolder.isEmpty();
-  if (!validateSaveAsOption(options, folderMode, err)) {
+  if (!validateSaveAsOption(options, folderMode, err) || !validateStructureOptions(options, folderMode, err)) {
     return false;
   }
   // --threads: the budget of this run; the setting of the program stays as it is.
@@ -1436,6 +1504,227 @@ bool resolveRunSelectedPages(const CommandLineRun::Options& options,
   }
   *selectedPages = storage;
   return true;
+}
+
+QString normalizedPathKey(const QString& path) {
+  const QString cleaned = QDir::cleanPath(QFileInfo(path).absoluteFilePath());
+#ifdef Q_OS_WIN
+  return cleaned.toLower();
+#else
+  return cleaned;
+#endif
+}
+
+/** Removes output TIFF files for \p pages across all output subdirectories, mirroring MainWindow::eraseOutputFiles. */
+void eraseOutputFilesForPages(const ProjectSession& session, const std::set<PageId>& pages) {
+  if (pages.empty()) {
+    return;
+  }
+  const QStringList dirs(output::Utils::outputFileDirs(session.outFileNameGen.outDir()));
+  std::vector<PageId::SubPage> eraseVariations;
+  eraseVariations.reserve(3);
+
+  for (const PageId& pageId : pages) {
+    eraseVariations.clear();
+    switch (pageId.subPage()) {
+      case PageId::SINGLE_PAGE:
+        eraseVariations.push_back(PageId::SINGLE_PAGE);
+        eraseVariations.push_back(PageId::LEFT_PAGE);
+        eraseVariations.push_back(PageId::RIGHT_PAGE);
+        break;
+      case PageId::LEFT_PAGE:
+        eraseVariations.push_back(PageId::SINGLE_PAGE);
+        eraseVariations.push_back(PageId::LEFT_PAGE);
+        break;
+      case PageId::RIGHT_PAGE:
+        eraseVariations.push_back(PageId::SINGLE_PAGE);
+        eraseVariations.push_back(PageId::RIGHT_PAGE);
+        break;
+    }
+    for (const PageId::SubPage subpage : eraseVariations) {
+      session.outFileNameGen.removeFiles(PageId(pageId.imageId(), subpage), dirs);
+    }
+  }
+}
+
+/** Resolves a 1-based image index or filename/path against IMAGE_VIEW to a single ImageId. */
+bool resolveAnchorImage(const QString& anchorSpec, const PageSequence& images, ImageId* anchorOut, QTextStream& err) {
+  const QString trimmed = anchorSpec.trimmed();
+  static const QRegularExpression indexRe(QStringLiteral("^(\\d+)$"));
+  const QRegularExpressionMatch idxMatch = indexRe.match(trimmed);
+  const int count = static_cast<int>(images.numPages());
+  if (idxMatch.hasMatch()) {
+    bool ok = false;
+    const int idx = idxMatch.captured(1).toInt(&ok);
+    if (!ok || (idx < 1) || (idx > count)) {
+      err << CommandLineRun::tr("Image index out of range in insert anchor: %1 (project has %2 image(s)).")
+                 .arg(trimmed)
+                 .arg(count)
+          << Qt::endl;
+      return false;
+    }
+    *anchorOut = images.pageAt(static_cast<size_t>(idx - 1)).imageId();
+    return true;
+  }
+
+  const bool hasSep = trimmed.contains(QLatin1Char('/')) || trimmed.contains(QLatin1Char('\\'));
+  const QString cleanedPattern = hasSep ? QDir::cleanPath(QFileInfo(trimmed).absoluteFilePath()) : trimmed;
+  std::vector<ImageId> matches;
+  for (const PageInfo& page : images) {
+    const QFileInfo info(page.imageId().filePath());
+    const QString candidate = hasSep ? QDir::cleanPath(info.absoluteFilePath()) : info.fileName();
+    if (page_spec::pathsEqualForMatch(candidate, cleanedPattern)) {
+      matches.push_back(page.imageId());
+    }
+  }
+  if (matches.empty()) {
+    err << CommandLineRun::tr("No image in the project matches \"%1\".").arg(trimmed) << Qt::endl;
+    return false;
+  }
+  if (matches.size() > 1) {
+    err << CommandLineRun::tr(
+               "Multiple images in the project match \"%1\" (%2 matches); use a 1-based index or full path.")
+               .arg(trimmed)
+               .arg(matches.size())
+        << Qt::endl;
+    return false;
+  }
+  *anchorOut = matches.front();
+  return true;
+}
+
+/** Checks for duplicate image paths and loads metadata for --insert-image files. */
+std::optional<CommandLineRun::ExitCode> loadInsertImages(const CommandLineRun::Options& options,
+                                                         const ProjectPages& pages,
+                                                         std::vector<ImageFileInfo>* newFiles,
+                                                         QTextStream& err) {
+  QSet<QString> existingPaths;
+  for (const PageInfo& page : pages.toPageSequence(IMAGE_VIEW)) {
+    existingPaths.insert(normalizedPathKey(page.imageId().filePath()));
+  }
+  QSet<QString> seenInsertPaths;
+  std::vector<QFileInfo> filesToLoad;
+  filesToLoad.reserve(static_cast<size_t>(options.insertImages.size()));
+  for (const QString& rawPath : options.insertImages) {
+    const QFileInfo fileInfo(QFileInfo(rawPath).absoluteFilePath());
+    const QString key = normalizedPathKey(fileInfo.absoluteFilePath());
+    if (existingPaths.contains(key)) {
+      err << CommandLineRun::tr("Image is already in the project: %1").arg(nativePath(fileInfo.absoluteFilePath()))
+          << Qt::endl;
+      return CommandLineRun::USAGE_ERROR;
+    }
+    if (seenInsertPaths.contains(key)) {
+      err << CommandLineRun::tr("Duplicate image in --insert-image: %1").arg(nativePath(fileInfo.absoluteFilePath()))
+          << Qt::endl;
+      return CommandLineRun::USAGE_ERROR;
+    }
+    seenInsertPaths.insert(key);
+    filesToLoad.push_back(fileInfo);
+  }
+
+  newFiles->reserve(filesToLoad.size());
+  for (const QFileInfo& fileInfo : filesToLoad) {
+    if (!fileInfo.exists() || !fileInfo.isFile()) {
+      err << CommandLineRun::tr("Image file doesn't exist: %1").arg(nativePath(fileInfo.filePath())) << Qt::endl;
+      return CommandLineRun::PROJECT_UNUSABLE;
+    }
+    std::optional<ImageFileInfo> loaded = loadSingleFolderImage(fileInfo, err);
+    if (!loaded.has_value() || loaded->imageInfo().empty()) {
+      if (loaded.has_value()) {
+        err << nativePath(fileInfo.filePath()) << ": " << CommandLineRun::tr("The image file has no pages.")
+            << Qt::endl;
+      }
+      return CommandLineRun::PROJECT_UNUSABLE;
+    }
+    newFiles->push_back(std::move(*loaded));
+  }
+  return std::nullopt;
+}
+
+/** Inserts loaded image files (expanding multi-page TIFFs) into \p session and registers disambiguator entries. */
+void insertImagesIntoSession(const std::vector<ImageFileInfo>& newFiles,
+                             const BeforeOrAfter beforeOrAfter,
+                             ImageId anchor,
+                             ProjectSession& session) {
+  for (const ImageFileInfo& file : newFiles) {
+    const QString absPath = file.fileInfo().absoluteFilePath();
+    const int numImages = static_cast<int>(file.imageInfo().size());
+    session.outFileNameGen.disambiguator()->registerFile(absPath);
+    for (int imageNum = 0; imageNum < numImages; ++imageNum) {
+      const ImageMetadata& metadata = file.imageInfo()[static_cast<size_t>(imageNum)];
+      const int numSubPages = ProjectPages::adviseNumberOfLogicalPages(metadata, OrthogonalRotation());
+      const ImageId imageId(ImageId::ofImageInFile(absPath, numImages, imageNum));
+      const ImageInfo imageInfo(imageId, metadata, numSubPages, false, false);
+      const std::vector<PageInfo> inserted = session.pages->insertImage(imageInfo, beforeOrAfter, anchor, PAGE_VIEW);
+      if ((beforeOrAfter == AFTER) && !inserted.empty()) {
+        anchor = inserted.back().imageId();
+      }
+    }
+  }
+}
+
+/** Applies --remove-pages and --insert-image to \p session; collects removed pages for deferred output cleanup. */
+std::optional<CommandLineRun::ExitCode> applyStructuralMutations(const CommandLineRun::Options& options,
+                                                                 ProjectSession& session,
+                                                                 QTextStream& out,
+                                                                 QTextStream& err,
+                                                                 QStringList* fixedFiles,
+                                                                 std::set<PageId>* removedPagesOut) {
+  if (!options.removePages && options.insertImages.isEmpty()) {
+    return std::nullopt;
+  }
+
+  std::set<PageId> pagesToRemove;
+  if (options.removePages) {
+    QString specError;
+    if (!CommandLineRun::resolvePageSpec(*options.removePages, session.pages->toPageSequence(PAGE_VIEW), &pagesToRemove,
+                                         &specError)) {
+      err << specError << Qt::endl;
+      return CommandLineRun::USAGE_ERROR;
+    }
+    session.pages->removePages(pagesToRemove);
+    session.stages->pageLayoutFilter()->settings()->removePagesMissingFrom(session.pages->toPageSequence(PAGE_VIEW));
+  }
+
+  if (!options.insertImages.isEmpty()) {
+    BeforeOrAfter beforeOrAfter = BEFORE;
+    ImageId anchor;
+    if (options.insertBefore || options.insertAfter) {
+      beforeOrAfter = options.insertBefore ? BEFORE : AFTER;
+      const QString& anchorSpec = options.insertBefore ? *options.insertBefore : *options.insertAfter;
+      if (!resolveAnchorImage(anchorSpec, session.pages->toPageSequence(IMAGE_VIEW), &anchor, err)) {
+        return CommandLineRun::USAGE_ERROR;
+      }
+    }
+
+    std::vector<ImageFileInfo> newFiles;
+    if (const std::optional<CommandLineRun::ExitCode> loadErr
+        = loadInsertImages(options, *session.pages, &newFiles, err)) {
+      return loadErr;
+    }
+
+    QStringList insertFixedFiles;
+    if (!validateAndApplyDpi(options, out, err, newFiles, &insertFixedFiles)) {
+      return CommandLineRun::PROJECT_UNUSABLE;
+    }
+    if (fixedFiles != nullptr) {
+      for (const QString& path : insertFixedFiles) {
+        if (!fixedFiles->contains(path)) {
+          fixedFiles->append(path);
+        }
+      }
+    }
+
+    insertImagesIntoSession(newFiles, beforeOrAfter, anchor, session);
+  }
+
+  if (session.pages->numImages() == 0) {
+    err << CommandLineRun::tr("The project has no pages left.") << Qt::endl;
+    return CommandLineRun::PROJECT_UNUSABLE;
+  }
+
+  *removedPagesOut = std::move(pagesToRemove);
+  return std::nullopt;
 }
 
 /** Writes pass-start (when entering a new pass) and page progress JSON lines for stage processing. */
@@ -2039,6 +2328,12 @@ CommandLineRun::ExitCode CommandLineRun::run(const Options& options,
     return openError;
   }
 
+  std::set<PageId> removedPages;
+  if (const std::optional<ExitCode> mutationError
+      = applyStructuralMutations(options, *session, out, err, &fixedFiles, &removedPages)) {
+    return *mutationError;
+  }
+
   // Apply --apply edits before export checks and before processing (D-05).
   ProjectEditApplier::ApplyReport applyReport;
   if (editDoc
@@ -2067,6 +2362,10 @@ CommandLineRun::ExitCode CommandLineRun::run(const Options& options,
   const std::set<PageId>* selectedPages = nullptr;
   if (!resolveRunSelectedPages(options, *session, &selectedPagesStorage, &selectedPages, err)) {
     return USAGE_ERROR;
+  }
+
+  if (options.saveProject && !removedPages.empty()) {
+    eraseOutputFilesForPages(*session, removedPages);
   }
 
   const StageSequence& stages = *session->stages;

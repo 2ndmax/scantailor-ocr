@@ -143,6 +143,10 @@ struct CliOptions {
   QCommandLineOption pagesOption;
   QCommandLineOption applyOption;
   QCommandLineOption noSaveOption;
+  QCommandLineOption insertImageOption;
+  QCommandLineOption insertBeforeOption;
+  QCommandLineOption insertAfterOption;
+  QCommandLineOption removePagesOption;
   QCommandLineOption deskewDeviationOption;
   QCommandLineOption contentDeviationOption;
   QCommandLineOption marginsDeviationOption;
@@ -261,6 +265,25 @@ CliOptions configureParser(QCommandLineParser& parser) {
           CommandLineRun::tr("Dry run: do not save the project file and do not modify regular output files. "
                              "With --last-step output, pass --output-folder to write probe outputs elsewhere.")),
       QCommandLineOption(
+          QStringLiteral("insert-image"),
+          CommandLineRun::tr("Insert an image file into an existing project (repeatable; project mode only)."),
+          CommandLineRun::tr("file")),
+      QCommandLineOption(
+          QStringLiteral("insert-before"),
+          CommandLineRun::tr("Insert images before this existing image (1-based index or filename/path; requires "
+                             "--insert-image)."),
+          CommandLineRun::tr("image")),
+      QCommandLineOption(
+          QStringLiteral("insert-after"),
+          CommandLineRun::tr("Insert images after this existing image (1-based index or filename/path; requires "
+                             "--insert-image)."),
+          CommandLineRun::tr("image")),
+      QCommandLineOption(
+          QStringLiteral("remove-pages"),
+          CommandLineRun::tr("Remove pages from an existing project (PageSpec syntax, e.g. 1,3-5 or img.png:L; "
+                             "project mode only)."),
+          CommandLineRun::tr("spec")),
+      QCommandLineOption(
           QStringLiteral("deskew-deviation"),
           CommandLineRun::tr(
               "Override deskew deviation thresholds for report triage as coef,threshold (e.g. 1.5,1.0)."),
@@ -339,6 +362,10 @@ CliOptions configureParser(QCommandLineParser& parser) {
   parser.addOption(cliOptions.pagesOption);
   parser.addOption(cliOptions.applyOption);
   parser.addOption(cliOptions.noSaveOption);
+  parser.addOption(cliOptions.insertImageOption);
+  parser.addOption(cliOptions.insertBeforeOption);
+  parser.addOption(cliOptions.insertAfterOption);
+  parser.addOption(cliOptions.removePagesOption);
   parser.addOption(cliOptions.deskewDeviationOption);
   parser.addOption(cliOptions.contentDeviationOption);
   parser.addOption(cliOptions.marginsDeviationOption);
@@ -843,6 +870,21 @@ bool parseRunOptions(const QCommandLineParser& parser,
     return false;
   }
   options.saveProject = !parser.isSet(cliOptions.noSaveOption);
+  if (parser.isSet(cliOptions.insertImageOption)) {
+    const QStringList images = parser.values(cliOptions.insertImageOption);
+    for (const QString& image : images) {
+      if (image.trimmed().isEmpty()) {
+        err << CommandLineRun::tr("The option --insert-image needs a value.") << Qt::endl;
+        return false;
+      }
+    }
+    options.insertImages = images;
+  }
+  if (!readOptionalString(parser, cliOptions.insertBeforeOption, err, &options.insertBefore)
+      || !readOptionalString(parser, cliOptions.insertAfterOption, err, &options.insertAfter)
+      || !readOptionalString(parser, cliOptions.removePagesOption, err, &options.removePages)) {
+    return false;
+  }
   if (!parseDeviationOptions(parser, cliOptions, err, options)
       || !readOptionalString(parser, cliOptions.reportFileOption, err, &options.reportFile)) {
     return false;

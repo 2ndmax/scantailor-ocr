@@ -601,6 +601,54 @@ def build_server(
 
     @server.tool(
         description=(
+            "Insert new image files into and/or remove pages/images from an existing .ScanTailor "
+            "project and reprocess. Returns immediately with a job_id (poll with run_status). "
+            "Provide at least one of 'insert_images' (list of image paths inside an allowed "
+            "folder) or 'remove_pages' (page selector string such as '1,3-5' or 'IMG_0012.jpg:L', "
+            "or list of 1-based indices/filenames). Optional 'insert_before' or 'insert_after' "
+            "(1-based image index or filename, mutually exclusive, require 'insert_images') "
+            "controls placement (default: appended at the end). The project path and all inserted "
+            "image paths must lie inside an allowed folder. Supports 'dpi_fix' (<n> or <HxV>) to "
+            "override image DPI metadata, 'save_project' (set false for a dry run via --no-save), "
+            "and 'save_as' (a .ScanTailor path inside an allowed folder; cannot be combined with "
+            "save_project=false) to save to a new file while leaving the source project untouched. "
+            "Optional 'last_step', 'pages', and 'threads' control reprocessing."
+        )
+    )
+    async def project_modify_pages(
+        project: str,
+        insert_images: list[str] | None = None,
+        insert_before: str | None = None,
+        insert_after: str | None = None,
+        remove_pages: str | list[str | Annotated[int, BeforeValidator(_reject_bool)]] | None = None,
+        dpi_fix: str | None = None,
+        save_as: str | None = None,
+        save_project: bool = True,
+        last_step: str | None = None,
+        pages: str | list[str | int] | None = None,
+        threads: int | None = None,
+        ctx: Context = None,  # type: ignore[assignment]
+    ) -> dict[str, Any]:
+        if insert_images is None and remove_pages is None:
+            _tool_error("Provide at least one of 'insert_images' or 'remove_pages'.")
+        job = await job_manager.start_job(
+            ctx,
+            project=project,
+            insert_images=insert_images,
+            insert_before=insert_before,
+            insert_after=insert_after,
+            remove_pages=remove_pages,
+            dpi_fix=dpi_fix,
+            save_as=save_as,
+            save_project=save_project,
+            last_step=last_step,
+            pages=pages,
+            threads=threads,
+        )
+        return {"job_id": job.id, "state": "running"}
+
+    @server.tool(
+        description=(
             "Compare two .ScanTailor project files semantically using --project-info (no raw XML "
             "noise). Reports differences in project settings, defaults, added/removed/changed "
             "pages, and added/removed/changed images. Reads only; both paths must lie inside an "
