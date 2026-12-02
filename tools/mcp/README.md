@@ -50,8 +50,9 @@ Options (from `--help`):
 
 Without at least one allowed folder the server still starts, but tools that
 take paths (`project_info`, `project_diff`, `run_start`, `project_apply_edits`,
-`project_modify_pages`, `page_preview`, `contact_sheet_preview`) refuse every
-path: there is no folder they are allowed to touch.
+`project_modify_pages`, `project_relink`, `page_preview`,
+`contact_sheet_preview`) refuse every path: there is no folder they are allowed
+to touch.
 
 **Allowed folders.** A path is allowed when it lies inside a folder the client
 supplies through MCP `roots`, or inside a folder given with `--allow-root`. Every
@@ -235,11 +236,23 @@ modifying the project and returns JSON metadata plus an `ImageContent` block.
 `true`). Renders multiple pages into one contact-sheet PNG grid and returns a
 JSON tile manifest plus an `ImageContent` block. Read only, creates nothing.
 
+**`project_relink`** (`project`; optional `prefix_map`, `output_folder`,
+`save_as`, `save_project` default `true`). Relinks moved image files and/or
+updates `outputFolder` in an existing `.ScanTailor` project via `--relink`
+without running image processing. `prefix_map` maps `{old_prefix: new_prefix}`
+(`old_prefix` may reference an old/external drive or machine path without
+containing `=`; `new_prefix` must lie inside an allowed folder). Pass
+`save_project=false` (`--no-save`) for a diagnostic dry run reporting missing
+and relinked counts without modifying the project file, or `save_as` to write to
+a new `.ScanTailor` file (cannot be combined with `save_project=false`). Refused
+with `state: refused` when the project is unusable (exit `2`) or locked by
+another process (exit `6`).
+
 Path inputs must lie inside an allowed folder, otherwise the tool fails with
 `isError`.
 
 The CLI's JSON (camelCase keys) is returned unchanged under `profiles` /
-`project` / `report`; the server's own keys are snake_case.
+`project` / `report` / `relink`; the server's own keys are snake_case.
 
 The field definitions live in `src/core/CommandLineRun.h` and
 `src/core/ProjectEditApplier.h`; this README does not repeat every enum detail.

@@ -88,8 +88,16 @@ if (BUILD_TESTS)
   add_cli_test(cli_insert_image_with_project_info 1 --project-info --insert-image=a.png "${CMAKE_CURRENT_BINARY_DIR}/missing.ScanTailor")
   add_cli_test(cli_remove_pages_with_render_preview 1 --render-preview="${CMAKE_CURRENT_BINARY_DIR}/prev" --remove-pages=1 "${CMAKE_CURRENT_BINARY_DIR}/missing.ScanTailor")
   add_cli_test(cli_invalid_remove_pages_spec 1 --remove-pages=5-3 "${CMAKE_CURRENT_BINARY_DIR}/missing.ScanTailor")
+  add_cli_test(cli_relink_prefix_without_relink 1 --relink-prefix=old=new "${CMAKE_CURRENT_BINARY_DIR}/missing.ScanTailor")
+  add_cli_test(cli_relink_save_as_with_no_save 1 --relink --save-as="${CMAKE_CURRENT_BINARY_DIR}/copy.ScanTailor" --no-save "${CMAKE_CURRENT_BINARY_DIR}/missing.ScanTailor")
+  add_cli_test(cli_relink_prefix_missing_equals 1 --relink --relink-prefix=old_without_eq "${CMAKE_CURRENT_BINARY_DIR}/missing.ScanTailor")
+  add_cli_test(cli_relink_prefix_empty_side 1 --relink --relink-prefix==new "${CMAKE_CURRENT_BINARY_DIR}/missing.ScanTailor")
+  add_cli_test(cli_relink_incompatible_last_step 1 --relink --last-step=margins "${CMAKE_CURRENT_BINARY_DIR}/missing.ScanTailor")
+  add_cli_test(cli_relink_with_folder 1 --relink "${CMAKE_CURRENT_BINARY_DIR}")
+  add_cli_test(cli_relink_without_arg 1 --relink)
   # CommandLineRun::PROJECT_UNUSABLE
   add_cli_test(cli_missing_project 2 "${CMAKE_CURRENT_BINARY_DIR}/missing.ScanTailor")
+  add_cli_test(cli_relink_missing_project 2 --relink "${CMAKE_CURRENT_BINARY_DIR}/missing.ScanTailor")
 
   # An export option without --last-step has to lead the run to the export.
   add_executable(cli_folder_export_test cli_folder_export_test.cpp)

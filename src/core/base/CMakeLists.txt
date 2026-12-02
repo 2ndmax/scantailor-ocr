@@ -108,6 +108,8 @@ set(sources
     ProjectIdWriter.h
     ProjectPages.cpp
     ProjectPages.h
+    ProjectRelinker.cpp
+    ProjectRelinker.h
     RelinkablePath.cpp
     RelinkablePath.h
     RelinkedKeys.h

@@ -28,6 +28,7 @@
 #include <PageView.h>
 #include <SmartFilenameOrdering.h>
 
+#include "AbstractRelinker.h"
 #include "BeforeOrAfter.h"
 #include "CliJsonHelpers.h"
 #include "DefaultParams.h"
@@ -46,10 +47,13 @@
 #include "ProjectLock.h"
 #include "ProjectPages.h"
 #include "ProjectReader.h"
+#include "ProjectRelinker.h"
 #include "ProjectSession.h"
+#include "RelinkablePath.h"
 #include "RunReportWriter.h"
 #include "StageSequence.h"
 #include "ThreadBudget.h"
+#include "VirtualFunction.h"
 #include "filters/fix_orientation/OrientationDetection.h"
 #include "filters/fix_orientation/Settings.h"
 #include "filters/output/ColorModeDetection.h"
@@ -554,6 +558,31 @@ std::optional<ProjectSession> createFolderProject(const CommandLineRun::Options&
   return ProjectSession::createNew(pages, *outDir, inputDir, startValues, false, loadMode);
 }
 
+bool checkReadableProject(const ProjectReader& reader, const bool allowEmptyProject, QTextStream& err) {
+  // The app asks what to do with these; here they are left to the app.
+  if (reader.isFromOlderVersion()) {
+    err << CommandLineRun::tr(
+        "The project was saved by ScanTailor Advanced or an older version of ScanTailor OCR. Open it once "
+        "in ScanTailor OCR and save it there, then it can be processed here.")
+        << Qt::endl;
+    return false;
+  }
+  // Saved here, the project would lose these images from the file without a word.
+  if (reader.numDamagedImages() > 0) {
+    err << CommandLineRun::tr(
+        "The project file is damaged: %n image(s) can't be read. Open the project in ScanTailor OCR, which "
+        "offers a backup copy, and save it there, then it can be processed here.",
+        nullptr, reader.numDamagedImages())
+        << Qt::endl;
+    return false;
+  }
+  if (!allowEmptyProject && (reader.pages()->numImages() == 0)) {
+    err << CommandLineRun::tr("The project has no images.") << Qt::endl;
+    return false;
+  }
+  return true;
+}
+
 /**
  * The session of a project file: refuses, after telling \p err, what it can't be processed with
  * (an older or damaged project, one without images or without a usable DPI). When \p runOptions
@@ -568,26 +597,8 @@ std::optional<ProjectSession> loadExistingProject(const ProjectReader& reader,
                                                   QTextStream* out = nullptr,
                                                   QStringList* fixedFilesOut = nullptr,
                                                   CommandLineRun::ExitCode* errorExit = nullptr) {
-  // The app asks what to do with these; here they are left to the app.
-  if (reader.isFromOlderVersion()) {
-    err << CommandLineRun::tr(
-        "The project was saved by ScanTailor Advanced or an older version of ScanTailor OCR. Open it once "
-        "in ScanTailor OCR and save it there, then it can be processed here.")
-        << Qt::endl;
-    return std::nullopt;
-  }
-  // Saved here, the project would lose these images from the file without a word.
-  if (reader.numDamagedImages() > 0) {
-    err << CommandLineRun::tr(
-        "The project file is damaged: %n image(s) can't be read. Open the project in ScanTailor OCR, which "
-        "offers a backup copy, and save it there, then it can be processed here.",
-        nullptr, reader.numDamagedImages())
-        << Qt::endl;
-    return std::nullopt;
-  }
   const bool allowEmptyProject = (runOptions != nullptr) && !runOptions->insertImages.isEmpty();
-  if (!allowEmptyProject && (reader.pages()->numImages() == 0)) {
-    err << CommandLineRun::tr("The project has no images.") << Qt::endl;
+  if (!checkReadableProject(reader, allowEmptyProject, err)) {
     return std::nullopt;
   }
 
@@ -1154,6 +1165,30 @@ bool validateStepAndSaveOptions(const CommandLineRun::Options& options, const bo
   return true;
 }
 
+bool validateSaveAsTarget(const std::optional<QString>& saveAs, const bool saveProject, QTextStream& err) {
+  if (!saveAs) {
+    return true;
+  }
+  if (!saveProject) {
+    err << CommandLineRun::tr("The options --save-as and --no-save exclude each other.") << Qt::endl;
+    return false;
+  }
+  if (saveAs->trimmed().isEmpty()) {
+    err << CommandLineRun::tr("The file after --save-as is empty.") << Qt::endl;
+    return false;
+  }
+  if (!saveAs->endsWith(QStringLiteral(".ScanTailor"), Qt::CaseInsensitive)) {
+    err << CommandLineRun::tr("The file after --save-as must end with .ScanTailor: %1").arg(*saveAs) << Qt::endl;
+    return false;
+  }
+  const QString reason = path_names::invalidNewPathReason(*saveAs);
+  if (!reason.isEmpty()) {
+    err << reason << Qt::endl;
+    return false;
+  }
+  return true;
+}
+
 /** Validates --save-as in project mode (rejected in folder mode, with --no-save, or without .ScanTailor). */
 bool validateSaveAsOption(const CommandLineRun::Options& options, const bool folderMode, QTextStream& err) {
   if (!options.saveAs) {
@@ -1164,25 +1199,7 @@ bool validateSaveAsOption(const CommandLineRun::Options& options, const bool fol
         << Qt::endl;
     return false;
   }
-  if (!options.saveProject) {
-    err << CommandLineRun::tr("The options --save-as and --no-save exclude each other.") << Qt::endl;
-    return false;
-  }
-  if (options.saveAs->trimmed().isEmpty()) {
-    err << CommandLineRun::tr("The file after --save-as is empty.") << Qt::endl;
-    return false;
-  }
-  if (!options.saveAs->endsWith(QStringLiteral(".ScanTailor"), Qt::CaseInsensitive)) {
-    err << CommandLineRun::tr("The file after --save-as must end with .ScanTailor: %1").arg(*options.saveAs)
-        << Qt::endl;
-    return false;
-  }
-  const QString reason = path_names::invalidNewPathReason(*options.saveAs);
-  if (!reason.isEmpty()) {
-    err << reason << Qt::endl;
-    return false;
-  }
-  return true;
+  return validateSaveAsTarget(options.saveAs, options.saveProject, err);
 }
 
 /** Validates project-structure mutation options (--insert-image, --insert-before, --insert-after, --remove-pages). */
@@ -2211,6 +2228,43 @@ bool validateContactSheetOptions(const CommandLineRun::ContactSheetOptions& opti
   return true;
 }
 
+/** Validates RelinkOptions before accessing the project file. */
+bool validateRelinkOptions(const CommandLineRun::RelinkOptions& options, QTextStream& err) {
+  if (options.projectFile.trimmed().isEmpty()) {
+    err << CommandLineRun::tr("The project file path is empty.") << Qt::endl;
+    return false;
+  }
+  if (!options.projectFile.endsWith(QStringLiteral(".ScanTailor"), Qt::CaseInsensitive)) {
+    err << CommandLineRun::tr("The project file must end with .ScanTailor: %1").arg(options.projectFile) << Qt::endl;
+    return false;
+  }
+  if (!validateSaveAsTarget(options.saveAs, options.saveProject, err)) {
+    return false;
+  }
+  if (options.outputFolder) {
+    if (options.outputFolder->trimmed().isEmpty()) {
+      err << CommandLineRun::tr("The folder after --output-folder is empty.") << Qt::endl;
+      return false;
+    }
+    const QString reason = path_names::invalidNewPathReason(QFileInfo(*options.outputFolder).absoluteFilePath());
+    if (!reason.isEmpty()) {
+      err << reason << Qt::endl;
+      return false;
+    }
+  }
+  for (const auto& [oldPrefix, newPrefix] : options.prefixMappings) {
+    if (oldPrefix.trimmed().isEmpty() || newPrefix.trimmed().isEmpty()) {
+      err << CommandLineRun::tr("Relink prefix mappings must have non-empty old and new paths.") << Qt::endl;
+      return false;
+    }
+    if (RelinkablePath::normalize(oldPrefix).isEmpty() || RelinkablePath::normalize(newPrefix).isEmpty()) {
+      err << CommandLineRun::tr("Invalid path in --relink-prefix mapping: %1=%2").arg(oldPrefix, newPrefix) << Qt::endl;
+      return false;
+    }
+  }
+  return true;
+}
+
 }  // namespace
 
 bool CommandLineRun::parseFormats(const QString& list, ProcessingOptions::Formats* formats) {
@@ -2586,6 +2640,129 @@ CommandLineRun::ExitCode CommandLineRun::renderContactSheet(const ContactSheetOp
   root["width"] = res.image.width();
   root["height"] = res.image.height();
   root["tiles"] = tiles;
+  out << QJsonDocument(root).toJson(QJsonDocument::Indented);
+  return SUCCESS;
+}
+
+CommandLineRun::ExitCode CommandLineRun::relinkProject(const RelinkOptions& options,
+                                                       QTextStream& out,
+                                                       QTextStream& err) {
+  if (!validateRelinkOptions(options, err)) {
+    return USAGE_ERROR;
+  }
+
+  const QString targetProjectFile = options.saveAs ? QFileInfo(*options.saveAs).absoluteFilePath()
+                                                   : QFileInfo(options.projectFile).absoluteFilePath();
+
+  ProjectLock projectLock;
+  if (options.saveProject) {
+    const QFileInfo targetInfo(targetProjectFile);
+    if (!targetInfo.absoluteDir().exists()) {
+      err << tr("The folder of the project file doesn't exist: %1")
+                 .arg(nativePath(targetInfo.absoluteDir().absolutePath()))
+          << Qt::endl;
+      return PROJECT_UNUSABLE;
+    }
+    if (!path_names::canWriteFile(targetProjectFile)) {
+      err << projectNotSavableMessage(targetProjectFile) << Qt::endl;
+      return PROJECT_UNUSABLE;
+    }
+    if (options.saveAs || QFileInfo(targetProjectFile).exists()) {
+      ProjectLock::LockInfo holder;
+      if (!projectLock.acquire(targetProjectFile, &holder)) {
+        err << ProjectLock::formatLockedMessage(targetProjectFile, holder) << Qt::endl;
+        return PROJECT_LOCKED;
+      }
+    }
+  }
+
+  const ProjectReader::FileResult read = ProjectReader::readFile(options.projectFile);
+  if (read.error != ProjectReader::FileError::NONE) {
+    err << nativePath(options.projectFile) << ": " << ProjectReader::errorMessage(read.error) << Qt::endl;
+    return PROJECT_UNUSABLE;
+  }
+  if (!checkReadableProject(*read.reader, false, err)) {
+    return PROJECT_UNUSABLE;
+  }
+
+  ProjectSession session
+      = ProjectSession::load(*read.reader, DefaultParams(), ProjectSession::LoadMode::WithoutSideEffects, false);
+
+  ProjectRelinker relinker;
+  session.pages->listRelinkablePaths(ProxyFunction<ProjectRelinker&, void, const RelinkablePath&>(relinker));
+  relinker.addPath(RelinkablePath(session.outFileNameGen.outDir(), RelinkablePath::Dir));
+
+  for (const auto& [oldPrefix, newPrefix] : options.prefixMappings) {
+    ProjectRelinker::Merge merge;
+    if (!relinker.replacePrefix(oldPrefix, newPrefix, &merge)) {
+      if (merge.count > 0) {
+        QString msg = tr("Cannot relink %1 to %2 because multiple images would map to the same file: %3 and %4 -> %5.")
+                          .arg(nativePath(oldPrefix), nativePath(newPrefix), nativePath(merge.origPath1),
+                               nativePath(merge.origPath2), nativePath(merge.newPath));
+        if (merge.count > 1) {
+          msg += QLatin1Char(' ') + tr("%n file(s) would collide in total.", nullptr, merge.count);
+        }
+        err << msg << Qt::endl;
+      } else {
+        err << tr("Cannot relink %1 to %2.").arg(nativePath(oldPrefix), nativePath(newPrefix)) << Qt::endl;
+      }
+      return USAGE_ERROR;
+    }
+  }
+
+  if (options.outputFolder) {
+    relinker.setOutputDir(QFileInfo(*options.outputFolder).absoluteFilePath());
+  }
+
+  const std::shared_ptr<AbstractRelinker> abstractRelinker = relinker.buildRelinker();
+  session.pages->performRelinking(*abstractRelinker);
+  session.stages->performRelinking(*abstractRelinker);
+  session.outFileNameGen.performRelinking(*abstractRelinker);
+  if (!session.selectedPage.isNull()) {
+    const PageId sel = session.selectedPage.get(PAGE_VIEW);
+    const QString newSelPath
+        = abstractRelinker->substitutionPathFor(RelinkablePath(sel.imageId().filePath(), RelinkablePath::File));
+    if (newSelPath != sel.imageId().filePath()) {
+      ImageId newImageId = sel.imageId();
+      newImageId.setFilePath(newSelPath);
+      session.selectedPage.set(PageId(newImageId, sel.subPage()), PAGE_VIEW);
+    }
+  }
+
+  if (options.saveProject && !session.write(targetProjectFile)) {
+    err << projectNotSavableMessage(targetProjectFile) << Qt::endl;
+    return PROJECT_UNUSABLE;
+  }
+
+  QJsonArray filesArray;
+  int missingCount = 0;
+  int relinkedCount = 0;
+  for (const ProjectRelinker::FileItem& item : relinker.files()) {
+    const bool exists = QFileInfo(item.path).isFile();
+    const bool changed = (item.path != item.origPath);
+    if (!exists) {
+      ++missingCount;
+    }
+    if (changed) {
+      ++relinkedCount;
+    }
+    QJsonObject fileObj;
+    fileObj["origPath"] = nativePath(item.origPath);
+    fileObj["path"] = nativePath(item.path);
+    fileObj["exists"] = exists;
+    fileObj["changed"] = changed;
+    filesArray.append(fileObj);
+  }
+
+  QJsonObject root;
+  root["schemaVersion"] = 1;
+  root["projectFile"] = nativePath(targetProjectFile);
+  root["saved"] = options.saveProject;
+  root["outputFolder"] = nativePath(relinker.outputDir());
+  root["outputFolderExists"] = QFileInfo(relinker.outputDir()).isDir();
+  root["missingCount"] = missingCount;
+  root["relinkedCount"] = relinkedCount;
+  root["files"] = filesArray;
   out << QJsonDocument(root).toJson(QJsonDocument::Indented);
   return SUCCESS;
 }

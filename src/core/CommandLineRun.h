@@ -10,6 +10,8 @@
 #include <atomic>
 #include <optional>
 #include <set>
+#include <utility>
+#include <vector>
 
 #include "Dpi.h"
 #include "PageId.h"
@@ -265,6 +267,20 @@ class CommandLineRun {
    * prints a JSON manifest (schemaVersion 1) on \p out.
    */
   static ExitCode renderContactSheet(const ContactSheetOptions& options, QTextStream& out, QTextStream& err);
+
+  struct RelinkOptions {
+    QString projectFile;
+    std::vector<std::pair<QString, QString>> prefixMappings;
+    std::optional<QString> outputFolder;
+    std::optional<QString> saveAs;
+    bool saveProject = true;
+  };
+
+  /**
+   * Relinks moved image files and/or updates the project's output folder without requiring
+   * existing files or valid DPIs, printing a JSON summary (schemaVersion 1) on \p out.
+   */
+  static ExitCode relinkProject(const RelinkOptions& options, QTextStream& out, QTextStream& err);
 
   /**
    * Reads a list of the formats pdf, txt, hocr and alto, separated by commas or plus signs.

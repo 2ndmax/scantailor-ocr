@@ -77,6 +77,7 @@ def test_list_tools(cli: Path, allowed: Path):
                 "project_modify_pages",
                 "project_diff",
                 "contact_sheet_preview",
+                "project_relink",
             ]
             for t in tools.tools:
                 assert t.input_schema is not None
@@ -1284,3 +1285,291 @@ def test_project_modify_pages_validation_errors(
             assert jm.jobs == {}
 
     run_async(main())
+
+
+def _install_fake_sync_cli(
+    monkeypatch: pytest.MonkeyPatch,
+    handler,
+) -> list[list[str]]:
+    captured_cmds: list[list[str]] = []
+    monkeypatch.setattr("scantailor_ocr_mcp.server.find_cli", lambda: Path("fake-cli"))
+    monkeypatch.setattr("scantailor_ocr_mcp.server.is_capable", lambda _cli: (True, ""))
+    monkeypatch.setattr("scantailor_ocr_mcp.server.cli_version", lambda _cli: "test")
+
+    def _fake_run_cli(cmd: list[str], _timeout: float):
+        captured_cmds.append(list(cmd))
+        return handler(cmd)
+
+    monkeypatch.setattr("scantailor_ocr_mcp.server.run_cli", _fake_run_cli)
+    return captured_cmds
+
+
+def test_project_relink_dry_run_prefix_map_and_options(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    allowed = (tmp_path / "allowed").resolve()
+    allowed.mkdir()
+    new_scans = allowed / "scans"
+    new_scans.mkdir()
+    unnormalized_scans = allowed / "sub" / ".." / "scans"
+    out_dir = allowed / "out"
+    out_dir.mkdir()
+    project = allowed / "book.ScanTailor"
+    project.write_text("<project/>")
+    copy_project = allowed / "relinked.scantailor"
+
+    relink_payload = {
+        "schemaVersion": 1,
+        "projectFile": str(project),
+        "saved": False,
+        "outputFolder": str(out_dir),
+        "outputFolderExists": True,
+        "missingCount": 1,
+        "relinkedCount": 2,
+        "files": [
+            {
+                "oldPath": "Z:/moved/book/p1.png",
+                "newPath": str(new_scans / "p1.png"),
+                "status": "relinked",
+            }
+        ],
+    }
+
+    def _handler(_cmd: list[str]) -> tuple[int, str, str]:
+        return 0, json.dumps(relink_payload), ""
+
+    captured_cmds = _install_fake_sync_cli(monkeypatch, _handler)
+
+    async def main():
+        server, _ = build_server([allowed])
+        async with Client(server, raise_exceptions=False) as client:
+            # 1. Diagnostic dry run with arbitrary old_prefix outside allowed_roots
+            r_dry = await client.call_tool(
+                "project_relink",
+                {
+                    "project": str(project),
+                    "prefix_map": {
+                        " Z:/moved/book ": str(unnormalized_scans),
+                        "D:\\old_extra": str(allowed / "extra"),
+                    },
+                    "output_folder": str(out_dir),
+                    "save_project": False,
+                },
+            )
+            assert r_dry.is_error is False
+            sc = r_dry.structured_content
+            assert sc == {"state": "succeeded", "exit_code": 0, "relink": relink_payload}
+            assert captured_cmds[-1] == [
+                "fake-cli",
+                "--relink",
+                f"--relink-prefix=Z:/moved/book={new_scans}",
+                f"--relink-prefix=D:\\old_extra={allowed / 'extra'}",
+                f"--output-folder={out_dir}",
+                "--no-save",
+                str(project),
+            ]
+
+            # 2. Save to save_as (case-insensitive .ScanTailor) without --no-save
+            r_save_as = await client.call_tool(
+                "project_relink",
+                {
+                    "project": str(project),
+                    "save_as": str(copy_project),
+                },
+            )
+            assert r_save_as.is_error is False
+            assert captured_cmds[-1] == [
+                "fake-cli",
+                "--relink",
+                f"--save-as={copy_project}",
+                str(project),
+            ]
+
+            # 3. Minimal call (default save_project=True)
+            r_min = await client.call_tool("project_relink", {"project": str(project)})
+            assert r_min.is_error is False
+            assert captured_cmds[-1] == ["fake-cli", "--relink", str(project)]
+
+    run_async(main())
+
+
+def test_project_relink_refused_and_cli_errors(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    allowed = (tmp_path / "allowed").resolve()
+    allowed.mkdir()
+    project = allowed / "book.ScanTailor"
+    project.write_text("<project/>")
+
+    responses: list[tuple[int, str, str]] = [
+        (1, "", "Conflicting relink prefixes"),
+        (2, "", "Project file is damaged"),
+        (6, "", "Project is locked by another process"),
+        (9, "", "Unexpected failure"),
+        (0, "{not valid json", ""),
+    ]
+
+    def _handler(_cmd: list[str]) -> tuple[int, str, str]:
+        return responses.pop(0)
+
+    _install_fake_sync_cli(monkeypatch, _handler)
+
+    async def main():
+        server, _ = build_server([allowed])
+        async with Client(server, raise_exceptions=False) as client:
+            r1 = await client.call_tool("project_relink", {"project": str(project)})
+            assert r1.is_error is True
+            assert "CLI usage error: Conflicting relink prefixes" in r1.content[0].text
+
+            r2 = await client.call_tool("project_relink", {"project": str(project)})
+            assert r2.is_error is False
+            assert r2.structured_content == {
+                "state": "refused",
+                "exit_code": 2,
+                "message": "Project file is damaged",
+            }
+
+            r6 = await client.call_tool("project_relink", {"project": str(project)})
+            assert r6.is_error is False
+            assert r6.structured_content == {
+                "state": "refused",
+                "exit_code": 6,
+                "message": "Project is locked by another process",
+            }
+
+            r9 = await client.call_tool("project_relink", {"project": str(project)})
+            assert r9.is_error is True
+            assert "CLI failed (exit 9): Unexpected failure" in r9.content[0].text
+
+            r_bad_json = await client.call_tool("project_relink", {"project": str(project)})
+            assert r_bad_json.is_error is True
+            assert "valid JSON" in r_bad_json.content[0].text
+
+    run_async(main())
+
+
+def test_project_relink_validation_errors(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    allowed = (tmp_path / "allowed").resolve()
+    allowed.mkdir()
+    outside = (tmp_path / "outside").resolve()
+    outside.mkdir()
+    project = allowed / "book.ScanTailor"
+    project.write_text("<project/>")
+
+    called = False
+
+    def _handler(_cmd: list[str]) -> tuple[int, str, str]:
+        nonlocal called
+        called = True
+        return 0, json.dumps({"schemaVersion": 1}), ""
+
+    _install_fake_sync_cli(monkeypatch, _handler)
+
+    async def main():
+        server, _ = build_server([allowed])
+        async with Client(server, raise_exceptions=False) as client:
+            # save_as with save_project=False
+            r_nosave = await client.call_tool(
+                "project_relink",
+                {
+                    "project": str(project),
+                    "save_as": str(allowed / "copy.ScanTailor"),
+                    "save_project": False,
+                },
+            )
+            assert r_nosave.is_error is True
+            assert "save_project=False" in r_nosave.content[0].text
+
+            # '=' in old_prefix
+            r_eq = await client.call_tool(
+                "project_relink",
+                {
+                    "project": str(project),
+                    "prefix_map": {"Z:/a=b": str(allowed)},
+                },
+            )
+            assert r_eq.is_error is True
+            assert "'='" in r_eq.content[0].text
+
+            # Empty/whitespace old_prefix or new_prefix
+            for bad_map in ({"": str(allowed)}, {"   ": str(allowed)}, {"Z:/old": "   "}):
+                r_empty_map = await client.call_tool(
+                    "project_relink",
+                    {"project": str(project), "prefix_map": bad_map},
+                )
+                assert r_empty_map.is_error is True
+
+            # new_prefix outside allowed_roots (direct and via ..)
+            for bad_new in (
+                outside / "scans",
+                allowed / "sub" / ".." / ".." / "outside" / "scans",
+            ):
+                r_new_out = await client.call_tool(
+                    "project_relink",
+                    {
+                        "project": str(project),
+                        "prefix_map": {"Z:/moved": str(bad_new)},
+                    },
+                )
+                assert r_new_out.is_error is True
+                assert "outside the allowed folders" in r_new_out.content[0].text
+
+            # output_folder empty or outside allowed_roots
+            r_out_empty = await client.call_tool(
+                "project_relink",
+                {"project": str(project), "output_folder": "   "},
+            )
+            assert r_out_empty.is_error is True
+
+            r_out_outside = await client.call_tool(
+                "project_relink",
+                {"project": str(project), "output_folder": str(outside / "out")},
+            )
+            assert r_out_outside.is_error is True
+            assert "outside the allowed folders" in r_out_outside.content[0].text
+
+            # save_as outside allowed_roots or non-.ScanTailor
+            r_save_outside = await client.call_tool(
+                "project_relink",
+                {"project": str(project), "save_as": str(outside / "copy.ScanTailor")},
+            )
+            assert r_save_outside.is_error is True
+            assert "outside the allowed folders" in r_save_outside.content[0].text
+
+            r_save_suffix = await client.call_tool(
+                "project_relink",
+                {"project": str(project), "save_as": str(allowed / "copy.txt")},
+            )
+            assert r_save_suffix.is_error is True
+            assert ".ScanTailor" in r_save_suffix.content[0].text
+
+            # project outside allowed_roots or non-.ScanTailor
+            r_proj_outside = await client.call_tool(
+                "project_relink",
+                {"project": str(outside / "book.ScanTailor")},
+            )
+            assert r_proj_outside.is_error is True
+            assert "outside the allowed folders" in r_proj_outside.content[0].text
+
+            r_proj_suffix = await client.call_tool(
+                "project_relink",
+                {"project": str(allowed / "book.txt")},
+            )
+            assert r_proj_suffix.is_error is True
+            assert ".ScanTailor" in r_proj_suffix.content[0].text
+
+            assert called is False
+
+    run_async(main())
+
+    # No allowed_roots
+    async def main_no_roots():
+        server, _ = build_server([])
+        async with Client(server, raise_exceptions=False) as client:
+            r = await client.call_tool("project_relink", {"project": str(project)})
+            assert r.is_error is True
+            assert "No allowed folders" in r.content[0].text
+
+    run_async(main_no_roots())

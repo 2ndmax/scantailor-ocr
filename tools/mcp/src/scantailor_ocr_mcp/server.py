@@ -807,6 +807,98 @@ def build_server(
         finally:
             shutil.rmtree(tmp_dir, ignore_errors=True)
 
+    @server.tool(
+        description=(
+            "Relink moved image files and/or update outputFolder in an existing .ScanTailor "
+            "project via scantailor-ocr-cli --relink without running image processing. "
+            "Pass 'prefix_map' ({old_prefix: new_prefix}) to rewrite matching image/directory "
+            "prefixes ('old_prefix' may reference a moved/external path; 'new_prefix' must lie "
+            "inside an allowed folder), 'output_folder' to update the project's output folder, "
+            "'save_project=false' for a diagnostic dry run (--no-save) reporting missing/relinked "
+            "counts without modifying the project file, or 'save_as' to write to a new "
+            ".ScanTailor file (cannot be combined with save_project=false)."
+        )
+    )
+    async def project_relink(
+        project: str,
+        prefix_map: dict[str, str] | None = None,
+        output_folder: str | None = None,
+        save_as: str | None = None,
+        save_project: bool = True,
+        ctx: Context = None,  # type: ignore[assignment]
+    ) -> dict[str, Any]:
+        await _ensure_capable()
+        if not isinstance(project, str) or not project.lower().endswith(".scantailor"):
+            _tool_error("Project path must end with .ScanTailor.")
+        if not isinstance(save_project, bool):
+            _tool_error("save_project must be a boolean.")
+        if save_as is not None:
+            if not save_project:
+                _tool_error("save_as cannot be used with save_project=False.")
+            if not isinstance(save_as, str) or not save_as.lower().endswith(".scantailor"):
+                _tool_error("save_as path must end with .ScanTailor.")
+        if output_folder is not None and (
+            not isinstance(output_folder, str) or not output_folder.strip()
+        ):
+            _tool_error("output_folder must be a non-empty string.")
+        if prefix_map is not None:
+            if not isinstance(prefix_map, dict):
+                _tool_error("prefix_map must be a dictionary.")
+            for old_prefix, new_prefix in prefix_map.items():
+                if not isinstance(old_prefix, str) or not old_prefix.strip():
+                    _tool_error("prefix_map keys must be non-empty strings.")
+                if "=" in old_prefix:
+                    _tool_error("prefix_map keys must not contain '='.")
+                if not isinstance(new_prefix, str) or not new_prefix.strip():
+                    _tool_error("prefix_map values must be non-empty strings.")
+
+        roots = await allowed_roots(ctx, state["configured_roots"])
+        if not roots:
+            _tool_error(
+                "No allowed folders. Pass --allow-root <folder> when starting the server, "
+                "or let the client provide roots."
+            )
+        try:
+            resolved_project = resolve_allowed_path(project, roots)
+            resolved_out = (
+                resolve_allowed_path(output_folder, roots) if output_folder is not None else None
+            )
+            resolved_save_as = (
+                resolve_allowed_path(save_as, roots) if save_as is not None else None
+            )
+            resolved_prefixes: list[tuple[str, Path]] = []
+            if prefix_map is not None:
+                for old_prefix, new_prefix in prefix_map.items():
+                    resolved_prefixes.append(
+                        (old_prefix.strip(), resolve_allowed_path(new_prefix, roots))
+                    )
+        except ValueError as exc:
+            _tool_error(str(exc))
+
+        args = ["--relink"]
+        for old_prefix, resolved_new in resolved_prefixes:
+            args.append(f"--relink-prefix={old_prefix}={resolved_new}")
+        if resolved_out is not None:
+            args.append(f"--output-folder={resolved_out}")
+        if resolved_save_as is not None:
+            args.append(f"--save-as={resolved_save_as}")
+        if not save_project:
+            args.append("--no-save")
+        args.append(str(resolved_project))
+
+        rc, out, err = await _run_cli(args)
+        if rc == 1:
+            _tool_error(_format_cli_error("CLI usage error", err))
+        if rc in (2, 6):
+            return {"state": "refused", "exit_code": rc, "message": err.strip()}
+        if rc != 0:
+            _tool_error(_format_cli_error(f"CLI failed (exit {rc})", err))
+        try:
+            data = validate_cli_json(out)
+        except ValueError as exc:
+            _tool_error(str(exc))
+        return {"state": "succeeded", "exit_code": 0, "relink": data}
+
     return server, state
 
 

@@ -17,7 +17,9 @@
 #include <ProjectLock.h>
 #include <ProjectPages.h>
 #include <ProjectReader.h>
+#include <ProjectRelinker.h>
 #include <ProjectSession.h>
+#include <RelinkablePath.h>
 #include <StageSequence.h>
 #include <ThreadBudget.h>
 #include <filters/fix_orientation/Settings.h>
@@ -6781,6 +6783,296 @@ BOOST_AUTO_TEST_CASE(test_remove_and_insert_combined_with_save_as_and_empty_guar
     const PageSequence seq = saved.reader->pages()->toPageSequence(PAGE_VIEW);
     BOOST_REQUIRE_EQUAL(seq.numPages(), 1);
     BOOST_CHECK_EQUAL(QFileInfo(seq.pageAt(0).imageId().filePath()).fileName().toStdString(), "replacement.png");
+  }
+}
+
+BOOST_AUTO_TEST_CASE(test_project_relinker_unit_semantics) {
+  ProjectRelinker relinker;
+  relinker.addPath(RelinkablePath(QStringLiteral("/old/a.tif"), RelinkablePath::File));
+  relinker.addPath(RelinkablePath(QStringLiteral("/old/a.tif"), RelinkablePath::File));  // deduplicated
+  relinker.addPath(RelinkablePath(QStringLiteral("/old2/c.tif"), RelinkablePath::File));
+  relinker.addPath(RelinkablePath(QStringLiteral("/old/out"), RelinkablePath::Dir));
+  relinker.addPath(RelinkablePath(QStringLiteral("/ignored/out2"), RelinkablePath::Dir));
+
+  BOOST_REQUIRE_EQUAL(relinker.files().size(), 2U);
+  BOOST_CHECK_EQUAL(relinker.origOutputDir().toStdString(), "/old/out");
+  BOOST_CHECK_EQUAL(relinker.outputDir().toStdString(), "/old/out");
+
+  // Prefix replacement respects directory boundary (/old does not match /old2).
+  ProjectRelinker::Merge merge;
+  BOOST_REQUIRE(relinker.replacePrefix(QStringLiteral("/old"), QStringLiteral("/new"), &merge));
+  BOOST_CHECK_EQUAL(merge.count, 0);
+  BOOST_CHECK_EQUAL(relinker.files()[0].origPath.toStdString(), "/old/a.tif");
+  BOOST_CHECK_EQUAL(relinker.files()[0].path.toStdString(), "/new/a.tif");
+  BOOST_CHECK_EQUAL(relinker.files()[1].path.toStdString(), "/old2/c.tif");
+  BOOST_CHECK_EQUAL(relinker.outputDir().toStdString(), "/new/out");
+
+  // Merge collision leaves state untouched.
+  BOOST_CHECK(!relinker.replacePrefix(QStringLiteral("/old2/c.tif"), QStringLiteral("/new/a.tif"), &merge));
+  BOOST_CHECK_EQUAL(merge.count, 1);
+  BOOST_CHECK_EQUAL(merge.newPath.toStdString(), "/new/a.tif");
+  BOOST_CHECK((merge.origPath1 == QStringLiteral("/old/a.tif") && merge.origPath2 == QStringLiteral("/old2/c.tif"))
+              || (merge.origPath1 == QStringLiteral("/old2/c.tif") && merge.origPath2 == QStringLiteral("/old/a.tif")));
+  BOOST_CHECK_EQUAL(relinker.files()[1].path.toStdString(), "/old2/c.tif");
+
+  // Unmapped path matching a relinked target gets "|removed" marker.
+  const std::shared_ptr<AbstractRelinker> abstractRelinker = relinker.buildRelinker();
+  BOOST_CHECK_EQUAL(
+      abstractRelinker->substitutionPathFor(RelinkablePath(QStringLiteral("/old/a.tif"), RelinkablePath::File))
+          .toStdString(),
+      "/new/a.tif");
+  BOOST_CHECK_EQUAL(
+      abstractRelinker->substitutionPathFor(RelinkablePath(QStringLiteral("/new/a.tif"), RelinkablePath::File))
+          .toStdString(),
+      "/new/a.tif|removed");
+}
+
+BOOST_AUTO_TEST_CASE(test_relink_moved_project_no_save_then_save_and_run) {
+  QTemporaryDir dir;
+  BOOST_REQUIRE(dir.isValid());
+  const QString oldScansDir = dir.filePath(QStringLiteral("old_scans"));
+  const QString newScansDir = dir.filePath(QStringLiteral("new_scans"));
+  const QString oldOutDir = dir.filePath(QStringLiteral("old_out"));
+  const QString newOutDir = dir.filePath(QStringLiteral("new_out"));
+  QDir().mkpath(oldScansDir);
+  QDir().mkpath(oldOutDir);
+  QDir().mkpath(newOutDir);
+
+  const std::vector<ImageFileInfo> files{
+      Tests::saveTextPageScan(QDir(oldScansDir).filePath(QStringLiteral("page1.png")), 300),
+      Tests::saveTextPageScan(QDir(oldScansDir).filePath(QStringLiteral("page2.png")), 300)};
+  BOOST_REQUIRE(!files[0].imageInfo().empty());
+  BOOST_REQUIRE(!files[1].imageInfo().empty());
+
+  const DefaultParams startValues;
+  const ProjectSession session
+      = ProjectSession::createNew(ProjectPages::createNew(files, startValues.getPageSplitParams().getPageOrder()),
+                                  oldOutDir, QString(), startValues);
+  session.stages->processingOptions()->ocr.languages = QStringList();
+  session.stages->processingOptions()->pdf.textLayer = false;
+  const QString projectFile = dir.filePath(QStringLiteral("book.ScanTailor"));
+  BOOST_REQUIRE(session.write(projectFile));
+
+  // Move scans folder and remove old output folder.
+  BOOST_REQUIRE(QDir().rename(oldScansDir, newScansDir));
+  BOOST_REQUIRE(QDir(oldOutDir).removeRecursively());
+
+  // --project-info refuses because project needs relinking.
+  {
+    QString out;
+    QString err;
+    QTextStream outStream(&out);
+    QTextStream errStream(&err);
+    BOOST_CHECK_EQUAL(CommandLineRun::projectInfo(projectFile, outStream, errStream), CommandLineRun::PROJECT_UNUSABLE);
+    BOOST_CHECK(err.contains(QStringLiteral("relink")));
+  }
+
+  const QByteArray bytesBefore = Tests::readFile(projectFile);
+
+  // --relink --no-save inspects missing files and original paths without modifying the project file.
+  {
+    CommandLineRun::RelinkOptions opts;
+    opts.projectFile = projectFile;
+    opts.saveProject = false;
+    QString out;
+    QString err;
+    QTextStream outStream(&out);
+    QTextStream errStream(&err);
+    BOOST_CHECK_MESSAGE(CommandLineRun::relinkProject(opts, outStream, errStream) == CommandLineRun::SUCCESS,
+                        err.toStdString());
+    BOOST_CHECK_EQUAL(Tests::readFile(projectFile).toStdString(), bytesBefore.toStdString());
+
+    const QJsonDocument doc = QJsonDocument::fromJson(out.toUtf8());
+    BOOST_REQUIRE(doc.isObject());
+    const QJsonObject root = doc.object();
+    BOOST_CHECK_EQUAL(root["schemaVersion"].toInt(), 1);
+    BOOST_CHECK_EQUAL(root["saved"].toBool(), false);
+    BOOST_CHECK_EQUAL(root["outputFolderExists"].toBool(), false);
+    BOOST_CHECK_EQUAL(root["missingCount"].toInt(), 2);
+    BOOST_CHECK_EQUAL(root["relinkedCount"].toInt(), 0);
+    const QJsonArray jsonFiles = root["files"].toArray();
+    BOOST_REQUIRE_EQUAL(jsonFiles.size(), 2);
+    BOOST_CHECK_EQUAL(
+        jsonFiles[0].toObject()["origPath"].toString().toStdString(),
+        QDir::toNativeSeparators(RelinkablePath::normalize(QDir(oldScansDir).filePath("page1.png"))).toStdString());
+    BOOST_CHECK_EQUAL(jsonFiles[0].toObject()["exists"].toBool(), false);
+    BOOST_CHECK_EQUAL(jsonFiles[0].toObject()["changed"].toBool(), false);
+  }
+
+  // --relink --relink-prefix old=new --output-folder newOut persists changes and makes project runnable.
+  {
+    CommandLineRun::RelinkOptions opts;
+    opts.projectFile = projectFile;
+    opts.prefixMappings.emplace_back(oldScansDir, newScansDir);
+    opts.outputFolder = newOutDir;
+    opts.saveProject = true;
+    QString out;
+    QString err;
+    QTextStream outStream(&out);
+    QTextStream errStream(&err);
+    BOOST_CHECK_MESSAGE(CommandLineRun::relinkProject(opts, outStream, errStream) == CommandLineRun::SUCCESS,
+                        err.toStdString());
+
+    const QJsonDocument doc = QJsonDocument::fromJson(out.toUtf8());
+    BOOST_REQUIRE(doc.isObject());
+    const QJsonObject root = doc.object();
+    BOOST_CHECK_EQUAL(root["schemaVersion"].toInt(), 1);
+    BOOST_CHECK_EQUAL(root["saved"].toBool(), true);
+    BOOST_CHECK_EQUAL(root["outputFolder"].toString().toStdString(),
+                      QDir::toNativeSeparators(RelinkablePath::normalize(newOutDir)).toStdString());
+    BOOST_CHECK_EQUAL(root["outputFolderExists"].toBool(), true);
+    BOOST_CHECK_EQUAL(root["missingCount"].toInt(), 0);
+    BOOST_CHECK_EQUAL(root["relinkedCount"].toInt(), 2);
+    const QJsonArray jsonFiles = root["files"].toArray();
+    BOOST_REQUIRE_EQUAL(jsonFiles.size(), 2);
+    BOOST_CHECK_EQUAL(jsonFiles[0].toObject()["exists"].toBool(), true);
+    BOOST_CHECK_EQUAL(jsonFiles[0].toObject()["changed"].toBool(), true);
+  }
+
+  // Subsequent --project-info and run succeed, writing outputs into newOutDir.
+  {
+    QString infoOut;
+    QString infoErr;
+    QTextStream infoOutStream(&infoOut);
+    QTextStream infoErrStream(&infoErr);
+    BOOST_CHECK_MESSAGE(
+        CommandLineRun::projectInfo(projectFile, infoOutStream, infoErrStream) == CommandLineRun::SUCCESS,
+        infoErr.toStdString());
+    const QJsonObject infoRoot = QJsonDocument::fromJson(infoOut.toUtf8()).object();
+    BOOST_CHECK_EQUAL(infoRoot["outputFolder"].toString().toStdString(),
+                      QDir::toNativeSeparators(RelinkablePath::normalize(newOutDir)).toStdString());
+
+    QString runOut;
+    QString runErr;
+    BOOST_CHECK_MESSAGE(run(projectFile, &runOut, &runErr) == CommandLineRun::SUCCESS, runErr.toStdString());
+    BOOST_CHECK(QFileInfo::exists(QDir(newOutDir).filePath(QStringLiteral("page1.tif"))));
+    BOOST_CHECK(QFileInfo::exists(QDir(newOutDir).filePath(QStringLiteral("page2.tif"))));
+  }
+}
+
+BOOST_AUTO_TEST_CASE(test_relink_single_file_merge_collision_and_save_as) {
+  QTemporaryDir dir;
+  BOOST_REQUIRE(dir.isValid());
+  const QString scansDir = dir.filePath(QStringLiteral("scans"));
+  const QString altDir = dir.filePath(QStringLiteral("alt"));
+  const QString outDir = dir.filePath(QStringLiteral("out"));
+  QDir().mkpath(scansDir);
+  QDir().mkpath(altDir);
+  QDir().mkpath(outDir);
+
+  const QString fileA = QDir(scansDir).filePath(QStringLiteral("a.png"));
+  const QString fileB = QDir(scansDir).filePath(QStringLiteral("b.png"));
+  const QString fileMovedA = QDir(altDir).filePath(QStringLiteral("a_renamed.png"));
+  const std::vector<ImageFileInfo> files{Tests::saveTextPageScan(fileA, 300), Tests::saveTextPageScan(fileB, 300)};
+  BOOST_REQUIRE(!files[0].imageInfo().empty());
+  BOOST_REQUIRE(!files[1].imageInfo().empty());
+
+  const DefaultParams startValues;
+  const ProjectSession session = ProjectSession::createNew(
+      ProjectPages::createNew(files, startValues.getPageSplitParams().getPageOrder()), outDir, QString(), startValues);
+  const ImageId idA(fileA);
+  session.stages->fixOrientationFilter()->settings()->applyRotation(idA, OrthogonalRotation(90));
+  const QString projectFile = dir.filePath(QStringLiteral("single.ScanTailor"));
+  BOOST_REQUIRE(session.write(projectFile));
+
+  // Move only a.png to alt/a_renamed.png.
+  BOOST_REQUIRE(QFile::rename(fileA, fileMovedA));
+  const QByteArray origBytes = Tests::readFile(projectFile);
+
+  // 1. Merge collision (mapping a.png to b.png) returns USAGE_ERROR and leaves project untouched.
+  {
+    CommandLineRun::RelinkOptions opts;
+    opts.projectFile = projectFile;
+    opts.prefixMappings.emplace_back(fileA, fileB);
+    QString out;
+    QString err;
+    QTextStream outStream(&out);
+    QTextStream errStream(&err);
+    BOOST_CHECK_EQUAL(CommandLineRun::relinkProject(opts, outStream, errStream), CommandLineRun::USAGE_ERROR);
+    BOOST_CHECK(out.isEmpty());
+    BOOST_CHECK(!err.isEmpty());
+    BOOST_CHECK_EQUAL(Tests::readFile(projectFile).toStdString(), origBytes.toStdString());
+  }
+
+  // 2. Single-file relink with --save-as leaves original .ScanTailor untouched and preserves per-image settings.
+  const QString copyProject = dir.filePath(QStringLiteral("copy.ScanTailor"));
+  {
+    CommandLineRun::RelinkOptions opts;
+    opts.projectFile = projectFile;
+    opts.prefixMappings.emplace_back(fileA, fileMovedA);
+    opts.saveAs = copyProject;
+    QString out;
+    QString err;
+    QTextStream outStream(&out);
+    QTextStream errStream(&err);
+    BOOST_CHECK_MESSAGE(CommandLineRun::relinkProject(opts, outStream, errStream) == CommandLineRun::SUCCESS,
+                        err.toStdString());
+    BOOST_CHECK_EQUAL(Tests::readFile(projectFile).toStdString(), origBytes.toStdString());
+
+    const QJsonObject root = QJsonDocument::fromJson(out.toUtf8()).object();
+    BOOST_CHECK_EQUAL(root["projectFile"].toString().toStdString(),
+                      QDir::toNativeSeparators(QFileInfo(copyProject).absoluteFilePath()).toStdString());
+    BOOST_CHECK_EQUAL(root["saved"].toBool(), true);
+    BOOST_CHECK_EQUAL(root["missingCount"].toInt(), 0);
+    BOOST_CHECK_EQUAL(root["relinkedCount"].toInt(), 1);
+
+    const ProjectReader::FileResult saved = ProjectReader::readFile(copyProject);
+    BOOST_REQUIRE(saved.reader);
+    const ProjectSession loaded
+        = ProjectSession::load(*saved.reader, DefaultParams(), ProjectSession::LoadMode::WithoutSideEffects, false);
+    BOOST_CHECK_EQUAL(
+        loaded.stages->fixOrientationFilter()->settings()->getRotationFor(ImageId(fileMovedA)).toDegrees(), 90);
+  }
+}
+
+BOOST_AUTO_TEST_CASE(test_relink_allows_missing_dpi_and_respects_project_lock) {
+  QTemporaryDir dir;
+  BOOST_REQUIRE(dir.isValid());
+  const QString oldDir = dir.filePath(QStringLiteral("old"));
+  const QString newDir = dir.filePath(QStringLiteral("new"));
+  const QString outDir = dir.filePath(QStringLiteral("out"));
+  QDir().mkpath(oldDir);
+  QDir().mkpath(outDir);
+
+  ImageFileInfo noDpiFile = Tests::saveTextPageScan(QDir(oldDir).filePath(QStringLiteral("nodpi.png")), 0);
+  BOOST_REQUIRE(!noDpiFile.imageInfo().empty());
+  const DefaultParams startValues;
+  const ProjectSession session
+      = ProjectSession::createNew(ProjectPages::createNew({noDpiFile}, startValues.getPageSplitParams().getPageOrder()),
+                                  outDir, QString(), startValues);
+  const QString projectFile = dir.filePath(QStringLiteral("nodpi.ScanTailor"));
+  BOOST_REQUIRE(session.write(projectFile));
+  BOOST_REQUIRE(QDir().rename(oldDir, newDir));
+
+  // Locked project refuses relink with PROJECT_LOCKED.
+  {
+    ProjectLock lock;
+    BOOST_REQUIRE(lock.acquire(projectFile));
+    CommandLineRun::RelinkOptions opts;
+    opts.projectFile = projectFile;
+    opts.prefixMappings.emplace_back(oldDir, newDir);
+    QString out;
+    QString err;
+    QTextStream outStream(&out);
+    QTextStream errStream(&err);
+    BOOST_CHECK_EQUAL(CommandLineRun::relinkProject(opts, outStream, errStream), CommandLineRun::PROJECT_LOCKED);
+    BOOST_CHECK(out.isEmpty());
+  }
+
+  // Unlocked project relinks cleanly even though DPI is missing.
+  {
+    CommandLineRun::RelinkOptions opts;
+    opts.projectFile = projectFile;
+    opts.prefixMappings.emplace_back(oldDir, newDir);
+    QString out;
+    QString err;
+    QTextStream outStream(&out);
+    QTextStream errStream(&err);
+    BOOST_CHECK_MESSAGE(CommandLineRun::relinkProject(opts, outStream, errStream) == CommandLineRun::SUCCESS,
+                        err.toStdString());
+    const QJsonObject root = QJsonDocument::fromJson(out.toUtf8()).object();
+    BOOST_CHECK_EQUAL(root["missingCount"].toInt(), 0);
+    BOOST_CHECK_EQUAL(root["relinkedCount"].toInt(), 1);
   }
 }
 

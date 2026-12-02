@@ -160,6 +160,8 @@ struct CliOptions {
   QCommandLineOption previewStepOption;
   QCommandLineOption previewSizeOption;
   QCommandLineOption noOverlayOption;
+  QCommandLineOption relinkOption;
+  QCommandLineOption relinkPrefixOption;
 };
 
 CliOptions configureParser(QCommandLineParser& parser) {
@@ -340,7 +342,16 @@ CliOptions configureParser(QCommandLineParser& parser) {
           CommandLineRun::tr("px")),
       QCommandLineOption(QStringLiteral("no-overlay"),
                          CommandLineRun::tr("Disable GUI-analog overlays (split lines, grid, content box, margins) in "
-                                            "--render-preview."))};
+                                            "--render-preview.")),
+      QCommandLineOption(
+          QStringLiteral("relink"),
+          CommandLineRun::tr("Relink moved image files and/or change the project's output folder, printing a JSON "
+                             "summary on the standard output.")),
+      QCommandLineOption(
+          QStringLiteral("relink-prefix"),
+          CommandLineRun::tr("Replace a file or folder path prefix when relinking, as old=new (repeatable; requires "
+                             "--relink)."),
+          CommandLineRun::tr("old=new"))};
 
   parser.addOption(cliOptions.profileOption);
   parser.addOption(cliOptions.dpiOption);
@@ -379,6 +390,8 @@ CliOptions configureParser(QCommandLineParser& parser) {
   parser.addOption(cliOptions.previewStepOption);
   parser.addOption(cliOptions.previewSizeOption);
   parser.addOption(cliOptions.noOverlayOption);
+  parser.addOption(cliOptions.relinkOption);
+  parser.addOption(cliOptions.relinkPrefixOption);
   parser.addPositionalArgument(CommandLineRun::tr("folder or project file"),
                                CommandLineRun::tr("The input folder for a new project or an existing project file."));
   return cliOptions;
@@ -616,6 +629,53 @@ bool readOptionalString(const QCommandLineParser& parser,
   }
   *target = value;
   return true;
+}
+
+int runRelinkMode(const QCommandLineParser& parser, const CliOptions& cliOptions, QTextStream& out, QTextStream& err) {
+  for (const QString& name : parser.optionNames()) {
+    if ((name != QLatin1String("relink")) && (name != QLatin1String("relink-prefix"))
+        && (name != QLatin1String("output-folder")) && (name != QLatin1String("save-as"))
+        && (name != QLatin1String("no-save"))) {
+      err << CommandLineRun::tr("The option --%1 can't be used with --relink.").arg(name) << Qt::endl;
+      return CommandLineRun::USAGE_ERROR;
+    }
+  }
+  if (parser.positionalArguments().size() != 1) {
+    err << CommandLineRun::tr("--relink needs one project file.") << Qt::endl;
+    return CommandLineRun::USAGE_ERROR;
+  }
+  const QString projectArg = parser.positionalArguments().at(0);
+  if (!projectArg.endsWith(QStringLiteral(".ScanTailor"), Qt::CaseInsensitive)) {
+    err << CommandLineRun::tr("--relink needs a project file (.ScanTailor), not \"%1\".").arg(projectArg) << Qt::endl;
+    return CommandLineRun::USAGE_ERROR;
+  }
+
+  CommandLineRun::RelinkOptions opts;
+  opts.projectFile = projectArg;
+  if (parser.isSet(cliOptions.relinkPrefixOption)) {
+    for (const QString& entry : parser.values(cliOptions.relinkPrefixOption)) {
+      const int eqPos = entry.indexOf(QChar('='));
+      if (eqPos < 0) {
+        err << CommandLineRun::tr("Invalid --relink-prefix value \"%1\": expected old=new.").arg(entry) << Qt::endl;
+        return CommandLineRun::USAGE_ERROR;
+      }
+      const QString oldPrefix = entry.left(eqPos).trimmed();
+      const QString newPrefix = entry.mid(eqPos + 1).trimmed();
+      if (oldPrefix.isEmpty() || newPrefix.isEmpty()) {
+        err << CommandLineRun::tr("Invalid --relink-prefix value \"%1\": both old and new must be non-empty.")
+                   .arg(entry)
+            << Qt::endl;
+        return CommandLineRun::USAGE_ERROR;
+      }
+      opts.prefixMappings.emplace_back(oldPrefix, newPrefix);
+    }
+  }
+  if (!readOptionalString(parser, cliOptions.outputFolderOption, err, &opts.outputFolder)
+      || !readOptionalString(parser, cliOptions.saveAsOption, err, &opts.saveAs)) {
+    return CommandLineRun::USAGE_ERROR;
+  }
+  opts.saveProject = !parser.isSet(cliOptions.noSaveOption);
+  return CommandLineRun::relinkProject(opts, out, err);
 }
 
 bool parseDpiOptions(const QCommandLineParser& parser,
@@ -938,6 +998,13 @@ int main(int argc, char* argv[]) {
   }
   if (parser.isSet(cliOptions.renderContactSheetOption)) {
     return runContactSheetMode(parser, cliOptions, out, err);
+  }
+  if (parser.isSet(cliOptions.relinkOption)) {
+    return runRelinkMode(parser, cliOptions, out, err);
+  }
+  if (parser.isSet(cliOptions.relinkPrefixOption)) {
+    err << CommandLineRun::tr("The option --relink-prefix requires --relink.") << Qt::endl;
+    return CommandLineRun::USAGE_ERROR;
   }
   if (parser.isSet(cliOptions.previewStepOption) || parser.isSet(cliOptions.previewSizeOption)
       || parser.isSet(cliOptions.contactColsOption) || parser.isSet(cliOptions.noOverlayOption)) {
