@@ -240,16 +240,13 @@ RastLineFinder::SearchSpace::SearchSpace(const RastLineFinder& owner,
 
     const Vec2d relPt(pnt.pt - origin);
 
-    if ((Vec2d(pnt.pt - minAngleInnerPt).dot(minAngleUnitVec) >= 0)
-        && (Vec2d(pnt.pt - maxAngleOuterPt).dot(maxAngleUnitVec) <= 0)) {
-      // Accepted.
-    } else if ((Vec2d(pnt.pt - maxAngleInnerPt).dot(maxAngleUnitVec) >= 0)
-               && (Vec2d(pnt.pt - minAngleOuterPt).dot(minAngleUnitVec) <= 0)) {
-      // Accepted.
-    } else if ((minTowardsMaxAngleVec.dot(relPt) >= 0) && (maxTowardsMinAngleVec.dot(relPt) >= 0)
-               && (relPt.squaredNorm() >= minSqdist) && (relPt.squaredNorm() <= maxSqdist)) {
-      // Accepted.
-    } else {
+    const bool accepted = ((Vec2d(pnt.pt - minAngleInnerPt).dot(minAngleUnitVec) >= 0)
+                           && (Vec2d(pnt.pt - maxAngleOuterPt).dot(maxAngleUnitVec) <= 0))
+                          || ((Vec2d(pnt.pt - maxAngleInnerPt).dot(maxAngleUnitVec) >= 0)
+                              && (Vec2d(pnt.pt - minAngleOuterPt).dot(minAngleUnitVec) <= 0))
+                          || ((minTowardsMaxAngleVec.dot(relPt) >= 0) && (maxTowardsMinAngleVec.dot(relPt) >= 0)
+                              && (relPt.squaredNorm() >= minSqdist) && (relPt.squaredNorm() <= maxSqdist));
+    if (!accepted) {
       // Rejected.
       continue;
     }

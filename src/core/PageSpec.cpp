@@ -139,6 +139,9 @@ bool resolveFileMatchToken(const PageSpecToken& tok,
                            const PageSequence& pages,
                            std::set<PageId>* result,
                            QString* error) {
+  if (tok.filePattern.contains(QChar(0))) {
+    return setError(error, trCli("No page in the project matches \"%1\" in --pages.").arg(tok.raw));
+  }
   const bool hasSep = tok.filePattern.contains(QLatin1Char('/')) || tok.filePattern.contains(QLatin1Char('\\'));
   const QString cleanedPattern
       = hasSep ? QDir::cleanPath(QFileInfo(tok.filePattern).absoluteFilePath()) : tok.filePattern;

@@ -495,14 +495,10 @@ void ThumbnailPixmapCache::Impl::recreateThumbnail(const ImageId& imageId, const
       removeItemLocked(m_items.project<RemoveQueueTag>(kIt));
       break;
     case Item::QUEUED:
-      break;
     case Item::IN_PROGRESS:
-      // We have a small race condition in this case.
-      // We don't know if the other thread has already loaded
-      // the thumbnail or not. In case it did, again we
-      // don't know if it loaded the old or new version.
-      // Well, let's just pretend the thumnail was loaded
-      // (or failed to load) before we wrote the new version.
+      // For IN_PROGRESS we have a small race condition: we don't know if the other thread
+      // has already loaded the thumbnail or not, or whether it loaded the old or new version.
+      // Let's just pretend the thumbnail was loaded (or failed to load) before we wrote the new version.
       break;
   }
 }  // ThumbnailPixmapCache::Impl::recreateThumbnail

@@ -703,15 +703,10 @@ void MainWindow::resetThumbSequence(const std::shared_ptr<const PageOrderProvide
 
   if (selectionAction != ThumbnailSequence::KEEP_SELECTION) {
     const PageId page(m_selectedPage.get(getCurrentView()));
-    if (m_thumbSequence->setSelection(page)) {
-      // OK
-    } else if (m_thumbSequence->setSelection(PageId(page.imageId(), PageId::LEFT_PAGE))) {
-      // OK
-    } else if (m_thumbSequence->setSelection(PageId(page.imageId(), PageId::RIGHT_PAGE))) {
-      // OK
-    } else if (m_thumbSequence->setSelection(PageId(page.imageId(), PageId::SINGLE_PAGE))) {
-      // OK
-    } else {
+    if (!m_thumbSequence->setSelection(page)
+        && !m_thumbSequence->setSelection(PageId(page.imageId(), PageId::LEFT_PAGE))
+        && !m_thumbSequence->setSelection(PageId(page.imageId(), PageId::RIGHT_PAGE))
+        && !m_thumbSequence->setSelection(PageId(page.imageId(), PageId::SINGLE_PAGE))) {
       // Last resort.
       m_thumbSequence->setSelection(m_thumbSequence->firstPage().id());
     }
@@ -1224,13 +1219,13 @@ void MainWindow::thumbViewScrolled() {
   const QRectF viewportItemRect(thumbView->viewportTransform().mapRect(rect));
 
   const double intersectionThreshold = 0.5;
-  if ((viewportItemRect.top() >= viewportRect.top())
-      && (viewportItemRect.top() + viewportItemRect.height() * intersectionThreshold <= viewportRect.bottom())) {
-    // Item is visible.
-  } else if ((viewportItemRect.bottom() <= viewportRect.bottom())
-             && (viewportItemRect.bottom() - viewportItemRect.height() * intersectionThreshold >= viewportRect.top())) {
-    // Item is visible.
-  } else {
+  const bool topVisible
+      = (viewportItemRect.top() >= viewportRect.top())
+        && (viewportItemRect.top() + viewportItemRect.height() * intersectionThreshold <= viewportRect.bottom());
+  const bool bottomVisible
+      = (viewportItemRect.bottom() <= viewportRect.bottom())
+        && (viewportItemRect.bottom() - viewportItemRect.height() * intersectionThreshold >= viewportRect.top());
+  if (!topVisible && !bottomVisible) {
     focusButton->setChecked(false);
   }
 }

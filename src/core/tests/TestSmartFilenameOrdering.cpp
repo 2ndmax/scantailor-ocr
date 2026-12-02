@@ -75,5 +75,19 @@ BOOST_AUTO_TEST_CASE(test_long_numbers) {
   }
 }
 
+// Embedded NUL characters must not crash Qt's QFileInfo on Windows and must preserve strict weak ordering.
+BOOST_AUTO_TEST_CASE(test_embedded_nul_strict_weak_ordering) {
+  const SmartFilenameOrdering less;
+  const QFileInfo normal("/etc/page_1.png");
+  const QFileInfo nulA(QStringLiteral("/etc/a") + QChar(0) + QStringLiteral("1.png"));
+  const QFileInfo nulB(QStringLiteral("/etc/a") + QChar(0) + QStringLiteral("2.png"));
+
+  BOOST_CHECK(!less(nulA, nulA));
+  BOOST_CHECK(less(normal, nulA));
+  BOOST_CHECK(!less(nulA, normal));
+  BOOST_CHECK(less(nulA, nulB));
+  BOOST_CHECK(!less(nulB, nulA));
+}
+
 BOOST_AUTO_TEST_SUITE_END()
 }  // namespace Tests

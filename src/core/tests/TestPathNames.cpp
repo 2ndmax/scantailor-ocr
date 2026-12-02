@@ -196,4 +196,9 @@ BOOST_AUTO_TEST_CASE(test_existing_folder_with_a_rejected_name_is_accepted) {
 }
 #endif
 
+BOOST_AUTO_TEST_CASE(test_invalidNewPathReason_rejects_embedded_nul) {
+  const QString withNul = QStringLiteral("/tmp/a") + QChar(0) + QStringLiteral("b/out");
+  BOOST_CHECK(invalidNewPathReason(withNul).contains("control character"));
+}
+
 BOOST_AUTO_TEST_SUITE_END()

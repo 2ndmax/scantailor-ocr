@@ -571,12 +571,10 @@ bool ProjectPages::ImageDesc::setNumLogicalPages(int wanted) {
 }
 
 bool ProjectPages::ImageDesc::enforceRules() {
-  if (numSubPages == 2) {
-    leftHalfRemoved = false;
-    rightHalfRemoved = false;
-  } else if (numSubPages != 1) {
+  if ((numSubPages != 1) && (numSubPages != 2)) {
     return false;
-  } else if (leftHalfRemoved && rightHalfRemoved) {
+  }
+  if ((numSubPages == 2) || (leftHalfRemoved && rightHalfRemoved)) {
     leftHalfRemoved = false;
     rightHalfRemoved = false;
   }

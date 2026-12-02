@@ -17,12 +17,14 @@ DespeckleState::DespeckleState(const QImage& output,
                                const imageproc::BinaryImage& speckles,
                                const double level,
                                const Dpi& dpi)
-    : m_speckles(speckles), m_dpi(dpi), m_despeckleLevel(level) {
-  m_everythingMixed = overlaySpeckles(output, speckles);
+    : m_everythingMixed(overlaySpeckles(output, speckles)),
+      m_everythingBW(extractBW(m_everythingMixed)),
+      m_speckles(speckles),
+      m_dpi(dpi),
+      m_despeckleLevel(level) {
   if (!m_speckles.isNull() && (m_speckles.size() != m_everythingMixed.size())) {
     m_speckles.release();
   }
-  m_everythingBW = extractBW(m_everythingMixed);
 }
 
 DespeckleVisualization DespeckleState::visualize() const {

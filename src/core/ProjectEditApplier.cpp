@@ -2179,6 +2179,9 @@ bool resolveSpecStringSelector(const QString& specString,
 bool matchSingleFileTarget(const ProjectEditApplier::PageSelector::FileTarget& ft,
                            const PageSequence& allPages,
                            std::set<PageId>* matched) {
+  if (ft.file.contains(QChar(0))) {
+    return false;
+  }
   const bool hasSep = ft.file.contains(QLatin1Char('/')) || ft.file.contains(QLatin1Char('\\'));
   const QString cleanedPattern = hasSep ? QDir::cleanPath(QFileInfo(ft.file).absoluteFilePath()) : ft.file;
   bool anyForTarget = false;
@@ -2260,6 +2263,10 @@ bool resolveImageSpecToken(const QString& part,
     return true;
   }
 
+  if (part.contains(QChar(0))) {
+    *error = QStringLiteral("%1: no image in the project matches \"%2\".").arg(ctx, part);
+    return false;
+  }
   const bool hasSep = part.contains(QLatin1Char('/')) || part.contains(QLatin1Char('\\'));
   const QString cleanedPattern = hasSep ? QDir::cleanPath(QFileInfo(part).absoluteFilePath()) : part;
   bool anyMatched = false;
@@ -2281,6 +2288,9 @@ bool resolveImageSpecToken(const QString& part,
 bool matchSingleImageFileTarget(const ProjectEditApplier::ImageSelector::FileTarget& ft,
                                 const PageSequence& allImages,
                                 std::set<ImageId>* matched) {
+  if (ft.file.contains(QChar(0))) {
+    return false;
+  }
   const bool hasSep = ft.file.contains(QLatin1Char('/')) || ft.file.contains(QLatin1Char('\\'));
   const QString cleanedPattern = hasSep ? QDir::cleanPath(QFileInfo(ft.file).absoluteFilePath()) : ft.file;
   bool anyForTarget = false;

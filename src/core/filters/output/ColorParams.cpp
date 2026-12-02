@@ -34,15 +34,13 @@ QDomElement ColorParams::toXml(QDomDocument& doc, const QString& name) const {
 }
 
 ColorMode ColorParams::parseColorMode(const QString& str) {
-  if (str == "bw") {
-    return BLACK_AND_WHITE;
-  } else if (str == "colorOrGray") {
+  if (str == "colorOrGray") {
     return COLOR_GRAYSCALE;
-  } else if (str == "mixed") {
-    return MIXED;
-  } else {
-    return BLACK_AND_WHITE;
   }
+  if (str == "mixed") {
+    return MIXED;
+  }
+  return BLACK_AND_WHITE;
 }
 
 QString ColorParams::formatColorMode(const ColorMode mode) {

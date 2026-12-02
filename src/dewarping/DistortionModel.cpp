@@ -191,14 +191,8 @@ bool DistortionModel::matches(const DistortionModel& other) const {
     return false;
   }
 
-  if (!m_topCurve.matches(other.m_topCurve)) {
-    return false;
-  } else if (!m_bottomCurve.matches(other.m_bottomCurve)) {
-    return false;
-  } else if (!m_widthCorrection.matches(other.m_widthCorrection)) {
-    return false;
-  }
-  return true;
+  return m_topCurve.matches(other.m_topCurve) && m_bottomCurve.matches(other.m_bottomCurve)
+         && m_widthCorrection.matches(other.m_widthCorrection);
 }
 
 QRectF DistortionModel::modelDomain(const CylindricalSurfaceDewarper& dewarper,

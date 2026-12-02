@@ -71,6 +71,15 @@ QString invalidNewPathReason(const QString& path) {
   if (path.isEmpty()) {
     return invalidNameReason(path);
   }
+  if (path.contains(QChar(0))) {
+    // Guard before QFileInfo::absoluteFilePath(), which crashes in Qt 6 on Windows on embedded NUL.
+    for (const QString& segment : path.split(QRegularExpression(QStringLiteral("[/\\\\]")))) {
+      if (segment.contains(QChar(0))) {
+        return invalidNameReason(segment);
+      }
+    }
+    return invalidNameReason(path);
+  }
 
   // Resolves "." and "..", which are not names, and a separator at the end.
   QString current = QDir::cleanPath(QFileInfo(path).absoluteFilePath());

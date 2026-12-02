@@ -239,13 +239,10 @@ VertLineFinder::LineGroup::LineGroup(const QualityLine& line)
     : m_leader(line), m_left(line.left().x()), m_right(line.right().x()) {}
 
 bool VertLineFinder::LineGroup::belongsHere(const QualityLine& line) const {
-  if (m_left > line.right().x()) {
+  if ((m_left > line.right().x()) || (m_right < line.left().x())) {
     return false;
-  } else if (m_right < line.left().x()) {
-    return false;
-  } else {
-    return true;
   }
+  return true;
 }
 
 void VertLineFinder::LineGroup::add(const QualityLine& line) {

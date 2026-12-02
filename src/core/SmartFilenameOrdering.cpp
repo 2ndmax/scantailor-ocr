@@ -7,6 +7,18 @@
 #include <QString>
 
 bool SmartFilenameOrdering::operator()(const QFileInfo& lhs, const QFileInfo& rhs) const {
+  // Qt 6's QFileSystemEngine::absoluteName crashes on Windows when a path contains an embedded
+  // NUL character, and the QChar* loop below treats isNull() as the string terminator.
+  // Partition NUL-containing paths consistently to preserve strict weak ordering.
+  const bool lhsHasNul = lhs.filePath().contains(QChar(0));
+  const bool rhsHasNul = rhs.filePath().contains(QChar(0));
+  if (lhsHasNul || rhsHasNul) {
+    if (lhsHasNul != rhsHasNul) {
+      return !lhsHasNul;
+    }
+    return lhs.filePath() < rhs.filePath();
+  }
+
   // First compare directories.
   if (int comp = lhs.absolutePath().compare(rhs.absolutePath())) {
     return comp < 0;
