@@ -14,10 +14,11 @@
     powershell -ExecutionPolicy Bypass -File scripts\analysis\wsl\gcc.ps1
 
 .PARAMETER SkipBuild
-  Reuse the sanitizer build of part c) and only run the tests.
+  Reuse the sanitizer build and only run the tests.
 
-.PARAMETER SkipAnalyzer
-  Skip part b) (-fanalyzer), which is slower than a regular build.
+.PARAMETER WithAnalyzer
+  Also run a separate GCC -fanalyzer build (experimental for C++ in GCC 13; builds without tests
+  and single-threaded to avoid high RAM usage).
 
 .PARAMETER OutDir
   Where the logs go. Default: results in scripts\analysis.
@@ -27,7 +28,7 @@
 #>
 param(
     [switch]$SkipBuild,
-    [switch]$SkipAnalyzer,
+    [switch]$WithAnalyzer,
     [string]$OutDir = '',
     [switch]$Yes
 )
@@ -48,7 +49,7 @@ $asanOptions = 'halt_on_error=0:detect_leaks=0:handle_abort=1'
 $header = Get-WslHeader $ctx 'g++ --version'
 
 $intro = @(
-    "Builds with GCC in WSL ($WslDistro): strict warnings, $(if ($SkipAnalyzer) { '(skipping -fanalyzer), ' } else { '-fanalyzer, ' })and"
+    "Builds with GCC in WSL ($WslDistro): strict warnings, $(if ($WithAnalyzer) { '-fanalyzer, ' } else { '' })and"
     'UBSan + ASan + _GLIBCXX_ASSERTIONS, then runs all tests with ctest -V.'
 )
 if ($SkipBuild) {
@@ -66,7 +67,7 @@ if (-not (Confirm-Run 'Analysis: GCC in WSL' $intro "$OutDir\08-gcc-*.log")) {
 }
 New-Item -ItemType Directory -Force $OutDir | Out-Null
 
-$totalSteps = if ($SkipBuild) { 1 } elseif ($SkipAnalyzer) { 3 } else { 4 }
+$totalSteps = if ($SkipBuild) { 1 } elseif ($WithAnalyzer) { 4 } else { 3 }
 $stepNo = 0
 $logs = @()
 if (-not $SkipBuild) {
@@ -82,17 +83,17 @@ if (-not $SkipBuild) {
     $rc = Invoke-WslBuild -Ctx $ctx -Log $log -BuildDir $warningsDir -CxxFlags $warningFlags -ExtraCmake '-DENABLE_CODE_ANALYSIS=ON'
     if ($rc -ne 0) { Write-RunEnd $rc @("Log: $log"); exit $rc }
 
-    if (-not $SkipAnalyzer) {
+    if ($WithAnalyzer) {
         $stepNo++
         $log = "$OutDir\08-gcc-analyzer.log"
         $logs += $log
-        New-Log $log '08: GCC, static analyzer (-fanalyzer)' ($header + @(
+        New-Log $log '08: GCC, static analyzer (-fanalyzer, without tests)' ($header + @(
             "# Build directory: $analyzerDir"
             "# CFLAGS/CXXFLAGS: $analyzerFlags"
         ))
         Write-Host ''
         Write-Host "Step $stepNo/${totalSteps}: Build with GCC -fanalyzer" -ForegroundColor Cyan
-        $rc = Invoke-WslBuild -Ctx $ctx -Log $log -BuildDir $analyzerDir -CxxFlags $analyzerFlags -ExtraCmake '-DENABLE_CODE_ANALYSIS=OFF'
+        $rc = Invoke-WslBuild -Ctx $ctx -Log $log -BuildDir $analyzerDir -CxxFlags $analyzerFlags -ExtraCmake '-DENABLE_CODE_ANALYSIS=OFF -DBUILD_TESTS=OFF' -MaxJobs 1
         if ($rc -ne 0) { Write-RunEnd $rc ($logs | ForEach-Object { "Log: $_" }); exit $rc }
     }
 

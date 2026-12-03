@@ -55,7 +55,8 @@ function Invoke-WslBuild {
         [string]$LdFlags = '',
         [string]$ExtraEnv = '',
         [string]$BuildTargets = '',
-        [switch]$DisableAslr
+        [switch]$DisableAslr,
+        [int]$MaxJobs = 0
     )
     [void](Get-WslOutput "-d $WslDistro --exec rm -rf `"$BuildDir`"")
     $envParts = @()
@@ -64,11 +65,12 @@ function Invoke-WslBuild {
     if ($ExtraEnv) { $envParts += $ExtraEnv }
     $envPrefix = if ($envParts.Count) { 'env ' + ($envParts -join ' ') + ' ' } else { '' }
     $aslrPrefix = if ($DisableAslr) { 'setarch x86_64 -R ' } else { '' }
+    $effectiveJobs = if ($MaxJobs -gt 0) { [math]::Min($Ctx.Jobs, $MaxJobs) } else { $Ctx.Jobs }
 
     $cfg = "$($Ctx.WslCmd) ${aslrPrefix}${envPrefix}cmake -S `"$($Ctx.Source)`" -B `"$BuildDir`" -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo " +
            "-DBUILD_TESTS=ON -DBUILD_DEV_TOOLS=ON $ExtraCmake"
     $targetArg = if ($BuildTargets) { "--target $BuildTargets " } else { '' }
-    $build = "$($Ctx.WslCmd) cmake --build `"$BuildDir`" ${targetArg}-- -k 0 -j $($Ctx.Jobs)"
+    $build = "$($Ctx.WslCmd) cmake --build `"$BuildDir`" ${targetArg}-- -k 0 -j $effectiveJobs"
 
     Add-LogLine $Log "# Configure: $cfg`r`n"
     $rc = Invoke-Streamed $cfg $Log 'Configuring with CMake'
