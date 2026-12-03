@@ -37,7 +37,7 @@ $VcpkgRoot = Get-VcpkgRoot $VcpkgRoot
 $clang = Get-ClangCl
 $log = "$OutDir\07-clang-cl.log"
 
-if (-not (Confirm-Run 'Analysis run 07: clang-cl' @(
+if (-not (Confirm-Run 'Analysis: clang-cl' @(
     'A full build of everything with clang-cl, the Clang compiler of Visual Studio, instead of'
     'MSVC cl.exe, as a second compiler with its own warnings. It takes about as long as a'
     'normal build.'

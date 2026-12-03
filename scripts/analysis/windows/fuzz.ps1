@@ -193,7 +193,7 @@ if ($Only) {
     $targets = @($targets | Where-Object { $_.Name -in $Only })
 } elseif (-not $Unattended) {
     Write-Host ''
-    Write-Host 'Analysis run 10: fuzzing with libFuzzer and ASan' -ForegroundColor Cyan
+    Write-Host 'Analysis: fuzzing with libFuzzer and ASan' -ForegroundColor Cyan
     $targets = @(Read-Targets | ForEach-Object { $targets[$_ - 1] })
 }
 if (-not $PSBoundParameters.ContainsKey('Minutes') -and -not $Unattended) {
@@ -221,7 +221,7 @@ if ($SkipBuild) {
 }
 $intro += "Build directory: $BuildDir"
 $intro += "Corpora and findings: $fuzzDir"
-if (-not (Confirm-Run 'Analysis run 10: fuzzing with libFuzzer and ASan' $intro $log)) {
+if (-not (Confirm-Run 'Analysis: fuzzing with libFuzzer and ASan' $intro $log)) {
     Write-Host 'Not started.'
     exit 1
 }
@@ -260,10 +260,11 @@ foreach ($t in $targets) {
 }
 
 # Runs a fuzz target; output to $OutFile. Returns the exit code.
-function Invoke-Fuzzer([string]$Exe, [string]$ArgLine, [string]$WorkDir, [string]$OutFile, [int]$TimeoutMin) {
+function Invoke-Fuzzer([string]$Exe, [string]$ArgLine, [string]$WorkDir, [string]$OutFile, [int]$TimeoutMin,
+                       [scriptblock]$OnTick = $null) {
     try {
         $res = Invoke-TimedProcess -FilePath $Exe -ArgumentList $ArgLine -WorkingDirectory $WorkDir `
-            -StdoutPath "$OutFile.stdout" -StderrPath $OutFile -TimeoutMs ($TimeoutMin * 60000)
+            -StdoutPath "$OutFile.stdout" -StderrPath $OutFile -TimeoutMs ($TimeoutMin * 60000) -OnTick $OnTick
         if ($res.TimedOut) {
             Add-Content -LiteralPath $OutFile "`r`n# KILLED after $TimeoutMin minutes"
         }
@@ -295,10 +296,22 @@ try {
         # New inputs go into the first folder; the seeds are only read.
         $argLine += " `"$dir\corpus`" `"$seeds\$($t.Seeds)`""
 
-        Write-Host "[$targetNo/$($targets.Count)] Fuzzing $($t.Name) for $Minutes minutes ... " -NoNewline
         $before = @(Get-ChildItem "$dir\findings" -File).Count
-        $rc = Invoke-Fuzzer $exe $argLine $dir "$dir\fuzz.log" ($Minutes + 10)
-        $out = [IO.File]::ReadAllText("$dir\fuzz.log")
+        $fuzzLog = "$dir\fuzz.log"
+        $targetTotal = [TimeSpan]::FromMinutes($Minutes)
+        $prefix = "[$targetNo/$($targets.Count)] $($t.Name)"
+        $onTick = {
+            param([TimeSpan]$elapsed)
+            $tail = Read-FileTail $fuzzLog 4096
+            $stats = ''
+            if ($tail -match '(?s).*#(\d+)\s+\S+.*?ft:\s*(\d+).*?corp:\s*(\d+)/\S+.*?exec/s:\s*(\d+).*?rss:\s*(\d+)Mb') {
+                $stats = " | runs $($Matches[1]), $($Matches[4])/s, ft $($Matches[2]), corp $($Matches[3]), $($Matches[5]) MB"
+            }
+            return "$prefix | $($elapsed.ToString('mm\:ss')) / $($targetTotal.ToString('mm\:ss'))$stats"
+        }
+        $rc = Invoke-Fuzzer $exe $argLine $dir $fuzzLog ($Minutes + 10) $onTick
+        Write-Host "[$targetNo/$($targets.Count)] $($t.Name): " -NoNewline
+        $out = [IO.File]::ReadAllText($fuzzLog)
         $stat = { param($name) if ($out -match "stat::${name}:\s+(\d+)") { $Matches[1] } else { '?' } }
         $ft = if ($out -match '(?s).*\bft: (\d+)') { $Matches[1] } else { '?' }
         $corpus = @(Get-ChildItem "$dir\corpus" -File).Count

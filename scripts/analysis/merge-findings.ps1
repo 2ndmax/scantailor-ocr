@@ -76,7 +76,7 @@ $inputs = @(
 )
 
 Write-Host ''
-Write-Host 'Analysis run 90: merge the findings' -ForegroundColor Cyan
+Write-Host 'Analysis: merge the findings' -ForegroundColor Cyan
 Write-Host ''
 Write-Host 'Reads the logs of all analysis runs and merges their warnings and runtime reports'
 Write-Host 'into one table: the same finding reported by several runs or for several including files'

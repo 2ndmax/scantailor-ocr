@@ -35,7 +35,7 @@ if (-not $BuildDir) { $BuildDir = "$Root\build-cxx20" }
 $VcpkgRoot = Get-VcpkgRoot $VcpkgRoot
 $include = "$PSScriptRoot\..\support\std-cxx20.cmake" -replace '\\', '/'
 
-if (-not (Confirm-Run 'Analysis run 05: MSVC with C++20' @(
+if (-not (Confirm-Run 'Analysis: MSVC with C++20' @(
     'A full build of everything with /W4 like run 01, but in C++20 instead of C++17 and without'
     '/analyze, so its warnings can be compared with those of run 01. It takes about as long as a'
     'normal build.'

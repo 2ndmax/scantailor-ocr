@@ -72,7 +72,7 @@ $intro = @(
     "$($ctx.Jobs) compile jobs at once ($($ctx.Cores) cores, $($ctx.MemGb) GB memory in WSL)."
     "Build directory (in WSL, deleted first): $buildDir"
 )
-if (-not (Confirm-Run 'Analysis run 14: Clazy (Qt analyzer) in WSL' $intro $log)) {
+if (-not (Confirm-Run 'Analysis: Clazy (Qt analyzer) in WSL' $intro $log)) {
     Write-Host 'Not started.'
     exit 1
 }

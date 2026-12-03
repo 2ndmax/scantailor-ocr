@@ -231,7 +231,10 @@ function Invoke-Streamed([string]$CommandLine, [string]$Log, [string]$Activity =
                 if ($null -eq $line) { break }
                 $writer.WriteLine($line)
                 if ($line -match '^\[(\d+)/(\d+)\]\s+(.*)$' -or $line -match '^(\d+)/(\d+) files checked') {
-                    $item = if ($Matches[3]) { ($Matches[3] -split '\s+')[-1] -replace '^.*[\\/]', '' } else { '' }
+                    $rawDesc = if ($Matches[3]) { ($Matches[3] -split ';')[0].Trim() } else { '' }
+                    $item = if ($rawDesc -match '^Linking \S+ \S+ (.+)$') { 'Linking ' + ($Matches[1] -replace '^.*[\\/]', '') }
+                            elseif ($rawDesc) { ($rawDesc -split '\s+')[-1] -replace '^.*[\\/]', '' }
+                            else { '' }
                     if ([int]$Matches[2] -gt 0) {
                         $step = ('[{0}/{1}] {2}% {3}' -f $Matches[1], $Matches[2], [int](100 * $Matches[1] / $Matches[2]), ($item -replace '\.obj$', '')).TrimEnd()
                     }
@@ -382,7 +385,24 @@ function Get-ConfigureArgs([string]$BuildDir, [string]$VcpkgRoot, [string]$Build
            '-DBUILD_TESTS=ON -DBUILD_DEV_TOOLS=ON -DCMAKE_EXPORT_COMPILE_COMMANDS=ON'
 }
 
-# Runs a process with optional redirected I/O and timeout (in ms). Returns ExitCode and TimedOut.
+# Reads at most the last $MaxBytes of $Path while another process writes to it (constant-time tail).
+function Read-FileTail([string]$Path, [int]$MaxBytes = 4096) {
+    if (-not $Path -or -not (Test-Path -LiteralPath $Path)) { return '' }
+    try {
+        $fs = [IO.File]::Open($Path, 'Open', 'Read', 'ReadWrite')
+        try {
+            if ($fs.Length -gt $MaxBytes) { [void]$fs.Seek(-$MaxBytes, [IO.SeekOrigin]::End) }
+            return (New-Object IO.StreamReader($fs, $Utf8)).ReadToEnd()
+        } finally {
+            $fs.Dispose()
+        }
+    } catch {
+        return ''
+    }
+}
+
+# Runs a process with optional redirected I/O, timeout (in ms), and a live 1s status callback.
+# $OnTick receives [TimeSpan]$elapsed and returns the single-line status text to display in place.
 function Invoke-TimedProcess {
     param(
         [Parameter(Mandatory)][string]$FilePath,
@@ -391,7 +411,9 @@ function Invoke-TimedProcess {
         [string]$StdoutPath = '',
         [string]$StderrPath = '',
         [string]$StdinPath = '',
-        [int]$TimeoutMs = 0
+        [int]$TimeoutMs = 0,
+        [scriptblock]$OnTick = $null,
+        [int]$PollMs = 1000
     )
     $sp = @{
         FilePath    = $FilePath
@@ -407,7 +429,25 @@ function Invoke-TimedProcess {
     $p = Start-Process @sp
     $null = $p.Handle  # Without this, Windows PowerShell 5.1 doesn't report the exit code.
     $timedOut = $false
-    if ($TimeoutMs -gt 0) {
+    if ($OnTick) {
+        $clock = [Diagnostics.Stopwatch]::StartNew()
+        $width = 120
+        try { $width = [math]::Max(40, $Host.UI.RawUI.WindowSize.Width) } catch {}
+        while (-not $p.WaitForExit($PollMs)) {
+            if ($TimeoutMs -gt 0 -and $clock.ElapsedMilliseconds -ge $TimeoutMs) {
+                $timedOut = $true
+                try { $p.Kill() } catch {}
+                $p.WaitForExit()
+                break
+            }
+            $text = & $OnTick $clock.Elapsed
+            if ($text) {
+                if ($text.Length -ge $width) { $text = $text.Substring(0, $width - 1) }
+                Write-Host ("`r" + $text.PadRight($width - 1)) -NoNewline
+            }
+        }
+        Write-Host ("`r" + (' ' * ($width - 1)) + "`r") -NoNewline
+    } elseif ($TimeoutMs -gt 0) {
         if (-not $p.WaitForExit($TimeoutMs)) {
             $timedOut = $true
             try { $p.Kill() } catch {}

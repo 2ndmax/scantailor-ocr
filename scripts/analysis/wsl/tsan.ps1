@@ -47,7 +47,7 @@ if ($SkipBuild) {
     $intro += "$($ctx.Jobs) compile jobs at once ($($ctx.Cores) cores, $($ctx.MemGb) GB memory in WSL)."
     $intro += "Build directory (in WSL, deleted first): $buildDir"
 }
-if (-not (Confirm-Run 'Analysis run 13: ThreadSanitizer (TSan) in WSL' $intro "$OutDir\13-tsan-*.log")) {
+if (-not (Confirm-Run 'Analysis: ThreadSanitizer (TSan) in WSL' $intro "$OutDir\13-tsan-*.log")) {
     Write-Host 'Not started.'
     exit 1
 }

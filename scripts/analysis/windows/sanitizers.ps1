@@ -109,7 +109,7 @@ if ($Images) { $intro += "Afterwards the dev tools process the scans in $Images.
 else { $intro += 'The dev tools on real scans are skipped: pass -Images <folder> for them.' }
 $intro += "Build directory: $BuildDir"
 $freshDir = if ($SkipBuild) { '' } else { $BuildDir }
-if (-not (Confirm-Run 'Analysis run 09: sanitizers ASan and UBSan' $intro "$OutDir\09-ubsan-*.log" $freshDir)) {
+if (-not (Confirm-Run 'Analysis: sanitizers ASan and UBSan' $intro "$OutDir\09-ubsan-*.log" $freshDir)) {
     Write-Host 'Not started.'
     exit 1
 }
@@ -149,7 +149,6 @@ try {
 function Invoke-Logged([string]$Log, [string]$Exe, [string]$ArgLine, [int]$TimeoutMin, [switch]$IsTest,
                        [string]$ResultDir = '') {
     $clock = [Diagnostics.Stopwatch]::StartNew()
-    Write-Host "Running $Exe ... " -NoNewline
     Add-LogLine $Log "`r`n# ===== $Exe $ArgLine"
     Add-LogLine $Log "# Start: $(Get-Stamp)"
     $tmpOut = "$BuildDir\run-stdout.txt"
@@ -174,9 +173,22 @@ function Invoke-Logged([string]$Log, [string]$Exe, [string]$ArgLine, [int]$Timeo
             Remove-Item -Recurse -Force $ResultDir -ErrorAction SilentlyContinue
             New-Item -ItemType Directory -Force $ResultDir | Out-Null
         }
+        $onTick = {
+            param([TimeSpan]$elapsed)
+            $detail = ''
+            if ($ResultDir -and (Test-Path -LiteralPath $ResultDir)) {
+                $files = @(Get-ChildItem -LiteralPath $ResultDir -File -ErrorAction SilentlyContinue | Sort-Object LastWriteTime)
+                if ($files.Count) { $detail = " - $($files.Count) suite(s), last: $($files[-1].BaseName)" }
+            } else {
+                $tail = Read-FileTail $tmpOut 4096
+                $m = [regex]::Matches($tail, 'Entering test (?:suite|case) "([^"]+)"')
+                if ($m.Count) { $detail = " - $($m[$m.Count - 1].Groups[1].Value)" }
+            }
+            return "Running $Exe$detail | $($elapsed.ToString('hh\:mm\:ss'))"
+        }
         $res = Invoke-TimedProcess -FilePath "$BuildDir\$Exe" -ArgumentList $ArgLine `
             -WorkingDirectory $BuildDir -StdoutPath $tmpOut -StderrPath $tmpErr `
-            -TimeoutMs ($TimeoutMin * 60000)
+            -TimeoutMs ($TimeoutMin * 60000) -OnTick $onTick
         if ($res.TimedOut) {
             Add-LogLine $Log "# TIMEOUT after $TimeoutMin minutes, process killed"
         }
@@ -200,7 +212,7 @@ function Invoke-Logged([string]$Log, [string]$Exe, [string]$ArgLine, [int]$Timeo
     # Not "# End:": that line is written once, at the end of the run (run 90 checks it).
     Add-LogLine $Log "# Program end: $(Get-Stamp)"
     $reports = ([regex]::Matches($stderr, 'runtime error:|ERROR: AddressSanitizer')).Count
-    Write-Host ("exit code {0}, {1} sanitizer reports, {2:hh\:mm\:ss}" -f $res.ExitCode, $reports, $clock.Elapsed)
+    Write-Host ("Running {0} ... exit code {1}, {2} sanitizer reports, {3:hh\:mm\:ss}" -f $Exe, $res.ExitCode, $reports, $clock.Elapsed)
     if (-not $ran) { Write-Host "  $Exe ran no tests (no test summary): see the log." -ForegroundColor Red }
 }
 
@@ -208,7 +220,7 @@ function Invoke-Logged([string]$Log, [string]$Exe, [string]$ArgLine, [int]$Timeo
 $log = "$OutDir\09-ubsan-tests.log"
 New-Log $log '09: UBSan + ASan, all test programs (QT_QPA_PLATFORM=offscreen)' $header
 foreach ($t in $BoostTestPrograms) {
-    Invoke-Logged $log $t '' 60 -IsTest
+    Invoke-Logged $log $t '--log_level=test_suite' 60 -IsTest
 }
 # Qt Test writes nothing to stdout when the script runs without a console window; into files it
 # always does, one per test class.

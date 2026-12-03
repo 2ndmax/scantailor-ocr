@@ -37,7 +37,7 @@ $VcpkgRoot = Get-VcpkgRoot $VcpkgRoot
 $log = "$OutDir\01-msvc-analyze.log"
 $sarif = "$OutDir\01-msvc-analyze-sarif"
 
-if (-not (Confirm-Run 'Analysis run 01: MSVC with /W4 and /analyze' @(
+if (-not (Confirm-Run 'Analysis: MSVC with /W4 and /analyze' @(
     'A full build of everything (program, tests, dev tools) with the warning level /W4 and the'
     'static code analysis of the compiler (/analyze). It takes considerably longer than a normal'
     'build. Its build directory is used by the runs 02, 03 and 04 afterwards.'

@@ -108,7 +108,7 @@ $intro = @(
     "Mode: $modeDesc"
     "Build directory of run 01: $BuildDir"
 )
-if (-not (Confirm-Run 'Analysis run 02: clang-tidy' $intro $log)) { Write-Host 'Not started.'; exit 1 }
+if (-not (Confirm-Run 'Analysis: clang-tidy' $intro $log)) { Write-Host 'Not started.'; exit 1 }
 
 $sel = Get-FilteredCompileDb $BuildDir @('\s/analyze\S*')
 Save-CompileDb $sel $dbDir

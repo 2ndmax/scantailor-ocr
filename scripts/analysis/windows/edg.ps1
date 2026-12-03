@@ -69,7 +69,7 @@ $run = "$BuildDir\edg-run"
 $log = "$OutDir\04-edg.log"
 Assert-Run01 $BuildDir
 
-if (-not (Confirm-Run 'Analysis run 04: EDG C++ front end' @(
+if (-not (Confirm-Run 'Analysis: EDG C++ front end' @(
     'EDG, a third C++ front end besides MSVC and Clang, checks every source file in src\ (without'
     'the tests) like a compiler, without generating code. It uses the build directory of run 01.'
     "Build directory of run 01: $BuildDir"

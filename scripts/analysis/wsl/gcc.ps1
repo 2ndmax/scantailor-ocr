@@ -60,14 +60,17 @@ if ($SkipBuild) {
     $intro += "$($ctx.Jobs) compile jobs at once ($($ctx.Cores) cores, $($ctx.MemGb) GB memory in WSL)."
     $intro += "Build directories (in WSL, deleted first): $($ctx.BuildBase)/gcc-*"
 }
-if (-not (Confirm-Run 'Analysis run 08: GCC in WSL' $intro "$OutDir\08-gcc-*.log")) {
+if (-not (Confirm-Run 'Analysis: GCC in WSL' $intro "$OutDir\08-gcc-*.log")) {
     Write-Host 'Not started.'
     exit 1
 }
 New-Item -ItemType Directory -Force $OutDir | Out-Null
 
+$totalSteps = if ($SkipBuild) { 1 } elseif ($SkipAnalyzer) { 3 } else { 4 }
+$stepNo = 0
 $logs = @()
 if (-not $SkipBuild) {
+    $stepNo++
     $log = "$OutDir\08-gcc-warnings.log"
     $logs += $log
     New-Log $log '08: GCC, strict warnings (RelWithDebInfo, ENABLE_CODE_ANALYSIS)' ($header + @(
@@ -75,11 +78,12 @@ if (-not $SkipBuild) {
         "# CFLAGS/CXXFLAGS: $warningFlags"
     ))
     Write-Host ''
-    Write-Host 'a) Build with strict warnings' -ForegroundColor Cyan
+    Write-Host "Step $stepNo/${totalSteps}: Build with strict warnings" -ForegroundColor Cyan
     $rc = Invoke-WslBuild -Ctx $ctx -Log $log -BuildDir $warningsDir -CxxFlags $warningFlags -ExtraCmake '-DENABLE_CODE_ANALYSIS=ON'
     if ($rc -ne 0) { Write-RunEnd $rc @("Log: $log"); exit $rc }
 
     if (-not $SkipAnalyzer) {
+        $stepNo++
         $log = "$OutDir\08-gcc-analyzer.log"
         $logs += $log
         New-Log $log '08: GCC, static analyzer (-fanalyzer)' ($header + @(
@@ -87,11 +91,12 @@ if (-not $SkipBuild) {
             "# CFLAGS/CXXFLAGS: $analyzerFlags"
         ))
         Write-Host ''
-        Write-Host 'b) Build with GCC -fanalyzer' -ForegroundColor Cyan
+        Write-Host "Step $stepNo/${totalSteps}: Build with GCC -fanalyzer" -ForegroundColor Cyan
         $rc = Invoke-WslBuild -Ctx $ctx -Log $log -BuildDir $analyzerDir -CxxFlags $analyzerFlags -ExtraCmake '-DENABLE_CODE_ANALYSIS=OFF'
         if ($rc -ne 0) { Write-RunEnd $rc ($logs | ForEach-Object { "Log: $_" }); exit $rc }
     }
 
+    $stepNo++
     $log = "$OutDir\08-gcc-sanitizers-build.log"
     $logs += $log
     New-Log $log '08: GCC with UBSan, ASan and _GLIBCXX_ASSERTIONS (RelWithDebInfo)' ($header + @(
@@ -99,11 +104,12 @@ if (-not $SkipBuild) {
         "# CFLAGS/CXXFLAGS: $sanitizerFlags"
     ))
     Write-Host ''
-    Write-Host 'c) Build with UBSan + ASan' -ForegroundColor Cyan
+    Write-Host "Step $stepNo/${totalSteps}: Build with UBSan + ASan" -ForegroundColor Cyan
     $rc = Invoke-WslBuild -Ctx $ctx -Log $log -BuildDir $sanitizersDir -CxxFlags $sanitizerFlags -ExtraCmake '-DENABLE_CODE_ANALYSIS=OFF' -LdFlags '-fsanitize=address,undefined'
     if ($rc -ne 0) { Write-RunEnd $rc ($logs | ForEach-Object { "Log: $_" }); exit $rc }
 }
 
+$stepNo++
 $log = "$OutDir\08-gcc-tests.log"
 $logs += $log
 New-Log $log '08: GCC with UBSan, ASan and _GLIBCXX_ASSERTIONS, all tests (ctest -V)' ($header + @(
@@ -112,7 +118,7 @@ New-Log $log '08: GCC with UBSan, ASan and _GLIBCXX_ASSERTIONS, all tests (ctest
     "# ASAN_OPTIONS: $asanOptions"
 ))
 Write-Host ''
-Write-Host 'Tests with the sanitizers' -ForegroundColor Cyan
+Write-Host "Step $stepNo/${totalSteps}: Run tests with sanitizers" -ForegroundColor Cyan
 $test = "$($ctx.WslCmd) env UBSAN_OPTIONS=$ubsanOptions ASAN_OPTIONS=$asanOptions BOOST_TEST_COLOR_OUTPUT=no ctest --test-dir `"$sanitizersDir`" -V --timeout 3600"
 Add-LogLine $log "# Tests: $test`r`n"
 $rc = Invoke-Streamed $test $log 'Running the tests'

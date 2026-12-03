@@ -33,7 +33,7 @@ if (-not $OutDir) { $OutDir = $ResultsDir }
 if (-not $BuildDir) { $BuildDir = "$Root\build-zc-preprocessor" }
 $VcpkgRoot = Get-VcpkgRoot $VcpkgRoot
 
-if (-not (Confirm-Run 'Analysis run 06: MSVC with /Zc:preprocessor' @(
+if (-not (Confirm-Run 'Analysis: MSVC with /Zc:preprocessor' @(
     'A full build of everything with /W4 like run 01, but with the standard-conforming'
     'preprocessor /Zc:preprocessor and without /analyze, so its warnings can be compared with'
     'those of run 01. It takes about as long as a normal build.'

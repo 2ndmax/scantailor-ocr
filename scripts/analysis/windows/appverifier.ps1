@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Analysis run 12: the test programs (and optionally the dev tools) under Application Verifier.
+  Analysis: the test programs (and optionally the dev tools) under Application Verifier.
 
 .DESCRIPTION
   Builds everything with MSVC (RelWithDebInfo, so the stack traces have file names and lines) and
@@ -141,7 +141,7 @@ if ($LowResource) { $intro += 'Then core_tests runs the command line tool tests 
 else { $intro += 'Fault injection is skipped: pass -LowResource for it.' }
 $intro += "Build directory: $BuildDir"
 $freshDir = if ($SkipBuild) { '' } else { $BuildDir }
-if (-not (Confirm-Run 'Analysis run 12: Application Verifier' $intro "$OutDir\12-appverif-*.log" $freshDir)) {
+if (-not (Confirm-Run 'Analysis: Application Verifier' $intro "$OutDir\12-appverif-*.log" $freshDir)) {
     Write-Host 'Not started.'
     exit 1
 }
@@ -188,7 +188,6 @@ $cdbOnStop = "$BuildDir\appverif-cdb-stop.txt"
 function Invoke-Verified([string]$Log, [string]$Exe, [string]$ArgLine, [string]$Enable, [int]$TimeoutMin,
                          [switch]$IsTest, [string]$ResultDir = '') {
     $clock = [Diagnostics.Stopwatch]::StartNew()
-    Write-Host "Running $Exe ... " -NoNewline
     Add-LogLine $Log "`r`n# ===== $Exe $ArgLine"
     Add-LogLine $Log "# Start: $(Get-Stamp)"
     if ($ResultDir) {
@@ -204,8 +203,21 @@ function Invoke-Verified([string]$Log, [string]$Exe, [string]$ArgLine, [string]$
         if ($rc -ne 0) { throw "appverif $Enable failed with exit code $rc; see $Log." }
         $cdbArgs = "-lines -cf `"$cdbStart`" -y `"$symbolPath`" `"$BuildDir\$Exe`" $ArgLine"
         Add-LogLine $Log "# cdb $cdbArgs"
+        $onTick = {
+            param([TimeSpan]$elapsed)
+            $detail = ''
+            if ($ResultDir -and (Test-Path -LiteralPath $ResultDir)) {
+                $files = @(Get-ChildItem -LiteralPath $ResultDir -File -ErrorAction SilentlyContinue | Sort-Object LastWriteTime)
+                if ($files.Count) { $detail = " - $($files.Count) suite(s), last: $($files[-1].BaseName)" }
+            } else {
+                $tail = Read-FileTail $tmpOut 4096
+                $m = [regex]::Matches($tail, 'Entering test (?:suite|case) "([^"]+)"')
+                if ($m.Count) { $detail = " - $($m[$m.Count - 1].Groups[1].Value)" }
+            }
+            return "Running $Exe$detail | $($elapsed.ToString('hh\:mm\:ss'))"
+        }
         $res = Invoke-TimedProcess -FilePath $cdb -ArgumentList $cdbArgs -WorkingDirectory $BuildDir `
-            -StdoutPath $tmpOut -StderrPath $tmpErr -StdinPath $cdbOnStop -TimeoutMs ($TimeoutMin * 60000)
+            -StdoutPath $tmpOut -StderrPath $tmpErr -StdinPath $cdbOnStop -TimeoutMs ($TimeoutMin * 60000) -OnTick $onTick
         if ($res.TimedOut) {
             # Ending the debugger ends the program it debugs.
             Add-LogLine $Log "# TIMEOUT after $TimeoutMin minutes, process killed"
@@ -234,7 +246,7 @@ function Invoke-Verified([string]$Log, [string]$Exe, [string]$ArgLine, [string]$
     Add-LogLine $Log "# Program end: $(Get-Stamp)"
     $stops = ([regex]::Matches($stdout, '(?m)^# VERIFIER BREAK$')).Count
     $crashes = ([regex]::Matches($stdout, '(?m)^# DEBUGGER STOP$')).Count
-    Write-Host ("exit code {0}, {1} verifier stops, {2} other stops, {3:hh\:mm\:ss}" -f $exitText, $stops, $crashes, $clock.Elapsed)
+    Write-Host ("Running {0} ... exit code {1}, {2} verifier stops, {3} other stops, {4:hh\:mm\:ss}" -f $Exe, $exitText, $stops, $crashes, $clock.Elapsed)
     if (-not $ran) { Write-Host "  $Exe ran no tests (no test summary): see the log." -ForegroundColor Red }
 }
 
@@ -243,7 +255,7 @@ $log = "$OutDir\12-appverif-tests.log"
 $logs = @($log)
 New-Log $log '12: Application Verifier (Basics), all test programs under cdb (QT_QPA_PLATFORM=offscreen)' $header
 foreach ($t in $BoostTestPrograms) {
-    Invoke-Verified $log $t '' "-verify $t" 120 -IsTest
+    Invoke-Verified $log $t '--log_level=test_suite' "-verify $t" 120 -IsTest
 }
 # Qt Test writes nothing to stdout when the script runs without a console window; into files it
 # always does, one per test class.

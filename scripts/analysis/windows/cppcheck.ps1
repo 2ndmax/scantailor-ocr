@@ -49,7 +49,7 @@ $xml = "$OutDir\03-cppcheck.xml"
 Assert-Run01 $BuildDir
 
 # A trial run with -Only is quick and asks nothing.
-if (-not $Only -and -not (Confirm-Run 'Analysis run 03: cppcheck' @(
+if (-not $Only -and -not (Confirm-Run 'Analysis: cppcheck' @(
     'cppcheck checks every source file in src\ (without the tests) for errors, warnings and'
     'performance and portability problems. It uses the build directory of run 01.'
     "Build directory of run 01: $BuildDir"
