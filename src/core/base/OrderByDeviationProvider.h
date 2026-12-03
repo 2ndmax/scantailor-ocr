@@ -14,6 +14,8 @@ class OrderByDeviationProvider : public PageOrderProvider {
 
   bool precedes(const PageId& lhsPage, bool lhsIncomplete, const PageId& rhsPage, bool rhsIncomplete) const override;
 
+  Comparator snapshot(const std::vector<PageId>& pages) const override;
+
  private:
   const DeviationProvider<PageId>* m_deviationProvider;
 };

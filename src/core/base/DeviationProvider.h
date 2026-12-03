@@ -12,6 +12,8 @@
 #include <functional>
 #include <mutex>
 #include <unordered_map>
+#include <utility>
+#include <vector>
 
 /**
  * Keeps a value per key and tells how far a single value is off the mean of all of them.
@@ -40,6 +42,18 @@ class DeviationProvider {
    */
   double getDeviationValue(const K& key) const;
 
+  /**
+   * Returns the deviation values of \p lhs and \p rhs evaluated against the same mean under a
+   * single lock, so concurrent updates cannot mix old and new statistics in one comparison.
+   */
+  std::pair<double, double> getDeviationValues(const K& lhs, const K& rhs) const;
+
+  /**
+   * Returns a consistent snapshot of the deviation values for all \p keys under a single lock,
+   * suitable for sorting without violating strict weak ordering during concurrent updates.
+   */
+  std::unordered_map<K, double, Hash> snapshotDeviationValues(const std::vector<K>& keys) const;
+
   void addOrUpdate(const K& key);
 
   void addOrUpdate(const K& key, double value);
@@ -66,6 +80,7 @@ class DeviationProvider {
 
  private:
   void addOrUpdateLocked(const K& key, double value);
+  double getDeviationValueLocked(const K& key) const;
   /**
    * Mean and standard deviation don't say anything useful below this many known values, and
    * the standard deviation isn't even defined for less than two of them.
@@ -113,9 +128,7 @@ bool DeviationProvider<K, Hash>::isDeviant(const K& key, double coefficient, dou
 }
 
 template <typename K, typename Hash>
-double DeviationProvider<K, Hash>::getDeviationValue(const K& key) const {
-  const std::lock_guard<std::mutex> locker(m_mutex);
-
+double DeviationProvider<K, Hash>::getDeviationValueLocked(const K& key) const {
   const auto it = m_keyValueMap.find(key);
   if (it == m_keyValueMap.end()) {
     return -1.0;
@@ -131,6 +144,30 @@ double DeviationProvider<K, Hash>::getDeviationValue(const K& key) const {
     return .0;
   }
   return std::abs(value - m_meanValue);
+}
+
+template <typename K, typename Hash>
+double DeviationProvider<K, Hash>::getDeviationValue(const K& key) const {
+  const std::lock_guard<std::mutex> locker(m_mutex);
+  return getDeviationValueLocked(key);
+}
+
+template <typename K, typename Hash>
+std::pair<double, double> DeviationProvider<K, Hash>::getDeviationValues(const K& lhs, const K& rhs) const {
+  const std::lock_guard<std::mutex> locker(m_mutex);
+  return {getDeviationValueLocked(lhs), getDeviationValueLocked(rhs)};
+}
+
+template <typename K, typename Hash>
+std::unordered_map<K, double, Hash> DeviationProvider<K, Hash>::snapshotDeviationValues(
+    const std::vector<K>& keys) const {
+  const std::lock_guard<std::mutex> locker(m_mutex);
+  std::unordered_map<K, double, Hash> result;
+  result.reserve(keys.size());
+  for (const K& key : keys) {
+    result.emplace(key, getDeviationValueLocked(key));
+  }
+  return result;
 }
 
 template <typename K, typename Hash>
