@@ -28,7 +28,7 @@
   changed, the client must be closed, and a copy of the file is kept as <file>.<date-time>.bak.
   The output also goes to logs\06-setup-mcp.log.
 
-    powershell -ExecutionPolicy Bypass -File scripts\setup\06-setup-mcp.ps1
+    powershell -ExecutionPolicy Bypass -File scripts\setup\mcp.ps1
 
 .PARAMETER Steps
   Run these steps without the menu (0 = all), taking the default answer of every question.
@@ -55,8 +55,8 @@ param(
     [ValidateSet('user', 'local')]
     [string]$ClaudeScope = 'user'
 )
-. "$PSScriptRoot\..\support\common.ps1"
-. "$PSScriptRoot\support\setup-common.ps1"
+. "$PSScriptRoot\..\..\support\common.ps1"
+. "$PSScriptRoot\..\support\setup-common.ps1"
 $Unattended = $Steps.Count -gt 0
 $AssumeYes = [bool]$Yes
 $log = "$LogDir\06-setup-mcp.log"
@@ -68,7 +68,7 @@ $ServerProgram = 'scantailor-ocr-mcp'
 $ServerDir = "$Root\tools\mcp"
 # The oldest uv the server is tested with (tools\mcp\README.md, pyproject.toml).
 $UvMinVersion = '0.13.9'
-$ConfigHelper = "$PSScriptRoot\support\mcp-config.py"
+$ConfigHelper = "$PSScriptRoot\..\support\mcp-config.py"
 
 Write-Intro 'ScanTailor OCR - set up the MCP server' @(
     'This script installs what the MCP server in tools\mcp needs and enters the server in Claude'
@@ -251,7 +251,7 @@ $stepCli = {
     $problem = Test-McpCli $exe
     if ($problem) {
         Write-Host "scantailor-ocr-cli: $problem$(if ($exe) { " ($exe)" })." -ForegroundColor Red
-        Write-Host 'Setup 1 (01-setup-windows.ps1) builds it into build\, or give its path with -Cli.'
+        Write-Host 'Setup 1 (windows.ps1) builds it into build\, or give its path with -Cli.'
         return $false
     }
     Write-Host "scantailor-ocr-cli: $exe"

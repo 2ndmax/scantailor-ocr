@@ -1,0 +1,5 @@
+# Extra Ubuntu packages for the WSL analysis runs beyond the GCC build (Ubuntu 24.04), one per line.
+# Installed by scripts\setup\tasks\wsl.ps1 (step 4). Kept separate from ubuntu-packages.txt so
+# plain Linux builds following BUILDING.md do not pull in analysis tools.
+clazy
+valgrind

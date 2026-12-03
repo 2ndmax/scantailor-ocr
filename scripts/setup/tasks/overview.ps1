@@ -23,7 +23,7 @@
   The overview runs find the tools also in a window opened before this setup. The output also
   goes to logs\05-setup-overview.log.
 
-    powershell -ExecutionPolicy Bypass -File scripts\setup\05-setup-overview.ps1
+    powershell -ExecutionPolicy Bypass -File scripts\setup\overview.ps1
 
 .PARAMETER Steps
   Run these steps without the menu (0 = all), taking the default answer of every question.
@@ -39,8 +39,8 @@ param(
     [switch]$Latest,
     [switch]$Yes
 )
-. "$PSScriptRoot\..\support\common.ps1"
-. "$PSScriptRoot\support\setup-common.ps1"
+. "$PSScriptRoot\..\..\support\common.ps1"
+. "$PSScriptRoot\..\support\setup-common.ps1"
 $Unattended = $Steps.Count -gt 0
 $AssumeYes = [bool]$Yes
 $log = "$LogDir\05-setup-overview.log"

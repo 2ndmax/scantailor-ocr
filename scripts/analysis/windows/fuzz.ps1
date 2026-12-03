@@ -33,8 +33,8 @@
   Without -Only and -Minutes, the script asks which targets to run and for how long; given on
   the command line, the question is skipped (Q in either question ends the script):
 
-    powershell -ExecutionPolicy Bypass -File scripts\analysis\10-fuzz.ps1
-    powershell -ExecutionPolicy Bypass -File scripts\analysis\10-fuzz.ps1 -Only fuzz_image_loader -Minutes 5
+    powershell -ExecutionPolicy Bypass -File scripts\analysis\windows\fuzz.ps1
+    powershell -ExecutionPolicy Bypass -File scripts\analysis\windows\fuzz.ps1 -Only fuzz_image_loader -Minutes 5
 
 .PARAMETER Minutes
   How long each target runs. Asked for when not given; with -Yes 10.
@@ -73,13 +73,13 @@ param(
     [string]$VcpkgRoot = '',
     [switch]$Yes
 )
-. "$PSScriptRoot\support\common.ps1"
+. "$PSScriptRoot\..\support\common.ps1"
 if (-not $OutDir) { $OutDir = $ResultsDir }
 if (-not $BuildDir) { $BuildDir = "$Root\build-fuzz" }
 $VcpkgRoot = Get-VcpkgRoot $VcpkgRoot
 # Without it the build fails only when linking the first fuzz target.
 if (-not (Test-Path "$Vs\VC\Tools\MSVC\*\lib\x64\clang_rt.fuzzer_MD-x86_64.lib")) {
-    throw "clang_rt.fuzzer_MD-x86_64.lib not found: scripts\setup\02-setup-analysis.ps1 (step 1) adds the " +
+    throw "clang_rt.fuzzer_MD-x86_64.lib not found: scripts\setup\tasks\analysis.ps1 (step 1) adds the " +
           "Visual Studio component 'C++ AddressSanitizer'."
 }
 $fuzzDir = "$OutDir\10-fuzz"
@@ -117,7 +117,7 @@ $targets = @(
        Seeds = 'text_and_relink'; Dict = '' }
 )
 # The findings of all targets are reported, also of those not run this time: the log is written
-# anew, and 90-merge-findings.ps1 reads only this one.
+# anew, and merge-findings.ps1 reads only this one.
 $allTargets = $targets
 # The choices offered for the time per target, and the one taken with Enter.
 $minuteChoices = @(5, 10, 30, 60)
@@ -310,7 +310,7 @@ try {
     }
 
     # --- Reports of all findings ---------------------------------------------------------------------
-    # Each input in findings\ runs once more, so its report is in this log (for 90-merge-findings.ps1),
+    # Each input in findings\ runs once more, so its report is in this log (for merge-findings.ps1),
     # and one that no longer fails shows that it was fixed.
     $total = 0
     foreach ($t in $allTargets) {

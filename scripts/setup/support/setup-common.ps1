@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
   Helpers for the setup scripts in this folder: questions, the step menu and running commands
   visibly. Dot-sourced after ..\..\support\common.ps1.
@@ -210,12 +210,21 @@ function Invoke-StepMenu([string]$Title, [object]$Info, [object[]]$Steps, [int[]
         foreach ($line in $lines) { Write-Host $line }
         Write-Host ''
         Write-Host '  0  All steps in order'
+        $lastGroup = $null
         for ($i = 0; $i -lt $Steps.Count; $i++) {
-            $mark = if (-not $Steps[$i].Done) { '' } elseif (& $Steps[$i].Done) { '  [done]' } else { '  [missing]' }
-            Write-Host ("  {0}  {1}{2}" -f ($i + 1), $Steps[$i].Title, $mark)
+            $step = $Steps[$i]
+            if ($step.Group -and $step.Group -ne $lastGroup) {
+                Write-Host ''
+                Write-Host "  $($step.Group)" -ForegroundColor DarkCyan
+                $lastGroup = $step.Group
+            }
+            $pad = if ($step.Indent) { '  ' * [int]$step.Indent } else { '' }
+            $mark = if (-not $step.Done) { '' } elseif (& $step.Done) { '  [done]' } else { '  [missing]' }
+            Write-Host ("  {0}{1,2}  {2}{3}" -f $pad, ($i + 1), $step.Title, $mark)
         }
-        foreach ($item in $Extra) { Write-Host ("  {0}  {1}" -f $item.Key, $item.Title) }
-        Write-Host '  Q  Quit'
+        if ($Extra.Count) { Write-Host '' }
+        foreach ($item in $Extra) { Write-Host ("  {0,2}  {1}" -f $item.Key, $item.Title) }
+        Write-Host '   Q  Quit'
         $typed = (Read-Host 'Step(s), e.g. 0 or 2,4').Trim()
         if ($typed -match '^[qQ]$') { return $true }
         $chosen = @($Extra | Where-Object { $_.Key -eq $typed })
@@ -335,7 +344,7 @@ function Set-UvDirs([string]$IfDeclined, [string]$Log) {
 }
 
 # Adds the PATH entries from the registry that this window does not have yet. A window keeps the
-# PATH it was opened with, so a tool installed since then (Git by 01-setup-windows.ps1, say)
+# PATH it was opened with, so a tool installed since then (Git by windows.ps1, say)
 # would count as missing. The window's own entries stay, e.g. those of a Developer PowerShell.
 function Update-Path {
     $have = @($env:Path -split ';' | Where-Object { $_ } | ForEach-Object { $_.TrimEnd('\') })

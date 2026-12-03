@@ -11,18 +11,18 @@
        ASan of MSVC, run 10) and the .NET
        Framework 4.8.1 SDK (run 04).
     2. cppcheck (run 03), installed with winget into its standard folder C:\Program Files\Cppcheck.
-    3. EDG (run 04): installs nothing itself, but starts the separate script 03-setup-edg.ps1
+    3. EDG (run 04): installs nothing itself, but starts the separate script tasks\edg.ps1
        with its own menu.
-    4. WSL with Ubuntu and GCC (run 08): installs nothing itself, but starts the separate script
-       04-setup-wsl-gcc.ps1 with its own menu.
+    4. WSL with Ubuntu and Linux analysis tools (runs 08, 13, 14, 15): installs nothing itself,
+       but starts the separate script tasks\wsl.ps1 with its own menu.
     5. The debugger cdb (run 12), from the "Debugging Tools for Windows" of the Windows SDK. The
        Visual Studio Installer installs the SDK without them and cannot add them; the SDK's own
        setup, kept in the Package Cache, can: this step opens it to change the installation.
        Application Verifier itself comes with Windows 11.
   clang-tidy (run 02) comes with Visual Studio itself; the build itself is set up by
-  01-setup-windows.ps1. The output also goes to logs\02-setup-analysis.log.
+  windows.ps1. The output also goes to logs\analysis.log.
 
-    powershell -ExecutionPolicy Bypass -File scripts\setup\02-setup-analysis.ps1
+    powershell -ExecutionPolicy Bypass -File scripts\setup\tasks\analysis.ps1
 
 .PARAMETER Steps
   Run these steps without the menu (0 = all), taking the default answer of every question.
@@ -34,12 +34,12 @@ param(
     [int[]]$Steps = @(),
     [switch]$Yes
 )
-. "$PSScriptRoot\..\support\common.ps1"
-. "$PSScriptRoot\support\setup-common.ps1"
+. "$PSScriptRoot\..\..\support\common.ps1"
+. "$PSScriptRoot\..\support\setup-common.ps1"
 $Unattended = $Steps.Count -gt 0
 $AssumeYes = [bool]$Yes
-$log = "$LogDir\02-setup-analysis.log"
-New-Log $log 'setup 2: analysis tools' -KeepPrevious
+$log = "$LogDir\analysis.log"
+New-Log $log 'setup: analysis tools' -KeepPrevious
 
 $ClangComponent = 'Microsoft.VisualStudio.Component.VC.Llvm.Clang'
 $AsanComponent = 'Microsoft.VisualStudio.Component.VC.ASAN'
@@ -72,7 +72,7 @@ function Get-Cpfe {
 
 # One line per run: ready, or what is missing.
 $status = {
-    $vsNote = 'Visual Studio with the C++ tools (01-setup-windows.ps1)'
+    $vsNote = 'Visual Studio with the C++ tools (windows.ps1)'
     $msvc = if ($Vs) { 'ready' } else { "missing: $vsNote" }
     $tidy = if (-not $Vs) { "missing: $vsNote" } elseif (Test-Path "$LlvmBin\clang-tidy.exe") { 'ready' } `
             else { 'missing: clang-tidy in Visual Studio (update Visual Studio)' }
@@ -86,25 +86,29 @@ $status = {
                   else { 'missing: Visual Studio component "C++ AddressSanitizer" (step 1)' }
     $fuzzing = if (-not $Vs) { "missing: $vsNote" } elseif (Test-MsvcFuzzer) { 'ready' } `
                else { 'missing: Visual Studio component "C++ AddressSanitizer" (step 1)' }
-    $gcc = if (Test-UbuntuPackages) { 'ready' } `
-           elseif (Test-WslDistro) { "missing: the packages in $WslDistro (step 4)" } `
-           elseif (Test-Wsl) { "missing: $WslDistro in WSL (step 4)" } else { 'missing: WSL (step 4)' }
+    $wslBuild = if (Test-UbuntuPackages) { 'ready' } `
+                elseif (Test-WslDistro) { "missing: build packages in $WslDistro (step 4)" } `
+                elseif (Test-Wsl) { "missing: $WslDistro in WSL (step 4)" } else { 'missing: WSL (step 4)' }
+    $wslTools = if ((Test-UbuntuPackages) -and (Test-UbuntuAnalysisPackages)) { 'ready' } `
+                elseif (-not (Test-UbuntuPackages)) { $wslBuild } `
+                else { "missing: clazy/valgrind in $WslDistro (step 4)" }
     $verifier = if (-not (Find-AppVerif)) { 'missing: Application Verifier (Windows SDK, feature "Application Verifier For Windows")' } `
                 elseif (Find-Cdb) { 'ready' } else { 'missing: cdb (step 5)' }
     $hasVcpkg = $env:VCPKG_ROOT -and (Test-Path $env:VCPKG_ROOT)
-    $vcpkg = if ($hasVcpkg) { 'ready' } else { 'missing: VCPKG_ROOT (01-setup-windows.ps1, step 4)' }
+    $vcpkg = if ($hasVcpkg) { 'ready' } else { 'missing: VCPKG_ROOT (windows.ps1, step 4)' }
     @(
         'Analysis runs and what they need:'
-        "  01, 05, 06  MSVC              $msvc"
-        "  02          clang-tidy        $tidy"
-        "  03          cppcheck          $cppcheck"
-        "  04          EDG               $edg"
-        "  07          clang-cl          $clang"
-        "  08          GCC               $gcc"
-        "  09          sanitizers        $sanitizers"
-        "  10          fuzzing           $fuzzing"
-        "  12          app verifier      $verifier"
-        "  all builds  vcpkg             $vcpkg"
+        "  MSVC (analyze, C++20, /Zc)  $msvc"
+        "  clang-tidy                  $tidy"
+        "  cppcheck                    $cppcheck"
+        "  EDG                         $edg"
+        "  clang-cl                    $clang"
+        "  sanitizers (Windows)        $sanitizers"
+        "  fuzzing (Windows)           $fuzzing"
+        "  Application Verifier        $verifier"
+        "  GCC & TSan (WSL)            $wslBuild"
+        "  Clazy & Valgrind (WSL)      $wslTools"
+        "  vcpkg (Windows builds)      $vcpkg"
         ''
         'The tools, their versions and where they are:'
     )
@@ -122,7 +126,8 @@ $status = {
            Version = { (Get-Item "$path\clang-cl.exe").VersionInfo.ProductVersion } }
         @{ Name = 'cppcheck'; Path = (Find-Cppcheck); Version = { (Get-Item $path).VersionInfo.ProductVersion } }
         @{ Name = 'EDG'; Path = $(if (Get-Cpfe) { $env:EDG_ROOT }) }
-        @{ Name = 'GCC'; Path = $(if (Test-UbuntuPackages) { "WSL, $WslDistro" }) }
+        @{ Name = 'GCC (WSL)'; Path = $(if (Test-UbuntuPackages) { "WSL, $WslDistro" }) }
+        @{ Name = 'Clazy & Valgrind (WSL)'; Path = $(if (Test-UbuntuAnalysisPackages) { "WSL, $WslDistro" }) }
         @{ Name = 'cdb'; Path = (Find-Cdb); Version = { (Get-Item $path).VersionInfo.ProductVersion } }
         @{ Name = 'Application Verifier'; Path = (Find-AppVerif); Version = { (Get-Item $path).VersionInfo.ProductVersion } }
         @{ Name = 'vcpkg'; Path = $(if ($hasVcpkg) { $env:VCPKG_ROOT }) }
@@ -171,8 +176,8 @@ $stepCppcheck = {
 }
 
 $stepEdg = {
-    $edgSetup = "$PSScriptRoot\03-setup-edg.ps1"
-    Write-Host 'Starts the separate script 03-setup-edg.ps1, which has its own menu and installs from there.'
+    $edgSetup = "$PSScriptRoot\edg.ps1"
+    Write-Host 'Starts tasks\edg.ps1, which has its own menu and installs from there.'
     Add-LogLine $log "# $(Get-Stamp) $edgSetup"
     if ($Unattended) { & $edgSetup -Steps 0 -Yes:$AssumeYes } else { & $edgSetup }
     $rc = $LASTEXITCODE
@@ -180,9 +185,9 @@ $stepEdg = {
     return ($rc -eq 0 -and (Get-Cpfe))
 }
 
-$stepWslGcc = {
-    $wslSetup = "$PSScriptRoot\04-setup-wsl-gcc.ps1"
-    Write-Host 'Starts the separate script 04-setup-wsl-gcc.ps1, which has its own menu and installs from there.'
+$stepWsl = {
+    $wslSetup = "$PSScriptRoot\wsl.ps1"
+    Write-Host 'Starts tasks\wsl.ps1, which has its own menu and installs from there.'
     Add-LogLine $log "# $(Get-Stamp) $wslSetup"
     if ($Unattended) { & $wslSetup -Steps 0 -Yes:$AssumeYes } else { & $wslSetup }
     $rc = $LASTEXITCODE
@@ -238,15 +243,20 @@ $stepDebugger = {
 }
 
 $menu = @(
-    @{ Title = 'Visual Studio components: Clang compiler (runs 07, 09), AddressSanitizer (runs 09, 10), .NET Framework 4.8.1 SDK (run 04)'
+    @{ Group = 'Windows analysis tools'
+       Title = 'Visual Studio components: Clang compiler, AddressSanitizer/Fuzzer, .NET 4.8.1 SDK'
        Done = { (Test-Sanitizers) -and (Test-NetSdk) }; Run = $stepComponents }
-    @{ Title = "cppcheck (run 03), into $CppcheckFolder"
+    @{ Group = 'Windows analysis tools'
+       Title = "cppcheck, into $CppcheckFolder"
        Done = { [bool](Find-Cppcheck) }; Run = $stepCppcheck }
-    @{ Title = 'EDG (run 04): opens the separate script 03-setup-edg.ps1'
+    @{ Group = 'Windows analysis tools'
+       Title = 'EDG C++ front end: opens tasks\edg.ps1'
        Done = { [bool](Get-Cpfe) }; Run = $stepEdg }
-    @{ Title = 'WSL with Ubuntu and GCC (run 08): opens the separate script 04-setup-wsl-gcc.ps1'
-       Done = { Test-UbuntuPackages }; Run = $stepWslGcc }
-    @{ Title = 'Debugger cdb (run 12): opens the setup of the Windows SDK to add the "Debugging Tools for Windows"'
+    @{ Group = 'Linux analysis tools (WSL)'
+       Title = 'WSL, Ubuntu, GCC, Clazy & Valgrind: opens tasks\wsl.ps1'
+       Done = { (Test-UbuntuPackages) -and (Test-UbuntuAnalysisPackages) }; Run = $stepWsl }
+    @{ Group = 'Windows runtime verification'
+       Title = 'Debugger cdb (Application Verifier): opens the Windows SDK setup'
        Done = { [bool](Find-Cdb) }; Run = $stepDebugger }
 )
 $extra = @(

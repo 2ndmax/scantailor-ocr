@@ -14,7 +14,7 @@ CLI's `--project-info`.
 - `uv` (0.13.9 or newer). `uv` fetches Python 3.11 or newer and the package
   dependencies on its own; no separate Python installation is needed.
 
-On Windows, `scripts\setup\06-setup-mcp.ps1` installs uv and the server and
+On Windows, `scripts\setup\tasks\mcp.ps1` installs uv and the server and
 enters the server in Claude Code, Claude Desktop and Antigravity (see
 [scripts/README.md](../../scripts/README.md)). The sections below describe the
 same by hand.
@@ -133,7 +133,7 @@ In Antigravity, add the `"scantailor-ocr"` entry to
 `%USERPROFILE%\.gemini\config\mcp_config.json` (or
 `%USERPROFILE%\.gemini\antigravity\mcp_config.json` on older installations where
 only that file exists), then reload MCP servers with `/mcp` or restart the
-client. On Windows, `scripts\setup\06-setup-mcp.ps1` writes this entry
+client. On Windows, `scripts\setup\tasks\mcp.ps1` writes this entry
 automatically.
 
 ## The tools

@@ -7,7 +7,7 @@
   with the C4xxx warnings of run 01.
   /permissive- and /Zc:__cplusplus are already set by the Qt 6 targets in every build.
 
-    powershell -ExecutionPolicy Bypass -File scripts\analysis\06-msvc-zc-preprocessor.ps1
+    powershell -ExecutionPolicy Bypass -File scripts\analysis\windows\msvc-zc-preprocessor.ps1
 
 .PARAMETER OutDir
   Where the log goes. Default: results in this folder.
@@ -28,7 +28,7 @@ param(
     [string]$VcpkgRoot = '',
     [switch]$Yes
 )
-. "$PSScriptRoot\support\common.ps1"
+. "$PSScriptRoot\..\support\common.ps1"
 if (-not $OutDir) { $OutDir = $ResultsDir }
 if (-not $BuildDir) { $BuildDir = "$Root\build-zc-preprocessor" }
 $VcpkgRoot = Get-VcpkgRoot $VcpkgRoot

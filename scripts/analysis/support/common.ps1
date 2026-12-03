@@ -9,7 +9,7 @@
 
 . "$PSScriptRoot\..\..\support\common.ps1"
 if (-not $Vs) {
-    throw 'No Visual Studio installation with the C++ tools found: scripts\setup\01-setup-windows.ps1 installs it.'
+    throw 'No Visual Studio installation with the C++ tools found: scripts\setup\tasks\windows.ps1 installs it.'
 }
 # All logs and results go here unless a script is given -OutDir (ignored by git).
 $ResultsDir = "$(Split-Path $PSScriptRoot)\results"
@@ -20,7 +20,7 @@ $AssumeYes = [bool]$Yes
 # The runs 02 to 04 read the compile database of run 01.
 function Assert-Run01([string]$BuildDir) {
     if (-not (Test-Path "$BuildDir\compile_commands.json")) {
-        throw "$BuildDir\compile_commands.json not found: run 01-msvc-analyze.ps1 first."
+        throw "$BuildDir\compile_commands.json not found: run scripts\analysis\windows\msvc-analyze.ps1 first."
     }
 }
 
@@ -28,7 +28,7 @@ function Assert-Run01([string]$BuildDir) {
 function Get-ClangCl {
     $clang = "$LlvmBin\clang-cl.exe"
     if (-not (Test-Path $clang)) {
-        throw "clang-cl not found in $LlvmBin; scripts\setup\02-setup-analysis.ps1 adds the Visual Studio " +
+        throw "clang-cl not found in $LlvmBin; scripts\setup\tasks\analysis.ps1 adds the Visual Studio " +
               "component 'C++ Clang Compiler for Windows'."
     }
     return $clang

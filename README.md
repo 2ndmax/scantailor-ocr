@@ -98,7 +98,7 @@ GUI at any time:
     `project_relink`.
   * Enables an AI agent (Antigravity, Claude Code, Claude Desktop, or any MCP client) to run a
     complete **create → inspect/preview → adjust → verify → export** loop within configured
-    `allowed_roots`. On Windows, `scripts/setup/06-setup-mcp.ps1` installs and registers it
+    `allowed_roots`. On Windows, `scripts/setup/tasks/mcp.ps1` installs and registers it
     automatically.
 
 ## Download

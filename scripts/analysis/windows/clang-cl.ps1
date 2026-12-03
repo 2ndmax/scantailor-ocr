@@ -9,7 +9,7 @@
   clang-cl doesn't know /external:anglebrackets and says so once per file
   ("argument unused during compilation"); that is harmless.
 
-    powershell -ExecutionPolicy Bypass -File scripts\analysis\07-clang-cl.ps1
+    powershell -ExecutionPolicy Bypass -File scripts\analysis\windows\clang-cl.ps1
 
 .PARAMETER OutDir
   Where the log goes. Default: results in this folder.
@@ -30,7 +30,7 @@ param(
     [string]$VcpkgRoot = '',
     [switch]$Yes
 )
-. "$PSScriptRoot\support\common.ps1"
+. "$PSScriptRoot\..\support\common.ps1"
 if (-not $OutDir) { $OutDir = $ResultsDir }
 if (-not $BuildDir) { $BuildDir = "$Root\build-clang-cl" }
 $VcpkgRoot = Get-VcpkgRoot $VcpkgRoot

@@ -63,12 +63,12 @@ function Find-AppVerif {
     return $null
 }
 
-# --- The tools of the overview runs (set up by setup\05-setup-overview.ps1) ----------------------
+# --- The tools of the overview runs (set up by setup\overview.ps1) ----------------------
 
 # Where uv keeps its Pythons and tools: outside AppData. A program installed as an app package
 # (the Claude desktop app, say) has its writes below AppData redirected into the package's own
 # folder, and uv then can't find the Python it has just installed. Set for the user account by
-# 05-setup-overview.ps1 and 06-setup-mcp.ps1; a window opened before that takes them from the
+# overview.ps1 and mcp.ps1; a window opened before that takes them from the
 # account here.
 $UvHome = "$env:USERPROFILE\.local\share\uv"
 foreach ($name in 'UV_PYTHON_INSTALL_DIR', 'UV_TOOL_DIR') {
@@ -112,9 +112,11 @@ function Find-ClangUml { return (Find-Tool 'clang-uml' @("$env:ProgramFiles\clan
 # dot.exe of Graphviz in the folder its installer uses, or $null.
 function Find-Graphviz { return (Find-Tool 'dot' @("$env:ProgramFiles\Graphviz\bin\dot.exe")) }
 
-# The Linux of the GCC build in WSL and the packages it needs there.
+# The Linux of the WSL analysis runs and the packages they need there.
 $WslDistro = 'Ubuntu-24.04'
 $UbuntuPackages = @(Get-Content "$Root\scripts\setup\support\ubuntu-packages.txt" |
+    ForEach-Object { $_.Trim() } | Where-Object { $_ -and $_ -notmatch '^#' })
+$UbuntuAnalysisPackages = @(Get-Content "$Root\scripts\setup\support\ubuntu-analysis-packages.txt" |
     ForEach-Object { $_.Trim() } | Where-Object { $_ -and $_ -notmatch '^#' })
 
 # WSL itself, as "wsl --install" installs it. Not the wsl.exe in System32: before WSL is
@@ -149,17 +151,22 @@ function ConvertTo-WslPath([string]$Path) {
     return '/mnt/' + $full.Substring(0, 1).ToLowerInvariant() + ($full.Substring(2) -replace '\\', '/')
 }
 
-# The packages of $UbuntuPackages not installed in $WslDistro (all of them without it). --exec
-# runs dpkg-query without a shell, which would otherwise replace ${Package} and ${Status}.
-function Get-MissingUbuntuPackages {
-    if (-not (Test-WslDistro)) { return $UbuntuPackages }
+# The packages of $Packages (default: $UbuntuPackages) not installed in $WslDistro (all of them
+# without it). --exec runs dpkg-query without a shell, which would otherwise expand ${Package}.
+function Get-MissingUbuntuPackages([string[]]$Packages = $UbuntuPackages) {
+    if (-not (Test-WslDistro)) { return $Packages }
     $result = Get-WslOutput ("-d $WslDistro -u root --exec dpkg-query -W " + '-f=${Package}:${Status}\n ' +
-                             ($UbuntuPackages -join ' '))
+                             ($Packages -join ' '))
     $installed = @($result.Lines | Where-Object { $_ -match ':install ok installed$' } | ForEach-Object { ($_ -split ':')[0] })
-    return @($UbuntuPackages | Where-Object { $installed -notcontains $_ })
+    return @($Packages | Where-Object { $installed -notcontains $_ })
 }
 
-function Test-UbuntuPackages { return (-not @(Get-MissingUbuntuPackages).Count) }
+function Test-UbuntuPackages([string[]]$Packages = $UbuntuPackages) {
+    return (-not @(Get-MissingUbuntuPackages $Packages).Count)
+}
+
+function Get-MissingUbuntuAnalysisPackages { return @(Get-MissingUbuntuPackages $UbuntuAnalysisPackages) }
+function Test-UbuntuAnalysisPackages { return (Test-UbuntuPackages $UbuntuAnalysisPackages) }
 
 function Get-VcpkgRoot([string]$VcpkgRoot) {
     if (-not $VcpkgRoot) { $VcpkgRoot = $env:VCPKG_ROOT }
@@ -209,34 +216,54 @@ function Invoke-Streamed([string]$CommandLine, [string]$Log, [string]$Activity =
     $warnings = 0
     $errors = 0
     try {
-        # ForEach-Object runs in this scope, so the counters below keep their values.
-        cmd /c "`"$tmpCmd`" 2>&1" | ForEach-Object {
-            $line = "$_"
-            $writer.WriteLine($line)
-            if ($line -match '^\[(\d+)/(\d+)\]\s+(.*)$' -or $line -match '^(\d+)/(\d+) files checked') {
-                # The file name alone, from e.g. "Building CXX object src\core\CMakeFiles\...\File.cpp.obj".
-                $item = if ($Matches[3]) { ($Matches[3] -split '\s+')[-1] -replace '^.*[\\/]', '' } else { '' }
-                if ([int]$Matches[2] -gt 0) {
-                    $step = ('[{0}/{1}] {2}% {3}' -f $Matches[1], $Matches[2], [int](100 * $Matches[1] / $Matches[2]), ($item -replace '\.obj$', '')).TrimEnd()
+        $psi = New-Object Diagnostics.ProcessStartInfo
+        $psi.FileName = 'cmd.exe'
+        $psi.Arguments = "/c `"`"$tmpCmd`" 2>&1`""
+        $psi.UseShellExecute = $false
+        $psi.CreateNoWindow = $true
+        $psi.RedirectStandardOutput = $true
+        $psi.StandardOutputEncoding = $Utf8
+        $proc = [Diagnostics.Process]::Start($psi)
+        $readTask = $proc.StandardOutput.ReadLineAsync()
+        while ($true) {
+            if ($readTask.Wait(250)) {
+                $line = $readTask.Result
+                if ($null -eq $line) { break }
+                $writer.WriteLine($line)
+                if ($line -match '^\[(\d+)/(\d+)\]\s+(.*)$' -or $line -match '^(\d+)/(\d+) files checked') {
+                    $item = if ($Matches[3]) { ($Matches[3] -split '\s+')[-1] -replace '^.*[\\/]', '' } else { '' }
+                    if ([int]$Matches[2] -gt 0) {
+                        $step = ('[{0}/{1}] {2}% {3}' -f $Matches[1], $Matches[2], [int](100 * $Matches[1] / $Matches[2]), ($item -replace '\.obj$', '')).TrimEnd()
+                    }
+                } elseif ($line -match '^\s*Start\s+(\d+):\s+(\S+)') {
+                    $step = "$Activity - #$($Matches[1]) $($Matches[2])"
+                } elseif ($line -match '^\s*(\d+)/(\d+)\s+Test\s+#\d+:\s+(\S+)') {
+                    $step = "[$($Matches[1])/$($Matches[2])] $($Matches[3])"
+                } elseif ($line -match 'Entering test (?:suite|case) "([^"]+)"') {
+                    $step = "$Activity - $($Matches[1])"
                 }
+                # ninja's "FAILED:" line names the step of an error that is already counted.
+                if ($line -match ': (fatal )?error\b|^FAILED: |^CMake Error') {
+                    if ($line -notmatch '^FAILED: ') { $errors++ }
+                    Write-Host $blank -NoNewline
+                    Write-Host $line -ForegroundColor Red
+                    $shownAt = -1000
+                } elseif ($line -match ': warning\b') {
+                    $warnings++
+                }
+                $readTask = $proc.StandardOutput.ReadLineAsync()
             }
-            # ninja's "FAILED:" line names the step of an error that is already counted.
-            if ($line -match ': (fatal )?error\b|^FAILED: |^CMake Error') {
-                if ($line -notmatch '^FAILED: ') { $errors++ }
-                Write-Host $blank -NoNewline
-                Write-Host $line -ForegroundColor Red
-                $shownAt = -1000
-            } elseif ($line -match ': warning\b') {
-                $warnings++
-            }
-            # At most a few updates a second: writing to the console is slow.
+            # Refresh status line at least every ~300ms (also ticks the clock during quiet periods).
             if ($clock.ElapsedMilliseconds - $shownAt -ge 300) {
                 $status = "{0} | {1} warnings, {2} errors | {3:hh\:mm\:ss}" -f $step, $warnings, $errors, $clock.Elapsed
-                Write-Host ("`r" + $status.PadRight($width - 1).Substring(0, $width - 1)) -NoNewline
+                if ($status.Length -ge $width) { $status = $status.Substring(0, $width - 1) }
+                Write-Host ("`r" + $status.PadRight($width - 1)) -NoNewline
                 $shownAt = $clock.ElapsedMilliseconds
             }
         }
-        $rc = $LASTEXITCODE
+        $proc.WaitForExit()
+        $rc = $proc.ExitCode
+        $proc.Dispose()
     } finally {
         $writer.Close()
         Remove-Item -LiteralPath $tmpCmd -ErrorAction SilentlyContinue

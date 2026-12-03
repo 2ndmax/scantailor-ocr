@@ -6,7 +6,7 @@
   EDG (edgcpp.org) parses and checks every file like a compiler, without generating code; it
   is a third C++ front end besides MSVC and Clang. Needs the build directory of run 01
   (01-msvc-analyze.ps1) for its compile_commands.json and the generated headers, and EDG built
-  by scripts\setup\03-setup-edg.ps1.
+  by scripts\setup\tasks\edg.ps1.
 
   Each MSVC command of the compile database is translated into EDG options:
     -D, -I              -> passed on
@@ -21,12 +21,12 @@
   With /permissive- emulated it checks as close to the standard as these headers allow.
 
   The files run in parallel through a generated ninja file, so the output stays grouped per
-  file. --no_wrap_diagnostics keeps every diagnostic on one line, for 90-merge-findings.ps1.
+  file. --no_wrap_diagnostics keeps every diagnostic on one line, for merge-findings.ps1.
 
-    powershell -ExecutionPolicy Bypass -File scripts\analysis\04-edg.ps1
+    powershell -ExecutionPolicy Bypass -File scripts\analysis\windows\edg.ps1
 
 .PARAMETER EdgDir
-  The EDG checkout built by scripts\setup\03-setup-edg.ps1. Default: the EDG_ROOT environment variable.
+  The EDG checkout built by scripts\setup\tasks\edg.ps1. Default: the EDG_ROOT environment variable.
 
 .PARAMETER Files
   Only files whose path (relative to the repository) matches this regular expression,
@@ -58,13 +58,13 @@ param(
     [string]$BuildDir = '',
     [switch]$Yes
 )
-. "$PSScriptRoot\support\common.ps1"
+. "$PSScriptRoot\..\support\common.ps1"
 if (-not $OutDir) { $OutDir = $ResultsDir }
 if (-not $BuildDir) { $BuildDir = "$Root\build-analysis" }
 if (-not $EdgDir) { $EdgDir = $env:EDG_ROOT }
 if (-not $EdgDir) { throw 'EDG not found: pass -EdgDir or set EDG_ROOT.' }
 $cpfe = "$EdgDir\build\msvc-release\bin\cpfe.exe"
-if (-not (Test-Path $cpfe)) { throw "$cpfe not found: run scripts\setup\03-setup-edg.ps1 first." }
+if (-not (Test-Path $cpfe)) { throw "$cpfe not found: run scripts\setup\tasks\edg.ps1 first." }
 $run = "$BuildDir\edg-run"
 $log = "$OutDir\04-edg.log"
 Assert-Run01 $BuildDir
@@ -136,9 +136,10 @@ foreach ($e in $sel) {
 }
 [IO.File]::WriteAllText("$run\build.ninja", $n.ToString(), $Utf8)
 
+$edgCommit = (& git -C $EdgDir log -1 --format='%H (%cs)' 2>$null | Out-String).Trim()
 New-Log $log '04: EDG C++ front end, MSVC emulation with /permissive-' @(
     "# Files: $($sel.Count) translation units under src\ (without tests and generated files)$(if ($Files) { ", filter '$Files'" })"
-    "# EDG: $((cmd /c "git -C `"$EdgDir`" log -1 --format=`"%H (%cs)`" 2>nul") -join '').Trim()"
+    "# EDG: $edgCommit"
     "# Compiler emulated: $clVersion"
     "# ninja $(ninja --version)"
     "# Options for all files: $($common -join ' ')"

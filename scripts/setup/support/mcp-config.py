@@ -1,6 +1,6 @@
 """Reads or sets one MCP server entry in a client's JSON config file.
 
-Used by 06-setup-mcp.ps1 for the files of Claude Code (.claude.json), Claude Desktop
+Used by mcp.ps1 for the files of Claude Code (.claude.json), Claude Desktop
 (claude_desktop_config.json) and Antigravity (mcp_config.json). All three keep their servers
 as an object "mcpServers" of entries {"command", "args", "env"}; Claude Code adds "type" and
 keeps the servers of one folder under "projects" -> <folder>. Everything else in the file is

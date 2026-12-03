@@ -21,7 +21,7 @@
   before it merges.
 
 .EXAMPLE
-  powershell -ExecutionPolicy Bypass -File scripts\analysis\90-merge-findings.ps1
+  powershell -ExecutionPolicy Bypass -File scripts\analysis\merge-findings.ps1
 
 .PARAMETER Yes
   Merge without asking.
@@ -44,7 +44,7 @@ param(
 $Unattended = [bool]$Yes
 $AssumeYes = [bool]$Yes
 if (-not $AnalysisDir) { $AnalysisDir = Join-Path $PSScriptRoot 'results' }
-if (-not (Test-Path $AnalysisDir)) { throw "$AnalysisDir not found: run the analysis runs 01 to 12 first." }
+if (-not (Test-Path $AnalysisDir)) { throw "$AnalysisDir not found: run the analysis runs first." }
 $AnalysisDir = (Resolve-Path $AnalysisDir).Path
 
 # The files read below, per run. "# End:" in a log means its run finished.
@@ -57,6 +57,7 @@ $inputs = @(
   @{ Run = '06'; What = 'MSVC /Zc:preprocessor'; File = '06-msvc-zc-preprocessor.log' }
   @{ Run = '07'; What = 'clang-cl'; File = '07-clang-cl.log' }
   @{ Run = '08'; What = 'GCC: warnings'; File = '08-gcc-warnings.log' }
+  @{ Run = '08'; What = 'GCC: static analyzer (-fanalyzer)'; File = '08-gcc-analyzer.log' }
   @{ Run = '08'; What = 'GCC: sanitizers build'; File = '08-gcc-sanitizers-build.log' }
   @{ Run = '08'; What = 'GCC: tests with the sanitizers'; File = '08-gcc-tests.log' }
   @{ Run = '09'; What = 'sanitizers: build'; File = '09-ubsan-build.log' }
@@ -67,12 +68,17 @@ $inputs = @(
   @{ Run = '12'; What = 'Application Verifier: tests'; File = '12-appverif-tests.log' }
   @{ Run = '12'; What = 'Application Verifier: dev tools (only with -Images)'; File = '12-appverif-tools.log' }
   @{ Run = '12'; What = 'Application Verifier: faults (only with -LowResource)'; File = '12-appverif-lowres.log' }
+  @{ Run = '13'; What = 'TSan (WSL): build'; File = '13-tsan-build.log' }
+  @{ Run = '13'; What = 'TSan (WSL): tests'; File = '13-tsan-tests.log' }
+  @{ Run = '14'; What = 'Clazy (WSL): Qt static analyzer'; File = '14-clazy.log' }
+  @{ Run = '15'; What = 'Valgrind (WSL): build'; File = '15-valgrind-build.log' }
+  @{ Run = '15'; What = 'Valgrind (WSL): tests'; File = '15-valgrind-tests.log' }
 )
 
 Write-Host ''
 Write-Host 'Analysis run 90: merge the findings' -ForegroundColor Cyan
 Write-Host ''
-Write-Host 'Reads the logs of the runs 01 to 12 and merges their warnings and runtime reports'
+Write-Host 'Reads the logs of all analysis runs and merges their warnings and runtime reports'
 Write-Host 'into one table: the same finding reported by several runs or for several including files'
 Write-Host 'counts once. Writes findings.csv (all findings, for Excel) and findings.md (a summary, then'
 Write-Host 'the findings by file and line).'
@@ -192,11 +198,23 @@ foreach ($run in @(@('clang-tidy', '02', '02-clang-tidy.log'), @('clang-cl', '07
   }
 }
 
-# GCC (run 08, in WSL): /mnt/c/...:line:col: warning: text [-Wx]   or   [-Wx=]
+# GCC (runs 08, 13, 15 in WSL): /mnt/c/...:line:col: warning: text [-Wx]   or   [-Wx=]
 $reGcc = '^(?<file>/.+?):(?<line>\d+):\d+:\s+warning:\s+(?<msg>.*?)\s+\[(?<check>-W[^\]=]+)=?\]\s*$'
-foreach ($name in '08-gcc-warnings.log', '08-gcc-sanitizers-build.log') {
-  foreach ($l in Read-Lines $name) {
-    if ($l -match $reGcc) { Add-Finding 'GCC' '08' $Matches.check $Matches.file $Matches.line $Matches.msg }
+foreach ($src in @(@('08', '08-gcc-warnings.log'), @('08', '08-gcc-sanitizers-build.log'),
+                   @('13', '13-tsan-build.log'), @('15', '15-valgrind-build.log'))) {
+  foreach ($l in Read-Lines $src[1]) {
+    if ($l -match $reGcc) { Add-Finding 'GCC' $src[0] $Matches.check $Matches.file $Matches.line $Matches.msg }
+  }
+}
+foreach ($l in Read-Lines '08-gcc-analyzer.log') {
+  if ($l -match $reGcc) { Add-Finding 'GCC-analyzer' '08' $Matches.check $Matches.file $Matches.line $Matches.msg }
+}
+
+# Clazy (run 14, in WSL): /mnt/c/...:line:col: warning: text [-Wclazy-...]
+foreach ($l in Read-Lines '14-clazy.log') {
+  if ($l -match $reGcc) {
+    $toolName = if ($Matches.check -like '-Wclazy-*') { 'clazy' } else { 'clang-wsl' }
+    Add-Finding $toolName '14' $Matches.check $Matches.file $Matches.line $Matches.msg
   }
 }
 
@@ -241,7 +259,7 @@ function Find-Frame([string[]] $lines, [int] $from, [string] $frameRe = $reFrame
   return @($file, $line)
 }
 foreach ($src in @(@('08', '08-gcc-tests.log'), @('09', '09-ubsan-tests.log'), @('09', '09-ubsan-tools.log'),
-                   @('10', '10-fuzz.log'))) {
+                   @('10', '10-fuzz.log'), @('13', '13-tsan-tests.log'))) {
   $run = $src[0]
   # ctest -V (run 08) puts "<test number>: " in front of every line of a test's output.
   $lines = @(Read-Lines $src[1] | ForEach-Object { $_ -replace '^\d+: ', '' })
@@ -279,6 +297,40 @@ foreach ($src in @(@('08', '08-gcc-tests.log'), @('09', '09-ubsan-tests.log'), @
       $check = $Matches.type
       $file, $line = Find-Frame $lines $i
       Add-Finding 'libFuzzer' $run $check $file $line $msg
+    } elseif ($l -match 'WARNING: ThreadSanitizer:\s*(?<msg>(?<type>[^(]+?)(?:\s+\(.*\))?)\s*$') {
+      $msg = $Matches.msg.Trim()
+      $check = ($Matches.type.Trim() -replace '\s+', '-')
+      $file, $line = Find-Frame $lines $i '^\s+#\d+\s+.+?\s+(?<file>(?:[A-Za-z]:\\|/).+?):(?<line>\d+)'
+      Add-Finding 'TSan' $run $check $file $line $msg
+    }
+  }
+}
+
+# Valgrind Memcheck (run 15, in WSL): XML reports under 15-valgrind\*.xml.
+$vgDir = Join-Path $AnalysisDir '15-valgrind'
+if (Test-Path -LiteralPath $vgDir) {
+  foreach ($xmlFile in Get-ChildItem -LiteralPath $vgDir -Filter '*.xml' -File) {
+    Write-Host "Reading 15-valgrind\$($xmlFile.Name)"
+    try {
+      [xml]$vgXml = [IO.File]::ReadAllText($xmlFile.FullName, $Utf8)
+    } catch {
+      Write-Host "  Could not parse $($xmlFile.Name): $_" -ForegroundColor Yellow
+      continue
+    }
+    foreach ($err in @($vgXml.valgrindoutput.error)) {
+      if (-not $err) { continue }
+      $kind = "$($err.kind)"
+      $msg = if ($err.xwhat -and $err.xwhat.text) { "$($err.xwhat.text)" } else { "$($err.what)" }
+      $file = '(no stack frame)'; $line = 0
+      $frames = @($err.stack | Select-Object -First 1 | ForEach-Object { $_.frame })
+      foreach ($fr in $frames) {
+        if (-not $fr -or -not $fr.file) { continue }
+        $candidate = if ($fr.dir) { "$($fr.dir)/$($fr.file)" } else { "$($fr.file)" }
+        $candLine = if ($fr.line) { [int]$fr.line } else { 0 }
+        if ($file -eq '(no stack frame)') { $file = $candidate; $line = $candLine }
+        if ((Get-RelPath $candidate) -like 'src/*') { $file = $candidate; $line = $candLine; break }
+      }
+      Add-Finding 'Valgrind' '15' $kind $file $line $msg
     }
   }
 }
@@ -336,7 +388,7 @@ $md = New-Object Text.StringBuilder
 $commit = ((cmd /c "git -C `"$Root`" rev-parse --short HEAD 2>nul") -join '').Trim()
 [void]$md.AppendLine('# Findings of the analysis runs (merged)')
 [void]$md.AppendLine()
-[void]$md.AppendLine("Generated by ``scripts/analysis/90-merge-findings.ps1`` on $(Get-Date -Format 'yyyy-MM-dd HH:mm') (repository at ``$commit``) from ``$AnalysisDir``.")
+[void]$md.AppendLine("Generated by ``scripts/analysis/merge-findings.ps1`` on $(Get-Date -Format 'yyyy-MM-dd HH:mm') (repository at ``$commit``) from ``$AnalysisDir``.")
 [void]$md.AppendLine('One finding = tool + check + file + line. "Runs" lists the runs that reported it, "n" how often it')
 [void]$md.AppendLine('appeared in total (headers count once per including file). All findings are in `findings.csv`.')
 [void]$md.AppendLine()

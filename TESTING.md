@@ -297,7 +297,7 @@ folder of its own (`build-fuzz`; the option leaves out the program, the tests an
 tools) and runs them for a chosen time, e.g. one target for one minute:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\analysis\10-fuzz.ps1 -Only fuzz_page_output -Minutes 1
+powershell -ExecutionPolicy Bypass -File scripts\analysis\windows\fuzz.ps1 -Only fuzz_page_output -Minutes 1
 ```
 
 Inputs that make a target fail go to `scripts\analysis\results\10-fuzz\<target>\findings`.

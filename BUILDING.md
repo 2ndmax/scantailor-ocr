@@ -21,7 +21,7 @@ or by downloading the ZIP of this repository ("Code" → "Download ZIP") and unp
 PowerShell window and run:
 
 ```
-powershell -ExecutionPolicy Bypass -File D:\scantailor-ocr\scripts\setup\01-setup-windows.ps1
+powershell -ExecutionPolicy Bypass -File D:\scantailor-ocr\scripts\setup\tasks\windows.ps1
 ```
 
 It offers five steps in a menu; each can be run on its own, 0 runs all of them in order:
@@ -255,13 +255,13 @@ A step describes what the window shows as data (e.g. `TaskResult`, `ThumbnailDat
 None of this is needed for a normal build. The numbered scripts in `scripts\analysis` check the
 code on Windows with several compilers and analysis tools, sanitizers, fuzzing, GCC in WSL and
 Application Verifier, and write their findings to `scripts\analysis\results`.
-`scripts\setup\02-setup-analysis.ps1` shows for every run whether its tools are there and
+`scripts\setup\tasks\analysis.ps1` shows for every run whether its tools are there and
 installs the missing ones. An overview of all scripts is in [scripts/README.md](scripts/README.md);
 what each run does and needs is described in
 [scripts/analysis/README.md](scripts/analysis/README.md). Overviews of the code, a graph made
 with graphify, diagrams made with clang-uml and the targets of the build drawn by
 `cmake --graphviz`, are made by the scripts in `scripts\overview`
-(set up by `scripts\setup\05-setup-overview.ps1`); see
+(set up by `scripts\setup\tasks\overview.ps1`); see
 [scripts/overview/README.md](scripts/overview/README.md).
 
 The code formatting is checked on GitHub for every push, with clang-format 22.1.3 and the

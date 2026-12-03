@@ -17,7 +17,7 @@
        offers to download the OCR languages German and English and to run the tests.
   Each step skips what is already there. The output also goes to logs\01-setup-windows.log.
 
-    powershell -ExecutionPolicy Bypass -File scripts\setup\01-setup-windows.ps1
+    powershell -ExecutionPolicy Bypass -File scripts\setup\windows.ps1
 
 .PARAMETER Steps
   Run these steps without the menu (0 = all), taking the default answer of every question.
@@ -33,8 +33,8 @@ param(
     [string]$VcpkgDir = '',
     [switch]$Yes
 )
-. "$PSScriptRoot\..\support\common.ps1"
-. "$PSScriptRoot\support\setup-common.ps1"
+. "$PSScriptRoot\..\..\support\common.ps1"
+. "$PSScriptRoot\..\support\setup-common.ps1"
 $Unattended = $Steps.Count -gt 0
 $AssumeYes = [bool]$Yes
 $log = "$LogDir\01-setup-windows.log"
@@ -180,7 +180,7 @@ $stepGit = {
     if ($missing.Count) {
         Write-Host "Missing: $(($missing | ForEach-Object { $_.Name }) -join ', ')"
         Write-Host 'Git is not needed for the build, but with it step 3 gets vcpkg with its history, so it'
-        Write-Host 'can be updated (without Git it comes as a ZIP); EDG (03-setup-edg.ps1) needs Git as well.'
+        Write-Host 'can be updated (without Git it comes as a ZIP); EDG (analysis\edg.ps1) needs Git as well.'
         Write-Host 'gh is the command line for GitHub (pull requests, releases).'
         if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
             Write-Host 'winget (App Installer) is not available. Install them from https://git-scm.com/download/win' -ForegroundColor Yellow
@@ -282,7 +282,7 @@ $stepVcpkg = {
     if (-not (Test-Path "$VcpkgDir\vcpkg.exe")) {
         if ((Invoke-Shown "cd /d `"$VcpkgDir`" && bootstrap-vcpkg.bat -disableMetrics" $log) -ne 0) { return $false }
     }
-    $packages = @(Get-Content "$PSScriptRoot\support\vcpkg-packages.txt" | ForEach-Object { $_.Trim() } | Where-Object { $_ -and $_ -notmatch '^#' })
+    $packages = @(Get-Content "$PSScriptRoot\..\support\vcpkg-packages.txt" | ForEach-Object { $_.Trim() } | Where-Object { $_ -and $_ -notmatch '^#' })
     Write-Host "Installs $($packages.Count) packages (list: scripts\setup\support\vcpkg-packages.txt). The first time,"
     Write-Host "vcpkg compiles Qt and everything else from source: an hour or more and at least $VcpkgSizeGb GB."
     Write-Host 'Packages that are already installed are skipped.'

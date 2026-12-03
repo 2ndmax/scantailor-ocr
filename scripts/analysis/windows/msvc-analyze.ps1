@@ -9,7 +9,7 @@
   The build directory is reused by the runs 02 (clang-tidy), 03 (cppcheck) and 04 (EDG), which
   read its compile_commands.json.
 
-    powershell -ExecutionPolicy Bypass -File scripts\analysis\01-msvc-analyze.ps1
+    powershell -ExecutionPolicy Bypass -File scripts\analysis\windows\msvc-analyze.ps1
 
 .PARAMETER OutDir
   Where the log and the SARIF files go. Default: results in this folder.
@@ -30,7 +30,7 @@ param(
     [string]$VcpkgRoot = '',
     [switch]$Yes
 )
-. "$PSScriptRoot\support\common.ps1"
+. "$PSScriptRoot\..\support\common.ps1"
 if (-not $OutDir) { $OutDir = $ResultsDir }
 if (-not $BuildDir) { $BuildDir = "$Root\build-analysis" }
 $VcpkgRoot = Get-VcpkgRoot $VcpkgRoot

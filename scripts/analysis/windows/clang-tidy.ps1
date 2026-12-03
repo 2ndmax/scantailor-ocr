@@ -16,7 +16,7 @@
   <OutDir>\02-clang-tidy-fixes. clang-tidy only writes such a file for units with at least
   one diagnostic. Diagnostics in headers appear once per including source file.
 
-    powershell -ExecutionPolicy Bypass -File scripts\analysis\02-clang-tidy.ps1
+    powershell -ExecutionPolicy Bypass -File scripts\analysis\windows\clang-tidy.ps1
 
 .PARAMETER OutDir
   Where the log and the YAML files go. Default: results in this folder.
@@ -42,7 +42,7 @@ param(
     [string[]]$ExtraChecks = @(),
     [switch]$Yes
 )
-. "$PSScriptRoot\support\common.ps1"
+. "$PSScriptRoot\..\support\common.ps1"
 if (-not $OutDir) { $OutDir = $ResultsDir }
 if (-not $BuildDir) { $BuildDir = "$Root\build-analysis" }
 $tidy = "$LlvmBin\clang-tidy.exe"

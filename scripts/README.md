@@ -16,14 +16,19 @@ They run in Windows PowerShell 5.1 or PowerShell 7, from any folder:
 
 ## Setup
 
+Start `scripts\setup\setup.ps1` for the central menu and status overview across all areas (or pass
+`-Target windows|analysis|edg|wsl|overview|mcp` to jump directly). Each script can also be run on
+its own:
+
 | Script | Sets up | Needed for |
 |---|---|---|
-| `01-setup-windows.ps1` | Visual Studio, Git and the GitHub CLI, vcpkg and its packages, `VCPKG_ROOT`, the first build | the build |
-| `02-setup-analysis.ps1` | the tools of the analysis runs, including the debugger cdb of run 12 (step 5); shows which are missing and starts 03 and 04 when needed | the analysis runs |
-| `03-setup-edg.ps1` | the EDG C++ front end, with `EDG_ROOT` | analysis run 04 |
-| `04-setup-wsl-gcc.ps1` | WSL with Ubuntu 24.04, GCC and the project's packages | analysis run 08 |
-| `05-setup-overview.ps1` | uv, graphify, clang-uml and optionally Graphviz, each in the tested or the newest version, and optionally `/graphify` for Claude Code | the overview runs |
-| `06-setup-mcp.ps1` | uv, the MCP server in `tools\mcp` and its entry in Claude Code, Claude Desktop and Antigravity, each optional; needs the CLI from 01 | the MCP server ([tools/mcp/README.md](../tools/mcp/README.md)) |
+| `setup.ps1` | central menu and status overview for all setup tasks below (`-Target windows\|analysis\|edg\|wsl\|overview\|mcp`) | everything |
+| `tasks\windows.ps1` | Visual Studio, Git and the GitHub CLI, vcpkg and its packages, `VCPKG_ROOT`, the first build | the build |
+| `tasks\analysis.ps1` | Windows analysis tools (Clang, ASan/Fuzzer, cppcheck, cdb); opens `tasks\edg.ps1` and `tasks\wsl.ps1` | the analysis runs |
+| `tasks\edg.ps1` | the EDG C++ front end, with `EDG_ROOT` | analysis run 04 (`windows\edg.ps1`) |
+| `tasks\wsl.ps1` | WSL with Ubuntu 24.04, GCC/Qt build packages, Clazy and Valgrind | WSL analysis runs (`wsl\*.ps1`) |
+| `tasks\overview.ps1` | uv, graphify, clang-uml and optionally Graphviz, and optionally `/graphify` for Claude Code | the overview runs |
+| `tasks\mcp.ps1` | uv, the MCP server in `tools\mcp` and its entry in Claude Code, Claude Desktop and Antigravity; needs the CLI from `tasks\windows.ps1` | the MCP server ([tools/mcp/README.md](../tools/mcp/README.md)) |
 
 Each setup script shows its steps in a menu; each step can be run on its own, 0 runs all of them,
 and a step skips what is already there.
@@ -39,8 +44,8 @@ and a step skips what is already there.
   analysis runs (`01`, `05`–`07`, `09`, `10`, `12`) take `-VcpkgRoot` (default: the variable
   `VCPKG_ROOT`) and `-BuildDir` (default: `build` for the packaging, a `build-*` folder of its
   own for each run); analysis runs `02`–`04` also take `-BuildDir` (default: `build-analysis`).
-  Analysis runs `01`–`12` and all overview runs take `-OutDir` for their output
-  (`90-merge-findings.ps1` takes `-AnalysisDir`; `package-windows.ps1` takes `-OutputDir`).
+  Analysis runs and all overview runs take `-OutDir` for their output
+  (`merge-findings.ps1` takes `-AnalysisDir`; `package-windows.ps1` takes `-OutputDir`).
 - **Right after a setup:** a setup and the runs can follow each other in the same window. A
   window keeps the environment it was opened with, so the scripts take what a setup added from
   the user account (`PATH`, `VCPKG_ROOT`, the folders of uv) and look for the tools in the

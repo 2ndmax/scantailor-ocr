@@ -1,5 +1,5 @@
 # The Ubuntu packages for building ScanTailor OCR (Ubuntu 24.04), one per line. Installed by
-# scripts\setup\04-setup-wsl-gcc.ps1 for the GCC build in WSL; the Linux build in BUILDING.md
+# scripts\setup\tasks\wsl.ps1 for the WSL builds; the Linux build in BUILDING.md
 # reads this list, too. The same as the Ubuntu job of the CI
 # (.github/workflows/ci.yml) installs, plus ninja-build and pkg-config (the GitHub runners have
 # it already; CMake finds Tesseract with it), less libqt6opengl6-dev: in Ubuntu 24.04 that is

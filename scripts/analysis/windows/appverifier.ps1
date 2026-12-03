@@ -25,9 +25,9 @@
   directory), unless _NT_SYMBOL_PATH is set.
 
   A test program whose output holds no test summary is marked "# NOT RUN:" in the log, and
-  90-merge-findings.ps1 names it in findings.md.
+  merge-findings.ps1 names it in findings.md.
 
-    powershell -ExecutionPolicy Bypass -File scripts\analysis\12-appverifier.ps1 -Images D:\scans
+    powershell -ExecutionPolicy Bypass -File scripts\analysis\windows\appverifier.ps1 -Images D:\scans
 
 .PARAMETER Images
   A folder with scans (.tif, .tiff, .jp2, top level only) for the dev tools. Without it,
@@ -67,7 +67,7 @@ param(
     [string]$VcpkgRoot = '',
     [switch]$Yes
 )
-. "$PSScriptRoot\support\common.ps1"
+. "$PSScriptRoot\..\support\common.ps1"
 if (-not $OutDir) { $OutDir = $ResultsDir }
 if (-not $BuildDir) { $BuildDir = "$Root\build-appverif" }
 
@@ -115,7 +115,7 @@ if ($Reset) {
 
 # Only the runs need the debugger: -Reset above must work without it.
 $cdb = Find-Cdb
-if (-not $cdb) { throw "cdb.exe not found: scripts\setup\02-setup-analysis.ps1 (step 5) adds it." }
+if (-not $cdb) { throw "cdb.exe not found: scripts\setup\tasks\analysis.ps1 (step 5) adds it." }
 
 $VcpkgRoot = Get-VcpkgRoot $VcpkgRoot
 $symbolPath = if ($env:_NT_SYMBOL_PATH) { "$env:_NT_SYMBOL_PATH;$BuildDir" } `

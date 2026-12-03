@@ -35,9 +35,9 @@
   A test program that printed nothing and failed with one of these signs is therefore started
   again, at most three times; the reports of the discarded starts stay in the log. A crash or a timeout is never retried, as it may be a
   finding. A test program whose output still holds no test summary is marked
-  "# NOT RUN:" in the log, and 90-merge-findings.ps1 names it in findings.md.
+  "# NOT RUN:" in the log, and merge-findings.ps1 names it in findings.md.
 
-    powershell -ExecutionPolicy Bypass -File scripts\analysis\09-sanitizers.ps1 -Images D:\scans
+    powershell -ExecutionPolicy Bypass -File scripts\analysis\windows\sanitizers.ps1 -Images D:\scans
 
 .PARAMETER Images
   A folder with scans (.tif, .tiff, .jp2, top level only) for the dev tools. Without it,
@@ -67,14 +67,14 @@ param(
     [string]$VcpkgRoot = '',
     [switch]$Yes
 )
-. "$PSScriptRoot\support\common.ps1"
+. "$PSScriptRoot\..\support\common.ps1"
 if (-not $OutDir) { $OutDir = $ResultsDir }
 if (-not $BuildDir) { $BuildDir = "$Root\build-ubsan" }
 $VcpkgRoot = Get-VcpkgRoot $VcpkgRoot
 $clang = Get-ClangCl
 # Linked by the MSVC standard library under ASan; without it the build fails only when linking.
 if (-not (Test-Path "$Vs\VC\Tools\MSVC\*\lib\x64\stl_asan.lib")) {
-    throw "stl_asan.lib not found: scripts\setup\02-setup-analysis.ps1 (step 1) adds the Visual Studio " +
+    throw "stl_asan.lib not found: scripts\setup\tasks\analysis.ps1 (step 1) adds the Visual Studio " +
           "component 'C++ AddressSanitizer'."
 }
 

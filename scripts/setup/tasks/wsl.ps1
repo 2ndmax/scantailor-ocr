@@ -1,6 +1,7 @@
 <#
 .SYNOPSIS
-  Setup 4: WSL with Ubuntu 24.04 and GCC, for the GCC build with UBSan and ASan.
+  Setup WSL: Ubuntu 24.04, build packages (GCC, Qt 6, libraries) and Linux analysis tools
+  (Clazy, Valgrind) for the WSL analysis runs.
 
 .DESCRIPTION
   Shows the steps in a menu; each can be run on its own, 0 runs all of them in order:
@@ -11,13 +12,15 @@
        Ubuntu-24.04 --location <folder> --no-launch") and starts it once; Ubuntu then asks for a
        Linux user name and password, which need not match the Windows ones. If Windows itself
        runs in a virtual machine, its host must allow nested virtualization.
-    3. Packages: GCC, CMake, Ninja, Qt 6 and the libraries, as listed in support\ubuntu-packages.txt
-       (close to the Ubuntu job of the CI). apt-get runs as root, so no password is asked.
-    4. Check: builds a small file with GCC, UBSan and ASan and runs it; UBSan must report the
-       signed overflow in it.
-  The output also goes to logs\04-setup-wsl-gcc.log.
+    3. Build packages: GCC, CMake, Ninja, Qt 6 and the libraries, as listed in
+       support\ubuntu-packages.txt (needed for all WSL runs: GCC warnings/-fanalyzer/UBSan/ASan
+       and TSan). apt-get runs as root, so no password is asked.
+    4. Analysis tools: Clazy and Valgrind, as listed in support\ubuntu-analysis-packages.txt
+       (needed for the Clazy and Valgrind runs).
+    5. Check: verifies GCC with UBSan/ASan, GCC with TSan, Clazy and Valgrind.
+  The output also goes to logs\wsl.log.
 
-    powershell -ExecutionPolicy Bypass -File scripts\setup\04-setup-wsl-gcc.ps1
+    powershell -ExecutionPolicy Bypass -File scripts\setup\tasks\wsl.ps1
 
 .PARAMETER Steps
   Run these steps without the menu (0 = all), taking the default answer of every question.
@@ -35,24 +38,24 @@ param(
     [string]$DistroDir = '',
     [switch]$Yes
 )
-. "$PSScriptRoot\..\support\common.ps1"
-. "$PSScriptRoot\support\setup-common.ps1"
+. "$PSScriptRoot\..\..\support\common.ps1"
+. "$PSScriptRoot\..\support\setup-common.ps1"
 $Unattended = $Steps.Count -gt 0
 $AssumeYes = [bool]$Yes
-$log = "$LogDir\04-setup-wsl-gcc.log"
-$checkDir = "$LogDir\04-setup-wsl-gcc-check"
+$log = "$LogDir\wsl.log"
+$checkDir = "$LogDir\wsl-check"
 
-Write-Intro "ScanTailor OCR - set up WSL with $WslDistro and GCC" @(
-    'This script installs the Windows Subsystem for Linux (WSL), Ubuntu in it, and GCC with the'
-    'packages ScanTailor OCR needs to build there. It shows the steps in a menu; nothing is'
-    'installed without asking.'
+Write-Intro "ScanTailor OCR - set up WSL ($WslDistro) and Linux analysis tools" @(
+    'This script installs the Windows Subsystem for Linux (WSL), Ubuntu in it, the build'
+    'packages ScanTailor OCR needs (GCC, CMake, Ninja, Qt 6, libraries) and the extra Linux'
+    'analysis tools (Clazy, Valgrind). Nothing is installed without asking.'
     ''
     'Step 1 needs administrator rights and a restart of Windows. Step 2 asks for the folder of'
-    'Ubuntu (about 5 GB with the packages of step 3).'
+    'Ubuntu (about 6 GB with the packages of steps 3 and 4).'
 )
 $DistroDir = if ($DistroDir) { [IO.Path]::GetFullPath($DistroDir).TrimEnd('\') }
              else { Join-Path (Get-DefaultBase) "WSL\$WslDistro" }
-New-Log $log 'setup 4: WSL, Ubuntu and GCC' -KeepPrevious
+New-Log $log 'setup WSL: Ubuntu, build packages and analysis tools' -KeepPrevious
 
 # Set by step 1 after installing WSL: the Linux can only be installed after a restart of Windows.
 $RestartNeeded = $false
@@ -80,6 +83,22 @@ function Write-VirtualMachineNote {
     Write-Host '  4. Start the virtual machine again.' -ForegroundColor Yellow
 }
 
+function Invoke-AptInstall([string[]]$Packages, [switch]$Upgrade) {
+    # --exec runs apt-get without a shell in between; DEBIAN_FRONTEND keeps it from asking.
+    # -q and the Dpkg options switch off progress bars; <nul keeps WSL from allocating a PTY.
+    $apt = "`"$WslExe`" -d $WslDistro -u root --exec env DEBIAN_FRONTEND=noninteractive apt-get -q " +
+           '-o Dpkg::Progress-Fancy=0 -o Dpkg::Use-Pty=0'
+    if ((Invoke-Shown "$apt update <nul" $log) -ne 0) { return $false }
+    if ($Upgrade -and (Invoke-Shown "$apt upgrade -y <nul" $log) -ne 0) { return $false }
+    if ((Invoke-Shown "$apt install -y $($Packages -join ' ') <nul" $log) -ne 0) { return $false }
+    $missing = @(Get-MissingUbuntuPackages $Packages)
+    if ($missing.Count) {
+        Write-Host "Packages are still missing: $($missing -join ' ')" -ForegroundColor Red
+        return $false
+    }
+    return $true
+}
+
 $stepWsl = {
     if (Test-Wsl) {
         Write-Host "WSL is there: $((Get-WslOutput '--version').Lines | Select-Object -First 1)"
@@ -96,10 +115,8 @@ $stepWsl = {
     Write-Host 'Windows asks for administrator rights; restart Windows afterwards.'
     if (-not (Read-YesNo 'Install now?' $false)) { return $false }
     Add-LogLine $log "# $(Get-Stamp) wsl.exe --install --no-distribution (as administrator)"
-    # The wsl.exe of System32: WSL itself does not exist yet.
     $process = Start-Process -FilePath 'wsl.exe' -ArgumentList '--install', '--no-distribution' -Verb RunAs -Wait -PassThru
     Add-LogLine $log "# Exit code: $($process.ExitCode)"
-    # 3010: installed, a restart of Windows is needed to finish, as with Visual Studio.
     if ($process.ExitCode -notin 0, 3010) {
         Write-Host "The installation ended with exit code $($process.ExitCode)." -ForegroundColor Red
         return $false
@@ -132,46 +149,38 @@ $stepDistro = {
     Write-Host 'they need not match the Windows ones. When the Linux prompt appears (it ends with "$"),'
     Write-Host 'type exit and press Enter.'
     if (-not (Read-YesNo 'Install now?' $false)) { return $false }
-    # With the folders above it, should they be missing.
     New-Item -ItemType Directory -Force $folder | Out-Null
-    # Installed without starting it, so the messages of WSL, its errors among them, go to the log.
     $install = "`"$WslExe`" --install --distribution $WslDistro --location `"$folder`" --no-launch"
     if ((Invoke-Shown $install $log) -ne 0 -or -not (Test-WslDistro)) {
         Write-Host "$WslDistro is not installed; see the messages above." -ForegroundColor Red
         return $false
     }
-    # The first start, directly in the console, so the questions of Ubuntu can be answered.
     Add-LogLine $log "# $(Get-Stamp) $WslExe -d $WslDistro (first start)"
     & $WslExe -d $WslDistro
     Add-LogLine $log "# Exit code: $LASTEXITCODE"
     return $true
 }
 
-$stepPackages = {
+$stepBuildPackages = {
     if (-not (Test-WslDistro)) { Write-Host "$WslDistro is missing: step 2." -ForegroundColor Red; return $false }
-    if (Test-UbuntuPackages) { Write-Host 'The packages are there.'; return $true }
-    Write-Host "Updates $WslDistro and installs with apt-get, as root (about 1.5 GB):"
+    if (Test-UbuntuPackages) { Write-Host 'The build packages are there.'; return $true }
+    Write-Host "Updates $WslDistro and installs the build packages with apt-get, as root (about 1.5 GB):"
     Write-Host "  $($UbuntuPackages -join ' ')"
     if (-not (Read-YesNo 'Install now?' $false)) { return $false }
-    # --exec runs the commands without a shell in between; DEBIAN_FRONTEND keeps apt-get from asking.
-    # The progress bars of apt-get and dpkg move the cursor with control characters, which
-    # garbles the output passed on here: -q and the two options switch them off, and the input
-    # from nul keeps WSL from giving apt-get a terminal.
-    $apt = "`"$WslExe`" -d $WslDistro -u root --exec env DEBIAN_FRONTEND=noninteractive apt-get -q " +
-           '-o Dpkg::Progress-Fancy=0 -o Dpkg::Use-Pty=0'
-    if ((Invoke-Shown "$apt update <nul" $log) -ne 0) { return $false }
-    if ((Invoke-Shown "$apt upgrade -y <nul" $log) -ne 0) { return $false }
-    if ((Invoke-Shown "$apt install -y $($UbuntuPackages -join ' ') <nul" $log) -ne 0) { return $false }
-    $missing = @(Get-MissingUbuntuPackages)
-    if ($missing.Count) {
-        Write-Host "Packages are still missing: $($missing -join ' ')" -ForegroundColor Red
-        return $false
-    }
-    return $true
+    return (Invoke-AptInstall $UbuntuPackages -Upgrade)
+}
+
+$stepAnalysisPackages = {
+    if (-not (Test-WslDistro)) { Write-Host "$WslDistro is missing: step 2." -ForegroundColor Red; return $false }
+    if (Test-UbuntuAnalysisPackages) { Write-Host 'The analysis tools (clazy, valgrind) are there.'; return $true }
+    Write-Host "Installs the extra Linux analysis tools in $WslDistro with apt-get, as root:"
+    Write-Host "  $($UbuntuAnalysisPackages -join ' ')"
+    if (-not (Read-YesNo 'Install now?' $false)) { return $false }
+    return (Invoke-AptInstall $UbuntuAnalysisPackages)
 }
 
 $stepCheck = {
-    if (-not (Test-UbuntuPackages)) { Write-Host 'The packages are missing: step 3.' -ForegroundColor Red; return $false }
+    if (-not (Test-UbuntuPackages)) { Write-Host 'The build packages are missing: step 3.' -ForegroundColor Red; return $false }
     Write-Host ((Get-WslOutput "-d $WslDistro --exec g++ --version").Lines | Select-Object -First 1)
     New-Item -ItemType Directory -Force $checkDir | Out-Null
     # Run without arguments, argc is 1: the addition overflows, which UBSan must report.
@@ -183,7 +192,6 @@ $stepCheck = {
         '  return x < 0 ? 1 : 0;'
         '}'
     ) -join "`n") + "`n", $Utf8)
-    # --cd takes the Windows folder; the program is built there, under /mnt/c or /mnt/d.
     $inCheckDir = "`"$WslExe`" -d $WslDistro --cd `"$checkDir`" --exec"
     $build = "$inCheckDir g++ -std=c++17 -g -fsanitize=address,undefined -fno-sanitize-recover=all check.cpp -o check"
     if ((Invoke-Shown $build $log) -ne 0) { return $false }
@@ -196,30 +204,62 @@ $stepCheck = {
         return $false
     }
     Write-Host 'GCC with UBSan and ASan works.'
+
+    # TSan build check. On Linux 6.6+ / Ubuntu 24.04 (vm.mmap_rnd_bits=32), GCC 13's libtsan
+    # aborts with "unexpected memory mapping" unless ASLR is disabled for the process via setarch -R.
+    [IO.File]::WriteAllText("$checkDir\check_tsan.cpp", "int main() { return 0; }`n", $Utf8)
+    if ((Invoke-Shown "$inCheckDir g++ -std=c++17 -g -fsanitize=thread check_tsan.cpp -o check_tsan" $log) -ne 0) { return $false }
+    Add-LogLine $log "# $(Get-Stamp) $inCheckDir setarch x86_64 -R ./check_tsan"
+    $tsanRes = Get-WslOutput "-d $WslDistro --cd `"$checkDir`" --exec setarch x86_64 -R ./check_tsan"
+    $tsanRes.Lines | ForEach-Object { Write-Host $_; Add-LogLine $log $_ }
+    Add-LogLine $log "# Exit code: $($tsanRes.Code)"
+    if ($tsanRes.Code -ne 0) {
+        Write-Host 'TSan test binary failed to run.' -ForegroundColor Red
+        return $false
+    }
+    Write-Host 'GCC with ThreadSanitizer works.'
+
+    if (Test-UbuntuAnalysisPackages) {
+        $clazyVer = (Get-WslOutput "-d $WslDistro --exec clazy --version").Lines | Select-Object -First 1
+        $vgVer = (Get-WslOutput "-d $WslDistro --exec valgrind --version").Lines | Select-Object -First 1
+        Write-Host "Clazy:    $clazyVer"
+        Write-Host "Valgrind: $vgVer"
+    } else {
+        Write-Host 'Optional analysis tools (clazy, valgrind) not installed yet (step 4).' -ForegroundColor Yellow
+    }
     return $true
 }
 
 $menu = @(
-    @{ Title = 'WSL itself (administrator rights, then a restart of Windows)'
+    @{ Group = 'WSL & Ubuntu'
+       Title = 'WSL itself (administrator rights, then a restart of Windows)'
        Done = { Test-Wsl }; Run = $stepWsl }
-    @{ Title = "$WslDistro, into a folder of your choice"
+    @{ Group = 'WSL & Ubuntu'
+       Title = "$WslDistro, into a folder of your choice"
        Done = { Test-WslDistro }; Run = $stepDistro }
-    @{ Title = 'GCC, CMake, Ninja, Qt 6 and the libraries in Ubuntu'
-       Done = { Test-UbuntuPackages }; Run = $stepPackages }
-    @{ Title = 'Check GCC with UBSan and ASan on a small test file'
+    @{ Group = 'Packages in Ubuntu'
+       Title = 'Build packages: GCC, CMake, Ninja, Qt 6 and libraries (runs: gcc, tsan)'
+       Done = { Test-UbuntuPackages }; Run = $stepBuildPackages }
+    @{ Group = 'Packages in Ubuntu'
+       Title = 'Analysis tools: Clazy and Valgrind (runs: clazy, valgrind)'
+       Done = { Test-UbuntuAnalysisPackages }; Run = $stepAnalysisPackages }
+    @{ Group = 'Verification'
+       Title = 'Check GCC (UBSan/ASan, TSan), Clazy and Valgrind'
        Run = $stepCheck }
 )
-# What is there, above the menu.
 $status = {
     "Log: $log"
     ''
-    if (Test-Wsl) { "  WSL           installed ($((Get-WslOutput '--version').Lines | Select-Object -First 1))" }
-    else { '  WSL           missing (step 1)' }
-    if (Test-WslDistro) { "  $($WslDistro.PadRight(12))  installed" } else { "  $($WslDistro.PadRight(12))  missing (step 2)" }
-    $missing = @(Get-MissingUbuntuPackages)
-    if (-not $missing.Count) { '  Packages      installed' }
-    else { "  Packages      $($missing.Count) of $($UbuntuPackages.Count) missing (step 3)" }
+    if (Test-Wsl) { "  WSL              installed ($((Get-WslOutput '--version').Lines | Select-Object -First 1))" }
+    else { '  WSL              missing (step 1)' }
+    if (Test-WslDistro) { "  $($WslDistro.PadRight(15))  installed" } else { "  $($WslDistro.PadRight(15))  missing (step 2)" }
+    $missingBuild = @(Get-MissingUbuntuPackages)
+    if (-not $missingBuild.Count) { '  Build packages   installed' }
+    else { "  Build packages   $($missingBuild.Count) of $($UbuntuPackages.Count) missing (step 3)" }
+    $missingTools = @(Get-MissingUbuntuAnalysisPackages)
+    if (-not $missingTools.Count) { '  Analysis tools   installed (clazy, valgrind)' }
+    else { "  Analysis tools   missing: $($missingTools -join ', ') (step 4)" }
 }
-$ok = Invoke-StepMenu "ScanTailor OCR - set up WSL with $WslDistro and GCC" $status $menu $Steps
+$ok = Invoke-StepMenu "ScanTailor OCR - set up WSL ($WslDistro) and Linux analysis tools" $status $menu $Steps
 Add-LogLine $log "# End: $(Get-Stamp)"
 if ($ok) { exit 0 } else { exit 1 }

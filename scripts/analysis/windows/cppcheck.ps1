@@ -11,7 +11,7 @@
 
   The results are in <OutDir>\03-cppcheck.xml; the log only holds the progress output.
 
-    powershell -ExecutionPolicy Bypass -File scripts\analysis\03-cppcheck.ps1
+    powershell -ExecutionPolicy Bypass -File scripts\analysis\windows\cppcheck.ps1
 
 .PARAMETER OutDir
   Where the log and the XML go. Default: results in this folder.
@@ -35,12 +35,12 @@ param(
     [string]$Only = '',
     [switch]$Yes
 )
-. "$PSScriptRoot\support\common.ps1"
+. "$PSScriptRoot\..\support\common.ps1"
 if (-not $OutDir) { $OutDir = $ResultsDir }
 if (-not $BuildDir) { $BuildDir = "$Root\build-analysis" }
 if (-not $Cppcheck) { $Cppcheck = Find-Cppcheck }
 if (-not $Cppcheck) {
-    throw 'cppcheck not found: scripts\setup\02-setup-analysis.ps1 installs it, or pass -Cppcheck <exe>.'
+    throw 'cppcheck not found: scripts\setup\tasks\analysis.ps1 installs it, or pass -Cppcheck <exe>.'
 }
 $dbDir = "$BuildDir\cppcheck-db"
 $cache = "$BuildDir\cppcheck-build"

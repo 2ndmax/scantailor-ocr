@@ -83,19 +83,27 @@ endif()
 # Links every object file of core, zones and the steps' processing libraries, not only those a program
 # happens to use, and without Qt Widgets. A link error here means code that must work without widgets
 # needs core_gui, a <step>_ui library or Qt Widgets (see BUILDING.md, Libraries).
+# Libraries are listed in reverse dependency order (dependents before base libs) so CMake 3.28 on
+# Linux/GNU ld emits each archive only once inside --whole-archive.
 add_executable(core_link_check CoreLinkCheck.cpp)
 target_link_libraries(
     core_link_check
-    PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,core,core_base,zones,fix_orientation,page_split,deskew,select_content,page_layout,output>"
+    PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,core,output,page_layout,select_content,deskew,page_split,fix_orientation,zones,core_base>"
             ${EXTRA_LIBS})
 
 # Checks that the base and the steps build without the composition layer (core).
 add_executable(core_base_link_check CoreLinkCheck.cpp)
 target_link_libraries(
     core_base_link_check
-    PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,core_base,zones,fix_orientation,page_split,deskew,select_content,page_layout,output>"
+    PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,output,page_layout,select_content,deskew,page_split,fix_orientation,zones,core_base>"
             ${EXTRA_LIBS})
 add_test(NAME core_base_link_check COMMAND core_base_link_check)
+
+# Resolve transitive DEFAULT vs. WHOLE_ARCHIVE conflicts in CMake 3.28 (e.g. Ubuntu 24.04).
+foreach (lib IN ITEMS output page_layout select_content deskew page_split fix_orientation zones core_base)
+  set_property(TARGET core_link_check PROPERTY "LINK_LIBRARY_OVERRIDE_${lib}" WHOLE_ARCHIVE)
+  set_property(TARGET core_base_link_check PROPERTY "LINK_LIBRARY_OVERRIDE_${lib}" WHOLE_ARCHIVE)
+endforeach()
 
 # Checks that a step includes only headers of steps it links (see cmake/CheckStepIncludes.cmake).
 # The links are read when the build is generated, so the steps' targets may be defined after this file.

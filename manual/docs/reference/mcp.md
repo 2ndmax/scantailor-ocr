@@ -63,7 +63,7 @@ and reports what the tool reports.
 The server is in the folder `tools/mcp` of the source code and needs
 [uv](https://docs.astral.sh/uv/).
 
-- **Windows:** `scripts/setup/06-setup-mcp.ps1` installs `uv` and the server if needed
+- **Windows:** `scripts/setup/tasks/mcp.ps1` installs `uv` and the server if needed
   and registers it in Claude Code, Claude Desktop, and Antigravity.
 - **Manual setup and full details:** see the server's
   [README](https://github.com/2ndmax/scantailor-ocr/blob/master/tools/mcp/README.md).
