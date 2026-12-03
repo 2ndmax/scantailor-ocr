@@ -293,6 +293,11 @@ foreach ($src in @(@('08', '08-gcc-tests.log'), @('09', '09-ubsan-tests.log'), @
       $check = Get-SummaryType $i 'AddressSanitizer'
       $file, $line = Find-Frame $lines $i
       Add-Finding 'ASan' $run $check $file $line $msg
+    } elseif ($l -match '^(?:Direct|Indirect) leak of (?<msg>.*)$') {
+      $msg = $Matches[0]
+      $check = if ($l -match '^Direct') { 'direct-leak' } else { 'indirect-leak' }
+      $file, $line = Find-Frame $lines $i
+      Add-Finding 'LSan' $run $check $file $line $msg
     } elseif ($l -match $reLibFuzzer) {
       $msg = $Matches.msg + $fuzzInput
       $check = $Matches.type

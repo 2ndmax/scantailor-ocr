@@ -111,7 +111,7 @@ $entries = @(
        Ready = { Test-McpAnalysisReady }; SupportsSkipBuild = $false }
 
     @{ Id = 'gcc'; Group = 'Linux / WSL analysis'; Indent = 0
-       Title = 'GCC warnings, -fanalyzer, UBSan + ASan + tests'
+       Title = 'GCC warnings, UBSan + ASan + LSan + _GLIBCXX_ASSERTIONS'
        Script = "$PSScriptRoot\wsl\gcc.ps1"; Log = '08-gcc-tests.log'; BuildLog = '08-gcc-warnings.log'
        Ready = { Test-UbuntuPackages }; SupportsSkipBuild = $true }
     @{ Id = 'tsan'; Group = 'Linux / WSL analysis'; Indent = 0

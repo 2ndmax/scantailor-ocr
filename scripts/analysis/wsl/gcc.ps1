@@ -45,12 +45,12 @@ $warningFlags = '-Wnull-dereference -Wduplicated-cond -Wduplicated-branches -Wlo
 $analyzerFlags = '-fanalyzer -Wno-analyzer-too-complex'
 $sanitizerFlags = '-fsanitize=address,undefined -fsanitize-recover=address -fno-omit-frame-pointer -D_GLIBCXX_ASSERTIONS'
 $ubsanOptions = 'print_stacktrace=1:report_error_type=1:halt_on_error=0'
-$asanOptions = 'halt_on_error=0:detect_leaks=0:handle_abort=1'
+$asanOptions = 'halt_on_error=0:detect_leaks=1:handle_abort=1'
 $header = Get-WslHeader $ctx 'g++ --version'
 
 $intro = @(
     "Builds with GCC in WSL ($WslDistro): strict warnings, $(if ($WithAnalyzer) { '-fanalyzer, ' } else { '' })and"
-    'UBSan + ASan + _GLIBCXX_ASSERTIONS, then runs all tests with ctest -V.'
+    'UBSan + ASan + LSan + _GLIBCXX_ASSERTIONS, then runs all tests with ctest -V.'
 )
 if ($SkipBuild) {
     if ((Get-WslOutput "-d $WslDistro --exec test -f `"$sanitizersDir/CMakeCache.txt`"").Code -ne 0) {
@@ -113,7 +113,7 @@ if (-not $SkipBuild) {
 $stepNo++
 $log = "$OutDir\08-gcc-tests.log"
 $logs += $log
-New-Log $log '08: GCC with UBSan, ASan and _GLIBCXX_ASSERTIONS, all tests (ctest -V)' ($header + @(
+New-Log $log '08: GCC with UBSan, ASan, LSan and _GLIBCXX_ASSERTIONS, all tests (ctest -V)' ($header + @(
     "# Build directory: $sanitizersDir"
     "# UBSAN_OPTIONS: $ubsanOptions"
     "# ASAN_OPTIONS: $asanOptions"
@@ -122,11 +122,11 @@ Write-Host ''
 Write-Host "Step $stepNo/${totalSteps}: Run tests with sanitizers" -ForegroundColor Cyan
 $test = "$($ctx.WslCmd) env UBSAN_OPTIONS=$ubsanOptions ASAN_OPTIONS=$asanOptions BOOST_TEST_COLOR_OUTPUT=no ctest --test-dir `"$sanitizersDir`" -j $($ctx.Jobs) -V --timeout 3600"
 Add-LogLine $log "# Tests: $test`r`n"
-$rc = Invoke-Streamed $test $log 'Running tests (UBSan/ASan)' -NoCounts
+$rc = Invoke-Streamed $test $log 'Running tests (UBSan/ASan/LSan)' -NoCounts
 Add-LogLine $log "`r`n# Tests exit code: $rc (non-zero if any test failed)"
 Add-LogLine $log "# End: $(Get-Stamp)"
 $text = [IO.File]::ReadAllText($log, $Utf8)
-$reports = ([regex]::Matches($text, 'runtime error:|ERROR: AddressSanitizer|Assertion .+ failed')).Count
+$reports = ([regex]::Matches($text, 'runtime error:|ERROR: (Address|Leak)Sanitizer|Assertion .+ failed')).Count
 Write-Host "Sanitizer reports and failed checks of the standard library: $reports"
 Write-RunEnd $rc ($logs | ForEach-Object { "Log: $_" })
 exit $rc
