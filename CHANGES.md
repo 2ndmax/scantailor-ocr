@@ -472,7 +472,7 @@ topic, not by version.
   project file is `<folder>/<folder name>.ScanTailor` or `--project-file <file>`, the output
   `<folder>/out` or `--output-folder <folder>`. An existing project file is refused, with the call
   that processes it.
-* **Steps, editing, inspection, export and the whole run:** `--first-step` / `--start-stage <step>`
+* **Steps, editing, inspection, export and the whole run:** `--first-step <step>`
   starts an existing-project run at `fix-orientation`, `split-pages`, `deskew`, `select-content`,
   `margins` or `output`, skipping earlier passes. `--last-step <step>` ends the run at one of those
   steps or `export` (`output` is the default). `--pages <spec>` limits processing, export,

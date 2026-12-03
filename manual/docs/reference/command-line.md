@@ -110,7 +110,7 @@ All `--color-detect-*` options require `--color-mode-detect`.
 
 | Option | Meaning |
 |---|---|
-| `--first-step <step>`, `--start-stage <step>` | Existing-project mode only: starts at `fix-orientation`, `split-pages`, `deskew`, `select-content`, `margins`, or `output`, skipping earlier passes. Cannot be later than `--last-step`. |
+| `--first-step <step>` | Existing-project mode only: starts at `fix-orientation`, `split-pages`, `deskew`, `select-content`, `margins`, or `output`, skipping earlier passes. Cannot be later than `--last-step`. |
 | `--last-step <step>` | Where the run ends: `fix-orientation`, `split-pages`, `deskew`, `select-content`, `margins`, `output` (default) or `export`. |
 | `--pages <spec>` | Processes or exports (or inspects/previews) only the selected pages: 1-based indices/ranges (e.g. `1,3-5`) and/or filenames with optional `:L` or `:R` side suffix (e.g. `IMG_0012.jpg`, `IMG_0012.jpg:L`). |
 | `--save-as <file>` | Existing-project mode (and `--relink`): saves to a new `.ScanTailor` path instead of overwriting the source project file; its folder must exist. Excludes `--no-save`. |

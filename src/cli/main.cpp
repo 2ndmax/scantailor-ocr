@@ -202,7 +202,7 @@ CliOptions configureParser(QCommandLineParser& parser) {
           CommandLineRun::tr("The folder the output of the new project goes to instead of <input>/out; it is "
                              "created when it doesn't exist."),
           CommandLineRun::tr("folder")),
-      QCommandLineOption(QStringList{QStringLiteral("first-step"), QStringLiteral("start-stage")},
+      QCommandLineOption(QStringLiteral("first-step"),
                          CommandLineRun::tr("The first step of the run on an existing project (skips earlier passes): "
                                             "fix-orientation, split-pages, deskew, select-content, margins or output."),
                          CommandLineRun::tr("step")),

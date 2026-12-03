@@ -72,7 +72,7 @@ class CommandLineRun {
      * The last step of the run; the export runs after the Output step when it is EXPORT.
      */
     LastStep lastStep = OUTPUT;
-    /** --first-step / --start-stage: optional starting step for existing projects (skips earlier passes). */
+    /** --first-step: optional starting step for existing projects (skips earlier passes). */
     std::optional<LastStep> firstStep;
 
     /**
