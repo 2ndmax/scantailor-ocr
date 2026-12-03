@@ -291,6 +291,8 @@ class MainWindow : public QMainWindow, private FilterUiInterface, private Ui::Ma
 
   void applyFilterResult(const FilterResultPtr& result);
 
+  void refillBatchWorkerPool();
+
   void advanceBatchProcessing();
 
   void finishBatchProcessing();

@@ -1454,12 +1454,7 @@ void MainWindow::finishBatchProcessing() {
   }
 }
 
-void MainWindow::advanceBatchProcessing() {
-  if (m_batchQueue->allProcessed()) {
-    finishBatchProcessing();
-    return;
-  }
-
+void MainWindow::refillBatchWorkerPool() {
   do {
     const BackgroundTaskPtr nextTask(m_batchQueue->takeForProcessing());
     if (!nextTask) {
@@ -1467,6 +1462,17 @@ void MainWindow::advanceBatchProcessing() {
     }
     m_workerThreadPool->submitTask(nextTask);
   } while (m_workerThreadPool->hasSpareCapacity());
+}
+
+void MainWindow::advanceBatchProcessing() {
+  if (m_batchQueue->allProcessed()) {
+    finishBatchProcessing();
+    return;
+  }
+
+  if (m_workerThreadPool->hasSpareCapacity()) {
+    refillBatchWorkerPool();
+  }
 
   const PageInfo page(m_batchQueue->selectedPage());
   if (!page.isNull()) {
@@ -1496,6 +1502,12 @@ void MainWindow::filterResult(const BackgroundTaskPtr& task, const FilterResultP
       invalidateThumbnailsOfImage(interactiveImage);
     }
     return;
+  }
+
+  // Refill the worker pool before GUI updates so worker threads stay busy while thumbnails and
+  // widgets refresh (and a UI error cannot stall the pool).
+  if (isBatchProcessingInProgress() && !m_batchQueue->allProcessed()) {
+    refillBatchWorkerPool();
   }
 
   // A task that failed with an exception has no result to show (the error is reported already);
