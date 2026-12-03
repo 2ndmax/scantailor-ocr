@@ -73,6 +73,7 @@ $inputs = @(
   @{ Run = '14'; What = 'Clazy (WSL): Qt static analyzer'; File = '14-clazy.log' }
   @{ Run = '15'; What = 'Valgrind (WSL): build'; File = '15-valgrind-build.log' }
   @{ Run = '15'; What = 'Valgrind (WSL): tests'; File = '15-valgrind-tests.log' }
+  @{ Run = '17'; What = 'Python MCP server (ruff + pytest)'; File = '17-mcp.log' }
 )
 
 Write-Host ''
@@ -362,6 +363,19 @@ foreach ($name in '12-appverif-tests.log', '12-appverif-tools.log', '12-appverif
       $file, $line = Find-Frame $lines $i $reCdbFrame
       Add-Finding 'AppVerifier' '12' 'crash' $file $line $event
     }
+  }
+}
+
+# Python MCP server (run 17): ruff lint warnings, format mismatches, mypy errors, failed pytest cases.
+foreach ($l in Read-Lines '17-mcp.log') {
+  if ($l -match '^(?<file>(?:src|tests)[\\/][^:]+?\.py):(?<line>\d+):\d+:\s+(?<check>[A-Z]+\d+)\s+(?<msg>.+)$') {
+    Add-Finding 'ruff' '17' $Matches.check "tools/mcp/$($Matches.file -replace '\\', '/')" ([int]$Matches.line) $Matches.msg
+  } elseif ($l -match '^Would reformat:\s+(?<file>.+?\.py)\s*$') {
+    Add-Finding 'ruff' '17' 'format' "tools/mcp/$($Matches.file -replace '\\', '/')" 0 'file would be reformatted'
+  } elseif ($l -match '^FAILED\s+(?<test>tests[\\/][^\s]+?)(?:\s+-\s+(?<msg>.*))?$') {
+    $file = ($Matches.test -split '::')[0]
+    $msg = if ($Matches.msg) { "$($Matches.test) - $($Matches.msg)" } else { $Matches.test }
+    Add-Finding 'pytest' '17' 'test-failure' "tools/mcp/$($file -replace '\\', '/')" 0 $msg
   }
 }
 

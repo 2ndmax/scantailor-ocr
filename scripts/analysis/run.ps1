@@ -56,6 +56,12 @@ function Test-EdgReady {
     if (-not $env:EDG_ROOT) { $env:EDG_ROOT = [Environment]::GetEnvironmentVariable('EDG_ROOT', 'User') }
     return [bool]($env:EDG_ROOT -and (Test-Path "$env:EDG_ROOT\build\msvc-release\bin\cpfe.exe"))
 }
+function Test-McpAnalysisReady {
+    $venvBin = "$Root\tools\mcp\.venv\Scripts"
+    if (-not (Test-Path "$venvBin\pytest.exe") -or -not (Test-Path "$venvBin\ruff.exe")) { return $false }
+    $fromEnv = @($env:SCANTAILOR_OCR_CLI, [Environment]::GetEnvironmentVariable('SCANTAILOR_OCR_CLI', 'User'))
+    return [bool](Find-Tool 'scantailor-ocr-cli' ($fromEnv + @("$Root\build\scantailor-ocr-cli.exe")))
+}
 
 $entries = @(
     @{ Id = 'msvc-analyze'; Group = 'Static analysis (Windows)'; Indent = 0
@@ -99,6 +105,10 @@ $entries = @(
        Title = 'Application Verifier (admin)'
        Script = "$PSScriptRoot\windows\appverifier.ps1"; Log = '12-appverif-tests.log'; BuildLog = '12-appverif-build.log'
        Ready = { [bool]((Find-AppVerif) -and (Find-Cdb)) }; SupportsSkipBuild = $true }
+    @{ Id = 'mcp'; Group = 'Runtime & fuzzing (Windows)'; Indent = 0
+       Title = 'Python MCP server (ruff + pytest against CLI)'
+       Script = "$PSScriptRoot\windows\mcp.ps1"; Log = '17-mcp.log'
+       Ready = { Test-McpAnalysisReady }; SupportsSkipBuild = $false }
 
     @{ Id = 'gcc'; Group = 'Linux / WSL analysis'; Indent = 0
        Title = 'GCC warnings, -fanalyzer, UBSan + ASan + tests'
@@ -127,8 +137,8 @@ foreach ($e in $entries) { $byId[$e.Id] = $e }
 
 $groups = @{
     'windows-static'  = @('msvc-analyze', 'clang-tidy', 'cppcheck', 'edg', 'msvc-cxx20', 'msvc-zc-preprocessor', 'clang-cl')
-    'windows-runtime' = @('sanitizers', 'fuzz', 'appverifier')
-    'windows'         = @('msvc-analyze', 'clang-tidy', 'cppcheck', 'edg', 'msvc-cxx20', 'msvc-zc-preprocessor', 'clang-cl', 'sanitizers', 'fuzz', 'appverifier')
+    'windows-runtime' = @('sanitizers', 'fuzz', 'appverifier', 'mcp')
+    'windows'         = @('msvc-analyze', 'clang-tidy', 'cppcheck', 'edg', 'msvc-cxx20', 'msvc-zc-preprocessor', 'clang-cl', 'sanitizers', 'fuzz', 'appverifier', 'mcp')
     'wsl'             = @('gcc', 'tsan', 'clazy', 'valgrind', 'coverage')
     'all'             = @($entries | ForEach-Object { $_.Id })
 }
