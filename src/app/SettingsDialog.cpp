@@ -50,8 +50,7 @@ SettingsDialog::SettingsDialog(QWidget* parent) : QDialog(parent) {
   });
   updateAccentColorDisplay();
 
-  {
-    auto* app = static_cast<Application*>(qApp);
+  if (auto* app = qobject_cast<Application*>(qApp)) {
     for (const QString& locale : app->getLanguagesList()) {
       // Each language in its own name, so it is findable even if the interface is in a language one cannot read.
       QString languageName = QLocale(locale).nativeLanguageName();
@@ -60,6 +59,8 @@ SettingsDialog::SettingsDialog(QWidget* parent) : QDialog(parent) {
     m_initialLanguage = app->getCurrentLocale();
     ui.languageBox->setCurrentIndex(std::max(0, ui.languageBox->findData(m_initialLanguage)));
     ui.languageBox->setEnabled(ui.languageBox->count() > 1);
+  } else {
+    ui.languageBox->setEnabled(false);
   }
 
   ui.unitsBox->addItem(tr("Pixels"), unitsToString(PIXELS));

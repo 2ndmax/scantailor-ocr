@@ -5,6 +5,7 @@
 
 #include <ApplicationSettings.h>
 #include <AutoImportUtils.h>
+#include <DefaultParamsDialog.h>
 #include <Dpi.h>
 #include <ExportView.h>
 #include <FixDpiDialog.h>
@@ -16,6 +17,10 @@
 #include <ProcessingOptions.h>
 #include <ProjectFilesDialog.h>
 #include <ProjectPages.h>
+#include <RelinkablePath.h>
+#include <RelinkingDialog.h>
+#include <RelinkingModel.h>
+#include <SettingsDialog.h>
 #include <StateIcon.h>
 #include <ThumbnailPixmapCache.h>
 #include <ThumbnailSequence.h>
@@ -23,15 +28,24 @@
 #include <QAbstractItemModelTester>
 #include <QAbstractProxyModel>
 #include <QApplication>
+#include <QCheckBox>
+#include <QComboBox>
 #include <QCoreApplication>
+#include <QDialogButtonBox>
+#include <QFile>
 #include <QGraphicsItem>
 #include <QGraphicsView>
 #include <QLineEdit>
 #include <QListWidget>
 #include <QMessageBox>
 #include <QMouseEvent>
+#include <QPushButton>
+#include <QRadioButton>
+#include <QSignalSpy>
+#include <QTabWidget>
 #include <QTemporaryDir>
 #include <QTimer>
+#include <QTreeView>
 #include <QVBoxLayout>
 #include <QtTest/QtTest>
 #include <memory>
@@ -232,4 +246,168 @@ void TestAppUiQt::testMainWindowHidesRemovedKeepOwnershipWidgetsAndGuardsAutoImp
   files[0].imageInfo()[0] = ImageMetadata(QSize(100, 100), Dpi(300, 300));
   pages->updateMetadataFrom(files);
   QCOMPARE(auto_import_utils::countImagesWithoutDpi(*pages), 0);
+}
+
+void TestAppUiQt::testDefaultParamsDialogOpenSwitchTabsAndInteract() {
+  DefaultParamsDialog dialog;
+  dialog.show();
+  QCoreApplication::processEvents();
+
+  auto* tabs = dialog.findChild<QTabWidget*>();
+  QVERIFY(tabs != nullptr);
+  QVERIFY(tabs->count() >= 5);
+
+  // Visit every tab and exercise visible combo boxes and checkboxes without crashing or leaking.
+  for (int i = 0; i < tabs->count(); ++i) {
+    tabs->setCurrentIndex(i);
+    QCoreApplication::processEvents();
+  }
+
+  // Exercise combo boxes (color mode, threshold method, alignment, dewarping, etc.) on the Output/Margins tabs.
+  for (QComboBox* combo : dialog.findChildren<QComboBox*>()) {
+    if (!combo->isEnabled() || (combo->count() < 2) || (combo->objectName() == QLatin1String("profileCB"))) {
+      continue;
+    }
+    const int orig = combo->currentIndex();
+    combo->setCurrentIndex((orig + 1) % combo->count());
+    QCoreApplication::processEvents();
+    combo->setCurrentIndex(orig);
+    QCoreApplication::processEvents();
+  }
+
+  // Exercise enabled checkboxes (toggling and restoring so no profile save prompt is triggered on reject).
+  for (QCheckBox* cb : dialog.findChildren<QCheckBox*>()) {
+    if (!cb->isEnabled()) {
+      continue;
+    }
+    const bool orig = cb->isChecked();
+    cb->setChecked(!orig);
+    QCoreApplication::processEvents();
+    cb->setChecked(orig);
+    QCoreApplication::processEvents();
+  }
+
+  dialog.reject();
+  QCoreApplication::processEvents();
+}
+
+void TestAppUiQt::testRelinkingModelTreePrefixReplaceAndMergeRejection() {
+  QTemporaryDir dir;
+  QVERIFY(dir.isValid());
+  const QString existingDir = dir.filePath(QStringLiteral("existing"));
+  const QString missingDir = dir.filePath(QStringLiteral("missing_orig"));
+  const QString outDir = dir.filePath(QStringLiteral("out"));
+  const QString newOutDir = dir.filePath(QStringLiteral("out_moved"));
+  QVERIFY(QDir().mkpath(existingDir));
+  QVERIFY(QDir().mkpath(outDir));
+
+  auto touch = [](const QString& path) {
+    QFile f(path);
+    return f.open(QIODevice::WriteOnly) && (f.write("x") == 1);
+  };
+  const QString fileA = existingDir + QStringLiteral("/a.tif");
+  const QString fileB = existingDir + QStringLiteral("/b.tif");
+  const QString missingA = missingDir + QStringLiteral("/a.tif");
+  QVERIFY(touch(fileA));
+  QVERIFY(touch(fileB));
+
+  RelinkingModel model;
+  QAbstractItemModelTester tester(&model, QAbstractItemModelTester::FailureReportingMode::QtTest);
+  Q_UNUSED(tester);
+
+  model.addPath(RelinkablePath(outDir, RelinkablePath::Dir));
+  model.addPath(RelinkablePath(fileA, RelinkablePath::File));
+  model.addPath(RelinkablePath(missingA, RelinkablePath::File));
+
+  QVERIFY(model.hasOutputDir());
+  QCOMPARE(model.outputDir(), RelinkablePath::normalize(outDir));
+  QCOMPARE(model.fileCount(), 2);
+  QVERIFY(QTest::qWaitFor([&model] { return !model.isStatusUpdatePending(); }, 5000));
+  QCOMPARE(model.missingFileCount(), 1);
+
+  for (const RelinkingModel::State st : {RelinkingModel::AllPresent, RelinkingModel::SomeMissing,
+                                         RelinkingModel::FolderMissing, RelinkingModel::StatePending}) {
+    QVERIFY(!RelinkingModel::stateIcon(st).isNull());
+  }
+
+  // Attempting to relink missingDir/a.tif onto existingDir/a.tif must be rejected as a merge collision.
+  RelinkingModel::Merge merge;
+  QVERIFY(!model.replacePrefix(missingDir, existingDir, RelinkablePath::Dir, &merge));
+  QCOMPARE(merge.count, 1);
+
+  // Relinking missingDir/a.tif to existingDir/b.tif succeeds and clears the missing file count.
+  QVERIFY(model.replacePrefix(missingA, fileB, RelinkablePath::File, &merge));
+  QVERIFY(QTest::qWaitFor([&model] { return !model.isStatusUpdatePending(); }, 5000));
+  QCOMPARE(model.missingFileCount(), 0);
+  QCOMPARE(model.relinker()->substitutionPathFor(RelinkablePath(missingA, RelinkablePath::File)),
+           RelinkablePath::normalize(fileB));
+
+  // Output directory can be relinked independently.
+  model.setOutputDir(newOutDir);
+  QCOMPARE(model.outputDir(), RelinkablePath::normalize(newOutDir));
+  QCOMPARE(model.relinker()->substitutionPathFor(RelinkablePath(outDir, RelinkablePath::Dir)),
+           RelinkablePath::normalize(newOutDir));
+}
+
+void TestAppUiQt::testRelinkingDialogShowFilterAndEdit() {
+  QTemporaryDir dir;
+  QVERIFY(dir.isValid());
+  const QString scansDir = dir.filePath(QStringLiteral("scans"));
+  const QString missingDir = dir.filePath(QStringLiteral("old_scans"));
+  const QString outDir = dir.filePath(QStringLiteral("out"));
+  const QString projectPath = dir.filePath(QStringLiteral("book.ScanTailor"));
+  QVERIFY(QDir().mkpath(scansDir));
+  QVERIFY(QDir().mkpath(outDir));
+
+  QFile f(scansDir + QStringLiteral("/p1.tif"));
+  QVERIFY(f.open(QIODevice::WriteOnly));
+  f.write("data");
+  f.close();
+
+  RelinkingDialog dialog(projectPath);
+  dialog.pathCollector()(RelinkablePath(outDir, RelinkablePath::Dir));
+  dialog.pathCollector()(RelinkablePath(scansDir + QStringLiteral("/p1.tif"), RelinkablePath::File));
+  dialog.pathCollector()(RelinkablePath(missingDir + QStringLiteral("/p2.tif"), RelinkablePath::File));
+
+  dialog.show();
+  QCoreApplication::processEvents();
+  QTest::qWait(50);
+
+  if (auto* cb = dialog.findChild<QCheckBox*>()) {
+    cb->setChecked(true);
+    QCoreApplication::processEvents();
+    cb->setChecked(false);
+    QCoreApplication::processEvents();
+  }
+  if (auto* tree = dialog.findChild<QTreeView*>()) {
+    if (tree->model() && (tree->model()->rowCount() > 0)) {
+      tree->setCurrentIndex(tree->model()->index(0, 0));
+      QCoreApplication::processEvents();
+    }
+  }
+  QVERIFY(dialog.relinker() != nullptr);
+  dialog.reject();
+  QCoreApplication::processEvents();
+}
+
+void TestAppUiQt::testSettingsDialogOpenToggleAndCommit() {
+  SettingsDialog dialog;
+  QSignalSpy changedSpy(&dialog, &SettingsDialog::settingsChanged);
+  dialog.show();
+  QCoreApplication::processEvents();
+
+  // Toggle the first enabled checkbox and accept the dialog to exercise commitChanges().
+  for (QCheckBox* cb : dialog.findChildren<QCheckBox*>()) {
+    if (cb->isEnabled()) {
+      cb->setChecked(!cb->isChecked());
+      break;
+    }
+  }
+  auto* buttonBox = dialog.findChild<QDialogButtonBox*>();
+  QVERIFY(buttonBox != nullptr);
+  auto* okButton = buttonBox->button(QDialogButtonBox::Ok);
+  QVERIFY(okButton != nullptr);
+  okButton->click();
+  QCoreApplication::processEvents();
+  QCOMPARE(changedSpy.count(), 1);
 }
