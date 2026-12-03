@@ -87,10 +87,24 @@ New-Log $testLog '16: Clang code coverage, all tests (ctest -V)' ($header + @(
 Write-Host ''
 Write-Host 'Running tests with coverage instrumentation' -ForegroundColor Cyan
 $testJobs = [math]::Max(1, [int][math]::Floor($ctx.Jobs / 2))
-$test = "$($ctx.WslCmd) env `"LLVM_PROFILE_FILE=$profrawDir/%p-%m.profraw`" QT_QPA_PLATFORM=offscreen " +
-        "BOOST_TEST_COLOR_OUTPUT=no ctest --test-dir `"$buildDir`" -j $testJobs -V --timeout 1800"
+# Run ctest via a bash script so Windows cmd.exe (used by Invoke-Streamed) never strips %p-%m%.
+$ctestScript = @"
+#!/usr/bin/env bash
+export LLVM_PROFILE_FILE="$profrawDir/%p-%m.profraw"
+export QT_QPA_PLATFORM=offscreen
+export BOOST_TEST_COLOR_OUTPUT=no
+exec ctest --test-dir "$buildDir" -j $testJobs -V --timeout 1800
+"@ -replace "`r`n", "`n"
+$ctestScriptWin = Join-Path $OutDir '.run-ctest.sh'
+$ctestScriptWsl = ConvertTo-WslPath $ctestScriptWin
+[IO.File]::WriteAllText($ctestScriptWin, $ctestScript + "`n", $Utf8)
+$test = "$($ctx.WslCmd) bash `"$ctestScriptWsl`""
 Add-LogLine $testLog "# Tests: $test`r`n"
-$testRc = Invoke-Streamed $test $testLog "Running tests (coverage, -j $testJobs)" -NoCounts
+try {
+    $testRc = Invoke-Streamed $test $testLog "Running tests (coverage, -j $testJobs)" -NoCounts
+} finally {
+    Remove-Item -LiteralPath $ctestScriptWin -Force -ErrorAction SilentlyContinue
+}
 Add-LogLine $testLog "`r`n# Tests exit code: $testRc (non-zero if any test failed)"
 Add-LogLine $testLog "# End: $(Get-Stamp)"
 
