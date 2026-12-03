@@ -3,6 +3,7 @@
 
 #include "Grayscale.h"
 
+#include <QtEndian>
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -424,14 +425,16 @@ void GrayscaleHistogram::fromMonoMSBImage(const QImage& img, const BinaryImage& 
     int i = 0;
     for (; i < lastWordIdx; ++i) {
       const uint32_t maskWord = maskLine[i];
-      numBits1 += countNonZeroBits(line[i] & maskWord);
-      numBits0 += countNonZeroBits(~line[i] & maskWord);
+      const uint32_t word = qFromBigEndian(line[i]);
+      numBits1 += countNonZeroBits(word & maskWord);
+      numBits0 += countNonZeroBits(~word & maskWord);
     }
 
     // The last (possibly incomplete) word.
     const uint32_t maskWord = maskLine[i] & lastWordMask;
-    numBits1 += countNonZeroBits(line[i] & maskWord);
-    numBits0 += countNonZeroBits(~line[i] & maskWord);
+    const uint32_t word = qFromBigEndian(line[i]);
+    numBits1 += countNonZeroBits(word & maskWord);
+    numBits0 += countNonZeroBits(~word & maskWord);
   }
 
   QRgb color0 = 0xffffffff;

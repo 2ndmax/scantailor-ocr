@@ -646,10 +646,16 @@ BinaryImage BinaryImage::fromMono(const QImage& image) {
     }
   }
 
+  const int lastWordIdx = dstWpl - 1;
+  const int lastWordUnusedBits = (dstWpl << 5) - width;
+  const uint32_t lastWordMask = ~uint32_t(0) << lastWordUnusedBits;
+
   for (int i = height; i > 0; --i) {
-    for (int j = 0; j < dstWpl; ++j) {
+    int j = 0;
+    for (; j < lastWordIdx; ++j) {
       dstLine[j] = qFromBigEndian(srcLine[j]) ^ modifier;
     }
+    dstLine[j] = (qFromBigEndian(srcLine[j]) ^ modifier) & lastWordMask;
     srcLine += srcWpl;
     dstLine += dstWpl;
   }
@@ -681,19 +687,23 @@ BinaryImage BinaryImage::fromMono(const QImage& image, const QRect& rect) {
     }
   }
 
+  const int lastWordIdx = (width - 1) >> 5;
+  const uint32_t lastWordMask = ~uint32_t(0) << dstLastWordUnusedBits;
+
   if (word1UnusedBits == 0) {
     // It's not just an optimization. The code in the other branch
     // is not going to work for this case because uint32_t << 32
     // does not actually clear the word.
     for (int i = height; i > 0; --i) {
-      for (int j = 0; j < dstWpl; ++j) {
+      int j = 0;
+      for (; j < lastWordIdx; ++j) {
         dstLine[j] = qFromBigEndian(srcLine[j]) ^ modifier;
       }
+      dstLine[j] = (qFromBigEndian(srcLine[j]) ^ modifier) & lastWordMask;
       srcLine += srcWpl;
       dstLine += dstWpl;
     }
   } else {
-    const int lastWordIdx = (width - 1) >> 5;
     for (int i = height; i > 0; --i) {
       int j = 0;
       uint32_t nextWord = qFromBigEndian(srcLine[j]);
@@ -710,7 +720,7 @@ BinaryImage BinaryImage::fromMono(const QImage& image, const QRect& rect) {
       if (dstLastWordUnusedBits < word1UnusedBits) {
         lastWord |= qFromBigEndian(srcLine[j + 1]) >> word2UnusedBits;
       }
-      dstLine[j] = lastWord ^ modifier;
+      dstLine[j] = (lastWord ^ modifier) & lastWordMask;
 
       srcLine += srcWpl;
       dstLine += dstWpl;

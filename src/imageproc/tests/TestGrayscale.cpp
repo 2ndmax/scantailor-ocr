@@ -8,6 +8,7 @@
 
 #include <QImage>
 #include <boost/test/unit_test.hpp>
+#include <cstring>
 #include <limits>
 #include <random>
 
@@ -28,6 +29,7 @@ BOOST_AUTO_TEST_CASE(test_mono_to_grayscale) {
   const int h = 64;
 
   QImage mono(w, h, QImage::Format_Mono);
+  std::memset(mono.bits(), 0, static_cast<size_t>(mono.sizeInBytes()));
   mono.setColorCount(2);
   mono.setColor(0, 0xff000000);
   mono.setColor(1, 0xffffffff);
@@ -177,6 +179,36 @@ BOOST_AUTO_TEST_CASE(test_mono_histogram_accumulates_identical_palette_grays) {
   mask.setPixel(2, 1, BLACK);
   const GrayscaleHistogram maskedHist(mono, mask);
   BOOST_CHECK_EQUAL(maskedHist[100], 3);
+}
+
+BOOST_AUTO_TEST_CASE(test_mono_histogram_masked_distinct_palette_colors) {
+  // Regression test: GrayscaleHistogram::fromMonoMSBImage must convert QImage::Format_Mono
+  // words from big-endian before masking against host-endian BinaryImage words.
+  for (const int width : {4, 40}) {
+    QImage mono(width, 2, QImage::Format_Mono);
+    std::memset(mono.bits(), 0, static_cast<size_t>(mono.sizeInBytes()));
+    mono.setColorCount(2);
+    mono.setColor(0, qRgb(20, 20, 20));
+    mono.setColor(1, qRgb(220, 220, 220));
+    mono.setPixel(0, 0, 1);
+    mono.setPixel(2, 1, 1);
+    if (width > 32) {
+      mono.setPixel(33, 0, 1);
+    }
+
+    BinaryImage mask(width, 2, WHITE);
+    mask.setPixel(0, 0, BLACK);  // color 1 (220)
+    mask.setPixel(1, 0, BLACK);  // color 0 (20)
+    mask.setPixel(2, 1, BLACK);  // color 1 (220)
+    if (width > 32) {
+      mask.setPixel(33, 0, BLACK);  // color 1 (220)
+      mask.setPixel(35, 1, BLACK);  // color 0 (20)
+    }
+
+    const GrayscaleHistogram maskedHist(mono, mask);
+    BOOST_CHECK_EQUAL(maskedHist[20], width > 32 ? 2 : 1);
+    BOOST_CHECK_EQUAL(maskedHist[220], width > 32 ? 3 : 2);
+  }
 }
 
 BOOST_AUTO_TEST_SUITE_END()

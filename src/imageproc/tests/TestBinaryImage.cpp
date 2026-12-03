@@ -8,6 +8,7 @@
 
 #include <QImage>
 #include <boost/test/unit_test.hpp>
+#include <cstring>
 #include <random>
 
 #include "Utils.h"
@@ -28,6 +29,7 @@ BOOST_AUTO_TEST_CASE(test_from_to_qimage) {
   const int h = 64;
   QImage qimgArgb32(w, h, QImage::Format_ARGB32);
   QImage qimgMono(w, h, QImage::Format_Mono);
+  std::memset(qimgMono.bits(), 0, static_cast<size_t>(qimgMono.sizeInBytes()));
   qimgMono.setColorCount(2);
   qimgMono.setColor(0, 0xffffffff);
   qimgMono.setColor(1, 0xff000000);

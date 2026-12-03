@@ -234,11 +234,14 @@ static GrayImage scaleGrayToGray(const GrayImage& src, const QSize& dstSize) {
   for (int dy1 = 1; dy1 <= dh; ++dy1, dstLine += dstStride) {
     const int sy32top = sy32bottom;
     sy32bottom = (int) (dy1 * dy2sy32);
-    const int sytop = sy32top >> 5;
-    const int sybottom = (sy32bottom - 1) >> 5;
+    // When dh > 32 * sh, dy2sy32 < 1 so sy32bottom can equal sy32top (giving sybottom = -1 on dy1 = 1
+    // and totalArea = 0). Clamp the per-pixel interval end without altering sy32bottom for the next row.
+    const int sy32end = std::max(sy32bottom, sy32top + 1);
+    const int sytop = std::min(sy32top >> 5, sh - 1);
+    const int sybottom = std::min((sy32end - 1) >> 5, sh - 1);
     const uint64_t topFraction = 32 - (sy32top & 31);
-    const uint64_t bottomFraction = sy32bottom - (sybottom << 5);
-    assert(sybottom < sh);  // calc32xRatio2() ensures that.
+    const uint64_t bottomFraction = sy32end - (sybottom << 5);
+    assert(sytop >= 0 && sytop <= sybottom && sybottom < sh);
     const uint64_t topArea = topFraction << 5;
     const uint64_t bottomArea = bottomFraction << 5;
 
@@ -248,11 +251,12 @@ static GrayImage scaleGrayToGray(const GrayImage& src, const QSize& dstSize) {
     for (int dx = 0; dx < dw; ++dx) {
       const int sx32left = sx32right;
       sx32right = (int) ((dx + 1) * dx2sx32);
-      const int sxleft = sx32left >> 5;
-      const int sxright = (sx32right - 1) >> 5;
+      const int sx32end = std::max(sx32right, sx32left + 1);
+      const int sxleft = std::min(sx32left >> 5, sw - 1);
+      const int sxright = std::min((sx32end - 1) >> 5, sw - 1);
       const uint64_t leftFraction = 32 - (sx32left & 31);
-      const uint64_t rightFraction = sx32right - (sxright << 5);
-      assert(sxright < sw);  // calc32xRatio2() ensures that.
+      const uint64_t rightFraction = sx32end - (sxright << 5);
+      assert(sxleft >= 0 && sxleft <= sxright && sxright < sw);
       const uint8_t* srcLine = srcLineConst;
       uint64_t grayLevel = 0;
 
@@ -263,7 +267,7 @@ static GrayImage scaleGrayToGray(const GrayImage& src, const QSize& dstSize) {
           continue;
         } else {
           // dst pixel maps to a horizontal line of src pixels
-          const uint64_t vertFraction = sy32bottom - sy32top;
+          const uint64_t vertFraction = sy32end - sy32top;
           const uint64_t leftArea = vertFraction * leftFraction;
           const uint64_t middleArea = vertFraction << 5;
           const uint64_t rightArea = vertFraction * rightFraction;
@@ -278,7 +282,7 @@ static GrayImage scaleGrayToGray(const GrayImage& src, const QSize& dstSize) {
         }
       } else if (sxleft == sxright) {
         // dst pixel maps to a vertical line of src pixels
-        const uint64_t horFraction = sx32right - sx32left;
+        const uint64_t horFraction = sx32end - sx32left;
         const uint64_t lineTopArea = horFraction * topFraction;
         const uint64_t middleArea = horFraction << 5;
         const uint64_t lineBottomArea = horFraction * bottomFraction;
@@ -338,7 +342,7 @@ static GrayImage scaleGrayToGray(const GrayImage& src, const QSize& dstSize) {
         grayLevel += srcLine[sxright] * bottomrightArea;
       }
 
-      const uint64_t totalArea = static_cast<uint64_t>(sy32bottom - sy32top) * (sx32right - sx32left);
+      const uint64_t totalArea = static_cast<uint64_t>(sy32end - sy32top) * (sx32end - sx32left);
       const uint64_t pixValue = std::min<uint64_t>((grayLevel + (totalArea >> 1)) / totalArea, 255);
       assert(pixValue < 256);
       dstLine[dx] = static_cast<uint8_t>(pixValue);

@@ -946,7 +946,9 @@ BOOST_AUTO_TEST_CASE(test_jpeg2000) {
   BOOST_CHECK(high.size() < PdfImageEncoder::encodeJpeg2000(rgb, 100, &components).size());
 
   // Tiny images work, too.
-  BOOST_CHECK(!PdfImageEncoder::encodeJpeg2000(QImage(1, 1, QImage::Format_RGB32), 85, &components).isEmpty());
+  QImage tiny(1, 1, QImage::Format_RGB32);
+  tiny.fill(Qt::white);
+  BOOST_CHECK(!PdfImageEncoder::encodeJpeg2000(tiny, 85, &components).isEmpty());
 }
 
 BOOST_AUTO_TEST_CASE(test_prepare_jpeg2000_page) {

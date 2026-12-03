@@ -21,6 +21,7 @@
 #include <QPainter>
 #include <QString>
 
+#include <cstring>
 #include <map>
 #include <set>
 #include <utility>
@@ -43,7 +44,9 @@ inline bool writeFile(const QString& path, const QByteArray& content) {
 inline QImage whiteMonoImage(const int width, const int height) {
   QImage image(width, height, QImage::Format_Mono);
   image.setColorTable({qRgb(255, 255, 255), qRgb(0, 0, 0)});
-  image.fill(0);
+  if (!image.isNull()) {
+    std::memset(image.bits(), 0, static_cast<size_t>(image.sizeInBytes()));
+  }
   return image;
 }
 

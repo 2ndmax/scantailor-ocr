@@ -165,6 +165,25 @@ BOOST_AUTO_TEST_CASE(test_large_downscale_does_not_overflow) {
   }
 }
 
+BOOST_AUTO_TEST_CASE(test_extreme_upscale_does_not_underflow) {
+  // Scaling by > 32x along one axis while downscaling along the other enters the generic
+  // area-averaging path with dx2sx32 < 1.0 (or dy2sy32 < 1.0). Previously this produced
+  // sxright = -1 (1-byte heap-buffer-underflow) and totalArea = 0 (division by zero).
+  for (const std::pair<QSize, QSize> sizes :
+       {std::pair{QSize(1, 10), QSize(64, 5)}, std::pair{QSize(10, 1), QSize(5, 64)},
+        std::pair{QSize(2, 20), QSize(100, 10)}, std::pair{QSize(20, 2), QSize(10, 100)}}) {
+    GrayImage src(sizes.first);
+    src.fill(123);
+    const GrayImage dst(scaleToGray(src, sizes.second));
+    BOOST_REQUIRE(dst.size() == sizes.second);
+    for (int y = 0; y < dst.height(); ++y) {
+      for (int x = 0; x < dst.width(); ++x) {
+        BOOST_REQUIRE_EQUAL(int(dst.data()[y * dst.stride() + x]), 123);
+      }
+    }
+  }
+}
+
 BOOST_AUTO_TEST_SUITE_END()
 }  // namespace tests
 }  // namespace imageproc
