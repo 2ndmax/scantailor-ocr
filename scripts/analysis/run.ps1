@@ -62,15 +62,15 @@ $entries = @(
        Title = 'MSVC /W4 /analyze (base build for 2-4)'
        Script = "$PSScriptRoot\windows\msvc-analyze.ps1"; Log = '01-msvc-analyze.log'
        Ready = { [bool]$Vs }; SupportsSkipBuild = $false }
-    @{ Id = 'clang-tidy'; Group = 'Static analysis (Windows)'; Indent = 1
+    @{ Id = 'clang-tidy'; Group = 'Static analysis (Windows)'; Indent = 0
        Title = 'clang-tidy (uses MSVC analyze build)'
        Script = "$PSScriptRoot\windows\clang-tidy.ps1"; Log = '02-clang-tidy.log'
        Ready = { [bool]($Vs -and (Test-Path "$LlvmBin\clang-tidy.exe")) }; SupportsSkipBuild = $false }
-    @{ Id = 'cppcheck'; Group = 'Static analysis (Windows)'; Indent = 1
+    @{ Id = 'cppcheck'; Group = 'Static analysis (Windows)'; Indent = 0
        Title = 'cppcheck (uses MSVC analyze build)'
        Script = "$PSScriptRoot\windows\cppcheck.ps1"; Log = '03-cppcheck.xml'
        Ready = { [bool](Find-Cppcheck) }; SupportsSkipBuild = $false }
-    @{ Id = 'edg'; Group = 'Static analysis (Windows)'; Indent = 1
+    @{ Id = 'edg'; Group = 'Static analysis (Windows)'; Indent = 0
        Title = 'EDG C++ front end (uses MSVC analyze build)'
        Script = "$PSScriptRoot\windows\edg.ps1"; Log = '04-edg.log'
        Ready = { Test-EdgReady }; SupportsSkipBuild = $false }

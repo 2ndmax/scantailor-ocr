@@ -173,16 +173,38 @@ function Invoke-Logged([string]$Log, [string]$Exe, [string]$ArgLine, [int]$Timeo
             Remove-Item -Recurse -Force $ResultDir -ErrorAction SilentlyContinue
             New-Item -ItemType Directory -Force $ResultDir | Out-Null
         }
+        $totalCases = if ($IsTest -and -not $ResultDir) { Get-BoostTestCaseCount "$BuildDir\$Exe" } else { 0 }
+        $state = @{ Pos = [long]0; Seen = 0; LastName = '' }
         $onTick = {
             param([TimeSpan]$elapsed)
             $detail = ''
             if ($ResultDir -and (Test-Path -LiteralPath $ResultDir)) {
                 $files = @(Get-ChildItem -LiteralPath $ResultDir -File -ErrorAction SilentlyContinue | Sort-Object LastWriteTime)
                 if ($files.Count) { $detail = " - $($files.Count) suite(s), last: $($files[-1].BaseName)" }
-            } else {
-                $tail = Read-FileTail $tmpOut 4096
-                $m = [regex]::Matches($tail, 'Entering test (?:suite|case) "([^"]+)"')
-                if ($m.Count) { $detail = " - $($m[$m.Count - 1].Groups[1].Value)" }
+            } elseif (Test-Path -LiteralPath $tmpOut) {
+                try {
+                    $fs = [IO.File]::Open($tmpOut, 'Open', 'Read', 'ReadWrite')
+                    try {
+                        if ($fs.Length -gt $state.Pos) {
+                            [void]$fs.Seek($state.Pos, [IO.SeekOrigin]::Begin)
+                            $chunk = (New-Object IO.StreamReader($fs, $Utf8)).ReadToEnd()
+                            $state.Pos = $fs.Position
+                            $m = [regex]::Matches($chunk, 'Entering test case "([^"]+)"')
+                            if ($m.Count) {
+                                $state.Seen += $m.Count
+                                $state.LastName = $m[$m.Count - 1].Groups[1].Value
+                            }
+                        }
+                    } finally { $fs.Dispose() }
+                } catch {}
+                if ($state.LastName) {
+                    if ($totalCases -gt 0) {
+                        $pct = [math]::Min(100, [int](100 * $state.Seen / $totalCases))
+                        $detail = " [$($state.Seen)/$totalCases] ${pct}% $($state.LastName)"
+                    } else {
+                        $detail = " - $($state.LastName)"
+                    }
+                }
             }
             return "Running $Exe$detail | $($elapsed.ToString('hh\:mm\:ss'))"
         }

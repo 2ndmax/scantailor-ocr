@@ -198,7 +198,8 @@ function Read-YesNo([string]$Question, [bool]$Default) {
 # cppcheck ("12/345 files checked"), else $Activity, with the warnings and errors so far and the
 # time; errors are shown in full as well. Returns the exit code.
 # Code page 65001 makes the compilers write their (localized) messages as UTF-8, like the log header.
-function Invoke-Streamed([string]$CommandLine, [string]$Log, [string]$Activity = 'Running') {
+function Invoke-Streamed([string]$CommandLine, [string]$Log, [string]$Activity = 'Running',
+                         [switch]$NoCounts, [int]$TotalTests = 0) {
     $tmpCmd = Join-Path ([IO.Path]::GetTempPath()) ('st-cmd-' + [guid]::NewGuid().ToString('N') + '.cmd')
     [IO.File]::WriteAllLines($tmpCmd, @('@echo off', 'chcp 65001 >nul', $CommandLine), $Utf8)
     $writer = New-Object IO.StreamWriter($Log, $true, $Utf8)
@@ -215,6 +216,13 @@ function Invoke-Streamed([string]$CommandLine, [string]$Log, [string]$Activity =
     $step = $Activity
     $warnings = 0
     $errors = 0
+    $seenTests = 0
+    $formatStatus = {
+        if ($NoCounts) {
+            return "{0} | {1:hh\:mm\:ss}" -f $step, $clock.Elapsed
+        }
+        return "{0} | {1} warnings, {2} errors | {3:hh\:mm\:ss}" -f $step, $warnings, $errors, $clock.Elapsed
+    }
     try {
         $psi = New-Object Diagnostics.ProcessStartInfo
         $psi.FileName = 'cmd.exe'
@@ -242,23 +250,35 @@ function Invoke-Streamed([string]$CommandLine, [string]$Log, [string]$Activity =
                     $step = "$Activity - #$($Matches[1]) $($Matches[2])"
                 } elseif ($line -match '^\s*(\d+)/(\d+)\s+Test\s+#\d+:\s+(\S+)') {
                     $step = "[$($Matches[1])/$($Matches[2])] $($Matches[3])"
-                } elseif ($line -match 'Entering test (?:suite|case) "([^"]+)"') {
-                    $step = "$Activity - $($Matches[1])"
+                } elseif ($line -match 'Entering test case "([^"]+)"') {
+                    $seenTests++
+                    if ($TotalTests -gt 0) {
+                        $pct = [math]::Min(100, [int](100 * $seenTests / $TotalTests))
+                        $step = "$Activity [$seenTests/$TotalTests] ${pct}% $($Matches[1])"
+                    } else {
+                        $step = "$Activity - $($Matches[1])"
+                    }
+                } elseif ($line -match 'Entering test suite "([^"]+)"') {
+                    if ($TotalTests -le 0) { $step = "$Activity - $($Matches[1])" }
                 }
-                # ninja's "FAILED:" line names the step of an error that is already counted.
-                if ($line -match ': (fatal )?error\b|^FAILED: |^CMake Error') {
-                    if ($line -notmatch '^FAILED: ') { $errors++ }
+                # Case-sensitive check avoids false alarms on Leptonica/Tesseract negative test messages
+                # like "5: Error opening data file ...".
+                $isError = ($line -cmatch ': (fatal )?error:' -or $line -cmatch '^FAILED: ' -or
+                            $line -cmatch '^CMake Error' -or $line -cmatch 'runtime error:' -or
+                            $line -cmatch 'ERROR: (AddressSanitizer|libFuzzer)')
+                if ($isError) {
+                    if ($line -cnotmatch '^FAILED: ') { $errors++ }
                     Write-Host $blank -NoNewline
                     Write-Host $line -ForegroundColor Red
                     $shownAt = -1000
-                } elseif ($line -match ': warning\b') {
+                } elseif ($line -cmatch ': warning:' -or $line -cmatch 'WARNING: ThreadSanitizer:') {
                     $warnings++
                 }
                 $readTask = $proc.StandardOutput.ReadLineAsync()
             }
             # Refresh status line at least every ~300ms (also ticks the clock during quiet periods).
             if ($clock.ElapsedMilliseconds - $shownAt -ge 300) {
-                $status = "{0} | {1} warnings, {2} errors | {3:hh\:mm\:ss}" -f $step, $warnings, $errors, $clock.Elapsed
+                $status = & $formatStatus
                 if ($status.Length -ge $width) { $status = $status.Substring(0, $width - 1) }
                 Write-Host ("`r" + $status.PadRight($width - 1)) -NoNewline
                 $shownAt = $clock.ElapsedMilliseconds
@@ -272,9 +292,10 @@ function Invoke-Streamed([string]$CommandLine, [string]$Log, [string]$Activity =
         Remove-Item -LiteralPath $tmpCmd -ErrorAction SilentlyContinue
         try { [Console]::OutputEncoding = $oldEncoding } catch {}
     }
-    $status = "{0} | {1} warnings, {2} errors | {3:hh\:mm\:ss}" -f $step, $warnings, $errors, $clock.Elapsed
-    Write-Host ("`r" + $status.PadRight($width - 1).Substring(0, $width - 1))
-    if ($rc -ne 0) { Write-Host "Exit code $rc; the details are in $Log" -ForegroundColor Red }
+    $status = & $formatStatus
+    if ($status.Length -ge $width) { $status = $status.Substring(0, $width - 1) }
+    Write-Host ("`r" + $status.PadRight($width - 1))
+    if ($rc -ne 0 -and -not $NoCounts) { Write-Host "Exit code $rc; the details are in $Log" -ForegroundColor Red }
     return $rc
 }
 

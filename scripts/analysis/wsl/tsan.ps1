@@ -77,9 +77,10 @@ Write-Host ''
 Write-Host 'Running tests under ThreadSanitizer' -ForegroundColor Cyan
 # setarch x86_64 -R disables ASLR for ctest and all spawned test processes: on Linux 6.6+ /
 # Ubuntu 24.04 (vm.mmap_rnd_bits=32), GCC 13's libtsan otherwise aborts with "unexpected memory mapping".
-$test = "$($ctx.WslCmd) setarch x86_64 -R env TSAN_OPTIONS=$tsanOptions BOOST_TEST_COLOR_OUTPUT=no ctest --test-dir `"$buildDir`" -V --timeout 3600"
+$testJobs = [math]::Max(1, [int][math]::Floor($ctx.Jobs / 2))
+$test = "$($ctx.WslCmd) setarch x86_64 -R env TSAN_OPTIONS=$tsanOptions BOOST_TEST_COLOR_OUTPUT=no ctest --test-dir `"$buildDir`" -j $testJobs -V --timeout 3600"
 Add-LogLine $log "# Tests: $test`r`n"
-$rc = Invoke-Streamed $test $log 'Running tests (TSan)'
+$rc = Invoke-Streamed $test $log "Running tests (TSan, -j $testJobs)" -NoCounts
 Add-LogLine $log "`r`n# Tests exit code: $rc (non-zero if any test failed)"
 Add-LogLine $log "# End: $(Get-Stamp)"
 $text = [IO.File]::ReadAllText($log, $Utf8)

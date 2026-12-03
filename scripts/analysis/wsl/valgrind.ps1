@@ -113,7 +113,39 @@ New-Log $log "15: Valgrind Memcheck ($($targets -join ', '))" ($header + @(
     "# XML reports: $xmlOutWin"
 ))
 
+# Inspects a Boost.Test binary via --list_content (fast native call) to return its top-level suites
+# sorted by test-case count descending (longest suites first for optimal parallel scheduling) and
+# total test-case count.
+function Get-BoostTestLayout([string]$WslBin) {
+    $res = Get-WslOutput "-d $WslDistro --exec env QT_QPA_PLATFORM=offscreen `"$WslBin`" --list_content"
+    $suites = New-Object System.Collections.Generic.List[object]
+    $current = $null
+    $totalCases = 0
+    foreach ($l in $res.Lines) {
+        if ($l -match '^([A-Za-z0-9_]+)\*?$') {
+            $current = [pscustomobject]@{ Name = $Matches[1]; Cases = 0 }
+            $suites.Add($current)
+        } elseif ($l -match '^\s+[A-Za-z0-9_]+\*?$') {
+            $totalCases++
+            if ($current) { $current.Cases++ }
+        }
+    }
+    return [pscustomobject]@{
+        Suites     = @($suites | Sort-Object Cases -Descending)
+        TotalCases = $totalCases
+    }
+}
+
+function Get-ValgrindErrorCount([string]$Pattern) {
+    $count = 0
+    foreach ($f in Get-ChildItem -LiteralPath $xmlOutWin -Filter $Pattern -File -ErrorAction SilentlyContinue) {
+        $count += ([regex]::Matches([IO.File]::ReadAllText($f.FullName, $Utf8), '<error>')).Count
+    }
+    return $count
+}
+
 $xmlOutWsl = ConvertTo-WslPath $xmlOutWin
+$vgJobs = [math]::Max(1, [math]::Min($ctx.Jobs, $ctx.Cores))
 $overallRc = 0
 foreach ($t in $targets) {
     $bin = "$buildDir/$t"
@@ -123,17 +155,83 @@ foreach ($t in $targets) {
         continue
     }
     Write-Host ''
-    Write-Host "Valgrind: $t" -ForegroundColor Cyan
     Add-LogLine $log "`r`n# ===== $t"
-    $xmlFile = "$xmlOutWsl/$t.xml"
-    $testArgs = if ($t -eq 'qt_tests') { '' } else { ' --log_level=test_suite' }
-    $cmd = "$($ctx.WslCmd) env QT_QPA_PLATFORM=offscreen BOOST_TEST_COLOR_OUTPUT=no " +
-           "valgrind --tool=memcheck --leak-check=full --show-leak-kinds=definite,indirect " +
-           "--track-origins=$trackOriginsValue --error-exitcode=42 --xml=yes --xml-file=`"$xmlFile`" `"$bin`"$testArgs"
-    Add-LogLine $log "# Command: $cmd"
-    $rc = Invoke-Streamed $cmd $log "Valgrind: $t"
-    Add-LogLine $log "# Exit code: $rc"
-    if ($rc -ne 0) { $overallRc = $rc }
+    $layout = if ($t -eq 'qt_tests') { $null } else { Get-BoostTestLayout $bin }
+
+    if ($layout -and $layout.Suites.Count -gt 10 -and $vgJobs -gt 1) {
+        # Run suites in parallel across $vgJobs cores (longest suites first).
+        $suiteCount = $layout.Suites.Count
+        Write-Host "Valgrind: $t ($suiteCount suites, $($layout.TotalCases) cases, -j $vgJobs)" -ForegroundColor Cyan
+        $runnerPath = "$buildDir/run-valgrind-$t.sh"
+        $suiteList = ($layout.Suites | ForEach-Object { $_.Name }) -join ' '
+        $sh = @(
+            '#!/usr/bin/env bash'
+            'set -u'
+            "BIN=`"$bin`""
+            "XML_DIR=`"$xmlOutWsl`""
+            "TARGET=`"$t`""
+            "JOBS=$vgJobs"
+            "SUITES=($suiteList)"
+            'TOTAL=${#SUITES[@]}'
+            'DONE=0'
+            'RC=0'
+            'run_one() {'
+            '  local s="$1"'
+            '  QT_QPA_PLATFORM=offscreen BOOST_TEST_COLOR_OUTPUT=no valgrind --tool=memcheck \'
+            "    --leak-check=full --show-leak-kinds=definite,indirect --track-origins=$trackOriginsValue \\"
+            '    --error-exitcode=42 --xml=yes --xml-file="$XML_DIR/${TARGET}.${s}.xml" \'
+            '    "$BIN" --run_test="$s" --log_level=test_suite'
+            '}'
+            'declare -A PIDS=()'
+            'for s in "${SUITES[@]}"; do'
+            '  while [ "$(jobs -rp | wc -l)" -ge "$JOBS" ]; do'
+            '    if wait -n -p finished; then status=0; else status=$?; fi'
+            '    [ "$status" -ne 0 ] && RC=$status'
+            '    DONE=$((DONE + 1))'
+            '    echo "[$DONE/$TOTAL] ${PIDS[$finished]:-suite}"'
+            '    unset "PIDS[$finished]"'
+            '  done'
+            '  run_one "$s" &'
+            '  PIDS[$!]="$s"'
+            'done'
+            'while [ "${#PIDS[@]}" -gt 0 ]; do'
+            '  if wait -n -p finished; then status=0; else status=$?; fi'
+            '  [ "$status" -ne 0 ] && RC=$status'
+            '  DONE=$((DONE + 1))'
+            '  echo "[$DONE/$TOTAL] ${PIDS[$finished]:-suite}"'
+            '  unset "PIDS[$finished]"'
+            'done'
+            'exit $RC'
+        ) -join "`n"
+        $tmpSh = Join-Path ([IO.Path]::GetTempPath()) "st-vg-$t.sh"
+        [IO.File]::WriteAllText($tmpSh, $sh + "`n", $Utf8)
+        $tmpShWsl = ConvertTo-WslPath $tmpSh
+        [void](Get-WslOutput "-d $WslDistro --exec cp `"$tmpShWsl`" `"$runnerPath`"")
+        [void](Get-WslOutput "-d $WslDistro --exec chmod +x `"$runnerPath`"")
+        Remove-Item -LiteralPath $tmpSh -ErrorAction SilentlyContinue
+
+        $cmd = "$($ctx.WslCmd) bash `"$runnerPath`""
+        Add-LogLine $log "# Command (parallel -j $vgJobs across $suiteCount suites): $cmd"
+        $rc = Invoke-Streamed $cmd $log "Valgrind: $t" -NoCounts
+        Add-LogLine $log "# Exit code: $rc"
+        if ($rc -ne 0) { $overallRc = $rc }
+        $findings = Get-ValgrindErrorCount "$t.*.xml"
+    } else {
+        $totalCases = if ($layout) { $layout.TotalCases } else { 0 }
+        Write-Host "Valgrind: $t$(if ($totalCases -gt 0) { " ($totalCases cases)" })" -ForegroundColor Cyan
+        $xmlFile = "$xmlOutWsl/$t.xml"
+        $testArgs = if ($t -eq 'qt_tests') { '' } else { ' --log_level=test_suite' }
+        $cmd = "$($ctx.WslCmd) env QT_QPA_PLATFORM=offscreen BOOST_TEST_COLOR_OUTPUT=no " +
+               "valgrind --tool=memcheck --leak-check=full --show-leak-kinds=definite,indirect " +
+               "--track-origins=$trackOriginsValue --error-exitcode=42 --xml=yes --xml-file=`"$xmlFile`" `"$bin`"$testArgs"
+        Add-LogLine $log "# Command: $cmd"
+        $rc = Invoke-Streamed $cmd $log "Valgrind: $t" -NoCounts -TotalTests $totalCases
+        Add-LogLine $log "# Exit code: $rc"
+        if ($rc -ne 0) { $overallRc = $rc }
+        $findings = Get-ValgrindErrorCount "$t.xml"
+    }
+    $color = if ($findings -gt 0) { 'Yellow' } else { 'Green' }
+    Write-Host "  Valgrind findings for ${t}: $findings (exit code $rc)" -ForegroundColor $color
 }
 
 Add-LogLine $log "`r`n# End: $(Get-Stamp)"

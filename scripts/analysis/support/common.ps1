@@ -105,6 +105,17 @@ function Read-Shared([string]$Path) {
     }
 }
 
+# Counts the test cases of a Windows Boost.Test executable via --list_content (fast native call).
+function Get-BoostTestCaseCount([string]$ExePath) {
+    if (-not (Test-Path -LiteralPath $ExePath)) { return 0 }
+    try {
+        $lines = & $ExePath --list_content 2>&1
+        return @($lines | Where-Object { "$_" -match '^\s+[A-Za-z0-9_]+\*?$' }).Count
+    } catch {
+        return 0
+    }
+}
+
 # Boost.Test ends with "*** No errors detected" or "*** N failure(s) ... detected", Qt Test with
 # "Totals:". Without either, the program stopped before its tests, and its exit code alone
 # doesn't show that.

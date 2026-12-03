@@ -120,9 +120,9 @@ New-Log $log '08: GCC with UBSan, ASan and _GLIBCXX_ASSERTIONS, all tests (ctest
 ))
 Write-Host ''
 Write-Host "Step $stepNo/${totalSteps}: Run tests with sanitizers" -ForegroundColor Cyan
-$test = "$($ctx.WslCmd) env UBSAN_OPTIONS=$ubsanOptions ASAN_OPTIONS=$asanOptions BOOST_TEST_COLOR_OUTPUT=no ctest --test-dir `"$sanitizersDir`" -V --timeout 3600"
+$test = "$($ctx.WslCmd) env UBSAN_OPTIONS=$ubsanOptions ASAN_OPTIONS=$asanOptions BOOST_TEST_COLOR_OUTPUT=no ctest --test-dir `"$sanitizersDir`" -j $($ctx.Jobs) -V --timeout 3600"
 Add-LogLine $log "# Tests: $test`r`n"
-$rc = Invoke-Streamed $test $log 'Running the tests'
+$rc = Invoke-Streamed $test $log 'Running tests (UBSan/ASan)' -NoCounts
 Add-LogLine $log "`r`n# Tests exit code: $rc (non-zero if any test failed)"
 Add-LogLine $log "# End: $(Get-Stamp)"
 $text = [IO.File]::ReadAllText($log, $Utf8)
