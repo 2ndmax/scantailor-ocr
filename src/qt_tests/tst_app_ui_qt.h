@@ -20,6 +20,8 @@ class TestAppUiQt : public QObject {
   void testRelinkingModelTreePrefixReplaceAndMergeRejection();
   void testRelinkingDialogShowFilterAndEdit();
   void testSettingsDialogOpenToggleAndCommit();
+  void testExportViewOptionsToggleAndPdfExportRun();
+  void testZoneCreationInteractionPolygonAndCancel();
 };
 
 #endif  // TST_APP_UI_QT_H

@@ -7,12 +7,16 @@
 #include <AutoImportUtils.h>
 #include <DefaultParamsDialog.h>
 #include <Dpi.h>
+#include <EditableZoneSet.h>
 #include <ExportView.h>
 #include <FixDpiDialog.h>
 #include <ImageFileInfo.h>
 #include <ImageId.h>
 #include <ImageMetadata.h>
+#include <ImagePresentation.h>
+#include <ImageViewBase.h>
 #include <MainWindow.h>
+#include <Margins.h>
 #include <PageSequence.h>
 #include <ProcessingOptions.h>
 #include <ProjectFilesDialog.h>
@@ -24,6 +28,9 @@
 #include <StateIcon.h>
 #include <ThumbnailPixmapCache.h>
 #include <ThumbnailSequence.h>
+#include <TiffWriter.h>
+#include <ZoneDefaultInteraction.h>
+#include <ZoneInteractionContext.h>
 
 #include <QAbstractItemModelTester>
 #include <QAbstractProxyModel>
@@ -410,4 +417,108 @@ void TestAppUiQt::testSettingsDialogOpenToggleAndCommit() {
   okButton->click();
   QCoreApplication::processEvents();
   QCOMPARE(changedSpy.count(), 1);
+}
+
+void TestAppUiQt::testExportViewOptionsToggleAndPdfExportRun() {
+  QTemporaryDir tempDir;
+  QVERIFY(tempDir.isValid());
+
+  // Write a real 1-page TIFF so ExportView can run an actual headless PDF export.
+  const QString pagePath = tempDir.filePath(QStringLiteral("page_01.tif"));
+  QImage img(64, 64, QImage::Format_Grayscale8);
+  img.fill(240);
+  img.setDotsPerMeterX(11811);
+  img.setDotsPerMeterY(11811);
+  QVERIFY(TiffWriter::writeImage(pagePath, img));
+
+  auto thumbCache = std::make_shared<ThumbnailPixmapCache>(tempDir.path(), QSize(64, 64), 4, 2);
+  auto procOpts = std::make_shared<ProcessingOptions>();
+  procOpts->formats.pdf = true;
+  procOpts->formats.txt = false;
+  procOpts->formats.hocr = false;
+  procOpts->formats.alto = false;
+  procOpts->pdf.textLayer = false;
+
+  ExportView view(thumbCache, procOpts);
+  view.show();
+  if (QWidget* opts = view.optionsWidget()) {
+    opts->show();
+    for (QComboBox* combo : opts->findChildren<QComboBox*>()) {
+      if (combo->isEnabled() && (combo->count() >= 2)) {
+        const int orig = combo->currentIndex();
+        combo->setCurrentIndex((orig + 1) % combo->count());
+        QCoreApplication::processEvents();
+        combo->setCurrentIndex(orig);
+        QCoreApplication::processEvents();
+      }
+    }
+  }
+
+  ExportView::Entry entry;
+  entry.label = QStringLiteral("page_01.tif");
+  entry.page = ExportPage(pagePath, QString(), QString(), false);
+  entry.page.analyze();
+  view.setPages({entry});
+  const QString exportBase = tempDir.filePath(QStringLiteral("book_out"));
+  view.setDefaultBase(exportBase);
+  QCoreApplication::processEvents();
+
+  // Trigger export via the Export button and wait for completion.
+  QSignalSpy runningSpy(&view, &ExportView::runningChanged);
+  view.startExport();
+  QVERIFY(QTest::qWaitFor([&view] { return !view.isRunning(); }, 15000));
+  QCoreApplication::processEvents();
+
+  const QString pdfPath = exportBase + QStringLiteral(".pdf");
+  QFile pdfFile(pdfPath);
+  QVERIFY2(pdfFile.exists(), qPrintable(pdfPath));
+  QVERIFY(pdfFile.open(QIODevice::ReadOnly));
+  QVERIFY(pdfFile.read(5) == "%PDF-");
+}
+
+void TestAppUiQt::testZoneCreationInteractionPolygonAndCancel() {
+  QImage img(200, 200, QImage::Format_RGB32);
+  img.fill(Qt::white);
+  const QPolygonF cropArea(QRectF(0, 0, 200, 200));
+  const ImagePresentation presentation(QTransform(), cropArea);
+
+  ImageViewBase view(img, ImagePixmapUnion(img), presentation, Margins(5, 5, 5, 5));
+  EditableZoneSet zones;
+  ZoneInteractionContext context(view, zones);
+  context.setZoneCreationMode(ZoneCreationMode::POLYGONAL);
+  view.rootInteractionHandler().makeLastFollower(*context.createDefaultInteraction());
+  view.resize(300, 300);
+  view.show();
+  QCoreApplication::processEvents();
+
+  auto clickImage = [&view](const QPointF& imgPt) {
+    const QPoint vp = view.imageToWidget().map(imgPt).toPoint();
+    QTest::mouseMove(view.viewport(), vp);
+    QTest::mousePress(view.viewport(), Qt::LeftButton, Qt::NoModifier, vp);
+    QTest::mouseRelease(view.viewport(), Qt::LeftButton, Qt::NoModifier, vp);
+    QCoreApplication::processEvents();
+  };
+
+  auto zoneCount = [&zones]() {
+    int n = 0;
+    for (const EditableZoneSet::Zone& z : zones) {
+      Q_UNUSED(z);
+      ++n;
+    }
+    return n;
+  };
+
+  // Create a 3-vertex polygon by clicking 3 corners and closing on the first vertex.
+  clickImage(QPointF(30, 30));
+  clickImage(QPointF(150, 30));
+  clickImage(QPointF(150, 150));
+  clickImage(QPointF(30, 30));
+  QCOMPARE(zoneCount(), 1);
+
+  // Start a second polygon (2 vertices) and cancel with Escape: zone count stays 1.
+  clickImage(QPointF(20, 100));
+  clickImage(QPointF(80, 120));
+  QTest::keyClick(view.viewport(), Qt::Key_Escape);
+  QCoreApplication::processEvents();
+  QCOMPARE(zoneCount(), 1);
 }

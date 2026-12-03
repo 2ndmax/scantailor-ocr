@@ -749,14 +749,18 @@ class JobManager:
         if sys.platform == "win32":
             creationflags = subprocess.CREATE_NEW_PROCESS_GROUP
 
-        job = Job(job_id, self.cli, project_key, report_dir, report_path)
+        cli_path = self.cli
+        if cli_path is None:
+            _tool_error("scantailor-ocr-cli is not available.")
+
+        job = Job(job_id, cli_path, project_key, report_dir, report_path)
         job.args = args
         # Registered before the first await, so a second call at the same time sees this run
         # in the checks above.
         self.jobs[job_id] = job
         try:
             job.process = await anyio.open_process(
-                [str(self.cli), *args],
+                [str(cli_path), *args],
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,

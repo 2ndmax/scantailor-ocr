@@ -6,10 +6,13 @@
 #include <TessdataDownloader.h>
 
 #include <QDir>
+#include <QEventLoop>
 #include <QFile>
 #include <QJsonObject>
 #include <QStandardPaths>
 #include <QTemporaryDir>
+#include <QTimer>
+#include <QUrl>
 #include <boost/test/unit_test.hpp>
 
 #include "TestHelpers.h"
@@ -226,6 +229,153 @@ BOOST_AUTO_TEST_CASE(test_set_up_ocr) {
   BOOST_CHECK(failed.setUpOcr(QStringList{"aaa", "zzy"}, 0, &error) == ExportOptions::OcrSetup::NOT_GATHERED);
   BOOST_CHECK(!failed.ocr);
   BOOST_CHECK(!error.isEmpty());
+}
+
+namespace {
+struct DownloadResult {
+  QStringList downloaded;
+  QString error;
+  bool cancelled = false;
+  bool done = false;
+  int progressSignals = 0;
+};
+
+DownloadResult runDownload(TessdataDownloader& downloader,
+                           const std::vector<TessdataFile>& files,
+                           const QString& targetDir,
+                           const bool cancelImmediately = false) {
+  DownloadResult result;
+  QEventLoop loop;
+  QTimer timeout;
+  timeout.setSingleShot(true);
+  QObject::connect(&timeout, &QTimer::timeout, &loop, &QEventLoop::quit);
+  QObject::connect(&downloader, &TessdataDownloader::progress, &loop,
+                   [&result](qint64, qint64) { ++result.progressSignals; });
+  QObject::connect(&downloader, &TessdataDownloader::finished, &loop,
+                   [&](const QStringList& downloaded, const QString& error, const bool cancelled) {
+                     result.downloaded = downloaded;
+                     result.error = error;
+                     result.cancelled = cancelled;
+                     result.done = true;
+                     loop.quit();
+                   });
+  timeout.start(5000);
+  downloader.download(files, targetDir);
+  if (cancelImmediately && downloader.isBusy()) {
+    downloader.cancel();
+  }
+  if (!result.done) {
+    loop.exec();
+  }
+  return result;
+}
+}  // namespace
+
+BOOST_AUTO_TEST_CASE(test_tessdata_downloader_offline_success_and_script_subfolder) {
+  QTemporaryDir dir;
+  BOOST_REQUIRE(dir.isValid());
+  const QString srcDir = dir.filePath("src");
+  const QString dstDir = dir.filePath("dst");
+  const QByteArray deuBytes("fake-deu-traineddata-payload");
+  const QByteArray latinBytes("fake-latin-script-payload-12345");
+  const QString deuSrc = QDir(srcDir).filePath("deu.traineddata");
+  const QString latinSrc = QDir(srcDir).filePath("Latin.traineddata");
+  BOOST_REQUIRE(Tests::writeFile(deuSrc, deuBytes));
+  BOOST_REQUIRE(Tests::writeFile(latinSrc, latinBytes));
+
+  const std::vector<TessdataFile> files{{QStringLiteral("deu"), QUrl::fromLocalFile(deuSrc).toString(),
+                                         TessdataDownloader::gitBlobSha1(deuBytes), deuBytes.size()},
+                                        {QStringLiteral("script/Latin"), QUrl::fromLocalFile(latinSrc).toString(),
+                                         TessdataDownloader::gitBlobSha1(latinBytes), latinBytes.size()}};
+
+  TessdataDownloader downloader;
+  const DownloadResult res = runDownload(downloader, files, dstDir);
+  BOOST_REQUIRE(res.done);
+  BOOST_CHECK(!res.cancelled);
+  BOOST_CHECK(res.error.isEmpty());
+  BOOST_CHECK(res.downloaded == (QStringList{"deu", "script/Latin"}));
+  BOOST_CHECK_GT(res.progressSignals, 0);
+  BOOST_CHECK(!downloader.isBusy());
+  BOOST_CHECK(Tests::readFile(OcrLanguages::filePath(dstDir, "deu")) == deuBytes);
+  BOOST_CHECK(Tests::readFile(OcrLanguages::filePath(dstDir, "script/Latin")) == latinBytes);
+}
+
+BOOST_AUTO_TEST_CASE(test_tessdata_downloader_offline_errors_and_rollback) {
+  QTemporaryDir dir;
+  BOOST_REQUIRE(dir.isValid());
+  const QString srcDir = dir.filePath("src");
+  const QString dstDir = dir.filePath("dst");
+  const QByteArray payload("some-traineddata");
+  const QString srcFile = QDir(srcDir).filePath("eng.traineddata");
+  BOOST_REQUIRE(Tests::writeFile(srcFile, payload));
+
+  TessdataDownloader downloader;
+
+  // 1. Empty queue finishes immediately without error.
+  {
+    const DownloadResult res = runDownload(downloader, {}, dstDir);
+    BOOST_REQUIRE(res.done);
+    BOOST_CHECK(res.error.isEmpty());
+    BOOST_CHECK(!res.cancelled);
+    BOOST_CHECK(res.downloaded.isEmpty());
+  }
+
+  // 2. SHA-1 mismatch must fail and leave no target file behind.
+  {
+    const TessdataFile badSha{QStringLiteral("eng"), QUrl::fromLocalFile(srcFile).toString(),
+                              QByteArray("0000000000000000000000000000000000000000"), payload.size()};
+    const DownloadResult res = runDownload(downloader, {badSha}, dstDir);
+    BOOST_REQUIRE(res.done);
+    BOOST_CHECK(!res.cancelled);
+    BOOST_CHECK(!res.error.isEmpty());
+    BOOST_CHECK(res.downloaded.isEmpty());
+    BOOST_CHECK(!QFile::exists(OcrLanguages::filePath(dstDir, "eng")));
+  }
+
+  // 3. Size mismatch must fail and leave no target file behind.
+  {
+    const TessdataFile badSize{QStringLiteral("eng"), QUrl::fromLocalFile(srcFile).toString(),
+                               TessdataDownloader::gitBlobSha1(payload), payload.size() + 10};
+    const DownloadResult res = runDownload(downloader, {badSize}, dstDir);
+    BOOST_REQUIRE(res.done);
+    BOOST_CHECK(!res.cancelled);
+    BOOST_CHECK(!res.error.isEmpty());
+    BOOST_CHECK(!QFile::exists(OcrLanguages::filePath(dstDir, "eng")));
+  }
+
+  // 4. Missing source file must fail cleanly without leaving a target file.
+  {
+    const TessdataFile missingSrc{QStringLiteral("fra"),
+                                  QUrl::fromLocalFile(QDir(srcDir).filePath("missing.traineddata")).toString(),
+                                  TessdataDownloader::gitBlobSha1(payload), payload.size()};
+    const DownloadResult res = runDownload(downloader, {missingSrc}, dstDir);
+    BOOST_REQUIRE(res.done);
+    BOOST_CHECK(!res.cancelled);
+    BOOST_CHECK(!res.error.isEmpty());
+    BOOST_CHECK(!QFile::exists(OcrLanguages::filePath(dstDir, "fra")));
+  }
+
+  // 5. Path traversal code is rejected before opening QSaveFile.
+  {
+    const TessdataFile escape{QStringLiteral("../escape"), QUrl::fromLocalFile(srcFile).toString(),
+                              TessdataDownloader::gitBlobSha1(payload), payload.size()};
+    const DownloadResult res = runDownload(downloader, {escape}, dstDir);
+    BOOST_REQUIRE(res.done);
+    BOOST_CHECK(!res.cancelled);
+    BOOST_CHECK(!res.error.isEmpty());
+    BOOST_CHECK(!QFile::exists(dir.filePath("escape.traineddata")));
+  }
+
+  // 6. Cancelling mid-download reports cancelled=true and commits no file.
+  {
+    const TessdataFile okFile{QStringLiteral("ita"), QUrl::fromLocalFile(srcFile).toString(),
+                              TessdataDownloader::gitBlobSha1(payload), payload.size()};
+    const DownloadResult res = runDownload(downloader, {okFile}, dstDir, /*cancelImmediately=*/true);
+    BOOST_REQUIRE(res.done);
+    BOOST_CHECK(res.cancelled);
+    BOOST_CHECK(res.error.isEmpty());
+    BOOST_CHECK(!QFile::exists(OcrLanguages::filePath(dstDir, "ita")));
+  }
 }
 
 BOOST_AUTO_TEST_SUITE_END()
