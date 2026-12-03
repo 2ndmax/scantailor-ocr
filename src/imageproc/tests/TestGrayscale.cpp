@@ -211,6 +211,72 @@ BOOST_AUTO_TEST_CASE(test_mono_histogram_masked_distinct_palette_colors) {
   }
 }
 
+BOOST_AUTO_TEST_CASE(test_histogram_and_to_grayscale_invariants_across_formats) {
+  std::mt19937 rng(0x5CA1E0C3u);
+  for (const int w : {1, 4, 7, 9, 31, 32, 33, 65}) {
+    const int h = 5;
+    QImage mono(w, h, QImage::Format_Mono);
+    std::memset(mono.bits(), 0, static_cast<size_t>(mono.sizeInBytes()));
+    mono.setColorTable({qRgb(240, 240, 240), qRgb(30, 30, 30)});
+
+    QImage monoInv(w, h, QImage::Format_Mono);
+    std::memset(monoInv.bits(), 0, static_cast<size_t>(monoInv.sizeInBytes()));
+    monoInv.setColorTable({qRgb(30, 30, 30), qRgb(240, 240, 240)});
+
+    QImage indexed(w, h, QImage::Format_Indexed8);
+    indexed.setColorTable(createGrayscalePalette());
+    QImage gray8(w, h, QImage::Format_Grayscale8);
+    QImage rgb32(w, h, QImage::Format_RGB32);
+    QImage argb32(w, h, QImage::Format_ARGB32);
+    QImage rgb888(w, h, QImage::Format_RGB888);
+
+    BinaryImage mask(w, h, WHITE);
+    for (int y = 0; y < h; ++y) {
+      for (int x = 0; x < w; ++x) {
+        const unsigned bit = rng() & 1u;
+        const int g = static_cast<int>(rng() % 256u);
+        mono.setPixel(x, y, bit);
+        monoInv.setPixel(x, y, bit);
+        indexed.setPixel(x, y, static_cast<unsigned>(g));
+        gray8.scanLine(y)[x] = static_cast<uint8_t>(g);
+        rgb32.setPixel(x, y, qRgb(g, (g + 40) & 255, (g + 80) & 255));
+        argb32.setPixel(x, y, qRgba(g, (g + 40) & 255, (g + 80) & 255, 200));
+        rgb888.setPixel(x, y, qRgb(g, (g + 40) & 255, (g + 80) & 255));
+        if ((rng() & 1u) != 0) {
+          mask.setPixel(x, y, BLACK);
+        }
+      }
+    }
+
+    const QImage monoLsb = mono.convertToFormat(QImage::Format_MonoLSB);
+    const BinaryImage allBlack(w, h, BLACK);
+    const BinaryImage allWhite(w, h, WHITE);
+    const BinaryImage invMask = mask.inverted();
+
+    for (const QImage& img : {mono, monoInv, monoLsb, indexed, gray8, rgb32, argb32, rgb888}) {
+      const GrayscaleHistogram unmasked(img);
+      const GrayscaleHistogram fullMasked(img, allBlack);
+      const GrayscaleHistogram emptyMasked(img, allWhite);
+      const GrayscaleHistogram partA(img, mask);
+      const GrayscaleHistogram partB(img, invMask);
+
+      int total = 0;
+      for (int i = 0; i < 256; ++i) {
+        BOOST_REQUIRE_EQUAL(unmasked[i], fullMasked[i]);
+        BOOST_REQUIRE_EQUAL(emptyMasked[i], 0);
+        BOOST_REQUIRE_EQUAL(partA[i] + partB[i], unmasked[i]);
+        total += unmasked[i];
+      }
+      BOOST_REQUIRE_EQUAL(total, w * h);
+
+      // Idempotency of toGrayscale().
+      const QImage g1 = toGrayscale(img);
+      const QImage g2 = toGrayscale(g1);
+      BOOST_REQUIRE(g1 == g2);
+    }
+  }
+}
+
 BOOST_AUTO_TEST_SUITE_END()
 }  // namespace tests
 }  // namespace imageproc

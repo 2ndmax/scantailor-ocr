@@ -184,6 +184,52 @@ BOOST_AUTO_TEST_CASE(test_extreme_upscale_does_not_underflow) {
   }
 }
 
+BOOST_AUTO_TEST_CASE(test_constant_and_bounds_invariants_across_aspect_ratios) {
+  std::mt19937 rng(0x5CA1E0B2u);
+  const int dims[] = {1, 2, 3, 5, 17, 33, 65};
+  for (const int sw : {1, 3, 17, 65}) {
+    for (const int sh : {1, 5, 33}) {
+      // Constant-image invariant across all scaling paths.
+      for (const uint8_t value : {uint8_t(0), uint8_t(127), uint8_t(255)}) {
+        GrayImage solid(QSize(sw, sh));
+        solid.fill(value);
+        for (const int dw : dims) {
+          for (const int dh : {1, 2, 17, 65}) {
+            const GrayImage dst(scaleToGray(solid, QSize(dw, dh)));
+            BOOST_REQUIRE(dst.size() == QSize(dw, dh));
+            for (int y = 0; y < dh; ++y) {
+              for (int x = 0; x < dw; ++x) {
+                BOOST_REQUIRE_EQUAL(int(dst.data()[y * dst.stride() + x]), int(value));
+              }
+            }
+          }
+        }
+      }
+
+      // Range-preservation invariant: output pixels stay within [min(src), max(src)].
+      GrayImage noisy(QSize(sw, sh));
+      for (int y = 0; y < sh; ++y) {
+        for (int x = 0; x < sw; ++x) {
+          noisy.data()[y * noisy.stride() + x] = static_cast<uint8_t>(40 + (rng() % 161u));
+        }
+      }
+      for (const int dw : {1, 4, 19, 65}) {
+        for (const int dh : {1, 4, 19, 65}) {
+          const GrayImage dst(scaleToGray(noisy, QSize(dw, dh)));
+          BOOST_REQUIRE(dst.size() == QSize(dw, dh));
+          for (int y = 0; y < dh; ++y) {
+            for (int x = 0; x < dw; ++x) {
+              const int px = dst.data()[y * dst.stride() + x];
+              BOOST_REQUIRE_GE(px, 40);
+              BOOST_REQUIRE_LE(px, 200);
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
 BOOST_AUTO_TEST_SUITE_END()
 }  // namespace tests
 }  // namespace imageproc

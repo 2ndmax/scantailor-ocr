@@ -175,6 +175,60 @@ BOOST_AUTO_TEST_CASE(test_connectivity_map_from_influence_map) {
   BOOST_CHECK_EQUAL(assigned.data()[5 * assigned.stride() + 5], imap.data()[5 * imap.stride() + 5].label);
 }
 
+BOOST_AUTO_TEST_CASE(test_subrect_extraction_and_roundtrip_invariants) {
+  std::mt19937 rng(0x5CA1E0D4u);
+  for (const int w : {1, 7, 9, 31, 32, 33, 64, 65}) {
+    const int h = 7;
+    BinaryImage bin(w, h, WHITE);
+    for (int y = 0; y < h; ++y) {
+      for (int x = 0; x < w; ++x) {
+        if ((rng() & 1u) != 0) {
+          bin.setPixel(x, y, BLACK);
+        }
+      }
+    }
+
+    // Roundtrip to QImage and inversion involution.
+    BOOST_REQUIRE(BinaryImage(bin.toQImage()) == bin);
+    BOOST_REQUIRE(bin.inverted().inverted() == bin);
+    BOOST_REQUIRE_EQUAL(bin.countBlackPixels() + bin.countWhitePixels(), w * h);
+  }
+
+  // Sub-rect extraction with unaligned offsets and widths across QImage formats.
+  const int fullW = 73;
+  const int fullH = 11;
+  BinaryImage fullBin(fullW, fullH, WHITE);
+  for (int y = 0; y < fullH; ++y) {
+    for (int x = 0; x < fullW; ++x) {
+      if ((rng() & 1u) != 0) {
+        fullBin.setPixel(x, y, BLACK);
+      }
+    }
+  }
+  const QImage mono = fullBin.toQImage();
+  const QImage monoLsb = mono.convertToFormat(QImage::Format_MonoLSB);
+  const QImage rgb32 = mono.convertToFormat(QImage::Format_RGB32);
+  const QImage indexed8 = rgb32.convertToFormat(QImage::Format_Indexed8);
+
+  for (const int x0 : {0, 1, 7, 13, 31, 32, 33}) {
+    for (const int rw : {1, 7, 9, 31, 32, 33}) {
+      if (x0 + rw > fullW) {
+        continue;
+      }
+      const QRect rect(x0, 2, rw, 5);
+      for (const QImage& src : {mono, monoLsb, rgb32, indexed8}) {
+        const BinaryImage sub(src, rect);
+        BOOST_REQUIRE(sub.size() == rect.size());
+        for (int y = 0; y < rect.height(); ++y) {
+          for (int x = 0; x < rect.width(); ++x) {
+            BOOST_REQUIRE_EQUAL(sub.getPixel(x, y), fullBin.getPixel(rect.left() + x, rect.top() + y));
+          }
+        }
+      }
+    }
+  }
+}
+
 BOOST_AUTO_TEST_SUITE_END()
 }  // namespace tests
 }  // namespace imageproc

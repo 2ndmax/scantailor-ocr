@@ -744,4 +744,53 @@ BOOST_AUTO_TEST_CASE(test_select_content_page_detection_roundtrip_units_and_stag
   BOOST_CHECK_CLOSE(fromEmptyXml.getPageDetectionTolerance(), 0.1, 1e-9);
   BOOST_CHECK(emptyBox != sc);
 }
+
+BOOST_AUTO_TEST_CASE(test_project_xml_save_load_save_idempotency) {
+  QTemporaryDir tempDir;
+  BOOST_REQUIRE(tempDir.isValid());
+  const QString inDir = QDir(tempDir.path()).absoluteFilePath("scans");
+  const QString outDir = QDir(tempDir.path()).absoluteFilePath("out");
+  QDir().mkpath(inDir);
+  QDir().mkpath(outDir);
+
+  const ImageMetadata meta(QSize(1600, 2400), Dpi(300, 300));
+  auto pages = std::make_shared<ProjectPages>(
+      std::vector<ImageInfo>{ImageInfo(ImageId(QDir(inDir).absoluteFilePath("p01.tif")), meta, 1, false, false),
+                             ImageInfo(ImageId(QDir(inDir).absoluteFilePath("p02.tif")), meta, 2, false, false)},
+      Qt::LeftToRight);
+
+  ProcessingOptions options;
+  options.formats.pdf = true;
+  options.formats.txt = true;
+  options.pdf.textLayer = true;
+  options.ocr.languages = QStringList{"deu", "eng"};
+
+  DefaultParams defaults;
+  DefaultParams::DeskewParams deskew;
+  deskew.setAutoOblique(true);
+  defaults.setDeskewParams(deskew);
+
+  const OutputFileNameGenerator outGen(std::make_shared<FileNameDisambiguator>(), outDir, Qt::LeftToRight);
+  const QString file1 = QDir(tempDir.path()).absoluteFilePath("pass1.ScanTailor");
+  const QString file2 = QDir(tempDir.path()).absoluteFilePath("pass2.ScanTailor");
+  const PageId selected = pages->toPageSequence(PAGE_VIEW).pageAt(0).id();
+
+  BOOST_REQUIRE(ProjectWriter(pages, SelectedPage(selected, IMAGE_VIEW), outGen, tempDir.path())
+                    .write(file1, {}, options, defaults));
+
+  const QDomDocument doc1 = readDocument(file1);
+  const ProjectReader reader(doc1, file1);
+  BOOST_REQUIRE(reader.success());
+  const std::unique_ptr<DefaultParams> readDefaults = reader.readDefaultParams();
+  BOOST_REQUIRE(readDefaults);
+  const ProcessingOptions readOptions = reader.readProcessingOptions(ProcessingOptions());
+  const OutputFileNameGenerator outGen2(reader.namingDisambiguator(), reader.outputDirectory(),
+                                        reader.pages()->layoutDirection());
+
+  BOOST_REQUIRE(ProjectWriter(reader.pages(), reader.selectedPage(), outGen2, tempDir.path())
+                    .write(file2, {}, readOptions, *readDefaults));
+
+  BOOST_CHECK(readDocument(file1).toByteArray() == readDocument(file2).toByteArray());
+}
+
 BOOST_AUTO_TEST_SUITE_END()

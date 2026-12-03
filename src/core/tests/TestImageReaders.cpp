@@ -1707,4 +1707,85 @@ BOOST_AUTO_TEST_CASE(test_load_for_thumbnail_jpeg_exif_6_and_8_and_nonzero_page_
   BOOST_CHECK(ImageLoader::load(pngPath, 1).isNull());
 }
 
+BOOST_AUTO_TEST_CASE(test_tiff_writer_reader_odd_widths_format_matrix) {
+  QTemporaryDir dir;
+  BOOST_REQUIRE(dir.isValid());
+  uint32_t seed = 0x5CA1E0E5u;
+  auto nextByte = [&seed]() -> uint8_t {
+    seed = seed * 1664525u + 1013904223u;
+    return static_cast<uint8_t>(seed >> 24);
+  };
+
+  for (const int w : {1, 7, 9, 31, 33, 65}) {
+    const int h = 5;
+
+    // 1-bit Mono (normal + inverted palette) and MonoLSB across lossless mono compressions.
+    QImage mono = Tests::whiteMonoImage(w, h);
+    QImage monoInv(w, h, QImage::Format_Mono);
+    monoInv.setColorTable({qRgb(0, 0, 0), qRgb(255, 255, 255)});
+    std::memset(monoInv.bits(), 0, static_cast<size_t>(monoInv.sizeInBytes()));
+    for (int y = 0; y < h; ++y) {
+      for (int x = 0; x < w; ++x) {
+        const bool black = (nextByte() & 1u) != 0;
+        mono.setPixel(x, y, black ? 1 : 0);
+        monoInv.setPixel(x, y, black ? 0 : 1);
+      }
+    }
+    const QImage monoLsb = mono.convertToFormat(QImage::Format_MonoLSB);
+
+    for (const uint16_t comp :
+         {uint16_t(COMPRESSION_NONE), uint16_t(COMPRESSION_LZW), uint16_t(COMPRESSION_CCITTFAX4)}) {
+      int idx = 0;
+      for (const QImage& src : {mono, monoInv, monoLsb}) {
+        const QString path = dir.filePath(QString("mono_%1_%2_%3.tif").arg(w).arg(comp).arg(idx++));
+        BOOST_REQUIRE(writeTiffWith(path, src, {comp, COMPRESSION_LZW, 85}));
+        const QImage back = readTiff(path);
+        BOOST_REQUIRE(!back.isNull());
+        BOOST_REQUIRE(back.size() == src.size());
+        for (int y = 0; y < h; ++y) {
+          for (int x = 0; x < w; ++x) {
+            BOOST_REQUIRE_EQUAL(Tests::isBlack(back, x, y), Tests::isBlack(src, x, y));
+          }
+        }
+      }
+    }
+
+    // 8-bit grayscale and 32-bit RGB across lossless color compressions.
+    QImage gray(w, h, QImage::Format_Grayscale8);
+    QImage rgb(w, h, QImage::Format_RGB32);
+    for (int y = 0; y < h; ++y) {
+      for (int x = 0; x < w; ++x) {
+        const uint8_t g = nextByte();
+        gray.scanLine(y)[x] = g;
+        rgb.setPixel(x, y, qRgb(g, nextByte(), nextByte()));
+      }
+    }
+    for (const uint16_t comp :
+         {uint16_t(COMPRESSION_NONE), uint16_t(COMPRESSION_LZW), uint16_t(COMPRESSION_ADOBE_DEFLATE)}) {
+      const QString gPath = dir.filePath(QString("gray_%1_%2.tif").arg(w).arg(comp));
+      BOOST_REQUIRE(writeTiffWith(gPath, gray, {COMPRESSION_CCITTFAX4, comp, 85}));
+      const QImage gBack = readTiff(gPath);
+      BOOST_REQUIRE(!gBack.isNull());
+      BOOST_REQUIRE(gBack.size() == gray.size());
+      for (int y = 0; y < h; ++y) {
+        for (int x = 0; x < w; ++x) {
+          BOOST_REQUIRE_EQUAL(grayAt(gBack, x, y), int(gray.scanLine(y)[x]));
+        }
+      }
+
+      const QString cPath = dir.filePath(QString("rgb_%1_%2.tif").arg(w).arg(comp));
+      BOOST_REQUIRE(writeTiffWith(cPath, rgb, {COMPRESSION_CCITTFAX4, comp, 85}));
+      const QImage cBack = readTiff(cPath);
+      BOOST_REQUIRE(!cBack.isNull());
+      BOOST_REQUIRE(cBack.size() == rgb.size());
+      const QImage cRgb = cBack.convertToFormat(QImage::Format_RGB32);
+      for (int y = 0; y < h; ++y) {
+        for (int x = 0; x < w; ++x) {
+          BOOST_REQUIRE_EQUAL(cRgb.pixel(x, y), rgb.pixel(x, y));
+        }
+      }
+    }
+  }
+}
+
 BOOST_AUTO_TEST_SUITE_END()
