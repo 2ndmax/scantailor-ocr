@@ -31,7 +31,7 @@ double contrastRatio(const QColor& first, const QColor& second) {
 
 QString qssConvertPxToEm(const QString& stylesheet, const double base, const int precision) {
   QString result;
-  const QRegularExpression pxToEm(R"((\d+(\.\d+)?)px)");
+  static const QRegularExpression pxToEm(R"((\d+(\.\d+)?)px)");
 
   QRegularExpressionMatchIterator iter = pxToEm.globalMatch(stylesheet);
   int prevIndex = 0;

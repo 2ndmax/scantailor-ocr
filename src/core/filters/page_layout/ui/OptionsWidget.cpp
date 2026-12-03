@@ -233,13 +233,13 @@ void OptionsWidget::vertMarginsChanged(const double val) {
 void OptionsWidget::topBottomLinkClicked() {
   m_topBottomLinked = !m_topBottomLinked;
   updateLinkDisplay(topBottomLink, m_topBottomLinked);
-  topBottomLinkToggled(m_topBottomLinked);
+  emit topBottomLinkToggled(m_topBottomLinked);
 }
 
 void OptionsWidget::leftRightLinkClicked() {
   m_leftRightLinked = !m_leftRightLinked;
   updateLinkDisplay(leftRightLink, m_leftRightLinked);
-  leftRightLinkToggled(m_leftRightLinked);
+  emit leftRightLinkToggled(m_leftRightLinked);
 }
 
 void OptionsWidget::matchSizeModeChanged(const int index) {

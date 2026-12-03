@@ -83,7 +83,8 @@ QString CoreUtils::dpiText(const int dpi) {
 }
 
 int CoreUtils::dpiFromText(const QString& text, bool* ok) {
-  const QRegularExpressionMatch match = QRegularExpression(QStringLiteral("\\d+")).match(text);
+  static const QRegularExpression re(QStringLiteral("\\d+"));
+  const QRegularExpressionMatch match = re.match(text);
   if (!match.hasMatch()) {
     if (ok) {
       *ok = false;

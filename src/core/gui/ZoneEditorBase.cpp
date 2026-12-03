@@ -77,9 +77,10 @@ ZoneEditorBase::ZoneEditorBase(const QImage& image,
   for (QShortcut* shortcut : {m_shortcutPolygonal, m_shortcutLasso, m_shortcutRectangular}) {
     shortcut->setContext(Qt::WidgetWithChildrenShortcut);
   }
-  connect(m_shortcutPolygonal, &QShortcut::activated, [this]() { setZoneCreationMode(ZoneCreationMode::POLYGONAL); });
-  connect(m_shortcutLasso, &QShortcut::activated, [this]() { setZoneCreationMode(ZoneCreationMode::LASSO); });
-  connect(m_shortcutRectangular, &QShortcut::activated,
+  connect(m_shortcutPolygonal, &QShortcut::activated, this,
+          [this]() { setZoneCreationMode(ZoneCreationMode::POLYGONAL); });
+  connect(m_shortcutLasso, &QShortcut::activated, this, [this]() { setZoneCreationMode(ZoneCreationMode::LASSO); });
+  connect(m_shortcutRectangular, &QShortcut::activated, this,
           [this]() { setZoneCreationMode(ZoneCreationMode::RECTANGULAR); });
 }
 

@@ -98,7 +98,6 @@ BOOST_AUTO_TEST_CASE(loading_both_modes_has_the_same_content) {
   BOOST_REQUIRE(dir.isValid());
 
   const QString projectFile = createProject(dir);
-  const QString outDir = dir.filePath("out");
 
   const ProjectReader::FileResult read = ProjectReader::readFile(projectFile);
   BOOST_REQUIRE(read.error == ProjectReader::FileError::NONE);

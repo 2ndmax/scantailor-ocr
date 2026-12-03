@@ -73,7 +73,8 @@ QString invalidNewPathReason(const QString& path) {
   }
   if (path.contains(QChar(0))) {
     // Guard before QFileInfo::absoluteFilePath(), which crashes in Qt 6 on Windows on embedded NUL.
-    for (const QString& segment : path.split(QRegularExpression(QStringLiteral("[/\\\\]")))) {
+    static const QRegularExpression sepRe(QStringLiteral("[/\\\\]"));
+    for (const QString& segment : path.split(sepRe)) {
       if (segment.contains(QChar(0))) {
         return invalidNameReason(segment);
       }

@@ -1081,8 +1081,9 @@ void BinaryImage::SharedData::unref() const {
 // malloc() fail, which throws.
 void* BinaryImage::SharedData::operator new(size_t /*size*/, const NumWords numWords) {
   // Note: offsetof() rather than pointer arithmetic on a null SharedData*,
-  // which would be undefined behaviour.
-  void* addr = malloc(offsetof(SharedData, m_data) + numWords.numWords * sizeof(uint32_t));
+  // which would be undefined behaviour. calloc() zeroes trailing scanline padding bits
+  // so raster/bit operations and writers (e.g. TiffWriter) never read uninitialized memory.
+  void* addr = calloc(1, offsetof(SharedData, m_data) + numWords.numWords * sizeof(uint32_t));
   if (!addr) {
     throw std::bad_alloc();
   }

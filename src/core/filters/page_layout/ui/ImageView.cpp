@@ -667,13 +667,13 @@ void ImageView::setupContextMenuInteraction() {
   m_showMiddleRectAction->setCheckable(true);
   m_showMiddleRectAction->setChecked(ApplicationSettings::getInstance().isPageLayoutShowMiddleRectEnabled());
 
-  connect(m_addHorizontalGuideAction, &QAction::triggered,
+  connect(m_addHorizontalGuideAction, &QAction::triggered, this,
           [this]() { addHorizontalGuide(widgetToGuideCs().map(m_lastContextMenuPos).y()); });
-  connect(m_addVerticalGuideAction, &QAction::triggered,
+  connect(m_addVerticalGuideAction, &QAction::triggered, this,
           [this]() { addVerticalGuide(widgetToGuideCs().map(m_lastContextMenuPos).x()); });
-  connect(m_removeAllGuidesAction, &QAction::triggered, std::bind(&ImageView::removeAllGuides, this));
-  connect(m_removeGuideUnderMouseAction, &QAction::triggered, [this]() { removeGuide(m_guideUnderMouse); });
-  connect(m_showMiddleRectAction, &QAction::toggled, [this](bool checked) {
+  connect(m_removeAllGuidesAction, &QAction::triggered, this, &ImageView::removeAllGuides);
+  connect(m_removeGuideUnderMouseAction, &QAction::triggered, this, [this]() { removeGuide(m_guideUnderMouse); });
+  connect(m_showMiddleRectAction, &QAction::toggled, this, [this](bool checked) {
     if (!m_alignment.isNull() && !m_nullContentRect) {
       enableMiddleRectInteraction(checked);
       ApplicationSettings::getInstance().setPageLayoutShowMiddleRectEnabled(checked);

@@ -157,7 +157,8 @@ void TessdataDownloader::listingFinished() {
       emit listReady(std::vector<TessdataFile>(), tr("GitHub sent an unexpected response."));
       return;
     }
-    for (const QJsonValue value : doc.array()) {
+    const QJsonArray items = doc.array();
+    for (const QJsonValue& value : items) {
       TessdataFile file;
       if (listedFile(value.toObject(), path, &file)) {
         m_listedFiles.push_back(file);

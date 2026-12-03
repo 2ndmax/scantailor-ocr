@@ -39,7 +39,7 @@ SettingsDialog::SettingsDialog(QWidget* parent) : QDialog(parent) {
   ui.colorSchemeBox->addItem(tr("Light"), "light");
   ui.colorSchemeBox->addItem(tr("System"), "native");
   ui.colorSchemeBox->setCurrentIndex(std::max(0, ui.colorSchemeBox->findData(settings.getColorScheme())));
-  connect(ui.colorSchemeBox, static_cast<void (QComboBox::*)(int)>(&QComboBox::currentIndexChanged),
+  connect(ui.colorSchemeBox, static_cast<void (QComboBox::*)(int)>(&QComboBox::currentIndexChanged), this,
           [this](int) { updateAccentColorDisplay(); });
 
   m_accentColor = settings.getAccentColor();

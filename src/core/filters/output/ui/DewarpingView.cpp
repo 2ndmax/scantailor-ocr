@@ -67,7 +67,7 @@ DewarpingView::DewarpingView(const QImage& image,
   rootInteractionHandler().makeLastFollower(m_zoomHandler);
 
   m_removeControlPointShortcut = new QShortcut(Qt::Key_D, this);
-  QObject::connect(m_removeControlPointShortcut, &QShortcut::activated, [this]() {
+  QObject::connect(m_removeControlPointShortcut, &QShortcut::activated, this, [this]() {
     const int topBefore = m_topSpline.spline().numControlPoints();
     const int bottomBefore = m_bottomSpline.spline().numControlPoints();
     m_topSpline.removeControlPointUnderMouse();

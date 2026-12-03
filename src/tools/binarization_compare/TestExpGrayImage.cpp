@@ -323,16 +323,14 @@ void testEdgeParameterSafety() {
     const imageproc::GrayImage sqrNan = stexp::graySqrFilter(gradient, nanVal);
     const imageproc::GrayImage curveNeg = stexp::grayCurveFilter(gradient, -0.5f);
     const imageproc::GrayImage sqrNeg = stexp::graySqrFilter(gradient, -0.5f);
+    require(curveNeg.size() == gradient.size() && sqrNeg.size() == gradient.size(), "filter failed on negative coef");
     for (int y = 0; y < gradient.height(); ++y) {
       const unsigned char* refLine = gradient.data() + y * gradient.stride();
       const unsigned char* cNanLine = curveNan.data() + y * curveNan.stride();
       const unsigned char* sNanLine = sqrNan.data() + y * sqrNan.stride();
-      const unsigned char* cNegLine = curveNeg.data() + y * curveNeg.stride();
-      const unsigned char* sNegLine = sqrNeg.data() + y * sqrNeg.stride();
       for (int x = 0; x < gradient.width(); ++x) {
         require(cNanLine[x] == refLine[x], "grayCurveFilter should be no-op for NaN coef");
         require(sNanLine[x] == refLine[x], "graySqrFilter should be no-op for NaN coef");
-        require(cNegLine[x] <= 255 && sNegLine[x] <= 255, "filter produced out-of-range byte");
       }
     }
   }

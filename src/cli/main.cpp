@@ -607,7 +607,7 @@ bool requireNonEmptyValue(const QCommandLineParser& parser,
   }
   const QString parsed = parser.value(option);
   if (parsed.trimmed().isEmpty()) {
-    err << CommandLineRun::tr("The option --%1 needs a value.").arg(option.names().first()) << Qt::endl;
+    err << CommandLineRun::tr("The option --%1 needs a value.").arg(option.names().constFirst()) << Qt::endl;
     return false;
   }
   if (value) {
@@ -830,7 +830,7 @@ bool readDeviationOption(const QCommandLineParser& parser,
   CommandLineRun::Options::DeviationThreshold parsed;
   if (!parseDeviationThreshold(parser.value(opt), &parsed)) {
     err << CommandLineRun::tr("Invalid value after --%1: %2; pass coef,threshold (e.g. 1.5,1.0).")
-               .arg(opt.names().first(), parser.value(opt))
+               .arg(opt.names().constFirst(), parser.value(opt))
         << Qt::endl;
     return false;
   }
@@ -861,7 +861,7 @@ bool parseBoundedDoubleOption(const QCommandLineParser& parser,
   const double value = raw.trimmed().toDouble(&ok);
   if (!ok || !std::isfinite(value) || (value < minVal) || (value > maxVal)) {
     err << CommandLineRun::tr("Invalid value after --%1: %2; must be a finite number in [%3, %4].")
-               .arg(option.names().first(), raw)
+               .arg(option.names().constFirst(), raw)
                .arg(minVal)
                .arg(maxVal)
         << Qt::endl;
@@ -901,7 +901,7 @@ bool parseColorDetectOptions(const QCommandLineParser& parser,
     bool parsed = false;
     if (!parseBoolValue(raw, &parsed)) {
       err << CommandLineRun::tr("Invalid value after --%1: %2; pass true or false.")
-                 .arg(cliOptions.colorDetectPictureZonesOption.names().first(), raw)
+                 .arg(cliOptions.colorDetectPictureZonesOption.names().constFirst(), raw)
           << Qt::endl;
       return false;
     }

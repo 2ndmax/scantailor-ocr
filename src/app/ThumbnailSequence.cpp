@@ -642,8 +642,9 @@ void ThumbnailSequence::Impl::invalidateThumbnail(const PageInfo& pageInfo) {
 
 int ThumbnailSequence::Impl::getGraphicsViewWidth() const {
   int viewWidth = 0;
-  if (!m_graphicsScene.views().isEmpty()) {
-    QGraphicsView* gv = m_graphicsScene.views().first();
+  const QList<QGraphicsView*> views = m_graphicsScene.views();
+  if (!views.isEmpty()) {
+    QGraphicsView* gv = views.first();
     viewWidth = gv->width();
     viewWidth -= gv->style()->pixelMetric(QStyle::PM_ScrollBarExtent);
     if (gv->style()->styleHint(QStyle::SH_ScrollView_FrameOnlyAroundContents, 0, gv)) {
@@ -874,7 +875,7 @@ bool ThumbnailSequence::Impl::cancelingSelectionAccepted() {
     msgBox.setDefaultButton(QMessageBox::Ok);
     QCheckBox dontAskAgainCb(QObject::tr("Don't show this message again"));
     msgBox.setCheckBox(&dontAskAgainCb);
-    QObject::connect(&msgBox, &QMessageBox::accepted, [&appSettings, &dontAskAgainCb]() {
+    QObject::connect(&msgBox, &QMessageBox::accepted, &msgBox, [&appSettings, &dontAskAgainCb]() {
       if (dontAskAgainCb.isChecked()) {
         appSettings.setCancelingSelectionQuestionEnabled(false);
       }

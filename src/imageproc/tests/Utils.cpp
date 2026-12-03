@@ -60,6 +60,7 @@ BinaryImage makeBinaryImage(const int* data, const int width, const int height) 
 
 QImage makeMonoQImage(const int* data, const int width, const int height) {
   QImage img(width, height, QImage::Format_Mono);
+  img.fill(0);
   img.setColorCount(2);
   img.setColor(0, 0xffffffff);
   img.setColor(1, 0xff000000);

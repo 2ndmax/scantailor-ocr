@@ -213,7 +213,7 @@ MainWindow::MainWindow()
 
   m_statusBarPanel = new StatusBarPanel;
   QMainWindow::statusBar()->addPermanentWidget(m_statusBarPanel);
-  connect(m_thumbSequence.get(), &ThumbnailSequence::newSelectionLeader, [this](const PageInfo& pageInfo) {
+  connect(m_thumbSequence.get(), &ThumbnailSequence::newSelectionLeader, this, [this](const PageInfo& pageInfo) {
     PageSequence pageSequence = m_thumbSequence->toPageSequence();
     if (pageSequence.numPages() > 0) {
       m_statusBarPanel->updatePage(pageSequence.pageNo(pageInfo.id()) + 1, pageSequence.numPages(), pageInfo.id());
@@ -939,7 +939,7 @@ void MainWindow::showRelinkingDialog() {
   m_pages->listRelinkablePaths(dialog->pathCollector());
   dialog->pathCollector()(RelinkablePath(m_outFileNameGen.outDir(), RelinkablePath::Dir));
 
-  connect(dialog, &QDialog::accepted, [this, dialog]() { this->performRelinking(dialog->relinker()); });
+  connect(dialog, &QDialog::accepted, this, [this, dialog]() { this->performRelinking(dialog->relinker()); });
 
   dialog->show();
 }
@@ -2730,7 +2730,8 @@ bool MainWindow::startAutoImport(const QString& dir, const bool chooseExistingIm
   if (chooseExistingImages) {
     const QSet<QString> inProject(projectImagePathKeys());
     std::vector<QFileInfo> others;
-    for (const QString& image : ScanFolderWatcher::imagesIn(dir)) {
+    const QSet<QString> dirImages = ScanFolderWatcher::imagesIn(dir);
+    for (const QString& image : dirImages) {
       if (!inProject.contains(imagePathKey(image))) {
         others.emplace_back(image);
       }
