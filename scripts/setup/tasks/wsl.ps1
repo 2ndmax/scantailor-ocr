@@ -17,7 +17,9 @@
        and TSan). apt-get runs as root, so no password is asked.
     4. Analysis tools: Clazy and Valgrind, as listed in support\ubuntu-analysis-packages.txt
        (needed for the Clazy and Valgrind runs).
-    5. Check: verifies GCC with UBSan/ASan, GCC with TSan, Clazy and Valgrind.
+    5. Coverage tools: Clang and LLVM (llvm-profdata, llvm-cov), as listed in
+       support\ubuntu-coverage-packages.txt (needed for the WSL code coverage run).
+    6. Check: verifies GCC with UBSan/ASan, GCC with TSan, Clazy, Valgrind and Clang/LLVM.
   The output also goes to logs\wsl.log.
 
     powershell -ExecutionPolicy Bypass -File scripts\setup\tasks\wsl.ps1
@@ -179,6 +181,15 @@ $stepAnalysisPackages = {
     return (Invoke-AptInstall $UbuntuAnalysisPackages)
 }
 
+$stepCoveragePackages = {
+    if (-not (Test-WslDistro)) { Write-Host "$WslDistro is missing: step 2." -ForegroundColor Red; return $false }
+    if (Test-UbuntuCoveragePackages) { Write-Host 'The coverage tools (clang, llvm) are there.'; return $true }
+    Write-Host "Installs Clang and LLVM (llvm-profdata, llvm-cov) in $WslDistro with apt-get, as root:"
+    Write-Host "  $($UbuntuCoveragePackages -join ' ')"
+    if (-not (Read-YesNo 'Install now?' $false)) { return $false }
+    return (Invoke-AptInstall $UbuntuCoveragePackages)
+}
+
 $stepCheck = {
     if (-not (Test-UbuntuPackages)) { Write-Host 'The build packages are missing: step 3.' -ForegroundColor Red; return $false }
     Write-Host ((Get-WslOutput "-d $WslDistro --exec g++ --version").Lines | Select-Object -First 1)
@@ -227,6 +238,15 @@ $stepCheck = {
     } else {
         Write-Host 'Optional analysis tools (clazy, valgrind) not installed yet (step 4).' -ForegroundColor Yellow
     }
+
+    if (Test-UbuntuCoveragePackages) {
+        $clangVer = (Get-WslOutput "-d $WslDistro --exec clang++ --version").Lines | Select-Object -First 1
+        $covVer = (Get-WslOutput "-d $WslDistro --exec llvm-cov --version").Lines | Select-Object -First 1
+        Write-Host "Clang:    $clangVer"
+        Write-Host "llvm-cov: $covVer"
+    } else {
+        Write-Host 'Optional coverage tools (clang, llvm) not installed yet (step 5).' -ForegroundColor Yellow
+    }
     return $true
 }
 
@@ -243,8 +263,11 @@ $menu = @(
     @{ Group = 'Packages in Ubuntu'
        Title = 'Analysis tools: Clazy and Valgrind (runs: clazy, valgrind)'
        Done = { Test-UbuntuAnalysisPackages }; Run = $stepAnalysisPackages }
+    @{ Group = 'Packages in Ubuntu'
+       Title = 'Coverage tools: Clang and LLVM (runs: coverage)'
+       Done = { Test-UbuntuCoveragePackages }; Run = $stepCoveragePackages }
     @{ Group = 'Verification'
-       Title = 'Check GCC (UBSan/ASan, TSan), Clazy and Valgrind'
+       Title = 'Check GCC (UBSan/ASan, TSan), Clazy, Valgrind and Clang/LLVM'
        Run = $stepCheck }
 )
 $status = {
@@ -259,6 +282,9 @@ $status = {
     $missingTools = @(Get-MissingUbuntuAnalysisPackages)
     if (-not $missingTools.Count) { '  Analysis tools   installed (clazy, valgrind)' }
     else { "  Analysis tools   missing: $($missingTools -join ', ') (step 4)" }
+    $missingCov = @(Get-MissingUbuntuCoveragePackages)
+    if (-not $missingCov.Count) { '  Coverage tools   installed (clang, llvm)' }
+    else { "  Coverage tools   missing: $($missingCov -join ', ') (step 5)" }
 }
 $ok = Invoke-StepMenu "ScanTailor OCR - set up WSL ($WslDistro) and Linux analysis tools" $status $menu $Steps
 Add-LogLine $log "# End: $(Get-Stamp)"

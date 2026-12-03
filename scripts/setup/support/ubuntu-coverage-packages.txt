@@ -1,0 +1,5 @@
+# Extra Ubuntu packages for Clang/LLVM code coverage in WSL (Ubuntu 24.04), one per line.
+# Installed by scripts\setup\tasks\wsl.ps1 (step 5). Kept separate from ubuntu-analysis-packages.txt
+# so Clazy/Valgrind and Clang/LLVM coverage can be installed independently.
+clang
+llvm

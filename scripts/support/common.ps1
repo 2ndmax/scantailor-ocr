@@ -118,6 +118,8 @@ $UbuntuPackages = @(Get-Content "$Root\scripts\setup\support\ubuntu-packages.txt
     ForEach-Object { $_.Trim() } | Where-Object { $_ -and $_ -notmatch '^#' })
 $UbuntuAnalysisPackages = @(Get-Content "$Root\scripts\setup\support\ubuntu-analysis-packages.txt" |
     ForEach-Object { $_.Trim() } | Where-Object { $_ -and $_ -notmatch '^#' })
+$UbuntuCoveragePackages = @(Get-Content "$Root\scripts\setup\support\ubuntu-coverage-packages.txt" |
+    ForEach-Object { $_.Trim() } | Where-Object { $_ -and $_ -notmatch '^#' })
 
 # WSL itself, as "wsl --install" installs it. Not the wsl.exe in System32: before WSL is
 # installed that one is a stub, which may start the installation when called.
@@ -167,6 +169,8 @@ function Test-UbuntuPackages([string[]]$Packages = $UbuntuPackages) {
 
 function Get-MissingUbuntuAnalysisPackages { return @(Get-MissingUbuntuPackages $UbuntuAnalysisPackages) }
 function Test-UbuntuAnalysisPackages { return (Test-UbuntuPackages $UbuntuAnalysisPackages) }
+function Get-MissingUbuntuCoveragePackages { return @(Get-MissingUbuntuPackages $UbuntuCoveragePackages) }
+function Test-UbuntuCoveragePackages { return (Test-UbuntuPackages $UbuntuCoveragePackages) }
 
 function Get-VcpkgRoot([string]$VcpkgRoot) {
     if (-not $VcpkgRoot) { $VcpkgRoot = $env:VCPKG_ROOT }

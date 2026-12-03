@@ -116,6 +116,10 @@ $entries = @(
        Title = 'Valgrind Memcheck (uninit reads & leaks)'
        Script = "$PSScriptRoot\wsl\valgrind.ps1"; Log = '15-valgrind-tests.log'; BuildLog = '15-valgrind-build.log'
        Ready = { (Test-UbuntuPackages) -and (Test-UbuntuAnalysisPackages) }; SupportsSkipBuild = $true }
+    @{ Id = 'coverage'; Group = 'Linux / WSL analysis'; Indent = 0
+       Title = 'Clang/LLVM code coverage (text + HTML report)'
+       Script = "$PSScriptRoot\wsl\coverage.ps1"; Log = '16-coverage.log'; BuildLog = '16-coverage-build.log'
+       Ready = { (Test-UbuntuPackages) -and (Test-UbuntuCoveragePackages) }; SupportsSkipBuild = $true }
 )
 
 $byId = @{}
@@ -125,7 +129,7 @@ $groups = @{
     'windows-static'  = @('msvc-analyze', 'clang-tidy', 'cppcheck', 'edg', 'msvc-cxx20', 'msvc-zc-preprocessor', 'clang-cl')
     'windows-runtime' = @('sanitizers', 'fuzz', 'appverifier')
     'windows'         = @('msvc-analyze', 'clang-tidy', 'cppcheck', 'edg', 'msvc-cxx20', 'msvc-zc-preprocessor', 'clang-cl', 'sanitizers', 'fuzz', 'appverifier')
-    'wsl'             = @('gcc', 'tsan', 'clazy', 'valgrind')
+    'wsl'             = @('gcc', 'tsan', 'clazy', 'valgrind', 'coverage')
     'all'             = @($entries | ForEach-Object { $_.Id })
 }
 

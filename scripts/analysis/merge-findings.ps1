@@ -426,6 +426,20 @@ if ($abnormalLines.Count) {
   [void]$md.AppendLine("**Timed out or failed** (check the log, it may be a finding without a verifier stop): $($abnormalLines -join ', ').")
   [void]$md.AppendLine()
 }
+$covLogPath = Join-Path $AnalysisDir '16-coverage.log'
+if (Test-Path -LiteralPath $covLogPath) {
+  $covTotal = Select-String -LiteralPath $covLogPath -Pattern '^TOTAL\s+' | Select-Object -Last 1
+  if ($covTotal) {
+    $parts = $covTotal.Line.Trim() -split '\s+'
+    if ($parts.Count -ge 10) {
+      # llvm-cov report columns: TOTAL Regions Missed Cover Functions Missed Executed Lines Missed Cover [Branches Missed Cover]
+      $summary = "Lines **$($parts[9])** ($($parts[7]) total, $($parts[8]) missed), Functions **$($parts[6])**, Regions **$($parts[3])**."
+      if ($parts.Count -ge 13) { $summary = $summary.TrimEnd('.') + ", Branches **$($parts[12])**." }
+      [void]$md.AppendLine("**Code coverage (Run 16, ``16-coverage.log``):** $summary HTML: ``16-coverage-html/index.html``.")
+      [void]$md.AppendLine()
+    }
+  }
+}
 [void]$md.AppendLine('## Per tool and check')
 [void]$md.AppendLine()
 [void]$md.AppendLine('| Tool | Check | Findings | Bulk |')
