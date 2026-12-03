@@ -115,6 +115,12 @@ $targets = @(
        Seeds = 'imageproc_diff'; Dict = '' }
     @{ Name = 'fuzz_text_and_relink'; Title = 'OCR text outputs (XML/ALTO escaping), ProjectRelinker, and SmartFilenameOrdering'
        Seeds = 'text_and_relink'; Dict = '' }
+    @{ Name = 'fuzz_imageproc_extra'; Title = 'RastLineFinder, SubtractBackground, Posterizer, and ImageCombination'
+       Seeds = 'imageproc_extra'; Dict = ''; Args = $slowInputs }
+    @{ Name = 'fuzz_image_encoders'; Title = 'PdfImageEncoder (G4, JBIG2, JPEG, JP2, Flate), TIFF roundtrip, and GrayscaleHistogram'
+       Seeds = 'image_encoders'; Dict = '' }
+    @{ Name = 'fuzz_cli_and_specs'; Title = 'CLI format lists, PageSpec validation/resolution, and TessdataDownloader SHA-1'
+       Seeds = 'cli_and_specs'; Dict = 'cli_and_specs.dict' }
 )
 # The findings of all targets are reported, also of those not run this time: the log is written
 # anew, and merge-findings.ps1 reads only this one.
