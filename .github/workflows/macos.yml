@@ -3,7 +3,7 @@
 # standard library the code isn't built with elsewhere), ARM64, and AddressSanitizer with
 # UBSan without the Windows limits of analysis run 09 (the Qt start-up report, core_tests
 # failing to load).
-name: macOS analysis (no package)
+name: macOS Analysis
 
 on:
   workflow_dispatch:
