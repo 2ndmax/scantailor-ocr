@@ -78,7 +78,9 @@ if (ENABLE_CODE_ANALYSIS)
     # specifier: the aligned jmp_buf in the JPEG error managers) and C4250 (inheriting
     # via dominance, as the output::OutputImage* classes do on purpose).
     add_compile_options(/wd4324 /wd4250)
-  elseif (CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+  elseif (CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+    add_compile_options(-Wall -Wextra -Wpedantic -Werror=return-type -Wshadow=local -Wconversion -Wno-sign-conversion)
+  elseif (CMAKE_CXX_COMPILER_ID MATCHES "Clang")
     add_compile_options(-Wall -Wextra -Wpedantic -Werror=return-type -Wshadow -Wconversion -Wno-sign-conversion)
   endif()
 endif()

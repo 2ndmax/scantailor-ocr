@@ -173,7 +173,7 @@ unchanged.
 
 Builds the project twice with GCC in WSL (Ubuntu 24.04), from the sources in this repository:
 
-- with strict warnings: `ENABLE_CODE_ANALYSIS=ON` (`-Wall -Wextra -Wshadow -Wconversion`) and
+- with strict warnings: `ENABLE_CODE_ANALYSIS=ON` (`-Wall -Wextra -Wshadow=local -Wconversion`) and
   the warnings only GCC has (`-Wnull-dereference`, `-Wduplicated-cond`,
   `-Wduplicated-branches`, `-Wlogical-op`);
 - with UndefinedBehaviorSanitizer, AddressSanitizer and `-D_GLIBCXX_ASSERTIONS`, which makes the
