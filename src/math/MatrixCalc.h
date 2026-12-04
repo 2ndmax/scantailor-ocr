@@ -88,7 +88,7 @@ class Mat {
 
   Mat solve(const Mat& b) const;
 
-  Mat solve(const T* data, int rows, int cols) const;
+  Mat solve(const T* bData, int bRows, int bCols) const;
 
   Mat trans() const;
 
@@ -197,8 +197,8 @@ Mat<T> Mat<T>::solve(const Mat& b) const {
 }
 
 template <typename T>
-Mat<T> Mat<T>::solve(const T* data, int rows, int cols) const {
-  return solve(Mat(alloc, data, rows, cols));
+Mat<T> Mat<T>::solve(const T* bData, int bRows, int bCols) const {
+  return solve(Mat(alloc, bData, bRows, bCols));
 }
 
 template <typename T>

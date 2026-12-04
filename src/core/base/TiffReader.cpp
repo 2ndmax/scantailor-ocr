@@ -900,10 +900,10 @@ TiffReader::TiffHeader TiffReader::readHeader(QIODevice& device) {
   const uint16_t versionByte1 = data[3];
 
   if ((data[0] == 0x4d) && (data[1] == 0x4d)) {
-    const uint16_t version = (versionByte0 << 8) + versionByte1;
+    const uint16_t version = static_cast<uint16_t>((versionByte0 << 8) + versionByte1);
     return TiffHeader(TiffHeader::TIFF_BIG_ENDIAN, version);
   } else if ((data[0] == 0x49) && (data[1] == 0x49)) {
-    const uint16_t version = (versionByte1 << 8) + versionByte0;
+    const uint16_t version = static_cast<uint16_t>((versionByte1 << 8) + versionByte0);
     return TiffHeader(TiffHeader::TIFF_LITTLE_ENDIAN, version);
   } else {
     return TiffHeader();

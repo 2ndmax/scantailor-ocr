@@ -165,7 +165,7 @@ unsigned int grayBiModalTiledValue(GrayImage const& src,
       }
       Tb = (ib > 0) ? ((Tb << 7) / ib) : Tmin;
       Tw = (iw > 0) ? ((Tw << 7) / iw) : Tmax;
-      threshold = ((part * Tw + (512 - part) * Tb + 127) >> 8);
+      threshold = static_cast<unsigned int>((part * Tw + (512 - part) * Tb + 127) >> 8);
     }
     threshold += 127;
     threshold >>= 8;
@@ -260,7 +260,7 @@ void grayBGtoMap(GrayImage const& src, GrayImage& background, float const q, flo
   for (int k = 0; k < hist_size; k++) {
     float const bgf = ((float) k + 1.0f) / (b + 1.0f);
     float const tk = 1.0f / (1.0f + expf(-8.0f * bgf + 6.0f));
-    int const threshold = (threshold_scale * tk + threshold_bias + 0.5f);
+    int const threshold = static_cast<int>(threshold_scale * tk + threshold_bias + 0.5f);
     int bgn = k - threshold;
     bgn = (bgn < 0) ? 0 : ((bgn < 255) ? bgn : 255);
     histogram[k] = (unsigned char) bgn;
@@ -409,7 +409,7 @@ GrayImage grayMScaleMap(GrayImage const& src, int const radius, float const coef
   gray_line = gray.data();
   for (int y = 0; y < h; y++) {
     for (int x = 0; x < w; x++) {
-      gray_line[x] = tim;
+      gray_line[x] = static_cast<unsigned char>(tim);
     }
     gray_line += gray_stride;
   }
@@ -806,7 +806,7 @@ GrayImage gatosBackgroundOf(GrayImage const& gray, BinaryImage const& niblack, u
           bg = static_cast<uint32_t>((static_cast<uint64_t>(gray_sum_bg) + (static_cast<uint64_t>(niblack_sum_bg) >> 1))
                                      / static_cast<uint64_t>(niblack_sum_bg));
         }
-        background_line[x] = bg;
+        background_line[x] = static_cast<uint8_t>(bg);
       }
     }
     background_line += background_stride;

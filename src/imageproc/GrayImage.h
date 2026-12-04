@@ -59,7 +59,7 @@ class GrayImage {
    * An additional guaranee provided by the underlying QImage
    * is that this value is a multiple of 4.
    */
-  int stride() const { return m_image.bytesPerLine(); }
+  int stride() const { return static_cast<int>(m_image.bytesPerLine()); }
 
   QSize size() const { return m_image.size(); }
 

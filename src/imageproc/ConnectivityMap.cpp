@@ -276,11 +276,11 @@ QImage ConnectivityMap::visualized(QColor bgColor) const {
       const uint32_t reversed = reverseBits(val) >> bitsUnused;
       const uint32_t mask = ~uint32_t(0) >> bitsUnused;
 
-      const double H = 0.99 * (double(reversed) / mask);
-      const double S = 1.0;
-      const double V = 1.0;
+      const float H = static_cast<float>(0.99 * (double(reversed) / mask));
+      const float S = 1.0f;
+      const float V = 1.0f;
       QColor color;
-      color.setHsvF(H, S, V, 1.0);
+      color.setHsvF(H, S, V, 1.0f);
 
       dstLine[x] = color.rgba();
     }

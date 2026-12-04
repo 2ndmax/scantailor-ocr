@@ -259,7 +259,7 @@ class ComponentColor {
 
  private:
   static inline int getAverage(uint64_t sum, uint32_t size) {
-    int average = sum / size;
+    int average = static_cast<int>(sum / size);
     uint32_t reminder = sum % size;
     if (reminder >= (size - reminder)) {
       average++;

@@ -408,7 +408,7 @@ BinaryImage binarizeGrad(const QImage& src,
       [&](const int x, const double windowMean) {
         const double mean = windowMean + 0.5 + delta;
         const int imean = (int) ((mean < 0.0) ? 0.0 : (mean < 255.0) ? mean : 255.0);
-        gmeanLine[x] = imean;
+        gmeanLine[x] = static_cast<uint8_t>(imean);
       },
       [&] { gmeanLine += gmeanBpl; });
 
@@ -515,10 +515,10 @@ BinaryImage binarizeEdgeDiv(const QImage& src,
         }
         // trim value {0..255}
         retval = (retval < 0.0) ? 0.0 : (retval < 255.0) ? retval : 255.0;
-        grayLine[x] = (int) retval;
+        grayLine[x] = static_cast<uint8_t>(retval);
       },
       [&] { grayLine += grayBpl; });
-  return BinaryImage(gray, (BinaryThreshold::otsuThreshold(gray) + delta));
+  return BinaryImage(gray, static_cast<int>(BinaryThreshold::otsuThreshold(gray) + delta));
 }  // binarizeEdgeDiv
 
 BinaryImage peakThreshold(const QImage& image) {

@@ -14,10 +14,11 @@ QColor colorInterpolation(const QColor& from, const QColor& to, double dist) {
   from.getRgbF(&r1, &g1, &b1, &a1);
   to.getRgbF(&r2, &g2, &b2, &a2);
 
-  const color_float r = r1 + (r2 - r1) * dist;
-  const color_float g = g1 + (g2 - g1) * dist;
-  const color_float b = b1 + (b2 - b1) * dist;
-  const color_float a = a1 + (a2 - a1) * dist;
+  const color_float t = static_cast<color_float>(dist);
+  const color_float r = r1 + (r2 - r1) * t;
+  const color_float g = g1 + (g2 - g1) * t;
+  const color_float b = b1 + (b2 - b1) * t;
+  const color_float a = a1 + (a2 - a1) * t;
   return QColor::fromRgbF(r, g, b, a);
 }
 }  // namespace imageproc
