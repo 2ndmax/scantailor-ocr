@@ -1,4 +1,4 @@
-# CodeQL configuration for both jobs in .github/workflows/codeql.yml.
+# CodeQL configuration for the jobs in .github/workflows/codeql.yml.
 # A file instead of the inline "config" input: on Windows the action dropped the
 # inline query-filters, so the excluded rules were still run there.
 
@@ -8,6 +8,7 @@
 paths-ignore:
   - build/**
   - "**/*_autogen/**"
+  - "**/.venv/**"
 
 query-filters:
   - exclude:
