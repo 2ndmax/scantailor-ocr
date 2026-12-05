@@ -559,6 +559,8 @@ class MainWindow : public QMainWindow, private FilterUiInterface, private Ui::Ma
   int m_ignorePageOrderingChanges;
   bool m_debug;
   bool m_closing;
+  bool m_thumbnailsDockInitialWidthApplied = false;
+  bool m_exportDockInitialWidthApplied = false;
   QTimer m_autoSaveTimer;
   StatusBarPanel* m_statusBarPanel;
   QTimer m_maxLogicalThumbSizeUpdater;

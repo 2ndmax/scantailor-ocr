@@ -191,7 +191,7 @@ MainWindow::MainWindow()
   {
     m_exportDockWidget = new QDockWidget(tr("Export", "dock title"), this);
     m_exportDockWidget->setObjectName(QStringLiteral("exportDockWidget"));
-    m_exportDockWidget->setMinimumWidth(320);
+    m_exportDockWidget->setMinimumWidth(260);
     m_exportDockWidget->setFeatures(QDockWidget::DockWidgetFloatable | QDockWidget::DockWidgetMovable);
     m_exportDockWidget->setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea);
 
@@ -2230,11 +2230,33 @@ void MainWindow::updateMainArea() {
       removeWidgetsFromLayout(m_exportPanelLayout);
       m_exportPanelLayout->addWidget(m_pdfView->rightPanelWidget());
     }
+    if (!m_exportDockInitialWidthApplied && !m_exportDockWidget->isFloating()) {
+      QTimer::singleShot(0, this, [this]() {
+        if (!m_exportDockInitialWidthApplied && m_exportDockWidget->isVisible() && !m_exportDockWidget->isFloating()) {
+          m_exportDockInitialWidthApplied = true;
+          const int referenceWidth = (m_thumbnailsDockInitialWidthApplied && (thumbnailsDockWidget->width() > 0))
+                                         ? thumbnailsDockWidget->width()
+                                         : filterDockWidget->minimumWidth();
+          const int targetWidth = std::max(m_exportDockWidget->minimumWidth(), referenceWidth);
+          resizeDocks({m_exportDockWidget}, {targetWidth}, Qt::Horizontal);
+        }
+      });
+    }
     if (m_imageFrameLayout->indexOf(m_pdfView.get()) == -1) {
       setImageWidget(m_pdfView.get(), KEEP_OWNERSHIP);
     }
   } else {
     setDockWidgetsVisible(true);
+    if (!m_thumbnailsDockInitialWidthApplied && !thumbnailsDockWidget->isFloating()) {
+      QTimer::singleShot(0, this, [this]() {
+        if (!m_thumbnailsDockInitialWidthApplied && thumbnailsDockWidget->isVisible()
+            && !thumbnailsDockWidget->isFloating()) {
+          m_thumbnailsDockInitialWidthApplied = true;
+          const int targetWidth = std::max(filterDockWidget->minimumWidth(), thumbnailsDockWidget->sizeHint().width());
+          resizeDocks({thumbnailsDockWidget}, {targetWidth}, Qt::Horizontal);
+        }
+      });
+    }
     const PageInfo page(m_thumbSequence->selectionLeader());
     if (page.isNull()) {
       // E.g. a project without images.

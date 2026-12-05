@@ -493,11 +493,13 @@ QWidget* ExportView::createRightPanelWidget() {
 
   exportLayout->addSpacing(4);
   m_cancelButton = new QPushButton(tr("Cancel"));
+  m_cancelButton->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
   m_cancelButton->setVisible(false);
   m_createButton = new AccentFrameButton(tr("Export"));
+  m_createButton->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
   m_createButton->setDefault(true);
-  exportLayout->addWidget(m_cancelButton);
-  exportLayout->addWidget(m_createButton);
+  exportLayout->addWidget(m_cancelButton, 0, Qt::AlignHCenter);
+  exportLayout->addWidget(m_createButton, 0, Qt::AlignHCenter);
 
   rightLayout->addWidget(exportGroup);
   rightLayout->addWidget(createQualityGroup());
