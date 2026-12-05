@@ -136,7 +136,7 @@ interactive post-processing tool for scanned pages (page splitting, deskewing, c
 selection, margins, dewarping and more).
 
 All changes made since were developed with the help of AI coding assistants — initially
-**Claude** ([Claude Code](https://claude.com/claude-code)), and later **Gemini 4 Neon**: the
+**Claude Opus 5.5**, and later **Gemini 4 Neon**: the
 new features, adoptions and fixes, the translations, the documentation and the website were
 planned, built and tested in this way.
 

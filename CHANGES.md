@@ -71,8 +71,11 @@ topic, not by version.
 
 * **New step "7 Export"** after "Output". It writes the existing output files of the project
   into the chosen formats and doesn't process pages itself; pages not yet output are grayed out.
-  The page list, target and progress replace the page view, the options are on the left, the
-  thumbnails are hidden, and there is no batch button.
+  It uses the same three-column layout as the other steps: the format, OCR and PDF compression
+  options sit on the left, the page tile grid over the darker image canvas with a selection and
+  button footer strip sits in the middle, and a dedicated **Export** dock on the right (matching the
+  initial width of *Thumbnails*) holds the target folder, file name, centered **Export** button
+  and *Quality* summary. There is no batch button.
 * **Formats,** in any combination, also without a PDF (panel *Formats*): **PDF**, with PDF/A-2b
   and the searchable text layer below it; **TXT**, one file with the pages separated by a page
   break (form feed); **hOCR**, one file; **ALTO** (version 3), a folder with one file per page,
@@ -81,11 +84,12 @@ topic, not by version.
   is Tesseract's, unchanged; hOCR and ALTO name the output file of the page as their image.
   Control characters in file or image names (possible on Linux and macOS) are replaced, so the
   hOCR and ALTO files stay valid XML.
-* **Target:** a folder and a file name, to which each format adds its extension, next to the
-  project file by default. Beside them, the files that will be created, or what is wrong with
-  the folder or the name, while typing. After the export, the same place lists what was created
+* **Target:** a folder label shortened at the front (with *Change ...* next to the heading, matching
+  *Automatic Import*) and a file name field, to which each format adds its extension, next to the
+  project file by default. Below them, the files that will be created, or what is wrong with
+  the name or folder, while typing. After the export, the same place lists what was created
   with its size, as links that open the files and the folder.
-* Pages are shown as tiles in project order with thumbnail and file name. Each can
+* Pages are shown as cards in project order with thumbnail and file name. Each can
   be ticked or unticked ("All" / "None"); ticked pages show their position in the PDF. The order
   is changed by drag and drop or with "Move forward" / "Move back". Ticks and order are kept
   while the project is open but not saved; new pages appear ticked after their predecessor.
@@ -93,8 +97,8 @@ topic, not by version.
   locked. All files are written to temporary files first, so a failed or canceled export never
   leaves a damaged file or damages an existing one. Replacing existing files is always confirmed
   in one question that lists them all. An existing ALTO folder is only replaced if it holds
-  nothing but ALTO files of an export. Several pages are prepared in parallel, with progress
-  display and canceling.
+  nothing but ALTO files of an export. Several pages are prepared in parallel, with a progress
+  bar shown while running and canceling.
 * **Small files by default:**
   * Black and white pages: lossless **JBIG2**.
   * Mixed pages with split output: layers; only the picture area of the background is stored
@@ -140,9 +144,10 @@ topic, not by version.
     program, in the user's application data folder, in `TESSDATA_PREFIX` and, on Linux, in the
     system packages. If ticked languages are in different folders, the missing files are copied
     into the user's folder once.
-  * **More languages can be downloaded in the program** ("More languages ..."), with search and
-    file sizes, several at once. Files are checked against a checksum and only appear once
-    complete. The system's proxy settings are used.
+  * **More languages can be downloaded in the program** ("More languages ..."), with search,
+    file sizes, and the count and total download size of selected languages, several at once; its
+    progress bar appears while downloading. Files are checked against a checksum and only appear
+    once complete. The system's proxy settings are used.
   * **OCR languages of the project that are missing on the computer** are listed ticked with a
     warning sign; unticking one removes it from the project. "More languages ..." ticks them
     for download, with the installed languages grayed out, and the export asks whether to
@@ -338,8 +343,10 @@ topic, not by version.
 * **One layout for all steps:** each panel holds what its **Apply to ...** button applies;
   parts are divided by bold headings, **Apply to ...** is the last line, and check boxes,
   fields and dependent settings are aligned the same way everywhere, also in the default
-  parameters. Settings that don't apply are grayed out instead of hidden. Panels are at least
-  320 pixels wide. All "apply to other pages" dialogs offer the same seven page choices.
+  parameters. Settings that don't apply are grayed out instead of hidden, except the parameter
+  containers of the disabled enhancement filters in *Output* (so only active filters take space).
+  Panels are at least 320 pixels wide. All "apply to other pages" dialogs offer the same seven page
+  choices.
 * Merged or renamed panels: *Rotate and Trim*, *Deskew and Oblique*, *Page and Content Box*,
   *Source Resolution* (new, in *Margins*), *Output Size* (in *Margins*), *Output Resolution*,
   *Content* (formerly "Processing"; "Dark content on a light background"). In *Output*, the
@@ -370,6 +377,7 @@ topic, not by version.
     fixing", multiple selection with Ctrl and Shift, and "Apply to selection".
   * *Relinking*: an editable **Output Folder** path with "Browse ..." and a tree of the image
     folders with "n of m missing", "Show missing only", an editable path field and "Locate ...".
+    When a project has only a single folder, duplicate counters on the folder row are omitted.
     Changes apply at once; a relinking that would merge several files into one is rejected.
     Earlier relinkings are kept; case-only path differences and drive roots are handled.
   * If the output folder is missing, it is created again when the images are all in place.
@@ -380,13 +388,19 @@ topic, not by version.
   stronger fill. The context menu has a submenu "Select" to select pages by pattern (all, this
   and following, odd, even, every other). "Every other selected page" works the same in all
   steps, and "Apply to ..." windows open with "Selected pages" when several pages are selected.
-* **Start page:** buttons instead of links, recent projects listed under a heading on a line,
-  with their folder below and the full path as tooltip.
-* **Light and Dark color schemes:** each state of a button has one mark: a background of its own
-  under the mouse, a darker one while pressed, an accent border when checked. Keyboard focus is
-  a dashed accent frame just inside the border, shown only when the focus was moved by keyboard.
-  The title bars of the windows follow the scheme.
-* Status bar: file names up to 50 characters, and the image size is followed by its
+* **Start page:** widened card with app icon and subtitle, accent-framed *New Project ...*
+  button instead of links, recent projects listed under a heading on a line, with their folder
+  below and the full path as tooltip.
+* **Light, Dark and System color schemes:** each state of a button has one mark: a background of
+  its own under the mouse, a darker one while pressed, a 2 px accent border (without layout shift)
+  when checked. Keyboard focus is a dashed accent frame just inside the border, shown only when
+  the focus was moved by keyboard. Mode icons soften white paper fills in dark schemes, group box
+  and dock titles are bold and centered across all themes, and the native Windows 11 dark theme
+  uses stronger surface contrast, WinUI-style export cards, visible derived borders and menu/status
+  bar dividers. The title bars of the windows follow the scheme.
+* **Dialogs & controls:** compact *Default Parameters*, *About*, and *Project Files* layouts
+  (progress bar aligned directly under the left file list; left-accent callout for read-only
+  profiles); status bar: file names up to 50 characters, and the image size is followed by its
   resolution, so a wrong source DPI is visible in every step. Number fields are sized from a
   sample value. Pixmaps (batch animation, thumbnails, PDF page icons) are sharp on scaled
   screens. The native color scheme on Windows 11 places number field arrows above each other.
@@ -424,10 +438,14 @@ topic, not by version.
   position after re-sorting, auto-save after page list changes.
 * Fixed defects with wrong results or crashes found by static analysis and sanitizers: a
   grayscale measurement reading the wrong image, divisions by zero (Wolf on blank pages, content
-  finder, missing DPI), integer overflows on large images, a use-after-free finishing a lasso
-  zone, thread-safety issues with settings and profiles, wrong rounding in Savitzky-Golay
-  smoothing, light pixels in the Robust method, an endless loop in text line refinement, and
-  fixes in splines, the Hough transform and the image scaling and palette functions.
+  finder, missing DPI), integer overflows on large images, `Scale` underflow and mono histogram
+  endianness, uninitialized `BinaryImage` padding/buffers, thread-safety issues with settings,
+  profiles and `OrderByDeviationProvider` snapshots, NUL-safe `QFileInfo` path checks, a
+  use-after-free finishing a lasso zone, wrong rounding in Savitzky-Golay smoothing, light pixels
+  in the Robust method, an endless loop in text line refinement, and fixes in splines, the Hough
+  transform and the image scaling and palette functions.
+* **Faster batch processing:** in batch mode, redundant cached output TIFF decoding and post-write
+  reloading are skipped, and the worker pool is refilled before GUI thumbnail/widget updates.
 * Fixed: the Gaussian blur lost its precision from a blur radius of about 30 pixels and gave
   wrong results from about 75. The Robust binarization blurs with half its window size, so it
   was affected with its default window of 200; its output can change when created again. Above
@@ -658,21 +676,27 @@ what changed.
   bundled libraries, and say where the source code of Qt is; the About window names these parts.
 * Workflows: the release workflow builds the packages and attaches them to the release, the
   shipped OCR languages checked against SHA-256. CI builds and tests on Linux and Windows and
-  checks the formatting with clang-format. CodeQL and an analysis build on macOS were added.
+  checks the formatting with clang-format and ruff. CodeQL analyzes both C++ (Linux/Windows) and
+  Python (`tools/mcp` and scripts), and a manual macOS analysis build checks Apple Clang warnings
+  and ASan/UBSan on Apple Silicon.
 * Scripts in `scripts\setup` set up a Windows machine, from Visual Studio to the finished build
   and the tools of the analysis. Scripts in `scripts\analysis` check the code with several
-  compilers, static analysis (also `-DENABLE_CODE_ANALYSIS=ON`), sanitizers and Application
+  compilers, static analysis (including `-DENABLE_CODE_ANALYSIS=ON`, Clazy and GCC `-fanalyzer`),
+  sanitizers (ASan/UBSan/TSan/LSan/Valgrind), LLVM/pytest coverage, and Application Verifier and
   Verifier and merge their findings. Scripts in `scripts\overview` draw overviews of the code: a
   graph with graphify, class and sequence diagrams with clang-uml and the targets of the build
   with `cmake --graphviz`.
 * **Fuzzing:** `-DBUILD_FUZZERS=ON` builds libFuzzer targets for the image readers, project and
-  profile files, the processing of a page, the Output step and the PDF export. The fixes above
-  for damaged project files, the posterization level and dewarping came from it.
+  profile files, image encoders, CLI/page-spec parsers, the edit applier, differential
+  `imageproc` checks, the processing of a page, the Output step and the PDF export. The fixes
+  above for damaged project files, the posterization level and dewarping came from it.
 * Developer tools (`-DBUILD_DEV_TOOLS=ON`) measure binarization, color mode detection, split
   line, oblique detection, despeckling and automatic dewarping (`dewarp_compare`). The copy of ScanTailor Experimental code that
   `binarization_compare` compares with is in `src/tools/binarization_compare/experimental`.
-* New tests for the image readers, the TIFF writer, the export in all formats, the Output step,
-  the command line tool and many more, and an **end-to-end test** that runs all six steps and the PDF export
+* New tests for the image readers, the TIFF writer, `BinaryImage`/`Grayscale`/`Scale`/`ReduceThreshold`
+  invariants and roundtrips, `TessdataDownloader` offline flows, the export in all formats, the
+  Output step, the command line tool, the MCP server (`pytest` + `mypy`), headless Qt dialogs/UI
+  interaction (`qt_tests`), and an **end-to-end test** that runs all six steps and the PDF export
   on scans drawn in the test.
 * For the end-to-end test and the command line tool, the chain of the steps, creating and
   opening a project and the page list of the export moved from the main window into the core
