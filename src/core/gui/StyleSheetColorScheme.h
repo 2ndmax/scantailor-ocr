@@ -57,6 +57,7 @@ class StyleSheetColorScheme : public ColorScheme {
   static ColorParams colorParams(const QColor& text,
                                  const QColor& border,
                                  const QColor& imageView,
+                                 const QColor& card,
                                  const QColor& error,
                                  const QColor& accent,
                                  const QColor& onAccent);

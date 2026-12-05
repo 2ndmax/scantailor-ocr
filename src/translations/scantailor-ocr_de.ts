@@ -2554,8 +2554,12 @@ Keine: Jeder Buchstabe behält seine eigene Durchschnittsfarbe. Tontrennung: fes
     </message>
     <message>
         <location filename="../app/ExportView.cpp" line="389"/>
-        <source>Browse ...</source>
-        <translation>Durchsuchen ...</translation>
+        <source>Change ...</source>
+        <translation>Ändern ...</translation>
+    </message>
+    <message>
+        <source>Choose the folder for the exported files.</source>
+        <translation>Wählen Sie den Ordner für die exportierten Dateien.</translation>
     </message>
     <message>
         <location filename="../app/ExportView.cpp" line="541"/>
@@ -3682,6 +3686,11 @@ Um sie zu ermitteln, führen Sie die Stapelverarbeitung im Schritt „Inhalt aus
         <translation>Exportieren</translation>
     </message>
     <message>
+        <source>Export</source>
+        <comment>dock title</comment>
+        <translation>Export</translation>
+    </message>
+    <message>
         <location filename="../app/MainWindow.cpp" line="2201"/>
         <source>An export is running. Do you want to cancel it?</source>
         <translation>Ein Export läuft gerade. Möchten Sie ihn abbrechen?</translation>
@@ -3835,6 +3844,11 @@ Um sie zu ermitteln, führen Sie die Stapelverarbeitung im Schritt „Inhalt aus
 </context>
 <context>
     <name>NewOpenProjectPanel</name>
+    <message>
+        <location filename="../app/NewOpenProjectPanel.ui" line="132"/>
+        <source>Post-processing and OCR for scanned pages</source>
+        <translation>Nachbearbeitung und OCR für gescannte Seiten</translation>
+    </message>
     <message>
         <location filename="../app/NewOpenProjectPanel.ui" line="68"/>
         <source>New project ...</source>
@@ -5283,6 +5297,14 @@ Ohne Internetverbindung lassen sich die installierten Sprachen weiterhin verwend
         <location filename="../app/TessdataDownloadDialog.cpp" line="231"/>
         <source>Canceled.</source>
         <translation>Abgebrochen.</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../app/TessdataDownloadDialog.cpp" line="251"/>
+        <source>%n language(s) selected (%1).</source>
+        <translation>
+            <numerusform>%n Sprache ausgewählt (%1).</numerusform>
+            <numerusform>%n Sprachen ausgewählt (%1).</numerusform>
+        </translation>
     </message>
     <message>
         <location filename="../app/TessdataDownloadDialog.cpp" line="249"/>

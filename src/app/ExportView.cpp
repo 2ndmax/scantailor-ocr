@@ -12,6 +12,7 @@
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QFormLayout>
+#include <QFrame>
 #include <QGridLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
@@ -47,9 +48,11 @@
 #include <tuple>
 #include <utility>
 
+#include "AccentFrameButton.h"
 #include "Application.h"
 #include "CollapsibleGroupBox.h"
 #include "ColorSchemeManager.h"
+#include "ElidedPathLabel.h"
 #include "ExportFormatsPanel.h"
 #include "ExportJob.h"
 #include "ImageId.h"
@@ -97,35 +100,6 @@ bool usesQuality(const QComboBox* box) {
   const auto compression = static_cast<PdfCompression>(box->currentData().toInt());
   return (compression == PdfCompression::JPEG) || (compression == PdfCompression::JPEG2000);
 }
-
-/** The accent color of the color scheme: that of the frame of the selected thumbnail. */
-QColor accentColor() {
-  return ColorSchemeManager::instance().getColorParam("ThumbnailSequenceSelectedItemBorder");
-}
-
-/**
- * A button drawn as the others of the color scheme, with a frame in the accent color, as the frame
- * of the selected thumbnail: the main action of the step.
- */
-class AccentFrameButton : public QPushButton {
- public:
-  explicit AccentFrameButton(const QString& text) : QPushButton(text) {}
-
- protected:
-  void paintEvent(QPaintEvent* event) override {
-    QPushButton::paintEvent(event);
-    if (!isEnabled()) {
-      return;
-    }
-    const QColor accent = accentColor();
-    const double radius = ColorSchemeManager::instance().hasRoundedCorners() ? 4.0 : 0.0;
-    QPainter painter(this);
-    painter.setRenderHint(QPainter::Antialiasing);
-    painter.setPen(QPen(accent, 2));
-    painter.setBrush(Qt::NoBrush);
-    painter.drawRoundedRect(QRectF(rect()).adjusted(1, 1, -1, -1), radius, radius);
-  }
-};
 }  // namespace
 
 /**
@@ -145,7 +119,9 @@ class ExportView::PageTileDelegate : public QStyledItemDelegate {
 
   void paint(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const override {
     const QStyle* style = option.widget ? option.widget->style() : QApplication::style();
-    const QPalette& palette = option.palette;
+    // QListWidget#exportPageList sets the imageView canvas background in QSS, which replaces Window/Base on
+    // option.palette; read the application palette so each card keeps the normal Window surface and contrast.
+    const QPalette palette = QApplication::palette();
     const bool checkable = index.flags().testFlag(Qt::ItemIsUserCheckable);
     const bool included = checkable && (index.data(Qt::CheckStateRole).toInt() == Qt::Checked);
     const bool selected = option.state.testFlag(QStyle::State_Selected);
@@ -158,8 +134,10 @@ class ExportView::PageTileDelegate : public QStyledItemDelegate {
     // Frame; selected tiles have one in the accent color.
     const QRectF frame = QRectF(option.rect).adjusted(1.5, 1.5, -1.5, -1.5);
     const double frameRadius = rounded ? 4.0 : 0.0;
-    painter->setBrush(Qt::NoBrush);
-    painter->setPen(selected ? QPen(accentColor(), 2) : QPen(palette.color(QPalette::Mid), 1));
+    const QColor cardBackground = ColorSchemeManager::instance().getColorParam(QStringLiteral("ExportTileBackground"));
+    const QColor cardBorder = ColorSchemeManager::instance().getColorParam(QStringLiteral("ExportTileBorder"));
+    painter->setBrush(cardBackground);
+    painter->setPen(selected ? QPen(AccentFrameButton::accentColor(), 2) : QPen(cardBorder, 1));
     painter->drawRoundedRect(frame, frameRadius, frameRadius);
 
     // Tick.
@@ -181,7 +159,7 @@ class ExportView::PageTileDelegate : public QStyledItemDelegate {
       const int width = std::max(height, metrics.horizontalAdvance(text) + 10);
       const QRect badge(option.rect.right() - TILE_MARGIN - width + 1, option.rect.top() + TILE_MARGIN, width, height);
       painter->setFont(font);
-      painter->setPen(palette.color(QPalette::Text));
+      painter->setPen(palette.color(QPalette::WindowText));
       painter->drawText(badge, Qt::AlignCenter, text);
     }
 
@@ -192,7 +170,7 @@ class ExportView::PageTileDelegate : public QStyledItemDelegate {
       QFont font = option.font;
       font.setBold(true);
       painter->setFont(font);
-      painter->setPen(palette.color(QPalette::Text));
+      painter->setPen(palette.color(QPalette::WindowText));
       painter->drawText(header, Qt::AlignCenter, (sign == WARNING_SIGN) ? warningSign() : informationSign());
     }
 
@@ -214,7 +192,7 @@ class ExportView::PageTileDelegate : public QStyledItemDelegate {
     // File name.
     const QRect textRect = nameRect(option);
     painter->setFont(option.font);
-    painter->setPen(palette.color(QPalette::Text));
+    painter->setPen(palette.color(QPalette::WindowText));
     painter->drawText(
         textRect, Qt::AlignHCenter | Qt::AlignVCenter,
         option.fontMetrics.elidedText(index.data(Qt::DisplayRole).toString(), Qt::ElideMiddle, textRect.width()));
@@ -322,14 +300,17 @@ ExportView::ExportView(std::shared_ptr<ThumbnailPixmapCache> thumbnailCache,
                        std::shared_ptr<ProcessingOptions> processingOptions,
                        QWidget* parent)
     : QWidget(parent), m_thumbnailCache(std::move(thumbnailCache)), m_processingOptions(std::move(processingOptions)) {
+  setAutoFillBackground(true);
   auto* mainLayout = new QVBoxLayout(this);
+  mainLayout->setContentsMargins(0, 0, 0, 0);
+  mainLayout->setSpacing(0);
 
-  // Page list.
-  auto* pagesGroup = new QGroupBox(tr("Pages"));
-  auto* pagesLayout = new QVBoxLayout(pagesGroup);
+  // Page list in the main area, full width over the imageView canvas background, with a footer strip below.
   // Tiles from left to right, then on the next row, like reading. The list mode (rather than
   // the icon mode) keeps drag and drop a change of the order.
   m_pageList = new QListWidget;
+  m_pageList->setObjectName(QStringLiteral("exportPageList"));
+  m_pageList->setFrameShape(QFrame::NoFrame);
   m_pageList->setViewMode(QListView::ListMode);
   m_pageList->setFlow(QListView::LeftToRight);
   m_pageList->setWrapping(true);
@@ -341,10 +322,17 @@ ExportView::ExportView(std::shared_ptr<ThumbnailPixmapCache> thumbnailCache,
   m_pageList->setSelectionMode(QAbstractItemView::ExtendedSelection);
   m_pageList->setDragDropMode(QAbstractItemView::InternalMove);
   m_pageList->setDefaultDropAction(Qt::MoveAction);
-  pagesLayout->addWidget(m_pageList, 1);
+  mainLayout->addWidget(m_pageList, 1);
+
+  auto* footer = new QFrame;
+  footer->setObjectName(QStringLiteral("exportFooter"));
+  footer->setAutoFillBackground(true);
+  auto* footerLayout = new QVBoxLayout(footer);
+  footerLayout->setContentsMargins(8, 6, 8, 8);
+  footerLayout->setSpacing(4);
 
   m_selectionLabel = new QLabel;
-  pagesLayout->addWidget(m_selectionLabel);
+  footerLayout->addWidget(m_selectionLabel);
 
   auto* listButtons = new QHBoxLayout;
   m_allButton = new QPushButton(tr("All"));
@@ -370,67 +358,17 @@ ExportView::ExportView(std::shared_ptr<ThumbnailPixmapCache> thumbnailCache,
   listButtons->addStretch(1);
   listButtons->addWidget(m_forwardButton);
   listButtons->addWidget(m_backButton);
-  pagesLayout->addLayout(listButtons);
-  mainLayout->addWidget(pagesGroup, 1);
+  footerLayout->addLayout(listButtons);
+  mainLayout->addWidget(footer);
 
-  // In a group like the pages: on the left where the files go (a folder and a name, to which each
-  // format adds its extension) and the action, sharing one right edge; on the right what the export
-  // will create, is doing or has done. The left side doesn't take the whole width of a wide window;
-  // a path and a name need far less.
-  auto* exportGroup = new QGroupBox(tr("Export Files"));
-  auto* targetRow = new QHBoxLayout(exportGroup);
-  auto* fields = new QWidget;
-  fields->setMaximumWidth(640);
-  auto* fieldsLayout = new QGridLayout(fields);
-  fieldsLayout->setContentsMargins(0, 0, 0, 0);
-  fieldsLayout->addWidget(new QLabel(tr("Folder:")), 0, 0);
-  m_folderEdit = new QLineEdit;
-  fieldsLayout->addWidget(m_folderEdit, 0, 1);
-  m_browseButton = new QPushButton(tr("Browse ..."));
-  fieldsLayout->addWidget(m_browseButton, 0, 2);
-  fieldsLayout->addWidget(new QLabel(tr("File name:")), 1, 0);
-  m_nameEdit = new QLineEdit;
-  m_nameEdit->setToolTip(tr("The name of the exported files, without extension. Each format adds its own."));
-  fieldsLayout->addWidget(m_nameEdit, 1, 1);
-  fieldsLayout->setColumnStretch(1, 1);
+  m_optionsWidget.reset(createOptionsWidget());
+  m_rightPanelWidget.reset(createRightPanelWidget());
 
-  // The progress and the button that starts it, below the fields.
-  auto* buttons = new QHBoxLayout;
-  m_progressBar = new QProgressBar;
-  m_progressBar->setRange(0, 1);
-  m_progressBar->setValue(0);
-  m_progressBar->setFormat("%v / %m");
-  buttons->addWidget(m_progressBar, 1);
-  buttons->addSpacing(12);
-  m_cancelButton = new QPushButton(tr("Cancel"));
-  m_cancelButton->setVisible(false);
-  m_createButton = new AccentFrameButton(tr("Export"));
-  m_createButton->setDefault(true);
-  // While an export runs, Cancel takes the place of Export, so the progress bar keeps its length.
-  const int buttonWidth = std::max(m_cancelButton->sizeHint().width(), m_createButton->sizeHint().width());
-  m_cancelButton->setFixedWidth(buttonWidth);
-  m_createButton->setFixedWidth(buttonWidth);
-  buttons->addWidget(m_cancelButton);
-  buttons->addWidget(m_createButton);
-  fieldsLayout->addLayout(buttons, 2, 0, 1, 3);
-
-  targetRow->addWidget(fields, 1);
-  targetRow->addSpacing(18);
-  m_statusLabel = new QLabel;
-  m_statusLabel->setWordWrap(true);
-  m_statusLabel->setAlignment(Qt::AlignLeft | Qt::AlignTop);
-  // After an export it holds links to the files, which the keyboard reaches as well.
-  m_statusLabel->setTextInteractionFlags(Qt::TextSelectableByMouse | Qt::LinksAccessibleByMouse
-                                         | Qt::LinksAccessibleByKeyboard);
-  targetRow->addWidget(m_statusLabel, 1);
-  mainLayout->addWidget(exportGroup);
   connect(m_statusLabel, &QLabel::linkActivated, this,
           [](const QString& link) { QDesktopServices::openUrl(QUrl(link)); });
   connect(m_statusLabel, &QLabel::linkHovered, this, [](const QString& link) {
     QToolTip::showText(QCursor::pos(), link.isEmpty() ? QString() : QDir::toNativeSeparators(QUrl(link).toLocalFile()));
   });
-
-  m_optionsWidget.reset(createOptionsWidget());
 
   connect(m_pageList, &QListWidget::itemChanged, this, &ExportView::updatePositions);
   connect(m_pageList, &QListWidget::itemChanged, this, &ExportView::updateControls);
@@ -448,12 +386,10 @@ ExportView::ExportView(std::shared_ptr<ThumbnailPixmapCache> thumbnailCache,
   connect(m_outputMissingButton, &QPushButton::clicked, this, &ExportView::outputMissingPagesRequested);
   connect(m_forwardButton, &QPushButton::clicked, this, &ExportView::moveForward);
   connect(m_backButton, &QPushButton::clicked, this, &ExportView::moveBack);
-  for (QLineEdit* edit : {m_folderEdit, m_nameEdit}) {
-    connect(edit, &QLineEdit::textEdited, this, [this]() {
-      m_fileChosen = true;
-      showPreview();
-    });
-  }
+  connect(m_nameEdit, &QLineEdit::textEdited, this, [this]() {
+    m_fileChosen = true;
+    showPreview();
+  });
   connect(m_browseButton, &QPushButton::clicked, this, &ExportView::browse);
   connect(m_createButton, &QPushButton::clicked, this, &ExportView::startExport);
   connect(m_cancelButton, &QPushButton::clicked, this, &ExportView::cancelExport);
@@ -510,6 +446,66 @@ QWidget* ExportView::createOptionsWidget() {
   m_compressionGroup = compressionGroup;
   connect(m_compressionPanel, &PdfCompressionPanel::compressionChanged, this, &ExportView::compressionChanged);
 
+  layout->addStretch(1);
+  return widget;
+}  // ExportView::createOptionsWidget
+
+QWidget* ExportView::createRightPanelWidget() {
+  auto* rightPane = new QWidget;
+  auto* rightLayout = new QVBoxLayout(rightPane);
+
+  auto* exportGroup = new CollapsibleGroupBox(tr("Export Files"));
+  exportGroup->setObjectName("exportFilesPanel");
+  auto* exportLayout = new QVBoxLayout(exportGroup);
+
+  auto* folderHeader = new QHBoxLayout;
+  folderHeader->addWidget(new QLabel(tr("Folder:")), 1);
+  m_browseButton = new QPushButton(tr("Change ..."));
+  m_browseButton->setToolTip(tr("Choose the folder for the exported files."));
+  m_browseButton->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+  folderHeader->addWidget(m_browseButton);
+  exportLayout->addLayout(folderHeader);
+
+  m_folderLabel = new ElidedPathLabel;
+  m_folderLabel->setContentsMargins(0, 0, 0, 4);
+  exportLayout->addWidget(m_folderLabel);
+
+  exportLayout->addWidget(new QLabel(tr("File name:")));
+  m_nameEdit = new QLineEdit;
+  m_nameEdit->setToolTip(tr("The name of the exported files, without extension. Each format adds its own."));
+  exportLayout->addWidget(m_nameEdit);
+
+  exportLayout->addSpacing(6);
+  m_statusLabel = new QLabel;
+  m_statusLabel->setWordWrap(true);
+  m_statusLabel->setAlignment(Qt::AlignLeft | Qt::AlignTop);
+  // After an export it holds links to the files, which the keyboard reaches as well.
+  m_statusLabel->setTextInteractionFlags(Qt::TextSelectableByMouse | Qt::LinksAccessibleByMouse
+                                         | Qt::LinksAccessibleByKeyboard);
+  exportLayout->addWidget(m_statusLabel);
+
+  m_progressBar = new QProgressBar;
+  m_progressBar->setRange(0, 1);
+  m_progressBar->setValue(0);
+  m_progressBar->setFormat("%v / %m");
+  m_progressBar->setVisible(false);
+  exportLayout->addWidget(m_progressBar);
+
+  exportLayout->addSpacing(4);
+  m_cancelButton = new QPushButton(tr("Cancel"));
+  m_cancelButton->setVisible(false);
+  m_createButton = new AccentFrameButton(tr("Export"));
+  m_createButton->setDefault(true);
+  exportLayout->addWidget(m_cancelButton);
+  exportLayout->addWidget(m_createButton);
+
+  rightLayout->addWidget(exportGroup);
+  rightLayout->addWidget(createQualityGroup());
+  rightLayout->addStretch(1);
+  return rightPane;
+}  // ExportView::createRightPanelWidget
+
+QWidget* ExportView::createQualityGroup() {
   // Quality: the compression of the ticked pages, in the output folder and in the PDF.
   auto* qualityGroup = new CollapsibleGroupBox(tr("Quality"));
   qualityGroup->setObjectName("pdfQualityPanel");
@@ -547,15 +543,16 @@ QWidget* ExportView::createOptionsWidget() {
           tr("How the selected pages are compressed in the PDF, as set in the PDF Compression panel. The numbers "
              "count the pages; pages with split output count with their picture and with their text."),
           false, m_pdfQuality, &m_pdfNoPages, &m_pdfWarning);
-  layout->addWidget(qualityGroup);
   m_qualityGroup = qualityGroup;
-
-  layout->addStretch(1);
-  return widget;
-}  // ExportView::createOptionsWidget
+  return qualityGroup;
+}  // ExportView::createQualityGroup
 
 QWidget* ExportView::optionsWidget() const {
   return m_optionsWidget.get();
+}
+
+QWidget* ExportView::rightPanelWidget() const {
+  return m_rightPanelWidget.get();
 }
 
 void ExportView::setPages(std::vector<Entry> entries) {
@@ -631,7 +628,7 @@ void ExportView::setPages(std::vector<Entry> entries) {
 void ExportView::setDefaultBase(const QString& base) {
   if (!m_fileChosen) {
     const QFileInfo info(base);
-    m_folderEdit->setText(QDir::toNativeSeparators(info.path()));
+    m_folderLabel->setPath(info.path());
     m_nameEdit->setText(info.fileName());
     updateControls();
   }
@@ -735,17 +732,17 @@ void ExportView::moveBack() {
 }
 
 void ExportView::browse() {
-  const QString folder = QFileDialog::getExistingDirectory(this, tr("Choose Export Folder"), m_folderEdit->text());
+  const QString folder = QFileDialog::getExistingDirectory(this, tr("Choose Export Folder"), m_folderLabel->path());
   if (folder.isEmpty()) {
     return;
   }
-  m_folderEdit->setText(QDir::toNativeSeparators(folder));
+  m_folderLabel->setPath(folder);
   m_fileChosen = true;
   showPreview();
 }
 
 QString ExportView::exportBase(QString* problem) const {
-  const QString folder = QDir::fromNativeSeparators(m_folderEdit->text().trimmed());
+  const QString folder = QDir::fromNativeSeparators(m_folderLabel->path().trimmed());
   // An extension of a format, as someone may type it, is no part of the name.
   const QString name = ExportPaths::nameFromInput(m_nameEdit->text());
   if (folder.isEmpty()) {
@@ -1606,10 +1603,11 @@ void ExportView::setRunning(const bool running) {
   m_pageList->setEnabled(!running);
   m_allButton->setEnabled(!running);
   m_noneButton->setEnabled(!running);
-  m_folderEdit->setEnabled(!running);
+  m_folderLabel->setEnabled(!running);
   m_nameEdit->setEnabled(!running);
   m_browseButton->setEnabled(!running);
   m_optionsWidget->setEnabled(!running);
+  m_progressBar->setVisible(running);
   m_createButton->setVisible(!running);
   m_cancelButton->setVisible(running);
   m_cancelButton->setEnabled(running);

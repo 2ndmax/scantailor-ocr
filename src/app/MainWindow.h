@@ -514,6 +514,8 @@ class MainWindow : public QMainWindow, private FilterUiInterface, private Ui::Ma
   std::map<BackgroundTaskPtr, ImageId> m_interactiveTasks;
   QStackedLayout* m_imageFrameLayout;
   QStackedLayout* m_optionsFrameLayout;
+  QDockWidget* m_exportDockWidget = nullptr;
+  QStackedLayout* m_exportPanelLayout = nullptr;
   QPointer<FilterOptionsWidget> m_optionsWidget;
   QPointer<FixDpiDialog> m_fixDpiDialog;
   std::unique_ptr<TabbedDebugImages> m_tabbedDebugImages;

@@ -872,7 +872,7 @@ void OptionsWidget::updateColorsDisplay() {
   updateColorReductionControls();
   // The check box first: the strength shown while it is off is only kept for turning it on.
   chromaCB->setChecked(colorCommonOptions.chromaDenoise());
-  chromaOptionsWidget->setEnabled(colorCommonOptions.chromaDenoise());
+  chromaOptionsWidget->setVisible(colorCommonOptions.chromaDenoise());
   chromaRadius->setValue(colorCommonOptions.chromaRadius());
   chromaGrayLimit->setValue(colorCommonOptions.chromaGrayLimit());
   updateEnhancementFilter(subtractBgCB, subtractBgOptionsWidget, subtractBgCoef, subtractBgRadius,
@@ -1058,7 +1058,7 @@ void OptionsWidget::chromaToggled(bool checked) {
   m_colorParams.setColorCommonOptions(colorCommonOptions);
   m_settings->setColorParams(m_pageId, m_colorParams);
 
-  chromaOptionsWidget->setEnabled(checked);
+  chromaOptionsWidget->setVisible(checked);
   requestReloadNow();
 }
 
@@ -1092,7 +1092,7 @@ void OptionsWidget::updateEnhancementFilter(QCheckBox* cb,
     coefWhenOn = coef;
   }
   cb->setChecked(enabled);
-  optionsWidget->setEnabled(enabled);
+  optionsWidget->setVisible(enabled);
   coefBox->setValue(coefWhenOn);
   paramBox->setValue(param);
 }
@@ -1373,7 +1373,7 @@ void OptionsWidget::connectEnhancementFilter(QCheckBox* cb,
     m_colorParams.setColorCommonOptions(colorCommonOptions);
     m_settings->setColorParams(m_pageId, m_colorParams);
 
-    optionsWidget->setEnabled(checked);
+    optionsWidget->setVisible(checked);
     requestReloadNow();
   });
   CONNECT(coefBox, &QDoubleSpinBox::valueChanged, this, [this, cb, &coefWhenOn, setCoef](const double value) {

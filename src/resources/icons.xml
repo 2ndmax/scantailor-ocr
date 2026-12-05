@@ -108,34 +108,34 @@
   <icon name="object-rotate-right" styled="on">
     <file>:/icons/object-rotate-right.svg</file>
   </icon>
-  <icon name="two_pages">
+  <icon name="two_pages" paper="on">
     <file>:/icons/two_pages.svg</file>
   </icon>
-  <icon name="page_order_left_first">
+  <icon name="page_order_left_first" paper="on">
     <file>:/icons/page_order_left_first.svg</file>
   </icon>
-  <icon name="page_order_right_first">
+  <icon name="page_order_right_first" paper="on">
     <file>:/icons/page_order_right_first.svg</file>
   </icon>
   <icon name="layout_type_auto" styled="on">
     <file>:/icons/layout_type_auto.svg</file>
   </icon>
-  <icon name="single_page_uncut">
+  <icon name="single_page_uncut" paper="on">
     <file>:/icons/single_page_uncut.svg</file>
   </icon>
-  <icon name="left_page_plus_offcut">
+  <icon name="left_page_plus_offcut" paper="on">
     <file>:/icons/left_page_plus_offcut.svg</file>
   </icon>
-  <icon name="right_page_plus_offcut">
+  <icon name="right_page_plus_offcut" paper="on">
     <file>:/icons/right_page_plus_offcut.svg</file>
   </icon>
-  <icon name="color_mode_bw">
+  <icon name="color_mode_bw" paper="on">
     <file>:/icons/color_mode_bw.svg</file>
   </icon>
-  <icon name="color_mode_color">
+  <icon name="color_mode_color" paper="on">
     <file>:/icons/color_mode_color.svg</file>
   </icon>
-  <icon name="color_mode_mixed">
+  <icon name="color_mode_mixed" paper="on">
     <file>:/icons/color_mode_mixed.svg</file>
   </icon>
   <icon name="eye" styled="on">

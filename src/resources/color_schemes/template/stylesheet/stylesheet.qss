@@ -24,6 +24,7 @@ QToolButton {
   border: 1px solid {{border}};
   background-color: palette(base);
   border-radius: 0px;
+  padding: 1px;
   text-align: center;
 }
 
@@ -37,7 +38,7 @@ QPushButton:default, QToolButton:default {
 }
 
 /* Each state of a button has one mark: under the mouse its background, pressed a darker one, checked
-   the accent border. Keyboard focus is drawn by FocusFrameStyle as a dashed frame inside the border. */
+   the 2px accent border. Keyboard focus is drawn by FocusFrameStyle as a dashed frame inside the border. */
 QPushButton:hover, QToolButton:hover {
   background-color: {{hover}};
 }
@@ -50,17 +51,31 @@ QPushButton:pressed, QToolButton:pressed {
   background-color: {{pressed}};
 }
 
-QPushButton:checked, QToolButton:checked {
-  border-color: palette(highlight);
+QPushButton:checked {
+  border: 2px solid palette(highlight);
+  padding: 0px 8px 0px 8px;
 }
 
-QPushButton:checked:disabled, QToolButton:checked:disabled {
-  border-color: {{border}};
+QToolButton:checked {
+  border: 2px solid palette(highlight);
+  padding: 0px;
+}
+
+QPushButton:checked:disabled {
+  border: 1px solid {{border}};
   background-color: {{content}};
+  padding: 1px 9px 1px 9px;
+}
+
+QToolButton:checked:disabled {
+  border: 1px solid {{border}};
+  background-color: {{content}};
+  padding: 1px;
 }
 
 QPushButton:flat, QToolButton:flat {
   border: none;
+  padding: 0px;
 }
 
 QCheckBox::indicator, QTreeView::indicator, QTableView::indicator, QGroupBox::indicator, QRadioButton::indicator {
@@ -240,7 +255,7 @@ QGroupBox::title {
   margin: 0px 4px 0px 4px
 }
 
-QGraphicsView, ImageViewBase, QFrame#imageViewFrame {
+QGraphicsView, ImageViewBase, QFrame#imageViewFrame, QListWidget#exportPageList {
   background-color: {{imageView}};
   background-attachment: scroll;
   border: none;
@@ -248,12 +263,6 @@ QGraphicsView, ImageViewBase, QFrame#imageViewFrame {
 
 QGraphicsView {
   margin: 1px 1px 1px 1px;
-}
-
-QMenuBar {
-  background-color: palette(window);
-  border-bottom: 1px solid {{border}};
-  margin-bottom: 1px;
 }
 
 QMenuBar::item {
@@ -576,11 +585,6 @@ QToolTip {
   background-color: palette(tooltip-base);
   border: 1px solid {{border}};
   border-radius: 0px;
-}
-
-QStatusBar {
-  background-color: {{bar}};
-  color: palette(window-text);
 }
 
 QTreeView, QTableView {

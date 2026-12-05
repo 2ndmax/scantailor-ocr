@@ -57,6 +57,7 @@ TessdataDownloadDialog::TessdataDownloadDialog(QWidget* parent) : QDialog(parent
   m_progressBar->setRange(0, 1000);
   m_progressBar->setValue(0);
   m_progressBar->setTextVisible(false);
+  m_progressBar->setVisible(false);
   layout->addWidget(m_progressBar);
 
   m_statusLabel = new QLabel;
@@ -237,20 +238,30 @@ void TessdataDownloadDialog::downloadFinished(const QStringList& downloaded,
 }
 
 void TessdataDownloadDialog::updateControls() {
-  bool anyChecked = false;
+  int checkedCount = 0;
+  qint64 totalBytes = 0;
   for (int row = 0; row < m_list->count(); ++row) {
     const QListWidgetItem* item = m_list->item(row);
     if (item->flags().testFlag(Qt::ItemIsUserCheckable) && (item->checkState() == Qt::Checked)) {
-      anyChecked = true;
-      break;
+      ++checkedCount;
+      totalBytes += m_files[item->data(Qt::UserRole).toInt()].size;
     }
   }
-  m_downloadButton->setEnabled(!m_running && !m_targetDir.isEmpty() && anyChecked);
+  if (!m_running && !m_files.empty()) {
+    if (checkedCount > 0) {
+      m_statusLabel->setText(
+          tr("%n language(s) selected (%1).", "", checkedCount).arg(QLocale().formattedDataSize(totalBytes)));
+    } else {
+      m_statusLabel->clear();
+    }
+  }
+  m_downloadButton->setEnabled(!m_running && !m_targetDir.isEmpty() && (checkedCount > 0));
   m_closeButton->setText(m_running ? tr("Cancel") : tr("Close"));
 }
 
 void TessdataDownloadDialog::setRunning(const bool running) {
   m_running = running;
+  m_progressBar->setVisible(running);
   m_list->setEnabled(!running);
   m_filterEdit->setEnabled(!running);
   updateControls();

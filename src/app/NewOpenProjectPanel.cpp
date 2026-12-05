@@ -21,6 +21,13 @@
 #include "RecentProjects.h"
 
 namespace {
+QColor fadedTextColor(const QPalette& palette) {
+  const QColor text(palette.color(QPalette::WindowText));
+  const QColor back(palette.color(QPalette::Window));
+  return QColor((text.red() * 3 + back.red()) / 4, (text.green() * 3 + back.green()) / 4,
+                (text.blue() * 3 + back.blue()) / 4);
+}
+
 // One entry of the recent projects list: the project name and, below it,
 // its folder in smaller grey text. The whole entry is highlighted when
 // hovered, framed when focused by keyboard, and opens the project on click,
@@ -57,11 +64,7 @@ class RecentProjectEntry : public QWidget {
                                             dirMetrics.averageCharWidth() * 70));
     // The text colour, slightly faded towards the background: readable in every colour
     // scheme. Mixed to an opaque colour, as translucent text gets fringes with ClearType.
-    const QColor text(palette().color(QPalette::WindowText));
-    const QColor back(palette().color(QPalette::Window));
-    const QColor faded((text.red() * 3 + back.red()) / 4, (text.green() * 3 + back.green()) / 4,
-                       (text.blue() * 3 + back.blue()) / 4);
-    dirLabel->setStyleSheet(QString("color: %1;").arg(faded.name()));
+    dirLabel->setStyleSheet(QString("color: %1;").arg(fadedTextColor(palette()).name()));
 
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(8, 4, 8, 4);
@@ -117,6 +120,9 @@ NewOpenProjectPanel::NewOpenProjectPanel(QWidget* parent) : QWidget(parent) {
   // Bold like the panel titles of the steps.
   CollapsibleGroupBox::makeTitleBold(recentProjectsGroup);
   recentProjectsGroup->layout()->setSpacing(2);
+
+  // Subtitle faded slightly toward the background, matching the folder labels below.
+  subtitleLabel->setStyleSheet(QString("color: %1;").arg(fadedTextColor(palette()).name()));
 
   RecentProjects rp;
   rp.read();

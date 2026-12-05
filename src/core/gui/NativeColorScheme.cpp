@@ -15,13 +15,14 @@
 #include "color_schemes/light_scheme_colors.h"
 
 namespace {
-/** The background of the image views: a little darker than the window. */
+/** The background of the image views: clearly darker than the window and cards. */
 QColor imageViewColor(const QPalette& palette) {
-  return palette.window().color().darker(115);
+  const QColor window = palette.window().color();
+  const bool darkWindow = window.lightnessF() < 0.5;
+  return window.darker(darkWindow ? 175 : 120);
 }
 
-/** A shade off the window color, to stand out from it: the tabs that are not selected and the grips between the panels.
- */
+/** A shade off the window color, to stand out from it: dock titles, unselected tabs and splitter grips. */
 QColor offWindowColor(const QPalette& palette, const bool hovered) {
   const QColor window = palette.window().color();
   const bool darkWindow = window.lightnessF() < 0.5;
@@ -29,6 +30,23 @@ QColor offWindowColor(const QPalette& palette, const bool hovered) {
     return window.lighter(hovered ? 190 : 160);
   }
   return window.darker(hovered ? 120 : 110);
+}
+
+/** Surface of WinUI-like cards in dark mode; matches Window in light mode. */
+QColor cardColor(const QPalette& palette) {
+  const QColor window = palette.window().color();
+  return (window.lightnessF() < 0.5) ? window.lighter(145) : window;
+}
+
+/** Border color derived from Window and WindowText so lines remain visible in dark system themes. */
+QColor borderColor(const QPalette& palette) {
+  const QColor window = palette.color(QPalette::Window);
+  const QColor text = palette.color(QPalette::WindowText);
+  const double textWeight = (window.lightnessF() < 0.5) ? 0.22 : 0.28;
+  const double winWeight = 1.0 - textWeight;
+  return QColor::fromRgbF(window.redF() * winWeight + text.redF() * textWeight,
+                          window.greenF() * winWeight + text.greenF() * textWeight,
+                          window.blueF() * winWeight + text.blueF() * textWeight);
 }
 
 /**
@@ -137,28 +155,44 @@ const ColorScheme::ColorParams* NativeColorScheme::getColorParams() const {
 }
 
 void NativeColorScheme::loadStyleSheet() {
-  m_styleSheet.append(QString("QGraphicsView, ImageViewBase, QFrame#imageViewFrame {\n"
-                              "  background-color: %1;\n"
-                              "  background-attachment: scroll;\n"
-                              "}")
-                          .arg(imageViewColor(QPalette()).name()));
   const QPalette palette;
+  const QString imageView = imageViewColor(palette).name();
   const QString barColor = offWindowColor(palette, false).name();
   const QString hoverColor = offWindowColor(palette, true).name();
+  const QString border = borderColor(palette).name();
+  m_styleSheet.append(QString("QGraphicsView, ImageViewBase, QFrame#imageViewFrame, QListWidget#exportPageList {\n"
+                              "  background-color: %1;\n"
+                              "  background-attachment: scroll;\n"
+                              "}\n"
+                              "QFrame#imageViewFrame {\n"
+                              "  border: 1px solid %2;\n"
+                              "}\n"
+                              "QDockWidget::title {\n"
+                              "  background-color: %3;\n"
+                              "  border: 1px solid %2;\n"
+                              "  text-align: center;\n"
+                              "  min-height: 18px;\n"
+                              "}\n"
+                              "QDockWidget > QWidget {\n"
+                              "  border: 1px solid %2;\n"
+                              "  border-top: none;\n"
+                              "  border-bottom: none;\n"
+                              "}")
+                          .arg(imageView, border, barColor));
   m_styleSheet.append(QLatin1Char('\n'));
-  m_styleSheet.append(StyleSheetColorScheme::sharedComponentRules(barColor, hoverColor, barColor,
-                                                                  QStringLiteral("palette(mid)"), false));
+  m_styleSheet.append(StyleSheetColorScheme::sharedComponentRules(barColor, hoverColor, barColor, border, false));
 }
 
 void NativeColorScheme::loadColorParams() {
   // The same meanings as in Light and Dark, taken from the system's palette.
   const QPalette palette = QPalette();
   const QColor text = palette.color(QPalette::Text);
-  const QColor border = palette.color(QPalette::Mid);
+  const QColor border = borderColor(palette);
   const QColor imageView = imageViewColor(palette);
+  const QColor card = cardColor(palette);
   // The palette has no error color: the one of Light or Dark, whichever matches the window.
   const bool darkWindow = palette.color(QPalette::Window).lightnessF() < 0.5;
   const QColor error(darkWindow ? dark_scheme_colors::error : light_scheme_colors::error);
   m_customColors = StyleSheetColorScheme::colorParams(
-      text, border, imageView, error, palette.color(QPalette::Highlight), palette.color(QPalette::HighlightedText));
+      text, border, imageView, card, error, palette.color(QPalette::Highlight), palette.color(QPalette::HighlightedText));
 }

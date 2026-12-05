@@ -43,6 +43,9 @@ class CollapsibleGroupBox : public QGroupBox {
    */
   static void makeTitleBold(QGroupBox* groupBox);
 
+  /** Centers and bolds the titles of all titled QGroupBox children, matching CollapsibleGroupBox in every theme. */
+  static void styleGroupBoxes(QWidget* root);
+
  signals:
 
   /** Signal emitted when the group box collapsed/expanded state is changed, also when the saved state is applied

@@ -9,6 +9,8 @@ list(APPEND resource_files ${color_scheme_qrc_files})
 
 set(app_lib_sources
     AppResources.cpp AppResources.h
+    AccentFrameButton.h
+    ElidedPathLabel.h
     RelinkingModel.cpp RelinkingModel.h
     RelinkingSortingModel.cpp RelinkingSortingModel.h
     RelinkingDialog.cpp RelinkingDialog.h

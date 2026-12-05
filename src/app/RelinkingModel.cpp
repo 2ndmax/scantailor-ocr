@@ -159,6 +159,9 @@ QVariant RelinkingModel::data(const QModelIndex& index, const int role) const {
         if (index.column() == 0) {
           return toDisplayPath(group.dir);
         }
+        if (m_groups.size() <= 1) {
+          return QVariant();
+        }
         return QCoreApplication::translate("RelinkingModel", "%1 of %2 missing")
             .arg(missingCountInGroup(group))
             .arg(static_cast<int>(group.items.size()));

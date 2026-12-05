@@ -10,6 +10,7 @@
 #include <QMessageBox>
 #include <algorithm>
 
+#include "CollapsibleGroupBox.h"
 #include "PathNames.h"
 #include "RelinkingSortingModel.h"
 
@@ -44,6 +45,7 @@ RelinkingDialog::RelinkingDialog(const QString& projectFilePath, QWidget* parent
       m_initialStateApplied(false),
       m_showMissingOnlyTouched(false) {
   ui.setupUi(this);
+  CollapsibleGroupBox::styleGroupBoxes(this);
   m_sortingModel->setSourceModel(&m_model);
   ui.treeView->setModel(m_sortingModel);
   ui.treeView->header()->setStretchLastSection(false);

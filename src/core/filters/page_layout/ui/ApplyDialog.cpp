@@ -3,12 +3,14 @@
 
 #include "ApplyDialog.h"
 
+#include "CollapsibleGroupBox.h"
 #include "PageSelectionAccessor.h"
 
 namespace page_layout {
 ApplyDialog::ApplyDialog(QWidget* parent, const PageId& curPage, const PageSelectionAccessor& pageSelectionAccessor)
     : QDialog(parent) {
   setupUi(this);
+  CollapsibleGroupBox::styleGroupBoxes(this);
   scopeGroupBox->setPages(curPage, pageSelectionAccessor);
 
   connect(buttonBox, &QDialogButtonBox::accepted, this, &ApplyDialog::onSubmit);

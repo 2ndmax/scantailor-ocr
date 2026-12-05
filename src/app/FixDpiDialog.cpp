@@ -9,6 +9,7 @@
 #include <QSortFilterProxyModel>
 #include <algorithm>
 
+#include "CollapsibleGroupBox.h"
 #include "ColorSchemeManager.h"
 #include "CoreUtils.h"
 #include "StateIcon.h"
@@ -132,6 +133,7 @@ class FixDpiDialog::FilterModel : private QSortFilterProxyModel {
 FixDpiDialog::FixDpiDialog(const std::vector<ImageFileInfo>& files, QWidget* parent)
     : QDialog(parent), m_pages(std::make_unique<TreeModel>(files)), m_filter(std::make_unique<FilterModel>(*m_pages)) {
   setupUi(this);
+  CollapsibleGroupBox::styleGroupBoxes(this);
 
   // Lists of the usual values that also take any other value typed in, as in the Margins step.
   for (QComboBox* field : {xDpi, yDpi}) {
@@ -582,6 +584,9 @@ QVariant FixDpiDialog::TreeModel::data(const QModelIndex& index, const int role)
     }
     if (index.column() == 0) {
       return QDir::toNativeSeparators(folder.path);
+    }
+    if (m_folders.size() <= 1) {
+      return QVariant();
     }
     return FixDpiDialog::tr("%1 of %2 need fixing")
         .arg(notOkImageCount(folder))

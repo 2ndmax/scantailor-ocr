@@ -3,6 +3,7 @@
 
 #include "ApplyMarginsDialog.h"
 
+#include "CollapsibleGroupBox.h"
 #include "PageSelectionAccessor.h"
 
 namespace page_layout {
@@ -11,6 +12,7 @@ ApplyMarginsDialog::ApplyMarginsDialog(QWidget* parent,
                                        const PageSelectionAccessor& pageSelectionAccessor)
     : QDialog(parent) {
   setupUi(this);
+  CollapsibleGroupBox::styleGroupBoxes(this);
   scopeGroupBox->setPages(curPage, pageSelectionAccessor);
 
   connect(buttonBox, &QDialogButtonBox::accepted, this, &ApplyMarginsDialog::onSubmit);

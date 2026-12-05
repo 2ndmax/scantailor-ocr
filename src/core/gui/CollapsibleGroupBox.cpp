@@ -119,6 +119,19 @@ void CollapsibleGroupBox::makeTitleBold(QGroupBox* groupBox) {
   groupBox->installEventFilter(painter);
 }
 
+void CollapsibleGroupBox::styleGroupBoxes(QWidget* root) {
+  if (!root) {
+    return;
+  }
+  for (QGroupBox* box : root->findChildren<QGroupBox*>()) {
+    if (box->title().isEmpty()) {
+      continue;
+    }
+    box->setAlignment(Qt::AlignCenter);
+    makeTitleBold(box);
+  }
+}
+
 bool CollapsibleGroupBox::isCollapsed() const {
   return m_collapsed;
 }

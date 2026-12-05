@@ -5,6 +5,7 @@
 
 #include <QPushButton>
 
+#include "CollapsibleGroupBox.h"
 #include "PageSelectionAccessor.h"
 
 namespace output {
@@ -13,6 +14,7 @@ ApplyParamsDialog::ApplyParamsDialog(QWidget* parent,
                                      const PageSelectionAccessor& pageSelectionAccessor)
     : QDialog(parent), m_curPage(curPage) {
   setupUi(this);
+  CollapsibleGroupBox::styleGroupBoxes(this);
   scopeGroupBox->setPages(curPage, pageSelectionAccessor);
   optionsBox->setVisible(false);
 

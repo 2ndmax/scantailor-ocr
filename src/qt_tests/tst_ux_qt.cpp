@@ -304,12 +304,20 @@ void TestUxQt::testNativeSchemeFollowsTheSameMeanings() {
   QCOMPARE(params.at("ThumbnailSequenceSelectedItemBorder"), palette.color(QPalette::Highlight));
   QCOMPARE(params.at("ThumbnailSequenceSelectionLeaderBackground"), palette.color(QPalette::Highlight));
   QCOMPARE(params.at("ThumbnailSequenceSelectionLeaderText"), palette.color(QPalette::HighlightedText));
-  QCOMPARE(params.at("OpenNewProjectBorder"), palette.color(QPalette::Mid));
+  QCOMPARE(params.at("OpenNewProjectBorder"), params.at("ExportTileBorder"));
+  QVERIFY(params.at("OpenNewProjectBorder").isValid());
+  QVERIFY(params.at("OpenNewProjectBorder") != palette.color(QPalette::Window));
+  const bool darkWindow = palette.color(QPalette::Window).lightnessF() < 0.5;
+  QVERIFY(params.at("ExportTileBackground").isValid());
+  if (darkWindow) {
+    QVERIFY(params.at("ExportTileBackground").lightness() > palette.color(QPalette::Window).lightness());
+  } else {
+    QCOMPARE(params.at("ExportTileBackground"), palette.color(QPalette::Window));
+  }
   QCOMPARE(params.at("ProcessingIndicationHead"), palette.color(QPalette::Text));
   QCOMPARE(params.at("ProcessingIndicationTail"), palette.color(QPalette::Highlight));
   QCOMPARE(params.at("StageListHead"), palette.color(QPalette::Text));
   QCOMPARE(params.at("StageListTail"), palette.color(QPalette::Highlight));
-  const bool darkWindow = palette.color(QPalette::Window).lightnessF() < 0.5;
   QCOMPARE(params.at("ErrorText"), QColor(darkWindow ? dark_scheme_colors::error : light_scheme_colors::error));
 }
 

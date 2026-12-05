@@ -31,6 +31,7 @@ class QThread;
 class OcrPanel;
 class PdfCompressionPanel;
 class ExportFormatsPanel;
+class ElidedPathLabel;
 class ThumbnailLoadResult;
 class TestAppUiQt;
 struct ProcessingOptions;
@@ -39,9 +40,10 @@ struct ProcessingOptions;
  * \brief The Export step: picks and orders the output files of the project and writes them in the
  * chosen formats (PDF, TXT, hOCR, ALTO).
  *
- * The view itself (page list, target folder and name, progress) goes into the main area of the main window,
- * the options panel (optionsWidget()) into the options area on the left. Only already existing
- * output files are used. The page selection and order are kept as long as the view exists (while
+ * The view itself (page list, footer buttons) goes into the main area of the main window,
+ * the options panel (optionsWidget()) into the options area on the left, and the export target and
+ * quality panel (rightPanelWidget()) into a dock on the right. Only already existing output files
+ * are used. The page selection and order are kept as long as the view exists (while
  * the project is open), but they aren't stored; the options are application settings, saved as
  * soon as they are changed.
  */
@@ -68,6 +70,9 @@ class ExportView : public QWidget {
 
   /** The options panel. It's owned by this view. */
   QWidget* optionsWidget() const;
+
+  /** The right sidebar panel (Export Files and Quality). It's owned by this view. */
+  QWidget* rightPanelWidget() const;
 
   /**
    * Sets the pages of the project, in project order, already analyzed (see
@@ -132,6 +137,8 @@ class ExportView : public QWidget {
   class PageTileDelegate;
 
   QWidget* createOptionsWidget();
+  QWidget* createRightPanelWidget();
+  QWidget* createQualityGroup();
 
   /** Greys out the panels that the chosen formats don't use. */
   void updateFormatDependents();
@@ -298,7 +305,7 @@ class ExportView : public QWidget {
   QPushButton* m_backButton = nullptr;
   /** Set while setPages() fills the list, so that the positions are only updated once. */
   bool m_filling = false;
-  QLineEdit* m_folderEdit = nullptr;
+  ElidedPathLabel* m_folderLabel = nullptr;
   QLineEdit* m_nameEdit = nullptr;
   QPushButton* m_browseButton = nullptr;
   QProgressBar* m_progressBar = nullptr;
@@ -314,6 +321,7 @@ class ExportView : public QWidget {
   QPushButton* m_cancelButton = nullptr;
 
   std::unique_ptr<QWidget> m_optionsWidget;
+  std::unique_ptr<QWidget> m_rightPanelWidget;
   ExportFormatsPanel* m_formatsPanel = nullptr;
   // Greyed out while the formats don't use them.
   QWidget* m_ocrGroup = nullptr;

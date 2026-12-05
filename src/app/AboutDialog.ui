@@ -55,7 +55,7 @@
          <property name="sizeHint" stdset="0">
           <size>
            <width>440</width>
-           <height>127</height>
+           <height>12</height>
           </size>
          </property>
         </spacer>

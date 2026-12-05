@@ -16,11 +16,13 @@
 #include <cmath>
 
 #include "Application.h"
+#include "CollapsibleGroupBox.h"
 #include "OpenGLSupport.h"
 #include "ThreadBudget.h"
 
 SettingsDialog::SettingsDialog(QWidget* parent) : QDialog(parent) {
   ui.setupUi(this);
+  CollapsibleGroupBox::styleGroupBoxes(this);
 
   ApplicationSettings& settings = ApplicationSettings::getInstance();
 

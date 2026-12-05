@@ -5,8 +5,6 @@
 
 #include <QButtonGroup>
 #include <QCheckBox>
-#include <QDir>
-#include <QEvent>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QPushButton>
@@ -15,6 +13,7 @@
 #include <QVBoxLayout>
 
 #include "CollapsibleGroupBox.h"
+#include "ElidedPathLabel.h"
 
 AutoImportPanel::AutoImportPanel(QWidget* parent) : QWidget(parent) {
   auto* layout = new QVBoxLayout(this);
@@ -39,12 +38,8 @@ AutoImportPanel::AutoImportPanel(QWidget* parent) : QWidget(parent) {
   checkLayout->addWidget(m_changeDirBtn);
   groupLayout->addLayout(checkLayout);
 
-  m_dirLabel = new QLabel;
-  // Long paths are shortened at the front instead of widening the panel.
-  m_dirLabel->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-  // Shortened on its own resize: when the panel is shown, the label gets its width after the panel.
-  m_dirLabel->installEventFilter(this);
-  groupLayout->addWidget(m_dirLabel);
+  m_dirLabel = new ElidedPathLabel;
+  m_dirLabel->setContentsMargins(0, 0, 0, 2);
 
   m_appendMode = new QRadioButton(tr("Add at the end"));
   m_appendMode->setToolTip(tr("Each new scan becomes the last page."));
@@ -61,6 +56,7 @@ AutoImportPanel::AutoImportPanel(QWidget* parent) : QWidget(parent) {
   // Indented below the check box, as options that belong to it.
   auto* modesLayout = new QVBoxLayout;
   modesLayout->setContentsMargins(15, 0, 0, 0);
+  modesLayout->addWidget(m_dirLabel);
   for (QRadioButton* mode : {m_appendMode, m_insertAfterMode, m_replaceMode}) {
     modesLayout->addWidget(mode);
   }
@@ -143,28 +139,12 @@ void AutoImportPanel::setImportPossible(const bool possible) {
 }
 
 void AutoImportPanel::setDirectory(const QString& dir) {
-  m_dir = dir;
-  m_dirLabel->setToolTip(QDir::toNativeSeparators(dir));
-  updateDirectoryLabel();
+  m_dirLabel->setPath(dir);
 }
 
 void AutoImportPanel::setScansWithoutDpi(const int count) {
   m_noDpiLabel->setText(tr("%n scan(s) without DPI.", "", count));
   m_noDpiLabel->setVisible(count > 0);
-}
-
-bool AutoImportPanel::eventFilter(QObject* watched, QEvent* event) {
-  if ((watched == m_dirLabel) && (event->type() == QEvent::Resize)) {
-    updateDirectoryLabel();
-  }
-  return QWidget::eventFilter(watched, event);
-}
-
-void AutoImportPanel::updateDirectoryLabel() {
-  // Shortened at the front, so the end of the path stays visible.
-  const QString path = QDir::toNativeSeparators(m_dir);
-  const int width = m_dirLabel->width();
-  m_dirLabel->setText((width > 0) ? m_dirLabel->fontMetrics().elidedText(path, Qt::ElideLeft, width) : path);
 }
 
 void AutoImportPanel::updateEnabled() {

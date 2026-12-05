@@ -3,6 +3,7 @@
 
 #include "ProjectFilesDialog.h"
 
+#include <core/gui/CollapsibleGroupBox.h>
 #include <core/gui/ColorSchemeManager.h>
 #include <core/gui/IconProvider.h>
 
@@ -187,6 +188,7 @@ ProjectFilesDialog::ProjectFilesDialog(QWidget* parent)
       m_autoProjectFile(true),
       m_existingImagesMode(false) {
   setupUi(this);
+  CollapsibleGroupBox::styleGroupBoxes(this);
   introLabel->hide();
 
   setupIcons();

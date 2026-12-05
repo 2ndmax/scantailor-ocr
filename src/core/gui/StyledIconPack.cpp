@@ -4,6 +4,7 @@
 #include "StyledIconPack.h"
 
 #include <QIconEngine>
+#include <QPalette>
 #include <QtCore/QFile>
 #include <QtGui/QPainter>
 #include <QtSvg/QSvgRenderer>
@@ -50,6 +51,8 @@ QIcon StyledIconPack::getIcon(const QString& iconKey) const {
 namespace {
 class SvgStyledIconEngine : public QIconEngine {
  public:
+  explicit SvgStyledIconEngine(bool paper = false) : m_paper(paper) {}
+
   void paint(QPainter* painter, const QRect& rect, QIcon::Mode mode, QIcon::State state) override;
 
   QPixmap pixmap(const QSize& size, QIcon::Mode mode, QIcon::State state) override;
@@ -62,6 +65,7 @@ class SvgStyledIconEngine : public QIconEngine {
 
  private:
   static QByteArray generateIcon(const QString& fileName, QIcon::Mode mode);
+  static QByteArray generatePaperIcon(const QString& fileName, bool darkScheme);
 
   const QString& getIconFilePath(QIcon::State state);
 
@@ -76,6 +80,7 @@ class SvgStyledIconEngine : public QIconEngine {
     std::shared_ptr<QSvgRenderer> renderer;
   };
 
+  bool m_paper = false;
   std::map<QIcon::State, QString> m_iconFilePathMap;
   std::map<std::pair<QIcon::Mode, QIcon::State>, ColoredRenderer> m_renderers;
 };
@@ -102,11 +107,28 @@ void SvgStyledIconEngine::paint(QPainter* painter, const QRect& rect, QIcon::Mod
   }
   const QRectF target = fitKeepingAspectRatio(svg.viewBoxF().size(), rect);
   if (!target.isEmpty()) {
-    svg.render(painter, target);
+    if (m_paper && (mode == QIcon::Disabled)) {
+      painter->save();
+      painter->setOpacity(0.45);
+      svg.render(painter, target);
+      painter->restore();
+    } else {
+      svg.render(painter, target);
+    }
   }
 }
 
 QSvgRenderer& SvgStyledIconEngine::renderer(const QIcon::Mode mode, const QIcon::State state) {
+  if (m_paper) {
+    const bool darkScheme = QPalette().color(QPalette::Window).lightness() < 128;
+    const QRgb color = darkScheme ? 1u : 0u;
+    ColoredRenderer& cached = m_renderers[{mode, state}];
+    if (!cached.renderer || (cached.color != color)) {
+      cached.color = color;
+      cached.renderer = std::make_shared<QSvgRenderer>(generatePaperIcon(getIconFilePath(state), darkScheme));
+    }
+    return *cached.renderer;
+  }
   const QRgb color = AbstractIconPack::iconColor(mode).rgba();
   ColoredRenderer& cached = m_renderers[{mode, state}];
   if (!cached.renderer || (cached.color != color)) {
@@ -197,6 +219,31 @@ void fillSvgElement(QDomElement& el, const QColor& color) {
   }
 }
 
+QByteArray SvgStyledIconEngine::generatePaperIcon(const QString& fileName, const bool darkScheme) {
+  QFile svgFile(fileName);
+  if (!svgFile.open(QIODevice::ReadOnly | QIODevice::Text)) {
+    return QByteArray();
+  }
+  QDomDocument doc;
+  if (!doc.setContent(&svgFile)) {
+    return QByteArray();
+  }
+  svgFile.close();
+
+  if (darkScheme) {
+    forEachElement(doc.documentElement(), {"circle", "ellipse", "path", "polygon", "polyline", "rect"},
+                   [](QDomElement& el) {
+                     const QString fill = el.attribute("fill").toLower();
+                     if (fill == "#ffffff") {
+                       el.setAttribute("fill", "#dadada");
+                     } else if (fill == "#c8c8c8") {
+                       el.setAttribute("fill", "#b0b0b0");
+                     }
+                   });
+  }
+  return doc.toByteArray();
+}
+
 QByteArray SvgStyledIconEngine::generateIcon(const QString& fileName, QIcon::Mode mode) {
   QFile svgFile(fileName);
   if (!svgFile.open(QIODevice::ReadOnly | QIODevice::Text)) {
@@ -222,7 +269,8 @@ void StyledIconPack::addIconFromElement(const QDomElement& iconElement) {
     return;
   }
   const bool styled = (iconElement.attribute("styled", "off") == "on");
-  QIcon icon = styled ? QIcon(new SvgStyledIconEngine) : QIcon();
+  const bool paper = (iconElement.attribute("paper", "off") == "on");
+  QIcon icon = (styled || paper) ? QIcon(new SvgStyledIconEngine(paper)) : QIcon();
   for (QDomNode node = iconElement.firstChild(); !node.isNull(); node = node.nextSibling()) {
     if (!node.isElement() || (node.nodeName() != "file")) {
       continue;

@@ -18,6 +18,7 @@
 #include <QProgressDialog>
 #include <QResource>
 #include <QScopeGuard>
+#include <QScrollArea>
 #include <QScrollBar>
 #include <QSet>
 #include <QSortFilterProxyModel>
@@ -187,6 +188,42 @@ MainWindow::MainWindow()
   connect(&m_autoSaveTimer, &QTimer::timeout, this, &MainWindow::autoSaveProject);
 
   setupUi(this);
+  {
+    m_exportDockWidget = new QDockWidget(tr("Export", "dock title"), this);
+    m_exportDockWidget->setObjectName(QStringLiteral("exportDockWidget"));
+    m_exportDockWidget->setMinimumWidth(320);
+    m_exportDockWidget->setFeatures(QDockWidget::DockWidgetFloatable | QDockWidget::DockWidgetMovable);
+    m_exportDockWidget->setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea);
+
+    auto* exportDockContents = new QWidget(m_exportDockWidget);
+    auto* exportDockLayout = new QVBoxLayout(exportDockContents);
+    exportDockLayout->setContentsMargins(0, 0, 0, 0);
+    exportDockLayout->setSpacing(0);
+
+    auto* exportScrollArea = new QScrollArea(exportDockContents);
+    exportScrollArea->setFrameShape(QFrame::NoFrame);
+    exportScrollArea->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    exportScrollArea->setWidgetResizable(true);
+
+    auto* exportPanelHost = new QWidget;
+    m_exportPanelLayout = new QStackedLayout(exportPanelHost);
+    exportScrollArea->setWidget(exportPanelHost);
+    exportDockLayout->addWidget(exportScrollArea);
+    m_exportDockWidget->setWidget(exportDockContents);
+
+    addDockWidget(Qt::RightDockWidgetArea, m_exportDockWidget);
+    m_exportDockWidget->setVisible(false);
+
+    const QFont normalFont = font();
+    QFont boldDockFont = normalFont;
+    boldDockFont.setBold(true);
+    for (QDockWidget* dock : {filterDockWidget, thumbnailsDockWidget, m_exportDockWidget}) {
+      dock->setFont(boldDockFont);
+      if (QWidget* content = dock->widget()) {
+        content->setFont(normalFont);
+      }
+    }
+  }
   setupIcons();
 
   // Owned by this window.
@@ -378,6 +415,7 @@ MainWindow::~MainWindow() {
 
   removeWidgetsFromLayout(m_imageFrameLayout);
   removeWidgetsFromLayout(m_optionsFrameLayout);
+  removeWidgetsFromLayout(m_exportPanelLayout);
   m_tabbedDebugImages->clear();
 }
 
@@ -1729,7 +1767,9 @@ void MainWindow::leavePdfStage() {
   setPageNavigationEnabled(true);
   // The PDF view and its options are kept, just taken out of the window.
   removeFilterOptionsWidget();
+  removeWidgetsFromLayout(m_exportPanelLayout);
   removeImageWidget();
+  m_exportDockWidget->setVisible(false);
   // Scans that arrived in the step. Not right away: the new step is still being set up.
   QTimer::singleShot(0, this, [this]() { importDeferredScans(); });
 }
@@ -2176,13 +2216,19 @@ void MainWindow::updateMainArea() {
     filterList->setBatchProcessingPossible(false);
     setImageWidget(m_batchProcessingWidget.get(), KEEP_OWNERSHIP);
   } else if (m_pdfStage) {
-    // The PDF view has its own page list, so the thumbnails are hidden.
+    // The PDF view has its own page list, so the thumbnails dock is replaced by the export dock.
     filterDockWidget->setVisible(true);
     thumbnailsDockWidget->setVisible(false);
+    m_exportDockWidget->setVisible(true);
     filterList->setBatchProcessingPossible(false);
+    m_statusBarPanel->clear();
     if (m_optionsFrameLayout->indexOf(m_pdfView->optionsWidget()) == -1) {
       removeFilterOptionsWidget();
       m_optionsFrameLayout->addWidget(m_pdfView->optionsWidget());
+    }
+    if (m_exportPanelLayout->indexOf(m_pdfView->rightPanelWidget()) == -1) {
+      removeWidgetsFromLayout(m_exportPanelLayout);
+      m_exportPanelLayout->addWidget(m_pdfView->rightPanelWidget());
     }
     if (m_imageFrameLayout->indexOf(m_pdfView.get()) == -1) {
       setImageWidget(m_pdfView.get(), KEEP_OWNERSHIP);
@@ -3075,6 +3121,7 @@ void MainWindow::changeEvent(QEvent* event) {
     QMainWindow::changeEvent(event);
     if (event->type() == QEvent::LanguageChange) {
       retranslateUi(this);
+      m_exportDockWidget->setWindowTitle(tr("Export", "dock title"));
       updateWindowTitle();
       if (m_pdfView && !m_pdfStage && !m_pdfView->isRunning()) {
         // Its texts are set when it's created; it's created again when it's next shown.
@@ -3087,6 +3134,7 @@ void MainWindow::changeEvent(QEvent* event) {
 void MainWindow::setDockWidgetsVisible(bool state) {
   filterDockWidget->setVisible(state);
   thumbnailsDockWidget->setVisible(state);
+  m_exportDockWidget->setVisible(false);
 }
 
 void MainWindow::scaleThumbnails(int scaleFactor) {

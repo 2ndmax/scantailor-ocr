@@ -4,12 +4,14 @@
 #include "ApplyDialog.h"
 
 #include "ApplyDialogUtils.h"
+#include "CollapsibleGroupBox.h"
 #include "PageSelectionAccessor.h"
 
 namespace fix_orientation {
 ApplyDialog::ApplyDialog(QWidget* parent, const PageId& curPage, const PageSelectionAccessor& pageSelectionAccessor)
     : QDialog(parent) {
   setupUi(this);
+  CollapsibleGroupBox::styleGroupBoxes(this);
   scopeGroupBox->setPages(curPage, pageSelectionAccessor);
 
   core::bindOkButtonToApplyOptions(buttonBox, applyRotationCheckBox, applyTrimCheckBox);

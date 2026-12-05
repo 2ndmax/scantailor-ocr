@@ -106,6 +106,17 @@ class ReadOnlyCover : public QWidget {
 
   std::function<void()> m_onClick;
 };
+
+QString readOnlyHintStyle(const bool accent) {
+  if (accent) {
+    return QStringLiteral(
+        "QLabel { border: none; border-left: 3px solid palette(highlight);"
+        " background-color: transparent; color: palette(highlight); padding: 2px 6px 2px 8px; }");
+  }
+  return QStringLiteral(
+      "QLabel { border: none; border-left: 3px solid palette(highlight);"
+      " background-color: transparent; padding: 2px 6px 2px 8px; }");
+}
 }  // namespace
 
 DefaultParamsDialog::DefaultParamsDialog(QWidget* parent)
@@ -115,11 +126,9 @@ DefaultParamsDialog::DefaultParamsDialog(QWidget* parent)
       m_currentUnits(MILLIMETRES),
       m_connectionManager(std::bind(&DefaultParamsDialog::setupUiConnections, this)) {
   setupUi(this);
+  readOnlyProfileHint->setStyleSheet(readOnlyHintStyle(false));
   setupOutputPanels();
-  // Bold group titles, as in the options panels.
-  for (QGroupBox* box : findChildren<QGroupBox*>()) {
-    CollapsibleGroupBox::makeTitleBold(box);
-  }
+  CollapsibleGroupBox::styleGroupBoxes(this);
   setupIcons();
 
   // The deskew mode buttons and the oblique mode buttons share a parent widget, so autoExclusive
@@ -340,7 +349,7 @@ void DefaultParamsDialog::fitToContents() {
     }
   }
   for (QScrollArea* area : outputScrollAreas) {
-    area->setMinimumHeight(std::min(area->minimumHeight(), otherTabsHeight * 3 / 2));
+    area->setMinimumHeight(std::min(area->minimumHeight(), otherTabsHeight * 6 / 5));
   }
   tabWidget->setCurrentIndex(currentTab);
 
@@ -1583,7 +1592,7 @@ void DefaultParamsDialog::setProfileReadOnly(const bool readOnly) {
   readOnlyProfileHint->setVisible(readOnly);
   if (!readOnly) {
     m_hintBlinkTimer.stop();
-    readOnlyProfileHint->setStyleSheet(QString());
+    readOnlyProfileHint->setStyleSheet(readOnlyHintStyle(false));
   }
 
   for (QWidget* cover : m_readOnlyCovers) {
@@ -1651,7 +1660,7 @@ void DefaultParamsDialog::advanceHintBlink() {
   static constexpr int kPhaseDurations[] = {500, 250, 500};
   const int phases = static_cast<int>(std::size(kPhaseDurations));
   const bool accent = (m_hintBlinkStep < phases) && (m_hintBlinkStep % 2 == 0);
-  readOnlyProfileHint->setStyleSheet(accent ? QStringLiteral("color: palette(highlight);") : QString());
+  readOnlyProfileHint->setStyleSheet(readOnlyHintStyle(accent));
   if (m_hintBlinkStep < phases) {
     m_hintBlinkTimer.start(kPhaseDurations[m_hintBlinkStep]);
     ++m_hintBlinkStep;

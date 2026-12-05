@@ -12,6 +12,7 @@ class QCheckBox;
 class QLabel;
 class QPushButton;
 class QRadioButton;
+class ElidedPathLabel;
 
 /**
  * \brief The "Automatic import" group above the options of the first step.
@@ -64,23 +65,17 @@ class AutoImportPanel : public QWidget {
 
   void changeDirectoryRequested();
 
- protected:
-  bool eventFilter(QObject* watched, QEvent* event) override;
-
  private:
-  void updateDirectoryLabel();
-
   void updateEnabled();
 
   QCheckBox* m_importCheck;
-  QLabel* m_dirLabel;
+  ElidedPathLabel* m_dirLabel;
   QPushButton* m_changeDirBtn;
   QRadioButton* m_appendMode;
   QRadioButton* m_insertAfterMode;
   QRadioButton* m_replaceMode;
   QButtonGroup* m_modes = nullptr;
   QLabel* m_noDpiLabel;
-  QString m_dir;
   bool m_insertingPossible = false;
   bool m_replaceContiguous = true;
   bool m_settingMode = false;

@@ -5,6 +5,7 @@
 
 #include <QPushButton>
 
+#include "CollapsibleGroupBox.h"
 #include "PageSelectionAccessor.h"
 
 namespace page_split {
@@ -15,6 +16,7 @@ SplitModeDialog::SplitModeDialog(QWidget* const parent,
                                  const bool hasSplitLine)
     : QDialog(parent), m_layoutType(layoutType) {
   setupUi(this);
+  CollapsibleGroupBox::styleGroupBoxes(this);
   scopeGroupBox->setPages(curPage, pageSelectionAccessor);
 
   // Only a page type set by hand has a split line to apply; an automatic one is detected anew.

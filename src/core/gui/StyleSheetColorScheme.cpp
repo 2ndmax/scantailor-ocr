@@ -61,7 +61,8 @@ StyleSheetColorScheme::StyleSheetColorScheme(const Colors& colors,
   const QColor onAccent = textOnAccent(accent, colors.lightTextOnAccent, colors.darkTextOnAccent);
   loadPalette(colors, accent, onAccent);
   loadStyleSheet(styleSheetPath, colors, onAccent == colors.lightTextOnAccent);
-  m_customColors = colorParams(colors.text, colors.border, colors.imageView, colors.error, accent, onAccent);
+  m_customColors
+      = colorParams(colors.text, colors.border, colors.imageView, colors.window, colors.error, accent, onAccent);
 }
 
 QColor StyleSheetColorScheme::textOnAccent(const QColor& accent, const QColor& lightText, const QColor& darkText) {
@@ -181,6 +182,25 @@ QString StyleSheetColorScheme::sharedComponentRules(const QString& tabBackground
                               "  subcontrol-position: top center;\n"
                               "  padding: 0px 4px 0px 4px;\n"
                               "  background-color: palette(window);\n"
+                              "}\n\n"
+                              "QListWidget#exportPageList {\n"
+                              "  border: none;\n"
+                              "  padding: 4px;\n"
+                              "}\n\n"
+                              "QFrame#exportFooter {\n"
+                              "  background-color: palette(window);\n"
+                              "  border: none;\n"
+                              "  border-top: 1px solid %2;\n"
+                              "}\n\n"
+                              "QMenuBar {\n"
+                              "  background-color: palette(window);\n"
+                              "  border-bottom: 1px solid %2;\n"
+                              "  margin-bottom: 1px;\n"
+                              "}\n\n"
+                              "QStatusBar {\n"
+                              "  background-color: %1;\n"
+                              "  color: palette(window-text);\n"
+                              "  border-top: 1px solid %2;\n"
                               "}\n")
                    .arg(separatorBackground, groupBorder));
   return rules;
@@ -208,6 +228,7 @@ void StyleSheetColorScheme::loadStyleSheet(const QString& path, const Colors& co
 ColorScheme::ColorParams StyleSheetColorScheme::colorParams(const QColor& text,
                                                             const QColor& border,
                                                             const QColor& imageView,
+                                                            const QColor& card,
                                                             const QColor& error,
                                                             const QColor& accent,
                                                             const QColor& onAccent) {
@@ -222,6 +243,8 @@ ColorScheme::ColorParams StyleSheetColorScheme::colorParams(const QColor& text,
   params["ProcessingIndicationTail"] = accent;
   params["StageListHead"] = text;
   params["StageListTail"] = accent;
+  params["ExportTileBackground"] = card;
+  params["ExportTileBorder"] = border;
   params["ErrorText"] = error;
   return params;
 }
