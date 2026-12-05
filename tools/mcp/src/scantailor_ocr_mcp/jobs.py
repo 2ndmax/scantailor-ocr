@@ -607,6 +607,8 @@ class JobManager:
             )
 
         # resolve source
+        folder_resolved: Path | None = None
+        project_resolved: Path | None = None
         if has_folder:
             folder_resolved = _resolve_allowed(folder, roots)  # type: ignore[arg-type]
         else:
@@ -647,11 +649,12 @@ class JobManager:
                 profile_value = profile
 
         # project key
-        if has_project:
+        if project_resolved is not None:
             project_path = project_resolved
         elif project_file_resolved is not None:
             project_path = project_file_resolved
         else:
+            assert folder_resolved is not None
             project_path = default_project_file(folder_resolved)
         project_key = normalize_path_key(project_path)
 
@@ -677,7 +680,7 @@ class JobManager:
             apply_path.write_text(json.dumps(apply_document), encoding="utf-8")
 
         args: list[str] = []
-        if has_folder:
+        if folder_resolved is not None:
             args.append(str(folder_resolved))
             if profile_value is not None:
                 args.append(f"--profile={profile_value}")
@@ -688,6 +691,7 @@ class JobManager:
             if output_folder_resolved is not None:
                 args.append(f"--output-folder={output_folder_resolved}")
         else:
+            assert project_resolved is not None
             args.append(str(project_resolved))
             if save_as_resolved is not None:
                 args.append(f"--save-as={save_as_resolved}")

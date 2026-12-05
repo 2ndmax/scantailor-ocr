@@ -42,8 +42,8 @@ QColor cardColor(const QPalette& palette) {
 QColor borderColor(const QPalette& palette) {
   const QColor window = palette.color(QPalette::Window);
   const QColor text = palette.color(QPalette::WindowText);
-  const double textWeight = (window.lightnessF() < 0.5) ? 0.22 : 0.28;
-  const double winWeight = 1.0 - textWeight;
+  const float textWeight = (window.lightnessF() < 0.5f) ? 0.22f : 0.28f;
+  const float winWeight = 1.0f - textWeight;
   return QColor::fromRgbF(window.redF() * winWeight + text.redF() * textWeight,
                           window.greenF() * winWeight + text.greenF() * textWeight,
                           window.blueF() * winWeight + text.blueF() * textWeight);

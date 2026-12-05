@@ -36,10 +36,14 @@ from .validation import validate_cli_json
 logger = logging.getLogger(__name__)
 
 
-def _tool_error(message: str) -> NoReturn:
+def _make_tool_error(message: str) -> ToolError:
     if message and not message.endswith((".", "!", "?")):
         message = f"{message}."
-    raise ToolError(message)
+    return ToolError(message)
+
+
+def _tool_error(message: str) -> NoReturn:
+    raise _make_tool_error(message)
 
 
 def _reject_bool(value: Any) -> Any:
@@ -223,10 +227,10 @@ def build_server(
         cli_path: Path = state["cli"]
         try:
             return await anyio.to_thread.run_sync(run_cli, [str(cli_path), *args], RUN_TIMEOUT)
-        except subprocess.TimeoutExpired:
-            _tool_error(f"CLI command timed out after {RUN_TIMEOUT:g}s.")
+        except subprocess.TimeoutExpired as exc:
+            raise _make_tool_error(f"CLI command timed out after {RUN_TIMEOUT:g}s.") from exc
         except OSError as exc:
-            _tool_error(f"Could not run CLI: {exc}.")
+            raise _make_tool_error(f"Could not run CLI: {exc}.") from exc
 
     @server.tool(
         description=(
@@ -687,7 +691,7 @@ def build_server(
             try:
                 return validate_cli_json(out)
             except ValueError as exc:
-                _tool_error(str(exc))
+                raise _make_tool_error(str(exc)) from exc
 
         before_data = await _load_info(before_resolved)
         after_data = await _load_info(after_resolved)

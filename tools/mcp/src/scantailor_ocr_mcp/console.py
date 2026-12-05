@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import ctypes
+import importlib
 import logging
 import sys
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -20,7 +22,9 @@ def ensure_console() -> bool:
     if sys.platform != "win32":
         return True
 
-    from ctypes import wintypes
+    wintypes: Any = getattr(ctypes, "wintypes", None)
+    if wintypes is None:
+        wintypes = importlib.import_module("ctypes.wintypes")
 
     kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
     kernel32.GetConsoleCP.argtypes = []

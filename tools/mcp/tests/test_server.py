@@ -102,8 +102,6 @@ def test_profile_list(cli: Path, allowed: Path):
             # compare with direct CLI call
             rc, out, err = direct_cli(cli, "--profile-list")
             assert rc == 0
-            import json
-
             assert sc["profiles"] == json.loads(out)
 
     run_async(main())
@@ -124,8 +122,6 @@ def test_project_info(cli: Path, tmp_path: Path):
             assert sc["project"]["projectFile"] == str(project)
             rc, out, err = direct_cli(cli, "--project-info", str(project))
             assert rc == 0
-            import json
-
             assert sc["project"] == json.loads(out)
 
     run_async(main())
