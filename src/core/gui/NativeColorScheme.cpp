@@ -193,6 +193,7 @@ void NativeColorScheme::loadColorParams() {
   // The palette has no error color: the one of Light or Dark, whichever matches the window.
   const bool darkWindow = palette.color(QPalette::Window).lightnessF() < 0.5;
   const QColor error(darkWindow ? dark_scheme_colors::error : light_scheme_colors::error);
-  m_customColors = StyleSheetColorScheme::colorParams(
-      text, border, imageView, card, error, palette.color(QPalette::Highlight), palette.color(QPalette::HighlightedText));
+  m_customColors
+      = StyleSheetColorScheme::colorParams(text, border, imageView, card, error, palette.color(QPalette::Highlight),
+                                           palette.color(QPalette::HighlightedText));
 }
