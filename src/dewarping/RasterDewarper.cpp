@@ -3,6 +3,7 @@
 
 #include "RasterDewarper.h"
 
+#include <BadAllocIfNull.h>
 #include <ColorMixer.h>
 #include <GrayImage.h>
 
@@ -348,7 +349,10 @@ QImage dewarpRgb(const QImage& src,
                  const CylindricalSurfaceDewarper& distortionModel,
                  const QRectF& modelDomain,
                  const QColor& bgColor) {
-  QImage dst(dstSize, QImage::Format_RGB32);
+  if (dstSize.isEmpty()) {
+    return QImage();
+  }
+  QImage dst = badAllocIfNull(QImage(dstSize, QImage::Format_RGB32));
   dst.fill(bgColor.rgb());
   dewarpGeneric<RgbColorMixer<MixingWeight>, uint32_t>((const uint32_t*) src.bits(), src.size(), src.bytesPerLine() / 4,
                                                        (uint32_t*) dst.bits(), dstSize, dst.bytesPerLine() / 4,
@@ -361,7 +365,10 @@ QImage dewarpArgb(const QImage& src,
                   const CylindricalSurfaceDewarper& distortionModel,
                   const QRectF& modelDomain,
                   const QColor& bgColor) {
-  QImage dst(dstSize, QImage::Format_ARGB32);
+  if (dstSize.isEmpty()) {
+    return QImage();
+  }
+  QImage dst = badAllocIfNull(QImage(dstSize, QImage::Format_ARGB32));
   dst.fill(bgColor.rgba());
   dewarpGeneric<ArgbColorMixer<MixingWeight>, uint32_t>(
       (const uint32_t*) src.bits(), src.size(), src.bytesPerLine() / 4, (uint32_t*) dst.bits(), dstSize,
@@ -406,9 +413,11 @@ QImage RasterDewarper::dewarp(const QImage& src,
   }
   // Generic case: convert to either RGB32 or ARGB32.
   if (src.hasAlphaChannel()) {
-    return dewarpArgb(src.convertToFormat(QImage::Format_ARGB32), dstSize, distortionModel, modelDomain, bgColor);
+    return dewarpArgb(badAllocIfNull(src.convertToFormat(QImage::Format_ARGB32)), dstSize, distortionModel, modelDomain,
+                      bgColor);
   } else {
-    return dewarpRgb(src.convertToFormat(QImage::Format_RGB32), dstSize, distortionModel, modelDomain, bgColor);
+    return dewarpRgb(badAllocIfNull(src.convertToFormat(QImage::Format_RGB32)), dstSize, distortionModel, modelDomain,
+                     bgColor);
   }
 }  // RasterDewarper::dewarp
 }  // namespace dewarping

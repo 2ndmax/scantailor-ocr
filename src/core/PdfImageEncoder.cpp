@@ -3,6 +3,7 @@
 
 #include "PdfImageEncoder.h"
 
+#include <imageproc/BadAllocIfNull.h>
 #include <openjpeg.h>
 #include <tiffio.h>
 
@@ -193,8 +194,8 @@ class JpegDestination : public jpeg_destination_mgr {
  */
 QImage toMono(const QImage& image, bool* oneIsBlack) {
   QImage mono = image;
-  if (mono.format() != QImage::Format_Mono) {
-    mono = mono.convertToFormat(QImage::Format_Mono, Qt::ThresholdDither);
+  if (!mono.isNull() && (mono.format() != QImage::Format_Mono)) {
+    mono = imageproc::badAllocIfNull(mono.convertToFormat(QImage::Format_Mono, Qt::ThresholdDither));
   }
   *oneIsBlack = true;
   if (mono.colorCount() >= 2) {
@@ -285,7 +286,8 @@ QByteArray rawColorOrGraySamples(const QImage& image, int* components) {
   const int width = image.width();
   const int height = image.height();
   const bool gray = image.isGrayscale();
-  const QImage src = image.convertToFormat(gray ? QImage::Format_Grayscale8 : QImage::Format_RGB888);
+  const QImage src
+      = imageproc::badAllocIfNull(image.convertToFormat(gray ? QImage::Format_Grayscale8 : QImage::Format_RGB888));
   const int bytesPerRow = width * (gray ? 1 : 3);
   QByteArray out(static_cast<qsizetype>(bytesPerRow) * height, Qt::Uninitialized);
   for (int y = 0; y < height; ++y) {
@@ -674,7 +676,8 @@ QByteArray PdfImageEncoder::encodeJpeg(const QImage& image, const int quality, i
   }
 
   const bool gray = image.isGrayscale();
-  const QImage src = image.convertToFormat(gray ? QImage::Format_Grayscale8 : QImage::Format_RGB888);
+  const QImage src
+      = imageproc::badAllocIfNull(image.convertToFormat(gray ? QImage::Format_Grayscale8 : QImage::Format_RGB888));
   const int numComponents = gray ? 1 : 3;
 
   // Everything with a destructor lives in this outer frame, not in encodeJpegImpl() with setjmp().
@@ -834,7 +837,8 @@ QByteArray PdfImageEncoder::encodeJpeg2000(const QImage& image, const int qualit
 
   std::unique_ptr<opj_image_t, Jp2ImageDeleter> jp2Image;
   {
-    const QImage src = image.convertToFormat(gray ? QImage::Format_Grayscale8 : QImage::Format_RGB888);
+    const QImage src
+        = imageproc::badAllocIfNull(image.convertToFormat(gray ? QImage::Format_Grayscale8 : QImage::Format_RGB888));
     std::vector<opj_image_cmptparm_t> componentParameters(numComponents);
     for (opj_image_cmptparm_t& p : componentParameters) {
       std::memset(&p, 0, sizeof(p));
@@ -907,7 +911,8 @@ QRect PdfImageEncoder::contentRect(const QImage& image) {
   const int threshold = 250;
 
   const bool gray = image.isGrayscale();
-  const QImage img = image.convertToFormat(gray ? QImage::Format_Grayscale8 : QImage::Format_RGB32);
+  const QImage img
+      = imageproc::badAllocIfNull(image.convertToFormat(gray ? QImage::Format_Grayscale8 : QImage::Format_RGB32));
   const int width = img.width();
   const int height = img.height();
 

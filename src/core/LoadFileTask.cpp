@@ -3,6 +3,7 @@
 
 #include "LoadFileTask.h"
 
+#include <imageproc/BadAllocIfNull.h>
 #include <imageproc/Grayscale.h>
 
 #include <QCoreApplication>
@@ -171,9 +172,9 @@ void LoadFileTask::overrideDpi(QImage& image) const {
 void LoadFileTask::convertToSupportedFormat(QImage& image) const {
   if (((image.format() == QImage::Format_Indexed8) && !image.isGrayscale()) || (image.depth() > 8)) {
     const QImage::Format fmt = image.hasAlphaChannel() ? QImage::Format_ARGB32 : QImage::Format_RGB32;
-    image = image.convertToFormat(fmt);
+    image = badAllocIfNull(image.convertToFormat(fmt));
   } else {
-    image = toGrayscale(image);
+    image = badAllocIfNull(toGrayscale(image));
   }
 }
 

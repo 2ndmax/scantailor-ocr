@@ -8,10 +8,12 @@
 #include <QImage>
 #include <QMutexLocker>
 #include <QRunnable>
+#include <new>
 
 #include "ImageLoadErrors.h"
 #include "ImageLoader.h"
 #include "ImageMetadataLoader.h"
+#include "OutOfMemoryHandler.h"
 #include "ProjectFiles.h"
 
 namespace {
@@ -32,13 +34,18 @@ class ScanFolderWatcher::LoadTask : public QRunnable {
     result.session = m_session;
     result.filePath = m_filePath;
     ImageLoadErrorCapture errorCapture;
-    const ImageMetadataLoader::Status status = ImageMetadataLoader::load(
-        m_filePath, [&](const ImageMetadata& metadata) { result.metadata.push_back(metadata); });
-    result.partialReads = errorCapture.partialReads();
-    // Loading the whole image makes sure the scanning program has finished writing it.
-    // A TIFF file, for instance, gets its directory at the end.
-    result.ok = (status == ImageMetadataLoader::LOADED) && !result.metadata.empty()
-                && !ImageLoader::load(m_filePath, 0).isNull();
+    try {
+      const ImageMetadataLoader::Status status = ImageMetadataLoader::load(
+          m_filePath, [&](const ImageMetadata& metadata) { result.metadata.push_back(metadata); });
+      result.partialReads = errorCapture.partialReads();
+      // Loading the whole image makes sure the scanning program has finished writing it.
+      // A TIFF file, for instance, gets its directory at the end.
+      result.ok = (status == ImageMetadataLoader::LOADED) && !result.metadata.empty()
+                  && !ImageLoader::load(m_filePath, 0).isNull();
+    } catch (const std::bad_alloc&) {
+      result.ok = false;
+      OutOfMemoryHandler::instance().handleOutOfMemorySituation();
+    }
     if (!result.ok) {
       result.errors = errorCapture.messages();
     }

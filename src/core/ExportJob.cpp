@@ -3,6 +3,8 @@
 
 #include "ExportJob.h"
 
+#include <imageproc/BadAllocIfNull.h>
+
 #include <QDir>
 #include <QFileInfo>
 #include <QImage>
@@ -178,7 +180,7 @@ bool makeColorImage(const QImage& image,
 
 /** Scales a palette image without smoothing, so no colours are added. */
 QImage scalePaletteImage(const QImage& image, const int width, const int height) {
-  QImage scaled(width, height, QImage::Format_Indexed8);
+  QImage scaled = imageproc::badAllocIfNull(QImage(width, height, QImage::Format_Indexed8));
   scaled.setColorTable(image.colorTable());
   for (int y = 0; y < height; ++y) {
     const uchar* src = image.constScanLine(static_cast<int>(static_cast<qint64>(y) * image.height() / height));
@@ -318,8 +320,9 @@ bool addMrcBackground(QImage background,
   if (scale > 1) {
     const int width = std::max(1, static_cast<int>(std::ceil(part.width() / static_cast<double>(scale))));
     const int height = std::max(1, static_cast<int>(std::ceil(part.height() / static_cast<double>(scale))));
-    part = palette ? scalePaletteImage(part, width, height)
-                   : part.scaled(width, height, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+    part = palette
+               ? scalePaletteImage(part, width, height)
+               : imageproc::badAllocIfNull(part.scaled(width, height, Qt::IgnoreAspectRatio, Qt::SmoothTransformation));
   }
   PdfWriter::Image pdfImage;
   const PdfCompression compression = palette ? options.pdf.paletteCompression : options.pdf.colorCompression;

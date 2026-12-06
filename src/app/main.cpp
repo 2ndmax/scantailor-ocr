@@ -2,6 +2,7 @@
 // Use of this source code is governed by the GNU GPLv3 license that can be found in the LICENSE file.
 
 #include <ApplicationSettings.h>
+#include <BackgroundExecutor.h>
 #include <ImageSizeLimit.h>
 #include <OcrEngine.h>
 #include <SettingsSetup.h>
@@ -9,6 +10,7 @@
 #include <core/gui/ColorSchemeFactory.h>
 #include <core/gui/ColorSchemeManager.h>
 #include <core/gui/IconProvider.h>
+#include <core/gui/ImageViewBase.h>
 #include <core/gui/StyledIconPack.h>
 
 #include <QGuiApplication>
@@ -87,5 +89,7 @@ int main(int argc, char* argv[]) {
   if (!projectFile.isEmpty()) {
     mainWnd->openProject(projectFile, selectStep);
   }
-  return Application::exec();
+  const int exitCode = Application::exec();
+  ImageViewBase::backgroundExecutor().shutdown();
+  return exitCode;
 }  // main

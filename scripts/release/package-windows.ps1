@@ -218,6 +218,7 @@ foreach ($name in @("qschannelbackend.dll", "qcertonlybackend.dll")) {
   Copy-Item $source (Join-Path $packageDir "tls")
   $pluginFiles.Add((Join-Path $packageDir "tls\$name"))
 }
+Set-Content -Path (Join-Path $packageDir "qt.conf") -Value "[Paths]`r`nPlugins = .`r`nTranslations = translations" -Encoding ASCII
 
 # The DLLs from the build folder that the programs and the plugins load, directly or indirectly.
 $available = @{}

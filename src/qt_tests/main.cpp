@@ -14,6 +14,8 @@
 #include "tst_ux_qt.h"
 
 #include <AppResources.h>
+#include <BackgroundExecutor.h>
+#include <core/gui/ImageViewBase.h>
 
 #include <QApplication>
 #include <QFileInfo>
@@ -117,6 +119,7 @@ int main(int argc, char* argv[]) {
   for (QObject* testObject : testObjects) {
     failed += runTestClass(*testObject, arguments);
   }
+  ImageViewBase::backgroundExecutor().shutdown();
   // The exit code has only 8 bits on some systems, so a count could wrap around to 0.
   return (failed != 0) ? 1 : 0;
 }
