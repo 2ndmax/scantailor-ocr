@@ -243,6 +243,13 @@ program and keeps the inputs that reach new code:
 | `fuzz_page_output` | a whole page through the Output step (`OutputGenerator`), with the settings and zones of a project file | `page_output`, `page_output.dict` |
 | `fuzz_project_geometry` | the page geometry that the settings of a project file give, from Fix Orientation to the output resolution, without an image | `geometry`, `geometry.dict` |
 | `fuzz_pdf_export` | the PDF export of a page: small images of every kind, stored with each compression and with a text layer | `pdf_export` (generated: one file per kind of image and compression) |
+| `fuzz_project_edit_applier` | `--apply` JSON edit files applied to a project session, with JSON roundtrip checks | `edit_applier`, `edit_applier.dict` |
+| `fuzz_imageproc_diff` | differential `imageproc` checks (`seedFillGray` vs slow, padded strides, binary vs gray) | `imageproc_diff` |
+| `fuzz_text_and_relink` | OCR text outputs (XML/ALTO escaping), `ProjectRelinker`, and `SmartFilenameOrdering` | `text_and_relink` |
+| `fuzz_imageproc_extra` | `RastLineFinder`, `SubtractBackground`, `Posterizer`, and `ImageCombination` | `imageproc_extra` |
+| `fuzz_image_encoders` | `PdfImageEncoder` (G4, JBIG2, JPEG, JP2, Flate), TIFF roundtrip, and `GrayscaleHistogram` | `image_encoders` |
+| `fuzz_cli_and_specs` | CLI format lists, `PageSpec` validation/resolution, and `TessdataDownloader` SHA-1 | `cli_and_specs`, `cli_and_specs.dict` |
+| `fuzz_preview_renderer` | `PreviewRenderer` step overlays, step-name parsing, and contact sheets (incl. `ImageSizeLimit` checks) | `preview_renderer` |
 
 Besides crashes, some targets count broken promises of the code as findings, e.g. output of the
 wrong size or a PDF whose cross-reference table misses its objects. The top of each target's
