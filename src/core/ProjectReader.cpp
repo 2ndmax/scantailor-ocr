@@ -71,6 +71,10 @@ ProjectReader::ProjectReader(const QDomDocument& doc, const QString& projectFile
 
 ProjectReader::~ProjectReader() = default;
 
+namespace {
+constexpr qint64 MAX_PROJECT_FILE_BYTES = 50LL * 1024 * 1024;
+}
+
 ProjectReader::FileResult ProjectReader::readFile(const QString& projectFilePath) {
   FileResult result;
   QFile file(projectFilePath);
@@ -78,10 +82,13 @@ ProjectReader::FileResult ProjectReader::readFile(const QString& projectFilePath
     result.error = FileError::CANNOT_OPEN;
     return result;
   }
+  // REVIEW-NOTE (2026-11): Qt 6 resolves no external entities and limits the expansion of internal
+  // ones, and FuzzProjectReader fuzzes this parsing; cap file size at 50 MiB before DOM buffering.
+  if ((file.size() < 0) || (file.size() > MAX_PROJECT_FILE_BYTES)) {
+    result.error = FileError::UNREADABLE;
+    return result;
+  }
   QDomDocument doc;
-  // REVIEW-NOTE (2026-11): a huge project file -> it is read whole into memory. Not fixed because the user
-  // chooses the file; Qt 6 resolves no external entities and limits the expansion of internal ones, and
-  // FuzzProjectReader fuzzes this parsing.
   if (!doc.setContent(&file)) {
     result.error = FileError::DAMAGED;
     return result;

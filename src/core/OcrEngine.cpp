@@ -13,11 +13,19 @@
 #include <QImage>
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace {
-bool cancelRequested(void* cancelFlag, int /*words*/) {
-  const auto* flag = static_cast<const std::atomic<bool>*>(cancelFlag);
-  return flag && flag->load();
+struct CancelFlags {
+  const std::atomic<bool>* first = nullptr;
+  const std::atomic<bool>* second = nullptr;
+
+  bool isSet() const { return (first && first->load()) || (second && second->load()); }
+};
+
+bool cancelRequested(void* cancelFlags, int /*words*/) {
+  const auto* flags = static_cast<const CancelFlags*>(cancelFlags);
+  return flags && flags->isSet();
 }
 
 void assignError(QString* error, const QString& message) {
@@ -196,8 +204,12 @@ bool OcrEngine::readDataFile(const char* utf8FileName, std::vector<char>* data) 
   // REVIEW-NOTE (2026-11): a language file about as large as the memory -> bad_alloc out of Tesseract's
   // callback. Not fixed because no limit fits all models and the file is in the tessdata folder the
   // user chose.
-  data->resize(static_cast<size_t>(file.size()));
-  return file.read(data->data(), file.size()) == file.size();
+  const qint64 fileSize = file.size();
+  if ((fileSize < 0) || (static_cast<quint64>(fileSize) > std::numeric_limits<size_t>::max())) {
+    return false;
+  }
+  data->resize(static_cast<size_t>(fileSize));
+  return file.read(data->data(), fileSize) == fileSize;
 }
 
 QString OcrEngine::tesseractVersion() {
@@ -209,7 +221,8 @@ bool OcrEngine::recognize(const QImage& image,
                           const OcrRequest& request,
                           const std::atomic<bool>* cancel,
                           OcrPageResult* result,
-                          QString* error) {
+                          QString* error,
+                          const std::atomic<bool>* secondaryCancel) {
   *result = OcrPageResult();
   if (!m_api) {
     assignError(error, QCoreApplication::translate("OcrEngine", "Text recognition isn't initialized."));
@@ -231,14 +244,14 @@ bool OcrEngine::recognize(const QImage& image,
   m_api->SetImage(gray.constBits(), gray.width(), gray.height(), 1, static_cast<int>(gray.bytesPerLine()));
   m_api->SetSourceResolution(imageDpi(image));
 
+  CancelFlags cancelFlags{cancel, secondaryCancel};
   tesseract::ETEXT_DESC monitor;
   monitor.cancel = &cancelRequested;
-  monitor.cancel_this = const_cast<std::atomic<bool>*>(cancel);
+  monitor.cancel_this = &cancelFlags;
   if (m_api->Recognize(&monitor) != 0) {
     m_api->Clear();
-    assignError(error, (cancel && cancel->load())
-                           ? QCoreApplication::translate("OcrEngine", "Canceled.")
-                           : QCoreApplication::translate("OcrEngine", "Text recognition failed."));
+    assignError(error, cancelFlags.isSet() ? QCoreApplication::translate("OcrEngine", "Canceled.")
+                                           : QCoreApplication::translate("OcrEngine", "Text recognition failed."));
     return false;
   }
 

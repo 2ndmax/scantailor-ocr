@@ -2271,7 +2271,13 @@ bool validateRelinkOptions(const CommandLineRun::RelinkOptions& options, QTextSt
       err << CommandLineRun::tr("The folder after --output-folder is empty.") << Qt::endl;
       return false;
     }
-    const QString reason = path_names::invalidNewPathReason(QFileInfo(*options.outputFolder).absoluteFilePath());
+    const QString absOut = QFileInfo(*options.outputFolder).absoluteFilePath();
+    const QFileInfo outInfo(absOut);
+    if (outInfo.exists() && !outInfo.isDir()) {
+      err << CommandLineRun::tr("The output folder can't be written to: %1").arg(nativePath(absOut)) << Qt::endl;
+      return false;
+    }
+    const QString reason = path_names::invalidNewPathReason(absOut);
     if (!reason.isEmpty()) {
       err << reason << Qt::endl;
       return false;
@@ -2282,7 +2288,8 @@ bool validateRelinkOptions(const CommandLineRun::RelinkOptions& options, QTextSt
       err << CommandLineRun::tr("Relink prefix mappings must have non-empty old and new paths.") << Qt::endl;
       return false;
     }
-    if (RelinkablePath::normalize(oldPrefix).isEmpty() || RelinkablePath::normalize(newPrefix).isEmpty()) {
+    if (RelinkablePath::normalize(oldPrefix).isEmpty() || RelinkablePath::normalize(newPrefix).isEmpty()
+        || !QDir::isAbsolutePath(newPrefix)) {
       err << CommandLineRun::tr("Invalid path in --relink-prefix mapping: %1=%2").arg(oldPrefix, newPrefix) << Qt::endl;
       return false;
     }
@@ -2422,11 +2429,12 @@ CommandLineRun::ExitCode CommandLineRun::run(const Options& options,
     return *mutationError;
   }
 
-  // Apply --apply edits before export checks and before processing (D-05).
+  const Qt::LayoutDirection layoutDirBeforeApply = session->outFileNameGen.layoutDirection();
+  // Apply --apply edits before export checks and before processing (D-05),
+  // deferring split-output file renames until all validation checks succeed.
   ProjectEditApplier::ApplyReport applyReport;
   if (editDoc
-      && !applyEditDocumentToSession(*editDoc, options.inputFolder.isEmpty(), options.saveProject, *session,
-                                     &applyReport, err)) {
+      && !applyEditDocumentToSession(*editDoc, options.inputFolder.isEmpty(), false, *session, &applyReport, err)) {
     return USAGE_ERROR;
   }
 
@@ -2450,6 +2458,17 @@ CommandLineRun::ExitCode CommandLineRun::run(const Options& options,
   const std::set<PageId>* selectedPages = nullptr;
   if (!resolveRunSelectedPages(options, *session, &selectedPagesStorage, &selectedPages, err)) {
     return USAGE_ERROR;
+  }
+
+  if (options.saveProject && (session->outFileNameGen.layoutDirection() != layoutDirBeforeApply)) {
+    const Qt::LayoutDirection targetDir = session->outFileNameGen.layoutDirection();
+    session->outFileNameGen.setLayoutDirection(layoutDirBeforeApply);
+    std::vector<ImageId> images;
+    for (const PageInfo& pageInfo : session->pages->toPageSequence(IMAGE_VIEW)) {
+      images.push_back(pageInfo.imageId());
+    }
+    session->outFileNameGen.setLayoutDirectionRenamingFiles(
+        targetDir, images, output::Utils::outputFileDirs(session->outFileNameGen.outDir()));
   }
 
   if (options.saveProject && !removedPages.empty()) {

@@ -81,13 +81,15 @@ class OcrEngine {
    * The resolution of the image (dots per meter) is passed on to Tesseract.
    *
    * \param cancel If not null, recognition stops as soon as it becomes true.
+   * \param secondaryCancel Optional second cancellation flag (e.g. internal pipeline abort).
    */
   bool recognize(const QImage& image,
                  PageLayout layout,
                  const OcrRequest& request,
                  const std::atomic<bool>* cancel,
                  OcrPageResult* result,
-                 QString* error);
+                 QString* error,
+                 const std::atomic<bool>* secondaryCancel = nullptr);
 
   /** The version of Tesseract. */
   static QString tesseractVersion();

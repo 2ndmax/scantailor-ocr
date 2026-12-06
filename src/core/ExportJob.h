@@ -129,6 +129,7 @@ class ExportJob : public QObject {
    * \param cancel If not null, text recognition stops as soon as it becomes true.
    * \param position The place of the page in the export, from 1. Named in the hOCR and ALTO text.
    * \param texts If not null, receives the text of the page in the text formats.
+   * \param secondaryCancel Optional second cancellation flag checked alongside \p cancel.
    * \return false on failure, in which case \p errors receives the reasons.
    */
   static bool preparePage(const ExportPage& page,
@@ -138,7 +139,8 @@ class ExportJob : public QObject {
                           OcrEngine* ocrEngine = nullptr,
                           const std::atomic<bool>* cancel = nullptr,
                           int position = 1,
-                          OcrPageTexts* texts = nullptr);
+                          OcrPageTexts* texts = nullptr,
+                          const std::atomic<bool>* secondaryCancel = nullptr);
 
  signals:
   /** Emitted from the thread executing run() after each written page. */

@@ -20,6 +20,7 @@
 #include <filters/select_content/Settings.h>
 #include <version.h>
 
+#include <QBuffer>
 #include <QDir>
 #include <QDomDocument>
 #include <QFile>
@@ -862,6 +863,29 @@ BOOST_AUTO_TEST_CASE(test_project_reader_detects_unc_paths) {
   )xml")));
   const ProjectReader localReader(localDoc, QString());
   BOOST_CHECK(localReader.uncPaths().isEmpty());
+}
+
+BOOST_AUTO_TEST_CASE(test_profile_manager_rejects_reserved_names_and_oversized_streams) {
+  QTemporaryDir dir;
+  BOOST_REQUIRE(dir.isValid());
+  const DefaultParamsProfileManager manager(dir.path());
+  const DefaultParams defaults;
+
+  for (const QString badName :
+       {QStringLiteral("CON"), QStringLiteral("nul"), QStringLiteral("COM1"), QStringLiteral("trail."),
+        QStringLiteral("trail "), QStringLiteral("../escape"), QStringLiteral("a/b")}) {
+    BOOST_CHECK_MESSAGE(!manager.writeProfile(defaults, badName), badName.toStdString());
+    DefaultParamsProfileManager::LoadStatus status = DefaultParamsProfileManager::SUCCESS;
+    BOOST_CHECK_MESSAGE(manager.readProfile(badName, &status) == nullptr, badName.toStdString());
+    BOOST_CHECK(status == DefaultParamsProfileManager::IO_ERROR);
+  }
+
+  QByteArray oversized(16 * 1024 * 1024 + 1, ' ');
+  QBuffer buf(&oversized);
+  BOOST_REQUIRE(buf.open(QIODevice::ReadOnly));
+  DefaultParamsProfileManager::LoadStatus status = DefaultParamsProfileManager::SUCCESS;
+  BOOST_CHECK(manager.readProfile(buf, &status) == nullptr);
+  BOOST_CHECK(status == DefaultParamsProfileManager::IO_ERROR);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

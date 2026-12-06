@@ -35,6 +35,12 @@ QString RelinkablePath::normalize(const QString& path) {
       if (newComponents.isEmpty()) {
         return QString();  // Error.
       }
+#if _WIN32
+      if ((newComponents.size() >= 2) && newComponents[0].isEmpty() && newComponents[1].isEmpty()
+          && (newComponents.size() <= 4)) {
+        return QString();  // Error: cannot navigate above a UNC share root.
+      }
+#endif
       const QString& lastComp = newComponents.back();
       if (lastComp.isEmpty() || lastComp.endsWith(QChar(':'))) {
         return QString();  // Error.

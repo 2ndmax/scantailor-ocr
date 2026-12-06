@@ -39,12 +39,18 @@ class RelinkerImpl : public AbstractRelinker {
   std::unordered_set<QString> m_targets;
 };
 
+#ifdef _WIN32
+constexpr Qt::CaseSensitivity kPathCase = Qt::CaseInsensitive;
+#else
+constexpr Qt::CaseSensitivity kPathCase = Qt::CaseSensitive;
+#endif
+
 bool replaceDirPrefix(QString& path, const QString& oldDir, const QString& newDir) {
   QString slashPrefix = oldDir;
   if (!slashPrefix.endsWith(QChar('/'))) {
     slashPrefix += QChar('/');
   }
-  if (!path.startsWith(slashPrefix)) {
+  if (!path.startsWith(slashPrefix, kPathCase)) {
     return false;
   }
   const QString suffix = path.mid(slashPrefix.length());
@@ -58,6 +64,9 @@ bool replaceDirPrefix(QString& path, const QString& oldDir, const QString& newDi
 }  // namespace
 
 void ProjectRelinker::addPath(const RelinkablePath& path) {
+  if (path.normalizedPath().isEmpty()) {
+    return;
+  }
   const auto ins = m_origPathSet.insert(path.normalizedPath());
   if (!ins.second) {
     return;
@@ -91,7 +100,7 @@ bool ProjectRelinker::replacePrefix(const QString& oldPrefix, const QString& new
   bool exactFileMatch = false;
   for (const FileItem& item : m_files) {
     QString path = item.path;
-    if (path == oldNorm) {
+    if (path.compare(oldNorm, kPathCase) == 0) {
       path = newNorm;
       exactFileMatch = true;
     } else {
@@ -109,7 +118,7 @@ bool ProjectRelinker::replacePrefix(const QString& oldPrefix, const QString& new
   }
 
   if (m_hasOutputDir && !exactFileMatch) {
-    if (m_outputDir == oldNorm) {
+    if (m_outputDir.compare(oldNorm, kPathCase) == 0) {
       m_outputDir = newNorm;
     } else {
       replaceDirPrefix(m_outputDir, oldNorm, newNorm);

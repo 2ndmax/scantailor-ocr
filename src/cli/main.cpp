@@ -791,6 +791,27 @@ bool parseThreadsOption(const QCommandLineParser& parser,
   return true;
 }
 
+constexpr qint64 MAX_APPLY_JSON_BYTES = 50LL * 1024 * 1024;
+
+bool readBoundedJson(QIODevice& device, const qint64 maxBytes, std::optional<QByteArray>* out) {
+  if (!device.isSequential() && ((device.size() < 0) || (device.size() > maxBytes))) {
+    return false;
+  }
+  QByteArray buf;
+  while (buf.size() <= maxBytes) {
+    const QByteArray chunk = device.read(std::min<qint64>(65536, maxBytes + 1 - buf.size()));
+    if (chunk.isEmpty()) {
+      break;
+    }
+    buf.append(chunk);
+  }
+  if (buf.size() > maxBytes) {
+    return false;
+  }
+  *out = std::move(buf);
+  return true;
+}
+
 bool parseApplyOption(const QCommandLineParser& parser,
                       const CliOptions& cliOptions,
                       QTextStream& err,
@@ -804,19 +825,18 @@ bool parseApplyOption(const QCommandLineParser& parser,
   }
   if (applyPath == QLatin1String("-")) {
     QFile stdinFile;
-    if (!stdinFile.open(stdin, QIODevice::ReadOnly)) {
+    if (!stdinFile.open(stdin, QIODevice::ReadOnly)
+        || !readBoundedJson(stdinFile, MAX_APPLY_JSON_BYTES, &options.applyJson)) {
       err << CommandLineRun::tr("Could not read JSON from standard input for --apply -.") << Qt::endl;
       return false;
     }
-    options.applyJson = stdinFile.readAll();
     return true;
   }
   QFile file(applyPath);
-  if (!file.open(QIODevice::ReadOnly)) {
+  if (!file.open(QIODevice::ReadOnly) || !readBoundedJson(file, MAX_APPLY_JSON_BYTES, &options.applyJson)) {
     err << CommandLineRun::tr("Could not read --apply file: %1").arg(applyPath) << Qt::endl;
     return false;
   }
-  options.applyJson = file.readAll();
   return true;
 }
 

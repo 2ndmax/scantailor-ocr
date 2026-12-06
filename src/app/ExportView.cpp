@@ -637,7 +637,7 @@ void ExportView::setDefaultBase(const QString& base) {
 }
 
 bool ExportView::isRunning() const {
-  return m_thread != nullptr;
+  return (m_thread != nullptr) || m_starting;
 }
 
 std::set<PageId> ExportView::pagesToOutput() const {

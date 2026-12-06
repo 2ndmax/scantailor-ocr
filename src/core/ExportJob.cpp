@@ -205,6 +205,7 @@ bool recognizeText(const QImage& image,
                    const ExportOptions& options,
                    OcrEngine* ocrEngine,
                    const std::atomic<bool>* cancel,
+                   const std::atomic<bool>* secondaryCancel,
                    PdfWriter::Page* result,
                    OcrPageTexts* texts,
                    QStringList* errors) {
@@ -225,7 +226,7 @@ bool recognizeText(const QImage& image,
   OcrPageResult recognized;
   QString error;
   if (!ocrEngine->recognize(image, static_cast<OcrEngine::PageLayout>(options.ocrPageLayout), request, cancel,
-                            &recognized, &error)) {
+                            &recognized, &error, secondaryCancel)) {
     errors->push_back(describeFailure(ExportJob::tr("Text recognition failed for %1."), filePath, QStringList(error)));
     return false;
   }
@@ -266,6 +267,7 @@ bool prepareSingleImagePage(const ExportPage& page,
                             QStringList* errors,
                             OcrEngine* ocrEngine,
                             const std::atomic<bool>* cancel,
+                            const std::atomic<bool>* secondaryCancel,
                             const int position,
                             OcrPageTexts* texts) {
   const QImage image = loadImage(page.mainFile(), errors);
@@ -294,8 +296,8 @@ bool prepareSingleImagePage(const ExportPage& page,
     }
     result->images.push_back(std::move(pdfImage));
   }
-  return recognizeText(image, page.mainFile(), page, position, perPoint, options, ocrEngine, cancel, result, texts,
-                       errors);
+  return recognizeText(image, page.mainFile(), page, position, perPoint, options, ocrEngine, cancel, secondaryCancel,
+                       result, texts, errors);
 }
 
 bool addMrcBackground(QImage background,
@@ -372,6 +374,7 @@ bool prepareMrcPage(const ExportPage& page,
                     QStringList* errors,
                     OcrEngine* ocrEngine,
                     const std::atomic<bool>* cancel,
+                    const std::atomic<bool>* secondaryCancel,
                     const int position,
                     OcrPageTexts* texts) {
   const QImage foreground = loadImage(page.foregroundFile(), errors);
@@ -397,8 +400,8 @@ bool prepareMrcPage(const ExportPage& page,
   }
   // The foreground holds only the text, without the pictures, which helps recognition. So
   // hOCR and ALTO have no picture areas for these pages, unlike for pages stored as one image.
-  return recognizeText(foreground, page.foregroundFile(), page, position, perPoint, options, ocrEngine, cancel, result,
-                       texts, errors);
+  return recognizeText(foreground, page.foregroundFile(), page, position, perPoint, options, ocrEngine, cancel,
+                       secondaryCancel, result, texts, errors);
 }
 
 struct PreparedItem {
@@ -454,8 +457,6 @@ struct PreparePipeline {
         maxAhead(maxAheadIn) {}
 
   bool isCancelRequested() const { return hasCancelRequest(internalCancel, externalCancel); }
-
-  const std::atomic<bool>* cancelFlag() const { return externalCancel ? externalCancel : &internalCancel; }
 
   bool canWakeWorkerLocked() const {
     return stop
@@ -542,8 +543,9 @@ PreparedItem prepareSingleItem(const PreparePipeline& pipeline,
       item.ok = false;
       item.errors.push_back(*ocrInitError);
     } else {
-      item.ok = ExportJob::preparePage(pipeline.pages[index], pipeline.options, &item.page, &item.errors,
-                                       ocrEngine->get(), pipeline.cancelFlag(), index + 1, &item.texts);
+      item.ok
+          = ExportJob::preparePage(pipeline.pages[index], pipeline.options, &item.page, &item.errors, ocrEngine->get(),
+                                   &pipeline.internalCancel, index + 1, &item.texts, pipeline.externalCancel);
     }
   } catch (...) {
     // An exception escaping a std::thread would terminate the program.
@@ -802,7 +804,8 @@ bool ExportJob::preparePage(const ExportPage& page,
                             OcrEngine* ocrEngine,
                             const std::atomic<bool>* cancel,
                             const int position,
-                            OcrPageTexts* texts) {
+                            OcrPageTexts* texts,
+                            const std::atomic<bool>* secondaryCancel) {
   result->images.clear();
   result->words.clear();
 
@@ -814,9 +817,9 @@ bool ExportJob::preparePage(const ExportPage& page,
     case ExportPage::BITONAL:
     case ExportPage::PALETTE:
     case ExportPage::IMAGE:
-      return prepareSingleImagePage(page, options, result, errors, ocrEngine, cancel, position, texts);
+      return prepareSingleImagePage(page, options, result, errors, ocrEngine, cancel, secondaryCancel, position, texts);
     case ExportPage::MRC:
-      return prepareMrcPage(page, options, result, errors, ocrEngine, cancel, position, texts);
+      return prepareMrcPage(page, options, result, errors, ocrEngine, cancel, secondaryCancel, position, texts);
   }
   return false;
 }  // ExportJob::preparePage

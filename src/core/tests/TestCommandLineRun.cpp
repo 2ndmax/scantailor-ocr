@@ -7173,4 +7173,59 @@ BOOST_AUTO_TEST_CASE(test_command_line_warns_on_unc_project_paths) {
   BOOST_CHECK(err.contains(QLatin1String("nonexistent.invalid")));
 }
 
+BOOST_AUTO_TEST_CASE(test_relink_hardening_unc_case_and_cli_validation) {
+  // Invalid paths normalizing to empty are ignored by ProjectRelinker::addPath.
+  ProjectRelinker relinker;
+  relinker.addPath(RelinkablePath(QStringLiteral("../invalid"), RelinkablePath::File));
+  BOOST_CHECK(relinker.files().empty());
+
+#ifdef _WIN32
+  BOOST_CHECK(RelinkablePath::normalize(QStringLiteral("//server/share/..")).isEmpty());
+  BOOST_CHECK_EQUAL(RelinkablePath::normalize(QStringLiteral("//server/share/sub/..")).toStdString(), "//server/share");
+
+  relinker.addPath(RelinkablePath(QStringLiteral("C:/Scans/A.tif"), RelinkablePath::File));
+  relinker.addPath(RelinkablePath(QStringLiteral("D:/Archiv/a.tif"), RelinkablePath::File));
+  ProjectRelinker::Merge merge;
+  BOOST_CHECK(!relinker.replacePrefix(QStringLiteral("c:/scans"), QStringLiteral("d:/archiv"), &merge));
+  BOOST_CHECK_EQUAL(merge.count, 1);
+
+  ProjectRelinker winCase;
+  winCase.addPath(RelinkablePath(QStringLiteral("C:/Scans/Page1.tif"), RelinkablePath::File));
+  winCase.addPath(RelinkablePath(QStringLiteral("C:/Scans/out"), RelinkablePath::Dir));
+  BOOST_REQUIRE(winCase.replacePrefix(QStringLiteral("c:/scans"), QStringLiteral("E:/Moved"), &merge));
+  BOOST_CHECK_EQUAL(winCase.files()[0].path.toStdString(), "E:/Moved/Page1.tif");
+  BOOST_CHECK_EQUAL(winCase.outputDir().toStdString(), "E:/Moved/out");
+#endif
+
+  QTemporaryDir dir;
+  BOOST_REQUIRE(dir.isValid());
+  const QString regularFile = dir.filePath("not_a_dir.txt");
+  BOOST_REQUIRE(Tests::writeFile(regularFile, "file"));
+  const QString dummyProj = dir.filePath("dummy.ScanTailor");
+  BOOST_REQUIRE(Tests::writeFile(dummyProj, "<project version=\"3\"/>"));
+
+  {
+    CommandLineRun::RelinkOptions opts;
+    opts.projectFile = dummyProj;
+    opts.outputFolder = regularFile;
+    opts.saveProject = false;
+    QString out;
+    QString err;
+    QTextStream outStream(&out);
+    QTextStream errStream(&err);
+    BOOST_CHECK_EQUAL(CommandLineRun::relinkProject(opts, outStream, errStream), CommandLineRun::USAGE_ERROR);
+  }
+  {
+    CommandLineRun::RelinkOptions opts;
+    opts.projectFile = dummyProj;
+    opts.prefixMappings.emplace_back(dir.path(), QStringLiteral("relative/target"));
+    opts.saveProject = false;
+    QString out;
+    QString err;
+    QTextStream outStream(&out);
+    QTextStream errStream(&err);
+    BOOST_CHECK_EQUAL(CommandLineRun::relinkProject(opts, outStream, errStream), CommandLineRun::USAGE_ERROR);
+  }
+}
+
 BOOST_AUTO_TEST_SUITE_END()

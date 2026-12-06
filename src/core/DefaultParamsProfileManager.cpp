@@ -15,6 +15,7 @@
 #include <algorithm>
 
 #include "DefaultParams.h"
+#include "PathNames.h"
 #include "SettingsSetup.h"
 #include "version.h"
 
@@ -23,16 +24,15 @@ using namespace output;
 using namespace page_layout;
 
 namespace {
+constexpr qint64 MAX_PROFILE_BYTES = 16LL * 1024 * 1024;
+
 bool isValidProfileName(const QString& name) {
-  if (name.isEmpty() || (name == QLatin1String(".")) || (name == QLatin1String(".."))) {
-    return false;
-  }
   for (const QChar ch : name) {
-    if ((ch == QLatin1Char('/')) || (ch == QLatin1Char('\\')) || (ch == QLatin1Char(':')) || ch.isNull()) {
+    if (ch.isNull()) {
       return false;
     }
   }
-  return true;
+  return path_names::invalidNameReason(name).isEmpty();
 }
 }  // namespace
 
@@ -102,6 +102,12 @@ std::unique_ptr<DefaultParams> DefaultParamsProfileManager::readProfile(const QS
 }
 
 std::unique_ptr<DefaultParams> DefaultParamsProfileManager::readProfile(QIODevice& device, LoadStatus* status) {
+  if (!device.isSequential() && ((device.size() < 0) || (device.size() > MAX_PROFILE_BYTES))) {
+    if (status) {
+      *status = IO_ERROR;
+    }
+    return nullptr;
+  }
   QDomDocument doc;
   if (!doc.setContent(&device)) {
     if (status) {
