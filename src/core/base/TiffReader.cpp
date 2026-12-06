@@ -1065,6 +1065,14 @@ QImage TiffReader::extractNumericImage(const TiffHandle& tif, const TiffInfo& in
 }  // TiffReader::extractNumericImage
 
 QImage TiffReader::readRgbaImage(const TiffHandle& tif, const TiffInfo& info) {
+  char emsg[1024] = {};
+  if (!TIFFRGBAImageOK(tif.handle(), emsg)) {
+    if (emsg[0] != '\0') {
+      ImageLoadErrorCapture::addError(QString::fromLocal8Bit(emsg));
+    }
+    return QImage();
+  }
+
   // libtiff's RGBA interface always returns associated (premultiplied) alpha,
   // converting unassociated alpha if necessary. Without alpha it delivers opaque pixels.
   QImage image(info.width, info.height,

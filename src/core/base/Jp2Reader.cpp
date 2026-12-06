@@ -371,11 +371,15 @@ struct OpjMessageFlusher {
   ~OpjMessageFlusher() { collector.flush(); }
 };
 
+constexpr int MAX_COLLECTED_MESSAGES = 32;
+
 void opjErrorHandler(const char* msg, void* clientData) {
   const QString formatted = QLatin1String("OpenJPEG: ") + QString::fromUtf8(msg);
   if (auto* collector = static_cast<OpjMessageCollector*>(clientData)) {
     const std::lock_guard<std::mutex> lock(collector->mutex);
-    collector->errors.append(formatted);
+    if (collector->errors.size() < MAX_COLLECTED_MESSAGES) {
+      collector->errors.append(formatted);
+    }
   } else {
     ImageLoadErrorCapture::addError(formatted);
   }
@@ -385,7 +389,9 @@ void opjWarningHandler(const char* msg, void* clientData) {
   const QString formatted = QLatin1String("OpenJPEG: ") + QString::fromUtf8(msg);
   if (auto* collector = static_cast<OpjMessageCollector*>(clientData)) {
     const std::lock_guard<std::mutex> lock(collector->mutex);
-    collector->warnings.append(formatted);
+    if (collector->warnings.size() < MAX_COLLECTED_MESSAGES) {
+      collector->warnings.append(formatted);
+    }
   } else {
     ImageLoadErrorCapture::addWarning(formatted);
   }
@@ -600,8 +606,12 @@ QImage toQImage(const opj_image_t& image) {
   const opj_image_comp_t& first = image.comps[0];
   const uint64_t outWidth64 = static_cast<uint64_t>(first.w) * std::max<OPJ_UINT32>(first.dx, 1);
   const uint64_t outHeight64 = static_cast<uint64_t>(first.h) * std::max<OPJ_UINT32>(first.dy, 1);
-  if ((outWidth64 > INT_MAX) || (outHeight64 > INT_MAX)) {
-    throw std::bad_alloc();
+  if ((outWidth64 > INT_MAX) || (outHeight64 > INT_MAX)
+      || ImageSizeLimit::exceeds(static_cast<qint64>(outWidth64), static_cast<qint64>(outHeight64))) {
+    ImageLoadErrorCapture::addError(
+        ImageSizeLimit::errorMessage(static_cast<qint64>(std::min<uint64_t>(outWidth64, INT_MAX)),
+                                     static_cast<qint64>(std::min<uint64_t>(outHeight64, INT_MAX))));
+    return QImage();
   }
   const auto outWidth = static_cast<int>(outWidth64);
   const auto outHeight = static_cast<int>(outHeight64);

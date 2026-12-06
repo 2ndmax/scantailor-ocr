@@ -138,5 +138,10 @@ bool ImageLoader::readWithQt(QIODevice& ioDev,
     errorString = reader.errorString();
     return false;
   }
+  if (ImageSizeLimit::exceeds(image.size())) {
+    errorString = ImageSizeLimit::errorMessage(image.size());
+    image = QImage();
+    return false;
+  }
   return true;
 }

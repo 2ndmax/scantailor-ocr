@@ -213,6 +213,9 @@ std::shared_ptr<AbstractCommand<void>> HqImageCache::HqTransformTask::operator()
       m_xform.map(QRectF(m_image.rect())).boundingRect().toRect().intersected(QRect(QPoint(0, 0), m_targetSize)));
 
   QImage hqImage(transform(m_image, m_xform, targetRect, OutsidePixels::assumeWeakColor(Qt::white), QSizeF(0.0, 0.0)));
+  if (isCancelled()) {
+    return nullptr;
+  }
 
   // In many cases m_image and therefore hqImage are grayscale with
   // a palette, but given that hqImage will be converted to a QPixmap

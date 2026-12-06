@@ -308,6 +308,9 @@ std::shared_ptr<AbstractCommand<void>> PictureZoneEditor::MaskTransformTask::ope
 
   QImage grayMask(transformToGray(m_origMask.toQImage(), m_xform, targetRect, OutsidePixels::assumeWeakColor(Qt::black),
                                   QSizeF(0.0, 0.0)));
+  if (isCancelled()) {
+    return nullptr;
+  }
 
   QImage mask(grayMask.size(), QImage::Format_ARGB32_Premultiplied);
   mask.fill(maskColor);

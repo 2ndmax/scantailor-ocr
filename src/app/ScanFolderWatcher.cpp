@@ -100,6 +100,7 @@ void ScanFolderWatcher::stop() {
   }
   m_dir.clear();
   m_timer.stop();
+  m_loadPool.clear();
   // Images still being loaded belong to the old session and are ignored.
   ++m_session;
 }
