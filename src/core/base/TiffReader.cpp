@@ -217,6 +217,9 @@ bool rgbaImageHasAlpha(TIFF* tif) {
   return hasAlpha;
 }
 
+constexpr uint64_t MAX_TILE_BYTES = 256ULL * 1024 * 1024;
+constexpr uint16_t MAX_SAMPLES_PER_PIXEL = 16;
+
 size_t checkedBandBytes(const uint64_t rows, const uint64_t rowBytes64) {
   const uint64_t bytes = rows * rowBytes64;
   if ((rowBytes64 != 0) && ((bytes / rowBytes64 != rows) || (bytes > std::numeric_limits<size_t>::max() / 2))) {
@@ -291,7 +294,9 @@ bool readTiledRasterRows(TIFF* tif,
   TIFFGetField(tif, TIFFTAG_TILELENGTH, &tileHeight);
   const tmsize_t tileSize = TIFFTileSize(tif);
   const uint64_t tileRowBytes = TIFFTileRowSize64(tif);
-  if ((tileWidth == 0) || (tileHeight == 0) || (tileSize <= 0) || (tileRowBytes == 0)
+  if ((tileWidth == 0) || (tileHeight == 0) || (tileWidth > static_cast<uint32_t>(ImageSizeLimit::MAX_SIDE))
+      || (tileHeight > static_cast<uint32_t>(ImageSizeLimit::MAX_SIDE)) || (tileSize <= 0) || (tileRowBytes == 0)
+      || (static_cast<uint64_t>(tileSize) > MAX_TILE_BYTES)
       || (static_cast<uint64_t>(tileSize) < tileRowBytes * std::min<uint64_t>(tileHeight, height))) {
     ImageLoadErrorCapture::addError(QCoreApplication::translate("TiffReader", "Invalid tile layout."));
     return false;
@@ -822,6 +827,23 @@ QImage TiffReader::readImage(QIODevice& device, const int pageNum) {
   if (ImageSizeLimit::exceeds(info.width, info.height)) {
     ImageLoadErrorCapture::addError(ImageSizeLimit::errorMessage(info.width, info.height));
     return QImage();
+  }
+  if (info.samplesPerPixel > MAX_SAMPLES_PER_PIXEL) {
+    ImageLoadErrorCapture::addError(QCoreApplication::translate("TiffReader", "Inconsistent image layout."));
+    return QImage();
+  }
+  if (TIFFIsTiled(tif.handle())) {
+    uint32_t tileWidth = 0;
+    uint32_t tileHeight = 0;
+    TIFFGetField(tif.handle(), TIFFTAG_TILEWIDTH, &tileWidth);
+    TIFFGetField(tif.handle(), TIFFTAG_TILELENGTH, &tileHeight);
+    const tmsize_t tileSize = TIFFTileSize(tif.handle());
+    if ((tileWidth == 0) || (tileHeight == 0) || (tileWidth > static_cast<uint32_t>(ImageSizeLimit::MAX_SIDE))
+        || (tileHeight > static_cast<uint32_t>(ImageSizeLimit::MAX_SIDE)) || (tileSize <= 0)
+        || (static_cast<uint64_t>(tileSize) > MAX_TILE_BYTES)) {
+      ImageLoadErrorCapture::addError(QCoreApplication::translate("TiffReader", "Invalid tile layout."));
+      return QImage();
+    }
   }
 
   if (!TIFFIsCODECConfigured(info.compression)) {

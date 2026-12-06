@@ -1788,4 +1788,94 @@ BOOST_AUTO_TEST_CASE(test_tiff_writer_reader_odd_widths_format_matrix) {
   }
 }
 
+namespace {
+struct RawTiffTag {
+  uint16_t tag;
+  uint16_t type;
+  uint32_t count;
+  uint32_t value;
+};
+
+QByteArray buildMinimalLeTiff(std::vector<RawTiffTag> tags) {
+  std::sort(tags.begin(), tags.end(), [](const RawTiffTag& a, const RawTiffTag& b) { return a.tag < b.tag; });
+  QByteArray buf;
+  auto put16 = [&](const uint16_t v) {
+    buf.append(static_cast<char>(v & 0xFF));
+    buf.append(static_cast<char>((v >> 8) & 0xFF));
+  };
+  auto put32 = [&](const uint32_t v) {
+    buf.append(static_cast<char>(v & 0xFF));
+    buf.append(static_cast<char>((v >> 8) & 0xFF));
+    buf.append(static_cast<char>((v >> 16) & 0xFF));
+    buf.append(static_cast<char>((v >> 24) & 0xFF));
+  };
+  // Header: 'II', 42, IFD at offset 8.
+  buf.append("II", 2);
+  put16(42);
+  put32(8);
+  const uint32_t payloadOffset = 8 + 2 + static_cast<uint32_t>(tags.size()) * 12 + 4;
+  put16(static_cast<uint16_t>(tags.size()));
+  for (RawTiffTag& entry : tags) {
+    if ((entry.tag == TIFFTAG_STRIPOFFSETS) || (entry.tag == TIFFTAG_TILEOFFSETS)) {
+      entry.value = payloadOffset;
+    }
+    put16(entry.tag);
+    put16(entry.type);
+    put32(entry.count);
+    put32(entry.value);
+  }
+  put32(0);  // next IFD
+  buf.append(QByteArray(16, '\0'));
+  return buf;
+}
+}  // namespace
+
+BOOST_AUTO_TEST_CASE(test_tiff_rejects_oversized_tiles_and_excessive_samples_per_pixel) {
+  // 1. 16x16 tiled 8-bit grayscale with TileWidth=65536, TileLength=65536.
+  QByteArray tiledData = buildMinimalLeTiff({
+      {TIFFTAG_IMAGEWIDTH, 4, 1, 16},
+      {TIFFTAG_IMAGELENGTH, 4, 1, 16},
+      {TIFFTAG_BITSPERSAMPLE, 3, 1, 8},
+      {TIFFTAG_COMPRESSION, 3, 1, COMPRESSION_NONE},
+      {TIFFTAG_PHOTOMETRIC, 3, 1, PHOTOMETRIC_MINISBLACK},
+      {TIFFTAG_SAMPLESPERPIXEL, 3, 1, 1},
+      {TIFFTAG_PLANARCONFIG, 3, 1, PLANARCONFIG_CONTIG},
+      {TIFFTAG_TILEWIDTH, 4, 1, 65536},
+      {TIFFTAG_TILELENGTH, 4, 1, 65536},
+      {TIFFTAG_TILEOFFSETS, 4, 1, 0},
+      {TIFFTAG_TILEBYTECOUNTS, 4, 1, 16},
+  });
+  {
+    ImageLoadErrorCapture capture;
+    QBuffer buf(&tiledData);
+    BOOST_REQUIRE(buf.open(QIODevice::ReadOnly));
+    const QImage img = TiffReader::readImage(buf);
+    BOOST_CHECK(img.isNull());
+    BOOST_CHECK(!capture.messages().isEmpty());
+  }
+
+  // 2. 32767x1 stripped 64-bit IEEEFP with SamplesPerPixel=65535, PLANARCONFIG_CONTIG.
+  QByteArray sppData = buildMinimalLeTiff({
+      {TIFFTAG_IMAGEWIDTH, 4, 1, 32767},
+      {TIFFTAG_IMAGELENGTH, 4, 1, 1},
+      {TIFFTAG_BITSPERSAMPLE, 3, 1, 64},
+      {TIFFTAG_COMPRESSION, 3, 1, COMPRESSION_NONE},
+      {TIFFTAG_PHOTOMETRIC, 3, 1, PHOTOMETRIC_MINISBLACK},
+      {TIFFTAG_STRIPOFFSETS, 4, 1, 0},
+      {TIFFTAG_SAMPLESPERPIXEL, 3, 1, 65535},
+      {TIFFTAG_ROWSPERSTRIP, 4, 1, 1},
+      {TIFFTAG_STRIPBYTECOUNTS, 4, 1, 16},
+      {TIFFTAG_PLANARCONFIG, 3, 1, PLANARCONFIG_CONTIG},
+      {TIFFTAG_SAMPLEFORMAT, 3, 1, SAMPLEFORMAT_IEEEFP},
+  });
+  {
+    ImageLoadErrorCapture capture;
+    QBuffer buf(&sppData);
+    BOOST_REQUIRE(buf.open(QIODevice::ReadOnly));
+    const QImage img = TiffReader::readImage(buf);
+    BOOST_CHECK(img.isNull());
+    BOOST_CHECK(!capture.messages().isEmpty());
+  }
+}
+
 BOOST_AUTO_TEST_SUITE_END()
