@@ -121,6 +121,8 @@ $targets = @(
        Seeds = 'image_encoders'; Dict = '' }
     @{ Name = 'fuzz_cli_and_specs'; Title = 'CLI format lists, PageSpec validation/resolution, and TessdataDownloader SHA-1'
        Seeds = 'cli_and_specs'; Dict = 'cli_and_specs.dict' }
+    @{ Name = 'fuzz_preview_renderer'; Title = 'PreviewRenderer (step overlays and contact sheets), with plausibility checks'
+       Seeds = 'preview_renderer'; Dict = '' }
 )
 # The findings of all targets are reported, also of those not run this time: the log is written
 # anew, and merge-findings.ps1 reads only this one.
