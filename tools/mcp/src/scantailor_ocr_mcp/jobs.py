@@ -617,6 +617,11 @@ class JobManager:
             project_resolved = _resolve_allowed(project, roots)
 
         # resolve optional paths
+        if project_file is not None:
+            if not isinstance(project_file, str) or not project_file.lower().endswith(
+                ".scantailor"
+            ):
+                _tool_error("project_file path must end with .ScanTailor.")
         project_file_resolved = (
             _resolve_allowed(project_file, roots) if project_file is not None else None
         )

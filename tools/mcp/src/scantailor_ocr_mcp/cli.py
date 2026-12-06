@@ -52,8 +52,6 @@ def run_cli(args: list[str], timeout: float = RUN_TIMEOUT) -> tuple[int, str, st
         )
     except FileNotFoundError as exc:
         raise RuntimeError(f"CLI not found: {exc}") from exc
-    except subprocess.TimeoutExpired as exc:
-        raise TimeoutError(f"CLI timed out after {timeout}s") from exc
     return result.returncode, result.stdout or "", result.stderr or ""
 
 

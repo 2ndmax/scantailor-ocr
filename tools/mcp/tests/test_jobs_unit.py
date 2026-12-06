@@ -406,3 +406,28 @@ def test_project_mode_arg_rejection_and_terminal_states(
         assert job.message
 
     asyncio.run(run_proj())
+
+
+def test_run_cli_propagates_timeout_and_project_file_requires_suffix(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def _raise_timeout(*_args, **_kwargs):
+        raise subprocess.TimeoutExpired(["cli"], 5)
+
+    monkeypatch.setattr(subprocess, "run", _raise_timeout)
+    with pytest.raises(subprocess.TimeoutExpired):
+        cli_mod.run_cli(["cli"], timeout=5)
+
+    allowed_dir = (tmp_path / "allowed").resolve()
+    allowed_dir.mkdir()
+    book = allowed_dir / "book"
+    book.mkdir()
+    manager = JobManager(Path("cli"), True, "", [allowed_dir], max_runs=2)
+
+    async def main() -> None:
+        with pytest.raises(ToolError, match=r"\.ScanTailor"):
+            await manager.start_job(
+                _ctx(), folder=str(book), project_file=str(allowed_dir / "out.txt")
+            )
+
+    asyncio.run(main())
