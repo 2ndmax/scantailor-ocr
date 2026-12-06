@@ -259,5 +259,15 @@ BOOST_AUTO_TEST_CASE(knn_strength_below_its_field_turns_the_filter_off) {
   BOOST_CHECK_EQUAL(ColorCommonOptions(el).knnCoef(), 0.01);
 }
 
+BOOST_AUTO_TEST_CASE(extreme_despeckle_level_is_clamped) {
+  QDomDocument doc;
+  QDomElement paramsEl = doc.createElement("params");
+  paramsEl.setAttribute("despeckleLevel", "54000000");
+  BOOST_CHECK_EQUAL(Params(paramsEl).despeckleLevel(), 10.0);
+
+  paramsEl.setAttribute("despeckleLevel", "-5");
+  BOOST_CHECK_EQUAL(Params(paramsEl).despeckleLevel(), 0.0);
+}
+
 BOOST_AUTO_TEST_SUITE_END()
 }  // namespace Tests

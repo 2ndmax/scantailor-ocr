@@ -76,16 +76,22 @@ const LevelRow kLevelTable[] = {
 };
 
 Settings Settings::get(const double level, const Dpi& dpi) {
+  const double safeLevel = std::isfinite(level) ? std::clamp(level, 0.0, 10.0) : 1.0;
   // The pair of rows to interpolate between (or extrapolate beyond).
-  const LevelRow& a = (level < kLevelTable[1].level) ? kLevelTable[0] : kLevelTable[1];
-  const LevelRow& b = (level < kLevelTable[1].level) ? kLevelTable[1] : kLevelTable[2];
-  const double t = (level - a.level) / (b.level - a.level);
+  const LevelRow& a = (safeLevel < kLevelTable[1].level) ? kLevelTable[0] : kLevelTable[1];
+  const LevelRow& b = (safeLevel < kLevelTable[1].level) ? kLevelTable[1] : kLevelTable[2];
+  const double t = (safeLevel - a.level) / (b.level - a.level);
   const auto lerp = [t](const double from, const double to) { return std::max(0.0, from + t * (to - from)); };
 
-  const double pxPerMm = std::min(dpi.horizontal(), dpi.vertical()) / 25.4;
+  const double pxPerMm = std::clamp(std::min(dpi.horizontal(), dpi.vertical()) / 25.4, 0.0,
+                                    static_cast<double>(ImageSizeLimit::MAX_SIDE));
   Settings settings{};
-  settings.bigSize = std::max(1, int(std::lround(lerp(a.bigSizeMm, b.bigSizeMm) * pxPerMm)));
-  settings.minArea = uint32_t(std::lround(lerp(a.minAreaMm2, b.minAreaMm2) * pxPerMm * pxPerMm));
+  const double bigSize
+      = std::clamp(lerp(a.bigSizeMm, b.bigSizeMm) * pxPerMm, 1.0, static_cast<double>(ImageSizeLimit::MAX_SIDE));
+  const double minArea = std::clamp(lerp(a.minAreaMm2, b.minAreaMm2) * pxPerMm * pxPerMm, 0.0,
+                                    static_cast<double>(ImageSizeLimit::MAX_PIXELS));
+  settings.bigSize = std::max(1, static_cast<int>(std::lround(bigSize)));
+  settings.minArea = static_cast<uint32_t>(std::lround(minArea));
   settings.reachPerSqrtArea = lerp(a.reachPerSqrtArea, b.reachPerSqrtArea);
   settings.maxReach = lerp(a.maxReachMm, b.maxReachMm) * pxPerMm;
   settings.minParentRatio = lerp(a.minParentRatio, b.minParentRatio);

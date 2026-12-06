@@ -7,6 +7,7 @@
 #include <XmlUnmarshaller.h>
 #include <foundation/Utils.h>
 
+#include <algorithm>
 #include <cmath>
 
 using namespace foundation;
@@ -23,7 +24,7 @@ double despeckleLevelFromXml(const QString& value) {
   bool ok = false;
   const double level = value.toDouble(&ok);
   if (ok && std::isfinite(level)) {
-    return level;
+    return std::clamp(level, 0.0, 10.0);
   }
   switch (despeckleLevelFromString(value)) {
     case DESPECKLE_OFF:

@@ -421,5 +421,12 @@ BOOST_AUTO_TEST_CASE(mismatched_speckles_are_dropped_and_zero_dpi_visualization_
   BOOST_CHECK(visZeroDpi.image().size() == QSize(10, 10));
 }
 
+BOOST_AUTO_TEST_CASE(extreme_dpi_and_despeckle_level_do_not_overflow_or_oom) {
+  BinaryImage image(32, 32, WHITE);
+  image.fill(QRect(4, 4, 8, 8), BLACK);
+  const BinaryImage result = Despeckle::despeckle(image, Dpi(200000000, 200000000), 54000000.0, NullTaskStatus());
+  BOOST_CHECK(result.size() == QSize(32, 32));
+}
+
 BOOST_AUTO_TEST_SUITE_END()
 }  // namespace Tests

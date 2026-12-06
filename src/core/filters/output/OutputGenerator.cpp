@@ -34,6 +34,8 @@
 #include <QPolygonF>
 #include <QSize>
 #include <QTransform>
+#include <algorithm>
+#include <limits>
 #include <new>
 #include <vector>
 
@@ -191,7 +193,8 @@ void detail::Processor::calcAreas() {
 
   // For various reasons, we need some whitespace around the content
   // area. This is the number of pixels of such whitespace.
-  const int contentMargin = m_dpi.vertical() * 20 / 300;
+  const int contentMargin
+      = static_cast<int>(std::min<qint64>(static_cast<qint64>(m_dpi.vertical()) * 20 / 300, ImageSizeLimit::MAX_SIDE));
   // The content area (in output image coordinates) extended
   // with contentMargin. Note that we prevent that extension
   // from reaching the neighboring page.
@@ -664,10 +667,11 @@ QImage detail::Processor::colorText(const BinaryImage& text, const QImage& color
                     .segmentMap(text, colorImage)
               : ConnectivityMap(text, CONN8);
     m_inputs.status.throwIfCancelled();
-    const int quarterInch = (m_dpi.horizontal() + m_dpi.vertical()) / 8;
-    QImage colored
-        = Posterizer::convertToIndexed(reduceTextColorsKMeans(colorImage, text, segments, options.getKMeansColors(),
-                                                              options.isKMeansBlackFixed(), quarterInch * quarterInch));
+    const qint64 quarterInch = (static_cast<qint64>(m_dpi.horizontal()) + m_dpi.vertical()) / 8;
+    const int maxLetterPixels
+        = static_cast<int>(std::min<qint64>(quarterInch * quarterInch, std::numeric_limits<int>::max()));
+    QImage colored = Posterizer::convertToIndexed(reduceTextColorsKMeans(
+        colorImage, text, segments, options.getKMeansColors(), options.isKMeansBlackFixed(), maxLetterPixels));
     if (m_inputs.dbg) {
       m_inputs.dbg->add(colored, "k-means");
     }

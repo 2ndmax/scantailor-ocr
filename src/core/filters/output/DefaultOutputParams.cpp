@@ -22,7 +22,7 @@
 
 namespace {
 double despeckleLevelFromXml(const QDomElement& el) {
-  return XmlUnmarshaller::number(el, "despeckleLevel", 1.0);
+  return XmlUnmarshaller::numberInRange(el, "despeckleLevel", 0.0, 10.0, 1.0);
 }
 }  // namespace
 

@@ -167,5 +167,17 @@ BOOST_AUTO_TEST_CASE(task_otsu_threshold_uses_active_trim_area) {
   BOOST_CHECK_EQUAL(int(params->getBwThreshold()), trimmedThreshold);
 }
 
+BOOST_AUTO_TEST_CASE(huge_image_size_and_edges_do_not_overflow) {
+  ImageTrim trim;
+  trim.enabled = true;
+  trim.left = 2000000000;
+  trim.right = 2000000000;
+  const QSize size(2000000000, 1000);
+  const QRect inner = trim.toInnerRect(size);
+  BOOST_CHECK(QRect(QPoint(0, 0), size).contains(inner));
+  BOOST_CHECK_EQUAL(inner.width(), kMinTrimInnerSide);
+  BOOST_CHECK_EQUAL(inner.height(), 1000);
+}
+
 BOOST_AUTO_TEST_SUITE_END()
 }  // namespace Tests

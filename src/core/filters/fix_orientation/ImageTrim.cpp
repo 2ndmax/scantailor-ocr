@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <climits>
 #include <cmath>
+#include <cstdint>
 
 namespace fix_orientation {
 
@@ -18,15 +19,15 @@ int scaledEdge(const int edge, const double factor) {
 
 // Takes \p excess off the two (non-negative) edges, half from each where possible. What one
 // edge can't give up is taken from the other one; neither edge drops below zero.
-void redistributeExcess(int& leading, int& trailing, const int excess) {
+void redistributeExcess(int& leading, int& trailing, const int64_t excess) {
   if (excess <= 0) {
     return;
   }
-  const int fromLeading = std::min(leading, (excess + 1) / 2);
-  const int fromTrailing = std::min(trailing, excess - fromLeading);
-  const int restFromLeading = std::min(leading - fromLeading, excess - fromLeading - fromTrailing);
-  leading -= fromLeading + restFromLeading;
-  trailing -= fromTrailing;
+  const int64_t fromLeading = std::min<int64_t>(leading, (excess + 1) / 2);
+  const int64_t fromTrailing = std::min<int64_t>(trailing, excess - fromLeading);
+  const int64_t restFromLeading = std::min<int64_t>(leading - fromLeading, excess - fromLeading - fromTrailing);
+  leading = static_cast<int>(leading - fromLeading - restFromLeading);
+  trailing = static_cast<int>(trailing - fromTrailing);
 }
 
 // A quarter turn clockwise moves the left edge to the top, the top edge to the right and so on.
@@ -71,24 +72,28 @@ QRect ImageTrim::toInnerRect(const QSize& imageSize) const {
     return QRect(0, 0, imageSize.width(), imageSize.height());
   }
 
-  // An edge beyond the image trims no more than the whole image; this also keeps the sums below
-  // from overflowing for the huge values a damaged project file may hold.
+  // An edge beyond the image trims no more than the whole image; compute sums in 64-bit so
+  // huge image sizes from a damaged project file cannot overflow signed 32-bit int.
   int l = std::clamp(left, 0, imageSize.width());
   int t = std::clamp(top, 0, imageSize.height());
   int r = std::clamp(right, 0, imageSize.width());
   int b = std::clamp(bottom, 0, imageSize.height());
 
-  if (l + r + kMinTrimInnerSide > imageSize.width()) {
-    redistributeExcess(l, r, l + r + kMinTrimInnerSide - imageSize.width());
+  const int64_t horSum = static_cast<int64_t>(l) + r + kMinTrimInnerSide;
+  if (horSum > imageSize.width()) {
+    redistributeExcess(l, r, horSum - imageSize.width());
   }
-  if (t + b + kMinTrimInnerSide > imageSize.height()) {
-    redistributeExcess(t, b, t + b + kMinTrimInnerSide - imageSize.height());
+  const int64_t verSum = static_cast<int64_t>(t) + b + kMinTrimInnerSide;
+  if (verSum > imageSize.height()) {
+    redistributeExcess(t, b, verSum - imageSize.height());
   }
 
   // An image smaller than the minimum side keeps its own size. After the redistribution above,
   // the rectangle always lies inside the image.
-  const int w = std::min(imageSize.width(), std::max(kMinTrimInnerSide, imageSize.width() - l - r));
-  const int h = std::min(imageSize.height(), std::max(kMinTrimInnerSide, imageSize.height() - t - b));
+  const int w = static_cast<int>(std::min<int64_t>(
+      imageSize.width(), std::max<int64_t>(kMinTrimInnerSide, static_cast<int64_t>(imageSize.width()) - l - r)));
+  const int h = static_cast<int>(std::min<int64_t>(
+      imageSize.height(), std::max<int64_t>(kMinTrimInnerSide, static_cast<int64_t>(imageSize.height()) - t - b)));
 
   return QRect(l, t, w, h);
 }
