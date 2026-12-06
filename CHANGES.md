@@ -467,6 +467,16 @@ topic, not by version.
   2 to 255 becomes 4. Filter radii above their field and binarization deltas and strengths far
   outside it give the default. A stored split line that leaves a page no area is found again on the image
   instead of failing in *Output*.
+* **Security hardening:** opening a project that references network (UNC) paths warns first (GUI
+  confirmation and CLI stderr warning); project files, `--apply` JSON inputs and profiles enforce
+  size limits, and profile names and project `<file name>` attributes reject traversal and
+  reserved device names. Symlinks are ignored during folder enumeration, watched-folder replacement
+  and OCR language discovery; OCR downloads enforce HTTPS/GitHub origins, redirect checks, size
+  caps and symlink-safe targets; ALTO exports respect POSIX `umask`. Hardened TIFF/JP2/Qt image
+  loading, contact-sheet sizing, integer overflow/OOM handling across filters/export/dewarping,
+  project locking (`MainWindow` and CLI `--save-as`), Windows `qt.conf` plugin pinning, and the
+  MCP server (authoritative `--allow-root`, UNC/XML path confinement, Windows `PATH` lookup,
+  cancel escalation and job timeouts).
 
 ## Command line tool and batch processing
 
@@ -687,9 +697,9 @@ what changed.
   graph with graphify, class and sequence diagrams with clang-uml and the targets of the build
   with `cmake --graphviz`.
 * **Fuzzing:** `-DBUILD_FUZZERS=ON` builds libFuzzer targets for the image readers, project and
-  profile files, image encoders, CLI/page-spec parsers, the edit applier, differential
-  `imageproc` checks, the processing of a page, the Output step and the PDF export. The fixes
-  above for damaged project files, the posterization level and dewarping came from it.
+  profile files, image encoders, CLI/page-spec parsers, the edit applier, the preview renderer,
+  differential `imageproc` checks, the processing of a page, the Output step and the PDF export. The
+  fixes above for damaged project files, the posterization level and dewarping came from it.
 * Developer tools (`-DBUILD_DEV_TOOLS=ON`) measure binarization, color mode detection, split
   line, oblique detection, despeckling and automatic dewarping (`dewarp_compare`). The copy of ScanTailor Experimental code that
   `binarization_compare` compares with is in `src/tools/binarization_compare/experimental`.
