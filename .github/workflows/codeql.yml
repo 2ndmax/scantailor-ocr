@@ -21,6 +21,8 @@ jobs:
       security-events: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       # The packages of the Linux build in ci.yml, without poppler-utils (the analysis runs no
       # tests). Kept by hand, see the REVIEW-NOTE in scripts/setup/support/ubuntu-packages.txt.
@@ -78,6 +80,8 @@ jobs:
       VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}\vcpkg-binary-cache
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       # The package cache is created by the CI workflow (ci.yml) on master; this workflow
       # only reads it. Without it vcpkg builds Qt, which takes about two hours.
@@ -124,6 +128,8 @@ jobs:
       security-events: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Initialize CodeQL
         uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5

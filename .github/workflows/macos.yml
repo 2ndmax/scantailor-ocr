@@ -35,6 +35,8 @@ jobs:
             sanitizers: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       # Ends a hanging download early instead of at GitHub's six-hour limit (as in
       # codeql.yml). Homebrew normally needs about four minutes; Qt and Boost are large,

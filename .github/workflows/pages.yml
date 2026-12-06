@@ -37,7 +37,10 @@ jobs:
           version: "0.13.9"
       # The manual (MkDocs) is built into website/manual and published with the website.
       - name: Build manual
-        run: uvx --from mkdocs --with-requirements manual/requirements.txt mkdocs build --strict -f manual/mkdocs.yml -d ../website/manual
+        run: |
+          uv venv --python 3.12 .manual-venv
+          uv pip install --python .manual-venv/bin/python --require-hashes --no-deps -r manual/requirements.lock
+          .manual-venv/bin/mkdocs build --strict -f manual/mkdocs.yml -d ../website/manual
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: website

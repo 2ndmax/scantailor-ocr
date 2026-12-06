@@ -33,6 +33,8 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       # Ends a hanging package mirror early instead of at GitHub's six-hour limit
       # (same as in codeql.yml).
@@ -87,6 +89,8 @@ jobs:
       VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}\vcpkg-binary-cache
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       # The release workflow (release.yml) and the CodeQL workflow (codeql.yml) use the
       # cache saved here; all three read the package list from scripts/setup/support/vcpkg-packages.txt.

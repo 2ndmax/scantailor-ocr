@@ -203,7 +203,7 @@ function Get-AllowRoots {
 # app does not see the PATH of a window) and the CLI in SCANTAILOR_OCR_CLI.
 function Get-ServerCommand {
     $uv = Find-Uv
-    $arguments = @('run', '--directory', $ServerDir, $ServerProgram)
+    $arguments = @('run', '--locked', '--directory', $ServerDir, $ServerProgram)
     foreach ($folder in (Get-AllowRoots)) { $arguments += @('--allow-root', $folder) }
     return @{ Command = $uv; Args = $arguments; Cli = (Find-McpCli) }
 }
