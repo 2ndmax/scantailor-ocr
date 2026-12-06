@@ -793,4 +793,34 @@ BOOST_AUTO_TEST_CASE(test_project_xml_save_load_save_idempotency) {
   BOOST_CHECK(readDocument(file1).toByteArray() == readDocument(file2).toByteArray());
 }
 
+BOOST_AUTO_TEST_CASE(test_project_reader_rejects_traversal_file_name_and_invalid_file_image) {
+  QDomDocument doc;
+  const QByteArray xml = R"xml(
+    <project version="3" outputDirectory="/tmp/out" layoutDirection="LTR">
+      <directories>
+        <directory id="1" path="/tmp/scans"/>
+      </directories>
+      <files>
+        <file id="1" dirId="1" name="../../outside.png"/>
+        <file id="2" dirId="1" name="sub/page.png"/>
+        <file id="3" dirId="1" name="valid.png"/>
+      </files>
+      <images>
+        <image id="1" fileId="1" fileImage="0" subPages="1"/>
+        <image id="2" fileId="2" fileImage="0" subPages="1"/>
+        <image id="3" fileId="3" fileImage="-1" subPages="1"/>
+        <image id="4" fileId="3" fileImage="2147483647" subPages="1"/>
+        <image id="5" fileId="3" fileImage="0" subPages="1"/>
+      </images>
+      <pages/>
+    </project>
+  )xml";
+  BOOST_REQUIRE(doc.setContent(xml));
+  const ProjectReader reader(doc, QString());
+  BOOST_REQUIRE(reader.success());
+  BOOST_REQUIRE(reader.pages());
+  BOOST_CHECK_EQUAL(reader.pages()->numImages(), 1);
+  BOOST_CHECK(reader.pages()->toImageFileInfo().at(0).fileInfo().fileName() == QLatin1String("valid.png"));
+}
+
 BOOST_AUTO_TEST_SUITE_END()

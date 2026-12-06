@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "BadAllocIfNull.h"
 #include "ClampToByte.h"
 #include "ParallelFor.h"
 
@@ -15,7 +16,7 @@ QImage dimColoredPixels(const QImage& image, const double coef) {
   if (image.isNull() || (coef == 0.0) || image.allGray()) {
     return image;
   }
-  QImage result = image.convertToFormat(QImage::Format_RGB32);
+  QImage result = badAllocIfNull(image.convertToFormat(QImage::Format_RGB32));
   const auto strength = static_cast<float>(std::abs(coef) / 255.0);
   const bool darken = coef > 0.0;
   const int width = result.width();

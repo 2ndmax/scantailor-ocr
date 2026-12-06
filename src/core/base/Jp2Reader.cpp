@@ -399,10 +399,20 @@ OPJ_SIZE_T streamRead(void* buffer, OPJ_SIZE_T numBytes, void* userData) {
 
 OPJ_OFF_T streamSkip(OPJ_OFF_T numBytes, void* userData) {
   auto* device = static_cast<QIODevice*>(userData);
-  const qint64 target = std::min<qint64>(device->pos() + numBytes, device->size());
+  const qint64 pos = device->pos();
+  const qint64 size = device->size();
+  if ((pos < 0) || (size < 0)) {
+    return -1;
+  }
+  qint64 target = pos;
+  if (numBytes >= 0) {
+    target = (numBytes > size - pos) ? size : (pos + numBytes);
+  } else {
+    target = (numBytes < -pos) ? -1 : (pos + numBytes);
+  }
   // At the end of a truncated file, report what was really skipped, so that
   // OpenJPEG doesn't believe it is further on than it is.
-  const qint64 skipped = target - device->pos();
+  const qint64 skipped = target - pos;
   if ((target < 0) || !device->seek(target)) {
     return -1;
   }

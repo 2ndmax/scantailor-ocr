@@ -778,6 +778,10 @@ bool parseFixOrientationPatch(const QJsonObject& obj,
       return false;
     }
     const double raw = fo["rotation"].toDouble();
+    if (!std::isfinite(raw) || (raw < 0.0) || (raw > 270.0)) {
+      *error = QStringLiteral("%1.fixOrientation.rotation must be 0, 90, 180 or 270.").arg(context);
+      return false;
+    }
     const int deg = static_cast<int>(std::lround(raw));
     if ((std::abs(raw - deg) > 1e-6) || ((deg != 0) && (deg != 90) && (deg != 180) && (deg != 270))) {
       *error = QStringLiteral("%1.fixOrientation.rotation must be 0, 90, 180 or 270.").arg(context);
@@ -1416,6 +1420,10 @@ bool parseOutputThreshold(const QJsonObject& op, const QString& context, std::op
     return false;
   }
   const double raw = op["thresholdAdjustment"].toDouble();
+  if (!std::isfinite(raw) || (raw < -50.0) || (raw > 50.0)) {
+    *error = QStringLiteral("%1.output.thresholdAdjustment must be an integer in [-50, 50].").arg(context);
+    return false;
+  }
   const int adj = static_cast<int>(std::lround(raw));
   if ((std::abs(raw - adj) > 1e-6) || (adj < -50) || (adj > 50)) {
     *error = QStringLiteral("%1.output.thresholdAdjustment must be an integer in [-50, 50].").arg(context);
@@ -2039,6 +2047,10 @@ bool parseImageFileTargetObject(const QJsonValue& item,
       return false;
     }
     const double raw = obj["page"].toDouble();
+    if (!std::isfinite(raw) || (raw < 1.0) || (raw > static_cast<double>(std::numeric_limits<int>::max()))) {
+      *error = QStringLiteral("%1.page must be an integer >= 1.").arg(itemCtx);
+      return false;
+    }
     const int page = static_cast<int>(std::lround(raw));
     if ((std::abs(raw - page) > 1e-6) || (page < 1)) {
       *error = QStringLiteral("%1.page must be an integer >= 1.").arg(itemCtx);

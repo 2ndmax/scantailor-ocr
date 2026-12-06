@@ -152,9 +152,18 @@ QStringList filesWithoutDpi(const ProjectPages& pages) {
   return files;
 }
 
-/** Whether the two folders are the same, by their absolute cleaned paths. */
+/** Whether the two folders are the same, by canonical path when existing or cleaned absolute path. */
 bool isSameFolder(const QString& lhs, const QString& rhs) {
-  return QDir::cleanPath(QFileInfo(lhs).absoluteFilePath()) == QDir::cleanPath(QFileInfo(rhs).absoluteFilePath());
+  auto normalize = [](const QString& path) {
+    const QFileInfo info(path);
+    const QString canonical = info.canonicalFilePath();
+    return canonical.isEmpty() ? QDir::cleanPath(info.absoluteFilePath()) : canonical;
+  };
+#ifdef Q_OS_WIN
+  return normalize(lhs).compare(normalize(rhs), Qt::CaseInsensitive) == 0;
+#else
+  return normalize(lhs) == normalize(rhs);
+#endif
 }
 
 /**

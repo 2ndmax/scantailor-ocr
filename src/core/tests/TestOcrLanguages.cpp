@@ -460,6 +460,12 @@ BOOST_AUTO_TEST_CASE(test_tessdata_downloader_url_and_symlink_guards) {
   if (linked) {
     BOOST_CHECK(!TessdataDownloader::isTargetWithinDir(OcrLanguages::filePath(targetDir, "script/Latin"), targetDir));
   }
+
+  // OcrLanguages::filePath rejects traversal, '+', and invalid language specs.
+  BOOST_CHECK(OcrLanguages::filePath(targetDir, "../evil").isEmpty());
+  BOOST_CHECK(OcrLanguages::filePath(targetDir, "deu+eng").isEmpty());
+  BOOST_CHECK(OcrLanguages::filePath(targetDir, "script/a/b").isEmpty());
+  BOOST_CHECK(!OcrLanguages::filePath(targetDir, "script/Latin").isEmpty());
 }
 
 BOOST_AUTO_TEST_SUITE_END()

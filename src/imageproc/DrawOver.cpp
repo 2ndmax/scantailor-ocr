@@ -7,6 +7,7 @@
 #include <cassert>
 #include <stdexcept>
 
+#include "BadAllocIfNull.h"
 #include "BinaryImage.h"
 #include "RasterOp.h"
 
@@ -39,7 +40,7 @@ void drawOver(QImage& dst, const QRect& dstRect, const QImage& src, const QRect&
     BinaryImage dstBin(dst);
     BinaryImage srcBin(src);
     rasterOp<RopSrc>(dstBin, dstRect, srcBin, srcRect.topLeft());
-    dst = dstBin.toQImage().convertToFormat(dst.format());
+    dst = badAllocIfNull(dstBin.toQImage().convertToFormat(dst.format()));
     return;
   }
 

@@ -611,4 +611,9 @@ BOOST_AUTO_TEST_CASE(test_alto_trailing_slash_is_normalized) {
   BOOST_CHECK(namesIn(dir.filePath("book_alto")) == QStringList{"0001_two.xml"});
 }
 
+BOOST_AUTO_TEST_CASE(test_xml_text_escapes_single_quotes) {
+  BOOST_CHECK_EQUAL(OcrTextOutputs::xmlText(QStringLiteral("a'b<c>\"d&e")).toStdString(),
+                    "a&#39;b&lt;c&gt;&quot;d&amp;e");
+}
+
 BOOST_AUTO_TEST_SUITE_END()

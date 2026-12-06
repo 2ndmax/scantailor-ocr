@@ -8,6 +8,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QLocale>
+#include <QRegularExpression>
 #include <QStandardPaths>
 #include <mutex>
 
@@ -27,6 +28,18 @@ QString& userDirOverrideStorage() {
   return dir;
 }
 
+bool isValidLanguageCode(const QString& code) {
+  if (code.isEmpty()) {
+    return false;
+  }
+  static const QRegularExpression segmentRe(QStringLiteral("^[A-Za-z0-9_-]+$"));
+  if (code.startsWith(kScriptPrefix)) {
+    const QString rest = code.mid(kScriptPrefix.size());
+    return segmentRe.match(rest).hasMatch();
+  }
+  return segmentRe.match(code).hasMatch();
+}
+
 /** Adds the language files directly in \p dirPath, with \p codePrefix in front of their names. */
 void collectLanguages(const QString& dirPath,
                       const QString& subDir,
@@ -36,10 +49,12 @@ void collectLanguages(const QString& dirPath,
   if (!dir.exists()) {
     return;
   }
-  const QFileInfoList files = dir.entryInfoList(QStringList("*" + kSuffix), QDir::Files | QDir::Readable);
+  const QFileInfoList files
+      = dir.entryInfoList(QStringList("*" + kSuffix), QDir::Files | QDir::Readable | QDir::NoSymLinks);
   for (const QFileInfo& file : files) {
     const QString name = file.fileName().chopped(kSuffix.size());
-    if (name.isEmpty() || !OcrLanguages::isRecognitionModel(codePrefix + name)) {
+    if (name.isEmpty() || name.contains(QLatin1Char('+')) || !isValidLanguageCode(codePrefix + name)
+        || !OcrLanguages::isRecognitionModel(codePrefix + name)) {
       continue;
     }
     // emplace() keeps an existing entry, so the first folder wins.
@@ -115,6 +130,9 @@ std::map<QString, QString> OcrLanguages::available() {
 }
 
 QString OcrLanguages::filePath(const QString& dir, const QString& code) {
+  if (!isValidLanguageCode(code)) {
+    return QString();
+  }
   return QDir(dir).filePath(code + kSuffix);
 }
 
@@ -136,7 +154,8 @@ QString OcrLanguages::commonDir(const QStringList& codes) {
   for (const QString& dirPath : searchDirs()) {
     bool all = true;
     for (const QString& code : codes) {
-      if (!QFileInfo(filePath(dirPath, code)).isFile()) {
+      const QString path = filePath(dirPath, code);
+      if (path.isEmpty() || !QFileInfo(path).isFile()) {
         all = false;
         break;
       }

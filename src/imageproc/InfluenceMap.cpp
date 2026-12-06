@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <stdexcept>
 
+#include "BadAllocIfNull.h"
 #include "BinaryImage.h"
 #include "BitOps.h"
 #include "ConnectivityMap.h"
@@ -195,7 +196,7 @@ QImage InfluenceMap::visualized() const {
   const int width = m_size.width();
   const int height = m_size.height();
 
-  QImage dst(m_size, QImage::Format_ARGB32);
+  QImage dst = badAllocIfNull(QImage(m_size, QImage::Format_ARGB32));
   dst.fill(0x00FFFFFF);  // transparent white
   const Cell* srcLine = m_plainData;
   const int srcStride = m_stride;

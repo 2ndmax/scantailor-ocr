@@ -2105,8 +2105,9 @@ void MainWindow::restartProgram() {
     args << projectFile << QStringLiteral("--select-step=%1").arg(step);
   }
   // Started from an AppImage, the running program is a temporary copy that disappears once it exits; the
-  // AppImage itself, which can be started again, is named by this variable.
-  const QString appImagePath = qEnvironmentVariable("APPIMAGE");
+  // AppImage itself, which can be started again, is named by this variable. Only honor APPIMAGE when
+  // running inside an AppImage context (APPDIR set).
+  const QString appImagePath = qEnvironmentVariableIsSet("APPDIR") ? qEnvironmentVariable("APPIMAGE") : QString();
   const QString program = appImagePath.isEmpty() ? QCoreApplication::applicationFilePath() : appImagePath;
   if (!QProcess::startDetached(program, args)) {
     QMessageBox::warning(this, tr("Error"),
@@ -2808,7 +2809,8 @@ void MainWindow::moveReplacedImage(const QString& filePath) {
   const QString target
       = scan_insertion::replacedFilePath(filePath, [](const QString& path) { return QFileInfo::exists(path); });
   // A background task may still be reading the image.
-  if (QDir().mkpath(dir) && renameRetrying(filePath, target)) {
+  if (!QFileInfo(dir).isSymLink() && !QFileInfo(filePath).isSymLink() && QDir().mkpath(dir)
+      && renameRetrying(filePath, target)) {
     return;
   }
   showImportWarning(tr("The replaced image %1 couldn't be moved to %2.")

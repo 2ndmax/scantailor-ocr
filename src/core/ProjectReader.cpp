@@ -8,6 +8,7 @@
 #include <QFileInfo>
 #include <algorithm>
 #include <functional>
+#include <limits>
 #include <unordered_set>
 
 #include "AbstractFilter.h"
@@ -218,7 +219,8 @@ void ProjectReader::processFiles(const QDomElement& filesEl) {
     }
 
     const QString name(el.attribute("name"));
-    if (name.isEmpty()) {
+    if (name.isEmpty() || (name == QLatin1String(".")) || (name == QLatin1String(".."))
+        || name.contains(QLatin1Char('/')) || name.contains(QLatin1Char('\\')) || name.contains(QLatin1Char(':'))) {
       continue;
     }
 
@@ -269,7 +271,7 @@ void ProjectReader::processImages(const QDomElement& imagesEl, const Qt::LayoutD
       continue;
     }
     const int fileImage = el.attribute("fileImage").toInt(&ok);
-    if (!ok) {
+    if (!ok || (fileImage < 0) || (fileImage == std::numeric_limits<int>::max())) {
       continue;
     }
 

@@ -10,6 +10,7 @@
 #include <limits>
 #include <stdexcept>
 
+#include "BadAllocIfNull.h"
 #include "BinaryImage.h"
 #include "ConnCompEraser.h"
 #include "Constants.h"
@@ -148,7 +149,7 @@ QImage HoughLineDetector::visualizeHoughSpace(const unsigned lowerBound) const {
   }
   peaksVisual.setAlphaChannel(alphaChannel);
 
-  QImage visual(intensity.convertToFormat(QImage::Format_ARGB32_Premultiplied));
+  QImage visual(badAllocIfNull(intensity.convertToFormat(QImage::Format_ARGB32_Premultiplied)));
 
   {
     QPainter painter(&visual);

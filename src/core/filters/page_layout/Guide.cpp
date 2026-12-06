@@ -34,7 +34,7 @@ Guide::operator QLineF() const {
 
 Guide::Guide(const QDomElement& el)
     : m_orientation(orientationFromString(el.attribute("orientation"))),
-      m_position(XmlUnmarshaller::number(el, "position")) {}
+      m_position(XmlUnmarshaller::numberInRange(el, "position", -1e7, 1e7)) {}
 
 QDomElement Guide::toXml(QDomDocument& doc, const QString& name) const {
   QDomElement el = doc.createElement(name);

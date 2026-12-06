@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <stdexcept>
 
+#include "BadAllocIfNull.h"
 #include "BinaryImage.h"
 #include "BitOps.h"
 
@@ -358,7 +359,7 @@ GrayscaleHistogram::GrayscaleHistogram(const QImage& img, const BinaryImage& mas
       fromMonoMSBImage(img, mask);
       break;
     case QImage::Format_MonoLSB:
-      fromMonoMSBImage(img.convertToFormat(QImage::Format_Mono), mask);
+      fromMonoMSBImage(badAllocIfNull(img.convertToFormat(QImage::Format_Mono)), mask);
       break;
     case QImage::Format_Indexed8:
       if (img.isGrayscale()) {

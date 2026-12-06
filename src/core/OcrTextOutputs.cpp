@@ -11,6 +11,9 @@
 #include <QSaveFile>
 #include <QTemporaryDir>
 #include <algorithm>
+#ifndef Q_OS_WIN
+#include <sys/stat.h>
+#endif
 
 namespace {
 QString nativePath(const QString& path) {
@@ -234,10 +237,12 @@ bool OcrTextOutputs::begin(QString* error) {
       *error = couldNotCreate(m_settings.altoDir, m_files->altoDir->errorString());
       return false;
     }
-    // A temporary folder is private to the user, unlike the other files of the export.
-    QFile::setPermissions(m_files->altoDir->path(), QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner
-                                                        | QFile::ReadGroup | QFile::ExeGroup | QFile::ReadOther
-                                                        | QFile::ExeOther);
+#ifndef Q_OS_WIN
+    // Respect the user's umask instead of leaving QTemporaryDir's 0700 or forcing 0755.
+    const mode_t mask = ::umask(0);
+    ::umask(mask);
+    ::chmod(QFile::encodeName(m_files->altoDir->path()).constData(), 0777 & ~mask);
+#endif
   }
   return true;
 }
@@ -317,7 +322,7 @@ void OcrTextOutputs::cancel() {
 }
 
 QByteArray OcrTextOutputs::xmlText(const QString& text) {
-  return xmlCharacters(text).toHtmlEscaped().toUtf8();
+  return xmlCharacters(text).toHtmlEscaped().replace(QLatin1Char('\''), QLatin1String("&#39;")).toUtf8();
 }
 
 QString OcrTextOutputs::xmlCharacters(const QString& text) {
