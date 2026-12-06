@@ -31,7 +31,7 @@ AutoImportPanel::AutoImportPanel(QWidget* parent) : QWidget(parent) {
   auto* checkLayout = new QHBoxLayout;
   m_importCheck = new QCheckBox(tr("Watch folder"));
   setImportPossible(true);
-  m_changeDirBtn = new QPushButton(tr("Change ..."));
+  m_changeDirBtn = new QPushButton(tr("Change..."));
   m_changeDirBtn->setToolTip(tr("Choose the folder the scanning program saves its images to."));
   m_changeDirBtn->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
   checkLayout->addWidget(m_importCheck, 1);
@@ -65,7 +65,7 @@ AutoImportPanel::AutoImportPanel(QWidget* parent) : QWidget(parent) {
 
   m_noDpiLabel = new QLabel;
   m_noDpiLabel->setWordWrap(true);
-  m_noDpiLabel->setToolTip(tr("Set the DPI with \"Tools > Fix DPI of All Images ...\"."));
+  m_noDpiLabel->setToolTip(tr("Set the DPI with \"Tools > Fix DPI of All Images...\"."));
   m_noDpiLabel->hide();
   groupLayout->addWidget(m_noDpiLabel);
 

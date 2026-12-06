@@ -82,7 +82,7 @@ TessdataDownloadDialog::TessdataDownloadDialog(QWidget* parent) : QDialog(parent
   connect(m_downloadButton, &QPushButton::clicked, this, &TessdataDownloadDialog::startDownload);
   connect(m_closeButton, &QPushButton::clicked, this, &TessdataDownloadDialog::reject);
 
-  m_statusLabel->setText(tr("Loading the list of languages from GitHub ..."));
+  m_statusLabel->setText(tr("Loading the list of languages from GitHub..."));
   m_downloader.fetchList();
   updateControls();
   resize(560, 620);
@@ -203,7 +203,7 @@ void TessdataDownloadDialog::startDownload() {
     return;
   }
   m_progressBar->setValue(0);
-  m_statusLabel->setText(tr("Downloading ..."));
+  m_statusLabel->setText(tr("Downloading..."));
   setRunning(true);
   m_downloader.download(files, m_targetDir);
 }
@@ -215,7 +215,7 @@ void TessdataDownloadDialog::downloadProgress(const qint64 bytesDone, const qint
   m_progressBar->setValue(static_cast<int>(bytesDone * 1000 / bytesTotal));
   const QLocale locale;
   m_statusLabel->setText(
-      tr("Downloading ... %1 of %2").arg(locale.formattedDataSize(bytesDone), locale.formattedDataSize(bytesTotal)));
+      tr("Downloading... %1 of %2").arg(locale.formattedDataSize(bytesDone), locale.formattedDataSize(bytesTotal)));
 }
 
 void TessdataDownloadDialog::downloadFinished(const QStringList& downloaded,

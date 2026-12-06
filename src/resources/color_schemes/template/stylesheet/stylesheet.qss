@@ -635,3 +635,11 @@ QTreeView::branch:open:has-children:has-siblings {
   border-image: none;
   image: url(:/{{scheme}}_scheme/icons/branch_open.svg);
 }
+
+QFrame[thumbSeparator="true"] {
+  background-color: {{border}};
+  border: none;
+  min-height: 1px;
+  max-height: 1px;
+  margin: 4px 2px;
+}

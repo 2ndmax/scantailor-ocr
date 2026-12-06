@@ -53,7 +53,7 @@
            <string>Detects the orientation of the chosen pages from their text. Pages whose orientation is certain are rotated; the others are left unchanged.</string>
           </property>
           <property name="text">
-           <string>Detect ...</string>
+           <string>Detect...</string>
           </property>
          </widget>
         </item>
@@ -165,21 +165,11 @@
        </layout>
       </item>
       <item>
-       <layout class="QHBoxLayout">
-        <item>
-         <spacer>
-          <property name="orientation">
-           <enum>Qt::Horizontal</enum>
-          </property>
-          <property name="sizeHint" stdset="0">
-           <size>
-            <width>1</width>
-            <height>1</height>
-           </size>
-          </property>
-         </spacer>
-        </item>
-        <item>
+       <layout class="QVBoxLayout">
+        <property name="spacing">
+         <number>2</number>
+        </property>
+        <item alignment="Qt::AlignHCenter">
          <widget class="QLabel" name="rotationIndicator">
           <property name="toolTip">
            <string>Shows where the top edge of the original image points after the rotation.</string>
@@ -188,22 +178,25 @@
            <string notr="true"/>
           </property>
           <property name="pixmap">
-           <pixmap resource="../../../../resources/resources.qrc">:/icons/big-up-arrow.svg</pixmap>
+           <pixmap resource="../../../../resources/resources.qrc">:/icons/orientation-0.svg</pixmap>
+          </property>
+          <property name="alignment">
+           <set>Qt::AlignCenter</set>
           </property>
          </widget>
         </item>
-        <item>
-         <spacer>
-          <property name="orientation">
-           <enum>Qt::Horizontal</enum>
+        <item alignment="Qt::AlignHCenter">
+         <widget class="QLabel" name="rotationAngleLabel">
+          <property name="toolTip">
+           <string>Shows where the top edge of the original image points after the rotation.</string>
           </property>
-          <property name="sizeHint" stdset="0">
-           <size>
-            <width>1</width>
-            <height>1</height>
-           </size>
+          <property name="text">
+           <string notr="true">0°</string>
           </property>
-         </spacer>
+          <property name="alignment">
+           <set>Qt::AlignCenter</set>
+          </property>
+         </widget>
         </item>
        </layout>
       </item>
@@ -350,7 +343,7 @@
            <string>Applies the rotation and the trim of this page to other pages.</string>
           </property>
           <property name="text">
-           <string>Apply to ...</string>
+           <string>Apply to...</string>
           </property>
          </widget>
         </item>

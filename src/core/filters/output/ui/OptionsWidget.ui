@@ -102,7 +102,7 @@
            <string>Applies the output resolution of this page to other pages.</string>
           </property>
           <property name="text">
-           <string>Apply to ...</string>
+           <string>Apply to...</string>
           </property>
          </widget>
         </item>
@@ -194,7 +194,7 @@
            <string>Applies &quot;Dark content on a light background&quot; of this page to other pages. There it counts as set by hand, so the automatic detection no longer changes it.</string>
           </property>
           <property name="text">
-           <string>Apply to ...</string>
+           <string>Apply to...</string>
           </property>
          </widget>
         </item>
@@ -375,7 +375,7 @@
            <string>Detects the color mode of the chosen pages and sets it. Pages whose earlier steps have not been done yet are skipped.</string>
           </property>
           <property name="text">
-           <string>Detect ...</string>
+           <string>Detect...</string>
           </property>
          </widget>
         </item>
@@ -2246,7 +2246,7 @@ None: each letter keeps its own average color. Posterize: fixed color levels. K-
            <string>Applies the color mode and the other settings of this panel to other pages; either part can be chosen.</string>
           </property>
           <property name="text">
-           <string>Apply to ...</string>
+           <string>Apply to...</string>
           </property>
          </widget>
         </item>
@@ -2435,7 +2435,7 @@ None: each letter keeps its own average color. Posterize: fixed color levels. K-
            <string>Applies the despeckling of this page to other pages.</string>
           </property>
           <property name="text">
-           <string>Apply to ...</string>
+           <string>Apply to...</string>
           </property>
          </widget>
         </item>
@@ -2647,7 +2647,7 @@ None: each letter keeps its own average color. Posterize: fixed color levels. K-
            <string>Applies dewarping on or off, the method, &quot;Post deskew&quot;, &quot;Even out letter widths&quot; and the depth perception of this page to other pages.</string>
           </property>
           <property name="text">
-           <string>Apply to ...</string>
+           <string>Apply to...</string>
           </property>
          </widget>
         </item>
@@ -2764,7 +2764,7 @@ None: each letter keeps its own average color. Posterize: fixed color levels. K-
            <string>Applies the photo adjustments of this page to other pages.</string>
           </property>
           <property name="text">
-           <string>Apply to ...</string>
+           <string>Apply to...</string>
           </property>
          </widget>
         </item>
@@ -2916,7 +2916,7 @@ None: each letter keeps its own average color. Posterize: fixed color levels. K-
            <string>Applies the splitting settings of this page to other pages.</string>
           </property>
           <property name="text">
-           <string>Apply to ...</string>
+           <string>Apply to...</string>
           </property>
          </widget>
         </item>

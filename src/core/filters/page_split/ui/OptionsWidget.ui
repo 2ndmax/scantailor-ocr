@@ -341,7 +341,7 @@
            <string>Applies the page type of this page to other pages, and on request its split line.</string>
           </property>
           <property name="text">
-           <string>Apply to ...</string>
+           <string>Apply to...</string>
           </property>
          </widget>
         </item>

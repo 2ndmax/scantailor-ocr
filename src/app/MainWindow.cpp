@@ -1153,12 +1153,12 @@ void MainWindow::pageContextMenuRequested(const PageInfo& pageInfo_, const QPoin
   QMenu menu(thumbView);
 
   auto& iconProvider = IconProvider::getInstance();
-  QAction* insBefore = menu.addAction(iconProvider.getIcon("insert-before"), tr("Insert Before ..."));
-  QAction* insAfter = menu.addAction(iconProvider.getIcon("insert-after"), tr("Insert After ..."));
+  QAction* insBefore = menu.addAction(iconProvider.getIcon("insert-before"), tr("Insert Before..."));
+  QAction* insAfter = menu.addAction(iconProvider.getIcon("insert-after"), tr("Insert After..."));
 
   menu.addSeparator();
 
-  QAction* remove = menu.addAction(iconProvider.getIcon("user-trash"), tr("Remove from Project ..."));
+  QAction* remove = menu.addAction(iconProvider.getIcon("user-trash"), tr("Remove from Project..."));
 
   // Selecting by pattern, relative to the page clicked. The pages can then be adjusted with
   // Ctrl and Shift, and "Apply to ..." offers them as the selected pages.
@@ -1232,7 +1232,7 @@ void MainWindow::pastLastPageContextMenuRequested(const QPoint& screenPos) {
   }
 
   QMenu menu(thumbView);
-  menu.addAction(IconProvider::getInstance().getIcon("insert-here"), tr("Insert Here ..."));
+  menu.addAction(IconProvider::getInstance().getIcon("insert-here"), tr("Insert Here..."));
 
   if (menu.exec(screenPos)) {
     showInsertFileDialog(BEFORE, ImageId());
@@ -1585,7 +1585,7 @@ void MainWindow::colorModeDetectionRequested(const std::set<PageId>& pages) {
     }
   }
 
-  QProgressDialog progress(tr("Detecting the color mode ..."), tr("Cancel"), 0, static_cast<int>(todo.size()), this);
+  QProgressDialog progress(tr("Detecting the color mode..."), tr("Cancel"), 0, static_cast<int>(todo.size()), this);
   progress.setWindowTitle(tr("Detect Color Mode"));
   progress.setWindowModality(Qt::WindowModal);
   progress.setMinimumDuration(0);
@@ -1653,7 +1653,7 @@ void MainWindow::orientationDetectionRequested(const std::set<PageId>& pages, bo
     allPages = todo;
   }
 
-  QProgressDialog progress(tr("Detecting the orientation ..."), tr("Cancel"), 0, static_cast<int>(allPages.size()),
+  QProgressDialog progress(tr("Detecting the orientation..."), tr("Cancel"), 0, static_cast<int>(allPages.size()),
                            this);
   progress.setWindowTitle(tr("Detect Orientation"));
   progress.setWindowModality(Qt::WindowModal);
@@ -2339,15 +2339,13 @@ void MainWindow::loadPageInteractive(const PageInfo& page) {
 }  // MainWindow::loadPageInteractive
 
 void MainWindow::updateWindowTitle() {
-  QString projectName;
-
-  if (m_projectFile.isEmpty()) {
-    projectName = tr("Unnamed");
-  } else {
-    projectName = QFileInfo(m_projectFile).completeBaseName();
-  }
   const QString version(QString::fromUtf8(VERSION));
-  setWindowTitle(tr("%2 – ScanTailor OCR %3 [%1-bit]").arg(sizeof(void*) * 8).arg(projectName).arg(version));
+  if (m_projectFile.isEmpty()) {
+    setWindowTitle(tr("ScanTailor OCR %2 [%1-bit]").arg(sizeof(void*) * 8).arg(version));
+  } else {
+    const QString projectName = QFileInfo(m_projectFile).completeBaseName();
+    setWindowTitle(tr("%2 – ScanTailor OCR %3 [%1-bit]").arg(sizeof(void*) * 8).arg(projectName).arg(version));
+  }
 }
 
 bool MainWindow::confirmCancelRunningExport() {

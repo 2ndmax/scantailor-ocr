@@ -85,6 +85,9 @@ StageListView::StageListView(QWidget* parent)
   // with selected items.
   m_firstColDelegate->flagsForceDisabled(QStyle::State_HasFocus);
   m_secondColDelegate->flagsForceDisabled(QStyle::State_HasFocus);
+  // Keep the active step highlighted in the accent color even when focus moves elsewhere.
+  m_firstColDelegate->flagsForceEnabled(QStyle::State_Active);
+  m_secondColDelegate->flagsForceEnabled(QStyle::State_Active);
   setItemDelegateForColumn(0, m_firstColDelegate);
   setItemDelegateForColumn(1, m_secondColDelegate);
 
@@ -99,6 +102,7 @@ StageListView::StageListView(QWidget* parent)
   const auto& iconProvider = IconProvider::getInstance();
   m_launchBtn = new SkinnedButton(iconProvider.getIcon("play"), iconProvider.getIcon("play-hovered"),
                                   iconProvider.getIcon("play-pressed"), viewport());
+  m_launchBtn->setUseSelectedIconMode(true);
   m_launchBtn->setMinimumSize({18, 18});
   m_launchBtn->setIconSize({18, 18});
   // One text for all three; the button shows only an icon, so screen readers need the name.

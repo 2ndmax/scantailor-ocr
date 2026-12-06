@@ -33,6 +33,10 @@
     <file>icons/big-left-arrow.svg</file>
     <file>icons/big-right-arrow.svg</file>
     <file>icons/big-up-arrow.svg</file>
+    <file>icons/orientation-0.svg</file>
+    <file>icons/orientation-90.svg</file>
+    <file>icons/orientation-180.svg</file>
+    <file>icons/orientation-270.svg</file>
     <file>icons/layout_type_auto.svg</file>
     <file>icons/object-rotate-left.svg</file>
     <file>icons/object-rotate-right.svg</file>

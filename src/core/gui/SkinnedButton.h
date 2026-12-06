@@ -7,6 +7,8 @@
 #include <QIcon>
 #include <QToolButton>
 
+class QPaintEvent;
+
 /**
  * \brief A button represented by a set of images.
  *
@@ -57,8 +59,15 @@ class SkinnedButton : public QToolButton {
    */
   void setPressedImage(const QIcon& icon);
 
+  /**
+   * \brief Draw the icon with QIcon::Selected when enabled so it matches the selected row text contrast.
+   */
+  void setUseSelectedIconMode(bool useSelected);
+
  protected:
   bool event(QEvent* e) override;
+
+  void paintEvent(QPaintEvent* event) override;
 
  private:
   void initialize();
@@ -73,6 +82,7 @@ class SkinnedButton : public QToolButton {
   QIcon m_pressedStateIcon;
   bool m_hovered = false;
   bool m_pressed = false;
+  bool m_useSelectedIconMode = false;
 };
 
 

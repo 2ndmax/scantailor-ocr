@@ -46,7 +46,7 @@
          <string>Changes only where the project looks for the output folder. No files are moved.</string>
         </property>
         <property name="text">
-         <string>Browse ...</string>
+         <string>Browse...</string>
         </property>
         <property name="autoDefault">
          <bool>false</bool>
@@ -133,7 +133,7 @@
            <string>Choose where the selected folder or file is now.</string>
           </property>
           <property name="text">
-           <string>Locate ...</string>
+           <string>Locate...</string>
           </property>
           <property name="autoDefault">
            <bool>false</bool>

@@ -252,7 +252,7 @@ void RelinkingDialog::updateStatus() {
   refreshNodeStatus();
 
   if (m_model.isStatusUpdatePending()) {
-    ui.imagesSummaryLabel->setText(tr("Checking files ..."));
+    ui.imagesSummaryLabel->setText(tr("Checking files..."));
     return;
   }
 

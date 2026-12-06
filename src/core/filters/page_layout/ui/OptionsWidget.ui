@@ -113,10 +113,10 @@
            </size>
           </property>
           <property name="toolTip">
-           <string>Opens a window with the DPI of all images of the project, where you can check and correct them. The same as &quot;Tools &gt; Fix DPI of All Images ...&quot;.</string>
+           <string>Opens a window with the DPI of all images of the project, where you can check and correct them. The same as &quot;Tools &gt; Fix DPI of All Images...&quot;.</string>
           </property>
           <property name="text">
-           <string>Fix DPI of all images ...</string>
+           <string>Fix DPI of all images...</string>
           </property>
          </widget>
         </item>
@@ -396,7 +396,7 @@
            <string>Applies the margins of this page to other pages.</string>
           </property>
           <property name="text">
-           <string>Apply to ...</string>
+           <string>Apply to...</string>
           </property>
          </widget>
         </item>
@@ -770,7 +770,7 @@ Scale: the content is enlarged or reduced to fit the output size, within the lim
            <string>Applies &quot;Match size&quot; of this page to other pages. The settings under &quot;All Pages&quot; apply to all pages anyway.</string>
           </property>
           <property name="text">
-           <string>Apply to ...</string>
+           <string>Apply to...</string>
           </property>
          </widget>
         </item>
@@ -1196,7 +1196,7 @@ Scale: the content is enlarged or reduced to fit the output size, within the lim
            <string>Applies the alignment of this page to other pages: the modes and the position. Whether the size is matched is applied under &quot;Output Size&quot;.</string>
           </property>
           <property name="text">
-           <string>Apply to ...</string>
+           <string>Apply to...</string>
           </property>
          </widget>
         </item>

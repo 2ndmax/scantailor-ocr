@@ -37,7 +37,7 @@
       <item>
        <widget class="QPushButton" name="inpDirBrowseBtn">
         <property name="text">
-         <string>Browse ...</string>
+         <string>Browse...</string>
         </property>
        </widget>
       </item>
@@ -56,7 +56,7 @@
       <item>
        <widget class="QPushButton" name="outDirBrowseBtn">
         <property name="text">
-         <string>Browse ...</string>
+         <string>Browse...</string>
         </property>
        </widget>
       </item>
@@ -75,7 +75,7 @@
       <item>
        <widget class="QPushButton" name="projectFileBrowseBtn">
         <property name="text">
-         <string>Browse ...</string>
+         <string>Browse...</string>
         </property>
        </widget>
       </item>

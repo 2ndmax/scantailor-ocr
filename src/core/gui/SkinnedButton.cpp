@@ -4,6 +4,7 @@
 #include "SkinnedButton.h"
 
 #include <QEvent>
+#include <QPainter>
 
 SkinnedButton::SkinnedButton(const QIcon& icon, QWidget* parent) : QToolButton(parent), m_normalStateIcon(icon) {
   initialize();
@@ -28,6 +29,11 @@ void SkinnedButton::setHoverImage(const QIcon& icon) {
 void SkinnedButton::setPressedImage(const QIcon& icon) {
   m_pressedStateIcon = icon;
   updateAppearance();
+}
+
+void SkinnedButton::setUseSelectedIconMode(const bool useSelected) {
+  m_useSelectedIconMode = useSelected;
+  update();
 }
 
 void SkinnedButton::initialize() {
@@ -74,6 +80,17 @@ bool SkinnedButton::event(QEvent* e) {
   }
   // The base class gets the hover events as well, it keeps its own state with them.
   return QToolButton::event(e);
+}
+
+void SkinnedButton::paintEvent(QPaintEvent* event) {
+  if (!m_useSelectedIconMode) {
+    QToolButton::paintEvent(event);
+    return;
+  }
+  QPainter painter(this);
+  const QSize size = iconSize();
+  const QRect target((width() - size.width()) / 2, (height() - size.height()) / 2, size.width(), size.height());
+  icon().paint(&painter, target, Qt::AlignCenter, isEnabled() ? QIcon::Selected : QIcon::Disabled);
 }
 
 void SkinnedButton::updateAppearance() {

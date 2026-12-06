@@ -256,7 +256,7 @@
            <string>Applies the rotation angle (with Auto: the detection method) and the oblique correction of this page to other pages.</string>
           </property>
           <property name="text">
-           <string>Apply to ...</string>
+           <string>Apply to...</string>
           </property>
          </widget>
         </item>

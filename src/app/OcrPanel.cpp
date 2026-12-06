@@ -30,7 +30,7 @@ OcrPanel::OcrPanel(QWidget* parent) : QWidget(parent) {
   auto* ocrLayout = new QVBoxLayout(this);
   ocrLayout->setContentsMargins(0, 0, 0, 0);
   // The button shares the line of the heading of the list, as in the Automatic Import panel.
-  auto* moreLanguagesButton = new QPushButton(tr("More languages ..."));
+  auto* moreLanguagesButton = new QPushButton(tr("More languages..."));
   moreLanguagesButton->setToolTip(tr("Download more languages from the internet."));
   moreLanguagesButton->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
   auto* languagesRow = new QHBoxLayout;

@@ -118,11 +118,6 @@ ScanTailor OCR continues to run, but to be safe, save your project under a new n
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/AutoImportPanel.cpp" line="34"/>
-        <source>Change ...</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <location filename="../app/AutoImportPanel.cpp" line="35"/>
         <source>Choose the folder the scanning program saves its images to.</source>
         <translation type="unfinished"></translation>
@@ -147,11 +142,6 @@ ScanTailor OCR continues to run, but to be safe, save your project under a new n
         <source>New scans follow the page selected now, one after the other, and are named after it, so they are also sorted after it in the folder. Selecting another page continues there.</source>
         <translation type="unfinished"></translation>
     </message>
-    <message>
-        <location filename="../app/AutoImportPanel.cpp" line="68"/>
-        <source>Set the DPI with &quot;Tools &gt; Fix DPI of All Images ...&quot;.</source>
-        <translation type="unfinished"></translation>
-    </message>
     <message numerus="yes">
         <location filename="../app/AutoImportPanel.cpp" line="105"/>
         <source>Replace selected pages (%n)</source>
@@ -172,6 +162,16 @@ ScanTailor OCR continues to run, but to be safe, save your project under a new n
     <message>
         <location filename="../app/AutoImportPanel.cpp" line="32"/>
         <source>Watch folder</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/AutoImportPanel.cpp" line="34"/>
+        <source>Change...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/AutoImportPanel.cpp" line="68"/>
+        <source>Set the DPI with &quot;Tools &gt; Fix DPI of All Images...&quot;.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -452,7 +452,7 @@ ScanTailor OCR continues to run, but to be safe, save your project under a new n
     <message>
         <location filename="../core/CommandLineRun.cpp" line="293"/>
         <location filename="../core/CommandLineRun.cpp" line="1361"/>
-        <location filename="../core/CommandLineRun.cpp" line="2695"/>
+        <location filename="../core/CommandLineRun.cpp" line="2714"/>
         <source>The folder of the project file doesn&apos;t exist: %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -585,6 +585,7 @@ ScanTailor OCR continues to run, but to be safe, save your project under a new n
     </message>
     <message>
         <location filename="../core/CommandLineRun.cpp" line="1398"/>
+        <location filename="../core/CommandLineRun.cpp" line="2277"/>
         <source>The output folder can&apos;t be written to: %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -607,7 +608,7 @@ ScanTailor OCR continues to run, but to be safe, save your project under a new n
     </message>
     <message>
         <location filename="../core/CommandLineRun.cpp" line="716"/>
-        <location filename="../core/CommandLineRun.cpp" line="2442"/>
+        <location filename="../core/CommandLineRun.cpp" line="2450"/>
         <source>The output folder or some images of the project are missing, for example because the project was moved. Open it in ScanTailor OCR, relink it there and save it, then it can be processed here.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -703,7 +704,7 @@ ScanTailor OCR continues to run, but to be safe, save your project under a new n
     </message>
     <message>
         <location filename="../core/CommandLineRun.cpp" line="1255"/>
-        <location filename="../cli/main.cpp" line="937"/>
+        <location filename="../cli/main.cpp" line="957"/>
         <source>The option --insert-image needs a value.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -871,44 +872,44 @@ ScanTailor OCR continues to run, but to be safe, save your project under a new n
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/CommandLineRun.cpp" line="2282"/>
+        <location filename="../core/CommandLineRun.cpp" line="2288"/>
         <source>Relink prefix mappings must have non-empty old and new paths.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/CommandLineRun.cpp" line="2286"/>
+        <location filename="../core/CommandLineRun.cpp" line="2293"/>
         <source>Invalid path in --relink-prefix mapping: %1=%2</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/CommandLineRun.cpp" line="2500"/>
+        <location filename="../core/CommandLineRun.cpp" line="2519"/>
         <source>The project file could not be saved: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/CommandLineRun.cpp" line="2581"/>
+        <location filename="../core/CommandLineRun.cpp" line="2600"/>
         <source>Unable to create the preview folder: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/CommandLineRun.cpp" line="2651"/>
+        <location filename="../core/CommandLineRun.cpp" line="2670"/>
         <source>Unable to write contact sheet image: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/CommandLineRun.cpp" line="2733"/>
+        <location filename="../core/CommandLineRun.cpp" line="2752"/>
         <source>Cannot relink %1 to %2 because multiple images would map to the same file: %3 and %4 -&gt; %5.</source>
         <translation type="unfinished"></translation>
     </message>
     <message numerus="yes">
-        <location filename="../core/CommandLineRun.cpp" line="2737"/>
+        <location filename="../core/CommandLineRun.cpp" line="2756"/>
         <source>%n file(s) would collide in total.</source>
         <translation type="unfinished">
             <numerusform></numerusform>
         </translation>
     </message>
     <message>
-        <location filename="../core/CommandLineRun.cpp" line="2741"/>
+        <location filename="../core/CommandLineRun.cpp" line="2760"/>
         <source>Cannot relink %1 to %2.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1317,42 +1318,42 @@ ScanTailor OCR continues to run, but to be safe, save your project under a new n
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="808"/>
+        <location filename="../cli/main.cpp" line="830"/>
         <source>Could not read JSON from standard input for --apply -.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="816"/>
+        <location filename="../cli/main.cpp" line="837"/>
         <source>Could not read --apply file: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="832"/>
+        <location filename="../cli/main.cpp" line="852"/>
         <source>Invalid value after --%1: %2; pass coef,threshold (e.g. 1.5,1.0).</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="863"/>
+        <location filename="../cli/main.cpp" line="883"/>
         <source>Invalid value after --%1: %2; must be a finite number in [%3, %4].</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="903"/>
+        <location filename="../cli/main.cpp" line="923"/>
         <source>Invalid value after --%1: %2; pass true or false.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="1006"/>
+        <location filename="../cli/main.cpp" line="1026"/>
         <source>The option --relink-prefix requires --relink.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="1011"/>
+        <location filename="../cli/main.cpp" line="1031"/>
         <source>The options --preview-step, --preview-size, --contact-cols and --no-overlay need --render-preview or --render-contact-sheet.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="1019"/>
+        <location filename="../cli/main.cpp" line="1039"/>
         <source>Pass one project file or one image folder.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1493,32 +1494,32 @@ ScanTailor OCR continues to run, but to be safe, save your project under a new n
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="335"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="325"/>
         <source>Split Pages</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2527"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2517"/>
         <source>Mode</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="373"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="363"/>
         <source>Page Layout</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="742"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="789"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="732"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="779"/>
         <source>Deskew</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="397"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="804"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="918"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="1106"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="1422"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="387"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="794"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="908"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1096"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1412"/>
         <source>Auto</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1533,876 +1534,876 @@ ScanTailor OCR continues to run, but to be safe, save your project under a new n
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="382"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="372"/>
         <source>Page Type</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="394"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="384"/>
         <source>Detect the page type automatically.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="413"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="403"/>
         <source>Use the page type chosen below.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="416"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="820"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="931"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="1122"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="406"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="810"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="921"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1112"/>
         <source>Manual</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="465"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="455"/>
         <source>One page, not split.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="497"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="487"/>
         <source>One page and a strip to cut off, such as the edge of the opposite page.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="526"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="516"/>
         <source>Two pages, split into two.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="565"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="555"/>
         <source>Split Line</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <location filename="../app/DefaultParamsDialog.ui" line="567"/>
         <location filename="../app/DefaultParamsDialog.ui" line="577"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="587"/>
         <source>How the split line is detected automatically on new pages. &quot;Edges&quot; takes the vertical line closest to the center, which can be the edge of a photo. &quot;Spine line&quot; looks for the spine as a thin line that is darker than both sides of it over the whole height of the page; if it finds none, &quot;Edges&quot; is used.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="625"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="615"/>
         <source>Page Order</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="653"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="643"/>
         <source>The left half of a split page comes first, as in most books. Applies to new projects.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="685"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="675"/>
         <source>The right half of a split page comes first, as in Hebrew, Arabic or Japanese books. Applies to new projects.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="780"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="770"/>
         <source>Deskew and Oblique</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="837"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="827"/>
         <source>Angle:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="877"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="867"/>
         <source>Detection:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="884"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="874"/>
         <source>How Auto finds the angle of new pages: from the lines of the content, or from the top edge of the page (recommended for book scans with a dark background).</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="906"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="896"/>
         <source>Oblique</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="915"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="905"/>
         <source>Run automatic oblique (shear) correction on new pages.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="928"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="918"/>
         <source>Leave the oblique (shear) angle alone on new pages.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="962"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="952"/>
         <source>White on Black Detection</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="971"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="961"/>
         <source>Detects pages with light content on a dark background, such as white text on black, and inverts them internally so that deskewing, content detection and the output work correctly. Turned off, all pages count as dark content on a light background. The detection runs once per page during deskewing, so changing this setting doesn&apos;t affect pages that are deskewed already.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="974"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="964"/>
         <source>Auto detect light content on dark background</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="981"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="971"/>
         <source>Also sets &quot;Dark content on a light background&quot; in the Output step according to the detection. Turned off, the detection only helps deskewing and content detection, and the Output step treats all pages as dark content on a light background. A change made by hand in the Output step always takes precedence.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="984"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="974"/>
         <source>Use auto detection in the Output step</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1012"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1002"/>
         <source>Select Content</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1050"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1040"/>
         <source>Page and Content Box</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1074"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1064"/>
         <source>Page Box</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1156"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1146"/>
         <source>Fine-tune page corners</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <location filename="../app/DefaultParamsDialog.ui" line="1173"/>
         <location filename="../app/DefaultParamsDialog.ui" line="1183"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="1193"/>
         <source>Expected width of the page for automatic detection (0 = auto, any width).</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1186"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1176"/>
         <source>Expected width:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <location filename="../app/DefaultParamsDialog.ui" line="1202"/>
         <location filename="../app/DefaultParamsDialog.ui" line="1212"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="1222"/>
         <source>Expected height of the page for automatic detection (0 = auto, any height).</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1215"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1205"/>
         <source>Expected height:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <location filename="../app/DefaultParamsDialog.ui" line="1231"/>
         <location filename="../app/DefaultParamsDialog.ui" line="1241"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="1251"/>
         <source>Allowed deviation from the expected page size during automatic detection.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1244"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1234"/>
         <source>Size tolerance:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1314"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1304"/>
         <source>Width:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1337"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1327"/>
         <source>Height:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1396"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1386"/>
         <source>Content Box</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <location filename="../app/DefaultParamsDialog.ui" line="1448"/>
         <location filename="../app/DefaultParamsDialog.ui" line="1458"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="1468"/>
         <source>The highest share of black pixels a line may have to count as text. Raise it for art books and photo pages: above 85 %, shadows are kept and pictures count as content; from 95 % on, the whole page box is the content box.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1461"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1451"/>
         <source>Fill factor:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <location filename="../app/DefaultParamsDialog.ui" line="1486"/>
         <location filename="../app/DefaultParamsDialog.ui" line="1496"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="1506"/>
         <source>How much of the content touching the image border is kept. At 0 %, it is removed as before (scanner edges, shadows); raise it for pictures that reach the edge of the page.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1499"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1489"/>
         <source>Border tolerance:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1528"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1518"/>
         <source>Search for content in the whole image, not only inside the page box. Helps when text close to the edge of the page box is not detected. The content box still stays inside the page box.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1531"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1521"/>
         <source>Ignore page box during detection</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1593"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="1638"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1583"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1628"/>
         <source>Margins</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1649"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1639"/>
         <source>Auto margins</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1679"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1669"/>
         <source>Link or unlink the top and bottom margins. While they are linked, changing one changes the other.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1682"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1672"/>
         <source>Link top and bottom margins</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1714"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1704"/>
         <source>Top:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1724"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1714"/>
         <source>Right:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1734"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1724"/>
         <source>Left:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1741"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1731"/>
         <source>Link or unlink the left and right margins. While they are linked, changing one changes the other.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1744"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1734"/>
         <source>Link left and right margins</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1809"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1799"/>
         <source>Bottom:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1850"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1840"/>
         <source>Output Size</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1864"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="1876"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1854"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1866"/>
         <source>Off: the page keeps its own size and is not part of the common size.
 Fill with margins: the page is brought to the output size with margins, aligned as set under &quot;Alignment&quot;. The content keeps its size; only pages larger than an own target size are reduced.
 Scale: the content is enlarged or reduced to fit the output size, within the limits set in the step &quot;Margins&quot; under &quot;Output Size&quot;. The margins keep their size; the rest is filled with margins.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1869"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1859"/>
         <source>Match size:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1885"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1875"/>
         <source>Off</source>
         <comment>match size</comment>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1890"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1880"/>
         <source>Fill with margins</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1895"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1885"/>
         <source>Scale</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1918"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1908"/>
         <source>New projects start with this output size instead of the common size. Pages larger than this size are reduced. It applies to the whole project and can be changed in the step &quot;Margins&quot;.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1921"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1911"/>
         <source>Own target size</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <location filename="../app/DefaultParamsDialog.ui" line="1926"/>
         <location filename="../app/DefaultParamsDialog.ui" line="1936"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="1946"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="1963"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1953"/>
         <source>Width × height of the output pages, margins included. Pixels refer to the output resolution.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1939"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1929"/>
         <source>Size:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1996"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1986"/>
         <source>Enlarge to at most:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2113"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2103"/>
         <source>Alignment</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2129"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2119"/>
         <source>Horizontal mode:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2139"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2129"/>
         <source>Vertical mode:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2150"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="2172"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2140"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2162"/>
         <source>Auto</source>
         <comment>auto</comment>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2155"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="2177"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2145"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2167"/>
         <source>Manual</source>
         <comment>manual</comment>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2160"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="2182"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2150"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2172"/>
         <source>Original</source>
         <comment>original</comment>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2227"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2217"/>
         <source>Align the content box to the top left of the page.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2230"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2220"/>
         <source>Top left</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2253"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2243"/>
         <source>Align the content box to the top center of the page.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2256"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2246"/>
         <source>Top</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2279"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2269"/>
         <source>Align the content box to the top right of the page.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2282"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2272"/>
         <source>Top right</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2305"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2295"/>
         <source>Align the content box to the left center of the page.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2308"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2298"/>
         <source>Left</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2331"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2321"/>
         <source>Center the content box on the page.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2334"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2324"/>
         <source>Center</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2360"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2350"/>
         <source>Align the content box to the right center of the page.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2363"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2353"/>
         <source>Right</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2386"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2376"/>
         <source>Align the content box to the bottom left of the page.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2389"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2379"/>
         <source>Bottom left</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2412"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2402"/>
         <source>Align the content box to the bottom center of the page.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2415"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2405"/>
         <source>Bottom</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2438"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2428"/>
         <source>Align the content box to the bottom right of the page.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2441"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2431"/>
         <source>Bottom right</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2489"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2479"/>
         <source>Output</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2732"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2722"/>
         <source>Output color scans in grayscale: the whole page in color / grayscale mode, pictures and colored text in mixed mode. Grayscale files are much smaller.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3459"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="3449"/>
         <source>Adjusts the sensitivity to red: negative values make color segmentation more sensitive to red, positive values less sensitive.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3472"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="3462"/>
         <source>Adjusts the sensitivity to green: negative values make color segmentation more sensitive to green, positive values less sensitive.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3485"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="3475"/>
         <source>Adjusts the sensitivity to blue: negative values make color segmentation more sensitive to blue, positive values less sensitive.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <location filename="../app/DefaultParamsDialog.ui" line="3499"/>
         <location filename="../app/DefaultParamsDialog.ui" line="3509"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="3519"/>
         <source>Removes small color segments as noise. Higher values remove larger ones. Only with color segmentation.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3581"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="3593"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="3571"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="3583"/>
         <source>Reduces the colors to a few.
 Black and white or mixed pages: the colors of the text (needs &quot;Color segmentation&quot;). Color pages: the whole page (posterizing only).
 None: each letter keeps its own average color. Posterize: fixed color levels. K-means: the colors that fit the page best.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3732"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="3722"/>
         <source>Makes dark and light gray gradients black and white respectively.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <location filename="../app/DefaultParamsDialog.ui" line="3817"/>
         <location filename="../app/DefaultParamsDialog.ui" line="3827"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="3837"/>
         <source>Trims the edges of the picture rectangles inward to the first row or column that the picture fills to at least this share. At 100 %, nothing is trimmed. Only for pictures found as rectangles.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3939"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="3929"/>
         <source>Fills the whole output page outside the content with the filling color, instead of filling only the cut-off area.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <location filename="../app/DefaultParamsDialog.ui" line="4068"/>
         <location filename="../app/DefaultParamsDialog.ui" line="4078"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="4088"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="4137"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="4127"/>
         <source>Shifts the threshold: positive values make the letters thicker and darker, negative values thinner and lighter. 0 keeps the threshold the method computes.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="4182"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="4172"/>
         <source>Coefficient:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <location filename="../app/DefaultParamsDialog.ui" line="4231"/>
         <location filename="../app/DefaultParamsDialog.ui" line="4241"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="4251"/>
         <source>Colored pixels before the conversion to black and white: positive values darken them, so colored text becomes black; negative values lighten them, so colored stamps or highlighter marks disappear. The more saturated a color, the stronger the effect. 0 changes nothing.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="4244"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="4234"/>
         <source>Colored:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="4276"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="4266"/>
         <source>Pixels darker than the lower bound always become black, pixels lighter than the upper bound always white, whatever the method computes. 1 and 254 leave the method alone.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="4279"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="4269"/>
         <source>Bounds:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="4286"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="4276"/>
         <source>Pixels darker than this always become black.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="4305"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="4295"/>
         <source>to</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="4312"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="4302"/>
         <source>Pixels lighter than this always become white.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3385"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="3375"/>
         <source>Splits the image into color segments and colors the black and white mask.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3586"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="3576"/>
         <source>Reduce colors:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <location filename="../app/DefaultParamsDialog.ui" line="3644"/>
         <location filename="../app/DefaultParamsDialog.ui" line="3654"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="3664"/>
         <source>The number of colors of the letters, found with K-means, a fixed black included.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3657"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="3647"/>
         <source>Colors:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3683"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="3673"/>
         <source>One of the colors is pure black, so black text stays black instead of getting a tint.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3686"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="3676"/>
         <source>Fixed black</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <location filename="../app/DefaultParamsDialog.ui" line="3686"/>
         <location filename="../app/DefaultParamsDialog.ui" line="3696"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="3706"/>
         <source>Posterizing: how finely each color channel is divided. 4 gives at most 4 × 4 × 4 colors, usually far fewer; lower values give fewer colors.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3722"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="3712"/>
         <source>Spreads the colors between black and the paper before posterizing, for pale scans.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3735"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="3725"/>
         <source>Force black and white</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2559"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2549"/>
         <source>Black and white: text and line art.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2591"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2581"/>
         <source>Color / grayscale: the whole page as an image.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2623"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2613"/>
         <source>Mixed: pictures in color or grayscale, text in black and white.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2679"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2669"/>
         <source>General</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2705"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2695"/>
         <source>Evens out uneven lighting, such as a shadow near the spine. In black and white and in mixed mode it is done before the conversion to black and white, in color mode on the whole page.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2708"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2698"/>
         <source>Equalize illumination</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2720"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2710"/>
         <source>Mixed mode only: also evens out the lighting in the picture zones. Needs &quot;Equalize illumination&quot;.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2723"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2713"/>
         <source>Also in picture zones</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2780"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2770"/>
         <source>Enhancement</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2787"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2777"/>
         <source>Removes color noise, such as single red, green and blue pixels on gray paper, before the other filters. The brightness is not changed.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2790"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2780"/>
         <source>Remove color noise</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2839"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2829"/>
         <source>How far the colors are smoothed.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2855"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2845"/>
         <source>Gray limit:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2862"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2852"/>
         <source>Colors weaker than this become neutral gray; strong colors of pictures and colored text stay. 0 only smooths.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2891"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2881"/>
         <source>Evens out the paper background (stains, yellowing, shadows) before the other processing. Pictures are flattened as well.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2894"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2884"/>
         <source>Even out background</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2942"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2932"/>
         <source>How far the background is evened out, from 0.01 to 1.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2831"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="2961"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="3080"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="3298"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2821"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2951"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="3070"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="3288"/>
         <source>Radius:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2971"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2961"/>
         <source>The size of the area used to estimate the background. It should be clearly larger than the letters.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2984"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2974"/>
         <source>Also takes the paper to white and removes a color cast such as yellowing. Each color channel is evened out on its own, so the colors of pictures shift as well.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2987"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2977"/>
         <source>Make paper white</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3010"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="3000"/>
         <source>Reduces the noise of the image while keeping the edges of letters sharp, before the other processing.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3013"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="3003"/>
         <source>KNN denoiser</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3090"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="3080"/>
         <source>The size of the neighborhood that is averaged.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3228"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="3218"/>
         <source>Sharpens blurred edges, after the other filters.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3231"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="3221"/>
         <source>Sharpen</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3279"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="3269"/>
         <source>How strongly the edges are sharpened, from 0.1 to 3.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3308"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="3298"/>
         <source>The size of the details that are sharpened; larger values also sharpen coarser details.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3929"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="3919"/>
         <source>Fills what was cut off in Import or by the split line in Split Pages, such as part of the facing page, with the filling color. Otherwise it stays visible where the page reaches into it.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3932"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="3922"/>
         <source>Fill offcut</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3942"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="3932"/>
         <source>Fill outside page box</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3949"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="3939"/>
         <source>Fills the margins, everything outside the content box, with the filling color, so dirt and edges there disappear.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3952"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="3942"/>
         <source>Fill margins</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="4479"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="4469"/>
         <source>Black and white foreground</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="4507"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="4497"/>
         <source>Saves the original background of the foreground layer.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="4707"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="4697"/>
         <source>How strongly the page is taken to curve away from the viewer when it is dewarped; this mostly changes how far the text near the spine is stretched. Only used with dewarping, not with &quot;Trapezoid&quot;.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="4791"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="4781"/>
         <source>Measures the width of the letters across the dewarped page and stretches or compresses the page where they came out too narrow or too wide, for example near the spine. Slows down the processing. Only used with dewarping.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="4794"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="4784"/>
         <source>Even out letter widths</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2735"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2725"/>
         <source>Grayscale output</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="4360"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="4350"/>
         <source>Savitzky-Golay smoothing</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="4370"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="4360"/>
         <source>Morphological smoothing</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3911"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="3901"/>
         <source>Filling</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3969"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="3959"/>
         <source>Color:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3375"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="3365"/>
         <source>Color Operations</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3119"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="3109"/>
         <source>Reduces the noise of the image before the other processing.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2541"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2531"/>
         <source>Color Mode</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3122"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="3112"/>
         <source>Wiener denoiser</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2935"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="3054"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="3163"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="3272"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2925"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="3044"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="3153"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="3262"/>
         <source>Strength:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3061"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="3170"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="3051"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="3160"/>
         <source>The strength of the noise reduction, from 0.01 to 1.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3388"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="3378"/>
         <source>Color segmentation</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3512"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="3502"/>
         <source>Reduce noise:</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2412,72 +2413,72 @@ None: each letter keeps its own average color. Posterize: fixed color levels. K-
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3699"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="3689"/>
         <source>Level:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3725"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="3715"/>
         <source>Normalize</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="4016"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="4006"/>
         <source>Threshold</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="580"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="4031"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="4675"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="570"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="4021"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="4665"/>
         <source>Method:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="4081"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="4130"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="4071"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="4120"/>
         <source>Delta:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="4663"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="4653"/>
         <source>Straightens the lines of text and corrects the distortion of the page. The list below sets the method.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="4666"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="4656"/>
         <source>Dewarp</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="4725"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="4715"/>
         <source>Depth perception:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3199"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="4166"/>
-        <source>The dimensions of a pixel neighborhood to consider.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../app/DefaultParamsDialog.ui" line="3189"/>
         <location filename="../app/DefaultParamsDialog.ui" line="4156"/>
+        <source>The dimensions of a pixel neighborhood to consider.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/DefaultParamsDialog.ui" line="3179"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="4146"/>
         <source>Window size:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3429"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="3419"/>
         <source>Red</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3439"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="3429"/>
         <source>Green</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3449"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="3439"/>
         <source>Blue</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2492,81 +2493,81 @@ None: each letter keeps its own average color. Posterize: fixed color levels. K-
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="801"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="791"/>
         <source>Detect the rotation angle of new pages automatically, with the method chosen under &quot;Detection&quot;.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="817"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="807"/>
         <source>Use the angle set below for new pages.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1084"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1074"/>
         <source>Use the whole image as the page box.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1103"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1093"/>
         <source>Detect the page box automatically.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1119"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1109"/>
         <source>Use a page box of the size set below for new pages.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1153"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1143"/>
         <source>Shrinks the detected page box from each corner as long as the corner lies on a dark area, such as the scanner background showing in the corners of a page placed askew.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1403"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1393"/>
         <source>Use the whole page box as the content box.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1419"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1409"/>
         <source>Detect the content box automatically.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <location filename="../app/DefaultParamsDialog.ui" line="3956"/>
         <location filename="../app/DefaultParamsDialog.ui" line="3966"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="3976"/>
         <source>The color of the filled areas: the background color found on the page, white or black. In mixed mode, &quot;Background&quot; gives white.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <location filename="../app/DefaultParamsDialog.ui" line="4018"/>
         <location filename="../app/DefaultParamsDialog.ui" line="4028"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="4038"/>
         <source>How the page is converted to black and white. Otsu uses one threshold for the whole page; the other methods adapt it to each area of the page, which helps with uneven lighting.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <location filename="../app/DefaultParamsDialog.ui" line="1983"/>
         <location filename="../app/DefaultParamsDialog.ui" line="1993"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="2003"/>
         <source>Pages set to &quot;Scale&quot; are enlarged to at most this percentage.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <location filename="../app/DefaultParamsDialog.ui" line="2015"/>
         <location filename="../app/DefaultParamsDialog.ui" line="2025"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="2035"/>
         <source>Pages larger than the output size are reduced to no less than this percentage; a page that would need more stays larger.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="4357"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="4347"/>
         <source>Smooths the grayscale image before the conversion to black and white, for smoother letter edges.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="4367"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="4357"/>
         <source>Smooths the edges of the black and white result: single pixels sticking out or missing at the edges of the letters are removed or filled.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3778"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="3768"/>
         <source>Picture Zones</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2582,123 +2583,123 @@ None: each letter keeps its own average color. Posterize: fixed color levels. K-
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2028"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2018"/>
         <source>Reduce to at least:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3787"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="3777"/>
         <source>Mixed mode only: how pictures are found, not at all, as a mask along the picture outlines or as rectangles. Pictures stay in color or grayscale, the rest becomes black and white.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3830"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="3820"/>
         <source>Sensitivity:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3868"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="3858"/>
         <source>Also finds pictures with weak contrast; text may then be taken for a picture, too.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3871"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="3861"/>
         <source>Higher search sensitivity</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="4402"/>
-        <location filename="../app/DefaultParamsDialog.cpp" line="1316"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="4392"/>
+        <location filename="../app/DefaultParamsDialog.cpp" line="1302"/>
         <source>Output Resolution</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="4414"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="4404"/>
         <source>Resolution:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="4421"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="4411"/>
         <source>Common resolutions; others between 72 and 1200 DPI can be typed in.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="4450"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="4440"/>
         <source>Splitting</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="4461"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="4451"/>
         <source>Mixed mode only: also saves the page as two files, the text in the folder &quot;foreground&quot; and the pictures in the folder &quot;background&quot; next to the output files.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="4464"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="4454"/>
         <source>Split output</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="4476"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="4466"/>
         <source>The text is saved in black and white.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="4510"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="4500"/>
         <source>Original background</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="4519"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="4509"/>
         <source>The text keeps its colors.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="4522"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="4512"/>
         <source>Color foreground</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="4549"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="4539"/>
         <source>Despeckling</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="4560"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="4550"/>
         <source>Removes small specks, such as dust and dirt, from the black and white result. The slider sets how strongly.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="4563"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="4553"/>
         <source>Despeckle</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="4654"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="4644"/>
         <source>Dewarping</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="4697"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="4687"/>
         <source>Straightens the page once more after dewarping. Only used with Manual and Marginal.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="4700"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="4690"/>
         <source>Post deskew</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2562"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2552"/>
         <source>Black and White</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2594"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2584"/>
         <source>Color / Grayscale</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2626"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2616"/>
         <source>Mixed</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2718,8 +2719,8 @@ None: each letter keeps its own average color. Posterize: fixed color levels. K-
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1087"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="1406"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1077"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1396"/>
         <location filename="../app/DefaultParamsDialog.cpp" line="151"/>
         <source>Off</source>
         <translation type="unfinished"></translation>
@@ -2753,7 +2754,7 @@ None: each letter keeps its own average color. Posterize: fixed color levels. K-
     </message>
     <message>
         <location filename="../app/DefaultParamsDialog.cpp" line="216"/>
-        <location filename="../app/DefaultParamsDialog.cpp" line="1502"/>
+        <location filename="../app/DefaultParamsDialog.cpp" line="1488"/>
         <location filename="../app/ProjectOpeningContext.cpp" line="69"/>
         <source>Custom</source>
         <translation type="unfinished"></translation>
@@ -2775,93 +2776,93 @@ None: each letter keeps its own average color. Posterize: fixed color levels. K-
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.cpp" line="1050"/>
+        <location filename="../app/DefaultParamsDialog.cpp" line="1036"/>
         <source>TIFF Compression</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.cpp" line="1069"/>
+        <location filename="../app/DefaultParamsDialog.cpp" line="1055"/>
         <source>Formats</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.cpp" line="1074"/>
+        <location filename="../app/DefaultParamsDialog.cpp" line="1060"/>
         <source>PDF Compression</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.cpp" line="1071"/>
+        <location filename="../app/DefaultParamsDialog.cpp" line="1057"/>
         <source>Text Recognition (OCR)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.cpp" line="1316"/>
+        <location filename="../app/DefaultParamsDialog.cpp" line="1302"/>
         <source>The resolution must be between 72 and 1200 DPI.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.cpp" line="1412"/>
-        <location filename="../app/DefaultParamsDialog.cpp" line="1418"/>
-        <location filename="../app/DefaultParamsDialog.cpp" line="1445"/>
+        <location filename="../app/DefaultParamsDialog.cpp" line="1398"/>
+        <location filename="../app/DefaultParamsDialog.cpp" line="1404"/>
+        <location filename="../app/DefaultParamsDialog.cpp" line="1431"/>
+        <location filename="../app/DefaultParamsDialog.cpp" line="1440"/>
+        <location filename="../app/DefaultParamsDialog.cpp" line="1450"/>
         <location filename="../app/DefaultParamsDialog.cpp" line="1454"/>
-        <location filename="../app/DefaultParamsDialog.cpp" line="1464"/>
-        <location filename="../app/DefaultParamsDialog.cpp" line="1468"/>
-        <location filename="../app/DefaultParamsDialog.cpp" line="1508"/>
-        <location filename="../app/DefaultParamsDialog.cpp" line="1523"/>
-        <location filename="../app/DefaultParamsDialog.cpp" line="1561"/>
+        <location filename="../app/DefaultParamsDialog.cpp" line="1494"/>
+        <location filename="../app/DefaultParamsDialog.cpp" line="1509"/>
+        <location filename="../app/DefaultParamsDialog.cpp" line="1547"/>
         <source>Error</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.cpp" line="1412"/>
+        <location filename="../app/DefaultParamsDialog.cpp" line="1398"/>
         <source>The profile file is not compatible with the current application version. Remove?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.cpp" line="1418"/>
+        <location filename="../app/DefaultParamsDialog.cpp" line="1404"/>
         <source>Error loading the profile.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.cpp" line="1455"/>
+        <location filename="../app/DefaultParamsDialog.cpp" line="1441"/>
         <source>The name conflicts with a default profile name. Please enter a different name.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.cpp" line="1469"/>
+        <location filename="../app/DefaultParamsDialog.cpp" line="1455"/>
         <source>Please enter a name that doesn&apos;t contain any of the characters \ / : * ? &quot; &lt; &gt; | and doesn&apos;t start with a dot.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.cpp" line="1482"/>
-        <location filename="../app/DefaultParamsDialog.cpp" line="1552"/>
+        <location filename="../app/DefaultParamsDialog.cpp" line="1468"/>
+        <location filename="../app/DefaultParamsDialog.cpp" line="1538"/>
         <source>Save Profile</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.cpp" line="1483"/>
+        <location filename="../app/DefaultParamsDialog.cpp" line="1469"/>
         <source>A profile named &quot;%1&quot; already exists. Replace it?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.cpp" line="1553"/>
+        <location filename="../app/DefaultParamsDialog.cpp" line="1539"/>
         <source>The changes to the profile &quot;%1&quot; haven&apos;t been saved. Without saving, they only apply until the program is closed. Save them in the profile?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.cpp" line="1445"/>
-        <location filename="../app/DefaultParamsDialog.cpp" line="1508"/>
-        <location filename="../app/DefaultParamsDialog.cpp" line="1561"/>
+        <location filename="../app/DefaultParamsDialog.cpp" line="1431"/>
+        <location filename="../app/DefaultParamsDialog.cpp" line="1494"/>
+        <location filename="../app/DefaultParamsDialog.cpp" line="1547"/>
         <source>Error saving the profile.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.cpp" line="1079"/>
+        <location filename="../app/DefaultParamsDialog.cpp" line="1065"/>
         <source>Export</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.cpp" line="1523"/>
+        <location filename="../app/DefaultParamsDialog.cpp" line="1509"/>
         <source>Error deleting the profile.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2978,65 +2979,65 @@ None: each letter keeps its own average color. Posterize: fixed color levels. K-
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/ExportJob.cpp" line="215"/>
-        <location filename="../core/ExportJob.cpp" line="580"/>
+        <location filename="../core/ExportJob.cpp" line="216"/>
+        <location filename="../core/ExportJob.cpp" line="582"/>
         <source>Text recognition isn&apos;t initialized.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/ExportJob.cpp" line="229"/>
+        <location filename="../core/ExportJob.cpp" line="230"/>
         <source>Text recognition failed for %1.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/ExportJob.cpp" line="811"/>
+        <location filename="../core/ExportJob.cpp" line="814"/>
         <source>The output file %1 doesn&apos;t exist.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/ExportJob.cpp" line="351"/>
-        <location filename="../core/ExportJob.cpp" line="391"/>
+        <location filename="../core/ExportJob.cpp" line="353"/>
+        <location filename="../core/ExportJob.cpp" line="394"/>
         <source>The split output files of %1 differ in size. Process the page again.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/ExportJob.cpp" line="572"/>
+        <location filename="../core/ExportJob.cpp" line="574"/>
         <source>No pages are selected.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/ExportJob.cpp" line="576"/>
+        <location filename="../core/ExportJob.cpp" line="578"/>
         <source>No format is selected.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/ExportJob.cpp" line="598"/>
+        <location filename="../core/ExportJob.cpp" line="600"/>
         <source>Could not create %1.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/ExportJob.cpp" line="527"/>
+        <location filename="../core/ExportJob.cpp" line="528"/>
         <source>Text recognition could not be started.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/ExportJob.cpp" line="681"/>
+        <location filename="../core/ExportJob.cpp" line="683"/>
         <source>These were already replaced: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/ExportJob.cpp" line="255"/>
+        <location filename="../core/ExportJob.cpp" line="256"/>
         <source>Out of memory.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/ExportJob.cpp" line="259"/>
+        <location filename="../core/ExportJob.cpp" line="260"/>
         <source>Unknown error.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/ExportJob.cpp" line="669"/>
-        <location filename="../core/ExportJob.cpp" line="697"/>
+        <location filename="../core/ExportJob.cpp" line="671"/>
+        <location filename="../core/ExportJob.cpp" line="699"/>
         <source>Could not write %1.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3062,224 +3063,226 @@ None: each letter keeps its own average color. Posterize: fixed color levels. K-
 <context>
     <name>ExportView</name>
     <message>
-        <location filename="../app/ExportView.cpp" line="338"/>
+        <location filename="../app/ExportView.cpp" line="350"/>
         <source>All</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="339"/>
+        <location filename="../app/ExportView.cpp" line="351"/>
         <source>None</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="351"/>
+        <location filename="../app/ExportView.cpp" line="548"/>
         <source>Output missing and changed pages</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="353"/>
+        <location filename="../app/ExportView.cpp" line="550"/>
         <source>Process the pages not output yet or changed since the output in the Output step, then come back here.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="434"/>
+        <location filename="../app/ExportView.cpp" line="440"/>
         <source>PDF Compression</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="424"/>
+        <location filename="../app/ExportView.cpp" line="430"/>
         <source>Text Recognition (OCR)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="498"/>
-        <location filename="../app/ExportView.cpp" line="917"/>
-        <location filename="../app/ExportView.cpp" line="1008"/>
+        <location filename="../app/ExportView.cpp" line="504"/>
+        <location filename="../app/ExportView.cpp" line="965"/>
+        <location filename="../app/ExportView.cpp" line="1056"/>
         <source>Export</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="415"/>
+        <location filename="../app/ExportView.cpp" line="421"/>
         <source>Formats</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="539"/>
+        <location filename="../app/ExportView.cpp" line="587"/>
         <source>Source Files (TIFF)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="540"/>
+        <location filename="../app/ExportView.cpp" line="588"/>
         <source>The compression of the TIFF files in the output folder that the selected pages are made from, as set in the TIFF Compression panel of the Output step when the pages were processed. The numbers count the pages; pages with split output count with their picture and with their text.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="545"/>
+        <location filename="../app/ExportView.cpp" line="593"/>
         <source>How the selected pages are compressed in the PDF, as set in the PDF Compression panel. The numbers count the pages; pages with split output count with their picture and with their text.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="340"/>
+        <location filename="../app/ExportView.cpp" line="352"/>
         <source>Move forward</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="341"/>
+        <location filename="../app/ExportView.cpp" line="353"/>
         <source>Move back</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="463"/>
-        <source>Change ...</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/ExportView.cpp" line="464"/>
+        <location filename="../app/ExportView.cpp" line="470"/>
         <source>Choose the folder for the exported files.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="512"/>
+        <location filename="../app/ExportView.cpp" line="518"/>
+        <source>Output Pages</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/ExportView.cpp" line="560"/>
         <source>Quality</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="518"/>
+        <location filename="../app/ExportView.cpp" line="566"/>
         <source>Color / grayscale:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="518"/>
+        <location filename="../app/ExportView.cpp" line="566"/>
         <source>Posterized:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="518"/>
+        <location filename="../app/ExportView.cpp" line="566"/>
         <source>Black and white:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="525"/>
+        <location filename="../app/ExportView.cpp" line="573"/>
         <source>No pages selected.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="768"/>
+        <location filename="../app/ExportView.cpp" line="816"/>
         <source>The folder %1 doesn&apos;t exist.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="851"/>
+        <location filename="../app/ExportView.cpp" line="899"/>
         <source>The languages %1 of the project aren&apos;t installed on this computer. Download them now?
 
 Without them, the text is only recognized with the other ticked languages.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="864"/>
+        <location filename="../app/ExportView.cpp" line="912"/>
         <source>The languages %1 still aren&apos;t installed. Recognize the text with the other ticked languages only?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="884"/>
-        <source>Copying language files ...</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/ExportView.cpp" line="902"/>
+        <location filename="../app/ExportView.cpp" line="950"/>
         <source>The files of the selected languages are in different folders, and they could not be copied into one folder, which text recognition needs.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="971"/>
-        <source>Canceling ...</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/ExportView.cpp" line="1040"/>
+        <location filename="../app/ExportView.cpp" line="1088"/>
         <source>Created in %1:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="1317"/>
+        <location filename="../app/ExportView.cpp" line="1147"/>
+        <source>No pages in the project.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../app/ExportView.cpp" line="1148"/>
+        <source>All %n page(s) are up to date.</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message>
+        <location filename="../app/ExportView.cpp" line="1373"/>
         <source>uncompressed</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="1370"/>
+        <location filename="../app/ExportView.cpp" line="1426"/>
         <source>In the output folder, the picture of this page is stored with lossy compression (%1).</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="1372"/>
+        <location filename="../app/ExportView.cpp" line="1428"/>
         <source>In the output folder, this page is stored with lossy compression (%1).</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="1375"/>
+        <location filename="../app/ExportView.cpp" line="1431"/>
         <source>The PDF compresses it with loss a second time (%1), so the losses add up.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="1376"/>
+        <location filename="../app/ExportView.cpp" line="1432"/>
         <source>The PDF stores it losslessly (%1), which keeps the losses and makes the file larger than necessary.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="1382"/>
+        <location filename="../app/ExportView.cpp" line="1438"/>
         <source>In the output folder, the text of this page is stored with lossy compression (%1). The PDF can&apos;t undo these losses.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="1387"/>
+        <location filename="../app/ExportView.cpp" line="1443"/>
         <source>%1 converts the posterized picture of this page to full color, which blurs the color areas and often makes the file larger. Deflate keeps the colors exactly.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="1392"/>
+        <location filename="../app/ExportView.cpp" line="1448"/>
         <source>Mixed page without split output. It is stored as a single image, so with %1 the text is less sharp and the PDF is larger. Enable &quot;Split output&quot; in the Output step and process the page again.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="1405"/>
+        <location filename="../app/ExportView.cpp" line="1461"/>
         <source>Mixed page without split output. It is stored losslessly as a single image. With split output, the PDF is usually much smaller.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="737"/>
+        <location filename="../app/ExportView.cpp" line="785"/>
         <source>Choose Export Folder</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="457"/>
+        <location filename="../app/ExportView.cpp" line="463"/>
         <source>Export Files</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="751"/>
+        <location filename="../app/ExportView.cpp" line="799"/>
         <source>Choose the folder for the export.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="755"/>
+        <location filename="../app/ExportView.cpp" line="803"/>
         <source>Enter the complete path of the folder.</source>
         <translation type="unfinished"></translation>
     </message>
     <message numerus="yes">
-        <location filename="../app/ExportView.cpp" line="784"/>
+        <location filename="../app/ExportView.cpp" line="832"/>
         <source>%1 (folder with %n file(s))</source>
         <translation type="unfinished">
             <numerusform></numerusform>
         </translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="928"/>
-        <location filename="../app/ExportView.cpp" line="1161"/>
+        <location filename="../app/ExportView.cpp" line="976"/>
+        <location filename="../app/ExportView.cpp" line="1217"/>
         <source>Tick at least one format.</source>
         <translation type="unfinished"></translation>
     </message>
     <message numerus="yes">
-        <location filename="../app/ExportView.cpp" line="814"/>
+        <location filename="../app/ExportView.cpp" line="862"/>
         <source>%n selected page(s) changed since the output. The export would show the state of the last output.
 
 Do you want to export anyway? To include the changes, choose &quot;Back&quot; and then &quot;Output missing and changed pages&quot;.</source>
@@ -3288,12 +3291,12 @@ Do you want to export anyway? To include the changes, choose &quot;Back&quot; an
         </translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="819"/>
+        <location filename="../app/ExportView.cpp" line="867"/>
         <source>Export anyway</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="835"/>
+        <location filename="../app/ExportView.cpp" line="883"/>
         <source>These already exist in %1:
 
 %2
@@ -3302,236 +3305,251 @@ Do you want to replace them?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="935"/>
+        <location filename="../app/ExportView.cpp" line="983"/>
         <source>Please tick the pages to include in the export.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="897"/>
+        <location filename="../app/ExportView.cpp" line="945"/>
         <source>Please tick at least one installed language for the text recognition.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="961"/>
-        <source>Recognizing the text and exporting ...</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/ExportView.cpp" line="961"/>
-        <source>Exporting ...</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/ExportView.cpp" line="997"/>
+        <location filename="../app/ExportView.cpp" line="1045"/>
         <source>Canceled. Nothing was exported.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="1000"/>
-        <location filename="../app/ExportView.cpp" line="1008"/>
+        <location filename="../app/ExportView.cpp" line="1048"/>
+        <location filename="../app/ExportView.cpp" line="1056"/>
         <source>The export failed.</source>
         <translation type="unfinished"></translation>
     </message>
     <message numerus="yes">
-        <location filename="../app/ExportView.cpp" line="1006"/>
+        <location filename="../app/ExportView.cpp" line="1054"/>
         <source>... and %n more.</source>
         <translation type="unfinished">
             <numerusform></numerusform>
         </translation>
     </message>
     <message numerus="yes">
-        <location filename="../app/ExportView.cpp" line="1036"/>
+        <location filename="../app/ExportView.cpp" line="1084"/>
         <source>%n file(s)</source>
         <translation type="unfinished">
             <numerusform></numerusform>
         </translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="1139"/>
+        <location filename="../app/ExportView.cpp" line="1195"/>
         <source>Will be created:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="1163"/>
+        <location filename="../app/ExportView.cpp" line="1219"/>
         <source>Tick at least one language for the text recognition.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="1167"/>
+        <location filename="../app/ExportView.cpp" line="1223"/>
         <source>Tick the pages to export.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="1170"/>
+        <location filename="../app/ExportView.cpp" line="1226"/>
         <source>Export the ticked pages in the chosen formats.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="1417"/>
+        <location filename="../app/ExportView.cpp" line="1473"/>
         <source>Not output yet. Process the page in the Output step to include it in the export.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="1425"/>
-        <location filename="../app/ExportView.cpp" line="1429"/>
+        <location filename="../app/ExportView.cpp" line="1481"/>
+        <location filename="../app/ExportView.cpp" line="1485"/>
         <source>%1 (lossy)</source>
         <comment>tooltip</comment>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="1438"/>
+        <location filename="../app/ExportView.cpp" line="1494"/>
         <source>Black and white</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="1443"/>
+        <location filename="../app/ExportView.cpp" line="1499"/>
         <source>Mixed, split output</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="1444"/>
-        <location filename="../app/ExportView.cpp" line="1446"/>
+        <location filename="../app/ExportView.cpp" line="1500"/>
+        <location filename="../app/ExportView.cpp" line="1502"/>
         <source>%1 (picture), %2 (text)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="1450"/>
+        <location filename="../app/ExportView.cpp" line="1506"/>
         <source>Mixed</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="1452"/>
+        <location filename="../app/ExportView.cpp" line="1508"/>
         <source>Color / grayscale, posterized</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="1467"/>
+        <location filename="../app/ExportView.cpp" line="1523"/>
         <source>Color mode: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="1468"/>
+        <location filename="../app/ExportView.cpp" line="1524"/>
         <source>Compression TIFF: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="1469"/>
+        <location filename="../app/ExportView.cpp" line="1525"/>
         <source>Compression PDF: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="1565"/>
-        <location filename="../app/ExportView.cpp" line="1574"/>
+        <location filename="../app/ExportView.cpp" line="1621"/>
+        <location filename="../app/ExportView.cpp" line="1630"/>
         <source>%1 (lossy)</source>
         <comment>short</comment>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="1524"/>
+        <location filename="../app/ExportView.cpp" line="1580"/>
         <source>Stored with lossy compression: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="1534"/>
+        <location filename="../app/ExportView.cpp" line="1590"/>
         <source>Compressed with loss twice: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="1541"/>
+        <location filename="../app/ExportView.cpp" line="1597"/>
         <source>Posterized, converted to full color: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="1454"/>
+        <location filename="../app/ExportView.cpp" line="1510"/>
         <source>Color / grayscale</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="820"/>
+        <location filename="../app/ExportView.cpp" line="469"/>
+        <source>Change...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/ExportView.cpp" line="868"/>
         <source>Back</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="1090"/>
+        <location filename="../app/ExportView.cpp" line="932"/>
+        <source>Copying language files...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/ExportView.cpp" line="1009"/>
+        <source>Recognizing the text and exporting...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/ExportView.cpp" line="1009"/>
+        <source>Exporting...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/ExportView.cpp" line="1019"/>
+        <source>Canceling...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/ExportView.cpp" line="1137"/>
         <source>%1 of %2 output pages selected.</source>
         <translation type="unfinished"></translation>
     </message>
     <message numerus="yes">
-        <location filename="../app/ExportView.cpp" line="1094"/>
+        <location filename="../app/ExportView.cpp" line="1152"/>
         <source>%n page(s) not output yet.</source>
         <translation type="unfinished">
             <numerusform></numerusform>
         </translation>
     </message>
     <message numerus="yes">
-        <location filename="../app/ExportView.cpp" line="1100"/>
+        <location filename="../app/ExportView.cpp" line="1156"/>
         <source>%n page(s) changed since the output.</source>
         <translation type="unfinished">
             <numerusform></numerusform>
         </translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="1463"/>
+        <location filename="../app/ExportView.cpp" line="1519"/>
         <source>Changed since the output. The export would show the state of the last output. Process the page in the Output step to include the changes.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="1526"/>
+        <location filename="../app/ExportView.cpp" line="1582"/>
         <source>The PDF can&apos;t undo these losses. A lossless method in the PDF keeps them and makes the file larger than necessary. To avoid the losses, choose a lossless method in the TIFF Compression panel of the Output step and process the pages again.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="1536"/>
+        <location filename="../app/ExportView.cpp" line="1592"/>
         <source>The output files of these pages are stored with lossy compression, and the PDF compresses them with loss a second time, so the losses add up. Deflate, or JPEG 2000 at quality 100, avoids the second loss.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="1543"/>
+        <location filename="../app/ExportView.cpp" line="1599"/>
         <source>JPEG and JPEG 2000 convert posterized pictures to full color, which blurs the color areas and often makes the file larger. Deflate keeps the colors exactly.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="1291"/>
+        <location filename="../app/ExportView.cpp" line="1347"/>
         <source>Not output yet</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="342"/>
+        <location filename="../app/ExportView.cpp" line="354"/>
         <source>Include all output pages in the export.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="343"/>
+        <location filename="../app/ExportView.cpp" line="355"/>
         <source>Exclude all pages from the export.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="345"/>
+        <location filename="../app/ExportView.cpp" line="357"/>
         <source>Move the selected pages one place towards the start of the export. Pages can also be moved with drag and drop.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="348"/>
+        <location filename="../app/ExportView.cpp" line="360"/>
         <source>Move the selected pages one place towards the end of the export. Pages can also be moved with drag and drop.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="462"/>
+        <location filename="../app/ExportView.cpp" line="468"/>
         <source>Folder:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="475"/>
+        <location filename="../app/ExportView.cpp" line="481"/>
         <source>The name of the exported files, without extension. Each format adds its own.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="473"/>
+        <location filename="../app/ExportView.cpp" line="479"/>
         <source>File name:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="495"/>
+        <location filename="../app/ExportView.cpp" line="501"/>
         <source>Cancel</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3750,14 +3768,14 @@ Do you want to replace them?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/base/Jp2Reader.cpp" line="504"/>
+        <location filename="../core/base/Jp2Reader.cpp" line="510"/>
         <source>The image contains a component that could not be decoded.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../core/base/Jp2Reader.cpp" line="303"/>
-        <location filename="../core/base/Jp2Reader.cpp" line="884"/>
-        <location filename="../core/base/Jp2Reader.cpp" line="956"/>
+        <location filename="../core/base/Jp2Reader.cpp" line="894"/>
+        <location filename="../core/base/Jp2Reader.cpp" line="966"/>
         <source>The JPEG 2000 file header is damaged or incomplete.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3852,92 +3870,112 @@ Do you want to replace them?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.ui" line="158"/>
+        <location filename="../app/MainWindow.ui" line="329"/>
         <source>Keep current page in view.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.ui" line="234"/>
+        <location filename="../app/MainWindow.ui" line="158"/>
         <source>Previous page.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.ui" line="291"/>
+        <location filename="../app/MainWindow.ui" line="215"/>
         <source>Next page.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.ui" line="348"/>
+        <location filename="../app/MainWindow.ui" line="480"/>
         <source>Navigate through selected pages only.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.ui" line="418"/>
+        <location filename="../app/MainWindow.ui" line="553"/>
         <source>Magnify thumbnails. (Ctrl++)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.ui" line="475"/>
+        <location filename="../app/MainWindow.ui" line="610"/>
         <source>Diminish thumbnails. (Ctrl+-)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.ui" line="542"/>
-        <source>Go to page ... (Ctrl+G)</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/MainWindow.ui" line="599"/>
+        <location filename="../app/MainWindow.ui" line="408"/>
         <source>Enable multi-page selection mode.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.ui" line="671"/>
+        <location filename="../app/MainWindow.ui" line="667"/>
         <source>Single/multi-column display.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.ui" line="731"/>
+        <location filename="../app/MainWindow.ui" line="800"/>
         <source>Pause automatic thumbnail reordering while thumbnails refresh.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.ui" line="787"/>
+        <location filename="../app/MainWindow.ui" line="740"/>
         <source>Sorting order.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.ui" line="847"/>
+        <location filename="../app/MainWindow.ui" line="856"/>
         <source>Highlight deviation.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.ui" line="962"/>
+        <location filename="../app/MainWindow.ui" line="971"/>
         <source>Steps</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.ui" line="1188"/>
+        <location filename="../app/MainWindow.ui" line="1109"/>
+        <source>Save Project As...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/MainWindow.ui" line="1142"/>
+        <source>New Project...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/MainWindow.ui" line="1153"/>
+        <source>Open Project...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/MainWindow.ui" line="1197"/>
         <source>Exit ScanTailor OCR</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.ui" line="1199"/>
-        <source>Program Settings ...</source>
+        <location filename="../app/MainWindow.ui" line="1252"/>
+        <source>Fix DPI of All Images...</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.ui" line="1232"/>
+        <location filename="../app/MainWindow.ui" line="1263"/>
+        <source>Relink...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/MainWindow.ui" line="1355"/>
+        <source>Default Parameters...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/MainWindow.ui" line="1410"/>
+        <source>Go to Page...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/MainWindow.ui" line="1241"/>
         <source>About ScanTailor OCR</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.ui" line="1254"/>
-        <source>Relink ...</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/MainWindow.ui" line="1078"/>
+        <location filename="../app/MainWindow.ui" line="1087"/>
         <source>Debug Mode</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3952,107 +3990,87 @@ Do you want to replace them?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.ui" line="927"/>
+        <location filename="../app/MainWindow.ui" line="272"/>
+        <source>Go to page... (Ctrl+G)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/MainWindow.ui" line="936"/>
         <source>Use Home, End, PgUp/Q, PgDown/W to navigate between pages or Shift+PgUp/Q and Shift+PgDown/W to navigate between selected ones. Alt+mouse wheel – scale thumbnails.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.ui" line="1089"/>
+        <location filename="../app/MainWindow.ui" line="1098"/>
         <location filename="../app/MainWindow.cpp" line="646"/>
         <source>Save Project</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.ui" line="1100"/>
-        <source>Save Project As ...</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/MainWindow.ui" line="1111"/>
-        <location filename="../app/MainWindow.ui" line="1166"/>
+        <location filename="../app/MainWindow.ui" line="1120"/>
+        <location filename="../app/MainWindow.ui" line="1175"/>
         <source>Next Page</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.ui" line="1122"/>
-        <location filename="../app/MainWindow.ui" line="1155"/>
+        <location filename="../app/MainWindow.ui" line="1131"/>
+        <location filename="../app/MainWindow.ui" line="1164"/>
         <source>Previous Page</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.ui" line="1133"/>
-        <source>New Project ...</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/MainWindow.ui" line="1144"/>
-        <source>Open Project ...</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/MainWindow.ui" line="1177"/>
+        <location filename="../app/MainWindow.ui" line="1186"/>
         <source>Close Project</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.ui" line="1210"/>
+        <location filename="../app/MainWindow.ui" line="1208"/>
+        <source>Program Settings...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/MainWindow.ui" line="1219"/>
         <source>First Page</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.ui" line="1221"/>
+        <location filename="../app/MainWindow.ui" line="1230"/>
         <source>Last Page</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.ui" line="1243"/>
-        <source>Fix DPI of All Images ...</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/MainWindow.ui" line="1346"/>
-        <source>Default Parameters ...</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/MainWindow.ui" line="1357"/>
-        <location filename="../app/MainWindow.ui" line="1390"/>
+        <location filename="../app/MainWindow.ui" line="1366"/>
+        <location filename="../app/MainWindow.ui" line="1399"/>
         <source>Previous Selected Page</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.ui" line="1368"/>
-        <location filename="../app/MainWindow.ui" line="1379"/>
+        <location filename="../app/MainWindow.ui" line="1377"/>
+        <location filename="../app/MainWindow.ui" line="1388"/>
         <source>Next Selected Page</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.ui" line="1401"/>
-        <source>Go to Page ...</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/MainWindow.ui" line="1431"/>
+        <location filename="../app/MainWindow.ui" line="1440"/>
         <source>Reloads the current page. (F5)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.cpp" line="3229"/>
+        <location filename="../app/MainWindow.cpp" line="3227"/>
         <source>Go to Page</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.ui" line="1412"/>
+        <location filename="../app/MainWindow.ui" line="1421"/>
         <source>Magnify Thumbnails</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.ui" line="1420"/>
+        <location filename="../app/MainWindow.ui" line="1429"/>
         <source>Diminish Thumbnails</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.ui" line="1428"/>
+        <location filename="../app/MainWindow.ui" line="1437"/>
         <source>Reload Current Page</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4064,26 +4082,6 @@ Do you want to replace them?</source>
     <message>
         <location filename="../app/MainWindow.cpp" line="646"/>
         <source>Save the project?</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/MainWindow.cpp" line="1156"/>
-        <source>Insert Before ...</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/MainWindow.cpp" line="1157"/>
-        <source>Insert After ...</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/MainWindow.cpp" line="1161"/>
-        <source>Remove from Project ...</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/MainWindow.cpp" line="1235"/>
-        <source>Insert Here ...</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -4105,7 +4103,7 @@ To determine it, run batch processing in the step &quot;Select Content&quot; or 
     </message>
     <message>
         <location filename="../app/MainWindow.cpp" line="192"/>
-        <location filename="../app/MainWindow.cpp" line="3167"/>
+        <location filename="../app/MainWindow.cpp" line="3165"/>
         <source>Export</source>
         <comment>dock title</comment>
         <translation type="unfinished"></translation>
@@ -4116,6 +4114,21 @@ To determine it, run batch processing in the step &quot;Select Content&quot; or 
         <location filename="../app/MainWindow.cpp" line="1882"/>
         <location filename="../app/MainWindow.cpp" line="1950"/>
         <source>Project Locked</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/MainWindow.cpp" line="1156"/>
+        <source>Insert Before...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/MainWindow.cpp" line="1157"/>
+        <source>Insert After...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/MainWindow.cpp" line="1161"/>
+        <source>Remove from Project...</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -4160,11 +4173,6 @@ To determine it, run batch processing in the step &quot;Select Content&quot; or 
     </message>
     <message>
         <location filename="../app/MainWindow.cpp" line="1588"/>
-        <source>Detecting the color mode ...</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/MainWindow.cpp" line="1588"/>
         <location filename="../app/MainWindow.cpp" line="1656"/>
         <source>Cancel</source>
         <translation type="unfinished"></translation>
@@ -4195,11 +4203,6 @@ To determine it, run batch processing in the step &quot;Select Content&quot; or 
         <translation type="unfinished">
             <numerusform></numerusform>
         </translation>
-    </message>
-    <message>
-        <location filename="../app/MainWindow.cpp" line="1656"/>
-        <source>Detecting the orientation ...</source>
-        <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../app/MainWindow.cpp" line="1658"/>
@@ -4250,25 +4253,45 @@ To determine it, run batch processing in the step &quot;Select Content&quot; or 
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.cpp" line="2350"/>
+        <location filename="../app/MainWindow.cpp" line="2344"/>
+        <source>ScanTailor OCR %2 [%1-bit]</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/MainWindow.cpp" line="2347"/>
         <source>%2 – ScanTailor OCR %3 [%1-bit]</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.cpp" line="2358"/>
+        <location filename="../app/MainWindow.cpp" line="2356"/>
         <source>Export</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.cpp" line="2358"/>
+        <location filename="../app/MainWindow.cpp" line="2356"/>
         <source>An export is running. Do you want to cancel it?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../app/MainWindow.cpp" line="2113"/>
-        <location filename="../app/MainWindow.cpp" line="2406"/>
-        <location filename="../app/MainWindow.cpp" line="2469"/>
+        <location filename="../app/MainWindow.cpp" line="2404"/>
+        <location filename="../app/MainWindow.cpp" line="2467"/>
         <source>Error</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/MainWindow.cpp" line="1235"/>
+        <source>Insert Here...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/MainWindow.cpp" line="1588"/>
+        <source>Detecting the color mode...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/MainWindow.cpp" line="1656"/>
+        <source>Detecting the orientation...</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -4282,74 +4305,69 @@ To determine it, run batch processing in the step &quot;Select Content&quot; or 
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.cpp" line="2345"/>
-        <source>Unnamed</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/MainWindow.cpp" line="2488"/>
+        <location filename="../app/MainWindow.cpp" line="2486"/>
         <source>Files to Insert</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.cpp" line="2491"/>
+        <location filename="../app/MainWindow.cpp" line="2489"/>
         <source>Images not in project (%1)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.cpp" line="2543"/>
+        <location filename="../app/MainWindow.cpp" line="2541"/>
         <source>Skip failed files</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.cpp" line="2636"/>
+        <location filename="../app/MainWindow.cpp" line="2634"/>
         <source>Remove</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.cpp" line="2801"/>
-        <location filename="../app/MainWindow.cpp" line="2826"/>
+        <location filename="../app/MainWindow.cpp" line="2799"/>
+        <location filename="../app/MainWindow.cpp" line="2824"/>
         <source>Automatic Import</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.cpp" line="2795"/>
+        <location filename="../app/MainWindow.cpp" line="2793"/>
         <source>The new scan %1 couldn&apos;t be renamed to %2, so it keeps its name.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.cpp" line="2407"/>
-        <location filename="../app/MainWindow.cpp" line="2470"/>
+        <location filename="../app/MainWindow.cpp" line="2405"/>
+        <location filename="../app/MainWindow.cpp" line="2468"/>
         <source>Unable to save the project file &quot;%1&quot;. Check write permissions and available disk space.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.cpp" line="2816"/>
+        <location filename="../app/MainWindow.cpp" line="2814"/>
         <source>The replaced image %1 couldn&apos;t be moved to %2.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.cpp" line="2827"/>
+        <location filename="../app/MainWindow.cpp" line="2825"/>
         <source>The folder %1 doesn&apos;t exist.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.cpp" line="2880"/>
+        <location filename="../app/MainWindow.cpp" line="2878"/>
         <source>Folder for New Scans</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.cpp" line="2937"/>
+        <location filename="../app/MainWindow.cpp" line="2935"/>
         <source>Only pages next to each other can be replaced together. The new scan %1 is added at the end.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.cpp" line="3029"/>
+        <location filename="../app/MainWindow.cpp" line="3027"/>
         <source>The new image %1 can&apos;t be opened and is not imported.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.cpp" line="3229"/>
+        <location filename="../app/MainWindow.cpp" line="3227"/>
         <source>Enter the page number:</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4363,12 +4381,12 @@ To determine it, run batch processing in the step &quot;Select Content&quot; or 
     </message>
     <message>
         <location filename="../app/NewOpenProjectPanel.ui" line="193"/>
-        <source>New project ...</source>
+        <source>New project...</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../app/NewOpenProjectPanel.ui" line="209"/>
-        <source>Open project ...</source>
+        <source>Open project...</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -4380,25 +4398,25 @@ To determine it, run batch processing in the step &quot;Select Content&quot; or 
 <context>
     <name>OcrEngine</name>
     <message>
-        <location filename="../core/OcrEngine.cpp" line="182"/>
+        <location filename="../core/OcrEngine.cpp" line="190"/>
         <source>Could not load the language files &quot;%1&quot; from %2.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/OcrEngine.cpp" line="215"/>
+        <location filename="../core/OcrEngine.cpp" line="228"/>
         <source>Text recognition isn&apos;t initialized.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/OcrEngine.cpp" line="240"/>
+        <location filename="../core/OcrEngine.cpp" line="253"/>
         <source>Canceled.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/OcrEngine.cpp" line="219"/>
-        <location filename="../core/OcrEngine.cpp" line="228"/>
+        <location filename="../core/OcrEngine.cpp" line="232"/>
         <location filename="../core/OcrEngine.cpp" line="241"/>
-        <location filename="../core/OcrEngine.cpp" line="248"/>
+        <location filename="../core/OcrEngine.cpp" line="254"/>
+        <location filename="../core/OcrEngine.cpp" line="261"/>
         <source>Text recognition failed.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4459,11 +4477,6 @@ To determine it, run batch processing in the step &quot;Select Content&quot; or 
 <context>
     <name>OcrPanel</name>
     <message>
-        <location filename="../app/OcrPanel.cpp" line="33"/>
-        <source>More languages ...</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <location filename="../app/OcrPanel.cpp" line="34"/>
         <source>Download more languages from the internet.</source>
         <translation type="unfinished"></translation>
@@ -4486,6 +4499,11 @@ To determine it, run batch processing in the step &quot;Select Content&quot; or 
     <message>
         <location filename="../app/OcrPanel.cpp" line="55"/>
         <source>No language files were found. Download them with &quot;More languages&quot;, or put *.traineddata files (from tessdata_best) into one of these folders:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/OcrPanel.cpp" line="33"/>
+        <source>More languages...</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -4639,6 +4657,11 @@ To determine it, run batch processing in the step &quot;Select Content&quot; or 
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <location filename="../app/OutOfMemoryDialog.ui" line="330"/>
+        <source>Save project as...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <location filename="../app/OutOfMemoryDialog.ui" line="141"/>
         <source>Sometimes your source images may have wrong DPI embedded into them. ScanTailor OCR tries to detect those, but it&apos;s not always easy to tell. You may need to check the images in the &quot;Fix DPI of All Images&quot; dialog in the Tools menu.</source>
         <translation type="unfinished"></translation>
@@ -4646,11 +4669,6 @@ To determine it, run batch processing in the step &quot;Select Content&quot; or 
     <message>
         <location filename="../app/OutOfMemoryDialog.ui" line="307"/>
         <source>Save project</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/OutOfMemoryDialog.ui" line="330"/>
-        <source>Save project as ...</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -4910,7 +4928,7 @@ To determine it, run batch processing in the step &quot;Select Content&quot; or 
         <location filename="../app/ProjectFilesDialog.ui" line="40"/>
         <location filename="../app/ProjectFilesDialog.ui" line="59"/>
         <location filename="../app/ProjectFilesDialog.ui" line="78"/>
-        <source>Browse ...</source>
+        <source>Browse...</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -5175,22 +5193,22 @@ Opening it will access these network locations. Only open projects from sources 
 <context>
     <name>ProjectReader</name>
     <message>
-        <location filename="../core/ProjectReader.cpp" line="107"/>
+        <location filename="../core/ProjectReader.cpp" line="114"/>
         <source>Unable to open the project file.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/ProjectReader.cpp" line="109"/>
+        <location filename="../core/ProjectReader.cpp" line="116"/>
         <source>The project file is damaged.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/ProjectReader.cpp" line="111"/>
+        <location filename="../core/ProjectReader.cpp" line="118"/>
         <source>The project file is not compatible with this version of ScanTailor OCR. Open it with a newer or matching version of ScanTailor OCR.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/ProjectReader.cpp" line="115"/>
+        <location filename="../core/ProjectReader.cpp" line="122"/>
         <source>Unable to interpret the project file.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5256,7 +5274,7 @@ Opening it will access these network locations. Only open projects from sources 
     </message>
     <message>
         <location filename="../app/RelinkingDialog.ui" line="49"/>
-        <source>Browse ...</source>
+        <source>Browse...</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -5286,7 +5304,7 @@ Opening it will access these network locations. Only open projects from sources 
     </message>
     <message>
         <location filename="../app/RelinkingDialog.ui" line="136"/>
-        <source>Locate ...</source>
+        <source>Locate...</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -5324,7 +5342,7 @@ would both become
     </message>
     <message>
         <location filename="../app/RelinkingDialog.cpp" line="255"/>
-        <source>Checking files ...</source>
+        <source>Checking files...</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -5646,12 +5664,12 @@ would both become
 <context>
     <name>StageListView</name>
     <message>
-        <location filename="../core/gui/StageListView.cpp" line="105"/>
+        <location filename="../core/gui/StageListView.cpp" line="109"/>
         <source>Process all pages in this step</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/gui/StageListView.cpp" line="398"/>
+        <location filename="../core/gui/StageListView.cpp" line="402"/>
         <source>Export</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5797,7 +5815,17 @@ would both become
     </message>
     <message>
         <location filename="../app/TessdataDownloadDialog.cpp" line="85"/>
-        <source>Loading the list of languages from GitHub ...</source>
+        <source>Loading the list of languages from GitHub...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/TessdataDownloadDialog.cpp" line="206"/>
+        <source>Downloading...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/TessdataDownloadDialog.cpp" line="218"/>
+        <source>Downloading... %1 of %2</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -5815,16 +5843,6 @@ Without an internet connection, the installed languages can still be used. Langu
     <message>
         <location filename="../app/TessdataDownloadDialog.cpp" line="163"/>
         <source>installed</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/TessdataDownloadDialog.cpp" line="206"/>
-        <source>Downloading ...</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/TessdataDownloadDialog.cpp" line="218"/>
-        <source>Downloading ... %1 of %2</source>
         <translation type="unfinished"></translation>
     </message>
     <message numerus="yes">
@@ -6301,6 +6319,11 @@ Without an internet connection, the installed languages can still be used. Langu
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <location filename="../core/filters/deskew/ui/OptionsWidget.ui" line="259"/>
+        <source>Apply to...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <location filename="../core/filters/deskew/ui/OptionsWidget.cpp" line="37"/>
         <location filename="../app/DefaultParamsDialog.cpp" line="245"/>
         <source>Content</source>
@@ -6315,11 +6338,6 @@ Without an internet connection, the installed languages can still be used. Langu
     <message>
         <location filename="../core/filters/deskew/ui/OptionsWidget.ui" line="146"/>
         <source>Oblique</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/deskew/ui/OptionsWidget.ui" line="259"/>
-        <source>Apply to ...</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -6372,6 +6390,11 @@ Without an internet connection, the installed languages can still be used. Langu
 <context>
     <name>fix_orientation::OptionsWidget</name>
     <message>
+        <location filename="../core/filters/fix_orientation/ui/OptionsWidget.ui" line="56"/>
+        <source>Detect...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <location filename="../core/filters/fix_orientation/ui/OptionsWidget.ui" line="81"/>
         <source>Rotate and Trim</source>
         <translation type="unfinished"></translation>
@@ -6397,38 +6420,44 @@ Without an internet connection, the installed languages can still be used. Langu
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/fix_orientation/ui/OptionsWidget.ui" line="185"/>
+        <location filename="../core/filters/fix_orientation/ui/OptionsWidget.ui" line="175"/>
+        <location filename="../core/filters/fix_orientation/ui/OptionsWidget.ui" line="191"/>
         <source>Shows where the top edge of the original image points after the rotation.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/fix_orientation/ui/OptionsWidget.ui" line="213"/>
+        <location filename="../core/filters/fix_orientation/ui/OptionsWidget.ui" line="206"/>
         <source>Trim</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/fix_orientation/ui/OptionsWidget.ui" line="245"/>
+        <location filename="../core/filters/fix_orientation/ui/OptionsWidget.ui" line="238"/>
         <source>Top:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/fix_orientation/ui/OptionsWidget.ui" line="262"/>
+        <location filename="../core/filters/fix_orientation/ui/OptionsWidget.ui" line="255"/>
         <source>Bottom:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/fix_orientation/ui/OptionsWidget.ui" line="279"/>
+        <location filename="../core/filters/fix_orientation/ui/OptionsWidget.ui" line="272"/>
         <source>Left:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/fix_orientation/ui/OptionsWidget.ui" line="296"/>
+        <location filename="../core/filters/fix_orientation/ui/OptionsWidget.ui" line="289"/>
         <source>Right:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/fix_orientation/ui/OptionsWidget.ui" line="350"/>
+        <location filename="../core/filters/fix_orientation/ui/OptionsWidget.ui" line="343"/>
         <source>Applies the rotation and the trim of this page to other pages.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/fix_orientation/ui/OptionsWidget.ui" line="346"/>
+        <source>Apply to...</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -6442,23 +6471,13 @@ Without an internet connection, the installed languages can still be used. Langu
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/fix_orientation/ui/OptionsWidget.ui" line="56"/>
-        <source>Detect ...</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/fix_orientation/ui/OptionsWidget.ui" line="220"/>
+        <location filename="../core/filters/fix_orientation/ui/OptionsWidget.ui" line="213"/>
         <source>Enable manual trim</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../core/filters/fix_orientation/ui/OptionsWidget.ui" line="118"/>
         <source>Rotate left</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/fix_orientation/ui/OptionsWidget.ui" line="353"/>
-        <source>Apply to ...</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -6713,6 +6732,17 @@ Without an internet connection, the installed languages can still be used. Langu
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="105"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="197"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="2249"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="2438"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="2650"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="2767"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="2919"/>
+        <source>Apply to...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <location filename="../core/filters/output/ui/OptionsWidget.ui" line="130"/>
         <source>Content</source>
         <translation type="unfinished"></translation>
@@ -6751,6 +6781,11 @@ Without an internet connection, the installed languages can still be used. Langu
     <message>
         <location filename="../core/filters/output/ui/OptionsWidget.ui" line="307"/>
         <source>Pictures from:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="378"/>
+        <source>Detect...</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -7055,11 +7090,6 @@ Without an internet connection, the installed languages can still be used. Langu
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="378"/>
-        <source>Detect ...</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <location filename="../core/filters/output/ui/OptionsWidget.ui" line="1647"/>
         <source>Splits the image into color segments and colors the black and white mask.</source>
         <translation type="unfinished"></translation>
@@ -7213,17 +7243,6 @@ None: each letter keeps its own average color. Posterize: fixed color levels. K-
     <message>
         <location filename="../core/filters/output/ui/OptionsWidget.ui" line="2616"/>
         <source>Even out letter widths</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="105"/>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="197"/>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="2249"/>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="2438"/>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="2650"/>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="2767"/>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="2919"/>
-        <source>Apply to ...</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -7829,11 +7848,6 @@ None: each letter keeps its own average color. Posterize: fixed color levels. K-
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="116"/>
-        <source>Opens a window with the DPI of all images of the project, where you can check and correct them. The same as &quot;Tools &gt; Fix DPI of All Images ...&quot;.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="548"/>
         <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="558"/>
         <source>The largest width and the largest height of all pages whose size is matched, margins included. Without an own target size, it is the output size.</source>
@@ -7872,20 +7886,18 @@ None: each letter keeps its own average color. Posterize: fixed color levels. K-
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="399"/>
-        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="773"/>
-        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="1199"/>
-        <source>Apply to ...</source>
+        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="20"/>
+        <source>Source Resolution</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="116"/>
+        <source>Opens a window with the DPI of all images of the project, where you can check and correct them. The same as &quot;Tools &gt; Fix DPI of All Images...&quot;.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="119"/>
-        <source>Fix DPI of all images ...</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="20"/>
-        <source>Source Resolution</source>
+        <source>Fix DPI of all images...</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -7911,6 +7923,13 @@ None: each letter keeps its own average color. Posterize: fixed color levels. K-
     <message>
         <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="396"/>
         <source>Applies the margins of this page to other pages.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="399"/>
+        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="773"/>
+        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="1199"/>
+        <source>Apply to...</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -8263,7 +8282,7 @@ Scale: the content is enlarged or reduced to fit the output size, within the lim
     </message>
     <message>
         <location filename="../core/filters/page_split/ui/OptionsWidget.ui" line="344"/>
-        <source>Apply to ...</source>
+        <source>Apply to...</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -8567,7 +8586,7 @@ Scale: the content is enlarged or reduced to fit the output size, within the lim
     </message>
     <message>
         <location filename="../core/filters/select_content/ui/OptionsWidget.ui" line="453"/>
-        <source>Apply to ...</source>
+        <source>Apply to...</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

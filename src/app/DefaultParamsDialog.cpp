@@ -768,25 +768,11 @@ void DefaultParamsDialog::setRotation(const OrthogonalRotation& rotation) {
 }
 
 void DefaultParamsDialog::setRotationPixmap() {
-  QIcon icon;
-  switch (m_orthogonalRotation.toDegrees()) {
-    case 0:
-      icon = IconProvider::getInstance().getIcon("big-up-arrow");
-      break;
-    case 90:
-      icon = IconProvider::getInstance().getIcon("big-right-arrow");
-      break;
-    case 180:
-      icon = IconProvider::getInstance().getIcon("big-down-arrow");
-      break;
-    case 270:
-      icon = IconProvider::getInstance().getIcon("big-left-arrow");
-      break;
-    default:
-      assert(!"Unreachable");
-  }
-
+  const int degrees = m_orthogonalRotation.toDegrees();
+  assert((degrees == 0) || (degrees == 90) || (degrees == 180) || (degrees == 270));
+  const QIcon icon = IconProvider::getInstance().getIcon(QStringLiteral("orientation-%1").arg(degrees));
   rotationIndicator->setPixmap(icon.pixmap(QSize(32, 32)));
+  rotationAngleLabel->setText(QStringLiteral("%1\u00B0").arg(degrees));
 }
 
 void DefaultParamsDialog::layoutModeToggled(const bool manual) {

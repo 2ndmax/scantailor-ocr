@@ -100,6 +100,18 @@ bool usesQuality(const QComboBox* box) {
   const auto compression = static_cast<PdfCompression>(box->currentData().toInt());
   return (compression == PdfCompression::JPEG) || (compression == PdfCompression::JPEG2000);
 }
+
+QPixmap makeMarkPixmap(const ThumbnailBase::Mark mark, const qreal dpr) {
+  constexpr int side = 18;
+  QPixmap pixmap(qRound(side * dpr), qRound(side * dpr));
+  pixmap.setDevicePixelRatio(dpr);
+  pixmap.fill(Qt::transparent);
+  QPainter painter(&pixmap);
+  painter.setRenderHint(QPainter::Antialiasing);
+  ThumbnailBase::drawMark(painter, QRectF(0.5, 0.5, side - 1.0, side - 1.0), mark);
+  painter.end();
+  return pixmap;
+}
 }  // namespace
 
 /**
@@ -347,14 +359,8 @@ ExportView::ExportView(std::shared_ptr<ThumbnailPixmapCache> thumbnailCache,
   m_backButton->setToolTip(
       tr("Move the selected pages one place towards the end of the export. Pages can also be moved with drag and "
          "drop."));
-  // Shown only while pages are missing or changed since the output, next to the buttons that choose the pages.
-  m_outputMissingButton = new QPushButton(tr("Output missing and changed pages"));
-  m_outputMissingButton->setToolTip(
-      tr("Process the pages not output yet or changed since the output in the Output step, then come back here."));
   listButtons->addWidget(m_allButton);
   listButtons->addWidget(m_noneButton);
-  listButtons->addSpacing(12);
-  listButtons->addWidget(m_outputMissingButton);
   listButtons->addStretch(1);
   listButtons->addWidget(m_forwardButton);
   listButtons->addWidget(m_backButton);
@@ -460,7 +466,7 @@ QWidget* ExportView::createRightPanelWidget() {
 
   auto* folderHeader = new QHBoxLayout;
   folderHeader->addWidget(new QLabel(tr("Folder:")), 1);
-  m_browseButton = new QPushButton(tr("Change ..."));
+  m_browseButton = new QPushButton(tr("Change..."));
   m_browseButton->setToolTip(tr("Choose the folder for the exported files."));
   m_browseButton->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
   folderHeader->addWidget(m_browseButton);
@@ -501,11 +507,53 @@ QWidget* ExportView::createRightPanelWidget() {
   exportLayout->addWidget(m_cancelButton, 0, Qt::AlignHCenter);
   exportLayout->addWidget(m_createButton, 0, Qt::AlignHCenter);
 
+  rightLayout->addWidget(createOutputPagesGroup());
   rightLayout->addWidget(exportGroup);
   rightLayout->addWidget(createQualityGroup());
   rightLayout->addStretch(1);
   return rightPane;
 }  // ExportView::createRightPanelWidget
+
+QWidget* ExportView::createOutputPagesGroup() {
+  auto* outputGroup = new CollapsibleGroupBox(tr("Output Pages"));
+  outputGroup->setObjectName("exportOutputPagesPanel");
+  auto* layout = new QVBoxLayout(outputGroup);
+
+  m_outputUpToDateLabel = new QLabel;
+  m_outputUpToDateLabel->setWordWrap(true);
+  layout->addWidget(m_outputUpToDateLabel);
+
+  const qreal dpr = devicePixelRatioF();
+  auto makeStatusRow = [dpr](const ThumbnailBase::Mark mark, QLabel** textLabel) {
+    auto* row = new QWidget;
+    auto* rowLayout = new QHBoxLayout(row);
+    rowLayout->setContentsMargins(0, 0, 0, 0);
+    rowLayout->setSpacing(6);
+    auto* iconLabel = new QLabel;
+    iconLabel->setPixmap(makeMarkPixmap(mark, dpr));
+    iconLabel->setFixedSize(18, 18);
+    *textLabel = new QLabel;
+    (*textLabel)->setWordWrap(true);
+    rowLayout->addWidget(iconLabel, 0, Qt::AlignTop);
+    rowLayout->addWidget(*textLabel, 1);
+    return row;
+  };
+
+  m_missingRow = makeStatusRow(ThumbnailBase::INCOMPLETE_MARK, &m_missingLabel);
+  layout->addWidget(m_missingRow);
+
+  m_outdatedRow = makeStatusRow(ThumbnailBase::OUTDATED_MARK, &m_outdatedLabel);
+  layout->addWidget(m_outdatedRow);
+
+  m_outputMissingButton = new QPushButton(tr("Output missing and changed pages"));
+  m_outputMissingButton->setToolTip(
+      tr("Process the pages not output yet or changed since the output in the Output step, then come back here."));
+  m_outputMissingButton->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+  layout->addSpacing(4);
+  layout->addWidget(m_outputMissingButton, 0, Qt::AlignHCenter);
+
+  return outputGroup;
+}  // ExportView::createOutputPagesGroup
 
 QWidget* ExportView::createQualityGroup() {
   // Quality: the compression of the ticked pages, in the output folder and in the PDF.
@@ -881,7 +929,7 @@ bool ExportView::prepareOcrExportOptions(const QString& title, ExportOptions* op
   // Only copying the language files into one folder takes noticeable time.
   const bool copying = !languages.isEmpty() && OcrLanguages::commonDir(languages).isEmpty();
   if (copying) {
-    showStatus(tr("Copying language files ..."));
+    showStatus(tr("Copying language files..."));
     QApplication::setOverrideCursor(Qt::WaitCursor);
   }
   QString error;
@@ -958,7 +1006,7 @@ void ExportView::startExport() {
   m_runningFormats = formats;
   m_progressBar->setRange(0, pageCount);
   m_progressBar->setValue(0);
-  showStatus(options.runsTextRecognition() ? tr("Recognizing the text and exporting ...") : tr("Exporting ..."));
+  showStatus(options.runsTextRecognition() ? tr("Recognizing the text and exporting...") : tr("Exporting..."));
   setRunning(true);
   m_thread->start();
 }  // ExportView::startExport
@@ -968,7 +1016,7 @@ void ExportView::cancelExport() {
     return;
   }
   m_job->cancel();
-  showStatus(tr("Canceling ..."));
+  showStatus(tr("Canceling..."));
   m_cancelButton->setEnabled(false);
 }
 
@@ -1086,21 +1134,29 @@ int ExportView::updateSelectionControls(const bool running) {
     }
   }
   const int checked = checkedCount();
-  // Each statement is a sentence of its own.
   m_selectionLabel->setText(tr("%1 of %2 output pages selected.").arg(checked).arg(available));
-  const int missing = m_pageList->count() - available;
-  if (missing > 0) {
-    m_selectionLabel->setText(m_selectionLabel->text() + QLatin1Char(' ')
-                              + tr("%n page(s) not output yet.", nullptr, missing));
-  }
+
+  const int total = m_pageList->count();
+  const int missing = total - available;
   const int outdated = static_cast<int>(
       std::count_if(m_entries.begin(), m_entries.end(), [](const Entry& entry) { return entry.page.isOutdated(); }));
+  const bool needsOutput = (missing > 0) || (outdated > 0);
+
+  m_outputUpToDateLabel->setVisible(!needsOutput);
+  if (!needsOutput) {
+    m_outputUpToDateLabel->setText((total == 0) ? tr("No pages in the project.")
+                                                : tr("All %n page(s) are up to date.", nullptr, total));
+  }
+  m_missingRow->setVisible(missing > 0);
+  if (missing > 0) {
+    m_missingLabel->setText(tr("%n page(s) not output yet.", nullptr, missing));
+  }
+  m_outdatedRow->setVisible(outdated > 0);
   if (outdated > 0) {
-    m_selectionLabel->setText(m_selectionLabel->text() + QLatin1Char(' ')
-                              + tr("%n page(s) changed since the output.", nullptr, outdated));
+    m_outdatedLabel->setText(tr("%n page(s) changed since the output.", nullptr, outdated));
   }
 
-  m_outputMissingButton->setVisible((missing > 0) || (outdated > 0));
+  m_outputMissingButton->setVisible(needsOutput);
   m_outputMissingButton->setEnabled(!running);
 
   const bool hasSelection = !m_pageList->selectedItems().isEmpty();

@@ -450,7 +450,7 @@
            <string>Applies the page box and the content box of this page, with the settings of the content detection, to other pages.</string>
           </property>
           <property name="text">
-           <string>Apply to ...</string>
+           <string>Apply to...</string>
           </property>
          </widget>
         </item>

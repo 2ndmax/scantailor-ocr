@@ -138,6 +138,7 @@ class ExportView : public QWidget {
 
   QWidget* createOptionsWidget();
   QWidget* createRightPanelWidget();
+  QWidget* createOutputPagesGroup();
   QWidget* createQualityGroup();
 
   /** Greys out the panels that the chosen formats don't use. */
@@ -300,6 +301,11 @@ class ExportView : public QWidget {
   QLabel* m_selectionLabel = nullptr;
   QPushButton* m_allButton = nullptr;
   QPushButton* m_noneButton = nullptr;
+  QLabel* m_outputUpToDateLabel = nullptr;
+  QWidget* m_missingRow = nullptr;
+  QLabel* m_missingLabel = nullptr;
+  QWidget* m_outdatedRow = nullptr;
+  QLabel* m_outdatedLabel = nullptr;
   QPushButton* m_outputMissingButton = nullptr;
   QPushButton* m_forwardButton = nullptr;
   QPushButton* m_backButton = nullptr;

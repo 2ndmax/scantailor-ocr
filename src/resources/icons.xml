@@ -102,6 +102,18 @@
   <icon name="big-up-arrow" styled="on">
     <file>:/icons/big-up-arrow.svg</file>
   </icon>
+  <icon name="orientation-0" paper="on">
+    <file>:/icons/orientation-0.svg</file>
+  </icon>
+  <icon name="orientation-90" paper="on">
+    <file>:/icons/orientation-90.svg</file>
+  </icon>
+  <icon name="orientation-180" paper="on">
+    <file>:/icons/orientation-180.svg</file>
+  </icon>
+  <icon name="orientation-270" paper="on">
+    <file>:/icons/orientation-270.svg</file>
+  </icon>
   <icon name="object-rotate-left" styled="on">
     <file>:/icons/object-rotate-left.svg</file>
   </icon>
