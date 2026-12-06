@@ -46,6 +46,12 @@ class ProjectOpeningContext : public QObject {
 
  private:
   /**
+   * If the project references network (UNC) paths, asks the user for confirmation before
+   * accessing them. Returns false if opening should be aborted.
+   */
+  bool confirmUncPaths();
+
+  /**
    * For a project saved by ScanTailor Advanced: tells that saving it makes it unusable there. For a
    * project file with damaged images: tells that saving it removes them from the file. In both cases
    * offers to make a backup copy first. Returns false if the project is not to be opened.

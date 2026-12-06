@@ -823,4 +823,45 @@ BOOST_AUTO_TEST_CASE(test_project_reader_rejects_traversal_file_name_and_invalid
   BOOST_CHECK(reader.pages()->toImageFileInfo().at(0).fileInfo().fileName() == QLatin1String("valid.png"));
 }
 
+BOOST_AUTO_TEST_CASE(test_project_reader_detects_unc_paths) {
+  BOOST_CHECK(ProjectReader::isUncPath(QStringLiteral("//server/share")));
+  BOOST_CHECK(ProjectReader::isUncPath(QStringLiteral("\\\\server\\share")));
+  BOOST_CHECK(ProjectReader::isUncPath(QStringLiteral("\\\\?\\UNC\\server\\share")));
+  BOOST_CHECK(!ProjectReader::isUncPath(QStringLiteral("///local/path")));
+  BOOST_CHECK(!ProjectReader::isUncPath(QStringLiteral("/local/path")));
+  BOOST_CHECK(!ProjectReader::isUncPath(QStringLiteral("C:\\local\\path")));
+  BOOST_CHECK(!ProjectReader::isUncPath(QStringLiteral("relative/path")));
+  BOOST_CHECK(!ProjectReader::isUncPath(QString()));
+
+  QDomDocument doc;
+  const QByteArray xml = R"xml(
+    <project version="3" outputDirectory="//server-a/share/out" layoutDirection="LTR">
+      <directories>
+        <directory id="1" path="\\server-b\scans"/>
+        <directory id="2" path="//server-a/share/out"/>
+        <directory id="3" path="/local/scans"/>
+      </directories>
+      <files/>
+      <images/>
+      <pages/>
+    </project>
+  )xml";
+  BOOST_REQUIRE(doc.setContent(xml));
+  const ProjectReader reader(doc, QString());
+  const QStringList unc = reader.uncPaths();
+  BOOST_REQUIRE_EQUAL(unc.size(), 2);
+  BOOST_CHECK(unc.at(0) == QLatin1String("//server-a/share/out"));
+  BOOST_CHECK(unc.at(1) == QLatin1String("\\\\server-b\\scans"));
+
+  QDomDocument localDoc;
+  BOOST_REQUIRE(localDoc.setContent(QByteArray(R"xml(
+    <project version="3" outputDirectory="/tmp/out" layoutDirection="LTR">
+      <directories><directory id="1" path="/tmp/scans"/></directories>
+      <files/><images/><pages/>
+    </project>
+  )xml")));
+  const ProjectReader localReader(localDoc, QString());
+  BOOST_CHECK(localReader.uncPaths().isEmpty());
+}
+
 BOOST_AUTO_TEST_SUITE_END()

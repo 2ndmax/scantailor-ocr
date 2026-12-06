@@ -383,6 +383,28 @@ std::vector<QString> ProjectReader::directories() const {
   return dirs;
 }
 
+bool ProjectReader::isUncPath(const QString& path) {
+  if (path.size() <= 2) {
+    return false;
+  }
+  const auto isSep = [](const QChar c) { return (c == QLatin1Char('/')) || (c == QLatin1Char('\\')); };
+  return isSep(path.at(0)) && isSep(path.at(1)) && !isSep(path.at(2));
+}
+
+QStringList ProjectReader::uncPaths() const {
+  QStringList out;
+  auto addIfUnc = [&out](const QString& candidate) {
+    if (isUncPath(candidate) && !out.contains(candidate)) {
+      out.push_back(candidate);
+    }
+  };
+  addIfUnc(m_outDir);
+  for (const QString& dir : directories()) {
+    addIfUnc(dir);
+  }
+  return out;
+}
+
 ProjectReader::FileRecord ProjectReader::getFileRecord(int id) const {
   const auto it(m_fileMap.find(id));
   if (it != m_fileMap.end()) {

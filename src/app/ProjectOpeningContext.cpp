@@ -10,6 +10,7 @@
 #include <QMessageBox>
 #include <QPushButton>
 #include <QStringList>
+#include <algorithm>
 #include <cassert>
 
 #include "DefaultParamsProvider.h"
@@ -40,7 +41,7 @@ void ProjectOpeningContext::proceed() {
   }
   m_reader = std::move(result.reader);
 
-  if (!confirmOpening()) {
+  if (!confirmUncPaths() || !confirmOpening()) {
     deleteLater();
     return;
   }
@@ -70,6 +71,31 @@ QString profileDisplayName() {
   return name;
 }
 }  // namespace
+
+bool ProjectOpeningContext::confirmUncPaths() {
+  const QStringList unc = m_reader->uncPaths();
+  if (unc.isEmpty()) {
+    return true;
+  }
+  QStringList lines;
+  const int shown = std::min<int>(static_cast<int>(unc.size()), 5);
+  for (int i = 0; i < shown; ++i) {
+    lines << QDir::toNativeSeparators(unc.at(i));
+  }
+  if (unc.size() > shown) {
+    lines << tr("... and %n more", nullptr, static_cast<int>(unc.size() - shown));
+  }
+  QMessageBox box(QMessageBox::Warning, tr("Network Paths in Project"),
+                  tr("This project references network (UNC) paths:\n\n%1\n\n"
+                     "Opening it will access these network locations. Only open projects from sources you trust.")
+                      .arg(lines.join('\n')),
+                  QMessageBox::NoButton, m_parent);
+  QPushButton* openButton = box.addButton(tr("Open anyway"), QMessageBox::AcceptRole);
+  QPushButton* cancelButton = box.addButton(QMessageBox::Cancel);
+  box.setDefaultButton(cancelButton);
+  box.exec();
+  return box.clickedButton() == openButton;
+}
 
 bool ProjectOpeningContext::confirmOpening() {
   const bool olderVersion = m_reader->isFromOlderVersion();

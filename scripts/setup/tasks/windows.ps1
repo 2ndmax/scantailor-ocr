@@ -226,10 +226,10 @@ $stepGit = {
 
 # --- Step 3: vcpkg ----------------------------------------------------------------------------
 
-# REVIEW-NOTE (2026-10): the vcpkg ZIP/clone (master) and the OCR language files (tessdata_best,
-# branch main) are downloaded over HTTPS without a pinned commit or checksum -> a changed upstream
-# file is installed unchecked. Not fixed because this sets up the developer's own machine from the
-# projects' own GitHub repositories; release.yml pins and checks the language files it ships.
+# REVIEW-NOTE (2026-10): the vcpkg ZIP/clone (master) is downloaded over HTTPS without a pinned
+# commit or checksum -> a changed upstream file is installed unchecked. Not fixed because this sets
+# up the developer's own machine from Microsoft's vcpkg repository (pinning would quickly go stale);
+# the bundled OCR language files (tessdata_best) below are pinned and SHA-256-verified as in release.yml.
 function Get-Vcpkg {
     if (Test-Path "$VcpkgDir\bootstrap-vcpkg.bat") { return $true }
     if ((Test-Path $VcpkgDir) -and (Get-ChildItem $VcpkgDir -Force | Select-Object -First 1)) {
@@ -321,13 +321,27 @@ $stepBuild = {
     Write-Host "Built: $BuildDir\scantailor-ocr.exe"
 
     $tessdata = "$BuildDir\tessdata"
+    $tessdataCommit = 'e12c65a915945e4c28e237a9b52bc4a8f39a0cec'
+    $tessdataHashes = @{
+        'deu' = '8407331d6aa0229dc927685c01a7938fc5a641d1a9524f74838cdac599f0d06e'
+        'eng' = '8280aed0782fe27257a68ea10fe7ef324ca0f8d85bd2fd145d1c2b560bcb66ba'
+    }
     $languages = @('deu', 'eng') | Where-Object { -not (Test-Path "$tessdata\$_.traineddata") }
     if ($languages -and (Read-YesNo 'Download the OCR languages German and English (about 24 MB)?' $true)) {
         New-Item -ItemType Directory -Force $tessdata | Out-Null
         foreach ($language in $languages) {
-            # Unpinned, see the REVIEW-NOTE at Get-Vcpkg.
-            $url = "https://github.com/tesseract-ocr/tessdata_best/raw/main/$language.traineddata"
-            if (-not (Save-Download $url "$tessdata\$language.traineddata" $log)) { return $false }
+            $url = "https://github.com/tesseract-ocr/tessdata_best/raw/$tessdataCommit/$language.traineddata"
+            $dest = "$tessdata\$language.traineddata"
+            if (-not (Save-Download $url $dest $log)) { return $false }
+            $actualHash = (Get-FileHash -Algorithm SHA256 $dest).Hash.ToLowerInvariant()
+            $expectedHash = $tessdataHashes[$language]
+            if ($actualHash -ne $expectedHash) {
+                Remove-Item -LiteralPath $dest -Force -ErrorAction SilentlyContinue
+                $msg = "Checksum mismatch for $language.traineddata (expected $expectedHash, got $actualHash)."
+                Add-LogLine $log "# ERROR: $msg"
+                Write-Host $msg -ForegroundColor Red
+                return $false
+            }
         }
     }
     if (Read-YesNo 'Run the tests (a few minutes)?' $false) {

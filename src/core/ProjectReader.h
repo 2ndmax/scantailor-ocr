@@ -7,6 +7,7 @@
 #include <QCoreApplication>
 #include <QDomDocument>
 #include <QString>
+#include <QStringList>
 #include <Qt>
 #include <memory>
 #include <unordered_map>
@@ -94,6 +95,18 @@ class ProjectReader : public ProjectIdReader {
    * project has its input directory there.
    */
   std::vector<QString> directories() const;
+
+  /**
+   * Returns true if \p path is a network (UNC) or Win32 device-namespace path
+   * (starts with two slashes/backslashes followed by a host or prefix character).
+   */
+  static bool isUncPath(const QString& path);
+
+  /**
+   * Returns deduplicated network (UNC) paths referenced by this project's output
+   * directory or image directories, in encounter order.
+   */
+  QStringList uncPaths() const;
 
   ImageId imageId(int numericId) const override;
 

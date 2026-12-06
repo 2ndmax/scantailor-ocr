@@ -7146,4 +7146,31 @@ BOOST_AUTO_TEST_CASE(test_render_contact_sheet_rejects_oversized_and_overflow_ge
   BOOST_CHECK(res2.image.isNull());
 }
 
+BOOST_AUTO_TEST_CASE(test_command_line_warns_on_unc_project_paths) {
+  QTemporaryDir dir;
+  BOOST_REQUIRE(dir.isValid());
+  const QString projectFile = QDir(dir.path()).absoluteFilePath("unc.ScanTailor");
+  QFile f(projectFile);
+  BOOST_REQUIRE(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+  f.write(R"xml(
+<project version="3" outputDirectory="//nonexistent.invalid/share/out" layoutDirection="LTR">
+  <directories>
+    <directory id="1" path="\\nonexistent.invalid\share\scans"/>
+  </directories>
+  <files/>
+  <images/>
+  <pages/>
+</project>
+)xml");
+  f.close();
+
+  QString out;
+  QString err;
+  QTextStream outStream(&out);
+  QTextStream errStream(&err);
+  BOOST_CHECK_EQUAL(CommandLineRun::projectInfo(projectFile, outStream, errStream), CommandLineRun::PROJECT_UNUSABLE);
+  BOOST_CHECK(err.contains(QLatin1String("network (UNC) paths")));
+  BOOST_CHECK(err.contains(QLatin1String("nonexistent.invalid")));
+}
+
 BOOST_AUTO_TEST_SUITE_END()

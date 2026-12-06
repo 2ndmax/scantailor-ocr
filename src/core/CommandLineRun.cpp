@@ -572,6 +572,18 @@ std::optional<ProjectSession> createFolderProject(const CommandLineRun::Options&
 }
 
 bool checkReadableProject(const ProjectReader& reader, const bool allowEmptyProject, QTextStream& err) {
+  if (const QStringList unc = reader.uncPaths(); !unc.isEmpty()) {
+    QStringList shown;
+    const int limit = std::min<int>(static_cast<int>(unc.size()), 5);
+    for (int i = 0; i < limit; ++i) {
+      shown << nativePath(unc.at(i));
+    }
+    QString listed = shown.join(QStringLiteral(", "));
+    if (unc.size() > limit) {
+      listed += QStringLiteral(" (+%1)").arg(unc.size() - limit);
+    }
+    err << CommandLineRun::tr("Warning: project references network (UNC) paths: %1").arg(listed) << Qt::endl;
+  }
   // The app asks what to do with these; here they are left to the app.
   if (reader.isFromOlderVersion()) {
     err << CommandLineRun::tr(
