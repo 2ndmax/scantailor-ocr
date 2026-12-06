@@ -40,6 +40,8 @@ MAX_STDERR_TAIL = 64 * 1024
 MAX_PROGRESS_EVENTS = 1000
 MAX_FINISHED_JOBS = 100
 CANCEL_WAIT_TIMEOUT = 30.0
+CANCEL_GRACE_SECONDS = 10.0
+DEFAULT_JOB_TIMEOUT_SECONDS = 3600.0
 
 
 def _tool_error(message: str) -> NoReturn:
@@ -144,18 +146,29 @@ class Job:
     """One running or finished CLI run."""
 
     def __init__(
-        self, job_id: str, cli: Path, project_key: str, report_dir: Path, report_path: Path
+        self,
+        job_id: str,
+        cli: Path,
+        project_key: str,
+        report_dir: Path,
+        report_path: Path,
+        *,
+        cancel_grace: float = CANCEL_GRACE_SECONDS,
+        run_timeout: float = DEFAULT_JOB_TIMEOUT_SECONDS,
     ):
         self.id = job_id
         self.cli = cli
         self.project_key = project_key
         self.report_dir = report_dir
         self.report_path = report_path
+        self.cancel_grace = cancel_grace
+        self.run_timeout = run_timeout
         self.args: list[str] = []
         self.process: Any = None
         self.stdout_task: asyncio.Task | None = None
         self.stderr_task: asyncio.Task | None = None
         self.wait_task: asyncio.Task | None = None
+        self.cancel_escalation_task: asyncio.Task | None = None
         self.finished = asyncio.Event()
 
         self.state = "running"
@@ -261,7 +274,29 @@ class Job:
                 self.message = "CLI process was not started."
                 return
             try:
-                await self.process.wait()
+                if self.run_timeout > 0:
+                    await asyncio.wait_for(self.process.wait(), timeout=self.run_timeout)
+                else:
+                    await self.process.wait()
+            except TimeoutError:
+                logger.warning(
+                    "CLI run %s timed out after %.1fs; killing", self.id, self.run_timeout
+                )
+                with contextlib.suppress(Exception):
+                    self.process.kill()
+                with contextlib.suppress(Exception):
+                    await self.process.wait()
+                for task in (self.stdout_task, self.stderr_task):
+                    if task is not None and not task.done():
+                        task.cancel()
+                        with contextlib.suppress(asyncio.CancelledError, Exception):
+                            await task
+                with contextlib.suppress(Exception):
+                    await self.process.aclose()
+                shutil.rmtree(self.report_dir, ignore_errors=True)
+                self.state = "crashed"
+                self.message = f"CLI run timed out after {self.run_timeout:g}s."
+                return
             except Exception as exc:  # pragma: no cover - defensive
                 logger.exception("waiting for CLI failed: %s", exc)
             self.exit_code = self.process.returncode
@@ -280,6 +315,10 @@ class Job:
                 self.message = str(exc) or "Failed to finalize CLI run."
         finally:
             self.finished.set()
+            esc = self.cancel_escalation_task
+            current = asyncio.current_task()
+            if esc is not None and esc is not current and not esc.done():
+                esc.cancel()
 
     async def _finalize(self) -> None:
         report = None
@@ -325,6 +364,19 @@ class Job:
         except (ProcessLookupError, OSError) as exc:
             logger.warning("could not send cancel signal: %s", exc)
 
+    async def _escalate_cancel(self) -> None:
+        try:
+            await asyncio.wait_for(self.finished.wait(), timeout=self.cancel_grace)
+        except TimeoutError:
+            if not self.finished.is_set():
+                logger.warning(
+                    "run %s did not exit within %.1fs after cancel; killing",
+                    self.id,
+                    self.cancel_grace,
+                )
+                self.message = "CLI process did not respond to cancel and was killed."
+                await self.kill()
+
     async def cancel(self) -> None:
         if self.finished.is_set():
             self.cancel_requested = False
@@ -333,6 +385,8 @@ class Job:
             self.cancel_signal_sent = True
             self.cancel_requested = True
             await self._send_cancel()
+            if self.cancel_escalation_task is None:
+                self.cancel_escalation_task = asyncio.create_task(self._escalate_cancel())
         else:
             self.cancel_requested = True
 
@@ -361,11 +415,21 @@ class Job:
 
     async def kill(self) -> None:
         try:
+            if self.state == "running":
+                self.state = "crashed"
+                self.message = self.message or "CLI process was killed."
+            shutil.rmtree(self.report_dir, ignore_errors=True)
             if self.process is not None:
                 with contextlib.suppress(Exception):
                     self.process.kill()
-            for task in (self.stdout_task, self.stderr_task, self.wait_task):
-                if task is not None and not task.done():
+            current = asyncio.current_task()
+            for task in (
+                self.stdout_task,
+                self.stderr_task,
+                self.wait_task,
+                self.cancel_escalation_task,
+            ):
+                if task is not None and task is not current and not task.done():
                     task.cancel()
                     with contextlib.suppress(asyncio.CancelledError, Exception):
                         await task
@@ -390,6 +454,9 @@ class JobManager:
         configured_roots: list[Path],
         max_runs: int,
         max_finished_jobs: int = MAX_FINISHED_JOBS,
+        *,
+        cancel_grace: float = CANCEL_GRACE_SECONDS,
+        job_timeout: float = DEFAULT_JOB_TIMEOUT_SECONDS,
     ):
         self.cli = cli
         self.capable = capable
@@ -397,6 +464,8 @@ class JobManager:
         self.configured_roots = configured_roots
         self.max_runs = max_runs
         self.max_finished_jobs = max_finished_jobs
+        self.cancel_grace = cancel_grace
+        self.job_timeout = job_timeout
         self.jobs: dict[str, Job] = {}
         self._console_ready = False
         self._shutting_down = False
@@ -769,7 +838,15 @@ class JobManager:
         if cli_path is None:
             _tool_error("scantailor-ocr-cli is not available.")
 
-        job = Job(job_id, cli_path, project_key, report_dir, report_path)
+        job = Job(
+            job_id,
+            cli_path,
+            project_key,
+            report_dir,
+            report_path,
+            cancel_grace=self.cancel_grace,
+            run_timeout=self.job_timeout,
+        )
         job.args = args
         # Registered before the first await, so a second call at the same time sees this run
         # in the checks above.

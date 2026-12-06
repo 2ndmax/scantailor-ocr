@@ -6,6 +6,7 @@ import logging
 import os
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 from .validation import validate_cli_json
@@ -15,6 +16,27 @@ logger = logging.getLogger(__name__)
 ENV_VAR = "SCANTAILOR_OCR_CLI"
 PROFILE_LIST_TIMEOUT = 30.0
 RUN_TIMEOUT = 120.0
+
+
+def _find_in_path_windows() -> Path | None:
+    raw_path = os.environ.get("PATH", "")
+    pathext = [
+        ext if ext.startswith(".") else f".{ext}"
+        for ext in os.environ.get("PATHEXT", ".COM;.EXE;.BAT;.CMD").split(os.pathsep)
+        if ext
+    ]
+    for entry in raw_path.split(os.pathsep):
+        cleaned = entry.strip().strip('"')
+        if not cleaned or cleaned in (".", ".\\", "./"):
+            continue
+        directory = Path(cleaned)
+        if not directory.is_absolute():
+            continue
+        for ext in ("", *pathext):
+            candidate = directory / f"scantailor-ocr-cli{ext}"
+            if candidate.is_file() and os.access(candidate, os.X_OK):
+                return candidate.resolve()
+    return None
 
 
 def find_cli() -> Path | None:
@@ -31,6 +53,9 @@ def find_cli() -> Path | None:
             return candidate.resolve()
         logger.warning("%s points to a missing file: %s", ENV_VAR, candidate)
     # Standard location: none unique -> skipped.
+    # Avoid shutil.which() on Windows because it searches CWD before PATH.
+    if sys.platform == "win32":
+        return _find_in_path_windows()
     found = shutil.which("scantailor-ocr-cli")
     if found:
         return Path(found).resolve()

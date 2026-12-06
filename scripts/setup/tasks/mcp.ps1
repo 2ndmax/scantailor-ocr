@@ -86,9 +86,10 @@ function Format-FolderPath([string]$Path) {
 
 # Quotes an argument for a cmd command line when it needs it.
 function ConvertTo-CmdArg([string]$Text) {
-    if ($Text -eq '') { return '""' }
-    if ($Text -notmatch '[\s"&|<>^()]') { return $Text }
-    $escaped = [regex]::Replace($Text, '(\\*)"', '$1$1\"')
+    $escaped = $Text -replace '%', '%%'
+    if ($escaped -eq '') { return '""' }
+    if ($escaped -notmatch '[\s"&|<>^(),;=]') { return $escaped }
+    $escaped = [regex]::Replace($escaped, '(\\*)"', '$1$1\"')
     $escaped = [regex]::Replace($escaped, '(\\+)$', '$1$1')
     return "`"$escaped`""
 }

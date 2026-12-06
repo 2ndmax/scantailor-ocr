@@ -431,3 +431,124 @@ def test_run_cli_propagates_timeout_and_project_file_requires_suffix(
             )
 
     asyncio.run(main())
+
+
+class _HangingProcess:
+    def __init__(self) -> None:
+        self.returncode: int | None = None
+        self.stdout = _FakeStream()
+        self.stderr = _FakeStream()
+        self.signals: list[int] = []
+        self.killed = False
+        self.closed = False
+        self._done = asyncio.Event()
+
+    def send_signal(self, sig: int) -> None:
+        self.signals.append(sig)
+
+    def kill(self) -> None:
+        self.killed = True
+        self.returncode = -9
+        self._done.set()
+
+    async def wait(self) -> int:
+        await self._done.wait()
+        return self.returncode if self.returncode is not None else -9
+
+    async def aclose(self) -> None:
+        self.closed = True
+
+
+def test_job_cancel_escalates_to_kill_and_timeout_kills_process(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    allowed_dir = (tmp_path / "allowed").resolve()
+    allowed_dir.mkdir()
+    proj = allowed_dir / "book.ScanTailor"
+    proj.write_text("<project/>", encoding="utf-8")
+
+    monkeypatch.setattr(jobs_mod, "ensure_console", lambda: True)
+
+    # 1. cancel() escalates to kill() after cancel_grace when signal is ignored.
+    proc_cancel = _HangingProcess()
+
+    async def fake_open_cancel(*_args, **_kwargs):
+        return proc_cancel
+
+    monkeypatch.setattr(anyio, "open_process", fake_open_cancel)
+    mgr_cancel = JobManager(
+        Path("cli"),
+        True,
+        "",
+        [allowed_dir],
+        max_runs=2,
+        cancel_grace=0.05,
+        job_timeout=10.0,
+    )
+
+    async def run_cancel_case() -> None:
+        job = await mgr_cancel.start_job(_ctx(), project=str(proj))
+        await job.cancel()
+        assert len(proc_cancel.signals) == 1
+        await asyncio.wait_for(job.finished.wait(), timeout=2.0)
+        assert proc_cancel.killed is True
+        assert job.state == "crashed"
+        assert "kill" in (job.message or "").lower()
+        assert not job.report_dir.exists()
+
+    asyncio.run(run_cancel_case())
+
+    # 2. _wait() enforces run_timeout on a hung CLI process.
+    proc_timeout = _HangingProcess()
+
+    async def fake_open_timeout(*_args, **_kwargs):
+        return proc_timeout
+
+    monkeypatch.setattr(anyio, "open_process", fake_open_timeout)
+    mgr_timeout = JobManager(
+        Path("cli"),
+        True,
+        "",
+        [allowed_dir],
+        max_runs=2,
+        cancel_grace=5.0,
+        job_timeout=0.05,
+    )
+
+    async def run_timeout_case() -> None:
+        job = await mgr_timeout.start_job(_ctx(), project=str(proj))
+        await asyncio.wait_for(job.finished.wait(), timeout=2.0)
+        assert proc_timeout.killed is True
+        assert job.state == "crashed"
+        assert "timed out" in (job.message or "").lower()
+        assert not job.report_dir.exists()
+
+    asyncio.run(run_timeout_case())
+
+
+def test_find_cli_windows_skips_cwd_and_relative_entries(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cwd_dir = (tmp_path / "cwd").resolve()
+    cwd_dir.mkdir()
+    cwd_fake = cwd_dir / "scantailor-ocr-cli.exe"
+    cwd_fake.write_bytes(b"fake")
+
+    path_dir = (tmp_path / "bin").resolve()
+    path_dir.mkdir()
+    real_cli = path_dir / "scantailor-ocr-cli.exe"
+    real_cli.write_bytes(b"real")
+
+    monkeypatch.chdir(cwd_dir)
+    monkeypatch.delenv(cli_mod.ENV_VAR, raising=False)
+    monkeypatch.setattr(cli_mod.sys, "platform", "win32")
+    monkeypatch.setenv("PATHEXT", ".EXE;.CMD")
+    monkeypatch.setattr(cli_mod.os, "access", lambda _p, _m: True)
+
+    # CWD and "." in PATH must be ignored; returns None when no absolute PATH entry has it.
+    monkeypatch.setenv("PATH", f".;{cwd_dir.name}")
+    assert cli_mod.find_cli() is None
+
+    # Resolves from explicit absolute PATH directory instead of CWD.
+    monkeypatch.setenv("PATH", f".;{path_dir}")
+    assert cli_mod.find_cli() == real_cli.resolve()
