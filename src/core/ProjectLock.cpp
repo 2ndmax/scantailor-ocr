@@ -20,9 +20,19 @@ QString ProjectLock::lockFilePath(const QString& projectFile) {
   return QFileInfo(projectFile).absoluteFilePath() + QStringLiteral(".lock");
 }
 
+bool ProjectLock::holdsLockFor(const QString& projectFile) const {
+  if (!m_lockFile || projectFile.trimmed().isEmpty()) {
+    return false;
+  }
+#ifdef Q_OS_WIN
+  return m_projectFile.compare(canonicalKey(projectFile), Qt::CaseInsensitive) == 0;
+#else
+  return m_projectFile == canonicalKey(projectFile);
+#endif
+}
+
 bool ProjectLock::acquire(const QString& projectFile, LockInfo* holder) {
-  const QString key = canonicalKey(projectFile);
-  if (m_lockFile && (m_projectFile == key)) {
+  if (holdsLockFor(projectFile)) {
     return true;
   }
   release();
@@ -30,6 +40,8 @@ bool ProjectLock::acquire(const QString& projectFile, LockInfo* holder) {
   if (projectFile.trimmed().isEmpty()) {
     return false;
   }
+
+  const QString key = canonicalKey(projectFile);
 
   auto lock = std::make_unique<QLockFile>(lockFilePath(projectFile));
   // 0 disables time-based staleness: locks of live processes (e.g. a project open in the GUI for

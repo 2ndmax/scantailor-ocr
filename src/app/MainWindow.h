@@ -502,6 +502,7 @@ class MainWindow : public QMainWindow, private FilterUiInterface, private Ui::Ma
   std::shared_ptr<FilterUiSequence> m_filterUis;
   QString m_projectFile;
   ProjectLock m_projectLock;
+  ProjectLock m_pendingProjectLock;
   // The input directory of a project without images, written into the project file.
   QString m_emptyProjectInputDir;
   OutputFileNameGenerator m_outFileNameGen;

@@ -58,7 +58,7 @@ bool isImportableImage(const QFileInfo& file) {
 
 QFileInfoList importableImagesIn(const QString& dir) {
   QFileInfoList images;
-  for (const QFileInfo& file : QDir(dir).entryInfoList(QDir::Files)) {
+  for (const QFileInfo& file : QDir(dir).entryInfoList(QDir::Files | QDir::NoSymLinks)) {
     if (isImportableImage(file)) {
       images.push_back(file);
     }

@@ -11,6 +11,7 @@
 #include <OcrEngine.h>
 #include <PageId.h>
 #include <PageSequence.h>
+#include <PreviewRenderer.h>
 #include <ProcessingOptions.h>
 #include <ProjectEditApplier.h>
 #include <ProjectFiles.h>
@@ -3445,6 +3446,11 @@ BOOST_AUTO_TEST_CASE(test_project_lock_blocks_concurrent_cli_write_and_releases)
   // Hold the lock (simulating an open GUI window): CLI write run is refused with PROJECT_LOCKED (6).
   ProjectLock guiLock;
   BOOST_REQUIRE(guiLock.acquire(projectFile));
+  BOOST_CHECK(guiLock.holdsLockFor(projectFile));
+#ifdef Q_OS_WIN
+  BOOST_CHECK(guiLock.holdsLockFor(projectFile.toUpper()));
+#endif
+  BOOST_CHECK(!guiLock.holdsLockFor(dir.filePath("other.ScanTailor")));
   BOOST_CHECK(QFileInfo::exists(ProjectLock::lockFilePath(projectFile)));
   BOOST_CHECK(ProjectLock::isLockedByOther(projectFile));
 
@@ -3477,6 +3483,7 @@ BOOST_AUTO_TEST_CASE(test_project_lock_blocks_concurrent_cli_write_and_releases)
 
   // Release the lock: CLI write run succeeds and cleans up its lock file afterwards.
   guiLock.release();
+  BOOST_CHECK(!guiLock.holdsLockFor(projectFile));
   BOOST_CHECK(!QFileInfo::exists(ProjectLock::lockFilePath(projectFile)));
   {
     CommandLineRun::Options opts;
@@ -5947,6 +5954,32 @@ BOOST_AUTO_TEST_CASE(test_save_as_in_project_mode) {
     BOOST_CHECK(!QFileInfo::exists(targetProject));
   }
 
+  // 3b. ProjectLock on sourceProject also blocks --save-as so shared outputDirectory is protected.
+  {
+    QTemporaryDir dir;
+    BOOST_REQUIRE(dir.isValid());
+    const QString sourceProject = createProject(dir, 300);
+    BOOST_REQUIRE(!sourceProject.isEmpty());
+    const QString targetProject = dir.filePath("copy_while_source_locked.ScanTailor");
+    const QString sourceOutDir = dir.filePath("out");
+
+    ProjectLock sourceLock;
+    BOOST_REQUIRE(sourceLock.acquire(sourceProject));
+
+    CommandLineRun::Options opts;
+    opts.projectFile = sourceProject;
+    opts.saveAs = targetProject;
+    opts.lastStep = CommandLineRun::Options::OUTPUT;
+    QString out;
+    QString err;
+    QTextStream outStream(&out);
+    QTextStream errStream(&err);
+    BOOST_CHECK_EQUAL(CommandLineRun::run(opts, outStream, errStream, std::atomic<bool>(false)),
+                      CommandLineRun::PROJECT_LOCKED);
+    BOOST_CHECK(!QFileInfo::exists(targetProject));
+    BOOST_CHECK(QDir(sourceOutDir).entryList({QStringLiteral("*.tif")}, QDir::Files).isEmpty());
+  }
+
   // 4. Usage errors and unwritable target checks.
   {
     QTemporaryDir dir;
@@ -7074,6 +7107,43 @@ BOOST_AUTO_TEST_CASE(test_relink_allows_missing_dpi_and_respects_project_lock) {
     BOOST_CHECK_EQUAL(root["missingCount"].toInt(), 0);
     BOOST_CHECK_EQUAL(root["relinkedCount"].toInt(), 1);
   }
+}
+
+BOOST_AUTO_TEST_CASE(test_render_contact_sheet_rejects_oversized_and_overflow_geometry) {
+  QTemporaryDir dir;
+  BOOST_REQUIRE(dir.isValid());
+  const QString projectFile = createProject(dir, 300);
+  BOOST_REQUIRE(!projectFile.isEmpty());
+
+  const ProjectReader::FileResult readRes = ProjectReader::readFile(projectFile);
+  BOOST_REQUIRE(readRes.reader);
+  const ProjectSession session
+      = ProjectSession::load(*readRes.reader, DefaultParams(), ProjectSession::LoadMode::WithoutSideEffects, false);
+  const PageSequence seq = session.pages->toPageSequence(PAGE_VIEW);
+  BOOST_REQUIRE_GT(seq.numPages(), 0);
+
+  std::vector<std::pair<int, PageInfo>> manyPages;
+  manyPages.reserve(2000);
+  for (int i = 0; i < 2000; ++i) {
+    manyPages.emplace_back(i, seq.pageAt(0));
+  }
+
+  PreviewRenderer::ContactSheetOptions oversized;
+  oversized.columns = 4;
+  oversized.tileSize = 800;
+  const PreviewRenderer::ContactSheetResult res1 = PreviewRenderer::renderContactSheet(session, manyPages, oversized);
+  BOOST_CHECK(!res1.ok());
+  BOOST_CHECK(!res1.error.isEmpty());
+  BOOST_CHECK(res1.image.isNull());
+
+  PreviewRenderer::ContactSheetOptions maxTile;
+  maxTile.columns = 1;
+  maxTile.tileSize = std::numeric_limits<int>::max();
+  const PreviewRenderer::ContactSheetResult res2
+      = PreviewRenderer::renderContactSheet(session, {{0, seq.pageAt(0)}}, maxTile);
+  BOOST_CHECK(!res2.ok());
+  BOOST_CHECK(!res2.error.isEmpty());
+  BOOST_CHECK(res2.image.isNull());
 }
 
 BOOST_AUTO_TEST_SUITE_END()

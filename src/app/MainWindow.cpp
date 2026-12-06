@@ -448,8 +448,14 @@ void MainWindow::switchToNewProject(const ProjectSession& project,
   m_projectFile = projectFilePath;
   if (m_projectFile.isEmpty()) {
     m_projectLock.release();
-  } else {
-    m_projectLock.acquire(m_projectFile);
+  } else if (m_pendingProjectLock.holdsLockFor(m_projectFile)) {
+    m_projectLock.release();
+    m_projectLock = std::move(m_pendingProjectLock);
+  } else if (!m_projectLock.holdsLockFor(m_projectFile)) {
+    ProjectLock::LockInfo holder;
+    if (!m_projectLock.acquire(m_projectFile, &holder)) {
+      QMessageBox::warning(this, tr("Project Locked"), ProjectLock::formatLockedMessage(m_projectFile, holder));
+    }
   }
   // Changes to the page list (inserting, removing, splitting pages) should
   // trigger the auto-save just like switching pages does. The signal may
@@ -1845,10 +1851,11 @@ bool MainWindow::saveProjectAsTriggered() {
     return false;
   }
 
-  const QString targetKey = QDir::cleanPath(QFileInfo(projectFile).absoluteFilePath());
-  if (targetKey != m_projectLock.projectFile()) {
+  // Fixed without a test: MainWindow is not built into qt_tests; covered by ProjectLock tests in core_tests.
+  ProjectLock targetLock;
+  if (!m_projectLock.holdsLockFor(projectFile)) {
     ProjectLock::LockInfo holder;
-    if (ProjectLock::isLockedByOther(projectFile, &holder)) {
+    if (!targetLock.acquire(projectFile, &holder)) {
       QMessageBox::warning(this, tr("Project Locked"), ProjectLock::formatLockedMessage(projectFile, holder));
       return false;
     }
@@ -1856,6 +1863,10 @@ bool MainWindow::saveProjectAsTriggered() {
 
   if (!saveProjectWithFeedback(projectFile)) {
     return false;
+  }
+  if (targetLock.isLocked()) {
+    m_projectLock.release();
+    m_projectLock = std::move(targetLock);
   }
   setSavedProjectFile(projectFile);
   return true;
@@ -1865,8 +1876,11 @@ void MainWindow::setSavedProjectFile(const QString& projectFile) {
   m_projectFile = projectFile;
   if (m_projectFile.isEmpty()) {
     m_projectLock.release();
-  } else {
-    m_projectLock.acquire(m_projectFile);
+  } else if (!m_projectLock.holdsLockFor(m_projectFile)) {
+    ProjectLock::LockInfo holder;
+    if (!m_projectLock.acquire(m_projectFile, &holder)) {
+      QMessageBox::warning(this, tr("Project Locked"), ProjectLock::formatLockedMessage(m_projectFile, holder));
+    }
   }
   updateWindowTitle();
   // Importing scans needs a saved project.
@@ -1928,18 +1942,23 @@ void MainWindow::openProject(const QString& projectFile) {
 }
 
 void MainWindow::openProject(const QString& projectFile, const int selectStep) {
-  const QString targetKey = QDir::cleanPath(QFileInfo(projectFile).absoluteFilePath());
-  if (!projectFile.isEmpty() && (targetKey != m_projectLock.projectFile())) {
+  m_pendingProjectLock.release();
+  if (!projectFile.isEmpty() && !m_projectLock.holdsLockFor(projectFile)) {
     ProjectLock::LockInfo holder;
-    if (ProjectLock::isLockedByOther(projectFile, &holder)) {
+    ProjectLock pendingLock;
+    if (!pendingLock.acquire(projectFile, &holder)) {
       QMessageBox::warning(this, tr("Project Locked"), ProjectLock::formatLockedMessage(projectFile, holder));
       return;
     }
+    m_pendingProjectLock = std::move(pendingLock);
   }
   m_pendingSelectStep = selectStep;
   auto* context = new ProjectOpeningContext(this, projectFile);
   connect(context, &ProjectOpeningContext::done, this, &MainWindow::projectOpened);
-  connect(context, &QObject::destroyed, this, [this]() { m_pendingSelectStep = -1; });
+  connect(context, &QObject::destroyed, this, [this]() {
+    m_pendingProjectLock.release();
+    m_pendingSelectStep = -1;
+  });
   context->proceed();
 }
 

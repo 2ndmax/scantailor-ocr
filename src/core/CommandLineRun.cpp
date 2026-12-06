@@ -224,7 +224,7 @@ bool loadFolderFiles(const QString& inputDir,
       failed = true;
     }
   }
-  QFileInfoList all(QDir(inputDir).entryInfoList(QDir::Files));
+  QFileInfoList all(QDir(inputDir).entryInfoList(QDir::Files | QDir::NoSymLinks));
   std::sort(all.begin(), all.end(), SmartFilenameOrdering());
   for (const QFileInfo& file : all) {
     if (!usablePaths.contains(file.filePath())
@@ -248,6 +248,10 @@ std::optional<QString> resolveOutputFolder(const CommandLineRun::Options& option
                                            QTextStream& err) {
   QString outDir = project_files::defaultOutputDir(inputDir);
   if (!options.outputFolder) {
+    if (QFileInfo(outDir).isSymLink()) {
+      err << CommandLineRun::tr("Unable to create the output folder: %1").arg(nativePath(outDir)) << Qt::endl;
+      return std::nullopt;
+    }
     return outDir;
   }
   const QString folder = QFileInfo(*options.outputFolder).absoluteFilePath();
@@ -2369,6 +2373,15 @@ CommandLineRun::ExitCode CommandLineRun::run(const Options& options,
   ProjectLock projectLock;
   if (const std::optional<ExitCode> lockError = acquireRunLockIfNeeded(options, targetProjectFile, projectLock, err)) {
     return *lockError;
+  }
+  ProjectLock sourceProjectLock;
+  if (options.saveProject && options.saveAs && options.inputFolder.isEmpty()
+      && !projectLock.holdsLockFor(sourceProjectFile) && QFileInfo::exists(sourceProjectFile)) {
+    ProjectLock::LockInfo holder;
+    if (!sourceProjectLock.acquire(sourceProjectFile, &holder)) {
+      err << ProjectLock::formatLockedMessage(sourceProjectFile, holder) << Qt::endl;
+      return PROJECT_LOCKED;
+    }
   }
 
   QStringList passedOver;

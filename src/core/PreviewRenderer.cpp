@@ -15,6 +15,7 @@
 #include "PageInfo.h"
 #include "ProjectSession.h"
 #include "StageSequence.h"
+#include "base/ImageSizeLimit.h"
 #include "filters/deskew/Params.h"
 #include "filters/deskew/Settings.h"
 #include "filters/fix_orientation/Settings.h"
@@ -329,14 +330,34 @@ PreviewRenderer::ContactSheetResult PreviewRenderer::renderContactSheet(
     out.error = QStringLiteral("No pages selected for contact sheet.");
     return out;
   }
-  const int tileSize = std::max(64, options.tileSize);
-  const int cols = std::max(1, std::min(options.columns, static_cast<int>(pages.size())));
-  const int rows = (static_cast<int>(pages.size()) + cols - 1) / cols;
+  const int tileSize = std::clamp(options.tileSize, 64, ImageSizeLimit::MAX_SIDE);
+  const qint64 pageCount = static_cast<qint64>(pages.size());
+  const qint64 cols64 = std::clamp<qint64>(options.columns, 1, pageCount);
+  const qint64 rows64 = (pageCount + cols64 - 1) / cols64;
   constexpr int padding = 10;
-
-  const int sheetW = padding + cols * (tileSize + padding);
-  const int sheetH = padding + rows * (tileSize + padding);
+  const qint64 cell = static_cast<qint64>(tileSize) + padding;
+  const qint64 maxCellsPerAxis = (ImageSizeLimit::MAX_SIDE - padding) / cell;
+  if ((cols64 > maxCellsPerAxis) || (rows64 > maxCellsPerAxis)) {
+    out.error = ImageSizeLimit::errorMessage(
+        (cols64 > maxCellsPerAxis) ? (ImageSizeLimit::MAX_SIDE + 1) : (padding + cols64 * cell),
+        (rows64 > maxCellsPerAxis) ? (ImageSizeLimit::MAX_SIDE + 1) : (padding + rows64 * cell));
+    return out;
+  }
+  const qint64 sheetW64 = padding + cols64 * cell;
+  const qint64 sheetH64 = padding + rows64 * cell;
+  if (ImageSizeLimit::exceeds(sheetW64, sheetH64)) {
+    out.error = ImageSizeLimit::errorMessage(sheetW64, sheetH64);
+    return out;
+  }
+  const int cols = static_cast<int>(cols64);
+  const int rows = static_cast<int>(rows64);
+  const int sheetW = static_cast<int>(sheetW64);
+  const int sheetH = static_cast<int>(sheetH64);
   QImage sheet(sheetW, sheetH, QImage::Format_RGB32);
+  if (sheet.isNull()) {
+    out.error = QStringLiteral("Failed to allocate contact sheet image.");
+    return out;
+  }
   sheet.fill(QColor(235, 235, 235));
 
   QPainter painter(&sheet);

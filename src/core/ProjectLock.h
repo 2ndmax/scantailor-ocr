@@ -47,6 +47,8 @@ class ProjectLock {
 
   bool isLocked() const { return m_lockFile != nullptr; }
 
+  bool holdsLockFor(const QString& projectFile) const;
+
   const QString& projectFile() const { return m_projectFile; }
 
   /**

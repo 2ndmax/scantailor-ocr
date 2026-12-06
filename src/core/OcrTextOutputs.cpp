@@ -101,13 +101,16 @@ const char ALTO_END[] = "\t</Layout>\n</alto>\n";
 
 /** Whether the folder holds nothing but files named like the ALTO files of an export, so nothing else gets lost. */
 bool holdsOnlyAltoFiles(const QString& dir) {
+  if (QFileInfo(dir).isSymLink()) {
+    return false;
+  }
   // A name of an image can hold a line break outside Windows, and "." doesn't match one by default.
   static const QRegularExpression altoFileName(QStringLiteral("^[0-9]{4,}_.*\\.xml$"),
                                                QRegularExpression::DotMatchesEverythingOption);
   const QFileInfoList entries
       = QDir(dir).entryInfoList(QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot);
   return std::all_of(entries.cbegin(), entries.cend(), [](const QFileInfo& entry) {
-    return entry.isFile() && altoFileName.match(entry.fileName()).hasMatch();
+    return !entry.isSymLink() && entry.isFile() && altoFileName.match(entry.fileName()).hasMatch();
   });
 }
 
@@ -126,6 +129,10 @@ QString freeOldDirName(const QString& dir) {
  * no moment without an ALTO folder apart from the two renames, and a failed second one is undone.
  */
 bool replaceDir(const QString& newDir, const QString& targetDir, QString* error) {
+  if (QFileInfo(targetDir).isSymLink()) {
+    *error = couldNotReplaceFolder(targetDir);
+    return false;
+  }
   QDir parent;
   if (!QFileInfo::exists(targetDir)) {
     if (!parent.rename(newDir, targetDir)) {
@@ -206,6 +213,10 @@ bool OcrTextOutputs::begin(QString* error) {
 
   if (!m_settings.altoDir.isEmpty()) {
     const QFileInfo existing(m_settings.altoDir);
+    if (existing.isSymLink()) {
+      *error = couldNotReplaceFolder(m_settings.altoDir);
+      return false;
+    }
     if (existing.exists() && !existing.isDir()) {
       *error = QCoreApplication::translate("OcrTextOutputs",
                                            "There is a file named like the folder %1, so the folder could not be "
