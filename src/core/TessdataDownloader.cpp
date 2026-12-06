@@ -16,6 +16,8 @@
 #include <QRegularExpression>
 #include <QSaveFile>
 #include <QUrl>
+#include <algorithm>
+#include <cmath>
 #include <mutex>
 
 #if QT_CONFIG(ssl)
@@ -29,6 +31,9 @@ const QString kListingUrl = QStringLiteral("https://api.github.com/repos/tessera
 const QString kSuffix = QStringLiteral(".traineddata");
 // The time without any data after which a transfer is given up.
 constexpr int kTransferTimeoutMs = 30000;
+constexpr qint64 kMaxListingBytes = 8 * 1024 * 1024;
+constexpr qint64 kMaxTraineddataBytes = 256 * 1024 * 1024;
+constexpr int kMaxRedirects = 5;
 }  // namespace
 
 TessdataDownloader::TessdataDownloader(QObject* parent) : QObject(parent), m_network(new QNetworkAccessManager(this)) {
@@ -71,6 +76,25 @@ QByteArray TessdataDownloader::gitBlobSha1(const QByteArray& content) {
   return hash.result().toHex();
 }
 
+bool TessdataDownloader::isAllowedDownloadUrl(const QUrl& url) {
+  if (!url.isValid() || !url.userInfo().isEmpty()) {
+    return false;
+  }
+  if (url.scheme().compare(QLatin1String("https"), Qt::CaseInsensitive) != 0) {
+    return false;
+  }
+  const QString host = url.host().toLower();
+  static const QStringList kAllowedHosts{
+      QStringLiteral("api.github.com"),
+      QStringLiteral("raw.githubusercontent.com"),
+      QStringLiteral("github.com"),
+      QStringLiteral("objects.githubusercontent.com"),
+      QStringLiteral("release-assets.githubusercontent.com"),
+      QStringLiteral("codeload.github.com"),
+  };
+  return kAllowedHosts.contains(host);
+}
+
 QNetworkReply* TessdataDownloader::get(const QString& url, const bool githubApi) {
   QNetworkRequest request{QUrl(url)};
   // GitHub rejects requests without a user agent.
@@ -78,9 +102,19 @@ QNetworkReply* TessdataDownloader::get(const QString& url, const bool githubApi)
   if (githubApi) {
     request.setRawHeader("Accept", "application/vnd.github+json");
   }
-  // The download URLs redirect to another host.
-  request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
-  return m_network->get(request);
+  // Verify redirects manually so every target stays on HTTPS and an allowlisted GitHub host.
+  request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::UserVerifiedRedirectPolicy);
+  m_redirectCount = 0;
+  QNetworkReply* reply = m_network->get(request);
+  connect(reply, &QNetworkReply::redirected, this, [this, reply](const QUrl& redirectUrl) {
+    ++m_redirectCount;
+    if ((m_redirectCount <= kMaxRedirects) && isAllowedDownloadUrl(redirectUrl)) {
+      reply->redirectAllowed();
+    } else {
+      reply->abort();
+    }
+  });
+  return reply;
 }
 
 QString TessdataDownloader::replyError(QNetworkReply* reply) {
@@ -108,12 +142,29 @@ bool TessdataDownloader::listedFile(const QJsonObject& entry, const QString& lis
   if ((entry.value("type").toString() != "file") || !safeName.match(name).hasMatch()) {
     return false;
   }
+  const double rawSize = entry.value("size").toDouble(-1.0);
+  if (!std::isfinite(rawSize) || (rawSize <= 0.0) || (rawSize > static_cast<double>(kMaxTraineddataBytes))) {
+    return false;
+  }
+  const qint64 parsedSize = static_cast<qint64>(rawSize);
+  if ((parsedSize <= 0) || (parsedSize > kMaxTraineddataBytes)) {
+    return false;
+  }
+  const QByteArray sha = entry.value("sha").toString().toLatin1();
+  static const QRegularExpression shaHex(QStringLiteral("^[0-9a-fA-F]{40}$"));
+  if (!shaHex.match(QString::fromLatin1(sha)).hasMatch()) {
+    return false;
+  }
+  const QString url = entry.value("download_url").toString();
+  if (!isAllowedDownloadUrl(QUrl(url))) {
+    return false;
+  }
   const QString codePrefix = listingPath.isEmpty() ? QString() : listingPath + '/';
   file->code = codePrefix + name.chopped(kSuffix.size());
-  file->url = entry.value("download_url").toString();
-  file->sha = entry.value("sha").toString().toLatin1();
-  file->size = static_cast<qint64>(entry.value("size").toDouble());
-  return !file->url.isEmpty() && !file->sha.isEmpty() && OcrLanguages::isRecognitionModel(file->code);
+  file->url = url;
+  file->sha = sha.toLower();
+  file->size = parsedSize;
+  return OcrLanguages::isRecognitionModel(file->code);
 }
 
 void TessdataDownloader::fetchList() {
@@ -128,12 +179,33 @@ void TessdataDownloader::fetchList() {
 }
 
 void TessdataDownloader::requestListing(const QString& path) {
+  m_listingBuffer.clear();
+  m_listingTooLarge = false;
   m_reply = get(kListingUrl + path, true);
   m_reply->setProperty("listingPath", path);
+  connect(m_reply, &QNetworkReply::readyRead, this, &TessdataDownloader::listingReadyRead);
   connect(m_reply, &QNetworkReply::finished, this, &TessdataDownloader::listingFinished);
 }
 
+void TessdataDownloader::listingReadyRead() {
+  if (!m_reply || m_listingTooLarge) {
+    return;
+  }
+  const QByteArray chunk = m_reply->readAll();
+  if (m_listingBuffer.size() + chunk.size() > kMaxListingBytes) {
+    m_listingTooLarge = true;
+    m_listingBuffer.clear();
+    m_reply->abort();
+    return;
+  }
+  m_listingBuffer.append(chunk);
+}
+
 void TessdataDownloader::listingFinished() {
+  if (m_reply && !m_listingTooLarge && (m_reply->error() == QNetworkReply::NoError)
+      && (m_reply->bytesAvailable() > 0)) {
+    listingReadyRead();
+  }
   QNetworkReply* reply = m_reply;
   m_reply = nullptr;
   if (!reply) {
@@ -141,18 +213,28 @@ void TessdataDownloader::listingFinished() {
   }
   reply->deleteLater();
   if (m_cancelled) {
+    m_listingBuffer.clear();
     return;
   }
 
   const QString path = reply->property("listingPath").toString();
-  if (reply->error() != QNetworkReply::NoError) {
+  if (m_listingTooLarge) {
+    m_listingBuffer.clear();
+    if (path.isEmpty()) {
+      emit listReady(std::vector<TessdataFile>(), tr("GitHub sent an unexpected response."));
+      return;
+    }
+    // The script models are optional; offer the languages anyway.
+  } else if (reply->error() != QNetworkReply::NoError) {
+    m_listingBuffer.clear();
     if (path.isEmpty()) {
       emit listReady(std::vector<TessdataFile>(), replyError(reply));
       return;
     }
     // The script models are optional; offer the languages anyway.
   } else {
-    const QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
+    const QJsonDocument doc = QJsonDocument::fromJson(m_listingBuffer);
+    m_listingBuffer.clear();
     if (!doc.isArray() && path.isEmpty()) {
       emit listReady(std::vector<TessdataFile>(), tr("GitHub sent an unexpected response."));
       return;
@@ -192,16 +274,62 @@ void TessdataDownloader::download(const std::vector<TessdataFile>& files, const 
 }
 
 bool TessdataDownloader::isTargetWithinDir(const QString& targetFilePath, const QString& targetDir) {
-  QString cleanDir = QDir::cleanPath(QDir(targetDir).absolutePath());
-  if (!cleanDir.endsWith(QLatin1Char('/'))) {
-    cleanDir += QLatin1Char('/');
+  const QString cleanBase = QDir::cleanPath(QDir(targetDir).absolutePath());
+  QString cleanPrefix = cleanBase;
+  if (!cleanPrefix.endsWith(QLatin1Char('/'))) {
+    cleanPrefix += QLatin1Char('/');
   }
   const QString cleanTarget = QDir::cleanPath(QFileInfo(targetFilePath).absoluteFilePath());
 #ifdef Q_OS_WIN
-  return cleanTarget.startsWith(cleanDir, Qt::CaseInsensitive);
+  const Qt::CaseSensitivity cs = Qt::CaseInsensitive;
 #else
-  return cleanTarget.startsWith(cleanDir);
+  const Qt::CaseSensitivity cs = Qt::CaseSensitive;
 #endif
+  if (!cleanTarget.startsWith(cleanPrefix, cs)) {
+    return false;
+  }
+  const QFileInfo targetInfo(cleanTarget);
+  if (targetInfo.isSymLink()) {
+    return false;
+  }
+  const QFileInfo baseInfo(cleanBase);
+  if (baseInfo.isSymLink()) {
+    return false;
+  }
+  const QString canonicalBase = baseInfo.canonicalFilePath();
+  if (!canonicalBase.isEmpty()) {
+    QString canonicalPrefix = canonicalBase;
+    if (!canonicalPrefix.endsWith(QLatin1Char('/'))) {
+      canonicalPrefix += QLatin1Char('/');
+    }
+    QString cur = targetInfo.absolutePath();
+    QString deepestExisting;
+    while (true) {
+      const QFileInfo curInfo(cur);
+      if (curInfo.isSymLink()) {
+        return false;
+      }
+      if (deepestExisting.isEmpty() && curInfo.exists()) {
+        if (!curInfo.isDir()) {
+          return false;
+        }
+        deepestExisting = curInfo.canonicalFilePath();
+      }
+      if (cur.compare(cleanBase, cs) == 0) {
+        break;
+      }
+      const QString parent = QFileInfo(cur).absolutePath();
+      if ((parent == cur) || !parent.startsWith(cleanBase, cs)) {
+        break;
+      }
+      cur = parent;
+    }
+    if (!deepestExisting.isEmpty() && (deepestExisting.compare(canonicalBase, cs) != 0)
+        && !deepestExisting.startsWith(canonicalPrefix, cs)) {
+      return false;
+    }
+  }
+  return true;
 }
 
 void TessdataDownloader::startNextDownload() {
@@ -210,6 +338,13 @@ void TessdataDownloader::startNextDownload() {
     return;
   }
   const TessdataFile& file = m_queue.front();
+  const QUrl parsedUrl(file.url);
+  const bool urlAllowed
+      = isAllowedDownloadUrl(parsedUrl) || (m_allowLocalFileUrlsForTesting && parsedUrl.isLocalFile());
+  if (!urlAllowed || (file.size <= 0) || (file.size > kMaxTraineddataBytes)) {
+    finishDownloads(tr("Downloading \"%1\" failed: %2").arg(file.code, tr("Invalid file name.")));
+    return;
+  }
   const QString target = OcrLanguages::filePath(m_targetDir, file.code);
   // A second guard besides the name check in listedFile(): the file must end up in the folder.
   if (!isTargetWithinDir(target, m_targetDir)) {
@@ -219,6 +354,11 @@ void TessdataDownloader::startNextDownload() {
   if (!QDir().mkpath(QFileInfo(target).absolutePath())) {
     finishDownloads(
         tr("Could not create the folder %1.").arg(QDir::toNativeSeparators(QFileInfo(target).absolutePath())));
+    return;
+  }
+  // Re-check after mkpath so a pre-existing symlinked subdirectory cannot redirect QSaveFile.
+  if (!isTargetWithinDir(target, m_targetDir)) {
+    finishDownloads(tr("Could not write %1: %2").arg(QDir::toNativeSeparators(target), tr("Invalid file name.")));
     return;
   }
   // QSaveFile writes to a temporary file and only renames it on commit().
@@ -232,6 +372,7 @@ void TessdataDownloader::startNextDownload() {
   m_hash = std::make_unique<QCryptographicHash>(QCryptographicHash::Sha1);
   m_hash->addData("blob " + QByteArray::number(file.size) + '\0');
   m_bytesReceived = 0;
+  m_downloadOversized = false;
 
   m_reply = get(file.url, false);
   connect(m_reply, &QNetworkReply::readyRead, this, &TessdataDownloader::downloadReadyRead);
@@ -241,10 +382,16 @@ void TessdataDownloader::startNextDownload() {
 }
 
 void TessdataDownloader::downloadReadyRead() {
-  if (!m_reply || !m_file) {
+  if (!m_reply || !m_file || m_downloadOversized || m_queue.empty()) {
     return;
   }
   const QByteArray data = m_reply->readAll();
+  const qint64 limit = std::min(m_queue.front().size, kMaxTraineddataBytes);
+  if (data.size() > (limit - m_bytesReceived)) {
+    m_downloadOversized = true;
+    m_reply->abort();
+    return;
+  }
   m_bytesReceived += data.size();
   m_hash->addData(data);
   if (m_file->write(data) != data.size()) {
@@ -254,7 +401,8 @@ void TessdataDownloader::downloadReadyRead() {
 }
 
 void TessdataDownloader::downloadFinished() {
-  if (m_reply && (m_reply->error() == QNetworkReply::NoError) && (m_reply->bytesAvailable() > 0)) {
+  if (m_reply && !m_downloadOversized && (m_reply->error() == QNetworkReply::NoError)
+      && (m_reply->bytesAvailable() > 0)) {
     downloadReadyRead();
   }
   QNetworkReply* reply = m_reply;
@@ -268,6 +416,11 @@ void TessdataDownloader::downloadFinished() {
   if (m_cancelled) {
     m_file->cancelWriting();
     finishDownloads(QString());
+    return;
+  }
+  if (m_downloadOversized) {
+    m_file->cancelWriting();
+    finishDownloads(tr("The downloaded file of \"%1\" is incomplete or damaged. Please try again.").arg(file.code));
     return;
   }
   if (m_file->error() != QFileDevice::NoError) {

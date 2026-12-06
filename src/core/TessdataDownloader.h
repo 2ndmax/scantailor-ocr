@@ -18,6 +18,7 @@ class QJsonObject;
 class QNetworkAccessManager;
 class QNetworkReply;
 class QSaveFile;
+class QUrl;
 
 /** A language file offered for download. */
 struct TessdataFile {
@@ -71,6 +72,12 @@ class TessdataDownloader : public QObject {
   /** Returns whether \p targetFilePath resolves inside \p targetDir after cleaning relative segments. */
   static bool isTargetWithinDir(const QString& targetFilePath, const QString& targetDir);
 
+  /** Returns whether \p url uses HTTPS on an expected GitHub download host without userinfo. */
+  static bool isAllowedDownloadUrl(const QUrl& url);
+
+  /** Test-only seam allowing local file:// URLs in download() for offline unit tests. */
+  void setAllowLocalFileUrlsForTesting(bool allow) { m_allowLocalFileUrlsForTesting = allow; }
+
  signals:
   /** \p error is empty on success. */
   void listReady(const std::vector<TessdataFile>& files, const QString& error);
@@ -87,6 +94,8 @@ class TessdataDownloader : public QObject {
   QNetworkReply* get(const QString& url, bool githubApi);
 
   void requestListing(const QString& path);
+
+  void listingReadyRead();
 
   void listingFinished();
 
@@ -107,6 +116,8 @@ class TessdataDownloader : public QObject {
   // Listing.
   QStringList m_pendingListings;
   std::vector<TessdataFile> m_listedFiles;
+  QByteArray m_listingBuffer;
+  bool m_listingTooLarge = false;
 
   // Downloading.
   std::deque<TessdataFile> m_queue;
@@ -115,6 +126,9 @@ class TessdataDownloader : public QObject {
   qint64 m_bytesTotal = 0;
   qint64 m_bytesDone = 0;
   qint64 m_bytesReceived = 0;
+  bool m_downloadOversized = false;
+  bool m_allowLocalFileUrlsForTesting = false;
+  int m_redirectCount = 0;
   std::unique_ptr<QSaveFile> m_file;
   std::unique_ptr<QCryptographicHash> m_hash;
 };

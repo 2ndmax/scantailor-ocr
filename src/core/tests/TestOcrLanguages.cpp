@@ -9,11 +9,15 @@
 #include <QEventLoop>
 #include <QFile>
 #include <QJsonObject>
+#include <QProcess>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTimer>
 #include <QUrl>
 #include <boost/test/unit_test.hpp>
+#ifndef Q_OS_WIN
+#include <unistd.h>
+#endif
 
 #include "TestHelpers.h"
 
@@ -95,7 +99,7 @@ BOOST_AUTO_TEST_CASE(test_listed_file_names_stay_in_the_folder) {
     QJsonObject obj;
     obj.insert("type", "file");
     obj.insert("name", name);
-    obj.insert("download_url", "https://example.org/x");
+    obj.insert("download_url", "https://raw.githubusercontent.com/tesseract-ocr/tessdata_best/main/deu.traineddata");
     obj.insert("sha", "ce013625030ba8dba906f756967f9e9ca394464a");
     obj.insert("size", 6);
     return obj;
@@ -289,6 +293,7 @@ BOOST_AUTO_TEST_CASE(test_tessdata_downloader_offline_success_and_script_subfold
                                          TessdataDownloader::gitBlobSha1(latinBytes), latinBytes.size()}};
 
   TessdataDownloader downloader;
+  downloader.setAllowLocalFileUrlsForTesting(true);
   const DownloadResult res = runDownload(downloader, files, dstDir);
   BOOST_REQUIRE(res.done);
   BOOST_CHECK(!res.cancelled);
@@ -310,6 +315,7 @@ BOOST_AUTO_TEST_CASE(test_tessdata_downloader_offline_errors_and_rollback) {
   BOOST_REQUIRE(Tests::writeFile(srcFile, payload));
 
   TessdataDownloader downloader;
+  downloader.setAllowLocalFileUrlsForTesting(true);
 
   // 1. Empty queue finishes immediately without error.
   {
@@ -375,6 +381,84 @@ BOOST_AUTO_TEST_CASE(test_tessdata_downloader_offline_errors_and_rollback) {
     BOOST_CHECK(res.cancelled);
     BOOST_CHECK(res.error.isEmpty());
     BOOST_CHECK(!QFile::exists(OcrLanguages::filePath(dstDir, "ita")));
+  }
+
+  // 7. Stream exceeding declared file.size fails and leaves no target file behind.
+  {
+    const TessdataFile smallDeclared{QStringLiteral("por"), QUrl::fromLocalFile(srcFile).toString(),
+                                     TessdataDownloader::gitBlobSha1(payload), payload.size() - 4};
+    const DownloadResult res = runDownload(downloader, {smallDeclared}, dstDir);
+    BOOST_REQUIRE(res.done);
+    BOOST_CHECK(!res.cancelled);
+    BOOST_CHECK(!res.error.isEmpty());
+    BOOST_CHECK(!QFile::exists(OcrLanguages::filePath(dstDir, "por")));
+  }
+}
+
+BOOST_AUTO_TEST_CASE(test_tessdata_downloader_url_and_symlink_guards) {
+  BOOST_CHECK(TessdataDownloader::isAllowedDownloadUrl(
+      QUrl("https://raw.githubusercontent.com/tesseract-ocr/deu.traineddata")));
+  BOOST_CHECK(TessdataDownloader::isAllowedDownloadUrl(QUrl("https://github.com/tesseract-ocr/tessdata_best")));
+  BOOST_CHECK(TessdataDownloader::isAllowedDownloadUrl(QUrl("https://objects.githubusercontent.com/asset")));
+  BOOST_CHECK(!TessdataDownloader::isAllowedDownloadUrl(
+      QUrl("http://raw.githubusercontent.com/tesseract-ocr/deu.traineddata")));
+  BOOST_CHECK(!TessdataDownloader::isAllowedDownloadUrl(QUrl("file:///etc/passwd")));
+  BOOST_CHECK(!TessdataDownloader::isAllowedDownloadUrl(QUrl("https://example.org/deu.traineddata")));
+  BOOST_CHECK(!TessdataDownloader::isAllowedDownloadUrl(QUrl("https://user@raw.githubusercontent.com/x")));
+
+  const auto makeEntry = [](const QString& url, const QString& sha, const double size) {
+    QJsonObject obj;
+    obj.insert("type", "file");
+    obj.insert("name", "deu.traineddata");
+    obj.insert("download_url", url);
+    obj.insert("sha", sha);
+    obj.insert("size", size);
+    return obj;
+  };
+  const QString validUrl
+      = QStringLiteral("https://raw.githubusercontent.com/tesseract-ocr/tessdata_best/main/deu.traineddata");
+  const QString validSha = QStringLiteral("ce013625030ba8dba906f756967f9e9ca394464a");
+  TessdataFile file;
+  BOOST_CHECK(!TessdataDownloader::listedFile(makeEntry("https://example.org/x", validSha, 10), QString(), &file));
+  BOOST_CHECK(
+      !TessdataDownloader::listedFile(makeEntry("http://raw.githubusercontent.com/x", validSha, 10), QString(), &file));
+  BOOST_CHECK(!TessdataDownloader::listedFile(makeEntry(validUrl, validSha, 0), QString(), &file));
+  BOOST_CHECK(!TessdataDownloader::listedFile(makeEntry(validUrl, validSha, 257.0 * 1024 * 1024), QString(), &file));
+  BOOST_CHECK(!TessdataDownloader::listedFile(makeEntry(validUrl, "not-a-sha", 10), QString(), &file));
+
+  // Default TessdataDownloader rejects file:// and non-GitHub URLs in download().
+  QTemporaryDir dir;
+  BOOST_REQUIRE(dir.isValid());
+  const QString dstDir = dir.filePath("dst");
+  const QString localSrc = dir.filePath("local.traineddata");
+  const QByteArray payload("local-payload");
+  BOOST_REQUIRE(Tests::writeFile(localSrc, payload));
+  TessdataDownloader strictDownloader;
+  for (const QString& badUrl : {QUrl::fromLocalFile(localSrc).toString(), QStringLiteral("https://example.org/x")}) {
+    const TessdataFile bad{QStringLiteral("deu"), badUrl, TessdataDownloader::gitBlobSha1(payload), payload.size()};
+    const DownloadResult res = runDownload(strictDownloader, {bad}, dstDir);
+    BOOST_REQUIRE(res.done);
+    BOOST_CHECK(!res.error.isEmpty());
+    BOOST_CHECK(!QFile::exists(OcrLanguages::filePath(dstDir, "deu")));
+  }
+
+  // Directory symlink/junction escape in targetDir is rejected by isTargetWithinDir().
+  const QString targetDir = dir.filePath("target");
+  const QString outsideDir = dir.filePath("outside");
+  BOOST_REQUIRE(QDir().mkpath(targetDir));
+  BOOST_REQUIRE(QDir().mkpath(outsideDir));
+  const QString linkPath = QDir(targetDir).filePath("script");
+#ifdef Q_OS_WIN
+  const bool linked = QProcess::execute(QStringLiteral("cmd"),
+                                        {QStringLiteral("/c"), QStringLiteral("mklink"), QStringLiteral("/J"),
+                                         QDir::toNativeSeparators(linkPath), QDir::toNativeSeparators(outsideDir)})
+                      == 0;
+#else
+  const bool linked
+      = ::symlink(QFile::encodeName(outsideDir).constData(), QFile::encodeName(linkPath).constData()) == 0;
+#endif
+  if (linked) {
+    BOOST_CHECK(!TessdataDownloader::isTargetWithinDir(OcrLanguages::filePath(targetDir, "script/Latin"), targetDir));
   }
 }
 
