@@ -1563,3 +1563,81 @@ def test_project_relink_validation_errors(tmp_path: Path, monkeypatch: pytest.Mo
             assert "No allowed folders" in r.content[0].text
 
     run_async(main_no_roots())
+
+
+def test_project_xml_paths_outside_allowed_roots_rejected(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    allowed = (tmp_path / "allowed").resolve()
+    allowed.mkdir()
+    outside = (tmp_path / "outside").resolve()
+    outside.mkdir()
+    scans = allowed / "scans"
+    scans.mkdir()
+    override_out = allowed / "override_out"
+    override_out.mkdir()
+
+    cli_called = False
+
+    def _fail_sync(_cmd: list[str], _timeout: float):
+        nonlocal cli_called
+        cli_called = True
+        raise AssertionError("CLI must not be invoked when XML paths escape allowed_roots")
+
+    async def _fail_open_process(*_args, **_kwargs):
+        nonlocal cli_called
+        cli_called = True
+        raise AssertionError("CLI must not be invoked when XML paths escape allowed_roots")
+
+    monkeypatch.setattr("scantailor_ocr_mcp.server.find_cli", lambda: Path("fake-cli"))
+    monkeypatch.setattr("scantailor_ocr_mcp.server.is_capable", lambda _cli: (True, ""))
+    monkeypatch.setattr("scantailor_ocr_mcp.server.cli_version", lambda _cli: "test")
+    monkeypatch.setattr("scantailor_ocr_mcp.server.run_cli", _fail_sync)
+    monkeypatch.setattr(anyio, "open_process", _fail_open_process)
+
+    project_bad_dir = allowed / "bad_dir.ScanTailor"
+    project_bad_dir.write_text(
+        f'<project outputDirectory="{allowed / "out"}">'
+        f'<directories><directory id="1" path="{outside}"/></directories>'
+        '<files><file id="1" dirId="1" name="canary.png"/></files>'
+        "</project>",
+        encoding="utf-8",
+    )
+
+    project_bad_out = allowed / "bad_out.ScanTailor"
+    project_bad_out.write_text(
+        f'<project outputDirectory="{outside / "out"}">'
+        f'<directories><directory id="1" path="{scans}"/></directories>'
+        '<files><file id="1" dirId="1" name="page1.png"/></files>'
+        "</project>",
+        encoding="utf-8",
+    )
+
+    project_bad_file = allowed / "bad_file.ScanTailor"
+    project_bad_file.write_text(
+        f'<project outputDirectory="{allowed / "out"}">'
+        f'<directories><directory id="1" path="{scans}"/></directories>'
+        '<files><file id="1" dirId="1" name="../../outside/canary.png"/></files>'
+        "</project>",
+        encoding="utf-8",
+    )
+
+    async def main():
+        server, _ = build_server([allowed])
+        async with Client(server, raise_exceptions=False) as client:
+            for proj in (project_bad_dir, project_bad_out, project_bad_file):
+                r_info = await client.call_tool("project_info", {"project": str(proj)})
+                assert r_info.is_error is True
+                assert "outside the allowed folders" in r_info.content[0].text
+
+                r_prev = await client.call_tool("page_preview", {"project": str(proj), "page": 1})
+                assert r_prev.is_error is True
+                assert "outside the allowed folders" in r_prev.content[0].text
+
+                r_run = await client.call_tool("run_start", {"project": str(proj)})
+                assert r_run.is_error is True
+                assert "outside the allowed folders" in r_run.content[0].text
+
+            assert cli_called is False
+
+    run_async(main())

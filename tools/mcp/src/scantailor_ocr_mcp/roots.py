@@ -3,11 +3,47 @@
 from __future__ import annotations
 
 import logging
+import os
 import sys
+import xml.etree.ElementTree as ET
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
 logger = logging.getLogger(__name__)
+
+MAX_PROJECT_XML_BYTES = 50 * 1024 * 1024
+
+
+def _is_unc_or_device_text(raw: str) -> bool:
+    if sys.platform != "win32":
+        return False
+    return raw.replace("/", "\\").startswith("\\\\")
+
+
+def _unc_share_prefix(path: str | Path) -> tuple[str, str] | None:
+    if sys.platform != "win32":
+        return None
+    norm = str(path).replace("/", "\\")
+    if norm.startswith("\\\\?\\") or norm.startswith("\\\\.\\"):
+        return None
+    if not norm.startswith("\\\\"):
+        return None
+    parts = [part for part in norm[2:].split("\\") if part]
+    if len(parts) < 2:
+        return None
+    return (parts[0].casefold(), parts[1].casefold())
+
+
+def _preflight_unc_allowed(path: str | Path, allowed: list[Path]) -> bool:
+    if sys.platform != "win32":
+        return True
+    raw = str(path)
+    if not _is_unc_or_device_text(raw):
+        return True
+    target_share = _unc_share_prefix(raw)
+    if target_share is None:
+        return False
+    return any(_unc_share_prefix(root) == target_share for root in allowed)
 
 
 def resolve_path(path: str | Path) -> Path:
@@ -34,6 +70,8 @@ def is_allowed(path: str | Path, allowed: list[Path]) -> bool:
     Compared by path components, not by text: "C:\\Books2" is not inside "C:\\Books", and a drive
     root or "/" contains everything on it.
     """
+    if not _preflight_unc_allowed(path, allowed):
+        return False
     try:
         target = _parts(resolve_path(path))
     except (OSError, RuntimeError):
@@ -55,6 +93,8 @@ def normalize_path_key(path: Path) -> str:
 
 def resolve_allowed_path(path: str | Path, allowed: list[Path]) -> Path:
     """Resolve *path* and ensure it is within *allowed*, or raise ValueError."""
+    if not _preflight_unc_allowed(path, allowed):
+        raise ValueError(f"Path is outside the allowed folders: {path}")
     try:
         resolved = resolve_path(path)
     except (OSError, RuntimeError) as exc:
@@ -116,10 +156,13 @@ async def client_roots(ctx) -> list[Path]:
             continue
         p = file_uri_to_path(str(uri))
         if p is not None and p.is_absolute():
-            try:
-                resolved = p.resolve()
-            except (OSError, RuntimeError):
-                resolved = p
+            if _is_unc_or_device_text(str(p)):
+                resolved = Path(os.path.normpath(str(p)))
+            else:
+                try:
+                    resolved = p.resolve()
+                except (OSError, RuntimeError):
+                    resolved = p
             if resolved.is_absolute():
                 result.append(resolved)
         else:
@@ -129,8 +172,10 @@ async def client_roots(ctx) -> list[Path]:
 
 
 async def allowed_roots(ctx, configured: list[Path]) -> list[Path]:
-    roots = list(configured)
-    roots.extend(await client_roots(ctx))
+    if configured:
+        roots = list(configured)
+    else:
+        roots = await client_roots(ctx)
     # de-duplicate while preserving order
     seen: set[str] = set()
     unique: list[Path] = []
@@ -141,3 +186,50 @@ async def allowed_roots(ctx, configured: list[Path]) -> list[Path]:
         seen.add(key)
         unique.append(r)
     return unique
+
+
+def _join_xml_path(base_dir: Path, raw: str) -> str | Path:
+    if _is_unc_or_device_text(raw):
+        return raw
+    return base_dir / raw
+
+
+def validate_project_paths(
+    project_path: Path, allowed: list[Path], *, check_output: bool = True
+) -> None:
+    """Ensure all directories, files, and outputDirectory in a .ScanTailor XML lie in *allowed*."""
+    if not project_path.is_file():
+        return
+    try:
+        if project_path.stat().st_size > MAX_PROJECT_XML_BYTES:
+            raise ValueError(f"Project file exceeds maximum supported size: {project_path}")
+        data = project_path.read_bytes()
+        root = ET.fromstring(data)
+    except (OSError, ET.ParseError):
+        return
+
+    project_dir = project_path.parent
+    if check_output:
+        raw_out = root.attrib.get("outputDirectory", "").strip()
+        if raw_out:
+            resolve_allowed_path(_join_xml_path(project_dir, raw_out), allowed)
+
+    dir_map: dict[str, Path] = {}
+    dirs_el = root.find("directories")
+    if dirs_el is not None:
+        for dir_el in dirs_el.findall("directory"):
+            dir_id = dir_el.attrib.get("id", "").strip()
+            raw_path = dir_el.attrib.get("path", "").strip()
+            if not dir_id or not raw_path:
+                continue
+            resolved_dir = resolve_allowed_path(_join_xml_path(project_dir, raw_path), allowed)
+            dir_map[dir_id] = resolved_dir
+
+    files_el = root.find("files")
+    if files_el is not None:
+        for file_el in files_el.findall("file"):
+            dir_id = file_el.attrib.get("dirId", "").strip()
+            raw_name = file_el.attrib.get("name", "").strip()
+            if not dir_id or not raw_name or dir_id not in dir_map:
+                continue
+            resolve_allowed_path(_join_xml_path(dir_map[dir_id], raw_name), allowed)

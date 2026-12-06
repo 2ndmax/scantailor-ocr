@@ -30,7 +30,7 @@ from .cli import (
     run_cli,
 )
 from .jobs import JobManager
-from .roots import allowed_roots, resolve_allowed_path, resolve_path
+from .roots import allowed_roots, resolve_allowed_path, resolve_path, validate_project_paths
 from .validation import validate_cli_json
 
 logger = logging.getLogger(__name__)
@@ -299,6 +299,7 @@ def build_server(
             )
         try:
             resolved = resolve_allowed_path(project, roots)
+            validate_project_paths(resolved, roots)
         except ValueError as exc:
             _tool_error(str(exc))
         args = ["--project-info"]
@@ -505,6 +506,7 @@ def build_server(
             )
         try:
             resolved = resolve_allowed_path(project, roots)
+            validate_project_paths(resolved, roots)
         except ValueError as exc:
             _tool_error(str(exc))
 
@@ -535,6 +537,8 @@ def build_server(
                 _tool_error("CLI produced no preview image.")
             first = previews[0]
             png_path = Path(first["previewFile"])
+            if not png_path.resolve().is_relative_to(preview_dir.resolve()):
+                _tool_error("Preview image escaped temporary directory.")
             if not png_path.is_file():
                 _tool_error(f"Preview image missing: {png_path}.")
             b64 = base64.b64encode(png_path.read_bytes()).decode("ascii")
@@ -677,6 +681,8 @@ def build_server(
         try:
             before_resolved = resolve_allowed_path(before_project, roots)
             after_resolved = resolve_allowed_path(after_project, roots)
+            validate_project_paths(before_resolved, roots)
+            validate_project_paths(after_resolved, roots)
         except ValueError as exc:
             _tool_error(str(exc))
 
@@ -772,6 +778,7 @@ def build_server(
             )
         try:
             resolved = resolve_allowed_path(project, roots)
+            validate_project_paths(resolved, roots)
         except ValueError as exc:
             _tool_error(str(exc))
 

@@ -54,13 +54,7 @@ take paths (`project_info`, `project_diff`, `run_start`, `project_apply_edits`,
 `contact_sheet_preview`) refuse every path: there is no folder they are allowed
 to touch.
 
-**Allowed folders.** A path is allowed when it lies inside a folder the client
-supplies through MCP `roots`, or inside a folder given with `--allow-root`. Every
-path an agent passes (input folder, project file, output folder, export folder,
-inserted images, a profile file) is resolved to an absolute, normalized path with symbolic links
-followed before the check; a path that escapes an allowed folder is refused.
-Without any allowed folder nothing that takes a path works. The server logs the
-roots it gets from the client, or that the client provides none.
+**Allowed folders.** A path is allowed when it lies inside an allowed folder. When one or more `--allow-root` folders are given, they are authoritative and client-supplied MCP `roots` do not expand them; client `roots` are used only when no `--allow-root` is set. Every path an agent passes (input folder, project file, output folder, export folder, inserted images, a profile file) as well as internal paths referenced inside `.ScanTailor` project files (`outputDirectory`, `<directory path>`, `<file name>`, except in `project_relink`, which repairs moved projects) is checked against the allowed folders. Disallowed Windows UNC and device paths are rejected before OS path resolution, and local paths are resolved with symbolic links followed before the check; a path that escapes an allowed folder is refused. Without any allowed folder nothing that takes a path works. When client roots are used, the server logs the roots it gets from the client, or that the client provides none.
 
 The report of a run is written to a temporary folder, never to a folder of the
 user, and removed as soon as the server has read it.

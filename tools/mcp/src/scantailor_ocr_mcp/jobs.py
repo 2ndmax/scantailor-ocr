@@ -21,7 +21,7 @@ import anyio
 from mcp.server.mcpserver.exceptions import ToolError
 
 from .console import ensure_console
-from .roots import allowed_roots, normalize_path_key, resolve_allowed_path
+from .roots import allowed_roots, normalize_path_key, resolve_allowed_path, validate_project_paths
 from .validation import validate_cli_json
 
 logger = logging.getLogger(__name__)
@@ -624,6 +624,13 @@ class JobManager:
         output_folder_resolved = (
             _resolve_allowed(output_folder, roots) if output_folder is not None else None
         )
+        if project_resolved is not None:
+            try:
+                validate_project_paths(
+                    project_resolved, roots, check_output=(output_folder_resolved is None)
+                )
+            except ValueError as exc:
+                _tool_error(str(exc))
         export_folder_resolved = (
             _resolve_allowed(export_folder, roots) if export_folder is not None else None
         )
