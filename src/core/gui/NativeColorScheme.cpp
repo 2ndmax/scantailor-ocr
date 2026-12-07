@@ -5,10 +5,14 @@
 
 #include <QAbstractSpinBox>
 #include <QApplication>
+#include <QPainter>
 #include <QPalette>
+#include <QPen>
 #include <QProxyStyle>
 #include <QStyleFactory>
+#include <QStyleOptionButton>
 #include <QStyleOptionSpinBox>
+#include <QStyleOptionToolButton>
 
 #include "StyleSheetColorScheme.h"
 #include "color_schemes/dark_scheme_colors.h"
@@ -50,13 +54,52 @@ QColor borderColor(const QPalette& palette) {
 }
 
 /**
- * The Windows 11 style puts the two arrows of a spin box next to each other, which makes each
- * spin box about 40 pixels wider than in the other color schemes, so rows of spin boxes don't
- * fit into the options panels. This puts the arrows above each other, as the other styles do.
+ * Windows 11 style refinements:
+ * 1. Puts the two arrows of a spin box above each other so rows of spin boxes fit into the options
+ *    panels (Windows 11 natively puts them side by side, adding ~40 px width).
+ * 2. Renders checked push/tool buttons unfilled with a 2-px rounded accent border instead of a
+ *    solid accent fill, matching AccentFrameButton and the Dark/Light schemes.
  */
-class CompactSpinBoxStyle : public QProxyStyle {
+class NativeWindows11Style : public QProxyStyle {
  public:
-  explicit CompactSpinBoxStyle(QStyle* baseStyle) : QProxyStyle(baseStyle) {}
+  explicit NativeWindows11Style(QStyle* baseStyle) : QProxyStyle(baseStyle) {}
+
+  void drawControl(const ControlElement element,
+                   const QStyleOption* option,
+                   QPainter* painter,
+                   const QWidget* widget) const override {
+    if ((element == CE_PushButton) && option && painter) {
+      if (const auto* btn = qstyleoption_cast<const QStyleOptionButton*>(option); btn && (btn->state & State_On)) {
+        QStyleOptionButton unchecked(*btn);
+        unchecked.state &= ~State_On;
+        QProxyStyle::drawControl(element, &unchecked, painter, widget);
+        if (btn->state & State_Enabled) {
+          drawCheckedAccentFrame(painter, btn->rect, btn->palette);
+        }
+        return;
+      }
+    }
+    QProxyStyle::drawControl(element, option, painter, widget);
+  }
+
+  void drawComplexControl(const ComplexControl control,
+                          const QStyleOptionComplex* option,
+                          QPainter* painter,
+                          const QWidget* widget) const override {
+    if ((control == CC_ToolButton) && option && painter) {
+      if (const auto* toolBtn = qstyleoption_cast<const QStyleOptionToolButton*>(option);
+          toolBtn && (toolBtn->state & State_On)) {
+        QStyleOptionToolButton unchecked(*toolBtn);
+        unchecked.state &= ~State_On;
+        QProxyStyle::drawComplexControl(control, &unchecked, painter, widget);
+        if (toolBtn->state & State_Enabled) {
+          drawCheckedAccentFrame(painter, toolBtn->rect, toolBtn->palette);
+        }
+        return;
+      }
+    }
+    QProxyStyle::drawComplexControl(control, option, painter, widget);
+  }
 
   QRect subControlRect(const ComplexControl control,
                        const QStyleOptionComplex* option,
@@ -109,6 +152,15 @@ class CompactSpinBoxStyle : public QProxyStyle {
 
  private:
   static int buttonColumnWidth(const QStyleOptionSpinBox& spinBox) { return spinBox.fontMetrics.height(); }
+
+  static void drawCheckedAccentFrame(QPainter* painter, const QRect& rect, const QPalette& palette) {
+    painter->save();
+    painter->setRenderHint(QPainter::Antialiasing);
+    painter->setPen(QPen(palette.color(QPalette::Highlight), 2));
+    painter->setBrush(Qt::NoBrush);
+    painter->drawRoundedRect(QRectF(rect).adjusted(1, 1, -1, -1), 4.0, 4.0);
+    painter->restore();
+  }
 };
 
 bool isWindows11Style() {
@@ -123,20 +175,19 @@ bool isWindows11Style() {
 }
 }  // namespace
 
-NativeColorScheme::NativeColorScheme() {
+NativeColorScheme::NativeColorScheme() : m_windows11(isWindows11Style()) {
   loadStyleSheet();
   loadColorParams();
 }
 
 bool NativeColorScheme::hasRoundedCorners() const {
-  return isWindows11Style();
+  return m_windows11;
 }
 
 QStyle* NativeColorScheme::getStyle() const {
-  // The scheme is set once at startup, so the application still has the platform's style.
-  if (isWindows11Style()) {
+  if (m_windows11) {
     if (QStyle* windows11 = QStyleFactory::create(QStringLiteral("windows11"))) {
-      return new CompactSpinBoxStyle(windows11);
+      return new NativeWindows11Style(windows11);
     }
   }
   return nullptr;

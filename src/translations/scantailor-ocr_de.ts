@@ -3080,129 +3080,134 @@ Keine: Jeder Buchstabe behält seine eigene Durchschnittsfarbe. Tontrennung: fes
 <context>
     <name>ExportView</name>
     <message>
-        <location filename="../app/ExportView.cpp" line="350"/>
+        <location filename="../app/ExportView.cpp" line="338"/>
         <source>All</source>
         <translation>Alle</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="351"/>
+        <location filename="../app/ExportView.cpp" line="339"/>
         <source>None</source>
         <translation>Keine</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="440"/>
+        <location filename="../app/ExportView.cpp" line="428"/>
         <source>PDF Compression</source>
         <translation>PDF-Komprimierung</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="430"/>
+        <location filename="../app/ExportView.cpp" line="418"/>
         <source>Text Recognition (OCR)</source>
         <translation>Texterkennung (OCR)</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="469"/>
+        <location filename="../app/ExportView.cpp" line="457"/>
         <source>Change...</source>
         <translation>Ändern ...</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="470"/>
+        <location filename="../app/ExportView.cpp" line="458"/>
         <source>Choose the folder for the exported files.</source>
         <translation>Wählen Sie den Ordner für die exportierten Dateien.</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="587"/>
+        <location filename="../app/ExportView.cpp" line="561"/>
         <source>Source Files (TIFF)</source>
         <translation>Quelldateien (TIFF)</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="588"/>
+        <location filename="../app/ExportView.cpp" line="562"/>
         <source>The compression of the TIFF files in the output folder that the selected pages are made from, as set in the TIFF Compression panel of the Output step when the pages were processed. The numbers count the pages; pages with split output count with their picture and with their text.</source>
         <translation>Die Komprimierung der TIFF-Dateien im Ausgabeordner, aus denen die ausgewählten Seiten entstehen, wie sie beim Verarbeiten der Seiten in der Gruppe „TIFF-Komprimierung“ im Schritt „Ausgabe“ eingestellt war. Die Zahlen zählen die Seiten; Seiten mit geteilter Ausgabe zählen mit ihrem Bild und mit ihrem Text.</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="593"/>
+        <location filename="../app/ExportView.cpp" line="567"/>
         <source>How the selected pages are compressed in the PDF, as set in the PDF Compression panel. The numbers count the pages; pages with split output count with their picture and with their text.</source>
         <translation>Wie die ausgewählten Seiten im PDF komprimiert werden, wie in der Gruppe „PDF-Komprimierung“ eingestellt. Die Zahlen zählen die Seiten; Seiten mit geteilter Ausgabe zählen mit ihrem Bild und mit ihrem Text.</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="352"/>
+        <location filename="../app/ExportView.cpp" line="340"/>
         <source>Move forward</source>
         <translation>Nach vorn</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="353"/>
+        <location filename="../app/ExportView.cpp" line="341"/>
         <source>Move back</source>
         <translation>Nach hinten</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="548"/>
+        <location filename="../app/ExportView.cpp" line="522"/>
         <source>Output missing and changed pages</source>
         <translation>Fehlende und geänderte Seiten ausgeben</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="550"/>
+        <location filename="../app/ExportView.cpp" line="524"/>
         <source>Process the pages not output yet or changed since the output in the Output step, then come back here.</source>
         <translation>Noch nicht ausgegebene und seit der Ausgabe geänderte Seiten im Schritt „Ausgabe“ verarbeiten und danach hierher zurückkehren.</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="468"/>
+        <location filename="../app/ExportView.cpp" line="456"/>
         <source>Folder:</source>
         <translation>Ordner:</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="481"/>
+        <location filename="../app/ExportView.cpp" line="469"/>
         <source>The name of the exported files, without extension. Each format adds its own.</source>
         <translation>Der Name der exportierten Dateien ohne Endung. Jedes Format fügt seine eigene an.</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="479"/>
+        <location filename="../app/ExportView.cpp" line="467"/>
         <source>File name:</source>
         <translation>Dateiname:</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="504"/>
-        <location filename="../app/ExportView.cpp" line="965"/>
-        <location filename="../app/ExportView.cpp" line="1056"/>
+        <location filename="../app/ExportView.cpp" line="492"/>
+        <location filename="../app/ExportView.cpp" line="939"/>
+        <location filename="../app/ExportView.cpp" line="1030"/>
         <source>Export</source>
         <translation>Exportieren</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="421"/>
+        <location filename="../app/ExportView.cpp" line="409"/>
         <source>Formats</source>
         <translation>Formate</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="560"/>
+        <location filename="../app/ExportView.cpp" line="506"/>
+        <source>Source Files</source>
+        <translation>Quelldateien</translation>
+    </message>
+    <message>
+        <location filename="../app/ExportView.cpp" line="534"/>
         <source>Quality</source>
         <translation>Qualität</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="566"/>
+        <location filename="../app/ExportView.cpp" line="540"/>
         <source>Color / grayscale:</source>
         <translation>Farbe / Graustufen:</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="566"/>
+        <location filename="../app/ExportView.cpp" line="540"/>
         <source>Posterized:</source>
         <translation>Tontrennung:</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="566"/>
+        <location filename="../app/ExportView.cpp" line="540"/>
         <source>Black and white:</source>
         <translation>Schwarz-Weiß:</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="573"/>
+        <location filename="../app/ExportView.cpp" line="547"/>
         <source>No pages selected.</source>
         <translation>Keine Seiten ausgewählt.</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="816"/>
+        <location filename="../app/ExportView.cpp" line="790"/>
         <source>The folder %1 doesn&apos;t exist.</source>
         <translation>Der Ordner %1 existiert nicht.</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="899"/>
+        <location filename="../app/ExportView.cpp" line="873"/>
         <source>The languages %1 of the project aren&apos;t installed on this computer. Download them now?
 
 Without them, the text is only recognized with the other ticked languages.</source>
@@ -3211,97 +3216,97 @@ Without them, the text is only recognized with the other ticked languages.</sour
 Ohne sie wird der Text nur mit den übrigen angekreuzten Sprachen erkannt.</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="912"/>
+        <location filename="../app/ExportView.cpp" line="886"/>
         <source>The languages %1 still aren&apos;t installed. Recognize the text with the other ticked languages only?</source>
         <translation>Die Sprachen %1 sind weiterhin nicht installiert. Möchten Sie den Text nur mit den übrigen angekreuzten Sprachen erkennen?</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="932"/>
+        <location filename="../app/ExportView.cpp" line="906"/>
         <source>Copying language files...</source>
         <translation>Sprachdateien werden kopiert ...</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="950"/>
+        <location filename="../app/ExportView.cpp" line="924"/>
         <source>The files of the selected languages are in different folders, and they could not be copied into one folder, which text recognition needs.</source>
         <translation>Die Dateien der gewählten Sprachen liegen in verschiedenen Ordnern und konnten nicht in einen gemeinsamen Ordner kopiert werden, den die Texterkennung braucht.</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="1019"/>
+        <location filename="../app/ExportView.cpp" line="993"/>
         <source>Canceling...</source>
         <translation>Wird abgebrochen ...</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="1088"/>
+        <location filename="../app/ExportView.cpp" line="1062"/>
         <source>Created in %1:</source>
         <translation>Erstellt in %1:</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="1373"/>
+        <location filename="../app/ExportView.cpp" line="1347"/>
         <source>uncompressed</source>
         <translation>unkomprimiert</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="1426"/>
+        <location filename="../app/ExportView.cpp" line="1400"/>
         <source>In the output folder, the picture of this page is stored with lossy compression (%1).</source>
         <translation>Im Ausgabeordner ist das Bild dieser Seite verlustbehaftet komprimiert gespeichert (%1).</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="1428"/>
+        <location filename="../app/ExportView.cpp" line="1402"/>
         <source>In the output folder, this page is stored with lossy compression (%1).</source>
         <translation>Im Ausgabeordner ist diese Seite verlustbehaftet komprimiert gespeichert (%1).</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="1431"/>
+        <location filename="../app/ExportView.cpp" line="1405"/>
         <source>The PDF compresses it with loss a second time (%1), so the losses add up.</source>
         <translation>Das PDF komprimiert sie ein zweites Mal verlustbehaftet (%1), sodass sich die Verluste addieren.</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="1432"/>
+        <location filename="../app/ExportView.cpp" line="1406"/>
         <source>The PDF stores it losslessly (%1), which keeps the losses and makes the file larger than necessary.</source>
         <translation>Das PDF speichert sie verlustfrei (%1). Das erhält die Verluste und macht die Datei größer als nötig.</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="1438"/>
+        <location filename="../app/ExportView.cpp" line="1412"/>
         <source>In the output folder, the text of this page is stored with lossy compression (%1). The PDF can&apos;t undo these losses.</source>
         <translation>Im Ausgabeordner ist der Text dieser Seite verlustbehaftet komprimiert gespeichert (%1). Das PDF kann diese Verluste nicht rückgängig machen.</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="1443"/>
+        <location filename="../app/ExportView.cpp" line="1417"/>
         <source>%1 converts the posterized picture of this page to full color, which blurs the color areas and often makes the file larger. Deflate keeps the colors exactly.</source>
         <translation>%1 wandelt das Bild mit Tontrennung dieser Seite in Vollfarbe um. Dadurch verschwimmen die Farbflächen, und die Datei wird oft größer. Deflate erhält die Farben exakt.</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="1448"/>
+        <location filename="../app/ExportView.cpp" line="1422"/>
         <source>Mixed page without split output. It is stored as a single image, so with %1 the text is less sharp and the PDF is larger. Enable &quot;Split output&quot; in the Output step and process the page again.</source>
         <translation>Gemischte Seite ohne geteilte Ausgabe. Sie wird als ein Bild gespeichert, dadurch wird die Schrift mit %1 unschärfer und das PDF größer. Aktivieren Sie im Schritt „Ausgabe“ „Geteilte Ausgabe“ und verarbeiten Sie die Seite erneut.</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="1461"/>
+        <location filename="../app/ExportView.cpp" line="1435"/>
         <source>Mixed page without split output. It is stored losslessly as a single image. With split output, the PDF is usually much smaller.</source>
         <translation>Gemischte Seite ohne geteilte Ausgabe. Sie wird verlustfrei als ein Bild gespeichert. Mit geteilter Ausgabe wird das PDF meist deutlich kleiner.</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="785"/>
+        <location filename="../app/ExportView.cpp" line="759"/>
         <source>Choose Export Folder</source>
         <translation>Exportordner wählen</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="463"/>
+        <location filename="../app/ExportView.cpp" line="451"/>
         <source>Export Files</source>
         <translation>Exportdateien</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="799"/>
+        <location filename="../app/ExportView.cpp" line="773"/>
         <source>Choose the folder for the export.</source>
         <translation>Wählen Sie den Ordner für den Export.</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="803"/>
+        <location filename="../app/ExportView.cpp" line="777"/>
         <source>Enter the complete path of the folder.</source>
         <translation>Geben Sie den vollständigen Pfad des Ordners ein.</translation>
     </message>
     <message numerus="yes">
-        <location filename="../app/ExportView.cpp" line="832"/>
+        <location filename="../app/ExportView.cpp" line="806"/>
         <source>%1 (folder with %n file(s))</source>
         <translation>
             <numerusform>%1 (Ordner mit %n Datei)</numerusform>
@@ -3309,13 +3314,13 @@ Ohne sie wird der Text nur mit den übrigen angekreuzten Sprachen erkannt.</tran
         </translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="976"/>
-        <location filename="../app/ExportView.cpp" line="1217"/>
+        <location filename="../app/ExportView.cpp" line="950"/>
+        <location filename="../app/ExportView.cpp" line="1191"/>
         <source>Tick at least one format.</source>
         <translation>Haken Sie mindestens ein Format an.</translation>
     </message>
     <message numerus="yes">
-        <location filename="../app/ExportView.cpp" line="862"/>
+        <location filename="../app/ExportView.cpp" line="836"/>
         <source>%n selected page(s) changed since the output. The export would show the state of the last output.
 
 Do you want to export anyway? To include the changes, choose &quot;Back&quot; and then &quot;Output missing and changed pages&quot;.</source>
@@ -3329,12 +3334,12 @@ Möchten Sie trotzdem exportieren? Um die Änderungen zu übernehmen, wählen Si
         </translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="867"/>
+        <location filename="../app/ExportView.cpp" line="841"/>
         <source>Export anyway</source>
         <translation>Trotzdem exportieren</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="883"/>
+        <location filename="../app/ExportView.cpp" line="857"/>
         <source>These already exist in %1:
 
 %2
@@ -3347,43 +3352,38 @@ Do you want to replace them?</source>
 Möchten Sie sie ersetzen?</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="983"/>
+        <location filename="../app/ExportView.cpp" line="957"/>
         <source>Please tick the pages to include in the export.</source>
         <translation>Bitte haken Sie die Seiten an, die exportiert werden sollen.</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="945"/>
+        <location filename="../app/ExportView.cpp" line="919"/>
         <source>Please tick at least one installed language for the text recognition.</source>
         <translation>Bitte haken Sie mindestens eine installierte Sprache für die Texterkennung an.</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="518"/>
-        <source>Output Pages</source>
-        <translation>Ausgabeseiten</translation>
-    </message>
-    <message>
-        <location filename="../app/ExportView.cpp" line="1009"/>
+        <location filename="../app/ExportView.cpp" line="983"/>
         <source>Recognizing the text and exporting...</source>
         <translation>Text wird erkannt und exportiert ...</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="1009"/>
+        <location filename="../app/ExportView.cpp" line="983"/>
         <source>Exporting...</source>
         <translation>Wird exportiert ...</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="1045"/>
+        <location filename="../app/ExportView.cpp" line="1019"/>
         <source>Canceled. Nothing was exported.</source>
         <translation>Abgebrochen. Es wurde nichts exportiert.</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="1048"/>
-        <location filename="../app/ExportView.cpp" line="1056"/>
+        <location filename="../app/ExportView.cpp" line="1022"/>
+        <location filename="../app/ExportView.cpp" line="1030"/>
         <source>The export failed.</source>
         <translation>Der Export ist fehlgeschlagen.</translation>
     </message>
     <message numerus="yes">
-        <location filename="../app/ExportView.cpp" line="1054"/>
+        <location filename="../app/ExportView.cpp" line="1028"/>
         <source>... and %n more.</source>
         <translation>
             <numerusform>... und %n weitere Meldung.</numerusform>
@@ -3391,7 +3391,7 @@ Möchten Sie sie ersetzen?</translation>
         </translation>
     </message>
     <message numerus="yes">
-        <location filename="../app/ExportView.cpp" line="1084"/>
+        <location filename="../app/ExportView.cpp" line="1058"/>
         <source>%n file(s)</source>
         <translation>
             <numerusform>%n Datei</numerusform>
@@ -3399,12 +3399,12 @@ Möchten Sie sie ersetzen?</translation>
         </translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="1147"/>
+        <location filename="../app/ExportView.cpp" line="1121"/>
         <source>No pages in the project.</source>
         <translation>Keine Seiten im Projekt.</translation>
     </message>
     <message numerus="yes">
-        <location filename="../app/ExportView.cpp" line="1148"/>
+        <location filename="../app/ExportView.cpp" line="1122"/>
         <source>All %n page(s) are up to date.</source>
         <translation>
             <numerusform>Die Seite ist aktuell.</numerusform>
@@ -3412,122 +3412,122 @@ Möchten Sie sie ersetzen?</translation>
         </translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="1195"/>
+        <location filename="../app/ExportView.cpp" line="1169"/>
         <source>Will be created:</source>
         <translation>Wird erstellt:</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="1219"/>
+        <location filename="../app/ExportView.cpp" line="1193"/>
         <source>Tick at least one language for the text recognition.</source>
         <translation>Haken Sie mindestens eine Sprache für die Texterkennung an.</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="1223"/>
+        <location filename="../app/ExportView.cpp" line="1197"/>
         <source>Tick the pages to export.</source>
         <translation>Haken Sie die Seiten an, die exportiert werden sollen.</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="1226"/>
+        <location filename="../app/ExportView.cpp" line="1200"/>
         <source>Export the ticked pages in the chosen formats.</source>
         <translation>Die angehakten Seiten in den gewählten Formaten exportieren.</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="1473"/>
+        <location filename="../app/ExportView.cpp" line="1447"/>
         <source>Not output yet. Process the page in the Output step to include it in the export.</source>
         <translation>Noch nicht ausgegeben. Verarbeiten Sie die Seite im Schritt „Ausgabe“, um sie in den Export aufzunehmen.</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="1481"/>
-        <location filename="../app/ExportView.cpp" line="1485"/>
+        <location filename="../app/ExportView.cpp" line="1455"/>
+        <location filename="../app/ExportView.cpp" line="1459"/>
         <source>%1 (lossy)</source>
         <comment>tooltip</comment>
         <translation>%1 (verlustbehaftet)</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="1494"/>
+        <location filename="../app/ExportView.cpp" line="1468"/>
         <source>Black and white</source>
         <translation>Schwarz-Weiß</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="1499"/>
+        <location filename="../app/ExportView.cpp" line="1473"/>
         <source>Mixed, split output</source>
         <translation>Gemischt, geteilte Ausgabe</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="1500"/>
-        <location filename="../app/ExportView.cpp" line="1502"/>
+        <location filename="../app/ExportView.cpp" line="1474"/>
+        <location filename="../app/ExportView.cpp" line="1476"/>
         <source>%1 (picture), %2 (text)</source>
         <translation>%1 (Bild), %2 (Text)</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="1506"/>
+        <location filename="../app/ExportView.cpp" line="1480"/>
         <source>Mixed</source>
         <translation>Gemischt</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="1508"/>
+        <location filename="../app/ExportView.cpp" line="1482"/>
         <source>Color / grayscale, posterized</source>
         <translation>Farbe / Graustufen, Tontrennung</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="1519"/>
+        <location filename="../app/ExportView.cpp" line="1493"/>
         <source>Changed since the output. The export would show the state of the last output. Process the page in the Output step to include the changes.</source>
         <translation>Seit der Ausgabe geändert. Der Export würde den Stand der letzten Ausgabe zeigen. Verarbeiten Sie die Seite im Schritt „Ausgabe“, um die Änderungen zu übernehmen.</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="1523"/>
+        <location filename="../app/ExportView.cpp" line="1497"/>
         <source>Color mode: %1</source>
         <translation>Farbmodus: %1</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="1524"/>
+        <location filename="../app/ExportView.cpp" line="1498"/>
         <source>Compression TIFF: %1</source>
         <translation>Komprimierung TIFF: %1</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="1525"/>
+        <location filename="../app/ExportView.cpp" line="1499"/>
         <source>Compression PDF: %1</source>
         <translation>Komprimierung PDF: %1</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="1621"/>
-        <location filename="../app/ExportView.cpp" line="1630"/>
+        <location filename="../app/ExportView.cpp" line="1595"/>
+        <location filename="../app/ExportView.cpp" line="1604"/>
         <source>%1 (lossy)</source>
         <comment>short</comment>
         <translation>%1 (mit Verlust)</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="1580"/>
+        <location filename="../app/ExportView.cpp" line="1554"/>
         <source>Stored with lossy compression: %1</source>
         <translation>Verlustbehaftet gespeichert: %1</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="1590"/>
+        <location filename="../app/ExportView.cpp" line="1564"/>
         <source>Compressed with loss twice: %1</source>
         <translation>Zweifach verlustbehaftet: %1</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="1597"/>
+        <location filename="../app/ExportView.cpp" line="1571"/>
         <source>Posterized, converted to full color: %1</source>
         <translation>Tontrennung, in Vollfarbe umgewandelt: %1</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="1510"/>
+        <location filename="../app/ExportView.cpp" line="1484"/>
         <source>Color / grayscale</source>
         <translation>Farbe / Graustufen</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="868"/>
+        <location filename="../app/ExportView.cpp" line="842"/>
         <source>Back</source>
         <translation>Zurück</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="1137"/>
+        <location filename="../app/ExportView.cpp" line="1111"/>
         <source>%1 of %2 output pages selected.</source>
         <translation>%1 von %2 ausgegebenen Seiten ausgewählt.</translation>
     </message>
     <message numerus="yes">
-        <location filename="../app/ExportView.cpp" line="1152"/>
+        <location filename="../app/ExportView.cpp" line="1126"/>
         <source>%n page(s) not output yet.</source>
         <translation>
             <numerusform>%n Seite noch nicht ausgegeben.</numerusform>
@@ -3535,7 +3535,7 @@ Möchten Sie sie ersetzen?</translation>
         </translation>
     </message>
     <message numerus="yes">
-        <location filename="../app/ExportView.cpp" line="1156"/>
+        <location filename="../app/ExportView.cpp" line="1130"/>
         <source>%n page(s) changed since the output.</source>
         <translation>
             <numerusform>%n Seite seit der Ausgabe geändert.</numerusform>
@@ -3543,47 +3543,47 @@ Möchten Sie sie ersetzen?</translation>
         </translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="1582"/>
+        <location filename="../app/ExportView.cpp" line="1556"/>
         <source>The PDF can&apos;t undo these losses. A lossless method in the PDF keeps them and makes the file larger than necessary. To avoid the losses, choose a lossless method in the TIFF Compression panel of the Output step and process the pages again.</source>
         <translation>Das PDF kann diese Verluste nicht rückgängig machen. Eine verlustfreie Methode im PDF erhält sie und macht die Datei größer als nötig. Um die Verluste zu vermeiden, wählen Sie in der Gruppe „TIFF-Komprimierung“ im Schritt „Ausgabe“ eine verlustfreie Methode und verarbeiten die Seiten erneut.</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="1592"/>
+        <location filename="../app/ExportView.cpp" line="1566"/>
         <source>The output files of these pages are stored with lossy compression, and the PDF compresses them with loss a second time, so the losses add up. Deflate, or JPEG 2000 at quality 100, avoids the second loss.</source>
         <translation>Die Ausgabedateien dieser Seiten sind verlustbehaftet komprimiert gespeichert, und das PDF komprimiert sie ein zweites Mal verlustbehaftet, sodass sich die Verluste addieren. Deflate oder JPEG 2000 mit Qualität 100 vermeidet den zweiten Verlust.</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="1599"/>
+        <location filename="../app/ExportView.cpp" line="1573"/>
         <source>JPEG and JPEG 2000 convert posterized pictures to full color, which blurs the color areas and often makes the file larger. Deflate keeps the colors exactly.</source>
         <translation>JPEG und JPEG 2000 wandeln Bilder mit Tontrennung in Vollfarbe um. Dadurch verschwimmen die Farbflächen, und die Datei wird oft größer. Deflate erhält die Farben exakt.</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="1347"/>
+        <location filename="../app/ExportView.cpp" line="1321"/>
         <source>Not output yet</source>
         <translation>Noch nicht ausgegeben</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="354"/>
+        <location filename="../app/ExportView.cpp" line="342"/>
         <source>Include all output pages in the export.</source>
         <translation>Alle ausgegebenen Seiten in den Export aufnehmen.</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="355"/>
+        <location filename="../app/ExportView.cpp" line="343"/>
         <source>Exclude all pages from the export.</source>
         <translation>Alle Seiten aus dem Export herausnehmen.</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="357"/>
+        <location filename="../app/ExportView.cpp" line="345"/>
         <source>Move the selected pages one place towards the start of the export. Pages can also be moved with drag and drop.</source>
         <translation>Die ausgewählten Seiten um eine Stelle zum Anfang des Exports verschieben. Seiten lassen sich auch durch Ziehen und Ablegen verschieben.</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="360"/>
+        <location filename="../app/ExportView.cpp" line="348"/>
         <source>Move the selected pages one place towards the end of the export. Pages can also be moved with drag and drop.</source>
         <translation>Die ausgewählten Seiten um eine Stelle zum Ende des Exports verschieben. Seiten lassen sich auch durch Ziehen und Ablegen verschieben.</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="501"/>
+        <location filename="../app/ExportView.cpp" line="489"/>
         <source>Cancel</source>
         <translation>Abbrechen</translation>
     </message>

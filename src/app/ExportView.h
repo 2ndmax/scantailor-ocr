@@ -71,7 +71,7 @@ class ExportView : public QWidget {
   /** The options panel. It's owned by this view. */
   QWidget* optionsWidget() const;
 
-  /** The right sidebar panel (Export Files and Quality). It's owned by this view. */
+  /** The right sidebar panel (Source Files, Export Files and Quality). It's owned by this view. */
   QWidget* rightPanelWidget() const;
 
   /**
@@ -302,9 +302,7 @@ class ExportView : public QWidget {
   QPushButton* m_allButton = nullptr;
   QPushButton* m_noneButton = nullptr;
   QLabel* m_outputUpToDateLabel = nullptr;
-  QWidget* m_missingRow = nullptr;
   QLabel* m_missingLabel = nullptr;
-  QWidget* m_outdatedRow = nullptr;
   QLabel* m_outdatedLabel = nullptr;
   QPushButton* m_outputMissingButton = nullptr;
   QPushButton* m_forwardButton = nullptr;

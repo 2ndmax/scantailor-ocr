@@ -79,7 +79,9 @@
 #include <QSpinBox>
 #include <QStringList>
 #include <QStyleFactory>
+#include <QStyleOptionButton>
 #include <QStyleOptionFocusRect>
+#include <QStyleOptionToolButton>
 #include <QTemporaryDir>
 #include <QTimerEvent>
 #include <QVBoxLayout>
@@ -583,6 +585,77 @@ void TestUxQt::testColorSchemeRoundedCornersAndTabbedView() {
 
   output::TabbedImageView tabs;
   QCOMPARE(tabs.property("outputTabs").toBool(), true);
+
+  if (QStyleFactory::keys().contains(QStringLiteral("windows11"), Qt::CaseInsensitive)) {
+    const QString savedStyleSheet = qApp->styleSheet();
+    QStyle* savedStyle = qApp->style();
+    while (auto* proxy = qobject_cast<QProxyStyle*>(savedStyle)) {
+      savedStyle = proxy->baseStyle();
+    }
+    const QString savedStyleName = savedStyle ? savedStyle->name() : QString();
+
+    qApp->setStyleSheet(QString());
+    qApp->setStyle(QStyleFactory::create(QStringLiteral("windows11")));
+
+    NativeColorScheme win11Scheme;
+    ColorSchemeManager::instance().setColorScheme(win11Scheme);
+    QVERIFY(win11Scheme.hasRoundedCorners());
+    QVERIFY(ColorSchemeManager::instance().hasRoundedCorners());
+
+    const auto isAccent = [](const QRgb px) { return (qRed(px) > 180) && (qBlue(px) > 180) && (qGreen(px) < 100); };
+    const auto hasAccentInRect = [&](const QImage& img, const QRect& area) {
+      for (int y = area.top(); y <= area.bottom(); ++y) {
+        for (int x = area.left(); x <= area.right(); ++x) {
+          if (isAccent(img.pixel(x, y))) {
+            return true;
+          }
+        }
+      }
+      return false;
+    };
+
+    const QColor accent(Qt::magenta);
+    const auto renderPushButton = [&](const QStyle::State extraState) {
+      QImage img(80, 28, QImage::Format_ARGB32_Premultiplied);
+      img.fill(Qt::white);
+      QPainter painter(&img);
+      QStyleOptionButton opt;
+      opt.rect = img.rect();
+      opt.state = QStyle::State_On | extraState;
+      opt.text = QStringLiteral("Auto");
+      opt.palette.setColor(QPalette::Highlight, accent);
+      qApp->style()->drawControl(QStyle::CE_PushButton, &opt, &painter);
+      return img;
+    };
+
+    const QImage enabledCheckedBtn = renderPushButton(QStyle::State_Enabled);
+    QVERIFY(hasAccentInRect(enabledCheckedBtn, QRect(20, 0, 40, 4)));
+    QVERIFY(!hasAccentInRect(enabledCheckedBtn, QRect(35, 11, 10, 6)));
+
+    const QImage disabledCheckedBtn = renderPushButton(QStyle::State_None);
+    QVERIFY(!hasAccentInRect(disabledCheckedBtn, QRect(0, 0, 80, 28)));
+
+    QImage checkedToolImg(42, 42, QImage::Format_ARGB32_Premultiplied);
+    checkedToolImg.fill(Qt::white);
+    {
+      QPainter painter(&checkedToolImg);
+      QStyleOptionToolButton toolOpt;
+      toolOpt.rect = checkedToolImg.rect();
+      toolOpt.state = QStyle::State_Enabled | QStyle::State_On;
+      toolOpt.palette.setColor(QPalette::Highlight, accent);
+      qApp->style()->drawComplexControl(QStyle::CC_ToolButton, &toolOpt, &painter);
+    }
+    QVERIFY(hasAccentInRect(checkedToolImg, QRect(15, 0, 12, 4)));
+    QVERIFY(!hasAccentInRect(checkedToolImg, QRect(17, 17, 8, 8)));
+
+    qApp->setStyleSheet(savedStyleSheet);
+    if (!savedStyleName.isEmpty()) {
+      if (QStyle* restored = QStyleFactory::create(savedStyleName)) {
+        qApp->setStyle(restored);
+      }
+    }
+    ColorSchemeManager::instance().reset();
+  }
 }
 
 void TestUxQt::testDebugImageViewMissingFileShowsErrorWidget() {

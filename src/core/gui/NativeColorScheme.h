@@ -29,6 +29,7 @@ class NativeColorScheme : public ColorScheme {
 
   QString m_styleSheet;
   ColorParams m_customColors;
+  bool m_windows11 = false;
 };
 
 #endif  // SCANTAILOR_CORE_NATIVECOLORSCHEME_H_

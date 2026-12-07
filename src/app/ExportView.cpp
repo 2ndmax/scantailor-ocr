@@ -100,18 +100,6 @@ bool usesQuality(const QComboBox* box) {
   const auto compression = static_cast<PdfCompression>(box->currentData().toInt());
   return (compression == PdfCompression::JPEG) || (compression == PdfCompression::JPEG2000);
 }
-
-QPixmap makeMarkPixmap(const ThumbnailBase::Mark mark, const qreal dpr) {
-  constexpr int side = 18;
-  QPixmap pixmap(qRound(side * dpr), qRound(side * dpr));
-  pixmap.setDevicePixelRatio(dpr);
-  pixmap.fill(Qt::transparent);
-  QPainter painter(&pixmap);
-  painter.setRenderHint(QPainter::Antialiasing);
-  ThumbnailBase::drawMark(painter, QRectF(0.5, 0.5, side - 1.0, side - 1.0), mark);
-  painter.end();
-  return pixmap;
-}
 }  // namespace
 
 /**
@@ -515,7 +503,7 @@ QWidget* ExportView::createRightPanelWidget() {
 }  // ExportView::createRightPanelWidget
 
 QWidget* ExportView::createOutputPagesGroup() {
-  auto* outputGroup = new CollapsibleGroupBox(tr("Output Pages"));
+  auto* outputGroup = new CollapsibleGroupBox(tr("Source Files"));
   outputGroup->setObjectName("exportOutputPagesPanel");
   auto* layout = new QVBoxLayout(outputGroup);
 
@@ -523,27 +511,13 @@ QWidget* ExportView::createOutputPagesGroup() {
   m_outputUpToDateLabel->setWordWrap(true);
   layout->addWidget(m_outputUpToDateLabel);
 
-  const qreal dpr = devicePixelRatioF();
-  auto makeStatusRow = [dpr](const ThumbnailBase::Mark mark, QLabel** textLabel) {
-    auto* row = new QWidget;
-    auto* rowLayout = new QHBoxLayout(row);
-    rowLayout->setContentsMargins(0, 0, 0, 0);
-    rowLayout->setSpacing(6);
-    auto* iconLabel = new QLabel;
-    iconLabel->setPixmap(makeMarkPixmap(mark, dpr));
-    iconLabel->setFixedSize(18, 18);
-    *textLabel = new QLabel;
-    (*textLabel)->setWordWrap(true);
-    rowLayout->addWidget(iconLabel, 0, Qt::AlignTop);
-    rowLayout->addWidget(*textLabel, 1);
-    return row;
-  };
+  m_missingLabel = new QLabel;
+  m_missingLabel->setWordWrap(true);
+  layout->addWidget(m_missingLabel);
 
-  m_missingRow = makeStatusRow(ThumbnailBase::INCOMPLETE_MARK, &m_missingLabel);
-  layout->addWidget(m_missingRow);
-
-  m_outdatedRow = makeStatusRow(ThumbnailBase::OUTDATED_MARK, &m_outdatedLabel);
-  layout->addWidget(m_outdatedRow);
+  m_outdatedLabel = new QLabel;
+  m_outdatedLabel->setWordWrap(true);
+  layout->addWidget(m_outdatedLabel);
 
   m_outputMissingButton = new QPushButton(tr("Output missing and changed pages"));
   m_outputMissingButton->setToolTip(
@@ -1147,11 +1121,11 @@ int ExportView::updateSelectionControls(const bool running) {
     m_outputUpToDateLabel->setText((total == 0) ? tr("No pages in the project.")
                                                 : tr("All %n page(s) are up to date.", nullptr, total));
   }
-  m_missingRow->setVisible(missing > 0);
+  m_missingLabel->setVisible(missing > 0);
   if (missing > 0) {
     m_missingLabel->setText(tr("%n page(s) not output yet.", nullptr, missing));
   }
-  m_outdatedRow->setVisible(outdated > 0);
+  m_outdatedLabel->setVisible(outdated > 0);
   if (outdated > 0) {
     m_outdatedLabel->setText(tr("%n page(s) changed since the output.", nullptr, outdated));
   }
