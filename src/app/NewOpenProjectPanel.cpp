@@ -149,26 +149,15 @@ void NewOpenProjectPanel::addRecentProject(const QString& filePath) {
 }
 
 void NewOpenProjectPanel::paintEvent(QPaintEvent* /*event*/) {
-  // In fact Qt doesn't draw QWidget's background, unless
-  // autoFillBackground property is set, so we can safely
-  // draw our borders and shadows in the margins area.
-
-  int left = 0, top = 0, right = 0, bottom = 0;
-  layout()->getContentsMargins(&left, &top, &right, &bottom);
-
   const QRect widgetRect(rect());
-  const QRect exceptMargins(widgetRect.adjusted(left, top, -right, -bottom));
-
-  const int border = 1;  // Solid line border width.
 
   QPainter painter(this);
 
   // The panel sits on the image area, which is mid grey in the light scheme. Dark text with
-  // ClearType fringes is hard to read there, so the panel gets the window background, the margins
-  // included: the line then runs inside the panel, as a frame around its contents.
+  // ClearType fringes is hard to read there, so the panel gets the window background.
   painter.fillRect(widgetRect, palette().window());
 
-  painter.setPen(QPen(ColorSchemeManager::instance().getColorParam("OpenNewProjectBorder"), border));
+  painter.setPen(QPen(ColorSchemeManager::instance().getColorParam("OpenNewProjectBorder"), 1));
 
-  painter.drawRect(exceptMargins);
+  painter.drawRect(widgetRect.adjusted(0, 0, -1, -1));
 }  // NewOpenProjectPanel::paintEvent
