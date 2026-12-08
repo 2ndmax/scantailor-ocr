@@ -14,6 +14,9 @@ They run in Windows PowerShell 5.1 or PowerShell 7, from any folder:
 | `release\` | `package-windows.ps1` builds the portable Windows ZIP from a finished Release build (see [BUILDING.md](../BUILDING.md)). |
 | `support\` | Helpers the scripts share (finding Visual Studio and vcpkg, the logs); not run on their own. |
 
+At the top level of `scripts\`, `fetch-dtwain.ps1` downloads the pinned DTWAIN library into
+`third_party\dtwain` for Windows TWAIN scanner builds.
+
 ## Setup
 
 Start `scripts\setup\setup.ps1` for the central menu and status overview across all areas (or pass

@@ -5,3 +5,4 @@
 *[hOCR]: An HTML format for recognized text with the position of each word.
 *[ALTO]: An XML format for recognized text with the position of each word, used by libraries and archives.
 *[MCP]: Model Context Protocol: a way for AI agents to use tools.
+*[TWAIN]: Standard interface used by scanners and scanning software on Windows.

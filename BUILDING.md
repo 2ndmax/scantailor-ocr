@@ -81,7 +81,19 @@ This sets the variable for your user account; no administrator rights or restart
 Close the command prompt and open a new **"Native Tools Command Prompt for VS x64"**, which
 sees the variable. `echo %VCPKG_ROOT%` should now show `D:\vcpkg`.
 
-**6. Configure and build.** In the new command prompt:
+**6. Configure and build.** Optional Windows TWAIN scanner support uses
+[DTWAIN](https://github.com/dynarithmic/twain_library) (Apache License 2.0). To enable it,
+fetch the pinned library before running CMake:
+
+```
+powershell -ExecutionPolicy Bypass -File scripts\fetch-dtwain.ps1
+```
+
+That puts the headers and DLLs under `third_party\dtwain`, so CMake enables
+`SCANTAILOR_ENABLE_TWAIN` automatically on Windows and builds `twain_helper_x64.exe` next to the
+program. Without it, ScanTailor OCR still builds normally without the direct scanner panel.
+
+In the new command prompt:
 
 ```
 cd /d D:\scantailor-ocr
@@ -114,10 +126,12 @@ number of the release instead of `<x.y.z>`:
 powershell -ExecutionPolicy Bypass -File scripts\release\package-windows.ps1 -Version <x.y.z>
 ```
 
-The script collects the program, exactly the DLLs it needs (read from the import tables, so
-test libraries are left out), the Qt plugins, the translations, the OCR languages German and
-English from `build\tessdata` and the license texts of all components (from vcpkg, found
-through `VCPKG_ROOT`) into `build\package`. It then starts a copy with a minimal `PATH` for a
+The script collects the program, `twain_helper_x64.exe` and `twain_helper_x86.exe` (along with the
+DTWAIN DLLs under `twain\x64\` and `twain\x86\` when `third_party\dtwain` is present), exactly the
+DLLs it needs (read from the import tables, so test libraries are left out), the Qt plugins, the
+translations, the OCR languages German and English from `build\tessdata` and the license texts of
+all components (from vcpkg, found through `VCPKG_ROOT`, plus `licenses\dtwain.txt`) into
+`build\package`. It then starts a copy with a minimal `PATH` for a
 few seconds to check that nothing is missing, and packs the ZIP. `-Languages` selects other
 languages to ship, `-SkipStartTest` skips the start test; see the comments at the top of the
 script. The ZIPs on the releases page are built the same way by GitHub Actions.

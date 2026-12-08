@@ -13,9 +13,18 @@
     black and white: ScanTailor OCR does it far better from gray values, and it can
     correct shadows and stains before it does.
 
+??? question "Can I scan directly from ScanTailor OCR?"
+    Yes, on **Windows**. Step *1 Import* includes a **Scanner** panel supporting both
+    64-bit and 32-bit TWAIN scanner drivers. Click the **Refresh** button to detect your
+    scanners, use **Preview ...** to set the scan area visually if needed, and click
+    **Scan** (or press ++f5++). Scans are saved as lossless LZW-compressed TIFF files into
+    your project's scan folder. On Linux (or when using external scanning software), use the
+    watched folder instead.
+
 ??? question "Can I scan and process at the same time?"
-    Yes. Turn on **Watch folder** in step *1 Import* and let your scanning program save
-    into that folder. See
+    Yes. On Windows you can scan directly from the **Scanner** panel in step *1 Import*, or
+    turn on **Watch folder** (**Watch folder for new scans**) and let your scanning program
+    save into that folder. See
     [Automatic import](getting-started/projects.md#automatic-import-of-new-scans).
 
 ## Results

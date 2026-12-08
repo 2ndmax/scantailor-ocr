@@ -20,7 +20,7 @@ and shows you its result, so you can check and correct it before the next step
 builds on it.
 
 <div class="steps" markdown>
-[**1 Import** <span>Rotate, trim, import new scans</span>](steps/import.md)
+[**1 Import** <span>Scan, rotate, trim, import new scans</span>](steps/import.md)
 [**2 Split Pages** <span>Split two-page scans</span>](steps/split-pages.md)
 [**3 Deskew** <span>Straighten tilted pages</span>](steps/deskew.md)
 [**4 Select Content** <span>Find the page and its text</span>](steps/select-content.md)

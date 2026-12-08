@@ -2,6 +2,9 @@
 
 ScanTailor OCR cleans up scanned pages and turns them into a **compact, searchable PDF**:
 
+* **Direct scanning (Windows):** scan straight from 64-bit and 32-bit TWAIN scanners in step 1
+  (*Import*), with a live full-bed preview, interactive scan-area selection, and lossless
+  LZW-compressed TIFF output saved directly into the project.
 * **PDF export** built in, directly from the project's output: lossless JBIG2 for black and
   white pages, layered pages (text over a small JPEG picture) for mixed pages, optionally as
   **PDF/A-2b** for long-term archiving.
@@ -27,7 +30,7 @@ Besides the export, the text recognition and the command line tool, among other 
 * *Trapezoid* dewarping for flat pages in *Output*, and *Auto* dewarping that curves a page
   only when its text lines are bent
 * new despeckling, which keeps dots over letters, umlauts and punctuation far more often
-* automatic import of new scans from a watched folder
+* direct TWAIN scanning on Windows and automatic import of new scans from a watched folder
 * more output options: split output with the original background, grayscale output, TIFF
   compression, removal of color noise
 * the settings for the whole project (compression, text recognition) are stored in the project,
@@ -158,8 +161,9 @@ GNU GPLv3, see [LICENSE](LICENSE). This is a modified version of ScanTailor Adva
 the modifications are documented in [CHANGES.md](CHANGES.md) and in the commit history.
 
 Some parts are licensed under the Apache License 2.0: the JBIG2 coder taken from
-[jbig2enc](https://github.com/agl/jbig2enc) (see [src/core/jbig2enc](src/core/jbig2enc)), and
-Tesseract's GlyphLessFont and the head and the end of the hOCR and ALTO files. The release
-packages include these license texts and those of the libraries they bundle, such as Qt (GNU
-LGPL v3) and Tesseract: the Windows ZIP in its `licenses` folder, the .deb and the AppImage
-under `share/doc`.
+[jbig2enc](https://github.com/agl/jbig2enc) (see [src/core/jbig2enc](src/core/jbig2enc)),
+[DTWAIN](https://github.com/dynarithmic/twain_library) (used on Windows for TWAIN scanner
+support), and Tesseract's GlyphLessFont and the head and the end of the hOCR and ALTO files.
+The release packages include these license texts and those of the libraries they bundle, such as
+Qt (GNU LGPL v3) and Tesseract: the Windows ZIP in its `licenses` folder (including
+`licenses/dtwain.txt`), the .deb and the AppImage under `share/doc`.

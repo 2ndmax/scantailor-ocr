@@ -22,7 +22,7 @@ project only refers to them.
 | **Input Folder** | The folder with the scans. |
 | **Output Folder** | Where the cleaned pages are written. Default: `out` inside the input folder. It must not be the input folder itself. |
 | **Project File** | The `.ScanTailor` file. Default: inside the input folder, named after it. An existing file is only overwritten after asking. |
-| **Import new scans automatically from input folder** | Watches the input folder and adds new scans as they arrive (see below). The project may then start empty. |
+| **Start empty project for new scans** | Starts the project without existing images so you can scan directly (Windows) or watch the input folder for new scans as they arrive (see below). |
 | **Files Not in Project / Files in Project** | Move the images you want with the arrow buttons. |
 
 Supported image formats include TIFF (also multi-page TIFF), JPEG, PNG and JPEG 2000. Images
@@ -62,11 +62,15 @@ auto-saved only after you saved it once.
 
 ## Automatic import of new scans
 
-ScanTailor OCR can watch a folder and add each new scan to the project as soon as the
-scanning program has finished writing it. You can scan and process at the same time.
+ScanTailor OCR can scan directly from TWAIN scanners on Windows
+([Scanner](../steps/import.md#scanner-windows)) or watch a folder and add each new scan
+to the project as soon as the scanning program has finished writing it. You can scan and
+process at the same time.
 
-Turn it on in step **1 Import**, panel **Automatic Import**, with **Watch folder**.
-**Change ...** chooses the folder. Where new scans go:
+Turn on folder watching in step **1 Import**, panel **Automatic Import** (**New Scans** on
+Windows), with **Watch folder** (**Watch folder for new scans**). **Change ...** chooses
+the folder. Where new scans (both scanned directly and imported from the watched folder)
+go:
 
 | Option | What happens |
 |---|---|

@@ -23,7 +23,8 @@ In the *Project Files* window:
 1. Choose the **Input Folder** with your scans. The **Output Folder** (`out` inside it)
    and the **Project File** are filled in for you.
 2. Move the images from *Files Not in Project* to *Files in Project* with the arrow
-   button. *Select all* selects all of them at once.
+   button. *Select all* selects all of them at once. (On Windows, you can also tick
+   **Start empty project for new scans** and scan pages directly in step *1 Import*.)
 3. Click **OK**.
 
 ![The Project Files window](../images/project-files.png){ .shot width="380" }

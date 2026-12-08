@@ -20,7 +20,7 @@
 | ++v++ | 4 Select Content |
 | ++k++ | 5 Margins |
 | ++p++ | 6 Output |
-| ++f5++ | Reload the current page |
+| ++f5++ | Scan a page (Windows, with a connected scanner), or reload the current page |
 
 ## Pages
 

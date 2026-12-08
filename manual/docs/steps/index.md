@@ -4,7 +4,7 @@ A project goes through seven steps. Each step works on the result of the one bef
 
 | Step | Job | Typical work for you |
 |---|---|---|
-| [1 Import](import.md) | Rotate the scans upright, trim scanner edges, import new scans | Rotate once, apply to all |
+| [1 Import](import.md) | Scan directly (Windows), rotate the scans upright, trim scanner edges, import new scans | Rotate once, apply to all |
 | [2 Split Pages](split-pages.md) | Split two-page scans into single pages | Check the split line |
 | [3 Deskew](deskew.md) | Straighten tilted and sheared pages | Usually none |
 | [4 Select Content](select-content.md) | Find the page and the text on it | Fix boxes that miss text or catch dirt |
