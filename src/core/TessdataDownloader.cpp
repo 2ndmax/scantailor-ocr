@@ -273,6 +273,20 @@ void TessdataDownloader::download(const std::vector<TessdataFile>& files, const 
   startNextDownload();
 }
 
+namespace {
+bool isLinkOrJunction(const QFileInfo& info) {
+  if (info.isSymLink()) {
+    return true;
+  }
+#if QT_VERSION >= QT_VERSION_CHECK(6, 4, 0)
+  if (info.isJunction()) {
+    return true;
+  }
+#endif
+  return false;
+}
+}  // namespace
+
 bool TessdataDownloader::isTargetWithinDir(const QString& targetFilePath, const QString& targetDir) {
   const QString cleanBase = QDir::cleanPath(QDir(targetDir).absolutePath());
   QString cleanPrefix = cleanBase;
@@ -289,11 +303,11 @@ bool TessdataDownloader::isTargetWithinDir(const QString& targetFilePath, const 
     return false;
   }
   const QFileInfo targetInfo(cleanTarget);
-  if (targetInfo.isSymLink()) {
+  if (isLinkOrJunction(targetInfo)) {
     return false;
   }
   const QFileInfo baseInfo(cleanBase);
-  if (baseInfo.isSymLink()) {
+  if (isLinkOrJunction(baseInfo)) {
     return false;
   }
   const QString canonicalBase = baseInfo.canonicalFilePath();
@@ -306,7 +320,7 @@ bool TessdataDownloader::isTargetWithinDir(const QString& targetFilePath, const 
     QString deepestExisting;
     while (true) {
       const QFileInfo curInfo(cur);
-      if (curInfo.isSymLink()) {
+      if (isLinkOrJunction(curInfo)) {
         return false;
       }
       if (deepestExisting.isEmpty() && curInfo.exists()) {

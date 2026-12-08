@@ -542,7 +542,8 @@ def test_find_cli_windows_skips_cwd_and_relative_entries(
     monkeypatch.chdir(cwd_dir)
     monkeypatch.delenv(cli_mod.ENV_VAR, raising=False)
     monkeypatch.setattr(cli_mod.sys, "platform", "win32")
-    monkeypatch.setenv("PATHEXT", ".EXE;.CMD")
+    monkeypatch.setattr(cli_mod.os, "pathsep", ";")
+    monkeypatch.setenv("PATHEXT", ".exe;.cmd")
     monkeypatch.setattr(cli_mod.os, "access", lambda _p, _m: True)
 
     # CWD and "." in PATH must be ignored; returns None when no absolute PATH entry has it.
