@@ -105,6 +105,16 @@ st_set_default_build_type(Release)
 option(BUILD_TESTS "Build unit tests (math_tests, imageproc_tests, dewarping_tests, core_tests, foundation_tests, qt_tests)" ON)
 option(BUILD_DEV_TOOLS "Build developer tools (binarization_compare: binarization methods; color_detect: color mode detection on sample pages; despeckle_compare: despeckling before and after a change; dewarp_compare: automatic dewarping on drawn pages with a known distortion;split_compare: split line detection methods; oblique_compare: oblique detection on synthetic pages or real scans)" OFF)
 
+if (WIN32)
+  set(DTWAIN_DIR "${CMAKE_BINARY_DIR}/dtwain" CACHE PATH "Path to unpacked DTWAIN v5.10.1 directory")
+  set(_dtwain_default OFF)
+  if (EXISTS "${DTWAIN_DIR}/include/dtwain.h")
+    set(_dtwain_default ON)
+  endif()
+  option(ENABLE_TWAIN_SCANNING "Build the out-of-process TWAIN scanner helper using DTWAIN (Windows only)."
+         ${_dtwain_default})
+endif()
+
 # Fuzz targets in src/fuzz, for a build directory of their own (see TESTING.md and run 10 in
 # scripts/analysis/README.md). All of the project's code is built with AddressSanitizer and the
 # coverage instrumentation libFuzzer needs. MSVC can't link such code with uninstrumented code (LNK2038 annotate_vector ...), and

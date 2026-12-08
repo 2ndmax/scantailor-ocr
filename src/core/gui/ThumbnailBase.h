@@ -67,6 +67,9 @@ class ThumbnailBase : public QGraphicsItem {
   /** Draws a mark into the square. */
   static void drawMark(QPainter& painter, const QRectF& square, Mark mark);
 
+  /** Draws the circular reload arrow inside \p square in \p color. */
+  static void drawRefreshArrow(QPainter& painter, const QRectF& square, const QColor& color);
+
  protected:
   /**
    * \brief A hook to allow subclasses to draw over the thumbnail.

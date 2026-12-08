@@ -42,7 +42,7 @@
          </spacer>
         </item>
         <item>
-         <widget class="QPushButton" name="orientationDetectionBtn">
+         <widget class="AccentFrameButton" name="orientationDetectionBtn">
           <property name="minimumSize">
            <size>
             <width>120</width>
@@ -391,6 +391,11 @@
    <class>SectionHeading</class>
    <extends>QLabel</extends>
    <header location="global">SectionHeading.h</header>
+  </customwidget>
+  <customwidget>
+   <class>AccentFrameButton</class>
+   <extends>QPushButton</extends>
+   <header location="global">AccentFrameButton.h</header>
   </customwidget>
  </customwidgets>
  <resources>

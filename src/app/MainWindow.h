@@ -68,8 +68,11 @@ class ProcessingTaskQueue;
 class FixDpiDialog;
 class OutOfMemoryDialog;
 class ScanFolderWatcher;
+class ScannerClient;
+class ScannerPanel;
 class QLineF;
 class QRectF;
+class QShortcut;
 class QLayout;
 class TestAppUiQt;
 
@@ -449,6 +452,16 @@ class MainWindow : public QMainWindow, private FilterUiInterface, private Ui::Ma
   /** Shows a warning about importing scans that doesn't block further imports. */
   void showImportWarning(const QString& text);
 
+  void refreshScannerList();
+
+  void openScannerPreview();
+
+  void startDirectScan();
+
+  QString nextScanFilePath() const;
+
+  void onDirectScanFinished(const QString& filePath);
+
   /** Imports the scans that arrived while the project couldn't be changed. */
   void importDeferredScans();
 
@@ -532,6 +545,10 @@ class MainWindow : public QMainWindow, private FilterUiInterface, private Ui::Ma
   bool m_returnToPdfAfterBatch = false;
   /** The "Automatic import" panel above the options of the first step; owned by the options area. */
   AutoImportPanel* m_autoImportPanel = nullptr;
+  ScannerPanel* m_scannerPanel = nullptr;
+  std::unique_ptr<ScannerClient> m_scannerClient;
+  QShortcut* m_scanShortcut = nullptr;
+  bool m_directScanInProgress = false;
   std::unique_ptr<ScanFolderWatcher> m_scanWatcher;
   /** The folder shown in the panel, watched while importing is on. */
   QString m_importDir;

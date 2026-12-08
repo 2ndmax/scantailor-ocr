@@ -22,15 +22,14 @@ AutoImportPanel::AutoImportPanel(QWidget* parent) : QWidget(parent) {
                              layout->contentsMargins().right(), 0);
 
   // Collapsible like the other panels; the object name keeps its collapsed state.
-  auto* group = new CollapsibleGroupBox(tr("Automatic Import"));
-  group->setObjectName("autoImportPanel");
-  auto* groupLayout = new QVBoxLayout(group);
-  layout->addWidget(group);
+  m_group = new CollapsibleGroupBox(tr("Automatic Import"));
+  m_group->setObjectName("autoImportPanel");
+  auto* groupLayout = new QVBoxLayout(m_group);
+  layout->addWidget(m_group);
 
   // The button shares the line of the check box, so the path below has the full width.
   auto* checkLayout = new QHBoxLayout;
   m_importCheck = new QCheckBox(tr("Watch folder"));
-  setImportPossible(true);
   m_changeDirBtn = new QPushButton(tr("Change..."));
   m_changeDirBtn->setToolTip(tr("Choose the folder the scanning program saves its images to."));
   m_changeDirBtn->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
@@ -62,6 +61,7 @@ AutoImportPanel::AutoImportPanel(QWidget* parent) : QWidget(parent) {
   }
   groupLayout->addLayout(modesLayout);
   m_appendMode->setChecked(true);
+  setImportPossible(true);
 
   m_noDpiLabel = new QLabel;
   m_noDpiLabel->setWordWrap(true);
@@ -128,6 +128,7 @@ bool AutoImportPanel::isImporting() const {
 }
 
 void AutoImportPanel::setImportPossible(const bool possible) {
+  m_importPossible = possible;
   m_importCheck->setEnabled(possible);
   m_importCheck->setToolTip(possible ? tr("New images saved to the input folder are added to the project "
                                           "automatically. Images that are already there when this is switched "
@@ -136,6 +137,24 @@ void AutoImportPanel::setImportPossible(const bool possible) {
   if (!possible) {
     setImporting(false);
   }
+  updateEnabled();
+}
+
+void AutoImportPanel::setScannerAvailable(const bool available) {
+  if (m_scannerAvailable == available) {
+    return;
+  }
+  m_scannerAvailable = available;
+  if (m_scannerAvailable) {
+    m_group->setTitle(tr("New Scans"));
+    m_importCheck->setText(tr("Watch folder for new scans"));
+    m_changeDirBtn->setToolTip(tr("Choose the folder where scanned images are saved or watched."));
+  } else {
+    m_group->setTitle(tr("Automatic Import"));
+    m_importCheck->setText(tr("Watch folder"));
+    m_changeDirBtn->setToolTip(tr("Choose the folder the scanning program saves its images to."));
+  }
+  updateEnabled();
 }
 
 void AutoImportPanel::setDirectory(const QString& dir) {
@@ -148,9 +167,9 @@ void AutoImportPanel::setScansWithoutDpi(const int count) {
 }
 
 void AutoImportPanel::updateEnabled() {
-  const bool importing = m_importCheck->isChecked();
-  m_appendMode->setEnabled(importing);
+  const bool modesActive = m_scannerAvailable ? m_importPossible : m_importCheck->isChecked();
+  m_appendMode->setEnabled(modesActive);
   // Both need a page to insert after or to replace.
-  m_insertAfterMode->setEnabled(importing && m_insertingPossible);
-  m_replaceMode->setEnabled(importing && m_insertingPossible && m_replaceContiguous);
+  m_insertAfterMode->setEnabled(modesActive && m_insertingPossible);
+  m_replaceMode->setEnabled(modesActive && m_insertingPossible && m_replaceContiguous);
 }

@@ -1,0 +1,214 @@
+// Copyright (C) 2026  ScanTailor OCR contributors
+// Use of this source code is governed by the GNU GPLv3 license that can be found in the LICENSE file.
+
+#include <QDir>
+#include <QEventLoop>
+#include <QFile>
+#include <QTemporaryDir>
+#include <QTimer>
+#include <boost/test/unit_test.hpp>
+
+#include "scanner/ScannerClient.h"
+#include "scanner/ScannerProtocol.h"
+
+namespace {
+
+bool waitForCondition(const std::function<bool()>& condition, int timeoutMs = 5000) {
+  if (condition()) {
+    return true;
+  }
+  QEventLoop loop;
+  QTimer deadline;
+  deadline.setSingleShot(true);
+  QTimer poll;
+  poll.setInterval(10);
+  QObject::connect(&deadline, &QTimer::timeout, &loop, &QEventLoop::quit);
+  QObject::connect(&poll, &QTimer::timeout, &loop, [&]() {
+    if (condition()) {
+      loop.quit();
+    }
+  });
+  deadline.start(timeoutMs);
+  poll.start();
+  loop.exec();
+  return condition();
+}
+
+}  // namespace
+
+BOOST_AUTO_TEST_SUITE(ScannerClientTestSuite)
+
+BOOST_AUTO_TEST_CASE(test_protocol_roundtrip_requests_and_messages) {
+  const QByteArray listReq = scanner_protocol::makeListRequest(1);
+  BOOST_CHECK(listReq.contains("\"cmd\":\"list\""));
+  BOOST_CHECK(listReq.endsWith('\n'));
+
+  ScanRequest req;
+  req.outputPath = QStringLiteral("C:/scans/page_001.tif");
+  req.dpi = 300;
+  req.color = ScanColorMode::Grayscale;
+  req.areaMm = {10.0, 20.0, 158.0, 230.0};
+  req.showUI = false;
+  const QByteArray scanReq = scanner_protocol::makeScanRequest(7, req);
+  BOOST_CHECK(scanReq.contains("\"cmd\":\"scan\""));
+  BOOST_CHECK(scanReq.contains("\"color\":\"gray\""));
+  BOOST_CHECK(scanReq.contains("\"areaMm\":[10,20,158,230]"));
+
+  const auto prog = scanner_protocol::parseMessageLine(R"({"event":"progress","id":7,"stage":"transferring"})");
+  BOOST_CHECK(prog.kind == scanner_protocol::HelperMessage::Kind::Progress);
+  BOOST_CHECK_EQUAL(prog.id, 7);
+  BOOST_CHECK(prog.stage == QLatin1String("transferring"));
+
+  const auto errResp = scanner_protocol::parseMessageLine(R"({"id":7,"ok":false,"error":"No paper","code":12})");
+  BOOST_CHECK(errResp.kind == scanner_protocol::HelperMessage::Kind::Response);
+  BOOST_CHECK(!errResp.ok);
+  BOOST_CHECK(errResp.error == QLatin1String("No paper"));
+  BOOST_CHECK_EQUAL(errResp.errorCode, 12);
+}
+
+BOOST_AUTO_TEST_CASE(test_deduplicate_sources_prefers_x64) {
+  const QList<ScannerInfo> x64{
+      {QStringLiteral("Plustek A360"), QStringLiteral("Plustek"), ScannerArch::X64},
+      {QStringLiteral("Only64"), QStringLiteral("VendorA"), ScannerArch::X64},
+  };
+  const QList<ScannerInfo> x86{
+      {QStringLiteral("Plustek A360"), QStringLiteral("Plustek"), ScannerArch::X86},
+      {QStringLiteral("Legacy32"), QStringLiteral("VendorB"), ScannerArch::X86},
+  };
+
+  const QList<ScannerInfo> merged = scanner_protocol::deduplicateSources(x64, x86);
+  BOOST_REQUIRE_EQUAL(merged.size(), 3);
+  BOOST_CHECK(merged[0].name == QLatin1String("Plustek A360"));
+  BOOST_CHECK(merged[0].arch == ScannerArch::X64);
+  BOOST_CHECK(merged[1].name == QLatin1String("Only64"));
+  BOOST_CHECK(merged[2].name == QLatin1String("Legacy32"));
+  BOOST_CHECK(merged[2].arch == ScannerArch::X86);
+}
+
+BOOST_AUTO_TEST_CASE(test_clamp_scan_area_mm) {
+  const ScanAreaMm overflow{-5.0, -2.0, 400.0, 500.0};
+  const ScanAreaMm clamped = scanner_protocol::clampScanAreaMm(overflow, 304.8, 431.8);
+  BOOST_CHECK_CLOSE(clamped.left, 0.0, 0.001);
+  BOOST_CHECK_CLOSE(clamped.top, 0.0, 0.001);
+  BOOST_CHECK_CLOSE(clamped.right, 304.8, 0.001);
+  BOOST_CHECK_CLOSE(clamped.bottom, 431.8, 0.001);
+
+  const ScanAreaMm tooTiny{303.0, 430.0, 303.5, 430.5};
+  const ScanAreaMm minClamped = scanner_protocol::clampScanAreaMm(tooTiny, 304.8, 431.8, 5.0);
+  BOOST_CHECK(minClamped.width() >= 5.0 - 0.001);
+  BOOST_CHECK(minClamped.height() >= 5.0 - 0.001);
+  BOOST_CHECK(minClamped.right <= 304.8 + 0.001);
+  BOOST_CHECK(minClamped.bottom <= 431.8 + 0.001);
+
+  const ScanAreaMm inverted{100.0, 100.0, 50.0, 50.0};
+  const ScanAreaMm fallback = scanner_protocol::clampScanAreaMm(inverted, 210.0, 297.0);
+  BOOST_CHECK_CLOSE(fallback.left, 0.0, 0.001);
+  BOOST_CHECK_CLOSE(fallback.right, 210.0, 0.001);
+  BOOST_CHECK_CLOSE(fallback.bottom, 297.0, 0.001);
+}
+
+BOOST_AUTO_TEST_CASE(test_client_lifecycle_with_mock_helpers) {
+  ScannerClient client(QStringLiteral(MOCK_SCANNER_HELPER_X64), QStringLiteral(MOCK_SCANNER_HELPER_X86));
+  BOOST_CHECK(client.helperPaths().hasAny());
+
+  QList<ScannerInfo> listed;
+  QString listWarning;
+  bool listedDone = false;
+  QObject::connect(&client, &ScannerClient::sourcesListed,
+                   [&](const QList<ScannerInfo>& sources, const QString& warning) {
+                     listed = sources;
+                     listWarning = warning;
+                     listedDone = true;
+                   });
+
+  client.listSources();
+  BOOST_REQUIRE(waitForCondition([&]() { return listedDone; }));
+  BOOST_CHECK(listWarning.isEmpty());
+  BOOST_REQUIRE_EQUAL(listed.size(), 3);
+  BOOST_CHECK(listed[0].name == QLatin1String("Shared Scanner"));
+  BOOST_CHECK(listed[0].arch == ScannerArch::X64);
+  BOOST_CHECK(listed[1].name == QLatin1String("Modern 64bit Scanner"));
+  BOOST_CHECK(listed[2].name == QLatin1String("Legacy 32bit Scanner"));
+  BOOST_CHECK(listed[2].arch == ScannerArch::X86);
+
+  // Open warm session
+  ScannerInfo openedSrc;
+  ScannerCapabilities caps;
+  bool opened = false;
+  QObject::connect(&client, &ScannerClient::sessionOpened, [&](const ScannerInfo& src, const ScannerCapabilities& c) {
+    openedSrc = src;
+    caps = c;
+    opened = true;
+  });
+  client.openSource(listed[0]);
+  BOOST_REQUIRE(waitForCondition([&]() { return opened; }));
+  BOOST_CHECK(client.isSessionOpen());
+  BOOST_CHECK_CLOSE(caps.physicalWidthMm, 304.8, 0.001);
+  BOOST_CHECK_CLOSE(caps.physicalHeightMm, 431.8, 0.001);
+  BOOST_CHECK_EQUAL(caps.dpiMax, 1200);
+
+  // Preview + progress signals
+  QTemporaryDir tempDir;
+  BOOST_REQUIRE(tempDir.isValid());
+  QStringList stages;
+  QString previewPath;
+  int previewW = 0;
+  int previewH = 0;
+  bool previewDone = false;
+  QObject::connect(&client, &ScannerClient::scanProgress, [&](const QString& stage) { stages.append(stage); });
+  QObject::connect(&client, &ScannerClient::previewFinished, [&](const QString& p, int w, int h) {
+    previewPath = p;
+    previewW = w;
+    previewH = h;
+    previewDone = true;
+  });
+
+  const QString expectedPreview = tempDir.filePath(QStringLiteral("preview.tif"));
+  client.preview(expectedPreview, 100);
+  BOOST_REQUIRE(waitForCondition([&]() { return previewDone; }));
+  BOOST_CHECK(previewPath == expectedPreview);
+  BOOST_CHECK_EQUAL(previewW, 1200);
+  BOOST_CHECK_EQUAL(previewH, 1700);
+  BOOST_CHECK(QFile::exists(expectedPreview));
+  BOOST_CHECK(stages
+              == QStringList({QStringLiteral("started"), QStringLiteral("transferring"), QStringLiteral("saved")}));
+
+  // Scan
+  QString scanPath;
+  ScanAreaMm acceptedArea;
+  bool scanDone = false;
+  QObject::connect(&client, &ScannerClient::scanFinished, [&](const QString& p, const ScanAreaMm& area) {
+    scanPath = p;
+    acceptedArea = area;
+    scanDone = true;
+  });
+
+  ScanRequest req;
+  req.outputPath = tempDir.filePath(QStringLiteral("scan_0001.tif"));
+  req.dpi = 300;
+  req.color = ScanColorMode::Color;
+  req.areaMm = {0.0, 0.0, 148.0, 210.0};
+  client.scan(req);
+  BOOST_REQUIRE(waitForCondition([&]() { return scanDone; }));
+  BOOST_CHECK(scanPath == req.outputPath);
+  BOOST_CHECK(QFile::exists(req.outputPath));
+  BOOST_CHECK_CLOSE(acceptedArea.right, 148.0, 0.001);
+  BOOST_CHECK_CLOSE(acceptedArea.bottom, 210.0, 0.001);
+
+  // Error response and crash recovery
+  QString lastError;
+  QObject::connect(&client, &ScannerClient::errorOccurred, [&](const QString& msg) { lastError = msg; });
+
+  client.openSource({QStringLiteral("ERR_SOURCE"), QStringLiteral("Mock"), ScannerArch::X64});
+  BOOST_REQUIRE(waitForCondition([&]() { return !lastError.isEmpty(); }));
+  BOOST_CHECK(lastError.contains(QLatin1String("Mock open error")));
+  BOOST_CHECK(!client.isSessionOpen());
+
+  lastError.clear();
+  client.openSource({QStringLiteral("CRASH_SOURCE"), QStringLiteral("Mock"), ScannerArch::X64});
+  BOOST_REQUIRE(waitForCondition([&]() { return !lastError.isEmpty(); }));
+  BOOST_CHECK(!client.isSessionOpen());
+  BOOST_CHECK(!client.isBusy());
+}
+
+BOOST_AUTO_TEST_SUITE_END()

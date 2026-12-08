@@ -315,39 +315,7 @@ void ThumbnailBase::drawMark(QPainter& painter, const QRectF& square, const Mark
     painter.setBrush(accent);
     painter.drawPath(glass);
   } else if (mark == OUTDATED_MARK) {
-    // A circular arrow, clockwise: an arc open at the right, with an arrow head at its upper end.
-    const QPointF center = square.center();
-    const double radius = s * 0.26;
-    const double startAngle = -40;
-    const double sweep = -280;
-    const double endAngle = startAngle + sweep;
-    const double toRadians = qDegreesToRadians(1.0);
-    QPainterPath arc;
-    arc.moveTo(center.x() + radius * std::cos(startAngle * toRadians),
-               center.y() - radius * std::sin(startAngle * toRadians));
-    arc.arcTo(QRectF(center.x() - radius, center.y() - radius, 2 * radius, 2 * radius), startAngle, sweep);
-    QPen pen(accent);
-    pen.setWidthF(std::max(1.0, s * 0.09) + 1.0);
-    pen.setCapStyle(Qt::FlatCap);
-    painter.setPen(pen);
-    painter.setBrush(Qt::NoBrush);
-    painter.drawPath(arc);
-
-    // The arrow head at the end of the arc points along its direction of travel.
-    const QPointF end(center.x() + radius * std::cos(endAngle * toRadians),
-                      center.y() - radius * std::sin(endAngle * toRadians));
-    const QPointF direction(std::sin(endAngle * toRadians), std::cos(endAngle * toRadians));
-    const QPointF normal(-direction.y(), direction.x());
-    const double length = s * 0.24;
-    const double halfWidth = s * 0.15;
-    QPainterPath head;
-    head.moveTo(end + direction * length);
-    head.lineTo(end + normal * halfWidth);
-    head.lineTo(end - normal * halfWidth);
-    head.closeSubpath();
-    painter.setPen(Qt::NoPen);
-    painter.setBrush(accent);
-    painter.drawPath(head);
+    drawRefreshArrow(painter, square, accent);
   } else {
     // An exclamation mark: a bar and a dot.
     const double barWidth = s * 0.16;
@@ -358,6 +326,43 @@ void ThumbnailBase::drawMark(QPainter& painter, const QRectF& square, const Mark
     painter.drawEllipse(QPointF(square.center().x(), square.bottom() - s * 0.2), barWidth * 0.62, barWidth * 0.62);
   }
   painter.restore();
+}
+
+void ThumbnailBase::drawRefreshArrow(QPainter& painter, const QRectF& square, const QColor& color) {
+  // A circular arrow, clockwise: an arc open at the right, with an arrow head at its upper end.
+  const double s = square.width();
+  const QPointF center = square.center();
+  const double radius = s * 0.26;
+  const double startAngle = -40;
+  const double sweep = -280;
+  const double endAngle = startAngle + sweep;
+  const double toRadians = qDegreesToRadians(1.0);
+  QPainterPath arc;
+  arc.moveTo(center.x() + radius * std::cos(startAngle * toRadians),
+             center.y() - radius * std::sin(startAngle * toRadians));
+  arc.arcTo(QRectF(center.x() - radius, center.y() - radius, 2 * radius, 2 * radius), startAngle, sweep);
+  QPen pen(color);
+  pen.setWidthF(std::max(1.0, s * 0.09) + 1.0);
+  pen.setCapStyle(Qt::FlatCap);
+  painter.setPen(pen);
+  painter.setBrush(Qt::NoBrush);
+  painter.drawPath(arc);
+
+  // The arrow head at the end of the arc points along its direction of travel.
+  const QPointF end(center.x() + radius * std::cos(endAngle * toRadians),
+                    center.y() - radius * std::sin(endAngle * toRadians));
+  const QPointF direction(std::sin(endAngle * toRadians), std::cos(endAngle * toRadians));
+  const QPointF normal(-direction.y(), direction.x());
+  const double length = s * 0.24;
+  const double halfWidth = s * 0.15;
+  QPainterPath head;
+  head.moveTo(end + direction * length);
+  head.lineTo(end + normal * halfWidth);
+  head.lineTo(end - normal * halfWidth);
+  head.closeSubpath();
+  painter.setPen(Qt::NoPen);
+  painter.setBrush(color);
+  painter.drawPath(head);
 }
 
 void ThumbnailBase::setImageXform(const ImageTransformation& imageXform) {

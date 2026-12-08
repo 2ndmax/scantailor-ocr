@@ -34,6 +34,9 @@ set(common_sources
     RecentProjects.cpp RecentProjects.h
     RunReportWriter.cpp RunReportWriter.h
     ScanInsertion.cpp ScanInsertion.h
+    scanner/ScannerClient.cpp scanner/ScannerClient.h
+    scanner/ScannerProtocol.cpp scanner/ScannerProtocol.h
+    scanner/ScannerTypes.h
     SelectedPage.cpp SelectedPage.h
     SettingsSetup.cpp SettingsSetup.h
     SmartFilenameOrdering.cpp SmartFilenameOrdering.h

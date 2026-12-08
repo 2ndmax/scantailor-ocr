@@ -21,6 +21,7 @@
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QSet>
+#include <QShortcut>
 #include <QSortFilterProxyModel>
 #include <QStackedLayout>
 #include <QThread>
@@ -75,6 +76,8 @@
 #include "RecentProjects.h"
 #include "RelinkingDialog.h"
 #include "ScanFolderWatcher.h"
+#include "ScannerPanel.h"
+#include "ScannerPreviewDialog.h"
 #include "ScopedIncDec.h"
 #include "SettingsDialog.h"
 #include "SkinnedButton.h"
@@ -90,6 +93,7 @@
 #include "filters/output/Filter.h"
 #include "filters/output/Utils.h"
 #include "filters/output/ui/TabbedImageView.h"
+#include "scanner/ScannerClient.h"
 #include "ui_AboutDialog.h"
 #include "ui_BatchProcessingLowerPanel.h"
 #include "ui_RemovePagesDialog.h"
@@ -407,6 +411,10 @@ MainWindow::~MainWindow() {
   }
   // Waits for an image still being loaded.
   m_scanWatcher.reset();
+  if (m_scannerClient) {
+    m_scannerClient->shutdown();
+    m_scannerClient.reset();
+  }
   m_interactiveQueue->cancelAndClear();
   if (m_batchQueue) {
     m_batchQueue->cancelAndClear();
@@ -2670,6 +2678,67 @@ void MainWindow::setupAutoImport() {
   verticalLayout_4->insertWidget(0, m_autoImportPanel);
   m_autoImportPanel->hide();
 
+  const bool hasScanner = ScannerClient::hasAvailableHelpers();
+  m_autoImportPanel->setScannerAvailable(hasScanner);
+  if (hasScanner) {
+    m_scannerPanel = new ScannerPanel(scrollAreaWidgetContents);
+    verticalLayout_4->insertWidget(1, m_scannerPanel);
+    m_scannerPanel->hide();
+
+    m_scannerClient = std::make_unique<ScannerClient>();
+    m_scanShortcut = new QShortcut(QKeySequence(Qt::Key_F5), this);
+    m_scanShortcut->setContext(Qt::WindowShortcut);
+    connect(m_scanShortcut, &QShortcut::activated, this, &MainWindow::startDirectScan);
+
+    connect(m_scannerPanel, &ScannerPanel::refreshRequested, this, &MainWindow::refreshScannerList);
+    connect(m_scannerPanel, &ScannerPanel::sourceSelected, this, [this](const ScannerInfo& source) {
+      m_scannerPanel->setBusy(true, tr("Connecting to scanner..."));
+      m_scannerClient->openSource(source);
+    });
+    connect(m_scannerPanel, &ScannerPanel::previewRequested, this, &MainWindow::openScannerPreview);
+    connect(m_scannerPanel, &ScannerPanel::scanRequested, this, &MainWindow::startDirectScan);
+
+    connect(m_scannerClient.get(), &ScannerClient::sourcesListed, this,
+            [this](const QList<ScannerInfo>& sources, const QString& warning) {
+              m_scannerPanel->setBusy(false);
+              m_scannerPanel->setSources(sources, warning);
+            });
+    connect(m_scannerClient.get(), &ScannerClient::sessionOpened, this,
+            [this](const ScannerInfo& source, const ScannerCapabilities& caps) {
+              m_scannerPanel->setBusy(false);
+              m_scannerPanel->setCapabilities(source, caps);
+              updateAutoImportPanel();
+            });
+    connect(m_scannerClient.get(), &ScannerClient::scanProgress, this, [this](const QString& stage) {
+      if (!m_directScanInProgress) {
+        return;
+      }
+      if (stage == QLatin1String("started")) {
+        m_scannerPanel->setStatusText(tr("Scanning..."));
+      } else if (stage == QLatin1String("transferring")) {
+        m_scannerPanel->setStatusText(tr("Transferring image..."));
+      } else if (stage == QLatin1String("saved")) {
+        m_scannerPanel->setStatusText(tr("Importing scan..."));
+      }
+    });
+    connect(m_scannerClient.get(), &ScannerClient::previewFinished, this, [this]() { updateAutoImportPanel(); });
+    connect(m_scannerClient.get(), &ScannerClient::scanFinished, this, [this](const QString& path, const ScanAreaMm&) {
+      if (!m_directScanInProgress) {
+        return;
+      }
+      m_directScanInProgress = false;
+      m_scannerPanel->setBusy(false);
+      onDirectScanFinished(path);
+      updateAutoImportPanel();
+    });
+    connect(m_scannerClient.get(), &ScannerClient::errorOccurred, this, [this](const QString& message) {
+      m_directScanInProgress = false;
+      m_scannerPanel->setBusy(false);
+      m_scannerPanel->setStatusText(message, true);
+      updateAutoImportPanel();
+    });
+  }
+
   m_scanWatcher = std::make_unique<ScanFolderWatcher>();
   connect(m_autoImportPanel, &AutoImportPanel::importToggled, this, &MainWindow::autoImportToggled);
   connect(m_autoImportPanel, &AutoImportPanel::changeDirectoryRequested, this, &MainWindow::changeAutoImportDirectory);
@@ -2692,6 +2761,18 @@ void MainWindow::updateAutoImportPanel() {
   m_autoImportPanel->setInsertingPossible(m_pages->numImages() > 0);
   m_autoImportPanel->setMode(m_importMode);
   updateReplaceSelection();
+
+  if (m_scannerPanel) {
+    m_scannerPanel->setVisible(visible);
+    const bool busy = m_scannerClient && m_scannerClient->isBusy();
+    m_scannerPanel->setBusy(busy);
+    const bool canDirectScan
+        = visible && canImportScansNow() && !m_projectFile.isEmpty() && !m_importDir.isEmpty() && !busy;
+    m_scannerPanel->setScanEnabled(canDirectScan);
+    if (m_scanShortcut) {
+      m_scanShortcut->setEnabled(canDirectScan && m_scannerClient->isSessionOpen());
+    }
+  }
 }
 
 void MainWindow::updateReplaceSelection() {
@@ -3029,6 +3110,73 @@ void MainWindow::scanFailed(const QString& filePath, const QStringList& reasons)
     text += QStringLiteral("\n\n") + reasons.join(QLatin1Char('\n'));
   }
   showImportWarning(text);
+}
+
+void MainWindow::refreshScannerList() {
+  if (!m_scannerPanel || !m_scannerClient || m_scannerClient->isBusy()) {
+    return;
+  }
+  m_scannerPanel->setBusy(true, tr("Searching for scanners..."));
+  m_scannerClient->listSources();
+}
+
+void MainWindow::openScannerPreview() {
+  if (!m_scannerPanel || !m_scannerClient || !m_scannerClient->isSessionOpen() || m_scannerClient->isBusy()) {
+    return;
+  }
+  ScannerPreviewDialog dialog(m_scannerClient.get(), m_scannerPanel->capabilities(), m_scannerPanel->areaMm(), this);
+  if (dialog.exec() == QDialog::Accepted) {
+    m_scannerPanel->setAreaMm(dialog.selectedAreaMm());
+  }
+  updateAutoImportPanel();
+}
+
+QString MainWindow::nextScanFilePath() const {
+  const QDir dir(m_importDir);
+  const QSet<QString> inProject(projectImagePathKeys());
+  for (int idx = 1;; ++idx) {
+    const QString candidate = dir.filePath(QStringLiteral("scan_%1.tif").arg(idx, 4, 10, QLatin1Char('0')));
+    if (!QFileInfo::exists(candidate) && !inProject.contains(imagePathKey(candidate))) {
+      return candidate;
+    }
+  }
+}
+
+void MainWindow::startDirectScan() {
+  if (!canImportScansNow() || m_projectFile.isEmpty() || m_importDir.isEmpty() || !m_scannerPanel || !m_scannerClient
+      || !m_scannerClient->isSessionOpen() || m_scannerClient->isBusy()) {
+    return;
+  }
+  if (!QDir().mkpath(m_importDir)) {
+    m_scannerPanel->setStatusText(tr("Cannot access the folder %1.").arg(QDir::toNativeSeparators(m_importDir)), true);
+    return;
+  }
+
+  const QString outPath = nextScanFilePath();
+  if (m_scanWatcher && m_scanWatcher->isWatching()) {
+    // Prevent the folder watcher from importing the same file a second time.
+    m_scanWatcher->ignore(outPath);
+  }
+  m_directScanInProgress = true;
+  m_scannerPanel->setBusy(true, tr("Starting scan..."));
+  if (m_scanShortcut) {
+    m_scanShortcut->setEnabled(false);
+  }
+  m_scannerClient->scan(m_scannerPanel->buildScanRequest(outPath));
+}
+
+void MainWindow::onDirectScanFinished(const QString& filePath) {
+  QStringList loadErrors;
+  QStringList partialReads;
+  const std::optional<ImageFileInfo> info = ImageFileInfo::load(QFileInfo(filePath), &loadErrors, &partialReads);
+  if (!info.has_value()) {
+    scanFailed(filePath, loadErrors);
+    return;
+  }
+  if (m_scannerPanel) {
+    m_scannerPanel->setStatusText(tr("Imported %1").arg(QFileInfo(filePath).fileName()));
+  }
+  scanReady(*info);
 }
 
 void MainWindow::removeFromProject(const std::set<PageId>& pages) {

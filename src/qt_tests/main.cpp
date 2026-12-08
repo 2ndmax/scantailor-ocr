@@ -10,6 +10,7 @@
 #include "tst_output_qt.h"
 #include "tst_page_layout_qt.h"
 #include "tst_page_split_qt.h"
+#include "tst_scanner_ui_qt.h"
 #include "tst_select_content_qt.h"
 #include "tst_ux_qt.h"
 
@@ -113,7 +114,8 @@ int main(int argc, char* argv[]) {
   TestOutputQt tc9;
   TestMainWindowBatchCliQt tc10;
   TestAppUiQt tc11;
-  const std::vector<QObject*> testObjects{&tc1, &tc2, &tc3, &tc4, &tc5, &tc6, &tc7, &tc8, &tc9, &tc10, &tc11};
+  TestScannerUiQt tc12;
+  const std::vector<QObject*> testObjects{&tc1, &tc2, &tc3, &tc4, &tc5, &tc6, &tc7, &tc8, &tc9, &tc10, &tc11, &tc12};
 
   int failed = 0;
   for (QObject* testObject : testObjects) {

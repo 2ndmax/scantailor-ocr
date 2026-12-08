@@ -54,15 +54,34 @@ jobs:
       - name: Set up Windows build environment
         uses: ./.github/actions/setup-windows-build
 
+      - name: Download DTWAIN scanner library
+        shell: pwsh
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts\fetch-dtwain.ps1 -OutDir build\dtwain
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
       # The tests already run in the CI workflow for the same commit.
       - name: Configure
         shell: pwsh
         run: >
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTS=OFF
+          -DENABLE_TWAIN_SCANNING=ON "-DDTWAIN_DIR=$env:GITHUB_WORKSPACE/build/dtwain"
           "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT\scripts\buildsystems\vcpkg.cmake"
 
       - name: Build
         run: cmake --build build --parallel
+
+      - name: Build x86 TWAIN helper
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * `
+            -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $vs) { throw "Visual Studio with C++ tools was not found." }
+          $vcvars32 = Join-Path $vs "VC\Auxiliary\Build\vcvars32.bat"
+          $ws = $env:GITHUB_WORKSPACE.Replace("\", "/")
+          $cmd = "set VSCMD_VER=&& set VCINSTALLDIR=&& set VSINSTALLDIR=&& set INCLUDE=&& set LIB=&& set LIBPATH=&& set Platform=&& call `"$vcvars32`" >nul && cmake -S `"$ws/src/twain_helper`" -B `"$ws/build/twain-x86`" -G Ninja -DCMAKE_BUILD_TYPE=Release -DDTWAIN_DIR=`"$ws/build/dtwain`" -DTWAIN_DEPLOY_DIR=`"$ws/build/twain`" && cmake --build `"$ws/build/twain-x86`""
+          cmd /c $cmd
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
       - name: Download OCR languages
         shell: pwsh

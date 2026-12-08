@@ -9,7 +9,6 @@ list(APPEND resource_files ${color_scheme_qrc_files})
 
 set(app_lib_sources
     AppResources.cpp AppResources.h
-    AccentFrameButton.h
     ElidedPathLabel.h
     RelinkingModel.cpp RelinkingModel.h
     RelinkingSortingModel.cpp RelinkingSortingModel.h
@@ -29,6 +28,8 @@ set(app_lib_sources
     AutoImportPanel.cpp AutoImportPanel.h
     AutoImportUtils.cpp AutoImportUtils.h
     ScanFolderWatcher.cpp ScanFolderWatcher.h
+    ScannerPanel.cpp ScannerPanel.h
+    ScannerPreviewDialog.cpp ScannerPreviewDialog.h
     NewOpenProjectPanel.cpp NewOpenProjectPanel.h
     MainWindow.cpp MainWindow.h
     StatusBarPanel.cpp StatusBarPanel.h

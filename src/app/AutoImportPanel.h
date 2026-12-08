@@ -12,6 +12,7 @@ class QCheckBox;
 class QLabel;
 class QPushButton;
 class QRadioButton;
+class CollapsibleGroupBox;
 class ElidedPathLabel;
 
 /**
@@ -36,6 +37,14 @@ class AutoImportPanel : public QWidget {
 
   /** Importing needs a saved project; otherwise the check box is disabled. */
   void setImportPossible(bool possible);
+
+  /**
+   * Adapts wording and enabled state when a direct TWAIN scanner panel is shown.
+   * When false (e.g. Linux/macOS), the panel retains its Watch-folder-only appearance.
+   */
+  void setScannerAvailable(bool available);
+
+  bool isScannerAvailable() const { return m_scannerAvailable; }
 
   void setDirectory(const QString& dir);
 
@@ -68,6 +77,7 @@ class AutoImportPanel : public QWidget {
  private:
   void updateEnabled();
 
+  CollapsibleGroupBox* m_group = nullptr;
   QCheckBox* m_importCheck;
   ElidedPathLabel* m_dirLabel;
   QPushButton* m_changeDirBtn;
@@ -76,6 +86,8 @@ class AutoImportPanel : public QWidget {
   QRadioButton* m_replaceMode;
   QButtonGroup* m_modes = nullptr;
   QLabel* m_noDpiLabel;
+  bool m_importPossible = true;
+  bool m_scannerAvailable = false;
   bool m_insertingPossible = false;
   bool m_replaceContiguous = true;
   bool m_settingMode = false;

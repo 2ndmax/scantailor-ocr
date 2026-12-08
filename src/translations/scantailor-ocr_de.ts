@@ -117,36 +117,38 @@ ScanTailor OCR läuft weiter. Speichern Sie Ihr Projekt zur Sicherheit unter ein
     <name>AutoImportPanel</name>
     <message>
         <location filename="../app/AutoImportPanel.cpp" line="25"/>
+        <location filename="../app/AutoImportPanel.cpp" line="153"/>
         <source>Automatic Import</source>
         <translation>Automatischer Import</translation>
     </message>
     <message>
-        <location filename="../app/AutoImportPanel.cpp" line="34"/>
+        <location filename="../app/AutoImportPanel.cpp" line="33"/>
         <source>Change...</source>
         <translation>Ändern ...</translation>
     </message>
     <message>
-        <location filename="../app/AutoImportPanel.cpp" line="35"/>
+        <location filename="../app/AutoImportPanel.cpp" line="34"/>
+        <location filename="../app/AutoImportPanel.cpp" line="155"/>
         <source>Choose the folder the scanning program saves its images to.</source>
         <translation>Den Ordner wählen, in den das Scanprogramm seine Bilder speichert.</translation>
     </message>
     <message>
-        <location filename="../app/AutoImportPanel.cpp" line="44"/>
+        <location filename="../app/AutoImportPanel.cpp" line="43"/>
         <source>Add at the end</source>
         <translation>Am Ende einfügen</translation>
     </message>
     <message>
-        <location filename="../app/AutoImportPanel.cpp" line="45"/>
+        <location filename="../app/AutoImportPanel.cpp" line="44"/>
         <source>Each new scan becomes the last page.</source>
         <translation>Jeder neue Scan wird die letzte Seite.</translation>
     </message>
     <message>
-        <location filename="../app/AutoImportPanel.cpp" line="46"/>
+        <location filename="../app/AutoImportPanel.cpp" line="45"/>
         <source>Insert after selected page</source>
         <translation>Nach ausgewählter Seite einfügen</translation>
     </message>
     <message>
-        <location filename="../app/AutoImportPanel.cpp" line="48"/>
+        <location filename="../app/AutoImportPanel.cpp" line="47"/>
         <source>New scans follow the page selected now, one after the other, and are named after it, so they are also sorted after it in the folder. Selecting another page continues there.</source>
         <translation>Neue Scans folgen der jetzt ausgewählten Seite, einer nach dem anderen, und werden nach ihr benannt, sodass sie auch im Ordner nach ihr einsortiert sind. Wählen Sie eine andere Seite aus, geht es dort weiter.</translation>
     </message>
@@ -169,12 +171,13 @@ ScanTailor OCR läuft weiter. Speichern Sie Ihr Projekt zur Sicherheit unter ein
         <translation>Ausgewählte Seite ersetzen</translation>
     </message>
     <message>
-        <location filename="../app/AutoImportPanel.cpp" line="132"/>
+        <location filename="../app/AutoImportPanel.cpp" line="133"/>
         <source>New images saved to the input folder are added to the project automatically. Images that are already there when this is switched on can be chosen once.</source>
         <translation>Neue Bilder, die im Eingabeordner gespeichert werden, werden automatisch ins Projekt aufgenommen. Beim Einschalten wählen Sie in einem Fenster aus, welche der schon vorhandenen Bilder hinzukommen.</translation>
     </message>
     <message>
         <location filename="../app/AutoImportPanel.cpp" line="32"/>
+        <location filename="../app/AutoImportPanel.cpp" line="154"/>
         <source>Watch folder</source>
         <translation>Ordner überwachen</translation>
     </message>
@@ -189,12 +192,27 @@ ScanTailor OCR läuft weiter. Speichern Sie Ihr Projekt zur Sicherheit unter ein
         <translation>Nur nebeneinanderliegende Seiten lassen sich gemeinsam ersetzen.</translation>
     </message>
     <message>
-        <location filename="../app/AutoImportPanel.cpp" line="135"/>
+        <location filename="../app/AutoImportPanel.cpp" line="136"/>
         <source>Save the project first.</source>
         <translation>Erst das Projekt speichern.</translation>
     </message>
+    <message>
+        <location filename="../app/AutoImportPanel.cpp" line="149"/>
+        <source>New Scans</source>
+        <translation>Neue Scans</translation>
+    </message>
+    <message>
+        <location filename="../app/AutoImportPanel.cpp" line="150"/>
+        <source>Watch folder for new scans</source>
+        <translation>Ordner auf neue Scans überwachen</translation>
+    </message>
+    <message>
+        <location filename="../app/AutoImportPanel.cpp" line="151"/>
+        <source>Choose the folder where scanned images are saved or watched.</source>
+        <translation>Den Ordner wählen, in den gescannte Bilder gespeichert oder auf neue Scans überwacht werden.</translation>
+    </message>
     <message numerus="yes">
-        <location filename="../app/AutoImportPanel.cpp" line="146"/>
+        <location filename="../app/AutoImportPanel.cpp" line="165"/>
         <source>%n scan(s) without DPI.</source>
         <translation>
             <numerusform>%n Scan ohne DPI-Angabe.</numerusform>
@@ -3973,7 +3991,7 @@ Möchten Sie sie ersetzen?</translation>
     </message>
     <message>
         <location filename="../app/MainWindow.ui" line="1098"/>
-        <location filename="../app/MainWindow.cpp" line="646"/>
+        <location filename="../app/MainWindow.cpp" line="654"/>
         <source>Save Project</source>
         <translation>Projekt speichern</translation>
     </message>
@@ -4040,7 +4058,7 @@ Möchten Sie sie ersetzen?</translation>
         <translation>Lädt die aktuelle Seite neu. (F5)</translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.cpp" line="3227"/>
+        <location filename="../app/MainWindow.cpp" line="3375"/>
         <source>Go to Page</source>
         <translation>Zu Seite wechseln</translation>
     </message>
@@ -4060,120 +4078,120 @@ Möchten Sie sie ersetzen?</translation>
         <translation>Aktuelle Seite neu laden</translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.cpp" line="543"/>
+        <location filename="../app/MainWindow.cpp" line="551"/>
         <source>Stop batch processing</source>
         <translation>Stapelverarbeitung abbrechen</translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.cpp" line="646"/>
+        <location filename="../app/MainWindow.cpp" line="654"/>
         <source>Save the project?</source>
         <translation>Projekt speichern?</translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.cpp" line="1156"/>
+        <location filename="../app/MainWindow.cpp" line="1164"/>
         <source>Insert Before...</source>
         <translation>Einfügen vor ...</translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.cpp" line="1157"/>
+        <location filename="../app/MainWindow.cpp" line="1165"/>
         <source>Insert After...</source>
         <translation>Einfügen nach ...</translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.cpp" line="1161"/>
+        <location filename="../app/MainWindow.cpp" line="1169"/>
         <source>Remove from Project...</source>
         <translation>Aus Projekt entfernen ...</translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.cpp" line="1235"/>
+        <location filename="../app/MainWindow.cpp" line="1243"/>
         <source>Insert Here...</source>
         <translation>Hier einfügen ...</translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.cpp" line="1624"/>
+        <location filename="../app/MainWindow.cpp" line="1632"/>
         <source>The detection was canceled.</source>
         <translation>Die Erkennung wurde abgebrochen.</translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.cpp" line="2312"/>
+        <location filename="../app/MainWindow.cpp" line="2320"/>
         <source>Output is not yet possible, as the final size of pages is not yet known.
 To determine it, run batch processing in the step &quot;Select Content&quot; or &quot;Margins&quot;.</source>
         <translation>Die Ausgabe ist noch nicht möglich, da die endgültige Größe der Seiten noch nicht bekannt ist.
 Um sie zu ermitteln, führen Sie die Stapelverarbeitung im Schritt „Inhalt auswählen“ oder „Ränder“ aus.</translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.cpp" line="1931"/>
+        <location filename="../app/MainWindow.cpp" line="1939"/>
         <location filename="../app/ProjectFileDialogs.cpp" line="27"/>
         <source>ScanTailor OCR Projects</source>
         <translation>ScanTailor-OCR-Projekte</translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.cpp" line="457"/>
-        <location filename="../app/MainWindow.cpp" line="1859"/>
-        <location filename="../app/MainWindow.cpp" line="1882"/>
-        <location filename="../app/MainWindow.cpp" line="1950"/>
+        <location filename="../app/MainWindow.cpp" line="465"/>
+        <location filename="../app/MainWindow.cpp" line="1867"/>
+        <location filename="../app/MainWindow.cpp" line="1890"/>
+        <location filename="../app/MainWindow.cpp" line="1958"/>
         <source>Project Locked</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.cpp" line="1171"/>
+        <location filename="../app/MainWindow.cpp" line="1179"/>
         <source>Select</source>
         <translation>Auswählen</translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.cpp" line="1172"/>
+        <location filename="../app/MainWindow.cpp" line="1180"/>
         <source>All Pages</source>
         <translation>Alle Seiten</translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.cpp" line="1173"/>
+        <location filename="../app/MainWindow.cpp" line="1181"/>
         <source>This Page and the Following Ones</source>
         <translation>Diese und darauffolgende Seiten</translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.cpp" line="1175"/>
+        <location filename="../app/MainWindow.cpp" line="1183"/>
         <source>Every Other Page (Odd Pages)</source>
         <translation>Jede zweite Seite (ungerade Seiten)</translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.cpp" line="1175"/>
+        <location filename="../app/MainWindow.cpp" line="1183"/>
         <source>Every Other Page (Even Pages)</source>
         <translation>Jede zweite Seite (gerade Seiten)</translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.cpp" line="1176"/>
+        <location filename="../app/MainWindow.cpp" line="1184"/>
         <source>This Page and Every Other Following Page</source>
         <translation>Diese Seite und jede zweite darauffolgende Seite</translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.cpp" line="1177"/>
+        <location filename="../app/MainWindow.cpp" line="1185"/>
         <source>Every Other Selected Page</source>
         <translation>Jede zweite ausgewählte Seite</translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.cpp" line="1180"/>
+        <location filename="../app/MainWindow.cpp" line="1188"/>
         <source>This Page Only</source>
         <translation>Nur diese Seite</translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.cpp" line="1588"/>
+        <location filename="../app/MainWindow.cpp" line="1596"/>
         <source>Detecting the color mode...</source>
         <translation>Der Farbmodus wird erkannt ...</translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.cpp" line="1588"/>
-        <location filename="../app/MainWindow.cpp" line="1656"/>
+        <location filename="../app/MainWindow.cpp" line="1596"/>
+        <location filename="../app/MainWindow.cpp" line="1664"/>
         <source>Cancel</source>
         <translation>Abbrechen</translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.cpp" line="1589"/>
-        <location filename="../app/MainWindow.cpp" line="1626"/>
+        <location filename="../app/MainWindow.cpp" line="1597"/>
+        <location filename="../app/MainWindow.cpp" line="1634"/>
         <source>Detect Color Mode</source>
         <translation>Farbmodus erkennen</translation>
     </message>
     <message numerus="yes">
-        <location filename="../app/MainWindow.cpp" line="1610"/>
+        <location filename="../app/MainWindow.cpp" line="1618"/>
         <source>Color mode detected for %n page(s): %1 black and white, %2 color / grayscale, %3 mixed.</source>
         <translation>
             <numerusform>Farbmodus für %n Seite erkannt: %1 Schwarz-Weiß, %2 Farbe / Graustufen, %3 Gemischt.</numerusform>
@@ -4181,7 +4199,7 @@ Um sie zu ermitteln, führen Sie die Stapelverarbeitung im Schritt „Inhalt aus
         </translation>
     </message>
     <message numerus="yes">
-        <location filename="../app/MainWindow.cpp" line="1618"/>
+        <location filename="../app/MainWindow.cpp" line="1626"/>
         <source>%n page(s) skipped because the steps before Output have not been done yet.</source>
         <translation>
             <numerusform>%n Seite übersprungen, weil die Schritte vor der Ausgabe noch nicht ausgeführt wurden.</numerusform>
@@ -4189,7 +4207,7 @@ Um sie zu ermitteln, führen Sie die Stapelverarbeitung im Schritt „Inhalt aus
         </translation>
     </message>
     <message numerus="yes">
-        <location filename="../app/MainWindow.cpp" line="1621"/>
+        <location filename="../app/MainWindow.cpp" line="1629"/>
         <source>%n page(s) could not be loaded.</source>
         <translation>
             <numerusform>%n Seite konnte nicht geladen werden.</numerusform>
@@ -4197,166 +4215,206 @@ Um sie zu ermitteln, führen Sie die Stapelverarbeitung im Schritt „Inhalt aus
         </translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.cpp" line="1656"/>
+        <location filename="../app/MainWindow.cpp" line="1664"/>
         <source>Detecting the orientation...</source>
         <translation>Die Orientierung wird erkannt ...</translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.cpp" line="1658"/>
-        <location filename="../app/MainWindow.cpp" line="1680"/>
-        <location filename="../app/MainWindow.cpp" line="1686"/>
+        <location filename="../app/MainWindow.cpp" line="1666"/>
+        <location filename="../app/MainWindow.cpp" line="1688"/>
+        <location filename="../app/MainWindow.cpp" line="1694"/>
         <source>Detect Orientation</source>
         <translation>Orientierung erkennen</translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.cpp" line="1680"/>
+        <location filename="../app/MainWindow.cpp" line="1688"/>
         <source>The detection was canceled. No pages were rotated.</source>
         <translation>Die Erkennung wurde abgebrochen. Es wurden keine Seiten gedreht.</translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.cpp" line="1930"/>
+        <location filename="../app/MainWindow.cpp" line="1938"/>
         <source>Open Project</source>
         <translation>Projekt öffnen</translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.cpp" line="2078"/>
+        <location filename="../app/MainWindow.cpp" line="2086"/>
         <source>Restart</source>
         <translation>Neustart</translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.cpp" line="2079"/>
+        <location filename="../app/MainWindow.cpp" line="2087"/>
         <source>Some of the changed settings only take full effect after a restart. Do you want to restart ScanTailor OCR now?</source>
         <translation>Einige der geänderten Einstellungen wirken erst nach einem Neustart vollständig. Möchten Sie ScanTailor OCR jetzt neu starten?</translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.cpp" line="2082"/>
+        <location filename="../app/MainWindow.cpp" line="2090"/>
         <source>Restart</source>
         <comment>button</comment>
         <translation>Neu starten</translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.cpp" line="2083"/>
+        <location filename="../app/MainWindow.cpp" line="2091"/>
         <source>Later</source>
         <translation>Später</translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.cpp" line="2114"/>
+        <location filename="../app/MainWindow.cpp" line="2122"/>
         <source>ScanTailor OCR could not be restarted. Please start it again by hand.</source>
         <translation>ScanTailor OCR konnte nicht neu gestartet werden. Bitte starten Sie es von Hand neu.</translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.cpp" line="2131"/>
+        <location filename="../app/MainWindow.cpp" line="2139"/>
         <source>version %1</source>
         <translation>Version %1</translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.cpp" line="2344"/>
+        <location filename="../app/MainWindow.cpp" line="2352"/>
         <source>ScanTailor OCR %2 [%1-bit]</source>
         <translation>ScanTailor OCR %2 [%1 Bit]</translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.cpp" line="2347"/>
+        <location filename="../app/MainWindow.cpp" line="2355"/>
         <source>%2 – ScanTailor OCR %3 [%1-bit]</source>
         <translation>%2 – ScanTailor OCR %3 [%1 Bit]</translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.cpp" line="2356"/>
+        <location filename="../app/MainWindow.cpp" line="2364"/>
         <source>Export</source>
         <translation>Exportieren</translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.cpp" line="192"/>
-        <location filename="../app/MainWindow.cpp" line="3165"/>
+        <location filename="../app/MainWindow.cpp" line="196"/>
+        <location filename="../app/MainWindow.cpp" line="3313"/>
         <source>Export</source>
         <comment>dock title</comment>
         <translation>Export</translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.cpp" line="2356"/>
+        <location filename="../app/MainWindow.cpp" line="2364"/>
         <source>An export is running. Do you want to cancel it?</source>
         <translation>Ein Export läuft gerade. Möchten Sie ihn abbrechen?</translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.cpp" line="2113"/>
-        <location filename="../app/MainWindow.cpp" line="2404"/>
-        <location filename="../app/MainWindow.cpp" line="2467"/>
+        <location filename="../app/MainWindow.cpp" line="2121"/>
+        <location filename="../app/MainWindow.cpp" line="2412"/>
+        <location filename="../app/MainWindow.cpp" line="2475"/>
         <source>Error</source>
         <translation>Fehler</translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.cpp" line="2029"/>
+        <location filename="../app/MainWindow.cpp" line="2037"/>
         <source>Default Parameters</source>
         <translation>Standardparameter</translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.cpp" line="2030"/>
+        <location filename="../app/MainWindow.cpp" line="2038"/>
         <source>Also use these default parameters for the open project? Pages added to it later start with them. Otherwise, they only apply to new projects.</source>
         <translation>Diese Standardparameter auch für das geöffnete Projekt verwenden? Später hinzugefügte Seiten beginnen dann mit ihnen. Andernfalls gelten sie nur für neue Projekte.</translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.cpp" line="2486"/>
+        <location filename="../app/MainWindow.cpp" line="2494"/>
         <source>Files to Insert</source>
         <translation>Dateien zum Einfügen</translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.cpp" line="2489"/>
+        <location filename="../app/MainWindow.cpp" line="2497"/>
         <source>Images not in project (%1)</source>
         <translation>Bilder nicht im Projekt (%1)</translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.cpp" line="2541"/>
+        <location filename="../app/MainWindow.cpp" line="2549"/>
         <source>Skip failed files</source>
         <translation>Fehlerhafte Dateien überspringen</translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.cpp" line="2634"/>
+        <location filename="../app/MainWindow.cpp" line="2642"/>
         <source>Remove</source>
         <translation>Entfernen</translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.cpp" line="2799"/>
-        <location filename="../app/MainWindow.cpp" line="2824"/>
+        <location filename="../app/MainWindow.cpp" line="2695"/>
+        <source>Connecting to scanner...</source>
+        <translation>Verbinde mit Scanner ...</translation>
+    </message>
+    <message>
+        <location filename="../app/MainWindow.cpp" line="2717"/>
+        <source>Scanning...</source>
+        <translation>Scanne ...</translation>
+    </message>
+    <message>
+        <location filename="../app/MainWindow.cpp" line="2719"/>
+        <source>Transferring image...</source>
+        <translation>Bild wird übertragen ...</translation>
+    </message>
+    <message>
+        <location filename="../app/MainWindow.cpp" line="2721"/>
+        <source>Importing scan...</source>
+        <translation>Scan wird übernommen ...</translation>
+    </message>
+    <message>
+        <location filename="../app/MainWindow.cpp" line="2880"/>
+        <location filename="../app/MainWindow.cpp" line="2905"/>
         <source>Automatic Import</source>
         <translation>Automatischer Import</translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.cpp" line="2793"/>
+        <location filename="../app/MainWindow.cpp" line="2874"/>
         <source>The new scan %1 couldn&apos;t be renamed to %2, so it keeps its name.</source>
         <translation>Der neue Scan %1 ließ sich nicht in %2 umbenennen und behält seinen Namen.</translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.cpp" line="2405"/>
-        <location filename="../app/MainWindow.cpp" line="2468"/>
+        <location filename="../app/MainWindow.cpp" line="2413"/>
+        <location filename="../app/MainWindow.cpp" line="2476"/>
         <source>Unable to save the project file &quot;%1&quot;. Check write permissions and available disk space.</source>
         <translation>Die Projektdatei „%1“ konnte nicht gespeichert werden. Prüfen Sie die Schreibrechte und den freien Speicherplatz.</translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.cpp" line="2814"/>
+        <location filename="../app/MainWindow.cpp" line="2895"/>
         <source>The replaced image %1 couldn&apos;t be moved to %2.</source>
         <translation>Das ersetzte Bild %1 ließ sich nicht nach %2 verschieben.</translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.cpp" line="2825"/>
+        <location filename="../app/MainWindow.cpp" line="2906"/>
         <source>The folder %1 doesn&apos;t exist.</source>
         <translation>Der Ordner %1 existiert nicht.</translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.cpp" line="2878"/>
+        <location filename="../app/MainWindow.cpp" line="2959"/>
         <source>Folder for New Scans</source>
         <translation>Ordner für neue Scans</translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.cpp" line="2935"/>
+        <location filename="../app/MainWindow.cpp" line="3016"/>
         <source>Only pages next to each other can be replaced together. The new scan %1 is added at the end.</source>
         <translation>Nur nebeneinanderliegende Seiten lassen sich gemeinsam ersetzen. Der neue Scan %1 wird am Ende eingefügt.</translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.cpp" line="3027"/>
+        <location filename="../app/MainWindow.cpp" line="3108"/>
         <source>The new image %1 can&apos;t be opened and is not imported.</source>
         <translation>Das neue Bild %1 lässt sich nicht öffnen und wird nicht übernommen.</translation>
     </message>
     <message>
-        <location filename="../app/MainWindow.cpp" line="3227"/>
+        <location filename="../app/MainWindow.cpp" line="3119"/>
+        <source>Searching for scanners...</source>
+        <translation>Suche nach Scannern ...</translation>
+    </message>
+    <message>
+        <location filename="../app/MainWindow.cpp" line="3151"/>
+        <source>Cannot access the folder %1.</source>
+        <translation>Zugriff auf den Ordner %1 nicht möglich.</translation>
+    </message>
+    <message>
+        <location filename="../app/MainWindow.cpp" line="3161"/>
+        <source>Starting scan...</source>
+        <translation>Scan wird gestartet ...</translation>
+    </message>
+    <message>
+        <location filename="../app/MainWindow.cpp" line="3177"/>
+        <source>Imported %1</source>
+        <translation>%1 übernommen</translation>
+    </message>
+    <message>
+        <location filename="../app/MainWindow.cpp" line="3375"/>
         <source>Enter the page number:</source>
         <translation>Seitennummer:</translation>
     </message>
@@ -5005,13 +5063,13 @@ Um sie zu ermitteln, führen Sie die Stapelverarbeitung im Schritt „Inhalt aus
     </message>
     <message>
         <location filename="../app/ProjectFilesDialog.ui" line="88"/>
-        <source>New images saved to the input folder are added to the project automatically. The project may then start empty.</source>
-        <translation>Neue Bilder, die im Eingabeordner gespeichert werden, werden automatisch ins Projekt aufgenommen. Das Projekt darf dann auch leer beginnen.</translation>
+        <source>The project may start without images; new scans can be scanned directly or imported automatically from the input folder.</source>
+        <translation>Das Projekt darf leer beginnen; neue Scans lassen sich direkt einscannen oder automatisch aus dem Eingabeordner übernehmen.</translation>
     </message>
     <message>
         <location filename="../app/ProjectFilesDialog.ui" line="91"/>
-        <source>Import new scans automatically from input folder</source>
-        <translation>Neue Scans automatisch aus dem Eingabeordner übernehmen</translation>
+        <source>Start empty project for new scans</source>
+        <translation>Leeres Projekt für neue Scans anlegen</translation>
     </message>
     <message>
         <location filename="../app/ProjectFilesDialog.ui" line="100"/>
@@ -5453,6 +5511,405 @@ würden beide zu
         <location filename="../app/RemovePagesDialog.ui" line="72"/>
         <source>Corresponding output files will be deleted, while input files will remain.</source>
         <translation>Die entsprechenden Ausgabedateien werden gelöscht, während die Eingabedateien erhalten bleiben.</translation>
+    </message>
+</context>
+<context>
+    <name>ScannerClient</name>
+    <message>
+        <location filename="../core/scanner/ScannerClient.cpp" line="41"/>
+        <source>Scanner discovery (%1) timed out.</source>
+        <translation>Zeitüberschreitung bei der Scannersuche (%1).</translation>
+    </message>
+    <message>
+        <location filename="../core/scanner/ScannerClient.cpp" line="102"/>
+        <location filename="../core/scanner/ScannerClient.cpp" line="204"/>
+        <location filename="../core/scanner/ScannerClient.cpp" line="233"/>
+        <location filename="../core/scanner/ScannerClient.cpp" line="250"/>
+        <source>A scanner operation is already in progress.</source>
+        <translation>Es läuft bereits ein Scannervorgang.</translation>
+    </message>
+    <message>
+        <location filename="../core/scanner/ScannerClient.cpp" line="106"/>
+        <source>No TWAIN scanner helper executables were found.</source>
+        <translation>Keine TWAIN-Hilfsprogramme gefunden.</translation>
+    </message>
+    <message>
+        <location filename="../core/scanner/ScannerClient.cpp" line="162"/>
+        <source>Scanner helper (%1) exited unexpectedly (code %2).</source>
+        <translation>Das Scanner-Hilfsprogramm (%1) wurde unerwartet beendet (Code %2).</translation>
+    </message>
+    <message>
+        <location filename="../core/scanner/ScannerClient.cpp" line="174"/>
+        <source>Could not start scanner helper (%1).</source>
+        <translation>Das Scanner-Hilfsprogramm (%1) konnte nicht gestartet werden.</translation>
+    </message>
+    <message>
+        <location filename="../core/scanner/ScannerClient.cpp" line="195"/>
+        <source>No TWAIN scanner helper executables could be started.</source>
+        <translation>Kein TWAIN-Hilfsprogramm konnte gestartet werden.</translation>
+    </message>
+    <message>
+        <location filename="../core/scanner/ScannerClient.cpp" line="208"/>
+        <source>No scanner selected.</source>
+        <translation>Kein Scanner ausgewählt.</translation>
+    </message>
+    <message>
+        <location filename="../core/scanner/ScannerClient.cpp" line="237"/>
+        <location filename="../core/scanner/ScannerClient.cpp" line="254"/>
+        <source>No open scanner session.</source>
+        <translation>Keine geöffnete Scanner-Sitzung.</translation>
+    </message>
+    <message>
+        <location filename="../core/scanner/ScannerClient.cpp" line="241"/>
+        <source>Preview output path is empty.</source>
+        <translation>Ausgabepfad für die Vorschau ist leer.</translation>
+    </message>
+    <message>
+        <location filename="../core/scanner/ScannerClient.cpp" line="258"/>
+        <source>Scan output path is empty.</source>
+        <translation>Ausgabepfad für den Scan ist leer.</translation>
+    </message>
+    <message>
+        <location filename="../core/scanner/ScannerClient.cpp" line="300"/>
+        <source>The %1 scanner helper is not installed.</source>
+        <translation>Das %1-Scanner-Hilfsprogramm ist nicht installiert.</translation>
+    </message>
+    <message>
+        <location filename="../core/scanner/ScannerClient.cpp" line="318"/>
+        <source>Failed to start scanner helper (%1).</source>
+        <translation>Start des Scanner-Hilfsprogramms (%1) fehlgeschlagen.</translation>
+    </message>
+    <message>
+        <location filename="../core/scanner/ScannerClient.cpp" line="426"/>
+        <source>Scanner command failed.</source>
+        <translation>Scannerbefehl fehlgeschlagen.</translation>
+    </message>
+    <message>
+        <location filename="../core/scanner/ScannerClient.cpp" line="445"/>
+        <source>Invalid preview response from scanner helper.</source>
+        <translation>Ungültige Vorschau-Antwort vom Scanner-Hilfsprogramm.</translation>
+    </message>
+    <message>
+        <location filename="../core/scanner/ScannerClient.cpp" line="455"/>
+        <source>Invalid scan response from scanner helper.</source>
+        <translation>Ungültige Scan-Antwort vom Scanner-Hilfsprogramm.</translation>
+    </message>
+    <message>
+        <location filename="../core/scanner/ScannerClient.cpp" line="476"/>
+        <source>Scanner helper process stopped unexpectedly (code %1).</source>
+        <translation>Der Scanner-Hilfsprozess wurde unerwartet angehalten (Code %1).</translation>
+    </message>
+    <message>
+        <location filename="../core/scanner/ScannerClient.cpp" line="478"/>
+        <source>Scanner helper process closed before completing the command.</source>
+        <translation>Der Scanner-Hilfsprozess wurde vor Abschluss des Befehls beendet.</translation>
+    </message>
+    <message>
+        <location filename="../core/scanner/ScannerClient.cpp" line="492"/>
+        <source>Scanner helper error: %1</source>
+        <translation>Fehler im Scanner-Hilfsprogramm: %1</translation>
+    </message>
+    <message>
+        <location filename="../core/scanner/ScannerClient.cpp" line="502"/>
+        <source>Scanner operation timed out.</source>
+        <translation>Zeitüberschreitung beim Scannervorgang.</translation>
+    </message>
+    <message>
+        <location filename="../core/scanner/ScannerClient.cpp" line="520"/>
+        <source>Failed to list scanners.</source>
+        <translation>Scanner konnten nicht aufgelistet werden.</translation>
+    </message>
+    <message>
+        <location filename="../core/scanner/ScannerClient.cpp" line="531"/>
+        <source>Scanner helper (%1) closed without returning a scanner list.</source>
+        <translation>Das Scanner-Hilfsprogramm (%1) wurde beendet, ohne eine Scannerliste zurückzugeben.</translation>
+    </message>
+</context>
+<context>
+    <name>ScannerPanel</name>
+    <message>
+        <location filename="../app/ScannerPanel.cpp" line="40"/>
+        <source>Black &amp; White</source>
+        <translation>Schwarzweiß</translation>
+    </message>
+    <message>
+        <location filename="../app/ScannerPanel.cpp" line="42"/>
+        <source>Grayscale</source>
+        <translation>Graustufen</translation>
+    </message>
+    <message>
+        <location filename="../app/ScannerPanel.cpp" line="44"/>
+        <location filename="../app/ScannerPanel.cpp" line="46"/>
+        <source>Color (RGB)</source>
+        <translation>Farbe (RGB)</translation>
+    </message>
+    <message>
+        <location filename="../app/ScannerPanel.cpp" line="65"/>
+        <source>Scanner</source>
+        <translation>Scanner</translation>
+    </message>
+    <message>
+        <location filename="../app/ScannerPanel.cpp" line="75"/>
+        <source>Click refresh to search...</source>
+        <translation>Zum Suchen aktualisieren ...</translation>
+    </message>
+    <message>
+        <location filename="../app/ScannerPanel.cpp" line="77"/>
+        <location filename="../app/ScannerPanel.cpp" line="78"/>
+        <source>Refresh scanner list</source>
+        <translation>Scannerliste aktualisieren</translation>
+    </message>
+    <message>
+        <location filename="../app/ScannerPanel.cpp" line="99"/>
+        <source>Color:</source>
+        <translation>Farbe:</translation>
+    </message>
+    <message>
+        <location filename="../app/ScannerPanel.cpp" line="104"/>
+        <source>Area:</source>
+        <translation>Bereich:</translation>
+    </message>
+    <message>
+        <location filename="../app/ScannerPanel.cpp" line="109"/>
+        <source>Left offset (mm)</source>
+        <translation>Linker Abstand (mm)</translation>
+    </message>
+    <message>
+        <location filename="../app/ScannerPanel.cpp" line="110"/>
+        <source>Top offset (mm)</source>
+        <translation>Oberer Abstand (mm)</translation>
+    </message>
+    <message>
+        <location filename="../app/ScannerPanel.cpp" line="111"/>
+        <source>Scan width (mm)</source>
+        <translation>Scanbreite (mm)</translation>
+    </message>
+    <message>
+        <location filename="../app/ScannerPanel.cpp" line="112"/>
+        <source>Scan height (mm)</source>
+        <translation>Scanhöhe (mm)</translation>
+    </message>
+    <message>
+        <location filename="../app/ScannerPanel.cpp" line="114"/>
+        <source>X:</source>
+        <translation>X:</translation>
+    </message>
+    <message>
+        <location filename="../app/ScannerPanel.cpp" line="116"/>
+        <source>Y:</source>
+        <translation>Y:</translation>
+    </message>
+    <message>
+        <location filename="../app/ScannerPanel.cpp" line="118"/>
+        <source>W:</source>
+        <translation>B:</translation>
+    </message>
+    <message>
+        <location filename="../app/ScannerPanel.cpp" line="120"/>
+        <source>H:</source>
+        <translation>H:</translation>
+    </message>
+    <message>
+        <location filename="../app/ScannerPanel.cpp" line="130"/>
+        <source>Preview...</source>
+        <translation>Vorschau ...</translation>
+    </message>
+    <message>
+        <location filename="../app/ScannerPanel.cpp" line="131"/>
+        <source>Acquire a fast full-bed preview to adjust the scan area visually.</source>
+        <translation>Schnelle Vollflächen-Vorschau scannen, um den Scanbereich grafisch festzulegen.</translation>
+    </message>
+    <message>
+        <location filename="../app/ScannerPanel.cpp" line="125"/>
+        <source>Show scanner dialog</source>
+        <translation>Scannerdialog anzeigen</translation>
+    </message>
+    <message>
+        <location filename="../app/ScannerPanel.cpp" line="94"/>
+        <source>Resolution:</source>
+        <translation>Auflösung:</translation>
+    </message>
+    <message>
+        <location filename="../app/ScannerPanel.cpp" line="126"/>
+        <source>Show the scanner driver&apos;s native dialog before each scan.</source>
+        <translation>Vor jedem Scan den Dialog des Scannertreibers öffnen.</translation>
+    </message>
+    <message>
+        <location filename="../app/ScannerPanel.cpp" line="132"/>
+        <source>Scan</source>
+        <translation>Scannen</translation>
+    </message>
+    <message>
+        <location filename="../app/ScannerPanel.cpp" line="133"/>
+        <location filename="../app/ScannerPanel.cpp" line="524"/>
+        <source>Scan a page and add it to the project (F5).</source>
+        <translation>Eine Seite scannen und ins Projekt übernehmen (F5).</translation>
+    </message>
+    <message>
+        <location filename="../app/ScannerPanel.cpp" line="138"/>
+        <source>Not connected</source>
+        <translation>Nicht verbunden</translation>
+    </message>
+    <message>
+        <location filename="../app/ScannerPanel.cpp" line="198"/>
+        <source>Full bed</source>
+        <translation>Volle Fläche</translation>
+    </message>
+    <message>
+        <location filename="../app/ScannerPanel.cpp" line="200"/>
+        <source>A3 (297 x 420 mm)</source>
+        <translation>A3 (297 × 420 mm)</translation>
+    </message>
+    <message>
+        <location filename="../app/ScannerPanel.cpp" line="202"/>
+        <source>A4 Portrait (210 x 297 mm)</source>
+        <translation>A4 Hochformat (210 × 297 mm)</translation>
+    </message>
+    <message>
+        <location filename="../app/ScannerPanel.cpp" line="204"/>
+        <source>A4 Landscape (297 x 210 mm)</source>
+        <translation>A4 Querformat (297 × 210 mm)</translation>
+    </message>
+    <message>
+        <location filename="../app/ScannerPanel.cpp" line="206"/>
+        <source>A5 (148 x 210 mm)</source>
+        <translation>A5 (148 × 210 mm)</translation>
+    </message>
+    <message>
+        <location filename="../app/ScannerPanel.cpp" line="208"/>
+        <location filename="../app/ScannerPanel.cpp" line="210"/>
+        <source>Custom</source>
+        <translation>Benutzerdefiniert</translation>
+    </message>
+    <message>
+        <location filename="../app/ScannerPanel.cpp" line="225"/>
+        <source>No scanners found</source>
+        <translation>Keine Scanner gefunden</translation>
+    </message>
+    <message>
+        <location filename="../app/ScannerPanel.cpp" line="227"/>
+        <source>No TWAIN scanners detected.</source>
+        <translation>Keine TWAIN-Scanner erkannt.</translation>
+    </message>
+    <message>
+        <location filename="../app/ScannerPanel.cpp" line="248"/>
+        <source>Select scanner...</source>
+        <translation>Scanner wählen ...</translation>
+    </message>
+    <message>
+        <location filename="../app/ScannerPanel.cpp" line="266"/>
+        <source>Select a scanner to connect.</source>
+        <translation>Zum Verbinden einen Scanner wählen.</translation>
+    </message>
+    <message>
+        <location filename="../app/ScannerPanel.cpp" line="296"/>
+        <source>Ready (%1 x %2 mm)</source>
+        <translation>Bereit (%1 × %2 mm)</translation>
+    </message>
+    <message>
+        <location filename="../app/ScannerPanel.cpp" line="523"/>
+        <source>Save the project and choose a scan folder first.</source>
+        <translation>Zuerst das Projekt speichern und einen Scanordner wählen.</translation>
+    </message>
+</context>
+<context>
+    <name>ScannerPreviewDialog</name>
+    <message>
+        <location filename="../app/ScannerPreviewDialog.cpp" line="380"/>
+        <source>Scanner Preview</source>
+        <translation>Scannervorschau</translation>
+    </message>
+    <message>
+        <location filename="../app/ScannerPreviewDialog.cpp" line="390"/>
+        <source>Starting preview scan...</source>
+        <translation>Vorschauscan wird gestartet ...</translation>
+    </message>
+    <message>
+        <location filename="../app/ScannerPreviewDialog.cpp" line="390"/>
+        <source>No preview image yet.</source>
+        <translation>Noch kein Vorschaubild.</translation>
+    </message>
+    <message>
+        <location filename="../app/ScannerPreviewDialog.cpp" line="394"/>
+        <source>Scan Area</source>
+        <translation>Scanbereich</translation>
+    </message>
+    <message>
+        <location filename="../app/ScannerPreviewDialog.cpp" line="402"/>
+        <source>Preset:</source>
+        <translation>Vorlage:</translation>
+    </message>
+    <message>
+        <location filename="../app/ScannerPreviewDialog.cpp" line="415"/>
+        <source>Left (X):</source>
+        <translation>Links (X):</translation>
+    </message>
+    <message>
+        <location filename="../app/ScannerPreviewDialog.cpp" line="416"/>
+        <source>Top (Y):</source>
+        <translation>Oben (Y):</translation>
+    </message>
+    <message>
+        <location filename="../app/ScannerPreviewDialog.cpp" line="417"/>
+        <source>Width:</source>
+        <translation>Breite:</translation>
+    </message>
+    <message>
+        <location filename="../app/ScannerPreviewDialog.cpp" line="418"/>
+        <source>Height:</source>
+        <translation>Höhe:</translation>
+    </message>
+    <message>
+        <location filename="../app/ScannerPreviewDialog.cpp" line="420"/>
+        <source>Show book spine center line</source>
+        <translation>Mittellinie für Buchfalz anzeigen</translation>
+    </message>
+    <message>
+        <location filename="../app/ScannerPreviewDialog.cpp" line="430"/>
+        <source>Refresh preview</source>
+        <translation>Vorschau aktualisieren</translation>
+    </message>
+    <message>
+        <location filename="../app/ScannerPreviewDialog.cpp" line="434"/>
+        <source>Drag the frame corners or enter dimensions in mm.</source>
+        <translation>Rahmenecken ziehen oder Maße in mm eingeben.</translation>
+    </message>
+    <message>
+        <location filename="../app/ScannerPreviewDialog.cpp" line="465"/>
+        <source>Preview scan in progress...</source>
+        <translation>Vorschauscan läuft ...</translation>
+    </message>
+    <message>
+        <location filename="../app/ScannerPreviewDialog.cpp" line="467"/>
+        <source>Transferring preview image...</source>
+        <translation>Vorschaubild wird übertragen ...</translation>
+    </message>
+    <message>
+        <location filename="../app/ScannerPreviewDialog.cpp" line="469"/>
+        <source>Loading preview...</source>
+        <translation>Vorschau wird geladen ...</translation>
+    </message>
+    <message>
+        <location filename="../app/ScannerPreviewDialog.cpp" line="514"/>
+        <location filename="../app/ScannerPreviewDialog.cpp" line="515"/>
+        <source>Failed to load preview image.</source>
+        <translation>Vorschaubild konnte nicht geladen werden.</translation>
+    </message>
+    <message>
+        <location filename="../app/ScannerPreviewDialog.cpp" line="521"/>
+        <source>Preview ready (%1 x %2 px).</source>
+        <translation>Vorschau bereit (%1 × %2 px).</translation>
+    </message>
+    <message>
+        <location filename="../app/ScannerPreviewDialog.cpp" line="537"/>
+        <source>Failed to create temporary directory for preview.</source>
+        <translation>Temporärer Ordner für die Vorschau konnte nicht erstellt werden.</translation>
+    </message>
+    <message>
+        <location filename="../app/ScannerPreviewDialog.cpp" line="542"/>
+        <location filename="../app/ScannerPreviewDialog.cpp" line="543"/>
+        <source>Acquiring 100 DPI preview...</source>
+        <translation>100-DPI-Vorschau wird aufgenommen ...</translation>
     </message>
 </context>
 <context>
@@ -6014,7 +6471,7 @@ Ohne Internetverbindung lassen sich die installierten Sprachen weiterhin verwend
 <context>
     <name>ThumbnailSequence</name>
     <message>
-        <location filename="../app/MainWindow.cpp" line="1694"/>
+        <location filename="../app/MainWindow.cpp" line="1702"/>
         <location filename="../app/ThumbnailSequence.cpp" line="1602"/>
         <source>%1 (page %2)</source>
         <translation>%1 (Seite %2)</translation>

@@ -364,7 +364,7 @@
          </spacer>
         </item>
         <item>
-         <widget class="QPushButton" name="colorDetectionBtn">
+         <widget class="AccentFrameButton" name="colorDetectionBtn">
           <property name="minimumSize">
            <size>
             <width>120</width>
@@ -2964,6 +2964,11 @@ None: each letter keeps its own average color. Posterize: fixed color levels. K-
    <class>SectionHeading</class>
    <extends>QLabel</extends>
    <header location="global">SectionHeading.h</header>
+  </customwidget>
+  <customwidget>
+   <class>AccentFrameButton</class>
+   <extends>QPushButton</extends>
+   <header location="global">AccentFrameButton.h</header>
   </customwidget>
  </customwidgets>
  <resources/>

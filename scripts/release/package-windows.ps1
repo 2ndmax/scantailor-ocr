@@ -260,6 +260,25 @@ foreach ($language in $Languages) {
   Copy-Item (Join-Path $tessdataDir "$language.traineddata") (Join-Path $packageDir "tessdata")
 }
 
+# Out-of-process TWAIN scanner helpers (optional; present when ENABLE_TWAIN_SCANNING was built).
+$twainBuildDir = Join-Path $BuildDir "twain"
+$hasTwain = $false
+if (Test-Path $twainBuildDir) {
+  foreach ($arch in @("x64", "x86")) {
+    $srcArch = Join-Path $twainBuildDir $arch
+    if (Test-Path $srcArch) {
+      $dstArch = Join-Path $packageDir "twain\$arch"
+      New-Item -ItemType Directory -Force $dstArch | Out-Null
+      Get-ChildItem -Path $srcArch -File | Where-Object {
+        $_.Extension -in @(".exe", ".dll", ".txt")
+      } | ForEach-Object {
+        Copy-Item $_.FullName $dstArch
+      }
+      $hasTwain = $true
+    }
+  }
+}
+
 # ---------------------------------------------------------------------------
 Step "Collecting license texts"
 
@@ -281,6 +300,7 @@ foreach ($list in Get-ChildItem -Path $vcpkgInfo -Filter "*_$Triplet.list" -File
 
 $components = New-Object System.Collections.Generic.List[string]
 $ports = @{}
+$dtwainUsed = $false
 $shippedDlls = Get-ChildItem -Path $packageDir -Filter "*.dll" -File -Recurse
 foreach ($dll in $shippedDlls) {
   $key = $dll.Name.ToLowerInvariant()
@@ -289,6 +309,9 @@ foreach ($dll in $shippedDlls) {
     $port = $portOfFile[$key]
     $ports[$port] = $true
     $components.Add("$relative  ->  licenses\$port.txt")
+  } elseif ($key -in @("dtwain64u.dll", "dtwain32u.dll")) {
+    $dtwainUsed = $true
+    $components.Add("$relative  ->  licenses\dtwain.txt")
   } elseif (Test-Path (Join-Path $CrtDir $dll.Name)) {
     $components.Add("$relative  ->  Microsoft Visual C++ Redistributable (Visual Studio license terms)")
   } else {
@@ -299,6 +322,20 @@ foreach ($port in ($ports.Keys | Sort-Object)) {
   $copyright = Join-Path $vcpkgInstalled "$Triplet\share\$port\copyright"
   if (-not (Test-Path $copyright)) { Fail "$copyright doesn't exist." }
   Copy-Item $copyright (Join-Path $licensesDir "$port.txt")
+}
+
+if ($hasTwain -or $dtwainUsed) {
+  $dtwainLicense = Join-Path $BuildDir "dtwain\LICENSE"
+  if (-not (Test-Path $dtwainLicense)) {
+    Fail "Missing DTWAIN license at $dtwainLicense."
+  }
+  $dtwainNote = @"
+DTWAIN (Dynarithmic TWAIN Library), https://github.com/dynarithmic/twain_library,
+licensed under the Apache License, Version 2.0 (below). Used out-of-process by
+twain\x64\twain_helper_x64.exe and twain\x86\twain_helper_x86.exe.
+
+"@
+  Set-Content -Path (Join-Path $licensesDir "dtwain.txt") -Value ($dtwainNote + (Get-Content $dtwainLicense -Raw)) -Encoding UTF8
 }
 
 $tessdataNote = @"

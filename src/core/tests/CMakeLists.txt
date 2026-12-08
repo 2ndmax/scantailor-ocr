@@ -36,6 +36,7 @@ set(sources
     TestRelinkedKeys.cpp
     TestRenderParams.cpp
     TestScanInsertion.cpp
+    TestScannerClient.cpp
     TestSettingsSetup.cpp
     TestJbig2.cpp
     TestOcrLanguages.cpp
@@ -67,7 +68,21 @@ set(sources
     TestColorModeDetectionProgress.cpp
     TestOcrEngine.cpp)
 
+add_executable(mock_scanner_helper_x64 MockScannerHelper.cpp)
+target_compile_definitions(mock_scanner_helper_x64 PRIVATE MOCK_ARCH="x64")
+set_target_properties(mock_scanner_helper_x64 PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+
+add_executable(mock_scanner_helper_x86 MockScannerHelper.cpp)
+target_compile_definitions(mock_scanner_helper_x86 PRIVATE MOCK_ARCH="x86")
+set_target_properties(mock_scanner_helper_x86 PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+
 add_executable(core_tests ${sources})
+target_compile_definitions(
+    core_tests
+    PRIVATE
+    MOCK_SCANNER_HELPER_X64="$<TARGET_FILE:mock_scanner_helper_x64>"
+    MOCK_SCANNER_HELPER_X86="$<TARGET_FILE:mock_scanner_helper_x86>")
+add_dependencies(core_tests mock_scanner_helper_x64 mock_scanner_helper_x86)
 target_link_libraries(
     core_tests
     PRIVATE core core_base dewarping TIFF::TIFF JPEG::JPEG ${OPENJPEG_TARGET} Boost::unit_test_framework ${EXTRA_LIBS})

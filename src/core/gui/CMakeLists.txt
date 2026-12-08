@@ -23,6 +23,7 @@ set(gui_sources
     ColorSchemeManager.cpp ColorSchemeManager.h
     WidgetUtils.cpp WidgetUtils.h
     AbstractFilterUi.h
+    AccentFrameButton.h
     ChangedStateItemDelegate.h
     SkinnedButton.cpp SkinnedButton.h
     CollapsibleGroupBox.cpp CollapsibleGroupBox.h

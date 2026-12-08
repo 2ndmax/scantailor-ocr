@@ -1,8 +1,8 @@
 // Copyright (C) 2026  ScanTailor OCR contributors
 // Use of this source code is governed by the GNU GPLv3 license that can be found in the LICENSE file.
 
-#ifndef SCANTAILOR_APP_ACCENTFRAMEBUTTON_H_
-#define SCANTAILOR_APP_ACCENTFRAMEBUTTON_H_
+#ifndef SCANTAILOR_CORE_GUI_ACCENTFRAMEBUTTON_H_
+#define SCANTAILOR_CORE_GUI_ACCENTFRAMEBUTTON_H_
 
 #include <QPainter>
 #include <QPen>
@@ -40,4 +40,4 @@ class AccentFrameButton : public QPushButton {
   }
 };
 
-#endif  // SCANTAILOR_APP_ACCENTFRAMEBUTTON_H_
+#endif  // SCANTAILOR_CORE_GUI_ACCENTFRAMEBUTTON_H_

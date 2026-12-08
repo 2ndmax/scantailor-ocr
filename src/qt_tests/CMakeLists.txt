@@ -12,6 +12,7 @@ set(sources
     tst_output_qt.cpp
     tst_page_layout_qt.cpp
     tst_page_split_qt.cpp
+    tst_scanner_ui_qt.cpp
     tst_select_content_qt.cpp
     tst_ux_qt.cpp)
 
