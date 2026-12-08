@@ -603,10 +603,11 @@ void TestUxQt::testColorSchemeRoundedCornersAndTabbedView() {
     QVERIFY(ColorSchemeManager::instance().hasRoundedCorners());
 
     const auto isAccent = [](const QRgb px) { return (qRed(px) > 180) && (qBlue(px) > 180) && (qGreen(px) < 100); };
-    const auto hasAccentInRect = [&](const QImage& img, const QRect& area) {
+    const auto isButtonText = [](const QRgb px) { return (qGreen(px) > 160) && (qRed(px) < 100) && (qBlue(px) < 100); };
+    const auto hasColorInRect = [&](const QImage& img, const QRect& area, const auto& pred) {
       for (int y = area.top(); y <= area.bottom(); ++y) {
         for (int x = area.left(); x <= area.right(); ++x) {
-          if (isAccent(img.pixel(x, y))) {
+          if (pred(img.pixel(x, y))) {
             return true;
           }
         }
@@ -615,6 +616,7 @@ void TestUxQt::testColorSchemeRoundedCornersAndTabbedView() {
     };
 
     const QColor accent(Qt::magenta);
+    const QColor buttonText(0, 200, 0);
     const auto renderPushButton = [&](const QStyle::State extraState) {
       QImage img(80, 28, QImage::Format_ARGB32_Premultiplied);
       img.fill(Qt::white);
@@ -622,18 +624,21 @@ void TestUxQt::testColorSchemeRoundedCornersAndTabbedView() {
       QStyleOptionButton opt;
       opt.rect = img.rect();
       opt.state = QStyle::State_On | extraState;
-      opt.text = QStringLiteral("Auto");
       opt.palette.setColor(QPalette::Highlight, accent);
+      opt.palette.setColor(QPalette::ButtonText, buttonText);
       qApp->style()->drawControl(QStyle::CE_PushButton, &opt, &painter);
       return img;
     };
 
     const QImage enabledCheckedBtn = renderPushButton(QStyle::State_Enabled);
-    QVERIFY(hasAccentInRect(enabledCheckedBtn, QRect(20, 0, 40, 4)));
-    QVERIFY(!hasAccentInRect(enabledCheckedBtn, QRect(35, 11, 10, 6)));
+    QVERIFY(hasColorInRect(enabledCheckedBtn, QRect(20, 0, 40, 4), isButtonText));
+    QVERIFY(!hasColorInRect(enabledCheckedBtn, QRect(20, 0, 40, 4), isAccent));
+    QVERIFY(!hasColorInRect(enabledCheckedBtn, QRect(35, 11, 10, 6), isButtonText));
+    QVERIFY(!hasColorInRect(enabledCheckedBtn, QRect(35, 11, 10, 6), isAccent));
 
     const QImage disabledCheckedBtn = renderPushButton(QStyle::State_None);
-    QVERIFY(!hasAccentInRect(disabledCheckedBtn, QRect(0, 0, 80, 28)));
+    QVERIFY(!hasColorInRect(disabledCheckedBtn, QRect(0, 0, 80, 28), isButtonText));
+    QVERIFY(!hasColorInRect(disabledCheckedBtn, QRect(0, 0, 80, 28), isAccent));
 
     QImage checkedToolImg(42, 42, QImage::Format_ARGB32_Premultiplied);
     checkedToolImg.fill(Qt::white);
@@ -643,10 +648,41 @@ void TestUxQt::testColorSchemeRoundedCornersAndTabbedView() {
       toolOpt.rect = checkedToolImg.rect();
       toolOpt.state = QStyle::State_Enabled | QStyle::State_On;
       toolOpt.palette.setColor(QPalette::Highlight, accent);
+      toolOpt.palette.setColor(QPalette::ButtonText, buttonText);
       qApp->style()->drawComplexControl(QStyle::CC_ToolButton, &toolOpt, &painter);
     }
-    QVERIFY(hasAccentInRect(checkedToolImg, QRect(15, 0, 12, 4)));
-    QVERIFY(!hasAccentInRect(checkedToolImg, QRect(17, 17, 8, 8)));
+    QVERIFY(hasColorInRect(checkedToolImg, QRect(15, 0, 12, 4), isButtonText));
+    QVERIFY(!hasColorInRect(checkedToolImg, QRect(15, 0, 12, 4), isAccent));
+    QVERIFY(!hasColorInRect(checkedToolImg, QRect(17, 17, 8, 8), isButtonText));
+    QVERIFY(!hasColorInRect(checkedToolImg, QRect(17, 17, 8, 8), isAccent));
+
+    QImage checkedBoxImg(20, 20, QImage::Format_ARGB32_Premultiplied);
+    checkedBoxImg.fill(Qt::white);
+    {
+      QPainter painter(&checkedBoxImg);
+      QStyleOptionButton boxOpt;
+      boxOpt.rect = checkedBoxImg.rect();
+      boxOpt.state = QStyle::State_Enabled | QStyle::State_On;
+      boxOpt.palette.setColor(QPalette::Highlight, accent);
+      boxOpt.palette.setColor(QPalette::ButtonText, buttonText);
+      qApp->style()->drawPrimitive(QStyle::PE_IndicatorCheckBox, &boxOpt, &painter);
+    }
+    QVERIFY(hasColorInRect(checkedBoxImg, QRect(0, 0, 20, 20), isButtonText));
+    QVERIFY(!hasColorInRect(checkedBoxImg, QRect(0, 0, 20, 20), isAccent));
+
+    QImage checkedRadioImg(20, 20, QImage::Format_ARGB32_Premultiplied);
+    checkedRadioImg.fill(Qt::white);
+    {
+      QPainter painter(&checkedRadioImg);
+      QStyleOptionButton radioOpt;
+      radioOpt.rect = checkedRadioImg.rect();
+      radioOpt.state = QStyle::State_Enabled | QStyle::State_On;
+      radioOpt.palette.setColor(QPalette::Highlight, accent);
+      radioOpt.palette.setColor(QPalette::ButtonText, buttonText);
+      qApp->style()->drawPrimitive(QStyle::PE_IndicatorRadioButton, &radioOpt, &painter);
+    }
+    QVERIFY(hasColorInRect(checkedRadioImg, QRect(5, 5, 10, 10), isButtonText));
+    QVERIFY(!hasColorInRect(checkedRadioImg, QRect(0, 0, 20, 20), isAccent));
 
     qApp->setStyleSheet(savedStyleSheet);
     if (!savedStyleName.isEmpty()) {

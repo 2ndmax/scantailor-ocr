@@ -5,14 +5,17 @@
 
 #include <QAbstractSpinBox>
 #include <QApplication>
+#include <QLineF>
 #include <QPainter>
 #include <QPalette>
 #include <QPen>
+#include <QPolygonF>
 #include <QProxyStyle>
 #include <QStyleFactory>
 #include <QStyleOptionButton>
 #include <QStyleOptionSpinBox>
 #include <QStyleOptionToolButton>
+#include <algorithm>
 
 #include "StyleSheetColorScheme.h"
 #include "color_schemes/dark_scheme_colors.h"
@@ -57,12 +60,39 @@ QColor borderColor(const QPalette& palette) {
  * Windows 11 style refinements:
  * 1. Puts the two arrows of a spin box above each other so rows of spin boxes fit into the options
  *    panels (Windows 11 natively puts them side by side, adding ~40 px width).
- * 2. Renders checked push/tool buttons unfilled with a 2-px rounded accent border instead of a
- *    solid accent fill, matching AccentFrameButton and the Dark/Light schemes.
+ * 2. Renders checked push/tool buttons unfilled with a 2-px rounded text-color border instead of a
+ *    solid accent fill, distinguishing toggles from AccentFrameButton actions and matching Dark/Light.
+ * 3. Renders checked/indeterminate checkboxes and checked radio buttons unfilled with a text-color mark
+ *    instead of a solid accent fill, matching Dark/Light.
  */
 class NativeWindows11Style : public QProxyStyle {
  public:
   explicit NativeWindows11Style(QStyle* baseStyle) : QProxyStyle(baseStyle) {}
+
+  void drawPrimitive(const PrimitiveElement element,
+                     const QStyleOption* option,
+                     QPainter* painter,
+                     const QWidget* widget) const override {
+    if (option && painter && (option->state & (State_On | State_NoChange))) {
+      if ((element == PE_IndicatorCheckBox) || (element == PE_IndicatorItemViewItemCheck)) {
+        QStyleOption unchecked(*option);
+        unchecked.state &= ~(State_On | State_NoChange);
+        unchecked.state |= State_Off;
+        QProxyStyle::drawPrimitive(element, &unchecked, painter, widget);
+        drawCheckMark(painter, option->rect, indicatorMarkColor(*option), (option->state & State_On) != 0);
+        return;
+      }
+      if ((element == PE_IndicatorRadioButton) && (option->state & State_On)) {
+        QStyleOption unchecked(*option);
+        unchecked.state &= ~State_On;
+        unchecked.state |= State_Off;
+        QProxyStyle::drawPrimitive(element, &unchecked, painter, widget);
+        drawRadioDot(painter, option->rect, indicatorMarkColor(*option));
+        return;
+      }
+    }
+    QProxyStyle::drawPrimitive(element, option, painter, widget);
+  }
 
   void drawControl(const ControlElement element,
                    const QStyleOption* option,
@@ -74,7 +104,7 @@ class NativeWindows11Style : public QProxyStyle {
         unchecked.state &= ~State_On;
         QProxyStyle::drawControl(element, &unchecked, painter, widget);
         if (btn->state & State_Enabled) {
-          drawCheckedAccentFrame(painter, btn->rect, btn->palette);
+          drawCheckedFrame(painter, btn->rect, btn->palette);
         }
         return;
       }
@@ -93,7 +123,7 @@ class NativeWindows11Style : public QProxyStyle {
         unchecked.state &= ~State_On;
         QProxyStyle::drawComplexControl(control, &unchecked, painter, widget);
         if (toolBtn->state & State_Enabled) {
-          drawCheckedAccentFrame(painter, toolBtn->rect, toolBtn->palette);
+          drawCheckedFrame(painter, toolBtn->rect, toolBtn->palette);
         }
         return;
       }
@@ -153,12 +183,46 @@ class NativeWindows11Style : public QProxyStyle {
  private:
   static int buttonColumnWidth(const QStyleOptionSpinBox& spinBox) { return spinBox.fontMetrics.height(); }
 
-  static void drawCheckedAccentFrame(QPainter* painter, const QRect& rect, const QPalette& palette) {
+  static void drawCheckedFrame(QPainter* painter, const QRect& rect, const QPalette& palette) {
     painter->save();
     painter->setRenderHint(QPainter::Antialiasing);
-    painter->setPen(QPen(palette.color(QPalette::Highlight), 2));
+    painter->setPen(QPen(palette.color(QPalette::ButtonText), 2));
     painter->setBrush(Qt::NoBrush);
     painter->drawRoundedRect(QRectF(rect).adjusted(1, 1, -1, -1), 4.0, 4.0);
+    painter->restore();
+  }
+
+  static QColor indicatorMarkColor(const QStyleOption& option) {
+    return option.palette.color((option.state & State_Enabled) ? QPalette::Active : QPalette::Disabled,
+                                QPalette::ButtonText);
+  }
+
+  static void drawCheckMark(QPainter* painter, const QRect& rect, const QColor& color, const bool checked) {
+    const QRectF r(rect);
+    const qreal s = std::min(r.width(), r.height());
+    const QRectF box(r.center().x() - s * 0.5, r.center().y() - s * 0.5, s, s);
+    painter->save();
+    painter->setRenderHint(QPainter::Antialiasing);
+    painter->setPen(QPen(color, std::max(1.5, s * 0.13), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    painter->setBrush(Qt::NoBrush);
+    if (checked) {
+      painter->drawPolyline(QPolygonF{{box.left() + s * 0.25, box.top() + s * 0.52},
+                                      {box.left() + s * 0.43, box.top() + s * 0.70},
+                                      {box.left() + s * 0.76, box.top() + s * 0.31}});
+    } else {
+      painter->drawLine(QLineF(box.left() + s * 0.27, box.center().y(), box.right() - s * 0.27, box.center().y()));
+    }
+    painter->restore();
+  }
+
+  static void drawRadioDot(QPainter* painter, const QRect& rect, const QColor& color) {
+    const QRectF r(rect);
+    const qreal s = std::min(r.width(), r.height());
+    painter->save();
+    painter->setRenderHint(QPainter::Antialiasing);
+    painter->setPen(Qt::NoPen);
+    painter->setBrush(color);
+    painter->drawEllipse(r.center(), s * 0.25, s * 0.25);
     painter->restore();
   }
 };

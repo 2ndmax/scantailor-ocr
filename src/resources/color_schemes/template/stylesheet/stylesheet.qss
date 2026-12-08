@@ -38,7 +38,8 @@ QPushButton:default, QToolButton:default {
 }
 
 /* Each state of a button has one mark: under the mouse its background, pressed a darker one, checked
-   the 2px accent border. Keyboard focus is drawn by FocusFrameStyle as a dashed frame inside the border. */
+   the 2px text-color border (leaving the accent color for primary AccentFrameButton actions). Keyboard
+   focus is drawn by FocusFrameStyle as a dashed frame inside the border. */
 QPushButton:hover, QToolButton:hover {
   background-color: {{hover}};
 }
@@ -52,12 +53,12 @@ QPushButton:pressed, QToolButton:pressed {
 }
 
 QPushButton:checked {
-  border: 2px solid palette(highlight);
+  border: 2px solid {{text}};
   padding: 0px 8px 0px 8px;
 }
 
 QToolButton:checked {
-  border: 2px solid palette(highlight);
+  border: 2px solid {{text}};
   padding: 0px;
 }
 
@@ -120,10 +121,18 @@ QCheckBox::indicator:unchecked:disabled, QTreeView::indicator:unchecked:disabled
 }
 
 QCheckBox::indicator:checked, QTreeView::indicator:checked, QTableView::indicator:checked, QGroupBox::indicator:checked,
-QCheckBox::indicator:indeterminate, QTreeView::indicator:indeterminate, QTableView::indicator:indeterminate, QGroupBox::indicator:indeterminate,
-QMenu::indicator:non-exclusive:checked {
-  background-color: palette(highlight);
-  border-radius: 1.75px;
+QCheckBox::indicator:indeterminate, QTreeView::indicator:indeterminate, QTableView::indicator:indeterminate, QGroupBox::indicator:indeterminate {
+  border: 1px solid {{border}};
+  margin: 0px;
+  background-color: palette(base);
+  border-radius: 2.75px;
+}
+
+QMenu::indicator:non-exclusive:checked, QMenu::indicator:non-exclusive:checked:selected {
+  border: 1px solid {{border}};
+  margin: 0px 0px 0px 2px;
+  background-color: palette(base);
+  border-radius: 2.75px;
 }
 
 QCheckBox::indicator:checked, QTreeView::indicator:checked, QTableView::indicator:checked, QGroupBox::indicator:checked,
@@ -141,17 +150,13 @@ QGroupBox::indicator:indeterminate:hover,
 QCheckBox::indicator:checked:active:focus, QTreeView::indicator:checked:active:focus, QTableView::indicator:checked:active:focus, QGroupBox::indicator:checked:active:focus,
 QCheckBox::indicator:indeterminate:active:focus, QTreeView::indicator:indeterminate:active:focus, QTableView::indicator:indeterminate:active:focus,
 QGroupBox::indicator:indeterminate:active:focus {
-  border: 1px solid palette(highlight);
-  margin: 0px;
-  border-radius: 2.75px;
+  border-color: palette(highlight);
 }
 
 QCheckBox::indicator:checked:pressed, QTreeView::indicator:checked:pressed, QTableView::indicator:checked:pressed, QGroupBox::indicator:checked:pressed,
 QCheckBox::indicator:indeterminate:pressed, QTreeView::indicator:indeterminate:pressed, QTableView::indicator:indeterminate:pressed, QGroupBox::indicator:indeterminate:pressed {
-  border: 1px solid palette(highlight);
-  margin: 0px;
-  border-radius: 2.75px;
-  background-color: palette(highlight);
+  border-color: palette(highlight);
+  background-color: {{pressed}};
 }
 
 QCheckBox::indicator:checked:pressed, QTreeView::indicator:checked:pressed, QTableView::indicator:checked:pressed, QGroupBox::indicator:checked:pressed {
@@ -164,7 +169,8 @@ QCheckBox::indicator:indeterminate:pressed, QTreeView::indicator:indeterminate:p
 
 QCheckBox::indicator:checked:disabled, QTreeView::indicator:checked:disabled, QTableView::indicator:checked:disabled, QGroupBox::indicator:checked:disabled,
 QCheckBox::indicator:indeterminate:disabled, QTreeView::indicator:indeterminate:disabled, QTableView::indicator:indeterminate:disabled, QGroupBox::indicator:indeterminate:disabled {
-  background-color: {{disabledText}};
+  border-color: {{border}};
+  background-color: {{content}};
 }
 
 QCheckBox::indicator:checked:disabled, QTreeView::indicator:checked:disabled, QTableView::indicator:checked:disabled, QGroupBox::indicator:checked:disabled {
@@ -203,29 +209,35 @@ QRadioButton::indicator:unchecked:disabled {
   background-color: {{content}};
 }
 
-QRadioButton::indicator:checked,
-QMenu::indicator:exclusive:checked {
-  background-color: palette(highlight);
-  border-radius: 6.75px;
+QRadioButton::indicator:checked {
+  border: 1px solid {{border}};
+  margin: 0px;
+  background-color: palette(base);
+  border-radius: 7.5px;
+  image: url(:/{{scheme}}_scheme/icons/marks/radiobutton_checked.svg);
+}
+
+QMenu::indicator:exclusive:checked, QMenu::indicator:exclusive:checked:selected {
+  border: 1px solid {{border}};
+  margin: 0px 0px 0px 2px;
+  background-color: palette(base);
+  border-radius: 7.5px;
   image: url(:/{{scheme}}_scheme/icons/marks/radiobutton_checked.svg);
 }
 
 QRadioButton::indicator:checked:hover, QRadioButton::indicator:checked:active:focus {
-  border: 1px solid palette(highlight);
-  margin: 0px;
-  border-radius: 7.5px;
+  border-color: palette(highlight);
 }
 
 QRadioButton::indicator:checked:pressed {
-  border: 1px solid palette(highlight);
-  margin: 0px;
-  border-radius: 7.5px;
-  background-color: palette(highlight);
+  border-color: palette(highlight);
+  background-color: {{pressed}};
   image: url(:/{{scheme}}_scheme/icons/marks/radiobutton_checked_pressed.svg);
 }
 
 QRadioButton::indicator:checked:disabled {
-  background-color: {{disabledText}};
+  border-color: {{border}};
+  background-color: {{content}};
   image: url(:/{{scheme}}_scheme/icons/radiobutton_checked_disabled.svg);
 }
 
