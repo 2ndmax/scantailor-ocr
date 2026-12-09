@@ -871,7 +871,7 @@ BOOST_AUTO_TEST_CASE(test_profile_manager_rejects_reserved_names_and_oversized_s
   const DefaultParamsProfileManager manager(dir.path());
   const DefaultParams defaults;
 
-  for (const QString badName :
+  for (const QString& badName :
        {QStringLiteral("CON"), QStringLiteral("nul"), QStringLiteral("COM1"), QStringLiteral("trail."),
         QStringLiteral("trail "), QStringLiteral("../escape"), QStringLiteral("a/b")}) {
     BOOST_CHECK_MESSAGE(!manager.writeProfile(defaults, badName), badName.toStdString());

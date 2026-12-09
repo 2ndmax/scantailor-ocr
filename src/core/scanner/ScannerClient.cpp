@@ -131,7 +131,7 @@ void ScannerClient::listSources() {
         return;
       }
       rawProbe->buffer.append(rawProbe->process->readAllStandardOutput());
-      int nl = -1;
+      qsizetype nl = -1;
       while ((nl = rawProbe->buffer.indexOf('\n')) >= 0) {
         QByteArray line = rawProbe->buffer.left(nl);
         rawProbe->buffer.remove(0, nl + 1);
@@ -386,7 +386,7 @@ void ScannerClient::onSessionReadyRead() {
     return;
   }
   m_stdoutBuffer.append(m_sessionProcess->readAllStandardOutput());
-  int nl = -1;
+  qsizetype nl = -1;
   while ((nl = m_stdoutBuffer.indexOf('\n')) >= 0) {
     QByteArray line = m_stdoutBuffer.left(nl);
     m_stdoutBuffer.remove(0, nl + 1);
