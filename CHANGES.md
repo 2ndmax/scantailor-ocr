@@ -168,12 +168,19 @@ topic, not by version.
   characters `\ / : * ? " < > |`, reserved names such as `CON`, `NUL` or `COM1` (also with an
   extension) and a period or space at the end; the message names the reason. Existing files
   and folders keep their names.
-* With **Import new scans automatically from input folder** ticked, a project may start without
+* With **Start empty project for new scans** ticked, a project may start without
   images. It opens with the processing steps instead of the start page.
-* Step 1 is called **Import**. Its panel **Automatic Import** watches a folder (e.g. the one a
-  scanning program saves to) and adds every new image to the end of the project, once the file
-  is completely written. The project is saved after each scan. Importing is off when a project
-  is opened; images already in the folder can be chosen once when it is switched on.
+* Step 1 is called **Import**. Its panel **Automatic Import** (**New Scans** on Windows)
+  watches a folder (e.g. the one a scanning program saves to) and adds every new image to the end
+  of the project, once the file is completely written. The project is saved after each scan.
+  Importing is off when a project is opened; images already in the folder can be chosen once when
+  it is switched on.
+* **Direct scanning (Windows):** step 1 (*Import*) includes a **Scanner** panel supporting
+  64-bit and 32-bit TWAIN drivers via out-of-process DTWAIN helpers (`twain_helper_x64.exe` /
+  `twain_helper_x86.exe`). **Refresh** queries scanners on demand; scans use selectable
+  **Resolution**, **Color**, **Area** presets and millimeter `X`/`Y`/`W`/`H` fields, an
+  interactive **Preview ...** dialog, optional **Show scanner dialog**, **Scan** (`F5`), and
+  lossless LZW-compressed TIFF output inserted according to the placement mode in **New Scans**.
 * **Insert after selected page:** each new scan is inserted after the previous one and renamed
   `<anchor name>_<scan name>.tif`. **Replace selected page:** the next scan takes
   the place of the selected page(s), its settings and output files are dropped, and the old
@@ -392,8 +399,10 @@ topic, not by version.
   button instead of links, recent projects listed under a heading on a line, with their folder
   below and the full path as tooltip.
 * **Light, Dark and System color schemes:** each state of a button has one mark: a background of
-  its own under the mouse, a darker one while pressed, a 2 px accent border (without layout shift)
-  when checked. Keyboard focus is a dashed accent frame just inside the border, shown only when
+  its own under the mouse, a darker one while pressed, and a 2 px text-color border (without
+  layout shift) when checked, while primary actions (*New Project ...*, *Scan*, *Detect ...*,
+  *Export*) carry a 2 px accent border. Checked/indeterminate check boxes and checked radio
+  buttons render unfilled with a text-color mark across all themes. Keyboard focus is a dashed accent frame just inside the border, shown only when
   the focus was moved by keyboard. Mode icons soften white paper fills in dark schemes, group box
   and dock titles are bold and centered across all themes, and the native Windows 11 dark theme
   uses stronger surface contrast, WinUI-style export cards, visible derived borders and menu/status
