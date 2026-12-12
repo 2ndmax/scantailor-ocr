@@ -217,6 +217,49 @@ BOOST_AUTO_TEST_CASE(test_dewarping_options_keep_the_trapezoid_method_and_a_miss
   BOOST_TEST(!DewarpingOptions(AUTO).toXml(doc, "dewarping").hasAttribute("noModelFound"));
 }
 
+BOOST_AUTO_TEST_CASE(legacy_color_options_keep_missing_flags_off) {
+  QDomDocument doc;
+  QDomElement el = doc.createElement("options");
+  const ColorCommonOptions defaults;
+  const ColorCommonOptions legacy(el);
+  BOOST_CHECK(defaults.fillMargins() && defaults.fillOffcut());
+  BOOST_CHECK(defaults.getPosterizationOptions().isForceBlackAndWhite());
+  BOOST_CHECK(!legacy.fillMargins() && !legacy.fillOffcut());
+  BOOST_CHECK(!legacy.getPosterizationOptions().isForceBlackAndWhite());
+  BOOST_CHECK_EQUAL(legacy.chromaGrayLimit(), 15);
+  el.setAttribute("chromaGrayLimit", "invalid");
+  BOOST_CHECK_EQUAL(ColorCommonOptions(el).chromaGrayLimit(), 15);
+  el.setAttribute("chromaGrayLimit", -1);
+  BOOST_CHECK_EQUAL(ColorCommonOptions(el).chromaGrayLimit(), 0);
+  el.setAttribute("chromaGrayLimit", 256);
+  BOOST_CHECK_EQUAL(ColorCommonOptions(el).chromaGrayLimit(), 255);
+}
+
+BOOST_AUTO_TEST_CASE(enhancement_filters_round_trip_only_active_groups_except_wiener) {
+  QDomDocument doc;
+  ColorCommonOptions options;
+  const QDomElement off = options.toXml(doc, "options");
+  BOOST_CHECK(off.hasAttribute("wienerCoef") && off.hasAttribute("wienerWinSize"));
+  for (const char* key : {"subtractBgCoef", "subtractBgRadius", "subtractBgWhite", "chromaDenoise", "chromaRadius",
+                          "chromaGrayLimit", "knnCoef", "knnRadius", "sharpenCoef", "sharpenRadius"}) {
+    BOOST_CHECK_MESSAGE(!off.hasAttribute(key), key);
+  }
+  BOOST_CHECK(ColorCommonOptions(off) == options);
+  options.setWienerCoef(0.5);
+  options.setWienerWindowSize(9);
+  options.setSubtractBackgroundCoef(0.75);
+  options.setSubtractBackgroundRadius(100);
+  options.setSubtractBackgroundWhite(true);
+  options.setChromaDenoise(true);
+  options.setChromaRadius(9);
+  options.setChromaGrayLimit(0);
+  options.setKnnCoef(0.25);
+  options.setKnnRadius(12);
+  options.setSharpenCoef(2.5);
+  options.setSharpenRadius(4);
+  BOOST_CHECK(ColorCommonOptions(options.toXml(doc, "options")) == options);
+}
+
 // The fields end at these radii, so a larger one is damaged or hand-edited. A huge one made the
 // filter run practically forever or overflowed its int arithmetic.
 BOOST_AUTO_TEST_CASE(filter_radius_above_its_field_gives_the_default) {
