@@ -13,6 +13,7 @@
 
 #include "filters/output/BlackWhiteBinarization.h"
 #include "filters/output/BlackWhiteOptions.h"
+#include "filters/output/Filter.h"
 
 using namespace imageproc;
 
@@ -97,29 +98,77 @@ BlackWhiteOptions makeProgrammaticOptions(const BinarizationMethod method, const
 struct Expected {
   BinarizationMethod method;
   const char* name;
+  double defaultCoef;
   std::array<uint32_t, 2> perBounds;
 };
 
 // clang-format off
 const Expected kExpected[] = {
-    {T_OTSU,       "otsu",       {0x78E6121F, 0x78E6121F}},
-    {T_SAUVOLA,    "sauvola",    {0xF6FFD737, 0x958F595D}},
-    {T_WOLF,       "wolf",       {0x35A8DCFE, 0x35A8DCFE}},
-    {T_FOX,        "fox",        {0xFADE9E9A, 0xFADE9E9A}},
-    {T_WINDOW,     "window",     {0xBB990AE0, 0x29841C04}},
-    {T_BRADLEY,    "bradley",    {0xE8265BCE, 0x820C697E}},
-    {T_GRAD,       "grad",       {0x3FFAB14A, 0x3FFAB14A}},
-    {T_EDGEPLUS,   "edgeplus",   {0x6F1F93BD, 0x8268CC5D}},
-    {T_BLURDIV,    "blurdiv",    {0x4D337BC2, 0x4D337BC2}},
-    {T_EDGEDIV,    "edgediv",    {0xA009F31C, 0xA009F31C}},
-    {T_GATOS,      "gatos",      {0xA6D42B77, 0x820C697E}},
-    {T_NICK,       "nick",       {0x3F68A2A7, 0x820C697E}},
-    {T_SINGH,      "singh",      {0xCFFCA85C, 0x820C697E}},
-    {T_ROBUST,     "robust",     {0x9147A855, 0x5DF85575}},
-    {T_MULTISCALE, "multiscale", {0xD0BC37A7, 0xD0BC37A7}},
+    {T_OTSU,       "otsu",       0.34, {0x78E6121F, 0x78E6121F}},
+    {T_SAUVOLA,    "sauvola",    0.34, {0xF6FFD737, 0x958F595D}},
+    {T_WOLF,       "wolf",       0.30, {0x35A8DCFE, 0x35A8DCFE}},
+    {T_FOX,        "fox",        0.30, {0xFADE9E9A, 0xFADE9E9A}},
+    {T_WINDOW,     "window",     0.30, {0xBB990AE0, 0x29841C04}},
+    {T_BRADLEY,    "bradley",    0.34, {0xE8265BCE, 0x820C697E}},
+    {T_GRAD,       "grad",       0.30, {0x3FFAB14A, 0x3FFAB14A}},
+    {T_EDGEPLUS,   "edgeplus",   0.34, {0x6F1F93BD, 0x8268CC5D}},
+    {T_BLURDIV,    "blurdiv",    0.34, {0x4D337BC2, 0x4D337BC2}},
+    {T_EDGEDIV,    "edgediv",    0.34, {0xA009F31C, 0xA009F31C}},
+    {T_GATOS,      "gatos",      0.20, {0xA6D42B77, 0x820C697E}},
+    {T_NICK,       "nick",       0.10, {0x3F68A2A7, 0x820C697E}},
+    {T_SINGH,      "singh",      0.30, {0xCFFCA85C, 0x820C697E}},
+    {T_ROBUST,     "robust",     0.20, {0x9147A855, 0x5DF85575}},
+    {T_MULTISCALE, "multiscale", 0.20, {0xD0BC37A7, 0xD0BC37A7}},
 };
 // clang-format on
 }  // namespace
+
+BOOST_AUTO_TEST_CASE(method_names_and_defaults_match_the_saved_project_and_cli) {
+  static_assert(std::size(kExpected) == BlackWhiteOptions::METHOD_COUNT);
+  QDomDocument doc;
+  BlackWhiteOptions options;
+  for (const auto& entry : kExpected) {
+    const QString name = QString::fromLatin1(entry.name);
+    BOOST_TEST_CONTEXT(entry.name) {
+      options.setBinarizationMethod(entry.method);
+      const QDomElement el = options.toXml(doc, "bw");
+      BOOST_CHECK(el.attribute("binarizationMethod") == name);
+      BOOST_CHECK(BlackWhiteOptions(el).getBinarizationMethod() == entry.method);
+      BOOST_CHECK(Filter::formatBinarizationMethodName(entry.method) == name);
+      BinarizationMethod parsed = T_OTSU;
+      BOOST_REQUIRE(Filter::parseBinarizationMethodName(" " + name.toUpper() + " ", &parsed));
+      BOOST_CHECK(parsed == entry.method);
+      const bool small = entry.method == T_ROBUST || entry.method == T_MULTISCALE;
+      const auto values = options.values();
+      BOOST_CHECK_EQUAL(values.windowSize, small ? 40 : 200);
+      BOOST_CHECK_EQUAL(values.thresholdAdjustment, 0);
+      BOOST_CHECK_EQUAL(values.coef, entry.defaultCoef);
+    }
+  }
+  BinarizationMethod parsed = T_WOLF;
+  BOOST_CHECK(!Filter::parseBinarizationMethodName("unknown", &parsed));
+  BOOST_CHECK(parsed == T_WOLF);
+  QDomElement el = doc.createElement("bw");
+  el.setAttribute("binarizationMethod", " WOLF ");
+  BOOST_CHECK(BlackWhiteOptions(el).getBinarizationMethod() == T_OTSU);
+}
+
+BOOST_AUTO_TEST_CASE(segmenter_preserves_explicit_false_and_distinguishes_missing_from_invalid_colors) {
+  using Segmenter = BlackWhiteOptions::ColorSegmenterOptions;
+  QDomDocument doc;
+  QDomElement el = Segmenter().toXml(doc, "segmenter");
+  BOOST_CHECK(el.attribute("posterize") == "0");
+  BOOST_CHECK(!el.hasAttribute("kmeansColors"));
+  BOOST_CHECK_EQUAL(Segmenter(el).getKMeansColors(), 6);
+  el.setAttribute("kmeansColors", "invalid");
+  BOOST_CHECK_EQUAL(Segmenter(el).getKMeansColors(), 2);
+  el.setAttribute("kmeansColors", 99);
+  el.setAttribute("kmeansBlackFixed", "0");
+  const Segmenter loaded(el);
+  BOOST_CHECK_EQUAL(loaded.getKMeansColors(), 16);
+  BOOST_CHECK(!loaded.isKMeansBlackFixed());
+  BOOST_CHECK(Segmenter(loaded.toXml(doc, "segmenter")) == loaded);
+}
 
 // Holds what each method makes of the options, bit by bit.
 BOOST_AUTO_TEST_CASE(test_every_method_reads_its_own_settings) {
