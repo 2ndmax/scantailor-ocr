@@ -21,7 +21,7 @@ set(sources
     Morphology.cpp Morphology.h
     IntegralImage.h
     LocalWindow.h
-    Binarize.cpp Binarize.h
+    Binarize.cpp Binarize.h BinarizeRows.h
     PolygonUtils.cpp PolygonUtils.h
     PolygonRasterizer.cpp PolygonRasterizer.h
     HoughLineDetector.cpp HoughLineDetector.h

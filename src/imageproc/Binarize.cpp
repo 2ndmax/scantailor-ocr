@@ -6,15 +6,63 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <stdexcept>
+#include <string>
 #include <vector>
 
-#include "BinaryImage.h"
+#include "BinarizeRows.h"
 #include "Grayscale.h"
 #include "LocalWindow.h"
 
 namespace imageproc {
 namespace {
+QImage prepareGray(const QImage& src, QSize windowSize, const char* method) {
+  if (windowSize.isEmpty()) {
+    throw std::invalid_argument(std::string(method) + ": invalid windowSize");
+  }
+  return src.isNull() ? QImage() : toGrayscale(src);
+}
+
+template <typename Windows>
+Windows localStats(const QImage& gray, QSize size) {
+  return Windows(gray.constBits(), gray.bytesPerLine(), gray.width(), gray.height(), LocalWindow::ofSize(size));
+}
+
+inline bool belowThreshold(uint8_t pixel, double threshold, uint8_t lower, uint8_t upper) {
+  // Evaluate all three comparisons without data-dependent branches.
+  return (pixel < lower) | ((pixel <= upper) & (pixel < threshold));
+}
+
+// Means and deviations have different costs. Only request the statistics the formula uses.
+template <typename Windows, typename Formula>
+BinaryImage thresholdWindows(const QImage& gray, const Windows& windows, Formula isBlack) {
+  BinaryImage result(gray.size());
+  const uint8_t* input = gray.constBits();
+  uint32_t* output = result.data();
+  const int stride = gray.bytesPerLine();
+  const int words = result.wordsPerLine();
+  const int remaining = gray.width() & 31;
+  uint32_t word = 0;
+  windows.forEachPixel(
+      [&](int x, auto... stats) {
+        const uint8_t pixel = input[x];
+        word = (word << 1) | static_cast<uint32_t>(isBlack(pixel, stats...));
+        if ((x & 31) == 31) {
+          output[x >> 5] = word;
+        }
+      },
+      [&] {
+        if (remaining) {
+          output[words - 1] = word << (32 - remaining);
+        }
+        word = 0;
+        input += stride;
+        output += words;
+      });
+  return result;
+}
+
 uint32_t minGrayLevelOf(const QImage& gray) {
   const uint8_t* grayLine = gray.constBits();
   const int grayBpl = gray.bytesPerLine();
@@ -44,44 +92,15 @@ BinaryImage binarizeMokji(const QImage& src, const unsigned maxEdgeWidth, const 
  *      base = mean, frac_s = stderr / 128.0, frac_d = delta / 128.0
  */
 BinaryImage binarizeSauvola(const QImage& src, const QSize windowSize, const double k, const double delta) {
-  if (windowSize.isEmpty()) {
-    throw std::invalid_argument("binarizeSauvola: invalid windowSize");
-  }
-
-  if (src.isNull()) {
-    return BinaryImage();
-  }
-
-  const QImage gray(toGrayscale(src));
+  const QImage gray = prepareGray(src, windowSize, "binarizeSauvola");
   if (gray.isNull()) {
     return BinaryImage();
   }
-  const int w = gray.width();
-  const int h = gray.height();
-
-  const uint8_t* grayLine = gray.bits();
-  const int grayBpl = gray.bytesPerLine();
-
-  const GrayWindowDeviations windows(grayLine, grayBpl, w, h, LocalWindow::ofSize(windowSize));
-
-  BinaryImage bwImg(w, h);
-  uint32_t* bwLine = bwImg.data();
-  const int bwWpl = bwImg.wordsPerLine();
-
-  const double frac_d = (double) delta / 128.0;
-  windows.forEachPixel(
-      [&](const int x, const double mean, const double deviation) {
-        const double frac_s = deviation / 128.0;
-
-        const double threshold = mean * (1.0 - k * (1.0 - (frac_s + frac_d)));
-
-        setBlackPixel(bwLine, x, int(grayLine[x]) < threshold);
-      },
-      [&] {
-        grayLine += grayBpl;
-        bwLine += bwWpl;
-      });
-  return bwImg;
+  const auto windows = localStats<GrayWindowDeviations>(gray, windowSize);
+  const double frac_d = delta / 128.0;
+  return thresholdWindows(gray, windows, [=](uint8_t pixel, double mean, double deviation) {
+    return pixel < mean * (1.0 - k * (1.0 - (deviation / 128.0 + frac_d)));
+  });
 }  // binarizeSauvola
 
 /*
@@ -96,23 +115,12 @@ BinaryImage binarizeWolf(const QImage& src,
                          const unsigned char upperBound,
                          const double k,
                          const double delta) {
-  if (windowSize.isEmpty()) {
-    throw std::invalid_argument("binarizeWolf: invalid windowSize");
-  }
-
-  if (src.isNull()) {
-    return BinaryImage();
-  }
-
-  const QImage gray(toGrayscale(src));
+  const QImage gray = prepareGray(src, windowSize, "binarizeWolf");
   if (gray.isNull()) {
     return BinaryImage();
   }
   const int w = gray.width();
   const int h = gray.height();
-
-  const uint8_t* grayLine = gray.bits();
-  const int grayBpl = gray.bytesPerLine();
 
   const uint32_t minGrayLevel = minGrayLevelOf(gray);
 
@@ -127,7 +135,7 @@ BinaryImage binarizeWolf(const QImage& src,
   {
     // The integral images (12 bytes per pixel, 16 for a window too large for 32-bit sums) are
     // freed at the end of this block, before the binary image is allocated.
-    const GrayWindowDeviations windows(grayLine, grayBpl, w, h, LocalWindow::ofSize(windowSize));
+    const auto windows = localStats<GrayWindowDeviations>(gray, windowSize);
 
     size_t pixelIndex = 0;
     windows.forEachPixel(
@@ -144,27 +152,14 @@ BinaryImage binarizeWolf(const QImage& src,
   // 0.0 / 0.0 == NaN, making every threshold comparison false.
   maxDeviation = (maxDeviation > 0.0) ? maxDeviation : 1.0;
 
-  BinaryImage bwImg(w, h);
-  uint32_t* bwLine = bwImg.data();
-  const int bwWpl = bwImg.wordsPerLine();
-
-  const double frac_d = (double) delta / 128.0;
-  grayLine = gray.bits();
-  for (int y = 0; y < h; ++y) {
-    for (int x = 0; x < w; ++x) {
-      const float mean = means[static_cast<size_t>(y) * w + x];
-      const float deviation = deviations[static_cast<size_t>(y) * w + x];
-      const double base = mean - minGrayLevel;
-      const double frac_sn = deviation / maxDeviation;
-      const double threshold = base * (1.0 - k * (1.0 - (frac_sn + frac_d))) + minGrayLevel;
-
-      setBlackPixel(bwLine, x,
-                    (grayLine[x] < lowerBound) || ((grayLine[x] <= upperBound) && (int(grayLine[x]) < threshold)));
-    }
-    grayLine += grayBpl;
-    bwLine += bwWpl;
-  }
-  return bwImg;
+  const double frac_d = delta / 128.0;
+  return binarizeRows(gray, [&](uint8_t pixel, int x, int y) {
+    const size_t index = static_cast<size_t>(y) * w + x;
+    const double base = means[index] - minGrayLevel;
+    const double frac_sn = deviations[index] / maxDeviation;
+    const double threshold = base * (1.0 - k * (1.0 - (frac_sn + frac_d))) + minGrayLevel;
+    return belowThreshold(pixel, threshold, lowerBound, upperBound);
+  });
 }  // binarizeWolf
 
 /*
@@ -178,63 +173,32 @@ BinaryImage binarizeFox(const QImage& src,
                         const unsigned char upperBound,
                         const double k,
                         const double delta) {
-  if (windowSize.isEmpty()) {
-    throw std::invalid_argument("binarizeFox: invalid windowSize");
-  }
-
-  if (src.isNull()) {
-    return BinaryImage();
-  }
-
-  const QImage gray(toGrayscale(src));
+  const QImage gray = prepareGray(src, windowSize, "binarizeFox");
   if (gray.isNull()) {
     return BinaryImage();
   }
-  const int w = gray.width();
-  const int h = gray.height();
-
-  const uint8_t* grayLine = gray.bits();
-  const int grayBpl = gray.bytesPerLine();
-
-  const GrayWindowMeans windows(grayLine, grayBpl, w, h, LocalWindow::ofSize(windowSize));
+  const auto windows = localStats<GrayWindowMeans>(gray, windowSize);
   const uint32_t minGrayLevel = minGrayLevelOf(gray);
-
+  const auto contrast = [](uint8_t pixel, double mean) {
+    const double di = pixel - mean;
+    return di / (256.0 - di);
+  };
+  const uint8_t* line = gray.constBits();
+  const int stride = gray.bytesPerLine();
   double maxDeviation = 0.0;
-
   windows.forEachPixel(
-      [&](const int x, const double mean) {
-        const double di = (double) grayLine[x] - mean;
-        const double deviation = di / (256.0 - di);
+      [&](int x, double mean) { maxDeviation = std::max(maxDeviation, contrast(line[x], mean)); },
+      [&] { line += stride; });
+  if (maxDeviation == 0.0) {
+    maxDeviation = 1.0;
+  }
 
-        maxDeviation = (deviation > maxDeviation) ? deviation : maxDeviation;
-      },
-      [&] { grayLine += grayBpl; });
-  maxDeviation = (maxDeviation > 0.0) ? maxDeviation : 1.0;
-
-  BinaryImage bwImg(w, h);
-  uint32_t* bwLine = bwImg.data();
-  const int bwWpl = bwImg.wordsPerLine();
-
-  const double frac_d = (double) delta / 128.0;
-  grayLine = gray.bits();
-  windows.forEachPixel(
-      [&](const int x, const double mean) {
-        const double di = (double) grayLine[x] - mean;
-        const double deviation = di / (256.0 - di);
-
-        const double base = mean - minGrayLevel;
-        const double frac_sn = deviation / maxDeviation;
-
-        const double threshold = base * (1.0 - k * 0.5 * (1.0 - (frac_sn + frac_d))) + minGrayLevel;
-
-        setBlackPixel(bwLine, x,
-                      (grayLine[x] < lowerBound) || ((grayLine[x] <= upperBound) && (int(grayLine[x]) < threshold)));
-      },
-      [&] {
-        grayLine += grayBpl;
-        bwLine += bwWpl;
-      });
-  return bwImg;
+  const double frac_d = delta / 128.0;
+  return thresholdWindows(gray, windows, [=](uint8_t pixel, double mean) {
+    const double frac_sn = contrast(pixel, mean) / maxDeviation;
+    const double threshold = (mean - minGrayLevel) * (1.0 - k * 0.5 * (1.0 - (frac_sn + frac_d))) + minGrayLevel;
+    return belowThreshold(pixel, threshold, lowerBound, upperBound);
+  });
 }  // binarizeFox
 
 /*
@@ -254,15 +218,7 @@ BinaryImage binarizeWindow(const QImage& src,
                            const unsigned char upperBound,
                            const double k,
                            const double delta) {
-  if (windowSize.isEmpty()) {
-    throw std::invalid_argument("binarizeWindow: invalid windowSize");
-  }
-
-  if (src.isNull()) {
-    return BinaryImage();
-  }
-
-  const QImage gray(toGrayscale(src));
+  const QImage gray = prepareGray(src, windowSize, "binarizeWindow");
   if (gray.isNull()) {
     return BinaryImage();
   }
@@ -272,7 +228,7 @@ BinaryImage binarizeWindow(const QImage& src,
   const uint8_t* grayLine = gray.bits();
   const int grayBpl = gray.bytesPerLine();
 
-  const GrayWindowDeviations windows(grayLine, grayBpl, w, h, LocalWindow::ofSize(windowSize));
+  const auto windows = localStats<GrayWindowDeviations>(gray, windowSize);
 
   // The sum of the whole image can exceed 32 bits above about 16.8 million pixels. The sums of the
   // windows are safe: GrayLevelSums uses 64 bits for a window where that could happen.
@@ -302,68 +258,27 @@ BinaryImage binarizeWindow(const QImage& src,
 
   const double deviationD = deviationMax - deviationMin;
 
-  BinaryImage bwImg(w, h);
-  uint32_t* bwLine = bwImg.data();
-  const int bwWpl = bwImg.wordsPerLine();
-
-  grayLine = gray.bits();
-  windows.forEachPixel(
-      [&](const int x, const double mean, const double deviation) {
-        const double md = (mean + 1.0 - delta) / (meanFull + deviation + 1.0);
-        const double kdm = (meanFull + meanFull + 1.0) / (deviation + 1.0);
-        const double kds = (deviationD > 0.0) ? ((deviation - deviationMin) / deviationD) : 1.0;
-        const double kd = 1.0 + kdm * kds;
-
-        const double threshold = mean * (1.0 - coefw * md / kd);
-
-        setBlackPixel(bwLine, x,
-                      (grayLine[x] < lowerBound) || ((grayLine[x] <= upperBound) && (int(grayLine[x]) < threshold)));
-      },
-      [&] {
-        grayLine += grayBpl;
-        bwLine += bwWpl;
-      });
-  return bwImg;
+  return thresholdWindows(gray, windows, [=](uint8_t pixel, double mean, double deviation) {
+    const double md = (mean + 1.0 - delta) / (meanFull + deviation + 1.0);
+    const double kdm = (meanFull + meanFull + 1.0) / (deviation + 1.0);
+    const double kds = deviationD > 0.0 ? (deviation - deviationMin) / deviationD : 1.0;
+    const double threshold = mean * (1.0 - coefw * md / (1.0 + kdm * kds));
+    return belowThreshold(pixel, threshold, lowerBound, upperBound);
+  });
 }  // binarizeWindow
 
 /*
  * bradlay = mean * (1 - k) + delta, k = 0.34, delta = 0
  */
 BinaryImage binarizeBradley(const QImage& src, const QSize windowSize, const double k, const double delta) {
-  if (windowSize.isEmpty()) {
-    throw std::invalid_argument("binarizeBradley: invalid windowSize");
-  }
-
-  if (src.isNull()) {
-    return BinaryImage();
-  }
-
-  const QImage gray(toGrayscale(src));
+  const QImage gray = prepareGray(src, windowSize, "binarizeBradley");
   if (gray.isNull()) {
     return BinaryImage();
   }
-  const int w = gray.width();
-  const int h = gray.height();
-
-  const uint8_t* grayLine = gray.bits();
-  const int grayBpl = gray.bytesPerLine();
-
-  const GrayWindowMeans windows(grayLine, grayBpl, w, h, LocalWindow::ofSize(windowSize));
-
-  BinaryImage bwImg(w, h);
-  uint32_t* bwLine = bwImg.data();
-  const int bwWpl = bwImg.wordsPerLine();
-
-  windows.forEachPixel(
-      [&](const int x, const double mean) {
-        const double threshold = (k < 1.0) ? (mean * (1.0 - k)) : 0;
-        setBlackPixel(bwLine, x, int(grayLine[x]) < (threshold + delta));
-      },
-      [&] {
-        grayLine += grayBpl;
-        bwLine += bwWpl;
-      });
-  return bwImg;
+  const auto windows = localStats<GrayWindowMeans>(gray, windowSize);
+  return thresholdWindows(gray, windows, [=](uint8_t pixel, double mean) {
+    return pixel < (k < 1.0 ? mean * (1.0 - k) : 0.0) + delta;
+  });
 }  // binarizeBradley
 
 /*
@@ -377,15 +292,7 @@ BinaryImage binarizeGrad(const QImage& src,
                          const unsigned char upperBound,
                          const double k,
                          const double delta) {
-  if (windowSize.isEmpty()) {
-    throw std::invalid_argument("binarizeGrad: invalid windowSize");
-  }
-
-  if (src.isNull()) {
-    return BinaryImage();
-  }
-
-  const QImage gray(toGrayscale(src));
+  const QImage gray = prepareGray(src, windowSize, "binarizeGrad");
   if (gray.isNull()) {
     return BinaryImage();
   }
@@ -393,68 +300,37 @@ BinaryImage binarizeGrad(const QImage& src,
   if (gmean.isNull()) {
     return BinaryImage();
   }
-  const int w = gray.width();
-  const int h = gray.height();
-
-  const uint8_t* grayLine = gray.bits();
   const int grayBpl = gray.bytesPerLine();
-
-  uint8_t* gmeanLine = gmean.bits();
   const int gmeanBpl = gmean.bytesPerLine();
-
-  const GrayWindowMeans windows(grayLine, grayBpl, w, h, LocalWindow::ofSize(windowSize));
-
-  windows.forEachPixel(
-      [&](const int x, const double windowMean) {
-        const double mean = windowMean + 0.5 + delta;
-        const int imean = (int) ((mean < 0.0) ? 0.0 : (mean < 255.0) ? mean : 255.0);
-        gmeanLine[x] = static_cast<uint8_t>(imean);
-      },
-      [&] { gmeanLine += gmeanBpl; });
-
-  double gvalue = 127.5;
-  double sum_g = 0.0, sum_gi = 0.0;
-  grayLine = gray.bits();
-  gmeanLine = gmean.bits();
-  for (int y = 0; y < h; y++) {
-    double sum_gl = 0.0;
-    double sum_gil = 0.0;
-    for (int x = 0; x < w; x++) {
-      double gi = grayLine[x];
-      double g = gmeanLine[x];
-      g -= gi;
-      g = (g < 0.0) ? -g : g;
-      gi *= g;
-      sum_gl += g;
-      sum_gil += gi;
-    }
-    sum_g += sum_gl;
-    sum_gi += sum_gil;
-    grayLine += grayBpl;
-    gmeanLine += gmeanBpl;
+  const uint8_t* grayLine = gray.constBits();
+  uint8_t* gmeanLine = gmean.bits();
+  double sumG = 0.0, sumGI = 0.0;
+  {
+    // Accumulate gradients while writing the rounded means, preserving row-wise summation.
+    const auto windows = localStats<GrayWindowMeans>(gray, windowSize);
+    double rowG = 0.0, rowGI = 0.0;
+    windows.forEachPixel(
+        [&](int x, double windowMean) {
+          const double mean = windowMean + 0.5 + delta;
+          gmeanLine[x] = static_cast<uint8_t>(mean < 0.0 ? 0.0 : mean < 255.0 ? mean : 255.0);
+          const int gradient = std::abs(int(gmeanLine[x]) - grayLine[x]);
+          rowG += gradient;
+          rowGI += gradient * grayLine[x];
+        },
+        [&] {
+          sumG += rowG;
+          sumGI += rowGI;
+          rowG = rowGI = 0.0;
+          grayLine += grayBpl;
+          gmeanLine += gmeanBpl;
+        });
   }
-  gvalue = (sum_g > 0.0) ? (sum_gi / sum_g) : gvalue;
-
-  double const meanGrad = gvalue * (1.0 - k);
-
-  BinaryImage bwImg(w, h);
-  uint32_t* bwLine = bwImg.data();
-  const int bwWpl = bwImg.wordsPerLine();
-
-  grayLine = gray.bits();
-  gmeanLine = gmean.bits();
-  for (int y = 0; y < h; ++y) {
-    for (int x = 0; x < w; ++x) {
-      const double origin = grayLine[x];
-      const double mean = gmeanLine[x];
-      const double threshold = meanGrad + mean * k;
-      setBlackPixel(bwLine, x, (grayLine[x] < lowerBound) || ((grayLine[x] <= upperBound) && (origin < threshold)));
-    }
-    grayLine += grayBpl;
-    gmeanLine += gmeanBpl;
-    bwLine += bwWpl;
-  }
-  return bwImg;
+  const double meanGrad = (sumG > 0.0 ? sumGI / sumG : 127.5) * (1.0 - k);
+  const uint8_t* means = gmean.constBits();
+  return binarizeRows(gray, [=](uint8_t pixel, int x, int y) {
+    const double threshold = meanGrad + means[static_cast<size_t>(y) * gmeanBpl + x] * k;
+    return belowThreshold(pixel, threshold, lowerBound, upperBound);
+  });
 }  // binarizeGrad
 
 /*
@@ -465,27 +341,16 @@ BinaryImage binarizeEdgeDiv(const QImage& src,
                             const double kep,
                             const double kbd,
                             const double delta) {
-  if (windowSize.isEmpty()) {
-    throw std::invalid_argument("binarizeEdgeDiv: invalid windowSize");
-  }
-
-  if (src.isNull()) {
-    return BinaryImage();
-  }
-
-  QImage gray(toGrayscale(src));
+  QImage gray = prepareGray(src, windowSize, "binarizeEdgeDiv");
   if (gray.isNull()) {
     return BinaryImage();
   }
-  const int w = gray.width();
-  const int h = gray.height();
-
   // bits() may make a copy of the pixels with another line length, so it goes first.
   uint8_t* grayLine = gray.bits();
   const int grayBpl = gray.bytesPerLine();
 
   // The window sums come from the original image; the loop below replaces its pixels one by one.
-  const GrayWindowMeans windows(gray.constBits(), grayBpl, w, h, LocalWindow::ofSize(windowSize));
+  const auto windows = localStats<GrayWindowMeans>(gray, windowSize);
 
   windows.forEachPixel(
       [&](const int x, const double mean) {

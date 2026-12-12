@@ -5,11 +5,10 @@
 // The binarization methods Gatos, Nick, Singh, Robust and MultiScale, taken over from ScanTailor
 // Experimental (https://github.com/ImageProcessing-ElectronicPublications/scantailor-experimental,
 // imageproc/Binarize.cpp and imageproc/GrayImage.cpp, commit 80e1c57). The functions in
-// namespace experimental compute the same as there, apart from the fixes noted below; they have
-// been reformatted and limited to what these methods need. Only the functions at the end are new.
-// Fixes: the mean window of Singh (grayMapMean) was one column too narrow, Robust turned pixels
+// this file preserve the original formulas and their intermediate rounding.
+// Fixes: Singh's mean window was one column too narrow, Robust turned pixels
 // lighter than twice their mean black (grayRobustInPlace), and the iteration of
-// grayBiModalTiledValue has a cap.
+// biModalThreshold has a cap.
 
 #include "ExperimentalBinarization.h"
 
@@ -19,193 +18,87 @@
 #include <cstdint>
 #include <cstring>
 
-#include "BinaryImage.h"
+#include "BinarizeRows.h"
 #include "GaussBlur.h"
 #include "GrayImage.h"
 #include "IntegralImage.h"
 #include "LocalWindow.h"
 
 namespace imageproc {
-namespace experimental {
 namespace {
-void grayWienerInPlace(GrayImage& src, int radius, float noise_sigma);
-void grayRobustInPlace(GrayImage& src, int radius, float coef);
+// Experimental methods use a symmetric radius, even for an even UI window size.
+int radiusOf(int size) {
+  return std::max(1, size / 2);
+}
 
-GrayImage grayMapMean(GrayImage const& src, int const radius) {
-  if (src.isNull()) {
-    return GrayImage();
+// Keep the byte conversion separate from bit packing: this lets the compiler
+// optimize the two loops independently. Unordered thresholds still map to 255.
+uint8_t thresholdByte(double value) {
+  return static_cast<uint8_t>(value < 0.0 ? 0.0 : value < 255.0 ? value : 255.0);
+}
+
+template <typename Windows, typename Formula>
+GrayImage windowMap(const GrayImage& src, int radius, Formula formula) {
+  if (src.isNull() || radius <= 0) {
+    return src;
   }
-  GrayImage gray = GrayImage(src);
-  if (gray.isNull()) {
-    return GrayImage();
-  }
+  GrayImage map(src);
+  uint8_t* output = map.data();
+  const int stride = map.stride();
+  const Windows windows(src.data(), src.stride(), src.width(), src.height(), LocalWindow::ofRadius(radius));
+  windows.forEachPixel(
+      [&](int x, auto... stats) { output[x] = thresholdByte(formula(stats...)); },
+      [&] { output += stride; });
+  return map;
+}
 
-  if (radius > 0) {
-    int const w = src.width();
-    int const h = src.height();
-    unsigned char* gray_line = gray.data();
-    int const gray_stride = gray.stride();
-
-    GrayWindowMeans const windows(src.data(), src.stride(), w, h, LocalWindow::ofRadius(radius));
-
-    windows.forEachPixel(
-        [&](int const x, double mean) {
-          mean += 0.5;
-          mean = (mean < 0.0) ? 0.0 : ((mean < 255.0) ? mean : 255.0);
-          gray_line[x] = (unsigned char) mean;
-        },
-        [&] { gray_line += gray_stride; });
-  }
-
-  return gray;
-}  // grayMapMean
-
-GrayImage grayMapDeviation(GrayImage const& src, int const radius) {
-  if (src.isNull()) {
-    return GrayImage();
-  }
-  GrayImage gray = GrayImage(src);
-  if (gray.isNull()) {
-    return GrayImage();
+// Robust uses the complete image and all 256 gray levels.
+int biModalThreshold(const GrayImage& src, int delta) {
+  uint64_t histogram[256] = {};
+  const uint8_t* line = src.data();
+  const int width = src.width();
+  const int height = src.height();
+  for (int y = 0; y < height; ++y) {
+    for (int x = 0; x < width; ++x) {
+      ++histogram[line[x]];
+    }
+    line += src.stride();
   }
 
-  if (radius > 0) {
-    int const w = src.width();
-    int const h = src.height();
-    unsigned char* gray_line = gray.data();
-    int const gray_stride = gray.stride();
-
-    GrayWindowDeviations const windows(src.data(), src.stride(), w, h, LocalWindow::ofRadius(radius));
-
-    windows.forEachPixel(
-        [&](int const x, double /*mean*/, double deviation) {
-          deviation += 0.5;
-          deviation = (deviation < 0.0) ? 0.0 : ((deviation < 255.0) ? deviation : 255.0);
-          gray_line[x] = (unsigned char) deviation;
-        },
-        [&] { gray_line += gray_stride; });
+  int low = 0, high = 255;
+  while (low < 255 && !histogram[low]) {
+    ++low;
   }
-
-  return gray;
-}  // grayMapDeviation
-
-unsigned int grayBiModalTiledValue(GrayImage const& src,
-                                   unsigned int const x1,
-                                   unsigned int const y1,
-                                   unsigned int const x2,
-                                   unsigned int const y2,
-                                   int const delta,
-                                   unsigned char const bound_lower,
-                                   unsigned char const bound_upper) {
-  unsigned int const histsize = 256;
-  unsigned int threshold = histsize >> 1;
-  if (src.isNull()) {
-    return threshold;
+  while (high > 0 && !histogram[high]) {
+    --high;
   }
-
-  unsigned int const w = src.width();
-  unsigned int const h = src.height();
-  unsigned char const* src_line = src.data();
-  unsigned int const src_stride = src.stride();
-  uint64_t im, iw, ib, histogram[histsize] = {0};
-  unsigned int k, Tn;
-  uint64_t Tw, Tb;
-  int Tmin = 255, Tmax = 0, Ti;
-  int part = 256 + delta + delta;
-  part = (part < 0) ? 0 : (part < 512) ? part : 512;
-
-  unsigned int const x1w = (x1 < w) ? x1 : w;
-  unsigned int const y1w = (y1 < h) ? y1 : h;
-  unsigned int const x2w = (x2 < w) ? x2 : w;
-  unsigned int const y2w = (y2 < h) ? y2 : h;
-  uint64_t const wsize = uint64_t(y2w - y1w) * (x2w - x1w);
-
-  if (wsize > 0) {
-    src_line += y1w * src_stride;
-    for (unsigned int y = y1w; y < y2w; y++) {
-      for (unsigned int x = x1w; x < x2w; x++) {
-        unsigned char pixel = src_line[x];
-        pixel = (pixel < bound_lower) ? bound_lower : (pixel <= bound_upper) ? pixel : bound_upper;
-        histogram[pixel]++;
+  // The two class means use seven fractional bits and the threshold uses eight.
+  const int dark = low << 7;
+  const int light = (high + 1) << 7;
+  const int weight = 256 + 2 * std::clamp(delta, -128, 128);
+  unsigned threshold = (weight * light + (512 - weight) * dark) >> 8;
+  // Integer rounding can cause oscillation between two thresholds.
+  for (int iteration = 0; iteration < 256; ++iteration) {
+    uint64_t darkCount = 0, lightCount = 0, darkSum = 0, lightSum = 0;
+    for (unsigned i = 0; i < 256; ++i) {
+      if ((i << 8) < threshold) {
+        darkCount += histogram[i];
+        darkSum += histogram[i] * i;
+      } else {
+        lightCount += histogram[i];
+        lightSum += histogram[i] * i;
       }
-      src_line += src_stride;
     }
-
-    Ti = 0;
-    while (Ti < Tmin) {
-      Tmin = (histogram[Ti] > 0) ? Ti : Tmin;
-      Ti++;
+    const uint64_t a = darkCount ? (darkSum << 7) / darkCount : dark;
+    const uint64_t b = lightCount ? (lightSum << 7) / lightCount : light;
+    const unsigned next = static_cast<unsigned>((weight * b + (512 - weight) * a + 127) >> 8);
+    if (next == threshold) {
+      break;
     }
-    Ti = 255;
-    while (Ti > Tmax) {
-      Tmax = (histogram[Ti] > 0) ? Ti : Tmax;
-      Ti--;
-    }
-    Tmax++;
-    Tmin <<= 7;
-    Tmax <<= 7;
-
-    threshold = part * Tmax + (512 - part) * Tmin;
-    threshold >>= 8;
-    Tn = threshold + 1;
-    // Integer rounding might let the threshold alternate between two values; the cap ends that.
-    for (int iteration = 0; (threshold != Tn) && (iteration < 256); ++iteration) {
-      Tn = threshold;
-      Tb = Tw = 0;
-      ib = iw = 0;
-      for (k = 0; k < histsize; k++) {
-        im = histogram[k];
-        if ((k << 8) < threshold) {
-          Tb += im * k;
-          ib += im;
-        } else {
-          Tw += im * k;
-          iw += im;
-        }
-      }
-      Tb = (ib > 0) ? ((Tb << 7) / ib) : Tmin;
-      Tw = (iw > 0) ? ((Tw << 7) / iw) : Tmax;
-      threshold = static_cast<unsigned int>((part * Tw + (512 - part) * Tb + 127) >> 8);
-    }
-    threshold += 127;
-    threshold >>= 8;
+    threshold = next;
   }
-
-  return threshold;
-}  // grayBiModalTiledValue
-
-GrayImage grayNiblackMap(GrayImage const& src, int const radius, float const k, int const delta) {
-  if (src.isNull()) {
-    return GrayImage();
-  }
-
-  GrayImage gmean(src);
-  if (gmean.isNull()) {
-    return gmean;
-  }
-
-  if (radius > 0) {
-    int const w = src.width();
-    int const h = src.height();
-
-    unsigned char* gmean_line = gmean.data();
-    int const gmean_stride = gmean.stride();
-
-    GrayWindowDeviations const windows(src.data(), src.stride(), w, h, LocalWindow::ofRadius(radius));
-
-    windows.forEachPixel(
-        [&](int const x, double const mean, double const deviation) {
-          double const shift = deviation - delta;
-          double threshold = mean - k * shift;
-
-          threshold = (threshold < 0.0) ? 0.0 : ((threshold < 255.0) ? threshold : 255.0);
-          gmean_line[x] = (unsigned char) threshold;
-        },
-        [&] { gmean_line += gmean_stride; });
-  }
-
-  return gmean;
-}  // grayNiblackMap
+  return (threshold + 127) >> 8;
+}
 
 void grayBGtoMap(GrayImage const& src, GrayImage& background, float const q, float const p) {
   if (src.isNull() || background.isNull()) {
@@ -276,80 +169,6 @@ void grayBGtoMap(GrayImage const& src, GrayImage& background, float const q, flo
     background_line += background_stride;
   }
 }
-
-GrayImage grayNickMap(GrayImage const& src, int const radius, float const k, int const delta) {
-  if (src.isNull()) {
-    return GrayImage();
-  }
-
-  GrayImage gmean(src);
-  if (gmean.isNull()) {
-    return gmean;
-  }
-
-  if (radius > 0) {
-    double cnick = (50.0 - delta) * 0.01;
-
-    int const w = src.width();
-    int const h = src.height();
-
-    unsigned char* gmean_line = gmean.data();
-    int const gmean_stride = gmean.stride();
-
-    GrayWindowDeviations const windows(src.data(), src.stride(), w, h, LocalWindow::ofRadius(radius));
-
-    windows.forEachPixel(
-        [&](int const x, double const mean, double const deviation) {
-          double const circle = sqrt(deviation * deviation + cnick * mean * mean);
-          double threshold = mean - k * circle;
-
-          threshold = (threshold < 0.0) ? 0.0 : ((threshold < 255.0) ? threshold : 255.0);
-          gmean_line[x] = (unsigned char) threshold;
-        },
-        [&] { gmean_line += gmean_stride; });
-  }
-
-  return gmean;
-}  // grayNickMap
-
-GrayImage graySinghMap(GrayImage const& src, int const radius, float const k, int const delta) {
-  if (src.isNull()) {
-    return GrayImage();
-  }
-  GrayImage gmean = grayMapMean(src, radius);
-  if (gmean.isNull()) {
-    return GrayImage(src);
-  }
-
-  if (radius > 0) {
-    int const w = src.width();
-    int const h = src.height();
-    unsigned char const* src_line = src.data();
-    int const src_stride = src.stride();
-    unsigned char* gmean_line = gmean.data();
-    int const gmean_stride = gmean.stride();
-
-    for (int y = 0; y < h; y++) {
-      for (int x = 0; x < w; x++) {
-        float const origin = src_line[x];
-        float const mean = gmean_line[x];
-
-        float const grad = origin - mean;
-        float const frac = grad / (256.0f - grad);
-        float const frac_delta = (float) delta / 128.0f;
-        float const part = 0.5f * (1.0f - (frac + frac_delta));
-        float threshold = mean * (1.0f - k * part);
-
-        threshold = (threshold < 0.0f) ? 0.0f : ((threshold < 255.0f) ? threshold : 255.0f);
-        gmean_line[x] = (unsigned char) threshold;
-      }
-      src_line += src_stride;
-      gmean_line += gmean_stride;
-    }
-  }
-
-  return gmean;
-}  // graySinghMap
 
 GrayImage grayMScaleMap(GrayImage const& src, int const radius, float const coef) {
   if (src.isNull()) {
@@ -481,12 +300,6 @@ GrayImage grayMScaleMap(GrayImage const& src, int const radius, float const coef
   return gray;
 }  // grayMScaleMap
 
-GrayImage grayWiener(GrayImage const& src, int const radius, float const noise_sigma) {
-  GrayImage dst(src);
-  grayWienerInPlace(dst, radius, noise_sigma);
-  return dst;
-}
-
 void grayWienerInPlace(GrayImage& src, int const radius, float const noise_sigma) {
   if (src.isNull()) {
     return;
@@ -508,7 +321,8 @@ void grayWienerInPlace(GrayImage& src, int const radius, float const noise_sigma
     unsigned char* gmean_line = gmean.data();
     int const gmean_stride = gmean.stride();
 
-    GrayImage gdeviation = grayMapDeviation(src, radius);
+    GrayImage gdeviation = windowMap<GrayWindowDeviations>(
+        src, radius, [](double, double deviation) { return deviation + 0.5; });
     if (gdeviation.isNull()) {
       return;
     }
@@ -539,12 +353,6 @@ void grayWienerInPlace(GrayImage& src, int const radius, float const noise_sigma
     }
   }
 }  // grayWienerInPlace
-
-GrayImage grayRobust(GrayImage const& src, int const radius, float const coef) {
-  GrayImage dst(src);
-  grayRobustInPlace(dst, radius, coef);
-  return dst;
-}
 
 void grayRobustInPlace(GrayImage& src, int const radius, float const coef) {
   if (src.isNull()) {
@@ -587,124 +395,15 @@ void grayRobustInPlace(GrayImage& src, int const radius, float const coef) {
   }
 }  // grayRobustInPlace
 
-BinaryImage binarizeUse(GrayImage const& src, unsigned int const threshold) {
-  if (src.isNull()) {
+BinaryImage binarizeFromMap(const GrayImage& src, const GrayImage& threshold, int delta) {
+  if (src.isNull() || src.size() != threshold.size()) {
     return BinaryImage();
   }
-
-  unsigned int const w = src.width();
-  unsigned int const h = src.height();
-  uint8_t const* src_line = src.data();
-  unsigned int const src_stride = src.stride();
-
-  BinaryImage bw_img(w, h);
-  if (bw_img.isNull()) {
-    return BinaryImage();
-  }
-
-  uint32_t* bw_line = bw_img.data();
-  unsigned int const bw_stride = bw_img.wordsPerLine();
-
-  for (unsigned int y = 0; y < h; y++) {
-    for (unsigned int x = 0; x < w; x++) {
-      setBlackPixel(bw_line, x, (src_line[x] < threshold));
-    }
-    src_line += src_stride;
-    bw_line += bw_stride;
-  }
-
-  return bw_img;
-}  // binarizeUse
-
-BinaryImage binarizeFromMap(GrayImage const& src,
-                            GrayImage const& threshold,
-                            int const delta,
-                            unsigned char const bound_lower,
-                            unsigned char const bound_upper) {
-  if (src.isNull() || threshold.isNull()) {
-    return BinaryImage();
-  }
-
-  unsigned int const w = src.width();
-  unsigned int const h = src.height();
-  unsigned int const wt = threshold.width();
-  unsigned int const ht = threshold.height();
-
-  if ((w != wt) || (h != ht)) {
-    return BinaryImage();
-  }
-
-  uint8_t const* src_line = src.data();
-  unsigned int const src_stride = src.stride();
-  uint8_t const* threshold_line = threshold.data();
-  unsigned int const threshold_stride = threshold.stride();
-
-  BinaryImage bw_img(w, h);
-  if (bw_img.isNull()) {
-    return BinaryImage();
-  }
-
-  uint32_t* bw_line = bw_img.data();
-  unsigned int const bw_stride = bw_img.wordsPerLine();
-
-  for (unsigned int y = 0; y < h; y++) {
-    for (unsigned int x = 0; x < w; x++) {
-      setBlackPixel(bw_line, x,
-                    (src_line[x] < bound_lower
-                     || (src_line[x] <= bound_upper && ((int) src_line[x] < ((int) threshold_line[x] + delta)))));
-    }
-    src_line += src_stride;
-    threshold_line += threshold_stride;
-    bw_line += bw_stride;
-  }
-
-  return bw_img;
-}  // binarizeFromMap
-
-unsigned int binarizeBiModalValue(GrayImage const& src,
-                                  int const delta,
-                                  unsigned char const bound_lower,
-                                  unsigned char const bound_upper) {
-  unsigned int threshold = 128;
-  if (src.isNull()) {
-    return threshold;
-  }
-
-  unsigned int const w = src.width();
-  unsigned int const h = src.height();
-  threshold = grayBiModalTiledValue(src, 0, 0, w, h, delta, bound_lower, bound_upper);
-
-  return threshold;
-}  // binarizeBiModalValue
-
-BinaryImage binarizeBiModal(GrayImage const& src,
-                            int const delta,
-                            unsigned char const bound_lower,
-                            unsigned char const bound_upper) {
-  if (src.isNull()) {
-    return BinaryImage();
-  }
-
-  unsigned int threshold = binarizeBiModalValue(src, delta, bound_lower, bound_upper);
-  BinaryImage bw_img = binarizeUse(src, threshold);
-
-  return bw_img;
-}  // binarizeBiModal
-
-BinaryImage binarizeNiblack(GrayImage const& src,
-                            int const radius,
-                            float const k,
-                            int const delta,
-                            unsigned char const bound_lower,
-                            unsigned char const bound_upper) {
-  if (src.isNull()) {
-    return BinaryImage();
-  }
-
-  GrayImage threshold_map(grayNiblackMap(src, radius, k, delta));
-  BinaryImage bw_img(binarizeFromMap(src, threshold_map, 0, bound_lower, bound_upper));
-
-  return bw_img;
+  const uint8_t* map = threshold.data();
+  const int stride = threshold.stride();
+  return binarizeRows(src.toQImage(), [=](uint8_t pixel, int x, int y) {
+    return pixel < map[static_cast<size_t>(y) * stride + x] + delta;
+  });
 }
 
 /**
@@ -816,120 +515,68 @@ GrayImage gatosBackgroundOf(GrayImage const& gray, BinaryImage const& niblack, u
   return background;
 }
 
-BinaryImage binarizeGatos(GrayImage const& src,
-                          int const radius,
-                          float const noise_sigma,
-                          float const k,
-                          int const delta,
-                          unsigned char const bound_lower,
-                          unsigned char const bound_upper,
-                          float const q,
-                          float const p) {
-  if (src.isNull()) {
-    return BinaryImage();
-  }
-
-  GrayImage const wiener(grayWiener(src, 5, noise_sigma));
-  BinaryImage niblack(binarizeNiblack(wiener, radius, k, 0, bound_lower, bound_upper));
-  GrayImage threshold_map(binarizeGatosBG(wiener, niblack, radius));
-  float const qd = q - (1.0f - q) * delta * 0.02f;
-  grayBGtoMap(wiener, threshold_map, qd, p);
-  BinaryImage bw_img(binarizeFromMap(wiener, threshold_map, 0, bound_lower, bound_upper));
-
-  return bw_img;
-}
-
-BinaryImage binarizeNick(GrayImage const& src,
-                         int const radius,
-                         float const k,
-                         int const delta,
-                         unsigned char const bound_lower,
-                         unsigned char const bound_upper) {
-  if (src.isNull()) {
-    return BinaryImage();
-  }
-
-  GrayImage threshold_map(grayNickMap(src, radius, k, delta));
-  BinaryImage bw_img(binarizeFromMap(src, threshold_map, 0, bound_lower, bound_upper));
-
-  return bw_img;
-}
-
-BinaryImage binarizeSingh(GrayImage const& src,
-                          int const radius,
-                          float const k,
-                          int const delta,
-                          unsigned char const bound_lower,
-                          unsigned char const bound_upper) {
-  if (src.isNull()) {
-    return BinaryImage();
-  }
-
-  GrayImage threshold_map(graySinghMap(src, radius, k, delta));
-  BinaryImage bw_img(binarizeFromMap(src, threshold_map, 0, bound_lower, bound_upper));
-
-  return bw_img;
-}  // binarizeSingh
-
-BinaryImage binarizeRobust(GrayImage const& src,
-                           int const radius,
-                           float const k,
-                           int const delta,
-                           unsigned char const bound_lower,
-                           unsigned char const bound_upper) {
-  if (src.isNull()) {
-    return BinaryImage();
-  }
-
-  GrayImage gray(grayRobust(src, radius, k));
-  BinaryImage bw_img(binarizeBiModal(gray, delta, bound_lower, bound_upper));
-
-  return bw_img;
-}  // binarizeRobust
-
-BinaryImage binarizeMScale(GrayImage const& src,
-                           int const radius,
-                           float const coef,
-                           int const delta,
-                           unsigned char const bound_lower,
-                           unsigned char const bound_upper) {
-  if (src.isNull()) {
-    return BinaryImage();
-  }
-
-  GrayImage threshold_map(grayMScaleMap(src, radius, coef));
-  BinaryImage bw_img(binarizeFromMap(src, threshold_map, delta, bound_lower, bound_upper));
-
-  return bw_img;
-}  // binarizeMScale
-
-}  // namespace
-}  // namespace experimental
-
-namespace {
-// The window size of the options panel covers 2 * radius + 1 pixels.
-int radiusOf(const int windowSize) {
-  return std::max(1, windowSize / 2);
-}
 }  // namespace
 
-BinaryImage binarizeGatos(const GrayImage& src, const int windowSize, const double k, const int delta) {
-  return experimental::binarizeGatos(src, radiusOf(windowSize), 3.0f, static_cast<float>(k), delta, 0, 255, 0.6f, 0.2f);
+BinaryImage binarizeGatos(const GrayImage& src, int windowSize, double k, int delta) {
+  if (src.isNull()) {
+    return BinaryImage();
+  }
+  const int radius = radiusOf(windowSize);
+  GrayImage wiener(src);
+  grayWienerInPlace(wiener, 5, 3.0f);
+  const auto niblack = binarizeFromMap(wiener, windowMap<GrayWindowDeviations>(
+      wiener, radius, [strength = static_cast<float>(k)](double mean, double deviation) {
+        return mean - strength * deviation;
+      }), 0);
+  GrayImage background = binarizeGatosBG(wiener, niblack, radius);
+  constexpr float q = 0.6f;
+  grayBGtoMap(wiener, background, q - (1.0f - q) * delta * 0.02f, 0.2f);
+  return binarizeFromMap(wiener, background, 0);
 }
 
-BinaryImage binarizeNick(const GrayImage& src, const int windowSize, const double k, const int delta) {
-  return experimental::binarizeNick(src, radiusOf(windowSize), static_cast<float>(k), delta, 0, 255);
+BinaryImage binarizeNick(const GrayImage& src, int windowSize, double k, int delta) {
+  const float strength = static_cast<float>(k);
+  const double factor = (50.0 - delta) * 0.01;
+  const auto map = windowMap<GrayWindowDeviations>(src, radiusOf(windowSize), [=](double mean, double deviation) {
+    return mean - strength * std::sqrt(deviation * deviation + factor * mean * mean);
+  });
+  return binarizeFromMap(src, map, 0);
 }
 
-BinaryImage binarizeSingh(const GrayImage& src, const int windowSize, const double k, const int delta) {
-  return experimental::binarizeSingh(src, radiusOf(windowSize), static_cast<float>(k), delta, 0, 255);
+BinaryImage binarizeSingh(const GrayImage& src, int windowSize, double k, int delta) {
+  const float strength = static_cast<float>(k);
+  const float shift = static_cast<float>(delta) / 128.0f;
+  auto map = windowMap<GrayWindowMeans>(src, radiusOf(windowSize), [](double mean) { return mean + 0.5; });
+  const int width = src.width();
+  const int height = src.height();
+  const uint8_t* input = src.data();
+  uint8_t* output = map.data();
+  for (int y = 0; y < height; ++y) {
+    for (int x = 0; x < width; ++x) {
+      const float mean = output[x];
+      const float gradient = input[x] - mean;
+      const float fraction = gradient / (256.0f - gradient);
+      const float part = 0.5f * (1.0f - (fraction + shift));
+      const float value = mean * (1.0f - strength * part);
+      output[x] = static_cast<uint8_t>(value < 0.0f ? 0.0f : value < 255.0f ? value : 255.0f);
+    }
+    input += src.stride();
+    output += map.stride();
+  }
+  return binarizeFromMap(src, map, 0);
 }
 
-BinaryImage binarizeRobust(const GrayImage& src, const int windowSize, const double k, const int delta) {
-  return experimental::binarizeRobust(src, radiusOf(windowSize), static_cast<float>(k), delta, 0, 255);
+BinaryImage binarizeRobust(const GrayImage& src, int windowSize, double k, int delta) {
+  if (src.isNull()) {
+    return BinaryImage();
+  }
+  GrayImage gray(src);
+  grayRobustInPlace(gray, radiusOf(windowSize), static_cast<float>(k));
+  return BinaryImage(gray.toQImage(), biModalThreshold(gray, delta));
 }
 
-BinaryImage binarizeMultiScale(const GrayImage& src, const int windowSize, const double k, const int delta) {
-  return experimental::binarizeMScale(src, radiusOf(windowSize), static_cast<float>(k), delta, 0, 255);
+BinaryImage binarizeMultiScale(const GrayImage& src, int windowSize, double k, int delta) {
+  const auto map = grayMScaleMap(src, radiusOf(windowSize), static_cast<float>(k));
+  return binarizeFromMap(src, map, delta);
 }
 }  // namespace imageproc

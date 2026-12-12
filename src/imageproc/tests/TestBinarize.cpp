@@ -266,6 +266,17 @@ BOOST_AUTO_TEST_CASE(null_input_and_invalid_windows) {
   BOOST_CHECK_THROW(binarizeEdgeDiv(empty, invalid, 0.3, 0.7, 0.0), std::invalid_argument);
 }
 
+BOOST_AUTO_TEST_CASE(binary_rows_pack_full_and_partial_words) {
+  for (int width : {1, 31, 32, 33, 63, 64, 65}) {
+    const auto src = drawPage(QSize(width, 5), noisePixel);
+    const BinaryImage expected(src.toQImage(), 128);
+    // Bradley with k = 1 uses delta as its threshold. Equal Wolf bounds
+    // force the same split except at equality, where a 1x1 window gives the pixel itself.
+    BOOST_CHECK(binarizeBradley(src.toQImage(), QSize(3, 5), 1.0, 128.0) == expected);
+    BOOST_CHECK(binarizeWolf(src.toQImage(), QSize(1, 1), 128, 128, 0.0, 0.0) == expected);
+  }
+}
+
 BOOST_AUTO_TEST_SUITE_END()
 }  // namespace tests
 }  // namespace imageproc
