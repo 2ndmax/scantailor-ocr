@@ -316,3 +316,11 @@ and -Threads. Keep the saved project (including output dimensions and DPI),
 info.json, report.json and images.csv for comparisons. metrics.json records
 elapsed time, sampled peak working set and the executable hash. Repeat on an
 idle machine for timing comparisons. Keep these local artifacts out of Git.
+
+For a quick check, choose a fresh run directory and pass a full reference run.
+Page numbers are one-based and project-specific. Omit -Pages for a full check.
+
+    powershell -ExecutionPolicy Bypass -File scripts/output-regression.ps1 -Project C:\scans\book.ScanTailor -Run C:\runs\quick -Pages 1,2,4,31,41 -Reference C:\runs\baseline
+
+The check matches each selected page to its reference output filename and compares
+the TIFF SHA-256 and the page's output settings from --project-info.
