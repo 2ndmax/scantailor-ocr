@@ -17,7 +17,7 @@ class ColorCommonOptions {
  public:
   class PosterizationOptions {
    public:
-    PosterizationOptions();
+    PosterizationOptions() = default;
 
     explicit PosterizationOptions(const QDomElement& el);
 
@@ -25,70 +25,61 @@ class ColorCommonOptions {
 
     bool operator==(const PosterizationOptions& other) const;
 
-    bool operator!=(const PosterizationOptions& other) const;
+    bool operator!=(const PosterizationOptions& other) const { return !(*this == other); }
 
-    bool isEnabled() const;
+    bool isEnabled() const { return m_isEnabled; }
+    void setEnabled(bool enabled) { m_isEnabled = enabled; }
 
-    void setEnabled(bool enabled);
+    int getLevel() const { return m_level; }
+    void setLevel(int level) { m_level = level; }
 
-    int getLevel() const;
+    bool isNormalizationEnabled() const { return m_isNormalizationEnabled; }
+    void setNormalizationEnabled(bool enabled) { m_isNormalizationEnabled = enabled; }
 
-    void setLevel(int level);
-
-    bool isNormalizationEnabled() const;
-
-    void setNormalizationEnabled(bool normalizationEnabled);
-
-    bool isForceBlackAndWhite() const;
-
-    void setForceBlackAndWhite(bool forceBlackAndWhite);
+    bool isForceBlackAndWhite() const { return m_forceBlackAndWhite; }
+    void setForceBlackAndWhite(bool enabled) { m_forceBlackAndWhite = enabled; }
 
    private:
-    bool m_isEnabled;
-    int m_level;
-    bool m_isNormalizationEnabled;
-    bool m_forceBlackAndWhite;
+    bool m_isEnabled = false;
+    int m_level = 4;
+    bool m_isNormalizationEnabled = false;
+    bool m_forceBlackAndWhite = true;
   };
 
-  ColorCommonOptions();
+  ColorCommonOptions() = default;
 
   explicit ColorCommonOptions(const QDomElement& el);
 
   QDomElement toXml(QDomDocument& doc, const QString& name) const;
 
-  bool fillOffcut() const;
+  bool fillOffcut() const { return m_fillOffcut; }
+  void setFillOffcut(bool fillOffcut) { m_fillOffcut = fillOffcut; }
 
-  void setFillOffcut(bool fillOffcut);
+  bool fillOutsidePageBox() const { return m_fillOutsidePageBox; }
+  void setFillOutsidePageBox(bool fillOutsidePageBox) { m_fillOutsidePageBox = fillOutsidePageBox; }
 
-  bool fillOutsidePageBox() const;
+  bool fillMargins() const { return m_fillMargins; }
+  void setFillMargins(bool val) { m_fillMargins = val; }
 
-  void setFillOutsidePageBox(bool fillOutsidePageBox);
-
-  bool fillMargins() const;
-
-  void setFillMargins(bool val);
-
-  bool normalizeIllumination() const;
-
-  void setNormalizeIllumination(bool val);
+  bool normalizeIllumination() const { return m_normalizeIllumination; }
+  void setNormalizeIllumination(bool val) { m_normalizeIllumination = val; }
 
   /** Treat a color source as grayscale, so color and mixed output contain no color. */
-  bool isGrayscaleOutput() const;
+  bool isGrayscaleOutput() const { return m_grayscaleOutput; }
+  void setGrayscaleOutput(bool val) { m_grayscaleOutput = val; }
 
-  void setGrayscaleOutput(bool val);
-
-  double wienerCoef() const;
-  void setWienerCoef(double val);
-  int wienerWindowSize() const;
-  void setWienerWindowSize(int val);
+  double wienerCoef() const { return m_wienerCoef; }
+  void setWienerCoef(double val) { m_wienerCoef = val; }
+  int wienerWindowSize() const { return m_wienerWindowSize; }
+  void setWienerWindowSize(int val) { m_wienerWindowSize = val; }
 
   // A strength of 0 turns "Subtract background" off.
-  double subtractBackgroundCoef() const;
-  void setSubtractBackgroundCoef(double val);
-  int subtractBackgroundRadius() const;
-  void setSubtractBackgroundRadius(int val);
-  bool subtractBackgroundWhite() const;
-  void setSubtractBackgroundWhite(bool val);
+  double subtractBackgroundCoef() const { return m_subtractBackgroundCoef; }
+  void setSubtractBackgroundCoef(double val) { m_subtractBackgroundCoef = val; }
+  int subtractBackgroundRadius() const { return m_subtractBackgroundRadius; }
+  void setSubtractBackgroundRadius(int val) { m_subtractBackgroundRadius = val; }
+  bool subtractBackgroundWhite() const { return m_subtractBackgroundWhite; }
+  void setSubtractBackgroundWhite(bool val) { m_subtractBackgroundWhite = val; }
 
   bool chromaDenoise() const { return m_chromaDenoise; }
   void setChromaDenoise(bool val) { m_chromaDenoise = val; }
@@ -107,164 +98,43 @@ class ColorCommonOptions {
   int sharpenRadius() const { return m_sharpenRadius; }
   void setSharpenRadius(int val) { m_sharpenRadius = val; }
 
-  FillingColor getFillingColor() const;
-
-  void setFillingColor(FillingColor fillingColor);
+  FillingColor getFillingColor() const { return m_fillingColor; }
+  void setFillingColor(FillingColor fillingColor) { m_fillingColor = fillingColor; }
 
   bool operator==(const ColorCommonOptions& other) const;
 
-  bool operator!=(const ColorCommonOptions& other) const;
+  bool operator!=(const ColorCommonOptions& other) const { return !(*this == other); }
 
-  const PosterizationOptions& getPosterizationOptions() const;
-
-  void setPosterizationOptions(const PosterizationOptions& posterizationOptions);
+  const PosterizationOptions& getPosterizationOptions() const { return m_posterizationOptions; }
+  void setPosterizationOptions(const PosterizationOptions& options) { m_posterizationOptions = options; }
 
  private:
   static FillingColor parseFillingColor(const QString& str);
 
   static QString formatFillingColor(FillingColor type);
 
+  bool m_fillOffcut = true;
+  bool m_fillOutsidePageBox = false;
+  bool m_fillMargins = true;
+  bool m_normalizeIllumination = false;
+  bool m_grayscaleOutput = false;
 
-  bool m_fillOffcut;
-  bool m_fillOutsidePageBox;
-  bool m_fillMargins;
-  bool m_normalizeIllumination;
-  bool m_grayscaleOutput;
-  double m_wienerCoef;
-  int m_wienerWindowSize;
-  double m_subtractBackgroundCoef;
-  int m_subtractBackgroundRadius;
-  bool m_subtractBackgroundWhite;
-  bool m_chromaDenoise;
-  int m_chromaRadius;
-  int m_chromaGrayLimit;
-  double m_knnCoef;
-  int m_knnRadius;
-  double m_sharpenCoef;
-  int m_sharpenRadius;
-  FillingColor m_fillingColor;
+  double m_wienerCoef = 0.0;
+  int m_wienerWindowSize = 5;
+  double m_subtractBackgroundCoef = 0.0;
+  int m_subtractBackgroundRadius = 45;
+  bool m_subtractBackgroundWhite = false;
+  bool m_chromaDenoise = false;
+  int m_chromaRadius = 3;
+  int m_chromaGrayLimit = 15;
+  double m_knnCoef = 0.0;
+  int m_knnRadius = 7;
+  double m_sharpenCoef = 0.0;
+  int m_sharpenRadius = 2;
+
+  FillingColor m_fillingColor = FILL_BACKGROUND;
   PosterizationOptions m_posterizationOptions;
 };
 
-inline bool ColorCommonOptions::isGrayscaleOutput() const {
-  return m_grayscaleOutput;
-}
-
-inline void ColorCommonOptions::setGrayscaleOutput(bool val) {
-  m_grayscaleOutput = val;
-}
-
-
-inline FillingColor ColorCommonOptions::getFillingColor() const {
-  return m_fillingColor;
-}
-
-inline void ColorCommonOptions::setFillingColor(FillingColor fillingColor) {
-  ColorCommonOptions::m_fillingColor = fillingColor;
-}
-
-inline void ColorCommonOptions::setFillMargins(bool val) {
-  m_fillMargins = val;
-}
-
-inline bool ColorCommonOptions::fillMargins() const {
-  return m_fillMargins;
-}
-
-inline bool ColorCommonOptions::normalizeIllumination() const {
-  return m_normalizeIllumination;
-}
-
-inline void ColorCommonOptions::setNormalizeIllumination(bool val) {
-  m_normalizeIllumination = val;
-}
-
-inline double ColorCommonOptions::wienerCoef() const {
-  return m_wienerCoef;
-}
-inline void ColorCommonOptions::setWienerCoef(double val) {
-  m_wienerCoef = val;
-}
-inline int ColorCommonOptions::wienerWindowSize() const {
-  return m_wienerWindowSize;
-}
-inline void ColorCommonOptions::setWienerWindowSize(int val) {
-  m_wienerWindowSize = val;
-}
-inline double ColorCommonOptions::subtractBackgroundCoef() const {
-  return m_subtractBackgroundCoef;
-}
-inline void ColorCommonOptions::setSubtractBackgroundCoef(double val) {
-  m_subtractBackgroundCoef = val;
-}
-inline int ColorCommonOptions::subtractBackgroundRadius() const {
-  return m_subtractBackgroundRadius;
-}
-inline void ColorCommonOptions::setSubtractBackgroundRadius(int val) {
-  m_subtractBackgroundRadius = val;
-}
-inline bool ColorCommonOptions::subtractBackgroundWhite() const {
-  return m_subtractBackgroundWhite;
-}
-inline void ColorCommonOptions::setSubtractBackgroundWhite(bool val) {
-  m_subtractBackgroundWhite = val;
-}
-
-inline const ColorCommonOptions::PosterizationOptions& ColorCommonOptions::getPosterizationOptions() const {
-  return m_posterizationOptions;
-}
-
-inline void ColorCommonOptions::setPosterizationOptions(
-    const ColorCommonOptions::PosterizationOptions& posterizationOptions) {
-  ColorCommonOptions::m_posterizationOptions = posterizationOptions;
-}
-
-inline bool ColorCommonOptions::fillOffcut() const {
-  return m_fillOffcut;
-}
-
-inline void ColorCommonOptions::setFillOffcut(bool fillOffcut) {
-  m_fillOffcut = fillOffcut;
-}
-
-inline bool ColorCommonOptions::fillOutsidePageBox() const {
-  return m_fillOutsidePageBox;
-}
-
-inline void ColorCommonOptions::setFillOutsidePageBox(bool fillOutsidePageBox) {
-  m_fillOutsidePageBox = fillOutsidePageBox;
-}
-
-inline bool ColorCommonOptions::PosterizationOptions::isEnabled() const {
-  return m_isEnabled;
-}
-
-inline void ColorCommonOptions::PosterizationOptions::setEnabled(bool enabled) {
-  PosterizationOptions::m_isEnabled = enabled;
-}
-
-inline int ColorCommonOptions::PosterizationOptions::getLevel() const {
-  return m_level;
-}
-
-inline void ColorCommonOptions::PosterizationOptions::setLevel(int level) {
-  PosterizationOptions::m_level = level;
-}
-
-inline bool ColorCommonOptions::PosterizationOptions::isNormalizationEnabled() const {
-  return m_isNormalizationEnabled;
-}
-
-inline void ColorCommonOptions::PosterizationOptions::setNormalizationEnabled(bool normalizationEnabled) {
-  PosterizationOptions::m_isNormalizationEnabled = normalizationEnabled;
-}
-
-inline bool ColorCommonOptions::PosterizationOptions::isForceBlackAndWhite() const {
-  return m_forceBlackAndWhite;
-}
-
-inline void ColorCommonOptions::PosterizationOptions::setForceBlackAndWhite(bool forceBlackAndWhite) {
-  PosterizationOptions::m_forceBlackAndWhite = forceBlackAndWhite;
-}
 }  // namespace output
 #endif  // ifndef SCANTAILOR_OUTPUT_COLORCOMMONOPTIONS_H_

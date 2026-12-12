@@ -5,49 +5,20 @@
 
 #include <QDomDocument>
 #include <algorithm>
+#include <tuple>
 
 #include "XmlUnmarshaller.h"
 
 namespace output {
 namespace {
-constexpr int DEFAULT_POSTERIZATION_LEVEL = 4;
-constexpr int DEFAULT_CHROMA_GRAY_LIMIT = 15;
-constexpr double MIN_KNN_COEF_WHEN_ON = 0.01;
-
-// The posterizer takes 2 to 255 levels, as the options panel allows. Another value (also a
-// malformed one) can't come from the program, and the posterizer would refuse it and fail the page.
-int posterizationLevelFromXml(const QString& value) {
-  bool ok = false;
-  const int level = value.toInt(&ok);
-  return (ok && (level >= 2) && (level <= 255)) ? level : DEFAULT_POSTERIZATION_LEVEL;
-}
-
-int chromaGrayLimitFromXml(const QString& value) {
-  bool ok = false;
-  const int limit = value.toInt(&ok);
-  return ok ? std::clamp(limit, 0, 255) : DEFAULT_CHROMA_GRAY_LIMIT;
+// A damaged radius can overflow filter arithmetic. Use the field default, not the nearest limit.
+template <typename T>
+void loadInRange(T& field, T value, T minimum, T maximum) {
+  if (value >= minimum && value <= maximum) {
+    field = value;
+  }
 }
 }  // namespace
-
-ColorCommonOptions::ColorCommonOptions()
-    : m_fillOffcut(true),
-      m_fillOutsidePageBox(false),
-      m_fillMargins(true),
-      m_normalizeIllumination(false),
-      m_grayscaleOutput(false),
-      m_wienerCoef(0.0),
-      m_wienerWindowSize(5),
-      m_subtractBackgroundCoef(0.0),
-      m_subtractBackgroundRadius(45),
-      m_subtractBackgroundWhite(false),
-      m_chromaDenoise(false),
-      m_chromaRadius(3),
-      m_chromaGrayLimit(DEFAULT_CHROMA_GRAY_LIMIT),
-      m_knnCoef(0.0),
-      m_knnRadius(7),
-      m_sharpenCoef(0.0),
-      m_sharpenRadius(2),
-      m_fillingColor(FILL_BACKGROUND) {}
 
 ColorCommonOptions::ColorCommonOptions(const QDomElement& el)
     : m_fillOffcut(el.attribute("fillOffcut") == "1"),
@@ -56,51 +27,25 @@ ColorCommonOptions::ColorCommonOptions(const QDomElement& el)
       m_normalizeIllumination(el.attribute("normalizeIlluminationColor") == "1"),
       // Absent in projects from other versions, which then keep color output.
       m_grayscaleOutput(el.attribute("grayscaleOutput") == "1"),
-      m_wienerCoef(XmlUnmarshaller::number(el, "wienerCoef")),
-      m_wienerWindowSize(el.attribute("wienerWinSize").toInt()),
-      // Absent in projects from other versions, where the filter is then off.
-      m_subtractBackgroundCoef(XmlUnmarshaller::number(el, "subtractBgCoef")),
-      m_subtractBackgroundRadius(el.attribute("subtractBgRadius").toInt()),
-      m_subtractBackgroundWhite(el.attribute("subtractBgWhite") == "1"),
-      m_chromaDenoise(el.attribute("chromaDenoise") == "1"),
-      m_chromaRadius(el.attribute("chromaRadius").toInt()),
-      m_chromaGrayLimit(chromaGrayLimitFromXml(el.attribute("chromaGrayLimit", "15"))),
-      m_knnCoef(XmlUnmarshaller::number(el, "knnCoef")),
-      m_knnRadius(el.attribute("knnRadius").toInt()),
-      m_sharpenCoef(XmlUnmarshaller::number(el, "sharpenCoef")),
-      m_sharpenRadius(el.attribute("sharpenRadius").toInt()),
       m_fillingColor(parseFillingColor(el.attribute("fillingColor"))),
       m_posterizationOptions(el.namedItem("posterization-options").toElement()) {
-  // The upper limits of the radii are those of their fields. A larger radius can't come from the
-  // program, and a huge one makes the filter run practically forever or overflows its arithmetic.
-  if (m_wienerCoef < 0.0 || m_wienerCoef > 1.0) {
-    m_wienerCoef = 0.0;
+  loadInRange(m_wienerCoef, XmlUnmarshaller::number(el, "wienerCoef"), 0.0, 1.0);
+  loadInRange(m_wienerWindowSize, el.attribute("wienerWinSize").toInt(), 3, 99);
+  loadInRange(m_subtractBackgroundCoef, XmlUnmarshaller::number(el, "subtractBgCoef"), 0.0, 1.0);
+  loadInRange(m_subtractBackgroundRadius, el.attribute("subtractBgRadius").toInt(), 1, 300);
+  m_subtractBackgroundWhite = el.attribute("subtractBgWhite") == "1";
+  m_chromaDenoise = el.attribute("chromaDenoise") == "1";
+  loadInRange(m_chromaRadius, el.attribute("chromaRadius").toInt(), 1, 10);
+  bool ok = false;
+  const int limit = el.attribute("chromaGrayLimit").toInt(&ok);
+  if (ok) {
+    m_chromaGrayLimit = std::clamp(limit, 0, 255);
   }
-  if (m_wienerWindowSize < 3 || m_wienerWindowSize > 99) {
-    m_wienerWindowSize = 5;
-  }
-  if (m_subtractBackgroundCoef < 0.0 || m_subtractBackgroundCoef > 1.0) {
-    m_subtractBackgroundCoef = 0.0;
-  }
-  if (m_subtractBackgroundRadius < 1 || m_subtractBackgroundRadius > 300) {
-    m_subtractBackgroundRadius = 45;
-  }
-  if (m_chromaRadius < 1 || m_chromaRadius > 10) {
-    m_chromaRadius = 3;
-  }
-  // 0.01 is the smallest strength of the field, and a tiny one makes the weights of the filter infinite.
-  if (m_knnCoef < MIN_KNN_COEF_WHEN_ON || m_knnCoef > 1.0) {
-    m_knnCoef = 0.0;
-  }
-  if (m_knnRadius < 1 || m_knnRadius > 20) {
-    m_knnRadius = 7;
-  }
-  if (m_sharpenCoef < 0.0 || m_sharpenCoef > 3.0) {
-    m_sharpenCoef = 0.0;
-  }
-  if (m_sharpenRadius < 1 || m_sharpenRadius > 10) {
-    m_sharpenRadius = 2;
-  }
+  // Tiny nonzero strengths make the KNN weights infinite. Zero keeps the filter off.
+  loadInRange(m_knnCoef, XmlUnmarshaller::number(el, "knnCoef"), 0.01, 1.0);
+  loadInRange(m_knnRadius, el.attribute("knnRadius").toInt(), 1, 20);
+  loadInRange(m_sharpenCoef, XmlUnmarshaller::number(el, "sharpenCoef"), 0.0, 3.0);
+  loadInRange(m_sharpenRadius, el.attribute("sharpenRadius").toInt(), 1, 10);
 }
 
 QDomElement ColorCommonOptions::toXml(QDomDocument& doc, const QString& name) const {
@@ -143,21 +88,14 @@ QDomElement ColorCommonOptions::toXml(QDomDocument& doc, const QString& name) co
 }
 
 bool ColorCommonOptions::operator==(const ColorCommonOptions& other) const {
-  return (m_normalizeIllumination == other.m_normalizeIllumination) && (m_grayscaleOutput == other.m_grayscaleOutput)
-         && (m_fillMargins == other.m_fillMargins) && (m_fillOffcut == other.m_fillOffcut)
-         && (m_fillOutsidePageBox == other.m_fillOutsidePageBox) && (m_fillingColor == other.m_fillingColor)
-         && (m_posterizationOptions == other.m_posterizationOptions) && (m_wienerCoef == other.m_wienerCoef)
-         && (m_wienerWindowSize == other.m_wienerWindowSize)
-         && (m_subtractBackgroundCoef == other.m_subtractBackgroundCoef)
-         && (m_subtractBackgroundRadius == other.m_subtractBackgroundRadius)
-         && (m_subtractBackgroundWhite == other.m_subtractBackgroundWhite) && (m_chromaDenoise == other.m_chromaDenoise)
-         && (m_chromaRadius == other.m_chromaRadius) && (m_chromaGrayLimit == other.m_chromaGrayLimit)
-         && (m_knnCoef == other.m_knnCoef) && (m_knnRadius == other.m_knnRadius)
-         && (m_sharpenCoef == other.m_sharpenCoef) && (m_sharpenRadius == other.m_sharpenRadius);
-}
-
-bool ColorCommonOptions::operator!=(const ColorCommonOptions& other) const {
-  return !(*this == other);
+  const auto fields = [](const ColorCommonOptions& o) {
+    return std::tie(o.m_normalizeIllumination, o.m_grayscaleOutput, o.m_fillMargins, o.m_fillOffcut,
+                    o.m_fillOutsidePageBox, o.m_fillingColor, o.m_posterizationOptions, o.m_wienerCoef,
+                    o.m_wienerWindowSize, o.m_subtractBackgroundCoef, o.m_subtractBackgroundRadius,
+                    o.m_subtractBackgroundWhite, o.m_chromaDenoise, o.m_chromaRadius, o.m_chromaGrayLimit,
+                    o.m_knnCoef, o.m_knnRadius, o.m_sharpenCoef, o.m_sharpenRadius);
+  };
+  return fields(*this) == fields(other);
 }
 
 FillingColor ColorCommonOptions::parseFillingColor(const QString& str) {
@@ -171,34 +109,24 @@ FillingColor ColorCommonOptions::parseFillingColor(const QString& str) {
 }
 
 QString ColorCommonOptions::formatFillingColor(FillingColor type) {
-  QString str = "";
   switch (type) {
     case FILL_WHITE:
-      str = "white";
-      break;
+      return "white";
     case FILL_BLACK:
-      str = "black";
-      break;
+      return "black";
     case FILL_BACKGROUND:
-      str = "background";
-      break;
+      return "background";
   }
-  return str;
+  return {};
 }
-
-/*=============================== ColorCommonOptions::PosterizationOptions ==================================*/
-
-ColorCommonOptions::PosterizationOptions::PosterizationOptions()
-    : m_isEnabled(false),
-      m_level(DEFAULT_POSTERIZATION_LEVEL),
-      m_isNormalizationEnabled(false),
-      m_forceBlackAndWhite(true) {}
 
 ColorCommonOptions::PosterizationOptions::PosterizationOptions(const QDomElement& el)
     : m_isEnabled(el.attribute("enabled") == "1"),
-      m_level(posterizationLevelFromXml(el.attribute("level"))),
       m_isNormalizationEnabled(el.attribute("normalizationEnabled") == "1"),
-      m_forceBlackAndWhite(el.attribute("forceBlackAndWhite") == "1") {}
+      m_forceBlackAndWhite(el.attribute("forceBlackAndWhite") == "1") {
+  // The posterizer rejects values outside the range allowed by the options panel.
+  loadInRange(m_level, el.attribute("level").toInt(), 2, 255);
+}
 
 QDomElement ColorCommonOptions::PosterizationOptions::toXml(QDomDocument& doc, const QString& name) const {
   QDomElement el(doc.createElement(name));
@@ -215,7 +143,4 @@ bool ColorCommonOptions::PosterizationOptions::operator==(const ColorCommonOptio
          && (m_forceBlackAndWhite == other.m_forceBlackAndWhite);
 }
 
-bool ColorCommonOptions::PosterizationOptions::operator!=(const ColorCommonOptions::PosterizationOptions& other) const {
-  return !(*this == other);
-}
 }  // namespace output
