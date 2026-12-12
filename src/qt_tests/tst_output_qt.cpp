@@ -266,6 +266,41 @@ void TestOutputQt::testBinarizationUpdateUiStopsDelayedTimer() {
   }
 }
 
+void TestOutputQt::testEnhancementControls() {
+  auto settings = std::make_shared<Settings>();
+  const PageId page(ImageId(QStringLiteral("filters.png")));
+  OptionsWidget widget(settings, std::make_shared<ProcessingOptions>(), PageSelectionAccessor(nullptr),
+                       std::make_shared<LastImageViewTab>());
+  widget.preUpdateUI(page);
+  const auto current = [&] { return settings->getParams(page).colorParams().colorCommonOptions(); };
+  int reloads = 0;
+  connect(&widget, &FilterOptionsWidget::reloadRequested, [&] { ++reloads; });
+
+  widget.wienerCB->click();
+  QCOMPARE(current().wienerCoef(), 0.1);
+  QVERIFY(!widget.wienerOptionsWidget->isHidden());
+  widget.wienerCoef->setValue(0.4);
+  widget.wienerWindowSize->setValue(9);
+  QCOMPARE(current().wienerWindowSize(), 9);
+  QVERIFY(widget.m_delayedReloadRequest.isActive());
+  widget.wienerCB->click();
+  QCOMPARE(current().wienerCoef(), 0.0);
+  QVERIFY(widget.wienerOptionsWidget->isHidden());
+  QVERIFY(!widget.m_delayedReloadRequest.isActive());
+  widget.preUpdateUI(page);
+  widget.wienerCB->click();
+  QCOMPARE(current().wienerCoef(), 0.4);
+  QCOMPARE(reloads, 3);
+
+  widget.chromaCB->click();
+  QVERIFY(current().chromaDenoise());
+  widget.chromaGrayLimit->setValue(51);
+  QCOMPARE(current().chromaGrayLimit(), 51);
+  widget.chromaCB->click();
+  QVERIFY(!current().chromaDenoise());
+  QCOMPARE(reloads, 5);
+}
+
 void TestOutputQt::testOptionsWidgetSignalsNullIndexImmediateSwitchAndPostDeskew() {
   // P8-14, P8-15, P8-16, P8-17: Dummy cleanup, -1 index safety, immediate method panel switch,
   // blocked updateColorsDisplay / cancelled delayed reload, and AUTO -> MANUAL post-deskew reload.

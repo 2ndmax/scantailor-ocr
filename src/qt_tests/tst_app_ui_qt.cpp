@@ -264,6 +264,18 @@ void TestAppUiQt::testDefaultParamsDialogOpenSwitchTabsAndInteract() {
   QVERIFY(tabs != nullptr);
   QVERIFY(tabs->count() >= 5);
 
+  for (const QString& name : {QStringLiteral("chroma"), QStringLiteral("subtractBg"), QStringLiteral("knn"),
+                              QStringLiteral("sharpen"), QStringLiteral("wiener")}) {
+    auto* box = dialog.findChild<QCheckBox*>(name + "CB");
+    auto* panel = dialog.findChild<QWidget*>(name + "OptionsWidget");
+    QVERIFY(box && panel);
+    QCOMPARE(panel->isEnabled(), box->isChecked());
+    box->click();
+    QCOMPARE(panel->isEnabled(), box->isChecked());
+    box->click();
+    QCOMPARE(panel->isEnabled(), box->isChecked());
+  }
+
   // Visit every tab and exercise visible combo boxes and checkboxes without crashing or leaking.
   for (int i = 0; i < tabs->count(); ++i) {
     tabs->setCurrentIndex(i);
