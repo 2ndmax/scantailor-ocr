@@ -4,6 +4,9 @@
 #include <ImageId.h>
 #include <PageId.h>
 #include <ProjectIdReader.h>
+#include <ProjectIdWriter.h>
+#include <filters/deskew/Filter.h>
+#include <filters/fix_orientation/Filter.h>
 #include <PropertySet.h>
 #include <RelinkedKeys.h>
 #include <filters/deskew/Settings.h>
@@ -90,16 +93,63 @@ BOOST_AUTO_TEST_CASE(test_output_settings_relink_every_table) {
   BOOST_TEST(movedOutput->outputImageParams().despeckleLevel() == 1.5);
 }
 
-BOOST_AUTO_TEST_CASE(filter_settings_load_only_known_direct_children_in_document_order) {
-  struct Reader final : ProjectIdReader {
-    ImageId imageId(int id) const override { return id == 1 ? ImageId("/scan.tif", 2) : ImageId(); }
-    PageId pageId(int id) const override {
-      if (id == 0 || id == 1) {
-        return PageId(imageId(1), id == 0 ? PageId::LEFT_PAGE : PageId::RIGHT_PAGE);
-      }
-      return PageId();
+namespace {
+struct SplitIds final : ProjectIdReader, ProjectIdWriter {
+  ImageId imageId(int id) const override { return id == 1 ? ImageId("/scan.tif", 2) : ImageId(); }
+  PageId pageId(int id) const override {
+    if (id == 0 || id == 1) {
+      return PageId(imageId(1), id == 0 ? PageId::LEFT_PAGE : PageId::RIGHT_PAGE);
     }
-  } reader;
+    return PageId();
+  }
+  void enumImagesImpl(const VirtualFunction<void, const ImageId&, int>& out) const override { out(imageId(1), 1); }
+  void enumPagesImpl(const VirtualFunction<void, const PageId&, int>& out) const override {
+    out(pageId(0), 0);
+    out(pageId(1), 1);
+  }
+};
+}  // namespace
+
+BOOST_AUTO_TEST_CASE(filters_save_only_present_pages_and_keep_image_settings_separate) {
+  const SplitIds ids;
+  QDomDocument doc;
+  BOOST_REQUIRE(doc.setContent(QStringLiteral(R"xml(
+    <filters>
+      <fix-orientation><image-settings>
+        <page id="0"><image-params bwThreshold="101"/></page>
+      </image-settings></fix-orientation>
+      <deskew algoContentBased="0">
+        <page id="0"><params angle="2"/></page>
+        <image-settings><page id="1"><image-params bwThreshold="147"/></page></image-settings>
+      </deskew>
+    </filters>)xml")));
+  fix_orientation::Filter orientation;
+  deskew::Filter skew(nullptr, nullptr);
+  BOOST_CHECK(orientation.getView() == IMAGE_VIEW);
+  BOOST_CHECK(skew.getView() == PAGE_VIEW);
+  const auto save = [&](AbstractFilter& filter) {
+    filter.loadSettings(ids, doc.documentElement());
+    return filter.saveSettings(ids, doc);
+  };
+  const auto checkImage = [](const QDomElement& el, int id, int threshold) {
+    const auto pages = el.firstChildElement("image-settings").elementsByTagName("page");
+    BOOST_REQUIRE_EQUAL(pages.size(), 1);
+    const auto page = pages.at(0).toElement();
+    BOOST_CHECK(page.attribute("id") == QString::number(id));
+    BOOST_CHECK(page.firstChildElement("image-params").attribute("bwThreshold") == QString::number(threshold));
+  };
+  checkImage(save(orientation), 0, 101);
+  const auto el = save(skew);
+  checkImage(el, 1, 147);
+  BOOST_CHECK(el.attribute("algoContentBased") == "0");
+  const auto page = el.firstChildElement("page");
+  BOOST_CHECK(page.attribute("id") == "0");
+  BOOST_CHECK(!page.firstChildElement("params").isNull());
+  BOOST_CHECK(page.nextSiblingElement("page").isNull());
+}
+
+BOOST_AUTO_TEST_CASE(filter_settings_load_only_known_direct_children_in_document_order) {
+  const SplitIds reader;
   QDomDocument doc;
   BOOST_REQUIRE(doc.setContent(QStringLiteral(R"xml(
     <filter algoContentBased="0">
