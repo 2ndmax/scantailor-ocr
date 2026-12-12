@@ -36,36 +36,9 @@ void ImageSettings::clear() {
 void ImageSettings::load(const ProjectIdReader& reader, const QDomElement& imageSettingsEl) {
   clear();
 
-  const QString pageTagName("page");
-  QDomNode node(imageSettingsEl.firstChild());
-  for (; !node.isNull(); node = node.nextSibling()) {
-    if (!node.isElement()) {
-      continue;
-    }
-    if (node.nodeName() != pageTagName) {
-      continue;
-    }
-    const QDomElement el(node.toElement());
-
-    bool ok = true;
-    const int id = el.attribute("id").toInt(&ok);
-    if (!ok) {
-      continue;
-    }
-
-    const PageId pageId(reader.pageId(id));
-    if (pageId.isNull()) {
-      continue;
-    }
-
-    const QDomElement paramsEl(el.namedItem("image-params").toElement());
-    if (paramsEl.isNull()) {
-      continue;
-    }
-
-    const ImageSettings::PageParams params(paramsEl);
-    setPageParams(pageId, params);
-  }
+  reader.forEachPageParams(imageSettingsEl, [&](const PageId& id, const QDomElement& params) {
+    setPageParams(id, PageParams(params));
+  }, QStringLiteral("image-params"));
 }
 
 void ImageSettings::performRelinking(const AbstractRelinker& relinker) {

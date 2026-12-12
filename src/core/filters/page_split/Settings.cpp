@@ -308,28 +308,7 @@ void Settings::load(const ProjectIdReader& reader, const QDomElement& filterEl) 
   const QString defaultLayoutType(filterEl.attribute("defaultLayoutType"));
   setLayoutTypeForAllPages(layoutTypeFromString(defaultLayoutType));
 
-  const QString imageTagName("image");
-  QDomNode node(filterEl.firstChild());
-  for (; !node.isNull(); node = node.nextSibling()) {
-    if (!node.isElement()) {
-      continue;
-    }
-    if (node.nodeName() != imageTagName) {
-      continue;
-    }
-    QDomElement el(node.toElement());
-
-    bool ok = true;
-    const int id = el.attribute("id").toInt(&ok);
-    if (!ok) {
-      continue;
-    }
-
-    const ImageId imageId(reader.imageId(id));
-    if (imageId.isNull()) {
-      continue;
-    }
-
+  reader.forEachImage(filterEl, [&](const ImageId& imageId, const QDomElement& el) {
     Settings::UpdateAction update;
 
     const QString layoutType(el.attribute("layoutType"));
@@ -347,6 +326,6 @@ void Settings::load(const ProjectIdReader& reader, const QDomElement& filterEl) 
     if (el.hasAttribute("detectionMethod")) {
       setDetectionMethod(imageId, splitDetectionMethodFromString(el.attribute("detectionMethod")));
     }
-  }
+  });
 }  // Settings::load
 }  // namespace page_split

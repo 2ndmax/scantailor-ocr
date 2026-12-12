@@ -662,45 +662,12 @@ void Settings::Impl::load(const ProjectIdReader& reader, const QDomElement& filt
   m_outputSizeOptions = OutputSizeOptions(filterEl.namedItem("output-size").toElement());
 
   const QDomElement guidesEl = filterEl.namedItem("guides").toElement();
-  if (!guidesEl.isNull()) {
-    QDomNode node(guidesEl.firstChild());
-    for (; !node.isNull(); node = node.nextSibling()) {
-      if (!node.isElement() || (node.nodeName() != "guide")) {
-        continue;
-      }
-      m_guides.emplace_back(node.toElement());
-    }
+  for (auto guide = guidesEl.firstChildElement("guide"); !guide.isNull(); guide = guide.nextSiblingElement("guide")) {
+    m_guides.emplace_back(guide);
   }
 
-  const QString pageTagName("page");
-  QDomNode node(filterEl.firstChild());
-  for (; !node.isNull(); node = node.nextSibling()) {
-    if (!node.isElement()) {
-      continue;
-    }
-    if (node.nodeName() != pageTagName) {
-      continue;
-    }
-    const QDomElement el(node.toElement());
-
-    bool ok = true;
-    const int id = el.attribute("id").toInt(&ok);
-    if (!ok) {
-      continue;
-    }
-
-    const PageId pageId(reader.pageId(id));
-    if (pageId.isNull()) {
-      continue;
-    }
-
-    const QDomElement paramsEl(el.namedItem("params").toElement());
-    if (paramsEl.isNull()) {
-      continue;
-    }
-
-    const Params params(paramsEl);
-    setPageParamsLocked(pageId, params);
-  }
+  reader.forEachPageParams(filterEl, [&](const PageId& id, const QDomElement& params) {
+    setPageParamsLocked(id, Params(params));
+  });
 }  // Settings::Impl::load
 }  // namespace page_layout

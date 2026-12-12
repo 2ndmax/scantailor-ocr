@@ -37,29 +37,7 @@ void Settings::clear() {
 void Settings::load(const ProjectIdReader& reader, const QDomElement& filterEl) {
   clear();
 
-  const QString pageTagName("page");
-  QDomNode node(filterEl.firstChild());
-  for (; !node.isNull(); node = node.nextSibling()) {
-    if (!node.isElement()) {
-      continue;
-    }
-    if (node.nodeName() != pageTagName) {
-      continue;
-    }
-    const QDomElement el(node.toElement());
-
-    bool ok = true;
-    const int id = el.attribute("id").toInt(&ok);
-    if (!ok) {
-      continue;
-    }
-
-    const PageId pageId(reader.pageId(id));
-    if (pageId.isNull()) {
-      continue;
-    }
-    loadPage(pageId, el);
-  }
+  reader.forEachPage(filterEl, [this](const PageId& id, const QDomElement& el) { loadPage(id, el); });
 }
 
 void Settings::loadPage(const PageId& pageId, const QDomElement& pageEl) {

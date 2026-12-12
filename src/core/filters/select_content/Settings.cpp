@@ -118,35 +118,8 @@ void Settings::load(const ProjectIdReader& reader, const QDomElement& filterEl) 
   // cast an out-of-range product to int.
   m_pageDetectionTolerance = XmlUnmarshaller::numberInRange(filterEl, "pageDetectionTolerance", 0.0, 1.0, 0.1);
 
-  const QString pageTagName("page");
-  QDomNode node(filterEl.firstChild());
-  for (; !node.isNull(); node = node.nextSibling()) {
-    if (!node.isElement()) {
-      continue;
-    }
-    if (node.nodeName() != pageTagName) {
-      continue;
-    }
-    const QDomElement el(node.toElement());
-
-    bool ok = true;
-    const int id = el.attribute("id").toInt(&ok);
-    if (!ok) {
-      continue;
-    }
-
-    const PageId pageId(reader.pageId(id));
-    if (pageId.isNull()) {
-      continue;
-    }
-
-    const QDomElement paramsEl(el.namedItem("params").toElement());
-    if (paramsEl.isNull()) {
-      continue;
-    }
-
-    const Params params(paramsEl);
-    setPageParamsLocked(pageId, params);
-  }
+  reader.forEachPageParams(filterEl, [&](const PageId& id, const QDomElement& params) {
+    setPageParamsLocked(id, Params(params));
+  });
 }  // Settings::load
 }  // namespace select_content

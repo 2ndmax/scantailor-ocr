@@ -91,28 +91,7 @@ void Settings::load(const ProjectIdReader& reader, const QDomElement& filterEl) 
   QMutexLocker locker(&m_mutex);
   clearLocked();
 
-  const QString imageTagName("image");
-  QDomNode node(filterEl.firstChild());
-  for (; !node.isNull(); node = node.nextSibling()) {
-    if (!node.isElement()) {
-      continue;
-    }
-    if (node.nodeName() != imageTagName) {
-      continue;
-    }
-    QDomElement el(node.toElement());
-
-    bool ok = true;
-    const int id = el.attribute("id").toInt(&ok);
-    if (!ok) {
-      continue;
-    }
-
-    const ImageId imageId(reader.imageId(id));
-    if (imageId.isNull()) {
-      continue;
-    }
-
+  reader.forEachImage(filterEl, [&](const ImageId& imageId, const QDomElement& el) {
     const QDomElement rotationEl(el.namedItem("rotation").toElement());
     if (!rotationEl.isNull()) {
       const OrthogonalRotation rotation(rotationEl);
@@ -129,6 +108,6 @@ void Settings::load(const ProjectIdReader& reader, const QDomElement& filterEl) 
       trim.bottom = trimEl.attribute("bottom", "0").toInt();
       setTrimLocked(imageId, trim);
     }
-  }
+  });
 }  // Settings::load
 }  // namespace fix_orientation
