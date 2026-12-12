@@ -62,8 +62,6 @@ QTransform Utils::rotate(double degrees, const QRect& imageRect) {
 }
 
 Params Utils::buildDefaultParams(const DefaultOutputParams& outputParams) {
-  return Params(outputParams.getDpi(), outputParams.getColorParams(), outputParams.getSplittingOptions(),
-                outputParams.getPictureShapeOptions(), dewarping::DistortionModel(), outputParams.getDepthPerception(),
-                outputParams.getDewarpingOptions(), outputParams.getDespeckleLevel());
+  return Params(outputParams.options());
 }
 }  // namespace output

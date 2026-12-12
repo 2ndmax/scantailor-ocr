@@ -12,7 +12,6 @@
 
 #include "ColorParams.h"
 #include "DepthPerception.h"
-#include "DespeckleLevel.h"
 #include "DewarpingOptions.h"
 #include "Dpi.h"
 #include "OutputProcessingParams.h"

@@ -51,7 +51,7 @@ set(sources
     FillZoneComparator.cpp FillZoneComparator.h
     DespeckleState.cpp DespeckleState.h
     DespeckleVisualization.cpp DespeckleVisualization.h
-    DespeckleLevel.cpp DespeckleLevel.h
+    OutputOptions.cpp OutputOptions.h
     DewarpingOptions.cpp DewarpingOptions.h
     DepthPerception.cpp DepthPerception.h
     SplittingOptions.cpp SplittingOptions.h

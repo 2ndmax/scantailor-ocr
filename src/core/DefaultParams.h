@@ -8,7 +8,6 @@
 #include <filters/deskew/SkewDetection.h>
 #include <filters/output/ColorParams.h>
 #include <filters/output/DepthPerception.h>
-#include <filters/output/DespeckleLevel.h>
 #include <filters/output/DewarpingOptions.h>
 #include <filters/output/PictureShapeOptions.h>
 #include <filters/page_layout/Alignment.h>

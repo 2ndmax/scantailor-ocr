@@ -360,7 +360,7 @@ void OptionsWidget::dpiSelectionChanged() {
   }
   bool ok = false;
   const int dpi = CoreUtils::dpiFromText(dpiSelector->currentText(), &ok);
-  if (!ok || (dpi < 72) || (dpi > 1200)) {
+  if (!ok || (dpi < output::OutputOptions::MIN_DPI) || (dpi > output::OutputOptions::MAX_UI_DPI)) {
     m_checkingDpi = true;
     QMessageBox::warning(this, tr("Output Resolution"), tr("The resolution must be between 72 and 1200 DPI."));
     updateDpiDisplay();

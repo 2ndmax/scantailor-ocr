@@ -9,7 +9,6 @@
 
 #include <QImage>
 
-#include "DespeckleLevel.h"
 #include "Dpi.h"
 
 class TaskStatus;
@@ -20,7 +19,7 @@ class DespeckleVisualization;
 
 /**
  * Holds enough information to build a DespeckleVisualization
- * or to re-despeckle with different DespeckleLevel.
+ * or to re-despeckle with a different level.
  */
 class DespeckleState {
   // Member-wise copying is OK.

@@ -11,7 +11,6 @@
 #include <unordered_map>
 
 #include "ColorParams.h"
-#include "DespeckleLevel.h"
 #include "DewarpingOptions.h"
 #include "Dpi.h"
 #include "NonCopyable.h"

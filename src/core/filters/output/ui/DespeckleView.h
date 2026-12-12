@@ -11,7 +11,6 @@
 #include <QStackedWidget>
 #include <memory>
 
-#include "../DespeckleLevel.h"
 #include "../DespeckleState.h"
 #include "Dpi.h"
 

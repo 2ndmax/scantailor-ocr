@@ -41,7 +41,6 @@
 #include "filters/fix_orientation/ImageTrim.h"
 #include "filters/fix_orientation/Settings.h"
 #include "filters/fix_orientation/Utils.h"
-#include "filters/output/DespeckleLevel.h"
 #include "filters/output/Utils.h"
 #include "filters/page_layout/OutputSizeOptions.h"
 #include "filters/page_layout/Params.h"

@@ -4,22 +4,12 @@
 #ifndef SCANTAILOR_OUTPUT_DEFAULTOUTPUTPARAMS_H_
 #define SCANTAILOR_OUTPUT_DEFAULTOUTPUTPARAMS_H_
 
-#include <Dpi.h>
-
-#include <QDomDocument>
-#include <QDomElement>
-
-#include "ColorParams.h"
-#include "DepthPerception.h"
-#include "DespeckleLevel.h"
-#include "DewarpingOptions.h"
-#include "PictureShapeOptions.h"
-#include "SplittingOptions.h"
+#include "OutputOptions.h"
 
 namespace output {
 class DefaultOutputParams {
  public:
-  DefaultOutputParams();
+  DefaultOutputParams() = default;
 
   DefaultOutputParams(const Dpi& dpi,
                       const ColorParams& colorParams,
@@ -33,42 +23,39 @@ class DefaultOutputParams {
 
   QDomElement toXml(QDomDocument& doc, const QString& name) const;
 
-  const Dpi& getDpi() const;
+  const Dpi& getDpi() const { return m_options.dpi; }
 
-  void setDpi(const Dpi& dpi);
+  void setDpi(const Dpi& dpi) { m_options.dpi = dpi; }
 
-  const ColorParams& getColorParams() const;
+  const ColorParams& getColorParams() const { return m_options.colorParams; }
 
-  void setColorParams(const ColorParams& colorParams);
+  void setColorParams(const ColorParams& colorParams) { m_options.colorParams = colorParams; }
 
-  const SplittingOptions& getSplittingOptions() const;
+  const SplittingOptions& getSplittingOptions() const { return m_options.splittingOptions; }
 
-  void setSplittingOptions(const SplittingOptions& splittingOptions);
+  void setSplittingOptions(const SplittingOptions& splittingOptions) { m_options.splittingOptions = splittingOptions; }
 
-  const PictureShapeOptions& getPictureShapeOptions() const;
+  const PictureShapeOptions& getPictureShapeOptions() const { return m_options.pictureShapeOptions; }
 
-  void setPictureShapeOptions(const PictureShapeOptions& pictureShapeOptions);
+  void setPictureShapeOptions(const PictureShapeOptions& pictureShapeOptions) { m_options.pictureShapeOptions = pictureShapeOptions; }
 
-  const DepthPerception& getDepthPerception() const;
+  const DepthPerception& getDepthPerception() const { return m_options.depthPerception; }
 
-  void setDepthPerception(const DepthPerception& depthPerception);
+  void setDepthPerception(const DepthPerception& depthPerception) { m_options.depthPerception = depthPerception; }
 
-  const DewarpingOptions& getDewarpingOptions() const;
+  const DewarpingOptions& getDewarpingOptions() const { return m_options.dewarpingOptions; }
 
-  void setDewarpingOptions(const DewarpingOptions& dewarpingOptions);
+  void setDewarpingOptions(const DewarpingOptions& dewarpingOptions) { m_options.dewarpingOptions = dewarpingOptions; }
 
-  double getDespeckleLevel() const;
+  double getDespeckleLevel() const { return m_options.despeckleLevel; }
 
-  void setDespeckleLevel(double despeckleLevel);
+  void setDespeckleLevel(double despeckleLevel) { m_options.despeckleLevel = despeckleLevel; }
+
+  const OutputOptions& options() const { return m_options; }
+  OutputOptions& options() { return m_options; }
 
  private:
-  Dpi m_dpi;
-  ColorParams m_colorParams;
-  SplittingOptions m_splittingOptions;
-  PictureShapeOptions m_pictureShapeOptions;
-  DepthPerception m_depthPerception;
-  DewarpingOptions m_dewarpingOptions;
-  double m_despeckleLevel;
+  OutputOptions m_options;
 };
 }  // namespace output
 
