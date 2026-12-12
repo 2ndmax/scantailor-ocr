@@ -3763,6 +3763,41 @@ BOOST_AUTO_TEST_CASE(apply_file_targets_preserve_paths_sides_and_repeated_matche
 #endif
 }
 
+BOOST_AUTO_TEST_CASE(apply_json_aliases_and_group_validation_order) {
+  const QByteArray valid = R"json({
+    "schemaVersion":1,
+    "project":{"pdf":{"colorCompression":" JPEG2000 ","bitonalCompression":"jbig2"},
+               "tiffCompression":{"bw":"ccitt-g4","color":"jpeg","palette":"lzma"}},
+    "defaults":{"margins":{"alignment":{"vertical":" center ","horizontal":"CENTER"}},
+                "output":{"colorMode":"color","pictureShape":{},"splitting":{"mode":"bw"}}}
+  })json";
+  ProjectEditApplier::Document doc;
+  QString error;
+  BOOST_REQUIRE_MESSAGE(ProjectEditApplier::parse(valid, &doc, &error), error.toStdString());
+  BOOST_REQUIRE(doc.defaults && doc.defaults->margins && doc.defaults->margins->alignment);
+  const auto& alignment = *doc.defaults->margins->alignment;
+  BOOST_CHECK(alignment.vertical == page_layout::Alignment::VCENTER);
+  BOOST_CHECK(alignment.horizontal == page_layout::Alignment::HCENTER);
+  BOOST_REQUIRE(doc.defaults->output);
+  BOOST_CHECK(doc.defaults->output->colorMode == output::COLOR_GRAYSCALE);
+  BOOST_CHECK(doc.defaults->output->pictureShape.has_value());
+  BOOST_CHECK(!doc.defaults->output->photoAdjustments.has_value());
+
+  auto reject = [&](const char* from, const char* to, const char* message) {
+    QByteArray bad = valid;
+    bad.replace(from, to);
+    BOOST_REQUIRE(!ProjectEditApplier::parse(bad, &doc, &error));
+    BOOST_CHECK_EQUAL(error.toStdString(), message);
+  };
+  reject(" JPEG2000 ", "jbig2", "Unknown value \"jbig2\" in project.pdf.colorCompression.");
+  reject("jbig2", "jpeg", "Unknown value \"jpeg\" in project.pdf.bitonalCompression.");
+  reject("lzma", "jpeg", "Unknown value \"jpeg\" in project.tiffCompression.palette.");
+  reject("ccitt-g4", "jpeg", "Unknown value \"jpeg\" in project.tiffCompression.bw.");
+  reject(" center ", "left", "Invalid vertical alignment \"left\" in defaults.");
+  reject("{}", "null", "defaults.output.pictureShape must be an object.");
+  reject("{}", R"({"sensitivity":-1,"typo":true})", "Unknown field \"typo\" in defaults.output.pictureShape.");
+}
+
 BOOST_AUTO_TEST_CASE(apply_selector_types_rounding_and_errors) {
   ProjectEditApplier::Document doc;
   QString error;
