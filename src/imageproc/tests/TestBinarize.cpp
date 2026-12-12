@@ -13,6 +13,7 @@
 #include <boost/test/unit_test.hpp>
 #include <cstdint>
 #include <functional>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -244,6 +245,25 @@ BOOST_AUTO_TEST_CASE(test_mokji_threshold_bounds_and_large_parameters) {
   const int thr = BinaryThreshold::mokjiThreshold(step, 2, 50);
   BOOST_CHECK_GT(thr, 40);
   BOOST_CHECK_LE(thr, 200);
+}
+
+BOOST_AUTO_TEST_CASE(null_input_and_invalid_windows) {
+  for (const MethodResults& method : makeMethods()) {
+    BOOST_TEST_CONTEXT(method.name) {
+      BOOST_CHECK(method.binarize(GrayImage(), QSize(7, 5), kSettings[0]).isNull());
+    }
+  }
+
+  // The size-based methods validate the window before checking for an empty image.
+  const QImage empty;
+  const QSize invalid(0, 3);
+  BOOST_CHECK_THROW(binarizeSauvola(empty, invalid), std::invalid_argument);
+  BOOST_CHECK_THROW(binarizeWolf(empty, invalid), std::invalid_argument);
+  BOOST_CHECK_THROW(binarizeFox(empty, invalid), std::invalid_argument);
+  BOOST_CHECK_THROW(binarizeWindow(empty, invalid), std::invalid_argument);
+  BOOST_CHECK_THROW(binarizeBradley(empty, invalid), std::invalid_argument);
+  BOOST_CHECK_THROW(binarizeGrad(empty, invalid), std::invalid_argument);
+  BOOST_CHECK_THROW(binarizeEdgeDiv(empty, invalid, 0.3, 0.7, 0.0), std::invalid_argument);
 }
 
 BOOST_AUTO_TEST_SUITE_END()
