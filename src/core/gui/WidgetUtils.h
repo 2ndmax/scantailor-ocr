@@ -14,6 +14,8 @@ class QComboBox;
 class QDoubleSpinBox;
 class QGridLayout;
 class QValidator;
+class QSlider;
+class QLabel;
 
 namespace core {
 /**
@@ -23,6 +25,8 @@ class WidgetUtils {
  public:
   template <typename T>
   static T castOrFindChild(QObject* object);
+
+  static void showSliderValue(QSlider* slider, QLabel* label, double value);
 
   /// Accepts up to four digits, optionally followed by "dpi".
   static QValidator* createDpiValidator(QObject* parent);

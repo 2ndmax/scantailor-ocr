@@ -8,6 +8,9 @@
 #include <QFontMetrics>
 #include <QGridLayout>
 #include <QLineEdit>
+#include <QLabel>
+#include <QSlider>
+#include <QToolTip>
 #include <QRegularExpression>
 #include <QRegularExpressionValidator>
 #include <QSpinBox>
@@ -21,6 +24,18 @@
 #include "CoreUtils.h"
 
 namespace core {
+// Shows the value of a slider in its label and, right away, as a tooltip at the handle.
+void WidgetUtils::showSliderValue(QSlider* slider, QLabel* valueLabel, const double value) {
+  const QString text(QLocale().toString(value, 'f', 1));
+  slider->setToolTip(text);
+  valueLabel->setText(text);
+
+  QPoint tooltipPos(slider->mapFromGlobal(QCursor::pos()));
+  tooltipPos.setY(slider->rect().center().y());
+  tooltipPos.setX(qBound(0, tooltipPos.x(), slider->width()));
+  QToolTip::showText(slider->mapToGlobal(tooltipPos), text, slider);
+}
+
 namespace {
 /// The width of the text field of a number field or an editable list that shows the given text:
 /// the text with the text field's margins of 2 pixels on each side and 2 pixels for the cursor.

@@ -18,7 +18,6 @@
 #include <QSignalBlocker>
 #include <QSlider>
 #include <QSpinBox>
-#include <QToolTip>
 #include <algorithm>
 #include <utility>
 
@@ -43,20 +42,6 @@
 using namespace core;
 
 namespace output {
-namespace {
-// Shows the value of a slider in its label and, right away, as a tooltip at the handle.
-void showSliderValue(QSlider* slider, QLabel* valueLabel, const double value) {
-  const QString text(QLocale().toString(value, 'f', 1));
-  slider->setToolTip(text);
-  valueLabel->setText(text);
-
-  QPoint tooltipPos(slider->mapFromGlobal(QCursor::pos()));
-  tooltipPos.setY(slider->rect().center().y());
-  tooltipPos.setX(qBound(0, tooltipPos.x(), slider->width()));
-  QToolTip::showText(slider->mapToGlobal(tooltipPos), text, slider);
-}
-}  // namespace
-
 OptionsWidget::OptionsWidget(std::shared_ptr<Settings> settings,
                              std::shared_ptr<ProcessingOptions> processingOptions,
                              const PageSelectionAccessor& pageSelectionAccessor,
@@ -332,40 +317,6 @@ void OptionsWidget::higherSearchSensivityToggled(const bool checked) {
   requestReloadNow();
 }
 
-void OptionsWidget::fillMarginsToggled(const bool checked) {
-  ColorCommonOptions colorCommonOptions(m_colorParams.colorCommonOptions());
-  colorCommonOptions.setFillMargins(checked);
-  m_colorParams.setColorCommonOptions(colorCommonOptions);
-  m_settings->setColorParams(m_pageId, m_colorParams);
-  requestReloadNow();
-}
-
-void OptionsWidget::fillOffcutToggled(const bool checked) {
-  ColorCommonOptions colorCommonOptions(m_colorParams.colorCommonOptions());
-  colorCommonOptions.setFillOffcut(checked);
-  if (checked) {
-    colorCommonOptions.setFillOutsidePageBox(false);
-    // Only clicks are connected, so this doesn't call fillOutsidePageBoxToggled().
-    fillOutsidePageBoxCB->setChecked(false);
-  }
-  m_colorParams.setColorCommonOptions(colorCommonOptions);
-  m_settings->setColorParams(m_pageId, m_colorParams);
-  requestReloadNow();
-}
-
-void OptionsWidget::fillOutsidePageBoxToggled(const bool checked) {
-  ColorCommonOptions colorCommonOptions(m_colorParams.colorCommonOptions());
-  colorCommonOptions.setFillOutsidePageBox(checked);
-  if (checked) {
-    colorCommonOptions.setFillOffcut(false);
-    // Only clicks are connected, so this doesn't call fillOffcutToggled().
-    fillOffcutCB->setChecked(false);
-  }
-  m_colorParams.setColorCommonOptions(colorCommonOptions);
-  m_settings->setColorParams(m_pageId, m_colorParams);
-  requestReloadNow();
-}
-
 void OptionsWidget::equalizeIlluminationToggled(const bool checked) {
   // One check box for the setting the color mode uses: the color one in color mode, otherwise
   // the black and white one.
@@ -390,25 +341,8 @@ void OptionsWidget::equalizeIlluminationToggled(const bool checked) {
   requestReloadNow();
 }
 
-void OptionsWidget::equalizeIlluminationColorToggled(const bool checked) {
-  ColorCommonOptions opt(m_colorParams.colorCommonOptions());
-  opt.setNormalizeIllumination(checked);
-  m_colorParams.setColorCommonOptions(opt);
-  m_settings->setColorParams(m_pageId, m_colorParams);
-  requestReloadNow();
-}
 
-void OptionsWidget::grayscaleOutputToggled(const bool checked) {
-  ColorCommonOptions opt(m_colorParams.colorCommonOptions());
-  opt.setGrayscaleOutput(checked);
-  m_colorParams.setColorCommonOptions(opt);
-  m_settings->setColorParams(m_pageId, m_colorParams);
-  requestReloadNow();
-  emit invalidateThumbnail(m_pageId);
-}
-
-
-void OptionsWidget::binarizationSettingsChanged() {
+void OptionsWidget::reloadAndInvalidateThumbnail() {
   requestReloadNow();
   emit invalidateThumbnail(m_pageId);
 }
@@ -437,10 +371,6 @@ void OptionsWidget::dpiSelectionChanged() {
     return;
   }
   dpiChanged({m_pageId}, Dpi(dpi, dpi));
-}
-
-void OptionsWidget::applyDpiButtonClicked() {
-  openApplyDialog(tr("Apply Output Resolution"), &OptionsWidget::applyDpiConfirmed);
 }
 
 void OptionsWidget::applyDpiConfirmed(const std::set<PageId>& pages) {
@@ -513,10 +443,6 @@ void OptionsWidget::commitPhotoAdjustments(const PhotoAdjustments& adjustments) 
   m_delayedReloadRequest.start(300);
 }
 
-void OptionsWidget::applyPhotoAdjustmentsButtonClicked() {
-  openApplyDialog(tr("Apply Photo Adjustments"), &OptionsWidget::applyPhotoAdjustmentsConfirmed);
-}
-
 void OptionsWidget::applyPhotoAdjustmentsConfirmed(const std::set<PageId>& pages) {
   for (const PageId& pageId : pages) {
     ColorParams colorParams = m_settings->getParams(pageId).colorParams();
@@ -525,10 +451,6 @@ void OptionsWidget::applyPhotoAdjustmentsConfirmed(const std::set<PageId>& pages
   }
 
   pagesChanged(pages);
-}
-
-void OptionsWidget::applySplittingButtonClicked() {
-  openApplyDialog(tr("Apply Splitting"), &OptionsWidget::applySplittingOptionsConfirmed);
 }
 
 void OptionsWidget::applySplittingOptionsConfirmed(const std::set<PageId>& pages) {
@@ -558,7 +480,7 @@ void OptionsWidget::despeckleSliderReleased() {
 void OptionsWidget::despeckleSliderValueChanged(int value) {
   const double newValue = 0.1 * value;
 
-  showSliderValue(despeckleSlider, despeckleValueLabel, newValue);
+  WidgetUtils::showSliderValue(despeckleSlider, despeckleValueLabel, newValue);
 
   if (despeckleSlider->isSliderDown()) {
     return;
@@ -588,10 +510,6 @@ void OptionsWidget::handleDespeckleLevelChange(const double level, const bool de
       requestReloadNow();
     }
   }
-}
-
-void OptionsWidget::applyDespeckleButtonClicked() {
-  openApplyDialog(tr("Apply Despeckling"), &OptionsWidget::applyDespeckleConfirmed);
 }
 
 void OptionsWidget::applyDespeckleConfirmed(const std::set<PageId>& pages) {
@@ -626,10 +544,6 @@ void OptionsWidget::evenOutLetterWidthsToggled(const bool checked) {
   DewarpingOptions opt(m_dewarpingOptions);
   opt.setEvenOutLetterWidths(checked);
   dewarpingChanged({m_pageId}, opt);
-}
-
-void OptionsWidget::applyDewarpingButtonClicked() {
-  openApplyDialog(tr("Apply Dewarping"), &OptionsWidget::applyDewarpingConfirmed);
 }
 
 void OptionsWidget::applyDewarpingConfirmed(const std::set<PageId>& pages) {
@@ -683,7 +597,7 @@ void OptionsWidget::dewarpingChanged(const std::set<PageId>& pages, const Dewarp
 
 void OptionsWidget::depthPerceptionChangedSlot(int val) {
   m_depthPerception.setValue(0.1 * val);
-  showSliderValue(depthPerceptionSlider, depthPerceptionValueLabel, m_depthPerception.value());
+  WidgetUtils::showSliderValue(depthPerceptionSlider, depthPerceptionValueLabel, m_depthPerception.value());
 
   m_settings->setDepthPerception(m_pageId, m_depthPerception);
   // Propagate the signal.
@@ -964,22 +878,6 @@ void OptionsWidget::updateDewarpingDisplay() {
   depthPerceptionValueLabel->setText(QLocale().toString(m_depthPerception.value(), 'f', 1));
 }
 
-void OptionsWidget::savitzkyGolaySmoothingToggled(bool checked) {
-  BlackWhiteOptions opt(m_colorParams.blackWhiteOptions());
-  opt.setSavitzkyGolaySmoothingEnabled(checked);
-  m_colorParams.setBlackWhiteOptions(opt);
-  m_settings->setColorParams(m_pageId, m_colorParams);
-  requestReloadNow();
-}
-
-void OptionsWidget::morphologicalSmoothingToggled(bool checked) {
-  BlackWhiteOptions opt(m_colorParams.blackWhiteOptions());
-  opt.setMorphologicalSmoothingEnabled(checked);
-  m_colorParams.setBlackWhiteOptions(opt);
-  m_settings->setColorParams(m_pageId, m_colorParams);
-  requestReloadNow();
-}
-
 void OptionsWidget::coloredDimmingChanged(const double value) {
   BlackWhiteOptions opt(m_colorParams.blackWhiteOptions());
   opt.setColoredDimming(value);
@@ -997,17 +895,8 @@ void OptionsWidget::binarizationBoundChanged() {
   m_delayedReloadRequest.start(RELOAD_DELAY_MS);
 }
 
-void OptionsWidget::bwForegroundToggled(bool /*checked*/) {
-  // Connected to clicked(), so the button is always checked here.
-  m_splittingOptions.setSplittingMode(BLACK_AND_WHITE_FOREGROUND);
-  updateOriginalBackgroundEnabled();
-  m_settings->setSplittingOptions(m_pageId, m_splittingOptions);
-  requestReloadNow();
-}
-
-void OptionsWidget::colorForegroundToggled(bool /*checked*/) {
-  // Connected to clicked(), so the button is always checked here.
-  m_splittingOptions.setSplittingMode(COLOR_FOREGROUND);
+void OptionsWidget::setForeground(SplittingMode mode) {
+  m_splittingOptions.setSplittingMode(mode);
   updateOriginalBackgroundEnabled();
   m_settings->setSplittingOptions(m_pageId, m_splittingOptions);
   requestReloadNow();
@@ -1073,7 +962,7 @@ void OptionsWidget::updateBinarizationOptionsDisplay(int idx) {
     currentWidget->resize(0, 0);
 
     disconnect(static_cast<OptionsWidgetBinarization*>(currentWidget), &OptionsWidgetBinarization::stateChanged, this,
-               &OptionsWidget::binarizationSettingsChanged);
+               &OptionsWidget::reloadAndInvalidateThumbnail);
   }
 
   QWidget* widget = binarizationOptions->widget(idx);
@@ -1085,7 +974,7 @@ void OptionsWidget::updateBinarizationOptionsDisplay(int idx) {
   binarizationOptions->adjustSize();
 
   connect(static_cast<OptionsWidgetBinarization*>(widget), &OptionsWidgetBinarization::stateChanged, this,
-          &OptionsWidget::binarizationSettingsChanged);
+          &OptionsWidget::reloadAndInvalidateThumbnail);
 }
 
 void OptionsWidget::selectBinarizationPanel(const BinarizationMethod method) {
@@ -1132,11 +1021,55 @@ void OptionsWidget::updateBinarizationWidgets() {
   }
 }
 
-void OptionsWidget::sendReloadRequested() {
-  emit reloadRequested();
-}
-
 #define CONNECT(...) m_connectionManager.addConnection(connect(__VA_ARGS__))
+
+void OptionsWidget::connectColorToggles() {
+  using Color = ColorCommonOptions;
+  using BW = BlackWhiteOptions;
+  const auto toggle = [this](QCheckBox* box, auto change) {
+    CONNECT(box, &QAbstractButton::clicked, this, [this, change](bool checked) {
+      change(checked);
+      m_settings->setColorParams(m_pageId, m_colorParams);
+      requestReloadNow();
+    });
+  };
+  const auto color = [this](auto setter, bool checked) {
+    auto options = m_colorParams.colorCommonOptions();
+    (options.*setter)(checked);
+    m_colorParams.setColorCommonOptions(options);
+  };
+  const auto smoothing = [this, toggle](QCheckBox* box, auto setter) {
+    toggle(box, [this, setter](bool checked) {
+      auto options = m_colorParams.blackWhiteOptions();
+      (options.*setter)(checked);
+      m_colorParams.setBlackWhiteOptions(options);
+    });
+  };
+  toggle(fillMarginsCB, [color](bool on) { color(&Color::setFillMargins, on); });
+  // Only clicks are connected, so unchecking the other option won't request a second reload.
+  const auto fill = [this, toggle](QCheckBox* box, auto setter, QCheckBox* other, auto otherSetter) {
+    toggle(box, [this, setter, other, otherSetter](bool on) {
+      auto options = m_colorParams.colorCommonOptions();
+      (options.*setter)(on);
+      if (on) {
+        (options.*otherSetter)(false);
+        other->setChecked(false);
+      }
+      m_colorParams.setColorCommonOptions(options);
+    });
+  };
+  fill(fillOffcutCB, &Color::setFillOffcut, fillOutsidePageBoxCB, &Color::setFillOutsidePageBox);
+  fill(fillOutsidePageBoxCB, &Color::setFillOutsidePageBox, fillOffcutCB, &Color::setFillOffcut);
+  CONNECT(equalizeIlluminationCB, &QAbstractButton::clicked, this, &OptionsWidget::equalizeIlluminationToggled);
+  toggle(equalizeIlluminationColorCB, [color](bool on) { color(&Color::setNormalizeIllumination, on); });
+  CONNECT(grayscaleOutputCB, &QAbstractButton::clicked, this, [this, color](bool on) {
+    color(&Color::setGrayscaleOutput, on);
+    m_settings->setColorParams(m_pageId, m_colorParams);
+    reloadAndInvalidateThumbnail();
+  });
+  smoothing(savitzkyGolaySmoothingCB, &BW::setSavitzkyGolaySmoothingEnabled);
+  smoothing(morphologicalSmoothingCB, &BW::setMorphologicalSmoothingEnabled);
+}
 
 void OptionsWidget::connectEnhancements() {
   using Options = ColorCommonOptions;
@@ -1242,7 +1175,9 @@ void OptionsWidget::connectColorReduction() {
 void OptionsWidget::setupUiConnections() {
   CONNECT(dpiSelector, &QComboBox::activated, this, &OptionsWidget::dpiSelectionChanged);
   CONNECT(dpiSelector->lineEdit(), &QLineEdit::editingFinished, this, &OptionsWidget::dpiSelectionChanged);
-  CONNECT(applyDpiButton, &QAbstractButton::clicked, this, &OptionsWidget::applyDpiButtonClicked);
+  CONNECT(applyDpiButton, &QAbstractButton::clicked, this, [this] {
+    openApplyDialog(tr("Apply Output Resolution"), &OptionsWidget::applyDpiConfirmed);
+  });
   CONNECT(colorModeBWBtn, &QAbstractButton::clicked, this, [this] { colorModeChanged(BLACK_AND_WHITE); });
   CONNECT(colorModeColorBtn, &QAbstractButton::clicked, this, [this] { colorModeChanged(COLOR_GRAYSCALE); });
   CONNECT(colorModeMixedBtn, &QAbstractButton::clicked, this, [this] { colorModeChanged(MIXED); });
@@ -1259,48 +1194,49 @@ void OptionsWidget::setupUiConnections() {
   connectEnhancements();
   connectColorReduction();
 
-  CONNECT(fillMarginsCB, &QAbstractButton::clicked, this, &OptionsWidget::fillMarginsToggled);
-  CONNECT(fillOffcutCB, &QAbstractButton::clicked, this, &OptionsWidget::fillOffcutToggled);
-  CONNECT(fillOutsidePageBoxCB, &QAbstractButton::clicked, this, &OptionsWidget::fillOutsidePageBoxToggled);
-  CONNECT(equalizeIlluminationCB, &QAbstractButton::clicked, this, &OptionsWidget::equalizeIlluminationToggled);
-  CONNECT(equalizeIlluminationColorCB, &QAbstractButton::clicked, this,
-          &OptionsWidget::equalizeIlluminationColorToggled);
-  CONNECT(grayscaleOutputCB, &QAbstractButton::clicked, this, &OptionsWidget::grayscaleOutputToggled);
-  CONNECT(savitzkyGolaySmoothingCB, &QAbstractButton::clicked, this, &OptionsWidget::savitzkyGolaySmoothingToggled);
-  CONNECT(morphologicalSmoothingCB, &QAbstractButton::clicked, this, &OptionsWidget::morphologicalSmoothingToggled);
+  connectColorToggles();
   CONNECT(coloredDimmingSB, &QDoubleSpinBox::valueChanged, this, &OptionsWidget::coloredDimmingChanged);
   CONNECT(lowerBoundSB, &QSpinBox::valueChanged, this, &OptionsWidget::binarizationBoundChanged);
   CONNECT(upperBoundSB, &QSpinBox::valueChanged, this, &OptionsWidget::binarizationBoundChanged);
   CONNECT(splittingCB, &QAbstractButton::clicked, this, &OptionsWidget::splittingToggled);
-  CONNECT(bwForegroundRB, &QAbstractButton::clicked, this, &OptionsWidget::bwForegroundToggled);
-  CONNECT(colorForegroundRB, &QAbstractButton::clicked, this, &OptionsWidget::colorForegroundToggled);
+  CONNECT(bwForegroundRB, &QAbstractButton::clicked, this, [this] { setForeground(BLACK_AND_WHITE_FOREGROUND); });
+  CONNECT(colorForegroundRB, &QAbstractButton::clicked, this, [this] { setForeground(COLOR_FOREGROUND); });
   CONNECT(originalBackgroundCB, &QAbstractButton::clicked, this, &OptionsWidget::originalBackgroundToggled);
   CONNECT(applyColorsButton, &QAbstractButton::clicked, this, &OptionsWidget::applyColorsButtonClicked);
 
-  CONNECT(applySplittingButton, &QAbstractButton::clicked, this, &OptionsWidget::applySplittingButtonClicked);
+  CONNECT(applySplittingButton, &QAbstractButton::clicked, this, [this] {
+    openApplyDialog(tr("Apply Splitting"), &OptionsWidget::applySplittingOptionsConfirmed);
+  });
 
   CONNECT(dewarpingCB, &QAbstractButton::clicked, this, &OptionsWidget::dewarpingToggled);
   CONNECT(dewarpingMethodBox, &QComboBox::activated, this, &OptionsWidget::dewarpingMethodActivated);
   CONNECT(dewarpingPostDeskewCB, &QAbstractButton::clicked, this, &OptionsWidget::dewarpingPostDeskewToggled);
   CONNECT(evenOutLetterWidthsCB, &QAbstractButton::clicked, this, &OptionsWidget::evenOutLetterWidthsToggled);
-  CONNECT(applyDewarpingButton, &QAbstractButton::clicked, this, &OptionsWidget::applyDewarpingButtonClicked);
+  CONNECT(applyDewarpingButton, &QAbstractButton::clicked, this, [this] {
+    openApplyDialog(tr("Apply Dewarping"), &OptionsWidget::applyDewarpingConfirmed);
+  });
 
 
   CONNECT(despeckleCB, &QAbstractButton::clicked, this, &OptionsWidget::despeckleToggled);
   CONNECT(despeckleSlider, &QAbstractSlider::sliderReleased, this, &OptionsWidget::despeckleSliderReleased);
   CONNECT(despeckleSlider, &QAbstractSlider::valueChanged, this, &OptionsWidget::despeckleSliderValueChanged);
-  CONNECT(applyDespeckleButton, &QAbstractButton::clicked, this, &OptionsWidget::applyDespeckleButtonClicked);
+  CONNECT(applyDespeckleButton, &QAbstractButton::clicked, this, [this] {
+    openApplyDialog(tr("Apply Despeckling"), &OptionsWidget::applyDespeckleConfirmed);
+  });
   CONNECT(depthPerceptionSlider, &QAbstractSlider::valueChanged, this, &OptionsWidget::depthPerceptionChangedSlot);
   CONNECT(depthPerceptionSlider, &QAbstractSlider::sliderReleased, this, &OptionsWidget::depthPerceptionSliderReleased);
-  CONNECT(&m_delayedReloadRequest, &QTimer::timeout, this, &OptionsWidget::sendReloadRequested);
+  CONNECT(&m_delayedReloadRequest, &QTimer::timeout, this, &OptionsWidget::reloadRequested);
 
   m_photoAdjustmentsControls->setupConnections(
       m_connectionManager, [this](const PhotoAdjustments& adjustments) { commitPhotoAdjustments(adjustments); });
-  CONNECT(applyPhotoAdjustmentsButton, &QAbstractButton::clicked, this,
-          &OptionsWidget::applyPhotoAdjustmentsButtonClicked);
+  CONNECT(applyPhotoAdjustmentsButton, &QAbstractButton::clicked, this, [this] {
+    openApplyDialog(tr("Apply Photo Adjustments"), &OptionsWidget::applyPhotoAdjustmentsConfirmed);
+  });
 
   CONNECT(blackOnWhiteCB, &QAbstractButton::clicked, this, &OptionsWidget::blackOnWhiteToggled);
-  CONNECT(applyProcessingOptionsButton, &QAbstractButton::clicked, this, &OptionsWidget::applyProcessingParamsClicked);
+  CONNECT(applyProcessingOptionsButton, &QAbstractButton::clicked, this, [this] {
+    openApplyDialog(tr("Apply Content"), &OptionsWidget::applyProcessingParamsConfirmed);
+  });
 }
 
 #undef CONNECT
@@ -1320,10 +1256,6 @@ void OptionsWidget::blackOnWhiteToggled(bool value) {
   m_settings->setOutputProcessingParams(m_pageId, processingParams);
 
   requestReloadNow();
-}
-
-void OptionsWidget::applyProcessingParamsClicked() {
-  openApplyDialog(tr("Apply Content"), &OptionsWidget::applyProcessingParamsConfirmed);
 }
 
 void OptionsWidget::applyProcessingParamsConfirmed(const std::set<PageId>& pages) {

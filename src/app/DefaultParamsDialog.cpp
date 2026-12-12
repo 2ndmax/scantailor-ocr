@@ -1217,17 +1217,7 @@ void DefaultParamsDialog::dewarpingModeChanged() {
 }
 
 void DefaultParamsDialog::depthPerceptionChangedSlot(const int val) {
-  const QString tooltipText(QLocale().toString(0.1 * val, 'f', 1));
-  depthPerceptionSlider->setToolTip(tooltipText);
-  depthPerceptionValueLabel->setText(tooltipText);
-
-  // Show the tooltip immediately.
-  const QPoint center(depthPerceptionSlider->rect().center());
-  QPoint tooltipPos(depthPerceptionSlider->mapFromGlobal(QCursor::pos()));
-  tooltipPos.setY(center.y());
-  tooltipPos.setX(qBound(0, tooltipPos.x(), depthPerceptionSlider->width()));
-  tooltipPos = depthPerceptionSlider->mapToGlobal(tooltipPos);
-  QToolTip::showText(tooltipPos, tooltipText, depthPerceptionSlider);
+  WidgetUtils::showSliderValue(depthPerceptionSlider, depthPerceptionValueLabel, 0.1 * val);
 }
 
 void DefaultParamsDialog::profileChanged(const int index) {
@@ -1559,19 +1549,7 @@ void DefaultParamsDialog::despeckleToggled(bool checked) {
 }
 
 void DefaultParamsDialog::despeckleSliderValueChanged(int value) {
-  const double newValue = 0.1 * value;
-
-  const QString tooltipText(QLocale().toString(newValue, 'f', 1));
-  despeckleSlider->setToolTip(tooltipText);
-  despeckleValueLabel->setText(tooltipText);
-
-  // Show the tooltip immediately.
-  const QPoint center(despeckleSlider->rect().center());
-  QPoint tooltipPos(despeckleSlider->mapFromGlobal(QCursor::pos()));
-  tooltipPos.setY(center.y());
-  tooltipPos.setX(qBound(0, tooltipPos.x(), despeckleSlider->width()));
-  tooltipPos = despeckleSlider->mapToGlobal(tooltipPos);
-  QToolTip::showText(tooltipPos, tooltipText, despeckleSlider);
+  WidgetUtils::showSliderValue(despeckleSlider, despeckleValueLabel, 0.1 * value);
 }
 
 void DefaultParamsDialog::setupIcons() {

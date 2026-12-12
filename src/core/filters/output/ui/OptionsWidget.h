@@ -80,13 +80,9 @@ class OptionsWidget : public FilterOptionsWidget, private Ui::OptionsWidget {
 
   void dpiSelectionChanged();
 
-  void applyDpiButtonClicked();
-
   void applyDpiConfirmed(const std::set<PageId>& pages);
 
   void applyColorsButtonClicked();
-
-  void applySplittingButtonClicked();
 
   void dpiChanged(const std::set<PageId>& pages, const Dpi& dpi);
 
@@ -106,8 +102,6 @@ class OptionsWidget : public FilterOptionsWidget, private Ui::OptionsWidget {
 
   void blackOnWhiteToggled(bool value);
 
-  void applyProcessingParamsClicked();
-
   void applyProcessingParamsConfirmed(const std::set<PageId>& pages);
 
   void thresholdMethodChanged(int idx);
@@ -122,21 +116,7 @@ class OptionsWidget : public FilterOptionsWidget, private Ui::OptionsWidget {
 
   void colorReductionChanged(int index);
 
-  void fillMarginsToggled(bool checked);
-
-  void fillOffcutToggled(bool checked);
-
-  void fillOutsidePageBoxToggled(bool checked);
-
   void equalizeIlluminationToggled(bool checked);
-
-  void equalizeIlluminationColorToggled(bool checked);
-
-  void grayscaleOutputToggled(bool checked);
-
-  void savitzkyGolaySmoothingToggled(bool checked);
-
-  void morphologicalSmoothingToggled(bool checked);
 
   void coloredDimmingChanged(double value);
 
@@ -144,13 +124,9 @@ class OptionsWidget : public FilterOptionsWidget, private Ui::OptionsWidget {
 
   void splittingToggled(bool checked);
 
-  void bwForegroundToggled(bool checked);
-
-  void colorForegroundToggled(bool checked);
-
   void originalBackgroundToggled(bool checked);
 
-  void binarizationSettingsChanged();
+  void reloadAndInvalidateThumbnail();
 
   void binarizationColorParamsChanged();
 
@@ -159,8 +135,6 @@ class OptionsWidget : public FilterOptionsWidget, private Ui::OptionsWidget {
   void despeckleSliderReleased();
 
   void despeckleSliderValueChanged(int value);
-
-  void applyDespeckleButtonClicked();
 
   void applyDespeckleConfirmed(const std::set<PageId>& pages);
 
@@ -174,8 +148,6 @@ class OptionsWidget : public FilterOptionsWidget, private Ui::OptionsWidget {
 
   void evenOutLetterWidthsToggled(bool checked);
 
-  void applyDewarpingButtonClicked();
-
   void applyDewarpingConfirmed(const std::set<PageId>& pages);
 
   void dewarpingChanged(const std::set<PageId>& pages, const DewarpingOptions& opt);
@@ -185,10 +157,6 @@ class OptionsWidget : public FilterOptionsWidget, private Ui::OptionsWidget {
   void depthPerceptionSliderReleased();
 
   void updateBinarizationOptionsDisplay(int idx);
-
-  void sendReloadRequested();
-
-  void applyPhotoAdjustmentsButtonClicked();
 
   void applyPhotoAdjustmentsConfirmed(const std::set<PageId>& pages);
 
@@ -206,6 +174,10 @@ class OptionsWidget : public FilterOptionsWidget, private Ui::OptionsWidget {
 
   template <typename OnAccepted>
   ApplyParamsDialog* openApplyDialog(const QString& title, OnAccepted&& onAccepted);
+
+  void connectColorToggles();
+
+  void setForeground(SplittingMode mode);
 
   void connectEnhancements();
 
