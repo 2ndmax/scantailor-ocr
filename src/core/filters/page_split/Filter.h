@@ -8,7 +8,8 @@
 #include <memory>
 #include <set>
 
-#include "AbstractFilter.h"
+#include "Settings.h"
+#include "SettingsFilter.h"
 
 namespace page_split {
 class PageSplitParams;
@@ -31,28 +32,19 @@ class CacheDrivenTask;
 namespace page_split {
 class Task;
 class CacheDrivenTask;
-class Settings;
 
 class Params;
 
-class Filter : public AbstractFilter {
+class Filter : public SettingsFilter<Settings> {
   DECLARE_NON_COPYABLE(Filter)
 
   Q_DECLARE_TR_FUNCTIONS(page_split::Filter)
  public:
   Filter(std::shared_ptr<ProjectPages> pageSequence);
 
-  ~Filter() override;
-
   QString getName() const override;
 
-  PageView getView() const override;
-
-  void performRelinking(const AbstractRelinker& relinker) override;
-
   QDomElement saveSettings(const ProjectIdWriter& writer, QDomDocument& doc) const override;
-
-  void loadSettings(const ProjectIdReader& reader, const QDomElement& filtersEl) override;
 
   void loadDefaultSettings(const PageInfo& pageInfo, const page_split::PageSplitParams& defaults);
 
@@ -63,11 +55,6 @@ class Filter : public AbstractFilter {
 
   std::shared_ptr<CacheDrivenTask> createCacheDrivenTask(std::shared_ptr<deskew::CacheDrivenTask> nextTask);
 
-  /**
-   * The parameters of the images, e.g. for reading the split line found.
-   */
-  const std::shared_ptr<Settings>& settings() const { return m_settings; }
-
   void pageOrientationUpdate(const ImageId& imageId, const OrthogonalRotation& orientation);
 
   // For the options panel, which FilterUi builds from them.
@@ -77,7 +64,6 @@ class Filter : public AbstractFilter {
   void writeImageSettings(QDomDocument& doc, QDomElement& filterEl, const ImageId& imageId, int numericId) const;
 
   std::shared_ptr<ProjectPages> m_pages;
-  std::shared_ptr<Settings> m_settings;
 };
 }  // namespace page_split
 #endif  // ifndef SCANTAILOR_PAGE_SPLIT_FILTER_H_

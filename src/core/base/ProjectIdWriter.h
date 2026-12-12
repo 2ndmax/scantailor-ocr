@@ -8,8 +8,7 @@
 #include "PageId.h"
 #include "VirtualFunction.h"
 
-class QDomDocument;
-class QDomElement;
+#include <QDomDocument>
 
 /**
  * The small part of a project writer that the processing steps need: enumerating
@@ -34,6 +33,23 @@ class ProjectIdWriter {
   template <typename OutFunc>
   void enumPages(OutFunc out) const {
     enumPagesImpl(ProxyFunction<OutFunc, void, const PageId&, int>(out));
+  }
+
+  static void appendPage(QDomDocument& doc, QDomElement& parent, int id, const QDomElement& params) {
+    auto page = doc.createElement("page");
+    page.setAttribute("id", id);
+    page.appendChild(params);
+    parent.appendChild(page);
+  }
+
+  template <typename Settings>
+  void writePageParams(QDomDocument& doc, QDomElement& parent, const Settings& settings,
+                       const QString& tag = QStringLiteral("params")) const {
+    enumPages([&](const PageId& page, int id) {
+      if (const auto params = settings.getPageParams(page)) {
+        appendPage(doc, parent, id, params->toXml(doc, tag));
+      }
+    });
   }
 
  protected:

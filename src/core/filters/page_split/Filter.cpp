@@ -21,7 +21,7 @@
 
 namespace page_split {
 Filter::Filter(std::shared_ptr<ProjectPages> pageSequence)
-    : m_pages(std::move(pageSequence)), m_settings(std::make_shared<Settings>()) {
+    : SettingsFilter("page-split", IMAGE_VIEW), m_pages(std::move(pageSequence)) {
   const PageOrderOption::ProviderPtr defaultOrder;
   const auto orderBySplitType = std::make_shared<OrderBySplitTypeProvider>(m_settings);
   addPageOrderOption({tr("Natural order"), defaultOrder});
@@ -30,33 +30,18 @@ Filter::Filter(std::shared_ptr<ProjectPages> pageSequence)
                          "Pages not processed yet come last.")});
 }
 
-Filter::~Filter() = default;
-
 QString Filter::getName() const {
   return QCoreApplication::translate("page_split::Filter", "Split Pages");
 }
 
-PageView Filter::getView() const {
-  return IMAGE_VIEW;
-}
-
-void Filter::performRelinking(const AbstractRelinker& relinker) {
-  m_settings->performRelinking(relinker);
-}
-
 QDomElement Filter::saveSettings(const ProjectIdWriter& writer, QDomDocument& doc) const {
-  QDomElement filterEl(doc.createElement("page-split"));
+  QDomElement filterEl(doc.createElement(m_tag));
   filterEl.setAttribute("defaultLayoutType", layoutTypeToString(m_settings->defaultLayoutType()));
 
   writer.enumImages([&](const ImageId& imageId, const int numericId) {
     this->writeImageSettings(doc, filterEl, imageId, numericId);
   });
   return filterEl;
-}
-
-void Filter::loadSettings(const ProjectIdReader& reader, const QDomElement& filtersEl) {
-  const QDomElement filterEl(filtersEl.namedItem("page-split").toElement());
-  m_settings->load(reader, filterEl);
 }
 
 void Filter::pageOrientationUpdate(const ImageId& imageId, const OrthogonalRotation& orientation) {

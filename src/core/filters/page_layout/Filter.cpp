@@ -26,7 +26,7 @@
 
 namespace page_layout {
 Filter::Filter(std::shared_ptr<ProjectPages> pages)
-    : m_pages(std::move(pages)), m_settings(std::make_shared<Settings>()) {
+    : SettingsFilter("page-layout", PAGE_VIEW), m_pages(std::move(pages)) {
   const PageOrderOption::ProviderPtr defaultOrder;
   const auto orderByWidth = std::make_shared<OrderBySizeProvider>(m_settings, OrderBySizeProvider::WIDTH);
   const auto orderByHeight = std::make_shared<OrderBySizeProvider>(m_settings, OrderBySizeProvider::HEIGHT);
@@ -37,26 +37,16 @@ Filter::Filter(std::shared_ptr<ProjectPages> pages)
   addPageOrderOption({tr("Order by decreasing deviation"), orderByDeviation});
 }
 
-Filter::~Filter() = default;
-
 QString Filter::getName() const {
   return tr("Margins");
-}
-
-PageView Filter::getView() const {
-  return PAGE_VIEW;
 }
 
 void Filter::selected() {
   m_settings->removePagesMissingFrom(m_pages->toPageSequence(getView()));
 }
 
-void Filter::performRelinking(const AbstractRelinker& relinker) {
-  m_settings->performRelinking(relinker);
-}
-
 QDomElement Filter::saveSettings(const ProjectIdWriter& writer, QDomDocument& doc) const {
-  QDomElement filterEl(doc.createElement("page-layout"));
+  QDomElement filterEl(doc.createElement(m_tag));
 
   const std::vector<Guide> guides(m_settings->guides());
   if (!guides.empty()) {
@@ -73,27 +63,8 @@ QDomElement Filter::saveSettings(const ProjectIdWriter& writer, QDomDocument& do
     filterEl.appendChild(outputSizeOptions.toXml(doc, "output-size"));
   }
 
-  writer.enumPages(
-      [&](const PageId& pageId, int numericId) { this->writePageSettings(doc, filterEl, pageId, numericId); });
+  writer.writePageParams(doc, filterEl, *m_settings);
   return filterEl;
-}
-
-void Filter::writePageSettings(QDomDocument& doc, QDomElement& filterEl, const PageId& pageId, int numericId) const {
-  const std::unique_ptr<Params> params(m_settings->getPageParams(pageId));
-  if (!params) {
-    return;
-  }
-
-  QDomElement pageEl(doc.createElement("page"));
-  pageEl.setAttribute("id", numericId);
-  pageEl.appendChild(params->toXml(doc, "params"));
-
-  filterEl.appendChild(pageEl);
-}
-
-void Filter::loadSettings(const ProjectIdReader& reader, const QDomElement& filtersEl) {
-  const QDomElement filterEl(filtersEl.namedItem("page-layout").toElement());
-  m_settings->load(reader, filterEl);
 }
 
 void Filter::setContentBox(const PageId& pageId, const ImageTransformation& xform, const QRectF& contentRect) {

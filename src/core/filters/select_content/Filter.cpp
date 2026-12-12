@@ -19,6 +19,7 @@
 #include "OrderBySizeProvider.h"
 #include "ProjectIdReader.h"
 #include "ProjectIdWriter.h"
+#include "Settings.h"
 #include "Task.h"
 #include "Utils.h"
 
@@ -26,7 +27,7 @@ using namespace foundation;
 
 namespace select_content {
 Filter::Filter(std::shared_ptr<const SelectContentParams> defaultParams)
-    : m_settings(std::make_shared<Settings>()), m_defaultParams(std::move(defaultParams)) {
+    : SettingsFilter("select-content", PAGE_VIEW), m_defaultParams(std::move(defaultParams)) {
   const PageOrderOption::ProviderPtr defaultOrder;
   const auto orderByWidth = std::make_shared<OrderBySizeProvider>(m_settings, OrderBySizeProvider::WIDTH);
   const auto orderByHeight = std::make_shared<OrderBySizeProvider>(m_settings, OrderBySizeProvider::HEIGHT);
@@ -37,48 +38,19 @@ Filter::Filter(std::shared_ptr<const SelectContentParams> defaultParams)
   addPageOrderOption({tr("Order by decreasing deviation"), orderByDeviation});
 }
 
-Filter::~Filter() = default;
-
 QString Filter::getName() const {
   return tr("Select Content");
 }
 
-PageView Filter::getView() const {
-  return PAGE_VIEW;
-}
-
-void Filter::performRelinking(const AbstractRelinker& relinker) {
-  m_settings->performRelinking(relinker);
-}
-
 QDomElement Filter::saveSettings(const ProjectIdWriter& writer, QDomDocument& doc) const {
-  QDomElement filterEl(doc.createElement("select-content"));
+  QDomElement filterEl(doc.createElement(m_tag));
 
   filterEl.appendChild(XmlMarshaller(doc).sizeF(m_settings->pageDetectionBox(), "page-detection-box"));
   filterEl.setAttribute("pageDetectionTolerance",
                         foundation::Utils::doubleToString(m_settings->pageDetectionTolerance()));
 
-  writer.enumPages(
-      [&](const PageId& pageId, int numericId) { this->writePageSettings(doc, filterEl, pageId, numericId); });
+  writer.writePageParams(doc, filterEl, *m_settings);
   return filterEl;
-}
-
-void Filter::writePageSettings(QDomDocument& doc, QDomElement& filterEl, const PageId& pageId, int numericId) const {
-  const std::unique_ptr<Params> params(m_settings->getPageParams(pageId));
-  if (!params) {
-    return;
-  }
-
-  QDomElement pageEl(doc.createElement("page"));
-  pageEl.setAttribute("id", numericId);
-  pageEl.appendChild(params->toXml(doc, "params"));
-
-  filterEl.appendChild(pageEl);
-}
-
-void Filter::loadSettings(const ProjectIdReader& reader, const QDomElement& filtersEl) {
-  const QDomElement filterEl(filtersEl.namedItem("select-content").toElement());
-  m_settings->load(reader, filterEl);
 }
 
 std::shared_ptr<Task> Filter::createTask(const PageId& pageId,

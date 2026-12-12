@@ -3,6 +3,7 @@
 set(sources
     AbstractCommand.h
     AbstractFilter.h
+    SettingsFilter.h
     AbstractFilterDataCollector.h
     AbstractRelinker.h
     ApplicationSettings.cpp

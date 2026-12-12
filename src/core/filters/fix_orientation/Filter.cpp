@@ -21,36 +21,19 @@
 #include "Utils.h"
 
 namespace fix_orientation {
-Filter::Filter() : m_settings(std::make_shared<Settings>()), m_imageSettings(std::make_shared<ImageSettings>()) {}
-
-Filter::~Filter() = default;
+Filter::Filter() : ImageSettingsFilter("fix-orientation", IMAGE_VIEW) {}
 
 QString Filter::getName() const {
   return QCoreApplication::translate("fix_orientation::Filter", "Import");
 }
 
-PageView Filter::getView() const {
-  return IMAGE_VIEW;
-}
-
-void Filter::performRelinking(const AbstractRelinker& relinker) {
-  m_settings->performRelinking(relinker);
-  m_imageSettings->performRelinking(relinker);
-}
-
 QDomElement Filter::saveSettings(const ProjectIdWriter& writer, QDomDocument& doc) const {
-  QDomElement filterEl(doc.createElement("fix-orientation"));
+  QDomElement filterEl(doc.createElement(m_tag));
   writer.enumImages(
       [&](const ImageId& imageId, const int numericId) { this->writeParams(doc, filterEl, imageId, numericId); });
 
   saveImageSettings(writer, doc, filterEl);
   return filterEl;
-}
-
-void Filter::loadSettings(const ProjectIdReader& reader, const QDomElement& filtersEl) {
-  const QDomElement filterEl(filtersEl.namedItem("fix-orientation").toElement());
-  m_settings->load(reader, filterEl);
-  m_imageSettings->load(reader, filterEl.namedItem("image-settings").toElement());
 }
 
 std::shared_ptr<Task> Filter::createTask(const PageId& pageId,
@@ -97,25 +80,4 @@ void Filter::loadDefaultSettings(const PageInfo& pageInfo, const FixOrientationP
   m_settings->applyRotation(pageInfo.id().imageId(), Utils::getDefaultOrthogonalRotation(defaults));
 }
 
-void Filter::saveImageSettings(const ProjectIdWriter& writer, QDomDocument& doc, QDomElement& filterEl) const {
-  QDomElement imageSettingsEl(doc.createElement("image-settings"));
-  writer.enumPages([&](const PageId& pageId, const int numericId) {
-    this->writeImageParams(doc, imageSettingsEl, pageId, numericId);
-  });
-
-  filterEl.appendChild(imageSettingsEl);
-}
-
-void Filter::writeImageParams(QDomDocument& doc, QDomElement& filterEl, const PageId& pageId, int numericId) const {
-  const std::unique_ptr<ImageSettings::PageParams> params(m_imageSettings->getPageParams(pageId));
-  if (!params) {
-    return;
-  }
-
-  QDomElement pageEl(doc.createElement("page"));
-  pageEl.setAttribute("id", numericId);
-  pageEl.appendChild(params->toXml(doc, "image-params"));
-
-  filterEl.appendChild(pageEl);
-}
 }  // namespace fix_orientation

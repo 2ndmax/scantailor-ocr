@@ -20,8 +20,7 @@
 
 namespace deskew {
 Filter::Filter(std::shared_ptr<ProcessingOptions> processingOptions, std::shared_ptr<const DeskewParams> defaultParams)
-    : m_settings(std::make_shared<Settings>()),
-      m_imageSettings(std::make_shared<ImageSettings>()),
+    : ImageSettingsFilter("deskew", PAGE_VIEW),
       m_processingOptions(std::move(processingOptions)),
       m_defaultParams(std::move(defaultParams)) {
   const PageOrderOption::ProviderPtr defaultOrder;
@@ -30,23 +29,12 @@ Filter::Filter(std::shared_ptr<ProcessingOptions> processingOptions, std::shared
   addPageOrderOption({tr("Order by decreasing deviation"), orderByDeviation});
 }
 
-Filter::~Filter() = default;
-
 QString Filter::getName() const {
   return QCoreApplication::translate("deskew::Filter", "Deskew");
 }
 
-PageView Filter::getView() const {
-  return PAGE_VIEW;
-}
-
-void Filter::performRelinking(const AbstractRelinker& relinker) {
-  m_settings->performRelinking(relinker);
-  m_imageSettings->performRelinking(relinker);
-}
-
 QDomElement Filter::saveSettings(const ProjectIdWriter& writer, QDomDocument& doc) const {
-  QDomElement filterEl(doc.createElement("deskew"));
+  QDomElement filterEl(doc.createElement(m_tag));
 
   int contentPages = 0;
   int topEdgePages = 0;
@@ -55,7 +43,7 @@ QDomElement Filter::saveSettings(const ProjectIdWriter& writer, QDomDocument& do
     if (!params) {
       return;
     }
-    this->writeParams(doc, filterEl, *params, numericId);
+    writer.appendPage(doc, filterEl, numericId, params->toXml(doc, "params"));
     if (params->detection() == DETECT_TOP_EDGE) {
       ++topEdgePages;
     } else {
@@ -68,20 +56,6 @@ QDomElement Filter::saveSettings(const ProjectIdWriter& writer, QDomDocument& do
 
   saveImageSettings(writer, doc, filterEl);
   return filterEl;
-}
-
-void Filter::loadSettings(const ProjectIdReader& reader, const QDomElement& filtersEl) {
-  const QDomElement filterEl(filtersEl.namedItem("deskew").toElement());
-  m_settings->load(reader, filterEl);
-  m_imageSettings->load(reader, filterEl.namedItem("image-settings").toElement());
-}
-
-void Filter::writeParams(QDomDocument& doc, QDomElement& filterEl, const Params& params, int numericId) const {
-  QDomElement pageEl(doc.createElement("page"));
-  pageEl.setAttribute("id", numericId);
-  pageEl.appendChild(params.toXml(doc, "params"));
-
-  filterEl.appendChild(pageEl);
 }
 
 std::shared_ptr<Task> Filter::createTask(const PageId& pageId,
@@ -106,25 +80,4 @@ void Filter::loadDefaultSettings(const PageInfo& pageInfo, const DeskewParams& d
   m_settings->setPageParams(pageInfo.id(), Utils::buildDefaultParams(defaults));
 }
 
-void Filter::saveImageSettings(const ProjectIdWriter& writer, QDomDocument& doc, QDomElement& filterEl) const {
-  QDomElement imageSettingsEl(doc.createElement("image-settings"));
-  writer.enumPages([&](const PageId& pageId, const int numericId) {
-    this->writeImageParams(doc, imageSettingsEl, pageId, numericId);
-  });
-
-  filterEl.appendChild(imageSettingsEl);
-}
-
-void Filter::writeImageParams(QDomDocument& doc, QDomElement& filterEl, const PageId& pageId, int numericId) const {
-  const std::unique_ptr<ImageSettings::PageParams> params(m_imageSettings->getPageParams(pageId));
-  if (!params) {
-    return;
-  }
-
-  QDomElement pageEl(doc.createElement("page"));
-  pageEl.setAttribute("id", numericId);
-  pageEl.appendChild(params->toXml(doc, "image-params"));
-
-  filterEl.appendChild(pageEl);
-}
 }  // namespace deskew
