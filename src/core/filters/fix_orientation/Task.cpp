@@ -6,7 +6,7 @@
 #include <QRect>
 #include <utility>
 
-#include "BatchProcessingResult.h"
+#include "PageResult.h"
 #include "Filter.h"
 #include "Settings.h"
 #include "TaskResult.h"
@@ -46,7 +46,7 @@ FilterResultPtr Task::process(const TaskStatus& status, FilterData data) {
     return m_nextTask->process(status, FilterData(data, xform));
   } else {
     if (m_batchProcessing) {
-      return std::make_shared<BatchProcessingResult>(m_filter, PageId(m_imageId));
+      return std::make_shared<PageResult>(m_filter, PageId(m_imageId));
     }
     return std::make_shared<TaskResult>(m_filter, data.origImage(), m_imageId, xform);
   }

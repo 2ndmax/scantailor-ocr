@@ -15,7 +15,7 @@
 #include <utility>
 #include <vector>
 
-#include "BatchProcessingResult.h"
+#include "PageResult.h"
 #include "DebugImagesImpl.h"
 #include "DespeckleState.h"
 #include "DespeckleVisualization.h"
@@ -433,7 +433,7 @@ FilterResultPtr Task::buildResult(const Params& params,
                                   const BinaryImage& automaskImg,
                                   const BinaryImage& specklesImg) {
   if (m_batchProcessing) {
-    return std::make_shared<BatchProcessingResult>(m_filter, m_pageId);
+    return std::make_shared<PageResult>(m_filter, m_pageId);
   }
 
   const DespeckleState despeckleState(outImg, specklesImg, params.despeckleLevel(), params.outputDpi());

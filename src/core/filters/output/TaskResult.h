@@ -9,12 +9,9 @@
 #include <QRect>
 #include <memory>
 
-#include "DebugImages.h"
 #include "DespeckleState.h"
 #include "DespeckleVisualization.h"
-#include "FilterResult.h"
-#include "ImageTransformation.h"
-#include "PageId.h"
+#include "PageViewResult.h"
 #include "Params.h"
 
 namespace output {
@@ -24,7 +21,7 @@ class Settings;
 /**
  * A page processed by this step, for FilterUi to show.
  */
-class TaskResult : public FilterResult {
+class TaskResult : public PageViewResult {
  public:
   TaskResult(std::shared_ptr<Filter> filter,
              std::shared_ptr<Settings> settings,
@@ -40,20 +37,11 @@ class TaskResult : public FilterResult {
              const DespeckleVisualization& despeckleVisualization,
              bool debug);
 
-  ~TaskResult() override;
-
-  void updateUI(FilterUiInterface* ui) override;
-
-  std::shared_ptr<AbstractFilter> filter() override;
-
   const std::shared_ptr<Settings>& settings() const { return m_settings; }
-  DebugImages* dbg() const { return m_dbg.get(); }
   const Params& params() const { return m_params; }
-  const ImageTransformation& xform() const { return m_xform; }
   const QRect& virtContentRect() const { return m_virtContentRect; }
-  const PageId& pageId() const { return m_pageId; }
-  const QImage& origImage() const { return m_origImage; }
-  const QImage& downscaledOrigImage() const { return m_downscaledOrigImage; }
+  const QImage& origImage() const { return image(); }
+  const QImage& downscaledOrigImage() const { return downscaledImage(); }
   const QImage& outputImage() const { return m_outputImage; }
   const QImage& downscaledOutputImage() const { return m_downscaledOutputImage; }
   const imageproc::BinaryImage& pictureMask() const { return m_pictureMask; }
@@ -62,15 +50,9 @@ class TaskResult : public FilterResult {
   bool debug() const { return m_debug; }
 
  private:
-  std::shared_ptr<Filter> m_filter;
   std::shared_ptr<Settings> m_settings;
-  std::unique_ptr<DebugImages> m_dbg;
   Params m_params;
-  ImageTransformation m_xform;
   QRect m_virtContentRect;
-  PageId m_pageId;
-  QImage m_origImage;
-  QImage m_downscaledOrigImage;
   QImage m_outputImage;
   QImage m_downscaledOutputImage;
   imageproc::BinaryImage m_pictureMask;

@@ -23,6 +23,7 @@
 #include <filters/page_layout/OutputSizeOptions.h>
 #include <filters/page_layout/Params.h>
 #include <filters/page_layout/Settings.h>
+#include <filters/page_layout/TaskResult.h>
 #include <filters/page_layout/ui/ApplyDialog.h>
 #include <filters/page_layout/ui/ImageView.h>
 #include <filters/page_layout/ui/OptionsWidget.h>
@@ -96,6 +97,23 @@ void TestPageLayoutQt::testShowsPanelAndConnectedView() {
   QVERIFY(QObject::disconnect(panel, &OptionsWidget::alignmentChanged, view, &ImageView::alignmentChanged));
   QVERIFY(
       QObject::disconnect(panel, &OptionsWidget::aggregateHardSizeChanged, view, &ImageView::aggregateHardSizeChanged));
+}
+
+void TestPageLayoutQt::testThumbnailUpdateScope() {
+  const PageId page(ImageId("/scan.tif"), PageId::RIGHT_PAGE);
+  const QImage image = test_pages::skewedPage();
+  const ImageTransformation xform(QRectF(QPointF(), image.size()), Dpi(300, 300));
+  for (const bool changed : {false, true}) {
+    filter_ui_checks::RecordingUi ui;
+    TaskResult result(nullptr, nullptr, nullptr, page, image, xform, ContentMask(), QRectF(), changed);
+    result.updateUI(&ui);
+    QCOMPARE(result.aggSizeChanged(), changed);
+    QCOMPARE(ui.allThumbnailsInvalidated, changed ? 1 : 0);
+    QCOMPARE(ui.invalidatedThumbnails.size(), changed ? size_t(0) : size_t(1));
+    if (!changed) {
+      QCOMPARE(ui.invalidatedThumbnails.front(), page);
+    }
+  }
 }
 
 void TestPageLayoutQt::testThumbnailOfPage() {

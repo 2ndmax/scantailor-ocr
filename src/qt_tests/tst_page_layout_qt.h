@@ -11,6 +11,7 @@ class TestPageLayoutQt : public QObject {
  private slots:
   void testLengthFieldsSetDecimalsStepAndUnit();
   void testShowsPanelAndConnectedView();
+  void testThumbnailUpdateScope();
   void testThumbnailOfPage();
   void testOptionsWidgetAlignmentButtonApplyMarginsAndCommonSizeGroup();
   void testGuidesRespectScaleAndDoNotShrinkSettings();

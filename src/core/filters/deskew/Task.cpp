@@ -21,7 +21,7 @@
 
 #include <utility>
 
-#include "BatchProcessingResult.h"
+#include "PageResult.h"
 #include "DebugImagesImpl.h"
 #include "Dpi.h"
 #include "Dpm.h"
@@ -187,7 +187,7 @@ FilterResultPtr Task::process(const TaskStatus& status, FilterData data) {
     return m_nextTask->process(status, FilterData(data, newXform));
   } else {
     if (m_batchProcessing) {
-      return std::make_shared<BatchProcessingResult>(m_filter, m_pageId);
+      return std::make_shared<PageResult>(m_filter, m_pageId);
     }
     return std::make_shared<TaskResult>(m_filter, std::move(m_dbg), data.origImage(), m_pageId, newXform, uiData);
   }

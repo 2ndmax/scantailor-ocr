@@ -7,7 +7,6 @@
 
 #include "DownscaledImage.h"
 #include "Filter.h"
-#include "FilterUiInterface.h"
 #include "Settings.h"
 
 namespace output {
@@ -24,15 +23,10 @@ TaskResult::TaskResult(std::shared_ptr<Filter> filter,
                        const DespeckleState& despeckleState,
                        const DespeckleVisualization& despeckleVisualization,
                        const bool debug)
-    : m_filter(std::move(filter)),
+    : PageViewResult(std::move(filter), pageId, std::move(dbgImg), origImage, xform),
       m_settings(std::move(settings)),
-      m_dbg(std::move(dbgImg)),
       m_params(params),
-      m_xform(xform),
       m_virtContentRect(virtContentRect),
-      m_pageId(pageId),
-      m_origImage(origImage),
-      m_downscaledOrigImage(createDownscaledImage(origImage)),
       m_outputImage(outputImage),
       m_downscaledOutputImage(createDownscaledImage(outputImage)),
       m_pictureMask(pictureMask),
@@ -40,14 +34,4 @@ TaskResult::TaskResult(std::shared_ptr<Filter> filter,
       m_despeckleVisualization(despeckleVisualization),
       m_debug(debug) {}
 
-TaskResult::~TaskResult() = default;
-
-void TaskResult::updateUI(FilterUiInterface* ui) {
-  // This function is executed from the GUI thread.
-  ui->invalidateThumbnail(m_pageId);
-}
-
-std::shared_ptr<AbstractFilter> TaskResult::filter() {
-  return m_filter;
-}
 }  // namespace output

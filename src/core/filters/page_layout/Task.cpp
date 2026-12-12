@@ -7,7 +7,7 @@
 #include <optional>
 #include <utility>
 
-#include "BatchProcessingResult.h"
+#include "PageResult.h"
 #include "DebugImagesImpl.h"
 #include "Dpm.h"
 #include "Filter.h"
@@ -73,10 +73,9 @@ FilterResultPtr Task::process(const TaskStatus& status,
     }
     return m_nextTask->process(status, FilterData(data, newXform), contentRectPhys);
   } else if (m_batchProcessing) {
-    return std::make_shared<BatchProcessingResult>(m_filter, m_pageId,
-                                                   aggHardSizeBefore != aggHardSizeAfter
-                                                       ? BatchProcessingResult::ALL_THUMBNAILS
-                                                       : BatchProcessingResult::PAGE_THUMBNAIL);
+    return std::make_shared<PageResult>(m_filter, m_pageId,
+                                        aggHardSizeBefore != aggHardSizeAfter ? PageResult::ALL_THUMBNAILS
+                                                                             : PageResult::PAGE_THUMBNAIL);
   } else {
     const ContentMask contentMask(data.grayImageBlackOnWhite(), data.xform(), status);
     if (m_dbg) {

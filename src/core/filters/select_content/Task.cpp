@@ -7,7 +7,7 @@
 
 #include <utility>
 
-#include "BatchProcessingResult.h"
+#include "PageResult.h"
 #include "ContentBoxFinder.h"
 #include "DebugImagesImpl.h"
 #include "Dpm.h"
@@ -159,7 +159,7 @@ FilterResultPtr Task::process(const TaskStatus& status, const FilterData& data) 
   if (m_nextTask) {
     return m_nextTask->process(status, FilterData(data, data.xform()), uiData.pageRect(), uiData.contentRect());
   } else if (m_batchProcessing) {
-    return std::make_shared<BatchProcessingResult>(m_filter, m_pageId);
+    return std::make_shared<PageResult>(m_filter, m_pageId);
   } else {
     return std::make_shared<TaskResult>(m_filter, m_pageId, std::move(m_dbg), data.origImage(), data.xform(),
                                         ContentMask(data.grayImageBlackOnWhite(), data.xform(), status), uiData);

@@ -12,7 +12,7 @@ set(sources
     ContentBoxFinder.cpp ContentBoxFinder.h
     PageFinder.cpp PageFinder.h
     Task.cpp Task.h
-    TaskResult.cpp TaskResult.h
+    TaskResult.h
     ThumbnailData.h
     CacheDrivenTask.cpp CacheDrivenTask.h
     Dependencies.cpp Dependencies.h

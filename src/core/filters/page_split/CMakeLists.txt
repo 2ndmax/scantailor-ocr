@@ -19,7 +19,7 @@ set(sources
     UiData.h
     Settings.cpp Settings.h
     Task.cpp Task.h
-    TaskResult.cpp TaskResult.h
+    TaskResult.h
     ThumbnailData.h
     CacheDrivenTask.cpp CacheDrivenTask.h
     LayoutType.cpp LayoutType.h

@@ -12,7 +12,7 @@ set(sources
     Filter.cpp Filter.h
     PageLayoutParams.cpp PageLayoutParams.h
     Task.cpp Task.h
-    TaskResult.cpp TaskResult.h
+    TaskResult.h
     ThumbnailData.h
     CacheDrivenTask.cpp CacheDrivenTask.h
     Params.cpp Params.h

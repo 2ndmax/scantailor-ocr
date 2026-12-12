@@ -13,7 +13,7 @@ set(sources
     OrientationDetection.cpp OrientationDetection.h
     Settings.cpp Settings.h
     Task.cpp Task.h
-    TaskResult.cpp TaskResult.h
+    TaskResult.h
     ThumbnailData.h
     CacheDrivenTask.cpp CacheDrivenTask.h
     Utils.cpp Utils.h)

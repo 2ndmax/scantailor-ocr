@@ -7,39 +7,22 @@
 #include <QImage>
 #include <memory>
 
-#include "FilterResult.h"
+#include "Filter.h"
+#include "PageViewResult.h"
 #include "ImageId.h"
-#include "ImageTransformation.h"
 
 namespace fix_orientation {
-class Filter;
 
 /**
  * A page processed by this step, for FilterUi to show.
  */
-class TaskResult : public FilterResult {
+class TaskResult : public PageViewResult {
  public:
   TaskResult(std::shared_ptr<Filter> filter,
              const QImage& image,
              const ImageId& imageId,
-             const ImageTransformation& xform);
-
-  void updateUI(FilterUiInterface* ui) override;
-
-  std::shared_ptr<AbstractFilter> filter() override;
-
-  const QImage& image() const { return m_image; }
-
-  const QImage& downscaledImage() const { return m_downscaledImage; }
-
-  const ImageTransformation& xform() const { return m_xform; }
-
- private:
-  std::shared_ptr<Filter> m_filter;
-  QImage m_image;
-  QImage m_downscaledImage;
-  ImageId m_imageId;
-  ImageTransformation m_xform;
+             const ImageTransformation& xform)
+      : PageViewResult(std::move(filter), PageId(imageId), nullptr, image, xform) {}
 };
 }  // namespace fix_orientation
 #endif  // ifndef SCANTAILOR_FIX_ORIENTATION_TASKRESULT_H_

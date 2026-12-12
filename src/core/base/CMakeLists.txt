@@ -10,7 +10,8 @@ set(sources
     ApplicationSettings.h
     AutoManualMode.cpp
     AutoManualMode.h
-    BatchProcessingResult.h
+    PageResult.h
+    PageViewResult.h
     BeforeOrAfter.h
     BlackOnWhiteEstimator.cpp
     BlackOnWhiteEstimator.h

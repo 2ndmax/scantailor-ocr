@@ -7,21 +7,19 @@
 #include <QImage>
 #include <memory>
 
-#include "DebugImages.h"
-#include "FilterResult.h"
-#include "ImageTransformation.h"
+#include "Filter.h"
+#include "PageViewResult.h"
 #include "PageInfo.h"
 #include "UiData.h"
 
 class ProjectPages;
 
 namespace page_split {
-class Filter;
 
 /**
  * A page processed by this step, for FilterUi to show.
  */
-class TaskResult : public FilterResult {
+class TaskResult : public PageViewResult {
  public:
   TaskResult(std::shared_ptr<Filter> filter,
              std::shared_ptr<ProjectPages> pages,
@@ -29,30 +27,19 @@ class TaskResult : public FilterResult {
              const QImage& image,
              const PageInfo& pageInfo,
              const ImageTransformation& xform,
-             const UiData& uiData);
-
-  ~TaskResult() override;
-
-  void updateUI(FilterUiInterface* ui) override;
-
-  std::shared_ptr<AbstractFilter> filter() override;
+             const UiData& uiData)
+      : PageViewResult(std::move(filter), pageInfo.id(), std::move(dbgImg), image, xform),
+        m_pages(std::move(pages)),
+        m_pageInfo(pageInfo),
+        m_uiData(uiData) {}
 
   const std::shared_ptr<ProjectPages>& pages() const { return m_pages; }
-  DebugImages* dbg() const { return m_dbg.get(); }
-  const QImage& image() const { return m_image; }
-  const QImage& downscaledImage() const { return m_downscaledImage; }
   const PageInfo& pageInfo() const { return m_pageInfo; }
-  const ImageTransformation& xform() const { return m_xform; }
   const UiData& uiData() const { return m_uiData; }
 
  private:
-  std::shared_ptr<Filter> m_filter;
   std::shared_ptr<ProjectPages> m_pages;
-  std::unique_ptr<DebugImages> m_dbg;
-  QImage m_image;
-  QImage m_downscaledImage;
   PageInfo m_pageInfo;
-  ImageTransformation m_xform;
   UiData m_uiData;
 };
 }  // namespace page_split
