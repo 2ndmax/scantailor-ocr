@@ -526,20 +526,18 @@ bool parseExportFormats(const QJsonObject& projectObj, ProjectEditApplier::Proje
     *error = QStringLiteral("project.exportFormats must be an array.");
     return false;
   }
-  QStringList fmts;
+  ProcessingOptions::Formats fmts;
+  fmts.pdf = false;
   const QJsonArray fmtArr = fmtVal.toArray();
   for (const auto& v : fmtArr) {
     if (!v.isString()) {
       *error = QStringLiteral("project.exportFormats entries must be strings.");
       return false;
     }
-    const QString f = v.toString().trimmed().toLower();
-    if ((f != QLatin1String("pdf")) && (f != QLatin1String("txt")) && (f != QLatin1String("hocr"))
-        && (f != QLatin1String("alto"))) {
+    if (!project_json::enableFormat(fmts, v.toString())) {
       *error = QStringLiteral("Unknown export format \"%1\" in project.exportFormats.").arg(v.toString());
       return false;
     }
-    fmts.append(f);
   }
   out->exportFormats = fmts;
   return true;
@@ -1696,30 +1694,10 @@ void applyTiffCompressionPatch(const ProjectEditApplier::TiffCompressionPatch& p
   assignIfSet(patch.palette, tiff.palette);
 }
 
-void applyExportFormatsPatch(const QStringList& formatsList, ProcessingOptions::Formats& formats) {
-  formats.pdf = false;
-  formats.txt = false;
-  formats.hocr = false;
-  formats.alto = false;
-  for (const QString& f : formatsList) {
-    if (f == QLatin1String("pdf")) {
-      formats.pdf = true;
-    } else if (f == QLatin1String("txt")) {
-      formats.txt = true;
-    } else if (f == QLatin1String("hocr")) {
-      formats.hocr = true;
-    } else if (f == QLatin1String("alto")) {
-      formats.alto = true;
-    }
-  }
-}
-
 void applyProjectToProcessingOptions(const ProjectEditApplier::ProjectPatch& patch, ProcessingOptions& opts) {
   assignIfSet(patch.ocrLanguages, opts.ocr.languages);
   assignIfSet(patch.ocrPageLayout, opts.ocr.pageLayout);
-  if (patch.exportFormats) {
-    applyExportFormatsPatch(*patch.exportFormats, opts.formats);
-  }
+  assignIfSet(patch.exportFormats, opts.formats);
   if (patch.pdf) {
     applyPdfPatch(*patch.pdf, opts.pdf);
   }
@@ -1768,15 +1746,28 @@ page_layout::OutputSizeOptions mergeOutputSizeOptions(page_layout::OutputSizeOpt
   return base;
 }
 
-void applyPageDetectionToDefaultParams(const ProjectEditApplier::PageDetectionPatch& patch, DefaultParams& target) {
-  DefaultParams::SelectContentParams sc = target.getSelectContentParams();
+template <typename Target>
+void applyPageDetection(const ProjectEditApplier::PageDetectionPatch& patch, Target& target, Units units) {
   if (patch.boxMM) {
-    sc.setPageDetectionBox(sizeMMToUnits(*patch.boxMM, target.getUnits()));
+    target.setPageDetectionBox(sizeMMToUnits(*patch.boxMM, units));
   }
   if (patch.tolerance) {
-    sc.setPageDetectionTolerance(*patch.tolerance);
+    target.setPageDetectionTolerance(*patch.tolerance);
   }
-  target.setSelectContentParams(sc);
+}
+
+void applyProjectDefaults(const ProjectEditApplier::ProjectPatch& project, DefaultParams& target) {
+  if (project.outputSizeOptions) {
+    auto layout = target.getPageLayoutParams();
+    layout.setOutputSizeOptions(
+        mergeOutputSizeOptions(layout.getOutputSizeOptions(), *project.outputSizeOptions, target.getUnits()));
+    target.setPageLayoutParams(layout);
+  }
+  if (project.pageDetection) {
+    auto content = target.getSelectContentParams();
+    applyPageDetection(*project.pageDetection, content, target.getUnits());
+    target.setSelectContentParams(content);
+  }
 }
 
 void applyProjectToSession(const ProjectEditApplier::ProjectPatch& project,
@@ -1800,21 +1791,11 @@ void applyProjectToSession(const ProjectEditApplier::ProjectPatch& project,
     const auto plSettings = stages.pageLayoutFilter()->settings();
     plSettings->setOutputSizeOptions(
         mergeOutputSizeOptions(plSettings->outputSizeOptions(), *project.outputSizeOptions, MILLIMETRES));
-    DefaultParams::PageLayoutParams pl = stages.defaultParams()->getPageLayoutParams();
-    pl.setOutputSizeOptions(mergeOutputSizeOptions(pl.getOutputSizeOptions(), *project.outputSizeOptions,
-                                                   stages.defaultParams()->getUnits()));
-    stages.defaultParams()->setPageLayoutParams(pl);
   }
   if (project.pageDetection) {
-    const auto scSettings = stages.selectContentFilter()->settings();
-    if (project.pageDetection->boxMM) {
-      scSettings->setPageDetectionBox(*project.pageDetection->boxMM);
-    }
-    if (project.pageDetection->tolerance) {
-      scSettings->setPageDetectionTolerance(*project.pageDetection->tolerance);
-    }
-    applyPageDetectionToDefaultParams(*project.pageDetection, *stages.defaultParams());
+    applyPageDetection(*project.pageDetection, *stages.selectContentFilter()->settings(), MILLIMETRES);
   }
+  applyProjectDefaults(project, *stages.defaultParams());
 }
 
 OrthogonalRotation rotationFromDegrees(const int deg) {
@@ -1825,23 +1806,17 @@ OrthogonalRotation rotationFromDegrees(const int deg) {
   return rot;
 }
 
+Margins mergeMargins(const ProjectEditApplier::MarginsPatch& patch, const Margins& base, Units units) {
+  const auto merge = [units](const std::optional<double>& mm, double current) {
+    return mm ? mmToUnits(*mm, units) : current;
+  };
+  return Margins(merge(patch.left, base.left()), merge(patch.top, base.top()),
+                 merge(patch.right, base.right()), merge(patch.bottom, base.bottom()));
+}
+
 void applyDefaultMargins(const ProjectEditApplier::MarginsPatch& margins, DefaultParams& target) {
-  DefaultParams::PageLayoutParams pl = target.getPageLayoutParams();
-  Margins m = pl.getHardMargins();
-  const Units targetUnits = target.getUnits();
-  if (margins.top) {
-    m.setTop(mmToUnits(*margins.top, targetUnits));
-  }
-  if (margins.bottom) {
-    m.setBottom(mmToUnits(*margins.bottom, targetUnits));
-  }
-  if (margins.left) {
-    m.setLeft(mmToUnits(*margins.left, targetUnits));
-  }
-  if (margins.right) {
-    m.setRight(mmToUnits(*margins.right, targetUnits));
-  }
-  pl.setHardMargins(m);
+  auto pl = target.getPageLayoutParams();
+  pl.setHardMargins(mergeMargins(margins, pl.getHardMargins(), target.getUnits()));
   if (margins.autoMargins) {
     pl.setAutoMargins(*margins.autoMargins);
   }
@@ -1855,6 +1830,20 @@ void applyDefaultOutput(const output::Filter::PageSettingsPatch& patch, DefaultP
   auto op = target.getOutputParams();
   patch.applyTo(op.options());
   target.setOutputParams(op);
+}
+
+select_content::DetectionOptions mergeDetectionOptions(select_content::DetectionOptions base,
+                                                       const ProjectEditApplier::DetectionOptionsPatch& patch) {
+  if (patch.fillFactor) {
+    base.setFillFactor(*patch.fillFactor);
+  }
+  if (patch.borderTolerance) {
+    base.setBorderTolerance(*patch.borderTolerance);
+  }
+  if (patch.ignorePageBox) {
+    base.setIgnorePageBox(*patch.ignorePageBox);
+  }
+  return base;
 }
 
 void applyDefaultSelectContent(const ProjectEditApplier::SelectContentPatch& patch, DefaultParams& target) {
@@ -1872,17 +1861,7 @@ void applyDefaultSelectContent(const ProjectEditApplier::SelectContentPatch& pat
     sc.setFineTuneCorners(*patch.fineTuneCorners);
   }
   if (patch.detectionOptions) {
-    select_content::DetectionOptions detOpts = sc.getDetectionOptions();
-    if (patch.detectionOptions->fillFactor) {
-      detOpts.setFillFactor(*patch.detectionOptions->fillFactor);
-    }
-    if (patch.detectionOptions->borderTolerance) {
-      detOpts.setBorderTolerance(*patch.detectionOptions->borderTolerance);
-    }
-    if (patch.detectionOptions->ignorePageBox) {
-      detOpts.setIgnorePageBox(*patch.detectionOptions->ignorePageBox);
-    }
-    sc.setDetectionOptions(detOpts);
+    sc.setDetectionOptions(mergeDetectionOptions(sc.getDetectionOptions(), *patch.detectionOptions));
   }
   target.setSelectContentParams(sc);
 }
@@ -2056,15 +2035,14 @@ bool parseEditsArray(const QJsonObject& root, const QString& key, std::vector<En
   return true;
 }
 
-struct ResolvedImageEdit {
-  std::vector<ImageId> images;
-  const ProjectEditApplier::ImagePatches* patches = nullptr;
+template <typename Id, typename Patch>
+struct ResolvedEdit {
+  std::vector<Id> targets;
+  const Patch& patches;
 };
 
-struct ResolvedEdit {
-  std::vector<PageId> pages;
-  const ProjectEditApplier::StepPatches* patches = nullptr;
-};
+using ResolvedImageEdit = ResolvedEdit<ImageId, ProjectEditApplier::ImagePatches>;
+using ResolvedPageEdit = ResolvedEdit<PageId, ProjectEditApplier::StepPatches>;
 
 page_split::LayoutType effectiveSplitLayoutType(const ProjectEditApplier::PageSplitPatch& ps,
                                                 const page_split::LayoutType fallback) {
@@ -2080,22 +2058,12 @@ page_split::LayoutType effectiveSplitLayoutType(const ProjectEditApplier::PageSp
   return fallback;
 }
 
-PageInfo findImageInfo(const ProjectPages& pages, const ImageId& imageId) {
-  const PageSequence allImages = pages.toPageSequence(IMAGE_VIEW);
-  for (const PageInfo& img : allImages) {
-    if (img.imageId() == imageId) {
-      return img;
-    }
-  }
-  return PageInfo();
-}
-
 bool applySingleHalfRemoval(ProjectPages& pages,
                             const ImageId& imageId,
                             const PageId::SubPage side,
                             const bool remove,
                             QString* error) {
-  const PageInfo info = findImageInfo(pages, imageId);
+  const PageInfo info = pages.findImageInfo(imageId);
   const bool currentlyRemoved = (side == PageId::LEFT_PAGE) ? info.leftHalfRemoved() : info.rightHalfRemoved();
   if (!remove) {
     if (currentlyRemoved) {
@@ -2145,7 +2113,7 @@ bool simulateSingleImageLayout(const ProjectEditApplier::ImagePatches& p,
                                std::map<ImageId, page_split::LayoutType>& simLayouts,
                                QString* error) {
   if (p.dpi) {
-    const PageInfo simInfo = findImageInfo(simPages, imageId);
+    const PageInfo simInfo = simPages.findImageInfo(imageId);
     simPages.updateImageMetadata(imageId, ImageMetadata(simInfo.metadata().size(), *p.dpi));
   }
   if (p.fixOrientation && p.fixOrientation->rotationDeg) {
@@ -2178,8 +2146,8 @@ bool simulateImageEditLayout(const ResolvedImageEdit& edit,
                              std::map<ImageId, OrthogonalRotation>& simRotations,
                              std::map<ImageId, page_split::LayoutType>& simLayouts,
                              QString* error) {
-  const ProjectEditApplier::ImagePatches& p = *edit.patches;
-  for (const ImageId& imageId : edit.images) {
+  const ProjectEditApplier::ImagePatches& p = edit.patches;
+  for (const ImageId& imageId : edit.targets) {
     if (!simulateSingleImageLayout(p, doc, imageId, simPages, simRotations, simLayouts, error)) {
       return false;
     }
@@ -2187,38 +2155,21 @@ bool simulateImageEditLayout(const ResolvedImageEdit& edit,
   return true;
 }
 
-bool resolveImageEdits(const std::vector<ProjectEditApplier::ImageEditEntry>& imageEdits,
-                       const PageSequence& allImages,
-                       std::vector<ResolvedImageEdit>* resolvedImageEdits,
-                       QString* error) {
-  resolvedImageEdits->reserve(imageEdits.size());
-  for (size_t i = 0; i < imageEdits.size(); ++i) {
-    const ProjectEditApplier::ImageEditEntry& entry = imageEdits[i];
-    const QString ctx = QStringLiteral("imageEdits[%1]").arg(i);
-    ResolvedImageEdit resolved;
-    resolved.patches = &entry.patches;
-    if (!resolveSelection(entry.images, allImages, ctx, &resolved.images, error)) {
-      return false;
-    }
-    resolvedImageEdits->push_back(std::move(resolved));
-  }
-  return true;
-}
-
-bool resolveEdits(const std::vector<ProjectEditApplier::EditEntry>& edits,
-                  const PageSequence& allPages,
-                  std::vector<ResolvedEdit>* resolvedEdits,
-                  QString* error) {
-  resolvedEdits->reserve(edits.size());
+template <typename Entry, typename Id, typename Patch, typename Select>
+bool resolveEdits(const std::vector<Entry>& edits, const PageSequence& sequence, const QString& key,
+                  std::vector<ResolvedEdit<Id, Patch>>& result, QString* error, Select select) {
+  result.reserve(edits.size());
   for (size_t i = 0; i < edits.size(); ++i) {
-    const ProjectEditApplier::EditEntry& entry = edits[i];
-    const QString ctx = QStringLiteral("edits[%1]").arg(i);
-    ResolvedEdit resolved;
-    resolved.patches = &entry.patches;
-    if (!resolveSelection(entry.pages, allPages, ctx, &resolved.pages, error)) {
+    const auto* selector = select(edits[i]);
+    if (!selector) {
+      continue;
+    }
+    const QString ctx = QStringLiteral("%1[%2]").arg(key).arg(i);
+    std::vector<Id> targets;
+    if (!resolveSelection(*selector, sequence, ctx, &targets, error)) {
       return false;
     }
-    resolvedEdits->push_back(std::move(resolved));
+    result.push_back({std::move(targets), edits[i].patches});
   }
   return true;
 }
@@ -2439,18 +2390,9 @@ void applySelectContentOptions(const ProjectEditApplier::SelectContentPatch& sc,
     updated.setFineTuneCornersEnabled(*sc.fineTuneCorners);
   }
   if (sc.detectionOptions) {
-    select_content::DetectionOptions detOpts
+    const auto base
         = updated.detectionOptions().value_or(stages.defaultParams()->getSelectContentParams().getDetectionOptions());
-    if (sc.detectionOptions->fillFactor) {
-      detOpts.setFillFactor(*sc.detectionOptions->fillFactor);
-    }
-    if (sc.detectionOptions->borderTolerance) {
-      detOpts.setBorderTolerance(*sc.detectionOptions->borderTolerance);
-    }
-    if (sc.detectionOptions->ignorePageBox) {
-      detOpts.setIgnorePageBox(*sc.detectionOptions->ignorePageBox);
-    }
-    updated.setDetectionOptions(detOpts);
+    updated.setDetectionOptions(mergeDetectionOptions(base, *sc.detectionOptions));
   }
 }
 
@@ -2533,20 +2475,7 @@ void applySelectContentPatch(const ProjectEditApplier::SelectContentPatch& sc,
 void applyMarginsPatch(const ProjectEditApplier::MarginsPatch& mg, const PageId& pid, StageSequence& stages) {
   const auto plSettings = stages.pageLayoutFilter()->settings();
   if (mg.top || mg.bottom || mg.left || mg.right) {
-    Margins m = plSettings->getHardMarginsMM(pid);
-    if (mg.top) {
-      m.setTop(*mg.top);
-    }
-    if (mg.bottom) {
-      m.setBottom(*mg.bottom);
-    }
-    if (mg.left) {
-      m.setLeft(*mg.left);
-    }
-    if (mg.right) {
-      m.setRight(*mg.right);
-    }
-    plSettings->setHardMarginsMM(pid, m);
+    plSettings->setHardMarginsMM(pid, mergeMargins(mg, plSettings->getHardMarginsMM(pid), MILLIMETRES));
   }
   if (mg.autoMargins) {
     plSettings->setPageAutoMarginsEnabled(pid, *mg.autoMargins);
@@ -2568,17 +2497,16 @@ void applyOutputPatch(const output::Filter::PageSettingsPatch& op,
 }
 
 void applyImageEdit(const ResolvedImageEdit& edit,
-                    std::map<ImageId, PageInfo>& imageInfoById,
                     ProjectPages& pages,
                     StageSequence& stages,
                     ProjectEditApplier::ApplyReport* report) {
-  const ProjectEditApplier::ImagePatches& p = *edit.patches;
-  for (const ImageId& imageId : edit.images) {
-    PageInfo& info = imageInfoById.at(imageId);
+  const ProjectEditApplier::ImagePatches& p = edit.patches;
+  for (const ImageId& imageId : edit.targets) {
+    PageInfo info = pages.findImageInfo(imageId);
     if (p.dpi) {
       const ImageMetadata updatedMeta(info.metadata().size(), *p.dpi);
       pages.updateImageMetadata(imageId, updatedMeta);
-      info = findImageInfo(pages, imageId);
+      info = pages.findImageInfo(imageId);
       if (report) {
         report->explicitDpiImages.insert(imageId);
       }
@@ -2597,16 +2525,15 @@ void applyImageEdit(const ResolvedImageEdit& edit,
     if (p.leftHalfRemoved || p.rightHalfRemoved) {
       applyHalfRemoval(pages, imageId, p.leftHalfRemoved, p.rightHalfRemoved, nullptr);
     }
-    info = findImageInfo(pages, imageId);
   }
 }
 
-void applyEditToPages(const ResolvedEdit& edit,
+void applyEditToPages(const ResolvedPageEdit& edit,
                       const std::map<PageId, PageInfo>& pageInfoById,
                       StageSequence& stages,
                       ProjectEditApplier::ApplyReport* report) {
-  const ProjectEditApplier::StepPatches& p = *edit.patches;
-  for (const PageId& pid : edit.pages) {
+  const ProjectEditApplier::StepPatches& p = edit.patches;
+  for (const PageId& pid : edit.targets) {
     const PageInfo& info = pageInfoById.at(pid);
     // Ensure uninitialized pages inherit project/profile defaults before applying partial edits.
     stages.loadDefaultSettings(info);
@@ -2693,15 +2620,7 @@ void ProjectEditApplier::applyToStartValues(const Document& doc, DefaultParams& 
       ps.setPageOrder(*doc.project->layoutDirection);
       startValues.setPageSplitParams(ps);
     }
-    if (doc.project->outputSizeOptions) {
-      DefaultParams::PageLayoutParams pl = startValues.getPageLayoutParams();
-      pl.setOutputSizeOptions(
-          mergeOutputSizeOptions(pl.getOutputSizeOptions(), *doc.project->outputSizeOptions, startValues.getUnits()));
-      startValues.setPageLayoutParams(pl);
-    }
-    if (doc.project->pageDetection) {
-      applyPageDetectionToDefaultParams(*doc.project->pageDetection, startValues);
-    }
+    applyProjectDefaults(*doc.project, startValues);
   }
   if (doc.defaults) {
     applyDefaultsToDefaultParams(*doc.defaults, startValues);
@@ -2737,28 +2656,15 @@ bool ProjectEditApplier::applyImageDpisToFiles(const Document& doc,
     }
   }
 
-  struct PendingDpiUpdate {
-    std::vector<ImageId> images;
-    Dpi dpi;
-  };
-  std::vector<PendingDpiUpdate> updates;
-  for (size_t i = 0; i < doc.imageEdits.size(); ++i) {
-    const ImageEditEntry& entry = doc.imageEdits[i];
-    if (!entry.patches.dpi) {
-      continue;
-    }
-    const QString ctx = QStringLiteral("imageEdits[%1]").arg(i);
-    std::vector<ImageId> matched;
-    if (!resolveSelection(entry.images, allImages, ctx, &matched, error)) {
-      return false;
-    }
-    updates.push_back({std::move(matched), *entry.patches.dpi});
+  std::vector<ResolvedImageEdit> updates;
+  if (!resolveEdits(doc.imageEdits, allImages, QStringLiteral("imageEdits"), updates, error,
+                    [](const auto& entry) { return entry.patches.dpi ? &entry.images : nullptr; })) {
+    return false;
   }
-
-  for (const PendingDpiUpdate& upd : updates) {
-    for (const ImageId& id : upd.images) {
+  for (const auto& upd : updates) {
+    for (const ImageId& id : upd.targets) {
       const auto [fileIdx, imgIdx] = indexById.at(id);
-      (*files)[fileIdx].imageInfo()[imgIdx].setDpi(upd.dpi);
+      (*files)[fileIdx].imageInfo()[imgIdx].setDpi(*upd.patches.dpi);
       if (dpiAppliedImages) {
         dpiAppliedImages->insert(id);
       }
@@ -2779,11 +2685,9 @@ bool ProjectEditApplier::applyToSession(const Document& doc,
 
   std::vector<ImageInfo> simImages;
   simImages.reserve(allImages.numPages());
-  std::map<ImageId, PageInfo> imageInfoById;
   std::map<ImageId, OrthogonalRotation> simRotations;
   std::map<ImageId, page_split::LayoutType> simLayouts;
   for (const PageInfo& img : allImages) {
-    imageInfoById.emplace(img.imageId(), img);
     simRotations.emplace(img.imageId(), stages.fixOrientationFilter()->settings()->getRotationFor(img.imageId()));
     simLayouts.emplace(img.imageId(),
                        stages.pageSplitFilter()->settings()->getPageRecord(img.imageId()).combinedLayoutType());
@@ -2797,7 +2701,8 @@ bool ProjectEditApplier::applyToSession(const Document& doc,
 
   // Phase 1: resolve all imageEdits and edits (accounting for imageEdits layout changes) before mutating anything.
   std::vector<ResolvedImageEdit> resolvedImageEdits;
-  if (!resolveImageEdits(doc.imageEdits, allImages, &resolvedImageEdits, error)) {
+  if (!resolveEdits(doc.imageEdits, allImages, QStringLiteral("imageEdits"), resolvedImageEdits, error,
+                    [](const auto& entry) { return &entry.images; })) {
     return false;
   }
   for (const ResolvedImageEdit& imgEdit : resolvedImageEdits) {
@@ -2806,8 +2711,9 @@ bool ProjectEditApplier::applyToSession(const Document& doc,
     }
   }
 
-  std::vector<ResolvedEdit> resolvedEdits;
-  if (!resolveEdits(doc.edits, simPages.toPageSequence(PAGE_VIEW), &resolvedEdits, error)) {
+  std::vector<ResolvedPageEdit> resolvedEdits;
+  if (!resolveEdits(doc.edits, simPages.toPageSequence(PAGE_VIEW), QStringLiteral("edits"), resolvedEdits, error,
+                    [](const auto& entry) { return &entry.pages; })) {
     return false;
   }
 
@@ -2825,7 +2731,7 @@ bool ProjectEditApplier::applyToSession(const Document& doc,
   }
 
   for (const ResolvedImageEdit& imgEdit : resolvedImageEdits) {
-    applyImageEdit(imgEdit, imageInfoById, *session.pages, stages, report);
+    applyImageEdit(imgEdit, *session.pages, stages, report);
   }
 
   const PageSequence updatedPages = session.pages->toPageSequence(PAGE_VIEW);
@@ -2833,7 +2739,7 @@ bool ProjectEditApplier::applyToSession(const Document& doc,
   for (const PageInfo& info : updatedPages) {
     pageInfoById.emplace(info.id(), info);
   }
-  for (const ResolvedEdit& edit : resolvedEdits) {
+  for (const ResolvedPageEdit& edit : resolvedEdits) {
     applyEditToPages(edit, pageInfoById, stages, report);
   }
 

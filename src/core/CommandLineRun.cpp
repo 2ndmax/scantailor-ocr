@@ -44,6 +44,7 @@
 #include "ProjectEditApplier.h"
 #include "ProjectFiles.h"
 #include "ProjectInfoWriter.h"
+#include "ProjectJsonValues.h"
 #include "ProjectLock.h"
 #include "ProjectPages.h"
 #include "ProjectReader.h"
@@ -2301,16 +2302,7 @@ bool CommandLineRun::parseFormats(const QString& list, ProcessingOptions::Format
   parsed.pdf = false;
   static const QRegularExpression separator(QStringLiteral("[,+]"));
   for (const QString& name : list.split(separator)) {
-    const QString format = name.trimmed().toLower();
-    if (format == QLatin1String("pdf")) {
-      parsed.pdf = true;
-    } else if (format == QLatin1String("txt")) {
-      parsed.txt = true;
-    } else if (format == QLatin1String("hocr")) {
-      parsed.hocr = true;
-    } else if (format == QLatin1String("alto")) {
-      parsed.alto = true;
-    } else {
+    if (!project_json::enableFormat(parsed, name)) {
       return false;
     }
   }

@@ -66,6 +66,9 @@ class ProjectPages : public QObject {
 
   PageSequence toPageSequence(PageView view) const;
 
+  /** The IMAGE_VIEW entry for one image, or a null PageInfo if absent. */
+  PageInfo findImageInfo(const ImageId& id) const;
+
   void listRelinkablePaths(const VirtualFunction<void, const RelinkablePath&>& sink) const;
 
   /**
@@ -141,6 +144,10 @@ class ProjectPages : public QObject {
     explicit ImageDesc(const ImageInfo& imageInfo);
 
     ImageDesc(const ImageId& id, const ImageMetadata& metadata, Pages pages);
+
+    PageInfo pageInfo(PageId::SubPage side = PageId::SINGLE_PAGE) const {
+      return PageInfo(PageId(id, side), metadata, numSubPages, leftHalfRemoved, rightHalfRemoved);
+    }
 
     PageId::SubPage logicalPageToSubPage(int logicalPage, const PageId::SubPage* subPagesInOrder) const;
 

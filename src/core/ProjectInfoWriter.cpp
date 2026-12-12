@@ -112,17 +112,10 @@ QJsonObject serializeProjectMetadata(const ProjectSession& session) {
   ocrObj["pageLayout"] = nameOf(project_json::ocrLayouts, procOpts.ocr.pageLayout, "auto");
   projectObj["ocr"] = ocrObj;
   QJsonArray exportFormats;
-  if (procOpts.formats.pdf) {
-    exportFormats.append(QStringLiteral("pdf"));
-  }
-  if (procOpts.formats.txt) {
-    exportFormats.append(QStringLiteral("txt"));
-  }
-  if (procOpts.formats.hocr) {
-    exportFormats.append(QStringLiteral("hocr"));
-  }
-  if (procOpts.formats.alto) {
-    exportFormats.append(QStringLiteral("alto"));
+  for (const auto& [name, flag] : project_json::exportFormats) {
+    if (procOpts.formats.*flag) {
+      exportFormats.append(QString::fromLatin1(name));
+    }
   }
   projectObj["exportFormats"] = exportFormats;
   projectObj["pdf"] = serializePdfOptions(procOpts.pdf);

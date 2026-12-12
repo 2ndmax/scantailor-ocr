@@ -19,6 +19,7 @@
 #include "ImageId.h"
 #include "PageId.h"
 #include "PdfCompression.h"
+#include "ProcessingOptions.h"
 #include "filters/deskew/SkewDetection.h"
 #include "filters/output/Filter.h"
 #include "filters/page_layout/Alignment.h"
@@ -69,7 +70,7 @@ class ProjectEditApplier {
     std::optional<Qt::LayoutDirection> layoutDirection;
     std::optional<QStringList> ocrLanguages;
     std::optional<int> ocrPageLayout;
-    std::optional<QStringList> exportFormats;
+    std::optional<ProcessingOptions::Formats> exportFormats;
     std::optional<PdfPatch> pdf;
     std::optional<TiffCompressionPatch> tiffCompression;
     std::optional<bool> blackOnWhiteDetection;

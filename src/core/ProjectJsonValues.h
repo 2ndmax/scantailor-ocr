@@ -13,6 +13,7 @@
 #include "AutoManualMode.h"
 #include "OcrEngine.h"
 #include "PdfCompression.h"
+#include "ProcessingOptions.h"
 #include "filters/output/ColorParams.h"
 #include "filters/output/PictureShapeOptions.h"
 #include "filters/output/SplittingOptions.h"
@@ -43,6 +44,19 @@ QString nameOf(const Choice<T> (&choices)[N], T value, const char* fallback) {
     }
   }
   return QString::fromLatin1(fallback);
+}
+
+using Formats = ProcessingOptions::Formats;
+inline constexpr Choice<bool Formats::*> exportFormats[] = {
+    {"pdf", &Formats::pdf}, {"txt", &Formats::txt}, {"hocr", &Formats::hocr}, {"alto", &Formats::alto}};
+
+inline bool enableFormat(Formats& formats, const QString& name) {
+  const auto flag = lookup(exportFormats, name);
+  if (!flag) {
+    return false;
+  }
+  formats.*(*flag) = true;
+  return true;
 }
 
 using Alignment = page_layout::Alignment;

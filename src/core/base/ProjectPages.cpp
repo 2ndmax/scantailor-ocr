@@ -93,34 +93,31 @@ void ProjectPages::initSubPagesInOrder(const Qt::LayoutDirection layoutDirection
 }
 
 PageSequence ProjectPages::toPageSequence(const PageView view) const {
+  assert(view == PAGE_VIEW || view == IMAGE_VIEW);
   PageSequence pages;
-
-  if (view == PAGE_VIEW) {
-    QMutexLocker locker(&m_mutex);
-
-    const auto numImages = static_cast<int>(m_images.size());
-    for (int i = 0; i < numImages; ++i) {
-      const ImageDesc& image = m_images[i];
-      assert(image.numSubPages >= 1 && image.numSubPages <= 2);
-      for (int j = 0; j < image.numSubPages; ++j) {
-        const PageId id(image.id, image.logicalPageToSubPage(j, m_subPagesInOrder));
-        pages.append(PageInfo(id, image.metadata, image.numSubPages, image.leftHalfRemoved, image.rightHalfRemoved));
-      }
+  QMutexLocker locker(&m_mutex);
+  for (const ImageDesc& image : m_images) {
+    if (view == IMAGE_VIEW) {
+      pages.append(image.pageInfo());
+      continue;
     }
-  } else {
-    assert(view == IMAGE_VIEW);
-
-    QMutexLocker locker(&m_mutex);
-
-    const auto numImages = static_cast<int>(m_images.size());
-    for (int i = 0; i < numImages; ++i) {
-      const ImageDesc& image = m_images[i];
-      const PageId id(image.id, PageId::SINGLE_PAGE);
-      pages.append(PageInfo(id, image.metadata, image.numSubPages, image.leftHalfRemoved, image.rightHalfRemoved));
+    assert(image.numSubPages >= 1 && image.numSubPages <= 2);
+    for (int j = 0; j < image.numSubPages; ++j) {
+      pages.append(image.pageInfo(image.logicalPageToSubPage(j, m_subPagesInOrder)));
     }
   }
   return pages;
-}  // ProjectPages::toPageSequence
+}
+
+PageInfo ProjectPages::findImageInfo(const ImageId& id) const {
+  QMutexLocker locker(&m_mutex);
+  for (const ImageDesc& image : m_images) {
+    if (image.id == id) {
+      return image.pageInfo();
+    }
+  }
+  return PageInfo();
+}
 
 void ProjectPages::listRelinkablePaths(const VirtualFunction<void, const RelinkablePath&>& sink) const {
   // It's generally a bad idea to do callbacks while holding an internal mutex,
@@ -443,17 +440,13 @@ std::vector<PageInfo> ProjectPages::insertImageImpl(const ImageInfo& newImage,
   m_images.insert(it, imageDesc);
   modified = true;
 
-  PageInfo pageInfoTempl(PageId(newImage.id, PageId::SINGLE_PAGE), imageDesc.metadata, imageDesc.numSubPages,
-                         imageDesc.leftHalfRemoved, imageDesc.rightHalfRemoved);
-
   if (view == IMAGE_VIEW) {
-    logicalPages.push_back(pageInfoTempl);
+    logicalPages.push_back(imageDesc.pageInfo());
   } else {
     // The same pages as toPageSequence() has: the remaining half is the left or right one, not
     // the first or second in the reading order.
     for (int i = 0; i < imageDesc.numSubPages; ++i) {
-      pageInfoTempl.setId(PageId(newImage.id, imageDesc.logicalPageToSubPage(i, m_subPagesInOrder)));
-      logicalPages.push_back(pageInfoTempl);
+      logicalPages.push_back(imageDesc.pageInfo(imageDesc.logicalPageToSubPage(i, m_subPagesInOrder)));
     }
   }
   return logicalPages;
@@ -535,7 +528,7 @@ PageInfo ProjectPages::unremovePageImpl(const PageId& pageId, bool& modified) {
 
   image.numSubPages = 2;
   modified = true;
-  return PageInfo(pageId, image.metadata, image.numSubPages, image.leftHalfRemoved, image.rightHalfRemoved);
+  return image.pageInfo(pageId.subPage());
 }  // ProjectPages::unremovePageImpl
 
 /*========================= ProjectPages::ImageDesc ======================*/
