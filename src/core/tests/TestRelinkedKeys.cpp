@@ -3,8 +3,11 @@
 
 #include <ImageId.h>
 #include <PageId.h>
+#include <ProjectIdReader.h>
 #include <PropertySet.h>
 #include <RelinkedKeys.h>
+#include <filters/deskew/Settings.h>
+#include <filters/fix_orientation/Settings.h>
 #include <filters/output/Settings.h>
 #include <zones/SerializableSpline.h>
 #include <zones/Zone.h>
@@ -17,6 +20,7 @@
 #include <boost/test/unit_test.hpp>
 #include <map>
 #include <memory>
+#include <stdexcept>
 #include <unordered_map>
 
 #include "TestHelpers.h"
@@ -84,6 +88,70 @@ BOOST_AUTO_TEST_CASE(test_output_settings_relink_every_table) {
   const std::unique_ptr<output::OutputParams> movedOutput(settings.getOutputParams(moved));
   BOOST_REQUIRE(movedOutput);
   BOOST_TEST(movedOutput->outputImageParams().despeckleLevel() == 1.5);
+}
+
+BOOST_AUTO_TEST_CASE(filter_settings_load_only_known_direct_children_in_document_order) {
+  struct Reader final : ProjectIdReader {
+    ImageId imageId(int id) const override { return id == 1 ? ImageId("/scan.tif", 2) : ImageId(); }
+    PageId pageId(int id) const override {
+      if (id == 0 || id == 1) {
+        return PageId(imageId(1), id == 0 ? PageId::LEFT_PAGE : PageId::RIGHT_PAGE);
+      }
+      return PageId();
+    }
+  } reader;
+  QDomDocument doc;
+  BOOST_REQUIRE(doc.setContent(QStringLiteral(R"xml(
+    <filter algoContentBased="0">
+      <page id="0"><params angle="1"/></page>
+      <page id="1"><processing-params autoZonesFound="1"/></page>
+      <image id="1"><trim enabled="1" left="23"/><params angle="9"/></image>
+      <page id="0"><params angle="2"/></page>
+      <page id="0"/>
+      <page id="bad"><params angle="3"/></page>
+      <page><params angle="4"/></page>
+      <page id="77"><params angle="5"/></page>
+      <other><page id="0"><params angle="6"/></page></other>
+    </filter>)xml")));
+  const PageId left = reader.pageId(0);
+  const PageId right = reader.pageId(1);
+  deskew::Settings deskewSettings;
+  deskewSettings.load(reader, doc.documentElement());
+  const auto params = deskewSettings.getPageParams(left);
+  BOOST_REQUIRE(params);
+  BOOST_CHECK_EQUAL(params->deskewAngle(), 2.0);
+  BOOST_CHECK(params->detection() == deskew::DETECT_TOP_EDGE);
+  BOOST_CHECK(deskewSettings.isParamsNull(right));
+  BOOST_CHECK(deskewSettings.isParamsNull(PageId()));
+
+  fix_orientation::Settings orientation;
+  orientation.load(reader, doc.documentElement());
+  BOOST_CHECK_EQUAL(orientation.getTrim(reader.imageId(1)).left, 23);
+  output::Settings outputSettings;
+  outputSettings.load(reader, doc.documentElement());
+  BOOST_CHECK(outputSettings.isParamsNull(right));
+  BOOST_CHECK(outputSettings.getOutputProcessingParams(right).isAutoZonesFound());
+  BOOST_CHECK(!outputSettings.getOutputProcessingParams(left).isAutoZonesFound());
+}
+
+BOOST_AUTO_TEST_CASE(output_settings_keep_all_tables_on_failed_relink) {
+  struct FailingRelinker final : AbstractRelinker {
+    mutable int calls = 0;
+    QString substitutionPathFor(const RelinkablePath&) const override {
+      if (++calls == 2) {
+        throw std::runtime_error("second table failed");
+      }
+      return QStringLiteral("/new.tif");
+    }
+  } relinker;
+  const PageId page(ImageId("/original.tif"));
+  output::Settings settings;
+  settings.setDespeckleLevel(page, 2.5);
+  settings.setAutoZonesFound(page, true);
+  BOOST_CHECK_THROW(settings.performRelinking(relinker), std::runtime_error);
+  BOOST_CHECK_EQUAL(settings.getParams(page).despeckleLevel(), 2.5);
+  BOOST_CHECK(settings.getOutputProcessingParams(page).isAutoZonesFound());
+  BOOST_CHECK(settings.isParamsNull(PageId(ImageId("/new.tif"))));
 }
 
 BOOST_AUTO_TEST_SUITE_END()
