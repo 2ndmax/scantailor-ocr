@@ -75,7 +75,7 @@ set(ui_sources
     TabbedImageView.cpp TabbedImageView.h
     OptionsWidget.cpp OptionsWidget.h EnhancementControls.h ColorReductionControls.h
     PhotoAdjustmentsControls.cpp PhotoAdjustmentsControls.h
-    FilterUi.cpp FilterUi.h
+    FilterUi.cpp
     Thumbnail.cpp Thumbnail.h
     BinarizationMethods.cpp BinarizationMethods.h
     PictureZonePropDialog.cpp PictureZonePropDialog.h

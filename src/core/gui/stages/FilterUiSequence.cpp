@@ -10,18 +10,13 @@
 #include "ErrorWidget.h"
 #include "FilterOptionsWidget.h"
 #include "FilterResult.h"
+#include "FilterUiFactory.h"
 #include "FilterUiInterface.h"
 #include "IncompleteThumbnail.h"
 #include "LoadFileTask.h"
 #include "PageSelectionAccessor.h"
 #include "StageSequence.h"
 #include "ThumbnailDataBase.h"
-#include "filters/deskew/ui/FilterUi.h"
-#include "filters/fix_orientation/ui/FilterUi.h"
-#include "filters/output/ui/FilterUi.h"
-#include "filters/page_layout/ui/FilterUi.h"
-#include "filters/page_split/ui/FilterUi.h"
-#include "filters/select_content/ui/FilterUi.h"
 
 namespace {
 class ErrWidget : public ErrorWidget {
@@ -68,17 +63,17 @@ FilterUiSequence::FilterUiSequence(std::shared_ptr<StageSequence> stages,
     }
   };
   setFilterUi(m_stages->fixOrientationFilterIdx(),
-              std::make_unique<fix_orientation::FilterUi>(m_stages->fixOrientationFilter(), pageSelectionAccessor));
+              fix_orientation::createFilterUi(m_stages->fixOrientationFilter(), pageSelectionAccessor));
   setFilterUi(m_stages->pageSplitFilterIdx(),
-              std::make_unique<page_split::FilterUi>(m_stages->pageSplitFilter(), pageSelectionAccessor));
+              page_split::createFilterUi(m_stages->pageSplitFilter(), pageSelectionAccessor));
   setFilterUi(m_stages->deskewFilterIdx(),
-              std::make_unique<deskew::FilterUi>(m_stages->deskewFilter(), pageSelectionAccessor));
+              deskew::createFilterUi(m_stages->deskewFilter(), pageSelectionAccessor));
   setFilterUi(m_stages->selectContentFilterIdx(),
-              std::make_unique<select_content::FilterUi>(m_stages->selectContentFilter(), pageSelectionAccessor));
+              select_content::createFilterUi(m_stages->selectContentFilter(), pageSelectionAccessor));
   setFilterUi(m_stages->pageLayoutFilterIdx(),
-              std::make_unique<page_layout::FilterUi>(m_stages->pageLayoutFilter(), pageSelectionAccessor));
+              page_layout::createFilterUi(m_stages->pageLayoutFilter(), pageSelectionAccessor));
   setFilterUi(m_stages->outputFilterIdx(),
-              std::make_unique<output::FilterUi>(m_stages->outputFilter(), pageSelectionAccessor));
+              output::createFilterUi(m_stages->outputFilter(), pageSelectionAccessor));
 }
 
 FilterUiSequence::~FilterUiSequence() = default;

@@ -29,7 +29,7 @@ set(ui_sources
     AlignmentControls.h
     ImageView.cpp ImageView.h
     OptionsWidget.cpp OptionsWidget.h
-    FilterUi.cpp FilterUi.h
+    FilterUi.cpp
     Thumbnail.cpp Thumbnail.h
     ApplyDialog.h
     ApplyMarginsDialog.h)

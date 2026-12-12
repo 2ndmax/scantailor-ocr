@@ -27,7 +27,7 @@ set(ui_sources
     OptionsWidget.cpp OptionsWidget.h
     ApplyDialog.h
     OrientationDetectionDialog.cpp OrientationDetectionDialog.h
-    FilterUi.cpp FilterUi.h)
+    FilterUi.cpp)
 
 list(TRANSFORM ui_sources PREPEND "ui/")
 list(TRANSFORM ui_files PREPEND "ui/")

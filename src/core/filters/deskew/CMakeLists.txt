@@ -28,7 +28,7 @@ set(ui_sources
     ImageView.cpp ImageView.h
     Thumbnail.cpp Thumbnail.h
     OptionsWidget.cpp OptionsWidget.h
-    FilterUi.cpp FilterUi.h
+    FilterUi.cpp
     ApplyDialog.h)
 
 list(TRANSFORM ui_sources PREPEND "ui/")

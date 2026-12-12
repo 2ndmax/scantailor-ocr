@@ -1,7 +1,8 @@
 // Copyright (C) 2026  ScanTailor OCR contributors
 // Use of this source code is governed by the GNU GPLv3 license that can be found in the LICENSE file.
 
-#include "FilterUi.h"
+#include "FilterUiFactory.h"
+#include "StageUi.h"
 
 #include <utility>
 
@@ -16,53 +17,42 @@
 #include "Thumbnail.h"
 
 namespace page_split {
-FilterUi::FilterUi(std::shared_ptr<Filter> filter, const PageSelectionAccessor& pageSelectionAccessor)
-    : m_filter(std::move(filter)), m_pageSelectionAccessor(pageSelectionAccessor) {}
+class FilterUi final : public StageUi<Filter, OptionsWidget, TaskResult, ThumbnailData> {
+ public:
+  using StageUi::StageUi;
 
-FilterUi::~FilterUi() = default;
-
-void FilterUi::preUpdateUI(FilterUiInterface* ui, const PageInfo& pageInfo) {
-  optionsWidget()->preUpdateUI(pageInfo.id());
-  ui->setOptionsWidget(optionsWidget(), ui->KEEP_OWNERSHIP);
-}
-
-void FilterUi::showResult(FilterResult& result, FilterUiInterface* ui) {
-  // This function is executed from the GUI thread.
-  auto* const pageResult = dynamic_cast<TaskResult*>(&result);
-  if (!pageResult) {
-    return;
+ private:
+  OptionsWidget* createOptions() override {
+    return new OptionsWidget(m_filter->settings(), m_filter->pages(), m_selection);
   }
 
-  OptionsWidget* const optWidget = optionsWidget();
-  optWidget->postUpdateUI(pageResult->uiData());
-  ui->setOptionsWidget(optWidget, ui->KEEP_OWNERSHIP);
+  void prepare(OptionsWidget& widget, const PageInfo& pageInfo) override { widget.preUpdateUI(pageInfo.id()); }
 
-  auto view = new ImageView(pageResult->image(), pageResult->downscaledImage(), pageResult->xform(),
-                            pageResult->uiData().pageLayout(), pageResult->pages(), pageResult->pageInfo().imageId(),
-                            pageResult->pageInfo().leftHalfRemoved(), pageResult->pageInfo().rightHalfRemoved());
-  ui->setImageWidget(view, ui->TRANSFER_OWNERSHIP, pageResult->dbg());
+  void showPage(TaskResult* pageResult, OptionsWidget* optWidget, FilterUiInterface* ui) override {
+    optWidget->postUpdateUI(pageResult->uiData());
+    ui->setOptionsWidget(optWidget, ui->KEEP_OWNERSHIP);
 
-  QObject::connect(view, &ImageView::invalidateThumbnail, optWidget,
-                   qOverload<const PageInfo&>(&OptionsWidget::invalidateThumbnail));
-  QObject::connect(view, &ImageView::pageLayoutSetLocally, optWidget, &OptionsWidget::pageLayoutSetExternally);
-  QObject::connect(optWidget, &OptionsWidget::pageLayoutSetLocally, view, &ImageView::pageLayoutSetExternally);
-}
+    auto view = new ImageView(pageResult->image(), pageResult->downscaledImage(), pageResult->xform(),
+                              pageResult->uiData().pageLayout(), pageResult->pages(), pageResult->pageInfo().imageId(),
+                              pageResult->pageInfo().leftHalfRemoved(), pageResult->pageInfo().rightHalfRemoved());
+    ui->setImageWidget(view, ui->TRANSFER_OWNERSHIP, pageResult->dbg());
 
-OptionsWidget* FilterUi::optionsWidget() {
-  if (m_optionsWidget.get() == nullptr) {
-    m_optionsWidget.reset(new OptionsWidget(m_filter->settings(), m_filter->pages(), m_pageSelectionAccessor));
+    QObject::connect(view, &ImageView::invalidateThumbnail, optWidget,
+                     qOverload<const PageInfo&>(&OptionsWidget::invalidateThumbnail));
+    QObject::connect(view, &ImageView::pageLayoutSetLocally, optWidget, &OptionsWidget::pageLayoutSetExternally);
+    QObject::connect(optWidget, &OptionsWidget::pageLayoutSetLocally, view, &ImageView::pageLayoutSetExternally);
   }
-  return m_optionsWidget.get();
-}
 
-std::unique_ptr<QGraphicsItem> FilterUi::createThumbnail(const ThumbnailDataBase& data,
-                                                         std::shared_ptr<ThumbnailPixmapCache> cache,
-                                                         const QSizeF& maxSize) const {
-  const auto* stepData = dynamic_cast<const ThumbnailData*>(&data);
-  if (!stepData) {
-    return nullptr;
+  std::unique_ptr<QGraphicsItem> drawThumbnail(const ThumbnailData* stepData,
+                                               std::shared_ptr<ThumbnailPixmapCache> cache,
+                                               const QSizeF& maxSize) const override {
+    return std::make_unique<Thumbnail>(std::move(cache), maxSize, stepData->imageId(), stepData->xform(),
+                                       stepData->layout(), stepData->leftHalfRemoved(), stepData->rightHalfRemoved());
   }
-  return std::make_unique<Thumbnail>(std::move(cache), maxSize, stepData->imageId(), stepData->xform(),
-                                     stepData->layout(), stepData->leftHalfRemoved(), stepData->rightHalfRemoved());
+};
+
+std::unique_ptr<AbstractFilterUi> createFilterUi(std::shared_ptr<Filter> filter,
+                                                 const PageSelectionAccessor& selection) {
+  return std::make_unique<FilterUi>(std::move(filter), selection);
 }
 }  // namespace page_split

@@ -19,7 +19,7 @@
 #include <filters/fix_orientation/Settings.h>
 #include <filters/fix_orientation/Task.h>
 #include <filters/fix_orientation/ui/ApplyDialog.h>
-#include <filters/fix_orientation/ui/FilterUi.h>
+#include <FilterUiFactory.h>
 #include <filters/fix_orientation/ui/ImageView.h>
 #include <filters/fix_orientation/ui/OptionsWidget.h>
 #include <filters/fix_orientation/ui/OrientationDetectionDialog.h>
@@ -180,15 +180,15 @@ void TestFixOrientationQt::testViewFollowsChangesDuringLoading() {
   const ImageId image("page.png");
   const PageInfo info(pageInfo(image, QSize(400, 300)));
   RecordingUi ui;
-  FilterUi filterUi(filter, PageSelectionAccessor(nullptr));
-  filterUi.preUpdateUI(&ui, info);
+  auto filterUi = createFilterUi(filter, PageSelectionAccessor(nullptr));
+  filterUi->preUpdateUI(&ui, info);
 
   QImage pixels(400, 300, QImage::Format_RGB32);
   pixels.fill(Qt::white);
   const FilterResultPtr result
       = filter->createTask(info.id(), nullptr, false)->process(NullTaskStatus(), FilterData(pixels));
 
-  OptionsWidget* widget = filterUi.optionsWidget();
+  auto* widget = dynamic_cast<OptionsWidget*>(ui.optionsWidget);
   QVERIFY(widget != nullptr);
   auto* const rotateRight = widget->findChild<QAbstractButton*>("rotateRightBtn");
   auto* const trimEnabled = widget->findChild<QCheckBox*>("trimEnabledCheck");
@@ -198,7 +198,7 @@ void TestFixOrientationQt::testViewFollowsChangesDuringLoading() {
   QVERIFY(top != nullptr);
   rotateRight->click();
   result->updateUI(&ui);
-  filterUi.showResult(*result, &ui);
+  filterUi->showResult(*result, &ui);
 
   RotationCollector collector;
   filter->createCacheDrivenTask(nullptr)->process(info, &collector);

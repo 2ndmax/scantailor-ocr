@@ -37,7 +37,7 @@ set(ui_sources
     Thumbnail.cpp Thumbnail.h
     OptionsWidget.cpp OptionsWidget.h
     SplitModeDialog.cpp SplitModeDialog.h
-    FilterUi.cpp FilterUi.h)
+    FilterUi.cpp)
 
 list(TRANSFORM ui_sources PREPEND "ui/")
 list(TRANSFORM ui_files PREPEND "ui/")

@@ -22,7 +22,7 @@ set(gui_sources
     NativeColorScheme.cpp NativeColorScheme.h
     ColorSchemeManager.cpp ColorSchemeManager.h
     WidgetUtils.cpp WidgetUtils.h
-    AbstractFilterUi.h
+    AbstractFilterUi.h FilterUiFactory.h StageUi.h
     AccentFrameButton.h
     ChangedStateItemDelegate.h
     SkinnedButton.cpp SkinnedButton.h
