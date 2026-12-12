@@ -26,6 +26,7 @@ target_link_libraries(page_layout PUBLIC core_base output)
 target_include_directories(page_layout PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")
 # What the main window shows of the step.
 set(ui_sources
+    AlignmentControls.h
     ImageView.cpp ImageView.h
     OptionsWidget.cpp OptionsWidget.h
     FilterUi.cpp FilterUi.h

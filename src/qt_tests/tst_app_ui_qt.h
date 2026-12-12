@@ -16,6 +16,7 @@ class TestAppUiQt : public QObject {
   void testExportViewClearsStatusOnRowRemoval();
   void testProjectFilesDialogSanitizesPathsStopsTimersAndChecksOutDirFirst();
   void testMainWindowHidesRemovedKeepOwnershipWidgetsAndGuardsAutoImport();
+  void testProfileAlignmentRoundTrip();
   void testDefaultParamsDialogOpenSwitchTabsAndInteract();
   void testRelinkingModelTreePrefixReplaceAndMergeRejection();
   void testRelinkingDialogShowFilterAndEdit();

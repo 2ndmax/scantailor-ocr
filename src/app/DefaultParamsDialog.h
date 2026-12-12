@@ -13,7 +13,7 @@
 #include <QWidget>
 #include <list>
 #include <set>
-#include <unordered_map>
+#include <filters/page_layout/ui/AlignmentControls.h>
 #include <utility>
 #include <vector>
 
@@ -163,14 +163,6 @@ class DefaultParamsDialog : public QDialog, private Ui::DefaultParamsDialog {
 
   void setRotationPixmap();
 
-  void updateAlignmentButtonsEnabled();
-
-  void updateAutoModeButtons();
-
-  void updateAlignmentModeEnabled();
-
-  QToolButton* getCheckedAlignmentButton() const;
-
   void setLinkButtonLinked(QToolButton* button, bool linked);
 
   void loadParams(const DefaultParams& stored);
@@ -205,8 +197,7 @@ class DefaultParamsDialog : public QDialog, private Ui::DefaultParamsDialog {
   bool m_leftRightLinkEnabled;
   bool m_topBottomLinkEnabled;
   OrthogonalRotation m_orthogonalRotation;
-  std::unordered_map<QToolButton*, page_layout::Alignment> m_alignmentByButton;
-  QButtonGroup* m_alignmentButtonGroup;
+  page_layout::AlignmentControls m_alignmentControls;
   DefaultParamsProfileManager m_profileManager;
   // The output resolution shown before the current editing, restored after an invalid value.
   int m_outputDpi = 600;

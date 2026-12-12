@@ -255,6 +255,26 @@ void TestAppUiQt::testMainWindowHidesRemovedKeepOwnershipWidgetsAndGuardsAutoImp
   QCOMPARE(auto_import_utils::countImagesWithoutDpi(*pages), 0);
 }
 
+void TestAppUiQt::testProfileAlignmentRoundTrip() {
+  using page_layout::Alignment;
+  QDialog dialog;
+  Ui::DefaultParamsDialog form;
+  form.setupUi(&dialog);
+  page_layout::AlignmentControls controls;
+  controls.setup(form);
+  Alignment scaled(Alignment::BOTTOM, Alignment::RIGHT);
+  scaled.setScaleToFit(true);
+  Alignment off(Alignment::TOP, Alignment::LEFT);
+  off.setNull(true);
+  controls.load(scaled);
+  QVERIFY(form.alignBottomRightBtn->isChecked());
+  QVERIFY(controls.value() == scaled);
+  controls.load(off);
+  QVERIFY(form.alignTopLeftBtn->isChecked());
+  QVERIFY(!form.alignTopLeftBtn->isEnabled());
+  QVERIFY(controls.value() == off);
+}
+
 void TestAppUiQt::testDefaultParamsDialogOpenSwitchTabsAndInteract() {
   DefaultParamsDialog dialog;
   dialog.show();

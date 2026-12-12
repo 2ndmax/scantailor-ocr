@@ -45,24 +45,8 @@ OptionsWidget::OptionsWidget(std::shared_ptr<Settings> settings,
 
   updateLinkDisplay(topBottomLink, m_topBottomLinked);
   updateLinkDisplay(leftRightLink, m_leftRightLinked);
-  updateAlignmentButtonsEnabled();
-
-  core::CoreUtils::mapSetValue(m_alignmentByButton, alignTopLeftBtn, Alignment(Alignment::TOP, Alignment::LEFT));
-  core::CoreUtils::mapSetValue(m_alignmentByButton, alignTopBtn, Alignment(Alignment::TOP, Alignment::HCENTER));
-  core::CoreUtils::mapSetValue(m_alignmentByButton, alignTopRightBtn, Alignment(Alignment::TOP, Alignment::RIGHT));
-  core::CoreUtils::mapSetValue(m_alignmentByButton, alignLeftBtn, Alignment(Alignment::VCENTER, Alignment::LEFT));
-  core::CoreUtils::mapSetValue(m_alignmentByButton, alignCenterBtn, Alignment(Alignment::VCENTER, Alignment::HCENTER));
-  core::CoreUtils::mapSetValue(m_alignmentByButton, alignRightBtn, Alignment(Alignment::VCENTER, Alignment::RIGHT));
-  core::CoreUtils::mapSetValue(m_alignmentByButton, alignBottomLeftBtn, Alignment(Alignment::BOTTOM, Alignment::LEFT));
-  core::CoreUtils::mapSetValue(m_alignmentByButton, alignBottomBtn, Alignment(Alignment::BOTTOM, Alignment::HCENTER));
-  core::CoreUtils::mapSetValue(m_alignmentByButton, alignBottomRightBtn,
-                               Alignment(Alignment::BOTTOM, Alignment::RIGHT));
-
-  m_alignmentButtonGroup = new QButtonGroup(this);
-  for (const auto& buttonAndAlignment : m_alignmentByButton) {
-    m_alignmentButtonGroup->addButton(buttonAndAlignment.first);
-  }
-
+  m_alignmentControls.setup<Ui::OptionsWidget>(*this);
+  m_alignmentControls.update(m_alignment);
 
   setupUiConnections();
 
@@ -86,35 +70,7 @@ void OptionsWidget::preUpdateUI(const PageInfo& pageInfo, const Margins& margins
   m_marginsMM = marginsMm;
   m_alignment = alignment;
 
-  const Alignment::Vertical targetVertical = alignment.isAutoVertical() ? Alignment::VCENTER : alignment.vertical();
-  const Alignment::Horizontal targetHorizontal
-      = alignment.isAutoHorizontal() ? Alignment::HCENTER : alignment.horizontal();
-  for (const auto& [button, btnAlignment] : m_alignmentByButton) {
-    if ((btnAlignment.vertical() == targetVertical) && (btnAlignment.horizontal() == targetHorizontal)) {
-      button->setChecked(true);
-      break;
-    }
-  }
-
-  updateMatchSizeDisplay();
-
-  if (alignment.horizontal() == Alignment::HAUTO) {
-    hAlignmentModeCB->setCurrentIndex(0);
-  } else if (alignment.horizontal() == Alignment::HORIGINAL) {
-    hAlignmentModeCB->setCurrentIndex(2);
-  } else {
-    hAlignmentModeCB->setCurrentIndex(1);
-  }
-  if (alignment.vertical() == Alignment::VAUTO) {
-    vAlignmentModeCB->setCurrentIndex(0);
-  } else if (alignment.vertical() == Alignment::VORIGINAL) {
-    vAlignmentModeCB->setCurrentIndex(2);
-  } else {
-    vAlignmentModeCB->setCurrentIndex(1);
-  }
-
-  updateAlignmentModeEnabled();
-  updateAutoModeButtons();
+  m_alignmentControls.load(alignment);
 
   autoMargins->setChecked(m_settings->isPageAutoMarginsEnabled(m_pageId));
   updateMarginsControlsEnabled();
@@ -242,23 +198,13 @@ void OptionsWidget::leftRightLinkClicked() {
   emit leftRightLinkToggled(m_leftRightLinked);
 }
 
-void OptionsWidget::matchSizeModeChanged(const int index) {
-  m_alignment.setNull(index == MATCH_SIZE_OFF);
-  m_alignment.setScaleToFit(index == MATCH_SIZE_SCALE);
-
-  updateAlignmentModeEnabled();
+void OptionsWidget::matchSizeModeChanged(int) {
+  const auto match = m_alignmentControls.value();
+  m_alignment.setNull(match.isNull());
+  m_alignment.setScaleToFit(match.isScaleToFit());
+  m_alignmentControls.update(m_alignment);
   emit alignmentChanged(m_alignment);
   updateScaleFactorDisplay();
-}
-
-void OptionsWidget::updateMatchSizeDisplay() {
-  if (m_alignment.isNull()) {
-    matchSizeModeCB->setCurrentIndex(MATCH_SIZE_OFF);
-  } else if (m_alignment.isScaleToFit()) {
-    matchSizeModeCB->setCurrentIndex(MATCH_SIZE_SCALE);
-  } else {
-    matchSizeModeCB->setCurrentIndex(MATCH_SIZE_FILL);
-  }
 }
 
 void OptionsWidget::updateScaleFactorDisplay() {
@@ -335,64 +281,14 @@ void OptionsWidget::autoMarginsToggled(bool checked) {
   emit reloadRequested();
 }
 
-void OptionsWidget::horizontalAlignmentModeChanged(int idx) {
-  switch (idx) {
-    case 0:
-      m_alignment.setHorizontal(Alignment::HAUTO);
-      updateAutoModeButtons();
-      break;
-    case 1:
-      m_alignment.setHorizontal(m_alignmentByButton.at(getCheckedAlignmentButton()).horizontal());
-      break;
-    case 2:
-      m_alignment.setHorizontal(Alignment::HORIGINAL);
-      updateAutoModeButtons();
-      break;
-    default:
-      break;
+void OptionsWidget::alignmentModeChanged() {
+  const Alignment position = m_alignmentControls.value();
+  m_alignment.setHorizontal(position.horizontal());
+  m_alignment.setVertical(position.vertical());
+  {
+    auto block = m_connectionManager.getScopedBlock();
+    m_alignmentControls.update(m_alignment);
   }
-
-  updateAlignmentButtonsEnabled();
-  emit alignmentChanged(m_alignment);
-}
-
-void OptionsWidget::verticalAlignmentModeChanged(int idx) {
-  switch (idx) {
-    case 0:
-      m_alignment.setVertical(Alignment::VAUTO);
-      updateAutoModeButtons();
-      break;
-    case 1:
-      m_alignment.setVertical(m_alignmentByButton.at(getCheckedAlignmentButton()).vertical());
-      break;
-    case 2:
-      m_alignment.setVertical(Alignment::VORIGINAL);
-      updateAutoModeButtons();
-      break;
-    default:
-      break;
-  }
-
-  updateAlignmentButtonsEnabled();
-  emit alignmentChanged(m_alignment);
-}
-
-void OptionsWidget::alignmentButtonClicked() {
-  auto* const button = dynamic_cast<QToolButton*>(sender());
-  assert(button);
-
-  const Alignment& alignment = m_alignmentByButton.at(button);
-
-  if (m_alignment.isAutoVertical()) {
-    m_alignment.setHorizontal(alignment.horizontal());
-  } else if (m_alignment.isAutoHorizontal()) {
-    m_alignment.setVertical(alignment.vertical());
-  } else {
-    // Only the position; "Fill with margins" or "Scale" stays.
-    m_alignment.setHorizontal(alignment.horizontal());
-    m_alignment.setVertical(alignment.vertical());
-  }
-
   emit alignmentChanged(m_alignment);
 }
 
@@ -528,7 +424,7 @@ void OptionsWidget::updateCommonSizeDisplay() {
       height = std::round(height * 10) / 10;
       break;
   }
-  commonSizeValue->setText(QStringLiteral(u"%1 × %2 %3").arg(width).arg(height).arg(unitsToLocalizedString(units)));
+  commonSizeValue->setText(QStringLiteral(u"%1 Ã— %2 %3").arg(width).arg(height).arg(unitsToLocalizedString(units)));
 }
 
 void OptionsWidget::updateMarginsDisplay() {
@@ -556,21 +452,6 @@ void OptionsWidget::updateLinkDisplay(QToolButton* button, const bool linked) {
   button->setIcon(linked ? m_chainIcon : m_brokenChainIcon);
 }
 
-void OptionsWidget::updateAlignmentButtonsEnabled() {
-  bool enableHorizontalButtons = !m_alignment.isAutoHorizontal() && !m_alignment.isNull();
-  bool enableVerticalButtons = !m_alignment.isAutoVertical() && !m_alignment.isNull();
-
-  alignTopLeftBtn->setEnabled(enableHorizontalButtons && enableVerticalButtons);
-  alignTopBtn->setEnabled(enableVerticalButtons);
-  alignTopRightBtn->setEnabled(enableHorizontalButtons && enableVerticalButtons);
-  alignLeftBtn->setEnabled(enableHorizontalButtons);
-  alignCenterBtn->setEnabled(enableHorizontalButtons || enableVerticalButtons);
-  alignRightBtn->setEnabled(enableHorizontalButtons);
-  alignBottomLeftBtn->setEnabled(enableHorizontalButtons && enableVerticalButtons);
-  alignBottomBtn->setEnabled(enableVerticalButtons);
-  alignBottomRightBtn->setEnabled(enableHorizontalButtons && enableVerticalButtons);
-}
-
 void OptionsWidget::updateMarginsControlsEnabled() {
   const bool enabled = !m_settings->isPageAutoMarginsEnabled(m_pageId);
 
@@ -590,8 +471,8 @@ void OptionsWidget::setupUiConnections() {
   CONNECT(leftMarginSpinBox, &QDoubleSpinBox::valueChanged, this, &OptionsWidget::horMarginsChanged);
   CONNECT(rightMarginSpinBox, &QDoubleSpinBox::valueChanged, this, &OptionsWidget::horMarginsChanged);
   CONNECT(autoMargins, &QAbstractButton::toggled, this, &OptionsWidget::autoMarginsToggled);
-  CONNECT(hAlignmentModeCB, &QComboBox::currentIndexChanged, this, &OptionsWidget::horizontalAlignmentModeChanged);
-  CONNECT(vAlignmentModeCB, &QComboBox::currentIndexChanged, this, &OptionsWidget::verticalAlignmentModeChanged);
+  CONNECT(hAlignmentModeCB, &QComboBox::currentIndexChanged, this, &OptionsWidget::alignmentModeChanged);
+  CONNECT(vAlignmentModeCB, &QComboBox::currentIndexChanged, this, &OptionsWidget::alignmentModeChanged);
   CONNECT(topBottomLink, &QAbstractButton::clicked, this, &OptionsWidget::topBottomLinkClicked);
   CONNECT(leftRightLink, &QAbstractButton::clicked, this, &OptionsWidget::leftRightLinkClicked);
   CONNECT(applyMarginsBtn, &QAbstractButton::clicked, this, &OptionsWidget::showApplyMarginsDialog);
@@ -608,9 +489,7 @@ void OptionsWidget::setupUiConnections() {
   CONNECT(targetHeightSpinBox, &QDoubleSpinBox::valueChanged, this, &OptionsWidget::outputSizeFieldChanged);
   CONNECT(maxEnlargeSpinBox, &QSpinBox::valueChanged, this, &OptionsWidget::outputSizeFieldChanged);
   CONNECT(minReduceSpinBox, &QSpinBox::valueChanged, this, &OptionsWidget::outputSizeFieldChanged);
-  for (const auto& kv : m_alignmentByButton) {
-    CONNECT(kv.first, &QAbstractButton::clicked, this, &OptionsWidget::alignmentButtonClicked);
-  }
+  CONNECT(&m_alignmentControls.buttons(), &QButtonGroup::buttonClicked, this, &OptionsWidget::alignmentModeChanged);
 }
 
 #undef CONNECT
@@ -631,66 +510,8 @@ const Alignment& OptionsWidget::alignment() const {
   return m_alignment;
 }
 
-void OptionsWidget::updateAutoModeButtons() {
-  auto block = m_connectionManager.getScopedBlock();
-
-  if (m_alignment.isAutoVertical() && m_alignment.isAutoHorizontal()) {
-    alignCenterBtn->setChecked(true);
-  } else if (m_alignment.isAutoVertical() && !m_alignment.isAutoHorizontal()) {
-    switch (m_alignmentByButton.at(getCheckedAlignmentButton()).horizontal()) {
-      case Alignment::LEFT:
-        alignLeftBtn->setChecked(true);
-        break;
-      case Alignment::RIGHT:
-        alignRightBtn->setChecked(true);
-        break;
-      default:
-        alignCenterBtn->setChecked(true);
-        break;
-    }
-  } else if (m_alignment.isAutoHorizontal() && !m_alignment.isAutoVertical()) {
-    switch (m_alignmentByButton.at(getCheckedAlignmentButton()).vertical()) {
-      case Alignment::TOP:
-        alignTopBtn->setChecked(true);
-        break;
-      case Alignment::BOTTOM:
-        alignBottomBtn->setChecked(true);
-        break;
-      default:
-        alignCenterBtn->setChecked(true);
-        break;
-    }
-  }
-}
-
-QToolButton* OptionsWidget::getCheckedAlignmentButton() const {
-  auto* checkedButton = dynamic_cast<QToolButton*>(m_alignmentButtonGroup->checkedButton());
-  if (!checkedButton) {
-    checkedButton = alignCenterBtn;
-  }
-  return checkedButton;
-}
-
-void OptionsWidget::updateAlignmentModeEnabled() {
-  const bool isAlignmentNull = m_alignment.isNull();
-
-  vAlignmentModeCB->setEnabled(!isAlignmentNull);
-  hAlignmentModeCB->setEnabled(!isAlignmentNull);
-
-  updateAlignmentButtonsEnabled();
-}
-
 void OptionsWidget::setupIcons() {
   auto& iconProvider = IconProvider::getInstance();
-  alignTopLeftBtn->setIcon(iconProvider.getIcon("stock-gravity-north-west"));
-  alignTopBtn->setIcon(iconProvider.getIcon("stock-gravity-north"));
-  alignTopRightBtn->setIcon(iconProvider.getIcon("stock-gravity-north-east"));
-  alignRightBtn->setIcon(iconProvider.getIcon("stock-gravity-east"));
-  alignBottomRightBtn->setIcon(iconProvider.getIcon("stock-gravity-south-east"));
-  alignBottomBtn->setIcon(iconProvider.getIcon("stock-gravity-south"));
-  alignBottomLeftBtn->setIcon(iconProvider.getIcon("stock-gravity-south-west"));
-  alignLeftBtn->setIcon(iconProvider.getIcon("stock-gravity-west"));
-  alignCenterBtn->setIcon(iconProvider.getIcon("stock-center"));
   m_chainIcon = iconProvider.getIcon("stock-vchain");
   m_brokenChainIcon = iconProvider.getIcon("stock-vchain-broken");
 }

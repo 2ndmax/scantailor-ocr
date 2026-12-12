@@ -14,7 +14,7 @@
 #include <QWidget>
 #include <memory>
 #include <set>
-#include <unordered_map>
+#include <filters/page_layout/ui/AlignmentControls.h>
 
 #include "../Alignment.h"
 #include "FilterOptionsWidget.h"
@@ -80,9 +80,7 @@ class OptionsWidget : public FilterOptionsWidget, public UnitsListener, private 
 
   void autoMarginsToggled(bool checked);
 
-  void horizontalAlignmentModeChanged(int idx);
-
-  void verticalAlignmentModeChanged(int idx);
+  void alignmentModeChanged();
 
   void topBottomLinkClicked();
 
@@ -93,8 +91,6 @@ class OptionsWidget : public FilterOptionsWidget, public UnitsListener, private 
   void showApplyMatchSizeDialog();
 
   void applyMatchSize(const std::set<PageId>& pages);
-
-  void alignmentButtonClicked();
 
   void showApplyMarginsDialog();
 
@@ -119,32 +115,17 @@ class OptionsWidget : public FilterOptionsWidget, public UnitsListener, private 
   void applyAlignment(const std::set<PageId>& pages);
 
  private:
-  // The entries of the list "Match size".
-  enum MatchSizeMode { MATCH_SIZE_OFF, MATCH_SIZE_FILL, MATCH_SIZE_SCALE };
-
-  using AlignmentByButton = std::unordered_map<QToolButton*, Alignment>;
-
   void updateMarginsDisplay();
 
   void updateLinkDisplay(QToolButton* button, bool linked);
 
-  void updateAlignmentButtonsEnabled();
-
   void updateMarginsControlsEnabled();
-
-  void updateAutoModeButtons();
-
-  void updateAlignmentModeEnabled();
-
-  void updateMatchSizeDisplay();
 
   // The output size group: common size, own target size and limits.
   void updateOutputSizeDisplay();
 
   // The factor this page is scaled with, from its current margins and alignment.
   void updateScaleFactorDisplay();
-
-  QToolButton* getCheckedAlignmentButton() const;
 
   void setupUiConnections();
 
@@ -165,7 +146,7 @@ class OptionsWidget : public FilterOptionsWidget, public UnitsListener, private 
   PageSelectionAccessor m_pageSelectionAccessor;
   QIcon m_chainIcon;
   QIcon m_brokenChainIcon;
-  AlignmentByButton m_alignmentByButton;
+  page_layout::AlignmentControls m_alignmentControls;
   PageId m_pageId;
   Dpi m_dpi;
   QSize m_sourceImagePixelSize;
@@ -176,7 +157,6 @@ class OptionsWidget : public FilterOptionsWidget, public UnitsListener, private 
   Alignment m_alignment;
   bool m_leftRightLinked;
   bool m_topBottomLinked;
-  QButtonGroup* m_alignmentButtonGroup;
 
   ConnectionManager m_connectionManager;
 };
