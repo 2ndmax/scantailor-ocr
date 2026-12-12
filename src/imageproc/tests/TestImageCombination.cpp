@@ -134,6 +134,69 @@ BOOST_AUTO_TEST_CASE(test_indexed8_mixed_with_rgb32_foreground) {
   BOOST_CHECK_EQUAL(fullMixed.pixel(2, 0), qRgb(60, 60, 60));
 }
 
+BOOST_AUTO_TEST_CASE(mask_selects_white_and_crosses_word_and_row_boundaries) {
+  const QSize size(35, 2);
+  const QRgb gray = qRgb(90, 90, 90);
+  const QRgb black = qRgb(0, 0, 0);
+  const QRgb white = qRgb(255, 255, 255);
+  BinaryImage mask(size, WHITE);
+  mask.setPixel(31, 1, BLACK);
+  mask.setPixel(32, 1, BLACK);
+  BinaryImage mono(size, WHITE);
+  mono.setPixel(31, 1, BLACK);
+  mono.setPixel(33, 1, BLACK);
+
+  QImage indexed(size, QImage::Format_Indexed8);
+  indexed.setColorTable({gray, white, black});
+  indexed.fill(1);
+  indexed.setPixel(31, 1, 2);
+  indexed.setPixel(33, 1, 2);
+  const QImage rgb = indexed.convertToFormat(QImage::Format_ARGB32);
+  int pixels[70]{};
+  for (int i = 0; i < 70; ++i) {
+    pixels[i] = (i == 66 || i == 68) ? 0 : 255;
+  }
+  const QImage grayImage = makeGrayImage(pixels, 35, 2);
+  for (auto background : {indexed, rgb, grayImage}) {
+    background.fill(background.depth() == 8 ? (background.colorCount() == 256 ? 90u : 0u) : gray);
+    const QRgb original = background.pixel(0, 0);
+    for (bool masked : {false, true}) {
+      auto check = [&](const auto& foreground) {
+        QImage result = background;
+        if (masked) {
+          combineImages(result, foreground, mask);
+        } else {
+          combineImages(result, foreground);
+        }
+        BOOST_CHECK_EQUAL(result.pixel(31, 0), original);
+        BOOST_CHECK_EQUAL(result.pixel(31, 1), black);
+        BOOST_CHECK_EQUAL(result.pixel(32, 1), masked ? white : original);
+        BOOST_CHECK_EQUAL(result.pixel(33, 1), masked ? original : black);
+      };
+      check(mono);
+      check(indexed);
+      check(rgb);
+      check(grayImage);
+    }
+    applyMask(background, mask, WHITE);
+    BOOST_CHECK_EQUAL(background.pixel(31, 1), original);
+    BOOST_CHECK_EQUAL(background.pixel(33, 1), white);
+  }
+}
+
+BOOST_AUTO_TEST_CASE(mask_skips_invalid_palette_entries) {
+  QImage source(2, 1, QImage::Format_Indexed8);
+  source.setColorTable({qRgb(1, 2, 3)});
+  source.fill(1);
+  QImage target(2, 1, QImage::Format_RGB32);
+  target.fill(Qt::white);
+  BinaryImage mask(2, 1, WHITE);
+  BOOST_CHECK_NO_THROW(combineImages(target, source, mask));
+  mask.setPixel(1, 0, BLACK);
+  BOOST_CHECK_THROW(combineImages(target, source, mask), std::invalid_argument);
+  BOOST_CHECK_THROW(combineImages(target, source), std::invalid_argument);
+}
+
 BOOST_AUTO_TEST_SUITE_END()
 }  // namespace tests
 }  // namespace imageproc
