@@ -7,12 +7,10 @@
 
 #include <utility>
 
-#include "AbstractFilterDataCollector.h"
 #include "PageInfo.h"
 #include "Settings.h"
 #include "ThumbnailCollector.h"
 #include "ThumbnailData.h"
-#include "ThumbnailDataBase.h"
 #include "select_content/CacheDrivenTask.h"
 
 namespace deskew {
@@ -20,17 +18,13 @@ CacheDrivenTask::CacheDrivenTask(std::shared_ptr<Settings> settings,
                                  std::shared_ptr<select_content::CacheDrivenTask> nextTask)
     : m_nextTask(std::move(nextTask)), m_settings(std::move(settings)) {}
 
-CacheDrivenTask::~CacheDrivenTask() = default;
-
 void CacheDrivenTask::process(const PageInfo& pageInfo,
                               AbstractFilterDataCollector* collector,
                               const ImageTransformation& xform) {
   const Dependencies deps(xform.preCropArea(), xform.preRotation());
   std::unique_ptr<Params> params(m_settings->getPageParams(pageInfo.id()));
   if (!params || params->needsRemeasure(deps)) {
-    if (auto* thumbCol = dynamic_cast<ThumbnailCollector*>(collector)) {
-      thumbCol->processThumbnail(std::make_unique<IncompleteThumbnailData>(pageInfo.imageId(), xform));
-    }
+    ThumbnailCollector::reportIncomplete(collector, pageInfo.imageId(), xform);
     return;
   }
 

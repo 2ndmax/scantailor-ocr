@@ -6,7 +6,6 @@
 #include <QFileInfo>
 #include <utility>
 
-#include "AbstractFilterDataCollector.h"
 #include "GeometryCollector.h"
 #include "OutputGenerator.h"
 #include "OutputParams.h"
@@ -17,13 +16,10 @@
 #include "Settings.h"
 #include "ThumbnailCollector.h"
 #include "ThumbnailData.h"
-#include "ThumbnailDataBase.h"
 
 namespace output {
 CacheDrivenTask::CacheDrivenTask(std::shared_ptr<Settings> settings, const OutputFileNameGenerator& outFileNameGen)
     : m_settings(std::move(settings)), m_outFileNameGen(outFileNameGen) {}
-
-CacheDrivenTask::~CacheDrivenTask() = default;
 
 void CacheDrivenTask::process(const PageInfo& pageInfo,
                               AbstractFilterDataCollector* collector,

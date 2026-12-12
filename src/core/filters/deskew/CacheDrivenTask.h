@@ -26,7 +26,7 @@ class CacheDrivenTask {
  public:
   CacheDrivenTask(std::shared_ptr<Settings> settings, std::shared_ptr<select_content::CacheDrivenTask> nextTask);
 
-  virtual ~CacheDrivenTask();
+  virtual ~CacheDrivenTask() = default;
 
   void process(const PageInfo& pageInfo, AbstractFilterDataCollector* collector, const ImageTransformation& xform);
 

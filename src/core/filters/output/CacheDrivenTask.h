@@ -23,7 +23,7 @@ class CacheDrivenTask {
  public:
   CacheDrivenTask(std::shared_ptr<Settings> settings, const OutputFileNameGenerator& outFileNameGen);
 
-  virtual ~CacheDrivenTask();
+  virtual ~CacheDrivenTask() = default;
 
   void process(const PageInfo& pageInfo,
                AbstractFilterDataCollector* collector,

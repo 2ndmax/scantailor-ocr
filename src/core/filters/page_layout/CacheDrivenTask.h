@@ -27,7 +27,7 @@ class CacheDrivenTask {
  public:
   CacheDrivenTask(std::shared_ptr<output::CacheDrivenTask> nextTask, std::shared_ptr<Settings> settings);
 
-  virtual ~CacheDrivenTask();
+  virtual ~CacheDrivenTask() = default;
 
   void process(const PageInfo& pageInfo,
                AbstractFilterDataCollector* collector,

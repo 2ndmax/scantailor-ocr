@@ -7,11 +7,18 @@
 #include <memory>
 
 #include "AbstractFilterDataCollector.h"
-
-class ThumbnailDataBase;
+#include "ThumbnailDataBase.h"
 
 class ThumbnailCollector : public AbstractFilterDataCollector {
  public:
+  static void reportIncomplete(AbstractFilterDataCollector* collector,
+                               const ImageId& imageId,
+                               const ImageTransformation& xform) {
+    if (auto* thumbnails = dynamic_cast<ThumbnailCollector*>(collector)) {
+      thumbnails->processThumbnail(std::make_unique<IncompleteThumbnailData>(imageId, xform));
+    }
+  }
+
   /** What the thumbnail of the page shows; the user interface draws it. */
   virtual void processThumbnail(std::unique_ptr<ThumbnailDataBase> thumbnail) = 0;
 };

@@ -29,7 +29,7 @@ class CacheDrivenTask {
                   std::shared_ptr<ProjectPages> projectPages,
                   std::shared_ptr<deskew::CacheDrivenTask> nextTask);
 
-  virtual ~CacheDrivenTask();
+  virtual ~CacheDrivenTask() = default;
 
   void process(const PageInfo& pageInfo, AbstractFilterDataCollector* collector, const ImageTransformation& xform);
 

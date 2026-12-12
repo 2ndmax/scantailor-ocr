@@ -5,7 +5,6 @@
 
 #include <utility>
 
-#include "AbstractFilterDataCollector.h"
 #include "ImageTransformation.h"
 #include "PageInfo.h"
 #include "PageOrientationCollector.h"
@@ -19,8 +18,6 @@ namespace fix_orientation {
 CacheDrivenTask::CacheDrivenTask(std::shared_ptr<Settings> settings,
                                  std::shared_ptr<page_split::CacheDrivenTask> nextTask)
     : m_nextTask(std::move(nextTask)), m_settings(std::move(settings)) {}
-
-CacheDrivenTask::~CacheDrivenTask() = default;
 
 void CacheDrivenTask::process(const PageInfo& pageInfo, AbstractFilterDataCollector* collector) {
   const QRectF initialRect(QPointF(0.0, 0.0), pageInfo.metadata().size());

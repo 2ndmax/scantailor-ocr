@@ -7,21 +7,17 @@
 
 #include <utility>
 
-#include "AbstractFilterDataCollector.h"
 #include "ContentBoxCollector.h"
 #include "PageInfo.h"
 #include "Settings.h"
 #include "ThumbnailCollector.h"
 #include "ThumbnailData.h"
-#include "ThumbnailDataBase.h"
 #include "page_layout/CacheDrivenTask.h"
 
 namespace select_content {
 CacheDrivenTask::CacheDrivenTask(std::shared_ptr<Settings> settings,
                                  std::shared_ptr<page_layout::CacheDrivenTask> nextTask)
     : m_settings(std::move(settings)), m_nextTask(std::move(nextTask)) {}
-
-CacheDrivenTask::~CacheDrivenTask() = default;
 
 void CacheDrivenTask::process(const PageInfo& pageInfo,
                               AbstractFilterDataCollector* collector,
@@ -33,9 +29,7 @@ void CacheDrivenTask::process(const PageInfo& pageInfo,
                  : Dependencies(xform.resultingPreCropArea());
 
   if (!params || !deps.compatibleWith(params->dependencies())) {
-    if (auto* thumbCol = dynamic_cast<ThumbnailCollector*>(collector)) {
-      thumbCol->processThumbnail(std::make_unique<IncompleteThumbnailData>(pageInfo.imageId(), xform));
-    }
+    ThumbnailCollector::reportIncomplete(collector, pageInfo.imageId(), xform);
     return;
   }
 
