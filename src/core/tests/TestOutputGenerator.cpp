@@ -348,6 +348,35 @@ PhotoAdjustments brighter() {
 
 BOOST_AUTO_TEST_SUITE(OutputGeneratorTestSuite)
 
+BOOST_AUTO_TEST_CASE(shared_output_defaults_preserve_both_xml_formats) {
+  QDomDocument doc;
+  DefaultOutputParams profile;
+  const Params fresh;
+  BOOST_CHECK(profile.getDpi() == fresh.outputDpi());
+  BOOST_CHECK_EQUAL(fresh.despeckleLevel(), 1.0);
+  profile.setDpi(Dpi(450, 600));
+  profile.setDespeckleLevel(2.5);
+  ColorParams colors;
+  colors.setColorMode(MIXED);
+  profile.setColorParams(colors);
+  Params page = output::Utils::buildDefaultParams(profile);
+  page.setBlackOnWhite(false);
+  auto profileXml = profile.toXml(doc, "profile");
+  auto pageXml = page.toXml(doc, "params");
+  BOOST_CHECK(!profileXml.firstChildElement("colorParams").isNull());
+  BOOST_CHECK(!pageXml.firstChildElement("color-params").isNull());
+  BOOST_CHECK(!profileXml.hasAttribute("blackOnWhite"));
+  const Params restored(pageXml);
+  BOOST_CHECK(!restored.isBlackOnWhite());
+  BOOST_CHECK(restored.outputDpi() == Dpi(450, 600));
+  BOOST_CHECK(restored.colorParams().colorMode() == MIXED);
+  BOOST_CHECK_EQUAL(restored.despeckleLevel(), 2.5);
+  pageXml.setAttribute("despeckleLevel", "aggressive");
+  profileXml.setAttribute("despeckleLevel", "aggressive");
+  BOOST_CHECK_EQUAL(Params(pageXml).despeckleLevel(), 3.0);
+  BOOST_CHECK_EQUAL(DefaultOutputParams(profileXml).getDespeckleLevel(), 1.0);
+}
+
 BOOST_AUTO_TEST_CASE(output_has_the_size_of_the_page) {
   const QImage output = process(Run());
   BOOST_CHECK_EQUAL(output.width(), WIDTH);

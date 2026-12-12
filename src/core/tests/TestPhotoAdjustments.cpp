@@ -75,6 +75,24 @@ BOOST_AUTO_TEST_CASE(values_are_clamped) {
   BOOST_CHECK_EQUAL(adjustments.exposure(), 2.0);
 }
 
+BOOST_AUTO_TEST_CASE(xml_clamps_sliders_but_keeps_fractional_exposure) {
+  QDomDocument doc;
+  BOOST_REQUIRE(doc.setContent(QStringLiteral(R"xml(
+    <photo-adjustments temperature="-123" tint="101" exposure="0.375" contrast="-13"
+                       highlights="14" shadows="-15" whites="16" blacks="-17" keepWhite="1"/>)xml")));
+  const PhotoAdjustments a(doc.documentElement());
+  BOOST_CHECK_EQUAL(a.temperature(), -100);
+  BOOST_CHECK_EQUAL(a.tint(), 100);
+  BOOST_CHECK_EQUAL(a.exposure(), 0.375);
+  BOOST_CHECK_EQUAL(a.contrast(), -13);
+  BOOST_CHECK_EQUAL(a.highlights(), 14);
+  BOOST_CHECK_EQUAL(a.shadows(), -15);
+  BOOST_CHECK_EQUAL(a.whites(), 16);
+  BOOST_CHECK_EQUAL(a.blacks(), -17);
+  BOOST_CHECK(a.keepWhite());
+  BOOST_CHECK(PhotoAdjustments(a.toXml(doc, "photo-adjustments")) == a);
+}
+
 BOOST_AUTO_TEST_CASE(xml_round_trip) {
   PhotoAdjustments adjustments;
   adjustments.setTemperature(20);
