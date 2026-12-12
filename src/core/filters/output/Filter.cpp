@@ -131,34 +131,7 @@ Filter::DewarpingSummary Filter::dewarpingSummary(const PageId& pageId) const {
 
 Filter::PageSettingsSummary Filter::pageSettingsSummary(const PageId& pageId) const {
   const Params params = m_settings->getParams(pageId);
-  const BlackWhiteOptions& bw = params.colorParams().blackWhiteOptions();
-  const ColorCommonOptions& cc = params.colorParams().colorCommonOptions();
-  const DewarpingOptions& dw = params.dewarpingOptions();
-  PageSettingsSummary s;
-  s.dpiX = params.outputDpi().horizontal();
-  s.dpiY = params.outputDpi().vertical();
-  s.colorMode = params.colorParams().colorMode();
-  s.binarizationMethod = formatBinarizationMethodName(bw.getBinarizationMethod());
-  s.thresholdAdjustment = bw.values().thresholdAdjustment;
-  s.despeckleLevel = params.despeckleLevel();
-  s.dewarpingMode = DewarpingOptions::formatDewarpingMode(dw.dewarpingMode());
-  s.fillOffcut = cc.fillOffcut();
-  s.fillOutsidePageBox = cc.fillOutsidePageBox();
-  s.fillMargins = cc.fillMargins();
-  s.fillingColor = cc.getFillingColor();
-  s.normalizeIlluminationBW = bw.normalizeIllumination();
-  s.normalizeIlluminationColor = cc.normalizeIllumination();
-  s.grayscaleOutput = cc.isGrayscaleOutput();
-  s.dewarpingPostDeskew = dw.needPostDeskew();
-  s.dewarpingEvenOutLetterWidths = dw.evenOutLetterWidths();
-  s.depthPerception = params.depthPerception().value();
-  s.blackOnWhite = params.isBlackOnWhite();
-  s.pictureShape = params.pictureShapeOptions();
-  s.splitting = params.splittingOptions();
-  s.photoAdjustments = params.colorParams().photoAdjustments();
-  s.colorCommon = cc;
-  s.blackWhite = bw;
-  return s;
+  return {params.options(), params.isBlackOnWhite()};
 }
 
 QString Filter::formatBinarizationMethodName(const BinarizationMethod method) {
@@ -219,60 +192,6 @@ QString Filter::formatSplittingModeName(const SplittingMode mode) {
       return QStringLiteral("color");
   }
   return QStringLiteral("bw");
-}
-
-void Filter::applyPictureShapePatch(const PictureShapePatch& patch, PictureShapeOptions& target) {
-  if (patch.shape) {
-    target.setPictureShape(*patch.shape);
-  }
-  if (patch.sensitivity) {
-    target.setSensitivity(*patch.sensitivity);
-  }
-  if (patch.higherSearchSensitivity) {
-    target.setHigherSearchSensitivity(*patch.higherSearchSensitivity);
-  }
-}
-
-void Filter::applySplittingPatch(const SplittingPatch& patch, SplittingOptions& target) {
-  if (patch.splitOutput) {
-    target.setSplitOutput(*patch.splitOutput);
-  }
-  if (patch.mode) {
-    target.setSplittingMode(*patch.mode);
-  }
-  if (patch.originalBackground) {
-    target.setOriginalBackgroundEnabled(*patch.originalBackground);
-  }
-}
-
-void Filter::applyPhotoAdjustmentsPatch(const PhotoAdjustmentsPatch& patch, PhotoAdjustments& target) {
-  if (patch.temperature) {
-    target.setTemperature(*patch.temperature);
-  }
-  if (patch.tint) {
-    target.setTint(*patch.tint);
-  }
-  if (patch.exposure) {
-    target.setExposure(*patch.exposure);
-  }
-  if (patch.contrast) {
-    target.setContrast(*patch.contrast);
-  }
-  if (patch.highlights) {
-    target.setHighlights(*patch.highlights);
-  }
-  if (patch.shadows) {
-    target.setShadows(*patch.shadows);
-  }
-  if (patch.whites) {
-    target.setWhites(*patch.whites);
-  }
-  if (patch.blacks) {
-    target.setBlacks(*patch.blacks);
-  }
-  if (patch.keepWhite) {
-    target.setKeepWhite(*patch.keepWhite);
-  }
 }
 
 namespace {
@@ -374,28 +293,7 @@ void applyBlackWhiteDetailPatch(const Filter::PageSettingsPatch& patch, BlackWhi
   }
 }
 
-void applyDewarpingPatch(const Filter::PageSettingsPatch& patch,
-                         const Params& current,
-                         Settings& settings,
-                         const PageId& pageId) {
-  if (!patch.dewarpingMode && !patch.dewarpingPostDeskew && !patch.dewarpingEvenOutLetterWidths) {
-    return;
-  }
-  DewarpingOptions dewarp = current.dewarpingOptions();
-  if (patch.dewarpingMode) {
-    dewarp.setDewarpingMode(*patch.dewarpingMode);
-  }
-  if (patch.dewarpingPostDeskew) {
-    dewarp.setPostDeskew(*patch.dewarpingPostDeskew);
-  }
-  if (patch.dewarpingEvenOutLetterWidths) {
-    dewarp.setEvenOutLetterWidths(*patch.dewarpingEvenOutLetterWidths);
-  }
-  settings.setDewarpingOptions(pageId, dewarp);
-}
-}  // namespace
-
-void Filter::applyBlackWhitePatch(const PageSettingsPatch& patch, ColorParams& cp) {
+void applyBlackWhitePatch(const Filter::PageSettingsPatch& patch, ColorParams& cp) {
   if (!hasBlackWhitePatch(patch)) {
     return;
   }
@@ -407,7 +305,7 @@ void Filter::applyBlackWhitePatch(const PageSettingsPatch& patch, ColorParams& c
   cp.setBlackWhiteOptions(bw);
 }
 
-void Filter::applyColorCommonPatch(const PageSettingsPatch& patch, ColorParams& cp) {
+void applyColorCommonPatch(const Filter::PageSettingsPatch& patch, ColorParams& cp) {
   if (!hasColorCommonPatch(patch)) {
     return;
   }
@@ -422,43 +320,85 @@ void Filter::applyColorCommonPatch(const PageSettingsPatch& patch, ColorParams& 
   cp.setColorCommonOptions(cc);
 }
 
-void Filter::applyPageSettings(const PageId& pageId, const PageSettingsPatch& patch) {
-  const Params current = m_settings->getParams(pageId);
-  if (patch.dpi || patch.dpiY) {
-    const int x = patch.dpi ? *patch.dpi : current.outputDpi().horizontal();
-    const int y = patch.dpiY ? *patch.dpiY : (patch.dpi ? *patch.dpi : current.outputDpi().vertical());
-    m_settings->setDpi(pageId, Dpi(x, y));
+}  // namespace
+
+bool Filter::PageSettingsPatch::changesColor() const {
+  return colorMode || hasBlackWhitePatch(*this) || hasColorCommonPatch(*this) || photoAdjustments;
+}
+
+bool Filter::PageSettingsPatch::changesDewarping() const {
+  return dewarpingMode || dewarpingPostDeskew || dewarpingEvenOutLetterWidths;
+}
+
+void Filter::PageSettingsPatch::applyTo(OutputOptions& options) const {
+  if (dpi || dpiY) {
+    options.dpi = Dpi(dpi.value_or(options.dpi.horizontal()), dpiY.value_or(dpi.value_or(options.dpi.vertical())));
   }
-  if (patch.colorMode || hasBlackWhitePatch(patch) || hasColorCommonPatch(patch) || patch.photoAdjustments) {
-    ColorParams cp = current.colorParams();
-    if (patch.colorMode) {
-      cp.setColorMode(*patch.colorMode);
-    }
-    applyBlackWhitePatch(patch, cp);
-    applyColorCommonPatch(patch, cp);
-    if (patch.photoAdjustments) {
-      PhotoAdjustments pa = cp.photoAdjustments();
-      applyPhotoAdjustmentsPatch(*patch.photoAdjustments, pa);
-      cp.setPhotoAdjustments(pa);
-    }
-    m_settings->setColorParams(pageId, cp);
+  auto& color = options.colorParams;
+  setIfPresent(color, colorMode, &ColorParams::setColorMode);
+  applyBlackWhitePatch(*this, color);
+  applyColorCommonPatch(*this, color);
+  if (photoAdjustments) {
+    auto photo = color.photoAdjustments();
+    setIfPresent(photo, photoAdjustments->temperature, &PhotoAdjustments::setTemperature);
+    setIfPresent(photo, photoAdjustments->tint, &PhotoAdjustments::setTint);
+    setIfPresent(photo, photoAdjustments->exposure, &PhotoAdjustments::setExposure);
+    setIfPresent(photo, photoAdjustments->contrast, &PhotoAdjustments::setContrast);
+    setIfPresent(photo, photoAdjustments->highlights, &PhotoAdjustments::setHighlights);
+    setIfPresent(photo, photoAdjustments->shadows, &PhotoAdjustments::setShadows);
+    setIfPresent(photo, photoAdjustments->whites, &PhotoAdjustments::setWhites);
+    setIfPresent(photo, photoAdjustments->blacks, &PhotoAdjustments::setBlacks);
+    setIfPresent(photo, photoAdjustments->keepWhite, &PhotoAdjustments::setKeepWhite);
+    color.setPhotoAdjustments(photo);
+  }
+  if (pictureShape) {
+    auto& shape = options.pictureShapeOptions;
+    setIfPresent(shape, pictureShape->shape, &PictureShapeOptions::setPictureShape);
+    setIfPresent(shape, pictureShape->sensitivity, &PictureShapeOptions::setSensitivity);
+    setIfPresent(shape, pictureShape->higherSearchSensitivity, &PictureShapeOptions::setHigherSearchSensitivity);
+  }
+  if (splitting) {
+    auto& split = options.splittingOptions;
+    setIfPresent(split, splitting->splitOutput, &SplittingOptions::setSplitOutput);
+    setIfPresent(split, splitting->mode, &SplittingOptions::setSplittingMode);
+    setIfPresent(split, splitting->originalBackground, &SplittingOptions::setOriginalBackgroundEnabled);
+  }
+  auto& dewarp = options.dewarpingOptions;
+  setIfPresent(dewarp, dewarpingMode, &DewarpingOptions::setDewarpingMode);
+  setIfPresent(dewarp, dewarpingPostDeskew, &DewarpingOptions::setPostDeskew);
+  setIfPresent(dewarp, dewarpingEvenOutLetterWidths, &DewarpingOptions::setEvenOutLetterWidths);
+  if (despeckleLevel) {
+    options.despeckleLevel = *despeckleLevel;
+  }
+  if (depthPerception) {
+    options.depthPerception = DepthPerception(*depthPerception);
+  }
+}
+
+void Filter::applyPageSettings(const PageId& pageId, const PageSettingsPatch& patch) {
+  Params current = m_settings->getParams(pageId);
+  patch.applyTo(current.options());
+  // Keep the per-field setters so unrelated concurrent changes survive and empty edits create no page.
+  if (patch.dpi || patch.dpiY) {
+    m_settings->setDpi(pageId, current.outputDpi());
+  }
+  if (patch.changesColor()) {
+    m_settings->setColorParams(pageId, current.colorParams());
   }
   if (patch.pictureShape) {
-    PictureShapeOptions ps = current.pictureShapeOptions();
-    applyPictureShapePatch(*patch.pictureShape, ps);
-    m_settings->setPictureShapeOptions(pageId, ps);
+    m_settings->setPictureShapeOptions(pageId, current.pictureShapeOptions());
   }
   if (patch.splitting) {
-    SplittingOptions sp = current.splittingOptions();
-    applySplittingPatch(*patch.splitting, sp);
-    m_settings->setSplittingOptions(pageId, sp);
+    m_settings->setSplittingOptions(pageId, current.splittingOptions());
   }
   if (patch.despeckleLevel) {
-    m_settings->setDespeckleLevel(pageId, *patch.despeckleLevel);
+    m_settings->setDespeckleLevel(pageId, current.despeckleLevel());
   }
-  applyDewarpingPatch(patch, current, *m_settings, pageId);
+  if (patch.changesDewarping()) {
+    m_settings->setDewarpingOptions(pageId, current.dewarpingOptions());
+  }
   if (patch.depthPerception) {
-    m_settings->setDepthPerception(pageId, DepthPerception(*patch.depthPerception));
+    m_settings->setDepthPerception(pageId, current.depthPerception());
   }
   if (patch.blackOnWhite) {
     m_settings->setBlackOnWhite(pageId, *patch.blackOnWhite);

@@ -335,6 +335,38 @@ void appendBlackWhiteDetails(const output::BlackWhiteOptions& bw, QJsonObject& o
   op["colorSegmenter"] = colorSegmenterObject(bw.getColorSegmenterOptions());
 }
 
+QJsonObject serializeOutput(const output::OutputOptions& options) {
+  const output::BlackWhiteOptions& bw = options.colorParams.blackWhiteOptions();
+  const output::ColorCommonOptions& cc = options.colorParams.colorCommonOptions();
+  const output::DewarpingOptions& dw = options.dewarpingOptions;
+  QJsonObject op;
+  op["dpi"] = options.dpi.horizontal();
+  if (options.dpi.vertical() != options.dpi.horizontal()) {
+    op["dpiY"] = options.dpi.vertical();
+  }
+  op["colorMode"] = cli_json::colorModeName(options.colorParams.colorMode());
+  op["binarizationMethod"] = output::Filter::formatBinarizationMethodName(bw.getBinarizationMethod());
+  op["thresholdAdjustment"] = bw.values().thresholdAdjustment;
+  op["despeckleLevel"] = options.despeckleLevel;
+  op["dewarpingMode"] = output::DewarpingOptions::formatDewarpingMode(dw.dewarpingMode());
+  op["fillOffcut"] = cc.fillOffcut();
+  op["fillOutsidePageBox"] = cc.fillOutsidePageBox();
+  op["fillMargins"] = cc.fillMargins();
+  op["fillingColor"] = output::Filter::formatFillingColorName(cc.getFillingColor());
+  op["normalizeIlluminationBW"] = bw.normalizeIllumination();
+  op["normalizeIlluminationColor"] = cc.normalizeIllumination();
+  op["grayscaleOutput"] = cc.isGrayscaleOutput();
+  op["dewarpingPostDeskew"] = dw.needPostDeskew();
+  op["dewarpingEvenOutLetterWidths"] = dw.evenOutLetterWidths();
+  op["depthPerception"] = options.depthPerception.value();
+  op["pictureShape"] = pictureShapeObject(options.pictureShapeOptions);
+  op["splitting"] = splittingObject(options.splittingOptions);
+  op["photoAdjustments"] = photoAdjustmentsObject(options.colorParams.photoAdjustments());
+  appendColorCommonDetails(cc, op);
+  appendBlackWhiteDetails(bw, op);
+  return op;
+}
+
 QJsonObject serializeDefaults(const DefaultParams& defParams) {
   const DefaultParams defMm = (defParams.getUnits() != MILLIMETRES) ? defParams.inUnits(MILLIMETRES) : defParams;
   QJsonObject defaultsObj;
@@ -375,36 +407,8 @@ QJsonObject serializeDefaults(const DefaultParams& defParams) {
   mg["alignment"] = alignmentObject(pl.getAlignment());
   defaultsObj["margins"] = mg;
 
-  const DefaultParams::OutputParams& outDef = defMm.getOutputParams();
-  const output::BlackWhiteOptions& bw = outDef.getColorParams().blackWhiteOptions();
-  const output::ColorCommonOptions& cc = outDef.getColorParams().colorCommonOptions();
-  const output::DewarpingOptions& dw = outDef.getDewarpingOptions();
-  QJsonObject op;
-  op["dpi"] = outDef.getDpi().horizontal();
-  if (outDef.getDpi().vertical() != outDef.getDpi().horizontal()) {
-    op["dpiY"] = outDef.getDpi().vertical();
-  }
-  op["colorMode"] = cli_json::colorModeName(outDef.getColorParams().colorMode());
-  op["binarizationMethod"] = output::Filter::formatBinarizationMethodName(bw.getBinarizationMethod());
-  op["thresholdAdjustment"] = bw.values().thresholdAdjustment;
-  op["despeckleLevel"] = outDef.getDespeckleLevel();
-  op["dewarpingMode"] = output::DewarpingOptions::formatDewarpingMode(dw.dewarpingMode());
-  op["fillOffcut"] = cc.fillOffcut();
-  op["fillOutsidePageBox"] = cc.fillOutsidePageBox();
-  op["fillMargins"] = cc.fillMargins();
-  op["fillingColor"] = output::Filter::formatFillingColorName(cc.getFillingColor());
-  op["normalizeIlluminationBW"] = bw.normalizeIllumination();
-  op["normalizeIlluminationColor"] = cc.normalizeIllumination();
-  op["grayscaleOutput"] = cc.isGrayscaleOutput();
-  op["dewarpingPostDeskew"] = dw.needPostDeskew();
-  op["dewarpingEvenOutLetterWidths"] = dw.evenOutLetterWidths();
-  op["depthPerception"] = outDef.getDepthPerception().value();
-  op["pictureShape"] = pictureShapeObject(outDef.getPictureShapeOptions());
-  op["splitting"] = splittingObject(outDef.getSplittingOptions());
-  op["photoAdjustments"] = photoAdjustmentsObject(outDef.getColorParams().photoAdjustments());
-  appendColorCommonDetails(cc, op);
-  appendBlackWhiteDetails(bw, op);
-  defaultsObj["output"] = op;
+  defaultsObj["output"] = serializeOutput(defMm.getOutputParams().options());
+
 
   return defaultsObj;
 }
@@ -514,33 +518,9 @@ void appendPageMargins(const StageSequence& stages, const PageId& pageId, QJsonO
 }
 
 QJsonObject serializePageOutput(const StageSequence& stages, const PageId& pageId) {
-  const output::Filter::PageSettingsSummary outSummary = stages.outputFilter()->pageSettingsSummary(pageId);
-  QJsonObject op;
-  op["dpi"] = outSummary.dpiX;
-  if (outSummary.dpiY != outSummary.dpiX) {
-    op["dpiY"] = outSummary.dpiY;
-  }
-  op["colorMode"] = cli_json::colorModeName(outSummary.colorMode);
-  op["binarizationMethod"] = outSummary.binarizationMethod;
-  op["thresholdAdjustment"] = outSummary.thresholdAdjustment;
-  op["despeckleLevel"] = outSummary.despeckleLevel;
-  op["dewarpingMode"] = outSummary.dewarpingMode;
-  op["fillOffcut"] = outSummary.fillOffcut;
-  op["fillOutsidePageBox"] = outSummary.fillOutsidePageBox;
-  op["fillMargins"] = outSummary.fillMargins;
-  op["fillingColor"] = output::Filter::formatFillingColorName(outSummary.fillingColor);
-  op["normalizeIlluminationBW"] = outSummary.normalizeIlluminationBW;
-  op["normalizeIlluminationColor"] = outSummary.normalizeIlluminationColor;
-  op["grayscaleOutput"] = outSummary.grayscaleOutput;
-  op["dewarpingPostDeskew"] = outSummary.dewarpingPostDeskew;
-  op["dewarpingEvenOutLetterWidths"] = outSummary.dewarpingEvenOutLetterWidths;
-  op["depthPerception"] = outSummary.depthPerception;
-  op["blackOnWhite"] = outSummary.blackOnWhite;
-  op["pictureShape"] = pictureShapeObject(outSummary.pictureShape);
-  op["splitting"] = splittingObject(outSummary.splitting);
-  op["photoAdjustments"] = photoAdjustmentsObject(outSummary.photoAdjustments);
-  appendColorCommonDetails(outSummary.colorCommon, op);
-  appendBlackWhiteDetails(outSummary.blackWhite, op);
+  const auto summary = stages.outputFilter()->pageSettingsSummary(pageId);
+  QJsonObject op = serializeOutput(summary.options);
+  op["blackOnWhite"] = summary.blackOnWhite;
   return op;
 }
 

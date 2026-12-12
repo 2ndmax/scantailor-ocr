@@ -2424,55 +2424,8 @@ void applyDefaultMargins(const ProjectEditApplier::MarginsPatch& margins, Defaul
 }
 
 void applyDefaultOutput(const output::Filter::PageSettingsPatch& patch, DefaultParams& target) {
-  DefaultParams::OutputParams op = target.getOutputParams();
-  if (patch.dpi || patch.dpiY) {
-    const int x = patch.dpi ? *patch.dpi : op.getDpi().horizontal();
-    const int y = patch.dpiY ? *patch.dpiY : (patch.dpi ? *patch.dpi : op.getDpi().vertical());
-    op.setDpi(Dpi(x, y));
-  }
-  output::ColorParams cp = op.getColorParams();
-  if (patch.colorMode) {
-    cp.setColorMode(*patch.colorMode);
-  }
-  output::Filter::applyBlackWhitePatch(patch, cp);
-  output::Filter::applyColorCommonPatch(patch, cp);
-  if (patch.photoAdjustments) {
-    output::PhotoAdjustments pa = cp.photoAdjustments();
-    output::Filter::applyPhotoAdjustmentsPatch(*patch.photoAdjustments, pa);
-    cp.setPhotoAdjustments(pa);
-  }
-  op.setColorParams(cp);
-
-  if (patch.pictureShape) {
-    output::PictureShapeOptions ps = op.getPictureShapeOptions();
-    output::Filter::applyPictureShapePatch(*patch.pictureShape, ps);
-    op.setPictureShapeOptions(ps);
-  }
-  if (patch.splitting) {
-    output::SplittingOptions sp = op.getSplittingOptions();
-    output::Filter::applySplittingPatch(*patch.splitting, sp);
-    op.setSplittingOptions(sp);
-  }
-
-  if (patch.despeckleLevel) {
-    op.setDespeckleLevel(*patch.despeckleLevel);
-  }
-  if (patch.dewarpingMode || patch.dewarpingPostDeskew || patch.dewarpingEvenOutLetterWidths) {
-    output::DewarpingOptions dewarp = op.getDewarpingOptions();
-    if (patch.dewarpingMode) {
-      dewarp.setDewarpingMode(*patch.dewarpingMode);
-    }
-    if (patch.dewarpingPostDeskew) {
-      dewarp.setPostDeskew(*patch.dewarpingPostDeskew);
-    }
-    if (patch.dewarpingEvenOutLetterWidths) {
-      dewarp.setEvenOutLetterWidths(*patch.dewarpingEvenOutLetterWidths);
-    }
-    op.setDewarpingOptions(dewarp);
-  }
-  if (patch.depthPerception) {
-    op.setDepthPerception(output::DepthPerception(*patch.depthPerception));
-  }
+  auto op = target.getOutputParams();
+  patch.applyTo(op.options());
   target.setOutputParams(op);
 }
 

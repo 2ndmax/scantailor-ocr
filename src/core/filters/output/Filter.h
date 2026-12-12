@@ -89,29 +89,8 @@ class Filter : public AbstractFilter {
   DewarpingSummary dewarpingSummary(const PageId& pageId) const;
 
   struct PageSettingsSummary {
-    int dpiX = 600;
-    int dpiY = 600;
-    ColorMode colorMode = BLACK_AND_WHITE;
-    QString binarizationMethod;
-    int thresholdAdjustment = 0;
-    double despeckleLevel = 0.0;
-    QString dewarpingMode;
-    bool fillOffcut = true;
-    bool fillOutsidePageBox = false;
-    bool fillMargins = true;
-    FillingColor fillingColor = FILL_BACKGROUND;
-    bool normalizeIlluminationBW = false;
-    bool normalizeIlluminationColor = false;
-    bool grayscaleOutput = false;
-    bool dewarpingPostDeskew = true;
-    bool dewarpingEvenOutLetterWidths = false;
-    double depthPerception = DepthPerception::defaultValue();
-    bool blackOnWhite = true;
-    PictureShapeOptions pictureShape;
-    SplittingOptions splitting;
-    PhotoAdjustments photoAdjustments;
-    ColorCommonOptions colorCommon;
-    BlackWhiteOptions blackWhite;
+    OutputOptions options;
+    bool blackOnWhite;
   };
 
   /** Output settings of the page for --project-info. */
@@ -223,25 +202,15 @@ class Filter : public AbstractFilter {
     std::optional<int> upperBound;
     std::optional<double> coloredDimming;
     std::optional<ColorSegmenterPatch> colorSegmenter;
+
+    // Apply just the shared options. The page also tracks manually chosen polarity.
+    void applyTo(OutputOptions& options) const;
+    bool changesColor() const;
+    bool changesDewarping() const;
   };
 
   /** Applies partial V1 output settings to \p pageId (used by --apply). */
   void applyPageSettings(const PageId& pageId, const PageSettingsPatch& patch);
-
-  /** Applies a partial PictureShapePatch to \p target. */
-  static void applyPictureShapePatch(const PictureShapePatch& patch, PictureShapeOptions& target);
-
-  /** Applies a partial SplittingPatch to \p target. */
-  static void applySplittingPatch(const SplittingPatch& patch, SplittingOptions& target);
-
-  /** Applies a partial PhotoAdjustmentsPatch to \p target. */
-  static void applyPhotoAdjustmentsPatch(const PhotoAdjustmentsPatch& patch, PhotoAdjustments& target);
-
-  /** Applies BlackWhiteOptions fields from \p patch to \p cp (no-op if none set). */
-  static void applyBlackWhitePatch(const PageSettingsPatch& patch, ColorParams& cp);
-
-  /** Applies ColorCommonOptions fields from \p patch to \p cp (no-op if none set). */
-  static void applyColorCommonPatch(const PageSettingsPatch& patch, ColorParams& cp);
 
   /** Formats a binarization method name (e.g. "otsu", "sauvola"). */
   static QString formatBinarizationMethodName(BinarizationMethod method);
