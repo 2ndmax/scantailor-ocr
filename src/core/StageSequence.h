@@ -11,13 +11,13 @@
 #include <vector>
 
 #include "AbstractFilter.h"
-#include "PageInfo.h"
-class DefaultParams;
 #include "BackgroundTask.h"
 #include "ExportPage.h"
 #include "NonCopyable.h"
 #include "PageId.h"
+#include "PageInfo.h"
 #include "PageView.h"
+#include "ProcessingStep.h"
 #include "filters/deskew/Filter.h"
 #include "filters/fix_orientation/Filter.h"
 #include "filters/output/Filter.h"
@@ -25,7 +25,7 @@ class DefaultParams;
 #include "filters/page_split/Filter.h"
 #include "filters/select_content/Filter.h"
 
-class PageInfo;
+class DefaultParams;
 class ProjectPages;
 class ProjectReader;
 class AbstractRelinker;
@@ -192,6 +192,17 @@ class StageSequence {
    */
   const std::shared_ptr<DefaultParams>& defaultParams() const { return m_defaultParams; }
 
+  // Keep the concrete types here so the GUI can select the right factory at compile time.
+  template <typename Visitor>
+  void forEachFilter(Visitor visit) const {
+    visit(processing::FIX_ORIENTATION, m_fixOrientationFilter);
+    visit(processing::SPLIT_PAGES, m_pageSplitFilter);
+    visit(processing::DESKEW, m_deskewFilter);
+    visit(processing::SELECT_CONTENT, m_selectContentFilter);
+    visit(processing::MARGINS, m_pageLayoutFilter);
+    visit(processing::OUTPUT, m_outputFilter);
+  }
+
   const std::vector<FilterPtr>& filters() const { return m_filters; }
 
   int count() const { return static_cast<int>(m_filters.size()); }
@@ -212,17 +223,17 @@ class StageSequence {
 
   const std::shared_ptr<output::Filter>& outputFilter() const { return m_outputFilter; }
 
-  int fixOrientationFilterIdx() const { return m_fixOrientationFilterIdx; }
+  static constexpr int fixOrientationFilterIdx() { return processing::FIX_ORIENTATION; }
 
-  int pageSplitFilterIdx() const { return m_pageSplitFilterIdx; }
+  static constexpr int pageSplitFilterIdx() { return processing::SPLIT_PAGES; }
 
-  int deskewFilterIdx() const { return m_deskewFilterIdx; }
+  static constexpr int deskewFilterIdx() { return processing::DESKEW; }
 
-  int selectContentFilterIdx() const { return m_selectContentFilterIdx; }
+  static constexpr int selectContentFilterIdx() { return processing::SELECT_CONTENT; }
 
-  int pageLayoutFilterIdx() const { return m_pageLayoutFilterIdx; }
+  static constexpr int pageLayoutFilterIdx() { return processing::MARGINS; }
 
-  int outputFilterIdx() const { return m_outputFilterIdx; }
+  static constexpr int outputFilterIdx() { return processing::OUTPUT; }
 
  private:
   /**
@@ -250,12 +261,6 @@ class StageSequence {
   std::shared_ptr<page_layout::Filter> m_pageLayoutFilter;
   std::shared_ptr<output::Filter> m_outputFilter;
   std::vector<FilterPtr> m_filters;
-  int m_fixOrientationFilterIdx;
-  int m_pageSplitFilterIdx;
-  int m_deskewFilterIdx;
-  int m_selectContentFilterIdx;
-  int m_pageLayoutFilterIdx;
-  int m_outputFilterIdx;
 };
 
 

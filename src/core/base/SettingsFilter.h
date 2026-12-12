@@ -15,11 +15,9 @@ class SettingsFilter : public AbstractFilter {
 
   PageView getView() const override { return m_view; }
 
-  void performRelinking(const AbstractRelinker& relinker) override { m_settings->performRelinking(relinker); }
+  void performRelinking(const AbstractRelinker& relinker) override;
 
-  void loadSettings(const ProjectIdReader& reader, const QDomElement& filters) override {
-    m_settings->load(reader, filters.namedItem(m_tag).toElement());
-  }
+  void loadSettings(const ProjectIdReader& reader, const QDomElement& filters) override;
 
  protected:
   SettingsFilter(const char* tag, PageView view) : m_tag(tag), m_view(view) {}
@@ -30,6 +28,16 @@ class SettingsFilter : public AbstractFilter {
  private:
   const PageView m_view;
 };
+
+template <typename Settings>
+void SettingsFilter<Settings>::performRelinking(const AbstractRelinker& relinker) {
+  m_settings->performRelinking(relinker);
+}
+
+template <typename Settings>
+void SettingsFilter<Settings>::loadSettings(const ProjectIdReader& reader, const QDomElement& filters) {
+  m_settings->load(reader, filters.namedItem(m_tag).toElement());
+}
 
 // Orientation and deskew also persist per-page threshold and polarity information.
 template <typename Settings>

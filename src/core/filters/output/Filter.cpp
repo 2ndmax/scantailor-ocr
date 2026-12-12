@@ -26,9 +26,11 @@
 #include "ThumbnailPixmapCache.h"
 #include "Utils.h"
 
+template class SettingsFilter<output::Settings>;
+
 namespace output {
 Filter::Filter(std::shared_ptr<ProcessingOptions> processingOptions)
-    : m_settings(std::make_shared<Settings>()),
+    : SettingsFilter("output", PAGE_VIEW),
       m_processingOptions(std::move(processingOptions)),
       m_lastTab(std::make_shared<LastImageViewTab>()) {
   const PageOrderOption::ProviderPtr defaultOrder;
@@ -40,22 +42,12 @@ Filter::Filter(std::shared_ptr<ProcessingOptions> processingOptions)
                       tr("Black and white first, then color / grayscale, then mixed, each in natural order.")});
 }
 
-Filter::~Filter() = default;
-
 QString Filter::getName() const {
   return QCoreApplication::translate("output::Filter", "Output");
 }
 
-PageView Filter::getView() const {
-  return PAGE_VIEW;
-}
-
-void Filter::performRelinking(const AbstractRelinker& relinker) {
-  m_settings->performRelinking(relinker);
-}
-
 QDomElement Filter::saveSettings(const ProjectIdWriter& writer, QDomDocument& doc) const {
-  QDomElement filterEl(doc.createElement("output"));
+  QDomElement filterEl(doc.createElement(m_tag));
 
   writer.enumPages(
       [&](const PageId& pageId, int numericId) { this->writePageSettings(doc, filterEl, pageId, numericId); });
@@ -79,10 +71,6 @@ void Filter::writePageSettings(QDomDocument& doc, QDomElement& filterEl, const P
   }
 
   filterEl.appendChild(pageEl);
-}
-
-void Filter::loadSettings(const ProjectIdReader& reader, const QDomElement& filtersEl) {
-  m_settings->load(reader, filtersEl.namedItem("output").toElement());
 }
 
 std::shared_ptr<Task> Filter::createTask(const PageId& pageId,

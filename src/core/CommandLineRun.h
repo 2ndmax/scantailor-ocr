@@ -17,6 +17,7 @@
 #include "PageId.h"
 #include "PreviewRenderer.h"
 #include "ProcessingOptions.h"
+#include "ProcessingStep.h"
 
 class PageSequence;
 class QTextStream;
@@ -51,12 +52,12 @@ class CommandLineRun {
   struct Options {
     /** The last step of a run, as the names of --last-step. */
     enum LastStep {
-      FIX_ORIENTATION = PreviewRenderer::FIX_ORIENTATION,
-      SPLIT_PAGES = PreviewRenderer::SPLIT_PAGES,
-      DESKEW = PreviewRenderer::DESKEW,
-      SELECT_CONTENT = PreviewRenderer::SELECT_CONTENT,
-      MARGINS = PreviewRenderer::MARGINS,
-      OUTPUT = PreviewRenderer::OUTPUT,
+      FIX_ORIENTATION = processing::FIX_ORIENTATION,
+      SPLIT_PAGES = processing::SPLIT_PAGES,
+      DESKEW = processing::DESKEW,
+      SELECT_CONTENT = processing::SELECT_CONTENT,
+      MARGINS = processing::MARGINS,
+      OUTPUT = processing::OUTPUT,
       /** The export runs after the Output step, with the settings of the project. */
       EXPORT
     };

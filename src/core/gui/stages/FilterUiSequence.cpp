@@ -57,23 +57,9 @@ FilterUiSequence::FilterUiSequence(std::shared_ptr<StageSequence> stages,
   if (!m_stages) {
     return;
   }
-  const auto setFilterUi = [this](const int idx, std::unique_ptr<AbstractFilterUi> filterUi) {
-    if ((idx >= 0) && (static_cast<size_t>(idx) < m_filterUis.size())) {
-      m_filterUis[idx] = std::move(filterUi);
-    }
-  };
-  setFilterUi(m_stages->fixOrientationFilterIdx(),
-              fix_orientation::createFilterUi(m_stages->fixOrientationFilter(), pageSelectionAccessor));
-  setFilterUi(m_stages->pageSplitFilterIdx(),
-              page_split::createFilterUi(m_stages->pageSplitFilter(), pageSelectionAccessor));
-  setFilterUi(m_stages->deskewFilterIdx(),
-              deskew::createFilterUi(m_stages->deskewFilter(), pageSelectionAccessor));
-  setFilterUi(m_stages->selectContentFilterIdx(),
-              select_content::createFilterUi(m_stages->selectContentFilter(), pageSelectionAccessor));
-  setFilterUi(m_stages->pageLayoutFilterIdx(),
-              page_layout::createFilterUi(m_stages->pageLayoutFilter(), pageSelectionAccessor));
-  setFilterUi(m_stages->outputFilterIdx(),
-              output::createFilterUi(m_stages->outputFilter(), pageSelectionAccessor));
+  m_stages->forEachFilter([&](int index, const auto& filter) {
+    m_filterUis[index] = createFilterUi(filter, pageSelectionAccessor);
+  });
 }
 
 FilterUiSequence::~FilterUiSequence() = default;

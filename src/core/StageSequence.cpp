@@ -62,24 +62,9 @@ StageSequence::StageSequence(const std::shared_ptr<ProjectPages>& pages)
           std::shared_ptr<const select_content::SelectContentParams>(m_defaultParams,
                                                                      &m_defaultParams->getSelectContentParams()))),
       m_pageLayoutFilter(std::make_shared<page_layout::Filter>(pages)),
-      m_outputFilter(std::make_shared<output::Filter>(m_processingOptions)) {
-  m_fixOrientationFilterIdx = static_cast<int>(m_filters.size());
-  m_filters.emplace_back(m_fixOrientationFilter);
-
-  m_pageSplitFilterIdx = static_cast<int>(m_filters.size());
-  m_filters.emplace_back(m_pageSplitFilter);
-
-  m_deskewFilterIdx = static_cast<int>(m_filters.size());
-  m_filters.emplace_back(m_deskewFilter);
-
-  m_selectContentFilterIdx = static_cast<int>(m_filters.size());
-  m_filters.emplace_back(m_selectContentFilter);
-
-  m_pageLayoutFilterIdx = static_cast<int>(m_filters.size());
-  m_filters.emplace_back(m_pageLayoutFilter);
-
-  m_outputFilterIdx = static_cast<int>(m_filters.size());
-  m_filters.emplace_back(m_outputFilter);
+      m_outputFilter(std::make_shared<output::Filter>(m_processingOptions)),
+      m_filters(processing::OUTPUT + 1) {
+  forEachFilter([this](int index, const auto& filter) { m_filters[index] = filter; });
 }
 
 void StageSequence::performRelinking(const AbstractRelinker& relinker) {
@@ -89,14 +74,8 @@ void StageSequence::performRelinking(const AbstractRelinker& relinker) {
 }
 
 int StageSequence::findFilter(const FilterPtr& filter) const {
-  int idx = 0;
-  for (const FilterPtr& f : m_filters) {
-    if (f == filter) {
-      return idx;
-    }
-    ++idx;
-  }
-  return -1;
+  const auto it = std::find(m_filters.begin(), m_filters.end(), filter);
+  return it == m_filters.end() ? -1 : static_cast<int>(it - m_filters.begin());
 }
 
 void StageSequence::startNewProject(const DefaultParams& startValues) {
@@ -134,40 +113,20 @@ BackgroundTaskPtr StageSequence::createTask(const PageInfo& page,
                                             const std::shared_ptr<ProjectPages>& pages,
                                             const bool batch,
                                             bool debug) const {
-  std::shared_ptr<fix_orientation::Task> fixOrientationTask;
-  std::shared_ptr<page_split::Task> pageSplitTask;
-  std::shared_ptr<deskew::Task> deskewTask;
-  std::shared_ptr<select_content::Task> selectContentTask;
-  std::shared_ptr<page_layout::Task> pageLayoutTask;
-  std::shared_ptr<output::Task> outputTask;
-
-  if (batch) {
-    debug = false;
-  }
-
-  if (lastFilterIdx >= m_outputFilterIdx) {
-    outputTask = m_outputFilter->createTask(page.id(), thumbnailCache, outFileNameGen, batch, debug);
-    debug = false;
-  }
-  if (lastFilterIdx >= m_pageLayoutFilterIdx) {
-    pageLayoutTask = m_pageLayoutFilter->createTask(page.id(), outputTask, batch, debug);
-    debug = false;
-  }
-  if (lastFilterIdx >= m_selectContentFilterIdx) {
-    selectContentTask = m_selectContentFilter->createTask(page.id(), pageLayoutTask, batch, debug);
-    debug = false;
-  }
-  if (lastFilterIdx >= m_deskewFilterIdx) {
-    deskewTask = m_deskewFilter->createTask(page.id(), selectContentTask, batch, debug);
-    debug = false;
-  }
-  if (lastFilterIdx >= m_pageSplitFilterIdx) {
-    pageSplitTask = m_pageSplitFilter->createTask(page, deskewTask, batch, debug);
-  }
-  if (lastFilterIdx >= m_fixOrientationFilterIdx) {
-    fixOrientationTask = m_fixOrientationFilter->createTask(page.id(), pageSplitTask, batch);
-  }
-  assert(fixOrientationTask);
+  assert(lastFilterIdx >= fixOrientationFilterIdx());
+  // Only the last interactive step produces debug images.
+  const auto debugAt = [&](int index) { return !batch && debug && index == lastFilterIdx; };
+  const auto step = [&](int index, const auto& filter, const auto& source, auto next) {
+    return lastFilterIdx >= index ? filter->createTask(source, std::move(next), batch, debugAt(index)) : nullptr;
+  };
+  auto output = lastFilterIdx >= outputFilterIdx()
+                    ? m_outputFilter->createTask(page.id(), thumbnailCache, outFileNameGen, batch, !batch && debug)
+                    : nullptr;
+  auto layout = step(pageLayoutFilterIdx(), m_pageLayoutFilter, page.id(), std::move(output));
+  auto content = step(selectContentFilterIdx(), m_selectContentFilter, page.id(), std::move(layout));
+  auto deskew = step(deskewFilterIdx(), m_deskewFilter, page.id(), std::move(content));
+  auto split = step(pageSplitFilterIdx(), m_pageSplitFilter, page, std::move(deskew));
+  auto fixOrientationTask = m_fixOrientationFilter->createTask(page.id(), std::move(split), batch);
   return std::make_shared<LoadFileTask>(batch ? BackgroundTask::BATCH : BackgroundTask::INTERACTIVE, page,
                                         thumbnailCache, pages, fixOrientationTask);
 }  // StageSequence::createTask
@@ -499,26 +458,26 @@ StageSequence::ProcessAllResult StageSequence::processAll(const std::shared_ptr<
   std::set<ImageId> failedImages;
   // The passes of a full run: up to Split, up to Margins, then Output. firstFilterIdx can skip
   // passes whose results are already stored in an existing project.
-  if (firstFilterIdx <= m_pageSplitFilterIdx) {
-    if (!processPass(IMAGE_VIEW, std::min(m_pageSplitFilterIdx, lastFilterIdx), thumbnailCache, outFileNameGen,
+  if (firstFilterIdx <= pageSplitFilterIdx()) {
+    if (!processPass(IMAGE_VIEW, std::min(pageSplitFilterIdx(), lastFilterIdx), thumbnailCache, outFileNameGen,
                      failedImages, result, progress, selectedPages)) {
       return result;
     }
   }
-  if ((firstFilterIdx <= m_pageLayoutFilterIdx) && (lastFilterIdx > m_pageSplitFilterIdx)) {
-    const int marginsLast = std::min(m_pageLayoutFilterIdx, lastFilterIdx);
+  if ((firstFilterIdx <= pageLayoutFilterIdx()) && (lastFilterIdx > pageSplitFilterIdx())) {
+    const int marginsLast = std::min(pageLayoutFilterIdx(), lastFilterIdx);
     if (!processPass(PAGE_VIEW, marginsLast, thumbnailCache, outFileNameGen, failedImages, result, progress,
                      selectedPages)) {
       return result;
     }
-    if (afterMargins && (lastFilterIdx >= m_pageLayoutFilterIdx)) {
+    if (afterMargins && (lastFilterIdx >= pageLayoutFilterIdx())) {
       if (!afterMargins()) {
         result.cancelled = true;
         return result;
       }
     }
   }
-  if (lastFilterIdx >= m_outputFilterIdx) {
+  if (lastFilterIdx >= outputFilterIdx()) {
     if (!selectedPages) {
       if (!m_pageLayoutFilter->checkReadyForOutput(*m_pages)) {
         return result;
@@ -537,8 +496,8 @@ StageSequence::ProcessAllResult StageSequence::processAll(const std::shared_ptr<
   if (!result.failures.empty()) {
     return result;
   }
-  if (lastFilterIdx >= m_outputFilterIdx) {
-    result.output = processPass(PAGE_VIEW, m_outputFilterIdx, thumbnailCache, outFileNameGen, failedImages, result,
+  if (lastFilterIdx >= outputFilterIdx()) {
+    result.output = processPass(PAGE_VIEW, outputFilterIdx(), thumbnailCache, outFileNameGen, failedImages, result,
                                 progress, selectedPages);
   }
   return result;
@@ -547,34 +506,16 @@ StageSequence::ProcessAllResult StageSequence::processAll(const std::shared_ptr<
 std::shared_ptr<CompositeCacheDrivenTask> StageSequence::createCacheDrivenTask(
     const int lastFilterIdx,
     const OutputFileNameGenerator& outFileNameGen) const {
-  std::shared_ptr<fix_orientation::CacheDrivenTask> fixOrientationTask;
-  std::shared_ptr<page_split::CacheDrivenTask> pageSplitTask;
-  std::shared_ptr<deskew::CacheDrivenTask> deskewTask;
-  std::shared_ptr<select_content::CacheDrivenTask> selectContentTask;
-  std::shared_ptr<page_layout::CacheDrivenTask> pageLayoutTask;
-  std::shared_ptr<output::CacheDrivenTask> outputTask;
-
-  if (lastFilterIdx >= m_outputFilterIdx) {
-    outputTask = m_outputFilter->createCacheDrivenTask(outFileNameGen);
-  }
-  if (lastFilterIdx >= m_pageLayoutFilterIdx) {
-    pageLayoutTask = m_pageLayoutFilter->createCacheDrivenTask(outputTask);
-  }
-  if (lastFilterIdx >= m_selectContentFilterIdx) {
-    selectContentTask = m_selectContentFilter->createCacheDrivenTask(pageLayoutTask);
-  }
-  if (lastFilterIdx >= m_deskewFilterIdx) {
-    deskewTask = m_deskewFilter->createCacheDrivenTask(selectContentTask);
-  }
-  if (lastFilterIdx >= m_pageSplitFilterIdx) {
-    pageSplitTask = m_pageSplitFilter->createCacheDrivenTask(deskewTask);
-  }
-  if (lastFilterIdx >= m_fixOrientationFilterIdx) {
-    fixOrientationTask = m_fixOrientationFilter->createCacheDrivenTask(pageSplitTask);
-  }
-
-  assert(fixOrientationTask);
-  return fixOrientationTask;
+  assert(lastFilterIdx >= fixOrientationFilterIdx());
+  const auto step = [&](int index, const auto& filter, auto next) {
+    return lastFilterIdx >= index ? filter->createCacheDrivenTask(std::move(next)) : nullptr;
+  };
+  auto output = lastFilterIdx >= outputFilterIdx() ? m_outputFilter->createCacheDrivenTask(outFileNameGen) : nullptr;
+  auto layout = step(pageLayoutFilterIdx(), m_pageLayoutFilter, std::move(output));
+  auto content = step(selectContentFilterIdx(), m_selectContentFilter, std::move(layout));
+  auto deskew = step(deskewFilterIdx(), m_deskewFilter, std::move(content));
+  auto split = step(pageSplitFilterIdx(), m_pageSplitFilter, std::move(deskew));
+  return m_fixOrientationFilter->createCacheDrivenTask(std::move(split));
 }  // StageSequence::createCacheDrivenTask
 
 std::vector<ExportPage> StageSequence::pdfExportPages(const ProjectPages& pages,
@@ -584,7 +525,7 @@ std::vector<ExportPage> StageSequence::pdfExportPages(const ProjectPages& pages,
   const QDir foregroundDir(output::Utils::foregroundDir(outDir));
   const QDir backgroundDir(output::Utils::backgroundDir(outDir));
   // The same check as for the hourglass of the Output step; no image is processed.
-  const std::shared_ptr<CompositeCacheDrivenTask> statusTask = createCacheDrivenTask(m_outputFilterIdx, outFileNameGen);
+  const std::shared_ptr<CompositeCacheDrivenTask> statusTask = createCacheDrivenTask(outputFilterIdx(), outFileNameGen);
   std::vector<ExportPage> result;
   for (const PageInfo& pageInfo : pages.toPageSequence(PAGE_VIEW)) {
     const PageId& pageId = pageInfo.id();

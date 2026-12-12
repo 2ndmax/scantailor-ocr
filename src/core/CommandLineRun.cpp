@@ -963,34 +963,10 @@ CommandLineRun::ExitCode exportFiles(const ExportPaths& paths,
   return CommandLineRun::EXPORT_FAILED;
 }
 
-/** The filter index the run stops at for \p step. */
-int filterIndexForLastStep(const StageSequence& stages, CommandLineRun::Options::LastStep step) {
-  switch (step) {
-    case CommandLineRun::Options::FIX_ORIENTATION:
-      return stages.fixOrientationFilterIdx();
-    case CommandLineRun::Options::SPLIT_PAGES:
-      return stages.pageSplitFilterIdx();
-    case CommandLineRun::Options::DESKEW:
-      return stages.deskewFilterIdx();
-    case CommandLineRun::Options::SELECT_CONTENT:
-      return stages.selectContentFilterIdx();
-    case CommandLineRun::Options::MARGINS:
-      return stages.pageLayoutFilterIdx();
-    case CommandLineRun::Options::OUTPUT:
-    case CommandLineRun::Options::EXPORT:
-      return stages.outputFilterIdx();
-  }
-  return stages.outputFilterIdx();
-}
-
-/** The name of the step a filter index stands for, or an empty string. */
-QString stepNameForFilterIndex(const StageSequence& stages, const int filterIdx) {
-  for (int step = 0; step <= CommandLineRun::Options::EXPORT; ++step) {
-    if (filterIndexForLastStep(stages, static_cast<CommandLineRun::Options::LastStep>(step)) == filterIdx) {
-      return CommandLineRun::Options::stepName(static_cast<CommandLineRun::Options::LastStep>(step));
-    }
-  }
-  return QString();
+int filterIndexForLastStep(CommandLineRun::Options::LastStep step) {
+  return step >= CommandLineRun::Options::FIX_ORIENTATION && step <= CommandLineRun::Options::OUTPUT
+             ? static_cast<int>(step)
+             : StageSequence::outputFilterIdx();
 }
 
 /** Temporarily overrides ThreadBudget::maxThreads() for the lifetime of one CLI run. */
@@ -1663,12 +1639,11 @@ std::optional<CommandLineRun::ExitCode> applyStructuralMutations(const CommandLi
 }
 
 /** Writes pass-start (when entering a new pass) and page progress JSON lines for stage processing. */
-void emitStageProgressJson(const StageSequence& stages,
-                           const OutputFileNameGenerator& outFileNameGen,
+void emitStageProgressJson(const OutputFileNameGenerator& outFileNameGen,
                            const StageSequence::PageProgress& p,
                            int& lastProgressPassFilterIdx,
                            QTextStream& progressJson) {
-  const QString step = stepNameForFilterIndex(stages, p.lastFilterIdx);
+  const QString step = CommandLineRun::Options::stepName(static_cast<CommandLineRun::Options::LastStep>(p.lastFilterIdx));
   if (p.lastFilterIdx != lastProgressPassFilterIdx) {
     lastProgressPassFilterIdx = p.lastFilterIdx;
     QJsonObject passStart;
@@ -1707,7 +1682,7 @@ StageSequence::ProgressCallback makeStageProgressCallback(const StageSequence& s
     out << CommandLineRun::tr("%1: %2 of %3").arg(stages.filterAt(p.lastFilterIdx)->getName()).arg(p.done).arg(p.total)
         << Qt::endl;
     if (progressJson) {
-      emitStageProgressJson(stages, outFileNameGen, p, *lastProgressPassFilterIdx, *progressJson);
+      emitStageProgressJson(outFileNameGen, p, *lastProgressPassFilterIdx, *progressJson);
     }
     return !cancel;
   };
@@ -2326,7 +2301,7 @@ CommandLineRun::ExitCode CommandLineRun::run(const Options& options,
   const QSizeF aggregateBefore = stages.pageLayoutFilter()->settings()->getAggregateHardSizeMM();
   const StageSequence::ProgressCallback progress
       = makeStageProgressCallback(stages, session->outFileNameGen, out, cancel, progressJson);
-  const int runLastFilterIdx = filterIndexForLastStep(stages, options.lastStep);
+  const int runLastFilterIdx = filterIndexForLastStep(options.lastStep);
 
   std::vector<std::pair<ImageId, fix_orientation::OrientationDetection::PageResult>> detectedOrientations;
   bool orientationDetectionCancelled = false;
@@ -2347,7 +2322,7 @@ CommandLineRun::ExitCode CommandLineRun::run(const Options& options,
   }
 
   // Without thumbnails: they are pixmaps, which need a GUI.
-  const int runFirstFilterIdx = options.firstStep ? filterIndexForLastStep(stages, *options.firstStep) : 0;
+  const int runFirstFilterIdx = options.firstStep ? filterIndexForLastStep(*options.firstStep) : 0;
   StageSequence::ProcessAllResult processed;
   if (cancel || orientationDetectionCancelled) {
     processed.cancelled = true;

@@ -10,6 +10,8 @@
 #include <utility>
 #include <vector>
 
+#include "ProcessingStep.h"
+
 class PageInfo;
 struct ProjectSession;
 
@@ -19,7 +21,14 @@ struct ProjectSession;
  */
 class PreviewRenderer {
  public:
-  enum Step { FIX_ORIENTATION, SPLIT_PAGES, DESKEW, SELECT_CONTENT, MARGINS, OUTPUT };
+  enum Step {
+    FIX_ORIENTATION = processing::FIX_ORIENTATION,
+    SPLIT_PAGES = processing::SPLIT_PAGES,
+    DESKEW = processing::DESKEW,
+    SELECT_CONTENT = processing::SELECT_CONTENT,
+    MARGINS = processing::MARGINS,
+    OUTPUT = processing::OUTPUT
+  };
 
   struct Options {
     /** Step to render; unset picks OUTPUT if the output file exists, else the latest computed step. */

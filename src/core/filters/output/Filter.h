@@ -9,11 +9,6 @@
 #include <memory>
 #include <optional>
 
-#include "AbstractFilter.h"
-
-namespace output {
-class DefaultOutputParams;
-}
 #include "ColorModeDetector.h"
 #include "ColorParams.h"
 #include "DefaultOutputParams.h"
@@ -21,6 +16,14 @@ class DefaultOutputParams;
 #include "NonCopyable.h"
 #include "PageView.h"
 #include "ProcessingOptions.h"
+#include "SettingsFilter.h"
+
+namespace output {
+class Settings;
+}
+
+// Keep the output settings' dewarping dependencies private to the output library.
+extern template class SettingsFilter<output::Settings>;
 
 class PageInfo;
 class TaskStatus;
@@ -32,27 +35,18 @@ namespace output {
 class LastImageViewTab;
 class Task;
 class CacheDrivenTask;
-class Settings;
 class GeometryCollector;
 
-class Filter : public AbstractFilter {
+class Filter : public SettingsFilter<Settings> {
   DECLARE_NON_COPYABLE(Filter)
 
   Q_DECLARE_TR_FUNCTIONS(output::Filter)
  public:
   Filter(std::shared_ptr<ProcessingOptions> processingOptions);
 
-  ~Filter() override;
-
   QString getName() const override;
 
-  PageView getView() const override;
-
-  void performRelinking(const AbstractRelinker& relinker) override;
-
   QDomElement saveSettings(const ProjectIdWriter& writer, QDomDocument& doc) const override;
-
-  void loadSettings(const ProjectIdReader& reader, const QDomElement& filtersEl) override;
 
   void loadDefaultSettings(const PageInfo& pageInfo, const DefaultOutputParams& defaults);
 
@@ -63,8 +57,6 @@ class Filter : public AbstractFilter {
                                    bool debug);
 
   std::shared_ptr<CacheDrivenTask> createCacheDrivenTask(const OutputFileNameGenerator& outFileNameGen);
-
-  const std::shared_ptr<Settings>& settings() const { return m_settings; }
 
   /** Whether the page is set to the "Mixed" colour mode. Used by the PDF export. */
   bool isMixedMode(const PageId& pageId) const;
@@ -237,7 +229,6 @@ class Filter : public AbstractFilter {
  private:
   void writePageSettings(QDomDocument& doc, QDomElement& filterEl, const PageId& pageId, int numericId) const;
 
-  std::shared_ptr<Settings> m_settings;
   std::shared_ptr<ProcessingOptions> m_processingOptions;
   // The tab the options panel shows; tasks prepare what it needs.
   std::shared_ptr<LastImageViewTab> m_lastTab;
