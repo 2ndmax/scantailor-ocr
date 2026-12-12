@@ -292,50 +292,45 @@ bool hasColorCommonPatch(const Filter::PageSettingsPatch& patch) {
          || patch.chromaDenoise || patch.knn || patch.sharpen || patch.posterization;
 }
 
+template <typename Options, typename Value>
+void setIfPresent(Options& options, const std::optional<Value>& value, void (Options::*setter)(Value)) {
+  if (value.has_value()) {
+    (options.*setter)(*value);
+  }
+}
+
 void applyPosterizationPatch(const Filter::PosterizationPatch& patch, ColorCommonOptions& cc) {
-  ColorCommonOptions::PosterizationOptions post = cc.getPosterizationOptions();
-  if (patch.enabled) {
-    post.setEnabled(*patch.enabled);
-  }
-  if (patch.level) {
-    post.setLevel(*patch.level);
-  }
-  if (patch.normalizationEnabled) {
-    post.setNormalizationEnabled(*patch.normalizationEnabled);
-  }
-  if (patch.forceBlackAndWhite) {
-    post.setForceBlackAndWhite(*patch.forceBlackAndWhite);
-  }
+  using Posterization = ColorCommonOptions::PosterizationOptions;
+  Posterization post = cc.getPosterizationOptions();
+  setIfPresent(post, patch.enabled, &Posterization::setEnabled);
+  setIfPresent(post, patch.level, &Posterization::setLevel);
+  setIfPresent(post, patch.normalizationEnabled, &Posterization::setNormalizationEnabled);
+  setIfPresent(post, patch.forceBlackAndWhite, &Posterization::setForceBlackAndWhite);
   cc.setPosterizationOptions(post);
 }
 
 void applyColorCommonDetailPatch(const Filter::PageSettingsPatch& patch, ColorCommonOptions& cc) {
-  const auto set = [&](const auto& value, auto setter) {
-    if (value) {
-      (cc.*setter)(*value);
-    }
-  };
   if (patch.wiener) {
-    set(patch.wiener->coef, &ColorCommonOptions::setWienerCoef);
-    set(patch.wiener->windowSize, &ColorCommonOptions::setWienerWindowSize);
+    setIfPresent(cc, patch.wiener->coef, &ColorCommonOptions::setWienerCoef);
+    setIfPresent(cc, patch.wiener->windowSize, &ColorCommonOptions::setWienerWindowSize);
   }
   if (patch.subtractBackground) {
-    set(patch.subtractBackground->coef, &ColorCommonOptions::setSubtractBackgroundCoef);
-    set(patch.subtractBackground->radius, &ColorCommonOptions::setSubtractBackgroundRadius);
-    set(patch.subtractBackground->white, &ColorCommonOptions::setSubtractBackgroundWhite);
+    setIfPresent(cc, patch.subtractBackground->coef, &ColorCommonOptions::setSubtractBackgroundCoef);
+    setIfPresent(cc, patch.subtractBackground->radius, &ColorCommonOptions::setSubtractBackgroundRadius);
+    setIfPresent(cc, patch.subtractBackground->white, &ColorCommonOptions::setSubtractBackgroundWhite);
   }
   if (patch.chromaDenoise) {
-    set(patch.chromaDenoise->enabled, &ColorCommonOptions::setChromaDenoise);
-    set(patch.chromaDenoise->radius, &ColorCommonOptions::setChromaRadius);
-    set(patch.chromaDenoise->grayLimit, &ColorCommonOptions::setChromaGrayLimit);
+    setIfPresent(cc, patch.chromaDenoise->enabled, &ColorCommonOptions::setChromaDenoise);
+    setIfPresent(cc, patch.chromaDenoise->radius, &ColorCommonOptions::setChromaRadius);
+    setIfPresent(cc, patch.chromaDenoise->grayLimit, &ColorCommonOptions::setChromaGrayLimit);
   }
   if (patch.knn) {
-    set(patch.knn->coef, &ColorCommonOptions::setKnnCoef);
-    set(patch.knn->radius, &ColorCommonOptions::setKnnRadius);
+    setIfPresent(cc, patch.knn->coef, &ColorCommonOptions::setKnnCoef);
+    setIfPresent(cc, patch.knn->radius, &ColorCommonOptions::setKnnRadius);
   }
   if (patch.sharpen) {
-    set(patch.sharpen->coef, &ColorCommonOptions::setSharpenCoef);
-    set(patch.sharpen->radius, &ColorCommonOptions::setSharpenRadius);
+    setIfPresent(cc, patch.sharpen->coef, &ColorCommonOptions::setSharpenCoef);
+    setIfPresent(cc, patch.sharpen->radius, &ColorCommonOptions::setSharpenRadius);
   }
   if (patch.posterization) {
     applyPosterizationPatch(*patch.posterization, cc);
@@ -343,34 +338,17 @@ void applyColorCommonDetailPatch(const Filter::PageSettingsPatch& patch, ColorCo
 }
 
 void applyColorSegmenterPatch(const Filter::ColorSegmenterPatch& patch, BlackWhiteOptions& bw) {
-  BlackWhiteOptions::ColorSegmenterOptions cs = bw.getColorSegmenterOptions();
-  if (patch.enabled) {
-    cs.setEnabled(*patch.enabled);
-  }
-  if (patch.noiseReduction) {
-    cs.setNoiseReduction(*patch.noiseReduction);
-  }
-  if (patch.redThresholdAdjustment) {
-    cs.setRedThresholdAdjustment(*patch.redThresholdAdjustment);
-  }
-  if (patch.greenThresholdAdjustment) {
-    cs.setGreenThresholdAdjustment(*patch.greenThresholdAdjustment);
-  }
-  if (patch.blueThresholdAdjustment) {
-    cs.setBlueThresholdAdjustment(*patch.blueThresholdAdjustment);
-  }
-  if (patch.posterize) {
-    cs.setPosterizeEnabled(*patch.posterize);
-  }
-  if (patch.kmeans) {
-    cs.setKMeansEnabled(*patch.kmeans);
-  }
-  if (patch.kmeansColors) {
-    cs.setKMeansColors(*patch.kmeansColors);
-  }
-  if (patch.kmeansBlackFixed) {
-    cs.setKMeansBlackFixed(*patch.kmeansBlackFixed);
-  }
+  using Segmenter = BlackWhiteOptions::ColorSegmenterOptions;
+  Segmenter cs = bw.getColorSegmenterOptions();
+  setIfPresent(cs, patch.enabled, &Segmenter::setEnabled);
+  setIfPresent(cs, patch.noiseReduction, &Segmenter::setNoiseReduction);
+  setIfPresent(cs, patch.redThresholdAdjustment, &Segmenter::setRedThresholdAdjustment);
+  setIfPresent(cs, patch.greenThresholdAdjustment, &Segmenter::setGreenThresholdAdjustment);
+  setIfPresent(cs, patch.blueThresholdAdjustment, &Segmenter::setBlueThresholdAdjustment);
+  setIfPresent(cs, patch.posterize, &Segmenter::setPosterizeEnabled);
+  setIfPresent(cs, patch.kmeans, &Segmenter::setKMeansEnabled);
+  setIfPresent(cs, patch.kmeansColors, &Segmenter::setKMeansColors);
+  setIfPresent(cs, patch.kmeansBlackFixed, &Segmenter::setKMeansBlackFixed);
   bw.setColorSegmenterOptions(cs);
 }
 
@@ -379,34 +357,18 @@ void applyBlackWhiteMethodValues(const Filter::PageSettingsPatch& patch, BlackWh
     return;
   }
   BlackWhiteOptions::MethodValues vals = bw.values();
-  if (patch.thresholdAdjustment) {
-    vals.thresholdAdjustment = *patch.thresholdAdjustment;
-  }
-  if (patch.methodCoef) {
-    vals.coef = *patch.methodCoef;
-  }
-  if (patch.methodWindowSize) {
-    vals.windowSize = *patch.methodWindowSize;
-  }
+  vals.thresholdAdjustment = patch.thresholdAdjustment.value_or(vals.thresholdAdjustment);
+  vals.coef = patch.methodCoef.value_or(vals.coef);
+  vals.windowSize = patch.methodWindowSize.value_or(vals.windowSize);
   bw.setValues(bw.getBinarizationMethod(), vals);
 }
 
 void applyBlackWhiteDetailPatch(const Filter::PageSettingsPatch& patch, BlackWhiteOptions& bw) {
-  if (patch.savitzkyGolaySmoothing) {
-    bw.setSavitzkyGolaySmoothingEnabled(*patch.savitzkyGolaySmoothing);
-  }
-  if (patch.morphologicalSmoothing) {
-    bw.setMorphologicalSmoothingEnabled(*patch.morphologicalSmoothing);
-  }
-  if (patch.lowerBound) {
-    bw.setLowerBound(*patch.lowerBound);
-  }
-  if (patch.upperBound) {
-    bw.setUpperBound(*patch.upperBound);
-  }
-  if (patch.coloredDimming) {
-    bw.setColoredDimming(*patch.coloredDimming);
-  }
+  setIfPresent(bw, patch.savitzkyGolaySmoothing, &BlackWhiteOptions::setSavitzkyGolaySmoothingEnabled);
+  setIfPresent(bw, patch.morphologicalSmoothing, &BlackWhiteOptions::setMorphologicalSmoothingEnabled);
+  setIfPresent(bw, patch.lowerBound, &BlackWhiteOptions::setLowerBound);
+  setIfPresent(bw, patch.upperBound, &BlackWhiteOptions::setUpperBound);
+  setIfPresent(bw, patch.coloredDimming, &BlackWhiteOptions::setColoredDimming);
   if (patch.colorSegmenter) {
     applyColorSegmenterPatch(*patch.colorSegmenter, bw);
   }
@@ -438,13 +400,9 @@ void Filter::applyBlackWhitePatch(const PageSettingsPatch& patch, ColorParams& c
     return;
   }
   BlackWhiteOptions bw = cp.blackWhiteOptions();
-  if (patch.binarizationMethod) {
-    bw.setBinarizationMethod(*patch.binarizationMethod);
-  }
+  setIfPresent(bw, patch.binarizationMethod, &BlackWhiteOptions::setBinarizationMethod);
   applyBlackWhiteMethodValues(patch, bw);
-  if (patch.normalizeIlluminationBW) {
-    bw.setNormalizeIllumination(*patch.normalizeIlluminationBW);
-  }
+  setIfPresent(bw, patch.normalizeIlluminationBW, &BlackWhiteOptions::setNormalizeIllumination);
   applyBlackWhiteDetailPatch(patch, bw);
   cp.setBlackWhiteOptions(bw);
 }
@@ -454,24 +412,12 @@ void Filter::applyColorCommonPatch(const PageSettingsPatch& patch, ColorParams& 
     return;
   }
   ColorCommonOptions cc = cp.colorCommonOptions();
-  if (patch.fillOffcut) {
-    cc.setFillOffcut(*patch.fillOffcut);
-  }
-  if (patch.fillOutsidePageBox) {
-    cc.setFillOutsidePageBox(*patch.fillOutsidePageBox);
-  }
-  if (patch.fillMargins) {
-    cc.setFillMargins(*patch.fillMargins);
-  }
-  if (patch.fillingColor) {
-    cc.setFillingColor(*patch.fillingColor);
-  }
-  if (patch.normalizeIlluminationColor) {
-    cc.setNormalizeIllumination(*patch.normalizeIlluminationColor);
-  }
-  if (patch.grayscaleOutput) {
-    cc.setGrayscaleOutput(*patch.grayscaleOutput);
-  }
+  setIfPresent(cc, patch.fillOffcut, &ColorCommonOptions::setFillOffcut);
+  setIfPresent(cc, patch.fillOutsidePageBox, &ColorCommonOptions::setFillOutsidePageBox);
+  setIfPresent(cc, patch.fillMargins, &ColorCommonOptions::setFillMargins);
+  setIfPresent(cc, patch.fillingColor, &ColorCommonOptions::setFillingColor);
+  setIfPresent(cc, patch.normalizeIlluminationColor, &ColorCommonOptions::setNormalizeIllumination);
+  setIfPresent(cc, patch.grayscaleOutput, &ColorCommonOptions::setGrayscaleOutput);
   applyColorCommonDetailPatch(patch, cc);
   cp.setColorCommonOptions(cc);
 }

@@ -1614,81 +1614,30 @@ bool parsePhotoAdjustmentsPatch(const QJsonObject& op,
   return true;
 }
 
-bool parsePosterizationPatch(const QJsonObject& op,
-                             const QString& outCtx,
-                             std::optional<output::Filter::PosterizationPatch>* out,
-                             QString* error) {
-  QJsonObject obj;
-  QString ctx;
-  bool present = false;
-  if (!extractAllowedSubObject(op, outCtx, QStringLiteral("posterization"),
-                               {QStringLiteral("enabled"), QStringLiteral("level"),
-                                QStringLiteral("normalizationEnabled"), QStringLiteral("forceBlackAndWhite")},
-                               &obj, &ctx, &present, error)) {
-    return false;
-  }
-  if (!present) {
-    return true;
-  }
-  output::Filter::PosterizationPatch patch;
-  if (!parseOptionalBool(obj, ctx, QStringLiteral("enabled"), &patch.enabled, error)
-      || !parseOptionalIntInRange(obj, ctx, QStringLiteral("level"), 2, 255, &patch.level, error)
-      || !parseOptionalBool(obj, ctx, QStringLiteral("normalizationEnabled"), &patch.normalizationEnabled, error)
-      || !parseOptionalBool(obj, ctx, QStringLiteral("forceBlackAndWhite"), &patch.forceBlackAndWhite, error)) {
-    return false;
-  }
-  *out = patch;
-  return true;
+bool parseBlackWhiteDetailFields(const QJsonObject& op,
+                                 const QString& outCtx,
+                                 output::Filter::PageSettingsPatch* patch,
+                                 QString* error) {
+  return parseOptionalBool(op, outCtx, QStringLiteral("savitzkyGolaySmoothing"), &patch->savitzkyGolaySmoothing, error)
+         && parseOptionalBool(op, outCtx, QStringLiteral("morphologicalSmoothing"), &patch->morphologicalSmoothing,
+                              error)
+         && parseOptionalDoubleInRange(op, outCtx, QStringLiteral("methodCoef"), -1000.0, 1000.0, &patch->methodCoef,
+                                       error)
+         && parseOptionalIntAtLeast(op, outCtx, QStringLiteral("methodWindowSize"),
+                                    output::BlackWhiteOptions::MIN_WINDOW_SIZE, &patch->methodWindowSize, error)
+         && parseOptionalIntInRange(op, outCtx, QStringLiteral("lowerBound"), 0, 255, &patch->lowerBound, error)
+         && parseOptionalIntInRange(op, outCtx, QStringLiteral("upperBound"), 0, 255, &patch->upperBound, error)
+         && parseOptionalDoubleInRange(op, outCtx, QStringLiteral("coloredDimming"),
+                                       output::BlackWhiteOptions::MIN_COLORED_DIMMING,
+                                       output::BlackWhiteOptions::MAX_COLORED_DIMMING, &patch->coloredDimming, error);
 }
 
-bool parseColorSegmenterPatch(const QJsonObject& op,
-                              const QString& outCtx,
-                              std::optional<output::Filter::ColorSegmenterPatch>* out,
-                              QString* error) {
-  QJsonObject obj;
-  QString ctx;
-  bool present = false;
-  if (!extractAllowedSubObject(
-          op, outCtx, QStringLiteral("colorSegmenter"),
-          {QStringLiteral("enabled"), QStringLiteral("noiseReduction"), QStringLiteral("redThresholdAdjustment"),
-           QStringLiteral("greenThresholdAdjustment"), QStringLiteral("blueThresholdAdjustment"),
-           QStringLiteral("posterize"), QStringLiteral("kmeans"), QStringLiteral("kmeansColors"),
-           QStringLiteral("kmeansBlackFixed")},
-          &obj, &ctx, &present, error)) {
-    return false;
-  }
-  if (!present) {
-    return true;
-  }
-  output::Filter::ColorSegmenterPatch patch;
-  const bool ok
-      = parseOptionalBool(obj, ctx, QStringLiteral("enabled"), &patch.enabled, error)
-        && parseOptionalIntInRange(obj, ctx, QStringLiteral("noiseReduction"), 0, 999, &patch.noiseReduction, error)
-        && parseOptionalIntInRange(obj, ctx, QStringLiteral("redThresholdAdjustment"), -99, 99,
-                                   &patch.redThresholdAdjustment, error)
-        && parseOptionalIntInRange(obj, ctx, QStringLiteral("greenThresholdAdjustment"), -99, 99,
-                                   &patch.greenThresholdAdjustment, error)
-        && parseOptionalIntInRange(obj, ctx, QStringLiteral("blueThresholdAdjustment"), -99, 99,
-                                   &patch.blueThresholdAdjustment, error)
-        && parseOptionalBool(obj, ctx, QStringLiteral("posterize"), &patch.posterize, error)
-        && parseOptionalBool(obj, ctx, QStringLiteral("kmeans"), &patch.kmeans, error)
-        && parseOptionalIntInRange(obj, ctx, QStringLiteral("kmeansColors"),
-                                   output::BlackWhiteOptions::ColorSegmenterOptions::MIN_KMEANS_COLORS,
-                                   output::BlackWhiteOptions::ColorSegmenterOptions::MAX_KMEANS_COLORS,
-                                   &patch.kmeansColors, error)
-        && parseOptionalBool(obj, ctx, QStringLiteral("kmeansBlackFixed"), &patch.kmeansBlackFixed, error);
-  if (!ok) {
-    return false;
-  }
-  *out = patch;
-  return true;
-}
-
-bool parseColorCommonDetailPatches(const QJsonObject& op,
-                                   const QString& outCtx,
-                                   output::Filter::PageSettingsPatch* patch,
-                                   QString* error) {
+bool parseOutputDetails(const QJsonObject& op,
+                        const QString& outCtx,
+                        output::Filter::PageSettingsPatch* patch,
+                        QString* error) {
   using namespace Qt::StringLiterals;
+  using Segmenter = output::BlackWhiteOptions::ColorSegmenterOptions;
   // The caller discards the whole output patch on error. Only present groups get a value.
   const auto parse = [&](const QString& name, const std::set<QString>& keys, auto& target, auto read) {
     QJsonObject obj;
@@ -1730,26 +1679,33 @@ bool parseColorCommonDetailPatches(const QJsonObject& op,
                     return parseOptionalDoubleInRange(obj, ctx, u"coef"_s, 0.0, 3.0, &p.coef, error)
                            && parseOptionalIntInRange(obj, ctx, u"radius"_s, 1, 10, &p.radius, error);
                   })
-         && parsePosterizationPatch(op, outCtx, &patch->posterization, error);
-}
-
-bool parseBlackWhiteDetailFields(const QJsonObject& op,
-                                 const QString& outCtx,
-                                 output::Filter::PageSettingsPatch* patch,
-                                 QString* error) {
-  return parseOptionalBool(op, outCtx, QStringLiteral("savitzkyGolaySmoothing"), &patch->savitzkyGolaySmoothing, error)
-         && parseOptionalBool(op, outCtx, QStringLiteral("morphologicalSmoothing"), &patch->morphologicalSmoothing,
-                              error)
-         && parseOptionalDoubleInRange(op, outCtx, QStringLiteral("methodCoef"), -1000.0, 1000.0, &patch->methodCoef,
-                                       error)
-         && parseOptionalIntAtLeast(op, outCtx, QStringLiteral("methodWindowSize"),
-                                    output::BlackWhiteOptions::MIN_WINDOW_SIZE, &patch->methodWindowSize, error)
-         && parseOptionalIntInRange(op, outCtx, QStringLiteral("lowerBound"), 0, 255, &patch->lowerBound, error)
-         && parseOptionalIntInRange(op, outCtx, QStringLiteral("upperBound"), 0, 255, &patch->upperBound, error)
-         && parseOptionalDoubleInRange(op, outCtx, QStringLiteral("coloredDimming"),
-                                       output::BlackWhiteOptions::MIN_COLORED_DIMMING,
-                                       output::BlackWhiteOptions::MAX_COLORED_DIMMING, &patch->coloredDimming, error)
-         && parseColorSegmenterPatch(op, outCtx, &patch->colorSegmenter, error);
+         && parse(u"posterization"_s, {u"enabled"_s, u"level"_s, u"normalizationEnabled"_s, u"forceBlackAndWhite"_s},
+                  patch->posterization,
+                  [&](const auto& obj, const auto& ctx, auto& p) {
+                    return parseOptionalBool(obj, ctx, u"enabled"_s, &p.enabled, error)
+                           && parseOptionalIntInRange(obj, ctx, u"level"_s, 2, 255, &p.level, error)
+                           && parseOptionalBool(obj, ctx, u"normalizationEnabled"_s, &p.normalizationEnabled, error)
+                           && parseOptionalBool(obj, ctx, u"forceBlackAndWhite"_s, &p.forceBlackAndWhite, error);
+                  })
+         && parseBlackWhiteDetailFields(op, outCtx, patch, error)
+         && parse(u"colorSegmenter"_s,
+                  {u"enabled"_s, u"noiseReduction"_s, u"redThresholdAdjustment"_s, u"greenThresholdAdjustment"_s,
+                   u"blueThresholdAdjustment"_s, u"posterize"_s, u"kmeans"_s, u"kmeansColors"_s, u"kmeansBlackFixed"_s},
+                  patch->colorSegmenter, [&](const auto& obj, const auto& ctx, auto& p) {
+                    return parseOptionalBool(obj, ctx, u"enabled"_s, &p.enabled, error)
+                           && parseOptionalIntInRange(obj, ctx, u"noiseReduction"_s, 0, 999, &p.noiseReduction, error)
+                           && parseOptionalIntInRange(obj, ctx, u"redThresholdAdjustment"_s, -99, 99,
+                                                      &p.redThresholdAdjustment, error)
+                           && parseOptionalIntInRange(obj, ctx, u"greenThresholdAdjustment"_s, -99, 99,
+                                                      &p.greenThresholdAdjustment, error)
+                           && parseOptionalIntInRange(obj, ctx, u"blueThresholdAdjustment"_s, -99, 99,
+                                                      &p.blueThresholdAdjustment, error)
+                           && parseOptionalBool(obj, ctx, u"posterize"_s, &p.posterize, error)
+                           && parseOptionalBool(obj, ctx, u"kmeans"_s, &p.kmeans, error)
+                           && parseOptionalIntInRange(obj, ctx, u"kmeansColors"_s, Segmenter::MIN_KMEANS_COLORS,
+                                                      Segmenter::MAX_KMEANS_COLORS, &p.kmeansColors, error)
+                           && parseOptionalBool(obj, ctx, u"kmeansBlackFixed"_s, &p.kmeansBlackFixed, error);
+                  });
 }
 
 bool parseOutputPatch(const QJsonObject& obj,
@@ -1838,8 +1794,7 @@ bool parseOutputPatch(const QJsonObject& obj,
       || !parsePictureShapePatch(op, outCtx, &patch.pictureShape, error)
       || !parseSplittingPatch(op, outCtx, &patch.splitting, error)
       || !parsePhotoAdjustmentsPatch(op, outCtx, &patch.photoAdjustments, error)
-      || !parseColorCommonDetailPatches(op, outCtx, &patch, error)
-      || !parseBlackWhiteDetailFields(op, outCtx, &patch, error)) {
+      || !parseOutputDetails(op, outCtx, &patch, error)) {
     return false;
   }
   out->output = patch;
