@@ -301,6 +301,52 @@ void TestOutputQt::testEnhancementControls() {
   QCOMPARE(reloads, 5);
 }
 
+void TestOutputQt::testSeparateTextAndPageColorReduction() {
+  auto settings = std::make_shared<Settings>();
+  const PageId page(ImageId(QStringLiteral("colors.png")));
+  OptionsWidget ui(settings, std::make_shared<ProcessingOptions>(), PageSelectionAccessor(nullptr),
+                   std::make_shared<LastImageViewTab>());
+  ui.preUpdateUI(page);
+  ui.colorModeChanged(MIXED);
+  QVERIFY(!ui.colorReductionCB->isEnabled());
+  ui.colorSegmentationCB->click();
+  QVERIFY(ui.colorReductionCB->isEnabled());
+  ui.colorReductionCB->setCurrentIndex(2);
+  QVERIFY(!ui.kmeansColorsSB->isHidden());
+  QVERIFY(ui.posterizeLevelSB->isHidden());
+  ui.kmeansColorsSB->setValue(8);
+  ui.redAdjustmentSB->setValue(-12);
+  ui.greenAdjustmentSB->setValue(15);
+  ui.blueAdjustmentSB->setValue(21);
+  ui.reduceNoiseSB->setValue(5);
+  QVERIFY(ui.m_delayedReloadRequest.isActive());
+  ui.kmeansFixBlackCB->click();
+  QVERIFY(!ui.m_delayedReloadRequest.isActive());
+
+  ui.colorModeChanged(COLOR_GRAYSCALE);
+  QCOMPARE(ui.colorReductionCB->currentIndex(), 0);
+  ui.colorReductionCB->setCurrentIndex(1);
+  QVERIFY(ui.kmeansColorsSB->isHidden());
+  QVERIFY(!ui.posterizeLevelSB->isHidden());
+  ui.posterizeLevelSB->setValue(9);
+  ui.posterizeNormalizationCB->click();
+  ui.posterizeForceBwCB->click();
+  ui.colorModeChanged(BLACK_AND_WHITE);
+  QCOMPARE(ui.colorReductionCB->currentIndex(), 2);
+  const ColorParams saved = settings->getParams(page).colorParams();
+  const auto segmenter = saved.blackWhiteOptions().getColorSegmenterOptions();
+  QVERIFY(segmenter.isKMeansEnabled() && !segmenter.isPosterizeEnabled());
+  QCOMPARE(segmenter.getKMeansColors(), 8);
+  QVERIFY(!segmenter.isKMeansBlackFixed());
+  QCOMPARE(segmenter.getRedThresholdAdjustment(), -12);
+  QCOMPARE(segmenter.getGreenThresholdAdjustment(), 15);
+  QCOMPARE(segmenter.getBlueThresholdAdjustment(), 21);
+  QCOMPARE(segmenter.getNoiseReduction(), 5);
+  const auto poster = saved.colorCommonOptions().getPosterizationOptions();
+  QVERIFY(poster.isEnabled() && poster.isNormalizationEnabled() && !poster.isForceBlackAndWhite());
+  QCOMPARE(poster.getLevel(), 9);
+}
+
 void TestOutputQt::testOptionsWidgetSignalsNullIndexImmediateSwitchAndPostDeskew() {
   // P8-14, P8-15, P8-16, P8-17: Dummy cleanup, -1 index safety, immediate method panel switch,
   // blocked updateColorsDisplay / cancelled delayed reload, and AUTO -> MANUAL post-deskew reload.
