@@ -218,18 +218,6 @@ class Filter : public AbstractFilter {
   /** Parses a binarization method name (e.g. "otsu", "sauvola"); false if unknown. */
   static bool parseBinarizationMethodName(const QString& name, BinarizationMethod* out);
 
-  /** Formats a filling color name ("background", "white", "black"). */
-  static QString formatFillingColorName(FillingColor color);
-
-  /** Parses a filling color name ("background", "white", "black"); false if unknown. */
-  static bool parseFillingColorName(const QString& name, FillingColor* out);
-
-  /** Formats a picture shape name ("off", "free", "rectangular"). */
-  static QString formatPictureShapeName(PictureShape shape);
-
-  /** Formats a splitting mode name ("bw", "color"). */
-  static QString formatSplittingModeName(SplittingMode mode);
-
   /**
    * Detects the color mode of a page and sets it. The geometry comes from the steps before (see
    * GeometryCollector), so no image but the source is processed. Returns false if the source could

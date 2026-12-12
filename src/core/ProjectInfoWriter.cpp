@@ -3,8 +3,6 @@
 
 #include "ProjectInfoWriter.h"
 
-#include <tiff.h>
-
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -16,7 +14,7 @@
 #include "CliJsonHelpers.h"
 #include "DefaultParams.h"
 #include "Margins.h"
-#include "OcrEngine.h"
+#include "ProjectJsonValues.h"
 #include "PageInfo.h"
 #include "PageSequence.h"
 #include "PageSpec.h"
@@ -47,109 +45,15 @@
 namespace project_info {
 namespace {
 
-QString layoutTypeName(const page_split::LayoutType type) {
-  switch (type) {
-    case page_split::AUTO_LAYOUT_TYPE:
-      return QStringLiteral("auto");
-    case page_split::SINGLE_PAGE_UNCUT:
-      return QStringLiteral("single-uncut");
-    case page_split::PAGE_PLUS_OFFCUT:
-      return QStringLiteral("page-plus-offcut");
-    case page_split::TWO_PAGES:
-      return QStringLiteral("two-pages");
-  }
-  return QStringLiteral("auto");
-}
-
-QString verticalAlignmentName(const page_layout::Alignment::Vertical v) {
-  switch (v) {
-    case page_layout::Alignment::TOP:
-      return QStringLiteral("top");
-    case page_layout::Alignment::VCENTER:
-      return QStringLiteral("vcenter");
-    case page_layout::Alignment::BOTTOM:
-      return QStringLiteral("bottom");
-    case page_layout::Alignment::VAUTO:
-      return QStringLiteral("auto");
-    case page_layout::Alignment::VORIGINAL:
-      return QStringLiteral("original");
-  }
-  return QStringLiteral("vcenter");
-}
-
-QString horizontalAlignmentName(const page_layout::Alignment::Horizontal h) {
-  switch (h) {
-    case page_layout::Alignment::LEFT:
-      return QStringLiteral("left");
-    case page_layout::Alignment::HCENTER:
-      return QStringLiteral("hcenter");
-    case page_layout::Alignment::RIGHT:
-      return QStringLiteral("right");
-    case page_layout::Alignment::HAUTO:
-      return QStringLiteral("auto");
-    case page_layout::Alignment::HORIGINAL:
-      return QStringLiteral("original");
-  }
-  return QStringLiteral("hcenter");
-}
+using project_json::nameOf;
 
 QJsonObject alignmentObject(const page_layout::Alignment& align) {
   QJsonObject obj;
-  obj["vertical"] = verticalAlignmentName(align.vertical());
-  obj["horizontal"] = horizontalAlignmentName(align.horizontal());
+  obj["vertical"] = nameOf(project_json::vertical, align.vertical(), "vcenter");
+  obj["horizontal"] = nameOf(project_json::horizontal, align.horizontal(), "hcenter");
   obj["null"] = align.isNull();
   obj["scaleToFit"] = align.isScaleToFit();
   return obj;
-}
-
-QString ocrPageLayoutName(const int pageLayout) {
-  switch (pageLayout) {
-    case OcrEngine::AUTOMATIC_LAYOUT:
-      return QStringLiteral("auto");
-    case OcrEngine::SINGLE_COLUMN:
-      return QStringLiteral("single-column");
-    case OcrEngine::SINGLE_BLOCK:
-      return QStringLiteral("single-block");
-    default:
-      return QStringLiteral("auto");
-  }
-}
-
-QString pdfCompressionName(const PdfCompression comp) {
-  switch (comp) {
-    case PdfCompression::NONE:
-      return QStringLiteral("none");
-    case PdfCompression::DEFLATE:
-      return QStringLiteral("deflate");
-    case PdfCompression::JPEG:
-      return QStringLiteral("jpeg");
-    case PdfCompression::JPEG2000:
-      return QStringLiteral("jpeg2000");
-    case PdfCompression::CCITT_G4:
-      return QStringLiteral("ccitt-g4");
-    case PdfCompression::JBIG2:
-      return QStringLiteral("jbig2");
-  }
-  return QStringLiteral("none");
-}
-
-QString tiffCompressionName(const int comp) {
-  switch (comp) {
-    case COMPRESSION_NONE:
-      return QStringLiteral("none");
-    case COMPRESSION_LZW:
-      return QStringLiteral("lzw");
-    case COMPRESSION_DEFLATE:
-      return QStringLiteral("deflate");
-    case COMPRESSION_LZMA:
-      return QStringLiteral("lzma");
-    case COMPRESSION_CCITTFAX4:
-      return QStringLiteral("ccitt-g4");
-    case COMPRESSION_JPEG:
-      return QStringLiteral("jpeg");
-    default:
-      return QStringLiteral("none");
-  }
 }
 
 QJsonObject sizeMMObject(const QSizeF& sz) {
@@ -161,12 +65,12 @@ QJsonObject sizeMMObject(const QSizeF& sz) {
 
 QJsonObject serializePdfOptions(const ProcessingOptions::Pdf& pdf) {
   QJsonObject obj;
-  obj["colorCompression"] = pdfCompressionName(pdf.colorCompression);
+  obj["colorCompression"] = nameOf(project_json::pdf, pdf.colorCompression, "none");
   obj["colorQuality"] = pdf.colorQuality;
   obj["backgroundScale"] = pdf.backgroundScale;
-  obj["paletteCompression"] = pdfCompressionName(pdf.paletteCompression);
+  obj["paletteCompression"] = nameOf(project_json::pdf, pdf.paletteCompression, "none");
   obj["paletteQuality"] = pdf.paletteQuality;
-  obj["bitonalCompression"] = pdfCompressionName(pdf.bitonalCompression);
+  obj["bitonalCompression"] = nameOf(project_json::pdf, pdf.bitonalCompression, "none");
   obj["pdfA"] = pdf.pdfA;
   obj["textLayer"] = pdf.textLayer;
   return obj;
@@ -174,10 +78,10 @@ QJsonObject serializePdfOptions(const ProcessingOptions::Pdf& pdf) {
 
 QJsonObject serializeTiffCompression(const TiffWriter::Compression& tiff) {
   QJsonObject obj;
-  obj["bw"] = tiffCompressionName(tiff.bw);
-  obj["color"] = tiffCompressionName(tiff.color);
+  obj["bw"] = nameOf(project_json::tiff, tiff.bw, "none");
+  obj["color"] = nameOf(project_json::tiff, tiff.color, "none");
   obj["jpegQuality"] = tiff.jpegQuality;
-  obj["palette"] = tiffCompressionName(tiff.palette);
+  obj["palette"] = nameOf(project_json::tiff, tiff.palette, "none");
   return obj;
 }
 
@@ -205,7 +109,7 @@ QJsonObject serializeProjectMetadata(const ProjectSession& session) {
       = (session.pages->layoutDirection() == Qt::RightToLeft) ? QStringLiteral("RTL") : QStringLiteral("LTR");
   QJsonObject ocrObj;
   ocrObj["languages"] = QJsonArray::fromStringList(procOpts.ocr.languages);
-  ocrObj["pageLayout"] = ocrPageLayoutName(procOpts.ocr.pageLayout);
+  ocrObj["pageLayout"] = nameOf(project_json::ocrLayouts, procOpts.ocr.pageLayout, "auto");
   projectObj["ocr"] = ocrObj;
   QJsonArray exportFormats;
   if (procOpts.formats.pdf) {
@@ -260,7 +164,7 @@ QJsonObject trimObject(const fix_orientation::ImageTrim& trim) {
 
 QJsonObject pictureShapeObject(const output::PictureShapeOptions& ps) {
   QJsonObject obj;
-  obj["shape"] = output::Filter::formatPictureShapeName(ps.getPictureShape());
+  obj["shape"] = nameOf(project_json::shapes, ps.getPictureShape(), "free");
   obj["sensitivity"] = ps.getSensitivity();
   obj["higherSearchSensitivity"] = ps.isHigherSearchSensitivity();
   return obj;
@@ -269,7 +173,7 @@ QJsonObject pictureShapeObject(const output::PictureShapeOptions& ps) {
 QJsonObject splittingObject(const output::SplittingOptions& sp) {
   QJsonObject obj;
   obj["splitOutput"] = sp.isSplitOutput();
-  obj["mode"] = output::Filter::formatSplittingModeName(sp.getSplittingMode());
+  obj["mode"] = nameOf(project_json::splitting, sp.getSplittingMode(), "bw");
   obj["originalBackground"] = sp.isOriginalBackgroundEnabled();
   return obj;
 }
@@ -352,7 +256,7 @@ QJsonObject serializeOutput(const output::OutputOptions& options) {
   op["fillOffcut"] = cc.fillOffcut();
   op["fillOutsidePageBox"] = cc.fillOutsidePageBox();
   op["fillMargins"] = cc.fillMargins();
-  op["fillingColor"] = output::Filter::formatFillingColorName(cc.getFillingColor());
+  op["fillingColor"] = nameOf(project_json::fills, cc.getFillingColor(), "background");
   op["normalizeIlluminationBW"] = bw.normalizeIllumination();
   op["normalizeIlluminationColor"] = cc.normalizeIllumination();
   op["grayscaleOutput"] = cc.isGrayscaleOutput();
@@ -377,7 +281,7 @@ QJsonObject serializeDefaults(const DefaultParams& defParams) {
 
   const DefaultParams::PageSplitParams& psDef = defMm.getPageSplitParams();
   QJsonObject ps;
-  ps["layoutType"] = layoutTypeName(psDef.getLayoutType());
+  ps["layoutType"] = nameOf(project_json::layouts, psDef.getLayoutType(), "auto");
   ps["detectionMethod"] = page_split::splitDetectionMethodToString(psDef.getDetectionMethod());
   defaultsObj["pageSplit"] = ps;
 
@@ -443,7 +347,7 @@ QJsonObject serializePageSplit(const StageSequence& stages, const ImageId& image
   const auto splitSettings = stages.pageSplitFilter()->settings();
   const page_split::Settings::Record splitRecord = splitSettings->getPageRecord(imageId);
   QJsonObject ps;
-  ps["layoutType"] = layoutTypeName(splitRecord.combinedLayoutType());
+  ps["layoutType"] = nameOf(project_json::layouts, splitRecord.combinedLayoutType(), "auto");
   ps["detectionMethod"] = page_split::splitDetectionMethodToString(splitSettings->detectionMethod(imageId));
   if (const page_split::Params* splitParams = splitRecord.params()) {
     ps["layoutType"] = cli_json::pageLayoutTypeName(splitParams->pageLayout().type());

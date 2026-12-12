@@ -24,7 +24,7 @@ set(common_sources
     PdfWriter.cpp PdfWriter.h
     PreviewRenderer.cpp PreviewRenderer.h
     ProcessingTaskQueue.cpp ProcessingTaskQueue.h
-    ProjectEditApplier.cpp ProjectEditApplier.h
+    ProjectEditApplier.cpp ProjectEditApplier.h ProjectJsonValues.h
     ProjectFiles.cpp ProjectFiles.h
     ProjectInfoWriter.cpp ProjectInfoWriter.h
     ProjectLock.cpp ProjectLock.h

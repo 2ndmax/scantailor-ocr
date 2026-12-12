@@ -12,6 +12,7 @@
 #include "Dpi.h"
 #include "PageId.h"
 #include "PageInfo.h"
+#include "ProjectJsonValues.h"
 #include "ProjectSession.h"
 
 namespace cli_json {
@@ -40,27 +41,11 @@ QString pageName(const PageId& page) {
 }
 
 QString colorModeName(const output::ColorMode mode) {
-  switch (mode) {
-    case output::BLACK_AND_WHITE:
-      return QStringLiteral("black-and-white");
-    case output::COLOR_GRAYSCALE:
-      return QStringLiteral("color-grayscale");
-    case output::MIXED:
-      return QStringLiteral("mixed");
-  }
-  return QString();
+  return project_json::nameOf(project_json::colors, mode, nullptr);
 }
 
 QString autoManualModeName(const AutoManualMode mode) {
-  switch (mode) {
-    case MODE_AUTO:
-      return QStringLiteral("auto");
-    case MODE_MANUAL:
-      return QStringLiteral("manual");
-    case MODE_DISABLED:
-      return QStringLiteral("disabled");
-  }
-  return QStringLiteral("auto");
+  return project_json::nameOf(project_json::modes, mode, "auto");
 }
 
 QString pageLayoutTypeName(const page_split::PageLayout::Type type) {

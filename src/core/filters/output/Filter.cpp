@@ -143,57 +143,6 @@ bool Filter::parseBinarizationMethodName(const QString& name, BinarizationMethod
   return BlackWhiteOptions::findMethod(name.trimmed().toLower(), out);
 }
 
-QString Filter::formatFillingColorName(const FillingColor color) {
-  switch (color) {
-    case FILL_BACKGROUND:
-      return QStringLiteral("background");
-    case FILL_WHITE:
-      return QStringLiteral("white");
-    case FILL_BLACK:
-      return QStringLiteral("black");
-  }
-  return QStringLiteral("background");
-}
-
-bool Filter::parseFillingColorName(const QString& name, FillingColor* out) {
-  const QString lower = name.trimmed().toLower();
-  if (lower == QLatin1String("background")) {
-    *out = FILL_BACKGROUND;
-    return true;
-  }
-  if (lower == QLatin1String("white")) {
-    *out = FILL_WHITE;
-    return true;
-  }
-  if (lower == QLatin1String("black")) {
-    *out = FILL_BLACK;
-    return true;
-  }
-  return false;
-}
-
-QString Filter::formatPictureShapeName(const PictureShape shape) {
-  switch (shape) {
-    case OFF_SHAPE:
-      return QStringLiteral("off");
-    case FREE_SHAPE:
-      return QStringLiteral("free");
-    case RECTANGULAR_SHAPE:
-      return QStringLiteral("rectangular");
-  }
-  return QStringLiteral("free");
-}
-
-QString Filter::formatSplittingModeName(const SplittingMode mode) {
-  switch (mode) {
-    case BLACK_AND_WHITE_FOREGROUND:
-      return QStringLiteral("bw");
-    case COLOR_FOREGROUND:
-      return QStringLiteral("color");
-  }
-  return QStringLiteral("bw");
-}
-
 namespace {
 bool hasBlackWhiteDetailPatch(const Filter::PageSettingsPatch& patch) {
   return patch.savitzkyGolaySmoothing || patch.morphologicalSmoothing || patch.methodCoef || patch.methodWindowSize

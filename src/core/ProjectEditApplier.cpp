@@ -3,8 +3,6 @@
 
 #include "ProjectEditApplier.h"
 
-#include <tiff.h>
-
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -13,6 +11,7 @@
 #include <QRegularExpression>
 #include <algorithm>
 #include <cmath>
+#include <initializer_list>
 #include <limits>
 #include <map>
 #include <set>
@@ -25,7 +24,7 @@
 #include "ImageInfo.h"
 #include "ImageTransformation.h"
 #include "Margins.h"
-#include "OcrEngine.h"
+#include "ProjectJsonValues.h"
 #include "OrthogonalRotation.h"
 #include "PageSequence.h"
 #include "PageSpec.h"
@@ -93,21 +92,8 @@ bool parseLayoutType(const QJsonValue& val, const QString& ctx, page_split::Layo
     *error = QStringLiteral("%1 must be a string.").arg(ctx);
     return false;
   }
-  const QString s = val.toString().trimmed().toLower();
-  if (s == QLatin1String("auto")) {
-    *out = page_split::AUTO_LAYOUT_TYPE;
-    return true;
-  }
-  if (s == QLatin1String("single-uncut")) {
-    *out = page_split::SINGLE_PAGE_UNCUT;
-    return true;
-  }
-  if (s == QLatin1String("page-plus-offcut")) {
-    *out = page_split::PAGE_PLUS_OFFCUT;
-    return true;
-  }
-  if (s == QLatin1String("two-pages")) {
-    *out = page_split::TWO_PAGES;
+  if (const auto value = project_json::lookup(project_json::layouts, val.toString())) {
+    *out = *value;
     return true;
   }
   *error = QStringLiteral("Unknown layoutType \"%1\" in %2.").arg(val.toString(), ctx);
@@ -119,17 +105,8 @@ bool parseColorMode(const QJsonValue& val, const QString& ctx, output::ColorMode
     *error = QStringLiteral("%1 must be a string.").arg(ctx);
     return false;
   }
-  const QString s = val.toString().trimmed().toLower();
-  if (s == QLatin1String("black-and-white")) {
-    *out = output::BLACK_AND_WHITE;
-    return true;
-  }
-  if (s == QLatin1String("color-grayscale") || s == QLatin1String("color")) {
-    *out = output::COLOR_GRAYSCALE;
-    return true;
-  }
-  if (s == QLatin1String("mixed")) {
-    *out = output::MIXED;
+  if (const auto value = project_json::lookup(project_json::colors, val.toString())) {
+    *out = *value;
     return true;
   }
   *error = QStringLiteral("Unknown colorMode \"%1\" in %2.").arg(val.toString(), ctx);
@@ -227,9 +204,10 @@ template <typename EnumT, size_t N>
 bool parseMappedField(const QJsonObject& obj,
                       const QString& ctx,
                       const QString& key,
-                      const std::pair<const char*, EnumT> (&entries)[N],
+                      const project_json::Choice<EnumT> (&entries)[N],
                       std::optional<EnumT>* out,
-                      QString* error) {
+                      QString* error,
+                      std::initializer_list<EnumT> allowed = {}) {
   if (!obj.contains(key)) {
     return true;
   }
@@ -239,12 +217,10 @@ bool parseMappedField(const QJsonObject& obj,
     *error = QStringLiteral("%1 must be a string.").arg(fieldCtx);
     return false;
   }
-  const QString s = val.toString().trimmed().toLower();
-  for (const auto& entry : entries) {
-    if (s == QLatin1String(entry.first)) {
-      *out = entry.second;
-      return true;
-    }
+  const auto value = project_json::lookup(entries, val.toString());
+  if (value && (!allowed.size() || std::find(allowed.begin(), allowed.end(), *value) != allowed.end())) {
+    *out = value;
+    return true;
   }
   *error = QStringLiteral("Unknown value \"%1\" in %2.").arg(val.toString(), fieldCtx);
   return false;
@@ -468,12 +444,7 @@ bool parseOcrPatch(const QJsonObject& projectObj, ProjectEditApplier::ProjectPat
     }
     out->ocrLanguages = std::move(langs);
   }
-  static constexpr std::pair<const char*, int> kOcrLayoutMap[] = {
-      {"auto", OcrEngine::AUTOMATIC_LAYOUT},
-      {"single-column", OcrEngine::SINGLE_COLUMN},
-      {"single-block", OcrEngine::SINGLE_BLOCK},
-  };
-  return parseMappedField(ocrObj, ctx, QStringLiteral("pageLayout"), kOcrLayoutMap, &out->ocrPageLayout, error);
+  return parseMappedField(ocrObj, ctx, QStringLiteral("pageLayout"), project_json::ocrLayouts, &out->ocrPageLayout, error);
 }
 
 bool parseExportFormats(const QJsonObject& projectObj, ProjectEditApplier::ProjectPatch* out, QString* error) {
@@ -522,30 +493,19 @@ bool parsePdfPatch(const QJsonObject& projectObj, ProjectEditApplier::ProjectPat
           error)) {
     return false;
   }
-  static constexpr std::pair<const char*, PdfCompression> kPdfColorMap[] = {
-      {"none", PdfCompression::NONE},
-      {"deflate", PdfCompression::DEFLATE},
-      {"jpeg", PdfCompression::JPEG},
-      {"jpeg2000", PdfCompression::JPEG2000},
-  };
-  static constexpr std::pair<const char*, PdfCompression> kPdfBitonalMap[] = {
-      {"none", PdfCompression::NONE},
-      {"deflate", PdfCompression::DEFLATE},
-      {"ccitt-g4", PdfCompression::CCITT_G4},
-      {"jbig2", PdfCompression::JBIG2},
-  };
+  using C = PdfCompression;
+  const auto color = {C::NONE, C::DEFLATE, C::JPEG, C::JPEG2000};
+  const auto bitonal = {C::NONE, C::DEFLATE, C::CCITT_G4, C::JBIG2};
   ProjectEditApplier::PdfPatch patch;
-  const bool ok
-      = parseMappedField(pdfObj, ctx, QStringLiteral("colorCompression"), kPdfColorMap, &patch.colorCompression, error)
-        && parseOptionalIntInRange(pdfObj, ctx, QStringLiteral("colorQuality"), 10, 100, &patch.colorQuality, error)
-        && parseOptionalIntInRange(pdfObj, ctx, QStringLiteral("backgroundScale"), 1, 3, &patch.backgroundScale, error)
-        && parseMappedField(pdfObj, ctx, QStringLiteral("paletteCompression"), kPdfColorMap, &patch.paletteCompression,
-                            error)
-        && parseOptionalIntInRange(pdfObj, ctx, QStringLiteral("paletteQuality"), 10, 100, &patch.paletteQuality, error)
-        && parseMappedField(pdfObj, ctx, QStringLiteral("bitonalCompression"), kPdfBitonalMap,
-                            &patch.bitonalCompression, error)
-        && parseOptionalBool(pdfObj, ctx, QStringLiteral("pdfA"), &patch.pdfA, error)
-        && parseOptionalBool(pdfObj, ctx, QStringLiteral("textLayer"), &patch.textLayer, error);
+  const bool ok =
+      parseMappedField(pdfObj, ctx, "colorCompression", project_json::pdf, &patch.colorCompression, error, color)
+      && parseOptionalIntInRange(pdfObj, ctx, "colorQuality", 10, 100, &patch.colorQuality, error)
+      && parseOptionalIntInRange(pdfObj, ctx, "backgroundScale", 1, 3, &patch.backgroundScale, error)
+      && parseMappedField(pdfObj, ctx, "paletteCompression", project_json::pdf, &patch.paletteCompression, error, color)
+      && parseOptionalIntInRange(pdfObj, ctx, "paletteQuality", 10, 100, &patch.paletteQuality, error)
+      && parseMappedField(pdfObj, ctx, "bitonalCompression", project_json::pdf, &patch.bitonalCompression, error, bitonal)
+      && parseOptionalBool(pdfObj, ctx, "pdfA", &patch.pdfA, error)
+      && parseOptionalBool(pdfObj, ctx, "textLayer", &patch.textLayer, error);
   if (!ok) {
     return false;
   }
@@ -569,28 +529,15 @@ bool parseTiffCompressionPatch(const QJsonObject& projectObj, ProjectEditApplier
           error)) {
     return false;
   }
-  static constexpr std::pair<const char*, int> kTiffBwMap[] = {
-      {"none", COMPRESSION_NONE},          {"lzw", COMPRESSION_LZW},
-      {"deflate", COMPRESSION_DEFLATE},    {"lzma", COMPRESSION_LZMA},
-      {"ccitt-g4", COMPRESSION_CCITTFAX4},
-  };
-  static constexpr std::pair<const char*, int> kTiffColorMap[] = {
-      {"none", COMPRESSION_NONE}, {"lzw", COMPRESSION_LZW},   {"deflate", COMPRESSION_DEFLATE},
-      {"lzma", COMPRESSION_LZMA}, {"jpeg", COMPRESSION_JPEG},
-  };
-  static constexpr std::pair<const char*, int> kTiffPaletteMap[] = {
-      {"none", COMPRESSION_NONE},
-      {"lzw", COMPRESSION_LZW},
-      {"deflate", COMPRESSION_DEFLATE},
-      {"lzma", COMPRESSION_LZMA},
-  };
+  const std::initializer_list<int> palette = {COMPRESSION_NONE, COMPRESSION_LZW, COMPRESSION_DEFLATE, COMPRESSION_LZMA};
+  const auto bw = {COMPRESSION_NONE, COMPRESSION_LZW, COMPRESSION_DEFLATE, COMPRESSION_LZMA, COMPRESSION_CCITTFAX4};
+  const auto color = {COMPRESSION_NONE, COMPRESSION_LZW, COMPRESSION_DEFLATE, COMPRESSION_LZMA, COMPRESSION_JPEG};
   ProjectEditApplier::TiffCompressionPatch patch;
-  const bool ok
-      = parseMappedField(tcObj, ctx, QStringLiteral("bw"), kTiffBwMap, &patch.bw, error)
-        && parseMappedField(tcObj, ctx, QStringLiteral("color"), kTiffColorMap, &patch.color, error)
-        && parseOptionalIntInRange(tcObj, ctx, QStringLiteral("jpegQuality"), TiffWriter::Compression::MIN_JPEG_QUALITY,
-                                   TiffWriter::Compression::MAX_JPEG_QUALITY, &patch.jpegQuality, error)
-        && parseMappedField(tcObj, ctx, QStringLiteral("palette"), kTiffPaletteMap, &patch.palette, error);
+  const bool ok = parseMappedField(tcObj, ctx, "bw", project_json::tiff, &patch.bw, error, bw)
+                  && parseMappedField(tcObj, ctx, "color", project_json::tiff, &patch.color, error, color)
+                  && parseOptionalIntInRange(tcObj, ctx, "jpegQuality", TiffWriter::Compression::MIN_JPEG_QUALITY,
+                                             TiffWriter::Compression::MAX_JPEG_QUALITY, &patch.jpegQuality, error)
+                  && parseMappedField(tcObj, ctx, "palette", project_json::tiff, &patch.palette, error, palette);
   if (!ok) {
     return false;
   }
@@ -1090,12 +1037,7 @@ bool parseSelectContentMode(const QJsonObject& sc,
     *out = m;
     return true;
   }
-  static constexpr std::pair<const char*, AutoManualMode> kContentModeMap[] = {
-      {"auto", MODE_AUTO},
-      {"manual", MODE_MANUAL},
-      {"disabled", MODE_DISABLED},
-  };
-  return parseMappedField(sc, scCtx, QStringLiteral("mode"), kContentModeMap, out, error);
+  return parseMappedField(sc, scCtx, QStringLiteral("mode"), project_json::modes, out, error);
 }
 
 bool parseSelectContentPatch(const QJsonObject& obj,
@@ -1128,14 +1070,9 @@ bool parseSelectContentPatch(const QJsonObject& obj,
   if (!checkAllowedKeys(sc, scCtx, scKeys, error)) {
     return false;
   }
-  static constexpr std::pair<const char*, AutoManualMode> kPageDetectionModeMap[] = {
-      {"auto", MODE_AUTO},
-      {"manual", MODE_MANUAL},
-      {"disabled", MODE_DISABLED},
-  };
   ProjectEditApplier::SelectContentPatch patch;
   const bool ok = parseSelectContentMode(sc, scCtx, isDefaults, &patch.mode, error)
-                  && parseMappedField(sc, scCtx, QStringLiteral("pageDetectionMode"), kPageDetectionModeMap,
+                  && parseMappedField(sc, scCtx, QStringLiteral("pageDetectionMode"), project_json::modes,
                                       &patch.pageDetectionMode, error)
                   && parseOptionalSizeMM(sc, scCtx, QStringLiteral("pageRectSize"), &patch.pageRectSizeMM, error, false)
                   && parseOptionalBool(sc, scCtx, QStringLiteral("fineTuneCorners"), &patch.fineTuneCorners, error)
@@ -1171,64 +1108,6 @@ bool parseMarginValue(const QJsonObject& mg,
   return true;
 }
 
-bool parseVerticalAlignment(const QJsonValue& val,
-                            const QString& context,
-                            std::optional<page_layout::Alignment::Vertical>* out,
-                            QString* error) {
-  const QString v = val.toString().trimmed().toLower();
-  if (v == QLatin1String("top")) {
-    *out = page_layout::Alignment::TOP;
-    return true;
-  }
-  if (v == QLatin1String("vcenter") || v == QLatin1String("center")) {
-    *out = page_layout::Alignment::VCENTER;
-    return true;
-  }
-  if (v == QLatin1String("bottom")) {
-    *out = page_layout::Alignment::BOTTOM;
-    return true;
-  }
-  if (v == QLatin1String("auto")) {
-    *out = page_layout::Alignment::VAUTO;
-    return true;
-  }
-  if (v == QLatin1String("original")) {
-    *out = page_layout::Alignment::VORIGINAL;
-    return true;
-  }
-  *error = QStringLiteral("Invalid vertical alignment \"%1\" in %2.").arg(val.toString(), context);
-  return false;
-}
-
-bool parseHorizontalAlignment(const QJsonValue& val,
-                              const QString& context,
-                              std::optional<page_layout::Alignment::Horizontal>* out,
-                              QString* error) {
-  const QString h = val.toString().trimmed().toLower();
-  if (h == QLatin1String("left")) {
-    *out = page_layout::Alignment::LEFT;
-    return true;
-  }
-  if (h == QLatin1String("hcenter") || h == QLatin1String("center")) {
-    *out = page_layout::Alignment::HCENTER;
-    return true;
-  }
-  if (h == QLatin1String("right")) {
-    *out = page_layout::Alignment::RIGHT;
-    return true;
-  }
-  if (h == QLatin1String("auto")) {
-    *out = page_layout::Alignment::HAUTO;
-    return true;
-  }
-  if (h == QLatin1String("original")) {
-    *out = page_layout::Alignment::HORIGINAL;
-    return true;
-  }
-  *error = QStringLiteral("Invalid horizontal alignment \"%1\" in %2.").arg(val.toString(), context);
-  return false;
-}
-
 bool parseAlignmentPatch(const QJsonValue& val,
                          const QString& context,
                          ProjectEditApplier::AlignmentPatch* out,
@@ -1245,27 +1124,24 @@ bool parseAlignmentPatch(const QJsonValue& val,
     return false;
   }
   ProjectEditApplier::AlignmentPatch ap;
-  if (al.contains(QStringLiteral("vertical"))
-      && !parseVerticalAlignment(al["vertical"], context, &ap.vertical, error)) {
-    return false;
-  }
-  if (al.contains(QStringLiteral("horizontal"))
-      && !parseHorizontalAlignment(al["horizontal"], context, &ap.horizontal, error)) {
-    return false;
-  }
-  if (al.contains(QStringLiteral("null"))) {
-    if (!al["null"].isBool()) {
-      *error = QStringLiteral("%1.margins.alignment.null must be a boolean.").arg(context);
+  if (al.contains(QStringLiteral("vertical"))) {
+    ap.vertical = project_json::lookup(project_json::vertical, al["vertical"].toString());
+    if (!ap.vertical) {
+      *error = QStringLiteral("Invalid vertical alignment \"%1\" in %2.").arg(al["vertical"].toString(), context);
       return false;
     }
-    ap.isNull = al["null"].toBool();
   }
-  if (al.contains(QStringLiteral("scaleToFit"))) {
-    if (!al["scaleToFit"].isBool()) {
-      *error = QStringLiteral("%1.margins.alignment.scaleToFit must be a boolean.").arg(context);
+  if (al.contains(QStringLiteral("horizontal"))) {
+    ap.horizontal = project_json::lookup(project_json::horizontal, al["horizontal"].toString());
+    if (!ap.horizontal) {
+      *error = QStringLiteral("Invalid horizontal alignment \"%1\" in %2.").arg(al["horizontal"].toString(), context);
       return false;
     }
-    ap.scaleToFit = al["scaleToFit"].toBool();
+  }
+  const QString ctx = context + QStringLiteral(".margins.alignment");
+  if (!parseOptionalBool(al, ctx, QStringLiteral("null"), &ap.isNull, error)
+      || !parseOptionalBool(al, ctx, QStringLiteral("scaleToFit"), &ap.scaleToFit, error)) {
+    return false;
   }
   *out = ap;
   return true;
@@ -1362,17 +1238,12 @@ bool parseOutputColorAndFilling(const QJsonObject& op,
     }
     patch->colorMode = cm;
   }
-  static constexpr std::pair<const char*, output::FillingColor> kFillingColorMap[] = {
-      {"background", output::FILL_BACKGROUND},
-      {"white", output::FILL_WHITE},
-      {"black", output::FILL_BLACK},
-  };
   return parseOutputBinarization(op, context, &patch->binarizationMethod, error)
          && parseOutputThreshold(op, context, &patch->thresholdAdjustment, error)
          && parseOptionalBool(op, outCtx, QStringLiteral("fillOffcut"), &patch->fillOffcut, error)
          && parseOptionalBool(op, outCtx, QStringLiteral("fillOutsidePageBox"), &patch->fillOutsidePageBox, error)
          && parseOptionalBool(op, outCtx, QStringLiteral("fillMargins"), &patch->fillMargins, error)
-         && parseMappedField(op, outCtx, QStringLiteral("fillingColor"), kFillingColorMap, &patch->fillingColor, error)
+         && parseMappedField(op, outCtx, QStringLiteral("fillingColor"), project_json::fills, &patch->fillingColor, error)
          && parseOptionalBool(op, outCtx, QStringLiteral("normalizeIlluminationBW"), &patch->normalizeIlluminationBW,
                               error)
          && parseOptionalBool(op, outCtx, QStringLiteral("normalizeIlluminationColor"),
@@ -1420,14 +1291,9 @@ bool parsePictureShapePatch(const QJsonObject& op,
           {QStringLiteral("shape"), QStringLiteral("sensitivity"), QStringLiteral("higherSearchSensitivity")}, error)) {
     return false;
   }
-  static constexpr std::pair<const char*, output::PictureShape> kShapeMap[] = {
-      {"off", output::OFF_SHAPE},
-      {"free", output::FREE_SHAPE},
-      {"rectangular", output::RECTANGULAR_SHAPE},
-  };
   output::Filter::PictureShapePatch patch;
   const bool ok
-      = parseMappedField(psObj, ctx, QStringLiteral("shape"), kShapeMap, &patch.shape, error)
+      = parseMappedField(psObj, ctx, QStringLiteral("shape"), project_json::shapes, &patch.shape, error)
         && parseOptionalIntInRange(psObj, ctx, QStringLiteral("sensitivity"), 0, 100, &patch.sensitivity, error)
         && parseOptionalBool(psObj, ctx, QStringLiteral("higherSearchSensitivity"), &patch.higherSearchSensitivity,
                              error);
@@ -1456,14 +1322,10 @@ bool parseSplittingPatch(const QJsonObject& op,
                         error)) {
     return false;
   }
-  static constexpr std::pair<const char*, output::SplittingMode> kSplittingModeMap[] = {
-      {"bw", output::BLACK_AND_WHITE_FOREGROUND},
-      {"color", output::COLOR_FOREGROUND},
-  };
   output::Filter::SplittingPatch patch;
   const bool ok
       = parseOptionalBool(spObj, ctx, QStringLiteral("splitOutput"), &patch.splitOutput, error)
-        && parseMappedField(spObj, ctx, QStringLiteral("mode"), kSplittingModeMap, &patch.mode, error)
+        && parseMappedField(spObj, ctx, QStringLiteral("mode"), project_json::splitting, &patch.mode, error)
         && parseOptionalBool(spObj, ctx, QStringLiteral("originalBackground"), &patch.originalBackground, error);
   if (!ok) {
     return false;
