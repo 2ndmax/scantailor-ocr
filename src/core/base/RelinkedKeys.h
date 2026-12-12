@@ -4,6 +4,8 @@
 #ifndef SCANTAILOR_CORE_RELINKEDKEYS_H_
 #define SCANTAILOR_CORE_RELINKEDKEYS_H_
 
+#include <tuple>
+
 #include "AbstractRelinker.h"
 #include "ImageId.h"
 #include "PageId.h"
@@ -37,6 +39,14 @@ Map relinkedKeys(const Map& map, const AbstractRelinker& relinker) {
     result.emplace(relinkedKey(key, relinker), value);
   }
   return result;
+}
+
+// Build all replacements in order before touching any live table. A failed
+// substitution must leave the settings for a page under the same key.
+template <typename... Maps>
+void relinkTables(const AbstractRelinker& relinker, Maps&... maps) {
+  std::tuple<Maps...> updated{relinkedKeys(maps, relinker)...};
+  std::apply([&](auto&... replacements) { (maps.swap(replacements), ...); }, updated);
 }
 
 #endif  // SCANTAILOR_CORE_RELINKEDKEYS_H_

@@ -36,8 +36,7 @@ void Settings::clear() {
 
 void Settings::performRelinking(const AbstractRelinker& relinker) {
   QMutexLocker locker(&m_mutex);
-  m_perPageParams = relinkedKeys(m_perPageParams, relinker);
-  m_pendingAutoOblique = relinkedKeys(m_pendingAutoOblique, relinker);
+  relinkTables(relinker, m_perPageParams, m_pendingAutoOblique);
 
   m_deviationProvider.clear();
   for (const PerPageParams::value_type& kv : m_perPageParams) {
@@ -53,13 +52,7 @@ void Settings::setPageParams(const PageId& pageId, const Params& params) {
 
 std::unique_ptr<Params> Settings::getPageParams(const PageId& pageId) const {
   QMutexLocker locker(&m_mutex);
-
-  auto it(m_perPageParams.find(pageId));
-  if (it != m_perPageParams.end()) {
-    return std::make_unique<Params>(it->second);
-  } else {
-    return nullptr;
-  }
+  return CoreUtils::copyOrNull(m_perPageParams, pageId);
 }
 
 bool Settings::isParamsNull(const PageId& pageId) const {

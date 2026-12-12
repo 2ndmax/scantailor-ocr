@@ -14,14 +14,23 @@ class ThumbnailPixmapCache;
 namespace core {
 class CoreUtils {
  public:
-  template <typename K, typename V, typename Comp, typename Alloc>
-  static typename std::map<K, V, Comp, Alloc>::iterator mapSetValue(std::map<K, V, Comp, Alloc>& map,
-                                                                    const K& key,
-                                                                    const V& val);
+  template <typename Map>
+  static auto mapSetValue(Map& map, const typename Map::key_type& key, const typename Map::mapped_type& value) {
+    return map.insert_or_assign(key, value).first;
+  }
 
-  template <typename K, typename V, typename Hash, typename Pred, typename Alloc>
-  static typename std::unordered_map<K, V, Hash, Pred, Alloc>::iterator
-  mapSetValue(std::unordered_map<K, V, Hash, Pred, Alloc>& map, const K& key, const V& val);
+  // Reads must not create entries: a missing page can still inherit project defaults.
+  template <typename Map>
+  static typename Map::mapped_type valueOrDefault(const Map& map, const typename Map::key_type& key) {
+    const auto it = map.find(key);
+    return it == map.end() ? typename Map::mapped_type() : it->second;
+  }
+
+  template <typename Map>
+  static std::unique_ptr<typename Map::mapped_type> copyOrNull(const Map& map, const typename Map::key_type& key) {
+    const auto it = map.find(key);
+    return it == map.end() ? nullptr : std::make_unique<typename Map::mapped_type>(it->second);
+  }
 
   /**
    * \brief If \p outputDir exists, creates a "cache" subdirectory under it.
@@ -49,32 +58,6 @@ class CoreUtils {
 
   CoreUtils() = delete;
 };
-
-
-template <typename K, typename V, typename Comp, typename Alloc>
-typename std::map<K, V, Comp, Alloc>::iterator CoreUtils::mapSetValue(std::map<K, V, Comp, Alloc>& map,
-                                                                      const K& key,
-                                                                      const V& val) {
-  const auto it(map.lower_bound(key));
-  if ((it == map.end()) || map.key_comp()(key, it->first)) {
-    return map.insert(it, typename std::map<K, V, Comp, Alloc>::value_type(key, val));
-  } else {
-    it->second = val;
-    return it;
-  }
-}
-
-template <typename K, typename V, typename Hash, typename Pred, typename Alloc>
-typename std::unordered_map<K, V, Hash, Pred, Alloc>::iterator
-CoreUtils::mapSetValue(std::unordered_map<K, V, Hash, Pred, Alloc>& map, const K& key, const V& val) {
-  const auto it(map.find(key));
-  if (it == map.end()) {
-    return map.insert(it, typename std::unordered_map<K, V, Hash, Pred, Alloc>::value_type(key, val));
-  } else {
-    it->second = val;
-    return it;
-  }
-}
 }  // namespace core
 
 #endif  // ifndef SCANTAILOR_CORE_COREUTILS_H_

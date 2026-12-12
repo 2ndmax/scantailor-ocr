@@ -4,6 +4,7 @@
 #include "Settings.h"
 
 #include <QDomElement>
+#include <utility>
 
 #include "CoreUtils.h"
 #include "FillColorProperty.h"
@@ -17,6 +18,21 @@
 using namespace core;
 
 namespace output {
+namespace {
+// An update to a new page starts from defaults. Publish it only after the setter succeeds.
+template <typename Table, typename Update>
+void updatePage(Table& table, const PageId& id, Update update) {
+  const auto it = table.find(id);
+  if (it != table.end()) {
+    update(it->second);
+    return;
+  }
+  typename Table::mapped_type params;
+  update(params);
+  table.emplace(id, std::move(params));
+}
+}  // namespace
+
 Settings::Settings()
     : m_defaultPictureZoneProps(initialPictureZoneProps()), m_defaultFillZoneProps(initialFillZoneProps()) {}
 
@@ -73,29 +89,13 @@ void Settings::loadPage(const PageId& pageId, const QDomElement& pageEl) {
 void Settings::performRelinking(const AbstractRelinker& relinker) {
   const QMutexLocker locker(&m_mutex);
 
-  // All tables are relinked before any is replaced, so a failure leaves them consistent.
-  PerPageParams newParams = relinkedKeys(m_perPageParams, relinker);
-  PerPageOutputParams newOutputParams = relinkedKeys(m_perPageOutputParams, relinker);
-  PerPageZones newPictureZones = relinkedKeys(m_perPagePictureZones, relinker);
-  PerPageZones newFillZones = relinkedKeys(m_perPageFillZones, relinker);
-  PerPageOutputProcessingParams newOutputProcessingParams = relinkedKeys(m_perPageOutputProcessingParams, relinker);
-
-  m_perPageParams.swap(newParams);
-  m_perPageOutputParams.swap(newOutputParams);
-  m_perPagePictureZones.swap(newPictureZones);
-  m_perPageFillZones.swap(newFillZones);
-  m_perPageOutputProcessingParams.swap(newOutputProcessingParams);
+  relinkTables(relinker, m_perPageParams, m_perPageOutputParams, m_perPagePictureZones, m_perPageFillZones,
+               m_perPageOutputProcessingParams);
 }  // Settings::performRelinking
 
 Params Settings::getParams(const PageId& pageId) const {
   const QMutexLocker locker(&m_mutex);
-
-  const auto it(m_perPageParams.find(pageId));
-  if (it != m_perPageParams.end()) {
-    return it->second;
-  } else {
-    return Params();
-  }
+  return CoreUtils::valueOrDefault(m_perPageParams, pageId);
 }
 
 void Settings::setParams(const PageId& pageId, const Params& params) {
@@ -105,117 +105,47 @@ void Settings::setParams(const PageId& pageId, const Params& params) {
 
 void Settings::setColorParams(const PageId& pageId, const ColorParams& prms) {
   const QMutexLocker locker(&m_mutex);
-
-  const auto it(m_perPageParams.find(pageId));
-  if (it == m_perPageParams.end()) {
-    Params params;
-    params.setColorParams(prms);
-    m_perPageParams.insert(it, PerPageParams::value_type(pageId, params));
-  } else {
-    it->second.setColorParams(prms);
-  }
+  updatePage(m_perPageParams, pageId, [&](Params& params) { params.setColorParams(prms); });
 }
 
 void Settings::setPictureShapeOptions(const PageId& pageId, PictureShapeOptions pictureShapeOptions) {
   const QMutexLocker locker(&m_mutex);
-
-  const auto it(m_perPageParams.find(pageId));
-  if (it == m_perPageParams.end()) {
-    Params params;
-    params.setPictureShapeOptions(pictureShapeOptions);
-    m_perPageParams.insert(it, PerPageParams::value_type(pageId, params));
-  } else {
-    it->second.setPictureShapeOptions(pictureShapeOptions);
-  }
+  updatePage(m_perPageParams, pageId, [&](Params& params) { params.setPictureShapeOptions(pictureShapeOptions); });
 }
 
 void Settings::setDpi(const PageId& pageId, const Dpi& dpi) {
   const QMutexLocker locker(&m_mutex);
-
-  const auto it(m_perPageParams.find(pageId));
-  if (it == m_perPageParams.end()) {
-    Params params;
-    params.setOutputDpi(dpi);
-    m_perPageParams.insert(it, PerPageParams::value_type(pageId, params));
-  } else {
-    it->second.setOutputDpi(dpi);
-  }
+  updatePage(m_perPageParams, pageId, [&](Params& params) { params.setOutputDpi(dpi); });
 }
 
 void Settings::setDewarpingOptions(const PageId& pageId, const DewarpingOptions& opt) {
   const QMutexLocker locker(&m_mutex);
-
-  const auto it(m_perPageParams.find(pageId));
-  if (it == m_perPageParams.end()) {
-    Params params;
-    params.setDewarpingOptions(opt);
-    m_perPageParams.insert(it, PerPageParams::value_type(pageId, params));
-  } else {
-    it->second.setDewarpingOptions(opt);
-  }
+  updatePage(m_perPageParams, pageId, [&](Params& params) { params.setDewarpingOptions(opt); });
 }
 
 void Settings::setSplittingOptions(const PageId& pageId, const SplittingOptions& opt) {
   const QMutexLocker locker(&m_mutex);
-
-  const auto it(m_perPageParams.find(pageId));
-  if (it == m_perPageParams.end()) {
-    Params params;
-    params.setSplittingOptions(opt);
-    m_perPageParams.insert(it, PerPageParams::value_type(pageId, params));
-  } else {
-    it->second.setSplittingOptions(opt);
-  }
+  updatePage(m_perPageParams, pageId, [&](Params& params) { params.setSplittingOptions(opt); });
 }
 
 void Settings::setDistortionModel(const PageId& pageId, const dewarping::DistortionModel& model) {
   const QMutexLocker locker(&m_mutex);
-
-  const auto it(m_perPageParams.find(pageId));
-  if (it == m_perPageParams.end()) {
-    Params params;
-    params.setDistortionModel(model);
-    m_perPageParams.insert(it, PerPageParams::value_type(pageId, params));
-  } else {
-    it->second.setDistortionModel(model);
-  }
+  updatePage(m_perPageParams, pageId, [&](Params& params) { params.setDistortionModel(model); });
 }
 
 void Settings::setDepthPerception(const PageId& pageId, const DepthPerception& depthPerception) {
   const QMutexLocker locker(&m_mutex);
-
-  const auto it(m_perPageParams.find(pageId));
-  if (it == m_perPageParams.end()) {
-    Params params;
-    params.setDepthPerception(depthPerception);
-    m_perPageParams.insert(it, PerPageParams::value_type(pageId, params));
-  } else {
-    it->second.setDepthPerception(depthPerception);
-  }
+  updatePage(m_perPageParams, pageId, [&](Params& params) { params.setDepthPerception(depthPerception); });
 }
 
 void Settings::setDespeckleLevel(const PageId& pageId, double level) {
   const QMutexLocker locker(&m_mutex);
-
-  const auto it(m_perPageParams.find(pageId));
-  if (it == m_perPageParams.end()) {
-    Params params;
-    params.setDespeckleLevel(level);
-    m_perPageParams.insert(it, PerPageParams::value_type(pageId, params));
-  } else {
-    it->second.setDespeckleLevel(level);
-  }
+  updatePage(m_perPageParams, pageId, [&](Params& params) { params.setDespeckleLevel(level); });
 }
 
 std::unique_ptr<OutputParams> Settings::getOutputParams(const PageId& pageId) const {
   const QMutexLocker locker(&m_mutex);
-
-  const auto it(m_perPageOutputParams.find(pageId));
-  if (it != m_perPageOutputParams.end()) {
-    return std::make_unique<OutputParams>(it->second);
-  } else {
-    return nullptr;
-  }
+  return CoreUtils::copyOrNull(m_perPageOutputParams, pageId);
 }
 
 void Settings::removeOutputParams(const PageId& pageId) {
@@ -235,24 +165,12 @@ void Settings::setOutputParams(const PageId& pageId, const OutputParams& params)
 
 ZoneSet Settings::pictureZonesForPage(const PageId& pageId) const {
   const QMutexLocker locker(&m_mutex);
-
-  const auto it(m_perPagePictureZones.find(pageId));
-  if (it != m_perPagePictureZones.end()) {
-    return it->second;
-  } else {
-    return ZoneSet();
-  }
+  return CoreUtils::valueOrDefault(m_perPagePictureZones, pageId);
 }
 
 ZoneSet Settings::fillZonesForPage(const PageId& pageId) const {
   const QMutexLocker locker(&m_mutex);
-
-  const auto it(m_perPageFillZones.find(pageId));
-  if (it != m_perPageFillZones.end()) {
-    return it->second;
-  } else {
-    return ZoneSet();
-  }
+  return CoreUtils::valueOrDefault(m_perPageFillZones, pageId);
 }
 
 void Settings::setPictureZones(const PageId& pageId, const ZoneSet& zones) {
@@ -299,13 +217,7 @@ PropertySet Settings::initialFillZoneProps() {
 
 OutputProcessingParams Settings::getOutputProcessingParams(const PageId& pageId) const {
   const QMutexLocker locker(&m_mutex);
-
-  const auto it(m_perPageOutputProcessingParams.find(pageId));
-  if (it != m_perPageOutputProcessingParams.end()) {
-    return it->second;
-  } else {
-    return OutputProcessingParams();
-  }
+  return CoreUtils::valueOrDefault(m_perPageOutputProcessingParams, pageId);
 }
 
 void Settings::setOutputProcessingParams(const PageId& pageId, const OutputProcessingParams& outputProcessingParams) {
@@ -320,38 +232,24 @@ bool Settings::isParamsNull(const PageId& pageId) const {
 
 void Settings::setBlackOnWhite(const PageId& pageId, const bool blackOnWhite) {
   const QMutexLocker locker(&m_mutex);
-
-  const auto it(m_perPageParams.find(pageId));
-  if (it == m_perPageParams.end()) {
-    Params params;
-    params.setBlackOnWhite(blackOnWhite);
-    m_perPageParams.insert(it, PerPageParams::value_type(pageId, params));
-  } else {
-    it->second.setBlackOnWhite(blackOnWhite);
-  }
+  updatePage(m_perPageParams, pageId, [&](Params& params) { params.setBlackOnWhite(blackOnWhite); });
 }
 
 void Settings::setDewarpingResult(const PageId& pageId, const double postDeskewAngle, const bool noModelFound) {
   const QMutexLocker locker(&m_mutex);
 
-  const auto it(m_perPageParams.find(pageId));
-  Params params = (it == m_perPageParams.end()) ? Params() : it->second;
-  DewarpingOptions opt = params.dewarpingOptions();
-  opt.setPostDeskewAngle(postDeskewAngle);
-  opt.setNoModelFound(noModelFound);
-  params.setDewarpingOptions(opt);
-  if (it == m_perPageParams.end()) {
-    m_perPageParams.insert(it, PerPageParams::value_type(pageId, params));
-  } else {
-    it->second = params;
-  }
+  updatePage(m_perPageParams, pageId, [&](Params& params) {
+    auto options = params.dewarpingOptions();
+    options.setPostDeskewAngle(postDeskewAngle);
+    options.setNoModelFound(noModelFound);
+    params.setDewarpingOptions(options);
+  });
 }
 
 ZoneSet Settings::replaceAutoPictureZones(const PageId& pageId, const ZoneSet& autoZones) {
   const QMutexLocker locker(&m_mutex);
 
-  const auto it(m_perPagePictureZones.find(pageId));
-  ZoneSet zones = (it == m_perPagePictureZones.end()) ? ZoneSet() : it->second;
+  ZoneSet zones = CoreUtils::valueOrDefault(m_perPagePictureZones, pageId);
   detail::removeAutoPictureZones(zones);
   for (const Zone& zone : autoZones) {
     zones.add(zone);
@@ -363,9 +261,6 @@ ZoneSet Settings::replaceAutoPictureZones(const PageId& pageId, const ZoneSet& a
 void Settings::setAutoZonesFound(const PageId& pageId, const bool autoZonesFound) {
   const QMutexLocker locker(&m_mutex);
 
-  const auto it(m_perPageOutputProcessingParams.find(pageId));
-  OutputProcessingParams params = (it == m_perPageOutputProcessingParams.end()) ? OutputProcessingParams() : it->second;
-  params.setAutoZonesFound(autoZonesFound);
-  CoreUtils::mapSetValue(m_perPageOutputProcessingParams, pageId, params);
+  m_perPageOutputProcessingParams[pageId].setAutoZonesFound(autoZonesFound);
 }
 }  // namespace output

@@ -134,7 +134,7 @@ BOOST_AUTO_TEST_CASE(filter_settings_load_only_known_direct_children_in_document
   BOOST_CHECK(!outputSettings.getOutputProcessingParams(left).isAutoZonesFound());
 }
 
-BOOST_AUTO_TEST_CASE(output_settings_keep_all_tables_on_failed_relink) {
+BOOST_AUTO_TEST_CASE(settings_keep_all_tables_on_failed_relink) {
   struct FailingRelinker final : AbstractRelinker {
     mutable int calls = 0;
     QString substitutionPathFor(const RelinkablePath&) const override {
@@ -152,6 +152,35 @@ BOOST_AUTO_TEST_CASE(output_settings_keep_all_tables_on_failed_relink) {
   BOOST_CHECK_EQUAL(settings.getParams(page).despeckleLevel(), 2.5);
   BOOST_CHECK(settings.getOutputProcessingParams(page).isAutoZonesFound());
   BOOST_CHECK(settings.isParamsNull(PageId(ImageId("/new.tif"))));
+
+  fix_orientation::Settings orientation;
+  orientation.applyRotation(page.imageId(), OrthogonalRotation(90));
+  fix_orientation::ImageTrim trim;
+  trim.enabled = true;
+  trim.left = 13;
+  orientation.setTrim(page.imageId(), trim);
+  BOOST_CHECK_THROW(orientation.performRelinking(FailingRelinker()), std::runtime_error);
+  BOOST_CHECK_EQUAL(orientation.getRotationFor(page.imageId()).toDegrees(), 90);
+  BOOST_CHECK_EQUAL(orientation.getTrim(page.imageId()).left, 13);
+}
+
+BOOST_AUTO_TEST_CASE(reading_defaults_does_not_create_settings_and_updates_preserve_other_fields) {
+  const PageId left(ImageId("/a.tif"), PageId::LEFT_PAGE);
+  const PageId right(left.imageId(), PageId::RIGHT_PAGE);
+  output::Settings settings;
+  BOOST_CHECK_EQUAL(settings.getParams(left).despeckleLevel(), output::Params().despeckleLevel());
+  BOOST_CHECK(settings.isParamsNull(left));
+  BOOST_CHECK(!settings.getOutputParams(left));
+  settings.setDpi(left, Dpi(300, 400));
+  settings.setBlackOnWhite(left, false);
+  settings.setDespeckleLevel(left, 0.0);
+  settings.setDewarpingResult(left, 1.5, true);
+  const auto params = settings.getParams(left);
+  BOOST_CHECK(params.outputDpi() == Dpi(300, 400));
+  BOOST_CHECK(!params.isBlackOnWhite());
+  BOOST_CHECK_EQUAL(params.despeckleLevel(), 0.0);
+  BOOST_CHECK_EQUAL(params.dewarpingOptions().getPostDeskewAngle(), 1.5);
+  BOOST_CHECK(settings.isParamsNull(right));
 }
 
 BOOST_AUTO_TEST_SUITE_END()

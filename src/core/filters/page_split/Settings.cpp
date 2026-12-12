@@ -24,10 +24,7 @@ void Settings::clear() {
 
 void Settings::performRelinking(const AbstractRelinker& relinker) {
   QMutexLocker locker(&m_mutex);
-  PerPageRecords newRecords = relinkedKeys(m_perPageRecords, relinker);
-  PerPageMethods newMethods = relinkedKeys(m_perPageMethods, relinker);
-  m_perPageRecords.swap(newRecords);
-  m_perPageMethods.swap(newMethods);
+  relinkTables(relinker, m_perPageRecords, m_perPageMethods);
 }
 
 SplitDetectionMethod Settings::detectionMethod(const ImageId& imageId) const {

@@ -68,13 +68,7 @@ void Settings::clearPageParams(const PageId& pageId) {
 
 std::unique_ptr<Params> Settings::getPageParams(const PageId& pageId) const {
   QMutexLocker locker(&m_mutex);
-
-  const auto it(m_pageParams.find(pageId));
-  if (it != m_pageParams.end()) {
-    return std::make_unique<Params>(it->second);
-  } else {
-    return nullptr;
-  }
+  return CoreUtils::copyOrNull(m_pageParams, pageId);
 }
 
 bool Settings::isParamsNull(const PageId& pageId) const {

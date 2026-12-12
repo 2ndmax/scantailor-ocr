@@ -53,12 +53,7 @@ void ImageSettings::setPageParams(const PageId& pageId, const PageParams& params
 
 std::unique_ptr<ImageSettings::PageParams> ImageSettings::getPageParams(const PageId& pageId) const {
   QMutexLocker locker(&m_mutex);
-  const auto it(m_perPageParams.find(pageId));
-  if (it != m_perPageParams.end()) {
-    return std::make_unique<PageParams>(it->second);
-  } else {
-    return nullptr;
-  }
+  return CoreUtils::copyOrNull(m_perPageParams, pageId);
 }
 
 /*=============================== ImageSettings::Params ==================================*/

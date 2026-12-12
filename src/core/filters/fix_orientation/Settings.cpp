@@ -28,8 +28,7 @@ void Settings::clearLocked() {
 
 void Settings::performRelinking(const AbstractRelinker& relinker) {
   QMutexLocker locker(&m_mutex);
-  m_perImageRotation = relinkedKeys(m_perImageRotation, relinker);
-  m_perImageTrim = relinkedKeys(m_perImageTrim, relinker);
+  relinkTables(relinker, m_perImageRotation, m_perImageTrim);
 }
 
 void Settings::applyRotation(const ImageId& imageId, const OrthogonalRotation rotation) {
@@ -51,13 +50,7 @@ void Settings::applyRotationLocked(const ImageId& imageId, const OrthogonalRotat
 
 OrthogonalRotation Settings::getRotationFor(const ImageId& imageId) const {
   QMutexLocker locker(&m_mutex);
-
-  auto it(m_perImageRotation.find(imageId));
-  if (it != m_perImageRotation.end()) {
-    return it->second;
-  } else {
-    return OrthogonalRotation();
-  }
+  return CoreUtils::valueOrDefault(m_perImageRotation, imageId);
 }
 
 bool Settings::isRotationNull(const ImageId& imageId) const {
@@ -80,11 +73,7 @@ void Settings::setTrimLocked(const ImageId& imageId, const ImageTrim& trim) {
 
 ImageTrim Settings::getTrim(const ImageId& imageId) const {
   QMutexLocker locker(&m_mutex);
-  const auto it(m_perImageTrim.find(imageId));
-  if (it != m_perImageTrim.end()) {
-    return it->second;
-  }
-  return ImageTrim();
+  return CoreUtils::valueOrDefault(m_perImageTrim, imageId);
 }
 
 void Settings::load(const ProjectIdReader& reader, const QDomElement& filterEl) {
