@@ -139,26 +139,7 @@ bool resolveFileMatchToken(const PageSpecToken& tok,
                            const PageSequence& pages,
                            std::set<PageId>* result,
                            QString* error) {
-  if (tok.filePattern.contains(QChar(0))) {
-    return setError(error, trCli("No page in the project matches \"%1\" in --pages.").arg(tok.raw));
-  }
-  const bool hasSep = tok.filePattern.contains(QLatin1Char('/')) || tok.filePattern.contains(QLatin1Char('\\'));
-  const QString cleanedPattern
-      = hasSep ? QDir::cleanPath(QFileInfo(tok.filePattern).absoluteFilePath()) : tok.filePattern;
-  bool matched = false;
-  for (const PageInfo& page : pages) {
-    const QFileInfo info(page.imageId().filePath());
-    const QString candidate = hasSep ? QDir::cleanPath(info.absoluteFilePath()) : info.fileName();
-    if (!pathsEqualForMatch(candidate, cleanedPattern)) {
-      continue;
-    }
-    if (tok.subPage && (page.id().subPage() != *tok.subPage)) {
-      continue;
-    }
-    result->insert(page.id());
-    matched = true;
-  }
-  if (!matched) {
+  if (!matchPages(pages, tok.filePattern, tok.subPage, result)) {
     return setError(error, trCli("No page in the project matches \"%1\" in --pages.").arg(tok.raw));
   }
   return true;
@@ -166,12 +147,49 @@ bool resolveFileMatchToken(const PageSpecToken& tok,
 
 }  // namespace
 
-bool pathsEqualForMatch(const QString& a, const QString& b) {
+FilePattern::FilePattern(const QString& pattern)
+    : m_hasPath(pattern.contains(QLatin1Char('/')) || pattern.contains(QLatin1Char('\\'))),
+      m_pattern(m_hasPath ? QDir::cleanPath(QFileInfo(pattern).absoluteFilePath()) : pattern) {}
+
+bool FilePattern::matches(const ImageId& image) const {
+  const QFileInfo info(image.filePath());
+  const QString candidate = m_hasPath ? QDir::cleanPath(info.absoluteFilePath()) : info.fileName();
 #ifdef Q_OS_WIN
-  return QString::compare(a, b, Qt::CaseInsensitive) == 0;
+  return QString::compare(candidate, m_pattern, Qt::CaseInsensitive) == 0;
 #else
-  return a == b;
+  return candidate == m_pattern;
 #endif
+}
+
+bool matchPages(const PageSequence& pages, const QString& file, std::optional<PageId::SubPage> side,
+                std::set<PageId>* result) {
+  if (file.contains(QChar(0))) {
+    return false;
+  }
+  const FilePattern pattern(file);
+  bool found = false;
+  for (const PageInfo& page : pages) {
+    if ((!side || page.id().subPage() == *side) && pattern.matches(page.imageId())) {
+      result->insert(page.id());
+      found = true;
+    }
+  }
+  return found;
+}
+
+bool matchImages(const PageSequence& images, const QString& file, std::optional<int> page, std::set<ImageId>* result) {
+  if (file.contains(QChar(0))) {
+    return false;
+  }
+  const FilePattern pattern(file);
+  bool found = false;
+  for (const PageInfo& image : images) {
+    if ((!page || image.imageId().page() == *page) && pattern.matches(image.imageId())) {
+      result->insert(image.imageId());
+      found = true;
+    }
+  }
+  return found;
 }
 
 bool validate(const QString& spec, QString* error) {

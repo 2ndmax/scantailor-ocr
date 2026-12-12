@@ -1609,13 +1609,10 @@ bool resolveAnchorImage(const QString& anchorSpec, const PageSequence& images, I
     return true;
   }
 
-  const bool hasSep = trimmed.contains(QLatin1Char('/')) || trimmed.contains(QLatin1Char('\\'));
-  const QString cleanedPattern = hasSep ? QDir::cleanPath(QFileInfo(trimmed).absoluteFilePath()) : trimmed;
+  const page_spec::FilePattern pattern(trimmed);
   std::vector<ImageId> matches;
   for (const PageInfo& page : images) {
-    const QFileInfo info(page.imageId().filePath());
-    const QString candidate = hasSep ? QDir::cleanPath(info.absoluteFilePath()) : info.fileName();
-    if (page_spec::pathsEqualForMatch(candidate, cleanedPattern)) {
+    if (pattern.matches(page.imageId())) {
       matches.push_back(page.imageId());
     }
   }

@@ -11,6 +11,7 @@
 #include <OcrEngine.h>
 #include <PageId.h>
 #include <PageSequence.h>
+#include <PageSpec.h>
 #include <PreviewRenderer.h>
 #include <ProcessingOptions.h>
 #include <ProjectEditApplier.h>
@@ -3731,6 +3732,35 @@ BOOST_AUTO_TEST_CASE(test_apply_json_defaults_edits_cascade_and_validation) {
     const std::atomic<bool> cancel(false);
     BOOST_CHECK_EQUAL(CommandLineRun::run(opts, outStream, errStream, cancel), CommandLineRun::USAGE_ERROR);
   }
+}
+
+BOOST_AUTO_TEST_CASE(apply_file_targets_preserve_paths_sides_and_repeated_matches) {
+  const ImageId first(QDir::current().absoluteFilePath("a/book.tif"), 1);
+  const ImageId second(first.filePath(), 2);
+  const ImageId other(QDir::current().absoluteFilePath("b/book.tif"), 2);
+  PageSequence pages;
+  for (const ImageId& id : {first, second, other}) {
+    for (auto side : {PageId::LEFT_PAGE, PageId::RIGHT_PAGE}) {
+      pages.append(PageInfo(PageId(id, side), ImageMetadata(), 2, false, false));
+    }
+  }
+
+  std::set<ImageId> images;
+  BOOST_CHECK(page_spec::matchImages(pages, "book.tif", 2, &images));
+  BOOST_CHECK_EQUAL(images.size(), 2u);
+  BOOST_CHECK(images.count(second) && images.count(other));
+  BOOST_CHECK(page_spec::matchImages(pages, "a/../a/book.tif", 2, &images));
+  BOOST_CHECK(!page_spec::matchImages(pages, "book.tif", 3, &images));
+  BOOST_CHECK(!page_spec::matchImages(pages, QString("book.tif") + QChar(0), 2, &images));
+
+  std::set<PageId> selected;
+  BOOST_CHECK(page_spec::matchPages(pages, first.filePath(), PageId::RIGHT_PAGE, &selected));
+  BOOST_CHECK_EQUAL(selected.size(), 2u);
+  BOOST_CHECK(selected.count(PageId(first, PageId::RIGHT_PAGE)));
+  BOOST_CHECK(selected.count(PageId(second, PageId::RIGHT_PAGE)));
+#ifdef Q_OS_WIN
+  BOOST_CHECK(page_spec::matchPages(pages, "A/BOOK.TIF", PageId::RIGHT_PAGE, &selected));
+#endif
 }
 
 BOOST_AUTO_TEST_CASE(apply_selector_types_rounding_and_errors) {

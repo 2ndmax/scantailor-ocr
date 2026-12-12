@@ -5,8 +5,6 @@
 
 #include <tiff.h>
 
-#include <QDir>
-#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -18,6 +16,7 @@
 #include <limits>
 #include <map>
 #include <set>
+#include <type_traits>
 #include <utility>
 
 #include "DefaultParams.h"
@@ -1798,155 +1797,95 @@ bool validateImageSpecString(const QString& spec, const QString& ctx, QString* e
   return true;
 }
 
-bool parseImageFileTargetObject(const QJsonValue& item,
-                                const QString& itemCtx,
-                                ProjectEditApplier::ImageSelector::FileTarget* out,
-                                QString* error) {
-  if (!item.isObject()) {
-    *error = QStringLiteral("%1 must be an object {file, page?}.").arg(itemCtx);
+using ImageSelector = ProjectEditApplier::ImageSelector;
+using PageSelector = ProjectEditApplier::PageSelector;
+
+bool parseTargetDetail(const QJsonObject& obj, const QString& ctx, ImageSelector::FileTarget& target, QString* error) {
+  return parseOptionalIntAtLeast(obj, ctx, QStringLiteral("page"), 1, &target.page, error);
+}
+
+bool parseTargetDetail(const QJsonObject& obj, const QString& ctx, PageSelector::FileTarget& target, QString* error) {
+  const auto value = obj["side"];
+  if (value.isUndefined()) {
+    return true;
+  }
+  if (!value.isString()) {
+    *error = QStringLiteral("%1.side must be \"left\" or \"right\".").arg(ctx);
     return false;
   }
-  const QJsonObject obj = item.toObject();
-  if (!checkAllowedKeys(obj, itemCtx, {QStringLiteral("file"), QStringLiteral("page")}, error)) {
+  const QString side = value.toString().trimmed().toLower();
+  if (side == QLatin1String("left") || side == QLatin1String("l")) {
+    target.side = PageId::LEFT_PAGE;
+  } else if (side == QLatin1String("right") || side == QLatin1String("r")) {
+    target.side = PageId::RIGHT_PAGE;
+  } else {
+    *error = QStringLiteral("Invalid side \"%1\" in %2 (expected \"left\" or \"right\").").arg(value.toString(), ctx);
     return false;
-  }
-  if (!obj.contains(QStringLiteral("file")) || !obj["file"].isString() || obj["file"].toString().trimmed().isEmpty()) {
-    *error = QStringLiteral("%1 requires a non-empty \"file\" string.").arg(itemCtx);
-    return false;
-  }
-  out->file = obj["file"].toString().trimmed();
-  if (obj.contains(QStringLiteral("page"))) {
-    if (!obj["page"].isDouble()) {
-      *error = QStringLiteral("%1.page must be an integer >= 1.").arg(itemCtx);
-      return false;
-    }
-    const double raw = obj["page"].toDouble();
-    if (!std::isfinite(raw) || (raw < 1.0) || (raw > static_cast<double>(std::numeric_limits<int>::max()))) {
-      *error = QStringLiteral("%1.page must be an integer >= 1.").arg(itemCtx);
-      return false;
-    }
-    const int page = static_cast<int>(std::lround(raw));
-    if ((std::abs(raw - page) > 1e-6) || (page < 1)) {
-      *error = QStringLiteral("%1.page must be an integer >= 1.").arg(itemCtx);
-      return false;
-    }
-    out->page = page;
   }
   return true;
 }
 
-bool parseImageSelector(const QJsonValue& val,
-                        const QString& ctx,
-                        ProjectEditApplier::ImageSelector* out,
-                        QString* error) {
+template <typename Selector>
+bool parseSelector(const QJsonValue& val, const QString& ctx, Selector* out, QString* error) {
+  constexpr bool images = std::is_same_v<Selector, ImageSelector>;
   if (val.isString()) {
-    const QString s = val.toString().trimmed();
-    if (s.compare(QStringLiteral("all"), Qt::CaseInsensitive) == 0) {
-      out->kind = ProjectEditApplier::ImageSelector::ALL;
+    const QString spec = val.toString().trimmed();
+    if (spec.compare(QStringLiteral("all"), Qt::CaseInsensitive) == 0) {
+      out->kind = Selector::ALL;
       return true;
     }
-    if (!validateImageSpecString(s, ctx, error)) {
-      return false;
-    }
-    out->kind = ProjectEditApplier::ImageSelector::SPEC_STRING;
-    out->specString = s;
-    return true;
-  }
-  if (val.isArray()) {
-    const QJsonArray arr = val.toArray();
-    if (arr.isEmpty()) {
-      *error = QStringLiteral("%1.images array must not be empty.").arg(ctx);
-      return false;
-    }
-    out->kind = ProjectEditApplier::ImageSelector::FILE_OBJECT_LIST;
-    for (int i = 0; i < arr.size(); ++i) {
-      const QString itemCtx = QStringLiteral("%1.images[%2]").arg(ctx).arg(i);
-      ProjectEditApplier::ImageSelector::FileTarget ft;
-      if (!parseImageFileTargetObject(arr[i], itemCtx, &ft, error)) {
+    if constexpr (images) {
+      if (!validateImageSpecString(spec, ctx, error)) {
         return false;
       }
-      out->fileTargets.push_back(std::move(ft));
-    }
-    return true;
-  }
-  *error = QStringLiteral("%1.images must be \"all\", an image spec string, or an array of {file, page?}.").arg(ctx);
-  return false;
-}
-
-bool parseFileTargetObject(const QJsonValue& item,
-                           const QString& itemCtx,
-                           ProjectEditApplier::PageSelector::FileTarget* out,
-                           QString* error) {
-  if (!item.isObject()) {
-    *error = QStringLiteral("%1 must be an object {file, side?}.").arg(itemCtx);
-    return false;
-  }
-  const QJsonObject obj = item.toObject();
-  if (!checkAllowedKeys(obj, itemCtx, {QStringLiteral("file"), QStringLiteral("side")}, error)) {
-    return false;
-  }
-  if (!obj.contains(QStringLiteral("file")) || !obj["file"].isString() || obj["file"].toString().trimmed().isEmpty()) {
-    *error = QStringLiteral("%1 requires a non-empty \"file\" string.").arg(itemCtx);
-    return false;
-  }
-  out->file = obj["file"].toString().trimmed();
-  if (obj.contains(QStringLiteral("side"))) {
-    if (!obj["side"].isString()) {
-      *error = QStringLiteral("%1.side must be \"left\" or \"right\".").arg(itemCtx);
-      return false;
-    }
-    const QString side = obj["side"].toString().trimmed().toLower();
-    if ((side == QLatin1String("left")) || (side == QLatin1String("l"))) {
-      out->side = PageId::LEFT_PAGE;
-    } else if ((side == QLatin1String("right")) || (side == QLatin1String("r"))) {
-      out->side = PageId::RIGHT_PAGE;
     } else {
-      *error = QStringLiteral("Invalid side \"%1\" in %2 (expected \"left\" or \"right\").")
-                   .arg(obj["side"].toString(), itemCtx);
-      return false;
-    }
-  }
-  return true;
-}
-
-bool parsePageSelector(const QJsonValue& val,
-                       const QString& ctx,
-                       ProjectEditApplier::PageSelector* out,
-                       QString* error) {
-  if (val.isString()) {
-    const QString s = val.toString().trimmed();
-    if (s.compare(QStringLiteral("all"), Qt::CaseInsensitive) == 0) {
-      out->kind = ProjectEditApplier::PageSelector::ALL;
-      return true;
-    }
-    QString specErr;
-    if (!page_spec::validate(s, &specErr)) {
-      *error = QStringLiteral("Invalid pages selector in %1: %2").arg(ctx, specErr);
-      return false;
-    }
-    out->kind = ProjectEditApplier::PageSelector::SPEC_STRING;
-    out->specString = s;
-    return true;
-  }
-  if (val.isArray()) {
-    const QJsonArray arr = val.toArray();
-    if (arr.isEmpty()) {
-      *error = QStringLiteral("%1.pages array must not be empty.").arg(ctx);
-      return false;
-    }
-    out->kind = ProjectEditApplier::PageSelector::FILE_OBJECT_LIST;
-    for (int i = 0; i < arr.size(); ++i) {
-      const QString itemCtx = QStringLiteral("%1.pages[%2]").arg(ctx).arg(i);
-      ProjectEditApplier::PageSelector::FileTarget ft;
-      if (!parseFileTargetObject(arr[i], itemCtx, &ft, error)) {
+      QString detail;
+      if (!page_spec::validate(spec, &detail)) {
+        *error = QStringLiteral("Invalid pages selector in %1: %2").arg(ctx, detail);
         return false;
       }
-      out->fileTargets.push_back(std::move(ft));
     }
+    out->kind = Selector::SPEC_STRING;
+    out->specString = spec;
     return true;
   }
-  *error = QStringLiteral("%1.pages must be \"all\", a page spec string, or an array of {file, side?}.").arg(ctx);
-  return false;
+
+  if (!val.isArray()) {
+    *error = images ? QStringLiteral("%1.images must be \"all\", an image spec string, or an array of {file, page?}.").arg(ctx)
+                    : QStringLiteral("%1.pages must be \"all\", a page spec string, or an array of {file, side?}.").arg(ctx);
+    return false;
+  }
+  const QString path = ctx + (images ? QStringLiteral(".images") : QStringLiteral(".pages"));
+  const QJsonArray targets = val.toArray();
+  if (targets.isEmpty()) {
+    *error = QStringLiteral("%1 array must not be empty.").arg(path);
+    return false;
+  }
+  const QString detail = images ? QStringLiteral("page") : QStringLiteral("side");
+  const std::set<QString> keys{QStringLiteral("file"), detail};
+  out->kind = Selector::FILE_OBJECT_LIST;
+  for (int i = 0; i < targets.size(); ++i) {
+    const QString item = QStringLiteral("%1[%2]").arg(path).arg(i);
+    if (!targets[i].isObject()) {
+      *error = QStringLiteral("%1 must be an object {file, %2?}.").arg(item, detail);
+      return false;
+    }
+    const auto obj = targets[i].toObject();
+    if (!checkAllowedKeys(obj, item, keys, error)) {
+      return false;
+    }
+    typename Selector::FileTarget target;
+    target.file = obj["file"].toString().trimmed();
+    if (target.file.isEmpty()) {
+      *error = QStringLiteral("%1 requires a non-empty \"file\" string.").arg(item);
+      return false;
+    }
+    if (!parseTargetDetail(obj, item, target, error)) {
+      return false;
+    }
+    out->fileTargets.push_back(std::move(target));
+  }
+  return true;
 }
 
 bool resolveSpecStringSelector(const QString& specString,
@@ -1958,71 +1897,6 @@ bool resolveSpecStringSelector(const QString& specString,
   if (!page_spec::resolve(specString, allPages, matched, &specErr)) {
     *error = QStringLiteral("%1: %2").arg(ctx, specErr);
     return false;
-  }
-  return true;
-}
-
-bool matchSingleFileTarget(const ProjectEditApplier::PageSelector::FileTarget& ft,
-                           const PageSequence& allPages,
-                           std::set<PageId>* matched) {
-  if (ft.file.contains(QChar(0))) {
-    return false;
-  }
-  const bool hasSep = ft.file.contains(QLatin1Char('/')) || ft.file.contains(QLatin1Char('\\'));
-  const QString cleanedPattern = hasSep ? QDir::cleanPath(QFileInfo(ft.file).absoluteFilePath()) : ft.file;
-  bool anyForTarget = false;
-  for (const PageInfo& page : allPages) {
-    const QFileInfo info(page.imageId().filePath());
-    const QString candidate = hasSep ? QDir::cleanPath(info.absoluteFilePath()) : info.fileName();
-    if (!page_spec::pathsEqualForMatch(candidate, cleanedPattern)) {
-      continue;
-    }
-    if (ft.side && (page.id().subPage() != *ft.side)) {
-      continue;
-    }
-    matched->insert(page.id());
-    anyForTarget = true;
-  }
-  return anyForTarget;
-}
-
-bool resolveFileTargetsSelector(const std::vector<ProjectEditApplier::PageSelector::FileTarget>& fileTargets,
-                                const PageSequence& allPages,
-                                const QString& ctx,
-                                std::set<PageId>* matched,
-                                QString* error) {
-  for (const ProjectEditApplier::PageSelector::FileTarget& ft : fileTargets) {
-    if (!matchSingleFileTarget(ft, allPages, matched)) {
-      *error = QStringLiteral("%1: no page matches file \"%2\".").arg(ctx, ft.file);
-      return false;
-    }
-  }
-  return true;
-}
-
-bool resolveEditPages(const ProjectEditApplier::PageSelector& selector,
-                      const PageSequence& allPages,
-                      const QString& ctx,
-                      std::vector<PageId>* outPages,
-                      QString* error) {
-  std::set<PageId> matched;
-  if (selector.kind == ProjectEditApplier::PageSelector::ALL) {
-    for (const PageInfo& p : allPages) {
-      matched.insert(p.id());
-    }
-  } else if (selector.kind == ProjectEditApplier::PageSelector::SPEC_STRING) {
-    if (!resolveSpecStringSelector(selector.specString, allPages, ctx, &matched, error)) {
-      return false;
-    }
-  } else {
-    if (!resolveFileTargetsSelector(selector.fileTargets, allPages, ctx, &matched, error)) {
-      return false;
-    }
-  }
-  for (const PageInfo& p : allPages) {
-    if (matched.count(p.id()) != 0) {
-      outPages->push_back(p.id());
-    }
   }
   return true;
 }
@@ -2049,80 +1923,54 @@ bool resolveImageSpecToken(const QString& part,
     return true;
   }
 
-  if (part.contains(QChar(0))) {
-    *error = QStringLiteral("%1: no image in the project matches \"%2\".").arg(ctx, part);
-    return false;
-  }
-  const bool hasSep = part.contains(QLatin1Char('/')) || part.contains(QLatin1Char('\\'));
-  const QString cleanedPattern = hasSep ? QDir::cleanPath(QFileInfo(part).absoluteFilePath()) : part;
-  bool anyMatched = false;
-  for (const PageInfo& img : allImages) {
-    const QFileInfo info(img.imageId().filePath());
-    const QString candidate = hasSep ? QDir::cleanPath(info.absoluteFilePath()) : info.fileName();
-    if (page_spec::pathsEqualForMatch(candidate, cleanedPattern)) {
-      matched->insert(img.imageId());
-      anyMatched = true;
-    }
-  }
-  if (!anyMatched) {
+  if (!page_spec::matchImages(allImages, part, std::nullopt, matched)) {
     *error = QStringLiteral("%1: no image in the project matches \"%2\".").arg(ctx, part);
     return false;
   }
   return true;
 }
 
-bool matchSingleImageFileTarget(const ProjectEditApplier::ImageSelector::FileTarget& ft,
-                                const PageSequence& allImages,
-                                std::set<ImageId>* matched) {
-  if (ft.file.contains(QChar(0))) {
-    return false;
-  }
-  const bool hasSep = ft.file.contains(QLatin1Char('/')) || ft.file.contains(QLatin1Char('\\'));
-  const QString cleanedPattern = hasSep ? QDir::cleanPath(QFileInfo(ft.file).absoluteFilePath()) : ft.file;
-  bool anyForTarget = false;
-  for (const PageInfo& img : allImages) {
-    const QFileInfo info(img.imageId().filePath());
-    const QString candidate = hasSep ? QDir::cleanPath(info.absoluteFilePath()) : info.fileName();
-    if (!page_spec::pathsEqualForMatch(candidate, cleanedPattern)) {
-      continue;
+bool resolveSpecStringSelector(const QString& spec, const PageSequence& images, const QString& ctx,
+                               std::set<ImageId>* matched, QString* error) {
+  static const QRegularExpression sep(QStringLiteral("[,;]"));
+  for (const QString& part : spec.split(sep)) {
+    if (!resolveImageSpecToken(part.trimmed(), images, ctx, matched, error)) {
+      return false;
     }
-    if (ft.page && (img.imageId().page() != *ft.page)) {
-      continue;
-    }
-    matched->insert(img.imageId());
-    anyForTarget = true;
   }
-  return anyForTarget;
+  return true;
 }
 
-bool resolveEditImages(const ProjectEditApplier::ImageSelector& selector,
-                       const PageSequence& allImages,
-                       const QString& ctx,
-                       std::vector<ImageId>* outImages,
-                       QString* error) {
-  std::set<ImageId> matched;
-  if (selector.kind == ProjectEditApplier::ImageSelector::ALL) {
-    for (const PageInfo& img : allImages) {
-      matched.insert(img.imageId());
+template <typename Selector, typename Id>
+bool resolveSelection(const Selector& selector, const PageSequence& sequence, const QString& ctx,
+                      std::vector<Id>* result, QString* error) {
+  constexpr bool images = std::is_same_v<Selector, ImageSelector>;
+  std::set<Id> matched;
+  if (selector.kind == Selector::SPEC_STRING) {
+    if (!resolveSpecStringSelector(selector.specString, sequence, ctx, &matched, error)) {
+      return false;
     }
-  } else if (selector.kind == ProjectEditApplier::ImageSelector::SPEC_STRING) {
-    static const QRegularExpression sep(QStringLiteral("[,;]"));
-    for (const QString& rawPart : selector.specString.split(sep)) {
-      if (!resolveImageSpecToken(rawPart.trimmed(), allImages, ctx, &matched, error)) {
-        return false;
-      }
-    }
-  } else {
-    for (const ProjectEditApplier::ImageSelector::FileTarget& ft : selector.fileTargets) {
-      if (!matchSingleImageFileTarget(ft, allImages, &matched)) {
-        *error = QStringLiteral("%1: no image matches file \"%2\".").arg(ctx, ft.file);
+  } else if (selector.kind == Selector::FILE_OBJECT_LIST) {
+    for (const auto& target : selector.fileTargets) {
+      if constexpr (images) {
+        if (!page_spec::matchImages(sequence, target.file, target.page, &matched)) {
+          *error = QStringLiteral("%1: no image matches file \"%2\".").arg(ctx, target.file);
+          return false;
+        }
+      } else if (!page_spec::matchPages(sequence, target.file, target.side, &matched)) {
+        *error = QStringLiteral("%1: no page matches file \"%2\".").arg(ctx, target.file);
         return false;
       }
     }
   }
-  for (const PageInfo& img : allImages) {
-    if (matched.count(img.imageId()) != 0) {
-      outImages->push_back(img.imageId());
+  // Apply edits in project order. "all" needs no intermediate set.
+  for (const PageInfo& page : sequence) {
+    if constexpr (images) {
+      if (selector.kind == Selector::ALL || matched.count(page.imageId())) {
+        result->push_back(page.imageId());
+      }
+    } else if (selector.kind == Selector::ALL || matched.count(page.id())) {
+      result->push_back(page.id());
     }
   }
   return true;
@@ -2453,7 +2301,7 @@ bool parseImageEditEntry(const QJsonValue& val, int index, ProjectEditApplier::I
           error)) {
     return false;
   }
-  if (!parseImageSelector(entryObj["images"], ctx, &out->images, error)) {
+  if (!parseSelector(entryObj["images"], ctx, &out->images, error)) {
     return false;
   }
   if (entryObj.contains(QStringLiteral("dpi"))) {
@@ -2483,22 +2331,6 @@ bool parseImageEditEntry(const QJsonValue& val, int index, ProjectEditApplier::I
   return true;
 }
 
-bool parseImageEditsArray(const QJsonValue& val, std::vector<ProjectEditApplier::ImageEditEntry>* out, QString* error) {
-  if (!val.isArray()) {
-    *error = QStringLiteral("imageEdits must be an array.");
-    return false;
-  }
-  const QJsonArray arr = val.toArray();
-  for (int i = 0; i < arr.size(); ++i) {
-    ProjectEditApplier::ImageEditEntry entry;
-    if (!parseImageEditEntry(arr[i], i, &entry, error)) {
-      return false;
-    }
-    out->push_back(std::move(entry));
-  }
-  return true;
-}
-
 bool parseEditEntry(const QJsonValue& val, int index, ProjectEditApplier::EditEntry* out, QString* error) {
   const QString ctx = QStringLiteral("edits[%1]").arg(index);
   if (!val.isObject()) {
@@ -2513,7 +2345,7 @@ bool parseEditEntry(const QJsonValue& val, int index, ProjectEditApplier::EditEn
   if (!parseStepPatches(entryObj, ctx, false, &out->patches, error)) {
     return false;
   }
-  if (!parsePageSelector(entryObj["pages"], ctx, &out->pages, error)) {
+  if (!parseSelector(entryObj["pages"], ctx, &out->pages, error)) {
     return false;
   }
   if (out->patches.empty()) {
@@ -2523,15 +2355,21 @@ bool parseEditEntry(const QJsonValue& val, int index, ProjectEditApplier::EditEn
   return true;
 }
 
-bool parseEditsArray(const QJsonValue& editsVal, std::vector<ProjectEditApplier::EditEntry>* out, QString* error) {
-  if (!editsVal.isArray()) {
-    *error = QStringLiteral("edits must be an array.");
+template <typename Entry>
+bool parseEditsArray(const QJsonObject& root, const QString& key, std::vector<Entry>* out,
+                     bool (*parseEntry)(const QJsonValue&, int, Entry*, QString*), QString* error) {
+  const auto value = root[key];
+  if (value.isUndefined()) {
+    return true;
+  }
+  if (!value.isArray()) {
+    *error = QStringLiteral("%1 must be an array.").arg(key);
     return false;
   }
-  const QJsonArray arr = editsVal.toArray();
-  for (int i = 0; i < arr.size(); ++i) {
-    ProjectEditApplier::EditEntry entry;
-    if (!parseEditEntry(arr[i], i, &entry, error)) {
+  const QJsonArray entries = value.toArray();
+  for (int i = 0; i < entries.size(); ++i) {
+    Entry entry;
+    if (!parseEntry(entries[i], i, &entry, error)) {
       return false;
     }
     out->push_back(std::move(entry));
@@ -2680,7 +2518,7 @@ bool resolveImageEdits(const std::vector<ProjectEditApplier::ImageEditEntry>& im
     const QString ctx = QStringLiteral("imageEdits[%1]").arg(i);
     ResolvedImageEdit resolved;
     resolved.patches = &entry.patches;
-    if (!resolveEditImages(entry.images, allImages, ctx, &resolved.images, error)) {
+    if (!resolveSelection(entry.images, allImages, ctx, &resolved.images, error)) {
       return false;
     }
     resolvedImageEdits->push_back(std::move(resolved));
@@ -2698,7 +2536,7 @@ bool resolveEdits(const std::vector<ProjectEditApplier::EditEntry>& edits,
     const QString ctx = QStringLiteral("edits[%1]").arg(i);
     ResolvedEdit resolved;
     resolved.patches = &entry.patches;
-    if (!resolveEditPages(entry.pages, allPages, ctx, &resolved.pages, error)) {
+    if (!resolveSelection(entry.pages, allPages, ctx, &resolved.pages, error)) {
       return false;
     }
     resolvedEdits->push_back(std::move(resolved));
@@ -3157,12 +2995,8 @@ bool ProjectEditApplier::parse(const QByteArray& jsonBytes, Document* doc, QStri
     parsed.defaults = def;
   }
 
-  if (root.contains(QStringLiteral("imageEdits"))
-      && !parseImageEditsArray(root["imageEdits"], &parsed.imageEdits, error)) {
-    return false;
-  }
-
-  if (root.contains(QStringLiteral("edits")) && !parseEditsArray(root["edits"], &parsed.edits, error)) {
+  if (!parseEditsArray(root, QStringLiteral("imageEdits"), &parsed.imageEdits, parseImageEditEntry, error)
+      || !parseEditsArray(root, QStringLiteral("edits"), &parsed.edits, parseEditEntry, error)) {
     return false;
   }
 
@@ -3236,7 +3070,7 @@ bool ProjectEditApplier::applyImageDpisToFiles(const Document& doc,
     }
     const QString ctx = QStringLiteral("imageEdits[%1]").arg(i);
     std::vector<ImageId> matched;
-    if (!resolveEditImages(entry.images, allImages, ctx, &matched, error)) {
+    if (!resolveSelection(entry.images, allImages, ctx, &matched, error)) {
       return false;
     }
     updates.push_back({std::move(matched), *entry.patches.dpi});
