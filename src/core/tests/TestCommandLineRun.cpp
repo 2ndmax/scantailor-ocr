@@ -3798,6 +3798,22 @@ BOOST_AUTO_TEST_CASE(apply_json_aliases_and_group_validation_order) {
   reject("{}", R"({"sensitivity":-1,"typo":true})", "Unknown field \"typo\" in defaults.output.pictureShape.");
 }
 
+BOOST_AUTO_TEST_CASE(apply_export_formats_replace_only_when_specified) {
+  DefaultParams values;
+  auto apply = [&](const QByteArray& project) {
+    ProjectEditApplier::Document doc;
+    QString error;
+    const QByteArray json = R"({"schemaVersion":1,"project":)" + project + "}";
+    BOOST_REQUIRE_MESSAGE(ProjectEditApplier::parse(json, &doc, &error), error.toStdString());
+    ProjectEditApplier::applyToStartValues(doc, values);
+    return values.getProcessingOptions().formats;
+  };
+  const auto text = apply(R"({"exportFormats":[" TXT ","txt","hocr"]})");
+  BOOST_CHECK(!text.pdf && text.txt && text.hocr && !text.alto);
+  BOOST_CHECK(apply("{}") == text);
+  BOOST_CHECK(!apply(R"({"exportFormats":[]})").any());
+}
+
 BOOST_AUTO_TEST_CASE(apply_selector_types_rounding_and_errors) {
   ProjectEditApplier::Document doc;
   QString error;
