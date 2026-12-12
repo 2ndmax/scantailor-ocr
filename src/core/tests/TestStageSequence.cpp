@@ -52,6 +52,24 @@ std::map<QString, QByteArray> outputFiles(const ProjectSession& session) {
 }
 }  // namespace
 
+BOOST_AUTO_TEST_CASE(filter_order_views_and_identity) {
+  QTemporaryDir dir;
+  BOOST_REQUIRE(dir.isValid());
+  const auto session = createProject(dir, 1);
+  const StageSequence& stages = *session.stages;
+  const std::vector<StageSequence::FilterPtr> expected{
+      stages.fixOrientationFilter(), stages.pageSplitFilter(), stages.deskewFilter(),
+      stages.selectContentFilter(), stages.pageLayoutFilter(), stages.outputFilter()};
+  BOOST_REQUIRE_EQUAL(stages.count(), 6);
+  for (int i = 0; i < stages.count(); ++i) {
+    BOOST_CHECK(stages.filterAt(i) == expected[i]);
+    BOOST_CHECK_EQUAL(stages.findFilter(expected[i]), i);
+    BOOST_CHECK(stages.filterAt(i)->getView() == (i < 2 ? IMAGE_VIEW : PAGE_VIEW));
+  }
+  BOOST_CHECK_EQUAL(stages.findFilter(nullptr), -1);
+  BOOST_CHECK_EQUAL(stages.findFilter(std::make_shared<fix_orientation::Filter>()), -1);
+}
+
 // core_tests has no QApplication, only a QCoreApplication, like a command line tool without a
 // display: creating a widget would end the program. The steps create their options panels only
 // when the GUI asks for them, so a project can be set up and processed without one.
