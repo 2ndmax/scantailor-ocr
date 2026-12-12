@@ -229,6 +229,42 @@ BOOST_AUTO_TEST_CASE(test_subrect_extraction_and_roundtrip_invariants) {
   }
 }
 
+BOOST_AUTO_TEST_CASE(color_thresholds_and_padding_at_word_boundaries) {
+  QImage source(71, 5, QImage::Format_ARGB32);
+  for (int y = 0; y < source.height(); ++y) {
+    for (int x = 0; x < source.width(); ++x) {
+      source.setPixel(x, y, qRgba(x * 13 % 256, y * 61, x * 37 % 256, x * 17 % 256));
+    }
+  }
+  for (auto format : {QImage::Format_RGB16, QImage::Format_RGB32, QImage::Format_ARGB32,
+                      QImage::Format_ARGB32_Premultiplied, QImage::Format_Indexed8}) {
+    const QImage image = source.convertToFormat(format);
+    for (int threshold : {0, 1, 128, 255, 256}) {
+      const BinaryImage full(image, threshold);
+      for (int width : {1, 31, 32, 33, 63, 64, 65}) {
+        const QRect rect(5, 1, width, 3);
+        const BinaryImage crop(image, rect, threshold);
+        for (int y = rect.top(); y <= rect.bottom(); ++y) {
+          for (int x = rect.left(); x <= rect.right(); ++x) {
+            const QRgb c = image.pixel(x, y);
+            bool black = qGray(c) < threshold;
+            if (format == QImage::Format_ARGB32_Premultiplied) {
+              const int graySum = 11 * qRed(c) + 16 * qGreen(c) + 5 * qBlue(c);
+              black = qAlpha(c) == 0 || 255 * graySum < 32 * threshold * qAlpha(c);
+            }
+            BOOST_REQUIRE_EQUAL(full.getPixel(x, y), black ? BLACK : WHITE);
+            BOOST_REQUIRE_EQUAL(crop.getPixel(x - rect.left(), y - rect.top()), full.getPixel(x, y));
+          }
+          if (width % 32) {
+            const uint32_t last = crop.data()[(y - rect.top() + 1) * crop.wordsPerLine() - 1];
+            BOOST_CHECK_EQUAL(last << (width % 32), 0u);
+          }
+        }
+      }
+    }
+  }
+}
+
 BOOST_AUTO_TEST_SUITE_END()
 }  // namespace tests
 }  // namespace imageproc
