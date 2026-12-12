@@ -120,27 +120,7 @@ class OptionsWidget : public FilterOptionsWidget, private Ui::OptionsWidget {
 
   void higherSearchSensivityToggled(bool checked);
 
-  void colorSegmentationToggled(bool checked);
-
-  void reduceNoiseChanged(int value);
-
-  void redAdjustmentChanged(int value);
-
-  void greenAdjustmentChanged(int value);
-
-  void blueAdjustmentChanged(int value);
-
   void colorReductionChanged(int index);
-
-  void kmeansColorsChanged(int value);
-
-  void kmeansFixBlackToggled(bool checked);
-
-  void posterizeLevelChanged(int value);
-
-  void posterizeNormalizationToggled(bool checked);
-
-  void posterizeForceBwToggled(bool checked);
 
   void fillMarginsToggled(bool checked);
 
@@ -216,9 +196,7 @@ class OptionsWidget : public FilterOptionsWidget, private Ui::OptionsWidget {
   /// The chosen "Reduce colors" of the color segmentation: 0 none, 1 posterize, 2 K-means.
   /// Whether the color mode reduces the colors of the text (black and white, mixed) rather than
   /// those of the whole page (color).
-  bool reducesTextColors() const;
-
-  int colorReduction() const;
+  void connectColorReduction();
 
   void updateColorReductionControls();
 

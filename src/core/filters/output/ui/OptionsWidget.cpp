@@ -18,7 +18,6 @@
 #include <QSignalBlocker>
 #include <QSlider>
 #include <QSpinBox>
-#include <QStandardItemModel>
 #include <QToolTip>
 #include <algorithm>
 #include <utility>
@@ -32,6 +31,7 @@
 #include "ApplyParamsDialog.h"
 #include "BinarizationMethods.h"
 #include "ColorModeDetector.h"
+#include "ColorReductionControls.h"
 #include "CoreUtils.h"
 #include "OptionsWidgetBinarizationLocal.h"
 #include "OptionsWidgetBinarizationOtsu.h"
@@ -128,7 +128,7 @@ OptionsWidget::OptionsWidget(std::shared_ptr<Settings> settings,
   colorReductionLayout->setHorizontalSpacing(segmenterReductionLayout->horizontalSpacing());
   updateBinarizationOptionsDisplay(binarizationOptions->currentIndex());
 
-  // The order follows OptionsWidget::colorReduction().
+  // The order follows color_reduction::Choice.
   colorReductionCB->addItem(tr("None", "color reduction"));
   colorReductionCB->addItem(tr("Posterize"));
   colorReductionCB->addItem(tr("K-means"));
@@ -877,10 +877,8 @@ void OptionsWidget::updateColorsDisplay() {
   greenAdjustmentSB->setValue(blackWhiteOptions.getColorSegmenterOptions().getGreenThresholdAdjustment());
   blueAdjustmentSB->setValue(blackWhiteOptions.getColorSegmenterOptions().getBlueThresholdAdjustment());
   {
-    const QSignalBlocker reductionBlocker(colorReductionCB);
     const QSignalBlocker colorsBlocker(kmeansColorsSB);
     const BlackWhiteOptions::ColorSegmenterOptions& segmenterOptions = blackWhiteOptions.getColorSegmenterOptions();
-    colorReductionCB->setCurrentIndex(colorReduction());
     kmeansColorsSB->setValue(segmenterOptions.getKMeansColors());
     kmeansFixBlackCB->setChecked(segmenterOptions.isKMeansBlackFixed());
   }
@@ -1038,182 +1036,33 @@ void OptionsWidget::originalBackgroundToggled(bool checked) {
   requestReloadNow();
 }
 
-void OptionsWidget::colorSegmentationToggled(bool checked) {
-  BlackWhiteOptions blackWhiteOptions = m_colorParams.blackWhiteOptions();
-  BlackWhiteOptions::ColorSegmenterOptions segmenterOptions = blackWhiteOptions.getColorSegmenterOptions();
-  segmenterOptions.setEnabled(checked);
-  blackWhiteOptions.setColorSegmenterOptions(segmenterOptions);
-  m_colorParams.setBlackWhiteOptions(blackWhiteOptions);
-  m_settings->setColorParams(m_pageId, m_colorParams);
-
-  updateColorReductionControls();
-
-  requestReloadNow();
-}
-
-void OptionsWidget::reduceNoiseChanged(int value) {
-  BlackWhiteOptions blackWhiteOptions = m_colorParams.blackWhiteOptions();
-  BlackWhiteOptions::ColorSegmenterOptions segmenterOptions = blackWhiteOptions.getColorSegmenterOptions();
-  segmenterOptions.setNoiseReduction(value);
-  blackWhiteOptions.setColorSegmenterOptions(segmenterOptions);
-  m_colorParams.setBlackWhiteOptions(blackWhiteOptions);
-  m_settings->setColorParams(m_pageId, m_colorParams);
-
-  m_delayedReloadRequest.start(RELOAD_DELAY_MS);
-}
-
-void OptionsWidget::redAdjustmentChanged(int value) {
-  BlackWhiteOptions blackWhiteOptions = m_colorParams.blackWhiteOptions();
-  BlackWhiteOptions::ColorSegmenterOptions segmenterOptions = blackWhiteOptions.getColorSegmenterOptions();
-  segmenterOptions.setRedThresholdAdjustment(value);
-  blackWhiteOptions.setColorSegmenterOptions(segmenterOptions);
-  m_colorParams.setBlackWhiteOptions(blackWhiteOptions);
-  m_settings->setColorParams(m_pageId, m_colorParams);
-
-  m_delayedReloadRequest.start(RELOAD_DELAY_MS);
-}
-
-void OptionsWidget::greenAdjustmentChanged(int value) {
-  BlackWhiteOptions blackWhiteOptions = m_colorParams.blackWhiteOptions();
-  BlackWhiteOptions::ColorSegmenterOptions segmenterOptions = blackWhiteOptions.getColorSegmenterOptions();
-  segmenterOptions.setGreenThresholdAdjustment(value);
-  blackWhiteOptions.setColorSegmenterOptions(segmenterOptions);
-  m_colorParams.setBlackWhiteOptions(blackWhiteOptions);
-  m_settings->setColorParams(m_pageId, m_colorParams);
-
-  m_delayedReloadRequest.start(RELOAD_DELAY_MS);
-}
-
-void OptionsWidget::blueAdjustmentChanged(int value) {
-  BlackWhiteOptions blackWhiteOptions = m_colorParams.blackWhiteOptions();
-  BlackWhiteOptions::ColorSegmenterOptions segmenterOptions = blackWhiteOptions.getColorSegmenterOptions();
-  segmenterOptions.setBlueThresholdAdjustment(value);
-  blackWhiteOptions.setColorSegmenterOptions(segmenterOptions);
-  m_colorParams.setBlackWhiteOptions(blackWhiteOptions);
-  m_settings->setColorParams(m_pageId, m_colorParams);
-
-  m_delayedReloadRequest.start(RELOAD_DELAY_MS);
-}
-
-bool OptionsWidget::reducesTextColors() const {
-  const ColorMode colorMode = m_colorParams.colorMode();
-  return (colorMode == BLACK_AND_WHITE) || (colorMode == MIXED);
-}
-
-int OptionsWidget::colorReduction() const {
-  // The items of "Reduce colors": none, posterize, K-means. Black and white and mixed pages reduce
-  // the colors of the text, color pages those of the whole page.
-  if (reducesTextColors()) {
-    const BlackWhiteOptions::ColorSegmenterOptions& segmenterOptions
-        = m_colorParams.blackWhiteOptions().getColorSegmenterOptions();
-    if (segmenterOptions.isKMeansEnabled()) {
-      return 2;
-    }
-    return segmenterOptions.isPosterizeEnabled() ? 1 : 0;
-  }
-  return m_colorParams.colorCommonOptions().getPosterizationOptions().isEnabled() ? 1 : 0;
-}
-
 void OptionsWidget::updateColorReductionControls() {
-  const bool textColors = reducesTextColors();
-  const bool segmentation = textColors && m_colorParams.blackWhiteOptions().getColorSegmenterOptions().isEnabled();
-  const int reduction = colorReduction();
-  segmenterOptionsWidget->setEnabled(segmentation);
-
-  // The text colors can only be reduced with color segmentation; K-means only reduces text colors.
-  const bool listUsable = !textColors || segmentation;
-  colorReductionLabel->setEnabled(listUsable);
-  colorReductionCB->setEnabled(listUsable);
-  if (auto* model = qobject_cast<QStandardItemModel*>(colorReductionCB->model())) {
-    model->item(2)->setEnabled(textColors);
-  }
-  {
-    const QSignalBlocker blocker(colorReductionCB);
-    colorReductionCB->setCurrentIndex(reduction);
-  }
-  // Only the settings of the chosen method are shown, in the same place: one number and its check boxes.
-  for (QWidget* widget : std::initializer_list<QWidget*>{kmeansColorsLabel, kmeansColorsSB, kmeansFixBlackCB}) {
-    widget->setVisible(reduction == 2);
-    widget->setEnabled(listUsable);
-  }
-  for (QWidget* widget : std::initializer_list<QWidget*>{posterizeLevelLabel, posterizeLevelSB,
-                                                         posterizeNormalizationCB, posterizeForceBwCB}) {
-    widget->setVisible(reduction == 1);
-    widget->setEnabled(listUsable);
-  }
+  const bool text = color_reduction::forText(m_colorParams.colorMode());
+  const auto& segmenter = m_colorParams.blackWhiteOptions().getColorSegmenterOptions();
+  const bool pagePosterize = m_colorParams.colorCommonOptions().getPosterizationOptions().isEnabled();
+  const auto choice = text ? color_reduction::textChoice(segmenter)
+                           : (pagePosterize ? color_reduction::POSTERIZE : color_reduction::NONE);
+  color_reduction::display<Ui::OptionsWidget>(*this, text, segmenter.isEnabled(), choice);
 }
 
 void OptionsWidget::colorReductionChanged(const int index) {
-  if (reducesTextColors()) {
+  if (color_reduction::forText(m_colorParams.colorMode())) {
     BlackWhiteOptions blackWhiteOptions = m_colorParams.blackWhiteOptions();
     BlackWhiteOptions::ColorSegmenterOptions segmenterOptions = blackWhiteOptions.getColorSegmenterOptions();
-    segmenterOptions.setPosterizeEnabled(index == 1);
-    segmenterOptions.setKMeansEnabled(index == 2);
+    segmenterOptions.setPosterizeEnabled(index == color_reduction::POSTERIZE);
+    segmenterOptions.setKMeansEnabled(index == color_reduction::KMEANS);
     blackWhiteOptions.setColorSegmenterOptions(segmenterOptions);
     m_colorParams.setBlackWhiteOptions(blackWhiteOptions);
   } else {
     ColorCommonOptions colorCommonOptions = m_colorParams.colorCommonOptions();
     ColorCommonOptions::PosterizationOptions posterizationOptions = colorCommonOptions.getPosterizationOptions();
-    posterizationOptions.setEnabled(index == 1);
+    posterizationOptions.setEnabled(index == color_reduction::POSTERIZE);
     colorCommonOptions.setPosterizationOptions(posterizationOptions);
     m_colorParams.setColorCommonOptions(colorCommonOptions);
   }
   m_settings->setColorParams(m_pageId, m_colorParams);
 
   updateColorReductionControls();
-  requestReloadNow();
-}
-
-void OptionsWidget::kmeansColorsChanged(const int value) {
-  BlackWhiteOptions blackWhiteOptions = m_colorParams.blackWhiteOptions();
-  BlackWhiteOptions::ColorSegmenterOptions segmenterOptions = blackWhiteOptions.getColorSegmenterOptions();
-  segmenterOptions.setKMeansColors(value);
-  blackWhiteOptions.setColorSegmenterOptions(segmenterOptions);
-  m_colorParams.setBlackWhiteOptions(blackWhiteOptions);
-  m_settings->setColorParams(m_pageId, m_colorParams);
-  m_delayedReloadRequest.start(RELOAD_DELAY_MS);
-}
-
-void OptionsWidget::kmeansFixBlackToggled(const bool checked) {
-  BlackWhiteOptions blackWhiteOptions = m_colorParams.blackWhiteOptions();
-  BlackWhiteOptions::ColorSegmenterOptions segmenterOptions = blackWhiteOptions.getColorSegmenterOptions();
-  segmenterOptions.setKMeansBlackFixed(checked);
-  blackWhiteOptions.setColorSegmenterOptions(segmenterOptions);
-  m_colorParams.setBlackWhiteOptions(blackWhiteOptions);
-  m_settings->setColorParams(m_pageId, m_colorParams);
-  requestReloadNow();
-}
-
-void OptionsWidget::posterizeLevelChanged(int value) {
-  ColorCommonOptions colorCommonOptions = m_colorParams.colorCommonOptions();
-  ColorCommonOptions::PosterizationOptions posterizationOptions = colorCommonOptions.getPosterizationOptions();
-  posterizationOptions.setLevel(value);
-  colorCommonOptions.setPosterizationOptions(posterizationOptions);
-  m_colorParams.setColorCommonOptions(colorCommonOptions);
-  m_settings->setColorParams(m_pageId, m_colorParams);
-
-  m_delayedReloadRequest.start(RELOAD_DELAY_MS);
-}
-
-void OptionsWidget::posterizeNormalizationToggled(bool checked) {
-  ColorCommonOptions colorCommonOptions = m_colorParams.colorCommonOptions();
-  ColorCommonOptions::PosterizationOptions posterizationOptions = colorCommonOptions.getPosterizationOptions();
-  posterizationOptions.setNormalizationEnabled(checked);
-  colorCommonOptions.setPosterizationOptions(posterizationOptions);
-  m_colorParams.setColorCommonOptions(colorCommonOptions);
-  m_settings->setColorParams(m_pageId, m_colorParams);
-
-  requestReloadNow();
-}
-
-void OptionsWidget::posterizeForceBwToggled(bool checked) {
-  ColorCommonOptions colorCommonOptions = m_colorParams.colorCommonOptions();
-  ColorCommonOptions::PosterizationOptions posterizationOptions = colorCommonOptions.getPosterizationOptions();
-  posterizationOptions.setForceBlackAndWhite(checked);
-  colorCommonOptions.setPosterizationOptions(posterizationOptions);
-  m_colorParams.setColorCommonOptions(colorCommonOptions);
-  m_settings->setColorParams(m_pageId, m_colorParams);
-
   requestReloadNow();
 }
 
@@ -1340,6 +1189,56 @@ void OptionsWidget::connectEnhancements() {
   bindInt(wienerWindowSize, &Options::setWienerWindowSize);
 }
 
+void OptionsWidget::connectColorReduction() {
+  using Segmenter = BlackWhiteOptions::ColorSegmenterOptions;
+  using Poster = ColorCommonOptions::PosterizationOptions;
+  const auto segment = [this](auto setter, auto value) {
+    auto bw = m_colorParams.blackWhiteOptions();
+    auto options = bw.getColorSegmenterOptions();
+    (options.*setter)(value);
+    bw.setColorSegmenterOptions(options);
+    m_colorParams.setBlackWhiteOptions(bw);
+    m_settings->setColorParams(m_pageId, m_colorParams);
+  };
+  const auto posterize = [this](auto setter, auto value) {
+    auto common = m_colorParams.colorCommonOptions();
+    auto options = common.getPosterizationOptions();
+    (options.*setter)(value);
+    common.setPosterizationOptions(options);
+    m_colorParams.setColorCommonOptions(common);
+    m_settings->setColorParams(m_pageId, m_colorParams);
+  };
+
+  // Debounce numeric changes. A click immediately commits the pending preview.
+  const auto number = [this](QSpinBox* box, auto update, auto setter) {
+    CONNECT(box, &QSpinBox::valueChanged, this, [this, update, setter](int value) {
+      update(setter, value);
+      m_delayedReloadRequest.start(RELOAD_DELAY_MS);
+    });
+  };
+  const auto toggle = [this](QCheckBox* box, auto update, auto setter) {
+    CONNECT(box, &QAbstractButton::clicked, this, [this, update, setter](bool checked) {
+      update(setter, checked);
+      requestReloadNow();
+    });
+  };
+  CONNECT(colorSegmentationCB, &QAbstractButton::clicked, this, [this, segment](bool checked) {
+    segment(&Segmenter::setEnabled, checked);
+    updateColorReductionControls();
+    requestReloadNow();
+  });
+  CONNECT(colorReductionCB, qOverload<int>(&QComboBox::currentIndexChanged), this, &OptionsWidget::colorReductionChanged);
+  number(reduceNoiseSB, segment, &Segmenter::setNoiseReduction);
+  number(kmeansColorsSB, segment, &Segmenter::setKMeansColors);
+  toggle(kmeansFixBlackCB, segment, &Segmenter::setKMeansBlackFixed);
+  number(redAdjustmentSB, segment, &Segmenter::setRedThresholdAdjustment);
+  number(greenAdjustmentSB, segment, &Segmenter::setGreenThresholdAdjustment);
+  number(blueAdjustmentSB, segment, &Segmenter::setBlueThresholdAdjustment);
+  number(posterizeLevelSB, posterize, &Poster::setLevel);
+  toggle(posterizeNormalizationCB, posterize, &Poster::setNormalizationEnabled);
+  toggle(posterizeForceBwCB, posterize, &Poster::setForceBlackAndWhite);
+}
+
 void OptionsWidget::setupUiConnections() {
   CONNECT(dpiSelector, &QComboBox::activated, this, &OptionsWidget::dpiSelectionChanged);
   CONNECT(dpiSelector->lineEdit(), &QLineEdit::editingFinished, this, &OptionsWidget::dpiSelectionChanged);
@@ -1358,18 +1257,7 @@ void OptionsWidget::setupUiConnections() {
   CONNECT(higherSearchSensitivityCB, &QAbstractButton::clicked, this, &OptionsWidget::higherSearchSensivityToggled);
 
   connectEnhancements();
-  CONNECT(colorSegmentationCB, &QAbstractButton::clicked, this, &OptionsWidget::colorSegmentationToggled);
-  CONNECT(reduceNoiseSB, &QSpinBox::valueChanged, this, &OptionsWidget::reduceNoiseChanged);
-  CONNECT(colorReductionCB, qOverload<int>(&QComboBox::currentIndexChanged), this,
-          &OptionsWidget::colorReductionChanged);
-  CONNECT(kmeansColorsSB, &QSpinBox::valueChanged, this, &OptionsWidget::kmeansColorsChanged);
-  CONNECT(kmeansFixBlackCB, &QAbstractButton::clicked, this, &OptionsWidget::kmeansFixBlackToggled);
-  CONNECT(redAdjustmentSB, &QSpinBox::valueChanged, this, &OptionsWidget::redAdjustmentChanged);
-  CONNECT(greenAdjustmentSB, &QSpinBox::valueChanged, this, &OptionsWidget::greenAdjustmentChanged);
-  CONNECT(blueAdjustmentSB, &QSpinBox::valueChanged, this, &OptionsWidget::blueAdjustmentChanged);
-  CONNECT(posterizeLevelSB, &QSpinBox::valueChanged, this, &OptionsWidget::posterizeLevelChanged);
-  CONNECT(posterizeNormalizationCB, &QAbstractButton::clicked, this, &OptionsWidget::posterizeNormalizationToggled);
-  CONNECT(posterizeForceBwCB, &QAbstractButton::clicked, this, &OptionsWidget::posterizeForceBwToggled);
+  connectColorReduction();
 
   CONNECT(fillMarginsCB, &QAbstractButton::clicked, this, &OptionsWidget::fillMarginsToggled);
   CONNECT(fillOffcutCB, &QAbstractButton::clicked, this, &OptionsWidget::fillOffcutToggled);

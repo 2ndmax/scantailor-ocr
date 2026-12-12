@@ -73,7 +73,7 @@ set(ui_sources
     ApplyParamsDialog.cpp ApplyParamsDialog.h
     ImageView.cpp ImageView.h
     TabbedImageView.cpp TabbedImageView.h
-    OptionsWidget.cpp OptionsWidget.h EnhancementControls.h
+    OptionsWidget.cpp OptionsWidget.h EnhancementControls.h ColorReductionControls.h
     PhotoAdjustmentsControls.cpp PhotoAdjustmentsControls.h
     FilterUi.cpp FilterUi.h
     Thumbnail.cpp Thumbnail.h

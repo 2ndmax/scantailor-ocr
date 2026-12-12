@@ -10,6 +10,7 @@
 #include <filters/output/DewarpingOptions.h>
 #include <filters/output/PictureShapeOptions.h>
 #include <filters/output/ui/BinarizationMethods.h>
+#include <filters/output/ui/ColorReductionControls.h>
 #include <filters/output/ui/DewarpingMethodBox.h>
 #include <filters/page_split/LayoutType.h>
 
@@ -24,7 +25,6 @@
 #include <QScrollArea>
 #include <QSignalBlocker>
 #include <QStackedWidget>
-#include <QStandardItemModel>
 #include <QStyle>
 #include <QWheelEvent>
 #include <QWindow>
@@ -577,7 +577,7 @@ void DefaultParamsDialog::updateOutputDisplay(const DefaultParams::OutputParams&
   blueAdjustmentSB->setValue(blackWhiteOptions.getColorSegmenterOptions().getBlueThresholdAdjustment());
   {
     const BlackWhiteOptions::ColorSegmenterOptions& segmenterOptions = blackWhiteOptions.getColorSegmenterOptions();
-    m_textColorReduction = segmenterOptions.isKMeansEnabled() ? 2 : segmenterOptions.isPosterizeEnabled() ? 1 : 0;
+    m_textColorReduction = color_reduction::textChoice(segmenterOptions);
     m_pagePosterize = colorCommonOptions.getPosterizationOptions().isEnabled();
     updateColorReductionControls();
     kmeansColorsSB->setValue(segmenterOptions.getKMeansColors());
@@ -1152,8 +1152,8 @@ std::unique_ptr<DefaultParams> DefaultParamsDialog::buildParams() const {
   segmenterOptions.setRedThresholdAdjustment(redAdjustmentSB->value());
   segmenterOptions.setGreenThresholdAdjustment(greenAdjustmentSB->value());
   segmenterOptions.setBlueThresholdAdjustment(blueAdjustmentSB->value());
-  segmenterOptions.setPosterizeEnabled(m_textColorReduction == 1);
-  segmenterOptions.setKMeansEnabled(m_textColorReduction == 2);
+  segmenterOptions.setPosterizeEnabled(m_textColorReduction == color_reduction::POSTERIZE);
+  segmenterOptions.setKMeansEnabled(m_textColorReduction == color_reduction::KMEANS);
   segmenterOptions.setKMeansColors(kmeansColorsSB->value());
   segmenterOptions.setKMeansBlackFixed(kmeansFixBlackCB->isChecked());
   blackWhiteOptions.setColorSegmenterOptions(segmenterOptions);
@@ -1616,41 +1616,16 @@ void DefaultParamsDialog::colorSegmentationToggled(bool /*checked*/) {
 }
 
 void DefaultParamsDialog::updateColorReductionControls() {
-  // As in the Output step: black and white and mixed pages reduce the colors of the text (with color
-  // segmentation), color pages those of the whole page (only posterizing).
-  const ColorMode colorMode = currentColorMode();
-  const bool textColors = (colorMode == BLACK_AND_WHITE) || (colorMode == MIXED);
-  const bool segmentation = textColors && colorSegmentationCB->isChecked();
-  const int reduction = textColors ? m_textColorReduction : (m_pagePosterize ? 1 : 0);
-  segmenterOptionsWidget->setEnabled(segmentation);
-  const bool listUsable = !textColors || segmentation;
-  colorReductionLabel->setEnabled(listUsable);
-  colorReductionCB->setEnabled(listUsable);
-  if (auto* model = qobject_cast<QStandardItemModel*>(colorReductionCB->model())) {
-    model->item(2)->setEnabled(textColors);
-  }
-  {
-    const QSignalBlocker blocker(colorReductionCB);
-    colorReductionCB->setCurrentIndex(reduction);
-  }
-  // Only the settings of the chosen method are shown, in the same place: one number and its check boxes.
-  for (QWidget* widget : std::initializer_list<QWidget*>{kmeansColorsLabel, kmeansColorsSB, kmeansFixBlackCB}) {
-    widget->setVisible(reduction == 2);
-    widget->setEnabled(listUsable);
-  }
-  for (QWidget* widget : std::initializer_list<QWidget*>{posterizeLevelLabel, posterizeLevelSB,
-                                                         posterizeNormalizationCB, posterizeForceBwCB}) {
-    widget->setVisible(reduction == 1);
-    widget->setEnabled(listUsable);
-  }
+  const bool text = color_reduction::forText(currentColorMode());
+  const int choice = text ? m_textColorReduction : (m_pagePosterize ? color_reduction::POSTERIZE : color_reduction::NONE);
+  color_reduction::display<Ui::DefaultParamsDialog>(*this, text, colorSegmentationCB->isChecked(), choice);
 }
 
 void DefaultParamsDialog::colorReductionChanged(const int index) {
-  const ColorMode colorMode = currentColorMode();
-  if ((colorMode == BLACK_AND_WHITE) || (colorMode == MIXED)) {
+  if (color_reduction::forText(currentColorMode())) {
     m_textColorReduction = index;
   } else {
-    m_pagePosterize = (index == 1);
+    m_pagePosterize = (index == color_reduction::POSTERIZE);
   }
   updateColorReductionControls();
 }
