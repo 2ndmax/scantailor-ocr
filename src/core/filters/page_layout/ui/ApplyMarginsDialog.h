@@ -7,7 +7,7 @@
 #include <QDialog>
 #include <set>
 
-#include "PageId.h"
+#include "ApplyDialogUtils.h"
 #include "ui_ApplyMarginsDialog.h"
 
 class PageSelectionAccessor;
@@ -16,17 +16,16 @@ namespace page_layout {
 class ApplyMarginsDialog : public QDialog, private Ui::ApplyMarginsDialog {
   Q_OBJECT
  public:
-  ApplyMarginsDialog(QWidget* parent, const PageId& curPage, const PageSelectionAccessor& pageSelectionAccessor);
-
-  ~ApplyMarginsDialog() override;
+  ApplyMarginsDialog(QWidget* parent, const PageId& page, const PageSelectionAccessor& selection) : QDialog(parent) {
+    core::setupApplyDialog<Ui::ApplyMarginsDialog>(this, *this, page, selection, [this] {
+      emit accepted(scopeGroupBox->pagesToApply(), applyLeftCB->isChecked(), applyRightCB->isChecked(),
+                    applyTopCB->isChecked(), applyBottomCB->isChecked());
+    });
+  }
 
  signals:
 
   void accepted(const std::set<PageId>& pages, bool applyLeft, bool applyRight, bool applyTop, bool applyBottom);
-
- private slots:
-
-  void onSubmit();
 };
 }  // namespace page_layout
 #endif  // ifndef SCANTAILOR_PAGE_LAYOUT_APPLYMARGINSDIALOG_H_

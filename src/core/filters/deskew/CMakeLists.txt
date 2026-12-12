@@ -29,7 +29,7 @@ set(ui_sources
     Thumbnail.cpp Thumbnail.h
     OptionsWidget.cpp OptionsWidget.h
     FilterUi.cpp FilterUi.h
-    ApplyDialog.cpp ApplyDialog.h)
+    ApplyDialog.h)
 
 list(TRANSFORM ui_sources PREPEND "ui/")
 list(TRANSFORM ui_files PREPEND "ui/")

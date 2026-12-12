@@ -70,7 +70,7 @@ target_link_libraries(output PUBLIC core_base PRIVATE dewarping)
 target_include_directories(output PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")
 # What the main window shows of the step.
 set(ui_sources
-    ApplyParamsDialog.cpp ApplyParamsDialog.h
+    ApplyParamsDialog.h
     ImageView.cpp ImageView.h
     TabbedImageView.cpp TabbedImageView.h
     OptionsWidget.cpp OptionsWidget.h EnhancementControls.h ColorReductionControls.h

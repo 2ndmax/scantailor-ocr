@@ -31,8 +31,8 @@ set(ui_sources
     OptionsWidget.cpp OptionsWidget.h
     FilterUi.cpp FilterUi.h
     Thumbnail.cpp Thumbnail.h
-    ApplyDialog.cpp ApplyDialog.h
-    ApplyMarginsDialog.cpp ApplyMarginsDialog.h)
+    ApplyDialog.h
+    ApplyMarginsDialog.h)
 
 list(TRANSFORM ui_sources PREPEND "ui/")
 list(TRANSFORM ui_files PREPEND "ui/")

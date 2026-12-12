@@ -7,7 +7,7 @@
 #include <QDialog>
 #include <set>
 
-#include "PageId.h"
+#include "ApplyDialogUtils.h"
 #include "ui_ApplyParamsDialog.h"
 
 class PageSelectionAccessor;
@@ -16,33 +16,31 @@ namespace output {
 class ApplyParamsDialog : public QDialog, private Ui::ApplyParamsDialog {
   Q_OBJECT
  public:
-  ApplyParamsDialog(QWidget* parent, const PageId& pageId, const PageSelectionAccessor& pageSelectionAccessor);
+  ApplyParamsDialog(QWidget* parent, const PageId& page, const PageSelectionAccessor& selection) : QDialog(parent) {
+    core::setupApplyDialog<Ui::ApplyParamsDialog>(this, *this, page, selection, [this] {
+      emit accepted(m_thisPageIncluded ? scopeGroupBox->pages() : scopeGroupBox->pagesToApply());
+    });
+    optionsBox->setVisible(false);
+    core::bindOkButtonToApplyOptions(buttonBox, applyColorModeOption, applyOtherSettingsOption);
+  }
 
-  ~ApplyParamsDialog() override;
+  void showModeParts() {
+    m_modeParts = true;
+    optionsBox->setVisible(true);
+  }
 
-  /** Shows the choice of the parts to apply: the color mode and the other settings of the Mode group. */
-  void showModeParts();
+  bool isColorModeChosen() const { return !m_modeParts || applyColorModeOption->isChecked(); }
 
-  bool isColorModeChosen() const;
+  bool isOtherSettingsChosen() const { return !m_modeParts || applyOtherSettingsOption->isChecked(); }
 
-  bool isOtherSettingsChosen() const;
-
-  /**
-   * For actions that have not been done on the current page yet: "This page only" then gives the
-   * current page instead of no page.
-   */
-  void setThisPageIncluded(bool included);
+  // Color detection still needs to run for "This page only".
+  void setThisPageIncluded(bool included) { m_thisPageIncluded = included; }
 
  signals:
 
   void accepted(const std::set<PageId>& pages);
 
- private slots:
-
-  void onSubmit();
-
  private:
-  PageId m_curPage;
   bool m_thisPageIncluded = false;
   bool m_modeParts = false;
 };

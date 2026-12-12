@@ -7,7 +7,7 @@
 #include <QDialog>
 #include <set>
 
-#include "PageId.h"
+#include "ApplyDialogUtils.h"
 #include "ui_ApplyDialog.h"
 
 class PageSelectionAccessor;
@@ -16,17 +16,15 @@ namespace page_layout {
 class ApplyDialog : public QDialog, private Ui::ApplyDialog {
   Q_OBJECT
  public:
-  ApplyDialog(QWidget* parent, const PageId& curPage, const PageSelectionAccessor& pageSelectionAccessor);
-
-  ~ApplyDialog() override;
+  ApplyDialog(QWidget* parent, const PageId& page, const PageSelectionAccessor& selection) : QDialog(parent) {
+    core::setupApplyDialog<Ui::ApplyDialog>(this, *this, page, selection, [this] {
+      emit accepted(scopeGroupBox->pagesToApply());
+    });
+  }
 
  signals:
 
   void accepted(const std::set<PageId>& pages);
-
- private slots:
-
-  void onSubmit();
 };
 }  // namespace page_layout
 #endif  // ifndef SCANTAILOR_PAGE_LAYOUT_APPLYDIALOG_H_

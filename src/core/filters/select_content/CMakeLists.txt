@@ -30,7 +30,7 @@ target_include_directories(select_content PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..
 set(ui_sources
     ImageView.cpp ImageView.h
     OptionsWidget.cpp OptionsWidget.h
-    ApplyDialog.cpp ApplyDialog.h
+    ApplyDialog.h
     FilterUi.cpp FilterUi.h
     Thumbnail.cpp Thumbnail.h)
 

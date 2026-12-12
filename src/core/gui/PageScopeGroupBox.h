@@ -40,6 +40,9 @@ class PageScopeGroupBox : public QGroupBox {
   /** The pages of the chosen entry; for "This page only" the current page. */
   std::set<PageId> pages() const;
 
+  // Most options panels have already applied the setting to the current page.
+  std::set<PageId> pagesToApply() const { return isThisPageOnly() ? std::set<PageId>() : pages(); }
+
  signals:
   void scopeChanged();
 

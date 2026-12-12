@@ -25,7 +25,7 @@ target_include_directories(fix_orientation PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/.
 set(ui_sources
     ImageView.cpp ImageView.h
     OptionsWidget.cpp OptionsWidget.h
-    ApplyDialog.cpp ApplyDialog.h
+    ApplyDialog.h
     OrientationDetectionDialog.cpp OrientationDetectionDialog.h
     FilterUi.cpp FilterUi.h)
 
