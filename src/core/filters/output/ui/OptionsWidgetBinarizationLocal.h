@@ -4,52 +4,21 @@
 #ifndef SCANTAILOR_OUTPUT_LOCALBINARIZATIONOPTIONSWIDGET_H_
 #define SCANTAILOR_OUTPUT_LOCALBINARIZATIONOPTIONSWIDGET_H_
 
-#include <ConnectionManager.h>
+#include <utility>
 
-#include <QTimer>
-#include <memory>
-
-#include "../BlackWhiteOptions.h"
 #include "OptionsWidgetBinarization.h"
 #include "ui_OptionsWidgetBinarizationLocal.h"
 
 namespace output {
-class ColorParams;
-class Settings;
-
 // The settings of a method with a local window: all methods except Otsu.
 class OptionsWidgetBinarizationLocal : public OptionsWidgetBinarization, private Ui::OptionsWidgetBinarizationLocal {
   Q_OBJECT
  public:
-  OptionsWidgetBinarizationLocal(std::shared_ptr<Settings> settings, BinarizationMethod method);
-
-  ~OptionsWidgetBinarizationLocal() override = default;
-
-  BinarizationMethod method() const override { return m_method; }
-
-  void updateUi(const PageId& pageId) override;
-
- private slots:
-
-  void deltaChanged(double value);
-
-  void windowSizeChanged(int value);
-
-  void coefChanged(double value);
-
-  void sendStateChanged();
-
- private:
-  void updateView(const ColorParams& colorParams);
-
-  void setupUiConnections();
-
-  std::shared_ptr<Settings> m_settings;
-  BinarizationMethod m_method;
-  PageId m_pageId;
-  QTimer m_delayedStateChanger;
-
-  ConnectionManager m_connectionManager;
+  OptionsWidgetBinarizationLocal(std::shared_ptr<Settings> settings, BinarizationMethod method)
+      : OptionsWidgetBinarization(std::move(settings), method) {
+    setupUi(this);
+    bindFields(delta, windowSize, coef);
+  }
 };
 }  // namespace output
 

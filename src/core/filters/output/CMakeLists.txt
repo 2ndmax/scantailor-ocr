@@ -85,9 +85,9 @@ set(ui_sources
     DespeckleView.cpp DespeckleView.h
     DewarpingView.cpp DewarpingView.h
     DewarpingMethodBox.cpp DewarpingMethodBox.h
-    OptionsWidgetBinarizationOtsu.cpp OptionsWidgetBinarizationOtsu.h
-    OptionsWidgetBinarizationLocal.cpp OptionsWidgetBinarizationLocal.h
-    OptionsWidgetBinarization.h)
+    OptionsWidgetBinarizationOtsu.h
+    OptionsWidgetBinarizationLocal.h
+    OptionsWidgetBinarization.cpp OptionsWidgetBinarization.h)
 
 list(TRANSFORM ui_sources PREPEND "ui/")
 list(TRANSFORM ui_files PREPEND "ui/")

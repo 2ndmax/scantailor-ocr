@@ -259,8 +259,22 @@ void TestOutputQt::testBinarizationUpdateUiStopsDelayedTimer() {
     local.updateUi(page1);
     auto* deltaSpin = local.findChild<QDoubleSpinBox*>(QStringLiteral("delta"));
     QVERIFY(deltaSpin != nullptr);
+    auto* window = local.findChild<QSpinBox*>("windowSize");
+    auto* coef = local.findChild<QDoubleSpinBox*>("coef");
+    QVERIFY(window && coef);
     deltaSpin->setValue(8.0);
+    window->setValue(51);
+    coef->setValue(0.42);
+    const auto bw = settings->getParams(page1).colorParams().blackWhiteOptions();
+    QCOMPARE(bw.values(T_OTSU).thresholdAdjustment, 12);
+    QCOMPARE(bw.values(T_SAUVOLA).thresholdAdjustment, 8);
+    QCOMPARE(bw.values(T_SAUVOLA).windowSize, 51);
+    QCOMPARE(bw.values(T_SAUVOLA).coef, 0.42);
     local.updateUi(page2);
+    QVERIFY(settings->isParamsNull(page2));
+    local.updateUi(page1);
+    QCOMPARE(window->value(), 51);
+    QCOMPARE(coef->value(), 0.42);
     QTest::qWait(850);
     QCOMPARE(stateChangedCount, 0);
   }

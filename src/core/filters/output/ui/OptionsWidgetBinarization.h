@@ -5,32 +5,45 @@
 #define SCANTAILOR_OUTPUT_BINARIZATIONOPTIONSWIDGET_H_
 
 #include <PageId.h>
-
+#include <QTimer>
 #include <QWidget>
+#include <memory>
 
 #include "../BlackWhiteOptions.h"
 
+class QDoubleSpinBox;
+class QSpinBox;
+
 namespace output {
+class Settings;
+
 class OptionsWidgetBinarization : public QWidget {
   Q_OBJECT
  public:
-  virtual BinarizationMethod method() const = 0;
+  BinarizationMethod method() const { return m_method; }
 
-  virtual void updateUi(const PageId& pageId) = 0;
+  void updateUi(const PageId& pageId);
 
  signals:
-
-  /**
-   * \brief To be emitted by subclasses when their state has changed.
-   */
   void stateChanged();
-
-  /**
-   * \brief Emitted right after the color params were written to the settings.
-   */
   void colorParamsChanged();
+
+ protected:
+  OptionsWidgetBinarization(std::shared_ptr<Settings> settings, BinarizationMethod method);
+  void bindFields(QDoubleSpinBox* delta, QSpinBox* windowSize = nullptr, QDoubleSpinBox* coef = nullptr);
+
+ private:
+  template <typename T>
+  void store(T BlackWhiteOptions::MethodValues::*field, T value);
+
+  std::shared_ptr<Settings> m_settings;
+  BinarizationMethod m_method;
+  PageId m_pageId;
+  QTimer m_delayedStateChanger;
+  QDoubleSpinBox* m_delta = nullptr;
+  QSpinBox* m_windowSize = nullptr;
+  QDoubleSpinBox* m_coef = nullptr;
+  bool m_loading = false;
 };
 }  // namespace output
-
-
 #endif  // SCANTAILOR_OUTPUT_BINARIZATIONOPTIONSWIDGET_H_
