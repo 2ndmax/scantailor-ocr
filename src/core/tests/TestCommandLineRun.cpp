@@ -3733,6 +3733,43 @@ BOOST_AUTO_TEST_CASE(test_apply_json_defaults_edits_cascade_and_validation) {
   }
 }
 
+BOOST_AUTO_TEST_CASE(apply_selector_types_rounding_and_errors) {
+  ProjectEditApplier::Document doc;
+  QString error;
+  const QByteArray valid = R"json({
+    "schemaVersion":1,
+    "imageEdits":[{"images":[{"file":" scan.tif ","page":2.0000001}],"dpi":{"horizontal":72,"vertical":600}}],
+    "edits":[{"pages":[{"file":"scan.tif","side":" R "}],"output":{"dpi":300.0000001,"thresholdAdjustment":-50}}]
+  })json";
+  BOOST_REQUIRE_MESSAGE(ProjectEditApplier::parse(valid, &doc, &error), error.toStdString());
+  const auto& image = doc.imageEdits.at(0);
+  BOOST_CHECK(image.images.fileTargets.at(0).file == QStringLiteral("scan.tif"));
+  BOOST_CHECK(image.images.fileTargets.at(0).page == 2);
+  BOOST_CHECK(image.patches.dpi == Dpi(72, 600));
+  const auto& page = doc.edits.at(0);
+  BOOST_CHECK(page.pages.fileTargets.at(0).side == PageId::RIGHT_PAGE);
+  BOOST_REQUIRE(page.patches.output);
+  BOOST_CHECK(page.patches.output->dpi == 300);
+  BOOST_CHECK(page.patches.output->thresholdAdjustment == -50);
+
+  auto reject = [&](const char* from, const char* to, const char* message) {
+    QByteArray bad = valid;
+    bad.replace(from, to);
+    BOOST_REQUIRE(!ProjectEditApplier::parse(bad, &doc, &error));
+    BOOST_CHECK_EQUAL(error.toStdString(), message);
+    BOOST_CHECK_EQUAL(doc.edits.size(), 1u);
+    BOOST_CHECK_EQUAL(doc.imageEdits.size(), 1u);
+  };
+  reject("2.0000001", "2.1", "imageEdits[0].images[0].page must be an integer >= 1.");
+  reject("2.0000001", "2147483648", "imageEdits[0].images[0].page must be an integer >= 1.");
+  reject("72", "71.9999999", "imageEdits[0].dpi.horizontal must be an integer >= 72.");
+  reject("300.0000001", "300.01", "edits[0].output.dpi must be an integer >= 72.");
+  reject("-50", "-50.0000001", "edits[0].output.thresholdAdjustment must be an integer in [-50, 50].");
+  reject("-50", "null", "edits[0].output.thresholdAdjustment must be an integer.");
+  reject("\"side\"", "\"page\"", "Unknown field \"page\" in edits[0].pages[0].");
+  reject("\"page\"", "\"side\"", "Unknown field \"side\" in imageEdits[0].images[0].");
+}
+
 BOOST_AUTO_TEST_CASE(apply_project_info_roundtrip_parity) {
   // Test A: project + defaults roundtrip
   {
