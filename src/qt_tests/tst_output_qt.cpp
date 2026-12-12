@@ -266,6 +266,38 @@ void TestOutputQt::testBinarizationUpdateUiStopsDelayedTimer() {
   }
 }
 
+void TestOutputQt::testOutputToggles() {
+  auto settings = std::make_shared<Settings>();
+  const PageId page(ImageId(QStringLiteral("toggles.png")));
+  OptionsWidget widget(settings, std::make_shared<ProcessingOptions>(), PageSelectionAccessor(nullptr),
+                       std::make_shared<LastImageViewTab>());
+  widget.preUpdateUI(page);
+  const auto current = [&] { return settings->getParams(page).colorParams(); };
+  int reloads = 0;
+  connect(&widget, &FilterOptionsWidget::reloadRequested, [&] { ++reloads; });
+
+  widget.fillOutsidePageBoxCB->click();
+  QVERIFY(current().colorCommonOptions().fillOutsidePageBox());
+  QVERIFY(!widget.fillOffcutCB->isChecked());
+  widget.fillOffcutCB->click();
+  QVERIFY(current().colorCommonOptions().fillOffcut());
+  QVERIFY(!current().colorCommonOptions().fillOutsidePageBox());
+  QCOMPARE(reloads, 2);
+
+  widget.coloredDimmingSB->stepUp();
+  QVERIFY(widget.hasPendingReload());
+  const bool smooth = current().blackWhiteOptions().isSavitzkyGolaySmoothingEnabled();
+  widget.savitzkyGolaySmoothingCB->click();
+  QCOMPARE(current().blackWhiteOptions().isSavitzkyGolaySmoothingEnabled(), !smooth);
+  QVERIFY(!widget.hasPendingReload());
+  QCOMPARE(reloads, 3);
+  const bool margins = current().colorCommonOptions().fillMargins();
+  widget.fillMarginsCB->click();
+  QCOMPARE(current().colorCommonOptions().fillMargins(), !margins);
+  QCOMPARE(current().blackWhiteOptions().isSavitzkyGolaySmoothingEnabled(), !smooth);
+  QCOMPARE(reloads, 4);
+}
+
 void TestOutputQt::testEnhancementControls() {
   auto settings = std::make_shared<Settings>();
   const PageId page(ImageId(QStringLiteral("filters.png")));
