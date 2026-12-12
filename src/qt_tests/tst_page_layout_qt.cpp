@@ -30,6 +30,7 @@
 #include <filters/page_layout/ui/Thumbnail.h>
 
 #include <imageproc/GrayImage.h>
+#include <QComboBox>
 #include <QDialogButtonBox>
 #include <QDoubleSpinBox>
 #include <QMetaObject>
@@ -178,6 +179,25 @@ void TestPageLayoutQt::testOptionsWidgetAlignmentButtonApplyMarginsAndCommonSize
   widget.preUpdateUI(pageInfoA, Margins(), autoBoth);
   QVERIFY(centerBtn->isChecked());
   widget.postUpdateUI();
+
+  auto* const horizontal = widget.findChild<QComboBox*>("hAlignmentModeCB");
+  auto* const vertical = widget.findChild<QComboBox*>("vAlignmentModeCB");
+  auto* const right = widget.findChild<QToolButton*>("alignRightBtn");
+  QVERIFY(horizontal && vertical && right);
+  widget.preUpdateUI(pageInfoB, Margins(), scaledBottomRight);
+  widget.postUpdateUI();
+  vertical->setCurrentIndex(2);
+  QVERIFY(right->isChecked() && right->isEnabled());
+  QVERIFY(!bottomRightBtn->isEnabled());
+  QCOMPARE(widget.alignment().vertical(), Alignment::VORIGINAL);
+  horizontal->setCurrentIndex(0);
+  QVERIFY(centerBtn->isChecked() && !centerBtn->isEnabled());
+  vertical->setCurrentIndex(1);
+  horizontal->setCurrentIndex(1);
+  topRightBtn->click();
+  QCOMPARE(widget.alignment().horizontal(), Alignment::RIGHT);
+  QCOMPARE(widget.alignment().vertical(), Alignment::TOP);
+  QVERIFY(widget.alignment().isScaleToFit());
 
   // P7-12: applyMargins with auto margins skips m_pageId so pageA stays valid while pageB is invalidated.
   settings->setContentSizeMM(pageA, QSizeF(80.0, 120.0));
