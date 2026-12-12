@@ -41,6 +41,7 @@
 #include "filters/fix_orientation/ImageTrim.h"
 #include "filters/fix_orientation/Settings.h"
 #include "filters/fix_orientation/Utils.h"
+#include "filters/output/OutputOptions.h"
 #include "filters/output/Utils.h"
 #include "filters/page_layout/OutputSizeOptions.h"
 #include "filters/page_layout/Params.h"
@@ -266,62 +267,45 @@ bool parseOptionalBool(const QJsonObject& obj,
   return true;
 }
 
-bool parseOptionalIntInRange(const QJsonObject& obj,
-                             const QString& ctx,
-                             const QString& key,
-                             const int minVal,
-                             const int maxVal,
-                             std::optional<int>* out,
-                             QString* error) {
-  if (!obj.contains(key)) {
-    return true;
-  }
-  const QJsonValue val = obj[key];
-  if (!val.isDouble()) {
-    *error = QStringLiteral("%1.%2 must be an integer in [%3, %4].").arg(ctx, key).arg(minVal).arg(maxVal);
-    return false;
-  }
-  const double raw = val.toDouble();
-  if (!std::isfinite(raw) || (raw < static_cast<double>(minVal)) || (raw > static_cast<double>(maxVal))) {
-    *error = QStringLiteral("%1.%2 must be an integer in [%3, %4].").arg(ctx, key).arg(minVal).arg(maxVal);
-    return false;
+// Enforce the range before rounding: a value just outside a limit is still invalid.
+std::optional<int> integerInRange(const QJsonValue& value, int minimum, int maximum = std::numeric_limits<int>::max()) {
+  const double raw = value.toDouble(std::numeric_limits<double>::quiet_NaN());
+  if (!std::isfinite(raw) || raw < minimum || raw > maximum) {
+    return std::nullopt;
   }
   const int rounded = static_cast<int>(std::lround(raw));
   if (std::abs(raw - rounded) > 1e-6) {
-    *error = QStringLiteral("%1.%2 must be an integer in [%3, %4].").arg(ctx, key).arg(minVal).arg(maxVal);
-    return false;
+    return std::nullopt;
   }
-  *out = rounded;
-  return true;
+  return rounded;
 }
 
-bool parseOptionalIntAtLeast(const QJsonObject& obj,
-                             const QString& ctx,
-                             const QString& key,
-                             const int minVal,
-                             std::optional<int>* out,
-                             QString* error) {
-  if (!obj.contains(key)) {
+bool parseOptionalIntInRange(const QJsonObject& obj, const QString& ctx, const QString& key,
+                             int minimum, int maximum, std::optional<int>* out, QString* error) {
+  const auto value = obj[key];
+  if (value.isUndefined()) {
     return true;
   }
-  const QJsonValue val = obj[key];
-  if (!val.isDouble()) {
-    *error = QStringLiteral("%1.%2 must be an integer >= %3.").arg(ctx, key).arg(minVal);
-    return false;
+  if (const auto number = integerInRange(value, minimum, maximum)) {
+    *out = number;
+    return true;
   }
-  const double raw = val.toDouble();
-  if (!std::isfinite(raw) || (raw < static_cast<double>(minVal))
-      || (raw > static_cast<double>(std::numeric_limits<int>::max()))) {
-    *error = QStringLiteral("%1.%2 must be an integer >= %3.").arg(ctx, key).arg(minVal);
-    return false;
+  *error = QStringLiteral("%1.%2 must be an integer in [%3, %4].").arg(ctx, key).arg(minimum).arg(maximum);
+  return false;
+}
+
+bool parseOptionalIntAtLeast(const QJsonObject& obj, const QString& ctx, const QString& key,
+                             int minimum, std::optional<int>* out, QString* error) {
+  const auto value = obj[key];
+  if (value.isUndefined()) {
+    return true;
   }
-  const int rounded = static_cast<int>(std::lround(raw));
-  if (std::abs(raw - rounded) > 1e-6) {
-    *error = QStringLiteral("%1.%2 must be an integer >= %3.").arg(ctx, key).arg(minVal);
-    return false;
+  if (const auto number = integerInRange(value, minimum)) {
+    *out = number;
+    return true;
   }
-  *out = rounded;
-  return true;
+  *error = QStringLiteral("%1.%2 must be an integer >= %3.").arg(ctx, key).arg(minimum);
+  return false;
 }
 
 bool parseOptionalDoubleInRange(const QJsonObject& obj,
@@ -335,11 +319,7 @@ bool parseOptionalDoubleInRange(const QJsonObject& obj,
     return true;
   }
   const QJsonValue val = obj[key];
-  if (!val.isDouble()) {
-    *error = QStringLiteral("%1.%2 must be a number in [%3, %4].").arg(ctx, key).arg(minVal).arg(maxVal);
-    return false;
-  }
-  const double v = val.toDouble();
+  const double v = val.toDouble(std::numeric_limits<double>::quiet_NaN());
   if (!std::isfinite(v) || (v < minVal) || (v > maxVal)) {
     *error = QStringLiteral("%1.%2 must be a number in [%3, %4].").arg(ctx, key).arg(minVal).arg(maxVal);
     return false;
@@ -357,11 +337,7 @@ bool parseOptionalKnnCoef(const QJsonObject& obj,
     return true;
   }
   const QJsonValue val = obj[key];
-  if (!val.isDouble()) {
-    *error = QStringLiteral("%1.%2 must be 0.0 or a number in [0.01, 1.0].").arg(ctx, key);
-    return false;
-  }
-  const double v = val.toDouble();
+  const double v = val.toDouble(std::numeric_limits<double>::quiet_NaN());
   if (!std::isfinite(v) || ((v != 0.0) && ((v < 0.01) || (v > 1.0)))) {
     *error = QStringLiteral("%1.%2 must be 0.0 or a number in [0.01, 1.0].").arg(ctx, key);
     return false;
@@ -694,33 +670,6 @@ bool parseProjectPatch(const QJsonObject& obj, ProjectEditApplier::ProjectPatch*
          && parseOutputSizeOptionsPatch(obj, out, error) && parsePageDetectionPatch(obj, out, error);
 }
 
-bool parseOptionalNonNegativeInt(const QJsonObject& obj,
-                                 const QString& ctx,
-                                 const QString& key,
-                                 std::optional<int>* out,
-                                 QString* error) {
-  if (!obj.contains(key)) {
-    return true;
-  }
-  const QJsonValue val = obj[key];
-  if (!val.isDouble()) {
-    *error = QStringLiteral("%1.%2 must be an integer >= 0.").arg(ctx, key);
-    return false;
-  }
-  const double raw = val.toDouble();
-  if (!std::isfinite(raw) || (raw < 0.0) || (raw > static_cast<double>(std::numeric_limits<int>::max()))) {
-    *error = QStringLiteral("%1.%2 must be an integer >= 0.").arg(ctx, key);
-    return false;
-  }
-  const int rounded = static_cast<int>(std::lround(raw));
-  if (std::abs(raw - rounded) > 1e-6) {
-    *error = QStringLiteral("%1.%2 must be an integer >= 0.").arg(ctx, key);
-    return false;
-  }
-  *out = rounded;
-  return true;
-}
-
 bool parseImageTrimPatch(const QJsonValue& val,
                          const QString& context,
                          ProjectEditApplier::ImageTrimPatch* out,
@@ -739,10 +688,10 @@ bool parseImageTrimPatch(const QJsonValue& val,
   }
   ProjectEditApplier::ImageTrimPatch patch;
   const bool ok = parseOptionalBool(trimObj, trimCtx, QStringLiteral("enabled"), &patch.enabled, error)
-                  && parseOptionalNonNegativeInt(trimObj, trimCtx, QStringLiteral("left"), &patch.left, error)
-                  && parseOptionalNonNegativeInt(trimObj, trimCtx, QStringLiteral("top"), &patch.top, error)
-                  && parseOptionalNonNegativeInt(trimObj, trimCtx, QStringLiteral("right"), &patch.right, error)
-                  && parseOptionalNonNegativeInt(trimObj, trimCtx, QStringLiteral("bottom"), &patch.bottom, error);
+                  && parseOptionalIntAtLeast(trimObj, trimCtx, QStringLiteral("left"), 0, &patch.left, error)
+                  && parseOptionalIntAtLeast(trimObj, trimCtx, QStringLiteral("top"), 0, &patch.top, error)
+                  && parseOptionalIntAtLeast(trimObj, trimCtx, QStringLiteral("right"), 0, &patch.right, error)
+                  && parseOptionalIntAtLeast(trimObj, trimCtx, QStringLiteral("bottom"), 0, &patch.bottom, error);
   if (!ok) {
     return false;
   }
@@ -772,17 +721,8 @@ bool parseFixOrientationPatch(const QJsonObject& obj,
   }
   ProjectEditApplier::FixOrientationPatch patch;
   if (fo.contains(QStringLiteral("rotation"))) {
-    if (!fo["rotation"].isDouble()) {
-      *error = QStringLiteral("%1.fixOrientation.rotation must be 0, 90, 180 or 270.").arg(context);
-      return false;
-    }
-    const double raw = fo["rotation"].toDouble();
-    if (!std::isfinite(raw) || (raw < 0.0) || (raw > 270.0)) {
-      *error = QStringLiteral("%1.fixOrientation.rotation must be 0, 90, 180 or 270.").arg(context);
-      return false;
-    }
-    const int deg = static_cast<int>(std::lround(raw));
-    if ((std::abs(raw - deg) > 1e-6) || ((deg != 0) && (deg != 90) && (deg != 180) && (deg != 270))) {
+    const auto deg = integerInRange(fo["rotation"], 0, 270);
+    if (!deg || *deg % 90 != 0) {
       *error = QStringLiteral("%1.fixOrientation.rotation must be 0, 90, 180 or 270.").arg(context);
       return false;
     }
@@ -1376,60 +1316,21 @@ bool parseMarginsPatch(const QJsonObject& obj,
 }
 
 bool parseDpiAxisValue(const QJsonValue& val, const QString& fieldCtx, int* out, QString* error) {
-  if (!val.isDouble()) {
-    *error = QStringLiteral("%1 must be an integer >= 72.").arg(fieldCtx);
-    return false;
-  }
-  const double raw = val.toDouble();
-  if (!std::isfinite(raw) || (raw < 72.0) || (raw > static_cast<double>(std::numeric_limits<int>::max()))) {
-    *error = QStringLiteral("%1 must be an integer >= 72.").arg(fieldCtx);
-    return false;
-  }
-  const int dpi = static_cast<int>(std::lround(raw));
-  if ((std::abs(raw - dpi) > 1e-6) || (dpi < 72)) {
-    *error = QStringLiteral("%1 must be an integer >= 72.").arg(fieldCtx);
-    return false;
-  }
-  *out = dpi;
-  return true;
-}
-
-bool parseOutputDpiField(const QJsonObject& op,
-                         const QString& context,
-                         const QString& key,
-                         std::optional<int>* dst,
-                         QString* error) {
-  if (!op.contains(key)) {
+  if (const auto dpi = integerInRange(val, output::OutputOptions::MIN_DPI)) {
+    *out = *dpi;
     return true;
   }
-  int dpi = 0;
-  if (!parseDpiAxisValue(op[key], QStringLiteral("%1.output.%2").arg(context, key), &dpi, error)) {
-    return false;
-  }
-  *dst = dpi;
-  return true;
+  *error = QStringLiteral("%1 must be an integer >= 72.").arg(fieldCtx);
+  return false;
 }
 
 bool parseOutputThreshold(const QJsonObject& op, const QString& context, std::optional<int>* dst, QString* error) {
-  if (!op.contains(QStringLiteral("thresholdAdjustment"))) {
-    return true;
-  }
-  if (!op["thresholdAdjustment"].isDouble()) {
+  const QString key = QStringLiteral("thresholdAdjustment");
+  if (op.contains(key) && !op[key].isDouble()) {
     *error = QStringLiteral("%1.output.thresholdAdjustment must be an integer.").arg(context);
     return false;
   }
-  const double raw = op["thresholdAdjustment"].toDouble();
-  if (!std::isfinite(raw) || (raw < -50.0) || (raw > 50.0)) {
-    *error = QStringLiteral("%1.output.thresholdAdjustment must be an integer in [-50, 50].").arg(context);
-    return false;
-  }
-  const int adj = static_cast<int>(std::lround(raw));
-  if ((std::abs(raw - adj) > 1e-6) || (adj < -50) || (adj > 50)) {
-    *error = QStringLiteral("%1.output.thresholdAdjustment must be an integer in [-50, 50].").arg(context);
-    return false;
-  }
-  *dst = adj;
-  return true;
+  return parseOptionalIntInRange(op, context + QStringLiteral(".output"), key, -50, 50, dst, error);
 }
 
 bool parseOutputBinarization(const QJsonObject& op,
@@ -1774,8 +1675,8 @@ bool parseOutputPatch(const QJsonObject& obj,
     return false;
   }
   output::Filter::PageSettingsPatch patch;
-  if (!parseOutputDpiField(op, context, QStringLiteral("dpi"), &patch.dpi, error)
-      || !parseOutputDpiField(op, context, QStringLiteral("dpiY"), &patch.dpiY, error)) {
+  if (!parseOptionalIntAtLeast(op, outCtx, QStringLiteral("dpi"), output::OutputOptions::MIN_DPI, &patch.dpi, error)
+      || !parseOptionalIntAtLeast(op, outCtx, QStringLiteral("dpiY"), output::OutputOptions::MIN_DPI, &patch.dpiY, error)) {
     return false;
   }
   const QString despeckleKey
