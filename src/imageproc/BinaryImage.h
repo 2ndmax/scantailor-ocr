@@ -246,22 +246,6 @@ class BinaryImage {
 
   void fillRectImpl(uint32_t* data, const QRect& rect, BWColor color);
 
-  static BinaryImage fromMono(const QImage& image);
-
-  static BinaryImage fromMono(const QImage& image, const QRect& rect);
-
-  static BinaryImage fromMonoLSB(const QImage& image);
-
-  static BinaryImage fromMonoLSB(const QImage& image, const QRect& rect);
-
-  static BinaryImage fromIndexed8(const QImage& image, const QRect& rect, int threshold);
-
-  static BinaryImage fromRgb32(const QImage& image, const QRect& rect, int threshold);
-
-  static BinaryImage fromArgb32Premultiplied(const QImage& image, const QRect& rect, int threshold);
-
-  static BinaryImage fromRgb16(const QImage& image, const QRect& rect, int threshold);
-
   static bool isLineMonotone(const uint32_t* line, int lastWordIdx, uint32_t lastWordMask, uint32_t modifier);
 
   static int leftmostBitOffset(const uint32_t* line, int offsetLimit, uint32_t modifier);

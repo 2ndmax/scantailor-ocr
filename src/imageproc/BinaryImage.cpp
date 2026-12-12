@@ -17,6 +17,7 @@
 #include <stdexcept>
 
 #include "BadAllocIfNull.h"
+#include "BinarizeRows.h"
 #include "BitOps.h"
 #include "ByteOrder.h"
 
@@ -74,34 +75,13 @@ BinaryImage::BinaryImage(const int width, const int height)
   }
 }
 
-BinaryImage::BinaryImage(const QSize size)
-    : m_width(size.width()), m_height(size.height()), m_wpl((size.width() + 31) / 32) {
-  if ((m_width > 0) && (m_height > 0)) {
-    m_data = SharedData::create(static_cast<size_t>(m_height) * static_cast<size_t>(m_wpl));
-  } else {
-    throw std::invalid_argument("BinaryImage dimensions are wrong");
-  }
-}
+BinaryImage::BinaryImage(const QSize size) : BinaryImage(size.width(), size.height()) {}
 
-BinaryImage::BinaryImage(const int width, const int height, const BWColor color)
-    : m_width(width), m_height(height), m_wpl((width + 31) / 32) {
-  if ((m_width > 0) && (m_height > 0)) {
-    m_data = SharedData::create(static_cast<size_t>(m_height) * static_cast<size_t>(m_wpl));
-  } else {
-    throw std::invalid_argument("BinaryImage dimensions are wrong");
-  }
+BinaryImage::BinaryImage(const int width, const int height, const BWColor color) : BinaryImage(width, height) {
   fill(color);
 }
 
-BinaryImage::BinaryImage(const QSize size, const BWColor color)
-    : m_width(size.width()), m_height(size.height()), m_wpl((size.width() + 31) / 32) {
-  if ((m_width > 0) && (m_height > 0)) {
-    m_data = SharedData::create(static_cast<size_t>(m_height) * static_cast<size_t>(m_wpl));
-  } else {
-    throw std::invalid_argument("BinaryImage dimensions are wrong");
-  }
-  fill(color);
-}
+BinaryImage::BinaryImage(const QSize size, const BWColor color) : BinaryImage(size.width(), size.height(), color) {}
 
 BinaryImage::BinaryImage(const int width, const int height, SharedData* const data)
     : m_data(data), m_width(width), m_height(height), m_wpl((width + 31) / 32) {}
@@ -116,70 +96,21 @@ BinaryImage::BinaryImage(const BinaryImage& other)
   }
 }
 
-BinaryImage::BinaryImage(const QImage& image, const BinaryThreshold threshold)
-    : m_data(nullptr), m_width(0), m_height(0), m_wpl(0) {
-  const QRect imageRect(image.rect());
-
-  switch (image.format()) {
-    case QImage::Format_Invalid:
-      break;
-    case QImage::Format_Mono:
-      *this = fromMono(image);
-      break;
-    case QImage::Format_MonoLSB:
-      *this = fromMonoLSB(image);
-      break;
-    case QImage::Format_Indexed8:
-      *this = fromIndexed8(image, imageRect, threshold);
-      break;
-    case QImage::Format_RGB32:
-    case QImage::Format_ARGB32:
-      *this = fromRgb32(image, imageRect, threshold);
-      break;
-    case QImage::Format_ARGB32_Premultiplied:
-      *this = fromArgb32Premultiplied(image, imageRect, threshold);
-      break;
-    case QImage::Format_RGB16:
-      *this = fromRgb16(image, imageRect, threshold);
-      break;
-    default:
-      throw std::runtime_error("Unsupported QImage format");
-  }
+namespace {
+BinaryImage convertImage(const QImage& image, const QRect& rect, int threshold, const char* unsupported);
 }
 
-BinaryImage::BinaryImage(const QImage& image, const QRect& rect, const BinaryThreshold threshold)
-    : m_data(nullptr), m_width(0), m_height(0), m_wpl(0) {
+BinaryImage::BinaryImage(const QImage& image, const BinaryThreshold threshold)
+    : BinaryImage(convertImage(image, image.rect(), threshold, "Unsupported QImage format")) {}
+
+BinaryImage::BinaryImage(const QImage& image, const QRect& rect, const BinaryThreshold threshold) : BinaryImage() {
   if (rect.isEmpty()) {
     return;
-  } else if (rect.intersected(image.rect()) != rect) {
+  }
+  if (!image.rect().contains(rect)) {
     throw std::invalid_argument("BinaryImage: rect exceedes the QImage");
   }
-
-  switch (image.format()) {
-    case QImage::Format_Invalid:
-      break;
-    case QImage::Format_Mono:
-      *this = fromMono(image, rect);
-      break;
-    case QImage::Format_MonoLSB:
-      *this = fromMonoLSB(image, rect);
-      break;
-    case QImage::Format_Indexed8:
-      *this = fromIndexed8(image, rect, threshold);
-      break;
-    case QImage::Format_RGB32:
-    case QImage::Format_ARGB32:
-      *this = fromRgb32(image, rect, threshold);
-      break;
-    case QImage::Format_ARGB32_Premultiplied:
-      *this = fromArgb32Premultiplied(image, rect, threshold);
-      break;
-    case QImage::Format_RGB16:
-      *this = fromRgb16(image, rect, threshold);
-      break;
-    default:
-      throw std::runtime_error("BinaryImage: Unsupported QImage format");
-  }
+  *this = convertImage(image, rect, threshold, "BinaryImage: Unsupported QImage format");
 }
 
 BinaryImage::~BinaryImage() {
@@ -626,43 +557,8 @@ void BinaryImage::fillRectImpl(uint32_t* const data, const QRect& rect, const BW
   }
 }  // BinaryImage::fillRectImpl
 
-BinaryImage BinaryImage::fromMono(const QImage& image) {
-  const int width = image.width();
-  const int height = image.height();
-
-  assert(image.bytesPerLine() % 4 == 0);
-  const int srcWpl = image.bytesPerLine() / 4;
-  const auto* srcLine = (const uint32_t*) image.bits();
-
-  BinaryImage dst(width, height);
-  const int dstWpl = dst.wordsPerLine();
-  uint32_t* dstLine = dst.data();
-
-  uint32_t modifier = ~uint32_t(0);
-  if (image.colorCount() >= 2) {
-    if (qGray(image.color(0)) > qGray(image.color(1))) {
-      // if color 0 is lighter than color 1
-      modifier = ~modifier;
-    }
-  }
-
-  const int lastWordIdx = dstWpl - 1;
-  const int lastWordUnusedBits = (dstWpl << 5) - width;
-  const uint32_t lastWordMask = ~uint32_t(0) << lastWordUnusedBits;
-
-  for (int i = height; i > 0; --i) {
-    int j = 0;
-    for (; j < lastWordIdx; ++j) {
-      dstLine[j] = qFromBigEndian(srcLine[j]) ^ modifier;
-    }
-    dstLine[j] = (qFromBigEndian(srcLine[j]) ^ modifier) & lastWordMask;
-    srcLine += srcWpl;
-    dstLine += dstWpl;
-  }
-  return dst;
-}
-
-BinaryImage BinaryImage::fromMono(const QImage& image, const QRect& rect) {
+namespace {
+BinaryImage fromMono(const QImage& image, const QRect& rect) {
   const int width = rect.width();
   const int height = rect.height();
 
@@ -727,82 +623,7 @@ BinaryImage BinaryImage::fromMono(const QImage& image, const QRect& rect) {
     }
   }
   return dst;
-}  // BinaryImage::fromMono
-
-BinaryImage BinaryImage::fromMonoLSB(const QImage& image) {
-  if (image.isNull()) {
-    return BinaryImage();
-  }
-  const QImage mono(image.convertToFormat(QImage::Format_Mono));
-  badAllocIfNull(mono);
-  return fromMono(mono);
-}
-
-BinaryImage BinaryImage::fromMonoLSB(const QImage& image, const QRect& rect) {
-  if (image.isNull()) {
-    return fromMono(image, rect);
-  }
-  const QImage mono(image.convertToFormat(QImage::Format_Mono));
-  badAllocIfNull(mono);
-  return fromMono(mono, rect);
-}
-
-BinaryImage BinaryImage::fromIndexed8(const QImage& image, const QRect& rect, const int threshold) {
-  const int width = rect.width();
-  const int height = rect.height();
-
-  const int srcBpl = image.bytesPerLine();
-  const uint8_t* srcLine = image.bits();
-  srcLine += rect.top() * srcBpl + rect.left();
-
-  BinaryImage dst(width, height);
-  const int dstWpl = dst.wordsPerLine();
-  uint32_t* dstLine = dst.data();
-  const int lastWordIdx = (width - 1) >> 5;
-  const int lastWordBits = width - (lastWordIdx << 5);
-  const int lastWordUnusedBits = 32 - lastWordBits;
-
-  const int numColors = image.colorCount();
-  assert(numColors <= 256);
-  int color_to_gray[256];
-  int colorIdx = 0;
-  for (; colorIdx < numColors; ++colorIdx) {
-    color_to_gray[colorIdx] = qGray(image.color(colorIdx));
-  }
-  for (; colorIdx < 256; ++colorIdx) {
-    color_to_gray[colorIdx] = 0;  // just in case
-  }
-
-  for (int i = height; i > 0; --i) {
-    for (int j = 0; j < lastWordIdx; ++j) {
-      const uint8_t* const srcPos = &srcLine[j << 5];
-      uint32_t word = 0;
-      for (int bit = 0; bit < 32; ++bit) {
-        word <<= 1;
-        if (color_to_gray[srcPos[bit]] < threshold) {
-          word |= uint32_t(1);
-        }
-      }
-      dstLine[j] = word;
-    }
-
-    // Handle the last word.
-    const uint8_t* const srcPos = &srcLine[lastWordIdx << 5];
-    uint32_t word = 0;
-    for (int bit = 0; bit < lastWordBits; ++bit) {
-      word <<= 1;
-      if (color_to_gray[srcPos[bit]] < threshold) {
-        word |= uint32_t(1);
-      }
-    }
-    word <<= lastWordUnusedBits;
-    dstLine[lastWordIdx] = word;
-
-    dstLine += dstWpl;
-    srcLine += srcBpl;
-  }
-  return dst;
-}  // BinaryImage::fromIndexed8
+}  // fromMono
 
 static inline uint32_t thresholdRgb32(const QRgb c, const int threshold) {
   // gray = (R * 11 + G * 16 + B * 5) / 32;
@@ -811,52 +632,6 @@ static inline uint32_t thresholdRgb32(const QRgb c, const int threshold) {
   const int sum = qRed(c) * 11 + qGreen(c) * 16 + qBlue(c) * 5;
   return (sum < threshold * 32) ? 1 : 0;
 }
-
-// REVIEW-NOTE (2026-10): a width <= 0 makes lastWordIdx -1 -> fromRgb32, fromArgb32Premultiplied and fromRgb16
-// write before the start of the data (clang-analyzer ArrayBound). Not fixed because the callers pass a non-empty
-// rect inside the image, and BinaryImage dst(width, height) throws for width <= 0 before the write.
-BinaryImage BinaryImage::fromRgb32(const QImage& image, const QRect& rect, const int threshold) {
-  const int width = rect.width();
-  const int height = rect.height();
-
-  assert(image.bytesPerLine() % 4 == 0);
-  const int srcWpl = image.bytesPerLine() / 4;
-  const auto* srcLine = (const QRgb*) image.bits();
-  srcLine += rect.top() * srcWpl + rect.left();
-
-  BinaryImage dst(width, height);
-  const int dstWpl = dst.wordsPerLine();
-  uint32_t* dstLine = dst.data();
-  const int lastWordIdx = (width - 1) >> 5;
-  const int lastWordBits = width - (lastWordIdx << 5);
-  const int lastWordUnusedBits = 32 - lastWordBits;
-
-  for (int i = height; i > 0; --i) {
-    for (int j = 0; j < lastWordIdx; ++j) {
-      const QRgb* const srcPos = &srcLine[j << 5];
-      uint32_t word = 0;
-      for (int bit = 0; bit < 32; ++bit) {
-        word <<= 1;
-        word |= thresholdRgb32(srcPos[bit], threshold);
-      }
-      dstLine[j] = word;
-    }
-
-    // Handle the last word.
-    const QRgb* const srcPos = &srcLine[lastWordIdx << 5];
-    uint32_t word = 0;
-    for (int bit = 0; bit < lastWordBits; ++bit) {
-      word <<= 1;
-      word |= thresholdRgb32(srcPos[bit], threshold);
-    }
-    word <<= lastWordUnusedBits;
-    dstLine[lastWordIdx] = word;
-
-    dstLine += dstWpl;
-    srcLine += srcWpl;
-  }
-  return dst;
-}  // BinaryImage::fromRgb32
 
 static inline uint32_t thresholdArgbPM(const QRgb pm, const int threshold) {
   const int alpha = qAlpha(pm);
@@ -873,49 +648,6 @@ static inline uint32_t thresholdArgbPM(const QRgb pm, const int threshold) {
   const int sum = qRed(pm) * (255 * 11) + qGreen(pm) * (255 * 16) + qBlue(pm) * (255 * 5);
   return (sum < alpha * threshold * 32) ? 1 : 0;
 }
-
-BinaryImage BinaryImage::fromArgb32Premultiplied(const QImage& image, const QRect& rect, const int threshold) {
-  const int width = rect.width();
-  const int height = rect.height();
-
-  assert(image.bytesPerLine() % 4 == 0);
-  const int srcWpl = image.bytesPerLine() / 4;
-  const auto* srcLine = (const QRgb*) image.bits();
-  srcLine += rect.top() * srcWpl + rect.left();
-
-  BinaryImage dst(width, height);
-  const int dstWpl = dst.wordsPerLine();
-  uint32_t* dstLine = dst.data();
-  const int lastWordIdx = (width - 1) >> 5;
-  const int lastWordBits = width - (lastWordIdx << 5);
-  const int lastWordUnusedBits = 32 - lastWordBits;
-
-  for (int i = height; i > 0; --i) {
-    for (int j = 0; j < lastWordIdx; ++j) {
-      const QRgb* const srcPos = &srcLine[j << 5];
-      uint32_t word = 0;
-      for (int bit = 0; bit < 32; ++bit) {
-        word <<= 1;
-        word |= thresholdArgbPM(srcPos[bit], threshold);
-      }
-      dstLine[j] = word;
-    }
-
-    // Handle the last word.
-    const QRgb* const srcPos = &srcLine[lastWordIdx << 5];
-    uint32_t word = 0;
-    for (int bit = 0; bit < lastWordBits; ++bit) {
-      word <<= 1;
-      word |= thresholdArgbPM(srcPos[bit], threshold);
-    }
-    word <<= lastWordUnusedBits;
-    dstLine[lastWordIdx] = word;
-
-    dstLine += dstWpl;
-    srcLine += srcWpl;
-  }
-  return dst;
-}  // BinaryImage::fromArgb32Premultiplied
 
 static inline uint32_t thresholdRgb16(const uint16_t c16, const int threshold) {
   const int c = c16;
@@ -942,47 +674,38 @@ static inline uint32_t thresholdRgb16(const uint16_t c16, const int threshold) {
   return (sum < threshold * 32) ? 1 : 0;
 }
 
-BinaryImage BinaryImage::fromRgb16(const QImage& image, const QRect& rect, const int threshold) {
-  const int width = rect.width();
-  const int height = rect.height();
-
-  assert(image.bytesPerLine() % 4 == 0);
-  const int srcWpl = image.bytesPerLine() / 2;
-  const auto* srcLine = (const uint16_t*) image.bits();
-  srcLine += rect.top() * srcWpl + rect.left();
-
-  BinaryImage dst(width, height);
-  const int dstWpl = dst.wordsPerLine();
-  uint32_t* dstLine = dst.data();
-  const int lastWordIdx = (width - 1) >> 5;
-  const int lastWordBits = width - (lastWordIdx << 5);
-
-  for (int i = height; i > 0; --i) {
-    for (int j = 0; j < lastWordIdx; ++j) {
-      const uint16_t* const srcPos = &srcLine[j << 5];
-      uint32_t word = 0;
-      for (int bit = 0; bit < 32; ++bit) {
-        word <<= 1;
-        word |= thresholdRgb16(srcPos[bit], threshold);
+BinaryImage convertImage(const QImage& image, const QRect& rect, int threshold, const char* unsupported) {
+  switch (image.format()) {
+    case QImage::Format_Invalid:
+      return BinaryImage();
+    case QImage::Format_Mono:
+      return fromMono(image, rect);
+    case QImage::Format_MonoLSB: {
+      const QImage mono = image.convertToFormat(QImage::Format_Mono);
+      badAllocIfNull(mono);
+      return fromMono(mono, rect);
+    }
+    case QImage::Format_Indexed8: {
+      // Unlisted palette entries retain the historical gray level of zero.
+      int gray[256] = {};
+      const int count = std::min(256, image.colorCount());
+      for (int i = 0; i < count; ++i) {
+        gray[i] = qGray(image.color(i));
       }
-      dstLine[j] = word;
+      return binarizeRows<uint8_t>(image, rect, [&](uint8_t index, int, int) { return gray[index] < threshold; });
     }
-
-    // Handle the last word.
-    const uint16_t* const srcPos = &srcLine[lastWordIdx << 5];
-    uint32_t word = 0;
-    for (int bit = 0; bit < lastWordBits; ++bit) {
-      word <<= 1;
-      word |= thresholdRgb16(srcPos[bit], threshold);
-    }
-    word <<= 32 - lastWordBits;
-    dstLine[lastWordIdx] = word;
-
-    dstLine += dstWpl;
-    srcLine += srcWpl;
+    case QImage::Format_RGB32:
+    case QImage::Format_ARGB32:
+      return binarizeRows<QRgb>(image, rect, [=](QRgb c, int, int) { return thresholdRgb32(c, threshold); });
+    case QImage::Format_ARGB32_Premultiplied:
+      return binarizeRows<QRgb>(image, rect, [=](QRgb c, int, int) { return thresholdArgbPM(c, threshold); });
+    case QImage::Format_RGB16:
+      return binarizeRows<uint16_t>(image, rect, [=](uint16_t c, int, int) { return thresholdRgb16(c, threshold); });
+    default:
+      throw std::runtime_error(unsupported);
   }
-  return dst;
-}  // BinaryImage::fromRgb16
+}
+}  // namespace
 
 /**
  * \brief Determines if the line is either completely black or completely white.
