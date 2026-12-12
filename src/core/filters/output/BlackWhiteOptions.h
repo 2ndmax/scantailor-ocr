@@ -41,7 +41,7 @@ class BlackWhiteOptions {
 
   class ColorSegmenterOptions {
    public:
-    ColorSegmenterOptions();
+    ColorSegmenterOptions() = default;
 
     explicit ColorSegmenterOptions(const QDomElement& el);
 
@@ -49,64 +49,55 @@ class BlackWhiteOptions {
 
     bool operator==(const ColorSegmenterOptions& other) const;
 
-    bool operator!=(const ColorSegmenterOptions& other) const;
+    bool operator!=(const ColorSegmenterOptions& other) const { return !(*this == other); }
 
-    bool isEnabled() const;
+    bool isEnabled() const { return m_isEnabled; }
+    void setEnabled(bool enabled) { m_isEnabled = enabled; }
 
-    void setEnabled(bool enabled);
+    int getNoiseReduction() const { return m_noiseReduction; }
+    void setNoiseReduction(int noiseReduction) { m_noiseReduction = noiseReduction; }
 
-    int getNoiseReduction() const;
+    int getRedThresholdAdjustment() const { return m_redThresholdAdjustment; }
+    void setRedThresholdAdjustment(int value) { m_redThresholdAdjustment = value; }
 
-    void setNoiseReduction(int noiseReduction);
+    int getGreenThresholdAdjustment() const { return m_greenThresholdAdjustment; }
+    void setGreenThresholdAdjustment(int value) { m_greenThresholdAdjustment = value; }
 
-    int getRedThresholdAdjustment() const;
-
-    void setRedThresholdAdjustment(int redThresholdAdjustment);
-
-    int getGreenThresholdAdjustment() const;
-
-    void setGreenThresholdAdjustment(int greenThresholdAdjustment);
-
-    int getBlueThresholdAdjustment() const;
-
-    void setBlueThresholdAdjustment(int blueThresholdAdjustment);
+    int getBlueThresholdAdjustment() const { return m_blueThresholdAdjustment; }
+    void setBlueThresholdAdjustment(int value) { m_blueThresholdAdjustment = value; }
 
     /// Posterizing of the text colors, for black and white and mixed pages. Kept apart from the
     /// posterizing of whole color pages; older projects had one setting for both.
     bool isPosterizeEnabled() const { return m_posterizeEnabled; }
-
     void setPosterizeEnabled(bool enabled) { m_posterizeEnabled = enabled; }
 
     /// K-means: the letter colors are reduced to this many colors (idea from ScanTailor
     /// Experimental), instead of posterizing them. With a fixed black, one color is pure black.
     bool isKMeansEnabled() const { return m_kmeansEnabled; }
-
     void setKMeansEnabled(bool enabled) { m_kmeansEnabled = enabled; }
 
     int getKMeansColors() const { return m_kmeansColors; }
-
     void setKMeansColors(int colors) { m_kmeansColors = colors; }
 
     bool isKMeansBlackFixed() const { return m_kmeansBlackFixed; }
-
     void setKMeansBlackFixed(bool fixed) { m_kmeansBlackFixed = fixed; }
 
+    static constexpr int DEFAULT_KMEANS_COLORS = 6;
     static constexpr int MIN_KMEANS_COLORS = 2;
     static constexpr int MAX_KMEANS_COLORS = 16;
 
    private:
-    bool m_isEnabled;
-    int m_noiseReduction;
-    int m_redThresholdAdjustment;
-    int m_greenThresholdAdjustment;
-    int m_blueThresholdAdjustment;
-    bool m_posterizeEnabled;
-    bool m_kmeansEnabled;
-    int m_kmeansColors;
-    bool m_kmeansBlackFixed;
+    bool m_isEnabled = false;
+    int m_noiseReduction = 7;
+    int m_redThresholdAdjustment = 0;
+    int m_greenThresholdAdjustment = 0;
+    int m_blueThresholdAdjustment = 0;
+    bool m_posterizeEnabled = false;
+    bool m_kmeansEnabled = false;
+    int m_kmeansColors = DEFAULT_KMEANS_COLORS;
+    bool m_kmeansBlackFixed = true;
   };
 
- public:
   BlackWhiteOptions();
 
   explicit BlackWhiteOptions(const QDomElement& el);
@@ -115,7 +106,7 @@ class BlackWhiteOptions {
 
   bool operator==(const BlackWhiteOptions& other) const;
 
-  bool operator!=(const BlackWhiteOptions& other) const;
+  bool operator!=(const BlackWhiteOptions& other) const { return !(*this == other); }
 
   /// What the threshold calculation of a binarization method is given. Each method keeps its own, so
   /// that switching to another method and back loses nothing. Otsu uses no window and no strength.
@@ -126,7 +117,7 @@ class BlackWhiteOptions {
 
     bool operator==(const MethodValues& other) const;
 
-    bool operator!=(const MethodValues& other) const;
+    bool operator!=(const MethodValues& other) const { return !(*this == other); }
   };
 
   static MethodValues defaultValues(BinarizationMethod method);
@@ -138,141 +129,51 @@ class BlackWhiteOptions {
   /// The values of the method set for the page.
   MethodValues values() const { return values(m_binarizationMethod); }
 
-  bool normalizeIllumination() const;
+  bool normalizeIllumination() const { return m_normalizeIllumination; }
+  void setNormalizeIllumination(bool val) { m_normalizeIllumination = val; }
 
-  void setNormalizeIllumination(bool val);
+  bool isSavitzkyGolaySmoothingEnabled() const { return m_savitzkyGolaySmoothingEnabled; }
+  void setSavitzkyGolaySmoothingEnabled(bool value) { m_savitzkyGolaySmoothingEnabled = value; }
 
-  bool isSavitzkyGolaySmoothingEnabled() const;
-
-  void setSavitzkyGolaySmoothingEnabled(bool savitzkyGolaySmoothingEnabled);
-
-  bool isMorphologicalSmoothingEnabled() const;
-
-  void setMorphologicalSmoothingEnabled(bool morphologicalSmoothingEnabled);
-
+  bool isMorphologicalSmoothingEnabled() const { return m_morphologicalSmoothingEnabled; }
+  void setMorphologicalSmoothingEnabled(bool value) { m_morphologicalSmoothingEnabled = value; }
 
   /// The bounds work the same with every binarization method: darker pixels are always black, lighter
   /// ones always white.
   int getLowerBound() const { return m_lowerBound; }
-
   void setLowerBound(int lowerBound) { m_lowerBound = lowerBound; }
 
   int getUpperBound() const { return m_upperBound; }
-
   void setUpperBound(int upperBound) { m_upperBound = upperBound; }
 
   /// Colored pixels are darkened (positive, up to 2) or lightened towards white (negative, down to -1)
   /// before binarization, the more the more saturated they are. 0 changes nothing.
   double getColoredDimming() const { return m_coloredDimming; }
-
   void setColoredDimming(double coloredDimming) { m_coloredDimming = coloredDimming; }
 
-  BinarizationMethod getBinarizationMethod() const;
+  BinarizationMethod getBinarizationMethod() const { return m_binarizationMethod; }
+  void setBinarizationMethod(BinarizationMethod value) { m_binarizationMethod = value; }
 
-  void setBinarizationMethod(BinarizationMethod binarizationMethod);
+  const ColorSegmenterOptions& getColorSegmenterOptions() const { return m_colorSegmenterOptions; }
+  void setColorSegmenterOptions(const ColorSegmenterOptions& value) { m_colorSegmenterOptions = value; }
 
-  const ColorSegmenterOptions& getColorSegmenterOptions() const;
-
-  void setColorSegmenterOptions(const ColorSegmenterOptions& colorSegmenterOptions);
-
- private:
-  static BinarizationMethod parseBinarizationMethod(const QString& str);
+  /// Exact name as stored in a project. The CLI normalizes its input separately.
+  static bool findMethod(const QString& name, BinarizationMethod* out);
 
   static QString formatBinarizationMethod(BinarizationMethod type);
 
+ private:
   void setAllValuesToDefaults();
 
-  bool m_savitzkyGolaySmoothingEnabled;
-  bool m_morphologicalSmoothingEnabled;
-  bool m_normalizeIllumination;
+  bool m_savitzkyGolaySmoothingEnabled = true;
+  bool m_morphologicalSmoothingEnabled = true;
+  bool m_normalizeIllumination = true;
   std::array<MethodValues, METHOD_COUNT> m_values;
-  int m_lowerBound;
-  int m_upperBound;
-  double m_coloredDimming;
-  BinarizationMethod m_binarizationMethod;
+  int m_lowerBound = 1;
+  int m_upperBound = 254;
+  double m_coloredDimming = 0.0;
+  BinarizationMethod m_binarizationMethod = T_OTSU;
   ColorSegmenterOptions m_colorSegmenterOptions;
 };
-
-
-inline bool BlackWhiteOptions::isSavitzkyGolaySmoothingEnabled() const {
-  return m_savitzkyGolaySmoothingEnabled;
-}
-
-inline void BlackWhiteOptions::setSavitzkyGolaySmoothingEnabled(bool savitzkyGolaySmoothingEnabled) {
-  BlackWhiteOptions::m_savitzkyGolaySmoothingEnabled = savitzkyGolaySmoothingEnabled;
-}
-
-inline bool BlackWhiteOptions::isMorphologicalSmoothingEnabled() const {
-  return m_morphologicalSmoothingEnabled;
-}
-
-inline void BlackWhiteOptions::setMorphologicalSmoothingEnabled(bool morphologicalSmoothingEnabled) {
-  BlackWhiteOptions::m_morphologicalSmoothingEnabled = morphologicalSmoothingEnabled;
-}
-
-inline BinarizationMethod BlackWhiteOptions::getBinarizationMethod() const {
-  return m_binarizationMethod;
-}
-
-inline void BlackWhiteOptions::setBinarizationMethod(BinarizationMethod binarizationMethod) {
-  BlackWhiteOptions::m_binarizationMethod = binarizationMethod;
-}
-
-inline bool BlackWhiteOptions::normalizeIllumination() const {
-  return m_normalizeIllumination;
-}
-
-inline void BlackWhiteOptions::setNormalizeIllumination(bool val) {
-  m_normalizeIllumination = val;
-}
-
-inline const BlackWhiteOptions::ColorSegmenterOptions& BlackWhiteOptions::getColorSegmenterOptions() const {
-  return m_colorSegmenterOptions;
-}
-
-inline void BlackWhiteOptions::setColorSegmenterOptions(
-    const BlackWhiteOptions::ColorSegmenterOptions& colorSegmenterOptions) {
-  BlackWhiteOptions::m_colorSegmenterOptions = colorSegmenterOptions;
-}
-
-inline bool BlackWhiteOptions::ColorSegmenterOptions::isEnabled() const {
-  return m_isEnabled;
-}
-
-inline void BlackWhiteOptions::ColorSegmenterOptions::setEnabled(bool enabled) {
-  ColorSegmenterOptions::m_isEnabled = enabled;
-}
-
-inline int BlackWhiteOptions::ColorSegmenterOptions::getNoiseReduction() const {
-  return m_noiseReduction;
-}
-
-inline void BlackWhiteOptions::ColorSegmenterOptions::setNoiseReduction(int noiseReduction) {
-  ColorSegmenterOptions::m_noiseReduction = noiseReduction;
-}
-
-inline int BlackWhiteOptions::ColorSegmenterOptions::getRedThresholdAdjustment() const {
-  return m_redThresholdAdjustment;
-}
-
-inline void BlackWhiteOptions::ColorSegmenterOptions::setRedThresholdAdjustment(int redThresholdAdjustment) {
-  ColorSegmenterOptions::m_redThresholdAdjustment = redThresholdAdjustment;
-}
-
-inline int BlackWhiteOptions::ColorSegmenterOptions::getGreenThresholdAdjustment() const {
-  return m_greenThresholdAdjustment;
-}
-
-inline void BlackWhiteOptions::ColorSegmenterOptions::setGreenThresholdAdjustment(int greenThresholdAdjustment) {
-  ColorSegmenterOptions::m_greenThresholdAdjustment = greenThresholdAdjustment;
-}
-
-inline int BlackWhiteOptions::ColorSegmenterOptions::getBlueThresholdAdjustment() const {
-  return m_blueThresholdAdjustment;
-}
-
-inline void BlackWhiteOptions::ColorSegmenterOptions::setBlueThresholdAdjustment(int blueThresholdAdjustment) {
-  ColorSegmenterOptions::m_blueThresholdAdjustment = blueThresholdAdjustment;
-}
 }  // namespace output
 #endif  // ifndef SCANTAILOR_OUTPUT_BLACKWHITEOPTIONS_H_

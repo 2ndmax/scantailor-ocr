@@ -6,6 +6,8 @@
 #include <foundation/Utils.h>
 
 #include <QDomDocument>
+#include <QStringView>
+#include <iterator>
 #include <algorithm>
 #include <cmath>
 
@@ -48,17 +50,50 @@ double strengthFromXml(const QDomElement& el, const QString& name, const double 
   return (std::abs(strength) <= LARGEST_PLAUSIBLE_DELTA_OR_STRENGTH) ? strength : fallback;
 }
 
-// Files of ScanTailor Advanced have two strengths: one for these methods, one for all others.
-bool hasStrengthInWolfCoefAttribute(const BinarizationMethod method) {
-  return (method == T_WOLF) || (method == T_FOX) || (method == T_WINDOW) || (method == T_GRAD);
-}
+// XML and the CLI share names. Advanced stored strengths in one of two attributes;
+// Experimental used half the window size as its radius.
+struct MethodSpec {
+  BinarizationMethod method;
+  QStringView name;
+  double coefficient;
+  int window = BlackWhiteOptions::DEFAULT_WINDOW_SIZE;
+  bool usesWolfCoef = false;
+};
+
+constexpr MethodSpec methods[] = {
+    {T_OTSU, u"otsu", 0.34},
+    {T_SAUVOLA, u"sauvola", 0.34},
+    {T_WOLF, u"wolf", 0.3, BlackWhiteOptions::DEFAULT_WINDOW_SIZE, true},
+    {T_FOX, u"fox", 0.3, BlackWhiteOptions::DEFAULT_WINDOW_SIZE, true},
+    {T_WINDOW, u"window", 0.3, BlackWhiteOptions::DEFAULT_WINDOW_SIZE, true},
+    {T_BRADLEY, u"bradley", 0.34},
+    {T_GRAD, u"grad", 0.3, BlackWhiteOptions::DEFAULT_WINDOW_SIZE, true},
+    {T_EDGEPLUS, u"edgeplus", 0.34},
+    {T_BLURDIV, u"blurdiv", 0.34},
+    {T_EDGEDIV, u"edgediv", 0.34},
+    {T_GATOS, u"gatos", 0.2},
+    {T_NICK, u"nick", 0.1},
+    {T_SINGH, u"singh", 0.3},
+    {T_ROBUST, u"robust", 0.2, 40},
+    {T_MULTISCALE, u"multiscale", 0.2, 40},
+};
+
+static_assert(std::size(methods) == BlackWhiteOptions::METHOD_COUNT);
+static_assert([] {
+  for (int i = 0; i < BlackWhiteOptions::METHOD_COUNT; ++i) {
+    if (methods[i].method != i) {
+      return false;
+    }
+  }
+  return true;
+}(), "Method specifications must follow BinarizationMethod order");
 
 // Files of ScanTailor Advanced hold one set of values as attributes of the element. They count for
 // the method set for the page.
 BlackWhiteOptions::MethodValues valuesFromAttributes(const QDomElement& el, const BinarizationMethod method) {
   const BlackWhiteOptions::MethodValues defaults = BlackWhiteOptions::defaultValues(method);
   return {deltaFromXml(el, "thresholdAdj", defaults.thresholdAdjustment),
-          strengthFromXml(el, hasStrengthInWolfCoefAttribute(method) ? "wolfCoef" : "sauvolaCoef", defaults.coef),
+          strengthFromXml(el, methods[method].usesWolfCoef ? "wolfCoef" : "sauvolaCoef", defaults.coef),
           windowSizeFromXml(el, "windowSize", defaults.windowSize)};
 }
 
@@ -70,49 +105,11 @@ BlackWhiteOptions::MethodValues valuesFromMethodElement(const QDomElement& el, c
 }  // namespace
 
 BlackWhiteOptions::MethodValues BlackWhiteOptions::defaultValues(const BinarizationMethod method) {
-  MethodValues values{0, 0.34, DEFAULT_WINDOW_SIZE};
-  // Without a default, so that the compiler asks about a method added later.
-  switch (method) {
-    case T_OTSU:
-    case T_SAUVOLA:
-    case T_BRADLEY:
-    case T_EDGEPLUS:
-    case T_BLURDIV:
-    case T_EDGEDIV:
-      break;
-    case T_WOLF:
-    case T_FOX:
-    case T_WINDOW:
-    case T_GRAD:
-      values.coef = 0.3;
-      break;
-    // The methods below as set by ScanTailor Experimental when choosing them, with its radius doubled.
-    case T_GATOS:
-      values.coef = 0.2;
-      break;
-    case T_NICK:
-      values.coef = 0.1;
-      break;
-    case T_SINGH:
-      values.coef = 0.3;
-      break;
-    case T_ROBUST:
-    case T_MULTISCALE:
-      values.coef = 0.2;
-      values.windowSize = 40;
-      break;
-  }
-  return values;
+  const auto& spec = methods[static_cast<unsigned>(method) < METHOD_COUNT ? method : T_OTSU];
+  return {0, spec.coefficient, spec.window};
 }
 
-BlackWhiteOptions::BlackWhiteOptions()
-    : m_savitzkyGolaySmoothingEnabled(true),
-      m_morphologicalSmoothingEnabled(true),
-      m_normalizeIllumination(true),
-      m_lowerBound(1),
-      m_upperBound(254),
-      m_coloredDimming(0.0),
-      m_binarizationMethod(T_OTSU) {
+BlackWhiteOptions::BlackWhiteOptions() {
   setAllValuesToDefaults();
 }
 
@@ -124,8 +121,8 @@ BlackWhiteOptions::BlackWhiteOptions(const QDomElement& el)
       m_lowerBound(boundFromXml(el, "lowerBound", "wolfLowerBound", 1)),
       m_upperBound(boundFromXml(el, "upperBound", "wolfUpperBound", 254)),
       m_coloredDimming(XmlUnmarshaller::numberInRange(el, "coloredDimming", MIN_COLORED_DIMMING, MAX_COLORED_DIMMING)),
-      m_binarizationMethod(parseBinarizationMethod(el.attribute("binarizationMethod"))),
       m_colorSegmenterOptions(el.namedItem("color-segmenter-options").toElement()) {
+  findMethod(el.attribute("binarizationMethod"), &m_binarizationMethod);  // Unknown names keep Otsu.
   setAllValuesToDefaults();
 
   QDomElement methodEl = el.firstChildElement("method");
@@ -133,10 +130,8 @@ BlackWhiteOptions::BlackWhiteOptions(const QDomElement& el)
     setValues(m_binarizationMethod, valuesFromAttributes(el, m_binarizationMethod));
   }
   for (; !methodEl.isNull(); methodEl = methodEl.nextSiblingElement("method")) {
-    const QString methodName = methodEl.attribute("name");
-    const BinarizationMethod method = parseBinarizationMethod(methodName);
-    // An unknown name reads as Otsu, whose values it must not replace.
-    if ((method != T_OTSU) || (methodName == formatBinarizationMethod(T_OTSU))) {
+    BinarizationMethod method;
+    if (findMethod(methodEl.attribute("name"), &method)) {
       setValues(method, valuesFromMethodElement(methodEl, method));
     }
   }
@@ -190,10 +185,6 @@ bool BlackWhiteOptions::MethodValues::operator==(const MethodValues& other) cons
   return (thresholdAdjustment == other.thresholdAdjustment) && (coef == other.coef) && (windowSize == other.windowSize);
 }
 
-bool BlackWhiteOptions::MethodValues::operator!=(const MethodValues& other) const {
-  return !(*this == other);
-}
-
 bool BlackWhiteOptions::operator==(const BlackWhiteOptions& other) const {
   return (m_savitzkyGolaySmoothingEnabled == other.m_savitzkyGolaySmoothingEnabled)
          && (m_morphologicalSmoothingEnabled == other.m_morphologicalSmoothingEnabled)
@@ -203,108 +194,19 @@ bool BlackWhiteOptions::operator==(const BlackWhiteOptions& other) const {
          && (m_colorSegmenterOptions == other.m_colorSegmenterOptions);
 }
 
-bool BlackWhiteOptions::operator!=(const BlackWhiteOptions& other) const {
-  return !(*this == other);
-}
-
-BinarizationMethod BlackWhiteOptions::parseBinarizationMethod(const QString& str) {
-  if (str == "sauvola") {
-    return T_SAUVOLA;
-  } else if (str == "wolf") {
-    return T_WOLF;
-  } else if (str == "fox") {
-    return T_FOX;
-  } else if (str == "window") {
-    return T_WINDOW;
-  } else if (str == "bradley") {
-    return T_BRADLEY;
-  } else if (str == "grad") {
-    return T_GRAD;
-  } else if (str == "edgeplus") {
-    return T_EDGEPLUS;
-  } else if (str == "blurdiv") {
-    return T_BLURDIV;
-  } else if (str == "edgediv") {
-    return T_EDGEDIV;
-  } else if (str == "gatos") {
-    return T_GATOS;
-  } else if (str == "nick") {
-    return T_NICK;
-  } else if (str == "singh") {
-    return T_SINGH;
-  } else if (str == "robust") {
-    return T_ROBUST;
-  } else if (str == "multiscale") {
-    return T_MULTISCALE;
-  } else {
-    return T_OTSU;
+bool BlackWhiteOptions::findMethod(const QString& name, BinarizationMethod* out) {
+  for (const auto& spec : methods) {
+    if (spec.name == name) {
+      *out = spec.method;
+      return true;
+    }
   }
+  return false;
 }
 
-QString BlackWhiteOptions::formatBinarizationMethod(BinarizationMethod type) {
-  QString str = "";
-  switch (type) {
-    case T_OTSU:
-      str = "otsu";
-      break;
-    case T_SAUVOLA:
-      str = "sauvola";
-      break;
-    case T_WOLF:
-      str = "wolf";
-      break;
-    case T_FOX:
-      str = "fox";
-      break;
-    case T_WINDOW:
-      str = "window";
-      break;
-    case T_BRADLEY:
-      str = "bradley";
-      break;
-    case T_GRAD:
-      str = "grad";
-      break;
-    case T_EDGEPLUS:
-      str = "edgeplus";
-      break;
-    case T_BLURDIV:
-      str = "blurdiv";
-      break;
-    case T_EDGEDIV:
-      str = "edgediv";
-      break;
-    case T_GATOS:
-      str = "gatos";
-      break;
-    case T_NICK:
-      str = "nick";
-      break;
-    case T_SINGH:
-      str = "singh";
-      break;
-    case T_ROBUST:
-      str = "robust";
-      break;
-    case T_MULTISCALE:
-      str = "multiscale";
-      break;
-  }
-  return str;
+QString BlackWhiteOptions::formatBinarizationMethod(BinarizationMethod method) {
+  return static_cast<unsigned>(method) < METHOD_COUNT ? methods[method].name.toString() : QString();
 }
-
-/*=============================== BlackWhiteOptions::ColorSegmenterOptions ==================================*/
-
-BlackWhiteOptions::ColorSegmenterOptions::ColorSegmenterOptions()
-    : m_isEnabled(false),
-      m_noiseReduction(7),
-      m_redThresholdAdjustment(0),
-      m_greenThresholdAdjustment(0),
-      m_blueThresholdAdjustment(0),
-      m_posterizeEnabled(false),
-      m_kmeansEnabled(false),
-      m_kmeansColors(6),
-      m_kmeansBlackFixed(true) {}
 
 namespace {
 // Only a damaged or hand-edited file holds a value outside its field. It must not reach the color
@@ -328,8 +230,11 @@ BlackWhiteOptions::ColorSegmenterOptions::ColorSegmenterOptions(const QDomElemen
       m_blueThresholdAdjustment(thresholdAdjustment(el, "blueThresholdAdjustment")),
       m_posterizeEnabled(el.attribute("posterize") == "1"),
       m_kmeansEnabled(el.attribute("kmeans") == "1"),
-      m_kmeansColors(std::clamp(el.attribute("kmeansColors", "6").toInt(), MIN_KMEANS_COLORS, MAX_KMEANS_COLORS)),
-      m_kmeansBlackFixed(el.attribute("kmeansBlackFixed", "1") == "1") {}
+      m_kmeansBlackFixed(el.attribute("kmeansBlackFixed", "1") == "1") {
+  if (el.hasAttribute("kmeansColors")) {
+    m_kmeansColors = std::clamp(el.attribute("kmeansColors").toInt(), MIN_KMEANS_COLORS, MAX_KMEANS_COLORS);
+  }
+}
 
 QDomElement BlackWhiteOptions::ColorSegmenterOptions::toXml(QDomDocument& doc, const QString& name) const {
   QDomElement el(doc.createElement(name));
@@ -344,7 +249,7 @@ QDomElement BlackWhiteOptions::ColorSegmenterOptions::toXml(QDomDocument& doc, c
   if (m_kmeansEnabled) {
     el.setAttribute("kmeans", "1");
   }
-  if (m_kmeansColors != 6) {
+  if (m_kmeansColors != DEFAULT_KMEANS_COLORS) {
     el.setAttribute("kmeansColors", m_kmeansColors);
   }
   if (!m_kmeansBlackFixed) {
@@ -362,7 +267,4 @@ bool BlackWhiteOptions::ColorSegmenterOptions::operator==(const BlackWhiteOption
          && (m_kmeansColors == other.m_kmeansColors) && (m_kmeansBlackFixed == other.m_kmeansBlackFixed);
 }
 
-bool BlackWhiteOptions::ColorSegmenterOptions::operator!=(const BlackWhiteOptions::ColorSegmenterOptions& other) const {
-  return !(*this == other);
-}
 }  // namespace output
