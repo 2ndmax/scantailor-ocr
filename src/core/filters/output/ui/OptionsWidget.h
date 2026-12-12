@@ -18,6 +18,7 @@
 #include "../PictureShapeOptions.h"
 #include "../SplittingOptions.h"
 #include "Dpi.h"
+#include "EnhancementControls.h"
 #include "FilterOptionsWidget.h"
 #include "PageId.h"
 #include "PageSelectionAccessor.h"
@@ -118,14 +119,6 @@ class OptionsWidget : public FilterOptionsWidget, private Ui::OptionsWidget {
   void pictureShapeSensitivityChanged(int value);
 
   void higherSearchSensivityToggled(bool checked);
-
-  void chromaToggled(bool checked);
-
-  void chromaRadiusChanged(int value);
-
-  void chromaGrayLimitChanged(int value);
-
-  void subtractBgWhiteToggled(bool checked);
 
   void colorSegmentationToggled(bool checked);
 
@@ -236,23 +229,7 @@ class OptionsWidget : public FilterOptionsWidget, private Ui::OptionsWidget {
   template <typename OnAccepted>
   ApplyParamsDialog* openApplyDialog(const QString& title, OnAccepted&& onAccepted);
 
-  void updateEnhancementFilter(QCheckBox* cb,
-                               QWidget* optionsWidget,
-                               QDoubleSpinBox* coefBox,
-                               QSpinBox* paramBox,
-                               double coef,
-                               double& coefWhenOn,
-                               int param);
-
-  template <typename GetCoef, typename SetCoef, typename SetParam>
-  void connectEnhancementFilter(QCheckBox* cb,
-                                QWidget* optionsWidget,
-                                QDoubleSpinBox* coefBox,
-                                QSpinBox* paramBox,
-                                double& coefWhenOn,
-                                GetCoef getCoef,
-                                SetCoef setCoef,
-                                SetParam setParam);
+  void connectEnhancements();
 
   void selectBinarizationPanel(BinarizationMethod method);
 
@@ -301,14 +278,7 @@ class OptionsWidget : public FilterOptionsWidget, private Ui::OptionsWidget {
   DepthPerception m_depthPerception;
   DewarpingOptions m_dewarpingOptions;
   double m_despeckleLevel;
-  // A strength of 0 turns "Subtract background" off; turning it on again restores the last strength.
-  double m_subtractBgCoefWhenOn = 1.0;
-  // A strength of 0 turns the KNN denoiser off; turning it on again restores the last strength.
-  double m_knnCoefWhenOn = 0.3;
-  // A strength of 0 turns sharpening off; turning it on again restores the last strength.
-  double m_sharpenCoefWhenOn = 1.0;
-  // A strength of 0 turns the Wiener denoiser off; turning it on again restores the last strength.
-  double m_wienerCoefWhenOn = 0.1;
+  output::EnhancementControls m_enhancements;
   // Shared with the Filter, whose tasks prepare what the tab shows.
   std::shared_ptr<LastImageViewTab> m_lastTab;
   // A member, so it stops with the widget: no delayed reload fires after the widget is gone.

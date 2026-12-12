@@ -870,21 +870,7 @@ void OptionsWidget::updateColorsDisplay() {
 
   colorSegmentationCB->setEnabled(thresholdOptionsVisible);
   updateColorReductionControls();
-  // The check box first: the strength shown while it is off is only kept for turning it on.
-  chromaCB->setChecked(colorCommonOptions.chromaDenoise());
-  chromaOptionsWidget->setVisible(colorCommonOptions.chromaDenoise());
-  chromaRadius->setValue(colorCommonOptions.chromaRadius());
-  chromaGrayLimit->setValue(colorCommonOptions.chromaGrayLimit());
-  updateEnhancementFilter(subtractBgCB, subtractBgOptionsWidget, subtractBgCoef, subtractBgRadius,
-                          colorCommonOptions.subtractBackgroundCoef(), m_subtractBgCoefWhenOn,
-                          colorCommonOptions.subtractBackgroundRadius());
-  subtractBgWhiteCB->setChecked(colorCommonOptions.subtractBackgroundWhite());
-  updateEnhancementFilter(knnCB, knnOptionsWidget, knnCoef, knnRadius, colorCommonOptions.knnCoef(), m_knnCoefWhenOn,
-                          colorCommonOptions.knnRadius());
-  updateEnhancementFilter(sharpenCB, sharpenOptionsWidget, sharpenCoef, sharpenRadius, colorCommonOptions.sharpenCoef(),
-                          m_sharpenCoefWhenOn, colorCommonOptions.sharpenRadius());
-  updateEnhancementFilter(wienerCB, wienerOptionsWidget, wienerCoef, wienerWindowSize, colorCommonOptions.wienerCoef(),
-                          m_wienerCoefWhenOn, colorCommonOptions.wienerWindowSize());
+  m_enhancements.load<Ui::OptionsWidget>(*this, colorCommonOptions, &QWidget::setVisible);
   colorSegmentationCB->setChecked(blackWhiteOptions.getColorSegmenterOptions().isEnabled());
   reduceNoiseSB->setValue(blackWhiteOptions.getColorSegmenterOptions().getNoiseReduction());
   redAdjustmentSB->setValue(blackWhiteOptions.getColorSegmenterOptions().getRedThresholdAdjustment());
@@ -1049,60 +1035,6 @@ void OptionsWidget::originalBackgroundToggled(bool checked) {
   m_splittingOptions.setOriginalBackgroundEnabled(checked);
 
   m_settings->setSplittingOptions(m_pageId, m_splittingOptions);
-  requestReloadNow();
-}
-
-void OptionsWidget::chromaToggled(bool checked) {
-  ColorCommonOptions colorCommonOptions = m_colorParams.colorCommonOptions();
-  colorCommonOptions.setChromaDenoise(checked);
-  m_colorParams.setColorCommonOptions(colorCommonOptions);
-  m_settings->setColorParams(m_pageId, m_colorParams);
-
-  chromaOptionsWidget->setVisible(checked);
-  requestReloadNow();
-}
-
-void OptionsWidget::chromaRadiusChanged(int value) {
-  ColorCommonOptions colorCommonOptions = m_colorParams.colorCommonOptions();
-  colorCommonOptions.setChromaRadius(value);
-  m_colorParams.setColorCommonOptions(colorCommonOptions);
-  m_settings->setColorParams(m_pageId, m_colorParams);
-
-  m_delayedReloadRequest.start(RELOAD_DELAY_MS);
-}
-
-void OptionsWidget::chromaGrayLimitChanged(int value) {
-  ColorCommonOptions colorCommonOptions = m_colorParams.colorCommonOptions();
-  colorCommonOptions.setChromaGrayLimit(value);
-  m_colorParams.setColorCommonOptions(colorCommonOptions);
-  m_settings->setColorParams(m_pageId, m_colorParams);
-
-  m_delayedReloadRequest.start(RELOAD_DELAY_MS);
-}
-
-void OptionsWidget::updateEnhancementFilter(QCheckBox* cb,
-                                            QWidget* optionsWidget,
-                                            QDoubleSpinBox* coefBox,
-                                            QSpinBox* paramBox,
-                                            const double coef,
-                                            double& coefWhenOn,
-                                            const int param) {
-  const bool enabled = coef > 0.0;
-  if (enabled) {
-    coefWhenOn = coef;
-  }
-  cb->setChecked(enabled);
-  optionsWidget->setVisible(enabled);
-  coefBox->setValue(coefWhenOn);
-  paramBox->setValue(param);
-}
-
-void OptionsWidget::subtractBgWhiteToggled(bool checked) {
-  ColorCommonOptions colorCommonOptions = m_colorParams.colorCommonOptions();
-  colorCommonOptions.setSubtractBackgroundWhite(checked);
-  m_colorParams.setColorCommonOptions(colorCommonOptions);
-  m_settings->setColorParams(m_pageId, m_colorParams);
-
   requestReloadNow();
 }
 
@@ -1357,45 +1289,55 @@ void OptionsWidget::sendReloadRequested() {
 
 #define CONNECT(...) m_connectionManager.addConnection(connect(__VA_ARGS__))
 
-template <typename GetCoef, typename SetCoef, typename SetParam>
-void OptionsWidget::connectEnhancementFilter(QCheckBox* cb,
-                                             QWidget* optionsWidget,
-                                             QDoubleSpinBox* coefBox,
-                                             QSpinBox* paramBox,
-                                             double& coefWhenOn,
-                                             GetCoef getCoef,
-                                             SetCoef setCoef,
-                                             SetParam setParam) {
-  (void) getCoef;
-  CONNECT(cb, &QAbstractButton::clicked, this, [this, optionsWidget, &coefWhenOn, setCoef](const bool checked) {
-    ColorCommonOptions colorCommonOptions = m_colorParams.colorCommonOptions();
-    (colorCommonOptions.*setCoef)(checked ? coefWhenOn : 0.0);
-    m_colorParams.setColorCommonOptions(colorCommonOptions);
+void OptionsWidget::connectEnhancements() {
+  using Options = ColorCommonOptions;
+  const auto store = [this](auto setter, auto value) {
+    Options options = m_colorParams.colorCommonOptions();
+    (options.*setter)(value);
+    m_colorParams.setColorCommonOptions(options);
     m_settings->setColorParams(m_pageId, m_colorParams);
+  };
+  const auto bindInt = [this, store](QSpinBox* box, auto setter) {
+    CONNECT(box, &QSpinBox::valueChanged, this, [this, store, setter](int value) {
+      store(setter, value);
+      m_delayedReloadRequest.start(RELOAD_DELAY_MS);
+    });
+  };
+  const auto bind = [this, store](QCheckBox* box, QWidget* panel, QDoubleSpinBox* strength, double& last, auto setter) {
+    CONNECT(box, &QAbstractButton::clicked, this, [this, store, panel, &last, setter](bool on) {
+      store(setter, on ? last : 0.0);
+      panel->setVisible(on);
+      requestReloadNow();
+    });
+    CONNECT(strength, &QDoubleSpinBox::valueChanged, this, [this, store, box, &last, setter](double value) {
+      if (box->isChecked()) {
+        last = value;
+        store(setter, value);
+        m_delayedReloadRequest.start(RELOAD_DELAY_MS);
+      }
+    });
+  };
 
-    optionsWidget->setVisible(checked);
+  CONNECT(chromaCB, &QAbstractButton::clicked, this, [this, store](bool on) {
+    store(&Options::setChromaDenoise, on);
+    chromaOptionsWidget->setVisible(on);
     requestReloadNow();
   });
-  CONNECT(coefBox, &QDoubleSpinBox::valueChanged, this, [this, cb, &coefWhenOn, setCoef](const double value) {
-    if (!cb->isChecked()) {
-      return;
-    }
-    coefWhenOn = value;
-    ColorCommonOptions colorCommonOptions = m_colorParams.colorCommonOptions();
-    (colorCommonOptions.*setCoef)(value);
-    m_colorParams.setColorCommonOptions(colorCommonOptions);
-    m_settings->setColorParams(m_pageId, m_colorParams);
-
-    m_delayedReloadRequest.start(RELOAD_DELAY_MS);
+  bindInt(chromaRadius, &Options::setChromaRadius);
+  bindInt(chromaGrayLimit, &Options::setChromaGrayLimit);
+  bind(subtractBgCB, subtractBgOptionsWidget, subtractBgCoef, m_enhancements.subtractBg,
+       &Options::setSubtractBackgroundCoef);
+  bindInt(subtractBgRadius, &Options::setSubtractBackgroundRadius);
+  CONNECT(subtractBgWhiteCB, &QAbstractButton::clicked, this, [this, store](bool white) {
+    store(&Options::setSubtractBackgroundWhite, white);
+    requestReloadNow();
   });
-  CONNECT(paramBox, &QSpinBox::valueChanged, this, [this, setParam](const int value) {
-    ColorCommonOptions colorCommonOptions = m_colorParams.colorCommonOptions();
-    (colorCommonOptions.*setParam)(value);
-    m_colorParams.setColorCommonOptions(colorCommonOptions);
-    m_settings->setColorParams(m_pageId, m_colorParams);
-
-    m_delayedReloadRequest.start(RELOAD_DELAY_MS);
-  });
+  bind(knnCB, knnOptionsWidget, knnCoef, m_enhancements.knn, &Options::setKnnCoef);
+  bindInt(knnRadius, &Options::setKnnRadius);
+  bind(sharpenCB, sharpenOptionsWidget, sharpenCoef, m_enhancements.sharpen, &Options::setSharpenCoef);
+  bindInt(sharpenRadius, &Options::setSharpenRadius);
+  bind(wienerCB, wienerOptionsWidget, wienerCoef, m_enhancements.wiener, &Options::setWienerCoef);
+  bindInt(wienerWindowSize, &Options::setWienerWindowSize);
 }
 
 void OptionsWidget::setupUiConnections() {
@@ -1415,22 +1357,7 @@ void OptionsWidget::setupUiConnections() {
   CONNECT(pictureShapeSensitivitySB, &QSpinBox::valueChanged, this, &OptionsWidget::pictureShapeSensitivityChanged);
   CONNECT(higherSearchSensitivityCB, &QAbstractButton::clicked, this, &OptionsWidget::higherSearchSensivityToggled);
 
-  CONNECT(chromaCB, &QAbstractButton::clicked, this, &OptionsWidget::chromaToggled);
-  CONNECT(chromaRadius, &QSpinBox::valueChanged, this, &OptionsWidget::chromaRadiusChanged);
-  CONNECT(chromaGrayLimit, &QSpinBox::valueChanged, this, &OptionsWidget::chromaGrayLimitChanged);
-  connectEnhancementFilter(subtractBgCB, subtractBgOptionsWidget, subtractBgCoef, subtractBgRadius,
-                           m_subtractBgCoefWhenOn, &ColorCommonOptions::subtractBackgroundCoef,
-                           &ColorCommonOptions::setSubtractBackgroundCoef,
-                           &ColorCommonOptions::setSubtractBackgroundRadius);
-  CONNECT(subtractBgWhiteCB, &QAbstractButton::clicked, this, &OptionsWidget::subtractBgWhiteToggled);
-  connectEnhancementFilter(knnCB, knnOptionsWidget, knnCoef, knnRadius, m_knnCoefWhenOn, &ColorCommonOptions::knnCoef,
-                           &ColorCommonOptions::setKnnCoef, &ColorCommonOptions::setKnnRadius);
-  connectEnhancementFilter(sharpenCB, sharpenOptionsWidget, sharpenCoef, sharpenRadius, m_sharpenCoefWhenOn,
-                           &ColorCommonOptions::sharpenCoef, &ColorCommonOptions::setSharpenCoef,
-                           &ColorCommonOptions::setSharpenRadius);
-  connectEnhancementFilter(wienerCB, wienerOptionsWidget, wienerCoef, wienerWindowSize, m_wienerCoefWhenOn,
-                           &ColorCommonOptions::wienerCoef, &ColorCommonOptions::setWienerCoef,
-                           &ColorCommonOptions::setWienerWindowSize);
+  connectEnhancements();
   CONNECT(colorSegmentationCB, &QAbstractButton::clicked, this, &OptionsWidget::colorSegmentationToggled);
   CONNECT(reduceNoiseSB, &QSpinBox::valueChanged, this, &OptionsWidget::reduceNoiseChanged);
   CONNECT(colorReductionCB, qOverload<int>(&QComboBox::currentIndexChanged), this,

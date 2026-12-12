@@ -569,40 +569,7 @@ void DefaultParamsDialog::updateOutputDisplay(const DefaultParams::OutputParams&
 
   fillingColorBox->setCurrentIndex(fillingColorBox->findData(colorCommonOptions.getFillingColor()));
 
-  // The strength shown while the denoiser is off is only kept for turning it on.
-  chromaCB->setChecked(colorCommonOptions.chromaDenoise());
-  chromaRadius->setValue(colorCommonOptions.chromaRadius());
-  chromaGrayLimit->setValue(colorCommonOptions.chromaGrayLimit());
-  const bool subtractBgOn = colorCommonOptions.subtractBackgroundCoef() > 0.0;
-  if (subtractBgOn) {
-    m_subtractBgCoefWhenOn = colorCommonOptions.subtractBackgroundCoef();
-  }
-  subtractBgCB->setChecked(subtractBgOn);
-  subtractBgCoef->setValue(m_subtractBgCoefWhenOn);
-  subtractBgRadius->setValue(colorCommonOptions.subtractBackgroundRadius());
-  subtractBgWhiteCB->setChecked(colorCommonOptions.subtractBackgroundWhite());
-  const bool knnOn = colorCommonOptions.knnCoef() > 0.0;
-  if (knnOn) {
-    m_knnCoefWhenOn = colorCommonOptions.knnCoef();
-  }
-  knnCB->setChecked(knnOn);
-  knnCoef->setValue(m_knnCoefWhenOn);
-  knnRadius->setValue(colorCommonOptions.knnRadius());
-  const bool sharpenOn = colorCommonOptions.sharpenCoef() > 0.0;
-  if (sharpenOn) {
-    m_sharpenCoefWhenOn = colorCommonOptions.sharpenCoef();
-  }
-  sharpenCB->setChecked(sharpenOn);
-  sharpenCoef->setValue(m_sharpenCoefWhenOn);
-  sharpenRadius->setValue(colorCommonOptions.sharpenRadius());
-  const bool wienerOn = colorCommonOptions.wienerCoef() > 0.0;
-  if (wienerOn) {
-    m_wienerCoefWhenOn = colorCommonOptions.wienerCoef();
-  }
-  wienerCB->setChecked(wienerOn);
-  wienerCoef->setValue(m_wienerCoefWhenOn);
-  wienerWindowSize->setValue(colorCommonOptions.wienerWindowSize());
-
+  m_enhancements.load<Ui::DefaultParamsDialog>(*this, colorCommonOptions, &QWidget::setEnabled);
   colorSegmentationCB->setChecked(blackWhiteOptions.getColorSegmenterOptions().isEnabled());
   reduceNoiseSB->setValue(blackWhiteOptions.getColorSegmenterOptions().getNoiseReduction());
   redAdjustmentSB->setValue(blackWhiteOptions.getColorSegmenterOptions().getRedThresholdAdjustment());
@@ -675,11 +642,6 @@ void DefaultParamsDialog::updateOutputDisplay(const DefaultParams::OutputParams&
   updateEqualizeIlluminationDisplay();
   splittingToggled(splittingCB->isChecked());
   despeckleToggled(despeckleCB->isChecked());
-  chromaOptionsWidget->setEnabled(chromaCB->isChecked());
-  subtractBgOptionsWidget->setEnabled(subtractBgOn);
-  knnOptionsWidget->setEnabled(knnOn);
-  sharpenOptionsWidget->setEnabled(sharpenOn);
-  wienerOptionsWidget->setEnabled(wienerOn);
   dewarpingModeChanged();
 }
 
@@ -721,8 +683,8 @@ void DefaultParamsDialog::setupUiConnections() {
   CONNECT(dpiSelector->lineEdit(), &QLineEdit::editingFinished, this, &DefaultParamsDialog::dpiSelectionChanged);
   CONNECT(fillOffcutCB, &QAbstractButton::clicked, this, &DefaultParamsDialog::fillOffcutToggled);
   CONNECT(fillOutsidePageBoxCB, &QAbstractButton::clicked, this, &DefaultParamsDialog::fillOutsidePageBoxToggled);
-  CONNECT(chromaCB, &QAbstractButton::clicked, this, &DefaultParamsDialog::chromaToggled);
   for (const auto& [cb, widget] : std::initializer_list<std::pair<QCheckBox*, QWidget*>>{
+           {chromaCB, chromaOptionsWidget},
            {subtractBgCB, subtractBgOptionsWidget},
            {knnCB, knnOptionsWidget},
            {sharpenCB, sharpenOptionsWidget},
@@ -1318,10 +1280,6 @@ void DefaultParamsDialog::fillOutsidePageBoxToggled(const bool checked) {
   if (checked) {
     fillOffcutCB->setChecked(false);
   }
-}
-
-void DefaultParamsDialog::chromaToggled(const bool checked) {
-  chromaOptionsWidget->setEnabled(checked);
 }
 
 void DefaultParamsDialog::dewarpingModeChanged() {

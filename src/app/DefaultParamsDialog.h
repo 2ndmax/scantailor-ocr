@@ -5,6 +5,7 @@
 #define SCANTAILOR_APP_DEFAULTPARAMSDIALOG_H_
 
 #include <ConnectionManager.h>
+#include <filters/output/ui/EnhancementControls.h>
 
 #include <QButtonGroup>
 #include <QPointer>
@@ -104,8 +105,6 @@ class DefaultParamsDialog : public QDialog, private Ui::DefaultParamsDialog {
   void fillOffcutToggled(bool checked);
 
   void fillOutsidePageBoxToggled(bool checked);
-
-  void chromaToggled(bool checked);
 
   void dewarpingModeChanged();
 
@@ -211,14 +210,7 @@ class DefaultParamsDialog : public QDialog, private Ui::DefaultParamsDialog {
   DefaultParamsProfileManager m_profileManager;
   // The output resolution shown before the current editing, restored after an invalid value.
   int m_outputDpi = 600;
-  // A strength of 0 turns "Subtract background" off; turning it on again restores the last strength.
-  double m_subtractBgCoefWhenOn = 1.0;
-  // A strength of 0 turns the KNN denoiser off; turning it on again restores the last strength.
-  double m_knnCoefWhenOn = 0.3;
-  // A strength of 0 turns sharpening off; turning it on again restores the last strength.
-  double m_sharpenCoefWhenOn = 1.0;
-  // A strength of 0 turns the Wiener denoiser off; turning it on again restores the last strength.
-  double m_wienerCoefWhenOn = 0.1;
+  output::EnhancementControls m_enhancements;
   bool m_checkingDpi = false;
   bool m_fittedToContents = false;
   // The two stored "Equalize illumination" settings; which check box shows which depends on the
