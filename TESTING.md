@@ -302,3 +302,17 @@ powershell -ExecutionPolicy Bypass -File scripts\analysis\windows\fuzz.ps1 -Only
 
 Inputs that make a target fail go to `scripts\analysis\results\10-fuzz\<target>\findings`.
 Fuzzing is not part of the CI: it needs minutes to hours per target.
+
+## Output regression on Windows
+
+Run a trusted project with all inputs next to the project file (directory ".")
+and output directory "out". Choose a new run directory outside the source folder.
+The script copies the project and its inputs, leaving old outputs and caches behind.
+
+    powershell -ExecutionPolicy Bypass -File scripts/output-regression.ps1 -Project C:\scans\book.ScanTailor -Run C:\runs\baseline
+
+The default is the Release CLI in build with four threads. Override with -Cli
+and -Threads. Keep the saved project (including output dimensions and DPI),
+info.json, report.json and images.csv for comparisons. metrics.json records
+elapsed time, sampled peak working set and the executable hash. Repeat on an
+idle machine for timing comparisons. Keep these local artifacts out of Git.
