@@ -9,6 +9,7 @@
 #include <QImage>
 #include <QPoint>
 #include <QSize>
+#include <algorithm>
 #include <boost/test/unit_test.hpp>
 #include <stdexcept>
 
@@ -708,6 +709,49 @@ BOOST_AUTO_TEST_CASE(test_hit_miss_invalid_pattern) {
   BOOST_CHECK_THROW(hitMissReplace(img, WHITE, nullptr, 3, 1), std::invalid_argument);
   BOOST_CHECK_THROW(hitMissReplace(img, WHITE, validPattern, 0, 1), std::invalid_argument);
   BOOST_CHECK_THROW(hitMissReplace(img, WHITE, validPattern, 1, 0), std::invalid_argument);
+}
+
+BOOST_AUTO_TEST_CASE(gray_extrema_match_direct_neighborhood_scan) {
+  GrayImage src(QSize(13, 9));
+  for (int y = 0; y < src.height(); ++y) {
+    for (int x = 0; x < src.width(); ++x) {
+      src.data()[y * src.stride() + x] = (x * 53 + y * 31) % 256;
+    }
+  }
+  const QRect area(-2, 1, 17, 11);
+  const uint8_t outside = 113;
+  for (const QSize size : {QSize(4, 1), QSize(1, 6), QSize(4, 6), QSize(21, 13)}) {
+    const Brick brick(size);
+    const GrayImage dark = dilateGray(src, brick, area, outside);
+    const GrayImage light = erodeGray(src, brick, area, outside);
+    for (int y = 0; y < area.height(); ++y) {
+      for (int x = 0; x < area.width(); ++x) {
+        uint8_t low = 255, high = 0;
+        for (int dy = brick.minY(); dy <= brick.maxY(); ++dy) {
+          for (int dx = brick.minX(); dx <= brick.maxX(); ++dx) {
+            const QPoint p = area.topLeft() + QPoint(x - dx, y - dy);
+            const uint8_t v = src.rect().contains(p) ? src.data()[p.y() * src.stride() + p.x()] : outside;
+            low = std::min(low, v);
+            high = std::max(high, v);
+          }
+        }
+        BOOST_CHECK_EQUAL(dark.data()[y * dark.stride() + x], low);
+        BOOST_CHECK_EQUAL(light.data()[y * light.stride() + x], high);
+      }
+    }
+  }
+}
+
+BOOST_AUTO_TEST_CASE(top_hats_extract_isolated_features_in_cropped_area) {
+  const QRect area(2, 1, 5, 5);
+  const QSize brick(3, 3);
+  BinaryImage dot(area.size(), WHITE);
+  dot.setPixel(2, 2, BLACK);
+  BinaryImage src(9, 7, WHITE);
+  src.setPixel(4, 3, BLACK);
+  BOOST_CHECK(whiteTopHatTransform(src, brick, area, WHITE) == dot);
+  src.invert();
+  BOOST_CHECK(blackTopHatTransform(src, brick, area, BLACK) == dot);
 }
 
 BOOST_AUTO_TEST_SUITE_END()
