@@ -288,43 +288,6 @@ QJsonObject photoAdjustmentsObject(const output::PhotoAdjustments& pa) {
   return obj;
 }
 
-QJsonObject wienerObject(const output::ColorCommonOptions& cc) {
-  QJsonObject obj;
-  obj["coef"] = cc.wienerCoef();
-  obj["windowSize"] = cc.wienerWindowSize();
-  return obj;
-}
-
-QJsonObject subtractBackgroundObject(const output::ColorCommonOptions& cc) {
-  QJsonObject obj;
-  obj["coef"] = cc.subtractBackgroundCoef();
-  obj["radius"] = cc.subtractBackgroundRadius();
-  obj["white"] = cc.subtractBackgroundWhite();
-  return obj;
-}
-
-QJsonObject chromaDenoiseObject(const output::ColorCommonOptions& cc) {
-  QJsonObject obj;
-  obj["enabled"] = cc.chromaDenoise();
-  obj["radius"] = cc.chromaRadius();
-  obj["grayLimit"] = cc.chromaGrayLimit();
-  return obj;
-}
-
-QJsonObject knnObject(const output::ColorCommonOptions& cc) {
-  QJsonObject obj;
-  obj["coef"] = cc.knnCoef();
-  obj["radius"] = cc.knnRadius();
-  return obj;
-}
-
-QJsonObject sharpenObject(const output::ColorCommonOptions& cc) {
-  QJsonObject obj;
-  obj["coef"] = cc.sharpenCoef();
-  obj["radius"] = cc.sharpenRadius();
-  return obj;
-}
-
 QJsonObject posterizationObject(const output::ColorCommonOptions::PosterizationOptions& post) {
   QJsonObject obj;
   obj["enabled"] = post.isEnabled();
@@ -349,11 +312,14 @@ QJsonObject colorSegmenterObject(const output::BlackWhiteOptions::ColorSegmenter
 }
 
 void appendColorCommonDetails(const output::ColorCommonOptions& cc, QJsonObject& op) {
-  op["wiener"] = wienerObject(cc);
-  op["subtractBackground"] = subtractBackgroundObject(cc);
-  op["chromaDenoise"] = chromaDenoiseObject(cc);
-  op["knn"] = knnObject(cc);
-  op["sharpen"] = sharpenObject(cc);
+  op["wiener"] = QJsonObject{{"coef", cc.wienerCoef()}, {"windowSize", cc.wienerWindowSize()}};
+  op["subtractBackground"] = QJsonObject{{"coef", cc.subtractBackgroundCoef()},
+                                         {"radius", cc.subtractBackgroundRadius()},
+                                         {"white", cc.subtractBackgroundWhite()}};
+  op["chromaDenoise"] = QJsonObject{
+      {"enabled", cc.chromaDenoise()}, {"radius", cc.chromaRadius()}, {"grayLimit", cc.chromaGrayLimit()}};
+  op["knn"] = QJsonObject{{"coef", cc.knnCoef()}, {"radius", cc.knnRadius()}};
+  op["sharpen"] = QJsonObject{{"coef", cc.sharpenCoef()}, {"radius", cc.sharpenRadius()}};
   op["posterization"] = posterizationObject(cc.getPosterizationOptions());
 }
 

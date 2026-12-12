@@ -337,57 +337,6 @@ bool hasColorCommonPatch(const Filter::PageSettingsPatch& patch) {
          || patch.chromaDenoise || patch.knn || patch.sharpen || patch.posterization;
 }
 
-void applyWienerPatch(const Filter::WienerPatch& patch, ColorCommonOptions& cc) {
-  if (patch.coef) {
-    cc.setWienerCoef(*patch.coef);
-  }
-  if (patch.windowSize) {
-    cc.setWienerWindowSize(*patch.windowSize);
-  }
-}
-
-void applySubtractBackgroundPatch(const Filter::SubtractBackgroundPatch& patch, ColorCommonOptions& cc) {
-  if (patch.coef) {
-    cc.setSubtractBackgroundCoef(*patch.coef);
-  }
-  if (patch.radius) {
-    cc.setSubtractBackgroundRadius(*patch.radius);
-  }
-  if (patch.white) {
-    cc.setSubtractBackgroundWhite(*patch.white);
-  }
-}
-
-void applyChromaDenoisePatch(const Filter::ChromaDenoisePatch& patch, ColorCommonOptions& cc) {
-  if (patch.enabled) {
-    cc.setChromaDenoise(*patch.enabled);
-  }
-  if (patch.radius) {
-    cc.setChromaRadius(*patch.radius);
-  }
-  if (patch.grayLimit) {
-    cc.setChromaGrayLimit(*patch.grayLimit);
-  }
-}
-
-void applyKnnPatch(const Filter::KnnPatch& patch, ColorCommonOptions& cc) {
-  if (patch.coef) {
-    cc.setKnnCoef(*patch.coef);
-  }
-  if (patch.radius) {
-    cc.setKnnRadius(*patch.radius);
-  }
-}
-
-void applySharpenPatch(const Filter::SharpenPatch& patch, ColorCommonOptions& cc) {
-  if (patch.coef) {
-    cc.setSharpenCoef(*patch.coef);
-  }
-  if (patch.radius) {
-    cc.setSharpenRadius(*patch.radius);
-  }
-}
-
 void applyPosterizationPatch(const Filter::PosterizationPatch& patch, ColorCommonOptions& cc) {
   ColorCommonOptions::PosterizationOptions post = cc.getPosterizationOptions();
   if (patch.enabled) {
@@ -406,20 +355,32 @@ void applyPosterizationPatch(const Filter::PosterizationPatch& patch, ColorCommo
 }
 
 void applyColorCommonDetailPatch(const Filter::PageSettingsPatch& patch, ColorCommonOptions& cc) {
+  const auto set = [&](const auto& value, auto setter) {
+    if (value) {
+      (cc.*setter)(*value);
+    }
+  };
   if (patch.wiener) {
-    applyWienerPatch(*patch.wiener, cc);
+    set(patch.wiener->coef, &ColorCommonOptions::setWienerCoef);
+    set(patch.wiener->windowSize, &ColorCommonOptions::setWienerWindowSize);
   }
   if (patch.subtractBackground) {
-    applySubtractBackgroundPatch(*patch.subtractBackground, cc);
+    set(patch.subtractBackground->coef, &ColorCommonOptions::setSubtractBackgroundCoef);
+    set(patch.subtractBackground->radius, &ColorCommonOptions::setSubtractBackgroundRadius);
+    set(patch.subtractBackground->white, &ColorCommonOptions::setSubtractBackgroundWhite);
   }
   if (patch.chromaDenoise) {
-    applyChromaDenoisePatch(*patch.chromaDenoise, cc);
+    set(patch.chromaDenoise->enabled, &ColorCommonOptions::setChromaDenoise);
+    set(patch.chromaDenoise->radius, &ColorCommonOptions::setChromaRadius);
+    set(patch.chromaDenoise->grayLimit, &ColorCommonOptions::setChromaGrayLimit);
   }
   if (patch.knn) {
-    applyKnnPatch(*patch.knn, cc);
+    set(patch.knn->coef, &ColorCommonOptions::setKnnCoef);
+    set(patch.knn->radius, &ColorCommonOptions::setKnnRadius);
   }
   if (patch.sharpen) {
-    applySharpenPatch(*patch.sharpen, cc);
+    set(patch.sharpen->coef, &ColorCommonOptions::setSharpenCoef);
+    set(patch.sharpen->radius, &ColorCommonOptions::setSharpenRadius);
   }
   if (patch.posterization) {
     applyPosterizationPatch(*patch.posterization, cc);
