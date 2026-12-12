@@ -8,7 +8,7 @@ set(ui_files
 set(sources
     Filter.cpp Filter.h
     SelectContentParams.cpp SelectContentParams.h
-    UiData.cpp UiData.h
+    UiData.h
     ContentBoxFinder.cpp ContentBoxFinder.h
     PageFinder.cpp PageFinder.h
     Task.cpp Task.h

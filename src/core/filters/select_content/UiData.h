@@ -20,37 +20,37 @@ namespace select_content {
 class UiData {
   // Member-wise copying is OK.
  public:
-  UiData();
+  UiData() = default;
 
-  ~UiData();
+  ~UiData() = default;
 
-  void setSizeCalc(const PhysSizeCalc& calc);
+  void setSizeCalc(const PhysSizeCalc& calc) { m_sizeCalc = calc; }
 
-  void setContentRect(const QRectF& contentRect);
+  void setContentRect(const QRectF& contentRect) { m_contentRect = contentRect; }
 
-  void setPageRect(const QRectF& contentRect);
+  void setPageRect(const QRectF& pageRect) { m_pageRect = pageRect; }
 
-  const QRectF& contentRect() const;
+  const QRectF& contentRect() const { return m_contentRect; }
 
-  const QRectF& pageRect() const;
+  const QRectF& pageRect() const { return m_pageRect; }
 
-  QSizeF contentSizeMM() const;
+  QSizeF contentSizeMM() const { return m_sizeCalc.sizeMM(m_contentRect); }
 
-  void setDependencies(const Dependencies& deps);
+  void setDependencies(const Dependencies& deps) { m_deps = deps; }
 
-  const Dependencies& dependencies() const;
+  const Dependencies& dependencies() const { return m_deps; }
 
-  void setContentDetectionMode(AutoManualMode mode);
+  void setContentDetectionMode(AutoManualMode mode) { m_contentDetectionMode = mode; }
 
-  void setPageDetectionMode(AutoManualMode mode);
+  void setPageDetectionMode(AutoManualMode mode) { m_pageDetectionMode = mode; }
 
-  bool isFineTuningCornersEnabled() const;
+  bool isFineTuningCornersEnabled() const { return m_fineTuneCornersEnabled; }
 
-  void setFineTuneCornersEnabled(bool fineTune);
+  void setFineTuneCornersEnabled(bool fineTune) { m_fineTuneCornersEnabled = fineTune; }
 
-  AutoManualMode contentDetectionMode() const;
+  AutoManualMode contentDetectionMode() const { return m_contentDetectionMode; }
 
-  AutoManualMode pageDetectionMode() const;
+  AutoManualMode pageDetectionMode() const { return m_pageDetectionMode; }
 
   /** Those of the page, see Params::detectionOptions(). */
   const std::optional<DetectionOptions>& detectionOptions() const { return m_detectionOptions; }
@@ -62,66 +62,10 @@ class UiData {
   QRectF m_pageRect;
   PhysSizeCalc m_sizeCalc;
   Dependencies m_deps;
-  AutoManualMode m_contentDetectionMode;
-  AutoManualMode m_pageDetectionMode;
-  bool m_fineTuneCornersEnabled;
+  AutoManualMode m_contentDetectionMode = MODE_AUTO;
+  AutoManualMode m_pageDetectionMode = MODE_DISABLED;
+  bool m_fineTuneCornersEnabled = false;
   std::optional<DetectionOptions> m_detectionOptions;
 };
-
-inline void UiData::setSizeCalc(const PhysSizeCalc& calc) {
-  m_sizeCalc = calc;
-}
-
-inline void UiData::setContentRect(const QRectF& contentRect) {
-  m_contentRect = contentRect;
-}
-
-inline const QRectF& UiData::contentRect() const {
-  return m_contentRect;
-}
-
-inline void UiData::setPageRect(const QRectF& pageRect) {
-  m_pageRect = pageRect;
-}
-
-inline const QRectF& UiData::pageRect() const {
-  return m_pageRect;
-}
-
-inline QSizeF UiData::contentSizeMM() const {
-  return m_sizeCalc.sizeMM(m_contentRect);
-}
-
-inline void UiData::setDependencies(const Dependencies& deps) {
-  m_deps = deps;
-}
-
-inline const Dependencies& UiData::dependencies() const {
-  return m_deps;
-}
-
-inline void UiData::setContentDetectionMode(AutoManualMode mode) {
-  m_contentDetectionMode = mode;
-}
-
-inline AutoManualMode UiData::contentDetectionMode() const {
-  return m_contentDetectionMode;
-}
-
-inline void UiData::setPageDetectionMode(AutoManualMode mode) {
-  m_pageDetectionMode = mode;
-}
-
-inline AutoManualMode UiData::pageDetectionMode() const {
-  return m_pageDetectionMode;
-}
-
-inline void UiData::setFineTuneCornersEnabled(bool fineTune) {
-  m_fineTuneCornersEnabled = fineTune;
-}
-
-inline bool UiData::isFineTuningCornersEnabled() const {
-  return m_fineTuneCornersEnabled;
-}
 }  // namespace select_content
 #endif  // SCANTAILOR_SELECT_CONTENT_UIDATA_H_

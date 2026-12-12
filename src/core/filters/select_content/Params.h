@@ -38,33 +38,33 @@ class Params {
 
   ~Params();
 
-  const QRectF& contentRect() const;
+  const QRectF& contentRect() const { return m_contentRect; }
 
-  const QRectF& pageRect() const;
+  const QRectF& pageRect() const { return m_pageRect; }
 
-  const QSizeF& contentSizeMM() const;
+  const QSizeF& contentSizeMM() const { return m_contentSizeMM; }
 
-  const Dependencies& dependencies() const;
+  const Dependencies& dependencies() const { return m_deps; }
 
-  AutoManualMode contentDetectionMode() const;
+  AutoManualMode contentDetectionMode() const { return m_contentDetectionMode; }
 
-  AutoManualMode pageDetectionMode() const;
+  AutoManualMode pageDetectionMode() const { return m_pageDetectionMode; }
 
-  bool isFineTuningEnabled() const;
+  bool isFineTuningEnabled() const { return m_fineTuneCorners; }
 
-  void setContentDetectionMode(AutoManualMode mode);
+  void setContentDetectionMode(const AutoManualMode mode) { m_contentDetectionMode = mode; }
 
-  void setPageDetectionMode(AutoManualMode mode);
+  void setPageDetectionMode(const AutoManualMode mode) { m_pageDetectionMode = mode; }
 
-  void setContentRect(const QRectF& rect);
+  void setContentRect(const QRectF& rect) { m_contentRect = rect; }
 
-  void setPageRect(const QRectF& rect);
+  void setPageRect(const QRectF& rect) { m_pageRect = rect; }
 
-  void setContentSizeMM(const QSizeF& size);
+  void setContentSizeMM(const QSizeF& size) { m_contentSizeMM = size; }
 
-  void setDependencies(const Dependencies& deps);
+  void setDependencies(const Dependencies& deps) { m_deps = deps; }
 
-  void setFineTuneCornersEnabled(bool fineTuneCorners);
+  void setFineTuneCornersEnabled(bool fineTuneCorners) { m_fineTuneCorners = fineTuneCorners; }
 
   /**
    * The settings of the automatic content detection of the page. Pages of projects from before
@@ -88,62 +88,5 @@ class Params {
   // and Task detects again when they differ. The detection modes follow the same pattern.
   std::optional<DetectionOptions> m_detectionOptions;
 };
-
-
-inline const QRectF& Params::contentRect() const {
-  return m_contentRect;
-}
-
-inline const QRectF& Params::pageRect() const {
-  return m_pageRect;
-}
-
-inline const QSizeF& Params::contentSizeMM() const {
-  return m_contentSizeMM;
-}
-
-inline const Dependencies& Params::dependencies() const {
-  return m_deps;
-}
-
-inline AutoManualMode Params::contentDetectionMode() const {
-  return m_contentDetectionMode;
-}
-
-inline AutoManualMode Params::pageDetectionMode() const {
-  return m_pageDetectionMode;
-}
-
-inline bool Params::isFineTuningEnabled() const {
-  return m_fineTuneCorners;
-}
-
-inline void Params::setContentDetectionMode(const AutoManualMode mode) {
-  m_contentDetectionMode = mode;
-}
-
-inline void Params::setPageDetectionMode(const AutoManualMode mode) {
-  m_pageDetectionMode = mode;
-}
-
-inline void Params::setContentRect(const QRectF& rect) {
-  m_contentRect = rect;
-}
-
-inline void Params::setPageRect(const QRectF& rect) {
-  m_pageRect = rect;
-}
-
-inline void Params::setContentSizeMM(const QSizeF& size) {
-  m_contentSizeMM = size;
-}
-
-inline void Params::setDependencies(const Dependencies& deps) {
-  m_deps = deps;
-}
-
-inline void Params::setFineTuneCornersEnabled(bool fineTuneCorners) {
-  m_fineTuneCorners = fineTuneCorners;
-}
 }  // namespace select_content
 #endif  // ifndef SCANTAILOR_SELECT_CONTENT_PARAMS_H_

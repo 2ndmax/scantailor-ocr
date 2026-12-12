@@ -16,7 +16,7 @@ set(sources
     VertLineFinder.cpp VertLineFinder.h
     Filter.cpp Filter.h
     PageSplitParams.cpp PageSplitParams.h
-    UiData.cpp UiData.h
+    UiData.h
     Settings.cpp Settings.h
     Task.cpp Task.h
     TaskResult.cpp TaskResult.h

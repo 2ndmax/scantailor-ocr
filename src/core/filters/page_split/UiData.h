@@ -15,63 +15,31 @@ namespace page_split {
 class UiData {
   // Member-wise copying is OK.
  public:
-  UiData();
+  UiData() = default;
 
-  ~UiData();
+  ~UiData() = default;
 
-  void setPageLayout(const PageLayout& layout);
+  void setPageLayout(const PageLayout& layout) { m_pageLayout = layout; }
 
-  const PageLayout& pageLayout() const;
+  const PageLayout& pageLayout() const { return m_pageLayout; }
 
-  void setDependencies(const Dependencies& deps);
+  void setDependencies(const Dependencies& deps) { m_deps = deps; }
 
-  const Dependencies& dependencies() const;
+  const Dependencies& dependencies() const { return m_deps; }
 
-  void setSplitLineMode(AutoManualMode mode);
+  void setSplitLineMode(const AutoManualMode mode) { m_splitLineMode = mode; }
 
-  AutoManualMode splitLineMode() const;
+  AutoManualMode splitLineMode() const { return m_splitLineMode; }
 
-  bool layoutTypeAutoDetected() const;
+  bool layoutTypeAutoDetected() const { return m_layoutTypeAutoDetected; }
 
-  void setLayoutTypeAutoDetected(bool val);
+  void setLayoutTypeAutoDetected(const bool val) { m_layoutTypeAutoDetected = val; }
 
  private:
   PageLayout m_pageLayout;
   Dependencies m_deps;
-  AutoManualMode m_splitLineMode;
-  bool m_layoutTypeAutoDetected;
+  AutoManualMode m_splitLineMode = MODE_AUTO;
+  bool m_layoutTypeAutoDetected = false;
 };
-
-inline void UiData::setPageLayout(const PageLayout& layout) {
-  m_pageLayout = layout;
-}
-
-inline const PageLayout& UiData::pageLayout() const {
-  return m_pageLayout;
-}
-
-inline void UiData::setDependencies(const Dependencies& deps) {
-  m_deps = deps;
-}
-
-inline const Dependencies& UiData::dependencies() const {
-  return m_deps;
-}
-
-inline void UiData::setSplitLineMode(const AutoManualMode mode) {
-  m_splitLineMode = mode;
-}
-
-inline AutoManualMode UiData::splitLineMode() const {
-  return m_splitLineMode;
-}
-
-inline bool UiData::layoutTypeAutoDetected() const {
-  return m_layoutTypeAutoDetected;
-}
-
-inline void UiData::setLayoutTypeAutoDetected(const bool val) {
-  m_layoutTypeAutoDetected = val;
-}
 }  // namespace page_split
 #endif  // SCANTAILOR_PAGE_SPLIT_UIDATA_H_

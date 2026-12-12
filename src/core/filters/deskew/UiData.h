@@ -15,89 +15,41 @@ namespace deskew {
 class UiData {
   // Member-wise copying is OK.
  public:
-  UiData();
+  UiData() = default;
 
-  ~UiData();
+  ~UiData() = default;
 
-  void setEffectiveDeskewAngle(double degrees);
+  void setEffectiveDeskewAngle(const double degrees) { m_effDeskewAngle = degrees; }
 
-  double effectiveDeskewAngle() const;
+  double effectiveDeskewAngle() const { return m_effDeskewAngle; }
 
-  void setEffectiveObliqueAngle(double degrees);
+  void setEffectiveObliqueAngle(const double degrees) { m_effObliqueAngle = degrees; }
 
-  double effectiveObliqueAngle() const;
+  double effectiveObliqueAngle() const { return m_effObliqueAngle; }
 
-  void setDependencies(const Dependencies& deps);
+  void setDependencies(const Dependencies& deps) { m_deps = deps; }
 
-  const Dependencies& dependencies() const;
+  const Dependencies& dependencies() const { return m_deps; }
 
-  void setMode(AutoManualMode mode);
+  void setMode(const AutoManualMode mode) { m_mode = mode; }
 
-  AutoManualMode mode() const;
+  AutoManualMode mode() const { return m_mode; }
 
-  void setObliqueMode(AutoManualMode mode);
+  void setObliqueMode(const AutoManualMode mode) { m_obliqueMode = mode; }
 
-  AutoManualMode obliqueMode() const;
+  AutoManualMode obliqueMode() const { return m_obliqueMode; }
 
-  void setDetection(SkewDetection detection);
+  void setDetection(const SkewDetection detection) { m_detection = detection; }
 
-  SkewDetection detection() const;
+  SkewDetection detection() const { return m_detection; }
 
  private:
-  double m_effDeskewAngle;
-  double m_effObliqueAngle;
+  double m_effDeskewAngle = 0.0;
+  double m_effObliqueAngle = 0.0;
   Dependencies m_deps;
-  AutoManualMode m_mode;
-  AutoManualMode m_obliqueMode;
-  SkewDetection m_detection;
+  AutoManualMode m_mode = MODE_AUTO;
+  AutoManualMode m_obliqueMode = MODE_MANUAL;
+  SkewDetection m_detection = DETECT_CONTENT;
 };
-
-inline void UiData::setEffectiveDeskewAngle(const double degrees) {
-  m_effDeskewAngle = degrees;
-}
-
-inline double UiData::effectiveDeskewAngle() const {
-  return m_effDeskewAngle;
-}
-
-inline void UiData::setEffectiveObliqueAngle(const double degrees) {
-  m_effObliqueAngle = degrees;
-}
-
-inline double UiData::effectiveObliqueAngle() const {
-  return m_effObliqueAngle;
-}
-
-inline void UiData::setDependencies(const Dependencies& deps) {
-  m_deps = deps;
-}
-
-inline const Dependencies& UiData::dependencies() const {
-  return m_deps;
-}
-
-inline void UiData::setMode(const AutoManualMode mode) {
-  m_mode = mode;
-}
-
-inline AutoManualMode UiData::mode() const {
-  return m_mode;
-}
-
-inline void UiData::setObliqueMode(const AutoManualMode mode) {
-  m_obliqueMode = mode;
-}
-
-inline AutoManualMode UiData::obliqueMode() const {
-  return m_obliqueMode;
-}
-
-inline void UiData::setDetection(const SkewDetection detection) {
-  m_detection = detection;
-}
-
-inline SkewDetection UiData::detection() const {
-  return m_detection;
-}
 }  // namespace deskew
 #endif  // SCANTAILOR_DESKEW_UIDATA_H_

@@ -8,7 +8,7 @@ set(ui_files
 set(sources
     Filter.cpp Filter.h
     DeskewParams.cpp DeskewParams.h
-    UiData.cpp UiData.h
+    UiData.h
     Settings.cpp Settings.h
     Task.cpp Task.h
     TaskResult.cpp TaskResult.h

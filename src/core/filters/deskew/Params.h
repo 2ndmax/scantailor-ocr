@@ -76,20 +76,20 @@ class Params {
 
   ~Params();
 
-  double deskewAngle() const;
+  double deskewAngle() const { return m_rotation.angle; }
 
-  double obliqueAngle() const;
+  double obliqueAngle() const { return m_oblique.obliqueAngle; }
 
-  const Dependencies& dependencies() const;
+  const Dependencies& dependencies() const { return m_deps; }
 
-  AutoManualMode mode() const;
+  AutoManualMode mode() const { return m_rotation.mode; }
 
-  AutoManualMode obliqueMode() const;
+  AutoManualMode obliqueMode() const { return m_oblique.mode; }
 
-  SkewDetection detection() const;
+  SkewDetection detection() const { return m_rotation.detection; }
 
   /** Legacy (#114): true when oblique runs in automatic mode. */
-  bool autoOblique() const;
+  bool autoOblique() const { return m_oblique.mode == MODE_AUTO; }
 
   /**
    * Whether the page has to be measured again: the parameters were found on a different image
@@ -124,35 +124,6 @@ class Params {
   ObliqueParams m_oblique;
   Dependencies m_deps;
 };
-
-
-inline double Params::deskewAngle() const {
-  return m_rotation.angle;
-}
-
-inline double Params::obliqueAngle() const {
-  return m_oblique.obliqueAngle;
-}
-
-inline const Dependencies& Params::dependencies() const {
-  return m_deps;
-}
-
-inline AutoManualMode Params::mode() const {
-  return m_rotation.mode;
-}
-
-inline AutoManualMode Params::obliqueMode() const {
-  return m_oblique.mode;
-}
-
-inline SkewDetection Params::detection() const {
-  return m_rotation.detection;
-}
-
-inline bool Params::autoOblique() const {
-  return m_oblique.mode == MODE_AUTO;
-}
 }  // namespace deskew
 
 #endif  // ifndef SCANTAILOR_DESKEW_PARAMS_H_

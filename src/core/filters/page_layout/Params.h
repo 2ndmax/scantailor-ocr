@@ -27,17 +27,17 @@ class Params {
 
   explicit Params(const QDomElement& el);
 
-  const Margins& hardMarginsMM() const;
+  const Margins& hardMarginsMM() const { return m_hardMarginsMM; }
 
-  const QRectF& contentRect() const;
+  const QRectF& contentRect() const { return m_contentRect; }
 
-  const QRectF& pageRect() const;
+  const QRectF& pageRect() const { return m_pageRect; }
 
-  const QSizeF& contentSizeMM() const;
+  const QSizeF& contentSizeMM() const { return m_contentSizeMM; }
 
-  const Alignment& alignment() const;
+  const Alignment& alignment() const { return m_alignment; }
 
-  bool isAutoMarginsEnabled() const;
+  bool isAutoMarginsEnabled() const { return m_autoMargins; }
 
   QDomElement toXml(QDomDocument& doc, const QString& name) const;
 
@@ -49,30 +49,5 @@ class Params {
   Alignment m_alignment;
   bool m_autoMargins;
 };
-
-
-inline const Margins& Params::hardMarginsMM() const {
-  return m_hardMarginsMM;
-}
-
-inline const QRectF& Params::contentRect() const {
-  return m_contentRect;
-}
-
-inline const QRectF& Params::pageRect() const {
-  return m_pageRect;
-}
-
-inline const QSizeF& Params::contentSizeMM() const {
-  return m_contentSizeMM;
-}
-
-inline const Alignment& Params::alignment() const {
-  return m_alignment;
-}
-
-inline bool Params::isAutoMarginsEnabled() const {
-  return m_autoMargins;
-}
 }  // namespace page_layout
 #endif  // ifndef SCANTAILOR_PAGE_LAYOUT_PARAMS_H_
