@@ -5,6 +5,11 @@
 #define SCANTAILOR_OUTPUT_UTILS_H_
 
 #include <QStringList>
+#include <set>
+
+class OutputFileNameGenerator;
+class PageId;
+class ThumbnailPixmapCache;
 
 namespace output {
 class DefaultOutputParams;
@@ -35,6 +40,11 @@ class Utils {
    * \brief The output directory and its subdirectories, all holding files named after the page.
    */
   static QStringList outputFileDirs(const QString& outDir);
+
+  /** Remove output variants of deleted pages, preserving any surviving half of a spread. */
+  static void removePageFiles(const OutputFileNameGenerator& names,
+                              const std::set<PageId>& pages,
+                              ThumbnailPixmapCache* thumbnails = nullptr);
 
   static QTransform scaleFromToDpi(const Dpi& from, const Dpi& to);
 

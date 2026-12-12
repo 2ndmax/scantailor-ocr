@@ -1558,38 +1558,6 @@ QString normalizedPathKey(const QString& path) {
 #endif
 }
 
-/** Removes output TIFF files for \p pages across all output subdirectories, mirroring MainWindow::eraseOutputFiles. */
-void eraseOutputFilesForPages(const ProjectSession& session, const std::set<PageId>& pages) {
-  if (pages.empty()) {
-    return;
-  }
-  const QStringList dirs(output::Utils::outputFileDirs(session.outFileNameGen.outDir()));
-  std::vector<PageId::SubPage> eraseVariations;
-  eraseVariations.reserve(3);
-
-  for (const PageId& pageId : pages) {
-    eraseVariations.clear();
-    switch (pageId.subPage()) {
-      case PageId::SINGLE_PAGE:
-        eraseVariations.push_back(PageId::SINGLE_PAGE);
-        eraseVariations.push_back(PageId::LEFT_PAGE);
-        eraseVariations.push_back(PageId::RIGHT_PAGE);
-        break;
-      case PageId::LEFT_PAGE:
-        eraseVariations.push_back(PageId::SINGLE_PAGE);
-        eraseVariations.push_back(PageId::LEFT_PAGE);
-        break;
-      case PageId::RIGHT_PAGE:
-        eraseVariations.push_back(PageId::SINGLE_PAGE);
-        eraseVariations.push_back(PageId::RIGHT_PAGE);
-        break;
-    }
-    for (const PageId::SubPage subpage : eraseVariations) {
-      session.outFileNameGen.removeFiles(PageId(pageId.imageId(), subpage), dirs);
-    }
-  }
-}
-
 /** Resolves a 1-based image index or filename/path against IMAGE_VIEW to a single ImageId. */
 bool resolveAnchorImage(const QString& anchorSpec, const PageSequence& images, ImageId* anchorOut, QTextStream& err) {
   const QString trimmed = anchorSpec.trimmed();
@@ -2322,43 +2290,23 @@ bool CommandLineRun::resolvePageSpec(const QString& spec,
 }
 
 QString CommandLineRun::Options::stepName(const LastStep step) {
-  switch (step) {
-    case FIX_ORIENTATION:
-      return QStringLiteral("fix-orientation");
-    case SPLIT_PAGES:
-      return QStringLiteral("split-pages");
-    case DESKEW:
-      return QStringLiteral("deskew");
-    case SELECT_CONTENT:
-      return QStringLiteral("select-content");
-    case MARGINS:
-      return QStringLiteral("margins");
-    case OUTPUT:
-      return QStringLiteral("output");
-    case EXPORT:
-      return QStringLiteral("export");
+  if (step == EXPORT) {
+    return QStringLiteral("export");
   }
-  return QString();
+  return step >= FIX_ORIENTATION && step <= OUTPUT ? PreviewRenderer::stepName(static_cast<PreviewRenderer::Step>(step))
+                                                  : QString();
 }
 
 bool CommandLineRun::Options::parseLastStep(const QString& name, LastStep* step) {
-  if (name == QLatin1String("fix-orientation")) {
-    *step = FIX_ORIENTATION;
-  } else if (name == QLatin1String("split-pages")) {
-    *step = SPLIT_PAGES;
-  } else if (name == QLatin1String("deskew")) {
-    *step = DESKEW;
-  } else if (name == QLatin1String("select-content")) {
-    *step = SELECT_CONTENT;
-  } else if (name == QLatin1String("margins")) {
-    *step = MARGINS;
-  } else if (name == QLatin1String("output")) {
-    *step = OUTPUT;
-  } else if (name == QLatin1String("export")) {
+  if (name == QLatin1String("export")) {
     *step = EXPORT;
-  } else {
+    return true;
+  }
+  PreviewRenderer::Step parsed;
+  if (!PreviewRenderer::parseStep(name, &parsed)) {
     return false;
   }
+  *step = static_cast<LastStep>(parsed);
   return true;
 }
 
@@ -2461,7 +2409,7 @@ CommandLineRun::ExitCode CommandLineRun::run(const Options& options,
   }
 
   if (options.saveProject && !removedPages.empty()) {
-    eraseOutputFilesForPages(*session, removedPages);
+    output::Utils::removePageFiles(session->outFileNameGen, removedPages);
   }
 
   const StageSequence& stages = *session->stages;

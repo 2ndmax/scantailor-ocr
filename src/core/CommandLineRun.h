@@ -51,12 +51,12 @@ class CommandLineRun {
   struct Options {
     /** The last step of a run, as the names of --last-step. */
     enum LastStep {
-      FIX_ORIENTATION,
-      SPLIT_PAGES,
-      DESKEW,
-      SELECT_CONTENT,
-      MARGINS,
-      OUTPUT,
+      FIX_ORIENTATION = PreviewRenderer::FIX_ORIENTATION,
+      SPLIT_PAGES = PreviewRenderer::SPLIT_PAGES,
+      DESKEW = PreviewRenderer::DESKEW,
+      SELECT_CONTENT = PreviewRenderer::SELECT_CONTENT,
+      MARGINS = PreviewRenderer::MARGINS,
+      OUTPUT = PreviewRenderer::OUTPUT,
       /** The export runs after the Output step, with the settings of the project. */
       EXPORT
     };

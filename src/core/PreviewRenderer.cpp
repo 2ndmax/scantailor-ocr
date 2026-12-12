@@ -9,6 +9,7 @@
 #include <QPen>
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 
 #include "ImageLoader.h"
 #include "ImageTransformation.h"
@@ -28,6 +29,9 @@
 #include "filters/select_content/Settings.h"
 
 namespace {
+constexpr const char* stepNames[] = {"fix-orientation", "split-pages", "deskew", "select-content", "margins", "output"};
+static_assert(std::size(stepNames) == PreviewRenderer::OUTPUT + 1);
+
 PreviewRenderer::Step resolveAutoStep(const ProjectSession& session, const PageInfo& page) {
   const StageSequence& stages = *session.stages;
   const QString outFile = session.outFileNameGen.filePathFor(page.id());
@@ -214,40 +218,17 @@ void drawStepOverlay(QPainter& painter,
 }  // namespace
 
 QString PreviewRenderer::stepName(const Step step) {
-  switch (step) {
-    case FIX_ORIENTATION:
-      return QStringLiteral("fix-orientation");
-    case SPLIT_PAGES:
-      return QStringLiteral("split-pages");
-    case DESKEW:
-      return QStringLiteral("deskew");
-    case SELECT_CONTENT:
-      return QStringLiteral("select-content");
-    case MARGINS:
-      return QStringLiteral("margins");
-    case OUTPUT:
-      return QStringLiteral("output");
-  }
-  return QStringLiteral("output");
+  return QString::fromLatin1(stepNames[step >= FIX_ORIENTATION && step <= OUTPUT ? step : OUTPUT]);
 }
 
 bool PreviewRenderer::parseStep(const QString& name, Step* step) {
-  if (name == QLatin1String("fix-orientation")) {
-    *step = FIX_ORIENTATION;
-  } else if (name == QLatin1String("split-pages")) {
-    *step = SPLIT_PAGES;
-  } else if (name == QLatin1String("deskew")) {
-    *step = DESKEW;
-  } else if (name == QLatin1String("select-content")) {
-    *step = SELECT_CONTENT;
-  } else if (name == QLatin1String("margins")) {
-    *step = MARGINS;
-  } else if (name == QLatin1String("output")) {
-    *step = OUTPUT;
-  } else {
-    return false;
+  for (int i = FIX_ORIENTATION; i <= OUTPUT; ++i) {
+    if (name == QLatin1String(stepNames[i])) {
+      *step = static_cast<Step>(i);
+      return true;
+    }
   }
-  return true;
+  return false;
 }
 
 PreviewRenderer::Result PreviewRenderer::render(const ProjectSession& session,

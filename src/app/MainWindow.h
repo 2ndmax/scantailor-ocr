@@ -473,8 +473,6 @@ class MainWindow : public QMainWindow, private FilterUiInterface, private Ui::Ma
 
   void removeFromProject(const std::set<PageId>& pages);
 
-  void eraseOutputFiles(const std::set<PageId>& pages);
-
   /** Removes the thumbnails of the images no longer in the project. */
   void eraseInputThumbnails(const std::set<PageId>& removedPages);
 

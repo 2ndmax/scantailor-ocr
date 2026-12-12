@@ -10,7 +10,10 @@
 #include <QTransform>
 
 #include "Dpi.h"
+#include "OutputFileNameGenerator.h"
+#include "PageId.h"
 #include "Params.h"
+#include "ThumbnailPixmapCache.h"
 
 namespace output {
 QString Utils::automaskDir(const QString& outDir) {
@@ -19,6 +22,24 @@ QString Utils::automaskDir(const QString& outDir) {
 
 QString Utils::specklesDir(const QString& outDir) {
   return QDir(outDir).absoluteFilePath("cache/speckles");
+}
+
+void Utils::removePageFiles(const OutputFileNameGenerator& names,
+                            const std::set<PageId>& pages,
+                            ThumbnailPixmapCache* thumbnails) {
+  const QStringList dirs = outputFileDirs(names.outDir());
+  for (const PageId& page : pages) {
+    for (const auto side : {PageId::SINGLE_PAGE, PageId::LEFT_PAGE, PageId::RIGHT_PAGE}) {
+      if (page.subPage() != PageId::SINGLE_PAGE && side != PageId::SINGLE_PAGE && side != page.subPage()) {
+        continue;
+      }
+      const PageId variant(page.imageId(), side);
+      names.removeFiles(variant, dirs);
+      if (thumbnails) {
+        thumbnails->removeThumbnails(ImageId(names.filePathFor(variant)));
+      }
+    }
+  }
 }
 
 QTransform Utils::scaleFromToDpi(const Dpi& from, const Dpi& to) {

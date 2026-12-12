@@ -2644,7 +2644,7 @@ void MainWindow::showRemovePagesDialog(const std::set<PageId>& pages) {
   dialog->setWindowModality(Qt::WindowModal);
   if (dialog->exec() == QDialog::Accepted) {
     removeFromProject(pages);
-    eraseOutputFiles(pages);
+    output::Utils::removePageFiles(m_outFileNameGen, pages, m_thumbnailCache.get());
     eraseInputThumbnails(pages);
   }
 }
@@ -3039,7 +3039,7 @@ void MainWindow::removeReplacedScanImages(const std::vector<ImageId>& replacedIm
   }
   // Their settings go with them, and so do their output files: the new scan has another name.
   removeFromProject(replacedPages);
-  eraseOutputFiles(replacedPages);
+  output::Utils::removePageFiles(m_outFileNameGen, replacedPages, m_thumbnailCache.get());
   eraseInputThumbnails(replacedPages);
   // A file is moved away only once none of its pages is in the project: of a multi-page file,
   // the other pages stay.
@@ -3238,39 +3238,6 @@ void MainWindow::removeFromProject(const std::set<PageId>& pages) {
   updateAutoImportPanel();
   updateMainArea();
 }  // MainWindow::removeFromProject
-
-void MainWindow::eraseOutputFiles(const std::set<PageId>& pages) {
-  const QStringList dirs(output::Utils::outputFileDirs(m_outFileNameGen.outDir()));
-  std::vector<PageId::SubPage> eraseVariations;
-  eraseVariations.reserve(3);
-
-  for (const PageId& pageId : pages) {
-    eraseVariations.clear();
-    switch (pageId.subPage()) {
-      case PageId::SINGLE_PAGE:
-        eraseVariations.push_back(PageId::SINGLE_PAGE);
-        eraseVariations.push_back(PageId::LEFT_PAGE);
-        eraseVariations.push_back(PageId::RIGHT_PAGE);
-        break;
-      case PageId::LEFT_PAGE:
-        eraseVariations.push_back(PageId::SINGLE_PAGE);
-        eraseVariations.push_back(PageId::LEFT_PAGE);
-        break;
-      case PageId::RIGHT_PAGE:
-        eraseVariations.push_back(PageId::SINGLE_PAGE);
-        eraseVariations.push_back(PageId::RIGHT_PAGE);
-        break;
-    }
-
-    for (PageId::SubPage subpage : eraseVariations) {
-      const PageId erasedPage(pageId.imageId(), subpage);
-      m_outFileNameGen.removeFiles(erasedPage, dirs);
-      if (m_thumbnailCache) {
-        m_thumbnailCache->removeThumbnails(ImageId(m_outFileNameGen.filePathFor(erasedPage)));
-      }
-    }
-  }
-}
 
 void MainWindow::eraseInputThumbnails(const std::set<PageId>& removedPages) {
   if (!m_thumbnailCache) {
