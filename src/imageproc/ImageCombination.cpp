@@ -1,10 +1,10 @@
 // Copyright (C) 2019  Joseph Artsimovich <joseph.artsimovich@gmail.com>, 4lex4 <4lex49@zoho.com>
 // Use of this source code is governed by the GNU GPLv3 license that can be found in the LICENSE file.
 
-
 #include "ImageCombination.h"
 
 #include <QImage>
+#include <QtNumeric>
 #include <cstdint>
 #include <limits>
 #include <stdexcept>
@@ -15,135 +15,18 @@
 #include "BinaryImage.h"
 
 namespace imageproc {
-namespace impl {
-template <typename MixedPixel>
-void combineImagesMono(QImage& mixedImage, const BinaryImage& foreground) {
-  auto* mixedLine = reinterpret_cast<MixedPixel*>(mixedImage.bits());
-  const int mixedStride = mixedImage.bytesPerLine() / static_cast<int>(sizeof(MixedPixel));
-  const uint32_t* foregroundLine = foreground.data();
-  const int foregroundStride = foreground.wordsPerLine();
-  const int width = mixedImage.width();
-  const int height = mixedImage.height();
-  const uint32_t msb = uint32_t(1) << 31;
-
-  for (int y = 0; y < height; ++y) {
-    for (int x = 0; x < width; ++x) {
-      if (foregroundLine[x >> 5] & (msb >> (x & 31))) {
-        uint32_t tmp = foregroundLine[x >> 5];
-        tmp >>= (31 - (x & 31));
-        tmp &= uint32_t(1);
-
-        --tmp;
-        tmp |= 0xff000000;
-        mixedLine[x] = static_cast<MixedPixel>(tmp);
-      }
-    }
-    mixedLine += mixedStride;
-    foregroundLine += foregroundStride;
+namespace {
+inline void checkImageFormatSupported(const QImage& image) {
+  if ((image.format() != QImage::Format_Indexed8) && (image.format() != QImage::Format_RGB32)
+      && (image.format() != QImage::Format_ARGB32)) {
+    throw std::invalid_argument("ImageCombination: wrong image format.");
   }
 }
 
-template <typename MixedPixel>
-void combineImagesMono(QImage& mixedImage, const BinaryImage& foreground, const BinaryImage& mask) {
-  auto* mixedLine = reinterpret_cast<MixedPixel*>(mixedImage.bits());
-  const int mixedStride = mixedImage.bytesPerLine() / static_cast<int>(sizeof(MixedPixel));
-  const uint32_t* foregroundLine = foreground.data();
-  const int foregroundStride = foreground.wordsPerLine();
-  const uint32_t* maskLine = mask.data();
-  const int maskStride = mask.wordsPerLine();
-  const int width = mixedImage.width();
-  const int height = mixedImage.height();
-  const uint32_t msb = uint32_t(1) << 31;
-
-  for (int y = 0; y < height; ++y) {
-    for (int x = 0; x < width; ++x) {
-      if (maskLine[x >> 5] & (msb >> (x & 31))) {
-        uint32_t tmp = foregroundLine[x >> 5];
-        tmp >>= (31 - (x & 31));
-        tmp &= uint32_t(1);
-
-        --tmp;
-        tmp |= 0xff000000;
-        mixedLine[x] = static_cast<MixedPixel>(tmp);
-      }
-    }
-    mixedLine += mixedStride;
-    foregroundLine += foregroundStride;
-    maskLine += maskStride;
-  }
-}
-
-template <typename MixedPixel>
-void combineImagesColor(QImage& mixedImage, const QImage& foreground) {
-  auto* mixedLine = reinterpret_cast<MixedPixel*>(mixedImage.bits());
-  const int mixedStride = mixedImage.bytesPerLine() / static_cast<int>(sizeof(MixedPixel));
-  const auto* foregroundLine = reinterpret_cast<const MixedPixel*>(foreground.bits());
-  const int foregroundStride = foreground.bytesPerLine() / static_cast<int>(sizeof(MixedPixel));
-  const int width = mixedImage.width();
-  const int height = mixedImage.height();
-  const auto msb = uint32_t(0x00ffffff);
-
-  for (int y = 0; y < height; ++y) {
-    for (int x = 0; x < width; ++x) {
-      if ((foregroundLine[x] & msb) != msb) {
-        mixedLine[x] = foregroundLine[x];
-      }
-    }
-    mixedLine += mixedStride;
-    foregroundLine += foregroundStride;
-  }
-}
-
-template <>
-void combineImagesColor<uint8_t>(QImage& mixedImage, const QImage& foreground) {
-  auto* mixedLine = mixedImage.bits();
-  const int mixedStride = mixedImage.bytesPerLine();
-  const auto* foregroundLine = foreground.bits();
-  const int foregroundStride = foreground.bytesPerLine();
-  const int width = mixedImage.width();
-  const int height = mixedImage.height();
-
-  // Both images are grayscale (index i is gray i), so white is 0xff.
-  // White foreground pixels are transparent, as in the 32-bit version.
-  for (int y = 0; y < height; ++y) {
-    for (int x = 0; x < width; ++x) {
-      if (foregroundLine[x] != 0xff) {
-        mixedLine[x] = foregroundLine[x];
-      }
-    }
-    mixedLine += mixedStride;
-    foregroundLine += foregroundStride;
-  }
-}
-
-template <typename MixedPixel, typename ForegroundPixel>
-void combineImagesColor(QImage& mixedImage, const QImage& foreground);
-
-template <>
-void combineImagesColor<uint32_t, uint8_t>(QImage& mixedImage, const QImage& foreground) {
-  auto* mixedLine = reinterpret_cast<uint32_t*>(mixedImage.bits());
-  const int mixedStride = mixedImage.bytesPerLine() / static_cast<int>(sizeof(uint32_t));
-  const auto* foregroundLine = foreground.bits();
-  const int foregroundStride = foreground.bytesPerLine();
-  const int width = mixedImage.width();
-  const int height = mixedImage.height();
-  const auto msb = uint32_t(0x00ffffff);
-
-  const QVector<QRgb> foregroundPalette = foreground.colorTable();
-
-  for (int y = 0; y < height; ++y) {
-    for (int x = 0; x < width; ++x) {
-      const uint8_t idx = foregroundLine[x];
-      if (idx >= foregroundPalette.size()) {
-        throw std::invalid_argument("ImageCombination: color index out of palette range.");
-      }
-      uint32_t color = foregroundPalette[idx];
-      if ((color & msb) != msb) {
-        mixedLine[x] = color;
-      }
-    }
-    mixedLine += mixedStride;
-    foregroundLine += foregroundStride;
+template <typename T1, typename T2>
+inline void checkImagesHaveEqualSize(const T1& image1, const T2& image2) {
+  if (image1.size() != image2.size()) {
+    throw std::invalid_argument("ImageCombination: images size don't match.");
   }
 }
 
@@ -244,452 +127,266 @@ std::vector<uint8_t> mergeForegroundPalette(QImage& mixedImage, const QVector<ui
   return toMixedIndex;
 }
 
-template <>
-void combineImagesColor<uint8_t, uint8_t>(QImage& mixedImage, const QImage& foreground) {
-  auto* mixedLine = mixedImage.bits();
-  const int mixedStride = mixedImage.bytesPerLine();
-  const auto* foregroundLine = foreground.bits();
-  const int foregroundStride = foreground.bytesPerLine();
-  const int width = mixedImage.width();
-  const int height = mixedImage.height();
-  const auto msb = uint32_t(0x00ffffff);
-
-  const QVector<uint32_t> foregroundPalette = foreground.colorTable();
-  const std::vector<uint8_t> toMixedIndex = mergeForegroundPalette(mixedImage, foregroundPalette);
-
-  for (int y = 0; y < height; ++y) {
-    for (int x = 0; x < width; ++x) {
-      const uint8_t idx = foregroundLine[x];
-      if (idx >= foregroundPalette.size()) {
-        throw std::invalid_argument("ImageCombination: color index out of palette range.");
-      }
-      uint32_t color = foregroundPalette[idx];
-      if ((color & msb) != msb) {
-        mixedLine[x] = toMixedIndex[idx];
-      }
+// Changes to the palette must be committed before obtaining a writable pixel pointer
+// or after the last write, because setColorTable() can detach a shared QImage.
+class PaletteWriter {
+ public:
+  explicit PaletteWriter(const QImage& image)
+      : m_palette(image.colorTable()), m_indices(buildColorToIndexMap(m_palette)) {
+    if (m_palette.isEmpty()) {
+      throw std::invalid_argument("ImageCombination: empty color table.");
     }
-    mixedLine += mixedStride;
-    foregroundLine += foregroundStride;
   }
+
+  uint8_t index(QRgb color) { return resolveOrAddPaletteIndex(m_palette, m_indices, color); }
+
+  void commit(QImage& image) const {
+    if (image.colorCount() != m_palette.size()) {
+      image.setColorTable(m_palette);
+    }
+  }
+
+ private:
+  QVector<uint32_t> m_palette;
+  std::unordered_map<uint32_t, uint8_t> m_indices;
+};
+
+inline bool bitSet(const uint32_t* row, int x) {
+  return (row[x >> 5] & (0x80000000u >> (x & 31))) != 0;
 }
 
-template <>
-void combineImagesColor<uint8_t, uint32_t>(QImage& mixedImage, const QImage& foreground) {
-  QVector<uint32_t> mixedPalette = mixedImage.colorTable();
-  if (mixedPalette.isEmpty()) {
-    throw std::invalid_argument("ImageCombination: empty color table.");
-  }
-  const int initialPaletteSize = mixedPalette.size();
-  std::unordered_map<uint32_t, uint8_t> colorToIndex = buildColorToIndexMap(mixedPalette);
-
-  auto* mixedLine = mixedImage.bits();
-  const int mixedStride = mixedImage.bytesPerLine();
-  const auto* foregroundLine = reinterpret_cast<const uint32_t*>(foreground.bits());
-  const int foregroundStride = foreground.bytesPerLine() / static_cast<int>(sizeof(uint32_t));
-  const int width = mixedImage.width();
-  const int height = mixedImage.height();
-  const auto msb = uint32_t(0x00ffffff);
-
-  for (int y = 0; y < height; ++y) {
-    for (int x = 0; x < width; ++x) {
-      const uint32_t color = foregroundLine[x];
-      if ((color & msb) != msb) {
-        mixedLine[x] = resolveOrAddPaletteIndex(mixedPalette, colorToIndex, color);
-      }
-    }
-    mixedLine += mixedStride;
-    foregroundLine += foregroundStride;
-  }
-
-  if (mixedPalette.size() != initialPaletteSize) {
-    mixedImage.setColorTable(mixedPalette);
-  }
-}
-
-template <typename MixedPixel>
-void combineImagesColor(QImage& mixedImage, const QImage& foreground, const BinaryImage& mask) {
-  auto* mixedLine = reinterpret_cast<MixedPixel*>(mixedImage.bits());
-  const int mixedStride = mixedImage.bytesPerLine() / static_cast<int>(sizeof(MixedPixel));
-  const auto* foregroundLine = reinterpret_cast<const MixedPixel*>(foreground.bits());
-  const int foregroundStride = foreground.bytesPerLine() / static_cast<int>(sizeof(MixedPixel));
-  const uint32_t* maskLine = mask.data();
-  const int maskStride = mask.wordsPerLine();
-  const int width = mixedImage.width();
-  const int height = mixedImage.height();
-  const uint32_t msb = uint32_t(1) << 31;
-
-  for (int y = 0; y < height; ++y) {
-    for (int x = 0; x < width; ++x) {
-      if (maskLine[x >> 5] & (msb >> (x & 31))) {
-        mixedLine[x] = foregroundLine[x];
-      }
-    }
-    mixedLine += mixedStride;
-    foregroundLine += foregroundStride;
-    maskLine += maskStride;
-  }
-}
-
-template <typename MixedPixel, typename ForegroundPixel>
-void combineImagesColor(QImage& mixedImage, const QImage& foreground, const BinaryImage& mask);
-
-template <>
-void combineImagesColor<uint32_t, uint8_t>(QImage& mixedImage, const QImage& foreground, const BinaryImage& mask) {
-  auto* mixedLine = reinterpret_cast<uint32_t*>(mixedImage.bits());
-  const int mixedStride = mixedImage.bytesPerLine() / static_cast<int>(sizeof(uint32_t));
-  const auto* foregroundLine = foreground.bits();
-  const int foregroundStride = foreground.bytesPerLine();
-  const uint32_t* maskLine = mask.data();
-  const int maskStride = mask.wordsPerLine();
-  const int width = mixedImage.width();
-  const int height = mixedImage.height();
-  const uint32_t msb = uint32_t(1) << 31;
-
-  const QVector<QRgb> foregroundPalette = foreground.colorTable();
-
-  for (int y = 0; y < height; ++y) {
-    for (int x = 0; x < width; ++x) {
-      if (maskLine[x >> 5] & (msb >> (x & 31))) {
-        const uint8_t idx = foregroundLine[x];
-        if (idx >= foregroundPalette.size()) {
-          throw std::invalid_argument("ImageCombination: color index out of palette range.");
-        }
-        mixedLine[x] = foregroundPalette[idx];
-      }
-    }
-    mixedLine += mixedStride;
-    foregroundLine += foregroundStride;
-    maskLine += maskStride;
-  }
-}
-
-template <>
-void combineImagesColor<uint8_t, uint8_t>(QImage& mixedImage, const QImage& foreground, const BinaryImage& mask) {
-  auto* mixedLine = mixedImage.bits();
-  const int mixedStride = mixedImage.bytesPerLine();
-  const auto* foregroundLine = foreground.bits();
-  const int foregroundStride = foreground.bytesPerLine();
-  const uint32_t* maskLine = mask.data();
-  const int maskStride = mask.wordsPerLine();
-  const int width = mixedImage.width();
-  const int height = mixedImage.height();
-  const uint32_t msb = uint32_t(1) << 31;
-
-  const QVector<uint32_t> foregroundPalette = foreground.colorTable();
-  const std::vector<uint8_t> toMixedIndex = mergeForegroundPalette(mixedImage, foregroundPalette);
-
-  for (int y = 0; y < height; ++y) {
-    for (int x = 0; x < width; ++x) {
-      if (maskLine[x >> 5] & (msb >> (x & 31))) {
-        const uint8_t idx = foregroundLine[x];
-        if (idx >= foregroundPalette.size()) {
-          throw std::invalid_argument("ImageCombination: color index out of palette range.");
-        }
-        mixedLine[x] = toMixedIndex[idx];
-      }
-    }
-    mixedLine += mixedStride;
-    foregroundLine += foregroundStride;
-    maskLine += maskStride;
-  }
-}
-
-template <>
-void combineImagesColor<uint8_t, uint32_t>(QImage& mixedImage, const QImage& foreground, const BinaryImage& mask) {
-  QVector<uint32_t> mixedPalette = mixedImage.colorTable();
-  if (mixedPalette.isEmpty()) {
-    throw std::invalid_argument("ImageCombination: empty color table.");
-  }
-  const int initialPaletteSize = mixedPalette.size();
-  std::unordered_map<uint32_t, uint8_t> colorToIndex = buildColorToIndexMap(mixedPalette);
-
-  auto* mixedLine = mixedImage.bits();
-  const int mixedStride = mixedImage.bytesPerLine();
-  const auto* foregroundLine = reinterpret_cast<const uint32_t*>(foreground.bits());
-  const int foregroundStride = foreground.bytesPerLine() / static_cast<int>(sizeof(uint32_t));
-  const uint32_t* maskLine = mask.data();
-  const int maskStride = mask.wordsPerLine();
-  const int width = mixedImage.width();
-  const int height = mixedImage.height();
-  const uint32_t msb = uint32_t(1) << 31;
-
-  for (int y = 0; y < height; ++y) {
-    for (int x = 0; x < width; ++x) {
-      if (maskLine[x >> 5] & (msb >> (x & 31))) {
-        mixedLine[x] = resolveOrAddPaletteIndex(mixedPalette, colorToIndex, foregroundLine[x]);
-      }
-    }
-    mixedLine += mixedStride;
-    foregroundLine += foregroundStride;
-    maskLine += maskStride;
-  }
-
-  if (mixedPalette.size() != initialPaletteSize) {
-    mixedImage.setColorTable(mixedPalette);
-  }
-}
-
-template <typename MixedPixel>
-void applyMask(QImage& image, const BinaryImage& bwMask, const BWColor fillingColor = WHITE) {
-  auto* imageLine = reinterpret_cast<MixedPixel*>(image.bits());
-  const int imageStride = image.bytesPerLine() / static_cast<int>(sizeof(MixedPixel));
-  const uint32_t* bwMaskLine = bwMask.data();
-  const int bwMaskStride = bwMask.wordsPerLine();
+// A mask selects pixels even when they are white. Without it, white is transparent.
+// Choose the loop once per image so the unmasked path never reads a mask.
+template <typename Dest, typename Src, bool Masked, typename Copy>
+void overlay(QImage& image, const QImage& foreground, const BinaryImage* mask, Copy copy) {
+  auto* dst = reinterpret_cast<Dest*>(image.bits());
+  const auto* src = reinterpret_cast<const Src*>(foreground.constBits());
+  const int dstStride = image.bytesPerLine() / sizeof(Dest);
+  const int srcStride = foreground.bytesPerLine() / sizeof(Src);
   const int width = image.width();
   const int height = image.height();
-  const uint32_t msb = uint32_t(1) << 31;
-  // Opaque black in 32 bits; in a gray palette image, both cast to the index of black or white.
-  const auto fillingPixel = static_cast<MixedPixel>((fillingColor == WHITE) ? 0xffffffff : 0xff000000);
-
+  const uint32_t* selection = mask ? mask->data() : nullptr;
   for (int y = 0; y < height; ++y) {
-    for (int x = 0; x < width; ++x) {
-      if (!(bwMaskLine[x >> 5] & (msb >> (x & 31)))) {
-        imageLine[x] = fillingPixel;
+    if constexpr (Masked) {
+      // Visit selected pixels left to right: palette insertion depends on this order.
+      // Handle a partial final word separately because padding bits may be set.
+      int x = 0;
+      for (; x <= width - 32; x += 32) {
+        uint32_t bits = selection[x >> 5];
+        if (bits == 0xffffffffu) {
+          for (int i = x; i < x + 32; ++i) {
+            copy(dst[i], src[i]);
+          }
+        } else {
+          while (bits) {
+            const int offset = qCountLeadingZeroBits(bits);
+            copy(dst[x + offset], src[x + offset]);
+            bits ^= 0x80000000u >> offset;
+          }
+        }
+      }
+      for (; x < width; ++x) {
+        if (bitSet(selection, x)) {
+          copy(dst[x], src[x]);
+        }
+      }
+      selection += mask->wordsPerLine();
+    } else {
+      int x = 0;
+      // Four independent copies reduce loop overhead for same-width pixels.
+      if constexpr (sizeof(Src) == sizeof(Dest)) {
+        for (; x <= width - 4; x += 4) {
+          copy(dst[x], src[x]);
+          copy(dst[x + 1], src[x + 1]);
+          copy(dst[x + 2], src[x + 2]);
+          copy(dst[x + 3], src[x + 3]);
+        }
+      }
+      for (; x < width; ++x) {
+        copy(dst[x], src[x]);
       }
     }
-    imageLine += imageStride;
-    bwMaskLine += bwMaskStride;
-  }
-}
-}  // namespace impl
-
-namespace {
-inline void checkImageFormatSupported(const QImage& image) {
-  if ((image.format() != QImage::Format_Indexed8) && (image.format() != QImage::Format_RGB32)
-      && (image.format() != QImage::Format_ARGB32)) {
-    throw std::invalid_argument("ImageCombination: wrong image format.");
+    dst += dstStride;
+    src += srcStride;
   }
 }
 
-template <typename T1, typename T2>
-inline void checkImagesHaveEqualSize(const T1& image1, const T2& image2) {
-  if (image1.size() != image2.size()) {
-    throw std::invalid_argument("ImageCombination: images size don't match.");
+inline bool isWhite(QRgb color) {
+  return (color & 0x00ffffffu) == 0x00ffffffu;
+}
+
+template <bool Masked>
+void combineColor(QImage& image, const QImage& foreground, const BinaryImage* mask) {
+  checkImageFormatSupported(foreground);
+  const bool indexed = image.format() == QImage::Format_Indexed8;
+  if (foreground.format() != QImage::Format_Indexed8) {
+    if (indexed) {
+      PaletteWriter palette(image);
+      overlay<uint8_t, QRgb, Masked>(image, foreground, mask, [&](uint8_t& dst, QRgb color) {
+        if (Masked || !isWhite(color)) {
+          dst = palette.index(color);
+        }
+      });
+      palette.commit(image);
+    } else {
+      overlay<QRgb, QRgb, Masked>(image, foreground, mask, [](QRgb& dst, QRgb color) {
+        if (Masked || !isWhite(color)) {
+          dst = color;
+        }
+      });
+    }
+    return;
+  }
+
+  if (indexed && isIdentityGray(image) && isIdentityGray(foreground)) {
+    overlay<uint8_t, uint8_t, Masked>(image, foreground, mask, [](uint8_t& dst, uint8_t gray) {
+      if (Masked || gray != 255) {
+        dst = gray;
+      }
+    });
+    return;
+  }
+
+  const auto palette = foreground.colorTable();
+  const auto lookup = [colors = palette.constData(), count = palette.size()](uint8_t index) {
+    if (index >= count) {
+      throw std::invalid_argument("ImageCombination: color index out of palette range.");
+    }
+    return colors[index];
+  };
+  if (indexed) {
+    const auto indices = mergeForegroundPalette(image, palette);
+    overlay<uint8_t, uint8_t, Masked>(image, foreground, mask, [&](uint8_t& dst, uint8_t index) {
+      const QRgb color = lookup(index);
+      if (Masked || !isWhite(color)) {
+        dst = indices[index];
+      }
+    });
+  } else {
+    overlay<QRgb, uint8_t, Masked>(image, foreground, mask, [&](QRgb& dst, uint8_t index) {
+      const QRgb color = lookup(index);
+      if (Masked || !isWhite(color)) {
+        dst = color;
+      }
+    });
   }
 }
 
-template <typename T1, typename T2, typename T3>
-inline void checkImagesHaveEqualSize(const T1& image1, const T2& image2, const T3& image3) {
-  if ((image1.size() != image2.size()) || (image1.size() != image3.size())) {
-    throw std::invalid_argument("ImageCombination: images size don't match.");
+template <bool Invert, typename Pixel>
+void fillBits(QImage& image, const BinaryImage& bits, Pixel value) {
+  auto* dst = reinterpret_cast<Pixel*>(image.bits());
+  const int stride = image.bytesPerLine() / sizeof(Pixel);
+  const uint32_t* row = bits.data();
+  const int width = image.width();
+  const int height = image.height();
+  for (int y = 0; y < height; ++y) {
+    for (int x = 0; x < width; ++x) {
+      if (bitSet(row, x) != Invert) {
+        dst[x] = value;
+      }
+    }
+    dst += stride;
+    row += bits.wordsPerLine();
+  }
+}
+
+template <bool Invert>
+void fillBinary(QImage& image, const BinaryImage& bits, QRgb color) {
+  if (image.format() != QImage::Format_Indexed8) {
+    fillBits<Invert>(image, bits, color);
+  } else if (isIdentityGray(image)) {
+    fillBits<Invert>(image, bits, static_cast<uint8_t>(color));
+  } else {
+    PaletteWriter palette(image);
+    const uint8_t index = palette.index(color);
+    palette.commit(image);
+    fillBits<Invert>(image, bits, index);
+  }
+}
+
+template <typename Pixel>
+void overlayMono(QImage& image, const BinaryImage& foreground, const BinaryImage& mask, Pixel black, Pixel white) {
+  auto* dst = reinterpret_cast<Pixel*>(image.bits());
+  const int stride = image.bytesPerLine() / sizeof(Pixel);
+  const uint32_t* src = foreground.data();
+  const uint32_t* selection = mask.data();
+  const int width = image.width();
+  const int height = image.height();
+  for (int y = 0; y < height; ++y) {
+    for (int x = 0; x < width; ++x) {
+      if (bitSet(selection, x)) {
+        dst[x] = bitSet(src, x) ? black : white;
+      }
+    }
+    dst += stride;
+    src += foreground.wordsPerLine();
+    selection += mask.wordsPerLine();
+  }
+}
+
+void combineMono(QImage& image, const BinaryImage& foreground, const BinaryImage* mask) {
+  constexpr QRgb black = 0xff000000u;
+  constexpr QRgb white = 0xffffffffu;
+  if (!mask) {
+    fillBinary<false>(image, foreground, black);
+  } else if (image.format() != QImage::Format_Indexed8) {
+    overlayMono(image, foreground, *mask, black, white);
+  } else if (isIdentityGray(image)) {
+    overlayMono<uint8_t>(image, foreground, *mask, 0, 255);
+  } else {
+    PaletteWriter palette(image);
+    const uint8_t blackIndex = palette.index(black);
+    const uint8_t whiteIndex = palette.index(white);
+    palette.commit(image);
+    overlayMono(image, foreground, *mask, blackIndex, whiteIndex);
+  }
+}
+
+void combine(QImage& image, const QImage& foreground, const BinaryImage* mask) {
+  if (foreground.format() == QImage::Format_Mono || foreground.format() == QImage::Format_MonoLSB) {
+    combineMono(image, BinaryImage(foreground), mask);
+  } else if (mask) {
+    combineColor<true>(image, foreground, mask);
+  } else {
+    combineColor<false>(image, foreground, nullptr);
   }
 }
 }  // namespace
-
-namespace impl {
-void combineImagesMonoIndexed8(QImage& mixedImage, const BinaryImage& foreground) {
-  QVector<uint32_t> mixedPalette = mixedImage.colorTable();
-  if (mixedPalette.isEmpty()) {
-    throw std::invalid_argument("ImageCombination: empty color table.");
-  }
-  const int initialPaletteSize = mixedPalette.size();
-  std::unordered_map<uint32_t, uint8_t> colorToIndex = buildColorToIndexMap(mixedPalette);
-  const uint8_t blackIndex = resolveOrAddPaletteIndex(mixedPalette, colorToIndex, 0xff000000u);
-  if (mixedPalette.size() != initialPaletteSize) {
-    mixedImage.setColorTable(mixedPalette);
-  }
-
-  auto* mixedLine = mixedImage.bits();
-  const int mixedStride = mixedImage.bytesPerLine();
-  const uint32_t* foregroundLine = foreground.data();
-  const int foregroundStride = foreground.wordsPerLine();
-  const int width = mixedImage.width();
-  const int height = mixedImage.height();
-  const uint32_t msb = uint32_t(1) << 31;
-
-  for (int y = 0; y < height; ++y) {
-    for (int x = 0; x < width; ++x) {
-      if (foregroundLine[x >> 5] & (msb >> (x & 31))) {
-        mixedLine[x] = blackIndex;
-      }
-    }
-    mixedLine += mixedStride;
-    foregroundLine += foregroundStride;
-  }
-}
-
-void combineImagesMonoIndexed8(QImage& mixedImage, const BinaryImage& foreground, const BinaryImage& mask) {
-  QVector<uint32_t> mixedPalette = mixedImage.colorTable();
-  if (mixedPalette.isEmpty()) {
-    throw std::invalid_argument("ImageCombination: empty color table.");
-  }
-  const int initialPaletteSize = mixedPalette.size();
-  std::unordered_map<uint32_t, uint8_t> colorToIndex = buildColorToIndexMap(mixedPalette);
-  const uint8_t blackIndex = resolveOrAddPaletteIndex(mixedPalette, colorToIndex, 0xff000000u);
-  const uint8_t whiteIndex = resolveOrAddPaletteIndex(mixedPalette, colorToIndex, 0xffffffffu);
-  if (mixedPalette.size() != initialPaletteSize) {
-    mixedImage.setColorTable(mixedPalette);
-  }
-
-  auto* mixedLine = mixedImage.bits();
-  const int mixedStride = mixedImage.bytesPerLine();
-  const uint32_t* foregroundLine = foreground.data();
-  const int foregroundStride = foreground.wordsPerLine();
-  const uint32_t* maskLine = mask.data();
-  const int maskStride = mask.wordsPerLine();
-  const int width = mixedImage.width();
-  const int height = mixedImage.height();
-  const uint32_t msb = uint32_t(1) << 31;
-
-  for (int y = 0; y < height; ++y) {
-    for (int x = 0; x < width; ++x) {
-      if (maskLine[x >> 5] & (msb >> (x & 31))) {
-        mixedLine[x] = (foregroundLine[x >> 5] & (msb >> (x & 31))) ? blackIndex : whiteIndex;
-      }
-    }
-    mixedLine += mixedStride;
-    foregroundLine += foregroundStride;
-    maskLine += maskStride;
-  }
-}
-
-void applyMaskIndexed8(QImage& image, const BinaryImage& bwMask, const BWColor fillingColor) {
-  QVector<uint32_t> palette = image.colorTable();
-  if (palette.isEmpty()) {
-    throw std::invalid_argument("ImageCombination: empty color table.");
-  }
-  const int initialPaletteSize = palette.size();
-  std::unordered_map<uint32_t, uint8_t> colorToIndex = buildColorToIndexMap(palette);
-  const uint8_t fillIdx
-      = resolveOrAddPaletteIndex(palette, colorToIndex, (fillingColor == WHITE) ? 0xffffffffu : 0xff000000u);
-  if (palette.size() != initialPaletteSize) {
-    image.setColorTable(palette);
-  }
-
-  auto* imageLine = image.bits();
-  const int imageStride = image.bytesPerLine();
-  const uint32_t* bwMaskLine = bwMask.data();
-  const int bwMaskStride = bwMask.wordsPerLine();
-  const int width = image.width();
-  const int height = image.height();
-  const uint32_t msb = uint32_t(1) << 31;
-
-  for (int y = 0; y < height; ++y) {
-    for (int x = 0; x < width; ++x) {
-      if (!(bwMaskLine[x >> 5] & (msb >> (x & 31)))) {
-        imageLine[x] = fillIdx;
-      }
-    }
-    imageLine += imageStride;
-    bwMaskLine += bwMaskStride;
-  }
-}
-
-void combineImagesMono(QImage& mixedImage, const BinaryImage& foreground) {
-  if (mixedImage.format() == QImage::Format_Indexed8) {
-    if (isIdentityGray(mixedImage)) {
-      combineImagesMono<uint8_t>(mixedImage, foreground);
-    } else {
-      combineImagesMonoIndexed8(mixedImage, foreground);
-    }
-  } else {
-    combineImagesMono<uint32_t>(mixedImage, foreground);
-  }
-}
-
-void combineImagesMono(QImage& mixedImage, const BinaryImage& foreground, const BinaryImage& mask) {
-  if (mixedImage.format() == QImage::Format_Indexed8) {
-    if (isIdentityGray(mixedImage)) {
-      combineImagesMono<uint8_t>(mixedImage, foreground, mask);
-    } else {
-      combineImagesMonoIndexed8(mixedImage, foreground, mask);
-    }
-  } else {
-    combineImagesMono<uint32_t>(mixedImage, foreground, mask);
-  }
-}
-
-void combineImagesColor(QImage& mixedImage, const QImage& foreground) {
-  if (mixedImage.format() == QImage::Format_Indexed8) {
-    if ((foreground.format() == QImage::Format_RGB32) || (foreground.format() == QImage::Format_ARGB32)) {
-      combineImagesColor<uint8_t, uint32_t>(mixedImage, foreground);
-    } else if (isIdentityGray(mixedImage) && isIdentityGray(foreground)) {
-      combineImagesColor<uint8_t>(mixedImage, foreground);
-    } else {
-      combineImagesColor<uint8_t, uint8_t>(mixedImage, foreground);
-    }
-  } else {
-    if ((foreground.format() == QImage::Format_RGB32) || (foreground.format() == QImage::Format_ARGB32)) {
-      combineImagesColor<uint32_t>(mixedImage, foreground);
-    } else {
-      combineImagesColor<uint32_t, uint8_t>(mixedImage, foreground);
-    }
-  }
-}
-
-void combineImagesColor(QImage& mixedImage, const QImage& foreground, const BinaryImage& mask) {
-  if (mixedImage.format() == QImage::Format_Indexed8) {
-    if ((foreground.format() == QImage::Format_RGB32) || (foreground.format() == QImage::Format_ARGB32)) {
-      combineImagesColor<uint8_t, uint32_t>(mixedImage, foreground, mask);
-    } else if (isIdentityGray(mixedImage) && isIdentityGray(foreground)) {
-      combineImagesColor<uint8_t>(mixedImage, foreground, mask);
-    } else {
-      combineImagesColor<uint8_t, uint8_t>(mixedImage, foreground, mask);
-    }
-  } else {
-    if ((foreground.format() == QImage::Format_RGB32) || (foreground.format() == QImage::Format_ARGB32)) {
-      combineImagesColor<uint32_t>(mixedImage, foreground, mask);
-    } else {
-      combineImagesColor<uint32_t, uint8_t>(mixedImage, foreground, mask);
-    }
-  }
-}
-
-void applyMask(QImage& image, const BinaryImage& bwMask, const BWColor fillingColor) {
-  if (image.format() == QImage::Format_Indexed8) {
-    if (isIdentityGray(image)) {
-      applyMask<uint8_t>(image, bwMask, fillingColor);
-    } else {
-      applyMaskIndexed8(image, bwMask, fillingColor);
-    }
-  } else {
-    applyMask<uint32_t>(image, bwMask, fillingColor);
-  }
-}
-}  // namespace impl
 
 void combineImages(QImage& mixedImage, const BinaryImage& foreground) {
   checkImageFormatSupported(mixedImage);
   checkImagesHaveEqualSize(mixedImage, foreground);
 
-  impl::combineImagesMono(mixedImage, foreground);
+  combineMono(mixedImage, foreground, nullptr);
 }
 
 void combineImages(QImage& mixedImage, const BinaryImage& foreground, const BinaryImage& mask) {
   checkImageFormatSupported(mixedImage);
-  checkImagesHaveEqualSize(mixedImage, foreground, mask);
+  checkImagesHaveEqualSize(mixedImage, foreground);
+  checkImagesHaveEqualSize(mixedImage, mask);
 
-  impl::combineImagesMono(mixedImage, foreground, mask);
+  combineMono(mixedImage, foreground, &mask);
 }
 
 void combineImages(QImage& mixedImage, const QImage& foreground) {
   checkImageFormatSupported(mixedImage);
   checkImagesHaveEqualSize(mixedImage, foreground);
 
-  if ((foreground.format() == QImage::Format_Mono) || (foreground.format() == QImage::Format_MonoLSB)) {
-    impl::combineImagesMono(mixedImage, BinaryImage(foreground));
-  } else {
-    checkImageFormatSupported(foreground);
-    impl::combineImagesColor(mixedImage, foreground);
-  }
+  combine(mixedImage, foreground, nullptr);
 }
 
 void combineImages(QImage& mixedImage, const QImage& foreground, const BinaryImage& mask) {
   checkImageFormatSupported(mixedImage);
-  checkImagesHaveEqualSize(mixedImage, foreground, mask);
+  checkImagesHaveEqualSize(mixedImage, foreground);
+  checkImagesHaveEqualSize(mixedImage, mask);
 
-  if ((foreground.format() == QImage::Format_Mono) || (foreground.format() == QImage::Format_MonoLSB)) {
-    impl::combineImagesMono(mixedImage, BinaryImage(foreground), mask);
-  } else {
-    checkImageFormatSupported(foreground);
-    impl::combineImagesColor(mixedImage, foreground, mask);
-  }
+  combine(mixedImage, foreground, &mask);
 }
 
 void applyMask(QImage& image, const BinaryImage& bwMask, const BWColor fillingColor) {
   checkImageFormatSupported(image);
   checkImagesHaveEqualSize(image, bwMask);
 
-  impl::applyMask(image, bwMask, fillingColor);
+  fillBinary<true>(image, bwMask, fillingColor == WHITE ? 0xffffffffu : 0xff000000u);
 }
 }  // namespace imageproc

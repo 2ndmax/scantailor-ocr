@@ -197,6 +197,27 @@ BOOST_AUTO_TEST_CASE(mask_skips_invalid_palette_entries) {
   BOOST_CHECK_THROW(combineImages(target, source), std::invalid_argument);
 }
 
+BOOST_AUTO_TEST_CASE(mask_preserves_palette_order_across_empty_partial_and_full_words) {
+  QImage image(99, 1, QImage::Format_Indexed8);
+  image.setColorTable({qRgb(0, 0, 0)});
+  image.fill(0);
+  QImage source(image.size(), QImage::Format_RGB32);
+  BinaryImage mask(image.size(), BLACK);
+  for (int x = 0; x < image.width(); ++x) {
+    source.setPixel(x, 0, qRgb(x + 1, 0, 0));
+    if (x < 64 && x != 33 && x != 60) {
+      mask.setPixel(x, 0, WHITE);
+    }
+  }
+  combineImages(image, source, mask);
+  int index = 0;
+  for (int x = 0; x < image.width(); ++x) {
+    const bool selected = x == 33 || x == 60 || x >= 64;
+    BOOST_CHECK_EQUAL(image.pixelIndex(x, 0), selected ? ++index : 0);
+    BOOST_CHECK_EQUAL(image.pixel(x, 0), selected ? source.pixel(x, 0) : qRgb(0, 0, 0));
+  }
+}
+
 BOOST_AUTO_TEST_SUITE_END()
 }  // namespace tests
 }  // namespace imageproc
