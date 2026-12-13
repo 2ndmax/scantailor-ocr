@@ -79,6 +79,30 @@ add_subdirectory(gui)
 if (BUILD_TESTS)
   add_subdirectory(tests)
 endif()
+# Each processing stage has a widget-free library and a separate GUI library.
+# NEXT is the downstream stage whose tasks this filter can invoke.
+function(add_processing_filter name)
+  cmake_parse_arguments(STAGE "" "NEXT" "CORE;UI" ${ARGN})
+  set(CMAKE_AUTOUIC ON)
+  set(sources
+      Filter.cpp Filter.h Settings.cpp Settings.h
+      Task.cpp Task.h TaskResult.h ThumbnailData.h
+      CacheDrivenTask.cpp CacheDrivenTask.h Utils.cpp Utils.h
+      ${STAGE_CORE})
+  set(ui_sources
+      FilterUi.cpp ImageView.cpp ImageView.h
+      OptionsWidget.cpp OptionsWidget.h OptionsWidget.ui
+      ${STAGE_UI})
+  list(TRANSFORM ui_sources PREPEND "ui/")
+
+  add_library(${name} STATIC ${sources})
+  target_link_libraries(${name} PUBLIC core_base ${STAGE_NEXT})
+  target_include_directories(${name} PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")
+  add_library(${name}_ui STATIC ${ui_sources})
+  target_link_libraries(${name}_ui PUBLIC ${name} core_gui)
+  translation_sources(scantailor ${sources} ${ui_sources})
+endfunction()
+
 add_subdirectory(filters/fix_orientation)
 add_subdirectory(filters/page_split)
 add_subdirectory(filters/deskew)

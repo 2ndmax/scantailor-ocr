@@ -1,24 +1,11 @@
-set(CMAKE_AUTOUIC ON)
-
-set(ui_files
-    ApplyParamsDialog.ui
-    OptionsWidget.ui
-    OptionsWidgetBinarizationOtsu.ui
-    OptionsWidgetBinarizationLocal.ui
-    PictureZonePropDialog.ui)
-
-# What processes the pages, without widgets.
-set(sources
+add_processing_filter(output
+  CORE
     ImageViewTab.h
     LastImageViewTab.h
-    Filter.cpp Filter.h
     DefaultOutputParams.cpp DefaultOutputParams.h
     OutputParams.cpp OutputParams.h
     OrderByColorModeProvider.cpp OrderByColorModeProvider.h
-    Task.cpp Task.h
-    TaskResult.cpp TaskResult.h
-    ThumbnailData.h
-    CacheDrivenTask.cpp CacheDrivenTask.h
+    TaskResult.cpp
     GeometryCollector.h
     OutputStatusCollector.h
     OutputGenerator.cpp OutputGenerator.h
@@ -30,8 +17,6 @@ set(sources
     OutputRectFinder.cpp OutputRectFinder.h
     OutputZoneOps.cpp OutputZoneOps.h
     OutputMargins.h
-    Settings.cpp Settings.h
-    Utils.cpp Utils.h
     Params.cpp Params.h
     BlackWhiteOptions.cpp BlackWhiteOptions.h
     BlackWhiteBinarization.cpp BlackWhiteBinarization.h
@@ -63,19 +48,12 @@ set(sources
     OutputImagePlain.cpp OutputImagePlain.h
     OutputImageWithForegroundMask.cpp OutputImageWithForegroundMask.h
     OutputImageWithOriginalBackgroundMask.cpp OutputImageWithOriginalBackgroundMask.h
-    OutputImageBuilder.cpp OutputImageBuilder.h ForegroundType.h)
-
-add_library(output STATIC ${sources})
-target_link_libraries(output PUBLIC core_base PRIVATE dewarping)
-target_include_directories(output PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")
-# What the main window shows of the step.
-set(ui_sources
+    OutputImageBuilder.cpp OutputImageBuilder.h ForegroundType.h
+  UI
     ApplyParamsDialog.h
-    ImageView.cpp ImageView.h
     TabbedImageView.cpp TabbedImageView.h
-    OptionsWidget.cpp OptionsWidget.h EnhancementControls.h ColorReductionControls.h
+    EnhancementControls.h ColorReductionControls.h
     PhotoAdjustmentsControls.cpp PhotoAdjustmentsControls.h
-    FilterUi.cpp
     Thumbnail.cpp Thumbnail.h
     BinarizationMethods.cpp BinarizationMethods.h
     PictureZonePropDialog.cpp PictureZonePropDialog.h
@@ -87,14 +65,13 @@ set(ui_sources
     DewarpingMethodBox.cpp DewarpingMethodBox.h
     OptionsWidgetBinarizationOtsu.h
     OptionsWidgetBinarizationLocal.h
-    OptionsWidgetBinarization.cpp OptionsWidgetBinarization.h)
+    OptionsWidgetBinarization.cpp OptionsWidgetBinarization.h
+    ApplyParamsDialog.ui
+    OptionsWidgetBinarizationOtsu.ui
+    OptionsWidgetBinarizationLocal.ui
+    PictureZonePropDialog.ui)
 
-list(TRANSFORM ui_sources PREPEND "ui/")
-list(TRANSFORM ui_files PREPEND "ui/")
-
-add_library(output_ui STATIC ${ui_sources} ${ui_files})
-target_link_libraries(output_ui PUBLIC output core_gui PRIVATE dewarping)
+target_link_libraries(output PRIVATE dewarping)
+target_link_libraries(output_ui PRIVATE dewarping)
 target_include_directories(output PRIVATE "$<TARGET_PROPERTY:TIFF::TIFF,INTERFACE_INCLUDE_DIRECTORIES>")
 target_include_directories(output_ui PRIVATE "$<TARGET_PROPERTY:TIFF::TIFF,INTERFACE_INCLUDE_DIRECTORIES>")
-
-translation_sources(scantailor ${sources} ${ui_sources} ${ui_files})
