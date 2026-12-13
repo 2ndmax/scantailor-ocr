@@ -7,61 +7,21 @@
 
 #include "CoreUtils.h"
 #include "ProjectIdReader.h"
-#include "RelinkedKeys.h"
 
 using namespace core;
 
 namespace deskew {
-Settings::Settings() {
-  m_deviationProvider.setComputeValueByKey([this](const PageId& pageId) -> double {
-    auto it(m_perPageParams.find(pageId));
-    if (it != m_perPageParams.end()) {
-      const Params& params = it->second;
-      return params.deskewAngle();
-    }
-    return NAN;
-  });
-  // The angles are around zero, so the threshold is in degrees.
-  m_deviationProvider.setAbsoluteThreshold(true);
-}
-
-Settings::~Settings() = default;
+// The angles are around zero, so the threshold is in degrees.
+Settings::Settings() : PageSettings([](const Params& params) { return params.deskewAngle(); }, true) {}
 
 void Settings::clear() {
-  QMutexLocker locker(&m_mutex);
-  m_perPageParams.clear();
+  const QMutexLocker lock(&m_mutex);
+  clearLocked();
   m_pendingAutoOblique.clear();
-  m_deviationProvider.clear();
 }
 
 void Settings::performRelinking(const AbstractRelinker& relinker) {
-  QMutexLocker locker(&m_mutex);
-  relinkTables(relinker, m_perPageParams, m_pendingAutoOblique);
-
-  m_deviationProvider.clear();
-  for (const PerPageParams::value_type& kv : m_perPageParams) {
-    m_deviationProvider.addOrUpdate(kv.first);
-  }
-}
-
-void Settings::setPageParams(const PageId& pageId, const Params& params) {
-  QMutexLocker locker(&m_mutex);
-  CoreUtils::mapSetValue(m_perPageParams, pageId, params);
-  m_deviationProvider.addOrUpdate(pageId);
-}
-
-std::unique_ptr<Params> Settings::getPageParams(const PageId& pageId) const {
-  QMutexLocker locker(&m_mutex);
-  return CoreUtils::copyOrNull(m_perPageParams, pageId);
-}
-
-bool Settings::isParamsNull(const PageId& pageId) const {
-  QMutexLocker locker(&m_mutex);
-  return (m_perPageParams.find(pageId) == m_perPageParams.end());
-}
-
-const DeviationProvider<PageId>& Settings::deviationProvider() const {
-  return m_deviationProvider;
+  relink(relinker, m_pendingAutoOblique);
 }
 
 void Settings::setPendingAutoOblique(const PageId& pageId, const bool enabled) {

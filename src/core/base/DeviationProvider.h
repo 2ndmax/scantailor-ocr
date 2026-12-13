@@ -27,8 +27,6 @@ class DeviationProvider {
  public:
   DeviationProvider() = default;
 
-  explicit DeviationProvider(std::function<double(const K&)> computeValueByKey);
-
   /**
    * A value is deviant if it is farther off the mean than \p coefficient standard deviations and
    * than \p threshold. The threshold is a percentage of the mean, or with setAbsoluteThreshold()
@@ -54,15 +52,11 @@ class DeviationProvider {
    */
   std::unordered_map<K, double, Hash> snapshotDeviationValues(const std::vector<K>& keys) const;
 
-  void addOrUpdate(const K& key);
-
   void addOrUpdate(const K& key, double value);
 
   void remove(const K& key);
 
   void clear();
-
-  void setComputeValueByKey(std::function<double(const K&)> computeValueByKey);
 
   /**
    * For values around zero, like angles, a percentage of the mean would be no threshold at all.
@@ -79,7 +73,6 @@ class DeviationProvider {
   }
 
  private:
-  void addOrUpdateLocked(const K& key, double value);
   double getDeviationValueLocked(const K& key) const;
   /**
    * Mean and standard deviation don't say anything useful below this many known values, and
@@ -88,7 +81,6 @@ class DeviationProvider {
   static constexpr std::size_t MIN_VALUES_FOR_STATISTICS = 3;
 
   mutable std::mutex m_mutex;
-  std::function<double(const K&)> m_computeValueByKey;
   std::unordered_map<K, double, Hash> m_keyValueMap;
   bool m_absoluteThreshold = false;
 
@@ -98,11 +90,6 @@ class DeviationProvider {
   mutable double m_meanValue = 0.0;
   mutable double m_standardDeviation = 0.0;
 };
-
-
-template <typename K, typename Hash>
-DeviationProvider<K, Hash>::DeviationProvider(std::function<double(const K&)> computeValueByKey)
-    : m_computeValueByKey(std::move(computeValueByKey)) {}
 
 template <typename K, typename Hash>
 bool DeviationProvider<K, Hash>::isDeviant(const K& key, double coefficient, double threshold, bool defaultVal) const {
@@ -171,7 +158,8 @@ std::unordered_map<K, double, Hash> DeviationProvider<K, Hash>::snapshotDeviatio
 }
 
 template <typename K, typename Hash>
-void DeviationProvider<K, Hash>::addOrUpdateLocked(const K& key, const double value) {
+void DeviationProvider<K, Hash>::addOrUpdate(const K& key, const double value) {
+  const std::lock_guard<std::mutex> locker(m_mutex);
   const auto [it, inserted] = m_keyValueMap.try_emplace(key, value);
   if (!inserted) {
     if ((it->second == value) || (std::isnan(it->second) && std::isnan(value))) {
@@ -180,20 +168,6 @@ void DeviationProvider<K, Hash>::addOrUpdateLocked(const K& key, const double va
     it->second = value;
   }
   m_needUpdate = true;
-}
-
-template <typename K, typename Hash>
-void DeviationProvider<K, Hash>::addOrUpdate(const K& key) {
-  const std::lock_guard<std::mutex> locker(m_mutex);
-
-  addOrUpdateLocked(key, m_computeValueByKey ? m_computeValueByKey(key) : NAN);
-}
-
-template <typename K, typename Hash>
-void DeviationProvider<K, Hash>::addOrUpdate(const K& key, const double value) {
-  const std::lock_guard<std::mutex> locker(m_mutex);
-
-  addOrUpdateLocked(key, value);
 }
 
 template <typename K, typename Hash>
@@ -246,13 +220,6 @@ void DeviationProvider<K, Hash>::update() const {
 }
 
 template <typename K, typename Hash>
-void DeviationProvider<K, Hash>::setComputeValueByKey(std::function<double(const K&)> computeValueByKey) {
-  const std::lock_guard<std::mutex> locker(m_mutex);
-
-  m_computeValueByKey = std::move(computeValueByKey);
-}
-
-template <typename K, typename Hash>
 void DeviationProvider<K, Hash>::setAbsoluteThreshold(const bool absolute) {
   const std::lock_guard<std::mutex> locker(m_mutex);
 
@@ -270,6 +237,5 @@ void DeviationProvider<K, Hash>::clear() {
   m_meanValue = 0.0;
   m_standardDeviation = 0.0;
 }
-
 
 #endif  // SCANTAILOR_CORE_DEVIATIONPROVIDER_H_

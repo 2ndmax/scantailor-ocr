@@ -18,20 +18,19 @@
 using namespace core;
 
 namespace output {
-namespace {
 // An update to a new page starts from defaults. Publish it only after the setter succeeds.
-template <typename Table, typename Update>
-void updatePage(Table& table, const PageId& id, Update update) {
-  const auto it = table.find(id);
-  if (it != table.end()) {
+template <typename Update>
+void Settings::updatePage(const PageId& id, Update update) {
+  const QMutexLocker locker(&m_mutex);
+  const auto it = m_perPageParams.find(id);
+  if (it != m_perPageParams.end()) {
     update(it->second);
     return;
   }
-  typename Table::mapped_type params;
+  Params params;
   update(params);
-  table.emplace(id, std::move(params));
+  m_perPageParams.emplace(id, std::move(params));
 }
-}  // namespace
 
 Settings::Settings()
     : m_defaultPictureZoneProps(initialPictureZoneProps()), m_defaultFillZoneProps(initialFillZoneProps()) {}
@@ -104,43 +103,35 @@ void Settings::setParams(const PageId& pageId, const Params& params) {
 }
 
 void Settings::setColorParams(const PageId& pageId, const ColorParams& prms) {
-  const QMutexLocker locker(&m_mutex);
-  updatePage(m_perPageParams, pageId, [&](Params& params) { params.setColorParams(prms); });
+  updatePage(pageId, [&](Params& params) { params.setColorParams(prms); });
 }
 
 void Settings::setPictureShapeOptions(const PageId& pageId, PictureShapeOptions pictureShapeOptions) {
-  const QMutexLocker locker(&m_mutex);
-  updatePage(m_perPageParams, pageId, [&](Params& params) { params.setPictureShapeOptions(pictureShapeOptions); });
+  updatePage(pageId, [&](Params& params) { params.setPictureShapeOptions(pictureShapeOptions); });
 }
 
 void Settings::setDpi(const PageId& pageId, const Dpi& dpi) {
-  const QMutexLocker locker(&m_mutex);
-  updatePage(m_perPageParams, pageId, [&](Params& params) { params.setOutputDpi(dpi); });
+  updatePage(pageId, [&](Params& params) { params.setOutputDpi(dpi); });
 }
 
 void Settings::setDewarpingOptions(const PageId& pageId, const DewarpingOptions& opt) {
-  const QMutexLocker locker(&m_mutex);
-  updatePage(m_perPageParams, pageId, [&](Params& params) { params.setDewarpingOptions(opt); });
+  updatePage(pageId, [&](Params& params) { params.setDewarpingOptions(opt); });
 }
 
 void Settings::setSplittingOptions(const PageId& pageId, const SplittingOptions& opt) {
-  const QMutexLocker locker(&m_mutex);
-  updatePage(m_perPageParams, pageId, [&](Params& params) { params.setSplittingOptions(opt); });
+  updatePage(pageId, [&](Params& params) { params.setSplittingOptions(opt); });
 }
 
 void Settings::setDistortionModel(const PageId& pageId, const dewarping::DistortionModel& model) {
-  const QMutexLocker locker(&m_mutex);
-  updatePage(m_perPageParams, pageId, [&](Params& params) { params.setDistortionModel(model); });
+  updatePage(pageId, [&](Params& params) { params.setDistortionModel(model); });
 }
 
 void Settings::setDepthPerception(const PageId& pageId, const DepthPerception& depthPerception) {
-  const QMutexLocker locker(&m_mutex);
-  updatePage(m_perPageParams, pageId, [&](Params& params) { params.setDepthPerception(depthPerception); });
+  updatePage(pageId, [&](Params& params) { params.setDepthPerception(depthPerception); });
 }
 
 void Settings::setDespeckleLevel(const PageId& pageId, double level) {
-  const QMutexLocker locker(&m_mutex);
-  updatePage(m_perPageParams, pageId, [&](Params& params) { params.setDespeckleLevel(level); });
+  updatePage(pageId, [&](Params& params) { params.setDespeckleLevel(level); });
 }
 
 std::unique_ptr<OutputParams> Settings::getOutputParams(const PageId& pageId) const {
@@ -231,18 +222,14 @@ bool Settings::isParamsNull(const PageId& pageId) const {
 }
 
 void Settings::setBlackOnWhite(const PageId& pageId, const bool blackOnWhite) {
-  const QMutexLocker locker(&m_mutex);
-  updatePage(m_perPageParams, pageId, [&](Params& params) { params.setBlackOnWhite(blackOnWhite); });
+  updatePage(pageId, [&](Params& params) { params.setBlackOnWhite(blackOnWhite); });
 }
 
 void Settings::setDewarpingResult(const PageId& pageId, const double postDeskewAngle, const bool noModelFound) {
-  const QMutexLocker locker(&m_mutex);
-
-  updatePage(m_perPageParams, pageId, [&](Params& params) {
-    auto options = params.dewarpingOptions();
+  updatePage(pageId, [&](Params& params) {
+    auto& options = params.options().dewarpingOptions;
     options.setPostDeskewAngle(postDeskewAngle);
     options.setNoModelFound(noModelFound);
-    params.setDewarpingOptions(options);
   });
 }
 

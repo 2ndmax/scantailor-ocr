@@ -30,6 +30,7 @@ set(sources
     Despeckle.cpp
     Despeckle.h
     DeviationProvider.h
+    PageSettings.h
     DownscaledImage.cpp
     DownscaledImage.h
     EstimateBackground.cpp

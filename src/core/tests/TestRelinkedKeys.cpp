@@ -12,6 +12,7 @@
 #include <filters/deskew/Settings.h>
 #include <filters/fix_orientation/Settings.h>
 #include <filters/output/Settings.h>
+#include <filters/select_content/Settings.h>
 #include <zones/SerializableSpline.h>
 #include <zones/Zone.h>
 #include <zones/ZoneSet.h>
@@ -29,6 +30,36 @@
 #include "TestHelpers.h"
 
 BOOST_AUTO_TEST_SUITE(RelinkedKeysTestSuite)
+
+BOOST_AUTO_TEST_CASE(test_deviations_follow_relinked_pages_and_disappear_on_clear) {
+  const PageId original(ImageId("/original.tif"));
+  const PageId moved(ImageId("/moved.tif"));
+  const Tests::RenamingRelinker relinker("/original.tif", "/moved.tif");
+
+  deskew::Settings angles;
+  angles.setPageParams(original, deskew::Params(1.0, 0, deskew::Dependencies(), MODE_MANUAL, MODE_AUTO));
+  angles.setPendingAutoOblique(original, false);
+  angles.performRelinking(relinker);
+  BOOST_CHECK_EQUAL(angles.deviationProvider().getDeviationValue(original), -1.0);
+  BOOST_CHECK_EQUAL(angles.deviationProvider().getDeviationValue(moved), 0.0);
+  BOOST_CHECK(!angles.takePendingAutoOblique(original));
+  BOOST_CHECK(!angles.takePendingAutoOblique(moved).value_or(true));
+  angles.clear();
+  BOOST_CHECK_EQUAL(angles.deviationProvider().getDeviationValue(moved), -1.0);
+
+  select_content::Settings content;
+  select_content::Params params{select_content::Dependencies()};
+  content.setPageParams(original, params);
+  BOOST_CHECK_EQUAL(content.deviationProvider().getDeviationValue(original), -1.0);
+  params.setContentSizeMM(QSizeF(30, 40));
+  content.setPageParams(original, params);
+  content.performRelinking(relinker);
+  BOOST_CHECK_EQUAL(content.deviationProvider().getDeviationValue(original), -1.0);
+  BOOST_CHECK_EQUAL(content.deviationProvider().getDeviationValue(moved), 0.0);
+  content.clearPageParams(moved);
+  BOOST_CHECK(content.isParamsNull(moved));
+  BOOST_CHECK_EQUAL(content.deviationProvider().getDeviationValue(moved), -1.0);
+}
 
 BOOST_AUTO_TEST_CASE(test_page_keys_follow_the_moved_file) {
   const ImageId scan("/a/scan.tif", 2);

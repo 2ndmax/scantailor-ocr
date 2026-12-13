@@ -6,7 +6,7 @@
 
 #include <QMutex>
 #include <memory>
-#include <set>
+#include <optional>
 #include <unordered_map>
 
 #include "ImageId.h"
@@ -26,89 +26,63 @@ class Settings {
   DECLARE_NON_COPYABLE(Settings)
 
  private:
-  class BaseRecord {
-    // Member-wise copying is OK.
-    friend class Settings;
+  struct BaseRecord {
+    std::optional<Params> pageParams;
+    std::optional<LayoutType> layout;
 
-   public:
-    BaseRecord();
-
-    const LayoutType* layoutType() const;
-
-    const Params* params() const;
-
-    /**
-     * \brief A record is considered null of it doesn't carry any
-     *        information.
-     */
-    bool isNull() const;
-
-   protected:
-    void setParams(const Params& params);
-
-    void setLayoutType(LayoutType layoutType);
-
-    void clearParams();
-
-    void clearLayoutType();
-
-    /**
-     * \brief Checks if a particular layout type conflicts with PageLayout
-     *        that is part of Params.
-     */
-    bool hasLayoutTypeConflict(LayoutType layoutType) const;
-
-    Params m_params;
-    LayoutType m_layoutType;
-    bool m_paramsValid;
-    bool m_layoutTypeValid;
+    bool hasLayoutTypeConflict(LayoutType type) const {
+      return pageParams && type != AUTO_LAYOUT_TYPE && pageParams->pageLayout().toLayoutType() != type;
+    }
   };
-
 
  public:
   class UpdateAction;
 
-  class Record : public BaseRecord {
-    // Member-wise copying is OK.
+  class Record : private BaseRecord {
+    friend class Settings;
+
    public:
-    explicit Record(LayoutType defaultLayoutType);
+    explicit Record(LayoutType defaultLayoutType) : m_defaultLayoutType(defaultLayoutType) {}
+    Record(const BaseRecord& base, LayoutType defaultLayoutType)
+        : BaseRecord(base), m_defaultLayoutType(defaultLayoutType) {}
 
-    Record(const BaseRecord& baseRecord, LayoutType defaultLayoutType);
-
-    LayoutType combinedLayoutType() const;
-
+    const LayoutType* layoutType() const { return layout ? &*layout : nullptr; }
+    const Params* params() const { return pageParams ? &*pageParams : nullptr; }
+    bool isNull() const { return !layout && !pageParams; }
+    LayoutType combinedLayoutType() const { return layout.value_or(m_defaultLayoutType); }
+    bool hasLayoutTypeConflict() const { return BaseRecord::hasLayoutTypeConflict(combinedLayoutType()); }
     void update(const UpdateAction& action);
-
-    bool hasLayoutTypeConflict() const;
 
    private:
     LayoutType m_defaultLayoutType;
   };
 
-
   class UpdateAction {
     friend class Settings::Record;
 
+    // An untouched field keeps its old value. An explicit clear removes it.
+    template <typename T>
+    struct Change {
+      bool changed = false;
+      std::optional<T> value;
+
+      void apply(std::optional<T>& target) const {
+        if (changed) {
+          target = value;
+        }
+      }
+    };
+
    public:
-    UpdateAction();
-
-    void setLayoutType(LayoutType layoutType);
-
-    void clearLayoutType();
-
-    void setParams(const Params& params);
-
-    void clearParams();
+    void setLayoutType(LayoutType type) { m_layout = {true, type}; }
+    void clearLayoutType() { m_layout = {true, std::nullopt}; }
+    void setParams(const Params& params) { m_params = {true, params}; }
+    void clearParams() { m_params = {true, std::nullopt}; }
 
    private:
-    enum Action { DONT_TOUCH, SET, CLEAR };
-
-    Params m_params;
-    LayoutType m_layoutType;
-    Action m_paramsAction;
-    Action m_layoutTypeAction;
+    Change<LayoutType> m_layout;
+    Change<Params> m_params;
   };
-
 
   Settings();
 
@@ -179,11 +153,8 @@ class Settings {
   using PerPageRecords = std::unordered_map<ImageId, BaseRecord>;
   using PerPageMethods = std::unordered_map<ImageId, SplitDetectionMethod>;
 
-  Record getPageRecordLocked(const ImageId& imageId) const;
-
-  void updatePageLocked(const ImageId& imageId, const UpdateAction& action);
-
-  void updatePageLocked(PerPageRecords::iterator it, const UpdateAction& action);
+  enum class OnConflict { ClearParams, Reject };
+  Record applyUpdate(const ImageId& imageId, const UpdateAction& action, OnConflict policy, bool* conflict);
 
   mutable QMutex m_mutex;
   PerPageRecords m_perPageRecords;

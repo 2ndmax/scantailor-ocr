@@ -3,10 +3,7 @@
 
 #include "Settings.h"
 
-#include <DeviationProvider.h>
-
 #include <QDomElement>
-#include <QMutex>
 #include <algorithm>
 #include <boost/multi_index/composite_key.hpp>
 #include <boost/multi_index/hashed_index.hpp>
@@ -30,8 +27,13 @@ using namespace ::boost;
 using namespace ::boost::multi_index;
 
 namespace page_layout {
-class Settings::Item {
- public:
+namespace {
+double marginDeviationValue(const Params& params) {
+  const Margins& margins = params.hardMarginsMM();
+  return std::sqrt(std::pow(margins.left() + margins.right(), 2) + std::pow(margins.top() + margins.bottom(), 2));
+}
+
+struct Item {
   PageId pageId;
   Params params;
 
@@ -51,75 +53,11 @@ class Settings::Item {
   double influenceHardHeightMM() const { return alignedWithOthers() ? hardHeightMM() : 0.0; }
 };
 
-class Settings::Impl {
- public:
-  Impl();
+}  // namespace
 
-  ~Impl();
-
-  void clear();
-
-  void load(const ProjectIdReader& reader, const QDomElement& filterEl);
-
-  void performRelinking(const AbstractRelinker& relinker);
-
-  void removePagesMissingFrom(const PageSequence& pages);
-
-  bool checkEverythingDefined(const PageSequence& pages, const PageId* ignore) const;
-
-  std::unique_ptr<Params> getPageParams(const PageId& pageId) const;
-
-  bool isParamsNull(const PageId& pageId) const;
-
-  void setPageParams(const PageId& pageId, const Params& params);
-
-  Params updateContentSizeAndGetParams(const PageId& pageId,
-                                       const QRectF& pageRect,
-                                       const QRectF& contentRect,
-                                       const QSizeF& contentSizeMm,
-                                       QSizeF* aggHardSizeBefore,
-                                       QSizeF* aggHardSizeAfter,
-                                       const Margins* hardMarginsMm);
-
-  Margins getHardMarginsMM(const PageId& pageId) const;
-
-  void setHardMarginsMM(const PageId& pageId, const Margins& marginsMm);
-
-  Alignment getPageAlignment(const PageId& pageId) const;
-
-  AggregateSizeChanged setPageAlignment(const PageId& pageId, const Alignment& alignment);
-
-  AggregateSizeChanged setContentSizeMM(const PageId& pageId, const QSizeF& contentSizeMm);
-
-  void invalidateContentSize(const PageId& pageId);
-
-  QSizeF getAggregateHardSizeMM() const;
-
-  QSizeF computeAggregateHardSizeMMLocked() const;
-
-  QSizeF getAggregateHardSizeMM(const PageId& pageId, const QSizeF& hardSizeMm, const Alignment& alignment) const;
-
-  bool isPageAutoMarginsEnabled(const PageId& pageId);
-
-  void setPageAutoMarginsEnabled(const PageId& pageId, bool state);
-
-  const DeviationProvider<PageId>& deviationProvider() const;
-
-  std::vector<Guide> guides() const;
-
-  void setGuides(const std::vector<Guide>& guides);
-
-  OutputSizeOptions outputSizeOptions() const {
-    const QMutexLocker locker(&m_mutex);
-    return m_outputSizeOptions;
-  }
-
-  void setOutputSizeOptions(const OutputSizeOptions& options) {
-    const QMutexLocker locker(&m_mutex);
-    m_outputSizeOptions = options;
-  }
-
- private:
+// Keep Boost.MultiIndex private to this translation unit. Settings holds the
+// lock while reading the indexes or updating a page and its deviation together.
+struct Settings::PageIndex {
   class SequencedTag;
   class DescWidthTag;
   class DescHeightTag;
@@ -141,179 +79,58 @@ class Settings::Impl {
                                                   const_mem_fun<Item, double, &Item::hardHeightMM>>,
                                     composite_key_compare<std::greater<>, std::greater<double>>>>>;
 
-  using UnorderedItems = Container::index<SequencedTag>::type;
-  using DescWidthOrder = Container::index<DescWidthTag>::type;
-  using DescHeightOrder = Container::index<DescHeightTag>::type;
-
-  /**
-   * Applies the modifier to the item of the page. A page without one gets an item with
-   * the default values, which the modifier changes before it is inserted.
-   * Expects m_mutex to be locked.
-   */
-  template <typename Modifier>
-  Container::iterator modifyOrInsertLocked(const PageId& pageId, Modifier modify);
-
-  void clearLocked();
-
-  void setPageParamsLocked(const PageId& pageId, const Params& params);
-
-  mutable QMutex m_mutex;
-  Container m_items;
-  UnorderedItems& m_unorderedItems;
-  DescWidthOrder& m_descWidthOrder;
-  DescHeightOrder& m_descHeightOrder;
+  Container items;
   const Params m_defaults{Margins(10.0, 5.0, 10.0, 5.0), QRectF(), QRectF(), QSizeF(),
                           Alignment(Alignment::TOP, Alignment::HCENTER), false};
-  DeviationProvider<PageId> m_deviationProvider;
-  std::vector<Guide> m_guides;
-  OutputSizeOptions m_outputSizeOptions;
+
+  const Params* find(const PageId& id) const {
+    const auto it = items.find(id);
+    return it == items.end() ? nullptr : &it->params;
+  }
+
+  const Params& paramsOrDefault(const PageId& id) const {
+    const Params* params = find(id);
+    return params ? *params : m_defaults;
+  }
+
+  template <typename Modifier>
+  const Params& modify(const PageId& id, Modifier change) {
+    const auto it = items.find(id);
+    if (it != items.end()) {
+      items.modify(it, [&](Item& item) { change(item.params); });
+      return it->params;
+    }
+    // Insert the final values once, so the ordered indexes only need one update.
+    Item item{id, m_defaults};
+    change(item.params);
+    return items.insert(it, item)->params;
+  }
+
+  QSizeF aggregate() const {
+    if (items.empty()) {
+      return QSizeF(0, 0);
+    }
+    return QSizeF(items.get<DescWidthTag>().begin()->influenceHardWidthMM(),
+                  items.get<DescHeightTag>().begin()->influenceHardHeightMM());
+  }
+
+  QSizeF aggregateWith(const PageId& id, const QSizeF& candidate) const {
+    // At most the first two entries of each index are needed to exclude this page.
+    const auto maximum = [&](const auto& order, double value, auto dimension) {
+      auto it = order.begin();
+      if (it != order.end() && it->pageId == id) {
+        ++it;
+      }
+      return it == order.end() ? value : std::max(value, ((*it).*dimension)());
+    };
+    return QSizeF(maximum(items.get<DescWidthTag>(), candidate.width(), &Item::influenceHardWidthMM),
+                  maximum(items.get<DescHeightTag>(), candidate.height(), &Item::influenceHardHeightMM));
+  }
 };
 
-
-/*=============================== Settings ==================================*/
-
-Settings::Settings() : m_impl(std::make_unique<Impl>()) {}
+Settings::Settings() : m_index(std::make_unique<PageIndex>()) {}
 
 Settings::~Settings() = default;
-
-void Settings::clear() {
-  return m_impl->clear();
-}
-
-void Settings::load(const ProjectIdReader& reader, const QDomElement& filterEl) {
-  m_impl->load(reader, filterEl);
-}
-
-void Settings::performRelinking(const AbstractRelinker& relinker) {
-  m_impl->performRelinking(relinker);
-}
-
-void Settings::removePagesMissingFrom(const PageSequence& pages) {
-  m_impl->removePagesMissingFrom(pages);
-}
-
-bool Settings::checkEverythingDefined(const PageSequence& pages, const PageId* ignore) const {
-  return m_impl->checkEverythingDefined(pages, ignore);
-}
-
-std::unique_ptr<Params> Settings::getPageParams(const PageId& pageId) const {
-  return m_impl->getPageParams(pageId);
-}
-
-void Settings::setPageParams(const PageId& pageId, const Params& params) {
-  return m_impl->setPageParams(pageId, params);
-}
-
-Params Settings::updateContentSizeAndGetParams(const PageId& pageId,
-                                               const QRectF& pageRect,
-                                               const QRectF& contentRect,
-                                               const QSizeF& contentSizeMm,
-                                               QSizeF* aggHardSizeBefore,
-                                               QSizeF* aggHardSizeAfter,
-                                               const Margins* hardMarginsMm) {
-  return m_impl->updateContentSizeAndGetParams(pageId, pageRect, contentRect, contentSizeMm, aggHardSizeBefore,
-                                               aggHardSizeAfter, hardMarginsMm);
-}
-
-Margins Settings::getHardMarginsMM(const PageId& pageId) const {
-  return m_impl->getHardMarginsMM(pageId);
-}
-
-void Settings::setHardMarginsMM(const PageId& pageId, const Margins& marginsMm) {
-  m_impl->setHardMarginsMM(pageId, marginsMm);
-}
-
-Alignment Settings::getPageAlignment(const PageId& pageId) const {
-  return m_impl->getPageAlignment(pageId);
-}
-
-Settings::AggregateSizeChanged Settings::setPageAlignment(const PageId& pageId, const Alignment& alignment) {
-  return m_impl->setPageAlignment(pageId, alignment);
-}
-
-Settings::AggregateSizeChanged Settings::setContentSizeMM(const PageId& pageId, const QSizeF& contentSizeMm) {
-  return m_impl->setContentSizeMM(pageId, contentSizeMm);
-}
-
-void Settings::invalidateContentSize(const PageId& pageId) {
-  return m_impl->invalidateContentSize(pageId);
-}
-
-QSizeF Settings::getAggregateHardSizeMM() const {
-  return m_impl->getAggregateHardSizeMM();
-}
-
-QSizeF Settings::getAggregateHardSizeMM(const PageId& pageId,
-                                        const QSizeF& hardSizeMm,
-                                        const Alignment& alignment) const {
-  return m_impl->getAggregateHardSizeMM(pageId, hardSizeMm, alignment);
-}
-
-
-bool Settings::isPageAutoMarginsEnabled(const PageId& pageId) {
-  return m_impl->isPageAutoMarginsEnabled(pageId);
-}
-
-void Settings::setPageAutoMarginsEnabled(const PageId& pageId, const bool state) {
-  return m_impl->setPageAutoMarginsEnabled(pageId, state);
-}
-
-bool Settings::isParamsNull(const PageId& pageId) const {
-  return m_impl->isParamsNull(pageId);
-}
-
-const DeviationProvider<PageId>& Settings::deviationProvider() const {
-  return m_impl->deviationProvider();
-}
-
-std::vector<Guide> Settings::guides() const {
-  return m_impl->guides();
-}
-
-void Settings::setGuides(const std::vector<Guide>& guides) {
-  m_impl->setGuides(guides);
-}
-
-OutputSizeOptions Settings::outputSizeOptions() const {
-  return m_impl->outputSizeOptions();
-}
-
-void Settings::setOutputSizeOptions(const OutputSizeOptions& options) {
-  m_impl->setOutputSizeOptions(options);
-}
-
-Settings::Impl::Impl()
-    : m_items(),
-      m_unorderedItems(m_items.get<SequencedTag>()),
-      m_descWidthOrder(m_items.get<DescWidthTag>()),
-      m_descHeightOrder(m_items.get<DescHeightTag>()),
-      m_outputSizeOptions() {
-  m_deviationProvider.setComputeValueByKey([this](const PageId& pageId) -> double {
-    auto it = m_items.find(pageId);
-    if (it != m_items.end()) {
-      const Margins& marginsMm = it->params.hardMarginsMM();
-      double horHardMargins = marginsMm.left() + marginsMm.right();
-      double vertHardMargins = marginsMm.top() + marginsMm.bottom();
-      return std::sqrt(std::pow(horHardMargins, 2) + std::pow(vertHardMargins, 2));
-    }
-    return NAN;
-  });
-}
-
-Settings::Impl::~Impl() = default;
-
-template <typename Modifier>
-Settings::Impl::Container::iterator Settings::Impl::modifyOrInsertLocked(const PageId& pageId, Modifier modify) {
-  const Container::iterator it(m_items.find(pageId));
-  if (it != m_items.end()) {
-    m_items.modify(it, modify);
-    return it;
-  }
-  // The item is complete before it is inserted, so it takes its place in the ordered indexes once.
-  Item item{pageId, m_defaults};
-  modify(item);
-  return m_items.insert(it, item);
-}
 
 namespace {
 Settings::AggregateSizeChanged aggregateSizeChange(const QSizeF& before, const QSizeF& after) {
@@ -321,24 +138,24 @@ Settings::AggregateSizeChanged aggregateSizeChange(const QSizeF& before, const Q
 }
 }  // namespace
 
-void Settings::Impl::clear() {
+void Settings::clear() {
   const QMutexLocker locker(&m_mutex);
   clearLocked();
 }
 
-void Settings::Impl::clearLocked() {
-  m_items.clear();
+void Settings::clearLocked() {
+  m_index->items.clear();
   m_deviationProvider.clear();
   // A loaded project sets its own afterwards, a new one takes them from its start values.
   m_outputSizeOptions = OutputSizeOptions();
   m_guides.clear();
 }
 
-void Settings::Impl::performRelinking(const AbstractRelinker& relinker) {
+void Settings::performRelinking(const AbstractRelinker& relinker) {
   QMutexLocker locker(&m_mutex);
-  Container newItems;
+  PageIndex::Container newItems;
 
-  for (const Item& item : m_unorderedItems) {
+  for (const Item& item : m_index->items.get<PageIndex::SequencedTag>()) {
     Item newItem(item);
     newItem.pageId = relinkedKey(item.pageId, relinker);
     // REVIEW-NOTE (2026-10): insert() fails silently for a second item with the same new page id -> one of
@@ -347,15 +164,15 @@ void Settings::Impl::performRelinking(const AbstractRelinker& relinker) {
     newItems.insert(newItem);
   }
 
-  m_items.swap(newItems);
+  m_index->items.swap(newItems);
 
   m_deviationProvider.clear();
-  for (const Item& item : m_unorderedItems) {
-    m_deviationProvider.addOrUpdate(item.pageId);
+  for (const Item& item : m_index->items.get<PageIndex::SequencedTag>()) {
+    m_deviationProvider.addOrUpdate(item.pageId, marginDeviationValue(item.params));
   }
 }
 
-void Settings::Impl::removePagesMissingFrom(const PageSequence& pages) {
+void Settings::removePagesMissingFrom(const PageSequence& pages) {
   const QMutexLocker locker(&m_mutex);
 
   std::vector<PageId> sortedPages;
@@ -366,237 +183,190 @@ void Settings::Impl::removePagesMissingFrom(const PageSequence& pages) {
   }
   std::sort(sortedPages.begin(), sortedPages.end());
 
-  UnorderedItems::const_iterator it(m_unorderedItems.begin());
-  const UnorderedItems::const_iterator end(m_unorderedItems.end());
-  while (it != end) {
+  auto& ordered = m_index->items.get<PageIndex::SequencedTag>();
+  for (auto it = ordered.begin(); it != ordered.end();) {
     if (std::binary_search(sortedPages.begin(), sortedPages.end(), it->pageId)) {
       ++it;
     } else {
       m_deviationProvider.remove(it->pageId);
-      m_unorderedItems.erase(it++);
+      it = ordered.erase(it);
     }
   }
 }
 
-bool Settings::Impl::checkEverythingDefined(const PageSequence& pages, const PageId* ignore) const {
+bool Settings::checkEverythingDefined(const PageSequence& pages, const PageId* ignore) const {
   const QMutexLocker locker(&m_mutex);
 
   for (const PageInfo& pageInfo : pages) {
     if (ignore && (*ignore == pageInfo.id())) {
       continue;
     }
-    const Container::iterator it(m_items.find(pageInfo.id()));
-    if ((it == m_items.end()) || !it->params.contentSizeMM().isValid()) {
+    const Params* params = m_index->find(pageInfo.id());
+    if (!params || !params->contentSizeMM().isValid()) {
       return false;
     }
   }
   return true;
 }
 
-std::unique_ptr<Params> Settings::Impl::getPageParams(const PageId& pageId) const {
+std::unique_ptr<Params> Settings::getPageParams(const PageId& pageId) const {
   const QMutexLocker locker(&m_mutex);
 
-  const Container::iterator it(m_items.find(pageId));
-  if (it == m_items.end()) {
-    return nullptr;
-  }
-  return std::make_unique<Params>(it->params);
+  const Params* params = m_index->find(pageId);
+  return params ? std::make_unique<Params>(*params) : nullptr;
 }
 
-void Settings::Impl::setPageParams(const PageId& pageId, const Params& params) {
+void Settings::setPageParams(const PageId& pageId, const Params& params) {
   const QMutexLocker locker(&m_mutex);
   setPageParamsLocked(pageId, params);
 }
 
-void Settings::Impl::setPageParamsLocked(const PageId& pageId, const Params& params) {
-  const Item newItem{pageId, params};
-
-  const Container::iterator it(m_items.find(pageId));
-  if (it == m_items.end()) {
-    m_items.insert(it, newItem);
+void Settings::setPageParamsLocked(const PageId& pageId, const Params& params) {
+  auto& items = m_index->items;
+  const auto it = items.find(pageId);
+  const Item item{pageId, params};
+  if (it == items.end()) {
+    items.insert(it, item);
   } else {
-    m_items.replace(it, newItem);
+    items.replace(it, item);
   }
-
-  m_deviationProvider.addOrUpdate(pageId);
+  m_deviationProvider.addOrUpdate(pageId, marginDeviationValue(params));
 }
 
-Params Settings::Impl::updateContentSizeAndGetParams(const PageId& pageId,
-                                                     const QRectF& pageRect,
-                                                     const QRectF& contentRect,
-                                                     const QSizeF& contentSizeMm,
-                                                     QSizeF* aggHardSizeBefore,
-                                                     QSizeF* aggHardSizeAfter,
-                                                     const Margins* hardMarginsMm) {
+Params Settings::updateContentSizeAndGetParams(const PageId& pageId,
+                                               const QRectF& pageRect,
+                                               const QRectF& contentRect,
+                                               const QSizeF& contentSizeMm,
+                                               QSizeF* aggHardSizeBefore,
+                                               QSizeF* aggHardSizeAfter,
+                                               const Margins* hardMarginsMm) {
   const QMutexLocker locker(&m_mutex);
 
   if (aggHardSizeBefore) {
-    *aggHardSizeBefore = computeAggregateHardSizeMMLocked();
+    *aggHardSizeBefore = m_index->aggregate();
   }
 
-  const Container::iterator itemIt = modifyOrInsertLocked(pageId, [&](Item& item) {
+  const Params& updated = m_index->modify(pageId, [&](Params& params) {
     if (hardMarginsMm) {
-      item.params.setHardMarginsMM(*hardMarginsMm);
+      params.setHardMarginsMM(*hardMarginsMm);
     }
-    item.params.setContent(contentSizeMm, contentRect);
-    item.params.setPageRect(pageRect);
+    params.setContent(contentSizeMm, contentRect);
+    params.setPageRect(pageRect);
   });
 
   if (aggHardSizeAfter) {
-    *aggHardSizeAfter = computeAggregateHardSizeMMLocked();
+    *aggHardSizeAfter = m_index->aggregate();
   }
 
-  m_deviationProvider.addOrUpdate(pageId);
-  return itemIt->params;
-}  // Settings::Impl::updateContentSizeAndGetParams
+  m_deviationProvider.addOrUpdate(pageId, marginDeviationValue(updated));
+  return updated;
+}  // Settings::updateContentSizeAndGetParams
 
-Margins Settings::Impl::getHardMarginsMM(const PageId& pageId) const {
+Margins Settings::getHardMarginsMM(const PageId& pageId) const {
   const QMutexLocker locker(&m_mutex);
 
-  const Container::iterator it(m_items.find(pageId));
-  if (it == m_items.end()) {
-    return m_defaults.hardMarginsMM();
-  } else {
-    return it->params.hardMarginsMM();
-  }
+  return m_index->paramsOrDefault(pageId).hardMarginsMM();
 }
 
-void Settings::Impl::setHardMarginsMM(const PageId& pageId, const Margins& marginsMm) {
+void Settings::setHardMarginsMM(const PageId& pageId, const Margins& marginsMm) {
   const QMutexLocker locker(&m_mutex);
 
-  modifyOrInsertLocked(pageId, [&](Item& item) { item.params.setHardMarginsMM(marginsMm); });
-  m_deviationProvider.addOrUpdate(pageId);
+  const auto& updated = m_index->modify(pageId, [&](Params& params) { params.setHardMarginsMM(marginsMm); });
+  m_deviationProvider.addOrUpdate(pageId, marginDeviationValue(updated));
 }
 
-Alignment Settings::Impl::getPageAlignment(const PageId& pageId) const {
+Alignment Settings::getPageAlignment(const PageId& pageId) const {
   const QMutexLocker locker(&m_mutex);
 
-  const Container::iterator it(m_items.find(pageId));
-  if (it == m_items.end()) {
-    return m_defaults.alignment();
-  } else {
-    return it->params.alignment();
-  }
+  return m_index->paramsOrDefault(pageId).alignment();
 }
 
-Settings::AggregateSizeChanged Settings::Impl::setPageAlignment(const PageId& pageId, const Alignment& alignment) {
+Settings::AggregateSizeChanged Settings::setPageAlignment(const PageId& pageId, const Alignment& alignment) {
   const QMutexLocker locker(&m_mutex);
 
-  const QSizeF aggSizeBefore(computeAggregateHardSizeMMLocked());
-  modifyOrInsertLocked(pageId, [&](Item& item) { item.params.setAlignment(alignment); });
-  m_deviationProvider.addOrUpdate(pageId);
-  return aggregateSizeChange(aggSizeBefore, computeAggregateHardSizeMMLocked());
+  const QSizeF aggSizeBefore(m_index->aggregate());
+  const auto& updated = m_index->modify(pageId, [&](Params& params) { params.setAlignment(alignment); });
+  m_deviationProvider.addOrUpdate(pageId, marginDeviationValue(updated));
+  return aggregateSizeChange(aggSizeBefore, m_index->aggregate());
 }
 
-Settings::AggregateSizeChanged Settings::Impl::setContentSizeMM(const PageId& pageId, const QSizeF& contentSizeMm) {
+Settings::AggregateSizeChanged Settings::setContentSizeMM(const PageId& pageId, const QSizeF& contentSizeMm) {
   const QMutexLocker locker(&m_mutex);
 
-  const QSizeF aggSizeBefore(computeAggregateHardSizeMMLocked());
+  const QSizeF aggSizeBefore(m_index->aggregate());
   // The page rect stays; the content rect no longer fits the new size.
-  modifyOrInsertLocked(pageId, [&](Item& item) {
-    item.params.setContent(contentSizeMm, QRectF());
+  const auto& updated = m_index->modify(pageId, [&](Params& params) {
+    params.setContent(contentSizeMm, QRectF());
   });
-  m_deviationProvider.addOrUpdate(pageId);
-  return aggregateSizeChange(aggSizeBefore, computeAggregateHardSizeMMLocked());
+  m_deviationProvider.addOrUpdate(pageId, marginDeviationValue(updated));
+  return aggregateSizeChange(aggSizeBefore, m_index->aggregate());
 }
 
-void Settings::Impl::invalidateContentSize(const PageId& pageId) {
+void Settings::invalidateContentSize(const PageId& pageId) {
   const QMutexLocker locker(&m_mutex);
 
-  const Container::iterator it(m_items.find(pageId));
-  if (it != m_items.end()) {
-    m_items.modify(it, [&](Item& item) {
-      item.params.setContent(QSizeF(), QRectF());
-    });
+  auto& items = m_index->items;
+  const auto it = items.find(pageId);
+  if (it != items.end()) {
+    items.modify(it, [](Item& item) { item.params.setContent(QSizeF(), QRectF()); });
   }
-
-  m_deviationProvider.addOrUpdate(pageId);
+  m_deviationProvider.addOrUpdate(pageId, it == items.end() ? NAN : marginDeviationValue(it->params));
 }
 
-QSizeF Settings::Impl::getAggregateHardSizeMM() const {
+QSizeF Settings::getAggregateHardSizeMM() const {
   const QMutexLocker locker(&m_mutex);
-  return computeAggregateHardSizeMMLocked();
+  return m_index->aggregate();
 }
 
-QSizeF Settings::Impl::computeAggregateHardSizeMMLocked() const {
-  if (m_items.empty()) {
-    return QSizeF(0.0, 0.0);
-  }
-
-  const Item& maxWidthItem = *m_descWidthOrder.begin();
-  const Item& maxHeightItem = *m_descHeightOrder.begin();
-
-  const double width = maxWidthItem.influenceHardWidthMM();
-  const double height = maxHeightItem.influenceHardHeightMM();
-  return QSizeF(width, height);
-}
-
-QSizeF Settings::Impl::getAggregateHardSizeMM(const PageId& pageId,
-                                              const QSizeF& hardSizeMm,
-                                              const Alignment& alignment) const {
+QSizeF Settings::getAggregateHardSizeMM(const PageId& pageId,
+                                        const QSizeF& hardSizeMm,
+                                        const Alignment& alignment) const {
   const QMutexLocker locker(&m_mutex);
+  return m_index->aggregateWith(pageId, alignment.isNull() ? QSizeF(0, 0) : hardSizeMm);
+}
 
-  const double candidateW = alignment.isNull() ? 0.0 : hardSizeMm.width();
-  const double candidateH = alignment.isNull() ? 0.0 : hardSizeMm.height();
-  if (m_items.empty()) {
-    return QSizeF(candidateW, candidateH);
-  }
+OutputSizeOptions Settings::outputSizeOptions() const {
+  const QMutexLocker locker(&m_mutex);
+  return m_outputSizeOptions;
+}
 
-  double width = candidateW;
-  for (const Item& item : m_descWidthOrder) {
-    if (item.pageId != pageId) {
-      width = std::max(width, item.influenceHardWidthMM());
-      break;
-    }
-  }
+void Settings::setOutputSizeOptions(const OutputSizeOptions& options) {
+  const QMutexLocker locker(&m_mutex);
+  m_outputSizeOptions = options;
+}
 
-  double height = candidateH;
-  for (const Item& item : m_descHeightOrder) {
-    if (item.pageId != pageId) {
-      height = std::max(height, item.influenceHardHeightMM());
-      break;
-    }
-  }
-  return QSizeF(width, height);
-}  // Settings::Impl::getAggregateHardSizeMM
-
-bool Settings::Impl::isPageAutoMarginsEnabled(const PageId& pageId) {
+bool Settings::isPageAutoMarginsEnabled(const PageId& pageId) {
   const QMutexLocker locker(&m_mutex);
 
-  const Container::iterator it(m_items.find(pageId));
-  if (it == m_items.end()) {
-    return m_defaults.isAutoMarginsEnabled();
-  } else {
-    return it->params.isAutoMarginsEnabled();
-  }
+  return m_index->paramsOrDefault(pageId).isAutoMarginsEnabled();
 }
 
-void Settings::Impl::setPageAutoMarginsEnabled(const PageId& pageId, const bool state) {
+void Settings::setPageAutoMarginsEnabled(const PageId& pageId, const bool state) {
   const QMutexLocker locker(&m_mutex);
 
-  modifyOrInsertLocked(pageId, [&](Item& item) { item.params.setAutoMarginsEnabled(state); });
+  m_index->modify(pageId, [&](Params& params) { params.setAutoMarginsEnabled(state); });
 }
 
-bool Settings::Impl::isParamsNull(const PageId& pageId) const {
+bool Settings::isParamsNull(const PageId& pageId) const {
   const QMutexLocker locker(&m_mutex);
-  return (m_items.find(pageId) == m_items.end());
+  return !m_index->find(pageId);
 }
 
-const DeviationProvider<PageId>& Settings::Impl::deviationProvider() const {
+const DeviationProvider<PageId>& Settings::deviationProvider() const {
   return m_deviationProvider;
 }
 
-std::vector<Guide> Settings::Impl::guides() const {
+std::vector<Guide> Settings::guides() const {
   const QMutexLocker locker(&m_mutex);
   return m_guides;
 }
 
-void Settings::Impl::setGuides(const std::vector<Guide>& guides) {
+void Settings::setGuides(const std::vector<Guide>& guides) {
   const QMutexLocker locker(&m_mutex);
   m_guides = guides;
 }
 
-void Settings::Impl::load(const ProjectIdReader& reader, const QDomElement& filterEl) {
+void Settings::load(const ProjectIdReader& reader, const QDomElement& filterEl) {
   const QMutexLocker locker(&m_mutex);
   clearLocked();
 
@@ -610,5 +380,5 @@ void Settings::Impl::load(const ProjectIdReader& reader, const QDomElement& filt
   reader.forEachPageParams(filterEl, [&](const PageId& id, const QDomElement& params) {
     setPageParamsLocked(id, Params(params));
   });
-}  // Settings::Impl::load
+}  // Settings::load
 }  // namespace page_layout

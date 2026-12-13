@@ -4,14 +4,7 @@
 #ifndef SCANTAILOR_SELECT_CONTENT_SETTINGS_H_
 #define SCANTAILOR_SELECT_CONTENT_SETTINGS_H_
 
-#include <DeviationProvider.h>
-
-#include <QMutex>
-#include <memory>
-#include <unordered_map>
-
-#include "NonCopyable.h"
-#include "PageId.h"
+#include "PageSettings.h"
 #include "Params.h"
 
 class AbstractRelinker;
@@ -19,13 +12,11 @@ class ProjectIdReader;
 class QDomElement;
 
 namespace select_content {
-class Settings {
-  DECLARE_NON_COPYABLE(Settings)
-
+class Settings : public core::PageSettings<Params> {
  public:
   Settings();
 
-  virtual ~Settings();
+  virtual ~Settings() = default;
 
   void clear();
 
@@ -36,13 +27,7 @@ class Settings {
 
   void performRelinking(const AbstractRelinker& relinker);
 
-  void setPageParams(const PageId& pageId, const Params& params);
-
-  void clearPageParams(const PageId& pageId);
-
-  std::unique_ptr<Params> getPageParams(const PageId& pageId) const;
-
-  bool isParamsNull(const PageId& pageId) const;
+  using PageSettings::clearPageParams;
 
   QSizeF pageDetectionBox() const;
 
@@ -52,19 +37,9 @@ class Settings {
 
   void setPageDetectionTolerance(double tolerance);
 
-  const DeviationProvider<PageId>& deviationProvider() const;
-
  private:
-  using PageParams = std::unordered_map<PageId, Params>;
-
-  void clearLocked();
-  void setPageParamsLocked(const PageId& pageId, const Params& params);
-
-  mutable QMutex m_mutex;
-  PageParams m_pageParams;
   QSizeF m_pageDetectionBox;
   double m_pageDetectionTolerance;
-  DeviationProvider<PageId> m_deviationProvider;
 };
 }  // namespace select_content
 #endif  // ifndef SCANTAILOR_SELECT_CONTENT_SETTINGS_H_

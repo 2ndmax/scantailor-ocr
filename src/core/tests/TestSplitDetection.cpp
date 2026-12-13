@@ -74,6 +74,40 @@ double splitX(const PageLayout& layout) {
 
 BOOST_AUTO_TEST_SUITE(SplitDetectionTestSuite)
 
+BOOST_AUTO_TEST_CASE(test_split_update_conflicts_and_explicit_clears) {
+  Settings settings;
+  const ImageId id("split.tif");
+  settings.setLayoutTypeForAllPages(TWO_PAGES);
+  Settings::UpdateAction cut;
+  cut.setParams(Params(PageLayout(QRectF(0, 0, 200, 300)), Dependencies(), MODE_MANUAL));
+  bool conflict = false;
+  BOOST_CHECK(settings.conditionalUpdate(id, cut, &conflict).isNull());
+  BOOST_CHECK(conflict);
+  BOOST_CHECK(settings.getPageRecord(id).isNull());
+
+  cut.setLayoutType(SINGLE_PAGE_UNCUT);
+  const auto saved = settings.conditionalUpdate(id, cut, &conflict);
+  BOOST_CHECK(!conflict);
+  BOOST_REQUIRE(saved.params());
+  BOOST_CHECK(saved.combinedLayoutType() == SINGLE_PAGE_UNCUT);
+
+  Settings::UpdateAction inherit;
+  inherit.clearLayoutType();
+  // A conditional update rejects the entire edit, even without a conflict pointer.
+  BOOST_CHECK(settings.conditionalUpdate(id, inherit).params());
+  BOOST_CHECK(settings.getPageRecord(id).combinedLayoutType() == SINGLE_PAGE_UNCUT);
+  // An unconditional update accepts the new layout and drops incompatible parameters.
+  settings.updatePage(id, inherit);
+  BOOST_CHECK(settings.getPageRecord(id).isNull());
+  BOOST_CHECK(settings.getPageRecord(id).combinedLayoutType() == TWO_PAGES);
+
+  cut.clearParams();
+  settings.updatePage(id, cut);
+  const auto layoutOnly = settings.getPageRecord(id);
+  BOOST_CHECK(!layoutOnly.params());
+  BOOST_CHECK(layoutOnly.combinedLayoutType() == SINGLE_PAGE_UNCUT);
+}
+
 BOOST_AUTO_TEST_CASE(detection_method_strings) {
   BOOST_CHECK(splitDetectionMethodFromString(splitDetectionMethodToString(EDGES_DETECTION)) == EDGES_DETECTION);
   BOOST_CHECK(splitDetectionMethodFromString(splitDetectionMethodToString(SPINE_LINE_DETECTION))

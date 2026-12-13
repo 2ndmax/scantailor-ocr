@@ -5,6 +5,8 @@
 #define SCANTAILOR_PAGE_LAYOUT_SETTINGS_H_
 
 #include <DeviationProvider.h>
+#include <QMutex>
+#include <PageId.h>
 
 #include <memory>
 #include <vector>
@@ -13,7 +15,6 @@
 #include "NonCopyable.h"
 #include "OutputSizeOptions.h"
 
-class PageId;
 class PageSequence;
 class AbstractRelinker;
 class ProjectIdReader;
@@ -57,7 +58,7 @@ class Settings {
    * \brief Check that we have all the essential parameters for every
    *        page in the list.
    *
-   * This check is used to allow of forbid going to the output stage.
+   * This check determines whether the output stage is available.
    * \param pages The list of pages to check.
    * \param ignore The page to be ignored by the check. Optional.
    */
@@ -115,7 +116,7 @@ class Settings {
    * Alignments affect the distribution of soft margins.
    * \par
    * If no alignment was specified, the default alignment is returned,
-   * which is "center vertically and horizontally".
+   * which is top center.
    */
   Alignment getPageAlignment(const PageId& pageId) const;
 
@@ -166,10 +167,16 @@ class Settings {
   void setOutputSizeOptions(const OutputSizeOptions& options);
 
  private:
-  class Impl;
-  class Item;
+  struct PageIndex;
 
-  std::unique_ptr<Impl> m_impl;
+  void clearLocked();
+  void setPageParamsLocked(const PageId& pageId, const Params& params);
+
+  mutable QMutex m_mutex;
+  std::unique_ptr<PageIndex> m_index;
+  DeviationProvider<PageId> m_deviationProvider;
+  std::vector<Guide> m_guides;
+  OutputSizeOptions m_outputSizeOptions;
 };
 }  // namespace page_layout
 #endif  // ifndef SCANTAILOR_PAGE_LAYOUT_SETTINGS_H_

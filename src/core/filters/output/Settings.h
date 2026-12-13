@@ -119,6 +119,9 @@ class Settings {
   using PerPageZones = std::unordered_map<PageId, ZoneSet>;
   using PerPageOutputProcessingParams = std::unordered_map<PageId, OutputProcessingParams>;
 
+  template <typename Update>
+  void updatePage(const PageId& id, Update update);
+
   static PropertySet initialPictureZoneProps();
 
   static PropertySet initialFillZoneProps();
