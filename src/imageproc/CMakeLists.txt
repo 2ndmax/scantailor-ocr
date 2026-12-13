@@ -54,7 +54,7 @@ set(sources
     LocalMinMaxGeneric.h
     SeedFillGeneric.cpp SeedFillGeneric.h
     FindPeaksGeneric.h
-    ColorMixer.h
+    AreaSampler.h ColorMixer.h
     BackgroundColorCalculator.cpp BackgroundColorCalculator.h
     BadAllocIfNull.cpp BadAllocIfNull.h
     ColorSegmenter.cpp ColorSegmenter.h

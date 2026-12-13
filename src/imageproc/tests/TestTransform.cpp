@@ -29,6 +29,22 @@ BOOST_AUTO_TEST_CASE(test_null_image) {
   BOOST_CHECK(transformToGray(nullImg, nullXform, unitRect, outsidePixels).isNull());
 }
 
+BOOST_AUTO_TEST_CASE(test_fractional_clipping_preserves_coverage) {
+  QImage src(2, 2, QImage::Format_RGB32);
+  src.fill(qRgb(160, 80, 40));
+  const auto shift = QTransform::fromTranslate(0.5, 0.5);
+  const QRect bounds(0, 0, 3, 3);
+  const QImage blended = transform(src, shift, bounds, OutsidePixels::assumeColor(Qt::black));
+  const QImage weak = transform(src, shift, bounds, OutsidePixels::assumeWeakColor(Qt::black));
+  for (int y = 0; y < 3; ++y) {
+    for (int x = 0; x < 3; ++x) {
+      const int divisor = (x == 1 ? 1 : 2) * (y == 1 ? 1 : 2);
+      BOOST_CHECK_EQUAL(blended.pixel(x, y), qRgb(160 / divisor, 80 / divisor, 40 / divisor));
+      BOOST_CHECK_EQUAL(weak.pixel(x, y), src.pixel(0, 0));
+    }
+  }
+}
+
 BOOST_AUTO_TEST_CASE(test_random_image) {
   GrayImage img(QSize(100, 100));
   uint8_t* line = img.data();

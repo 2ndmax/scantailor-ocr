@@ -3,6 +3,7 @@
 
 #include "RasterDewarper.h"
 
+#include <AreaSampler.h>
 #include <BadAllocIfNull.h>
 #include <ColorMixer.h>
 #include <GrayImage.h>
@@ -83,205 +84,14 @@ void areaMapGeneratrix(const PixelType* const srcData,
       continue;
     }
 
-    // Note: the code below is more or less the same as in transformGeneric()
-    // in imageproc/Transform.cpp
-
-    // Note that without using std::floor() and std::ceil()
-    // we can't guarantee that srcBottom >= srcTop
-    // and srcRight >= srcLeft.
-    auto src32Left = (int) std::floor(fSrc32Left);
-    auto src32Right = (int) std::ceil(fSrc32Right);
-    auto src32Top = (int) std::floor(fSrc32Top);
-    auto src32Bottom = (int) std::ceil(fSrc32Bottom);
-    if ((src32Right <= src32Left) || (src32Bottom <= src32Top)) {
-      *pDst = bgColor;
-      pDst += dstStride;
-      continue;
-    }
-    int srcLeft = src32Left >> 5;
-    int srcRight = (src32Right - 1) >> 5;  // inclusive
-    int srcTop = src32Top >> 5;
-    int srcBottom = (src32Bottom - 1) >> 5;  // inclusive
-    assert(srcBottom >= srcTop);
-    assert(srcRight >= srcLeft);
-
-    if ((srcBottom < 0) || (srcRight < 0) || (srcLeft >= sw) || (srcTop >= sh)) {
-      // Completely outside of src image.
-      *pDst = bgColor;
-      pDst += dstStride;
-      continue;
-    }
-
-    /*
-     * Note that (intval / 32) is not the same as (intval >> 5).
-     * The former rounds towards zero, while the latter rounds towards
-     * negative infinity.
-     * Likewise, (intval % 32) is not the same as (intval & 31).
-     * The following expression:
-     * topFraction = 32 - (src32Top & 31);
-     * works correctly with both positive and negative src32Top.
-     */
-
-    MixingWeight backgroundArea = 0;
-
-    if (srcTop < 0) {
-      const MixingWeight topFraction = 32 - (src32Top & 31);
-      const MixingWeight horFraction = src32Right - src32Left;
-      backgroundArea += topFraction * horFraction;
-      const MixingWeight fullPixelsVer = -1 - srcTop;
-      backgroundArea += horFraction * (fullPixelsVer << 5);
-      srcTop = 0;
-      src32Top = 0;
-    }
-    if (srcBottom >= sh) {
-      const MixingWeight bottomFraction = src32Bottom - (srcBottom << 5);
-      const MixingWeight horFraction = src32Right - src32Left;
-      backgroundArea += bottomFraction * horFraction;
-      const MixingWeight fullPixelsVer = srcBottom - sh;
-      backgroundArea += horFraction * (fullPixelsVer << 5);
-      srcBottom = sh - 1;     // inclusive
-      src32Bottom = sh << 5;  // exclusive
-    }
-    if (srcLeft < 0) {
-      const MixingWeight leftFraction = 32 - (src32Left & 31);
-      const MixingWeight vertFraction = src32Bottom - src32Top;
-      backgroundArea += leftFraction * vertFraction;
-      const MixingWeight fullPixelsHor = -1 - srcLeft;
-      backgroundArea += vertFraction * (fullPixelsHor << 5);
-      srcLeft = 0;
-      src32Left = 0;
-    }
-    if (srcRight >= sw) {
-      const MixingWeight rightFraction = src32Right - (srcRight << 5);
-      const MixingWeight vertFraction = src32Bottom - src32Top;
-      backgroundArea += rightFraction * vertFraction;
-      const MixingWeight fullPixelsHor = srcRight - sw;
-      backgroundArea += vertFraction * (fullPixelsHor << 5);
-      srcRight = sw - 1;     // inclusive
-      src32Right = sw << 5;  // exclusive
-    }
-    assert(srcBottom >= srcTop);
-    assert(srcRight >= srcLeft);
-
-    ColorMixer mixer;
-    // if (weak_background) {
-    // backgroundArea = 0;
-    // } else {
-    mixer.add(bgColor, backgroundArea);
-    // }
-
-    const MixingWeight leftFraction = 32 - (src32Left & 31);
-    const MixingWeight topFraction = 32 - (src32Top & 31);
-    const MixingWeight rightFraction = src32Right - (srcRight << 5);
-    const MixingWeight bottomFraction = src32Bottom - (srcBottom << 5);
-
-    assert(leftFraction + rightFraction + (srcRight - srcLeft - 1) * 32
-           == static_cast<unsigned>(src32Right - src32Left));
-    assert(topFraction + bottomFraction + (srcBottom - srcTop - 1) * 32
-           == static_cast<unsigned>(src32Bottom - src32Top));
-
-    // Widen before multiplying: in int the product overflows above 2^21 source pixels.
-    const MixingWeight srcArea = MixingWeight(src32Bottom - src32Top) * (src32Right - src32Left);
-    if (srcArea == 0) {
-      *pDst = bgColor;
-      pDst += dstStride;
-      continue;
-    }
-
-    const PixelType* srcLine = &srcData[srcTop * srcStride];
-
-    if (srcTop == srcBottom) {
-      if (srcLeft == srcRight) {
-        // dst pixel maps to a single src pixel
-        const PixelType c = srcLine[srcLeft];
-        if (backgroundArea == 0) {
-          // common case optimization
-          *pDst = c;
-          pDst += dstStride;
-          continue;
-        }
-        mixer.add(c, srcArea);
-      } else {
-        // dst pixel maps to a horizontal line of src pixels
-        const MixingWeight vertFraction = src32Bottom - src32Top;
-        const MixingWeight leftArea = vertFraction * leftFraction;
-        const MixingWeight middleArea = vertFraction << 5;
-        const MixingWeight rightArea = vertFraction * rightFraction;
-
-        mixer.add(srcLine[srcLeft], leftArea);
-
-        for (int sx = srcLeft + 1; sx < srcRight; ++sx) {
-          mixer.add(srcLine[sx], middleArea);
-        }
-
-        mixer.add(srcLine[srcRight], rightArea);
-      }
-    } else if (srcLeft == srcRight) {
-      // dst pixel maps to a vertical line of src pixels
-      const MixingWeight horFraction = src32Right - src32Left;
-      const MixingWeight topArea = horFraction * topFraction;
-      const MixingWeight middleArea = horFraction << 5;
-      const MixingWeight bottomArea = horFraction * bottomFraction;
-
-      srcLine += srcLeft;
-      mixer.add(*srcLine, topArea);
-
-      srcLine += srcStride;
-
-      for (int sy = srcTop + 1; sy < srcBottom; ++sy) {
-        mixer.add(*srcLine, middleArea);
-        srcLine += srcStride;
-      }
-
-      mixer.add(*srcLine, bottomArea);
-    } else {
-      // dst pixel maps to a block of src pixels
-      const MixingWeight topArea = topFraction << 5;
-      const MixingWeight bottomArea = bottomFraction << 5;
-      const MixingWeight leftArea = leftFraction << 5;
-      const MixingWeight rightArea = rightFraction << 5;
-      const MixingWeight topleftArea = topFraction * leftFraction;
-      const MixingWeight toprightArea = topFraction * rightFraction;
-      const MixingWeight bottomleftArea = bottomFraction * leftFraction;
-      const MixingWeight bottomrightArea = bottomFraction * rightFraction;
-
-      // process the top-left corner
-      mixer.add(srcLine[srcLeft], topleftArea);
-
-      // process the top line (without corners)
-      for (int sx = srcLeft + 1; sx < srcRight; ++sx) {
-        mixer.add(srcLine[sx], topArea);
-      }
-
-      // process the top-right corner
-      mixer.add(srcLine[srcRight], toprightArea);
-
-      srcLine += srcStride;
-      // process middle lines
-      for (int sy = srcTop + 1; sy < srcBottom; ++sy) {
-        mixer.add(srcLine[srcLeft], leftArea);
-
-        for (int sx = srcLeft + 1; sx < srcRight; ++sx) {
-          mixer.add(srcLine[sx], 32 * 32);
-        }
-
-        mixer.add(srcLine[srcRight], rightArea);
-
-        srcLine += srcStride;
-      }
-
-      // process bottom-left corner
-      mixer.add(srcLine[srcLeft], bottomleftArea);
-
-      // process the bottom line (without corners)
-      for (int sx = srcLeft + 1; sx < srcRight; ++sx) {
-        mixer.add(srcLine[sx], bottomArea);
-      }
-      // process the bottom-right corner
-      mixer.add(srcLine[srcRight], bottomrightArea);
-    }
-
-    *pDst = mixer.mix(srcArea + backgroundArea);
+    // Round outwards so narrow cells retain their coverage.
+    const int left = static_cast<int>(std::floor(fSrc32Left));
+    const int right = static_cast<int>(std::ceil(fSrc32Right));
+    const int top = static_cast<int>(std::floor(fSrc32Top));
+    const int bottom = static_cast<int>(std::ceil(fSrc32Bottom));
+    *pDst = right > left && bottom > top
+                ? sampleArea<ColorMixer>(srcData, srcStride, sw, sh, left, top, right, bottom, bgColor)
+                : bgColor;
     pDst += dstStride;
   }
 }  // areaMapGeneratrix

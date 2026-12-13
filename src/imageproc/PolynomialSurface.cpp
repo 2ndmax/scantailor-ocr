@@ -12,7 +12,6 @@
 
 #include "AlignedArray.h"
 #include "BinaryImage.h"
-#include "BitOps.h"
 #include "GrayImage.h"
 #include "Grayscale.h"
 #include "MatT.h"
@@ -21,9 +20,13 @@
 
 namespace imageproc {
 PolynomialSurface::PolynomialSurface(const int horDegree, const int vertDegree, const GrayImage& src)
-    : m_horDegree(horDegree), m_vertDegree(vertDegree) {
-  // Note: m_horDegree and m_vertDegree may still change!
+    : PolynomialSurface(horDegree, vertDegree, src, nullptr) {}
 
+PolynomialSurface::PolynomialSurface(int horDegree, int vertDegree, const GrayImage& src, const BinaryImage& mask)
+    : PolynomialSurface(horDegree, vertDegree, src, &mask) {}
+
+PolynomialSurface::PolynomialSurface(int horDegree, int vertDegree, const GrayImage& src, const BinaryImage* mask)
+    : m_horDegree(horDegree), m_vertDegree(vertDegree) {
   if (horDegree < 0) {
     throw std::invalid_argument("PolynomialSurface: horizontal degree is invalid");
   }
@@ -31,60 +34,11 @@ PolynomialSurface::PolynomialSurface(const int horDegree, const int vertDegree, 
     throw std::invalid_argument("PolynomialSurface: vertical degree is invalid");
   }
 
-  const int64_t numDataPoints = static_cast<int64_t>(src.width()) * src.height();
-  if (numDataPoints == 0) {
-    m_horDegree = 0;
-    m_vertDegree = 0;
-    VecT<double>(1, 0.0).swap(m_coeffs);
-    return;
-  }
-
-  maybeReduceDegrees(numDataPoints);
-
-  const int numTerms = calcNumTerms();
-  VecT<double>(numTerms, 0.0).swap(m_coeffs);
-
-  // The least squares equation is A^T*A*x = A^T*b
-  // We will be building A^T*A and A^T*b incrementally.
-  // This allows us not to build matrix A at all.
-  MatT<double> AtA(numTerms, numTerms);
-  VecT<double> Atb(numTerms);
-  prepareDataForLeastSquares(src, AtA, Atb, m_horDegree, m_vertDegree);
-
-  fixSquareMatrixRankDeficiency(AtA);
-
-  try {
-    DynamicMatrixCalc<double> mc;
-    mc(AtA).solve(mc(Atb)).write(m_coeffs.data());
-  } catch (const std::runtime_error& e) {
-    qWarning("PolynomialSurface least squares failed: %s", e.what());
-    for (size_t i = 0; i < m_coeffs.size(); ++i) {
-      m_coeffs[i] = 0.0;
-    }
-    if ((m_coeffs.size() > 0) && std::isfinite(Atb[0])) {
-      m_coeffs[0] = Atb[0] / static_cast<double>(numDataPoints);
-    }
-  }
-}
-
-PolynomialSurface::PolynomialSurface(const int horDegree,
-                                     const int vertDegree,
-                                     const GrayImage& src,
-                                     const BinaryImage& mask)
-    : m_horDegree(horDegree), m_vertDegree(vertDegree) {
-  // Note: m_horDegree and m_vertDegree may still change!
-
-  if (horDegree < 0) {
-    throw std::invalid_argument("PolynomialSurface: horizontal degree is invalid");
-  }
-  if (vertDegree < 0) {
-    throw std::invalid_argument("PolynomialSurface: vertical degree is invalid");
-  }
-  if (src.size() != mask.size()) {
+  if (mask && src.size() != mask->size()) {
     throw std::invalid_argument("PolynomialSurface: image and mask have different sizes");
   }
 
-  const int64_t numDataPoints = mask.countBlackPixels();
+  const int64_t numDataPoints = mask ? mask->countBlackPixels() : static_cast<int64_t>(src.width()) * src.height();
   if (numDataPoints == 0) {
     m_horDegree = 0;
     m_vertDegree = 0;
@@ -102,7 +56,11 @@ PolynomialSurface::PolynomialSurface(const int horDegree,
   // This allows us not to build matrix A at all.
   MatT<double> AtA(numTerms, numTerms);
   VecT<double> Atb(numTerms);
-  prepareDataForLeastSquares(src, mask, AtA, Atb, m_horDegree, m_vertDegree);
+  if (mask) {
+    prepareDataForLeastSquares<true>(src, mask, AtA, Atb);
+  } else {
+    prepareDataForLeastSquares<false>(src, nullptr, AtA, Atb);
+  }
 
   fixSquareMatrixRankDeficiency(AtA);
 
@@ -203,11 +161,13 @@ double PolynomialSurface::calcScale(const int dimension) {
   }
 }
 
+template <bool Masked>
 void PolynomialSurface::prepareDataForLeastSquares(const GrayImage& image,
+                                                   const BinaryImage* mask,
                                                    MatT<double>& AtA,
-                                                   VecT<double>& Atb,
-                                                   const int hDegree,
-                                                   const int vDegree) {
+                                                   VecT<double>& Atb) const {
+  const int hDegree = m_horDegree;
+  const int vDegree = m_vertDegree;
   double* const AtA_data = AtA.data();
   double* const Atb_data = Atb.data();
 
@@ -244,6 +204,7 @@ void PolynomialSurface::prepareDataForLeastSquares(const GrayImage& image,
   VecT<double> fullPowers(numTerms);
 
   for (int y = 0; y < height; ++y, line += stride) {
+    const auto* bits = Masked ? mask->data() + static_cast<size_t>(y) * mask->wordsPerLine() : nullptr;
     const double yAdjusted = yscale * y;
 
     double yPower = 1.0;
@@ -253,6 +214,11 @@ void PolynomialSurface::prepareDataForLeastSquares(const GrayImage& image,
     }
 
     for (int x = 0; x < width; ++x) {
+      if constexpr (Masked) {
+        if (!(bits[x >> 5] & (0x80000000u >> (x & 31)))) {
+          continue;
+        }
+      }
       const double dataPoint = dataScale * line[x];
 
       int pos = 0;
@@ -274,92 +240,6 @@ void PolynomialSurface::prepareDataForLeastSquares(const GrayImage& image,
         }
       }
     }
-  }
-}  // PolynomialSurface::prepareDataForLeastSquares
-
-void PolynomialSurface::prepareDataForLeastSquares(const GrayImage& image,
-                                                   const BinaryImage& mask,
-                                                   MatT<double>& AtA,
-                                                   VecT<double>& Atb,
-                                                   const int hDegree,
-                                                   const int vDegree) {
-  double* const AtA_data = AtA.data();
-  double* const Atb_data = Atb.data();
-
-  const int width = image.width();
-  const int height = image.height();
-  const auto numTerms = static_cast<int>(Atb.size());
-
-  const uint8_t* imageLine = image.data();
-  const int imageStride = image.stride();
-
-  const uint32_t* maskLine = mask.data();
-  const int maskStride = mask.wordsPerLine();
-
-  // Pretend that both x and y positions of pixels
-  // lie in range of [0, 1].
-  const double xscale = calcScale(width);
-  const double yscale = calcScale(height);
-
-  // To force data samples into [0, 1] range.
-  const double dataScale = 1.0 / 255.0;
-
-  // 1, y, y^2, y^3, ...
-  VecT<double> yPowers(vDegree + 1);  // Initialized to 0.
-
-  // Same as yPowers, except yPowers correspond to a given y,
-  // while xPowers are computed for all possible x values.
-  MatT<double> xPowers(hDegree + 1, width);  // Initialized to 0.
-  for (int x = 0; x < width; ++x) {
-    const double xAdjusted = xscale * x;
-    double xPower = 1.0;
-    for (int i = 0; i <= hDegree; ++i) {
-      xPowers(i, x) = xPower;
-      xPower *= xAdjusted;
-    }
-  }
-
-  VecT<double> fullPowers(numTerms);
-
-  const uint32_t msb = uint32_t(1) << 31;
-  for (int y = 0; y < height; ++y) {
-    const double yAdjusted = yscale * y;
-
-    double yPower = 1.0;
-    for (int i = 0; i <= vDegree; ++i) {
-      yPowers[i] = yPower;
-      yPower *= yAdjusted;
-    }
-
-    for (int x = 0; x < width; ++x) {
-      if (!(maskLine[x >> 5] & (msb >> (x & 31)))) {
-        continue;
-      }
-
-      const double dataPoint = dataScale * imageLine[x];
-
-      int pos = 0;
-      for (int i = 0; i <= vDegree; ++i) {
-        for (int j = 0; j <= hDegree; ++j, ++pos) {
-          fullPowers[pos] = yPowers[i] * xPowers(j, x);
-        }
-      }
-
-      double* p_AtA = AtA_data;
-      for (int i = 0; i < numTerms; ++i) {
-        const double iVal = fullPowers[i];
-        Atb_data[i] += iVal * dataPoint;
-
-        for (int j = 0; j < numTerms; ++j) {
-          const double jVal = fullPowers[j];
-          *p_AtA += iVal * jVal;
-          ++p_AtA;
-        }
-      }
-    }
-
-    imageLine += imageStride;
-    maskLine += maskStride;
   }
 }  // PolynomialSurface::prepareDataForLeastSquares
 

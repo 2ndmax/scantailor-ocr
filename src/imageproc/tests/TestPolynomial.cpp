@@ -85,6 +85,21 @@ BOOST_AUTO_TEST_CASE(test_polynomial_surface_unmasked_masked_and_empty) {
   BOOST_CHECK(surf.render(QSize(0, 8)).isNull());
 }
 
+BOOST_AUTO_TEST_CASE(test_surface_mask_across_word_boundary) {
+  GrayImage src(QSize(37, 5));
+  src.fill(27);
+  BinaryImage mask(src.width(), src.height(), WHITE);
+  mask.fill(QRect(31, 0, 4, 5), BLACK);
+  for (int y = 0; y < src.height(); ++y) {
+    for (int x = 31; x < 35; ++x) {
+      src.data()[y * src.stride() + x] = 180;
+    }
+  }
+  BOOST_CHECK_EQUAL(PolynomialSurface(0, 0, src, mask).render(QSize(1, 1)).data()[0], 180);
+  const BinaryImage full(src.width(), src.height(), BLACK);
+  BOOST_CHECK(PolynomialSurface(3, 2, src).render(src.size()) == PolynomialSurface(3, 2, src, full).render(src.size()));
+}
+
 BOOST_AUTO_TEST_SUITE_END()
 }  // namespace tests
 }  // namespace imageproc
