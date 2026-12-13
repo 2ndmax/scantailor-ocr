@@ -16,7 +16,7 @@ foreach (src_file ${COPY_TO_BUILD_DIR_${CFG}})
   
   get_filename_component(dst_file "${src_file}" NAME)
 
-  if ("${src_file}" IS_NEWER_THAN "${dst_dir}/${dst_file}")
+  if (NOT EXISTS "${dst_dir}/${dst_file}" OR NOT "${dst_dir}/${dst_file}" IS_NEWER_THAN "${src_file}")
     message(STATUS "Copying ${dst_file} to ${CFG}${subdir}")
     configure_file("${src_file}" "${dst_dir}/${dst_file}" COPYONLY)
   endif()

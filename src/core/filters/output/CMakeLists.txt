@@ -63,6 +63,8 @@ add_processing_filter(output
     PictureZonePropDialog.ui)
 
 target_link_libraries(output PRIVATE dewarping)
-target_link_libraries(output_ui PRIVATE dewarping)
 target_include_directories(output PRIVATE "$<TARGET_PROPERTY:TIFF::TIFF,INTERFACE_INCLUDE_DIRECTORIES>")
-target_include_directories(output_ui PRIVATE "$<TARGET_PROPERTY:TIFF::TIFF,INTERFACE_INCLUDE_DIRECTORIES>")
+if (TARGET output_ui)
+  target_link_libraries(output_ui PRIVATE dewarping)
+  target_include_directories(output_ui PRIVATE "$<TARGET_PROPERTY:TIFF::TIFF,INTERFACE_INCLUDE_DIRECTORIES>")
+endif()

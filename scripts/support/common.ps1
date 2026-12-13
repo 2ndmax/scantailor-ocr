@@ -227,6 +227,7 @@ function Invoke-Streamed([string]$CommandLine, [string]$Log, [string]$Activity =
         }
         return "{0} | {1} warnings, {2} errors | {3:hh\:mm\:ss}" -f $step, $warnings, $errors, $clock.Elapsed
     }
+    $proc = $null
     try {
         $psi = New-Object Diagnostics.ProcessStartInfo
         $psi.FileName = 'cmd.exe'
@@ -267,7 +268,9 @@ function Invoke-Streamed([string]$CommandLine, [string]$Log, [string]$Activity =
                 }
                 # Case-sensitive check avoids false alarms on Leptonica/Tesseract negative test messages
                 # like "5: Error opening data file ...".
-                $isError = ($line -cmatch ': (fatal )?error:' -or $line -cmatch '^FAILED: ' -or
+                $isError = ($line -cmatch ': (fatal )?error( [A-Z]+\d+)?:' -or
+                            (-not $NoCounts -and $line -cmatch '^error: ') -or
+                            $line -cmatch '^FAILED: ' -or
                             $line -cmatch '^CMake Error' -or $line -cmatch 'runtime error:' -or
                             $line -cmatch 'ERROR: (AddressSanitizer|libFuzzer)')
                 if ($isError) {
@@ -275,7 +278,7 @@ function Invoke-Streamed([string]$CommandLine, [string]$Log, [string]$Activity =
                     Write-Host $blank -NoNewline
                     Write-Host $line -ForegroundColor Red
                     $shownAt = -1000
-                } elseif ($line -cmatch ': warning:' -or $line -cmatch 'WARNING: ThreadSanitizer:') {
+                } elseif ($line -cmatch ': warning( [A-Z]+\d+)?:' -or $line -cmatch 'WARNING: ThreadSanitizer:') {
                     $warnings++
                 }
                 $readTask = $proc.StandardOutput.ReadLineAsync()
@@ -290,8 +293,16 @@ function Invoke-Streamed([string]$CommandLine, [string]$Log, [string]$Activity =
         }
         $proc.WaitForExit()
         $rc = $proc.ExitCode
-        $proc.Dispose()
     } finally {
+        if ($proc) {
+            try {
+                if (-not $proc.HasExited) {
+                    & "$env:SystemRoot\System32\taskkill.exe" /PID $proc.Id /T /F 2>&1 | Out-Null
+                    $proc.WaitForExit(5000) | Out-Null
+                }
+            } catch {}
+            $proc.Dispose()
+        }
         $writer.Close()
         Remove-Item -LiteralPath $tmpCmd -ErrorAction SilentlyContinue
         try { [Console]::OutputEncoding = $oldEncoding } catch {}
@@ -324,9 +335,9 @@ function Add-LogLine([string]$Log, [string]$Text) {
     [IO.File]::AppendAllText($Log, $Text + "`r`n", $Utf8)
 }
 
-# Creates the log with the standard header lines plus run-specific ones. -KeepPrevious keeps the
-# log of the run before as <name>.previous.log, in case that run failed.
-function New-Log([string]$Log, [string]$Title, [string[]]$Extra = @(), [switch]$KeepPrevious) {
+# Creates the log with the standard header lines plus run-specific ones. By default ($KeepPrevious),
+# the previous log is kept as <name>.previous.log in case that run failed (pass -KeepPrevious:$false to overwrite).
+function New-Log([string]$Log, [string]$Title, [string[]]$Extra = @(), [switch]$KeepPrevious = $true) {
     # Through cmd, so a missing Git (possible before the setup) or a ZIP download of the
     # repository only leaves the lines empty. Not inside the strings below: Windows PowerShell
     # garbles the escaped quotes of a string nested in $() of another string.
@@ -454,35 +465,49 @@ function Invoke-TimedProcess {
     $p = Start-Process @sp
     $null = $p.Handle  # Without this, Windows PowerShell 5.1 doesn't report the exit code.
     $timedOut = $false
-    if ($OnTick) {
-        $clock = [Diagnostics.Stopwatch]::StartNew()
-        $width = 120
-        try { $width = [math]::Max(40, $Host.UI.RawUI.WindowSize.Width) } catch {}
-        while (-not $p.WaitForExit($PollMs)) {
-            if ($TimeoutMs -gt 0 -and $clock.ElapsedMilliseconds -ge $TimeoutMs) {
+    $exitCode = -1
+    try {
+        if ($OnTick) {
+            $clock = [Diagnostics.Stopwatch]::StartNew()
+            $width = 120
+            try { $width = [math]::Max(40, $Host.UI.RawUI.WindowSize.Width) } catch {}
+            while (-not $p.WaitForExit($PollMs)) {
+                if ($TimeoutMs -gt 0 -and $clock.ElapsedMilliseconds -ge $TimeoutMs) {
+                    $timedOut = $true
+                    & "$env:SystemRoot\System32\taskkill.exe" /PID $p.Id /T /F 2>&1 | Out-Null
+                    $p.WaitForExit()
+                    break
+                }
+                $text = & $OnTick $clock.Elapsed
+                if ($text) {
+                    if ($text.Length -ge $width) { $text = $text.Substring(0, $width - 1) }
+                    Write-Host ("`r" + $text.PadRight($width - 1)) -NoNewline
+                }
+            }
+            Write-Host ("`r" + (' ' * ($width - 1)) + "`r") -NoNewline
+        } elseif ($TimeoutMs -gt 0) {
+            if (-not $p.WaitForExit($TimeoutMs)) {
                 $timedOut = $true
-                try { $p.Kill() } catch {}
+                & "$env:SystemRoot\System32\taskkill.exe" /PID $p.Id /T /F 2>&1 | Out-Null
                 $p.WaitForExit()
-                break
             }
-            $text = & $OnTick $clock.Elapsed
-            if ($text) {
-                if ($text.Length -ge $width) { $text = $text.Substring(0, $width - 1) }
-                Write-Host ("`r" + $text.PadRight($width - 1)) -NoNewline
-            }
-        }
-        Write-Host ("`r" + (' ' * ($width - 1)) + "`r") -NoNewline
-    } elseif ($TimeoutMs -gt 0) {
-        if (-not $p.WaitForExit($TimeoutMs)) {
-            $timedOut = $true
-            try { $p.Kill() } catch {}
+        } else {
             $p.WaitForExit()
         }
-    } else {
-        $p.WaitForExit()
+        $exitCode = $p.ExitCode
+    } finally {
+        if ($p) {
+            try {
+                if (-not $p.HasExited) {
+                    & "$env:SystemRoot\System32\taskkill.exe" /PID $p.Id /T /F 2>&1 | Out-Null
+                    $p.WaitForExit(5000) | Out-Null
+                }
+            } catch {}
+            $p.Dispose()
+        }
     }
     return [pscustomobject]@{
-        ExitCode = $p.ExitCode
+        ExitCode = $exitCode
         TimedOut = $timedOut
     }
 }

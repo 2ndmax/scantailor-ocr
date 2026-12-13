@@ -141,6 +141,18 @@ $order = New-Object System.Collections.Generic.List[string]
 # A WSL path of a Windows drive (/mnt/c/...) is taken as that drive's path (C:\...).
 function Get-RelPath([string] $path) {
   $p = $path.Trim()
+  if ($p.StartsWith('/')) {
+    $parts = New-Object System.Collections.Generic.List[string]
+    foreach ($seg in ($p -split '/')) {
+      if (-not $seg -or $seg -eq '.') { continue }
+      if ($seg -eq '..') {
+        if ($parts.Count -gt 0) { $parts.RemoveAt($parts.Count - 1) }
+      } else {
+        $parts.Add($seg)
+      }
+    }
+    $p = '/' + ($parts -join '/')
+  }
   if ($p -match '^/mnt/(?<drive>[a-z])/(?<rest>.*)$') { $p = "$($Matches.drive):\$($Matches.rest)" }
   $p = $p -replace '/', '\'
   if ($p -match '^[A-Za-z]:\\') { $p = [IO.Path]::GetFullPath($p) }  # resolves "..\" in generated files

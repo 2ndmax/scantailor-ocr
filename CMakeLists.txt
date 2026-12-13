@@ -468,6 +468,12 @@ if (WIN32)
     get_filename_component(compiler_dir "${CMAKE_CXX_COMPILER}" DIRECTORY)
     copy_to_build_dir("${compiler_dir}/clang_rt.asan_dynamic-x86_64.dll")
     generate_copy_to_build_dir_target(copy_to_build_dir fuzz_image_metadata)
+    # Run copy_to_build_dir after all fuzz targets finish linking (and running vcpkg z-applocal),
+    # so it never races with their POST_BUILD DLL copies.
+    get_property(fuzz_targets GLOBAL PROPERTY SCANTAILOR_FUZZ_TARGETS)
+    if (fuzz_targets)
+      add_dependencies(copy_to_build_dir ${fuzz_targets})
+    endif()
   else()
     generate_copy_to_build_dir_target(copy_to_build_dir ${target_name})
   endif()
