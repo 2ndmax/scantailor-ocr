@@ -34,15 +34,11 @@ void fillMarginsInPlace(imageproc::BinaryImage& image,
 
 void fillMarginsInPlace(QImage& image, const imageproc::BinaryImage& contentMask, const QColor& color);
 
-void BinaryImageXOR(imageproc::BinaryImage& image, const imageproc::BinaryImage& bwMask, imageproc::BWColor color);
-
 void applyAffineTransform(QImage& image, const QTransform& xform, const QColor& outsideColor);
 
 void applyAffineTransform(imageproc::BinaryImage& image, const QTransform& xform, imageproc::BWColor outsideColor);
 
-void movePointToTopMargin(imageproc::BinaryImage& bwImage, XSpline& spline, int idx);
-
-void movePointToBottomMargin(imageproc::BinaryImage& bwImage, XSpline& spline, int idx);
+void movePointToMargin(imageproc::BinaryImage& bwImage, XSpline& spline, int idx, bool top);
 
 void drawPoint(QImage& image, const QPointF& pt);
 

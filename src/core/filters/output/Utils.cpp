@@ -26,10 +26,14 @@ QString Utils::specklesDir(const QString& outDir) {
 
 void Utils::removePageFiles(const OutputFileNameGenerator& names,
                             const std::set<PageId>& pages,
-                            ThumbnailPixmapCache* thumbnails) {
+                            ThumbnailPixmapCache* thumbnails,
+                            const bool keepCurrentPage) {
   const QStringList dirs = outputFileDirs(names.outDir());
   for (const PageId& page : pages) {
     for (const auto side : {PageId::SINGLE_PAGE, PageId::LEFT_PAGE, PageId::RIGHT_PAGE}) {
+      if (keepCurrentPage && (side == page.subPage())) {
+        continue;
+      }
       if (page.subPage() != PageId::SINGLE_PAGE && side != PageId::SINGLE_PAGE && side != page.subPage()) {
         continue;
       }

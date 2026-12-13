@@ -23,6 +23,7 @@
 #include "ZoneInteractionContext.h"
 #include "ZoomHandler.h"
 
+class CancelToken;
 class ImageTransformation;
 class InteractionState;
 class QPainter;
@@ -63,8 +64,6 @@ class PictureZoneEditor : public ZoneEditorBase {
   void updateRequested();
 
  private:
-  class MaskTransformTask;
-
   bool validateScreenPictureMask() const;
 
   void schedulePictureMaskRebuild();
@@ -87,7 +86,7 @@ class PictureZoneEditor : public ZoneEditorBase {
   QTimer m_pictureMaskAnimateTimer;
   int m_pictureMaskAnimationPhase;  // degrees
   bool m_screenPictureMaskEmpty = false;
-  std::shared_ptr<MaskTransformTask> m_maskTransformTask;
+  std::shared_ptr<CancelToken> m_maskTransformTask;
 
   PageId m_pageId;
   std::shared_ptr<Settings> m_settings;

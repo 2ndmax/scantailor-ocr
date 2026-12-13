@@ -18,68 +18,11 @@
 #include "ImageViewBase.h"
 #include "ProcessingIndicationWidget.h"
 #include "TabbedDebugImages.h"
+#include "TaskStatus.h"
 
 using namespace imageproc;
 
 namespace output {
-class DespeckleView::TaskCancelException : public std::exception {
- public:
-  const char* what() const noexcept override { return "Task canceled."; }
-};
-
-
-class DespeckleView::TaskCancelHandle : public TaskStatus {
- public:
-  void cancel() override;
-
-  bool isCancelled() const override;
-
-  void throwIfCancelled() const override;
-
- private:
-  mutable QAtomicInt m_cancelFlag;
-};
-
-
-class DespeckleView::DespeckleTask : public AbstractCommand<BackgroundExecutor::TaskResultPtr> {
- public:
-  DespeckleTask(DespeckleView* owner,
-                const DespeckleState& despeckleState,
-                std::shared_ptr<TaskCancelHandle> cancelHandle,
-                double level,
-                bool debug);
-
-  BackgroundExecutor::TaskResultPtr operator()() override;
-
- private:
-  QPointer<DespeckleView> m_owner;
-  DespeckleState m_despeckleState;
-  std::shared_ptr<TaskCancelHandle> m_cancelHandle;
-  std::unique_ptr<DebugImages> m_dbg;
-  double m_despeckleLevel;
-};
-
-
-class DespeckleView::DespeckleResult : public AbstractCommand<void> {
- public:
-  DespeckleResult(QPointer<DespeckleView> owner,
-                  std::shared_ptr<TaskCancelHandle> cancelHandle,
-                  const DespeckleState& despeckleState,
-                  const DespeckleVisualization& visualization,
-                  std::unique_ptr<DebugImages> debugImages);
-
-  // This method is called from the main thread.
-  void operator()() override;
-
- private:
-  QPointer<DespeckleView> m_owner;
-  std::shared_ptr<TaskCancelHandle> m_cancelHandle;
-  std::unique_ptr<DebugImages> m_dbg;
-  DespeckleState m_despeckleState;
-  DespeckleVisualization m_visualization;
-};
-
-
 /*============================ DespeckleView ==============================*/
 
 DespeckleView::DespeckleView(const DespeckleState& despeckleState,
@@ -145,13 +88,32 @@ void DespeckleView::initiateDespeckling(const AnimationAction animAction) {
   }
 
   cancelBackgroundTask();
-  m_cancelHandle.reset(new TaskCancelHandle);
+  m_cancelHandle = std::make_shared<CancelToken>();
 
-  // Note that we are getting rid of m_initialSpeckles,
-  // as we wouldn't need it any more.
-
-  const auto task = std::make_shared<DespeckleTask>(this, m_despeckleState, m_cancelHandle, m_despeckleLevel, m_debug);
-  ImageViewBase::backgroundExecutor().enqueueTask(task);
+  QPointer<DespeckleView> owner(this);
+  auto cancelHandle = m_cancelHandle;
+  DespeckleState state = m_despeckleState;
+  const double level = m_despeckleLevel;
+  const bool debug = m_debug;
+  ImageViewBase::backgroundExecutor().enqueueTask(makeCommand<BackgroundExecutor::TaskResultPtr>(
+      [owner, cancelHandle, state, level, debug]() mutable -> BackgroundExecutor::TaskResultPtr {
+        try {
+          std::unique_ptr<DebugImages> dbg = debug ? std::make_unique<DebugImagesImpl>() : nullptr;
+          cancelHandle->throwIfCancelled();
+          state = state.redespeckle(level, *cancelHandle, dbg.get());
+          cancelHandle->throwIfCancelled();
+          DespeckleVisualization visualization(state.visualize());
+          cancelHandle->throwIfCancelled();
+          return makeCommand<void>([owner, cancelHandle, state, visualization, dbg = std::move(dbg)]() {
+            if (!cancelHandle->isCancelled() && owner) {
+              // The debug images are only lent for this call; this result keeps owning them.
+              owner->despeckleDone(state, visualization, dbg.get());
+            }
+          });
+        } catch (const CancelToken::Cancelled&) {
+          return nullptr;
+        }
+      }));
 }
 
 void DespeckleView::despeckleDone(const DespeckleState& despeckleState,
@@ -199,80 +161,6 @@ void DespeckleView::removeImageViewWidget() {
     QWidget* wgt = widget(1);
     removeWidget(wgt);
     delete wgt;
-  }
-}
-
-/*============================= DespeckleTask ==========================*/
-
-DespeckleView::DespeckleTask::DespeckleTask(DespeckleView* owner,
-                                            const DespeckleState& despeckleState,
-                                            std::shared_ptr<TaskCancelHandle> cancelHandle,
-                                            const double level,
-                                            const bool debug)
-    : m_owner(owner),
-      m_despeckleState(despeckleState),
-      m_cancelHandle(std::move(cancelHandle)),
-      m_despeckleLevel(level) {
-  if (debug) {
-    m_dbg = std::make_unique<DebugImagesImpl>();
-  }
-}
-
-BackgroundExecutor::TaskResultPtr DespeckleView::DespeckleTask::operator()() {
-  try {
-    m_cancelHandle->throwIfCancelled();
-
-    m_despeckleState = m_despeckleState.redespeckle(m_despeckleLevel, *m_cancelHandle, m_dbg.get());
-
-    m_cancelHandle->throwIfCancelled();
-
-    DespeckleVisualization visualization(m_despeckleState.visualize());
-
-    m_cancelHandle->throwIfCancelled();
-    return std::make_shared<DespeckleResult>(m_owner, m_cancelHandle, m_despeckleState, visualization,
-                                             std::move(m_dbg));
-  } catch (const TaskCancelException&) {
-    return nullptr;
-  }
-}
-
-/*======================== DespeckleResult ===========================*/
-
-DespeckleView::DespeckleResult::DespeckleResult(QPointer<DespeckleView> owner,
-                                                std::shared_ptr<TaskCancelHandle> cancelHandle,
-                                                const DespeckleState& despeckleState,
-                                                const DespeckleVisualization& visualization,
-                                                std::unique_ptr<DebugImages> debugImages)
-    : m_owner(std::move(owner)),
-      m_cancelHandle(std::move(cancelHandle)),
-      m_dbg(std::move(debugImages)),
-      m_despeckleState(despeckleState),
-      m_visualization(visualization) {}
-
-void DespeckleView::DespeckleResult::operator()() {
-  if (m_cancelHandle->isCancelled()) {
-    return;
-  }
-
-  if (DespeckleView* owner = m_owner) {
-    // The debug images are only lent for this call; this result keeps owning them.
-    owner->despeckleDone(m_despeckleState, m_visualization, m_dbg.get());
-  }
-}
-
-/*========================= TaskCancelHandle ============================*/
-
-void DespeckleView::TaskCancelHandle::cancel() {
-  m_cancelFlag.fetchAndStoreRelaxed(1);
-}
-
-bool DespeckleView::TaskCancelHandle::isCancelled() const {
-  return m_cancelFlag.fetchAndAddRelaxed(0) != 0;
-}
-
-void DespeckleView::TaskCancelHandle::throwIfCancelled() const {
-  if (isCancelled()) {
-    throw TaskCancelException();
   }
 }
 }  // namespace output

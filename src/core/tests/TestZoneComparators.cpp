@@ -3,9 +3,8 @@
 
 #include <PropertySet.h>
 #include <filters/output/FillColorProperty.h>
-#include <filters/output/FillZoneComparator.h>
+#include <filters/output/OutputZoneOps.h>
 #include <filters/output/PictureLayerProperty.h>
-#include <filters/output/PictureZoneComparator.h>
 #include <zones/SerializableSpline.h>
 #include <zones/Zone.h>
 #include <zones/ZoneSet.h>

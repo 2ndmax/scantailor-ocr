@@ -7,6 +7,7 @@
 #include <DistortionModel.h>
 
 #include <QMutex>
+#include <functional>
 #include <memory>
 #include <unordered_map>
 
@@ -53,6 +54,8 @@ class Settings {
   Params getParams(const PageId& pageId) const;
 
   void setParams(const PageId& pageId, const Params& params);
+
+  void updateOptions(const PageId& pageId, const std::function<void(OutputOptions&)>& update);
 
   bool isParamsNull(const PageId& pageId) const;
 

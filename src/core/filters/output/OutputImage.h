@@ -4,24 +4,58 @@
 #ifndef SCANTAILOR_OUTPUT_OUTPUTIMAGE_H_
 #define SCANTAILOR_OUTPUT_OUTPUTIMAGE_H_
 
+#include <imageproc/BinaryImage.h>
+
 #include <QImage>
 
 class Dpm;
 
 namespace output {
+enum class ForegroundType { COLOR, BINARY, INDEXED };
+
 class OutputImage {
  public:
-  virtual ~OutputImage() = default;
+  OutputImage() = default;
 
-  virtual QImage toImage() const = 0;
+  explicit OutputImage(QImage image);
 
-  virtual bool isNull() const = 0;
+  OutputImage(QImage image, imageproc::BinaryImage foregroundMask, ForegroundType foregroundType);
 
-  virtual void setDpm(const Dpm& dpm) = 0;
+  OutputImage(QImage image,
+              imageproc::BinaryImage foregroundMask,
+              ForegroundType foregroundType,
+              imageproc::BinaryImage backgroundMask);
 
-  virtual operator QImage() const { return toImage(); }
+  const QImage& toImage() const { return m_image; }
+
+  operator QImage() const { return m_image; }
+
+  bool isNull() const;
+
+  void setDpm(const Dpm& dpm);
+
+  bool hasSplitLayers() const { return m_hasSplitLayers; }
+
+  bool hasOriginalBackground() const { return m_hasOriginalBackground; }
+
+  QImage getForegroundImage() const;
+
+  QImage getBackgroundImage() const;
+
+  QImage getOriginalBackgroundImage() const;
+
+  static QImage composeSplitLayers(const QImage& foreground,
+                                   const QImage& background,
+                                   const QImage& originalBackground = QImage());
+
+ private:
+  QImage m_image;
+  imageproc::BinaryImage m_foregroundMask;
+  imageproc::BinaryImage m_backgroundMask;
+  ForegroundType m_foregroundType = ForegroundType::COLOR;
+  bool m_hasSplitLayers = false;
+  bool m_hasOriginalBackground = false;
 };
 }  // namespace output
 
-
-#endif  // SCANTAILOR_OUTPUT_OUTPUTIMAGE_H_
+#endif  // ifndef SCANTAILOR_OUTPUT_OUTPUTIMAGE_H_

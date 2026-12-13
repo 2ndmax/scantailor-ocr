@@ -28,7 +28,6 @@
 #include <filters/output/OutputGenerator.h>
 #include <filters/output/OutputImage.h>
 #include <filters/output/OutputImageOps.h>
-#include <filters/output/OutputImageWithForeground.h>
 #include <filters/output/OutputParams.h>
 #include <filters/output/OutputRectFinder.h>
 #include <filters/output/OutputZoneOps.h>
@@ -183,7 +182,7 @@ struct Run {
   std::shared_ptr<Settings>* settingsOut = nullptr;
 };
 
-std::unique_ptr<OutputImage> generate(const Run& run) {
+OutputImage generate(const Run& run) {
   const PageId pageId(ImageId(QStringLiteral("page.png")), PageId::SINGLE_PAGE);
   auto settings = std::make_shared<Settings>();
   Dpi outputDpi = DPI;
@@ -282,7 +281,7 @@ std::unique_ptr<OutputImage> generate(const Run& run) {
     distortionModel.setBottomCurve(dewarping::Curve(std::vector<QPointF>{QPointF(100, 200), QPointF(100.3, 200)}));
     BOOST_REQUIRE(distortionModel.isValid());
   }
-  std::unique_ptr<OutputImage> output
+  OutputImage output
       = generator.process(NullTaskStatus(), data, pictureZones, run.fillZones, distortionModel, DepthPerception(),
                           run.autoPictureMask, run.specklesImage, nullptr, pageId, settings, run.takeOverBlackOnWhite);
   if (run.noModelFound) {
@@ -298,9 +297,9 @@ std::unique_ptr<OutputImage> generate(const Run& run) {
 }
 
 QImage process(const Run& run) {
-  const std::unique_ptr<OutputImage> output = generate(run);
-  BOOST_REQUIRE(output && !output->isNull());
-  return output->toImage().convertToFormat(QImage::Format_RGB32);
+  const OutputImage output = generate(run);
+  BOOST_REQUIRE(!output.isNull());
+  return output.toImage().convertToFormat(QImage::Format_RGB32);
 }
 
 std::set<int> grayLevels(const QImage& image, const QRect& rect) {
@@ -926,8 +925,8 @@ BOOST_AUTO_TEST_CASE(test_trapezoid_dewarping_of_a_page_without_lines_reports_no
   run.blankPage = true;
   bool noModelFound = false;
   run.noModelFound = &noModelFound;
-  const std::unique_ptr<OutputImage> output = generate(run);
-  BOOST_REQUIRE(output && !output->isNull());
+  const OutputImage output = generate(run);
+  BOOST_REQUIRE(!output.isNull());
   BOOST_TEST(noModelFound);
 }
 
@@ -1209,13 +1208,12 @@ BOOST_AUTO_TEST_CASE(split_output_and_speckles_image_keep_their_pixels) {
   run.despeckleLevel = 2.0;
   imageproc::BinaryImage speckles(QSize(1, 1), imageproc::WHITE);
   run.specklesImage = &speckles;
-  const std::unique_ptr<OutputImage> output = generate(run);
-  BOOST_REQUIRE(output && !output->isNull());
+  const OutputImage output = generate(run);
+  BOOST_REQUIRE(!output.isNull());
 
-  const auto* splitOutput = dynamic_cast<const OutputImageWithForeground*>(output.get());
-  BOOST_REQUIRE(splitOutput != nullptr);
-  BOOST_CHECK(splitOutput->getForegroundImage().size() == QSize(WIDTH, HEIGHT));
-  BOOST_CHECK(splitOutput->getBackgroundImage().size() == QSize(WIDTH, HEIGHT));
+  BOOST_REQUIRE(output.hasSplitLayers());
+  BOOST_CHECK(output.getForegroundImage().size() == QSize(WIDTH, HEIGHT));
+  BOOST_CHECK(output.getBackgroundImage().size() == QSize(WIDTH, HEIGHT));
 
   QImage expectedForeground(WIDTH, HEIGHT, QImage::Format_RGB32);
   expectedForeground.fill(qRgb(255, 255, 255));
@@ -1225,8 +1223,8 @@ BOOST_AUTO_TEST_CASE(split_output_and_speckles_image_keep_their_pixels) {
   }
   QImage expectedBackground(WIDTH, HEIGHT, QImage::Format_RGB32);
   expectedBackground.fill(qRgb(255, 255, 255));
-  checkImagePixels(splitOutput->getForegroundImage(), expectedForeground);
-  checkImagePixels(splitOutput->getBackgroundImage(), expectedBackground);
+  checkImagePixels(output.getForegroundImage(), expectedForeground);
+  checkImagePixels(output.getBackgroundImage(), expectedBackground);
 
   QImage expectedSpeckles(WIDTH, HEIGHT, QImage::Format_RGB32);
   expectedSpeckles.fill(qRgb(255, 255, 255));
@@ -1240,7 +1238,7 @@ BOOST_AUTO_TEST_CASE(split_output_and_speckles_image_keep_their_pixels) {
   withoutDespeckling.despeckleLevel = 0.0;
   withoutDespeckling.specklesImage = nullptr;
   const QImage withSpeckle = process(withoutDespeckling);
-  const QImage withoutSpeckle = output->toImage().convertToFormat(QImage::Format_RGB32);
+  const QImage withoutSpeckle = output.toImage().convertToFormat(QImage::Format_RGB32);
   for (int y = 0; y < HEIGHT; ++y) {
     for (int x = 0; x < WIDTH; ++x) {
       BOOST_TEST_CONTEXT("x=" << x << " y=" << y) {

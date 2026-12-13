@@ -3779,9 +3779,11 @@ BOOST_AUTO_TEST_CASE(apply_json_aliases_and_group_validation_order) {
   BOOST_CHECK(alignment.vertical == page_layout::Alignment::VCENTER);
   BOOST_CHECK(alignment.horizontal == page_layout::Alignment::HCENTER);
   BOOST_REQUIRE(doc.defaults->output);
-  BOOST_CHECK(doc.defaults->output->colorMode == output::COLOR_GRAYSCALE);
-  BOOST_CHECK(doc.defaults->output->pictureShape.has_value());
-  BOOST_CHECK(!doc.defaults->output->photoAdjustments.has_value());
+  output::OutputOptions defaultOut;
+  doc.defaults->output->applyTo(defaultOut);
+  BOOST_CHECK(defaultOut.colorParams.colorMode() == output::COLOR_GRAYSCALE);
+  BOOST_CHECK(defaultOut.splittingOptions.getSplittingMode() == output::BLACK_AND_WHITE);
+  BOOST_CHECK(defaultOut.colorParams.photoAdjustments() == output::PhotoAdjustments());
 
   auto reject = [&](const char* from, const char* to, const char* message) {
     QByteArray bad = valid;
@@ -3830,8 +3832,10 @@ BOOST_AUTO_TEST_CASE(apply_selector_types_rounding_and_errors) {
   const auto& page = doc.edits.at(0);
   BOOST_CHECK(page.pages.fileTargets.at(0).side == PageId::RIGHT_PAGE);
   BOOST_REQUIRE(page.patches.output);
-  BOOST_CHECK(page.patches.output->dpi == 300);
-  BOOST_CHECK(page.patches.output->thresholdAdjustment == -50);
+  output::OutputOptions pageOut;
+  page.patches.output->applyTo(pageOut);
+  BOOST_CHECK(pageOut.dpi == Dpi(300, 300));
+  BOOST_CHECK(pageOut.colorParams.blackWhiteOptions().values().thresholdAdjustment == -50);
 
   auto reject = [&](const char* from, const char* to, const char* message) {
     QByteArray bad = valid;

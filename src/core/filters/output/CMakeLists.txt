@@ -13,7 +13,6 @@ add_processing_filter(output
     OutputGeneratorNoDewarping.cpp
     OutputGeneratorProcessor.h
     OutputImageOps.cpp OutputImageOps.h
-    OutputMorphologyOps.cpp OutputMorphologyOps.h
     OutputRectFinder.cpp OutputRectFinder.h
     OutputZoneOps.cpp OutputZoneOps.h
     OutputMargins.h
@@ -30,10 +29,8 @@ add_processing_filter(output
     PictureLayerProperty.cpp PictureLayerProperty.h
     ZoneCategoryProperty.cpp ZoneCategoryProperty.h
     PictureZonePropFactory.cpp PictureZonePropFactory.h
-    PictureZoneComparator.cpp PictureZoneComparator.h
     FillColorProperty.cpp FillColorProperty.h
     FillZonePropFactory.cpp FillZonePropFactory.h
-    FillZoneComparator.cpp FillZoneComparator.h
     DespeckleState.cpp DespeckleState.h
     DespeckleVisualization.cpp DespeckleVisualization.h
     OutputOptions.cpp OutputOptions.h
@@ -42,13 +39,7 @@ add_processing_filter(output
     SplittingOptions.cpp SplittingOptions.h
     PictureShapeOptions.cpp PictureShapeOptions.h
     OutputProcessingParams.cpp OutputProcessingParams.h
-    OutputImage.h
-    OutputImageWithForeground.h
-    OutputImageWithOriginalBackground.h
-    OutputImagePlain.cpp OutputImagePlain.h
-    OutputImageWithForegroundMask.cpp OutputImageWithForegroundMask.h
-    OutputImageWithOriginalBackgroundMask.cpp OutputImageWithOriginalBackgroundMask.h
-    OutputImageBuilder.cpp OutputImageBuilder.h ForegroundType.h
+    OutputImage.cpp OutputImage.h
   UI
     ApplyParamsDialog.h
     TabbedImageView.cpp TabbedImageView.h

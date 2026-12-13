@@ -7,9 +7,8 @@
 #include <QDomDocument>
 #include <QFileInfo>
 
-#include "FillZoneComparator.h"
 #include "FillZonePropFactory.h"
-#include "PictureZoneComparator.h"
+#include "OutputZoneOps.h"
 #include "PictureZonePropFactory.h"
 #include "RenderParams.h"
 #include "Utils.h"
@@ -69,41 +68,32 @@ bool OutputParams::isUpToDate(const OutputImageParams& newOutputImageParams,
                               const QFileInfo& sourceFileInfo,
                               const QFileInfo& outFileInfo,
                               const QString& outDir,
-                              const RenderParams& renderParams) const {
-  if (!m_outputImageParams.matches(newOutputImageParams)) {
-    return false;
-  }
-  if (!PictureZoneComparator::equal(m_pictureZones, newPictureZones)) {
-    return false;
-  }
-  if (!FillZoneComparator::equal(m_fillZones, newFillZones)) {
-    return false;
-  }
-  if (!m_sourceFileParams.matches(OutputFileParams(sourceFileInfo))) {
-    return false;
-  }
+                              const RenderParams& renderParams,
+                              const bool checkAutomask,
+                              const bool checkSpeckles) const {
+  const auto fileMatches = [](const QFileInfo& info, const OutputFileParams& stored) {
+    return info.exists() && stored.matches(OutputFileParams(info));
+  };
+  const auto subfileMatches = [&](const QString& dir, const OutputFileParams& stored) {
+    return fileMatches(QFileInfo(QDir(dir).absoluteFilePath(outFileInfo.fileName())), stored);
+  };
 
+  if (!m_outputImageParams.matches(newOutputImageParams) || !PictureZoneComparator::equal(m_pictureZones, newPictureZones)
+      || !FillZoneComparator::equal(m_fillZones, newFillZones) || !m_sourceFileParams.matches(OutputFileParams(sourceFileInfo))) {
+    return false;
+  }
+  if (checkAutomask && !subfileMatches(Utils::automaskDir(outDir), m_automaskFileParams)) {
+    return false;
+  }
+  if (checkSpeckles && !subfileMatches(Utils::specklesDir(outDir), m_specklesFileParams)) {
+    return false;
+  }
   if (!renderParams.splitOutput()) {
-    return outFileInfo.exists() && m_outputFileParams.matches(OutputFileParams(outFileInfo));
+    return fileMatches(outFileInfo, m_outputFileParams);
   }
-
-  const QFileInfo foregroundFileInfo(QDir(Utils::foregroundDir(outDir)).absoluteFilePath(outFileInfo.fileName()));
-  const QFileInfo backgroundFileInfo(QDir(Utils::backgroundDir(outDir)).absoluteFilePath(outFileInfo.fileName()));
-  if (!foregroundFileInfo.exists() || !backgroundFileInfo.exists()) {
-    return false;
-  }
-  if (!m_foregroundFileParams.matches(OutputFileParams(foregroundFileInfo))
-      || !m_backgroundFileParams.matches(OutputFileParams(backgroundFileInfo))) {
-    return false;
-  }
-  if (renderParams.originalBackground()) {
-    const QFileInfo originalBackgroundFileInfo(
-        QDir(Utils::originalBackgroundDir(outDir)).absoluteFilePath(outFileInfo.fileName()));
-    if (!originalBackgroundFileInfo.exists()
-        || !m_originalBackgroundFileParams.matches(OutputFileParams(originalBackgroundFileInfo))) {
-      return false;
-    }
-  }
-  return true;
+  return subfileMatches(Utils::foregroundDir(outDir), m_foregroundFileParams)
+         && subfileMatches(Utils::backgroundDir(outDir), m_backgroundFileParams)
+         && (!renderParams.originalBackground()
+             || subfileMatches(Utils::originalBackgroundDir(outDir), m_originalBackgroundFileParams));
 }
 }  // namespace output

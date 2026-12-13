@@ -72,18 +72,18 @@ class OutputGenerator {
    * \param takeOverBlackOnWhite Whether the black on white detected in the deskew step is taken
    *        over into the page's parameters, unless it was set manually.
    */
-  std::unique_ptr<OutputImage> process(const TaskStatus& status,
-                                       const FilterData& input,
-                                       ZoneSet& pictureZones,
-                                       const ZoneSet& fillZones,
-                                       dewarping::DistortionModel& distortionModel,
-                                       const DepthPerception& depthPerception,
-                                       imageproc::BinaryImage* autoPictureMask,
-                                       imageproc::BinaryImage* specklesImage,
-                                       DebugImages* dbg,
-                                       const PageId& pageId,
-                                       const std::shared_ptr<Settings>& settings,
-                                       bool takeOverBlackOnWhite) const;
+  OutputImage process(const TaskStatus& status,
+                      const FilterData& input,
+                      ZoneSet& pictureZones,
+                      const ZoneSet& fillZones,
+                      dewarping::DistortionModel& distortionModel,
+                      const DepthPerception& depthPerception,
+                      imageproc::BinaryImage* autoPictureMask,
+                      imageproc::BinaryImage* specklesImage,
+                      DebugImages* dbg,
+                      const PageId& pageId,
+                      const std::shared_ptr<Settings>& settings,
+                      bool takeOverBlackOnWhite) const;
 
   QSize outputImageSize() const;
 

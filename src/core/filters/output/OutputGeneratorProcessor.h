@@ -19,16 +19,12 @@
 #include <functional>
 #include <memory>
 
-#include "ColorParams.h"
-#include "DewarpingOptions.h"
-#include "ForegroundType.h"
 #include "ImageTransformation.h"
 #include "OutputImage.h"
+#include "OutputOptions.h"
 #include "OutputProcessingParams.h"
 #include "PageId.h"
-#include "PictureShapeOptions.h"
 #include "RenderParams.h"
-#include "SplittingOptions.h"
 
 class DebugImages;
 class FilterData;
@@ -99,12 +95,12 @@ class Processor {
             const TaskStatus& status,
             DebugImages* dbg);
 
-  std::unique_ptr<OutputImage> process(ZoneSet& pictureZones,
-                                       const ZoneSet& fillZones,
-                                       DistortionModel& distortionModel,
-                                       const DepthPerception& depthPerception,
-                                       BinaryImage* autoPictureMask,
-                                       BinaryImage* specklesImage);
+  OutputImage process(ZoneSet& pictureZones,
+                      const ZoneSet& fillZones,
+                      DistortionModel& distortionModel,
+                      const DepthPerception& depthPerception,
+                      BinaryImage* autoPictureMask,
+                      BinaryImage* specklesImage);
 
  private:
   void initParams();
@@ -115,26 +111,26 @@ class Processor {
 
   void initFilterData(const FilterData& input);
 
-  std::unique_ptr<OutputImage> processImpl(ZoneSet& pictureZones,
-                                           const ZoneSet& fillZones,
-                                           DistortionModel& distortionModel,
-                                           const DepthPerception& depthPerception,
-                                           BinaryImage* autoPictureMask,
-                                           BinaryImage* specklesImage);
+  OutputImage processImpl(ZoneSet& pictureZones,
+                          const ZoneSet& fillZones,
+                          DistortionModel& distortionModel,
+                          const DepthPerception& depthPerception,
+                          BinaryImage* autoPictureMask,
+                          BinaryImage* specklesImage);
 
-  std::unique_ptr<OutputImage> processWithoutDewarping(ZoneSet& pictureZones,
-                                                       const ZoneSet& fillZones,
-                                                       BinaryImage* autoPictureMask,
-                                                       BinaryImage* specklesImage);
+  OutputImage processWithoutDewarping(ZoneSet& pictureZones,
+                                      const ZoneSet& fillZones,
+                                      BinaryImage* autoPictureMask,
+                                      BinaryImage* specklesImage);
 
-  std::unique_ptr<OutputImage> processWithDewarping(ZoneSet& pictureZones,
-                                                    const ZoneSet& fillZones,
-                                                    DistortionModel& distortionModel,
-                                                    const DepthPerception& depthPerception,
-                                                    BinaryImage* autoPictureMask,
-                                                    BinaryImage* specklesImage);
+  OutputImage processWithDewarping(ZoneSet& pictureZones,
+                                   const ZoneSet& fillZones,
+                                   DistortionModel& distortionModel,
+                                   const DepthPerception& depthPerception,
+                                   BinaryImage* autoPictureMask,
+                                   BinaryImage* specklesImage);
 
-  std::unique_ptr<OutputImage> buildEmptyImage() const;
+  OutputImage buildEmptyImage() const;
 
   double findSkew(const QImage& image) const;
 
@@ -183,6 +179,26 @@ class Processor {
 
   BinaryImage binarize(const QImage& image, const QPolygonF& cropArea, const BinaryImage* mask = nullptr) const;
 
+  BinaryImage binarizeAndSmooth(const QImage& image,
+                                const QPolygonF* cropArea,
+                                const BinaryImage* mask,
+                                const char* dbgName,
+                                QImage* releaseAfterPrepare = nullptr) const;
+
+  BinaryImage buildWorkingPictureMask(const GrayImage& graySource,
+                                      BinaryImage* bwContent,
+                                      ZoneSet& pictureZones,
+                                      BinaryImage* autoPictureMask,
+                                      bool fillWorkingMargins,
+                                      const char* dbgPrefix);
+
+  void completeMixedBinarization(QImage& image,
+                                 BinaryImage& bwContent,
+                                 const BinaryImage& bwMask,
+                                 const QRect& imageRect,
+                                 BinaryImage* specklesImage,
+                                 const std::function<QImage()>& unnormalizedImage);
+
   void maybeDespeckleInPlace(BinaryImage& image,
                              const QRect& imageRect,
                              const QRect& maskRect,
@@ -213,19 +229,18 @@ class Processor {
 
   QImage prepareForBinarization(const QImage& image) const;
 
-  std::unique_ptr<OutputImage> produceBinaryOutput(BinaryImage bwContent,
-                                                   const QImage& colorImage,
-                                                   const ZoneSet& fillZones,
-                                                   const std::function<QPointF(const QPointF&)>& origToOutput) const;
+  OutputImage produceBinaryOutput(BinaryImage bwContent,
+                                  const QImage& colorImage,
+                                  const ZoneSet& fillZones,
+                                  const std::function<QPointF(const QPointF&)>& origToOutput) const;
 
   void combineMixedOutput(QImage& image, const BinaryImage& bwContent, const BinaryImage& bwMask) const;
 
-  std::unique_ptr<OutputImage> finalizeNonBinaryOutput(
-      QImage& image,
-      BinaryImage* bwContentOutput,
-      const BinaryImage& bwContentMaskOutput,
-      const ZoneSet& fillZones,
-      const std::function<QPointF(const QPointF&)>& origToOutput) const;
+  OutputImage finalizeNonBinaryOutput(QImage& image,
+                                      BinaryImage* bwContentOutput,
+                                      const BinaryImage& bwContentMaskOutput,
+                                      const ZoneSet& fillZones,
+                                      const std::function<QPointF(const QPointF&)>& origToOutput) const;
 
   void decideOutsideBackgroundColor();
 
@@ -243,12 +258,7 @@ class Processor {
 
   ProcessorInputs m_inputs;
 
-  Dpi m_dpi;
-  ColorParams m_colorParams;
-  SplittingOptions m_splittingOptions;
-  PictureShapeOptions m_pictureShapeOptions;
-  DewarpingOptions m_dewarpingOptions;
-  double m_despeckleLevel;
+  OutputOptions m_options;
   OutputProcessingParams m_outputProcessingParams;
 
   RenderParams m_renderParams;

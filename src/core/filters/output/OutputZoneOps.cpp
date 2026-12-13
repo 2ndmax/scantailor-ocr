@@ -5,6 +5,7 @@
 
 #include <Grayscale.h>
 #include <PolygonRasterizer.h>
+#include <PolygonUtils.h>
 #include <imageproc/ImageCombination.h>
 
 #include <QPainter>
@@ -19,9 +20,6 @@
 using namespace imageproc;
 
 namespace output::detail {
-namespace {
-using MapPointFunc = QPointF (QTransform::*)(const QPointF&) const;
-}  // namespace
 
 bool equalZoneSets(const ZoneSet& lhs,
                    const ZoneSet& rhs,
@@ -36,6 +34,10 @@ bool equalZoneSets(const ZoneSet& lhs,
     }
   }
   return lhsIt == lhsEnd && rhsIt == rhsEnd;
+}
+
+bool equalZonePolygons(const Zone& lhs, const Zone& rhs) {
+  return PolygonUtils::fuzzyCompare(lhs.spline().toPolygon(), rhs.spline().toPolygon());
 }
 
 void removeAutoPictureZones(ZoneSet& pictureZones) {
@@ -85,12 +87,6 @@ void applyFillZonesInPlace(QImage& img,
   }
 }
 
-void applyFillZonesInPlace(QImage& img, const ZoneSet& zones, const QTransform& transform, const bool antialiasing) {
-  applyFillZonesInPlace(img, zones,
-                        std::bind(static_cast<MapPointFunc>(&QTransform::map), transform, std::placeholders::_1),
-                        antialiasing);
-}
-
 void applyFillZonesInPlace(BinaryImage& img,
                            const ZoneSet& zones,
                            const std::function<QPointF(const QPointF&)>& origToOutput) {
@@ -104,11 +100,6 @@ void applyFillZonesInPlace(BinaryImage& img,
     const QPolygonF poly(zone.spline().transformed(origToOutput).toPolygon());
     PolygonRasterizer::fill(img, bwColor, poly, Qt::WindingFill);
   }
-}
-
-void applyFillZonesInPlace(BinaryImage& img, const ZoneSet& zones, const QTransform& transform) {
-  applyFillZonesInPlace(img, zones,
-                        std::bind(static_cast<MapPointFunc>(&QTransform::map), transform, std::placeholders::_1));
 }
 
 void applyFillZonesToMixedInPlace(QImage& img,
@@ -130,16 +121,6 @@ void applyFillZonesToMixedInPlace(QImage& img,
   }
 }
 
-void applyFillZonesToMixedInPlace(QImage& img,
-                                  const ZoneSet& zones,
-                                  const QTransform& transform,
-                                  const BinaryImage& pictureMask,
-                                  const bool binaryMode) {
-  applyFillZonesToMixedInPlace(img, zones,
-                               std::bind(static_cast<MapPointFunc>(&QTransform::map), transform, std::placeholders::_1),
-                               pictureMask, binaryMode);
-}
-
 void applyFillZonesToMask(BinaryImage& mask,
                           const ZoneSet& zones,
                           const std::function<QPointF(const QPointF&)>& origToOutput,
@@ -152,13 +133,5 @@ void applyFillZonesToMask(BinaryImage& mask,
     const QPolygonF poly(zone.spline().transformed(origToOutput).toPolygon());
     PolygonRasterizer::fill(mask, fillColor, poly, Qt::WindingFill);
   }
-}
-
-void applyFillZonesToMask(BinaryImage& mask,
-                          const ZoneSet& zones,
-                          const QTransform& transform,
-                          const BWColor fillColor) {
-  applyFillZonesToMask(mask, zones, std::bind((MapPointFunc) &QTransform::map, transform, std::placeholders::_1),
-                       fillColor);
 }
 }  // namespace output::detail

@@ -54,8 +54,7 @@
 
 #include "FuzzSetup.h"
 #include "filters/output/OutputGenerator.h"
-#include "filters/output/OutputImageWithForeground.h"
-#include "filters/output/OutputImageWithOriginalBackground.h"
+#include "filters/output/OutputImage.h"
 #include "filters/output/Params.h"
 #include "filters/output/RenderParams.h"
 #include "filters/output/Settings.h"
@@ -221,7 +220,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, const size_t size) {
   }
   BinaryImage autoPictureMask;
   BinaryImage specklesImage;
-  std::unique_ptr<output::OutputImage> outputImage;
+  output::OutputImage outputImage;
   try {
     outputImage = generator.process(NullTaskStatus(), pageData, pictureZones, fillZones, distortionModel,
                                     params.depthPerception(), &autoPictureMask, &specklesImage, nullptr, pageId,
@@ -234,19 +233,19 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, const size_t size) {
     return 0;
   }
 
-  check(outputImage && !outputImage->isNull(), "the output is not empty");
-  const QImage image = outputImage->toImage();
+  check(!outputImage.isNull(), "the output is not empty");
+  const QImage image = outputImage.toImage();
   check(image.size() == outputSize, "the output has the size the generator announces");
   const output::RenderParams renderParams(params.colorParams(), params.splittingOptions());
   if (renderParams.binaryOutput() && !renderParams.needColorSegmentation() && !renderParams.splitOutput()) {
     check(onlyBlackAndWhite(image), "black and white output has only black and white");
   }
-  if (const auto* layered = dynamic_cast<const output::OutputImageWithForeground*>(outputImage.get())) {
-    checkLayer(layered->getForegroundImage(), outputSize, "the foreground layer has the size of the page");
-    checkLayer(layered->getBackgroundImage(), outputSize, "the background layer has the size of the page");
+  if (outputImage.hasSplitLayers()) {
+    checkLayer(outputImage.getForegroundImage(), outputSize, "the foreground layer has the size of the page");
+    checkLayer(outputImage.getBackgroundImage(), outputSize, "the background layer has the size of the page");
   }
-  if (const auto* original = dynamic_cast<const output::OutputImageWithOriginalBackground*>(outputImage.get())) {
-    checkLayer(original->getOriginalBackgroundImage(), outputSize,
+  if (outputImage.hasOriginalBackground()) {
+    checkLayer(outputImage.getOriginalBackgroundImage(), outputSize,
                "the original background layer has the size of the page");
   }
 

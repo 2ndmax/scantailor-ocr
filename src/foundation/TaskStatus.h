@@ -4,6 +4,9 @@
 #ifndef SCANTAILOR_FOUNDATION_TASKSTATUS_H_
 #define SCANTAILOR_FOUNDATION_TASKSTATUS_H_
 
+#include <atomic>
+#include <exception>
+
 class TaskStatus {
  public:
   virtual ~TaskStatus() = default;
@@ -15,5 +18,24 @@ class TaskStatus {
   virtual void throwIfCancelled() const = 0;
 };
 
+class CancelToken final : public TaskStatus {
+ public:
+  struct Cancelled final : std::exception {
+    const char* what() const noexcept override { return "Task canceled."; }
+  };
+
+  void cancel() override { m_cancelled.store(true, std::memory_order_relaxed); }
+
+  bool isCancelled() const override { return m_cancelled.load(std::memory_order_relaxed); }
+
+  void throwIfCancelled() const override {
+    if (isCancelled()) {
+      throw Cancelled();
+    }
+  }
+
+ private:
+  std::atomic<bool> m_cancelled{false};
+};
 
 #endif

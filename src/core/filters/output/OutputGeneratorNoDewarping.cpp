@@ -17,16 +17,15 @@
 #include "OutputGeneratorProcessor.h"
 #include "OutputImageOps.h"
 #include "OutputZoneOps.h"
-#include "Settings.h"
 #include "TaskStatus.h"
 
 using namespace imageproc;
 namespace output {
-std::unique_ptr<OutputImage> detail::Processor::processWithoutDewarping(ZoneSet& pictureZones,
-                                                                        const ZoneSet& fillZones,
-                                                                        BinaryImage* autoPictureMask,
-                                                                        BinaryImage* specklesImage) {
-  QImage maybeNormalized, maybeSmoothed;
+OutputImage detail::Processor::processWithoutDewarping(ZoneSet& pictureZones,
+                                                        const ZoneSet& fillZones,
+                                                        BinaryImage* autoPictureMask,
+                                                        BinaryImage* specklesImage) {
+  QImage maybeNormalized;
   BinaryImage bwContent, bwContentMaskOutput, bwContentOutput;
   const std::function<QPointF(const QPointF&)> origToOutput(
       [xform = m_inputs.xform.transform()](const QPointF& pt) { return xform.map(pt); });
@@ -46,21 +45,7 @@ std::unique_ptr<OutputImage> detail::Processor::processWithoutDewarping(ZoneSet&
   m_inputs.status.throwIfCancelled();
 
   if (m_renderParams.binaryOutput() || m_renderParams.mixedOutput()) {
-    // BW mask begin
-    maybeSmoothed = prepareForBinarization(maybeNormalized);
-
-    bwContent = binarize(maybeSmoothed, m_geometry.contentAreaInWorkingCs);
-    maybeSmoothed = QImage();  // Save memory.
-    if (m_inputs.dbg) {
-      m_inputs.dbg->add(bwContent, "binarized_and_cropped");
-    }
-    m_inputs.status.throwIfCancelled();
-
-    if (m_renderParams.needMorphologicalSmoothing()) {
-      morphologicalSmoothInPlace(bwContent);
-      m_inputs.status.throwIfCancelled();
-    }
-    // BW mask end
+    bwContent = binarizeAndSmooth(maybeNormalized, &m_geometry.contentAreaInWorkingCs, nullptr, "binarized_and_cropped");
   }
 
   // (BW only / Color segment) begin
@@ -73,7 +58,8 @@ std::unique_ptr<OutputImage> detail::Processor::processWithoutDewarping(ZoneSet&
     // affecting the binary part of the output. That's because
     // we will be reconstructing the input to this despeckling
     // operation from the final output file.
-    maybeDespeckleInPlace(dst, m_inputs.outRect, m_inputs.outRect, m_despeckleLevel, specklesImage, m_dpi);
+    maybeDespeckleInPlace(dst, m_inputs.outRect, m_inputs.outRect, m_options.despeckleLevel, specklesImage,
+                          m_options.dpi);
 
     QImage colorImage;
     if (m_renderParams.needColorSegmentation()) {
@@ -91,53 +77,12 @@ std::unique_ptr<OutputImage> detail::Processor::processWithoutDewarping(ZoneSet&
 
   // Mixed begin
   if (m_renderParams.mixedOutput()) {
-    BinaryImage bwMask(m_geometry.workingBoundingRect.size(), BLACK);
-    processPictureZones(bwMask, pictureZones, GrayImage(maybeNormalized));
-    if (m_inputs.dbg) {
-      m_inputs.dbg->add(bwMask, "bwMask");
-    }
-    m_inputs.status.throwIfCancelled();
-
-    if (autoPictureMask) {
-      if (autoPictureMask->size() != m_geometry.targetSize) {
-        BinaryImage(m_geometry.targetSize).swap(*autoPictureMask);
-      }
-      autoPictureMask->fill(BLACK);
-      rasterOp<RopSrc>(*autoPictureMask, m_geometry.croppedContentRect, bwMask,
-                       m_geometry.contentRectInWorkingCs.topLeft());
-    }
-    m_inputs.status.throwIfCancelled();
-
-    modifyBinarizationMask(bwMask, bwContent, m_geometry.workingBoundingRect, pictureZones);
-    detail::fillMarginsInPlace(bwMask, m_geometry.contentAreaInWorkingCs, BLACK);
-    if (m_inputs.dbg) {
-      m_inputs.dbg->add(bwMask, "bwMask with zones");
-    }
-    m_inputs.status.throwIfCancelled();
+    const BinaryImage bwMask = buildWorkingPictureMask(GrayImage(maybeNormalized), &bwContent, pictureZones,
+                                                       autoPictureMask, true, "bwMask");
 
     if (m_renderParams.needBinarization()) {
-      // It's important to keep despeckling the very last operation
-      // affecting the binary part of the output. That's because
-      // we will be reconstructing the input to this despeckling
-      // operation from the final output file.
-      maybeDespeckleInPlace(bwContent, m_geometry.workingBoundingRect, m_geometry.croppedContentRect, m_despeckleLevel,
-                            specklesImage, m_dpi);
-
-      if (m_renderParams.originalBackground()) {
-        // The original background path combines without a mask, so keep the
-        // binarized content out of picture areas, or it would be painted over the pictures.
-        rasterOp<RopAnd<RopSrc, RopDst>>(bwContent, bwMask);
-      }
-
-      if (!m_renderParams.normalizeIlluminationColor()) {
-        m_outsideBackgroundColor = BackgroundColorCalculator::calcDominantBackgroundColor(
-            m_images.colorOriginal ? m_images.inputOrigImage : m_images.inputGrayImage,
-            m_geometry.outCropAreaInOriginalCs);
-        maybeNormalized = transformToWorkingCs(false);
-        applyEnhancementFilters(maybeNormalized);
-      }
-
-      combineMixedOutput(maybeNormalized, bwContent, bwMask);
+      completeMixedBinarization(maybeNormalized, bwContent, bwMask, m_geometry.workingBoundingRect, specklesImage,
+                                [this] { return transformToWorkingCs(false); });
 
       if (m_renderParams.originalBackground()) {
         bwContentOutput = BinaryImage(m_geometry.targetSize, WHITE);

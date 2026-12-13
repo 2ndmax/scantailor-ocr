@@ -102,6 +102,10 @@ void Settings::setParams(const PageId& pageId, const Params& params) {
   CoreUtils::mapSetValue(m_perPageParams, pageId, params);
 }
 
+void Settings::updateOptions(const PageId& pageId, const std::function<void(OutputOptions&)>& update) {
+  updatePage(pageId, [&](Params& params) { update(params.options()); });
+}
+
 void Settings::setColorParams(const PageId& pageId, const ColorParams& prms) {
   updatePage(pageId, [&](Params& params) { params.setColorParams(prms); });
 }

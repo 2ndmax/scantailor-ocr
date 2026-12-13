@@ -53,9 +53,6 @@ class ColorPickupInteraction : public InteractionHandler {
   std::shared_ptr<FillColorProperty> m_fillColorProp;
   int m_dontDrawCircle;
   std::unique_ptr<QShortcut> m_cancelShortcut;
-
-  static const uint32_t m_sBitMixingLUT[3][256];
-  static const uint32_t m_sBitUnmixingLUT[3][256];
 };
 }  // namespace output
 #endif  // ifndef SCANTAILOR_OUTPUT_COLORPICKUPINTERACTION_H_

@@ -5,6 +5,8 @@
 #define SCANTAILOR_CORE_ABSTRACTCOMMAND_H_
 
 #include <memory>
+#include <type_traits>
+#include <utility>
 
 template <typename Res, typename... ArgTypes>
 class AbstractCommand {
@@ -15,5 +17,21 @@ class AbstractCommand {
 
   virtual Res operator()(ArgTypes... args) = 0;
 };
+
+template <typename Res, typename Fn, typename... ArgTypes>
+class FunctionCommand final : public AbstractCommand<Res, ArgTypes...> {
+ public:
+  explicit FunctionCommand(Fn fn) : m_fn(std::move(fn)) {}
+
+  Res operator()(ArgTypes... args) override { return m_fn(std::forward<ArgTypes>(args)...); }
+
+ private:
+  Fn m_fn;
+};
+
+template <typename Res, typename... ArgTypes, typename Fn>
+std::shared_ptr<AbstractCommand<Res, ArgTypes...>> makeCommand(Fn&& fn) {
+  return std::make_shared<FunctionCommand<Res, std::decay_t<Fn>, ArgTypes...>>(std::forward<Fn>(fn));
+}
 
 #endif  // ifndef SCANTAILOR_CORE_ABSTRACTCOMMAND_H_

@@ -12,8 +12,8 @@
 #include "../LastImageViewTab.h"
 #include "../OutputOptions.h"
 #include "EnhancementControls.h"
-#include "PageOptionsWidget.h"
 #include "PageId.h"
+#include "PageOptionsWidget.h"
 #include "ui_OptionsWidget.h"
 
 struct ProcessingOptions;
@@ -68,120 +68,55 @@ class OptionsWidget : public PageOptionsWidget, private Ui::OptionsWidget {
 
   void distortionModelChanged(const dewarping::DistortionModel& model);
 
- private slots:
-
-  void dpiSelectionChanged();
-
-  void applyDpiConfirmed(const std::set<PageId>& pages);
-
-  void applyColorsButtonClicked();
-
-  void dpiChanged(const std::set<PageId>& pages, const Dpi& dpi);
-
-  void applyColorsConfirmed(const std::set<PageId>& pages, bool applyColorMode, bool applyOtherSettings);
-
-  void applySplittingOptionsConfirmed(const std::set<PageId>& pages);
-
+ private:
   void colorModeChanged(ColorMode mode);
-
-  void colorDetectionMinColorChanged(int percent);
-
-  void colorDetectionZonesToggled(bool checked);
-
-  void colorDetectionMinPictureChanged(int percent);
-
-  void colorDetectionButtonClicked();
-
-  void blackOnWhiteToggled(bool value);
-
-  void applyProcessingParamsConfirmed(const std::set<PageId>& pages);
-
-  void thresholdMethodChanged(int idx);
-
-  void fillingColorChanged(int idx);
-
-  void pictureShapeChanged(int idx);
-
-  void pictureShapeSensitivityChanged(int value);
-
-  void higherSearchSensivityToggled(bool checked);
-
-  void colorReductionChanged(int index);
 
   void equalizeIlluminationToggled(bool checked);
 
-  void coloredDimmingChanged(double value);
-
-  void binarizationBoundChanged();
-
-  void splittingToggled(bool checked);
-
-  void originalBackgroundToggled(bool checked);
-
   void reloadAndInvalidateThumbnail();
-
-  void binarizationColorParamsChanged();
-
-  void despeckleToggled(bool checked);
-
-  void despeckleSliderReleased();
-
-  void despeckleSliderValueChanged(int value);
-
-  void applyDespeckleConfirmed(const std::set<PageId>& pages);
-
-  void dewarpingToggled(bool on);
-
-  void dewarpingMethodActivated();
-
-  void dewarpingModeChanged(DewarpingMode mode);
-
-  void dewarpingPostDeskewToggled(bool checked);
-
-  void evenOutLetterWidthsToggled(bool checked);
-
-  void applyDewarpingConfirmed(const std::set<PageId>& pages);
-
-  void dewarpingChanged(const std::set<PageId>& pages, const DewarpingOptions& opt);
-
-  void depthPerceptionChangedSlot(int val);
-
-  void depthPerceptionSliderReleased();
 
   void updateBinarizationOptionsDisplay(int idx);
 
-  void applyPhotoAdjustmentsConfirmed(const std::set<PageId>& pages);
-
- private:
-  /// The chosen "Reduce colors" of the color segmentation: 0 none, 1 posterize, 2 K-means.
-  /// Whether the color mode reduces the colors of the text (black and white, mixed) rather than
-  /// those of the whole page (color).
-  void connectColorReduction();
+  void reloadIfNecessary();
 
   void updateColorReductionControls();
 
   void commitPhotoAdjustments(const PhotoAdjustments& adjustments);
 
-  ApplyParamsDialog* createApplyDialog(const QString& title = QString());
-
   template <typename OnAccepted>
   ApplyParamsDialog* openApplyDialog(const QString& title, OnAccepted&& onAccepted);
 
+  template <typename PerPage>
+  void applyToPages(const std::set<PageId>& pages, PerPage&& perPage);
+
+  template <typename Mutator>
+  void mutateBlackWhite(Mutator&& mutator, bool delay = false);
+
+  template <typename Mutator>
+  void mutateColorCommon(Mutator&& mutator, bool delay = false);
+
+  void connectColorControls();
+
   void connectColorToggles();
 
-  void setForeground(SplittingMode mode);
-
   void connectEnhancements();
+
+  void connectColorReduction();
+
+  void connectDewarpingAndDespeckle();
+
+  void dpiChanged(const std::set<PageId>& pages, const Dpi& dpi);
+
+  void dewarpingChanged(const std::set<PageId>& pages, const DewarpingOptions& opt);
+
+  void handleDespeckleLevelChange(double level, bool delay = false);
+
+  void setForeground(SplittingMode mode);
 
   void selectBinarizationPanel(BinarizationMethod method);
 
   void requestReloadNow();
 
-  void handleDespeckleLevelChange(double level, bool delay = false);
-
-  void reloadIfNecessary();
-
-  // After settings were applied to the pages: their thumbnails, and the current page if among them.
   void pagesChanged(const std::set<PageId>& pages);
 
   void updateDpiDisplay();

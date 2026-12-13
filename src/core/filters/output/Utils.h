@@ -44,7 +44,8 @@ class Utils {
   /** Remove output variants of deleted pages, preserving any surviving half of a spread. */
   static void removePageFiles(const OutputFileNameGenerator& names,
                               const std::set<PageId>& pages,
-                              ThumbnailPixmapCache* thumbnails = nullptr);
+                              ThumbnailPixmapCache* thumbnails = nullptr,
+                              bool keepCurrentPage = false);
 
   static QTransform scaleFromToDpi(const Dpi& from, const Dpi& to);
 

@@ -46,12 +46,12 @@
 using namespace imageproc;
 using namespace dewarping;
 namespace output {
-std::unique_ptr<OutputImage> detail::Processor::processWithDewarping(ZoneSet& pictureZones,
-                                                                     const ZoneSet& fillZones,
-                                                                     DistortionModel& distortionModel,
-                                                                     const DepthPerception& depthPerception,
-                                                                     BinaryImage* autoPictureMask,
-                                                                     BinaryImage* specklesImage) {
+OutputImage detail::Processor::processWithDewarping(ZoneSet& pictureZones,
+                                                     const ZoneSet& fillZones,
+                                                     DistortionModel& distortionModel,
+                                                     const DepthPerception& depthPerception,
+                                                     BinaryImage* autoPictureMask,
+                                                     BinaryImage* specklesImage) {
   // The output we would get if dewarping was turned off, except always grayscale.
   // Used for automatic picture detection and binarization threshold calculation.
   // This image corresponds to the area of workingBoundingRect.
@@ -103,55 +103,8 @@ std::unique_ptr<OutputImage> detail::Processor::processWithDewarping(ZoneSet& pi
   // warpedGrayOutput. Only built for Mixed mode.
   BinaryImage warpedBwMask;
   if (m_renderParams.mixedOutput()) {
-    warpedBwMask = BinaryImage(m_geometry.workingBoundingRect.size(), BLACK);
-    processPictureZones(warpedBwMask, pictureZones, warpedGrayOutput);
-    if (m_inputs.dbg) {
-      m_inputs.dbg->add(warpedBwMask, "warpedBwMask");
-    }
-    m_inputs.status.throwIfCancelled();
-
-    if (autoPictureMask) {
-      if (autoPictureMask->size() != m_geometry.targetSize) {
-        BinaryImage(m_geometry.targetSize).swap(*autoPictureMask);
-      }
-      autoPictureMask->fill(BLACK);
-      rasterOp<RopSrc>(*autoPictureMask, m_geometry.croppedContentRect, warpedBwMask,
-                       m_geometry.contentRectInWorkingCs.topLeft());
-    }
-    m_inputs.status.throwIfCancelled();
-
-    // BW mask begin
-    BinaryImage warpedBwContent;
-    QImage maybeSmoothed;
-    if (!m_renderParams.needSavitzkyGolaySmoothing()) {
-      maybeSmoothed = warpedGrayOutput;
-    } else {
-      maybeSmoothed = detail::smoothToGrayscale(warpedGrayOutput, m_dpi);
-      if (m_inputs.dbg) {
-        m_inputs.dbg->add(maybeSmoothed, "smoothed");
-      }
-      m_inputs.status.throwIfCancelled();
-    }
-
-    warpedBwContent = binarize(maybeSmoothed, m_geometry.contentAreaInWorkingCs);
-    maybeSmoothed = QImage();  // Save memory.
-    if (m_inputs.dbg) {
-      m_inputs.dbg->add(warpedBwContent, "binarized_and_cropped");
-    }
-    m_inputs.status.throwIfCancelled();
-
-    if (m_renderParams.needMorphologicalSmoothing()) {
-      morphologicalSmoothInPlace(warpedBwContent);
-      m_inputs.status.throwIfCancelled();
-    }
-    // BW mask end
-
-    modifyBinarizationMask(warpedBwMask, warpedBwContent, m_geometry.workingBoundingRect, pictureZones);
-    warpedBwContent.release();  // Save memory.
-    if (m_inputs.dbg) {
-      m_inputs.dbg->add(warpedBwMask, "warpedBwMask with zones");
-    }
-    m_inputs.status.throwIfCancelled();
+    warpedBwMask = buildWorkingPictureMask(warpedGrayOutput, nullptr, pictureZones, autoPictureMask, false,
+                                           "warpedBwMask");
   }
 
   // REVIEW-NOTE (2026-11): with "Normalize illumination" on, the background is estimated over the working area,
@@ -164,12 +117,12 @@ std::unique_ptr<OutputImage> detail::Processor::processWithDewarping(ZoneSet& pi
       = QTransform::fromTranslate(m_geometry.tracingRectInWorkingCs.left(), m_geometry.tracingRectInWorkingCs.top())
         * workingToOrig;
 
-  m_dewarpingOptions.setNoModelFound(false);
-  if (m_dewarpingOptions.dewarpingMode() == AUTO) {
+  m_options.dewarpingOptions.setNoModelFound(false);
+  if (m_options.dewarpingOptions.dewarpingMode() == AUTO) {
     distortionModel = buildAutoDistortionModel(pageToTrace(), tracingToOrig);
-  } else if (m_dewarpingOptions.dewarpingMode() == MARGINAL) {
+  } else if (m_options.dewarpingOptions.dewarpingMode() == MARGINAL) {
     distortionModel = buildMarginalDistortionModel();
-  } else if (m_dewarpingOptions.dewarpingMode() == TRAPEZOID) {
+  } else if (m_options.dewarpingOptions.dewarpingMode() == TRAPEZOID) {
     distortionModel = buildTrapezoidDistortionModel(pageToTrace(), tracingToOrig);
   }
   warpedGrayOutput = GrayImage();  // Save memory.
@@ -182,26 +135,26 @@ std::unique_ptr<OutputImage> detail::Processor::processWithDewarping(ZoneSet& pi
     dewarped = dewarp(QTransform(), normalizedOriginal, m_inputs.xform.transform(), distortionModel, depthPerception,
                       m_outsideBackgroundColor);
     // A page reported as not dewarped stays as it is, also in its width.
-    if (m_dewarpingOptions.evenOutLetterWidths() && !m_dewarpingOptions.noModelFound()) {
+    if (m_options.dewarpingOptions.evenOutLetterWidths() && !m_options.dewarpingOptions.noModelFound()) {
       evenOutLetterWidths(distortionModel, depthPerception, normalizedOriginal, dewarped);
     }
 
     const double deskewAngle = -findSkew(dewarped);
     rotateXform = Utils::rotate(deskewAngle, m_inputs.outRect);
-    m_dewarpingOptions.setPostDeskewAngle(deskewAngle);
+    m_options.dewarpingOptions.setPostDeskewAngle(deskewAngle);
   } catch (const std::runtime_error&) {
     // Probably an impossible distortion model. Let's fall back to a trivial one.
     setupTrivialDistortionModel(distortionModel);
     // evenOutLetterWidths() may already have stored a correction measured with the failed model.
     distortionModel.setWidthCorrection(WidthCorrection());
-    m_dewarpingOptions.setPostDeskewAngle(.0);
+    m_options.dewarpingOptions.setPostDeskewAngle(.0);
 
     dewarped = dewarp(QTransform(), normalizedOriginal, m_inputs.xform.transform(), distortionModel, depthPerception,
                       m_outsideBackgroundColor);
   }
   normalizedOriginal = QImage();  // Save memory.
-  m_inputs.settings->setDewarpingResult(m_inputs.pageId, m_dewarpingOptions.getPostDeskewAngle(),
-                                        m_dewarpingOptions.noModelFound());
+  m_inputs.settings->setDewarpingResult(m_inputs.pageId, m_options.dewarpingOptions.getPostDeskewAngle(),
+                                        m_options.dewarpingOptions.noModelFound());
   detail::applyAffineTransform(dewarped, rotateXform, m_outsideBackgroundColor);
   // As without dewarping, the filters work on the page in output resolution.
   applyEnhancementFilters(dewarped);
@@ -226,31 +179,17 @@ std::unique_ptr<OutputImage> detail::Processor::processWithDewarping(ZoneSet& pi
   detail::applyAffineTransform(dewarpingContentAreaMask, rotateXform, WHITE);
 
   if (m_renderParams.binaryOutput()) {
-    QImage dewarpedAndMaybeSmoothed = prepareForBinarization(dewarped);
-
-    // don't destroy as it's needed for color segmentation
-    if (!m_renderParams.needColorSegmentation()) {
-      dewarped = QImage();
-    }
-
-    BinaryImage dewarpedBwContent = binarize(dewarpedAndMaybeSmoothed, dewarpingContentAreaMask);
-    dewarpedAndMaybeSmoothed = QImage();  // Save memory.
-    if (m_inputs.dbg) {
-      m_inputs.dbg->add(dewarpedBwContent, "dewarpedBwContent");
-    }
-    m_inputs.status.throwIfCancelled();
-
-    if (m_renderParams.needMorphologicalSmoothing()) {
-      morphologicalSmoothInPlace(dewarpedBwContent);
-      m_inputs.status.throwIfCancelled();
-    }
+    // Don't destroy dewarped as it's needed for color segmentation.
+    BinaryImage dewarpedBwContent = binarizeAndSmooth(
+        dewarped, nullptr, &dewarpingContentAreaMask, "dewarpedBwContent",
+        m_renderParams.needColorSegmentation() ? nullptr : &dewarped);
 
     // It's important to keep despeckling the very last operation
     // affecting the binary part of the output. That's because
     // we will be reconstructing the input to this despeckling
     // operation from the final output file.
-    maybeDespeckleInPlace(dewarpedBwContent, m_inputs.outRect, m_inputs.outRect, m_despeckleLevel, specklesImage,
-                          m_dpi);
+    maybeDespeckleInPlace(dewarpedBwContent, m_inputs.outRect, m_inputs.outRect, m_options.despeckleLevel, specklesImage,
+                          m_options.dpi);
 
     return produceBinaryOutput(dewarpedBwContent, dewarped, fillZones, origToOutput);
   }
@@ -274,55 +213,17 @@ std::unique_ptr<OutputImage> detail::Processor::processWithDewarping(ZoneSet& pi
     m_inputs.status.throwIfCancelled();
 
     if (m_renderParams.needBinarization()) {
-      QImage dewarpedAndMaybeSmoothed = prepareForBinarization(dewarped);
-
       BinaryImage dewarpedBwMaskFilled(dewarpedBwMask);
       detail::fillMarginsInPlace(dewarpedBwMaskFilled, dewarpingContentAreaMask, WHITE);
-      dewarpedBwContent = binarize(dewarpedAndMaybeSmoothed, dewarpedBwMaskFilled);
+      dewarpedBwContent = binarizeAndSmooth(dewarped, nullptr, &dewarpedBwMaskFilled, "dewarpedBwContent");
       dewarpedBwMaskFilled.release();
-      dewarpedAndMaybeSmoothed = QImage();  // Save memory.
-      if (m_inputs.dbg) {
-        m_inputs.dbg->add(dewarpedBwContent, "dewarpedBwContent");
-      }
-      m_inputs.status.throwIfCancelled();
 
-      if (m_renderParams.needMorphologicalSmoothing()) {
-        morphologicalSmoothInPlace(dewarpedBwContent);
-      }
-
-      // It's important to keep despeckling the very last operation
-      // affecting the binary part of the output. That's because
-      // we will be reconstructing the input to this despeckling
-      // operation from the final output file.
-      maybeDespeckleInPlace(dewarpedBwContent, m_inputs.outRect, m_geometry.croppedContentRect, m_despeckleLevel,
-                            specklesImage, m_dpi);
-
-      if (m_renderParams.originalBackground()) {
-        // See processWithoutDewarping(): keep the binarized content out of picture areas.
-        rasterOp<RopAnd<RopSrc, RopDst>>(dewarpedBwContent, dewarpedBwMask);
-      }
-
-      if (!m_renderParams.normalizeIlluminationColor()) {
-        m_outsideBackgroundColor = BackgroundColorCalculator::calcDominantBackgroundColor(
-            m_images.colorOriginal ? m_images.inputOrigImage : m_images.inputGrayImage,
-            m_geometry.outCropAreaInOriginalCs);
-
-        {
-          QImage origWithoutIllumination;
-          if (m_images.colorOriginal) {
-            origWithoutIllumination = m_images.inputOrigImage;
-          } else {
-            origWithoutIllumination = m_images.inputGrayImage;
-          }
-          dewarped = dewarp(QTransform(), origWithoutIllumination, m_inputs.xform.transform(), distortionModel,
-                            depthPerception, m_outsideBackgroundColor);
-        }
-        detail::applyAffineTransform(dewarped, rotateXform, m_outsideBackgroundColor);
-        applyEnhancementFilters(dewarped);
-        m_inputs.status.throwIfCancelled();
-      }
-
-      combineMixedOutput(dewarped, dewarpedBwContent, dewarpedBwMask);
+      completeMixedBinarization(dewarped, dewarpedBwContent, dewarpedBwMask, m_inputs.outRect, specklesImage, [&] {
+        QImage out = dewarp(QTransform(), m_images.colorOriginal ? m_images.inputOrigImage : QImage(m_images.inputGrayImage),
+                            m_inputs.xform.transform(), distortionModel, depthPerception, m_outsideBackgroundColor);
+        detail::applyAffineTransform(out, rotateXform, m_outsideBackgroundColor);
+        return out;
+      });
     }
   }
 
@@ -413,7 +314,7 @@ void detail::Processor::evenOutLetterWidths(DistortionModel& distortionModel,
                                             const QImage& src,
                                             QImage& dewarped) const {
   const std::vector<WidthProfile::Sample> samples
-      = WidthProfile::measure(GrayImage(dewarped), m_geometry.croppedContentRect, m_dpi.horizontal());
+      = WidthProfile::measure(GrayImage(dewarped), m_geometry.croppedContentRect, m_options.dpi.horizontal());
   // The same model domain as in dewarp(), where output x maps to (x - left) / width, as in RasterDewarper.
   const CylindricalSurfaceDewarper dewarper(createDewarper(distortionModel, QTransform(), depthPerception.value()));
   const QRect modelDomain(distortionModel.modelDomain(dewarper, m_inputs.xform.transform(), m_inputs.outRect).toRect());
@@ -429,8 +330,9 @@ void detail::Processor::evenOutLetterWidths(DistortionModel& distortionModel,
 }
 
 double detail::Processor::findSkew(const QImage& image) const {
-  if (m_dewarpingOptions.needPostDeskew()
-      && ((m_dewarpingOptions.dewarpingMode() == MARGINAL) || (m_dewarpingOptions.dewarpingMode() == MANUAL))) {
+  if (m_options.dewarpingOptions.needPostDeskew()
+      && ((m_options.dewarpingOptions.dewarpingMode() == MARGINAL)
+          || (m_options.dewarpingOptions.dewarpingMode() == MANUAL))) {
     const BinaryImage bwImage(image, BinaryThreshold::otsuThreshold(GrayscaleHistogram(image)));
     const Skew skew = SkewFinder().findSkew(bwImage);
     if ((skew.angle() != .0) && (skew.confidence() >= Skew::GOOD_CONFIDENCE)) {
@@ -443,14 +345,14 @@ double detail::Processor::findSkew(const QImage& image) const {
 DistortionModel detail::Processor::buildTrapezoidDistortionModel(const GrayImage& warpedGrayOutput,
                                                                  const QTransform& toOriginal) {
   return straightModelInOriginal(
-      TextLineTracer::traceTrapezoid(warpedGrayOutput, m_dpi, m_geometry.contentBoxInTracingCs, m_inputs.dbg),
+      TextLineTracer::traceTrapezoid(warpedGrayOutput, m_options.dpi, m_geometry.contentBoxInTracingCs, m_inputs.dbg),
       toOriginal);
 }
 
 DistortionModel detail::Processor::straightModelInOriginal(DistortionModel distortionModel,
                                                            const QTransform& toOriginal) {
   if (!distortionModel.isValid()) {
-    m_dewarpingOptions.setNoModelFound(true);
+    m_options.dewarpingOptions.setNoModelFound(true);
     setupTrivialDistortionModel(distortionModel);
     return distortionModel;
   }
@@ -473,7 +375,7 @@ DistortionModel detail::Processor::buildAutoDistortionModel(const GrayImage& war
 
   // A flat page gets a model of straight lines: single traced lines are too inexact to be its curves.
   const std::optional<DistortionModel> flatPageModel = TextLineTracer::trace(
-      warpedGrayOutput, m_dpi, m_geometry.contentBoxInTracingCs, modelBuilder, m_inputs.status, m_inputs.dbg);
+      warpedGrayOutput, m_options.dpi, m_geometry.contentBoxInTracingCs, modelBuilder, m_inputs.status, m_inputs.dbg);
   if (flatPageModel) {
     return straightModelInOriginal(*flatPageModel, toOriginal);
   }
@@ -484,7 +386,7 @@ DistortionModel detail::Processor::buildAutoDistortionModel(const GrayImage& war
 
   DistortionModel distortionModel = modelBuilder.tryBuildModel(m_inputs.dbg, &m_images.inputGrayImage.toQImage());
   if (!distortionModel.isValid()) {
-    m_dewarpingOptions.setNoModelFound(true);
+    m_options.dewarpingOptions.setNoModelFound(true);
     setupTrivialDistortionModel(distortionModel);
   }
   return distortionModel;
@@ -493,75 +395,39 @@ DistortionModel detail::Processor::buildAutoDistortionModel(const GrayImage& war
 DistortionModel detail::Processor::buildMarginalDistortionModel() const {
   BinaryImage bwImage(m_images.inputGrayImage, BinaryThreshold(64));
 
-  QTransform transform = m_inputs.xform.preRotation().transform(bwImage.size());
-  QTransform invTransform = transform.inverted();
+  const QTransform transform = m_inputs.xform.preRotation().transform(bwImage.size());
+  const QTransform invTransform = transform.inverted();
 
-  int degrees = m_inputs.xform.preRotation().toDegrees();
-  bwImage = orthogonalRotation(bwImage, degrees);
+  bwImage = orthogonalRotation(bwImage, m_inputs.xform.preRotation().toDegrees());
 
   DistortionModel distortionModel;
   setupTrivialDistortionModel(distortionModel);
 
-  int maxRedPoints = 5;
-  XSpline topSpline;
-
-  const std::vector<QPointF>& topPolyline = distortionModel.topCurve().polyline();
-
-  const QLineF topLine(transform.map(topPolyline.front()), transform.map(topPolyline.back()));
-
-  topSpline.appendControlPoint(topLine.p1(), 0);
-
-  if ((m_inputs.pageId.subPage() == PageId::SINGLE_PAGE) || (m_inputs.pageId.subPage() == PageId::LEFT_PAGE)) {
-    for (int i = 29 - maxRedPoints; i < 29; i++) {
-      topSpline.appendControlPoint(topLine.pointAt((float) i / 29.0), 1);
+  constexpr int maxRedPoints = 5;
+  const bool rightAnchor = (m_inputs.pageId.subPage() == PageId::SINGLE_PAGE)
+                           || (m_inputs.pageId.subPage() == PageId::LEFT_PAGE);
+  const auto buildEdgeSpline = [&](const std::vector<QPointF>& polyline, const bool top) {
+    XSpline spline;
+    const QLineF line(transform.map(polyline.front()), transform.map(polyline.back()));
+    spline.appendControlPoint(line.p1(), 0);
+    const int begin = rightAnchor ? (29 - maxRedPoints) : 1;
+    const int end = rightAnchor ? 29 : (maxRedPoints + 1);
+    for (int i = begin; i < end; ++i) {
+      spline.appendControlPoint(line.pointAt(static_cast<float>(i) / 29.0f), 1);
     }
-  } else {
-    for (int i = 1; i <= maxRedPoints; i++) {
-      topSpline.appendControlPoint(topLine.pointAt((float) i / 29.0), 1);
+    spline.appendControlPoint(line.p2(), 0);
+    for (int i = 0; i <= spline.numSegments(); ++i) {
+      detail::movePointToMargin(bwImage, spline, i, top);
     }
-  }
+    for (int i = 0; i <= spline.numSegments(); ++i) {
+      spline.moveControlPoint(i, invTransform.map(spline.controlPointPosition(i)));
+    }
+    return spline;
+  };
 
-  topSpline.appendControlPoint(topLine.p2(), 0);
-
-  for (int i = 0; i <= topSpline.numSegments(); i++) {
-    detail::movePointToTopMargin(bwImage, topSpline, i);
-  }
-
-  for (int i = 0; i <= topSpline.numSegments(); i++) {
-    topSpline.moveControlPoint(i, invTransform.map(topSpline.controlPointPosition(i)));
-  }
-
+  const XSpline topSpline = buildEdgeSpline(distortionModel.topCurve().polyline(), true);
   distortionModel.setTopCurve(Curve(topSpline));
-
-
-  XSpline bottomSpline;
-
-  const std::vector<QPointF>& bottomPolyline = distortionModel.bottomCurve().polyline();
-
-  const QLineF bottomLine(transform.map(bottomPolyline.front()), transform.map(bottomPolyline.back()));
-
-  bottomSpline.appendControlPoint(bottomLine.p1(), 0);
-
-  if ((m_inputs.pageId.subPage() == PageId::SINGLE_PAGE) || (m_inputs.pageId.subPage() == PageId::LEFT_PAGE)) {
-    for (int i = 29 - maxRedPoints; i < 29; i++) {
-      bottomSpline.appendControlPoint(bottomLine.pointAt((float) i / 29.0), 1);
-    }
-  } else {
-    for (int i = 1; i <= maxRedPoints; i++) {
-      bottomSpline.appendControlPoint(bottomLine.pointAt((float) i / 29.0), 1);
-    }
-  }
-
-  bottomSpline.appendControlPoint(bottomLine.p2(), 0);
-
-  for (int i = 0; i <= bottomSpline.numSegments(); i++) {
-    detail::movePointToBottomMargin(bwImage, bottomSpline, i);
-  }
-
-  for (int i = 0; i <= bottomSpline.numSegments(); i++) {
-    bottomSpline.moveControlPoint(i, invTransform.map(bottomSpline.controlPointPosition(i)));
-  }
-
+  const XSpline bottomSpline = buildEdgeSpline(distortionModel.bottomCurve().polyline(), false);
   distortionModel.setBottomCurve(Curve(bottomSpline));
 
   if (!distortionModel.isValid()) {
@@ -570,11 +436,10 @@ DistortionModel detail::Processor::buildMarginalDistortionModel() const {
 
   if (m_inputs.dbg) {
     QImage outImage(bwImage.toQImage().convertToFormat(QImage::Format_RGB32));
-    for (int i = 0; i <= topSpline.numSegments(); i++) {
-      detail::drawPoint(outImage, transform.map(topSpline.controlPointPosition(i)));
-    }
-    for (int i = 0; i <= bottomSpline.numSegments(); i++) {
-      detail::drawPoint(outImage, transform.map(bottomSpline.controlPointPosition(i)));
+    for (const XSpline* spline : {&topSpline, &bottomSpline}) {
+      for (int i = 0; i <= spline->numSegments(); ++i) {
+        detail::drawPoint(outImage, transform.map(spline->controlPointPosition(i)));
+      }
     }
     m_inputs.dbg->add(outImage, "marginal dewarping");
   }

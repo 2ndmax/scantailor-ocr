@@ -14,6 +14,7 @@
 #include "../DespeckleState.h"
 #include "Dpi.h"
 
+class CancelToken;
 class DebugImages;
 class ProcessingIndicationWidget;
 class ImageViewBase;
@@ -49,11 +50,6 @@ class DespeckleView : public QStackedWidget {
   void showEvent(QShowEvent* evt) override;
 
  private:
-  class TaskCancelException;
-  class TaskCancelHandle;
-  class DespeckleTask;
-  class DespeckleResult;
-
   enum AnimationAction { RESET_ANIMATION, RESUME_ANIMATION };
 
   void initiateDespeckling(AnimationAction animAction);
@@ -67,7 +63,7 @@ class DespeckleView : public QStackedWidget {
   void removeImageViewWidget();
 
   DespeckleState m_despeckleState;
-  std::shared_ptr<TaskCancelHandle> m_cancelHandle;
+  std::shared_ptr<CancelToken> m_cancelHandle;
   ProcessingIndicationWidget* m_processingIndicator;
   double m_despeckleLevel;
   bool m_debug;

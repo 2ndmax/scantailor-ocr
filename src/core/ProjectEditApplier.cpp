@@ -1150,141 +1150,316 @@ bool parseOutputBinarization(const QJsonObject& op,
   return true;
 }
 
-bool parseOutputColorAndFilling(const QJsonObject& op,
-                                const QString& context,
-                                output::Filter::PageSettingsPatch* patch,
-                                QString* error) {
+template <typename Target>
+class OutputGroupSetter {
+ public:
+  explicit OutputGroupSetter(PatchFields& fields) : m_fields(fields) {}
+
+  template <typename Value, typename Setter, typename... Args>
+  void bind(const QString& key, void (PatchFields::*reader)(const QString&, std::optional<Value>&, Args...),
+            Setter setter, Args... args) {
+    std::optional<Value> v;
+    (m_fields.*reader)(key, v, args...);
+    if (v) m_ops.push_back([setter, val = *v](Target& target) { (target.*setter)(val); });
+  }
+
+  template <typename Setter>
+  void flag(const QString& key, Setter setter) { bind<bool>(key, &PatchFields::flag, setter); }
+  template <typename Setter>
+  void integer(const QString& key, Setter setter, int min, int max) { bind<int>(key, &PatchFields::integer, setter, min, max); }
+  template <typename Setter>
+  void number(const QString& key, Setter setter, double min, double max) { bind<double>(key, &PatchFields::number, setter, min, max); }
+  template <typename Setter>
+  void knnCoef(Setter setter) {
+    std::optional<double> v;
+    m_fields.knnCoef(v);
+    if (v) m_ops.push_back([setter, val = *v](Target& target) { (target.*setter)(val); });
+  }
+  template <typename Setter, typename T, size_t N>
+  void choice(const QString& key, Setter setter, const project_json::Choice<T> (&choices)[N]) {
+    std::optional<T> v;
+    m_fields.choice(key, v, choices);
+    if (v) m_ops.push_back([setter, val = *v](Target& target) { (target.*setter)(val); });
+  }
+
+  std::vector<std::function<void(Target&)>> takeOps() { return std::move(m_ops); }
+
+ private:
+  PatchFields& m_fields;
+  std::vector<std::function<void(Target&)>> m_ops;
+};
+
+template <typename Target, typename Access, typename Read>
+bool parseOutputGroup(const QJsonObject& parent, const QString& path, const QString& key,
+                      std::vector<std::function<void(output::OutputOptions&)>>& updates, QString* error,
+                      Access access, Read read) {
+  const auto value = parent[key];
+  if (value.isUndefined()) return true;
+  const QString ctx = path + QLatin1Char('.') + key;
+  if (!value.isObject()) {
+    *error = QStringLiteral("%1 must be an object.").arg(ctx);
+    return false;
+  }
+  const auto obj = value.toObject();
+  PatchFields fields(obj, ctx);
+  OutputGroupSetter<Target> setter(fields);
+  read(setter);
+  if (!fields.valid(error)) return false;
+  if (auto ops = setter.takeOps(); !ops.empty()) {
+    updates.push_back([ops = std::move(ops), access](output::OutputOptions& options) {
+      access(options, [&](Target& target) {
+        for (const auto& fn : ops) fn(target);
+      });
+    });
+  }
+  return true;
+}
+
+template <typename Access, typename Fn>
+void pushOptionUpdate(std::vector<std::function<void(output::OutputOptions&)>>& updates, Access access, Fn fn) {
+  updates.push_back([access, fn](output::OutputOptions& o) { access(o, fn); });
+}
+
+void editColorCommon(output::OutputOptions& o, const std::function<void(output::ColorCommonOptions&)>& fn) {
+  auto cc = o.colorParams.colorCommonOptions();
+  fn(cc);
+  o.colorParams.setColorCommonOptions(cc);
+}
+
+void editBlackWhite(output::OutputOptions& o, const std::function<void(output::BlackWhiteOptions&)>& fn) {
+  auto bw = o.colorParams.blackWhiteOptions();
+  fn(bw);
+  o.colorParams.setBlackWhiteOptions(bw);
+}
+
+bool parseOutputColorAndFilling(const QJsonObject& op, const QString& context,
+                                output::Filter::PageSettingsPatch* patch, QString* error) {
   const QString outCtx = context + QStringLiteral(".output");
   if (op.contains(QStringLiteral("colorMode"))) {
     output::ColorMode cm = output::BLACK_AND_WHITE;
-    if (!parseColorMode(op["colorMode"], outCtx + QStringLiteral(".colorMode"), &cm, error)) {
-      return false;
-    }
-    patch->colorMode = cm;
+    if (!parseColorMode(op["colorMode"], outCtx + QStringLiteral(".colorMode"), &cm, error)) return false;
+    patch->setsColorMode = true;
+    patch->updates.push_back([cm](output::OutputOptions& o) { o.colorParams.setColorMode(cm); });
   }
-  return parseOutputBinarization(op, context, &patch->binarizationMethod, error)
-         && parseOutputThreshold(op, context, &patch->thresholdAdjustment, error)
-         && parseOptionalBool(op, outCtx, QStringLiteral("fillOffcut"), &patch->fillOffcut, error)
-         && parseOptionalBool(op, outCtx, QStringLiteral("fillOutsidePageBox"), &patch->fillOutsidePageBox, error)
-         && parseOptionalBool(op, outCtx, QStringLiteral("fillMargins"), &patch->fillMargins, error)
-         && parseMappedField(op, outCtx, QStringLiteral("fillingColor"), project_json::fills, &patch->fillingColor, error)
-         && parseOptionalBool(op, outCtx, QStringLiteral("normalizeIlluminationBW"), &patch->normalizeIlluminationBW,
-                              error)
-         && parseOptionalBool(op, outCtx, QStringLiteral("normalizeIlluminationColor"),
-                              &patch->normalizeIlluminationColor, error)
-         && parseOptionalBool(op, outCtx, QStringLiteral("grayscaleOutput"), &patch->grayscaleOutput, error);
+  std::optional<output::BinarizationMethod> bm;
+  std::optional<int> delta;
+  if (!parseOutputBinarization(op, context, &bm, error) || !parseOutputThreshold(op, context, &delta, error)) {
+    return false;
+  }
+  if (bm) pushOptionUpdate(patch->updates, editBlackWhite, [m = *bm](auto& bw) { bw.setBinarizationMethod(m); });
+  if (delta) {
+    pushOptionUpdate(patch->updates, editBlackWhite, [d = *delta](auto& bw) {
+      auto vals = bw.values();
+      vals.thresholdAdjustment = d;
+      bw.setValues(bw.getBinarizationMethod(), vals);
+    });
+  }
+  const auto ccFlag = [&](const QString& key, auto setter) {
+    std::optional<bool> v;
+    if (!parseOptionalBool(op, outCtx, key, &v, error)) return false;
+    if (v) pushOptionUpdate(patch->updates, editColorCommon, [val = *v, setter](auto& cc) { (cc.*setter)(val); });
+    return true;
+  };
+  if (!ccFlag(QStringLiteral("fillOffcut"), &output::ColorCommonOptions::setFillOffcut)
+      || !ccFlag(QStringLiteral("fillOutsidePageBox"), &output::ColorCommonOptions::setFillOutsidePageBox)
+      || !ccFlag(QStringLiteral("fillMargins"), &output::ColorCommonOptions::setFillMargins)) {
+    return false;
+  }
+  std::optional<output::FillingColor> fillingColor;
+  if (!parseMappedField(op, outCtx, QStringLiteral("fillingColor"), project_json::fills, &fillingColor, error)) {
+    return false;
+  }
+  if (fillingColor) {
+    pushOptionUpdate(patch->updates, editColorCommon,
+                     [c = *fillingColor](auto& cc) { cc.setFillingColor(c); });
+  }
+  std::optional<bool> normBW;
+  if (!parseOptionalBool(op, outCtx, QStringLiteral("normalizeIlluminationBW"), &normBW, error)) return false;
+  if (normBW) {
+    pushOptionUpdate(patch->updates, editBlackWhite, [v = *normBW](auto& bw) { bw.setNormalizeIllumination(v); });
+  }
+  return ccFlag(QStringLiteral("normalizeIlluminationColor"), &output::ColorCommonOptions::setNormalizeIllumination)
+         && ccFlag(QStringLiteral("grayscaleOutput"), &output::ColorCommonOptions::setGrayscaleOutput);
 }
 
-bool parseOutputDewarpingAndDepth(const QJsonObject& op,
-                                  const QString& context,
-                                  output::Filter::PageSettingsPatch* patch,
-                                  QString* error) {
+bool parseOutputDewarpingAndDepth(const QJsonObject& op, const QString& context,
+                                  output::Filter::PageSettingsPatch* patch, QString* error) {
   const QString outCtx = context + QStringLiteral(".output");
   const QString dewarpKey
       = op.contains(QStringLiteral("dewarping")) ? QStringLiteral("dewarping") : QStringLiteral("dewarpingMode");
   if (op.contains(dewarpKey)) {
     output::DewarpingMode dm = output::OFF;
-    if (!parseDewarpingMode(op[dewarpKey], outCtx + QLatin1Char('.') + dewarpKey, &dm, error)) {
-      return false;
-    }
-    patch->dewarpingMode = dm;
+    if (!parseDewarpingMode(op[dewarpKey], outCtx + QLatin1Char('.') + dewarpKey, &dm, error)) return false;
+    patch->updates.push_back([dm](output::OutputOptions& o) { o.dewarpingOptions.setDewarpingMode(dm); });
   }
-  return parseOptionalBool(op, outCtx, QStringLiteral("dewarpingPostDeskew"), &patch->dewarpingPostDeskew, error)
-         && parseOptionalBool(op, outCtx, QStringLiteral("dewarpingEvenOutLetterWidths"),
-                              &patch->dewarpingEvenOutLetterWidths, error)
-         && parseOptionalDoubleInRange(op, outCtx, QStringLiteral("depthPerception"),
-                                       output::DepthPerception::minValue(), output::DepthPerception::maxValue(),
-                                       &patch->depthPerception, error);
+  const auto dewarpFlag = [&](const QString& key, auto setter) {
+    std::optional<bool> v;
+    if (!parseOptionalBool(op, outCtx, key, &v, error)) return false;
+    if (v) patch->updates.push_back([val = *v, setter](output::OutputOptions& o) { (o.dewarpingOptions.*setter)(val); });
+    return true;
+  };
+  std::optional<double> depth;
+  if (!dewarpFlag(QStringLiteral("dewarpingPostDeskew"), &output::DewarpingOptions::setPostDeskew)
+      || !dewarpFlag(QStringLiteral("dewarpingEvenOutLetterWidths"), &output::DewarpingOptions::setEvenOutLetterWidths)
+      || !parseOptionalDoubleInRange(op, outCtx, QStringLiteral("depthPerception"),
+                                     output::DepthPerception::minValue(), output::DepthPerception::maxValue(), &depth,
+                                     error)) {
+    return false;
+  }
+  if (depth) {
+    patch->updates.push_back([v = *depth](output::OutputOptions& o) { o.depthPerception = output::DepthPerception(v); });
+  }
+  return true;
 }
 
-bool parseBlackWhiteDetailFields(const QJsonObject& op,
-                                 const QString& outCtx,
-                                 output::Filter::PageSettingsPatch* patch,
-                                 QString* error) {
-  return parseOptionalBool(op, outCtx, QStringLiteral("savitzkyGolaySmoothing"), &patch->savitzkyGolaySmoothing, error)
-         && parseOptionalBool(op, outCtx, QStringLiteral("morphologicalSmoothing"), &patch->morphologicalSmoothing,
-                              error)
-         && parseOptionalDoubleInRange(op, outCtx, QStringLiteral("methodCoef"), -1000.0, 1000.0, &patch->methodCoef,
-                                       error)
-         && parseOptionalIntAtLeast(op, outCtx, QStringLiteral("methodWindowSize"),
-                                    output::BlackWhiteOptions::MIN_WINDOW_SIZE, &patch->methodWindowSize, error)
-         && parseOptionalIntInRange(op, outCtx, QStringLiteral("lowerBound"), 0, 255, &patch->lowerBound, error)
-         && parseOptionalIntInRange(op, outCtx, QStringLiteral("upperBound"), 0, 255, &patch->upperBound, error)
-         && parseOptionalDoubleInRange(op, outCtx, QStringLiteral("coloredDimming"),
-                                       output::BlackWhiteOptions::MIN_COLORED_DIMMING,
-                                       output::BlackWhiteOptions::MAX_COLORED_DIMMING, &patch->coloredDimming, error);
+bool parseBlackWhiteDetailFields(const QJsonObject& op, const QString& outCtx,
+                                 output::Filter::PageSettingsPatch* patch, QString* error) {
+  const auto pushBW = [&](const auto& v, auto setter) {
+    if (v) pushOptionUpdate(patch->updates, editBlackWhite, [val = *v, setter](auto& bw) { (bw.*setter)(val); });
+  };
+  const auto bwFlag = [&](const QString& key, auto setter) {
+    std::optional<bool> v;
+    if (!parseOptionalBool(op, outCtx, key, &v, error)) return false;
+    pushBW(v, setter);
+    return true;
+  };
+  std::optional<double> methodCoef, coloredDimming;
+  std::optional<int> methodWindowSize, lowerBound, upperBound;
+  if (!bwFlag(QStringLiteral("savitzkyGolaySmoothing"), &output::BlackWhiteOptions::setSavitzkyGolaySmoothingEnabled)
+      || !bwFlag(QStringLiteral("morphologicalSmoothing"), &output::BlackWhiteOptions::setMorphologicalSmoothingEnabled)
+      || !parseOptionalDoubleInRange(op, outCtx, QStringLiteral("methodCoef"), -1000.0, 1000.0, &methodCoef, error)
+      || !parseOptionalIntAtLeast(op, outCtx, QStringLiteral("methodWindowSize"),
+                                  output::BlackWhiteOptions::MIN_WINDOW_SIZE, &methodWindowSize, error)
+      || !parseOptionalIntInRange(op, outCtx, QStringLiteral("lowerBound"), 0, 255, &lowerBound, error)
+      || !parseOptionalIntInRange(op, outCtx, QStringLiteral("upperBound"), 0, 255, &upperBound, error)
+      || !parseOptionalDoubleInRange(op, outCtx, QStringLiteral("coloredDimming"),
+                                     output::BlackWhiteOptions::MIN_COLORED_DIMMING,
+                                     output::BlackWhiteOptions::MAX_COLORED_DIMMING, &coloredDimming, error)) {
+    return false;
+  }
+  if (methodCoef || methodWindowSize) {
+    pushOptionUpdate(patch->updates, editBlackWhite, [methodCoef, methodWindowSize](auto& bw) {
+      auto vals = bw.values();
+      vals.coef = methodCoef.value_or(vals.coef);
+      vals.windowSize = methodWindowSize.value_or(vals.windowSize);
+      bw.setValues(bw.getBinarizationMethod(), vals);
+    });
+  }
+  pushBW(lowerBound, &output::BlackWhiteOptions::setLowerBound);
+  pushBW(upperBound, &output::BlackWhiteOptions::setUpperBound);
+  pushBW(coloredDimming, &output::BlackWhiteOptions::setColoredDimming);
+  return true;
 }
 
 bool parseOutputDetails(const QJsonObject& op,
                         const QString& outCtx,
                         output::Filter::PageSettingsPatch* patch,
                         QString* error) {
-  using Segmenter = output::BlackWhiteOptions::ColorSegmenterOptions;
+  using Shape = output::PictureShapeOptions;
+  using Split = output::SplittingOptions;
   using Photo = output::PhotoAdjustments;
-  const auto group = [&](const QString& name, auto& target, auto read) {
-    return parseGroup(op, outCtx, name, target, error, read);
+  using CC = output::ColorCommonOptions;
+  using Poster = CC::PosterizationOptions;
+  using BW = output::BlackWhiteOptions;
+  using Seg = BW::ColorSegmenterOptions;
+  auto& updates = patch->updates;
+
+  const auto editShape = [](output::OutputOptions& o, const auto& fn) { fn(o.pictureShapeOptions); };
+  const auto editSplit = [](output::OutputOptions& o, const auto& fn) { fn(o.splittingOptions); };
+  const auto editPhoto = [](output::OutputOptions& o, const auto& fn) {
+    auto p = o.colorParams.photoAdjustments();
+    fn(p);
+    o.colorParams.setPhotoAdjustments(p);
   };
-  return group("pictureShape", patch->pictureShape, [](PatchFields& f, auto& p) {
-           f.choice("shape", p.shape, project_json::shapes);
-           f.integer("sensitivity", p.sensitivity, 0, 100);
-           f.flag("higherSearchSensitivity", p.higherSearchSensitivity);
-         })
-         && group("splitting", patch->splitting, [](PatchFields& f, auto& p) {
-              f.flag("splitOutput", p.splitOutput);
-              f.choice("mode", p.mode, project_json::splitting);
-              f.flag("originalBackground", p.originalBackground);
-            })
-         && group("photoAdjustments", patch->photoAdjustments, [](PatchFields& f, auto& p) {
-              f.integer("temperature", p.temperature, Photo::MIN_VALUE, Photo::MAX_VALUE);
-              f.integer("tint", p.tint, Photo::MIN_VALUE, Photo::MAX_VALUE);
-              f.integer("contrast", p.contrast, Photo::MIN_VALUE, Photo::MAX_VALUE);
-              f.integer("highlights", p.highlights, Photo::MIN_VALUE, Photo::MAX_VALUE);
-              f.integer("shadows", p.shadows, Photo::MIN_VALUE, Photo::MAX_VALUE);
-              f.integer("whites", p.whites, Photo::MIN_VALUE, Photo::MAX_VALUE);
-              f.integer("blacks", p.blacks, Photo::MIN_VALUE, Photo::MAX_VALUE);
-              f.number("exposure", p.exposure, Photo::MIN_EXPOSURE, Photo::MAX_EXPOSURE);
-              f.flag("keepWhite", p.keepWhite);
-            })
-         && group("wiener", patch->wiener, [](PatchFields& f, auto& p) {
-              f.number("coef", p.coef, 0.0, 1.0);
-              f.integer("windowSize", p.windowSize, 3, 99);
-            })
-         && group("subtractBackground", patch->subtractBackground, [](PatchFields& f, auto& p) {
-              f.number("coef", p.coef, 0.0, 1.0);
-              f.integer("radius", p.radius, 1, 300);
-              f.flag("white", p.white);
-            })
-         && group("chromaDenoise", patch->chromaDenoise, [](PatchFields& f, auto& p) {
-              f.flag("enabled", p.enabled);
-              f.integer("radius", p.radius, 1, 10);
-              f.integer("grayLimit", p.grayLimit, 0, 255);
-            })
-         && group("knn", patch->knn, [](PatchFields& f, auto& p) {
-              f.knnCoef(p.coef);
-              f.integer("radius", p.radius, 1, 20);
-            })
-         && group("sharpen", patch->sharpen, [](PatchFields& f, auto& p) {
-              f.number("coef", p.coef, 0.0, 3.0);
-              f.integer("radius", p.radius, 1, 10);
-            })
-         && group("posterization", patch->posterization, [](PatchFields& f, auto& p) {
-              f.flag("enabled", p.enabled);
-              f.integer("level", p.level, 2, 255);
-              f.flag("normalizationEnabled", p.normalizationEnabled);
-              f.flag("forceBlackAndWhite", p.forceBlackAndWhite);
-            })
+  const auto editPoster = [](output::OutputOptions& o, const auto& fn) {
+    editColorCommon(o, [&](CC& cc) {
+      auto p = cc.getPosterizationOptions();
+      fn(p);
+      cc.setPosterizationOptions(p);
+    });
+  };
+  const auto editSeg = [](output::OutputOptions& o, const auto& fn) {
+    editBlackWhite(o, [&](BW& bw) {
+      auto cs = bw.getColorSegmenterOptions();
+      fn(cs);
+      bw.setColorSegmenterOptions(cs);
+    });
+  };
+
+  return parseOutputGroup<Shape>(op, outCtx, "pictureShape", updates, error, editShape,
+                                 [](auto& f) {
+                                   f.choice("shape", &Shape::setPictureShape, project_json::shapes);
+                                   f.integer("sensitivity", &Shape::setSensitivity, 0, 100);
+                                   f.flag("higherSearchSensitivity", &Shape::setHigherSearchSensitivity);
+                                 })
+         && parseOutputGroup<Split>(op, outCtx, "splitting", updates, error, editSplit,
+                                    [](auto& f) {
+                                      f.flag("splitOutput", &Split::setSplitOutput);
+                                      f.choice("mode", &Split::setSplittingMode, project_json::splitting);
+                                      f.flag("originalBackground", &Split::setOriginalBackgroundEnabled);
+                                    })
+         && parseOutputGroup<Photo>(op, outCtx, "photoAdjustments", updates, error, editPhoto,
+                                    [](auto& f) {
+                                      f.integer("temperature", &Photo::setTemperature, Photo::MIN_VALUE,
+                                                Photo::MAX_VALUE);
+                                      f.integer("tint", &Photo::setTint, Photo::MIN_VALUE, Photo::MAX_VALUE);
+                                      f.integer("contrast", &Photo::setContrast, Photo::MIN_VALUE, Photo::MAX_VALUE);
+                                      f.integer("highlights", &Photo::setHighlights, Photo::MIN_VALUE,
+                                                Photo::MAX_VALUE);
+                                      f.integer("shadows", &Photo::setShadows, Photo::MIN_VALUE, Photo::MAX_VALUE);
+                                      f.integer("whites", &Photo::setWhites, Photo::MIN_VALUE, Photo::MAX_VALUE);
+                                      f.integer("blacks", &Photo::setBlacks, Photo::MIN_VALUE, Photo::MAX_VALUE);
+                                      f.number("exposure", &Photo::setExposure, Photo::MIN_EXPOSURE,
+                                               Photo::MAX_EXPOSURE);
+                                      f.flag("keepWhite", &Photo::setKeepWhite);
+                                    })
+         && parseOutputGroup<CC>(op, outCtx, "wiener", updates, error, editColorCommon,
+                                 [](auto& f) {
+                                   f.number("coef", &CC::setWienerCoef, 0.0, 1.0);
+                                   f.integer("windowSize", &CC::setWienerWindowSize, 3, 99);
+                                 })
+         && parseOutputGroup<CC>(op, outCtx, "subtractBackground", updates, error, editColorCommon,
+                                 [](auto& f) {
+                                   f.number("coef", &CC::setSubtractBackgroundCoef, 0.0, 1.0);
+                                   f.integer("radius", &CC::setSubtractBackgroundRadius, 1, 300);
+                                   f.flag("white", &CC::setSubtractBackgroundWhite);
+                                 })
+         && parseOutputGroup<CC>(op, outCtx, "chromaDenoise", updates, error, editColorCommon,
+                                 [](auto& f) {
+                                   f.flag("enabled", &CC::setChromaDenoise);
+                                   f.integer("radius", &CC::setChromaRadius, 1, 10);
+                                   f.integer("grayLimit", &CC::setChromaGrayLimit, 0, 255);
+                                 })
+         && parseOutputGroup<CC>(op, outCtx, "knn", updates, error, editColorCommon,
+                                 [](auto& f) {
+                                   f.knnCoef(&CC::setKnnCoef);
+                                   f.integer("radius", &CC::setKnnRadius, 1, 20);
+                                 })
+         && parseOutputGroup<CC>(op, outCtx, "sharpen", updates, error, editColorCommon,
+                                 [](auto& f) {
+                                   f.number("coef", &CC::setSharpenCoef, 0.0, 3.0);
+                                   f.integer("radius", &CC::setSharpenRadius, 1, 10);
+                                 })
+         && parseOutputGroup<Poster>(op, outCtx, "posterization", updates, error, editPoster,
+                                     [](auto& f) {
+                                       f.flag("enabled", &Poster::setEnabled);
+                                       f.integer("level", &Poster::setLevel, 2, 255);
+                                       f.flag("normalizationEnabled", &Poster::setNormalizationEnabled);
+                                       f.flag("forceBlackAndWhite", &Poster::setForceBlackAndWhite);
+                                     })
          && parseBlackWhiteDetailFields(op, outCtx, patch, error)
-         && group("colorSegmenter", patch->colorSegmenter, [](PatchFields& f, auto& p) {
-              f.flag("enabled", p.enabled);
-              f.integer("noiseReduction", p.noiseReduction, 0, 999);
-              f.integer("redThresholdAdjustment", p.redThresholdAdjustment, -99, 99);
-              f.integer("greenThresholdAdjustment", p.greenThresholdAdjustment, -99, 99);
-              f.integer("blueThresholdAdjustment", p.blueThresholdAdjustment, -99, 99);
-              f.flag("posterize", p.posterize);
-              f.flag("kmeans", p.kmeans);
-              f.integer("kmeansColors", p.kmeansColors, Segmenter::MIN_KMEANS_COLORS, Segmenter::MAX_KMEANS_COLORS);
-              f.flag("kmeansBlackFixed", p.kmeansBlackFixed);
-            });
+         && parseOutputGroup<Seg>(
+             op, outCtx, "colorSegmenter", updates, error, editSeg, [](auto& f) {
+               f.flag("enabled", &Seg::setEnabled);
+               f.integer("noiseReduction", &Seg::setNoiseReduction, 0, 999);
+               f.integer("redThresholdAdjustment", &Seg::setRedThresholdAdjustment, -99, 99);
+               f.integer("greenThresholdAdjustment", &Seg::setGreenThresholdAdjustment, -99, 99);
+               f.integer("blueThresholdAdjustment", &Seg::setBlueThresholdAdjustment, -99, 99);
+               f.flag("posterize", &Seg::setPosterizeEnabled);
+               f.flag("kmeans", &Seg::setKMeansEnabled);
+               f.integer("kmeansColors", &Seg::setKMeansColors, Seg::MIN_KMEANS_COLORS, Seg::MAX_KMEANS_COLORS);
+               f.flag("kmeansBlackFixed", &Seg::setKMeansBlackFixed);
+             });
 }
 
 bool parseOutputPatch(const QJsonObject& obj,
@@ -1354,9 +1529,15 @@ bool parseOutputPatch(const QJsonObject& obj,
     return false;
   }
   output::Filter::PageSettingsPatch patch;
-  if (!parseOptionalIntAtLeast(op, outCtx, QStringLiteral("dpi"), output::OutputOptions::MIN_DPI, &patch.dpi, error)
-      || !parseOptionalIntAtLeast(op, outCtx, QStringLiteral("dpiY"), output::OutputOptions::MIN_DPI, &patch.dpiY, error)) {
+  std::optional<int> dpi, dpiY;
+  if (!parseOptionalIntAtLeast(op, outCtx, QStringLiteral("dpi"), output::OutputOptions::MIN_DPI, &dpi, error)
+      || !parseOptionalIntAtLeast(op, outCtx, QStringLiteral("dpiY"), output::OutputOptions::MIN_DPI, &dpiY, error)) {
     return false;
+  }
+  if (dpi || dpiY) {
+    patch.updates.push_back([dpi, dpiY](output::OutputOptions& o) {
+      o.dpi = Dpi(dpi.value_or(o.dpi.horizontal()), dpiY.value_or(dpi.value_or(o.dpi.vertical())));
+    });
   }
   const QString despeckleKey
       = op.contains(QStringLiteral("despeckle")) ? QStringLiteral("despeckle") : QStringLiteral("despeckleLevel");
@@ -1365,7 +1546,7 @@ bool parseOutputPatch(const QJsonObject& obj,
     if (!parseDespeckle(op[despeckleKey], outCtx + QLatin1Char('.') + despeckleKey, &level, error)) {
       return false;
     }
-    patch.despeckleLevel = level;
+    patch.updates.push_back([level](output::OutputOptions& o) { o.despeckleLevel = level; });
   }
   if (!parseOutputColorAndFilling(op, context, &patch, error)
       || !parseOutputDewarpingAndDepth(op, context, &patch, error)
@@ -2491,7 +2672,7 @@ void applyOutputPatch(const output::Filter::PageSettingsPatch& op,
                       StageSequence& stages,
                       ProjectEditApplier::ApplyReport* report) {
   stages.outputFilter()->applyPageSettings(pid, op);
-  if (op.colorMode && report) {
+  if (op.setsColorMode && report) {
     report->explicitColorModePages.insert(pid);
   }
 }

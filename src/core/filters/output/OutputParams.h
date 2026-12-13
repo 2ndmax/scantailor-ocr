@@ -66,7 +66,9 @@ class OutputParams {
                   const QFileInfo& sourceFileInfo,
                   const QFileInfo& outFileInfo,
                   const QString& outDir,
-                  const RenderParams& renderParams) const;
+                  const RenderParams& renderParams,
+                  bool checkAutomask = false,
+                  bool checkSpeckles = false) const;
 
  private:
   OutputImageParams m_outputImageParams;

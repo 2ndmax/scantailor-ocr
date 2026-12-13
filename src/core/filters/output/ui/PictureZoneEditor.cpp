@@ -21,6 +21,7 @@
 #include "ImageTransformation.h"
 #include "PictureZonePropDialog.h"
 #include "PixmapRenderer.h"
+#include "TaskStatus.h"
 #include "Zone.h"
 #include "ZoneSet.h"
 
@@ -28,48 +29,6 @@ namespace output {
 static const QRgb maskColor = OverlayStyle::primary().rgba();
 
 using namespace imageproc;
-
-class PictureZoneEditor::MaskTransformTask : public AbstractCommand<std::shared_ptr<AbstractCommand<void>>> {
-  DECLARE_NON_COPYABLE(MaskTransformTask)
-
- public:
-  MaskTransformTask(PictureZoneEditor* zoneEditor,
-                    const BinaryImage& mask,
-                    const QTransform& xform,
-                    const QSize& targetSize);
-
-  void cancel() { m_result->cancel(); }
-
-  bool isCancelled() const { return m_result->isCancelled(); }
-
-  std::shared_ptr<AbstractCommand<void>> operator()() override;
-
- private:
-  class Result : public AbstractCommand<void> {
-   public:
-    explicit Result(PictureZoneEditor* zoneEditor);
-
-    void setData(const QPoint& origin, const QImage& mask);
-
-    void cancel() { m_cancelFlag.fetchAndStoreRelaxed(1); }
-
-    bool isCancelled() const { return m_cancelFlag.fetchAndAddRelaxed(0) != 0; }
-
-    void operator()() override;
-
-   private:
-    QPointer<PictureZoneEditor> m_zoneEditor;
-    QPoint m_origin;
-    QImage m_mask;
-    mutable QAtomicInt m_cancelFlag;
-  };
-
-
-  std::shared_ptr<Result> m_result;
-  BinaryImage m_origMask;
-  QTransform m_xform;
-  QSize m_targetSize;
-};
 
 
 PictureZoneEditor::PictureZoneEditor(const QImage& image,
@@ -201,12 +160,38 @@ void PictureZoneEditor::initiateBuildingScreenPictureMask() {
   }
 
   const QTransform xform(virtualToWidget());
-  const auto task = std::make_shared<MaskTransformTask>(this, m_origPictureMask, xform, viewport()->size());
-
-  backgroundExecutor().enqueueTask(task);
-
-  m_maskTransformTask = task;
+  auto cancelHandle = std::make_shared<CancelToken>();
+  m_maskTransformTask = cancelHandle;
   m_screenPictureMaskXform = xform;
+
+  QPointer<PictureZoneEditor> editor(this);
+  const BinaryImage origMask = m_origPictureMask;
+  const QSize targetSize = viewport()->size();
+  backgroundExecutor().enqueueTask(makeCommand<BackgroundExecutor::TaskResultPtr>(
+      [editor, cancelHandle, origMask, xform, targetSize]() -> BackgroundExecutor::TaskResultPtr {
+        if (cancelHandle->isCancelled()) {
+          return nullptr;
+        }
+        // Limited to the target size, so the mask is never larger than the image shown.
+        const QRect targetRect(xform.map(QRectF(origMask.rect()))
+                                   .boundingRect()
+                                   .toRect()
+                                   .intersected(QRect(QPoint(0, 0), targetSize)));
+        const QImage grayMask(transformToGray(origMask.toQImage(), xform, targetRect,
+                                              OutsidePixels::assumeWeakColor(Qt::black), QSizeF(0.0, 0.0)));
+        if (cancelHandle->isCancelled()) {
+          return nullptr;
+        }
+        QImage mask(grayMask.size(), QImage::Format_ARGB32_Premultiplied);
+        mask.fill(maskColor);
+        mask.setAlphaChannel(grayMask);
+        const QPoint origin = targetRect.topLeft();
+        return makeCommand<void>([editor, cancelHandle, origin, mask]() {
+          if (editor && !cancelHandle->isCancelled()) {
+            editor->screenPictureMaskBuilt(origin, mask);
+          }
+        });
+      }));
 }
 
 void PictureZoneEditor::screenPictureMaskBuilt(const QPoint& origin, const QImage& mask) {
@@ -287,51 +272,5 @@ void PictureZoneEditor::commitZones() {
 
 void PictureZoneEditor::updateRequested() {
   updateViewport();
-}
-
-/*============================= MaskTransformTask ===============================*/
-
-PictureZoneEditor::MaskTransformTask::MaskTransformTask(PictureZoneEditor* zoneEditor,
-                                                        const BinaryImage& mask,
-                                                        const QTransform& xform,
-                                                        const QSize& targetSize)
-    : m_result(std::make_shared<Result>(zoneEditor)), m_origMask(mask), m_xform(xform), m_targetSize(targetSize) {}
-
-std::shared_ptr<AbstractCommand<void>> PictureZoneEditor::MaskTransformTask::operator()() {
-  if (isCancelled()) {
-    return nullptr;
-  }
-
-  // Limited to the target size, so the mask is never larger than the image shown.
-  const QRect targetRect(
-      m_xform.map(QRectF(m_origMask.rect())).boundingRect().toRect().intersected(QRect(QPoint(0, 0), m_targetSize)));
-
-  QImage grayMask(transformToGray(m_origMask.toQImage(), m_xform, targetRect, OutsidePixels::assumeWeakColor(Qt::black),
-                                  QSizeF(0.0, 0.0)));
-  if (isCancelled()) {
-    return nullptr;
-  }
-
-  QImage mask(grayMask.size(), QImage::Format_ARGB32_Premultiplied);
-  mask.fill(maskColor);
-  mask.setAlphaChannel(grayMask);
-
-  m_result->setData(targetRect.topLeft(), mask);
-  return m_result;
-}
-
-/*===================== MaskTransformTask::Result ===================*/
-
-PictureZoneEditor::MaskTransformTask::Result::Result(PictureZoneEditor* zoneEditor) : m_zoneEditor(zoneEditor) {}
-
-void PictureZoneEditor::MaskTransformTask::Result::setData(const QPoint& origin, const QImage& mask) {
-  m_mask = mask;
-  m_origin = origin;
-}
-
-void PictureZoneEditor::MaskTransformTask::Result::operator()() {
-  if (m_zoneEditor && !isCancelled()) {
-    m_zoneEditor->screenPictureMaskBuilt(m_origin, m_mask);
-  }
 }
 }  // namespace output

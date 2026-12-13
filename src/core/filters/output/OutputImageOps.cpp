@@ -5,6 +5,7 @@
 
 #include <Dpi.h>
 #include <PolygonRasterizer.h>
+#include <RasterOp.h>
 #include <SavGolFilter.h>
 #include <Transform.h>
 #include <XSpline.h>
@@ -60,21 +61,21 @@ uint8_t reserveBlackAndWhite(uint8_t color) {
   }
 }
 
-template <typename PixelType>
-void reserveBlackAndWhite(QImage& img, const BinaryImage& mask) {
-  const int width = img.width();
-  const int height = img.height();
-
-  auto* imageLine = reinterpret_cast<PixelType*>(img.bits());
-  const int imageStride = img.bytesPerLine() / static_cast<int>(sizeof(PixelType));
+template <typename PixelType, typename Fn>
+void forEachMaskedPixel(QImage& image, const BinaryImage& mask, const bool matchBlack, Fn&& fn) {
+  auto* imageLine = reinterpret_cast<PixelType*>(image.bits());
+  const int imageStride = image.bytesPerLine() / static_cast<int>(sizeof(PixelType));
   const uint32_t* maskLine = mask.data();
   const int maskStride = mask.wordsPerLine();
+  const int width = image.width();
+  const int height = image.height();
   const uint32_t msb = uint32_t(1) << 31;
 
   for (int y = 0; y < height; ++y) {
     for (int x = 0; x < width; ++x) {
-      if (maskLine[x >> 5] & (msb >> (x & 31))) {
-        imageLine[x] = reserveBlackAndWhite<PixelType>(imageLine[x]);
+      const bool isBlack = (maskLine[x >> 5] & (msb >> (x & 31))) != 0;
+      if (isBlack == matchBlack) {
+        fn(imageLine[x]);
       }
     }
     imageLine += imageStride;
@@ -82,15 +83,13 @@ void reserveBlackAndWhite(QImage& img, const BinaryImage& mask) {
   }
 }
 
+template <typename PixelType>
+void reserveBlackAndWhite(QImage& img, const BinaryImage& mask) {
+  forEachMaskedPixel<PixelType>(img, mask, true, [](PixelType& px) { px = reserveBlackAndWhite<PixelType>(px); });
+}
+
 template <typename MixedPixel>
 void fillExcept(QImage& image, const BinaryImage& bwMask, const QColor& color) {
-  auto* imageLine = reinterpret_cast<MixedPixel*>(image.bits());
-  const int imageStride = image.bytesPerLine() / static_cast<int>(sizeof(MixedPixel));
-  const uint32_t* bwMaskLine = bwMask.data();
-  const int bwMaskStride = bwMask.wordsPerLine();
-  const int width = image.width();
-  const int height = image.height();
-  const uint32_t msb = uint32_t(1) << 31;
   MixedPixel fillingPixel;
   if constexpr (std::is_same_v<MixedPixel, uint8_t>) {
     // A gray pixel holds the gray of the color; the lowest byte of rgba() would be its blue part.
@@ -98,39 +97,14 @@ void fillExcept(QImage& image, const BinaryImage& bwMask, const QColor& color) {
   } else {
     fillingPixel = static_cast<MixedPixel>(color.rgba());
   }
-
-  for (int y = 0; y < height; ++y) {
-    for (int x = 0; x < width; ++x) {
-      if (!(bwMaskLine[x >> 5] & (msb >> (x & 31)))) {
-        imageLine[x] = fillingPixel;
-      }
-    }
-    imageLine += imageStride;
-    bwMaskLine += bwMaskStride;
-  }
+  forEachMaskedPixel<MixedPixel>(image, bwMask, false, [fillingPixel](MixedPixel& px) { px = fillingPixel; });
 }
 
 void fillExcept(BinaryImage& image, const BinaryImage& bwMask, const BWColor color) {
-  uint32_t* imageLine = image.data();
-  const int imageStride = image.wordsPerLine();
-  const uint32_t* bwMaskLine = bwMask.data();
-  const int bwMaskStride = bwMask.wordsPerLine();
-  const int width = image.width();
-  const int height = image.height();
-  const uint32_t msb = uint32_t(1) << 31;
-
-  for (int y = 0; y < height; ++y) {
-    for (int x = 0; x < width; ++x) {
-      if (!(bwMaskLine[x >> 5] & (msb >> (x & 31)))) {
-        if (color == BLACK) {
-          imageLine[x >> 5] |= (msb >> (x & 31));
-        } else {
-          imageLine[x >> 5] &= ~(msb >> (x & 31));
-        }
-      }
-    }
-    imageLine += imageStride;
-    bwMaskLine += bwMaskStride;
+  if (color == BLACK) {
+    rasterOp<RopOr<RopDst, RopNot<RopSrc>>>(image, bwMask);
+  } else {
+    rasterOp<RopAnd<RopDst, RopSrc>>(image, bwMask);
   }
 }
 
@@ -241,42 +215,6 @@ void fillMarginsInPlace(QImage& image, const BinaryImage& contentMask, const QCo
   }
 }
 
-void BinaryImageXOR(BinaryImage& image, const BinaryImage& bwMask, const BWColor color) {
-  uint32_t* imageLine = image.data();
-  const int imageStride = image.wordsPerLine();
-  const uint32_t* bwMaskLine = bwMask.data();
-  const int bwMaskStride = bwMask.wordsPerLine();
-  const int width = image.width();
-  const int height = image.height();
-  const uint32_t msb = uint32_t(1) << 31;
-
-  if (color == BLACK) {
-    for (int y = 0; y < height; ++y) {
-      for (int x = 0; x < width; ++x) {
-        if ((imageLine[x >> 5] & (msb >> (x & 31))) != (bwMaskLine[x >> 5] & (msb >> (x & 31)))) {
-          imageLine[x >> 5] |= (msb >> (x & 31));
-        } else {
-          imageLine[x >> 5] &= ~(msb >> (x & 31));
-        }
-      }
-      imageLine += imageStride;
-      bwMaskLine += bwMaskStride;
-    }
-  } else {
-    for (int y = 0; y < height; ++y) {
-      for (int x = 0; x < width; ++x) {
-        if ((imageLine[x >> 5] & (msb >> (x & 31))) != (bwMaskLine[x >> 5] & (msb >> (x & 31)))) {
-          imageLine[x >> 5] &= ~(msb >> (x & 31));
-        } else {
-          imageLine[x >> 5] |= (msb >> (x & 31));
-        }
-      }
-      imageLine += imageStride;
-      bwMaskLine += bwMaskStride;
-    }
-  }
-}
-
 void applyAffineTransform(QImage& image, const QTransform& xform, const QColor& outsideColor) {
   if (xform.isIdentity()) {
     return;
@@ -294,58 +232,29 @@ void applyAffineTransform(BinaryImage& image, const QTransform& xform, const BWC
   image = BinaryImage(converted);
 }
 
-void movePointToTopMargin(BinaryImage& bwImage, XSpline& spline, const int idx) {
+void movePointToMargin(BinaryImage& bwImage, XSpline& spline, const int idx, const bool top) {
   QPointF pos = spline.controlPointPosition(idx);
   const int x = static_cast<int>(pos.x());
   if ((x < 0) || (x >= bwImage.width())) {
     return;
   }
-  const int checkNum = 16;
+  constexpr int checkNum = 16;
+  const int step = top ? 1 : -1;
+  const int start = top ? 0 : bwImage.height() - 1;
+  const auto inBounds = [&](int j) {
+    return top ? ((j < pos.y()) && (j + checkNum <= bwImage.height()))
+               : ((j > pos.y()) && (j - checkNum + 1 >= 0));
+  };
 
-  for (int j = 0; (j < pos.y()) && (j + checkNum <= bwImage.height()); j++) {
-    if (bwImage.getPixel(x, j) == WHITE) {
-      int count = 0;
-
-      for (int jj = j; jj < (j + checkNum); jj++) {
-        if (bwImage.getPixel(x, jj) == WHITE) {
-          count++;
-        }
-      }
-
-      if (count == checkNum) {
-        pos.setY(j);
-        spline.moveControlPoint(idx, pos);
-        break;
-      }
+  for (int j = start; inBounds(j); j += step) {
+    int count = 0;
+    while (count < checkNum && bwImage.getPixel(x, j + count * step) == WHITE) {
+      ++count;
     }
-  }
-}
-
-void movePointToBottomMargin(BinaryImage& bwImage, XSpline& spline, const int idx) {
-  QPointF pos = spline.controlPointPosition(idx);
-  const int x = static_cast<int>(pos.x());
-  if ((x < 0) || (x >= bwImage.width())) {
-    return;
-  }
-  const int checkNum = 16;
-
-  for (int j = bwImage.height() - 1; (j > pos.y()) && (j - checkNum + 1 >= 0); j--) {
-    if (bwImage.getPixel(x, j) == WHITE) {
-      int count = 0;
-
-      for (int jj = j; jj > (j - checkNum); jj--) {
-        if (bwImage.getPixel(x, jj) == WHITE) {
-          count++;
-        }
-      }
-
-      if (count == checkNum) {
-        pos.setY(j);
-
-        spline.moveControlPoint(idx, pos);
-
-        break;
-      }
+    if (count == checkNum) {
+      pos.setY(j);
+      spline.moveControlPoint(idx, pos);
+      break;
     }
   }
 }

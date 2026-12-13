@@ -47,9 +47,7 @@
 #include "FilterData.h"
 #include "ImageSizeLimit.h"
 #include "OutputGeneratorProcessor.h"
-#include "OutputImageBuilder.h"
 #include "OutputImageOps.h"
-#include "OutputMorphologyOps.h"
 #include "OutputRectFinder.h"
 #include "OutputZoneOps.h"
 #include "Params.h"
@@ -96,18 +94,18 @@ QSize OutputGenerator::outputImageSize() const {
   return outputSizeOf(m_outRect);
 }
 
-std::unique_ptr<OutputImage> OutputGenerator::process(const TaskStatus& status,
-                                                      const FilterData& input,
-                                                      ZoneSet& pictureZones,
-                                                      const ZoneSet& fillZones,
-                                                      DistortionModel& distortionModel,
-                                                      const DepthPerception& depthPerception,
-                                                      BinaryImage* autoPictureMask,
-                                                      BinaryImage* specklesImage,
-                                                      DebugImages* dbg,
-                                                      const PageId& pageId,
-                                                      const std::shared_ptr<Settings>& settings,
-                                                      const bool takeOverBlackOnWhite) const {
+OutputImage OutputGenerator::process(const TaskStatus& status,
+                                     const FilterData& input,
+                                     ZoneSet& pictureZones,
+                                     const ZoneSet& fillZones,
+                                     DistortionModel& distortionModel,
+                                     const DepthPerception& depthPerception,
+                                     BinaryImage* autoPictureMask,
+                                     BinaryImage* specklesImage,
+                                     DebugImages* dbg,
+                                     const PageId& pageId,
+                                     const std::shared_ptr<Settings>& settings,
+                                     const bool takeOverBlackOnWhite) const {
   return detail::Processor(*this, pageId, settings, takeOverBlackOnWhite, input, status, dbg)
       .process(pictureZones, fillZones, distortionModel, depthPerception, autoPictureMask, specklesImage);
 }
@@ -127,7 +125,6 @@ detail::Processor::Processor(const OutputGenerator& generator,
                takeOverBlackOnWhite,
                status,
                dbg},
-      m_despeckleLevel(0),
       m_images{false, true, QImage(), GrayImage(QSize()), false} {
   initParams();
   calcAreas();
@@ -136,30 +133,22 @@ detail::Processor::Processor(const OutputGenerator& generator,
   }
 }
 
-std::unique_ptr<OutputImage> detail::Processor::process(ZoneSet& pictureZones,
-                                                        const ZoneSet& fillZones,
-                                                        DistortionModel& distortionModel,
-                                                        const DepthPerception& depthPerception,
-                                                        BinaryImage* autoPictureMask,
-                                                        BinaryImage* specklesImage) {
-  std::unique_ptr<OutputImage> image
+OutputImage detail::Processor::process(ZoneSet& pictureZones,
+                                       const ZoneSet& fillZones,
+                                       DistortionModel& distortionModel,
+                                       const DepthPerception& depthPerception,
+                                       BinaryImage* autoPictureMask,
+                                       BinaryImage* specklesImage) {
+  OutputImage image
       = processImpl(pictureZones, fillZones, distortionModel, depthPerception, autoPictureMask, specklesImage);
-  image->setDpm(m_dpi);
+  image.setDpm(m_options.dpi);
   return image;
 }
 
 void detail::Processor::initParams() {
-  const Params params = m_inputs.settings->getParams(m_inputs.pageId);
-  m_dpi = params.outputDpi();
-  m_colorParams = params.colorParams();
-  m_splittingOptions = params.splittingOptions();
-  m_pictureShapeOptions = params.pictureShapeOptions();
-  m_dewarpingOptions = params.dewarpingOptions();
-  m_despeckleLevel = params.despeckleLevel();
-
+  m_options = m_inputs.settings->getParams(m_inputs.pageId).options();
   m_outputProcessingParams = m_inputs.settings->getOutputProcessingParams(m_inputs.pageId);
-
-  m_renderParams = RenderParams(m_colorParams, m_splittingOptions);
+  m_renderParams = RenderParams(m_options.colorParams, m_options.splittingOptions);
 }
 
 void detail::Processor::calcAreas() {
@@ -193,8 +182,8 @@ void detail::Processor::calcAreas() {
 
   // For various reasons, we need some whitespace around the content
   // area. This is the number of pixels of such whitespace.
-  const int contentMargin
-      = static_cast<int>(std::min<qint64>(static_cast<qint64>(m_dpi.vertical()) * 20 / 300, ImageSizeLimit::MAX_SIDE));
+  const int contentMargin = static_cast<int>(
+      std::min<qint64>(static_cast<qint64>(m_options.dpi.vertical()) * 20 / 300, ImageSizeLimit::MAX_SIDE));
   // The content area (in output image coordinates) extended
   // with contentMargin. Note that we prevent that extension
   // from reaching the neighboring page.
@@ -241,26 +230,19 @@ std::vector<QRect> findRectAreas(const BinaryImage& mask, int sensitivity) {
 }
 
 
-std::unique_ptr<OutputImage> detail::Processor::buildEmptyImage() const {
-  OutputImageBuilder imageBuilder;
-
+OutputImage detail::Processor::buildEmptyImage() const {
   BinaryImage emptyImage(m_geometry.targetSize, WHITE);
   if (!m_renderParams.splitOutput()) {
-    imageBuilder.setImage(emptyImage.toQImage());
-  } else {
-    // The split layers are cut out with applyMask(), which rejects 1-bit images,
-    // so use a white 8-bit grayscale image here.
-    GrayImage whiteImage(m_geometry.targetSize);
-    whiteImage.fill(0xff);
-    imageBuilder.setImage(whiteImage.toQImage());
-    // Without a foreground type, build() would return a plain image without the split layers.
-    imageBuilder.setForegroundType(getForegroundType());
-    imageBuilder.setForegroundMask(emptyImage);
-    if (m_renderParams.originalBackground()) {
-      imageBuilder.setBackgroundMask(emptyImage);
-    }
+    return OutputImage(emptyImage.toQImage());
   }
-  return imageBuilder.build();
+  // The split layers are cut out with applyMask(), which rejects 1-bit images,
+  // so use a white 8-bit grayscale image here.
+  GrayImage whiteImage(m_geometry.targetSize);
+  whiteImage.fill(0xff);
+  if (m_renderParams.originalBackground()) {
+    return OutputImage(whiteImage.toQImage(), emptyImage, getForegroundType(), emptyImage);
+  }
+  return OutputImage(whiteImage.toQImage(), emptyImage, getForegroundType());
 }
 
 void detail::Processor::updateBlackOnWhite(const FilterData& input) {
@@ -293,17 +275,17 @@ void detail::Processor::initFilterData(const FilterData& input) {
   }
   // With grayscale output, a color source is processed like a grayscale scan. Black and white
   // mode is left alone, as its color segmentation keeps colored text on purpose.
-  const bool grayscaleOutput
-      = m_colorParams.colorCommonOptions().isGrayscaleOutput() && (m_colorParams.colorMode() != BLACK_AND_WHITE);
+  const bool grayscaleOutput = m_options.colorParams.colorCommonOptions().isGrayscaleOutput()
+                               && (m_options.colorParams.colorMode() != BLACK_AND_WHITE);
   m_images.colorOriginal = !grayscaleOutput && !m_images.inputOrigImage.allGray();
 }
 
-std::unique_ptr<OutputImage> detail::Processor::processImpl(ZoneSet& pictureZones,
-                                                            const ZoneSet& fillZones,
-                                                            DistortionModel& distortionModel,
-                                                            const DepthPerception& depthPerception,
-                                                            BinaryImage* autoPictureMask,
-                                                            BinaryImage* specklesImage) {
+OutputImage detail::Processor::processImpl(ZoneSet& pictureZones,
+                                           const ZoneSet& fillZones,
+                                           DistortionModel& distortionModel,
+                                           const DepthPerception& depthPerception,
+                                           BinaryImage* autoPictureMask,
+                                           BinaryImage* specklesImage) {
   if (m_images.blank) {
     if (autoPictureMask) {
       // A blank page has no picture areas. The mask is still needed for the picture zones tab.
@@ -315,8 +297,8 @@ std::unique_ptr<OutputImage> detail::Processor::processImpl(ZoneSet& pictureZone
   m_outsideBackgroundColor = BackgroundColorCalculator::calcDominantBackgroundColor(
       m_images.colorOriginal ? m_images.inputOrigImage : m_images.inputGrayImage, m_geometry.outCropAreaInOriginalCs);
 
-  if (m_dewarpingOptions.findsCurvesItself()
-      || ((m_dewarpingOptions.dewarpingMode() == MANUAL) && distortionModel.isValid())) {
+  if (m_options.dewarpingOptions.findsCurvesItself()
+      || ((m_options.dewarpingOptions.dewarpingMode() == MANUAL) && distortionModel.isValid())) {
     return processWithDewarping(pictureZones, fillZones, distortionModel, depthPerception, autoPictureMask,
                                 specklesImage);
   } else {
@@ -362,7 +344,7 @@ GrayImage detail::Processor::normalizeIlluminationGray(const QImage& input,
 }
 
 BinaryImage detail::Processor::estimateBinarizationMask(const GrayImage& graySource, const QRect& sourceRect) const {
-  const QSize downscaledSize(detail::to300dpi(graySource.size(), m_dpi));
+  const QSize downscaledSize(detail::to300dpi(graySource.size(), m_options.dpi));
 
   // A 300dpi version of graySource.
   GrayImage downscaledInput(scaleToGray(graySource, downscaledSize));
@@ -388,138 +370,78 @@ void detail::Processor::modifyBinarizationMask(BinaryImage& bwMask,
   BinaryImage bwContentBG(bwContent);
 
   using PLP = PictureLayerProperty;
-
-  // Pass 1: ZONEERASER1
-  for (const Zone& zone : zones) {
-    if (zone.properties().locateOrDefault<PLP>()->layer() == PLP::ZONEERASER1) {
-      const QPolygonF poly(zone.spline().toPolygon());
-      PolygonRasterizer::fill(bwMask, BLACK, xform.map(poly), Qt::WindingFill);
+  const auto fillLayer = [&](const PLP::Layer layer, const BWColor color, BinaryImage* const extra = nullptr) {
+    for (const Zone& zone : zones) {
+      if (zone.properties().locateOrDefault<PLP>()->layer() == layer) {
+        const QPolygonF poly = xform.map(zone.spline().toPolygon());
+        PolygonRasterizer::fill(bwMask, color, poly, Qt::WindingFill);
+        if (extra) {
+          PolygonRasterizer::fill(*extra, color, poly, Qt::WindingFill);
+        }
+      }
     }
-  }
+  };
 
-  // Pass 2: ZONEFG
-  detail::BinaryImageXOR(bwMask, bwContent, WHITE);
-  for (const Zone& zone : zones) {
-    if (zone.properties().locateOrDefault<PLP>()->layer() == PLP::ZONEFG) {
-      const QPolygonF poly(zone.spline().toPolygon());
-      PolygonRasterizer::fill(bwMask, WHITE, xform.map(poly), Qt::WindingFill);
-      PolygonRasterizer::fill(bwContentBG, WHITE, xform.map(poly), Qt::WindingFill);
-    }
-  }
-  detail::BinaryImageXOR(bwMask, bwContent, WHITE);
+  fillLayer(PLP::ZONEERASER1, BLACK);
 
-  // Pass 3: ZONEBG
-  detail::BinaryImageXOR(bwMask, bwContentBG, BLACK);
-  for (const Zone& zone : zones) {
-    if (zone.properties().locateOrDefault<PLP>()->layer() == PLP::ZONEBG) {
-      const QPolygonF poly(zone.spline().toPolygon());
-      PolygonRasterizer::fill(bwMask, WHITE, xform.map(poly), Qt::WindingFill);
-    }
-  }
-  detail::BinaryImageXOR(bwMask, bwContentBG, BLACK);
+  rasterOp<RopNot<RopXor<RopDst, RopSrc>>>(bwMask, bwContent);
+  fillLayer(PLP::ZONEFG, WHITE, &bwContentBG);
+  rasterOp<RopNot<RopXor<RopDst, RopSrc>>>(bwMask, bwContent);
 
-  // Pass 4: ZONEPAINTER2
-  for (const Zone& zone : zones) {
-    if (zone.properties().locateOrDefault<PLP>()->layer() == PLP::ZONEPAINTER2) {
-      const QPolygonF poly(zone.spline().toPolygon());
-      PolygonRasterizer::fill(bwMask, WHITE, xform.map(poly), Qt::WindingFill);
-    }
-  }
+  rasterOp<RopXor<RopDst, RopSrc>>(bwMask, bwContentBG);
+  fillLayer(PLP::ZONEBG, WHITE);
+  rasterOp<RopXor<RopDst, RopSrc>>(bwMask, bwContentBG);
 
-  // Pass 5: ZONEERASER3
-  for (const Zone& zone : zones) {
-    if (zone.properties().locateOrDefault<PLP>()->layer() == PLP::ZONEERASER3) {
-      const QPolygonF poly(zone.spline().toPolygon());
-      PolygonRasterizer::fill(bwMask, BLACK, xform.map(poly), Qt::WindingFill);
-    }
-  }
+  fillLayer(PLP::ZONEPAINTER2, WHITE);
+  fillLayer(PLP::ZONEERASER3, BLACK);
 
-  detail::BinaryImageXOR(bwContent, bwMask, WHITE);
+  rasterOp<RopNot<RopXor<RopDst, RopSrc>>>(bwContent, bwMask);
 }
 
-
 GrayImage detail::Processor::detectPictures(const GrayImage& input300dpi) const {
-  return ::detectPictures(input300dpi, m_pictureShapeOptions.isHigherSearchSensitivity(), m_inputs.status,
+  return ::detectPictures(input300dpi, m_options.pictureShapeOptions.isHigherSearchSensitivity(), m_inputs.status,
                           m_inputs.dbg);
 }
 
 void detail::Processor::morphologicalSmoothInPlace(BinaryImage& binImg) const {
+  const auto hitMissAllDirections = [&](const char* pattern, const int w, const int h) {
+    hitMissReplaceInPlace(binImg, WHITE, pattern, w, h);
+    std::vector<char> cur(pattern, pattern + static_cast<size_t>(w) * h);
+    std::vector<char> next(cur.size());
+    int curW = w;
+    int curH = h;
+    for (int rot = 0; rot < 3; ++rot) {
+      const int nextW = curH;
+      const int nextH = curW;
+      for (int y = 0; y < curH; ++y) {
+        for (int x = 0; x < curW; ++x) {
+          next[x * nextW + (curH - 1 - y)] = cur[y * curW + x];
+        }
+      }
+      hitMissReplaceInPlace(binImg, WHITE, next.data(), nextW, nextH);
+      cur.swap(next);
+      curW = nextW;
+      curH = nextH;
+    }
+  };
+
+  struct Pattern {
+    const char* data;
+    int w;
+    int h;
+  };
   // When removing black noise, remove small ones first.
-
-  {
-    const char pattern[]
-        = "XXX"
-          " - "
-          "   ";
-    detail::hitMissReplaceAllDirections(binImg, pattern, 3, 3);
-  }
-
-  m_inputs.status.throwIfCancelled();
-
-  {
-    const char pattern[]
-        = "X ?"
-          "X  "
-          "X- "
-          "X- "
-          "X  "
-          "X ?";
-    detail::hitMissReplaceAllDirections(binImg, pattern, 3, 6);
-  }
-
-  m_inputs.status.throwIfCancelled();
-
-  {
-    const char pattern[]
-        = "X ?"
-          "X ?"
-          "X  "
-          "X- "
-          "X- "
-          "X- "
-          "X  "
-          "X ?"
-          "X ?";
-    detail::hitMissReplaceAllDirections(binImg, pattern, 3, 9);
-  }
-
-  m_inputs.status.throwIfCancelled();
-
-  {
-    const char pattern[]
-        = "XX?"
-          "XX?"
-          "XX "
-          "X+ "
-          "X+ "
-          "X+ "
-          "XX "
-          "XX?"
-          "XX?";
-    detail::hitMissReplaceAllDirections(binImg, pattern, 3, 9);
-  }
-
-  m_inputs.status.throwIfCancelled();
-
-  {
-    const char pattern[]
-        = "XX?"
-          "XX "
-          "X+ "
-          "X+ "
-          "XX "
-          "XX?";
-    detail::hitMissReplaceAllDirections(binImg, pattern, 3, 6);
-  }
-
-  m_inputs.status.throwIfCancelled();
-
-  {
-    const char pattern[]
-        = "   "
-          "X+X"
-          "XXX";
-    detail::hitMissReplaceAllDirections(binImg, pattern, 3, 3);
+  static constexpr Pattern kPatterns[] = {
+      {"XXX -    ", 3, 3},
+      {"X ?X  X- X- X  X ?", 3, 6},
+      {"X ?X ?X  X- X- X- X  X ?X ?", 3, 9},
+      {"XX?XX?XX X+ X+ X+ XX XX?XX?", 3, 9},
+      {"XX?XX X+ X+ XX XX?", 3, 6},
+      {"   X+XXXX", 3, 3},
+  };
+  for (const Pattern& p : kPatterns) {
+    hitMissAllDirections(p.data, p.w, p.h);
+    m_inputs.status.throwIfCancelled();
   }
 
   if (m_inputs.dbg) {
@@ -528,11 +450,11 @@ void detail::Processor::morphologicalSmoothInPlace(BinaryImage& binImg) const {
 }
 
 BinaryImage detail::Processor::binarize(const QImage& image) const {
-  return binarizeBlackWhite(image, m_colorParams.blackWhiteOptions());
+  return binarizeBlackWhite(image, m_options.colorParams.blackWhiteOptions());
 }
 
 BinaryImage detail::Processor::binarize(const QImage& image, const BinaryImage& mask) const {
-  BinaryImage binarized = binarizeBlackWhite(image, m_colorParams.blackWhiteOptions(), &mask);
+  BinaryImage binarized = binarizeBlackWhite(image, m_options.colorParams.blackWhiteOptions(), &mask);
 
   rasterOp<RopAnd<RopSrc, RopDst>>(binarized, mask);
   return binarized;
@@ -554,6 +476,100 @@ BinaryImage detail::Processor::binarize(const QImage& image, const QPolygonF& cr
     }
     return binarize(image, modifiedMask);
   }
+}
+
+BinaryImage detail::Processor::binarizeAndSmooth(const QImage& image,
+                                                 const QPolygonF* const cropArea,
+                                                 const BinaryImage* const mask,
+                                                 const char* const dbgName,
+                                                 QImage* const releaseAfterPrepare) const {
+  QImage maybeSmoothed = prepareForBinarization(image);
+  if (releaseAfterPrepare) {
+    *releaseAfterPrepare = QImage();
+  }
+  BinaryImage bwContent = mask ? binarize(maybeSmoothed, *mask) : binarize(maybeSmoothed, *cropArea);
+  maybeSmoothed = QImage();  // Save memory.
+  if (m_inputs.dbg) {
+    m_inputs.dbg->add(bwContent, dbgName);
+  }
+  m_inputs.status.throwIfCancelled();
+
+  if (m_renderParams.needMorphologicalSmoothing()) {
+    morphologicalSmoothInPlace(bwContent);
+    m_inputs.status.throwIfCancelled();
+  }
+  return bwContent;
+}
+
+BinaryImage detail::Processor::buildWorkingPictureMask(const GrayImage& graySource,
+                                                       BinaryImage* bwContent,
+                                                       ZoneSet& pictureZones,
+                                                       BinaryImage* const autoPictureMask,
+                                                       const bool fillWorkingMargins,
+                                                       const char* const dbgPrefix) {
+  BinaryImage bwMask(m_geometry.workingBoundingRect.size(), BLACK);
+  processPictureZones(bwMask, pictureZones, graySource);
+  if (m_inputs.dbg) {
+    m_inputs.dbg->add(bwMask, dbgPrefix);
+  }
+  m_inputs.status.throwIfCancelled();
+
+  if (autoPictureMask) {
+    if (autoPictureMask->size() != m_geometry.targetSize) {
+      BinaryImage(m_geometry.targetSize).swap(*autoPictureMask);
+    }
+    autoPictureMask->fill(BLACK);
+    rasterOp<RopSrc>(*autoPictureMask, m_geometry.croppedContentRect, bwMask,
+                     m_geometry.contentRectInWorkingCs.topLeft());
+  }
+  m_inputs.status.throwIfCancelled();
+
+  BinaryImage localBwContent;
+  if (!bwContent) {
+    localBwContent
+        = binarizeAndSmooth(graySource, &m_geometry.contentAreaInWorkingCs, nullptr, "binarized_and_cropped");
+    bwContent = &localBwContent;
+  }
+
+  modifyBinarizationMask(bwMask, *bwContent, m_geometry.workingBoundingRect, pictureZones);
+  if (fillWorkingMargins) {
+    detail::fillMarginsInPlace(bwMask, m_geometry.contentAreaInWorkingCs, BLACK);
+  }
+  if (m_inputs.dbg) {
+    m_inputs.dbg->add(bwMask, QByteArray(dbgPrefix) + " with zones");
+  }
+  m_inputs.status.throwIfCancelled();
+  return bwMask;
+}
+
+void detail::Processor::completeMixedBinarization(QImage& image,
+                                                  BinaryImage& bwContent,
+                                                  const BinaryImage& bwMask,
+                                                  const QRect& imageRect,
+                                                  BinaryImage* const specklesImage,
+                                                  const std::function<QImage()>& unnormalizedImage) {
+  // It's important to keep despeckling the very last operation
+  // affecting the binary part of the output. That's because
+  // we will be reconstructing the input to this despeckling
+  // operation from the final output file.
+  maybeDespeckleInPlace(bwContent, imageRect, m_geometry.croppedContentRect, m_options.despeckleLevel, specklesImage,
+                        m_options.dpi);
+
+  if (m_renderParams.originalBackground()) {
+    // Keep the binarized content out of picture areas, as this path combines without a mask.
+    rasterOp<RopAnd<RopSrc, RopDst>>(bwContent, bwMask);
+  }
+
+  if (!m_renderParams.normalizeIlluminationColor()) {
+    m_outsideBackgroundColor = BackgroundColorCalculator::calcDominantBackgroundColor(
+        m_images.colorOriginal ? m_images.inputOrigImage : m_images.inputGrayImage,
+        m_geometry.outCropAreaInOriginalCs);
+    image = unnormalizedImage();
+    applyEnhancementFilters(image);
+    m_inputs.status.throwIfCancelled();
+  }
+
+  combineMixedOutput(image, bwContent, bwMask);
 }
 
 /**
@@ -617,9 +633,9 @@ void detail::Processor::maybeDespeckleInPlace(BinaryImage& image,
 
 QImage detail::Processor::segmentImage(const BinaryImage& image, const QImage& colorImage) const {
   const BlackWhiteOptions::ColorSegmenterOptions& segmenterOptions
-      = m_colorParams.blackWhiteOptions().getColorSegmenterOptions();
-  ColorSegmenter segmenter(m_dpi, segmenterOptions.getNoiseReduction(), segmenterOptions.getRedThresholdAdjustment(),
-                           segmenterOptions.getGreenThresholdAdjustment(),
+      = m_options.colorParams.blackWhiteOptions().getColorSegmenterOptions();
+  ColorSegmenter segmenter(m_options.dpi, segmenterOptions.getNoiseReduction(),
+                           segmenterOptions.getRedThresholdAdjustment(), segmenterOptions.getGreenThresholdAdjustment(),
                            segmenterOptions.getBlueThresholdAdjustment());
 
   QImage segmented;
@@ -640,7 +656,7 @@ QImage detail::Processor::segmentImage(const BinaryImage& image, const QImage& c
 
 QImage detail::Processor::posterizeImage(const QImage& image, const QColor& backgroundColor) const {
   const ColorCommonOptions::PosterizationOptions& posterizationOptions
-      = m_colorParams.colorCommonOptions().getPosterizationOptions();
+      = m_options.colorParams.colorCommonOptions().getPosterizationOptions();
   Posterizer posterizer(posterizationOptions.getLevel(), posterizationOptions.isNormalizationEnabled(),
                         posterizationOptions.isForceBlackAndWhite(), 0, qRound(backgroundColor.lightnessF() * 255));
 
@@ -655,19 +671,19 @@ QImage detail::Processor::posterizeImage(const QImage& image, const QColor& back
 
 QImage detail::Processor::colorText(const BinaryImage& text, const QImage& colorImage) const {
   const BlackWhiteOptions::ColorSegmenterOptions& options
-      = m_colorParams.blackWhiteOptions().getColorSegmenterOptions();
+      = m_options.colorParams.blackWhiteOptions().getColorSegmenterOptions();
   if (options.isKMeansEnabled()) {
     // Letters up to a filled square of a quarter inch get one color for each of their segments, so
     // the red, green and blue thresholds and the noise reduction apply to them; larger areas keep
     // their shading. An indexed image, as after posterizing, keeps the files small.
     const ConnectivityMap segments
         = m_images.colorOriginal
-              ? ColorSegmenter(m_dpi, options.getNoiseReduction(), options.getRedThresholdAdjustment(),
+              ? ColorSegmenter(m_options.dpi, options.getNoiseReduction(), options.getRedThresholdAdjustment(),
                                options.getGreenThresholdAdjustment(), options.getBlueThresholdAdjustment())
                     .segmentMap(text, colorImage)
               : ConnectivityMap(text, CONN8);
     m_inputs.status.throwIfCancelled();
-    const qint64 quarterInch = (static_cast<qint64>(m_dpi.horizontal()) + m_dpi.vertical()) / 8;
+    const qint64 quarterInch = (static_cast<qint64>(m_options.dpi.horizontal()) + m_options.dpi.vertical()) / 8;
     const int maxLetterPixels
         = static_cast<int>(std::min<qint64>(quarterInch * quarterInch, std::numeric_limits<int>::max()));
     QImage colored = Posterizer::convertToIndexed(reduceTextColorsKMeans(
@@ -686,8 +702,9 @@ QImage detail::Processor::colorText(const BinaryImage& text, const QImage& color
 }
 
 void detail::Processor::processPictureZones(BinaryImage& mask, ZoneSet& pictureZones, const GrayImage& image) {
-  if ((m_pictureShapeOptions.getPictureShape() != RECTANGULAR_SHAPE) || !m_outputProcessingParams.isAutoZonesFound()) {
-    if (m_pictureShapeOptions.getPictureShape() != OFF_SHAPE) {
+  if ((m_options.pictureShapeOptions.getPictureShape() != RECTANGULAR_SHAPE)
+      || !m_outputProcessingParams.isAutoZonesFound()) {
+    if (m_options.pictureShapeOptions.getPictureShape() != OFF_SHAPE) {
       mask = estimateBinarizationMask(image, m_geometry.workingBoundingRect);
     }
 
@@ -696,8 +713,9 @@ void detail::Processor::processPictureZones(BinaryImage& mask, ZoneSet& pictureZ
     m_outputProcessingParams.setAutoZonesFound(false);
     m_inputs.settings->setAutoZonesFound(m_inputs.pageId, false);
   }
-  if ((m_pictureShapeOptions.getPictureShape() == RECTANGULAR_SHAPE) && !m_outputProcessingParams.isAutoZonesFound()) {
-    std::vector<QRect> areas = detail::findRectAreas(mask, m_pictureShapeOptions.getSensitivity());
+  if ((m_options.pictureShapeOptions.getPictureShape() == RECTANGULAR_SHAPE)
+      && !m_outputProcessingParams.isAutoZonesFound()) {
+    std::vector<QRect> areas = detail::findRectAreas(mask, m_options.pictureShapeOptions.getSensitivity());
 
     const QTransform fromWorkingCs = [this]() {
       QTransform toWorkingCs = m_inputs.xform.transform();
@@ -732,7 +750,7 @@ ForegroundType detail::Processor::getForegroundType() const {
 }
 
 void detail::Processor::applyEnhancementFilters(QImage& image) const {
-  const ColorCommonOptions& colorCommonOptions = m_colorParams.colorCommonOptions();
+  const ColorCommonOptions& colorCommonOptions = m_options.colorParams.colorCommonOptions();
   if (colorCommonOptions.chromaDenoise()) {
     chromaDenoiseInPlace(image, colorCommonOptions.chromaRadius(), colorCommonOptions.chromaGrayLimit());
   }
@@ -746,7 +764,7 @@ void detail::Processor::applyEnhancementFilters(QImage& image) const {
 }
 
 void detail::Processor::applyPhotoAdjustments(QImage& image, const BinaryImage* pictureMask) const {
-  const PhotoAdjustments& adjustments = m_colorParams.photoAdjustments();
+  const PhotoAdjustments& adjustments = m_options.colorParams.photoAdjustments();
   if (adjustments.isNeutral()) {
     return;
   }
@@ -761,22 +779,18 @@ void detail::Processor::applyPhotoAdjustments(QImage& image, const BinaryImage* 
 
 void detail::Processor::decideOutsideBackgroundColor() {
   // Both paths fill their margins before the image is inverted back for white-on-black pages.
-  if (m_renderParams.needBinarization() && !m_renderParams.originalBackground()) {
-    // The image is inverted back below for light content on dark background.
-    switch (m_colorParams.colorCommonOptions().getFillingColor()) {
-      case FILL_WHITE:
-        m_outsideBackgroundColor = m_images.blackOnWhite ? Qt::white : Qt::black;
-        break;
-      case FILL_BLACK:
-        m_outsideBackgroundColor = m_images.blackOnWhite ? Qt::black : Qt::white;
-        break;
-      default:
+  switch (m_options.colorParams.colorCommonOptions().getFillingColor()) {
+    case FILL_WHITE:
+      m_outsideBackgroundColor = m_images.blackOnWhite ? Qt::white : Qt::black;
+      break;
+    case FILL_BLACK:
+      m_outsideBackgroundColor = m_images.blackOnWhite ? Qt::black : Qt::white;
+      break;
+    default:
+      if (m_renderParams.needBinarization() && !m_renderParams.originalBackground()) {
         m_outsideBackgroundColor = Qt::white;
-    }
-  } else if (m_colorParams.colorCommonOptions().getFillingColor() == FILL_WHITE) {
-    m_outsideBackgroundColor = m_images.blackOnWhite ? Qt::white : Qt::black;
-  } else if (m_colorParams.colorCommonOptions().getFillingColor() == FILL_BLACK) {
-    m_outsideBackgroundColor = m_images.blackOnWhite ? Qt::black : Qt::white;
+      }
+      break;
   }
 }
 
@@ -806,11 +820,11 @@ QImage detail::Processor::transformToWorkingCs(bool normalize) const {
 }
 
 QImage detail::Processor::prepareForBinarization(const QImage& image) const {
-  QImage prepared = dimColoredPixels(image, m_colorParams.blackWhiteOptions().getColoredDimming());
+  QImage prepared = dimColoredPixels(image, m_options.colorParams.blackWhiteOptions().getColoredDimming());
   if (!m_renderParams.needSavitzkyGolaySmoothing()) {
     return prepared;
   }
-  prepared = detail::smoothToGrayscale(prepared, m_dpi);
+  prepared = detail::smoothToGrayscale(prepared, m_options.dpi);
   if (m_inputs.dbg) {
     m_inputs.dbg->add(prepared, "smoothed");
   }
@@ -818,12 +832,11 @@ QImage detail::Processor::prepareForBinarization(const QImage& image) const {
   return prepared;
 }
 
-std::unique_ptr<OutputImage> detail::Processor::produceBinaryOutput(
+OutputImage detail::Processor::produceBinaryOutput(
     BinaryImage bwContent,
     const QImage& colorImage,
     const ZoneSet& fillZones,
     const std::function<QPointF(const QPointF&)>& origToOutput) const {
-  OutputImageBuilder imageBuilder;
   if (!m_renderParams.needColorSegmentation()) {
     if (!m_images.blackOnWhite) {
       bwContent.invert();
@@ -831,24 +844,22 @@ std::unique_ptr<OutputImage> detail::Processor::produceBinaryOutput(
 
     detail::applyFillZonesInPlace(bwContent, fillZones, origToOutput);
 
-    imageBuilder.setImage(bwContent.toQImage());
-  } else {
-    QImage segmentedImage = colorText(bwContent, colorImage);
-    bwContent.release();
-
-    if (!m_images.blackOnWhite) {
-      segmentedImage.invertPixels();
-    }
-
-    detail::applyFillZonesInPlace(segmentedImage, fillZones, origToOutput, false);
-    if (m_inputs.dbg) {
-      m_inputs.dbg->add(segmentedImage, "segmented_with_fill_zones");
-    }
-    m_inputs.status.throwIfCancelled();
-
-    imageBuilder.setImage(segmentedImage);
+    return OutputImage(bwContent.toQImage());
   }
-  return imageBuilder.build();
+  QImage segmentedImage = colorText(bwContent, colorImage);
+  bwContent.release();
+
+  if (!m_images.blackOnWhite) {
+    segmentedImage.invertPixels();
+  }
+
+  detail::applyFillZonesInPlace(segmentedImage, fillZones, origToOutput, false);
+  if (m_inputs.dbg) {
+    m_inputs.dbg->add(segmentedImage, "segmented_with_fill_zones");
+  }
+  m_inputs.status.throwIfCancelled();
+
+  return OutputImage(segmentedImage);
 }
 
 void detail::Processor::combineMixedOutput(QImage& image,
@@ -882,7 +893,7 @@ void detail::Processor::combineMixedOutput(QImage& image,
   m_inputs.status.throwIfCancelled();
 }
 
-std::unique_ptr<OutputImage> detail::Processor::finalizeNonBinaryOutput(
+OutputImage detail::Processor::finalizeNonBinaryOutput(
     QImage& image,
     BinaryImage* bwContentOutput,
     const BinaryImage& bwContentMaskOutput,
@@ -914,18 +925,14 @@ std::unique_ptr<OutputImage> detail::Processor::finalizeNonBinaryOutput(
     image = posterizeImage(image);
   }
 
-  OutputImageBuilder imageBuilder;
   if (m_renderParams.splitOutput()) {
-    imageBuilder.setForegroundType(getForegroundType());
     if (!m_renderParams.originalBackground()) {
-      imageBuilder.setForegroundMask(bwContentMaskOutput);
-    } else {
-      assert(bwContentOutput != nullptr);
-      imageBuilder.setForegroundMask(*bwContentOutput);
-      imageBuilder.setBackgroundMask(bwContentMaskOutput.inverted());
+      return OutputImage(image, bwContentMaskOutput, getForegroundType());
     }
+    assert(bwContentOutput != nullptr);
+    return OutputImage(image, *bwContentOutput, getForegroundType(), bwContentMaskOutput.inverted());
   }
-  return imageBuilder.setImage(image).build();
+  return OutputImage(image);
 }
 
 }  // namespace output
