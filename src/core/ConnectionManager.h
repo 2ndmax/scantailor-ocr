@@ -4,41 +4,50 @@
 #ifndef SCANTAILOR_CORE_CONNECTIONMANAGER_H_
 #define SCANTAILOR_CORE_CONNECTIONMANAGER_H_
 
-#include <QtCore/QArgument>
+#include <QObject>
 #include <functional>
-#include <list>
+#include <utility>
+#include <vector>
 
+// Suspend only the edit handlers during a UI refresh. Other observers stay connected.
 class ConnectionManager {
  public:
+  explicit ConnectionManager(std::function<void()> setup) : m_setup(std::move(setup)) {}
+
+  template <typename... Args>
+  void bind(Args&&... args) {
+    m_connections.push_back(QObject::connect(std::forward<Args>(args)...));
+  }
+
   class ScopedBlock {
    public:
-    explicit ScopedBlock(ConnectionManager& parent);
+    explicit ScopedBlock(ConnectionManager& owner) : m_owner(owner), m_restore(!owner.m_connections.empty()) {
+      for (const auto& connection : owner.m_connections) {
+        QObject::disconnect(connection);
+      }
+      owner.m_connections.clear();
+    }
 
-    ~ScopedBlock();
+    ~ScopedBlock() {
+      // Only the outer block disconnected handlers.
+      if (m_restore) {
+        m_owner.m_setup();
+      }
+    }
 
     ScopedBlock(const ScopedBlock&) = delete;
-
     ScopedBlock& operator=(const ScopedBlock&) = delete;
 
    private:
-    ConnectionManager& m_parent;
-    bool m_needSetup;
+    ConnectionManager& m_owner;
+    bool m_restore;
   };
 
-  explicit ConnectionManager(const std::function<void()>& setupConnectionsFunc);
-
-  void addConnection(const QMetaObject::Connection& connection);
-
-  ScopedBlock getScopedBlock();
-
-  void setupConnections() const;
+  [[nodiscard]] ScopedBlock block() { return ScopedBlock(*this); }
 
  private:
-  bool removeConnections();
-
-  std::function<void()> m_setupConnectionsFunc;
-  std::list<QMetaObject::Connection> m_connectionList;
+  std::function<void()> m_setup;
+  std::vector<QMetaObject::Connection> m_connections;
 };
-
 
 #endif  // SCANTAILOR_CORE_CONNECTIONMANAGER_H_

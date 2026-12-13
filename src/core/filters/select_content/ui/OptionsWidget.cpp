@@ -19,10 +19,9 @@ namespace select_content {
 OptionsWidget::OptionsWidget(std::shared_ptr<Settings> settings,
                              std::shared_ptr<const select_content::SelectContentParams> defaultParams,
                              const PageSelectionAccessor& pageSelectionAccessor)
-    : m_settings(std::move(settings)),
-      m_defaultParams(std::move(defaultParams)),
-      m_pageSelectionAccessor(pageSelectionAccessor),
-      m_connectionManager(std::bind(&OptionsWidget::setupUiConnections, this)) {
+    : PageOptionsWidget(pageSelectionAccessor),
+      m_settings(std::move(settings)),
+      m_defaultParams(std::move(defaultParams)) {
   setupUi(this);
   // Percent fields are as wide as "100 %", their highest value.
   for (QSpinBox* spinBox : {fillFactorSpinBox, borderToleranceSpinBox}) {
@@ -35,7 +34,7 @@ OptionsWidget::OptionsWidget(std::shared_ptr<Settings> settings,
 OptionsWidget::~OptionsWidget() = default;
 
 void OptionsWidget::preUpdateUI(const PageInfo& pageInfo) {
-  auto block = m_connectionManager.getScopedBlock();
+  auto block = m_links.block();
 
   m_pageId = pageInfo.id();
   // The page box is in virtual pixels, which have the equalized resolution.
@@ -48,7 +47,7 @@ void OptionsWidget::preUpdateUI(const PageInfo& pageInfo) {
 }
 
 void OptionsWidget::postUpdateUI(const UiData& uiData) {
-  auto block = m_connectionManager.getScopedBlock();
+  auto block = m_links.block();
 
   m_uiData = uiData;
 
@@ -68,7 +67,7 @@ void OptionsWidget::manualContentRectSet(const QRectF& contentRect) {
   m_uiData.setContentDetectionMode(MODE_MANUAL);
   {
     // The mode is set here already; checking the button mustn't set it again.
-    auto block = m_connectionManager.getScopedBlock();
+    auto block = m_links.block();
     updateContentModeIndication(MODE_MANUAL);
   }
   updateContentDetectOptionsDisplay();
@@ -82,7 +81,7 @@ void OptionsWidget::manualPageRectSet(const QRectF& pageRect) {
   m_uiData.setPageRect(pageRect);
   m_uiData.setPageDetectionMode(MODE_MANUAL);
   {
-    auto block = m_connectionManager.getScopedBlock();
+    auto block = m_links.block();
     updatePageModeIndication(MODE_MANUAL);
   }
   updatePageDetectOptionsDisplay();
@@ -94,7 +93,7 @@ void OptionsWidget::manualPageRectSet(const QRectF& pageRect) {
 }
 
 void OptionsWidget::updatePageRectSize(const QSizeF& size) {
-  auto block = m_connectionManager.getScopedBlock();
+  auto block = m_links.block();
 
   double width = size.width();
   double height = size.height();
@@ -190,7 +189,7 @@ void OptionsWidget::updatePageDetectOptionsDisplay() {
 }
 
 void OptionsWidget::updateContentDetectOptionsDisplay() {
-  auto block = m_connectionManager.getScopedBlock();
+  auto block = m_links.block();
 
   const DetectionOptions options = m_uiData.detectionOptions().value_or(m_defaultParams->getDetectionOptions());
   fillFactorSpinBox->setValue(options.fillFactor());
@@ -238,10 +237,7 @@ void OptionsWidget::updateDependenciesIfNecessary() {
 }
 
 void OptionsWidget::showApplyToDialog() {
-  auto* dialog = new ApplyDialog(this, m_pageId, m_pageSelectionAccessor);
-  dialog->setAttribute(Qt::WA_DeleteOnClose);
-  connect(dialog, &ApplyDialog::applySelection, this, &OptionsWidget::applySelection);
-  dialog->show();
+  showPageDialog(&ApplyDialog::applySelection, this, &OptionsWidget::applySelection);
 }
 
 void OptionsWidget::applySelection(const std::set<PageId>& pages, const bool applyContentBox, const bool applyPageBox) {
@@ -331,20 +327,14 @@ void OptionsWidget::applySelection(const std::set<PageId>& pages, const bool app
     m_settings->setPageParams(pageId, newParams);
   }
 
-  if (pages.size() > 1) {
-    emit invalidateAllThumbnails();
-  } else {
-    for (const PageId& pageId : pages) {
-      emit invalidateThumbnail(pageId);
-    }
-  }
+  invalidateThumbnails(pages);
 
   emit reloadRequested();
 }  // OptionsWidget::applySelection
 
 
 void OptionsWidget::onUnitsChanged(Units units) {
-  auto block = m_connectionManager.getScopedBlock();
+  auto block = m_links.block();
 
   // As the size fields in the step "Margins": three digits before the decimal point, in pixels four.
   const double widestSize = (units == PIXELS) ? 9999 : (units == MILLIMETRES) ? 999.9 : 99.99;
@@ -355,15 +345,13 @@ void OptionsWidget::onUnitsChanged(Units units) {
   updatePageRectSize(m_uiData.pageRect().size());
 }
 
-#define CONNECT(...) m_connectionManager.addConnection(connect(__VA_ARGS__))
-
 void OptionsWidget::setupUiConnections() {
-  CONNECT(widthSpinBox, &QDoubleSpinBox::valueChanged, this, &OptionsWidget::dimensionsChangedLocally);
-  CONNECT(heightSpinBox, &QDoubleSpinBox::valueChanged, this, &OptionsWidget::dimensionsChangedLocally);
+  m_links.bind(widthSpinBox, &QDoubleSpinBox::valueChanged, this, &OptionsWidget::dimensionsChangedLocally);
+  m_links.bind(heightSpinBox, &QDoubleSpinBox::valueChanged, this, &OptionsWidget::dimensionsChangedLocally);
   // Only the button that gets checked acts. Not on "pressed": the user may still move off the button.
   const auto connectMode
       = [this](QAbstractButton* button, void (OptionsWidget::*handler)(AutoManualMode), const AutoManualMode mode) {
-          CONNECT(button, &QAbstractButton::toggled, this, [this, handler, mode](const bool checked) {
+          m_links.bind(button, &QAbstractButton::toggled, this, [this, handler, mode](const bool checked) {
             if (checked) {
               (this->*handler)(mode);
             }
@@ -375,12 +363,11 @@ void OptionsWidget::setupUiConnections() {
   connectMode(pageDetectAutoBtn, &OptionsWidget::pageDetectToggled, MODE_AUTO);
   connectMode(pageDetectManualBtn, &OptionsWidget::pageDetectToggled, MODE_MANUAL);
   connectMode(pageDetectDisableBtn, &OptionsWidget::pageDetectToggled, MODE_DISABLED);
-  CONNECT(fineTuneBtn, &QAbstractButton::toggled, this, &OptionsWidget::fineTuningChanged);
-  CONNECT(fillFactorSpinBox, &QSpinBox::valueChanged, this, &OptionsWidget::detectionOptionsChanged);
-  CONNECT(borderToleranceSpinBox, &QSpinBox::valueChanged, this, &OptionsWidget::detectionOptionsChanged);
-  CONNECT(ignorePageBoxCB, &QAbstractButton::toggled, this, &OptionsWidget::detectionOptionsChanged);
-  CONNECT(applyToBtn, &QAbstractButton::clicked, this, &OptionsWidget::showApplyToDialog);
+  m_links.bind(fineTuneBtn, &QAbstractButton::toggled, this, &OptionsWidget::fineTuningChanged);
+  m_links.bind(fillFactorSpinBox, &QSpinBox::valueChanged, this, &OptionsWidget::detectionOptionsChanged);
+  m_links.bind(borderToleranceSpinBox, &QSpinBox::valueChanged, this, &OptionsWidget::detectionOptionsChanged);
+  m_links.bind(ignorePageBoxCB, &QAbstractButton::toggled, this, &OptionsWidget::detectionOptionsChanged);
+  m_links.bind(applyToBtn, &QAbstractButton::clicked, this, &OptionsWidget::showApplyToDialog);
 }
 
-#undef CONNECT
 }  // namespace select_content

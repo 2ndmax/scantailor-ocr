@@ -14,7 +14,6 @@
 #include <PageSequence.h>
 #include <filters/deskew/DeskewParams.h>
 #include <filters/deskew/Settings.h>
-#include <filters/deskew/UiData.h>
 #include <filters/deskew/ui/ApplyDialog.h>
 #include <filters/deskew/ui/ImageView.h>
 #include <filters/deskew/ui/OptionsWidget.h>
@@ -42,14 +41,8 @@ Dependencies measuredDeps() {
   return Dependencies(outline, OrthogonalRotation());
 }
 
-UiData uiData(const AutoManualMode mode, const AutoManualMode obliqueMode) {
-  UiData data;
-  data.setEffectiveDeskewAngle(0.5);
-  data.setEffectiveObliqueAngle(1.5);
-  data.setDependencies(measuredDeps());
-  data.setMode(mode);
-  data.setObliqueMode(obliqueMode);
-  return data;
+Params uiData(const AutoManualMode mode, const AutoManualMode obliqueMode) {
+  return Params(0.5, 1.5, measuredDeps(), mode, obliqueMode);
 }
 
 QAbstractButton* button(const OptionsWidget& widget, const char* name) {

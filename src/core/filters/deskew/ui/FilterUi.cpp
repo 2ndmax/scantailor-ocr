@@ -31,7 +31,7 @@ class FilterUi final : public StageUi<Filter, OptionsWidget, TaskResult, Thumbna
   void prepare(OptionsWidget& widget, const PageInfo& pageInfo) override { widget.preUpdateUI(pageInfo.id()); }
 
   void showPage(TaskResult* pageResult, OptionsWidget* optWidget, FilterUiInterface* ui) override {
-    optWidget->postUpdateUI(pageResult->uiData());
+    optWidget->postUpdateUI(pageResult->params());
     ui->setOptionsWidget(optWidget, ui->KEEP_OWNERSHIP);
 
     auto* view = new ImageView(pageResult->image(), pageResult->downscaledImage(), pageResult->xform());

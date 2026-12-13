@@ -22,10 +22,9 @@ namespace page_split {
 OptionsWidget::OptionsWidget(std::shared_ptr<Settings> settings,
                              std::shared_ptr<ProjectPages> pageSequence,
                              const PageSelectionAccessor& pageSelectionAccessor)
-    : m_settings(std::move(settings)),
-      m_pages(std::move(pageSequence)),
-      m_pageSelectionAccessor(pageSelectionAccessor),
-      m_connectionManager(std::bind(&OptionsWidget::setupUiConnections, this)) {
+    : PageOptionsWidget(pageSelectionAccessor),
+      m_settings(std::move(settings)),
+      m_pages(std::move(pageSequence)) {
   setupUi(this);
   setupIcons();
 
@@ -49,7 +48,7 @@ OptionsWidget::OptionsWidget(std::shared_ptr<Settings> settings,
 OptionsWidget::~OptionsWidget() = default;
 
 void OptionsWidget::preUpdateUI(const PageId& pageId) {
-  auto block = m_connectionManager.getScopedBlock();
+  auto block = m_links.block();
 
   m_pageId = pageId;
   m_uiDataValid = false;
@@ -101,7 +100,7 @@ void OptionsWidget::preUpdateUI(const PageId& pageId) {
 }  // OptionsWidget::preUpdateUI
 
 void OptionsWidget::postUpdateUI(const UiData& uiData) {
-  auto block = m_connectionManager.getScopedBlock();
+  auto block = m_links.block();
 
   m_uiData = uiData;
   m_uiDataValid = true;
@@ -161,7 +160,7 @@ void OptionsWidget::layoutManualToggled(const bool checked) {
 }
 
 void OptionsWidget::pageLayoutSetExternally(const PageLayout& pageLayout) {
-  auto block = m_connectionManager.getScopedBlock();
+  auto block = m_links.block();
 
   m_uiData.setPageLayout(pageLayout);
   m_uiData.setSplitLineMode(MODE_MANUAL);
@@ -240,9 +239,7 @@ void OptionsWidget::showApplyDialog() {
   const Settings::Record record(m_settings->getPageRecord(m_pageId.imageId()));
   // The page type and the detection method can be applied before the page was processed,
   // only the split line needs its params.
-  auto* dialog = new SplitModeDialog(this, m_pageId, m_pageSelectionAccessor, record.combinedLayoutType(),
-                                     record.params() != nullptr);
-  dialog->setAttribute(Qt::WA_DeleteOnClose);
+  auto* dialog = createPageDialog<SplitModeDialog>(record.combinedLayoutType(), record.params() != nullptr);
   const PageId sourcePage = m_pageId;
   connect(dialog, &SplitModeDialog::accepted, this,
           [this, sourcePage](const std::set<PageId>& pages, const bool applyLayoutType, const LayoutType layoutType,
@@ -306,13 +303,7 @@ void OptionsWidget::layoutTypeSet(const PageId& sourcePage,
     }
   }
 
-  if (pages.size() > 1) {
-    emit invalidateAllThumbnails();
-  } else {
-    for (const PageId& pageId : pages) {
-      emit invalidateThumbnail(pageId);
-    }
-  }
+  invalidateThumbnails(pages);
 
   const bool currentPageChanged = std::any_of(
       pages.begin(), pages.end(), [this](const PageId& pageId) { return pageId.imageId() == m_pageId.imageId(); });
@@ -397,22 +388,18 @@ void OptionsWidget::commitCurrentParams() {
   m_settings->updatePage(m_pageId.imageId(), update);
 }
 
-#define CONNECT(...) m_connectionManager.addConnection(connect(__VA_ARGS__))
-
 void OptionsWidget::setupUiConnections() {
   // Clicked rather than toggled: clicking the type that was detected also sets it by hand.
-  CONNECT(singlePageUncutBtn, &QAbstractButton::clicked, this, &OptionsWidget::layoutTypeButtonToggled);
-  CONNECT(pagePlusOffcutBtn, &QAbstractButton::clicked, this, &OptionsWidget::layoutTypeButtonToggled);
-  CONNECT(twoPagesBtn, &QAbstractButton::clicked, this, &OptionsWidget::layoutTypeButtonToggled);
-  CONNECT(layoutAutoBtn, &QAbstractButton::toggled, this, &OptionsWidget::layoutAutoToggled);
-  CONNECT(layoutManualBtn, &QAbstractButton::toggled, this, &OptionsWidget::layoutManualToggled);
-  CONNECT(applyToBtn, &QAbstractButton::clicked, this, &OptionsWidget::showApplyDialog);
-  CONNECT(autoBtn, &QAbstractButton::toggled, this, &OptionsWidget::splitLineModeChanged);
-  CONNECT(detectionMethodBox, &QComboBox::currentIndexChanged, this, &OptionsWidget::detectionMethodChanged);
-  CONNECT(rightFirstBtn, &QAbstractButton::toggled, this, &OptionsWidget::pageOrderToggled);
+  m_links.bind(singlePageUncutBtn, &QAbstractButton::clicked, this, &OptionsWidget::layoutTypeButtonToggled);
+  m_links.bind(pagePlusOffcutBtn, &QAbstractButton::clicked, this, &OptionsWidget::layoutTypeButtonToggled);
+  m_links.bind(twoPagesBtn, &QAbstractButton::clicked, this, &OptionsWidget::layoutTypeButtonToggled);
+  m_links.bind(layoutAutoBtn, &QAbstractButton::toggled, this, &OptionsWidget::layoutAutoToggled);
+  m_links.bind(layoutManualBtn, &QAbstractButton::toggled, this, &OptionsWidget::layoutManualToggled);
+  m_links.bind(applyToBtn, &QAbstractButton::clicked, this, &OptionsWidget::showApplyDialog);
+  m_links.bind(autoBtn, &QAbstractButton::toggled, this, &OptionsWidget::splitLineModeChanged);
+  m_links.bind(detectionMethodBox, &QComboBox::currentIndexChanged, this, &OptionsWidget::detectionMethodChanged);
+  m_links.bind(rightFirstBtn, &QAbstractButton::toggled, this, &OptionsWidget::pageOrderToggled);
 }
-
-#undef CONNECT
 
 void OptionsWidget::setupIcons() {
   auto& iconProvider = IconProvider::getInstance();

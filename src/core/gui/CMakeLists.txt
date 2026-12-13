@@ -16,7 +16,7 @@ set(gui_sources
     ThumbnailBase.cpp ThumbnailBase.h
     IncompleteThumbnail.cpp IncompleteThumbnail.h
     ErrorWidget.cpp ErrorWidget.h
-    FilterOptionsWidget.h
+    FilterOptionsWidget.h PageOptionsWidget.h
     StyleSheetColorScheme.cpp StyleSheetColorScheme.h
     FocusFrameStyle.cpp FocusFrameStyle.h
     NativeColorScheme.cpp NativeColorScheme.h

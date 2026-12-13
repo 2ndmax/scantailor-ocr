@@ -121,10 +121,8 @@ QString readOnlyHintStyle(const bool accent) {
 
 DefaultParamsDialog::DefaultParamsDialog(QWidget* parent)
     : QDialog(parent),
-      m_leftRightLinkEnabled(true),
-      m_topBottomLinkEnabled(true),
       m_currentUnits(MILLIMETRES),
-      m_connectionManager(std::bind(&DefaultParamsDialog::setupUiConnections, this)) {
+      m_links([this] { setupUiConnections(); }) {
   setupUi(this);
   readOnlyProfileHint->setStyleSheet(readOnlyHintStyle(false));
   setupOutputPanels();
@@ -221,8 +219,8 @@ DefaultParamsDialog::DefaultParamsDialog(QWidget* parent)
   m_reservedProfileNames.insert(profileCB->itemText(profileCB->findData("Minimal")));
   m_reservedProfileNames.insert(profileCB->itemText(profileCB->findData("Custom")));
 
-  setLinkButtonLinked(topBottomLink, m_topBottomLinkEnabled);
-  setLinkButtonLinked(leftRightLink, m_leftRightLinkEnabled);
+  m_verticalMargins.setup(topMarginSpinBox, bottomMarginSpinBox, topBottomLink);
+  m_horizontalMargins.setup(leftMarginSpinBox, rightMarginSpinBox, leftRightLink);
 
   m_alignmentControls.setup<Ui::DefaultParamsDialog>(*this);
 
@@ -494,10 +492,8 @@ void DefaultParamsDialog::updatePageLayoutDisplay(const DefaultParams::PageLayou
   bottomMarginSpinBox->setValue(margins.bottom());
   leftMarginSpinBox->setValue(margins.left());
 
-  m_topBottomLinkEnabled = (std::abs(margins.top() - margins.bottom()) < 1e-6);
-  m_leftRightLinkEnabled = (std::abs(margins.left() - margins.right()) < 1e-6);
-  setLinkButtonLinked(topBottomLink, m_topBottomLinkEnabled);
-  setLinkButtonLinked(leftRightLink, m_leftRightLinkEnabled);
+  m_verticalMargins.load(margins.top(), margins.bottom());
+  m_horizontalMargins.load(margins.left(), margins.right());
 
   m_alignmentControls.load(params.getAlignment());
 }
@@ -597,44 +593,38 @@ void DefaultParamsDialog::updateOutputDisplay(const DefaultParams::OutputParams&
   dewarpingModeChanged();
 }
 
-#define CONNECT(...) m_connectionManager.addConnection(connect(__VA_ARGS__))
-
 void DefaultParamsDialog::setupUiConnections() {
-  CONNECT(rotateLeftBtn, &QAbstractButton::clicked, this, &DefaultParamsDialog::rotateLeft);
-  CONNECT(rotateRightBtn, &QAbstractButton::clicked, this, &DefaultParamsDialog::rotateRight);
-  CONNECT(layoutManualBtn, &QAbstractButton::toggled, this, &DefaultParamsDialog::layoutModeToggled);
-  CONNECT(deskewAutoBtn, &QAbstractButton::toggled, this, &DefaultParamsDialog::deskewModeChanged);
-  CONNECT(pageDetectAutoBtn, &QAbstractButton::toggled, this, &DefaultParamsDialog::pageDetectAutoToggled);
-  CONNECT(contentDetectAutoBtn, &QAbstractButton::toggled, contentDetectOptions, &QWidget::setEnabled);
-  CONNECT(pageDetectManualBtn, &QAbstractButton::toggled, this, &DefaultParamsDialog::pageDetectManualToggled);
-  CONNECT(pageDetectDisableBtn, &QAbstractButton::toggled, this, &DefaultParamsDialog::pageDetectDisableToggled);
-  CONNECT(autoMargins, &QAbstractButton::toggled, this, &DefaultParamsDialog::autoMarginsToggled);
-  CONNECT(hAlignmentModeCB, &QComboBox::currentIndexChanged, this, &DefaultParamsDialog::alignmentModeChanged);
-  CONNECT(vAlignmentModeCB, &QComboBox::currentIndexChanged, this, &DefaultParamsDialog::alignmentModeChanged);
-  CONNECT(matchSizeModeCB, &QComboBox::currentIndexChanged, this, &DefaultParamsDialog::matchSizeModeChanged);
-  CONNECT(ownTargetSizeCB, &QAbstractButton::toggled, this, &DefaultParamsDialog::updateTargetSizeEnabled);
-  CONNECT(topBottomLink, &QAbstractButton::clicked, this, &DefaultParamsDialog::topBottomLinkClicked);
-  CONNECT(leftRightLink, &QAbstractButton::clicked, this, &DefaultParamsDialog::leftRightLinkClicked);
-  CONNECT(topMarginSpinBox, &QDoubleSpinBox::valueChanged, this, &DefaultParamsDialog::vertMarginsChanged);
-  CONNECT(bottomMarginSpinBox, &QDoubleSpinBox::valueChanged, this, &DefaultParamsDialog::vertMarginsChanged);
-  CONNECT(leftMarginSpinBox, &QDoubleSpinBox::valueChanged, this, &DefaultParamsDialog::horMarginsChanged);
-  CONNECT(rightMarginSpinBox, &QDoubleSpinBox::valueChanged, this, &DefaultParamsDialog::horMarginsChanged);
-  CONNECT(blackOnWhiteDetectionCB, &QAbstractButton::toggled, blackOnWhiteDetectionAtOutputCB, &QWidget::setEnabled);
-  CONNECT(colorModeBWBtn, &QAbstractButton::clicked, this, [this] { colorModeChanged(BLACK_AND_WHITE); });
-  CONNECT(colorModeColorBtn, &QAbstractButton::clicked, this, [this] { colorModeChanged(COLOR_GRAYSCALE); });
-  CONNECT(colorModeMixedBtn, &QAbstractButton::clicked, this, [this] { colorModeChanged(MIXED); });
-  CONNECT(thresholdMethodBox, &QComboBox::currentIndexChanged, this, &DefaultParamsDialog::thresholdMethodChanged);
-  CONNECT(pictureShapeSelector, &QComboBox::currentIndexChanged, this, &DefaultParamsDialog::pictureShapeChanged);
-  CONNECT(equalizeIlluminationCB, &QAbstractButton::clicked, this, &DefaultParamsDialog::equalizeIlluminationToggled);
-  CONNECT(equalizeIlluminationColorCB, &QAbstractButton::clicked, this,
+  m_links.bind(rotateLeftBtn, &QAbstractButton::clicked, this, &DefaultParamsDialog::rotateLeft);
+  m_links.bind(rotateRightBtn, &QAbstractButton::clicked, this, &DefaultParamsDialog::rotateRight);
+  m_links.bind(layoutManualBtn, &QAbstractButton::toggled, this, &DefaultParamsDialog::layoutModeToggled);
+  m_links.bind(deskewAutoBtn, &QAbstractButton::toggled, this, &DefaultParamsDialog::deskewModeChanged);
+  m_links.bind(pageDetectAutoBtn, &QAbstractButton::toggled, this, &DefaultParamsDialog::pageDetectAutoToggled);
+  m_links.bind(contentDetectAutoBtn, &QAbstractButton::toggled, contentDetectOptions, &QWidget::setEnabled);
+  m_links.bind(pageDetectManualBtn, &QAbstractButton::toggled, this, &DefaultParamsDialog::pageDetectManualToggled);
+  m_links.bind(pageDetectDisableBtn, &QAbstractButton::toggled, this, &DefaultParamsDialog::pageDetectDisableToggled);
+  m_links.bind(autoMargins, &QAbstractButton::toggled, this, &DefaultParamsDialog::autoMarginsToggled);
+  m_links.bind(hAlignmentModeCB, &QComboBox::currentIndexChanged, this, &DefaultParamsDialog::alignmentModeChanged);
+  m_links.bind(vAlignmentModeCB, &QComboBox::currentIndexChanged, this, &DefaultParamsDialog::alignmentModeChanged);
+  m_links.bind(matchSizeModeCB, &QComboBox::currentIndexChanged, this, &DefaultParamsDialog::matchSizeModeChanged);
+  m_links.bind(ownTargetSizeCB, &QAbstractButton::toggled, this, &DefaultParamsDialog::updateTargetSizeEnabled);
+  m_verticalMargins.bind(m_links, this, [] {}, [this](bool) { m_verticalMargins.useSmallerMargin(); });
+  m_horizontalMargins.bind(m_links, this, [] {}, [this](bool) { m_horizontalMargins.useSmallerMargin(); });
+  m_links.bind(blackOnWhiteDetectionCB, &QAbstractButton::toggled, blackOnWhiteDetectionAtOutputCB, &QWidget::setEnabled);
+  m_links.bind(colorModeBWBtn, &QAbstractButton::clicked, this, [this] { colorModeChanged(BLACK_AND_WHITE); });
+  m_links.bind(colorModeColorBtn, &QAbstractButton::clicked, this, [this] { colorModeChanged(COLOR_GRAYSCALE); });
+  m_links.bind(colorModeMixedBtn, &QAbstractButton::clicked, this, [this] { colorModeChanged(MIXED); });
+  m_links.bind(thresholdMethodBox, &QComboBox::currentIndexChanged, this, &DefaultParamsDialog::thresholdMethodChanged);
+  m_links.bind(pictureShapeSelector, &QComboBox::currentIndexChanged, this, &DefaultParamsDialog::pictureShapeChanged);
+  m_links.bind(equalizeIlluminationCB, &QAbstractButton::clicked, this, &DefaultParamsDialog::equalizeIlluminationToggled);
+  m_links.bind(equalizeIlluminationColorCB, &QAbstractButton::clicked, this,
           &DefaultParamsDialog::equalizeIlluminationColorToggled);
-  CONNECT(splittingCB, &QAbstractButton::clicked, this, &DefaultParamsDialog::splittingToggled);
-  CONNECT(bwForegroundRB, &QAbstractButton::clicked, this, &DefaultParamsDialog::bwForegroundToggled);
-  CONNECT(colorForegroundRB, &QAbstractButton::clicked, this, &DefaultParamsDialog::colorForegroundToggled);
-  CONNECT(dpiSelector, &QComboBox::activated, this, &DefaultParamsDialog::dpiSelectionChanged);
-  CONNECT(dpiSelector->lineEdit(), &QLineEdit::editingFinished, this, &DefaultParamsDialog::dpiSelectionChanged);
-  CONNECT(fillOffcutCB, &QAbstractButton::clicked, this, &DefaultParamsDialog::fillOffcutToggled);
-  CONNECT(fillOutsidePageBoxCB, &QAbstractButton::clicked, this, &DefaultParamsDialog::fillOutsidePageBoxToggled);
+  m_links.bind(splittingCB, &QAbstractButton::clicked, this, &DefaultParamsDialog::splittingToggled);
+  m_links.bind(bwForegroundRB, &QAbstractButton::clicked, this, &DefaultParamsDialog::bwForegroundToggled);
+  m_links.bind(colorForegroundRB, &QAbstractButton::clicked, this, &DefaultParamsDialog::colorForegroundToggled);
+  m_links.bind(dpiSelector, &QComboBox::activated, this, &DefaultParamsDialog::dpiSelectionChanged);
+  m_links.bind(dpiSelector->lineEdit(), &QLineEdit::editingFinished, this, &DefaultParamsDialog::dpiSelectionChanged);
+  m_links.bind(fillOffcutCB, &QAbstractButton::clicked, this, &DefaultParamsDialog::fillOffcutToggled);
+  m_links.bind(fillOutsidePageBoxCB, &QAbstractButton::clicked, this, &DefaultParamsDialog::fillOutsidePageBoxToggled);
   for (const auto& [cb, widget] : std::initializer_list<std::pair<QCheckBox*, QWidget*>>{
            {chromaCB, chromaOptionsWidget},
            {subtractBgCB, subtractBgOptionsWidget},
@@ -642,23 +632,21 @@ void DefaultParamsDialog::setupUiConnections() {
            {sharpenCB, sharpenOptionsWidget},
            {wienerCB, wienerOptionsWidget},
        }) {
-    CONNECT(cb, &QAbstractButton::clicked, widget, &QWidget::setEnabled);
+    m_links.bind(cb, &QAbstractButton::clicked, widget, &QWidget::setEnabled);
   }
-  CONNECT(dewarpingCB, &QAbstractButton::clicked, this, &DefaultParamsDialog::dewarpingModeChanged);
-  CONNECT(dewarpingMethodBox, &QComboBox::activated, this, &DefaultParamsDialog::dewarpingModeChanged);
-  CONNECT(depthPerceptionSlider, &QAbstractSlider::valueChanged, this,
+  m_links.bind(dewarpingCB, &QAbstractButton::clicked, this, &DefaultParamsDialog::dewarpingModeChanged);
+  m_links.bind(dewarpingMethodBox, &QComboBox::activated, this, &DefaultParamsDialog::dewarpingModeChanged);
+  m_links.bind(depthPerceptionSlider, &QAbstractSlider::valueChanged, this,
           &DefaultParamsDialog::depthPerceptionChangedSlot);
-  CONNECT(profileCB, &QComboBox::currentIndexChanged, this, &DefaultParamsDialog::profileChanged);
-  CONNECT(profileSaveButton, &QAbstractButton::clicked, this, &DefaultParamsDialog::profileSavePressed);
-  CONNECT(profileDeleteButton, &QAbstractButton::clicked, this, &DefaultParamsDialog::profileDeletePressed);
-  CONNECT(colorSegmentationCB, &QAbstractButton::clicked, this, &DefaultParamsDialog::colorSegmentationToggled);
-  CONNECT(colorReductionCB, qOverload<int>(&QComboBox::currentIndexChanged), this,
+  m_links.bind(profileCB, &QComboBox::currentIndexChanged, this, &DefaultParamsDialog::profileChanged);
+  m_links.bind(profileSaveButton, &QAbstractButton::clicked, this, &DefaultParamsDialog::profileSavePressed);
+  m_links.bind(profileDeleteButton, &QAbstractButton::clicked, this, &DefaultParamsDialog::profileDeletePressed);
+  m_links.bind(colorSegmentationCB, &QAbstractButton::clicked, this, &DefaultParamsDialog::colorSegmentationToggled);
+  m_links.bind(colorReductionCB, qOverload<int>(&QComboBox::currentIndexChanged), this,
           &DefaultParamsDialog::colorReductionChanged);
-  CONNECT(despeckleCB, &QAbstractButton::clicked, this, &DefaultParamsDialog::despeckleToggled);
-  CONNECT(despeckleSlider, &QAbstractSlider::valueChanged, this, &DefaultParamsDialog::despeckleSliderValueChanged);
+  m_links.bind(despeckleCB, &QAbstractButton::clicked, this, &DefaultParamsDialog::despeckleToggled);
+  m_links.bind(despeckleSlider, &QAbstractSlider::valueChanged, this, &DefaultParamsDialog::despeckleSliderValueChanged);
 }
-
-#undef CONNECT
 
 void DefaultParamsDialog::rotateLeft() {
   OrthogonalRotation rotation(m_orthogonalRotation);
@@ -879,7 +867,7 @@ QString paramsAsXml(const DefaultParams& params) {
 }  // namespace
 
 void DefaultParamsDialog::loadParams(const DefaultParams& stored) {
-  auto block = m_connectionManager.getScopedBlock();
+  auto block = m_links.block();
 
   const DefaultParams params
       = stored.inUnits(DefaultParams::displayUnits(stored.getUnits(), UnitsProvider::getInstance().getUnits()));
@@ -1134,47 +1122,6 @@ void DefaultParamsDialog::updateUnits(const Units units) {
   }
 }
 
-void DefaultParamsDialog::setLinkButtonLinked(QToolButton* button, bool linked) {
-  button->setIcon(linked ? m_chainIcon : m_brokenChainIcon);
-}
-
-void DefaultParamsDialog::topBottomLinkClicked() {
-  m_topBottomLinkEnabled = !m_topBottomLinkEnabled;
-  setLinkButtonLinked(topBottomLink, m_topBottomLinkEnabled);
-  if (m_topBottomLinkEnabled && (topMarginSpinBox->value() != bottomMarginSpinBox->value())) {
-    const double newMargin = std::min(topMarginSpinBox->value(), bottomMarginSpinBox->value());
-    topMarginSpinBox->setValue(newMargin);
-    bottomMarginSpinBox->setValue(newMargin);
-  }
-}
-
-void DefaultParamsDialog::leftRightLinkClicked() {
-  m_leftRightLinkEnabled = !m_leftRightLinkEnabled;
-  setLinkButtonLinked(leftRightLink, m_leftRightLinkEnabled);
-  if (m_leftRightLinkEnabled && (leftMarginSpinBox->value() != rightMarginSpinBox->value())) {
-    const double newMargin = std::min(leftMarginSpinBox->value(), rightMarginSpinBox->value());
-    leftMarginSpinBox->setValue(newMargin);
-    rightMarginSpinBox->setValue(newMargin);
-  }
-}
-
-void DefaultParamsDialog::horMarginsChanged(double val) {
-  if (m_leftRightLinkEnabled) {
-    auto block = m_connectionManager.getScopedBlock();
-    leftMarginSpinBox->setValue(val);
-    rightMarginSpinBox->setValue(val);
-  }
-}
-
-void DefaultParamsDialog::vertMarginsChanged(double val) {
-  if (m_topBottomLinkEnabled) {
-    auto block = m_connectionManager.getScopedBlock();
-    topMarginSpinBox->setValue(val);
-    bottomMarginSpinBox->setValue(val);
-  }
-}
-
-
 void DefaultParamsDialog::dpiSelectionChanged() {
   // The message box takes the focus, which finishes the editing a second time.
   if (m_checkingDpi) {
@@ -1287,7 +1234,7 @@ void DefaultParamsDialog::profileChanged(const int index) {
 }
 
 void DefaultParamsDialog::profileSavePressed() {
-  auto block = m_connectionManager.getScopedBlock();
+  auto block = m_links.block();
 
   // Custom under its own name is a profile of its own, which is kept for the next start.
   // File names don't depend on case on Windows and macOS, so neither does the name.
@@ -1369,7 +1316,7 @@ void DefaultParamsDialog::profileSavePressed() {
 void DefaultParamsDialog::profileDeletePressed() {
   if (m_profileManager.deleteProfile(profileCB->currentText())) {
     {
-      auto block = m_connectionManager.getScopedBlock();
+      auto block = m_links.block();
 
       const int deletedProfileIndex = profileCB->currentIndex();
       profileCB->setCurrentIndex(m_customProfileItemIdx--);
@@ -1561,6 +1508,4 @@ void DefaultParamsDialog::setupIcons() {
   twoPagesBtn->setIcon(iconProvider.getIcon("two_pages"));
   leftFirstBtn->setIcon(iconProvider.getIcon("page_order_left_first"));
   rightFirstBtn->setIcon(iconProvider.getIcon("page_order_right_first"));
-  m_chainIcon = iconProvider.getIcon("stock-vchain");
-  m_brokenChainIcon = iconProvider.getIcon("stock-vchain-broken");
 }

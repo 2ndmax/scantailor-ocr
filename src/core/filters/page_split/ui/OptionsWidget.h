@@ -4,8 +4,6 @@
 #ifndef SCANTAILOR_PAGE_SPLIT_OPTIONSWIDGET_H_
 #define SCANTAILOR_PAGE_SPLIT_OPTIONSWIDGET_H_
 
-#include <ConnectionManager.h>
-
 #include <list>
 #include <memory>
 #include <set>
@@ -16,10 +14,9 @@
 #include "../SplitDetectionMethod.h"
 #include "../UiData.h"
 #include "AutoManualMode.h"
-#include "FilterOptionsWidget.h"
+#include "PageOptionsWidget.h"
 #include "ImageId.h"
 #include "PageId.h"
-#include "PageSelectionAccessor.h"
 #include "ui_OptionsWidget.h"
 
 class ProjectPages;
@@ -27,7 +24,7 @@ class ProjectPages;
 namespace page_split {
 class Settings;
 
-class OptionsWidget : public FilterOptionsWidget, private Ui::OptionsWidget {
+class OptionsWidget : public PageOptionsWidget, private Ui::OptionsWidget {
   Q_OBJECT
  public:
   OptionsWidget(std::shared_ptr<Settings> settings,
@@ -83,21 +80,16 @@ class OptionsWidget : public FilterOptionsWidget, private Ui::OptionsWidget {
 
   void commitCurrentParams();
 
-  void setupUiConnections();
+  void setupUiConnections() override;
 
   void setupIcons();
 
   std::shared_ptr<Settings> m_settings;
   std::shared_ptr<ProjectPages> m_pages;
-  PageSelectionAccessor m_pageSelectionAccessor;
-  PageId m_pageId;
   UiData m_uiData;
   // False between preUpdateUI() and postUpdateUI(): m_uiData still belongs to the previous page.
   bool m_uiDataValid = false;
-
-  ConnectionManager m_connectionManager;
 };
-
 
 }  // namespace page_split
 #endif  // ifndef SCANTAILOR_PAGE_SPLIT_OPTIONSWIDGET_H_

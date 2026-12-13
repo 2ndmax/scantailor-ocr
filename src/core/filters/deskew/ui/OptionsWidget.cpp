@@ -20,10 +20,9 @@ const double OptionsWidget::MAX_ANGLE = MAX_DESKEW_ANGLE_DEG;
 OptionsWidget::OptionsWidget(std::shared_ptr<Settings> settings,
                              std::shared_ptr<const deskew::DeskewParams> defaultParams,
                              const PageSelectionAccessor& pageSelectionAccessor)
-    : m_settings(std::move(settings)),
-      m_defaultParams(std::move(defaultParams)),
-      m_pageSelectionAccessor(pageSelectionAccessor),
-      m_connectionManager(std::bind(&OptionsWidget::setupUiConnections, this)) {
+    : PageOptionsWidget(pageSelectionAccessor),
+      m_settings(std::move(settings)),
+      m_defaultParams(std::move(defaultParams)) {
   setupUi(this);
   angleSpinBox->setSuffix(QChar(0x00B0));  // the degree symbol
   angleSpinBox->setRange(-MAX_ANGLE, MAX_ANGLE);
@@ -39,18 +38,13 @@ OptionsWidget::OptionsWidget(std::shared_ptr<Settings> settings,
 
   // Each pair of Auto / Manual buttons needs its own exclusive group. Relying on autoExclusive
   // would put all four buttons into a single group, as they share the same parent widget.
-  m_deskewModeGroup = new QButtonGroup(this);
-  m_deskewModeGroup->addButton(autoBtn);
-  m_deskewModeGroup->addButton(manualBtn);
-  m_obliqueModeGroup = new QButtonGroup(this);
-  m_obliqueModeGroup->addButton(obliqueAutoBtn);
-  m_obliqueModeGroup->addButton(obliqueManualBtn);
-
-  if (m_defaultParams->isAutoOblique()) {
-    obliqueAutoBtn->setChecked(true);
-  } else {
-    obliqueManualBtn->setChecked(true);
-  }
+  auto* deskewGroup = new QButtonGroup(this);
+  deskewGroup->addButton(autoBtn);
+  deskewGroup->addButton(manualBtn);
+  auto* obliqueGroup = new QButtonGroup(this);
+  obliqueGroup->addButton(obliqueAutoBtn);
+  obliqueGroup->addButton(obliqueManualBtn);
+  (m_defaultParams->isAutoOblique() ? obliqueAutoBtn : obliqueManualBtn)->setChecked(true);
 
   setupUiConnections();
 }
@@ -58,11 +52,7 @@ OptionsWidget::OptionsWidget(std::shared_ptr<Settings> settings,
 OptionsWidget::~OptionsWidget() = default;
 
 void OptionsWidget::showDeskewDialog() {
-  auto* dialog = new ApplyDialog(this, m_pageId, m_pageSelectionAccessor);
-  dialog->setAttribute(Qt::WA_DeleteOnClose);
-  dialog->setWindowTitle(tr("Apply Deskew and Oblique"));
-  connect(dialog, &ApplyDialog::appliedTo, this, &OptionsWidget::appliedTo);
-  dialog->show();
+  showPageDialog(&ApplyDialog::appliedTo, this, &OptionsWidget::appliedTo, tr("Apply Deskew and Oblique"));
 }
 
 void OptionsWidget::appliedTo(const std::set<PageId>& pages, const bool applyDeskew, const bool applyOblique) {
@@ -70,11 +60,9 @@ void OptionsWidget::appliedTo(const std::set<PageId>& pages, const bool applyDes
     return;
   }
 
-  const Params current(m_uiData.effectiveDeskewAngle(), m_uiData.effectiveObliqueAngle(), m_uiData.dependencies(),
-                       m_uiData.mode(), m_uiData.obliqueMode(), m_uiData.detection());
   for (const PageId& pageId : pages) {
     std::unique_ptr<Params> existing(m_settings->getPageParams(pageId));
-    const Params merged(Params::mergedForApply(existing.get(), current, applyDeskew, applyOblique, pageId == m_pageId,
+    const Params merged(Params::mergedForApply(existing.get(), m_params, applyDeskew, applyOblique, pageId == m_pageId,
                                                m_defaultParams->getDetection(), m_defaultParams->isAutoOblique()));
     m_settings->setPageParams(pageId, merged);
     if (applyOblique) {
@@ -83,110 +71,100 @@ void OptionsWidget::appliedTo(const std::set<PageId>& pages, const bool applyDes
     }
   }
 
-  if (pages.size() > 1) {
-    emit invalidateAllThumbnails();
-  } else {
-    for (const PageId& pageId : pages) {
-      emit invalidateThumbnail(pageId);
-    }
-  }
+  invalidateThumbnails(pages);
 }
 
 void OptionsWidget::manualDeskewAngleSetExternally(const double degrees) {
-  auto block = m_connectionManager.getScopedBlock();
+  auto block = m_links.block();
 
-  m_uiData.setEffectiveDeskewAngle(degrees);
-  m_uiData.setMode(MODE_MANUAL);
-  updateModeIndication(MODE_MANUAL);
+  m_params.setDeskewAngle(degrees);
+  m_params.setMode(MODE_MANUAL);
+  manualBtn->setChecked(true);
+  updateDetectionIndication();
   setSpinBoxKnownState(degreesToSpinBox(degrees));
-  commitCurrentParams();
+  m_settings->setPageParams(m_pageId, m_params);
 
   emit invalidateThumbnail(m_pageId);
 }
 
 void OptionsWidget::manualObliqueAngleSetExternally(const double degrees) {
-  auto block = m_connectionManager.getScopedBlock();
+  auto block = m_links.block();
 
-  m_uiData.setEffectiveObliqueAngle(degrees);
-  m_uiData.setObliqueMode(MODE_MANUAL);
-  updateObliqueModeIndication(MODE_MANUAL);
+  m_params.setObliqueAngle(degrees);
+  m_params.setObliqueMode(MODE_MANUAL);
+  obliqueManualBtn->setChecked(true);
   obliqueSpinBox->setValue(degrees);
-  commitCurrentParams();
+  m_settings->setPageParams(m_pageId, m_params);
 
   emit invalidateThumbnail(m_pageId);
 }
 
 void OptionsWidget::preUpdateUI(const PageId& pageId) {
-  auto block = m_connectionManager.getScopedBlock();
+  auto block = m_links.block();
 
   m_pageId = pageId;
   setSpinBoxUnknownState();
   autoBtn->setChecked(true);
   autoBtn->setEnabled(false);
   manualBtn->setEnabled(false);
-  obliqueAutoBtn->setEnabled(false);
-  obliqueManualBtn->setEnabled(false);
   // Until postUpdateUI(), the angles are still those of the previous page.
   applyDeskewBtn->setEnabled(false);
   updateDetectionIndication();
 }
 
-void OptionsWidget::postUpdateUI(const UiData& uiData) {
-  auto block = m_connectionManager.getScopedBlock();
+void OptionsWidget::postUpdateUI(const Params& params) {
+  auto block = m_links.block();
 
-  m_uiData = uiData;
+  m_params = params;
   autoBtn->setEnabled(true);
   manualBtn->setEnabled(true);
-  obliqueAutoBtn->setEnabled(true);
-  obliqueManualBtn->setEnabled(true);
   applyDeskewBtn->setEnabled(true);
-  updateModeIndication(uiData.mode());
-  updateObliqueModeIndication(uiData.obliqueMode());
-  setSpinBoxKnownState(degreesToSpinBox(uiData.effectiveDeskewAngle()));
-  obliqueSpinBox->setValue(m_uiData.effectiveObliqueAngle());
+  (params.mode() == MODE_AUTO ? autoBtn : manualBtn)->setChecked(true);
+  (params.autoOblique() ? obliqueAutoBtn : obliqueManualBtn)->setChecked(true);
+  setSpinBoxKnownState(degreesToSpinBox(params.deskewAngle()));
+  obliqueSpinBox->setValue(m_params.obliqueAngle());
   updateDetectionIndication();
 }
 
 void OptionsWidget::spinBoxValueChanged(const double value) {
-  auto block = m_connectionManager.getScopedBlock();
+  auto block = m_links.block();
 
   const double degrees = spinBoxToDegrees(value);
-  m_uiData.setEffectiveDeskewAngle(degrees);
-  m_uiData.setMode(MODE_MANUAL);
-  updateModeIndication(MODE_MANUAL);
-  commitCurrentParams();
+  m_params.setDeskewAngle(degrees);
+  m_params.setMode(MODE_MANUAL);
+  manualBtn->setChecked(true);
+  updateDetectionIndication();
+  m_settings->setPageParams(m_pageId, m_params);
 
   emit manualDeskewAngleSet(degrees);
   emit invalidateThumbnail(m_pageId);
 }
 
 void OptionsWidget::modeChanged(const bool autoMode) {
+  m_params.setMode(autoMode ? MODE_AUTO : MODE_MANUAL);
   if (autoMode) {
-    m_uiData.setMode(MODE_AUTO);
-    if (m_uiData.obliqueMode() == MODE_AUTO) {
-      auto block = m_connectionManager.getScopedBlock();
-      m_uiData.setEffectiveObliqueAngle(0.0);
+    if (m_params.obliqueMode() == MODE_AUTO) {
+      auto block = m_links.block();
+      m_params.setObliqueAngle(0.0);
       obliqueSpinBox->setValue(0.0);
     }
     m_settings->setPendingAutoOblique(m_pageId, obliqueAutoBtn->isChecked());
     // Empty dependencies make the task measure the page again. Unlike clearing the parameters,
     // this keeps the page's detection method.
-    m_uiData.setDependencies(Dependencies());
-    commitCurrentParams();
-    updateDetectionIndication();
+    m_params.setDependencies(Dependencies());
+  }
+  m_settings->setPageParams(m_pageId, m_params);
+  updateDetectionIndication();
+  if (autoMode) {
     emit reloadRequested();
-  } else {
-    m_uiData.setMode(MODE_MANUAL);
-    commitCurrentParams();
-    updateDetectionIndication();
   }
 }
 
 void OptionsWidget::detectionChanged(const int index) {
-  m_uiData.setDetection(static_cast<SkewDetection>(index));
+  m_params.setDetection(static_cast<SkewDetection>(index));
   // The method is only selectable in automatic mode: measure the page again with it.
-  m_uiData.setDependencies(Dependencies());
-  commitCurrentParams();
+  m_params.setDependencies(Dependencies());
+  m_settings->setPageParams(m_pageId, m_params);
   emit reloadRequested();
 }
 
@@ -196,20 +174,20 @@ void OptionsWidget::obliqueModeChanged(const bool autoMode) {
   // pages silently lost their automatic oblique angle when measured again.
 
   // The spin box must not report the reset back to us as a manual edit.
-  auto block = m_connectionManager.getScopedBlock();
+  auto block = m_links.block();
 
   // Either way the angle starts from zero: Auto measures it again, and Manual must drop an
   // automatically found angle - otherwise the shear would silently stay in place.
-  m_uiData.setObliqueMode(autoMode ? MODE_AUTO : MODE_MANUAL);
-  m_uiData.setEffectiveObliqueAngle(0.0);
+  m_params.setObliqueMode(autoMode ? MODE_AUTO : MODE_MANUAL);
+  m_params.setObliqueAngle(0.0);
   obliqueSpinBox->setValue(0.0);
   if (autoMode) {
     // Empty dependencies make the task measure the page again, like in modeChanged().
-    m_uiData.setDependencies(Dependencies());
+    m_params.setDependencies(Dependencies());
     // Only taken by that measurement, so it is set only where one follows.
     m_settings->setPendingAutoOblique(m_pageId, true);
   }
-  commitCurrentParams();
+  m_settings->setPageParams(m_pageId, m_params);
 
   if (autoMode) {
     emit reloadRequested();
@@ -219,31 +197,10 @@ void OptionsWidget::obliqueModeChanged(const bool autoMode) {
   }
 }
 
-void OptionsWidget::updateModeIndication(const AutoManualMode mode) {
-  auto block = m_connectionManager.getScopedBlock();
-
-  if (mode == MODE_AUTO) {
-    autoBtn->setChecked(true);
-  } else {
-    manualBtn->setChecked(true);
-  }
-  updateDetectionIndication();
-}
-
-void OptionsWidget::updateObliqueModeIndication(const AutoManualMode mode) {
-  auto block = m_connectionManager.getScopedBlock();
-
-  if (mode == MODE_AUTO) {
-    obliqueAutoBtn->setChecked(true);
-  } else {
-    obliqueManualBtn->setChecked(true);
-  }
-}
-
 void OptionsWidget::updateDetectionIndication() {
-  auto block = m_connectionManager.getScopedBlock();
+  auto block = m_links.block();
 
-  detectionComboBox->setCurrentIndex(m_uiData.detection());
+  detectionComboBox->setCurrentIndex(m_params.detection());
   // The detection method only matters in automatic mode; otherwise it just shows the stored one.
   const bool enabled = autoBtn->isEnabled() && autoBtn->isChecked();
   detectionLabel->setEnabled(enabled);
@@ -251,7 +208,7 @@ void OptionsWidget::updateDetectionIndication() {
 }
 
 void OptionsWidget::setSpinBoxUnknownState() {
-  auto block = m_connectionManager.getScopedBlock();
+  auto block = m_links.block();
 
   angleSpinBox->setSpecialValueText("?");
   angleSpinBox->setAlignment(Qt::AlignHCenter | Qt::AlignVCenter);
@@ -264,7 +221,7 @@ void OptionsWidget::setSpinBoxUnknownState() {
 }
 
 void OptionsWidget::setSpinBoxKnownState(const double angle) {
-  auto block = m_connectionManager.getScopedBlock();
+  auto block = m_links.block();
 
   angleSpinBox->setSpecialValueText("");
   angleSpinBox->setValue(angle);
@@ -277,36 +234,26 @@ void OptionsWidget::setSpinBoxKnownState(const double angle) {
   obliqueManualBtn->setEnabled(true);
 }
 
-void OptionsWidget::commitCurrentParams() {
-  Params params(m_uiData.effectiveDeskewAngle(), m_uiData.effectiveObliqueAngle(), m_uiData.dependencies(),
-                m_uiData.mode(), m_uiData.obliqueMode(), m_uiData.detection());
-  m_settings->setPageParams(m_pageId, params);
-}
-
-#define CONNECT(...) m_connectionManager.addConnection(connect(__VA_ARGS__))
-
 void OptionsWidget::obliqueSpinBoxValueChanged(double value) {
-  auto block = m_connectionManager.getScopedBlock();
+  auto block = m_links.block();
 
-  m_uiData.setEffectiveObliqueAngle(value);
+  m_params.setObliqueAngle(value);
   // Editing the value is a manual action even when the user dials it back to zero - otherwise
   // the mode would stay automatic and the next run would just compute the angle again.
-  m_uiData.setObliqueMode(MODE_MANUAL);
-  updateObliqueModeIndication(MODE_MANUAL);
-  commitCurrentParams();
+  m_params.setObliqueMode(MODE_MANUAL);
+  obliqueManualBtn->setChecked(true);
+  m_settings->setPageParams(m_pageId, m_params);
   emit manualObliqueAngleSet(value);
   emit invalidateThumbnail(m_pageId);
 }
 
 void OptionsWidget::setupUiConnections() {
-  CONNECT(angleSpinBox, &QDoubleSpinBox::valueChanged, this, &OptionsWidget::spinBoxValueChanged);
-  CONNECT(obliqueSpinBox, &QDoubleSpinBox::valueChanged, this, &OptionsWidget::obliqueSpinBoxValueChanged);
-  CONNECT(autoBtn, &QAbstractButton::toggled, this, &OptionsWidget::modeChanged);
-  CONNECT(obliqueAutoBtn, &QAbstractButton::toggled, this, &OptionsWidget::obliqueModeChanged);
-  CONNECT(detectionComboBox, &QComboBox::currentIndexChanged, this, &OptionsWidget::detectionChanged);
-  CONNECT(applyDeskewBtn, &QAbstractButton::clicked, this, &OptionsWidget::showDeskewDialog);
+  m_links.bind(angleSpinBox, &QDoubleSpinBox::valueChanged, this, &OptionsWidget::spinBoxValueChanged);
+  m_links.bind(obliqueSpinBox, &QDoubleSpinBox::valueChanged, this, &OptionsWidget::obliqueSpinBoxValueChanged);
+  m_links.bind(autoBtn, &QAbstractButton::toggled, this, &OptionsWidget::modeChanged);
+  m_links.bind(obliqueAutoBtn, &QAbstractButton::toggled, this, &OptionsWidget::obliqueModeChanged);
+  m_links.bind(detectionComboBox, &QComboBox::currentIndexChanged, this, &OptionsWidget::detectionChanged);
+  m_links.bind(applyDeskewBtn, &QAbstractButton::clicked, this, &OptionsWidget::showDeskewDialog);
 }
-
-#undef CONNECT
 
 }  // namespace deskew

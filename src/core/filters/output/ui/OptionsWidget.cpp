@@ -46,12 +46,11 @@ OptionsWidget::OptionsWidget(std::shared_ptr<Settings> settings,
                              std::shared_ptr<ProcessingOptions> processingOptions,
                              const PageSelectionAccessor& pageSelectionAccessor,
                              std::shared_ptr<LastImageViewTab> lastTab)
-    : m_settings(std::move(settings)),
+    : PageOptionsWidget(pageSelectionAccessor),
+      m_settings(std::move(settings)),
       m_processingOptions(std::move(processingOptions)),
-      m_pageSelectionAccessor(pageSelectionAccessor),
       m_despeckleLevel(1.0),
-      m_lastTab(std::move(lastTab)),
-      m_connectionManager(std::bind(&OptionsWidget::setupUiConnections, this)) {
+      m_lastTab(std::move(lastTab)) {
   setupUi(this);
   // Percent fields are as wide as "100 %", their highest value.
   for (QSpinBox* spinBox : {colorDetectionMinColorSB, colorDetectionMinPictureSB, pictureShapeSensitivitySB}) {
@@ -191,7 +190,7 @@ void OptionsWidget::tiffCompressionChanged(const bool delayReload) {
 }
 
 void OptionsWidget::preUpdateUI(const PageId& pageId) {
-  auto block = m_connectionManager.getScopedBlock();
+  auto block = m_links.block();
 
   if (pageId != m_pageId) {
     // A pending reload of the previous page is dropped, and so is its processing if it hasn't
@@ -222,7 +221,7 @@ void OptionsWidget::preUpdateUI(const PageId& pageId) {
 }
 
 void OptionsWidget::postUpdateUI() {
-  auto block = m_connectionManager.getScopedBlock();
+  auto block = m_links.block();
 
   updateProcessingDisplay();
   m_dewarpingOptions = m_settings->getParams(m_pageId).dewarpingOptions();
@@ -616,16 +615,6 @@ void OptionsWidget::depthPerceptionSliderReleased() {
   }
 }
 
-void OptionsWidget::invalidateThumbnails(const std::set<PageId>& pages) {
-  if (pages.size() > 1) {
-    emit invalidateAllThumbnails();
-  } else {
-    for (const PageId& pageId : pages) {
-      emit invalidateThumbnail(pageId);
-    }
-  }
-}
-
 void OptionsWidget::pagesChanged(const std::set<PageId>& pages) {
   invalidateThumbnails(pages);
   if (pages.find(m_pageId) != pages.end()) {
@@ -692,7 +681,7 @@ void OptionsWidget::updateDpiDisplay() {
 }
 
 void OptionsWidget::updateColorsDisplay() {
-  auto block = m_connectionManager.getScopedBlock();
+  auto block = m_links.block();
   const QSignalBlocker minColorBlocker(colorDetectionMinColorSB);
   const QSignalBlocker zonesBlocker(colorDetectionZonesCB);
   const QSignalBlocker minPictureBlocker(colorDetectionMinPictureSB);
@@ -992,8 +981,7 @@ void OptionsWidget::requestReloadNow() {
 }
 
 ApplyParamsDialog* OptionsWidget::createApplyDialog(const QString& title) {
-  auto* dialog = new ApplyParamsDialog(this, m_pageId, m_pageSelectionAccessor);
-  dialog->setAttribute(Qt::WA_DeleteOnClose);
+  auto* dialog = createPageDialog<ApplyParamsDialog>();
   if (!title.isEmpty()) {
     dialog->setWindowTitle(title);
   }
@@ -1021,13 +1009,11 @@ void OptionsWidget::updateBinarizationWidgets() {
   }
 }
 
-#define CONNECT(...) m_connectionManager.addConnection(connect(__VA_ARGS__))
-
 void OptionsWidget::connectColorToggles() {
   using Color = ColorCommonOptions;
   using BW = BlackWhiteOptions;
   const auto toggle = [this](QCheckBox* box, auto change) {
-    CONNECT(box, &QAbstractButton::clicked, this, [this, change](bool checked) {
+    m_links.bind(box, &QAbstractButton::clicked, this, [this, change](bool checked) {
       change(checked);
       m_settings->setColorParams(m_pageId, m_colorParams);
       requestReloadNow();
@@ -1060,9 +1046,9 @@ void OptionsWidget::connectColorToggles() {
   };
   fill(fillOffcutCB, &Color::setFillOffcut, fillOutsidePageBoxCB, &Color::setFillOutsidePageBox);
   fill(fillOutsidePageBoxCB, &Color::setFillOutsidePageBox, fillOffcutCB, &Color::setFillOffcut);
-  CONNECT(equalizeIlluminationCB, &QAbstractButton::clicked, this, &OptionsWidget::equalizeIlluminationToggled);
+  m_links.bind(equalizeIlluminationCB, &QAbstractButton::clicked, this, &OptionsWidget::equalizeIlluminationToggled);
   toggle(equalizeIlluminationColorCB, [color](bool on) { color(&Color::setNormalizeIllumination, on); });
-  CONNECT(grayscaleOutputCB, &QAbstractButton::clicked, this, [this, color](bool on) {
+  m_links.bind(grayscaleOutputCB, &QAbstractButton::clicked, this, [this, color](bool on) {
     color(&Color::setGrayscaleOutput, on);
     m_settings->setColorParams(m_pageId, m_colorParams);
     reloadAndInvalidateThumbnail();
@@ -1080,18 +1066,18 @@ void OptionsWidget::connectEnhancements() {
     m_settings->setColorParams(m_pageId, m_colorParams);
   };
   const auto bindInt = [this, store](QSpinBox* box, auto setter) {
-    CONNECT(box, &QSpinBox::valueChanged, this, [this, store, setter](int value) {
+    m_links.bind(box, &QSpinBox::valueChanged, this, [this, store, setter](int value) {
       store(setter, value);
       m_delayedReloadRequest.start(RELOAD_DELAY_MS);
     });
   };
   const auto bind = [this, store](QCheckBox* box, QWidget* panel, QDoubleSpinBox* strength, double& last, auto setter) {
-    CONNECT(box, &QAbstractButton::clicked, this, [this, store, panel, &last, setter](bool on) {
+    m_links.bind(box, &QAbstractButton::clicked, this, [this, store, panel, &last, setter](bool on) {
       store(setter, on ? last : 0.0);
       panel->setVisible(on);
       requestReloadNow();
     });
-    CONNECT(strength, &QDoubleSpinBox::valueChanged, this, [this, store, box, &last, setter](double value) {
+    m_links.bind(strength, &QDoubleSpinBox::valueChanged, this, [this, store, box, &last, setter](double value) {
       if (box->isChecked()) {
         last = value;
         store(setter, value);
@@ -1100,7 +1086,7 @@ void OptionsWidget::connectEnhancements() {
     });
   };
 
-  CONNECT(chromaCB, &QAbstractButton::clicked, this, [this, store](bool on) {
+  m_links.bind(chromaCB, &QAbstractButton::clicked, this, [this, store](bool on) {
     store(&Options::setChromaDenoise, on);
     chromaOptionsWidget->setVisible(on);
     requestReloadNow();
@@ -1110,7 +1096,7 @@ void OptionsWidget::connectEnhancements() {
   bind(subtractBgCB, subtractBgOptionsWidget, subtractBgCoef, m_enhancements.subtractBg,
        &Options::setSubtractBackgroundCoef);
   bindInt(subtractBgRadius, &Options::setSubtractBackgroundRadius);
-  CONNECT(subtractBgWhiteCB, &QAbstractButton::clicked, this, [this, store](bool white) {
+  m_links.bind(subtractBgWhiteCB, &QAbstractButton::clicked, this, [this, store](bool white) {
     store(&Options::setSubtractBackgroundWhite, white);
     requestReloadNow();
   });
@@ -1144,23 +1130,23 @@ void OptionsWidget::connectColorReduction() {
 
   // Debounce numeric changes. A click immediately commits the pending preview.
   const auto number = [this](QSpinBox* box, auto update, auto setter) {
-    CONNECT(box, &QSpinBox::valueChanged, this, [this, update, setter](int value) {
+    m_links.bind(box, &QSpinBox::valueChanged, this, [this, update, setter](int value) {
       update(setter, value);
       m_delayedReloadRequest.start(RELOAD_DELAY_MS);
     });
   };
   const auto toggle = [this](QCheckBox* box, auto update, auto setter) {
-    CONNECT(box, &QAbstractButton::clicked, this, [this, update, setter](bool checked) {
+    m_links.bind(box, &QAbstractButton::clicked, this, [this, update, setter](bool checked) {
       update(setter, checked);
       requestReloadNow();
     });
   };
-  CONNECT(colorSegmentationCB, &QAbstractButton::clicked, this, [this, segment](bool checked) {
+  m_links.bind(colorSegmentationCB, &QAbstractButton::clicked, this, [this, segment](bool checked) {
     segment(&Segmenter::setEnabled, checked);
     updateColorReductionControls();
     requestReloadNow();
   });
-  CONNECT(colorReductionCB, qOverload<int>(&QComboBox::currentIndexChanged), this, &OptionsWidget::colorReductionChanged);
+  m_links.bind(colorReductionCB, qOverload<int>(&QComboBox::currentIndexChanged), this, &OptionsWidget::colorReductionChanged);
   number(reduceNoiseSB, segment, &Segmenter::setNoiseReduction);
   number(kmeansColorsSB, segment, &Segmenter::setKMeansColors);
   toggle(kmeansFixBlackCB, segment, &Segmenter::setKMeansBlackFixed);
@@ -1173,73 +1159,71 @@ void OptionsWidget::connectColorReduction() {
 }
 
 void OptionsWidget::setupUiConnections() {
-  CONNECT(dpiSelector, &QComboBox::activated, this, &OptionsWidget::dpiSelectionChanged);
-  CONNECT(dpiSelector->lineEdit(), &QLineEdit::editingFinished, this, &OptionsWidget::dpiSelectionChanged);
-  CONNECT(applyDpiButton, &QAbstractButton::clicked, this, [this] {
+  m_links.bind(dpiSelector, &QComboBox::activated, this, &OptionsWidget::dpiSelectionChanged);
+  m_links.bind(dpiSelector->lineEdit(), &QLineEdit::editingFinished, this, &OptionsWidget::dpiSelectionChanged);
+  m_links.bind(applyDpiButton, &QAbstractButton::clicked, this, [this] {
     openApplyDialog(tr("Apply Output Resolution"), &OptionsWidget::applyDpiConfirmed);
   });
-  CONNECT(colorModeBWBtn, &QAbstractButton::clicked, this, [this] { colorModeChanged(BLACK_AND_WHITE); });
-  CONNECT(colorModeColorBtn, &QAbstractButton::clicked, this, [this] { colorModeChanged(COLOR_GRAYSCALE); });
-  CONNECT(colorModeMixedBtn, &QAbstractButton::clicked, this, [this] { colorModeChanged(MIXED); });
-  CONNECT(colorDetectionBtn, &QAbstractButton::clicked, this, &OptionsWidget::colorDetectionButtonClicked);
-  CONNECT(colorDetectionMinColorSB, &QSpinBox::valueChanged, this, &OptionsWidget::colorDetectionMinColorChanged);
-  CONNECT(colorDetectionZonesCB, &QAbstractButton::clicked, this, &OptionsWidget::colorDetectionZonesToggled);
-  CONNECT(colorDetectionMinPictureSB, &QSpinBox::valueChanged, this, &OptionsWidget::colorDetectionMinPictureChanged);
-  CONNECT(thresholdMethodBox, &QComboBox::currentIndexChanged, this, &OptionsWidget::thresholdMethodChanged);
-  CONNECT(fillingColorBox, &QComboBox::currentIndexChanged, this, &OptionsWidget::fillingColorChanged);
-  CONNECT(pictureShapeSelector, &QComboBox::currentIndexChanged, this, &OptionsWidget::pictureShapeChanged);
-  CONNECT(pictureShapeSensitivitySB, &QSpinBox::valueChanged, this, &OptionsWidget::pictureShapeSensitivityChanged);
-  CONNECT(higherSearchSensitivityCB, &QAbstractButton::clicked, this, &OptionsWidget::higherSearchSensivityToggled);
+  m_links.bind(colorModeBWBtn, &QAbstractButton::clicked, this, [this] { colorModeChanged(BLACK_AND_WHITE); });
+  m_links.bind(colorModeColorBtn, &QAbstractButton::clicked, this, [this] { colorModeChanged(COLOR_GRAYSCALE); });
+  m_links.bind(colorModeMixedBtn, &QAbstractButton::clicked, this, [this] { colorModeChanged(MIXED); });
+  m_links.bind(colorDetectionBtn, &QAbstractButton::clicked, this, &OptionsWidget::colorDetectionButtonClicked);
+  m_links.bind(colorDetectionMinColorSB, &QSpinBox::valueChanged, this, &OptionsWidget::colorDetectionMinColorChanged);
+  m_links.bind(colorDetectionZonesCB, &QAbstractButton::clicked, this, &OptionsWidget::colorDetectionZonesToggled);
+  m_links.bind(colorDetectionMinPictureSB, &QSpinBox::valueChanged, this, &OptionsWidget::colorDetectionMinPictureChanged);
+  m_links.bind(thresholdMethodBox, &QComboBox::currentIndexChanged, this, &OptionsWidget::thresholdMethodChanged);
+  m_links.bind(fillingColorBox, &QComboBox::currentIndexChanged, this, &OptionsWidget::fillingColorChanged);
+  m_links.bind(pictureShapeSelector, &QComboBox::currentIndexChanged, this, &OptionsWidget::pictureShapeChanged);
+  m_links.bind(pictureShapeSensitivitySB, &QSpinBox::valueChanged, this, &OptionsWidget::pictureShapeSensitivityChanged);
+  m_links.bind(higherSearchSensitivityCB, &QAbstractButton::clicked, this, &OptionsWidget::higherSearchSensivityToggled);
 
   connectEnhancements();
   connectColorReduction();
 
   connectColorToggles();
-  CONNECT(coloredDimmingSB, &QDoubleSpinBox::valueChanged, this, &OptionsWidget::coloredDimmingChanged);
-  CONNECT(lowerBoundSB, &QSpinBox::valueChanged, this, &OptionsWidget::binarizationBoundChanged);
-  CONNECT(upperBoundSB, &QSpinBox::valueChanged, this, &OptionsWidget::binarizationBoundChanged);
-  CONNECT(splittingCB, &QAbstractButton::clicked, this, &OptionsWidget::splittingToggled);
-  CONNECT(bwForegroundRB, &QAbstractButton::clicked, this, [this] { setForeground(BLACK_AND_WHITE_FOREGROUND); });
-  CONNECT(colorForegroundRB, &QAbstractButton::clicked, this, [this] { setForeground(COLOR_FOREGROUND); });
-  CONNECT(originalBackgroundCB, &QAbstractButton::clicked, this, &OptionsWidget::originalBackgroundToggled);
-  CONNECT(applyColorsButton, &QAbstractButton::clicked, this, &OptionsWidget::applyColorsButtonClicked);
+  m_links.bind(coloredDimmingSB, &QDoubleSpinBox::valueChanged, this, &OptionsWidget::coloredDimmingChanged);
+  m_links.bind(lowerBoundSB, &QSpinBox::valueChanged, this, &OptionsWidget::binarizationBoundChanged);
+  m_links.bind(upperBoundSB, &QSpinBox::valueChanged, this, &OptionsWidget::binarizationBoundChanged);
+  m_links.bind(splittingCB, &QAbstractButton::clicked, this, &OptionsWidget::splittingToggled);
+  m_links.bind(bwForegroundRB, &QAbstractButton::clicked, this, [this] { setForeground(BLACK_AND_WHITE_FOREGROUND); });
+  m_links.bind(colorForegroundRB, &QAbstractButton::clicked, this, [this] { setForeground(COLOR_FOREGROUND); });
+  m_links.bind(originalBackgroundCB, &QAbstractButton::clicked, this, &OptionsWidget::originalBackgroundToggled);
+  m_links.bind(applyColorsButton, &QAbstractButton::clicked, this, &OptionsWidget::applyColorsButtonClicked);
 
-  CONNECT(applySplittingButton, &QAbstractButton::clicked, this, [this] {
+  m_links.bind(applySplittingButton, &QAbstractButton::clicked, this, [this] {
     openApplyDialog(tr("Apply Splitting"), &OptionsWidget::applySplittingOptionsConfirmed);
   });
 
-  CONNECT(dewarpingCB, &QAbstractButton::clicked, this, &OptionsWidget::dewarpingToggled);
-  CONNECT(dewarpingMethodBox, &QComboBox::activated, this, &OptionsWidget::dewarpingMethodActivated);
-  CONNECT(dewarpingPostDeskewCB, &QAbstractButton::clicked, this, &OptionsWidget::dewarpingPostDeskewToggled);
-  CONNECT(evenOutLetterWidthsCB, &QAbstractButton::clicked, this, &OptionsWidget::evenOutLetterWidthsToggled);
-  CONNECT(applyDewarpingButton, &QAbstractButton::clicked, this, [this] {
+  m_links.bind(dewarpingCB, &QAbstractButton::clicked, this, &OptionsWidget::dewarpingToggled);
+  m_links.bind(dewarpingMethodBox, &QComboBox::activated, this, &OptionsWidget::dewarpingMethodActivated);
+  m_links.bind(dewarpingPostDeskewCB, &QAbstractButton::clicked, this, &OptionsWidget::dewarpingPostDeskewToggled);
+  m_links.bind(evenOutLetterWidthsCB, &QAbstractButton::clicked, this, &OptionsWidget::evenOutLetterWidthsToggled);
+  m_links.bind(applyDewarpingButton, &QAbstractButton::clicked, this, [this] {
     openApplyDialog(tr("Apply Dewarping"), &OptionsWidget::applyDewarpingConfirmed);
   });
 
 
-  CONNECT(despeckleCB, &QAbstractButton::clicked, this, &OptionsWidget::despeckleToggled);
-  CONNECT(despeckleSlider, &QAbstractSlider::sliderReleased, this, &OptionsWidget::despeckleSliderReleased);
-  CONNECT(despeckleSlider, &QAbstractSlider::valueChanged, this, &OptionsWidget::despeckleSliderValueChanged);
-  CONNECT(applyDespeckleButton, &QAbstractButton::clicked, this, [this] {
+  m_links.bind(despeckleCB, &QAbstractButton::clicked, this, &OptionsWidget::despeckleToggled);
+  m_links.bind(despeckleSlider, &QAbstractSlider::sliderReleased, this, &OptionsWidget::despeckleSliderReleased);
+  m_links.bind(despeckleSlider, &QAbstractSlider::valueChanged, this, &OptionsWidget::despeckleSliderValueChanged);
+  m_links.bind(applyDespeckleButton, &QAbstractButton::clicked, this, [this] {
     openApplyDialog(tr("Apply Despeckling"), &OptionsWidget::applyDespeckleConfirmed);
   });
-  CONNECT(depthPerceptionSlider, &QAbstractSlider::valueChanged, this, &OptionsWidget::depthPerceptionChangedSlot);
-  CONNECT(depthPerceptionSlider, &QAbstractSlider::sliderReleased, this, &OptionsWidget::depthPerceptionSliderReleased);
-  CONNECT(&m_delayedReloadRequest, &QTimer::timeout, this, &OptionsWidget::reloadRequested);
+  m_links.bind(depthPerceptionSlider, &QAbstractSlider::valueChanged, this, &OptionsWidget::depthPerceptionChangedSlot);
+  m_links.bind(depthPerceptionSlider, &QAbstractSlider::sliderReleased, this, &OptionsWidget::depthPerceptionSliderReleased);
+  m_links.bind(&m_delayedReloadRequest, &QTimer::timeout, this, &OptionsWidget::reloadRequested);
 
   m_photoAdjustmentsControls->setupConnections(
-      m_connectionManager, [this](const PhotoAdjustments& adjustments) { commitPhotoAdjustments(adjustments); });
-  CONNECT(applyPhotoAdjustmentsButton, &QAbstractButton::clicked, this, [this] {
+      m_links, [this](const PhotoAdjustments& adjustments) { commitPhotoAdjustments(adjustments); });
+  m_links.bind(applyPhotoAdjustmentsButton, &QAbstractButton::clicked, this, [this] {
     openApplyDialog(tr("Apply Photo Adjustments"), &OptionsWidget::applyPhotoAdjustmentsConfirmed);
   });
 
-  CONNECT(blackOnWhiteCB, &QAbstractButton::clicked, this, &OptionsWidget::blackOnWhiteToggled);
-  CONNECT(applyProcessingOptionsButton, &QAbstractButton::clicked, this, [this] {
+  m_links.bind(blackOnWhiteCB, &QAbstractButton::clicked, this, &OptionsWidget::blackOnWhiteToggled);
+  m_links.bind(applyProcessingOptionsButton, &QAbstractButton::clicked, this, [this] {
     openApplyDialog(tr("Apply Content"), &OptionsWidget::applyProcessingParamsConfirmed);
   });
 }
-
-#undef CONNECT
 
 ImageViewTab OptionsWidget::lastTab() const {
   return m_lastTab->get();

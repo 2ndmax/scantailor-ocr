@@ -6,7 +6,6 @@
 #include <ColorSchemeManager.h>
 #include <UnitsConverter.h>
 #include <UnitsProvider.h>
-#include <core/gui/IconProvider.h>
 
 #include <QButtonGroup>
 #include <QLineEdit>
@@ -28,23 +27,19 @@ namespace page_layout {
 OptionsWidget::OptionsWidget(std::shared_ptr<Settings> settings,
                              std::shared_ptr<ProjectPages> pages,
                              const PageSelectionAccessor& pageSelectionAccessor)
-    : m_settings(std::move(settings)),
+    : PageOptionsWidget(pageSelectionAccessor),
+      m_settings(std::move(settings)),
       m_pages(std::move(pages)),
-      m_pageSelectionAccessor(pageSelectionAccessor),
-      m_sourceDpiFocusWidget(nullptr),
-      m_leftRightLinked(true),
-      m_topBottomLinked(true),
-      m_connectionManager(std::bind(&OptionsWidget::setupUiConnections, this)) {
+      m_sourceDpiFocusWidget(nullptr) {
   setupUi(this);
   // Both limits are as wide as "1000 %", the highest enlargement; other percent fields as "100 %".
   for (QSpinBox* spinBox : {maxEnlargeSpinBox, minReduceSpinBox}) {
     core::WidgetUtils::setNumberFieldWidth(spinBox, 1000);
   }
-  setupIcons();
   setupSourceDpiControls();
 
-  updateLinkDisplay(topBottomLink, m_topBottomLinked);
-  updateLinkDisplay(leftRightLink, m_leftRightLinked);
+  m_verticalMargins.setup(topMarginSpinBox, bottomMarginSpinBox, topBottomLink);
+  m_horizontalMargins.setup(leftMarginSpinBox, rightMarginSpinBox, leftRightLink);
   m_alignmentControls.setup<Ui::OptionsWidget>(*this);
   m_alignmentControls.update(m_alignment);
 
@@ -62,7 +57,7 @@ void OptionsWidget::preUpdateUI(const PageInfo& pageInfo, const Margins& margins
   commitSourceDpiIfValid();
   m_sourceDpiFocusWidget = isSourceDpiFieldFocused() ? focusWidget() : nullptr;
 
-  auto block = m_connectionManager.getScopedBlock();
+  auto block = m_links.block();
 
   m_pageId = pageInfo.id();
   m_dpi = pageInfo.metadata().dpi();
@@ -77,10 +72,8 @@ void OptionsWidget::preUpdateUI(const PageInfo& pageInfo, const Margins& margins
 
   // Not stored: each page starts linked where its two margins are equal, as in the start values dialog.
   // A click on the chain only applies while this page is shown.
-  m_leftRightLinked = std::abs(marginsMm.left() - marginsMm.right()) < 1e-6;
-  m_topBottomLinked = std::abs(marginsMm.top() - marginsMm.bottom()) < 1e-6;
-  updateLinkDisplay(topBottomLink, m_topBottomLinked);
-  updateLinkDisplay(leftRightLink, m_leftRightLinked);
+  m_horizontalMargins.load(marginsMm.left(), marginsMm.right());
+  m_verticalMargins.load(marginsMm.top(), marginsMm.bottom());
 
   // The source resolution stays editable while the page is reloaded.
   marginsGroup->setEnabled(false);
@@ -91,7 +84,7 @@ void OptionsWidget::preUpdateUI(const PageInfo& pageInfo, const Margins& margins
 }  // OptionsWidget::preUpdateUI
 
 void OptionsWidget::postUpdateUI() {
-  auto block = m_connectionManager.getScopedBlock();
+  auto block = m_links.block();
 
   marginsGroup->setEnabled(true);
   alignmentGroup->setEnabled(true);
@@ -123,7 +116,7 @@ void OptionsWidget::marginsSetExternally(const Margins& marginsMm) {
 }
 
 void OptionsWidget::onUnitsChanged(Units units) {
-  auto block = m_connectionManager.getScopedBlock();
+  auto block = m_links.block();
 
   // The values the fields show well: sizes with three digits before the decimal point and one
   // after, in pixels four digits, as an A4 page at 300 dpi has 3508 pixels; margins up to 99.9 mm
@@ -146,56 +139,23 @@ void OptionsWidget::onUnitsChanged(Units units) {
   updateCommonSizeDisplay();
 }
 
-void OptionsWidget::horMarginsChanged(const double val) {
-  if (m_leftRightLinked) {
-    auto block = m_connectionManager.getScopedBlock();
-    leftMarginSpinBox->setValue(val);
-    rightMarginSpinBox->setValue(val);
+void OptionsWidget::marginsChanged(Qt::Orientation axis) {
+  // Convert only the edited axis. The other fields may contain rounded values.
+  const bool horizontal = axis == Qt::Horizontal;
+  auto millimetres = [&](QDoubleSpinBox* field) {
+    double x = field->value(), y = x;
+    UnitsProvider::getInstance().convertTo(x, y, MILLIMETRES, m_dpi);
+    return horizontal ? x : y;
+  };
+  if (horizontal) {
+    m_marginsMM.setLeft(millimetres(leftMarginSpinBox));
+    m_marginsMM.setRight(millimetres(rightMarginSpinBox));
+  } else {
+    m_marginsMM.setTop(millimetres(topMarginSpinBox));
+    m_marginsMM.setBottom(millimetres(bottomMarginSpinBox));
   }
-
-  double dummy = 0;
-  double leftMarginSpinBoxValue = leftMarginSpinBox->value();
-  double rightMarginSpinBoxValue = rightMarginSpinBox->value();
-  UnitsProvider::getInstance().convertTo(leftMarginSpinBoxValue, dummy, MILLIMETRES, m_dpi);
-  UnitsProvider::getInstance().convertTo(rightMarginSpinBoxValue, dummy, MILLIMETRES, m_dpi);
-
-  m_marginsMM.setLeft(leftMarginSpinBoxValue);
-  m_marginsMM.setRight(rightMarginSpinBoxValue);
-
   emit marginsSetLocally(m_marginsMM);
   updateScaleFactorDisplay();
-}
-
-void OptionsWidget::vertMarginsChanged(const double val) {
-  if (m_topBottomLinked) {
-    auto block = m_connectionManager.getScopedBlock();
-    topMarginSpinBox->setValue(val);
-    bottomMarginSpinBox->setValue(val);
-  }
-
-  double dummy = 0;
-  double topMarginSpinBoxValue = topMarginSpinBox->value();
-  double bottomMarginSpinBoxValue = bottomMarginSpinBox->value();
-  UnitsProvider::getInstance().convertTo(dummy, topMarginSpinBoxValue, MILLIMETRES, m_dpi);
-  UnitsProvider::getInstance().convertTo(dummy, bottomMarginSpinBoxValue, MILLIMETRES, m_dpi);
-
-  m_marginsMM.setTop(topMarginSpinBoxValue);
-  m_marginsMM.setBottom(bottomMarginSpinBoxValue);
-
-  emit marginsSetLocally(m_marginsMM);
-  updateScaleFactorDisplay();
-}
-
-void OptionsWidget::topBottomLinkClicked() {
-  m_topBottomLinked = !m_topBottomLinked;
-  updateLinkDisplay(topBottomLink, m_topBottomLinked);
-  emit topBottomLinkToggled(m_topBottomLinked);
-}
-
-void OptionsWidget::leftRightLinkClicked() {
-  m_leftRightLinked = !m_leftRightLinked;
-  updateLinkDisplay(leftRightLink, m_leftRightLinked);
-  emit leftRightLinkToggled(m_leftRightLinked);
 }
 
 void OptionsWidget::matchSizeModeChanged(int) {
@@ -255,7 +215,7 @@ void OptionsWidget::outputSizeFieldChanged() {
 }
 
 void OptionsWidget::updateOutputSizeDisplay() {
-  auto block = m_connectionManager.getScopedBlock();
+  auto block = m_links.block();
 
   const OutputSizeOptions options(m_settings->outputSizeOptions());
   ownTargetSizeCB->setChecked(options.hasOwnTargetSize());
@@ -286,26 +246,18 @@ void OptionsWidget::alignmentModeChanged() {
   m_alignment.setHorizontal(position.horizontal());
   m_alignment.setVertical(position.vertical());
   {
-    auto block = m_connectionManager.getScopedBlock();
+    auto block = m_links.block();
     m_alignmentControls.update(m_alignment);
   }
   emit alignmentChanged(m_alignment);
 }
 
 void OptionsWidget::showApplyMarginsDialog() {
-  auto* dialog = new ApplyMarginsDialog(this, m_pageId, m_pageSelectionAccessor);
-  dialog->setAttribute(Qt::WA_DeleteOnClose);
-  dialog->setWindowTitle(tr("Apply Margins"));
-  connect(dialog, &ApplyMarginsDialog::accepted, this, &OptionsWidget::applyMargins);
-  dialog->show();
+  showPageDialog(&ApplyMarginsDialog::accepted, this, &OptionsWidget::applyMargins, tr("Apply Margins"));
 }
 
 void OptionsWidget::showApplyAlignmentDialog() {
-  auto* dialog = new ApplyDialog(this, m_pageId, m_pageSelectionAccessor);
-  dialog->setAttribute(Qt::WA_DeleteOnClose);
-  dialog->setWindowTitle(tr("Apply Alignment"));
-  connect(dialog, &ApplyDialog::accepted, this, &OptionsWidget::applyAlignment);
-  dialog->show();
+  showPageDialog(&ApplyDialog::accepted, this, &OptionsWidget::applyAlignment, tr("Apply Alignment"));
 }
 
 void OptionsWidget::applyMargins(const std::set<PageId>& pages,
@@ -370,11 +322,7 @@ void OptionsWidget::applyAlignment(const std::set<PageId>& pages) {
 }
 
 void OptionsWidget::showApplyMatchSizeDialog() {
-  auto* dialog = new ApplyDialog(this, m_pageId, m_pageSelectionAccessor);
-  dialog->setAttribute(Qt::WA_DeleteOnClose);
-  dialog->setWindowTitle(tr("Apply Match Size"));
-  connect(dialog, &ApplyDialog::accepted, this, &OptionsWidget::applyMatchSize);
-  dialog->show();
+  showPageDialog(&ApplyDialog::accepted, this, &OptionsWidget::applyMatchSize, tr("Apply Match Size"));
 }
 
 void OptionsWidget::applyMatchSize(const std::set<PageId>& pages) {
@@ -428,7 +376,7 @@ void OptionsWidget::updateCommonSizeDisplay() {
 }
 
 void OptionsWidget::updateMarginsDisplay() {
-  auto block = m_connectionManager.getScopedBlock();
+  auto block = m_links.block();
 
   double topMarginValue = m_marginsMM.top();
   double bottomMarginValue = m_marginsMM.bottom();
@@ -442,14 +390,8 @@ void OptionsWidget::updateMarginsDisplay() {
   leftMarginSpinBox->setValue(leftMarginValue);
   rightMarginSpinBox->setValue(rightMarginValue);
 
-  m_leftRightLinked = m_leftRightLinked && (leftMarginSpinBox->value() == rightMarginSpinBox->value());
-  m_topBottomLinked = m_topBottomLinked && (topMarginSpinBox->value() == bottomMarginSpinBox->value());
-  updateLinkDisplay(topBottomLink, m_topBottomLinked);
-  updateLinkDisplay(leftRightLink, m_leftRightLinked);
-}
-
-void OptionsWidget::updateLinkDisplay(QToolButton* button, const bool linked) {
-  button->setIcon(linked ? m_chainIcon : m_brokenChainIcon);
+  m_verticalMargins.refresh();
+  m_horizontalMargins.refresh();
 }
 
 void OptionsWidget::updateMarginsControlsEnabled() {
@@ -463,43 +405,37 @@ void OptionsWidget::updateMarginsControlsEnabled() {
   leftRightLink->setEnabled(enabled);
 }
 
-#define CONNECT(...) m_connectionManager.addConnection(connect(__VA_ARGS__))
-
 void OptionsWidget::setupUiConnections() {
-  CONNECT(topMarginSpinBox, &QDoubleSpinBox::valueChanged, this, &OptionsWidget::vertMarginsChanged);
-  CONNECT(bottomMarginSpinBox, &QDoubleSpinBox::valueChanged, this, &OptionsWidget::vertMarginsChanged);
-  CONNECT(leftMarginSpinBox, &QDoubleSpinBox::valueChanged, this, &OptionsWidget::horMarginsChanged);
-  CONNECT(rightMarginSpinBox, &QDoubleSpinBox::valueChanged, this, &OptionsWidget::horMarginsChanged);
-  CONNECT(autoMargins, &QAbstractButton::toggled, this, &OptionsWidget::autoMarginsToggled);
-  CONNECT(hAlignmentModeCB, &QComboBox::currentIndexChanged, this, &OptionsWidget::alignmentModeChanged);
-  CONNECT(vAlignmentModeCB, &QComboBox::currentIndexChanged, this, &OptionsWidget::alignmentModeChanged);
-  CONNECT(topBottomLink, &QAbstractButton::clicked, this, &OptionsWidget::topBottomLinkClicked);
-  CONNECT(leftRightLink, &QAbstractButton::clicked, this, &OptionsWidget::leftRightLinkClicked);
-  CONNECT(applyMarginsBtn, &QAbstractButton::clicked, this, &OptionsWidget::showApplyMarginsDialog);
-  CONNECT(fixDpiBtn, &QAbstractButton::clicked, this, &OptionsWidget::onFixDpiClicked);
-  CONNECT(sourceXDpi, &QComboBox::activated, this, &OptionsWidget::sourceDpiActivated);
-  CONNECT(sourceYDpi, &QComboBox::activated, this, &OptionsWidget::sourceDpiActivated);
-  CONNECT(sourceXDpi->lineEdit(), &QLineEdit::editingFinished, this, &OptionsWidget::sourceDpiEditingFinished);
-  CONNECT(sourceYDpi->lineEdit(), &QLineEdit::editingFinished, this, &OptionsWidget::sourceDpiEditingFinished);
-  CONNECT(matchSizeModeCB, &QComboBox::currentIndexChanged, this, &OptionsWidget::matchSizeModeChanged);
-  CONNECT(applyMatchSizeBtn, &QAbstractButton::clicked, this, &OptionsWidget::showApplyMatchSizeDialog);
-  CONNECT(applyAlignmentBtn, &QAbstractButton::clicked, this, &OptionsWidget::showApplyAlignmentDialog);
-  CONNECT(ownTargetSizeCB, &QAbstractButton::clicked, this, &OptionsWidget::ownTargetSizeToggled);
-  CONNECT(targetWidthSpinBox, &QDoubleSpinBox::valueChanged, this, &OptionsWidget::outputSizeFieldChanged);
-  CONNECT(targetHeightSpinBox, &QDoubleSpinBox::valueChanged, this, &OptionsWidget::outputSizeFieldChanged);
-  CONNECT(maxEnlargeSpinBox, &QSpinBox::valueChanged, this, &OptionsWidget::outputSizeFieldChanged);
-  CONNECT(minReduceSpinBox, &QSpinBox::valueChanged, this, &OptionsWidget::outputSizeFieldChanged);
-  CONNECT(&m_alignmentControls.buttons(), &QButtonGroup::buttonClicked, this, &OptionsWidget::alignmentModeChanged);
+  m_verticalMargins.bind(m_links, this, [this] { marginsChanged(Qt::Vertical); },
+                         [this](bool linked) { emit topBottomLinkToggled(linked); });
+  m_horizontalMargins.bind(m_links, this, [this] { marginsChanged(Qt::Horizontal); },
+                           [this](bool linked) { emit leftRightLinkToggled(linked); });
+  m_links.bind(autoMargins, &QAbstractButton::toggled, this, &OptionsWidget::autoMarginsToggled);
+  m_links.bind(hAlignmentModeCB, &QComboBox::currentIndexChanged, this, &OptionsWidget::alignmentModeChanged);
+  m_links.bind(vAlignmentModeCB, &QComboBox::currentIndexChanged, this, &OptionsWidget::alignmentModeChanged);
+  m_links.bind(applyMarginsBtn, &QAbstractButton::clicked, this, &OptionsWidget::showApplyMarginsDialog);
+  m_links.bind(fixDpiBtn, &QAbstractButton::clicked, this, &OptionsWidget::onFixDpiClicked);
+  m_links.bind(sourceXDpi, &QComboBox::activated, this, &OptionsWidget::sourceDpiActivated);
+  m_links.bind(sourceYDpi, &QComboBox::activated, this, &OptionsWidget::sourceDpiActivated);
+  m_links.bind(sourceXDpi->lineEdit(), &QLineEdit::editingFinished, this, &OptionsWidget::sourceDpiEditingFinished);
+  m_links.bind(sourceYDpi->lineEdit(), &QLineEdit::editingFinished, this, &OptionsWidget::sourceDpiEditingFinished);
+  m_links.bind(matchSizeModeCB, &QComboBox::currentIndexChanged, this, &OptionsWidget::matchSizeModeChanged);
+  m_links.bind(applyMatchSizeBtn, &QAbstractButton::clicked, this, &OptionsWidget::showApplyMatchSizeDialog);
+  m_links.bind(applyAlignmentBtn, &QAbstractButton::clicked, this, &OptionsWidget::showApplyAlignmentDialog);
+  m_links.bind(ownTargetSizeCB, &QAbstractButton::clicked, this, &OptionsWidget::ownTargetSizeToggled);
+  m_links.bind(targetWidthSpinBox, &QDoubleSpinBox::valueChanged, this, &OptionsWidget::outputSizeFieldChanged);
+  m_links.bind(targetHeightSpinBox, &QDoubleSpinBox::valueChanged, this, &OptionsWidget::outputSizeFieldChanged);
+  m_links.bind(maxEnlargeSpinBox, &QSpinBox::valueChanged, this, &OptionsWidget::outputSizeFieldChanged);
+  m_links.bind(minReduceSpinBox, &QSpinBox::valueChanged, this, &OptionsWidget::outputSizeFieldChanged);
+  m_links.bind(&m_alignmentControls.buttons(), &QButtonGroup::buttonClicked, this, &OptionsWidget::alignmentModeChanged);
 }
 
-#undef CONNECT
-
 bool OptionsWidget::leftRightLinked() const {
-  return m_leftRightLinked;
+  return m_horizontalMargins.linked();
 }
 
 bool OptionsWidget::topBottomLinked() const {
-  return m_topBottomLinked;
+  return m_verticalMargins.linked();
 }
 
 const Margins& OptionsWidget::marginsMM() const {
@@ -508,12 +444,6 @@ const Margins& OptionsWidget::marginsMM() const {
 
 const Alignment& OptionsWidget::alignment() const {
   return m_alignment;
-}
-
-void OptionsWidget::setupIcons() {
-  auto& iconProvider = IconProvider::getInstance();
-  m_chainIcon = iconProvider.getIcon("stock-vchain");
-  m_brokenChainIcon = iconProvider.getIcon("stock-vchain-broken");
 }
 
 void OptionsWidget::onFixDpiClicked() {
@@ -538,7 +468,7 @@ void OptionsWidget::setupSourceDpiControls() {
 }
 
 void OptionsWidget::updateSourceDpiDisplay() {
-  auto block = m_connectionManager.getScopedBlock();
+  auto block = m_links.block();
 
   if (m_dpi.isNull()) {
     sourceXDpi->setEditText(QString());

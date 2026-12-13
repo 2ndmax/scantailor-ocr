@@ -9,6 +9,7 @@
 class TestCoreQt : public QObject {
   Q_OBJECT
  private slots:
+  void testNestedUiRefresh();
   void testUnitsToString();
   void testUnitsFromString();
   void testUnitsToLocalizedString();

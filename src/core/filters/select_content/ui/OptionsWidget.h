@@ -5,7 +5,6 @@
 #define SCANTAILOR_SELECT_CONTENT_OPTIONSWIDGET_H_
 
 #include <AutoManualMode.h>
-#include <ConnectionManager.h>
 #include <UnitsListener.h>
 
 #include <QRectF>
@@ -17,9 +16,8 @@
 #include "../Params.h"
 #include "../PhysSizeCalc.h"
 #include "../UiData.h"
-#include "FilterOptionsWidget.h"
+#include "PageOptionsWidget.h"
 #include "PageId.h"
-#include "PageSelectionAccessor.h"
 #include "ui_OptionsWidget.h"
 
 namespace select_content {
@@ -29,7 +27,7 @@ class SelectContentParams;
 namespace select_content {
 class Settings;
 
-class OptionsWidget : public FilterOptionsWidget, public UnitsListener, private Ui::OptionsWidget {
+class OptionsWidget : public PageOptionsWidget, public UnitsListener, private Ui::OptionsWidget {
   Q_OBJECT
  public:
   OptionsWidget(std::shared_ptr<Settings> settings,
@@ -87,19 +85,14 @@ class OptionsWidget : public FilterOptionsWidget, public UnitsListener, private 
 
   void updateDependenciesIfNecessary();
 
-  void setupUiConnections();
+  void setupUiConnections() override;
 
   std::shared_ptr<Settings> m_settings;
   // The start values of the project, for pages without detection settings of their own.
   std::shared_ptr<const select_content::SelectContentParams> m_defaultParams;
   UiData m_uiData;
-  PageSelectionAccessor m_pageSelectionAccessor;
-  PageId m_pageId;
   Dpi m_dpi;
-
-  ConnectionManager m_connectionManager;
 };
-
 
 }  // namespace select_content
 #endif  // ifndef SCANTAILOR_SELECT_CONTENT_OPTIONSWIDGET_H_

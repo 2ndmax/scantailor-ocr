@@ -24,9 +24,8 @@
 namespace fix_orientation {
 
 OptionsWidget::OptionsWidget(std::shared_ptr<Settings> settings, const PageSelectionAccessor& pageSelectionAccessor)
-    : m_settings(std::move(settings)),
-      m_pageSelectionAccessor(pageSelectionAccessor),
-      m_connectionManager(std::bind(&OptionsWidget::setupUiConnections, this)) {
+    : PageOptionsWidget(pageSelectionAccessor),
+      m_settings(std::move(settings)) {
   setupUi(this);
   applyUnits();
   setupIcons();
@@ -37,7 +36,7 @@ OptionsWidget::OptionsWidget(std::shared_ptr<Settings> settings, const PageSelec
 OptionsWidget::~OptionsWidget() = default;
 
 void OptionsWidget::preUpdateUI(const PageInfo& pageInfo, const OrthogonalRotation rotation) {
-  auto block = m_connectionManager.getScopedBlock();
+  auto block = m_links.block();
 
   m_pageId = pageInfo.id();
   m_imagePixelSize = pageInfo.metadata().size();
@@ -53,7 +52,7 @@ void OptionsWidget::onUnitsChanged(const Units /*units*/) {
 }
 
 void OptionsWidget::applyUnits() {
-  auto block = m_connectionManager.getScopedBlock();
+  auto block = m_links.block();
 
   const Units units = fieldUnits();
   // The widest value the field shows well.
@@ -85,20 +84,11 @@ void OptionsWidget::rotateRight() {
 }
 
 void OptionsWidget::showApplyToDialog() {
-  auto* dialog = new ApplyDialog(this, m_pageId, m_pageSelectionAccessor);
-  dialog->setAttribute(Qt::WA_DeleteOnClose);
-  connect(dialog, &ApplyDialog::appliedTo, this, &OptionsWidget::appliedTo);
-  dialog->show();
+  showPageDialog(&ApplyDialog::appliedTo, this, &OptionsWidget::appliedTo);
 }
 
 void OptionsWidget::orientationDetectionButtonClicked() {
-  auto* dialog = new OrientationDetectionDialog(this, m_pageId, m_pageSelectionAccessor);
-  dialog->setAttribute(Qt::WA_DeleteOnClose);
-  connect(dialog, &OrientationDetectionDialog::detectionRequested, this,
-          [this](const std::set<PageId>& pages, const bool bookRule) {
-            emit orientationDetectionRequested(pages, bookRule);
-          });
-  dialog->show();
+  showPageDialog(&OrientationDetectionDialog::detectionRequested, this, &OptionsWidget::orientationDetectionRequested);
 }
 
 void OptionsWidget::appliedTo(const std::set<PageId>& pages, const bool applyRotation, const bool applyTrim) {
@@ -133,13 +123,7 @@ void OptionsWidget::appliedTo(const std::set<PageId>& pages, const bool applyRot
     }
   }
 
-  if (pages.size() > 1) {
-    emit invalidateAllThumbnails();
-  } else {
-    for (const PageId& pageId : pages) {
-      emit invalidateThumbnail(pageId);
-    }
-  }
+  invalidateThumbnails(pages);
 }
 
 void OptionsWidget::setRotation(const OrthogonalRotation& rotation) {
@@ -153,7 +137,7 @@ void OptionsWidget::setRotation(const OrthogonalRotation& rotation) {
   m_settings->applyRotation(m_pageId.imageId(), rotation);
   {
     // The trim fields follow the view.
-    auto block = m_connectionManager.getScopedBlock();
+    auto block = m_links.block();
     pullTrimToControls();
   }
 
@@ -188,7 +172,7 @@ void OptionsWidget::trimMarginsChanged(const double value) {
     m_viewTrim.bottom = std::clamp(fieldToPixels(value, Qt::Vertical), 0, std::max(0, maxVertical - m_viewTrim.top));
   }
   {
-    auto block = m_connectionManager.getScopedBlock();
+    auto block = m_links.block();
     updateTrimMaximums();
   }
   pushTrimFromControls();
@@ -282,21 +266,17 @@ void OptionsWidget::setRotationPixmap() {
   rotationAngleLabel->setText(QStringLiteral("%1\u00B0").arg(degrees));
 }
 
-#define CONNECT(...) m_connectionManager.addConnection(connect(__VA_ARGS__))
-
 void OptionsWidget::setupUiConnections() {
-  CONNECT(rotateLeftBtn, &QAbstractButton::clicked, this, &OptionsWidget::rotateLeft);
-  CONNECT(rotateRightBtn, &QAbstractButton::clicked, this, &OptionsWidget::rotateRight);
-  CONNECT(applyToBtn, &QAbstractButton::clicked, this, &OptionsWidget::showApplyToDialog);
-  CONNECT(orientationDetectionBtn, &QAbstractButton::clicked, this, &OptionsWidget::orientationDetectionButtonClicked);
-  CONNECT(trimEnabledCheck, &QAbstractButton::toggled, this, &OptionsWidget::trimEnableToggled);
-  CONNECT(trimLeftSpin, &QDoubleSpinBox::valueChanged, this, &OptionsWidget::trimMarginsChanged);
-  CONNECT(trimRightSpin, &QDoubleSpinBox::valueChanged, this, &OptionsWidget::trimMarginsChanged);
-  CONNECT(trimTopSpin, &QDoubleSpinBox::valueChanged, this, &OptionsWidget::trimMarginsChanged);
-  CONNECT(trimBottomSpin, &QDoubleSpinBox::valueChanged, this, &OptionsWidget::trimMarginsChanged);
+  m_links.bind(rotateLeftBtn, &QAbstractButton::clicked, this, &OptionsWidget::rotateLeft);
+  m_links.bind(rotateRightBtn, &QAbstractButton::clicked, this, &OptionsWidget::rotateRight);
+  m_links.bind(applyToBtn, &QAbstractButton::clicked, this, &OptionsWidget::showApplyToDialog);
+  m_links.bind(orientationDetectionBtn, &QAbstractButton::clicked, this, &OptionsWidget::orientationDetectionButtonClicked);
+  m_links.bind(trimEnabledCheck, &QAbstractButton::toggled, this, &OptionsWidget::trimEnableToggled);
+  m_links.bind(trimLeftSpin, &QDoubleSpinBox::valueChanged, this, &OptionsWidget::trimMarginsChanged);
+  m_links.bind(trimRightSpin, &QDoubleSpinBox::valueChanged, this, &OptionsWidget::trimMarginsChanged);
+  m_links.bind(trimTopSpin, &QDoubleSpinBox::valueChanged, this, &OptionsWidget::trimMarginsChanged);
+  m_links.bind(trimBottomSpin, &QDoubleSpinBox::valueChanged, this, &OptionsWidget::trimMarginsChanged);
 }
-
-#undef CONNECT
 
 void OptionsWidget::setupIcons() {
   auto& iconProvider = IconProvider::getInstance();

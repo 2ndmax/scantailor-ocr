@@ -2,8 +2,8 @@
 // Use of this source code is governed by the GNU GPLv3 license that can be found in the LICENSE file.
 
 #include "Task.h"
+#include "Params.h"
 #include "TaskResult.h"
-#include "UiData.h"
 
 #include <BinaryImage.h>
 #include <BlackOnWhiteEstimator.h>
@@ -65,55 +65,34 @@ FilterResultPtr Task::process(const TaskStatus& status, FilterData data) {
 
   const Dependencies deps(data.xform().preCropArea(), data.xform().preRotation());
 
-  std::unique_ptr<Params> params(m_settings->getPageParams(m_pageId));
-  std::optional<Params> priorParamsBeforeRecompute;
-  updateFilterData(status, data, (!params || !deps.matches(params->dependencies())));
+  const std::unique_ptr<Params> previous(m_settings->getPageParams(m_pageId));
+  updateFilterData(status, data, !previous || !deps.matches(previous->dependencies()));
 
-  UiData uiData;
-  uiData.setDependencies(deps);
-
-  if (params) {
-    if (params->needsRemeasure(deps)) {
-      priorParamsBeforeRecompute = *params;
-      params.reset();
-    } else {
-      uiData.setEffectiveDeskewAngle(params->deskewAngle());
-      uiData.setEffectiveObliqueAngle(params->obliqueAngle());
-      uiData.setMode(params->mode());
-      uiData.setObliqueMode(params->obliqueMode());
-      uiData.setDetection(params->detection());
-
-      Params newParams(uiData.effectiveDeskewAngle(), uiData.effectiveObliqueAngle(), deps, uiData.mode(),
-                       uiData.obliqueMode(), uiData.detection());
-      m_settings->setPageParams(m_pageId, newParams);
-    }
-  }
-
-  if (!params) {
+  const bool measure = !previous || previous->needsRemeasure(deps);
+  Params current(0, 0, deps, MODE_AUTO, MODE_MANUAL, m_defaultDetection);
+  if (!measure) {
+    current = *previous;
+    current.setDependencies(deps);
+  } else {
     const QRectF imageArea(data.xform().transformBack().mapRect(data.xform().resultingRect()));
     const QRect boundedImageArea(imageArea.toRect().intersected(data.origImage().rect()));
 
     status.throwIfCancelled();
 
-    const bool autoObliqueByDefault = m_autoObliqueByDefault;
-
-    bool autoObliqueEnabled;
-    if (const auto pending = m_settings->takePendingAutoOblique(m_pageId)) {
-      // The user has just toggled the setting for this page - it wins over anything stored.
-      autoObliqueEnabled = *pending;
-    } else if (priorParamsBeforeRecompute) {
-      // The Auto / Manual choice belongs to the page: measuring it again keeps it. The start
-      // value of the project only applies to pages without parameters of their own.
-      autoObliqueEnabled = priorParamsBeforeRecompute->autoOblique();
-    } else {
-      autoObliqueEnabled = autoObliqueByDefault;
-    }
-
-    uiData.setDetection(priorParamsBeforeRecompute ? priorParamsBeforeRecompute->detection() : m_defaultDetection);
-
-    double preservedObliqueDeg = 0.;
-    if (!autoObliqueEnabled && priorParamsBeforeRecompute && !priorParamsBeforeRecompute->autoOblique()) {
-      preservedObliqueDeg = priorParamsBeforeRecompute->obliqueAngle();
+    // A pending page edit takes priority over the stored mode and the project default.
+    const bool autoOblique = m_settings->takePendingAutoOblique(m_pageId).value_or(
+        previous ? previous->autoOblique() : m_autoObliqueByDefault);
+    current.setObliqueMode(autoOblique ? MODE_AUTO : MODE_MANUAL);
+    // Keep manual angles even for an empty crop. Unmeasurable automatic angles stay at zero.
+    if (previous) {
+      current.setDetection(previous->detection());
+      if (previous->mode() == MODE_MANUAL) {
+        current.setMode(MODE_MANUAL);
+        current.setDeskewAngle(previous->deskewAngle());
+      }
+      if (!autoOblique && !previous->autoOblique()) {
+        current.setObliqueAngle(previous->obliqueAngle());
+      }
     }
 
     if (boundedImageArea.isValid()) {
@@ -139,49 +118,24 @@ FilterResultPtr Task::process(const TaskStatus& status, FilterData data) {
 
       SkewFinder skewFinder;
       skewFinder.setResolutionRatio((double) rotatedDpm.horizontal() / rotatedDpm.vertical());
-      if (priorParamsBeforeRecompute && (priorParamsBeforeRecompute->mode() == MODE_MANUAL)) {
-        // Only the oblique angle is automatic; the deskew angle set by hand stays.
-        uiData.setEffectiveDeskewAngle(priorParamsBeforeRecompute->deskewAngle());
-        uiData.setMode(MODE_MANUAL);
-      } else {
-        uiData.setEffectiveDeskewAngle(findDeskewAngle(skewFinder, rotatedImage, uiData.detection()).value_or(0));
-        uiData.setMode(MODE_AUTO);
+      if (current.mode() == MODE_AUTO) {
+        current.setDeskewAngle(findDeskewAngle(skewFinder, rotatedImage, current.detection()).value_or(0));
       }
-      uiData.setObliqueMode(autoObliqueEnabled ? MODE_AUTO : MODE_MANUAL);
-
-      if (autoObliqueEnabled) {
-        const std::optional<double> obliqueDeg
-            = findObliqueAngle(status, rotatedImage, uiData.effectiveDeskewAngle(), skewFinder.resolutionRatio());
-        if (obliqueDeg) {
-          uiData.setEffectiveObliqueAngle(*obliqueDeg);
-        }
-      } else {
-        uiData.setEffectiveObliqueAngle(preservedObliqueDeg);
+      if (autoOblique) {
+        current.setObliqueAngle(
+            findObliqueAngle(status, rotatedImage, current.deskewAngle(), skewFinder.resolutionRatio()).value_or(0));
       }
-    } else {
-      // Nothing of the image is left to measure (e.g. a crop area outside of it). The page still
-      // gets parameters, so that it has a fixed state instead of staying unfinished for ever.
-      if (priorParamsBeforeRecompute && (priorParamsBeforeRecompute->mode() == MODE_MANUAL)) {
-        uiData.setEffectiveDeskewAngle(priorParamsBeforeRecompute->deskewAngle());
-        uiData.setMode(MODE_MANUAL);
-      } else {
-        uiData.setEffectiveDeskewAngle(0);
-        uiData.setMode(MODE_AUTO);
-      }
-      uiData.setObliqueMode(autoObliqueEnabled ? MODE_AUTO : MODE_MANUAL);
-      uiData.setEffectiveObliqueAngle(preservedObliqueDeg);
     }
+  }
 
-    Params newParams(uiData.effectiveDeskewAngle(), uiData.effectiveObliqueAngle(), deps, uiData.mode(),
-                     uiData.obliqueMode(), uiData.detection());
-    m_settings->setPageParams(m_pageId, newParams);
-
+  m_settings->setPageParams(m_pageId, current);
+  if (measure) {
     status.throwIfCancelled();
   }
 
   ImageTransformation newXform(data.xform());
-  newXform.setPostRotation(uiData.effectiveDeskewAngle());
-  newXform.setPostOblique(uiData.effectiveObliqueAngle());
+  newXform.setPostRotation(current.deskewAngle());
+  newXform.setPostOblique(current.obliqueAngle());
 
   if (m_nextTask) {
     return m_nextTask->process(status, FilterData(data, newXform));
@@ -189,7 +143,7 @@ FilterResultPtr Task::process(const TaskStatus& status, FilterData data) {
     if (m_batchProcessing) {
       return std::make_shared<PageResult>(m_filter, m_pageId);
     }
-    return std::make_shared<TaskResult>(m_filter, std::move(m_dbg), data.origImage(), m_pageId, newXform, uiData);
+    return std::make_shared<TaskResult>(m_filter, std::move(m_dbg), data.origImage(), m_pageId, newXform, current);
   }
 }  // Task::process
 

@@ -4,16 +4,13 @@
 #ifndef SCANTAILOR_FIX_ORIENTATION_OPTIONSWIDGET_H_
 #define SCANTAILOR_FIX_ORIENTATION_OPTIONSWIDGET_H_
 
-#include <ConnectionManager.h>
-
 #include <memory>
 
 #include "../ImageTrim.h"
-#include "FilterOptionsWidget.h"
+#include "PageOptionsWidget.h"
 #include "OrthogonalRotation.h"
 #include "PageId.h"
 #include "PageInfo.h"
-#include "PageSelectionAccessor.h"
 #include "Units.h"
 #include "UnitsListener.h"
 #include "ui_OptionsWidget.h"
@@ -21,7 +18,7 @@
 namespace fix_orientation {
 class Settings;
 
-class OptionsWidget : public FilterOptionsWidget, public UnitsListener, private Ui::OptionsWidget {
+class OptionsWidget : public PageOptionsWidget, public UnitsListener, private Ui::OptionsWidget {
   Q_OBJECT
  public:
   OptionsWidget(std::shared_ptr<Settings> settings, const PageSelectionAccessor& pageSelectionAccessor);
@@ -65,7 +62,7 @@ class OptionsWidget : public FilterOptionsWidget, public UnitsListener, private 
 
   void setRotationPixmap();
 
-  void setupUiConnections();
+  void setupUiConnections() override;
 
   void setupIcons();
 
@@ -91,15 +88,11 @@ class OptionsWidget : public FilterOptionsWidget, public UnitsListener, private 
   void setTrimFieldMaximum(QDoubleSpinBox* spinBox, int pixels, Qt::Orientation direction);
 
   std::shared_ptr<Settings> m_settings;
-  PageSelectionAccessor m_pageSelectionAccessor;
-  PageId m_pageId;
   QSize m_imagePixelSize;
   Dpi m_imageDpi;
   OrthogonalRotation m_rotation;
   // The trim in the fields, in pixels of the view. The fields may show rounded values.
   ImageTrim m_viewTrim;
-
-  ConnectionManager m_connectionManager;
 };
 }  // namespace fix_orientation
 #endif  // ifndef SCANTAILOR_FIX_ORIENTATION_OPTIONSWIDGET_H_

@@ -4,22 +4,17 @@
 #ifndef SCANTAILOR_DESKEW_OPTIONSWIDGET_H_
 #define SCANTAILOR_DESKEW_OPTIONSWIDGET_H_
 
-#include <ConnectionManager.h>
-
-#include <list>
 #include <memory>
 #include <set>
 
 #include "../Dependencies.h"
 #include "../SkewDetection.h"
-#include "../UiData.h"
+#include "../Params.h"
 #include "AutoManualMode.h"
-#include "FilterOptionsWidget.h"
+#include "PageOptionsWidget.h"
 #include "PageId.h"
-#include "PageSelectionAccessor.h"
 #include "ui_OptionsWidget.h"
 
-class QButtonGroup;
 namespace deskew {
 class DeskewParams;
 }
@@ -27,7 +22,7 @@ class DeskewParams;
 namespace deskew {
 class Settings;
 
-class OptionsWidget : public FilterOptionsWidget, private Ui::OptionsWidget {
+class OptionsWidget : public PageOptionsWidget, private Ui::OptionsWidget {
   Q_OBJECT
  public:
   OptionsWidget(std::shared_ptr<Settings> settings,
@@ -51,7 +46,7 @@ class OptionsWidget : public FilterOptionsWidget, private Ui::OptionsWidget {
  public:
   void preUpdateUI(const PageId& pageId);
 
-  void postUpdateUI(const UiData& uiData);
+  void postUpdateUI(const Params& params);
 
  private slots:
 
@@ -70,37 +65,20 @@ class OptionsWidget : public FilterOptionsWidget, private Ui::OptionsWidget {
   void appliedTo(const std::set<PageId>& pages, bool applyDeskew, bool applyOblique);
 
  private:
-  void updateModeIndication(AutoManualMode mode);
-
-  void updateObliqueModeIndication(AutoManualMode mode);
-
   void updateDetectionIndication();
 
   void setSpinBoxUnknownState();
 
   void setSpinBoxKnownState(double angle);
 
-  void commitCurrentParams();
-
-  void setupUiConnections();
+  void setupUiConnections() override;
 
   static const double MAX_ANGLE;
 
   std::shared_ptr<Settings> m_settings;
-  // The start values of the project; the oblique mode buttons set its automatic oblique.
   std::shared_ptr<const deskew::DeskewParams> m_defaultParams;
-  PageId m_pageId;
-  UiData m_uiData;
-
-  PageSelectionAccessor m_pageSelectionAccessor;
-
-  // Owned by this widget (parented); keeps the two Auto / Manual pairs independent of each other.
-  QButtonGroup* m_deskewModeGroup;
-  QButtonGroup* m_obliqueModeGroup;
-
-  ConnectionManager m_connectionManager;
+  Params m_params{0, 0, Dependencies(), MODE_AUTO, MODE_MANUAL};
 };
-
 
 }  // namespace deskew
 

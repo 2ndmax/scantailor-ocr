@@ -9,7 +9,7 @@
 
 #include "Filter.h"
 #include "PageViewResult.h"
-#include "UiData.h"
+#include "Params.h"
 
 namespace deskew {
 
@@ -23,13 +23,13 @@ class TaskResult : public PageViewResult {
              const QImage& image,
              const PageId& pageId,
              const ImageTransformation& xform,
-             const UiData& uiData)
-      : PageViewResult(std::move(filter), pageId, std::move(dbgImg), image, xform), m_uiData(uiData) {}
+             const Params& params)
+      : PageViewResult(std::move(filter), pageId, std::move(dbgImg), image, xform), m_params(params) {}
 
-  const UiData& uiData() const { return m_uiData; }
+  const Params& params() const { return m_params; }
 
  private:
-  UiData m_uiData;
+  Params m_params;
 };
 }  // namespace deskew
 #endif  // ifndef SCANTAILOR_DESKEW_TASKRESULT_H_

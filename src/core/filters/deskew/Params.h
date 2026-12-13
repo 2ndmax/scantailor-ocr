@@ -59,7 +59,12 @@ struct ObliqueParams {
 
 class Params {
  public:
-  // Member-wise copying is OK.
+  void setDeskewAngle(double angle) { m_rotation.angle = angle; }
+  void setObliqueAngle(double angle) { m_oblique.obliqueAngle = angle; }
+  void setDependencies(const Dependencies& deps) { m_deps = deps; }
+  void setMode(AutoManualMode mode) { m_rotation.mode = mode; }
+  void setObliqueMode(AutoManualMode mode) { m_oblique.mode = mode; }
+  void setDetection(SkewDetection detection) { m_rotation.detection = detection; }
 
   Params(double deskewAngleDeg,
          double obliqueDeg,

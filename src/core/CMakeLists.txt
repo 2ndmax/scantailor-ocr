@@ -3,7 +3,7 @@ set(common_sources
     BackgroundTask.cpp BackgroundTask.h
     CliJsonHelpers.cpp CliJsonHelpers.h
     CommandLineRun.cpp CommandLineRun.h
-    ConnectionManager.cpp ConnectionManager.h
+    ConnectionManager.h
     ContentBoxPropagator.cpp ContentBoxPropagator.h
     DefaultParams.cpp DefaultParams.h
     DefaultParamsProfileManager.cpp DefaultParamsProfileManager.h

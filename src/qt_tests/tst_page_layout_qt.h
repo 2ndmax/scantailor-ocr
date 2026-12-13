@@ -13,6 +13,7 @@ class TestPageLayoutQt : public QObject {
   void testShowsPanelAndConnectedView();
   void testThumbnailUpdateScope();
   void testThumbnailOfPage();
+  void testLinkedMarginsWithUnequalDpi();
   void testOptionsWidgetAlignmentButtonApplyMarginsAndCommonSizeGroup();
   void testGuidesRespectScaleAndDoNotShrinkSettings();
   void testNegativeHardMarginsDoNotFlipPositive();

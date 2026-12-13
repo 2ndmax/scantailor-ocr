@@ -35,6 +35,7 @@
 #include <filters/page_split/ui/Thumbnail.h>
 #include <foundation/Utils.h>
 
+#include <ConnectionManager.h>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDomDocument>
@@ -59,6 +60,31 @@
 #include "app/OutOfMemoryDialog.h"
 #include "filter_ui_checks.h"
 #include "tst_project_xml.h"
+
+void TestCoreQt::testNestedUiRefresh() {
+  QSpinBox field;
+  QSignalSpy observer(&field, &QSpinBox::valueChanged);
+  int edits = 0;
+  auto onEdit = [&] { ++edits; };
+  std::function<void()> setup;
+  ConnectionManager links([&] { setup(); });
+  setup = [&] { links.bind(&field, &QSpinBox::valueChanged, this, onEdit); };
+  setup();
+  for (int page = 0; page < 3; ++page) {
+    {
+      auto outer = links.block();
+      {
+        auto inner = links.block();
+        field.stepUp();
+      }
+      field.stepUp();
+    }
+    QCOMPARE(edits, page);
+    field.stepUp();
+    QCOMPARE(edits, page + 1);
+  }
+  QCOMPARE(observer.count(), 9);
+}
 
 void TestCoreQt::testUnitsToString() {
   QCOMPARE(unitsToString(PIXELS), QString("px"));

@@ -4,7 +4,6 @@
 #ifndef SCANTAILOR_PAGE_LAYOUT_OPTIONSWIDGET_H_
 #define SCANTAILOR_PAGE_LAYOUT_OPTIONSWIDGET_H_
 
-#include <ConnectionManager.h>
 #include <UnitsListener.h>
 
 #include <QIcon>
@@ -15,13 +14,13 @@
 #include <memory>
 #include <set>
 #include <filters/page_layout/ui/AlignmentControls.h>
+#include <filters/page_layout/ui/MarginPair.h>
 
 #include "../Alignment.h"
-#include "FilterOptionsWidget.h"
+#include "PageOptionsWidget.h"
 #include "ImageMetadata.h"
 #include "Margins.h"
 #include "PageId.h"
-#include "PageSelectionAccessor.h"
 #include "ui_OptionsWidget.h"
 
 class QComboBox;
@@ -31,7 +30,7 @@ class ProjectPages;
 namespace page_layout {
 class Settings;
 
-class OptionsWidget : public FilterOptionsWidget, public UnitsListener, private Ui::OptionsWidget {
+class OptionsWidget : public PageOptionsWidget, public UnitsListener, private Ui::OptionsWidget {
   Q_OBJECT
  public:
   OptionsWidget(std::shared_ptr<Settings> settings,
@@ -74,17 +73,9 @@ class OptionsWidget : public FilterOptionsWidget, public UnitsListener, private 
 
   void updateCommonSizeDisplay();
 
-  void horMarginsChanged(double val);
-
-  void vertMarginsChanged(double val);
-
   void autoMarginsToggled(bool checked);
 
   void alignmentModeChanged();
-
-  void topBottomLinkClicked();
-
-  void leftRightLinkClicked();
 
   void matchSizeModeChanged(int index);
 
@@ -117,8 +108,6 @@ class OptionsWidget : public FilterOptionsWidget, public UnitsListener, private 
  private:
   void updateMarginsDisplay();
 
-  void updateLinkDisplay(QToolButton* button, bool linked);
-
   void updateMarginsControlsEnabled();
 
   // The output size group: common size, own target size and limits.
@@ -127,9 +116,9 @@ class OptionsWidget : public FilterOptionsWidget, public UnitsListener, private 
   // The factor this page is scaled with, from its current margins and alignment.
   void updateScaleFactorDisplay();
 
-  void setupUiConnections();
+  void setupUiConnections() override;
 
-  void setupIcons();
+  void marginsChanged(Qt::Orientation axis);
 
   void setupSourceDpiControls();
 
@@ -143,11 +132,9 @@ class OptionsWidget : public FilterOptionsWidget, public UnitsListener, private 
 
   std::shared_ptr<Settings> m_settings;
   std::shared_ptr<ProjectPages> m_pages;
-  PageSelectionAccessor m_pageSelectionAccessor;
-  QIcon m_chainIcon;
-  QIcon m_brokenChainIcon;
+  page_layout::MarginPair m_horizontalMargins;
+  page_layout::MarginPair m_verticalMargins;
   page_layout::AlignmentControls m_alignmentControls;
-  PageId m_pageId;
   Dpi m_dpi;
   QSize m_sourceImagePixelSize;
   QPalette m_sourceDpiNormalPalette;
@@ -155,10 +142,6 @@ class OptionsWidget : public FilterOptionsWidget, public UnitsListener, private 
   QPointer<QWidget> m_sourceDpiFocusWidget;
   Margins m_marginsMM;
   Alignment m_alignment;
-  bool m_leftRightLinked;
-  bool m_topBottomLinked;
-
-  ConnectionManager m_connectionManager;
 };
 }  // namespace page_layout
 #endif  // ifndef SCANTAILOR_PAGE_LAYOUT_OPTIONSWIDGET_H_

@@ -116,21 +116,17 @@ void PhotoAdjustmentsControls::setupConnections(ConnectionManager& connectionMan
                                                 const std::function<void(const PhotoAdjustments&)>& onChanged) {
   for (int row = 0; row < ROW_COUNT; ++row) {
     const RowWidgets& r = m_rows[row];
-    connectionManager.addConnection(
-        connect(r.slider, &QAbstractSlider::valueChanged, this,
-                [this, row, onChanged](int value) { onSliderChanged(row, value, onChanged); }));
-    connectionManager.addConnection(
-        connect(r.slider, &QAbstractSlider::sliderReleased, this, [this, onChanged] { onChanged(currentValues()); }));
-    if (auto* doubleField = qobject_cast<QDoubleSpinBox*>(r.field)) {
-      connectionManager.addConnection(connect(doubleField, &QDoubleSpinBox::valueChanged, this,
-                                              [this, row, onChanged] { onFieldChanged(row, onChanged); }));
-    } else if (auto* intField = qobject_cast<QSpinBox*>(r.field)) {
-      connectionManager.addConnection(
-          connect(intField, &QSpinBox::valueChanged, this, [this, row, onChanged] { onFieldChanged(row, onChanged); }));
+    connectionManager.bind(r.slider, &QAbstractSlider::valueChanged, this,
+                           [this, row, onChanged](int value) { onSliderChanged(row, value, onChanged); });
+    connectionManager.bind(r.slider, &QAbstractSlider::sliderReleased, this, [this, onChanged] { onChanged(currentValues()); });
+    auto edited = [this, row, onChanged] { onFieldChanged(row, onChanged); };
+    if (auto* field = qobject_cast<QDoubleSpinBox*>(r.field)) {
+      connectionManager.bind(field, &QDoubleSpinBox::valueChanged, this, edited);
+    } else if (auto* field = qobject_cast<QSpinBox*>(r.field)) {
+      connectionManager.bind(field, &QSpinBox::valueChanged, this, edited);
     }
   }
-  connectionManager.addConnection(
-      connect(m_keepWhiteCB, &QAbstractButton::clicked, this, [this, onChanged] { onChanged(currentValues()); }));
+  connectionManager.bind(m_keepWhiteCB, &QAbstractButton::clicked, this, [this, onChanged] { onChanged(currentValues()); });
 }
 
 int PhotoAdjustmentsControls::sliderValueFor(const int row, const PhotoAdjustments& adjustments) const {

@@ -7,7 +7,7 @@ add_processing_filter(page_layout NEXT output
     OrderBySizeProvider.cpp OrderBySizeProvider.h
     Guide.cpp Guide.h
   UI
-    AlignmentControls.h
+    AlignmentControls.h MarginPair.h
     Thumbnail.cpp Thumbnail.h
     ApplyDialog.h
     ApplyMarginsDialog.h

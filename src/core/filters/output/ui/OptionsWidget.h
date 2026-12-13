@@ -4,8 +4,6 @@
 #ifndef SCANTAILOR_OUTPUT_OPTIONSWIDGET_H_
 #define SCANTAILOR_OUTPUT_OPTIONSWIDGET_H_
 
-#include <ConnectionManager.h>
-
 #include <QTimer>
 #include <memory>
 #include <set>
@@ -19,9 +17,8 @@
 #include "../SplittingOptions.h"
 #include "Dpi.h"
 #include "EnhancementControls.h"
-#include "FilterOptionsWidget.h"
+#include "PageOptionsWidget.h"
 #include "PageId.h"
-#include "PageSelectionAccessor.h"
 #include "ui_OptionsWidget.h"
 
 struct ProcessingOptions;
@@ -39,7 +36,7 @@ class PhotoAdjustments;
 class PhotoAdjustmentsControls;
 class Settings;
 
-class OptionsWidget : public FilterOptionsWidget, private Ui::OptionsWidget {
+class OptionsWidget : public PageOptionsWidget, private Ui::OptionsWidget {
   Q_OBJECT
   friend class ::TestOutputQt;
 
@@ -189,8 +186,6 @@ class OptionsWidget : public FilterOptionsWidget, private Ui::OptionsWidget {
 
   void reloadIfNecessary();
 
-  void invalidateThumbnails(const std::set<PageId>& pages);
-
   // After settings were applied to the pages: their thumbnails, and the current page if among them.
   void pagesChanged(const std::set<PageId>& pages);
 
@@ -210,7 +205,7 @@ class OptionsWidget : public FilterOptionsWidget, private Ui::OptionsWidget {
   /** The original background is only kept behind a black and white foreground. */
   void updateOriginalBackgroundEnabled();
 
-  void setupUiConnections();
+  void setupUiConnections() override;
 
   void setupTiffCompressionPanel();
 
@@ -219,8 +214,6 @@ class OptionsWidget : public FilterOptionsWidget, private Ui::OptionsWidget {
   std::shared_ptr<Settings> m_settings;
   // The TIFF compression and the color mode detection of the project.
   std::shared_ptr<ProcessingOptions> m_processingOptions;
-  PageSelectionAccessor m_pageSelectionAccessor;
-  PageId m_pageId;
   Dpi m_outputDpi;
   ColorParams m_colorParams;
   SplittingOptions m_splittingOptions;
@@ -236,7 +229,6 @@ class OptionsWidget : public FilterOptionsWidget, private Ui::OptionsWidget {
   bool m_checkingDpi = false;
   PhotoAdjustmentsControls* m_photoAdjustmentsControls = nullptr;
 
-  ConnectionManager m_connectionManager;
   TiffCompressionPanel* m_tiffCompressionPanel = nullptr;
 };
 }  // namespace output

@@ -137,6 +137,38 @@ void TestPageLayoutQt::testThumbnailOfPage() {
   QVERIFY(typeid(afterItem) == typeid(Thumbnail));
 }
 
+void TestPageLayoutQt::testLinkedMarginsWithUnequalDpi() {
+  const ScopedUnits units(PIXELS);
+  const PageId page(ImageId("margins.png"));
+  const ImageInfo info(page.imageId(), ImageMetadata(QSize(1000, 1500), Dpi(254, 508)), 1, false, false);
+  auto pages = std::make_shared<ProjectPages>(std::vector<ImageInfo>{info}, Qt::LeftToRight);
+  auto settings = std::make_shared<Settings>();
+  const Margins initial(1, 2.123, 1, 2.123);
+  settings->setHardMarginsMM(page, initial);
+  settings->setPageAutoMarginsEnabled(page, false);
+  OptionsWidget widget(settings, pages, PageSelectionAccessor(nullptr));
+  int edits = 0;
+  connect(&widget, &OptionsWidget::marginsSetLocally, this, [&] { ++edits; });
+  widget.preUpdateUI(PageInfo(page, info.metadata, 1, false, false), initial, Alignment());
+  widget.postUpdateUI();
+  QCOMPARE(edits, 0);
+
+  auto* left = widget.findChild<QDoubleSpinBox*>("leftMarginSpinBox");
+  auto* bottom = widget.findChild<QDoubleSpinBox*>("bottomMarginSpinBox");
+  auto* link = widget.findChild<QToolButton*>("leftRightLink");
+  QVERIFY(left && bottom && link);
+  left->setValue(30);
+  QCOMPARE(widget.marginsMM().right(), 3.0);
+  QCOMPARE(widget.marginsMM().top(), initial.top());
+  bottom->setValue(80);
+  QCOMPARE(widget.marginsMM().top(), 4.0);
+  link->click();
+  left->setValue(50);
+  QCOMPARE(widget.marginsMM().left(), 5.0);
+  QCOMPARE(widget.marginsMM().right(), 3.0);
+  QCOMPARE(edits, 3);
+}
+
 void TestPageLayoutQt::testOptionsWidgetAlignmentButtonApplyMarginsAndCommonSizeGroup() {
   qRegisterMetaType<std::set<PageId>>("std::set<PageId>");
   auto settings = std::make_shared<Settings>();

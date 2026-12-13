@@ -14,6 +14,7 @@
 #include <list>
 #include <set>
 #include <filters/page_layout/ui/AlignmentControls.h>
+#include <filters/page_layout/ui/MarginPair.h>
 #include <utility>
 #include <vector>
 
@@ -65,14 +66,6 @@ class DefaultParamsDialog : public QDialog, private Ui::DefaultParamsDialog {
   void matchSizeModeChanged(int);
 
   void updateTargetSizeEnabled();
-
-  void topBottomLinkClicked();
-
-  void leftRightLinkClicked();
-
-  void horMarginsChanged(double val);
-
-  void vertMarginsChanged(double val);
 
   void colorModeChanged(output::ColorMode colorMode);
 
@@ -163,8 +156,6 @@ class DefaultParamsDialog : public QDialog, private Ui::DefaultParamsDialog {
 
   void setRotationPixmap();
 
-  void setLinkButtonLinked(QToolButton* button, bool linked);
-
   void loadParams(const DefaultParams& stored);
 
   std::unique_ptr<DefaultParams> buildParams() const;
@@ -192,10 +183,8 @@ class DefaultParamsDialog : public QDialog, private Ui::DefaultParamsDialog {
 
   void updateEqualizeIlluminationDisplay();
 
-  QIcon m_chainIcon;
-  QIcon m_brokenChainIcon;
-  bool m_leftRightLinkEnabled;
-  bool m_topBottomLinkEnabled;
+  page_layout::MarginPair m_horizontalMargins;
+  page_layout::MarginPair m_verticalMargins;
   OrthogonalRotation m_orthogonalRotation;
   page_layout::AlignmentControls m_alignmentControls;
   DefaultParamsProfileManager m_profileManager;
@@ -236,7 +225,7 @@ class DefaultParamsDialog : public QDialog, private Ui::DefaultParamsDialog {
   QTimer m_hintBlinkTimer;
   int m_hintBlinkStep = 0;
 
-  ConnectionManager m_connectionManager;
+  ConnectionManager m_links;
 };
 
 
