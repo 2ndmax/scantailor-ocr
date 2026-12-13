@@ -3,7 +3,6 @@
 
 #include "Task.h"
 #include "TaskResult.h"
-#include "UiData.h"
 
 #include <utility>
 
@@ -136,13 +135,7 @@ FilterResultPtr Task::process(const TaskStatus& status, const FilterData& data) 
     break;
   }
 
-  UiData uiData;
-  uiData.setDependencies(deps);
   const PageLayout& layout = record.params()->pageLayout();
-  uiData.setLayoutTypeAutoDetected(record.combinedLayoutType() == AUTO_LAYOUT_TYPE);
-  uiData.setPageLayout(layout);
-  uiData.setSplitLineMode(record.params()->splitLineMode());
-
   m_pages->setLayoutTypeFor(m_pageInfo.imageId(), Utils::toPageLayoutType(layout));
 
   if (m_nextTask != nullptr) {
@@ -157,7 +150,8 @@ FilterResultPtr Task::process(const TaskStatus& status, const FilterData& data) 
     return std::make_shared<PageResult>(m_filter, m_pageInfo.id());
   }
   return std::make_shared<TaskResult>(m_filter, m_pages, std::move(m_dbg), data.origImage(), m_pageInfo, data.xform(),
-                                      uiData);
+                                      Params(layout, deps, record.params()->splitLineMode()),
+                                      record.combinedLayoutType() == AUTO_LAYOUT_TYPE);
 }  // Task::process
 
 void Task::recordPreCropArea(const Params& params, const QPolygonF& origPreCropArea) {

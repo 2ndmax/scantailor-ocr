@@ -3,7 +3,7 @@
 
 #include "Task.h"
 #include "TaskResult.h"
-#include "UiData.h"
+#include "PhysSizeCalc.h"
 
 #include <utility>
 
@@ -55,16 +55,8 @@ FilterResultPtr Task::process(const TaskStatus& status, const FilterData& data) 
 
   const PhysSizeCalc physSizeCalc(data.xform());
 
-  bool needUpdateContentBox = false;
-  bool needUpdatePageBox = false;
-
-  if (!params) {
-    // Nothing is known about this page yet, so everything has to be worked out. Note that
-    // compatibleWith() below is what fills the two flags in, and it isn't reached in this case.
-    needUpdateContentBox = true;
-    needUpdatePageBox = true;
-  }
-
+  bool needUpdateContentBox = !params;
+  bool needUpdatePageBox = !params;
   if (!params || !deps.compatibleWith(params->dependencies(), &needUpdateContentBox, &needUpdatePageBox)) {
     QRectF pageRect(newParams.pageRect());
     QRectF contentRect(newParams.contentRect());
@@ -133,36 +125,24 @@ FilterResultPtr Task::process(const TaskStatus& status, const FilterData& data) 
       if (contentRect.isValid()) {
         contentRect &= pageRect;
       }
-
-      newParams.setContentRect(contentRect);
-      newParams.setContentSizeMM(physSizeCalc.sizeMM(contentRect));
-    } else if (contentRect.isValid()) {
+    }
+    if (needUpdateContentBox || contentRect.isValid()) {
       newParams.setContentRect(contentRect);
       newParams.setContentSizeMM(physSizeCalc.sizeMM(contentRect));
     }
   }
-
-  UiData uiData;
-  uiData.setSizeCalc(physSizeCalc);
-  uiData.setContentRect(newParams.contentRect());
-  uiData.setPageRect(newParams.pageRect());
-  uiData.setDependencies(deps);
-  uiData.setContentDetectionMode(newParams.contentDetectionMode());
-  uiData.setPageDetectionMode(newParams.pageDetectionMode());
-  uiData.setFineTuneCornersEnabled(newParams.isFineTuningEnabled());
-  uiData.setDetectionOptions(newParams.detectionOptions());
 
   m_settings->setPageParams(m_pageId, newParams);
 
   status.throwIfCancelled();
 
   if (m_nextTask) {
-    return m_nextTask->process(status, FilterData(data, data.xform()), uiData.pageRect(), uiData.contentRect());
+    return m_nextTask->process(status, FilterData(data, data.xform()), newParams.pageRect(), newParams.contentRect());
   } else if (m_batchProcessing) {
     return std::make_shared<PageResult>(m_filter, m_pageId);
   } else {
     return std::make_shared<TaskResult>(m_filter, m_pageId, std::move(m_dbg), data.origImage(), data.xform(),
-                                        ContentMask(data.grayImageBlackOnWhite(), data.xform(), status), uiData);
+                                        ContentMask(data.grayImageBlackOnWhite(), data.xform(), status), newParams);
   }
 }  // Task::process
 }  // namespace select_content

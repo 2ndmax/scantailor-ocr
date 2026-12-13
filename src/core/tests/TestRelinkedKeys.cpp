@@ -90,7 +90,7 @@ BOOST_AUTO_TEST_CASE(test_output_settings_relink_every_table) {
   BOOST_TEST(!settings.getOutputParams(page));
   const std::unique_ptr<output::OutputParams> movedOutput(settings.getOutputParams(moved));
   BOOST_REQUIRE(movedOutput);
-  BOOST_TEST(movedOutput->outputImageParams().despeckleLevel() == 1.5);
+  BOOST_TEST(movedOutput->outputImageParams().params().despeckleLevel() == 1.5);
 }
 
 namespace {

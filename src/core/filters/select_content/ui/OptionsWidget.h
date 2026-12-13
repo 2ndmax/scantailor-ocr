@@ -15,7 +15,6 @@
 #include "../Dependencies.h"
 #include "../Params.h"
 #include "../PhysSizeCalc.h"
-#include "../UiData.h"
 #include "PageOptionsWidget.h"
 #include "PageId.h"
 #include "ui_OptionsWidget.h"
@@ -38,7 +37,7 @@ class OptionsWidget : public PageOptionsWidget, public UnitsListener, private Ui
 
   void preUpdateUI(const PageInfo& pageInfo);
 
-  void postUpdateUI(const UiData& uiData);
+  void postUpdateUI(const Params& params, const PhysSizeCalc& sizeCalc);
 
   void onUnitsChanged(Units units) override;
 
@@ -90,7 +89,8 @@ class OptionsWidget : public PageOptionsWidget, public UnitsListener, private Ui
   std::shared_ptr<Settings> m_settings;
   // The start values of the project, for pages without detection settings of their own.
   std::shared_ptr<const select_content::SelectContentParams> m_defaultParams;
-  UiData m_uiData;
+  Params m_params{Dependencies()};
+  PhysSizeCalc m_sizeCalc;
   Dpi m_dpi;
 };
 

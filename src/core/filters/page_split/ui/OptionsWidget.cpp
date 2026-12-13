@@ -51,7 +51,7 @@ void OptionsWidget::preUpdateUI(const PageId& pageId) {
   auto block = m_links.block();
 
   m_pageId = pageId;
-  m_uiDataValid = false;
+  m_paramsValid = false;
   const Settings::Record record(m_settings->getPageRecord(pageId.imageId()));
   const LayoutType layoutType(record.combinedLayoutType());
 
@@ -99,11 +99,11 @@ void OptionsWidget::preUpdateUI(const PageId& pageId) {
   leftFirstBtn->setChecked(!rightFirst);
 }  // OptionsWidget::preUpdateUI
 
-void OptionsWidget::postUpdateUI(const UiData& uiData) {
+void OptionsWidget::postUpdateUI(const Params& params, bool autoLayout) {
   auto block = m_links.block();
 
-  m_uiData = uiData;
-  m_uiDataValid = true;
+  m_params = params;
+  m_paramsValid = true;
 
   applyToBtn->setEnabled(true);
   layoutAutoBtn->setEnabled(true);
@@ -111,13 +111,13 @@ void OptionsWidget::postUpdateUI(const UiData& uiData) {
   autoBtn->setEnabled(true);
   manualBtn->setEnabled(true);
 
-  if (uiData.splitLineMode() == MODE_AUTO) {
+  if (params.splitLineMode() == MODE_AUTO) {
     autoBtn->setChecked(true);
   } else {
     manualBtn->setChecked(true);
   }
 
-  const PageLayout::Type layoutType = uiData.pageLayout().type();
+  const PageLayout::Type layoutType = params.pageLayout().type();
 
   switch (layoutType) {
     case PageLayout::SINGLE_PAGE_UNCUT:
@@ -133,7 +133,7 @@ void OptionsWidget::postUpdateUI(const UiData& uiData) {
 
   splitLineGroup->setEnabled(layoutType != PageLayout::SINGLE_PAGE_UNCUT);
 
-  setLayoutModeButtons(uiData.layoutTypeAutoDetected());
+  setLayoutModeButtons(autoLayout);
 }  // OptionsWidget::postUpdateUI
 
 void OptionsWidget::setLayoutModeButtons(const bool autoMode) {
@@ -155,15 +155,15 @@ void OptionsWidget::layoutAutoToggled(const bool checked) {
 void OptionsWidget::layoutManualToggled(const bool checked) {
   if (checked) {
     // Keeps the page type shown, which was detected automatically.
-    layoutTypeSet(m_pageId, {m_pageId}, m_uiData.pageLayout().toLayoutType(), false);
+    layoutTypeSet(m_pageId, {m_pageId}, m_params.pageLayout().toLayoutType(), false);
   }
 }
 
 void OptionsWidget::pageLayoutSetExternally(const PageLayout& pageLayout) {
   auto block = m_links.block();
 
-  m_uiData.setPageLayout(pageLayout);
-  m_uiData.setSplitLineMode(MODE_MANUAL);
+  m_params.setPageLayout(pageLayout);
+  m_params.setSplitLineMode(MODE_MANUAL);
   commitCurrentParams();
 
   manualBtn->setChecked(true);
@@ -202,11 +202,11 @@ void OptionsWidget::layoutTypeButtonToggled(const bool checked) {
   // so only the page type is stored and the page is processed again.
   // The same from "page plus offcut" to "two pages": neither cut of that layout is a
   // split line (one may be the image edge), so the split line is detected anew.
-  const bool fromPagePlusOffcut = m_uiDataValid && (m_uiData.pageLayout().type() == PageLayout::SINGLE_PAGE_CUT);
-  const bool missingCutterLine = !m_uiDataValid || m_uiData.pageLayout().cutterLine(0).isNull()
-                                 || (m_uiData.pageLayout().cutterLine(0).length() <= 1e-9);
-  if (!m_uiDataValid || (lt == PAGE_PLUS_OFFCUT) || ((lt == TWO_PAGES) && (fromPagePlusOffcut || missingCutterLine))
-      || ((lt != SINGLE_PAGE_UNCUT) && (m_uiData.splitLineMode() == MODE_AUTO))) {
+  const bool fromPagePlusOffcut = m_paramsValid && (m_params.pageLayout().type() == PageLayout::SINGLE_PAGE_CUT);
+  const bool missingCutterLine = !m_paramsValid || m_params.pageLayout().cutterLine(0).isNull()
+                                 || (m_params.pageLayout().cutterLine(0).length() <= 1e-9);
+  if (!m_paramsValid || (lt == PAGE_PLUS_OFFCUT) || ((lt == TWO_PAGES) && (fromPagePlusOffcut || missingCutterLine))
+      || ((lt != SINGLE_PAGE_UNCUT) && (m_params.splitLineMode() == MODE_AUTO))) {
     m_settings->updatePage(m_pageId.imageId(), update);
     emit reloadRequested();
   } else {
@@ -218,17 +218,14 @@ void OptionsWidget::layoutTypeButtonToggled(const bool checked) {
       newLayoutType = PageLayout::TWO_PAGES;
     }
 
-    PageLayout newLayout(m_uiData.pageLayout());
+    PageLayout newLayout(m_params.pageLayout());
     newLayout.setType(newLayoutType);
-    Dependencies newDeps(m_uiData.dependencies());
+    Dependencies newDeps(m_params.dependencies());
     newDeps.setLayoutType(lt);
-    const Params newParams(newLayout, newDeps, m_uiData.splitLineMode());
-
-    update.setParams(newParams);
+    m_params.setPageLayout(newLayout);
+    m_params.setDependencies(newDeps);
+    update.setParams(m_params);
     m_settings->updatePage(m_pageId.imageId(), update);
-
-    m_uiData.setPageLayout(newLayout);
-    m_uiData.setDependencies(newDeps);
 
     emit pageLayoutSetLocally(newLayout);
     emit invalidateThumbnail(m_pageId);
@@ -321,10 +318,10 @@ void OptionsWidget::splitLineModeChanged(const bool autoMode) {
     Settings::UpdateAction update;
     update.clearParams();
     m_settings->updatePage(m_pageId.imageId(), update);
-    m_uiData.setSplitLineMode(MODE_AUTO);
+    m_params.setSplitLineMode(MODE_AUTO);
     emit reloadRequested();
   } else {
-    m_uiData.setSplitLineMode(MODE_MANUAL);
+    m_params.setSplitLineMode(MODE_MANUAL);
     commitCurrentParams();
   }
 }
@@ -382,9 +379,8 @@ void OptionsWidget::pageOrderToggled(const bool rightFirst) {
 }
 
 void OptionsWidget::commitCurrentParams() {
-  const Params params(m_uiData.pageLayout(), m_uiData.dependencies(), m_uiData.splitLineMode());
   Settings::UpdateAction update;
-  update.setParams(params);
+  update.setParams(m_params);
   m_settings->updatePage(m_pageId.imageId(), update);
 }
 

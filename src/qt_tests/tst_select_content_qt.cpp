@@ -25,7 +25,6 @@
 #include <filters/select_content/SelectContentParams.h>
 #include <filters/select_content/Settings.h>
 #include <filters/select_content/Task.h>
-#include <filters/select_content/UiData.h>
 #include <filters/select_content/ui/ApplyDialog.h>
 #include <filters/select_content/ui/ImageView.h>
 #include <filters/select_content/ui/OptionsWidget.h>
@@ -54,8 +53,8 @@ QPolygonF outline() {
 }
 
 /** A page whose content box was detected automatically with \p detectedWith. */
-UiData detectedPage(const std::optional<DetectionOptions>& detectedWith) {
-  UiData data;
+Params detectedPage(const std::optional<DetectionOptions>& detectedWith) {
+  Params data{Dependencies()};
   data.setContentRect(QRectF(50, 50, 500, 700));
   data.setPageRect(QRectF(0, 0, 600, 800));
   data.setContentDetectionMode(MODE_AUTO);
@@ -84,9 +83,9 @@ struct Panel {
   OptionsWidget widget{settings, std::make_shared<select_content::SelectContentParams>(),
                        PageSelectionAccessor(nullptr)};
 
-  explicit Panel(const UiData& data) {
+  explicit Panel(const Params& data) {
     widget.preUpdateUI(PageInfo(PAGE, ImageMetadata(QSize(600, 800), Dpi(300, 300)), 1, false, false));
-    widget.postUpdateUI(data);
+    widget.postUpdateUI(data, PhysSizeCalc());
   }
 
   QSpinBox* fillFactor() const { return widget.findChild<QSpinBox*>("fillFactorSpinBox"); }
@@ -112,7 +111,7 @@ void TestSelectContentQt::testSizeFieldsSetDecimalsStepAndUnit() {
     int decimals;
     double step;
   } formats[] = {{PIXELS, 0, 1.0}, {MILLIMETRES, 1, 1.0}, {CENTIMETRES, 2, 0.01}, {INCHES, 2, 0.01}};
-  Panel panel{UiData()};
+  Panel panel{Params(Dependencies())};
   for (const auto& format : formats) {
     const ScopedUnits scopedUnits(format.units);
     for (const char* name : {"widthSpinBox", "heightSpinBox"}) {
@@ -195,7 +194,7 @@ void TestSelectContentQt::testApplySelectionPreservesManualBoxes() {
   // P7-02: Eccentric manual page box copied onto processed target keeps its position after Task::process,
   // and target's manual content box is not shifted by stale delta.
   {
-    UiData sourceData;
+    Params sourceData{Dependencies()};
     sourceData.setPageRect(QRectF(20, 40, 200, 300));
     sourceData.setContentRect(QRectF(30, 50, 150, 200));
     sourceData.setPageDetectionMode(MODE_MANUAL);
@@ -227,7 +226,7 @@ void TestSelectContentQt::testApplySelectionPreservesManualBoxes() {
 
   // P7-03: applyContentBox without applyPageBox does not shift manual content box when target pageRect is invalid.
   {
-    UiData sourceData;
+    Params sourceData{Dependencies()};
     sourceData.setPageRect(QRectF(50, 60, 500, 700));
     sourceData.setContentRect(QRectF(100, 120, 300, 400));
     sourceData.setPageDetectionMode(MODE_AUTO);

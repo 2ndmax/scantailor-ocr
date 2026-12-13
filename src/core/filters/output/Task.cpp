@@ -172,7 +172,7 @@ Task::OutputPaths Task::resolveOutputPaths() const {
 void Task::resetAutoPictureZonesIfShapeChanged(const Params& params) const {
   const std::unique_ptr<OutputParams> storedOutputParams(m_settings->getOutputParams(m_pageId));
   if (storedOutputParams
-      && storedOutputParams->outputImageParams().getPictureShapeOptions() != params.pictureShapeOptions()) {
+      && storedOutputParams->outputImageParams().params().pictureShapeOptions() != params.pictureShapeOptions()) {
     // if picture shape options changed, reset auto picture zones
     OutputProcessingParams outputProcessingParams = m_settings->getOutputProcessingParams(m_pageId);
     outputProcessingParams.setAutoZonesFound(false);
@@ -468,10 +468,7 @@ FilterResultPtr Task::process(const TaskStatus& status, const FilterData& data, 
 
   const OutputGenerator generator(newXform, contentRectPhys);
   OutputImageParams newOutputImageParams(generator.outputImageSize(), generator.outputContentRect(), newXform,
-                                         params.outputDpi(), params.colorParams(), params.splittingOptions(),
-                                         params.dewarpingOptions(), params.distortionModel(), params.depthPerception(),
-                                         params.despeckleLevel(), params.pictureShapeOptions(),
-                                         m_settings->getOutputProcessingParams(m_pageId), params.isBlackOnWhite());
+                                         params, m_settings->getOutputProcessingParams(m_pageId));
 
   ZoneSet newPictureZones(m_settings->pictureZonesForPage(m_pageId));
   const ZoneSet newFillZones(m_settings->fillZonesForPage(m_pageId));

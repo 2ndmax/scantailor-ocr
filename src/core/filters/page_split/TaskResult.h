@@ -10,7 +10,7 @@
 #include "Filter.h"
 #include "PageViewResult.h"
 #include "PageInfo.h"
-#include "UiData.h"
+#include "Params.h"
 
 class ProjectPages;
 
@@ -27,20 +27,25 @@ class TaskResult : public PageViewResult {
              const QImage& image,
              const PageInfo& pageInfo,
              const ImageTransformation& xform,
-             const UiData& uiData)
+             const Params& params,
+             bool autoLayout)
       : PageViewResult(std::move(filter), pageInfo.id(), std::move(dbgImg), image, xform),
         m_pages(std::move(pages)),
         m_pageInfo(pageInfo),
-        m_uiData(uiData) {}
+        m_params(params),
+        m_autoLayout(autoLayout) {}
 
   const std::shared_ptr<ProjectPages>& pages() const { return m_pages; }
   const PageInfo& pageInfo() const { return m_pageInfo; }
-  const UiData& uiData() const { return m_uiData; }
+  const Params& params() const { return m_params; }
+
+  bool autoLayout() const { return m_autoLayout; }
 
  private:
   std::shared_ptr<ProjectPages> m_pages;
   PageInfo m_pageInfo;
-  UiData m_uiData;
+  Params m_params;
+  bool m_autoLayout;
 };
 }  // namespace page_split
 #endif  // ifndef SCANTAILOR_PAGE_SPLIT_TASKRESULT_H_

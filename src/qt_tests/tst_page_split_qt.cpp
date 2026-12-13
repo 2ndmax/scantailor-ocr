@@ -13,7 +13,6 @@
 #include <filters/page_split/PageLayout.h>
 #include <filters/page_split/Params.h>
 #include <filters/page_split/Settings.h>
-#include <filters/page_split/UiData.h>
 #include <filters/page_split/ui/ImageView.h>
 #include <filters/page_split/ui/OptionsWidget.h>
 #include <filters/page_split/ui/Thumbnail.h>
@@ -153,14 +152,12 @@ void TestPageSplitQt::testReloadsWhenSwitchingFromUncutWithMissingCutter() {
   }
   QVERIFY(uncutAfterXml.cutterLine(0).isNull());
 
-  UiData uiData;
-  uiData.setPageLayout(uncutAfterXml);
-  uiData.setDependencies(Dependencies(QSize(200, 300), OrthogonalRotation(), QPolygonF(outline), SINGLE_PAGE_UNCUT));
-  uiData.setSplitLineMode(MODE_MANUAL);
-  uiData.setLayoutTypeAutoDetected(false);
-
-  panel.preUpdateUI(page.id());
-  panel.postUpdateUI(uiData);
+  const auto manualLayout = [&](const PageLayout& layout, LayoutType type) {
+    panel.preUpdateUI(page.id());
+    panel.postUpdateUI(Params(layout, Dependencies(QSize(200, 300), OrthogonalRotation(), QPolygonF(outline), type),
+                              MODE_MANUAL), false);
+  };
+  manualLayout(uncutAfterXml, SINGLE_PAGE_UNCUT);
 
   QSignalSpy reloadSpy(&panel, &OptionsWidget::reloadRequested);
   auto* const twoPagesBtn = panel.findChild<QToolButton*>("twoPagesBtn");
@@ -171,13 +168,7 @@ void TestPageSplitQt::testReloadsWhenSwitchingFromUncutWithMissingCutter() {
   QVERIFY(!reloadedRecord.params());
 
   // Local toggle from TWO_PAGES -> SINGLE_PAGE_UNCUT with valid cutter updates stored dependencies too.
-  UiData twoPagesUiData;
-  twoPagesUiData.setPageLayout(PageLayout(outline, QLineF(100, 0, 100, 300)));
-  twoPagesUiData.setDependencies(Dependencies(QSize(200, 300), OrthogonalRotation(), QPolygonF(outline), TWO_PAGES));
-  twoPagesUiData.setSplitLineMode(MODE_MANUAL);
-  twoPagesUiData.setLayoutTypeAutoDetected(false);
-  panel.preUpdateUI(page.id());
-  panel.postUpdateUI(twoPagesUiData);
+  manualLayout(PageLayout(outline, QLineF(100, 0, 100, 300)), TWO_PAGES);
 
   reloadSpy.clear();
   auto* const uncutBtn = panel.findChild<QToolButton*>("singlePageUncutBtn");

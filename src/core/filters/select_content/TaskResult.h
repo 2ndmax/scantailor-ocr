@@ -10,7 +10,7 @@
 #include "ContentMask.h"
 #include "Filter.h"
 #include "PageViewResult.h"
-#include "UiData.h"
+#include "Params.h"
 
 namespace select_content {
 
@@ -25,17 +25,17 @@ class TaskResult : public PageViewResult {
              const QImage& image,
              const ImageTransformation& xform,
              const ContentMask& contentMask,
-             const UiData& uiData)
+             const Params& params)
       : PageViewResult(std::move(filter), pageId, std::move(dbg), image, xform),
         m_contentMask(contentMask),
-        m_uiData(uiData) {}
+        m_params(params) {}
 
   const ContentMask& contentMask() const { return m_contentMask; }
-  const UiData& uiData() const { return m_uiData; }
+  const Params& params() const { return m_params; }
 
  private:
   ContentMask m_contentMask;
-  UiData m_uiData;
+  Params m_params;
 };
 }  // namespace select_content
 #endif  // ifndef SCANTAILOR_SELECT_CONTENT_TASKRESULT_H_

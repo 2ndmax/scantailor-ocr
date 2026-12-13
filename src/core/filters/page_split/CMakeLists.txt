@@ -9,7 +9,6 @@ add_processing_filter(page_split NEXT deskew
     PageLayoutEstimator.cpp PageLayoutEstimator.h
     VertLineFinder.cpp VertLineFinder.h
     PageSplitParams.cpp PageSplitParams.h
-    UiData.h
     LayoutType.cpp LayoutType.h
     OrderBySplitTypeProvider.cpp OrderBySplitTypeProvider.h
     PageLayoutAdapter.cpp PageLayoutAdapter.h

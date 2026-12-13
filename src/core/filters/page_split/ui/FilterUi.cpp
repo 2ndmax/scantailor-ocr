@@ -29,11 +29,11 @@ class FilterUi final : public StageUi<Filter, OptionsWidget, TaskResult, Thumbna
   void prepare(OptionsWidget& widget, const PageInfo& pageInfo) override { widget.preUpdateUI(pageInfo.id()); }
 
   void showPage(TaskResult* pageResult, OptionsWidget* optWidget, FilterUiInterface* ui) override {
-    optWidget->postUpdateUI(pageResult->uiData());
+    optWidget->postUpdateUI(pageResult->params(), pageResult->autoLayout());
     ui->setOptionsWidget(optWidget, ui->KEEP_OWNERSHIP);
 
     auto view = new ImageView(pageResult->image(), pageResult->downscaledImage(), pageResult->xform(),
-                              pageResult->uiData().pageLayout(), pageResult->pages(), pageResult->pageInfo().imageId(),
+                              pageResult->params().pageLayout(), pageResult->pages(), pageResult->pageInfo().imageId(),
                               pageResult->pageInfo().leftHalfRemoved(), pageResult->pageInfo().rightHalfRemoved());
     ui->setImageWidget(view, ui->TRANSFER_OWNERSHIP, pageResult->dbg());
 

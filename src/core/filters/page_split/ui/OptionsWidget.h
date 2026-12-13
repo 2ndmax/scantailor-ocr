@@ -12,7 +12,7 @@
 #include "../LayoutType.h"
 #include "../PageLayout.h"
 #include "../SplitDetectionMethod.h"
-#include "../UiData.h"
+#include "../Params.h"
 #include "AutoManualMode.h"
 #include "PageOptionsWidget.h"
 #include "ImageId.h"
@@ -35,7 +35,7 @@ class OptionsWidget : public PageOptionsWidget, private Ui::OptionsWidget {
 
   void preUpdateUI(const PageId& pageId);
 
-  void postUpdateUI(const UiData& uiData);
+  void postUpdateUI(const Params& params, bool autoLayout);
 
  signals:
 
@@ -86,9 +86,9 @@ class OptionsWidget : public PageOptionsWidget, private Ui::OptionsWidget {
 
   std::shared_ptr<Settings> m_settings;
   std::shared_ptr<ProjectPages> m_pages;
-  UiData m_uiData;
-  // False between preUpdateUI() and postUpdateUI(): m_uiData still belongs to the previous page.
-  bool m_uiDataValid = false;
+  Params m_params{PageLayout(), Dependencies(), MODE_AUTO};
+  // False between preUpdateUI() and postUpdateUI(): m_params still belongs to the previous page.
+  bool m_paramsValid = false;
 };
 
 }  // namespace page_split

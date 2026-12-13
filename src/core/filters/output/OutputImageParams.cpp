@@ -16,29 +16,13 @@ namespace output {
 OutputImageParams::OutputImageParams(const QSize& outImageSize,
                                      const QRect& contentRect,
                                      ImageTransformation xform,
-                                     const Dpi& dpi,
-                                     const ColorParams& colorParams,
-                                     const SplittingOptions& splittingOptions,
-                                     const DewarpingOptions& dewarpingOptions,
-                                     const dewarping::DistortionModel& distortionModel,
-                                     const DepthPerception& depthPerception,
-                                     const double despeckleLevel,
-                                     const PictureShapeOptions& pictureShapeOptions,
-                                     const OutputProcessingParams& outputProcessingParams,
-                                     bool isBlackOnWhite)
+                                     const Params& params,
+                                     const OutputProcessingParams& processing)
     : m_size(outImageSize),
       m_contentRect(contentRect),
       m_cropArea(xform.resultingPreCropArea()),
-      m_dpi(dpi),
-      m_colorParams(colorParams),
-      m_splittingOptions(splittingOptions),
-      m_pictureShapeOptions(pictureShapeOptions),
-      m_distortionModel(distortionModel),
-      m_depthPerception(depthPerception),
-      m_dewarpingOptions(dewarpingOptions),
-      m_despeckleLevel(despeckleLevel),
-      m_outputProcessingParams(outputProcessingParams),
-      m_blackOnWhite(isBlackOnWhite) {
+      m_params(params),
+      m_outputProcessingParams(processing) {
   // For historical reasons, we disregard post-cropping and post-scaling here.
   xform.setPostCropArea(QPolygonF());  // Resets post-scale as well.
   m_partialXform = xform.transform();
@@ -49,16 +33,18 @@ OutputImageParams::OutputImageParams(const QDomElement& el)
       m_contentRect(XmlUnmarshaller::rect(el.namedItem("content-rect").toElement())),
       m_cropArea(XmlUnmarshaller::polygonF(el.namedItem("crop-area").toElement())),
       m_partialXform(el.namedItem("partial-xform").toElement()),
-      m_dpi(el.namedItem("dpi").toElement()),
-      m_colorParams(el.namedItem("color-params").toElement()),
-      m_splittingOptions(el.namedItem("splitting").toElement()),
-      m_pictureShapeOptions(el.namedItem("picture-shape-options").toElement()),
-      m_distortionModel(el.namedItem("distortion-model").toElement()),
-      m_depthPerception(el.attribute("depthPerception")),
-      m_dewarpingOptions(el.namedItem("dewarping-options").toElement()),
-      m_despeckleLevel(XmlUnmarshaller::number(el, "despeckleLevel")),
-      m_outputProcessingParams(el.namedItem("processing-params").toElement()),
-      m_blackOnWhite(el.attribute("blackOnWhite", "1") != "0") {}
+      // Cache entries describe what was rendered. Keep raw DPI and level instead of
+      // substituting the defaults used when loading editable page settings.
+      m_params(Dpi(el.namedItem("dpi").toElement()), ColorParams(el.namedItem("color-params").toElement()),
+               SplittingOptions(el.namedItem("splitting").toElement()),
+               PictureShapeOptions(el.namedItem("picture-shape-options").toElement()),
+               dewarping::DistortionModel(el.namedItem("distortion-model").toElement()),
+               DepthPerception(el.attribute("depthPerception")),
+               DewarpingOptions(el.namedItem("dewarping-options").toElement()),
+               XmlUnmarshaller::number(el, "despeckleLevel")),
+      m_outputProcessingParams(el.namedItem("processing-params").toElement()) {
+  m_params.setBlackOnWhite(el.attribute("blackOnWhite", "1") != "0");
+}
 
 QDomElement OutputImageParams::toXml(QDomDocument& doc, const QString& name) const {
   XmlMarshaller marshaller(doc);
@@ -68,104 +54,56 @@ QDomElement OutputImageParams::toXml(QDomDocument& doc, const QString& name) con
   el.appendChild(marshaller.rect(m_contentRect, "content-rect"));
   el.appendChild(marshaller.polygonF(m_cropArea, "crop-area"));
   el.appendChild(m_partialXform.toXml(doc, "partial-xform"));
-  el.appendChild(m_dpi.toXml(doc, "dpi"));
-  el.appendChild(m_colorParams.toXml(doc, "color-params"));
-  el.appendChild(m_splittingOptions.toXml(doc, "splitting"));
-  el.appendChild(m_pictureShapeOptions.toXml(doc, "picture-shape-options"));
-  el.appendChild(m_distortionModel.toXml(doc, "distortion-model"));
-  el.setAttribute("depthPerception", m_depthPerception.toString());
-  el.appendChild(m_dewarpingOptions.toXml(doc, "dewarping-options"));
-  el.setAttribute("despeckleLevel", Utils::doubleToString(m_despeckleLevel));
+  el.appendChild(m_params.outputDpi().toXml(doc, "dpi"));
+  el.appendChild(m_params.colorParams().toXml(doc, "color-params"));
+  el.appendChild(m_params.splittingOptions().toXml(doc, "splitting"));
+  el.appendChild(m_params.pictureShapeOptions().toXml(doc, "picture-shape-options"));
+  el.appendChild(m_params.distortionModel().toXml(doc, "distortion-model"));
+  el.setAttribute("depthPerception", m_params.depthPerception().toString());
+  el.appendChild(m_params.dewarpingOptions().toXml(doc, "dewarping-options"));
+  el.setAttribute("despeckleLevel", Utils::doubleToString(m_params.despeckleLevel()));
   el.appendChild(m_outputProcessingParams.toXml(doc, "processing-params"));
-  el.setAttribute("blackOnWhite", m_blackOnWhite ? "1" : "0");
+  el.setAttribute("blackOnWhite", m_params.isBlackOnWhite() ? "1" : "0");
   return el;
 }
 
+namespace {
+bool colorParamsMatch(const OutputOptions& a, const OutputOptions& b) {
+  const ColorParams& first = a.colorParams;
+  const ColorParams& second = b.colorParams;
+  const ColorMode mode = first.colorMode();
+  if (mode != second.colorMode() || first.colorCommonOptions() != second.colorCommonOptions()) {
+    return false;
+  }
+  if (mode != BLACK_AND_WHITE && first.photoAdjustments() != second.photoAdjustments()) {
+    return false;
+  }
+  if (mode == MIXED && a.splittingOptions != b.splittingOptions) {
+    return false;
+  }
+  return mode == COLOR_GRAYSCALE
+         || (a.despeckleLevel == b.despeckleLevel && first.blackWhiteOptions() == second.blackWhiteOptions());
+}
+}  // namespace
+
 bool OutputImageParams::matches(const OutputImageParams& other) const {
-  if (m_size != other.m_size) {
+  if (m_size != other.m_size || m_contentRect != other.m_contentRect || m_cropArea != other.m_cropArea
+      || !m_partialXform.matches(other.m_partialXform)) {
     return false;
   }
-
-  if (m_contentRect != other.m_contentRect) {
+  const OutputOptions& a = m_params.options();
+  const OutputOptions& b = other.m_params.options();
+  if (a.dpi != b.dpi || !colorParamsMatch(a, b) || a.pictureShapeOptions != b.pictureShapeOptions
+      || a.dewarpingOptions != b.dewarpingOptions) {
     return false;
   }
-
-  if (m_cropArea != other.m_cropArea) {
+  if (a.dewarpingOptions.dewarpingMode() != OFF
+      && (!m_params.distortionModel().matches(other.m_params.distortionModel())
+          || a.depthPerception.value() != b.depthPerception.value())) {
     return false;
   }
-
-  if (!m_partialXform.matches(other.m_partialXform)) {
-    return false;
-  }
-
-  if (m_dpi != other.m_dpi) {
-    return false;
-  }
-
-  if (!colorParamsMatch(m_colorParams, m_despeckleLevel, m_splittingOptions, other.m_colorParams,
-                        other.m_despeckleLevel, other.m_splittingOptions)) {
-    return false;
-  }
-
-  if (m_pictureShapeOptions != other.m_pictureShapeOptions) {
-    return false;
-  }
-
-  if (m_dewarpingOptions != other.m_dewarpingOptions) {
-    return false;
-  } else if (m_dewarpingOptions.dewarpingMode() != OFF) {
-    if (!m_distortionModel.matches(other.m_distortionModel)) {
-      return false;
-    }
-    if (m_depthPerception.value() != other.m_depthPerception.value()) {
-      return false;
-    }
-  }
-
-  if (m_outputProcessingParams != other.m_outputProcessingParams) {
-    return false;
-  }
-
-  if (m_blackOnWhite != other.m_blackOnWhite) {
-    return false;
-  }
-  return true;
-}  // OutputImageParams::matches
-
-bool OutputImageParams::colorParamsMatch(const ColorParams& cp1,
-                                         const double dl1,
-                                         const SplittingOptions& so1,
-                                         const ColorParams& cp2,
-                                         const double dl2,
-                                         const SplittingOptions& so2) {
-  if (cp1.colorMode() != cp2.colorMode()) {
-    return false;
-  }
-  if (cp1.colorMode() != BLACK_AND_WHITE && cp1.photoAdjustments() != cp2.photoAdjustments()) {
-    return false;
-  }
-
-  switch (cp1.colorMode()) {
-    case MIXED:
-      if (so1 != so2) {
-        return false;
-      }
-      // fall through
-    case BLACK_AND_WHITE:
-      if (cp1.blackWhiteOptions() != cp2.blackWhiteOptions()) {
-        return false;
-      }
-      if (dl1 != dl2) {
-        return false;
-      }
-      // fall through
-    case COLOR_GRAYSCALE:
-      if (cp1.colorCommonOptions() != cp2.colorCommonOptions()) {
-        return false;
-      }
-      break;
-  }
-  return true;
+  return m_outputProcessingParams == other.m_outputProcessingParams
+         && m_params.isBlackOnWhite() == other.m_params.isBlackOnWhite();
 }
 
 /*=============================== PartialXform =============================*/

@@ -8,14 +8,9 @@
 #include <memory>
 #include <set>
 
-#include "../ColorParams.h"
-#include "../DepthPerception.h"
-#include "../DewarpingOptions.h"
 #include "../ImageViewTab.h"
 #include "../LastImageViewTab.h"
-#include "../PictureShapeOptions.h"
-#include "../SplittingOptions.h"
-#include "Dpi.h"
+#include "../OutputOptions.h"
 #include "EnhancementControls.h"
 #include "PageOptionsWidget.h"
 #include "PageId.h"
@@ -214,13 +209,7 @@ class OptionsWidget : public PageOptionsWidget, private Ui::OptionsWidget {
   std::shared_ptr<Settings> m_settings;
   // The TIFF compression and the color mode detection of the project.
   std::shared_ptr<ProcessingOptions> m_processingOptions;
-  Dpi m_outputDpi;
-  ColorParams m_colorParams;
-  SplittingOptions m_splittingOptions;
-  PictureShapeOptions m_pictureShapeOptions;
-  DepthPerception m_depthPerception;
-  DewarpingOptions m_dewarpingOptions;
-  double m_despeckleLevel;
+  OutputOptions m_options;
   output::EnhancementControls m_enhancements;
   // Shared with the Filter, whose tasks prepare what the tab shows.
   std::shared_ptr<LastImageViewTab> m_lastTab;

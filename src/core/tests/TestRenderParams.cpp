@@ -40,6 +40,30 @@ ColorParams makeColorParams(const ColorMode mode, const bool normalizeBw, const 
 
 BOOST_AUTO_TEST_SUITE(RenderParamsTestSuite)
 
+BOOST_AUTO_TEST_CASE(test_output_cache_keeps_a_snapshot_and_compares_only_active_options) {
+  const ImageTransformation xform(QRectF(0, 0, 100, 100), Dpi(300, 300));
+  const auto snapshot = [&](const Params& params) {
+    return OutputImageParams(QSize(100, 100), QRect(0, 0, 100, 100), xform, params, OutputProcessingParams());
+  };
+  for (const ColorMode mode : {BLACK_AND_WHITE, COLOR_GRAYSCALE, MIXED}) {
+    Params params;
+    params.setColorParams(makeColorParams(mode, false, false));
+    const auto saved = snapshot(params);
+    QDomDocument doc;
+    const OutputImageParams loaded(saved.toXml(doc, "image"));
+    BOOST_CHECK(saved.matches(loaded));
+
+    params.setDespeckleLevel(2.5);
+    BOOST_CHECK_EQUAL(saved.matches(snapshot(params)), mode == COLOR_GRAYSCALE);
+    params = saved.params();
+    params.options().splittingOptions.setSplitOutput(!params.splittingOptions().isSplitOutput());
+    BOOST_CHECK_EQUAL(saved.matches(snapshot(params)), mode != MIXED);
+    params = saved.params();
+    params.setBlackOnWhite(false);
+    BOOST_CHECK(!saved.matches(snapshot(params)));
+  }
+}
+
 BOOST_AUTO_TEST_CASE(test_mixed_equalizes_pictures_only_with_text) {
   // In mixed mode the pictures are only equalized together with the text, whatever the stored
   // color setting is.
@@ -157,7 +181,7 @@ BOOST_AUTO_TEST_CASE(non_finite_numbers_in_a_project_file_give_finite_values) {
     }
     BOOST_CHECK_MESSAGE(std::isfinite(PhotoAdjustments(el).exposure()), value);
     BOOST_CHECK_MESSAGE(std::isfinite(DewarpingOptions(el).getPostDeskewAngle()), value);
-    BOOST_CHECK_MESSAGE(std::isfinite(OutputImageParams(el).despeckleLevel()), value);
+    BOOST_CHECK_MESSAGE(std::isfinite(OutputImageParams(el).params().despeckleLevel()), value);
     BOOST_CHECK_MESSAGE(std::isfinite(page_layout::Guide(el).getPosition()), value);
 
     select_content::Settings selectContent;

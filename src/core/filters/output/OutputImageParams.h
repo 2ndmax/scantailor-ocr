@@ -10,10 +10,6 @@
 #include <QRect>
 #include <QSize>
 
-#include "ColorParams.h"
-#include "DepthPerception.h"
-#include "DewarpingOptions.h"
-#include "Dpi.h"
 #include "OutputProcessingParams.h"
 #include "Params.h"
 
@@ -31,36 +27,16 @@ class OutputImageParams {
   OutputImageParams(const QSize& outImageSize,
                     const QRect& contentRect,
                     ImageTransformation xform,
-                    const Dpi& dpi,
-                    const ColorParams& colorParams,
-                    const SplittingOptions& splittingOptions,
-                    const DewarpingOptions& dewarpingOptions,
-                    const dewarping::DistortionModel& distortionModel,
-                    const DepthPerception& depthPerception,
-                    double despeckleLevel,
-                    const PictureShapeOptions& pictureShapeOptions,
-                    const OutputProcessingParams& outputProcessingParams,
-                    bool isBlackOnWhite);
+                    const Params& params,
+                    const OutputProcessingParams& processing);
 
   explicit OutputImageParams(const QDomElement& el);
 
-  const DewarpingOptions& dewarpingOptions() const;
+  const Params& params() const { return m_params; }
 
-  const dewarping::DistortionModel& distortionModel() const;
-
-  void setDistortionModel(const dewarping::DistortionModel& model);
-
-  const DepthPerception& depthPerception() const;
-
-  double despeckleLevel() const;
-
-  void setOutputProcessingParams(const OutputProcessingParams& outputProcessingParams);
-
-  const PictureShapeOptions& getPictureShapeOptions() const;
-
-  const QPolygonF& getCropArea() const;
-
-  void setBlackOnWhite(bool blackOnWhite);
+  void setDistortionModel(const dewarping::DistortionModel& model) { m_params.setDistortionModel(model); }
+  void setBlackOnWhite(bool blackOnWhite) { m_params.setBlackOnWhite(blackOnWhite); }
+  void setOutputProcessingParams(const OutputProcessingParams& processing) { m_outputProcessingParams = processing; }
 
   QDomElement toXml(QDomDocument& doc, const QString& name) const;
 
@@ -92,13 +68,6 @@ class OutputImageParams {
     double m_22;
   };
 
-  static bool colorParamsMatch(const ColorParams& cp1,
-                               double dl1,
-                               const SplittingOptions& so1,
-                               const ColorParams& cp2,
-                               double dl2,
-                               const SplittingOptions& so2);
-
   /** Pixel size of the output image. */
   QSize m_size;
 
@@ -115,72 +84,9 @@ class OutputImageParams {
    */
   PartialXform m_partialXform;
 
-  /** DPI of the output image. */
-  Dpi m_dpi;
-
-  /** Non-geometric parameters used to generate the output image. */
-  ColorParams m_colorParams;
-
-  /** Parameters used to generate the split output images. */
-  SplittingOptions m_splittingOptions;
-
-  /** Shape of the pictures in image */
-  PictureShapeOptions m_pictureShapeOptions;
-
-  /** Two curves and two lines connecting their endpoints. Used for dewarping. */
-  dewarping::DistortionModel m_distortionModel;
-
-  /** \see imageproc::CylindricalSurfaceDewarper */
-  DepthPerception m_depthPerception;
-
-  /** Dewarping method and options */
-  DewarpingOptions m_dewarpingOptions;
-
-  /** Despeckle level of the output image. */
-  double m_despeckleLevel;
-
-  /** Per-page params set while processing. */
+  // Snapshot of the settings used for this image, independent of subsequent page edits.
+  Params m_params;
   OutputProcessingParams m_outputProcessingParams;
-
-  /** Whether the page has dark content on light background */
-  bool m_blackOnWhite;
 };
-
-
-inline void OutputImageParams::setOutputProcessingParams(const OutputProcessingParams& outputProcessingParams) {
-  OutputImageParams::m_outputProcessingParams = outputProcessingParams;
-}
-
-inline const PictureShapeOptions& OutputImageParams::getPictureShapeOptions() const {
-  return m_pictureShapeOptions;
-}
-
-inline const QPolygonF& OutputImageParams::getCropArea() const {
-  return m_cropArea;
-}
-
-inline const DewarpingOptions& OutputImageParams::dewarpingOptions() const {
-  return m_dewarpingOptions;
-}
-
-inline const dewarping::DistortionModel& OutputImageParams::distortionModel() const {
-  return m_distortionModel;
-}
-
-inline void OutputImageParams::setDistortionModel(const dewarping::DistortionModel& model) {
-  m_distortionModel = model;
-}
-
-inline const DepthPerception& OutputImageParams::depthPerception() const {
-  return m_depthPerception;
-}
-
-inline double OutputImageParams::despeckleLevel() const {
-  return m_despeckleLevel;
-}
-
-inline void OutputImageParams::setBlackOnWhite(bool blackOnWhite) {
-  m_blackOnWhite = blackOnWhite;
-}
 }  // namespace output
 #endif  // ifndef SCANTAILOR_OUTPUT_OUTPUTIMAGEPARAMS_H_

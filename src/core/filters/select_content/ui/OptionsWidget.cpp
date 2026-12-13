@@ -46,25 +46,28 @@ void OptionsWidget::preUpdateUI(const PageInfo& pageInfo) {
   onUnitsChanged(UnitsProvider::getInstance().getUnits());
 }
 
-void OptionsWidget::postUpdateUI(const UiData& uiData) {
+void OptionsWidget::postUpdateUI(const Params& params, const PhysSizeCalc& sizeCalc) {
   auto block = m_links.block();
 
-  m_uiData = uiData;
+  m_params = params;
+  m_sizeCalc = sizeCalc;
+  m_params.setContentSizeMM(m_sizeCalc.sizeMM(params.contentRect()));
 
-  updateContentModeIndication(uiData.contentDetectionMode());
-  updatePageModeIndication(uiData.pageDetectionMode());
+  updateContentModeIndication(params.contentDetectionMode());
+  updatePageModeIndication(params.pageDetectionMode());
 
   contentBoxGroup->setEnabled(true);
   pageBoxGroup->setEnabled(true);
 
   updateContentDetectOptionsDisplay();
   updatePageDetectOptionsDisplay();
-  updatePageRectSize(m_uiData.pageRect().size());
+  updatePageRectSize(m_params.pageRect().size());
 }
 
 void OptionsWidget::manualContentRectSet(const QRectF& contentRect) {
-  m_uiData.setContentRect(contentRect);
-  m_uiData.setContentDetectionMode(MODE_MANUAL);
+  m_params.setContentRect(contentRect);
+  m_params.setContentSizeMM(m_sizeCalc.sizeMM(contentRect));
+  m_params.setContentDetectionMode(MODE_MANUAL);
   {
     // The mode is set here already; checking the button mustn't set it again.
     auto block = m_links.block();
@@ -78,8 +81,8 @@ void OptionsWidget::manualContentRectSet(const QRectF& contentRect) {
 }
 
 void OptionsWidget::manualPageRectSet(const QRectF& pageRect) {
-  m_uiData.setPageRect(pageRect);
-  m_uiData.setPageDetectionMode(MODE_MANUAL);
+  m_params.setPageRect(pageRect);
+  m_params.setPageDetectionMode(MODE_MANUAL);
   {
     auto block = m_links.block();
     updatePageModeIndication(MODE_MANUAL);
@@ -104,7 +107,7 @@ void OptionsWidget::updatePageRectSize(const QSizeF& size) {
 }
 
 void OptionsWidget::contentDetectToggled(const AutoManualMode mode) {
-  m_uiData.setContentDetectionMode(mode);
+  m_params.setContentDetectionMode(mode);
   updateContentDetectOptionsDisplay();
   commitCurrentParams();
 
@@ -114,9 +117,9 @@ void OptionsWidget::contentDetectToggled(const AutoManualMode mode) {
 }
 
 void OptionsWidget::pageDetectToggled(const AutoManualMode mode) {
-  const bool needUpdateState = ((mode == MODE_MANUAL) && (m_uiData.pageDetectionMode() == MODE_DISABLED));
+  const bool needUpdateState = ((mode == MODE_MANUAL) && (m_params.pageDetectionMode() == MODE_DISABLED));
 
-  m_uiData.setPageDetectionMode(mode);
+  m_params.setPageDetectionMode(mode);
   updatePageDetectOptionsDisplay();
   commitCurrentParams();
 
@@ -129,25 +132,25 @@ void OptionsWidget::pageDetectToggled(const AutoManualMode mode) {
 }
 
 void OptionsWidget::fineTuningChanged(bool checked) {
-  m_uiData.setFineTuneCornersEnabled(checked);
+  m_params.setFineTuneCornersEnabled(checked);
   commitCurrentParams();
-  if (m_uiData.pageDetectionMode() == MODE_AUTO) {
+  if (m_params.pageDetectionMode() == MODE_AUTO) {
     emit reloadRequested();
   }
 }
 
 void OptionsWidget::detectionOptionsChanged() {
   // Settings of the page: other pages get them with "Apply to ..." (Content box).
-  m_uiData.setDetectionOptions(
+  m_params.setDetectionOptions(
       DetectionOptions(fillFactorSpinBox->value(), borderToleranceSpinBox->value(), ignorePageBoxCB->isChecked()));
-  if (m_uiData.contentDetectionMode() != MODE_AUTO) {
+  if (m_params.contentDetectionMode() != MODE_AUTO) {
     // Kept for when the page is switched to Auto.
     commitCurrentParams();
   } else {
     // The task compares the new settings with those the box was detected with.
-    Dependencies deps = m_uiData.dependencies();
+    Dependencies deps = m_params.dependencies();
     deps.assumeDefaultDetectionOptionsIfUnknown();
-    m_uiData.setDependencies(deps);
+    m_params.setDependencies(deps);
     commitCurrentParams();
     emit reloadRequested();
   }
@@ -182,21 +185,21 @@ void OptionsWidget::updatePageModeIndication(const AutoManualMode mode) {
 }
 
 void OptionsWidget::updatePageDetectOptionsDisplay() {
-  fineTuneBtn->setChecked(m_uiData.isFineTuningCornersEnabled());
+  fineTuneBtn->setChecked(m_params.isFineTuningEnabled());
   // Always shown, grayed out where the page box mode doesn't use them.
-  fineTuneBtn->setEnabled(m_uiData.pageDetectionMode() == MODE_AUTO);
-  dimensionsWidget->setEnabled(m_uiData.pageDetectionMode() == MODE_MANUAL);
+  fineTuneBtn->setEnabled(m_params.pageDetectionMode() == MODE_AUTO);
+  dimensionsWidget->setEnabled(m_params.pageDetectionMode() == MODE_MANUAL);
 }
 
 void OptionsWidget::updateContentDetectOptionsDisplay() {
   auto block = m_links.block();
 
-  const DetectionOptions options = m_uiData.detectionOptions().value_or(m_defaultParams->getDetectionOptions());
+  const DetectionOptions options = m_params.detectionOptions().value_or(m_defaultParams->getDetectionOptions());
   fillFactorSpinBox->setValue(options.fillFactor());
   borderToleranceSpinBox->setValue(options.borderTolerance());
   ignorePageBoxCB->setChecked(options.ignorePageBox());
   // Always shown, grayed out where the content box mode doesn't use them.
-  contentDetectOptions->setEnabled(m_uiData.contentDetectionMode() == MODE_AUTO);
+  contentDetectOptions->setEnabled(m_params.contentDetectionMode() == MODE_AUTO);
 }
 
 void OptionsWidget::dimensionsChangedLocally(double /*value*/) {
@@ -204,7 +207,7 @@ void OptionsWidget::dimensionsChangedLocally(double /*value*/) {
   double heightSpinBoxValue = heightSpinBox->value();
   UnitsProvider::getInstance().convertTo(widthSpinBoxValue, heightSpinBoxValue, PIXELS, m_dpi);
 
-  QRectF newPageRect = m_uiData.pageRect();
+  QRectF newPageRect = m_params.pageRect();
   newPageRect.setSize(QSizeF(widthSpinBoxValue, heightSpinBoxValue));
 
   emit pageRectChangedLocally(newPageRect);
@@ -213,27 +216,24 @@ void OptionsWidget::dimensionsChangedLocally(double /*value*/) {
 void OptionsWidget::commitCurrentParams() {
   updateDependenciesIfNecessary();
 
-  Params params(m_uiData.contentRect(), m_uiData.contentSizeMM(), m_uiData.pageRect(), m_uiData.dependencies(),
-                m_uiData.contentDetectionMode(), m_uiData.pageDetectionMode(), m_uiData.isFineTuningCornersEnabled());
-  params.setDetectionOptions(m_uiData.detectionOptions());
-  m_settings->setPageParams(m_pageId, params);
+  m_settings->setPageParams(m_pageId, m_params);
 }
 
 void OptionsWidget::updateDependenciesIfNecessary() {
   // On switching to manual mode the page dependencies isn't updated
   // as Task::process isn't called, so we need to update it manually.
-  if ((m_uiData.contentDetectionMode() != MODE_MANUAL) && (m_uiData.pageDetectionMode() != MODE_MANUAL)) {
+  if ((m_params.contentDetectionMode() != MODE_MANUAL) && (m_params.pageDetectionMode() != MODE_MANUAL)) {
     return;
   }
 
-  Dependencies deps = m_uiData.dependencies();
-  if (m_uiData.contentDetectionMode() == MODE_MANUAL) {
+  Dependencies deps = m_params.dependencies();
+  if (m_params.contentDetectionMode() == MODE_MANUAL) {
     deps.setContentDetectionMode(MODE_MANUAL);
   }
-  if (m_uiData.pageDetectionMode() == MODE_MANUAL) {
+  if (m_params.pageDetectionMode() == MODE_MANUAL) {
     deps.setPageDetectionMode(MODE_MANUAL);
   }
-  m_uiData.setDependencies(deps);
+  m_params.setDependencies(deps);
 }
 
 void OptionsWidget::showApplyToDialog() {
@@ -246,10 +246,10 @@ void OptionsWidget::applySelection(const std::set<PageId>& pages, const bool app
   }
 
   // The empty dependencies make the task detect both boxes of each target page again.
-  Params params(m_uiData.contentRect(), m_uiData.contentSizeMM(), m_uiData.pageRect(), Dependencies(),
-                m_uiData.contentDetectionMode(), m_uiData.pageDetectionMode(), m_uiData.isFineTuningCornersEnabled());
+  Params params(m_params);
+  params.setDependencies(Dependencies());
   // The detection settings go with the content box, as shown, also if the page has none of its own yet.
-  params.setDetectionOptions(m_uiData.detectionOptions().value_or(m_defaultParams->getDetectionOptions()));
+  params.setDetectionOptions(m_params.detectionOptions().value_or(m_defaultParams->getDetectionOptions()));
 
   for (const PageId& pageId : pages) {
     if (m_pageId == pageId) {
@@ -282,7 +282,7 @@ void OptionsWidget::applySelection(const std::set<PageId>& pages, const bool app
           targetDeps.setPageDetectionMode(MODE_MANUAL);
           QRectF correctedPageRect = newParams.pageRect();
           // newParams carries source geometry until shifted into target coordinates.
-          const QRectF sourceImageRect = m_uiData.dependencies().rotatedPageOutline().boundingRect();
+          const QRectF sourceImageRect = m_params.dependencies().rotatedPageOutline().boundingRect();
           const QRectF currentImageRect = oldParams->dependencies().rotatedPageOutline().boundingRect();
           if (sourceImageRect.isValid() && currentImageRect.isValid()) {
             correctedPageRect.translate((currentImageRect.width() - sourceImageRect.width()) / 2,
@@ -307,7 +307,7 @@ void OptionsWidget::applySelection(const std::set<PageId>& pages, const bool app
           targetDeps.setContentDetectionMode(MODE_MANUAL);
           if (!newParams.contentRect().isEmpty()) {
             QRectF correctedContentRect = newParams.contentRect();
-            const QRectF& sourcePageRect = m_uiData.pageRect();
+            const QRectF& sourcePageRect = m_params.pageRect();
             const QRectF& newPageRect = newParams.pageRect();
             if (sourcePageRect.isValid() && newPageRect.isValid()) {
               correctedContentRect.translate(newPageRect.x() - sourcePageRect.x(),
@@ -342,7 +342,7 @@ void OptionsWidget::onUnitsChanged(Units units) {
     core::WidgetUtils::setUpLengthField(spinBox, units, widestSize);
   }
 
-  updatePageRectSize(m_uiData.pageRect().size());
+  updatePageRectSize(m_params.pageRect().size());
 }
 
 void OptionsWidget::setupUiConnections() {

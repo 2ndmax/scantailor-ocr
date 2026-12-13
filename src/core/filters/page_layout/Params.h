@@ -39,6 +39,15 @@ class Params {
 
   bool isAutoMarginsEnabled() const { return m_autoMargins; }
 
+  void setHardMarginsMM(const Margins& margins) { m_hardMarginsMM = margins; }
+  void setAlignment(const Alignment& alignment) { m_alignment = alignment; }
+  void setAutoMarginsEnabled(bool enabled) { m_autoMargins = enabled; }
+  void setPageRect(const QRectF& rect) { m_pageRect = rect; }
+  void setContent(const QSizeF& sizeMM, const QRectF& rect) {
+    m_contentSizeMM = sizeMM;
+    m_contentRect = rect;
+  }
+
   QDomElement toXml(QDomDocument& doc, const QString& name) const;
 
  private:

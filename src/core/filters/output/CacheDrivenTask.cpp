@@ -62,10 +62,8 @@ bool CacheDrivenTask::isOutputUpToDate(const PageInfo& pageInfo,
   const Params params(m_settings->getParams(pageInfo.id()));
   const OutputGenerator generator(xform, contentRectPhys);
   const OutputImageParams newOutputImageParams(
-      generator.outputImageSize(), generator.outputContentRect(), xform, params.outputDpi(), params.colorParams(),
-      params.splittingOptions(), params.dewarpingOptions(), params.distortionModel(), params.depthPerception(),
-      params.despeckleLevel(), params.pictureShapeOptions(), m_settings->getOutputProcessingParams(pageInfo.id()),
-      params.isBlackOnWhite());
+      generator.outputImageSize(), generator.outputContentRect(), xform, params,
+      m_settings->getOutputProcessingParams(pageInfo.id()));
   return storedOutputParams->isUpToDate(
       newOutputImageParams, m_settings->pictureZonesForPage(pageInfo.id()), m_settings->fillZonesForPage(pageInfo.id()),
       QFileInfo(pageInfo.id().imageId().filePath()), QFileInfo(m_outFileNameGen.filePathFor(pageInfo.id())),

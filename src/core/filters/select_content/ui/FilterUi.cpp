@@ -29,12 +29,12 @@ class FilterUi final : public StageUi<Filter, OptionsWidget, TaskResult, Thumbna
   void prepare(OptionsWidget& widget, const PageInfo& pageInfo) override { widget.preUpdateUI(pageInfo); }
 
   void showPage(TaskResult* pageResult, OptionsWidget* optWidget, FilterUiInterface* ui) override {
-    optWidget->postUpdateUI(pageResult->uiData());
+    optWidget->postUpdateUI(pageResult->params(), PhysSizeCalc(pageResult->xform()));
     ui->setOptionsWidget(optWidget, ui->KEEP_OWNERSHIP);
 
     auto* view = new ImageView(pageResult->image(), pageResult->downscaledImage(), pageResult->contentMask(),
-                               pageResult->xform(), pageResult->uiData().contentRect(), pageResult->uiData().pageRect(),
-                               pageResult->uiData().pageDetectionMode() != MODE_DISABLED);
+                               pageResult->xform(), pageResult->params().contentRect(), pageResult->params().pageRect(),
+                               pageResult->params().pageDetectionMode() != MODE_DISABLED);
     ui->setImageWidget(view, ui->TRANSFER_OWNERSHIP, pageResult->dbg());
 
     QObject::connect(view, &ImageView::manualContentRectSet, optWidget, &OptionsWidget::manualContentRectSet);

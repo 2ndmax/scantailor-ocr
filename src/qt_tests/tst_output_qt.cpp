@@ -453,9 +453,10 @@ void TestOutputQt::testOptionsWidgetSignalsNullIndexImmediateSwitchAndPostDeskew
   settings->setDewarpingOptions(page, currentDewarp);
   settings->setDistortionModel(page, model);
   const ImageTransformation xform(QRectF(0, 0, 100, 100), Dpi(300, 300));
-  OutputImageParams savedImgParams(QSize(100, 100), QRect(0, 0, 100, 100), xform, Dpi(300, 300), customColor,
-                                   SplittingOptions(), savedDewarp, model, DepthPerception(2.0), 1.0,
-                                   PictureShapeOptions(), OutputProcessingParams(), false);
+  Params rendered(Dpi(300, 300), customColor, SplittingOptions(), PictureShapeOptions(), model,
+                  DepthPerception(2.0), savedDewarp, 1.0);
+  rendered.setBlackOnWhite(false);
+  OutputImageParams savedImgParams(QSize(100, 100), QRect(0, 0, 100, 100), xform, rendered, OutputProcessingParams());
   settings->setOutputParams(
       page, OutputParams(savedImgParams, OutputFileParams(), OutputFileParams(), OutputFileParams(), OutputFileParams(),
                          OutputFileParams(), OutputFileParams(), OutputFileParams(), ZoneSet(), ZoneSet()));
