@@ -29,6 +29,8 @@
 #include <ThumbnailPixmapCache.h>
 #include <ThumbnailSequence.h>
 #include <TiffWriter.h>
+#include <Units.h>
+#include <UnitsProvider.h>
 #include <ZoneDefaultInteraction.h>
 #include <ZoneInteractionContext.h>
 
@@ -166,7 +168,7 @@ void TestAppUiQt::testThumbnailSequenceSurvivesRemovalDuringSelectionQuestion() 
   QVERIFY(targetItem != nullptr);
 
   // Schedule removing the target page and accepting the modal prompt as soon as it opens.
-  QTimer::singleShot(30, [&seq, targetId]() {
+  QTimer::singleShot(30, &view, [&seq, targetId]() {
     if (auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget())) {
       seq.removePages({targetId});
       box->accept();
@@ -430,16 +432,50 @@ void TestAppUiQt::testRelinkingDialogShowFilterAndEdit() {
 }
 
 void TestAppUiQt::testSettingsDialogOpenToggleAndCommit() {
+  ApplicationSettings& settings = ApplicationSettings::getInstance();
+  const bool origOpenGl = settings.isOpenGlEnabled();
+  const bool origAutoSave = settings.isAutoSaveProjectEnabled();
+  const bool origHighlight = settings.isHighlightDeviationEnabled();
+  const bool origSingleColumn = settings.isSingleColumnThumbnailDisplayEnabled();
+  const bool origCancelQuestion = settings.isCancelingSelectionQuestionEnabled();
+  const QString origUnits = settings.getUnits();
+  const int origThreads = settings.getProcessingThreads();
+  struct RestoreSettings {
+    ApplicationSettings& settings;
+    bool openGl;
+    bool autoSave;
+    bool highlight;
+    bool singleColumn;
+    bool cancelQuestion;
+    QString units;
+    int threads;
+    ~RestoreSettings() {
+      settings.setOpenGlEnabled(openGl);
+      settings.setAutoSaveProjectEnabled(autoSave);
+      settings.setHighlightDeviationEnabled(highlight);
+      settings.setSingleColumnThumbnailDisplayEnabled(singleColumn);
+      settings.setCancelingSelectionQuestionEnabled(cancelQuestion);
+      settings.setUnits(units);
+      UnitsProvider::getInstance().setUnits(unitsFromString(units));
+      settings.setProcessingThreads(threads);
+    }
+  } restore{settings, origOpenGl, origAutoSave, origHighlight, origSingleColumn, origCancelQuestion, origUnits, origThreads};
+
   SettingsDialog dialog;
   QSignalSpy changedSpy(&dialog, &SettingsDialog::settingsChanged);
   dialog.show();
   QCoreApplication::processEvents();
 
-  // Toggle the first enabled checkbox and accept the dialog to exercise commitChanges().
-  for (QCheckBox* cb : dialog.findChildren<QCheckBox*>()) {
-    if (cb->isEnabled()) {
-      cb->setChecked(!cb->isChecked());
-      break;
+  // Toggle autoSaveProjectCB (or the first enabled checkbox) and accept the dialog to exercise commitChanges().
+  auto* targetCb = dialog.findChild<QCheckBox*>(QStringLiteral("autoSaveProjectCB"));
+  if (targetCb && targetCb->isEnabled()) {
+    targetCb->setChecked(!targetCb->isChecked());
+  } else {
+    for (QCheckBox* cb : dialog.findChildren<QCheckBox*>()) {
+      if (cb->isEnabled()) {
+        cb->setChecked(!cb->isChecked());
+        break;
+      }
     }
   }
   auto* buttonBox = dialog.findChild<QDialogButtonBox*>();

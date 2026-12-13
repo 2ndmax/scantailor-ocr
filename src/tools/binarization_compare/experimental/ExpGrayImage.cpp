@@ -1675,6 +1675,9 @@ void grayCurveFilterInPlace(GrayImage& src, float const coef) {
     int64_t const icoef = static_cast<int64_t>(std::floor(std::clamp(coef, -100.0f, 100.0f) * 256.0f + 0.5f));
     unsigned int const w = src.width();
     unsigned int const h = src.height();
+    if ((w == 0) || (h == 0)) {
+      return;
+    }
     unsigned char* src_line = src.data();
     int const src_stride = src.stride();
     unsigned char pix_replace[256];
@@ -1735,6 +1738,9 @@ void graySqrFilterInPlace(GrayImage& src, float const coef) {
     int64_t const icoef = static_cast<int64_t>(std::floor(std::clamp(coef, -100.0f, 100.0f) * 256.0f + 0.5f));
     unsigned int const w = src.width();
     unsigned int const h = src.height();
+    if ((w == 0) || (h == 0)) {
+      return;
+    }
     unsigned char* src_line = src.data();
     int const src_stride = src.stride();
     unsigned char pix_replace[256];

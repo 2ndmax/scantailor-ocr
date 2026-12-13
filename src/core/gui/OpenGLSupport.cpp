@@ -3,12 +3,18 @@
 
 #include "OpenGLSupport.h"
 
+#include <QGuiApplication>
 #include <QOffscreenSurface>
 #include <QOpenGLContext>
 #include <QOpenGLFunctions>
 #include <QSurfaceFormat>
 
 bool OpenGLSupport::supported() {
+  const QString platform = QGuiApplication::platformName();
+  if (platform == QLatin1String("offscreen") || platform == QLatin1String("minimal")) {
+    return false;
+  }
+
   QSurfaceFormat format;
   format.setSamples(2);
   format.setAlphaBufferSize(8);

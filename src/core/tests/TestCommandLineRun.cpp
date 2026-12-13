@@ -2415,7 +2415,8 @@ BOOST_AUTO_TEST_CASE(test_profile_list_unreadable_file_profile_rejected) {
   QTextStream listErrStream(&listErr);
   BOOST_CHECK_EQUAL(CommandLineRun::profileList(listOutStream, listErrStream, profileFolder), CommandLineRun::SUCCESS);
   QStringList names;
-  for (const QJsonValue& profile : QJsonDocument::fromJson(listOut.toUtf8()).object()["profiles"].toArray()) {
+  const QJsonArray profiles = QJsonDocument::fromJson(listOut.toUtf8()).object()["profiles"].toArray();
+  for (const auto& profile : profiles) {
     names.append(profile.toObject()["name"].toString());
   }
   BOOST_CHECK(names.contains(QStringLiteral("Good")));
@@ -3782,7 +3783,7 @@ BOOST_AUTO_TEST_CASE(apply_json_aliases_and_group_validation_order) {
   output::OutputOptions defaultOut;
   doc.defaults->output->applyTo(defaultOut);
   BOOST_CHECK(defaultOut.colorParams.colorMode() == output::COLOR_GRAYSCALE);
-  BOOST_CHECK(defaultOut.splittingOptions.getSplittingMode() == output::BLACK_AND_WHITE);
+  BOOST_CHECK(defaultOut.splittingOptions.getSplittingMode() == output::BLACK_AND_WHITE_FOREGROUND);
   BOOST_CHECK(defaultOut.colorParams.photoAdjustments() == output::PhotoAdjustments());
 
   auto reject = [&](const char* from, const char* to, const char* message) {

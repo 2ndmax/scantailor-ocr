@@ -88,12 +88,16 @@ static_assert([] {
   return true;
 }(), "Method specifications must follow BinarizationMethod order");
 
+const MethodSpec& methodSpec(const BinarizationMethod method) {
+  return methods[static_cast<unsigned>(method) < BlackWhiteOptions::METHOD_COUNT ? method : T_OTSU];
+}
+
 // Files of ScanTailor Advanced hold one set of values as attributes of the element. They count for
 // the method set for the page.
 BlackWhiteOptions::MethodValues valuesFromAttributes(const QDomElement& el, const BinarizationMethod method) {
   const BlackWhiteOptions::MethodValues defaults = BlackWhiteOptions::defaultValues(method);
   return {deltaFromXml(el, "thresholdAdj", defaults.thresholdAdjustment),
-          strengthFromXml(el, methods[method].usesWolfCoef ? "wolfCoef" : "sauvolaCoef", defaults.coef),
+          strengthFromXml(el, methodSpec(method).usesWolfCoef ? "wolfCoef" : "sauvolaCoef", defaults.coef),
           windowSizeFromXml(el, "windowSize", defaults.windowSize)};
 }
 
@@ -105,7 +109,7 @@ BlackWhiteOptions::MethodValues valuesFromMethodElement(const QDomElement& el, c
 }  // namespace
 
 BlackWhiteOptions::MethodValues BlackWhiteOptions::defaultValues(const BinarizationMethod method) {
-  const auto& spec = methods[static_cast<unsigned>(method) < METHOD_COUNT ? method : T_OTSU];
+  const auto& spec = methodSpec(method);
   return {0, spec.coefficient, spec.window};
 }
 
