@@ -1,11 +1,9 @@
 set(sources
     Constants.h
     NonCopyable.h
-    AlignedArray.h
     FastQueue.h
-    SafeDeletingQObjectPtr.h
     ScopedIncDec.h
-    Span.h VirtualFunction.h FlagOps.h
+    Span.h FlagOps.h
     AutoRemovingFile.cpp AutoRemovingFile.h
     Proximity.cpp Proximity.h
     Property.h
@@ -16,8 +14,6 @@ set(sources
     LineIntersectionScalar.cpp LineIntersectionScalar.h
     XmlMarshaller.cpp XmlMarshaller.h
     XmlUnmarshaller.cpp XmlUnmarshaller.h
-    StaticPool.h
-    DynamicPool.h
     TaskStatus.h
     VecNT.h
     VecT.h
@@ -25,7 +21,6 @@ set(sources
     MatT.h
     PriorityQueue.h
     Grid.h
-    ValueConv.h
     Utils.cpp Utils.h)
 
 add_library(foundation STATIC ${sources})

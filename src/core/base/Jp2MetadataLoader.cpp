@@ -5,7 +5,6 @@
 
 #include "Jp2Reader.h"
 
-ImageMetadataLoader::Status Jp2MetadataLoader::loadMetadata(QIODevice& ioDevice,
-                                                            const VirtualFunction<void, const ImageMetadata&>& out) {
+ImageMetadataLoader::Status Jp2MetadataLoader::loadMetadata(QIODevice& ioDevice, const MetadataSink& out) {
   return Jp2Reader::readMetadata(ioDevice, out);
 }

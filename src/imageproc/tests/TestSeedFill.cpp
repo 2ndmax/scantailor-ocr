@@ -18,6 +18,7 @@
 #include <stdexcept>
 #include <vector>
 
+#include "SeedFillSlow.h"
 #include "Utils.h"
 
 namespace imageproc {

@@ -14,7 +14,7 @@
 #include "BitOps.h"
 
 namespace imageproc {
-static QImage monoMsbToGrayscale(const QImage& src) {
+static QImage monoToGrayscale(const QImage& src, const bool msb) {
   const int width = src.width();
   const int height = src.height();
 
@@ -30,71 +30,25 @@ static QImage monoMsbToGrayscale(const QImage& src) {
   const int dstBpl = dst.bytesPerLine();
 
   uint8_t bin2gray[2] = {0, 0xff};
-  if (src.colorCount() >= 2) {
-    if (qGray(src.color(0)) > qGray(src.color(1))) {
-      // if color 0 is lighter than color 1
-      bin2gray[0] = 0xff;
-      bin2gray[1] = 0;
-    }
+  if ((src.colorCount() >= 2) && (qGray(src.color(0)) > qGray(src.color(1)))) {
+    bin2gray[0] = 0xff;
+    bin2gray[1] = 0;
   }
 
-  for (int y = 0; y < height; ++y) {
+  for (int y = 0; y < height; ++y, srcLine += srcBpl, dstLine += dstBpl) {
     for (int x = 0; x < width;) {
       const uint8_t b = srcLine[x / 8];
-      for (int i = 7; i >= 0 && x < width; --i, ++x) {
-        dstLine[x] = bin2gray[(b >> i) & 1];
+      for (int bit = 0; bit < 8 && x < width; ++bit, ++x) {
+        const int shift = msb ? (7 - bit) : bit;
+        dstLine[x] = bin2gray[(b >> shift) & 1];
       }
     }
-
-    srcLine += srcBpl;
-    dstLine += dstBpl;
   }
 
   dst.setDotsPerMeterX(src.dotsPerMeterX());
   dst.setDotsPerMeterY(src.dotsPerMeterY());
   return dst;
-}  // monoMsbToGrayscale
-
-static QImage monoLsbToGrayscale(const QImage& src) {
-  const int width = src.width();
-  const int height = src.height();
-
-  QImage dst(width, height, QImage::Format_Indexed8);
-  dst.setColorTable(createGrayscalePalette());
-  if ((width > 0) && (height > 0) && dst.isNull()) {
-    throw std::bad_alloc();
-  }
-
-  const uint8_t* srcLine = src.bits();
-  uint8_t* dstLine = dst.bits();
-  const int srcBpl = src.bytesPerLine();
-  const int dstBpl = dst.bytesPerLine();
-
-  uint8_t bin2gray[2] = {0, 0xff};
-  if (src.colorCount() >= 2) {
-    if (qGray(src.color(0)) > qGray(src.color(1))) {
-      // if color 0 is lighter than color 1
-      bin2gray[0] = 0xff;
-      bin2gray[1] = 0;
-    }
-  }
-
-  for (int y = 0; y < height; ++y) {
-    for (int x = 0; x < width;) {
-      const uint8_t b = srcLine[x / 8];
-      for (int i = 0; i < 8 && x < width; ++i, ++x) {
-        dstLine[x] = bin2gray[(b >> i) & 1];
-      }
-    }
-
-    srcLine += srcBpl;
-    dstLine += dstBpl;
-  }
-
-  dst.setDotsPerMeterX(src.dotsPerMeterX());
-  dst.setDotsPerMeterY(src.dotsPerMeterY());
-  return dst;
-}  // monoLsbToGrayscale
+}
 
 // For RGB32 and ARGB32, the stored pixel values are what pixel() returns, and for RGB888 each pixel
 // is stored as R, G, B bytes, so they can be read line by line instead of via pixel().
@@ -102,7 +56,10 @@ static bool hasDirectRgbAccess(const QImage& img) {
   return (img.format() == QImage::Format_RGB32) || (img.format() == QImage::Format_ARGB32);
 }
 
-static bool isIdentityGrayscalePalette(const QImage& img) {
+bool isIdentityGrayscalePalette(const QImage& img) {
+  if ((img.format() != QImage::Format_Indexed8) || !img.isGrayscale()) {
+    return false;
+  }
   const QVector<QRgb> table = img.colorTable();
   if (table.size() != 256) {
     return false;
@@ -185,9 +142,9 @@ QImage toGrayscale(const QImage& src) {
 
   switch (src.format()) {
     case QImage::Format_Mono:
-      return monoMsbToGrayscale(src);
+      return monoToGrayscale(src, true);
     case QImage::Format_MonoLSB:
-      return monoLsbToGrayscale(src);
+      return monoToGrayscale(src, false);
     case QImage::Format_Indexed8:
       if (isIdentityGrayscalePalette(src)) {
         return src;

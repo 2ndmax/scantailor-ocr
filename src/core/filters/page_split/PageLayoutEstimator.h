@@ -4,8 +4,6 @@
 #ifndef SCANTAILOR_PAGE_SPLIT_PAGELAYOUTESTIMATOR_H_
 #define SCANTAILOR_PAGE_SPLIT_PAGELAYOUTESTIMATOR_H_
 
-#include <VirtualFunction.h>
-
 #include <QLineF>
 #include <deque>
 #include <memory>

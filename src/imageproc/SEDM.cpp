@@ -8,10 +8,7 @@
 #include <cstring>
 
 #include "BinaryImage.h"
-#include "ConnectivityMap.h"
-#include "Morphology.h"
-#include "RasterOp.h"
-#include "SeedFill.h"
+#include "LocalPeaks.h"
 
 namespace imageproc {
 namespace {
@@ -29,23 +26,6 @@ uint32_t* sweepColumn(uint32_t* pSqd, const int step, const int height) {
     }
   }
   return pSqd;
-}
-
-void sweepColumn(uint32_t*& pSqd, uint32_t*& pLabel, const int step, const int height) {
-  // (d + 1)^2 = d^2 + 2d + 1
-  uint32_t b = 1;  // 2d + 1 in the above formula.
-  for (int todo = height - 1; todo > 0; --todo) {
-    const uint32_t sqd = *pSqd + b;
-    pSqd += step;
-    pLabel += step;
-    if (sqd < *pSqd) {
-      *pSqd = sqd;
-      *pLabel = pLabel[-step];
-      b += 2;
-    } else {
-      b = 1;
-    }
-  }
 }
 
 inline int64_t parabolaIntersection(const uint32_t* line, const int x1, const int x2) {
@@ -125,35 +105,6 @@ SEDM::SEDM(const BinaryImage& image, const DistType distType, const Borders bord
   processRows();
 }
 
-SEDM::SEDM(ConnectivityMap& cmap) : m_plainData(nullptr), m_size(cmap.size()), m_stride(0) {
-  if (m_size.isEmpty()) {
-    return;
-  }
-
-  const int width = m_size.width();
-  const int height = m_size.height();
-
-  // The multiplication is done in size_t to avoid an int overflow for large images.
-  m_data.resize(static_cast<size_t>(width + 2) * static_cast<size_t>(height + 2), INF_DIST);
-  m_stride = width + 2;
-  m_plainData = &m_data[0] + m_stride + 1;
-
-  uint32_t* pDist = m_plainData;
-  const uint32_t* pLabel = cmap.data();
-  for (int y = 0; y < height; ++y) {
-    for (int x = 0; x < width; ++x, ++pDist, ++pLabel) {
-      if (*pLabel) {
-        *pDist = 0;
-      }
-    }
-    pDist += 2;
-    pLabel += 2;
-  }
-
-  processColumns(cmap);
-  processRows(cmap);
-}
-
 SEDM::SEDM(const SEDM& other)
     : m_data(other.m_data), m_plainData(nullptr), m_size(other.m_size), m_stride(other.m_stride) {
   if (!m_size.isEmpty()) {
@@ -177,39 +128,8 @@ BinaryImage SEDM::findPeaksDestructive() {
   if (m_size.isEmpty()) {
     return BinaryImage();
   }
-
-  BinaryImage peakCandidates(findPeakCandidatesNonPadded());
-  // To check if a peak candidate is really a peak, we have to check
-  // that every cell in its neighborhood has a lower value than that
-  // candidate. We are working with 3x3 neighborhoods.
-  BinaryImage neighborhoodMask(dilateBrick(peakCandidates, QSize(3, 3), peakCandidates.rect().adjusted(-1, -1, 1, 1)));
-  rasterOp<RopXor<RopSrc, RopDst>>(neighborhoodMask, neighborhoodMask.rect().adjusted(1, 1, -1, -1), peakCandidates,
-                                   QPoint(0, 0));
-
-  // Cells in the neighborhood of a peak candidate fall into two categories:
-  // 1. The cell has a lower value than the peak candidate.
-  // 2. The cell has the same value as the peak candidate,
-  // but it has a cell with a greater value in its neighborhood.
-  // The second case indicates that our candidate is not relly a peak.
-  // To test for the second case we are going to increment the values
-  // of the cells in the neighborhood of peak candidates, find the peak
-  // candidates again and analize the differences.
-
-  incrementMaskedPadded(neighborhoodMask);
-  neighborhoodMask.release();
-
-  BinaryImage diff(findPeakCandidatesNonPadded());
-  rasterOp<RopXor<RopSrc, RopDst>>(diff, peakCandidates);
-
-  // If a bin that has changed its state was a part of a peak candidate,
-  // it means a neighboring bin went from equal to a greater value,
-  // which indicates that such candidate is not a peak.
-  const BinaryImage notPeaks(seedFill(diff, peakCandidates, CONN8));
-  diff.release();
-
-  rasterOp<RopXor<RopSrc, RopDst>>(peakCandidates, notPeaks);
-  return peakCandidates;
-}  // SEDM::findPeaksDestructive
+  return detail::findLocalPeaks<uint32_t>(m_data.data(), m_size.width(), m_size.height(), 1, 1, 0);
+}
 
 inline uint32_t SEDM::distSq(const int x1, const int x2, const uint32_t dySq) {
   if (dySq == INF_DIST) {
@@ -232,18 +152,6 @@ void SEDM::processColumns() {
   for (int x = 0; x < width; ++x, ++pSqd) {
     pSqd = sweepColumn(pSqd, width, height);
     pSqd = sweepColumn(pSqd, -width, height);
-  }
-}  // SEDM::processColumns
-
-void SEDM::processColumns(ConnectivityMap& cmap) {
-  const int width = m_size.width() + 2;
-  const int height = m_size.height() + 2;
-
-  uint32_t* pSqd = &m_data[0];
-  uint32_t* pLabel = cmap.paddedData();
-  for (int x = 0; x < width; ++x, ++pSqd, ++pLabel) {
-    sweepColumn(pSqd, pLabel, width, height);
-    sweepColumn(pSqd, pLabel, -width, height);
   }
 }  // SEDM::processColumns
 
@@ -298,151 +206,4 @@ void SEDM::processRows() {
     }
   }
 }  // SEDM::processRows
-
-void SEDM::processRows(ConnectivityMap& cmap) {
-  const int width = m_size.width() + 2;
-  const int height = m_size.height() + 2;
-
-  std::vector<int> s(width, 0);
-  std::vector<int> t(width, 0);
-  std::vector<uint32_t> rowCopy(width, 0);
-  std::vector<uint32_t> cmapRowCopy(width, 0);
-
-  uint32_t* line = &m_data[0];
-  uint32_t* cmapLine = cmap.paddedData();
-  for (int y = 0; y < height; ++y, line += width, cmapLine += width) {
-    int q = buildRowEnvelope(line, width, &s[0], &t[0]);
-    memcpy(&rowCopy[0], line, width * sizeof(*line));
-    memcpy(&cmapRowCopy[0], cmapLine, width * sizeof(*cmapLine));
-
-    for (int x = width - 1; x >= 0; --x) {
-      const int x2 = s[q];
-      line[x] = distSq(x, x2, rowCopy[x2]);
-      cmapLine[x] = cmapRowCopy[x2];
-      if (x == t[q]) {
-        --q;
-      }
-    }
-  }
-}  // SEDM::processRows
-
-/*====================== Peak finding stuff goes below ====================*/
-
-BinaryImage SEDM::findPeakCandidatesNonPadded() const {
-  std::vector<uint32_t> maxed(m_data.size(), 0);
-
-  // Every cell becomes the maximum of itself and its neighbors.
-  max3x3(&m_data[0], &maxed[0]);
-  return buildEqualMapNonPadded(&m_data[0], &maxed[0]);
-}
-
-BinaryImage SEDM::buildEqualMapNonPadded(const uint32_t* src1, const uint32_t* src2) const {
-  const int width = m_size.width();
-  const int height = m_size.height();
-
-  BinaryImage dst(width, height, WHITE);
-  uint32_t* dstLine = dst.data();
-  const int dstWpl = dst.wordsPerLine();
-  const int srcStride = m_stride;
-  const uint32_t* src1Line = src1 + srcStride + 1;
-  const uint32_t* src2Line = src2 + srcStride + 1;
-  const uint32_t msb = uint32_t(1) << 31;
-
-  for (int y = 0; y < height; ++y) {
-    for (int x = 0; x < width; ++x) {
-      if (std::max(src1Line[x], src2Line[x]) - std::min(src1Line[x], src2Line[x]) == 0) {
-        dstLine[x >> 5] |= msb >> (x & 31);
-      }
-    }
-    dstLine += dstWpl;
-    src1Line += srcStride;
-    src2Line += srcStride;
-  }
-  return dst;
-}
-
-void SEDM::max3x3(const uint32_t* src, uint32_t* dst) const {
-  std::vector<uint32_t> tmp(m_data.size(), 0);
-  max3x1(src, &tmp[0]);
-  max1x3(&tmp[0], dst);
-}
-
-void SEDM::max3x1(const uint32_t* src, uint32_t* dst) const {
-  const int width = m_size.width() + 2;
-  const int height = m_size.height() + 2;
-
-  const uint32_t* srcLine = &src[0];
-  uint32_t* dstLine = &dst[0];
-
-  for (int y = 0; y < height; ++y) {
-    // First column (no left neighbors).
-    int x = 0;
-    dstLine[x] = std::max(srcLine[x], srcLine[x + 1]);
-
-    for (++x; x < width - 1; ++x) {
-      const uint32_t prev = srcLine[x - 1];
-      const uint32_t cur = srcLine[x];
-      const uint32_t next = srcLine[x + 1];
-      dstLine[x] = std::max(prev, std::max(cur, next));
-    }
-
-    // Last column (no right neighbors).
-    dstLine[x] = std::max(srcLine[x], srcLine[x - 1]);
-
-    srcLine += width;
-    dstLine += width;
-  }
-}
-
-void SEDM::max1x3(const uint32_t* src, uint32_t* dst) const {
-  const int width = m_size.width() + 2;
-  const int height = m_size.height() + 2;
-  // First row (no top neighbors).
-  const uint32_t* pSrc = &src[0];
-  uint32_t* pDst = &dst[0];
-  for (int x = 0; x < width; ++x) {
-    *pDst = std::max(pSrc[0], pSrc[width]);
-    ++pSrc;
-    ++pDst;
-  }
-
-  for (int y = 1; y < height - 1; ++y) {
-    for (int x = 0; x < width; ++x) {
-      const uint32_t prev = pSrc[x - width];
-      const uint32_t cur = pSrc[x];
-      const uint32_t next = pSrc[x + width];
-      pDst[x] = std::max(prev, std::max(cur, next));
-    }
-
-    pSrc += width;
-    pDst += width;
-  }
-
-  // Last row (no bottom neighbors).
-  for (int x = 0; x < width; ++x) {
-    *pDst = std::max(pSrc[0], pSrc[-width]);
-    ++pSrc;
-    ++pDst;
-  }
-}
-
-void SEDM::incrementMaskedPadded(const BinaryImage& mask) {
-  const int width = m_size.width() + 2;
-  const int height = m_size.height() + 2;
-
-  uint32_t* dataLine = &m_data[0];
-  const uint32_t* maskLine = mask.data();
-  const int maskWpl = mask.wordsPerLine();
-
-  const uint32_t msb = uint32_t(1) << 31;
-  for (int y = 0; y < height; ++y) {
-    for (int x = 0; x < width; ++x) {
-      if (maskLine[x >> 5] & (msb >> (x & 31))) {
-        ++dataLine[x];
-      }
-    }
-    dataLine += width;
-    maskLine += maskWpl;
-  }
-}
 }  // namespace imageproc

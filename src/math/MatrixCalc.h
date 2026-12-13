@@ -4,16 +4,17 @@
 #ifndef SCANTAILOR_MATH_MATRIXCALC_H_
 #define SCANTAILOR_MATH_MATRIXCALC_H_
 
+#include <algorithm>
 #include <cassert>
 #include <cstddef>
+#include <memory>
 #include <stdexcept>
+#include <vector>
 
-#include "DynamicPool.h"
 #include "LinearSolver.h"
 #include "MatMNT.h"
 #include "MatT.h"
 #include "NonCopyable.h"
-#include "StaticPool.h"
 #include "VecNT.h"
 #include "VecT.h"
 
@@ -21,6 +22,53 @@ template <typename T, typename Alloc>
 class MatrixCalc;
 
 namespace mcalc {
+template <typename T, size_t S>
+class StaticPool {
+  DECLARE_NON_COPYABLE(StaticPool)
+ public:
+  StaticPool() = default;
+  T* alloc(size_t numElements) {
+    if (numElements > m_remaining) {
+      throw std::runtime_error("StaticPool overflow");
+    }
+    T* const res = m_next;
+    m_next += numElements;
+    m_remaining -= numElements;
+    return res;
+  }
+
+ private:
+  T m_buf[S];
+  T* m_next = m_buf;
+  size_t m_remaining = S;
+};
+
+template <typename T>
+class DynamicPool {
+  DECLARE_NON_COPYABLE(DynamicPool)
+ public:
+  DynamicPool() = default;
+  T* alloc(size_t numElements) {
+    if (numElements > m_remaining) {
+      constexpr size_t kFactor = 3;
+      constexpr size_t kLimit = 256;
+      const size_t chunkSize = numElements == 0 ? kLimit : numElements * ((std::min)(kLimit / numElements, kFactor) + 1);
+      m_chunks.push_back(std::make_unique<T[]>(chunkSize));
+      m_next = m_chunks.back().get();
+      m_remaining = chunkSize;
+    }
+    T* const res = m_next;
+    m_next += numElements;
+    m_remaining -= numElements;
+    return res;
+  }
+
+ private:
+  std::vector<std::unique_ptr<T[]>> m_chunks;
+  T* m_next = nullptr;
+  size_t m_remaining = 0;
+};
+
 template <typename T>
 class AbstractAllocator {
  public:
@@ -33,7 +81,7 @@ class AbstractAllocator {
 };
 
 
-// A pool that runs out throws std::runtime_error (StaticPoolBase::alloc()); it never returns null.
+// A pool that runs out throws std::runtime_error (StaticPool::alloc()); it never returns null.
 template <typename T, size_t TSize, size_t PSize>
 class StaticPoolAllocator : public AbstractAllocator<T> {
  public:

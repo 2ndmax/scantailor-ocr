@@ -290,8 +290,7 @@ int readJpegHeader(jpeg_decompress_struct* cinfo, JpegErrorManager* errMgr, jpeg
 
 /*============================= JpegMetadataLoader ==========================*/
 
-ImageMetadataLoader::Status JpegMetadataLoader::loadMetadata(QIODevice& ioDevice,
-                                                             const VirtualFunction<void, const ImageMetadata&>& out) {
+ImageMetadataLoader::Status JpegMetadataLoader::loadMetadata(QIODevice& ioDevice, const MetadataSink& out) {
   if (!ioDevice.isReadable()) {
     return GENERIC_ERROR;
   }

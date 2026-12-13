@@ -6,12 +6,12 @@
 
 #include <QLineF>
 #include <QPointF>
+#include <functional>
 #include <limits>
 #include <utility>
 #include <vector>
 
 #include "QuadraticFunction.h"
-#include "VirtualFunction.h"
 #include "spfit/FittableSpline.h"
 
 /**
@@ -149,7 +149,7 @@ class XSpline : public spfit::FittableSpline {
   QPointF pointClosestTo(QPointF to, double accuracy = 0.2) const;
 
   /** \see spfit::FittableSpline::sample() */
-  void sample(const VirtualFunction<void, const QPointF&, double, SampleFlags>& sink,
+  void sample(const std::function<void(const QPointF&, double, SampleFlags)>& sink,
               const SamplingParams& params = SamplingParams(),
               double fromT = 0.0,
               double toT = 1.0) const override;
@@ -196,7 +196,7 @@ class XSpline : public spfit::FittableSpline {
 
   DecomposedDerivs decomposedDerivsImpl(int segment, double t) const;
 
-  void maybeAddMoreSamples(const VirtualFunction<void, const QPointF&, double, SampleFlags>& sink,
+  void maybeAddMoreSamples(const std::function<void(const QPointF&, double, SampleFlags)>& sink,
                            double maxSqdistToSpline,
                            double maxSqdistBetweenSamples,
                            double numSegments,

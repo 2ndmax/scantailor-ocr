@@ -2,7 +2,6 @@ set(sources
     main.cpp
     TestArcLengthMapper.cpp
     TestConstraintSet.cpp
-    TestHessians.cpp
     TestLineBoundedByRect.cpp
     TestLinearSolver.cpp
     TestPolylineIntersector.cpp

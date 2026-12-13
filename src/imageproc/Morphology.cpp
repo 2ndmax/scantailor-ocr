@@ -149,6 +149,7 @@ void doInitialCopy(BinaryImage& dst,
   dst.fillFrame(dstRelevantRect, dstRect, initialColor);
 }
 
+template <typename Rop>
 void spreadInto(BinaryImage& dst,
                 const CoordinateSystem& dstCs,
                 const QRect& dstRelevantRect,
@@ -158,8 +159,7 @@ void spreadInto(BinaryImage& dst,
                 const int dxStep,
                 const int dyMin,
                 const int dyStep,
-                const int numSteps,
-                const AbstractRasterOp& rop) {
+                const int numSteps) {
   assert(dxStep == 0 || dyStep == 0);
 
   int dx = dxMin;
@@ -171,10 +171,11 @@ void spreadInto(BinaryImage& dst,
 
     adjustToFit(dstRelevantRect, dstRect, srcRect);
 
-    rop(dst, dstRect, src, srcRect.topLeft());
+    rasterOp<Rop>(dst, dstRect, src, srcRect.topLeft());
   }
 }
 
+template <typename Rop>
 void spreadInDirectionLow(BinaryImage& dst,
                           const CoordinateSystem& dstCs,
                           const QRect& dstRelevantRect,
@@ -185,7 +186,6 @@ void spreadInDirectionLow(BinaryImage& dst,
                           const int dyMin,
                           const int dyStep,
                           const int numSteps,
-                          const AbstractRasterOp& rop,
                           const BWColor initialColor,
                           const bool dstCompositionAllowed) {
   assert(dxStep == 0 || dyStep == 0);
@@ -215,7 +215,7 @@ void spreadInDirectionLow(BinaryImage& dst,
 
       adjustToFit(dstRelevantRect, dstRect, srcRect);
 
-      rop(dst, dstRect, dst, srcRect.topLeft());
+      rasterOp<Rop>(dst, dstRect, dst, srcRect.topLeft());
     }
 
     remainingDxMin = dxMin + dx;
@@ -224,11 +224,12 @@ void spreadInDirectionLow(BinaryImage& dst,
   }
 
   if (remainingSteps > 0) {
-    spreadInto(dst, dstCs, dstRelevantRect, src, srcCs, remainingDxMin, dxStep, remainingDyMin, dyStep, remainingSteps,
-               rop);
+    spreadInto<Rop>(dst, dstCs, dstRelevantRect, src, srcCs, remainingDxMin, dxStep, remainingDyMin, dyStep,
+                    remainingSteps);
   }
 }  // spreadInDirectionLow
 
+template <typename Rop>
 void spreadInDirection(BinaryImage& dst,
                        const CoordinateSystem& dstCs,
                        const QRect& dstRelevantRect,
@@ -242,14 +243,13 @@ void spreadInDirection(BinaryImage& dst,
                        const int dyMin,
                        const int dyStep,
                        const int numSteps,
-                       const AbstractRasterOp& rop,
                        const BWColor initialColor,
                        const bool dstCompositionAllowed) {
   assert(dxStep == 0 || dyStep == 0);
 
   if (numSteps < COMPOSITE_THRESHOLD) {
-    spreadInDirectionLow(dst, dstCs, dstRelevantRect, src, srcCs, dxMin, dxStep, dyMin, dyStep, numSteps, rop,
-                         initialColor, dstCompositionAllowed);
+    spreadInDirectionLow<Rop>(dst, dstCs, dstRelevantRect, src, srcCs, dxMin, dxStep, dyMin, dyStep, numSteps,
+                              initialColor, dstCompositionAllowed);
     return;
   }
 
@@ -257,14 +257,14 @@ void spreadInDirection(BinaryImage& dst,
 
   BinaryImage tmp(tmpImages.retrieveOrCreate(tmpImageSize));
 
-  spreadInDirection(tmp, tmpCs, tmp.rect(), src, srcCs, tmpImages, tmpCs, tmpImageSize, dxMin, dxStep, dyMin, dyStep,
-                    firstPhaseSteps, rop, initialColor, true);
+  spreadInDirection<Rop>(tmp, tmpCs, tmp.rect(), src, srcCs, tmpImages, tmpCs, tmpImageSize, dxMin, dxStep, dyMin,
+                         dyStep, firstPhaseSteps, initialColor, true);
 
   const int secondPhaseSteps = numSteps / firstPhaseSteps;
 
-  spreadInDirection(dst, dstCs, dstRelevantRect, tmp, tmpCs, tmpImages, tmpCs, tmpImageSize, 0,
-                    dxStep * firstPhaseSteps, 0, dyStep * firstPhaseSteps, secondPhaseSteps, rop, initialColor,
-                    dstCompositionAllowed);
+  spreadInDirection<Rop>(dst, dstCs, dstRelevantRect, tmp, tmpCs, tmpImages, tmpCs, tmpImageSize, 0,
+                         dxStep * firstPhaseSteps, 0, dyStep * firstPhaseSteps, secondPhaseSteps, initialColor,
+                         dstCompositionAllowed);
 
   const int stepsDone = firstPhaseSteps * secondPhaseSteps;
   const int stepsRemaining = numSteps - stepsDone;
@@ -272,24 +272,25 @@ void spreadInDirection(BinaryImage& dst,
   if (stepsRemaining <= 0) {
     assert(stepsRemaining == 0);
   } else if (stepsRemaining < COMPOSITE_THRESHOLD) {
-    spreadInto(dst, dstCs, dstRelevantRect, src, srcCs, dxMin + dxStep * stepsDone, dxStep, dyMin + dyStep * stepsDone,
-               dyStep, stepsRemaining, rop);
+    spreadInto<Rop>(dst, dstCs, dstRelevantRect, src, srcCs, dxMin + dxStep * stepsDone, dxStep,
+                    dyMin + dyStep * stepsDone, dyStep, stepsRemaining);
   } else {
-    spreadInDirection(tmp, tmpCs, tmp.rect(), src, srcCs, tmpImages, tmpCs, tmpImageSize, dxMin + dxStep * stepsDone,
-                      dxStep, dyMin + dyStep * stepsDone, dyStep, stepsRemaining, rop, initialColor, true);
+    spreadInDirection<Rop>(tmp, tmpCs, tmp.rect(), src, srcCs, tmpImages, tmpCs, tmpImageSize,
+                           dxMin + dxStep * stepsDone, dxStep, dyMin + dyStep * stepsDone, dyStep, stepsRemaining,
+                           initialColor, true);
 
-    spreadInto(dst, dstCs, dstRelevantRect, tmp, tmpCs, 0, 0, 0, 0, 1, rop);
+    spreadInto<Rop>(dst, dstCs, dstRelevantRect, tmp, tmpCs, 0, 0, 0, 0, 1);
   }
 
   tmpImages.store(tmp);
 }  // spreadInDirection
 
+template <typename Rop>
 void dilateOrErodeBrick(BinaryImage& dst,
                         const BinaryImage& src,
                         const Brick& brick,
                         const QRect& dstArea,
                         const BWColor srcSurroundings,
-                        const AbstractRasterOp& rop,
                         const BWColor spreadingColor) {
   assert(!src.isNull());
   assert(!brick.isEmpty());
@@ -324,29 +325,21 @@ void dilateOrErodeBrick(BinaryImage& dst,
   CoordinateSystem tmpCs(tmpArea.topLeft());
   const QRect tmpImageRect(QPoint(0, 0), tmpArea.size());
 
-  // Because all temporary images share the same size, it's easy
-  // to reuse them. Reusing an image not only saves us the
-  // cost of memory allocation, but also improves chances that
-  // image data is already in CPU cache.
   ReusableImages tmpImages;
 
   if (brick.minY() == brick.maxY()) {
-    spreadInDirection(  // horizontal
-        dst, dstCs, dstRelevantRect, src, srcCs, tmpImages, tmpCs, tmpImageRect.size(), brick.minX(), 1, brick.minY(),
-        0, brick.width(), rop, !spreadingColor, false);
+    spreadInDirection<Rop>(dst, dstCs, dstRelevantRect, src, srcCs, tmpImages, tmpCs, tmpImageRect.size(), brick.minX(),
+                           1, brick.minY(), 0, brick.width(), !spreadingColor, false);
   } else if (brick.minX() == brick.maxX()) {
-    spreadInDirection(  // vertical
-        dst, dstCs, dstRelevantRect, src, srcCs, tmpImages, tmpCs, tmpImageRect.size(), brick.minX(), 0, brick.minY(),
-        1, brick.height(), rop, !spreadingColor, false);
+    spreadInDirection<Rop>(dst, dstCs, dstRelevantRect, src, srcCs, tmpImages, tmpCs, tmpImageRect.size(), brick.minX(),
+                           0, brick.minY(), 1, brick.height(), !spreadingColor, false);
   } else {
     BinaryImage tmp(tmpArea.size());
-    spreadInDirection(  // horizontal
-        tmp, tmpCs, tmpImageRect, src, srcCs, tmpImages, tmpCs, tmpImageRect.size(), brick.minX(), 1, brick.minY(), 0,
-        brick.width(), rop, !spreadingColor, true);
+    spreadInDirection<Rop>(tmp, tmpCs, tmpImageRect, src, srcCs, tmpImages, tmpCs, tmpImageRect.size(), brick.minX(),
+                           1, brick.minY(), 0, brick.width(), !spreadingColor, true);
 
-    spreadInDirection(  // vertical
-        dst, dstCs, dstRelevantRect, tmp, tmpCs, tmpImages, tmpCs, tmpImageRect.size(), 0, 0, 0, 1, brick.height(), rop,
-        !spreadingColor, false);
+    spreadInDirection<Rop>(dst, dstCs, dstRelevantRect, tmp, tmpCs, tmpImages, tmpCs, tmpImageRect.size(), 0, 0, 0, 1,
+                           brick.height(), !spreadingColor, false);
   }
 
   if (srcSurroundings == spreadingColor) {
@@ -562,9 +555,8 @@ BinaryImage dilateBrick(const BinaryImage& src,
                         const QRect& dstArea,
                         const BWColor srcSurroundings) {
   validate("dilateBrick", src, brick, dstArea);
-  TemplateRasterOp<RopOr<RopSrc, RopDst>> rop;
   BinaryImage dst(dstArea.size());
-  dilateOrErodeBrick(dst, src, brick, dstArea, srcSurroundings, rop, BLACK);
+  dilateOrErodeBrick<RopOr<RopSrc, RopDst>>(dst, src, brick, dstArea, srcSurroundings, BLACK);
   return dst;
 }
 
@@ -589,9 +581,8 @@ BinaryImage erodeBrick(const BinaryImage& src,
                        const QRect& dstArea,
                        const BWColor srcSurroundings) {
   validate("erodeBrick", src, brick, dstArea);
-  TemplateRasterOp<RopAnd<RopSrc, RopDst>> rop;
   BinaryImage dst(dstArea.size());
-  dilateOrErodeBrick(dst, src, brick, dstArea, srcSurroundings, rop, WHITE);
+  dilateOrErodeBrick<RopAnd<RopSrc, RopDst>>(dst, src, brick, dstArea, srcSurroundings, WHITE);
   return dst;
 }
 

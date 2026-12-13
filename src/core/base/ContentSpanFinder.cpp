@@ -7,8 +7,8 @@
 
 using namespace imageproc;
 
-void ContentSpanFinder::findImpl(const SlicedHistogram& histogram,
-                                 const VirtualFunction<void, const Span&>& handler) const {
+void ContentSpanFinder::find(const SlicedHistogram& histogram,
+                             const std::function<void(const Span&)>& handler) const {
   const auto histSize = static_cast<int>(histogram.size());
 
   int i = 0;

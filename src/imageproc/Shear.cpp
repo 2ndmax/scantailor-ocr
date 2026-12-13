@@ -20,6 +20,64 @@ int clampShift(const double shift, const int limit) {
   }
   return static_cast<int>(shift);
 }
+
+void shearFromToImpl(const BinaryImage& src,
+                     BinaryImage& dst,
+                     const double shear,
+                     const double origin,
+                     const BWColor backgroundColor,
+                     const bool horizontal) {
+  if (src.isNull() || dst.isNull()) {
+    throw std::invalid_argument("Can't shear a null image");
+  }
+  if (src.size() != dst.size()) {
+    throw std::invalid_argument("Can't shear when dst.size() != src.size()");
+  }
+  if (!std::isfinite(shear) || !std::isfinite(origin)) {
+    throw std::invalid_argument("Can't shear with non-finite shear parameters");
+  }
+
+  const int alongSize = horizontal ? src.height() : src.width();
+  const int acrossSize = horizontal ? src.width() : src.height();
+  const auto rectFor = [horizontal](int aPos, int bPos, int aLen, int bLen) {
+    return horizontal ? QRect(bPos, aPos, bLen, aLen) : QRect(aPos, bPos, aLen, bLen);
+  };
+  const auto pointFor = [horizontal](int aPos, int bPos) { return horizontal ? QPoint(bPos, aPos) : QPoint(aPos, bPos); };
+
+  const double floorStart = std::floor(0.5 + shear * (0.5 - origin));
+  const double floorEnd = std::floor(0.5 + shear * (alongSize - 0.5 - origin));
+  if ((floorStart == 0.0) && (floorEnd == 0.0)) {
+    dst = src;
+    return;
+  }
+
+  int shift1 = clampShift(floorStart, acrossSize);
+  int i1 = 0;
+  for (int i2 = 1;; ++i2) {
+    const double nextFloor = (i2 == alongSize) ? floorEnd : std::floor(0.5 + shear * (i2 + 0.5 - origin));
+    const int shift2 = clampShift(nextFloor, acrossSize);
+    if ((shift1 == shift2) && (i2 != alongSize)) {
+      continue;
+    }
+    const int blockLen = i2 - i1;
+    if (std::abs(shift1) >= acrossSize) {
+      dst.fill(rectFor(i1, 0, blockLen, acrossSize), backgroundColor);
+    } else if (shift1 < 0) {
+      rasterOp<RopSrc>(dst, rectFor(i1, 0, blockLen, acrossSize + shift1), src, pointFor(i1, -shift1));
+      dst.fill(rectFor(i1, acrossSize + shift1, blockLen, -shift1), backgroundColor);
+    } else if (shift1 > 0) {
+      rasterOp<RopSrc>(dst, rectFor(i1, shift1, blockLen, acrossSize - shift1), src, pointFor(i1, 0));
+      dst.fill(rectFor(i1, 0, blockLen, shift1), backgroundColor);
+    } else {
+      rasterOp<RopSrc>(dst, rectFor(i1, 0, blockLen, acrossSize), src, pointFor(i1, 0));
+    }
+    if (i2 == alongSize) {
+      break;
+    }
+    i1 = i2;
+    shift1 = shift2;
+  }
+}
 }  // namespace
 
 void hShearFromTo(const BinaryImage& src,
@@ -27,142 +85,16 @@ void hShearFromTo(const BinaryImage& src,
                   const double shear,
                   const double yOrigin,
                   const BWColor backgroundColor) {
-  if (src.isNull() || dst.isNull()) {
-    throw std::invalid_argument("Can't shear a null image");
-  }
-  if (src.size() != dst.size()) {
-    throw std::invalid_argument("Can't shear when dst.size() != src.size()");
-  }
-  if (!std::isfinite(shear) || !std::isfinite(yOrigin)) {
-    throw std::invalid_argument("Can't shear with non-finite shear parameters");
-  }
-
-  const int width = src.width();
-  const int height = src.height();
-
-  // shift = std::floor(0.5 + shear * (y + 0.5 - yOrigin));
-  const double floorStart = std::floor(0.5 + shear * (0.5 - yOrigin));
-  const double floorEnd = std::floor(0.5 + shear * (height - 0.5 - yOrigin));
-  int shift1 = clampShift(floorStart, width);
-
-  if ((floorStart == 0.0) && (floorEnd == 0.0)) {
-    dst = src;
-    return;
-  }
-
-  int y1 = 0;
-  int y2 = 0;
-  while (true) {
-    ++y2;
-    const double nextFloor = (y2 == height) ? floorEnd : std::floor(0.5 + shear * (y2 + 0.5 - yOrigin));
-    const int shift2 = clampShift(nextFloor, width);
-    if ((shift1 != shift2) || (y2 == height)) {
-      const int blockHeight = y2 - y1;
-      if (std::abs(shift1) >= width) {
-        // The shifted block would be completely off the image.
-        const QRect fr(0, y1, width, blockHeight);
-        dst.fill(fr, backgroundColor);
-      } else if (shift1 < 0) {
-        // Shift to the left.
-        const QRect dr(0, y1, width + shift1, blockHeight);
-        const QPoint sp(-shift1, y1);
-        rasterOp<RopSrc>(dst, dr, src, sp);
-        const QRect fr(width + shift1, y1, -shift1, blockHeight);
-        dst.fill(fr, backgroundColor);
-      } else if (shift1 > 0) {
-        // Shift to the right.
-        const QRect dr(shift1, y1, width - shift1, blockHeight);
-        const QPoint sp(0, y1);
-        rasterOp<RopSrc>(dst, dr, src, sp);
-        const QRect fr(0, y1, shift1, blockHeight);
-        dst.fill(fr, backgroundColor);
-      } else {
-        // No shift, just copy.
-        const QRect dr(0, y1, width, blockHeight);
-        const QPoint sp(0, y1);
-        rasterOp<RopSrc>(dst, dr, src, sp);
-      }
-
-      if (y2 == height) {
-        break;
-      }
-
-      y1 = y2;
-      shift1 = shift2;
-    }
-  }
-}  // hShearFromTo
+  shearFromToImpl(src, dst, shear, yOrigin, backgroundColor, true);
+}
 
 void vShearFromTo(const BinaryImage& src,
                   BinaryImage& dst,
                   const double shear,
                   const double xOrigin,
                   const BWColor backgroundColor) {
-  if (src.isNull() || dst.isNull()) {
-    throw std::invalid_argument("Can't shear a null image");
-  }
-  if (src.size() != dst.size()) {
-    throw std::invalid_argument("Can't shear when dst.size() != src.size()");
-  }
-  if (!std::isfinite(shear) || !std::isfinite(xOrigin)) {
-    throw std::invalid_argument("Can't shear with non-finite shear parameters");
-  }
-
-  const int width = src.width();
-  const int height = src.height();
-
-  // shift = std::floor(0.5 + shear * (x + 0.5 - xOrigin));
-  const double floorStart = std::floor(0.5 + shear * (0.5 - xOrigin));
-  const double floorEnd = std::floor(0.5 + shear * (width - 0.5 - xOrigin));
-  int shift1 = clampShift(floorStart, height);
-
-  if ((floorStart == 0.0) && (floorEnd == 0.0)) {
-    dst = src;
-    return;
-  }
-
-  int x1 = 0;
-  int x2 = 0;
-  while (true) {
-    ++x2;
-    const double nextFloor = (x2 == width) ? floorEnd : std::floor(0.5 + shear * (x2 + 0.5 - xOrigin));
-    const int shift2 = clampShift(nextFloor, height);
-    if ((shift1 != shift2) || (x2 == width)) {
-      const int blockWidth = x2 - x1;
-      if (std::abs(shift1) >= height) {
-        // The shifted block would be completely off the image.
-        const QRect fr(x1, 0, blockWidth, height);
-        dst.fill(fr, backgroundColor);
-      } else if (shift1 < 0) {
-        // Shift upwards.
-        const QRect dr(x1, 0, blockWidth, height + shift1);
-        const QPoint sp(x1, -shift1);
-        rasterOp<RopSrc>(dst, dr, src, sp);
-        const QRect fr(x1, height + shift1, blockWidth, -shift1);
-        dst.fill(fr, backgroundColor);
-      } else if (shift1 > 0) {
-        // Shift downwards.
-        const QRect dr(x1, shift1, blockWidth, height - shift1);
-        const QPoint sp(x1, 0);
-        rasterOp<RopSrc>(dst, dr, src, sp);
-        const QRect fr(x1, 0, blockWidth, shift1);
-        dst.fill(fr, backgroundColor);
-      } else {
-        // No shift, just copy.
-        const QRect dr(x1, 0, blockWidth, height);
-        const QPoint sp(x1, 0);
-        rasterOp<RopSrc>(dst, dr, src, sp);
-      }
-
-      if (x2 == width) {
-        break;
-      }
-
-      x1 = x2;
-      shift1 = shift2;
-    }
-  }
-}  // vShearFromTo
+  shearFromToImpl(src, dst, shear, xOrigin, backgroundColor, false);
+}
 
 BinaryImage hShear(const BinaryImage& src, const double shear, const double yOrigin, const BWColor backgroundColor) {
   BinaryImage dst(src.width(), src.height());

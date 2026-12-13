@@ -5,7 +5,6 @@
 #define SCANTAILOR_CORE_TIFFREADER_H_
 
 #include "ImageMetadataLoader.h"
-#include "VirtualFunction.h"
 
 class QIODevice;
 class QImage;
@@ -26,8 +25,7 @@ class TiffReader {
  public:
   static bool canRead(QIODevice& device);
 
-  static ImageMetadataLoader::Status readMetadata(QIODevice& device,
-                                                  const VirtualFunction<void, const ImageMetadata&>& out);
+  static ImageMetadataLoader::Status readMetadata(QIODevice& device, const ImageMetadataLoader::MetadataSink& out);
 
   /**
    * \brief Reads the image from io device to QImage.

@@ -9,7 +9,7 @@
 #include <ConnCompEraserExt.h>
 #include <Connectivity.h>
 #include <ConnectivityMap.h>
-#include <GrayRasterOp.h>
+#include <Grayscale.h>
 #include <InfluenceMap.h>
 #include <MaxWhitespaceFinder.h>
 #include <Morphology.h>

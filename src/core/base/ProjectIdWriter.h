@@ -4,11 +4,11 @@
 #ifndef SCANTAILOR_CORE_PROJECTIDWRITER_H_
 #define SCANTAILOR_CORE_PROJECTIDWRITER_H_
 
+#include <QDomDocument>
+#include <functional>
+
 #include "ImageId.h"
 #include "PageId.h"
-#include "VirtualFunction.h"
-
-#include <QDomDocument>
 
 /**
  * The small part of a project writer that the processing steps need: enumerating
@@ -19,21 +19,9 @@ class ProjectIdWriter {
  public:
   virtual ~ProjectIdWriter() = default;
 
-  /**
-   * \p out will be called like this: out(ImageId, numeric_image_id)
-   */
-  template <typename OutFunc>
-  void enumImages(OutFunc out) const {
-    enumImagesImpl(ProxyFunction<OutFunc, void, const ImageId&, int>(out));
-  }
+  void enumImages(const std::function<void(const ImageId&, int)>& out) const { enumImagesImpl(out); }
 
-  /**
-   * \p out will be called like this: out(LogicalPageId, numeric_page_id)
-   */
-  template <typename OutFunc>
-  void enumPages(OutFunc out) const {
-    enumPagesImpl(ProxyFunction<OutFunc, void, const PageId&, int>(out));
-  }
+  void enumPages(const std::function<void(const PageId&, int)>& out) const { enumPagesImpl(out); }
 
   static void appendPage(QDomDocument& doc, QDomElement& parent, int id, const QDomElement& params) {
     auto page = doc.createElement("page");
@@ -53,9 +41,9 @@ class ProjectIdWriter {
   }
 
  protected:
-  virtual void enumImagesImpl(const VirtualFunction<void, const ImageId&, int>& out) const = 0;
+  virtual void enumImagesImpl(const std::function<void(const ImageId&, int)>& out) const = 0;
 
-  virtual void enumPagesImpl(const VirtualFunction<void, const PageId&, int>& out) const = 0;
+  virtual void enumPagesImpl(const std::function<void(const PageId&, int)>& out) const = 0;
 };
 
 #endif  // ifndef SCANTAILOR_CORE_PROJECTIDWRITER_H_

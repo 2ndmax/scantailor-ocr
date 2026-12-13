@@ -16,9 +16,8 @@ set(sources
     TestBinarize.cpp
     TestPolygonRasterizer.cpp
     TestPolygonUtils.cpp
-    TestSeedFill.cpp
+    TestSeedFill.cpp SeedFillSlow.h
     TestSEDM.cpp
-    TestRastLineFinder.cpp
     TestSubtractBackground.cpp
     TestColorKMeans.cpp
     TestPosterizer.cpp

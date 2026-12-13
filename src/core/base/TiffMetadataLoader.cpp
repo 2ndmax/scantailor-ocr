@@ -5,7 +5,6 @@
 
 #include "TiffReader.h"
 
-ImageMetadataLoader::Status TiffMetadataLoader::loadMetadata(QIODevice& ioDevice,
-                                                             const VirtualFunction<void, const ImageMetadata&>& out) {
+ImageMetadataLoader::Status TiffMetadataLoader::loadMetadata(QIODevice& ioDevice, const MetadataSink& out) {
   return TiffReader::readMetadata(ioDevice, out);
 }

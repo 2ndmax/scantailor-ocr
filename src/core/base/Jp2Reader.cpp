@@ -944,8 +944,7 @@ bool Jp2Reader::canRead(QIODevice& device) {
   return detectFormat(device) != Jp2Format::NONE;
 }
 
-ImageMetadataLoader::Status Jp2Reader::readMetadata(QIODevice& device,
-                                                    const VirtualFunction<void, const ImageMetadata&>& out) {
+ImageMetadataLoader::Status Jp2Reader::readMetadata(QIODevice& device, const ImageMetadataLoader::MetadataSink& out) {
   const Jp2Format format = detectFormat(device);
   if (format == Jp2Format::NONE) {
     return ImageMetadataLoader::FORMAT_NOT_RECOGNIZED;

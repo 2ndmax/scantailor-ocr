@@ -13,7 +13,6 @@
 #include <memory>
 
 #include "ParallelFor.h"
-#include "ValueConv.h"
 
 namespace imageproc {
 class GrayImage;
@@ -41,35 +40,13 @@ GrayImage gaussBlur(const GrayImage& src, float hSigma, float vSigma);
  *        to the beginning of input data.
  * \param inputStride The distance (in terms of iterator difference)
  *        from an input grid cell to the one directly below it.
- * \param floatReader A functor to convert whatever value corresponds to *input
- *        into a float. Consider using one of the functors from ValueConv.h
- *        The functor will be called like this:
- * \code
- * const FloatReader reader = ...;
- * const float val = reader(input[x]);
- * \endcode
+ * \param floatReader A functor converting *input into a float.
  * \param output A random access iterator (usually a pointer)
  *        to the beginning of output data. Output may point to the same
  *        memory as input.
  * \param outputStride The distance (in terms of iterator difference)
  *        from an output grid cell to the one directly below it.
- * \param floatWriter A functor that takes a float value, optionally
- *        converts it into another type and updates an output item.
- *        The functor will be called like this:
- * \code
- * const FloatWriter writer = ...;
- * const float val = ...;
- * writer(output[x], val);
- * \endcode
- * A lambda is the easiest way, possibly in conjunction with one of the functors
- * from ValueConv.h:
- * \code
- * // Just copying.
- * gaussBlurGeneric(..., [](float& dst, const float val) { dst = val; });
- *
- * // Convert to uint8_t, with rounding and clipping.
- * gaussBlurGeneric(..., [](uint8_t& dst, const float val) { dst = RoundAndClipValueConv<uint8_t>()(val); });
- * \endcode
+ * \param floatWriter A functor updating output[x] from a float value.
  */
 template <typename SrcIt, typename DstIt, typename FloatReader, typename FloatWriter>
 void gaussBlurGeneric(QSize size,
@@ -116,6 +93,57 @@ class FloatToFloatWriter {
  public:
   void operator()(float& dst, float src) const { dst = src; }
 };
+
+template <typename InIt, typename Reader, typename OutIt, typename Writer>
+void gaussBlurPass1D(const int numLines,
+                     const int lineLen,
+                     const float sigma,
+                     const InIt inBase,
+                     const int inLineStride,
+                     const int inStep,
+                     const Reader reader,
+                     const OutIt outBase,
+                     const int outLineStride,
+                     const int outStep,
+                     const Writer writer) {
+  double nP[5], nM[5], dP[5], dM[5], bdP[5], bdM[5];
+  findIirConstants(nP, nM, dP, dM, bdP, bdM, limitedSigma(sigma));
+  parallelFor(numLines, [&](const int lBegin, const int lEnd) {
+    std::unique_ptr<double[]> valP(new double[lineLen]);
+    std::unique_ptr<double[]> valM(new double[lineLen]);
+    for (int l = lBegin; l < lEnd; ++l) {
+      memset(valP.get(), 0, lineLen * sizeof(double));
+      memset(valM.get(), 0, lineLen * sizeof(double));
+
+      InIt spP(inBase + static_cast<ptrdiff_t>(l) * inLineStride);
+      InIt spM(spP + static_cast<ptrdiff_t>(lineLen - 1) * inStep);
+      double* vp = valP.get();
+      double* vm = valM.get() + lineLen - 1;
+      const double initialP = reader(spP[0]);
+      const double initialM = reader(spM[0]);
+
+      for (int k = 0; k < lineLen; ++k) {
+        const int terms = k < 4 ? k : 4;
+        int i = 0;
+        ptrdiff_t spOff = 0;
+        for (; i <= terms; ++i, spOff += inStep) {
+          *vp += nP[i] * reader(spP[-spOff]) - dP[i] * vp[-i];
+          *vm += nM[i] * reader(spM[spOff]) - dM[i] * vm[i];
+        }
+        for (; i <= 4; ++i) {
+          *vp += (nP[i] - bdP[i]) * initialP;
+          *vm += (nM[i] - bdM[i]) * initialM;
+        }
+        spP += inStep;
+        spM -= inStep;
+        ++vp;
+        --vm;
+      }
+
+      save(lineLen, valP.get(), valM.get(), OutIt(outBase + static_cast<ptrdiff_t>(l) * outLineStride), outStep, writer);
+    }
+  });
+}
 }  // namespace gauss_blur_impl
 
 template <typename SrcIt, typename DstIt, typename FloatReader, typename FloatWriter>
@@ -137,67 +165,26 @@ void gaussBlurGeneric(const QSize size,
   std::unique_ptr<float[]> intermediateImage(new float[static_cast<size_t>(width) * static_cast<size_t>(height)]);
   const int intermediateStride = width;
 
-  // Columns in the vertical pass and rows in the horizontal pass are independent, so they are
-  // computed in parallel, each slice with its own buffers. The horizontal pass only starts once
-  // the vertical one is complete, so input and output may be the same image.
-
-  // IIR parameters.
-  double nP[5], nM[5], dP[5], dM[5], bdP[5], bdM[5];
-  // Vertical pass.
   if (!gauss_blur_impl::blursWith(vSigma)) {
     parallelFor(height, [&](const int yBegin, const int yEnd) {
       for (int y = yBegin; y < yEnd; ++y) {
         const SrcIt line(input + static_cast<ptrdiff_t>(y) * inputStride);
-        float* const intermediateLine = &intermediateImage[0] + static_cast<size_t>(y) * intermediateStride;
+        float* const intermediateLine = intermediateImage.get() + static_cast<size_t>(y) * intermediateStride;
         for (int x = 0; x < width; ++x) {
           intermediateLine[x] = floatReader(line[x]);
         }
       }
     });
   } else {
-    gauss_blur_impl::findIirConstants(nP, nM, dP, dM, bdP, bdM, gauss_blur_impl::limitedSigma(vSigma));
-    parallelFor(width, [&](const int xBegin, const int xEnd) {
-      std::unique_ptr<double[]> valP(new double[height]);
-      std::unique_ptr<double[]> valM(new double[height]);
-      for (int x = xBegin; x < xEnd; ++x) {
-        memset(&valP[0], 0, height * sizeof(valP[0]));
-        memset(&valM[0], 0, height * sizeof(valM[0]));
-
-        SrcIt spP(input + x);
-        SrcIt spM(spP + static_cast<ptrdiff_t>(height - 1) * inputStride);
-        double* vp = &valP[0];
-        double* vm = &valM[0] + height - 1;
-        const double initialP = floatReader(spP[0]);
-        const double initialM = floatReader(spM[0]);
-
-        for (int y = 0; y < height; ++y) {
-          const int terms = y < 4 ? y : 4;
-          int i = 0;
-          ptrdiff_t spOff = 0;
-          for (; i <= terms; ++i, spOff += inputStride) {
-            *vp += nP[i] * floatReader(spP[-spOff]) - dP[i] * vp[-i];
-            *vm += nM[i] * floatReader(spM[spOff]) - dM[i] * vm[i];
-          }
-          for (; i <= 4; ++i) {
-            *vp += (nP[i] - bdP[i]) * initialP;
-            *vm += (nM[i] - bdM[i]) * initialM;
-          }
-          spP += inputStride;
-          spM -= inputStride;
-          ++vp;
-          --vm;
-        }
-
-        gauss_blur_impl::save(height, &valP[0], &valM[0], &intermediateImage[0] + x, intermediateStride,
-                              gauss_blur_impl::FloatToFloatWriter());
-      }
-    });
+    gauss_blur_impl::gaussBlurPass1D(width, height, vSigma, input, 1, inputStride, floatReader,
+                                     intermediateImage.get(), 1, intermediateStride,
+                                     gauss_blur_impl::FloatToFloatWriter());
   }
-  // Horizontal pass.
+
   if (!gauss_blur_impl::blursWith(hSigma)) {
     parallelFor(height, [&](const int yBegin, const int yEnd) {
       for (int y = yBegin; y < yEnd; ++y) {
-        const float* intermediateLine = &intermediateImage[0] + static_cast<size_t>(y) * intermediateStride;
+        const float* intermediateLine = intermediateImage.get() + static_cast<size_t>(y) * intermediateStride;
         const DstIt line(output + static_cast<ptrdiff_t>(y) * outputStride);
         for (int x = 0; x < width; ++x) {
           floatWriter(line[x], intermediateLine[x]);
@@ -206,43 +193,9 @@ void gaussBlurGeneric(const QSize size,
     });
     return;
   }
-  gauss_blur_impl::findIirConstants(nP, nM, dP, dM, bdP, bdM, gauss_blur_impl::limitedSigma(hSigma));
-  parallelFor(height, [&](const int yBegin, const int yEnd) {
-    std::unique_ptr<double[]> valP(new double[width]);
-    std::unique_ptr<double[]> valM(new double[width]);
-    for (int y = yBegin; y < yEnd; ++y) {
-      memset(&valP[0], 0, width * sizeof(valP[0]));
-      memset(&valM[0], 0, width * sizeof(valM[0]));
 
-      const float* intermediateLine = &intermediateImage[0] + static_cast<size_t>(y) * intermediateStride;
-      const float* spP = intermediateLine;
-      const float* spM = intermediateLine + width - 1;
-      double* vp = &valP[0];
-      double* vm = &valM[0] + width - 1;
-      const double initialP = spP[0];
-      const double initialM = spM[0];
-
-      for (int x = 0; x < width; ++x) {
-        const int terms = x < 4 ? x : 4;
-        int i = 0;
-        for (; i <= terms; ++i) {
-          *vp += nP[i] * spP[-i] - dP[i] * vp[-i];
-          *vm += nM[i] * spM[i] - dM[i] * vm[i];
-        }
-        for (; i <= 4; ++i) {
-          *vp += (nP[i] - bdP[i]) * initialP;
-          *vm += (nM[i] - bdM[i]) * initialM;
-        }
-        ++spP;
-        --spM;
-        ++vp;
-        --vm;
-      }
-
-      gauss_blur_impl::save(width, &valP[0], &valM[0], DstIt(output + static_cast<ptrdiff_t>(y) * outputStride), 1,
-                            floatWriter);
-    }
-  });
+  gauss_blur_impl::gaussBlurPass1D(height, width, hSigma, intermediateImage.get(), intermediateStride, 1,
+                                   [](const float v) { return v; }, output, outputStride, 1, floatWriter);
 }  // gaussBlurGeneric
 }  // namespace imageproc
 #endif  // ifndef SCANTAILOR_IMAGEPROC_GAUSSBLUR_H_

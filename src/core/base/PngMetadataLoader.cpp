@@ -65,8 +65,7 @@ static void readFn(png_structp pngPtr, png_bytep data, png_size_t length) {
   }
 }
 
-ImageMetadataLoader::Status PngMetadataLoader::loadMetadata(QIODevice& ioDevice,
-                                                            const VirtualFunction<void, const ImageMetadata&>& out) {
+ImageMetadataLoader::Status PngMetadataLoader::loadMetadata(QIODevice& ioDevice, const MetadataSink& out) {
   if (!ioDevice.isReadable()) {
     return GENERIC_ERROR;
   }

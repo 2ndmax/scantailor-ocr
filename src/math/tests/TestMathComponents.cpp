@@ -4,7 +4,6 @@
 #include <HomographicTransform.h>
 #include <ToLineProjector.h>
 #include <XSpline.h>
-#include <adiff/Function.h>
 #include <spfit/ConstraintSet.h>
 #include <spfit/FrenetFrame.h>
 #include <spfit/LinearForceBalancer.h>
@@ -131,24 +130,6 @@ BOOST_AUTO_TEST_CASE(test_optimizer_and_spline_fitter) {
   fitter.addAttractionForces(target);
   const spfit::OptimizationResult fitRes = fitter.optimize(0.0);
   BOOST_CHECK_LE(fitRes.forceAfter(), fitRes.forceBefore());
-}
-
-BOOST_AUTO_TEST_CASE(test_adiff_division) {
-  adiff::SparseMap<2> sparseMap(2);
-  sparseMap.markAllNonZero();
-
-  const adiff::Function<2> x(0, 6.0, sparseMap);
-  const adiff::Function<2> y(1, 3.0, sparseMap);
-  const adiff::Function<2> q(x / y);
-  const VecT<double> grad = q.gradient(sparseMap);
-  const MatT<double> hess = q.hessian(sparseMap);
-
-  BOOST_CHECK_CLOSE(q.value, 2.0, 1e-9);
-  BOOST_CHECK_CLOSE(grad[0], 1.0 / 3.0, 1e-9);
-  BOOST_CHECK_CLOSE(grad[1], -6.0 / 9.0, 1e-9);
-  BOOST_CHECK_SMALL(hess(0, 0), 1e-9);
-  BOOST_CHECK_CLOSE(hess(0, 1), -1.0 / 9.0, 1e-9);
-  BOOST_CHECK_CLOSE(hess(1, 1), 12.0 / 27.0, 1e-9);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

@@ -23,7 +23,6 @@
 #include "PageSequence.h"
 #include "ProjectIdWriter.h"
 #include "SelectedPage.h"
-#include "VirtualFunction.h"
 
 class AbstractFilter;
 class ProjectPages;
@@ -139,9 +138,9 @@ class ProjectWriter : public ProjectIdWriter {
 
   int pageId(const PageId& pageId) const;
 
-  void enumImagesImpl(const VirtualFunction<void, const ImageId&, int>& out) const override;
+  void enumImagesImpl(const std::function<void(const ImageId&, int)>& out) const override;
 
-  void enumPagesImpl(const VirtualFunction<void, const PageId&, int>& out) const override;
+  void enumPagesImpl(const std::function<void(const PageId&, int)>& out) const override;
 
   PageSequence m_pageSequence;
   OutputFileNameGenerator m_outFileNameGen;

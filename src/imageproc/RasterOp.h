@@ -126,55 +126,6 @@ class RopSubtract {
   }
 };
 
-
-/**
- * \brief Raster operation that subtracts white pixels of Arg2 from Arg1.
- * \see rasterOp()
- */
-template <typename Arg1, typename Arg2>
-class RopSubtractWhite {
- public:
-  static uint32_t transform(uint32_t src, uint32_t dst) {
-    uint32_t lhs = Arg1::transform(src, dst);
-    uint32_t rhs = Arg2::transform(src, dst);
-    return lhs | ~(lhs ^ rhs);
-  }
-};
-
-
-/**
- * \brief Polymorphic interface for raster operations.
- *
- * If you want to parametrize some of your code with a raster operation,
- * one way to do it is to have Rop as a template argument. The other,
- * and usually better way is to have this class as a non-template argument.
- */
-class AbstractRasterOp {
- public:
-  virtual ~AbstractRasterOp() = default;
-
-  /**
-   * \see rasterOp()
-   */
-  virtual void operator()(BinaryImage& dst, const QRect& dr, const BinaryImage& src, const QPoint& sp) const = 0;
-};
-
-
-/**
- * \brief A pre-defined raster operation to be called polymorphically.
- */
-template <typename Rop>
-class TemplateRasterOp : public AbstractRasterOp {
- public:
-  /**
-   * \see rasterOp()
-   */
-  void operator()(BinaryImage& dst, const QRect& dr, const BinaryImage& src, const QPoint& sp) const override {
-    rasterOp<Rop>(dst, dr, src, sp);
-  }
-};
-
-
 namespace detail {
 inline uint32_t assembleSrcWord(const uint32_t* srcPtr,
                                 const int srcWord1Shift,

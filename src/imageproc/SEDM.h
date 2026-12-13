@@ -12,7 +12,6 @@
 
 namespace imageproc {
 class BinaryImage;
-class ConnectivityMap;
 
 /**
  * \brief The squared euclidean distance map.
@@ -92,19 +91,6 @@ class SEDM {
    */
   explicit SEDM(const BinaryImage& image, DistType distType = DIST_TO_WHITE, Borders borders = DIST_TO_ALL_BORDERS);
 
-  /**
-   * \brief Build a distance map from a connectivity map.
-   *
-   * For every zero label in the connectivity map, the distance
-   * map will store the squared straight-line distance to the
-   * nearest non-zero label.
-   * \note Besides building a distance map, it will modify
-   *       the connectivity map by overwriting zero labels
-   *       with the nearest non-zero label. This applies to
-   *       the padding areas of the connectivity map as well.
-   */
-  explicit SEDM(ConnectivityMap& cmap);
-
   SEDM(const SEDM& other);
 
   SEDM& operator=(const SEDM& other);
@@ -160,23 +146,7 @@ class SEDM {
 
   void processColumns();
 
-  void processColumns(ConnectivityMap& cmap);
-
   void processRows();
-
-  void processRows(ConnectivityMap& cmap);
-
-  BinaryImage findPeakCandidatesNonPadded() const;
-
-  BinaryImage buildEqualMapNonPadded(const uint32_t* src1, const uint32_t* src2) const;
-
-  void max3x3(const uint32_t* src, uint32_t* dst) const;
-
-  void max3x1(const uint32_t* src, uint32_t* dst) const;
-
-  void max1x3(const uint32_t* src, uint32_t* dst) const;
-
-  void incrementMaskedPadded(const BinaryImage& mask);
 
   std::vector<uint32_t> m_data;
   uint32_t* m_plainData;

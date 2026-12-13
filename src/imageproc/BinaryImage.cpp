@@ -19,7 +19,6 @@
 #include "BadAllocIfNull.h"
 #include "BinarizeRows.h"
 #include "BitOps.h"
-#include "ByteOrder.h"
 
 namespace imageproc {
 class BinaryImage::SharedData {

@@ -53,53 +53,20 @@ ConnComp ConnCompEraser::nextConnComp() {
   if (!moveToNextBlackPixel()) {
     return ConnComp();
   }
-
-  if (m_connectivity == CONN4) {
-    return eraseConnComp4();
-  } else {
-    return eraseConnComp8();
-  }
+  return (m_connectivity == CONN4) ? eraseConnCompImpl<CONN4>() : eraseConnCompImpl<CONN8>();
 }
 
-void ConnCompEraser::pushSegSameDir(const Segment& seg, int xleft, int xright, BBox& bbox) {
+void ConnCompEraser::pushSeg(const Segment& seg, int xleft, int xright, int dirSign, BBox& bbox) {
   bbox.xmin = std::min(bbox.xmin, xleft);
   bbox.xmax = std::max(bbox.xmax, xright);
   bbox.ymin = std::min(bbox.ymin, seg.y);
   bbox.ymax = std::max(bbox.ymax, seg.y);
 
-  const int newDy = seg.dy;
-  const int newDyWpl = seg.dyWpl;
+  const int newDy = seg.dy * dirSign;
+  const int newDyWpl = seg.dyWpl * dirSign;
   const int newY = seg.y + newDy;
   if ((newY >= 0) && (newY < m_height)) {
-    Segment new_seg{};
-    new_seg.line = seg.line + newDyWpl;
-    new_seg.xleft = xleft;
-    new_seg.xright = xright;
-    new_seg.y = newY;
-    new_seg.dy = newDy;
-    new_seg.dyWpl = newDyWpl;
-    m_segStack.push(new_seg);
-  }
-}
-
-void ConnCompEraser::pushSegInvDir(const Segment& seg, int xleft, int xright, BBox& bbox) {
-  bbox.xmin = std::min(bbox.xmin, xleft);
-  bbox.xmax = std::max(bbox.xmax, xright);
-  bbox.ymin = std::min(bbox.ymin, seg.y);
-  bbox.ymax = std::max(bbox.ymax, seg.y);
-
-  const int newDy = -seg.dy;
-  const int newDyWpl = -seg.dyWpl;
-  const int newY = seg.y + newDy;
-  if ((newY >= 0) && (newY < m_height)) {
-    Segment new_seg{};
-    new_seg.line = seg.line + newDyWpl;
-    new_seg.xleft = xleft;
-    new_seg.xright = xright;
-    new_seg.y = newY;
-    new_seg.dy = newDy;
-    new_seg.dyWpl = newDyWpl;
-    m_segStack.push(new_seg);
+    m_segStack.push(Segment{seg.line + newDyWpl, xleft, xright, newY, newDy, newDyWpl});
   }
 }
 
@@ -203,114 +170,54 @@ bool ConnCompEraser::moveToNextBlackPixel() {
   return false;
 }  // ConnCompEraser::moveToNextBlackPixel
 
-ConnComp ConnCompEraser::eraseConnComp4() {
+template <Connectivity Conn>
+ConnComp ConnCompEraser::eraseConnCompImpl() {
+  constexpr int pad = (Conn == CONN8) ? 1 : 0;
   pushInitialSegments();
 
   BBox bbox(m_x, m_y);
   int pixCount = 0;
 
   while (!m_segStack.empty()) {
-    // Pop a segment off the stack.
     const Segment seg(m_segStack.top());
     m_segStack.pop();
 
-    const int xmax = std::min(seg.xright, m_width - 1);
-
-    int x = seg.xleft;
+    const int xmax = std::min(seg.xright + pad, m_width - 1);
+    int x = seg.xleft - pad;
     for (; x >= 0 && getBit(seg.line, x); --x) {
       clearBit(seg.line, x);
       ++pixCount;
     }
 
     int xstart = x + 1;
-
-    if (x >= seg.xleft) {
-      // Pixel at seg.xleft was off and was not cleared.
-      goto skip;
+    if (x < seg.xleft - pad) {
+      if (xstart < seg.xleft - 1 + pad) {
+        pushSeg(seg, xstart, seg.xleft - 1, -1, bbox);
+      }
+      x = seg.xleft + 1 - pad;
+    } else {
+      for (++x; x <= xmax && !getBit(seg.line, x); ++x) {
+      }
+      xstart = x;
+      if (x > xmax) continue;
     }
 
-    if (xstart < seg.xleft - 1) {
-      // Leak on left.
-      pushSegInvDir(seg, xstart, seg.xleft - 1, bbox);
-    }
-
-    x = seg.xleft + 1;
-
-    do {
+    while (true) {
       for (; x < m_width && getBit(seg.line, x); ++x) {
         clearBit(seg.line, x);
         ++pixCount;
       }
-      pushSegSameDir(seg, xstart, x - 1, bbox);
-      if (x > seg.xright + 1) {
-        // Leak on right.
-        pushSegInvDir(seg, seg.xright + 1, x - 1, bbox);
+      pushSeg(seg, xstart, x - 1, 1, bbox);
+      if (x > seg.xright + 1 - pad) {
+        pushSeg(seg, seg.xright + 1, x - 1, -1, bbox);
       }
-
-    skip:
       for (++x; x <= xmax && !getBit(seg.line, x); ++x) {
-        // Skip white pixels.
       }
+      if (x > xmax) break;
       xstart = x;
-    } while (x <= xmax);
+    }
   }
 
-  QRect rect(bbox.xmin, bbox.ymin, bbox.width(), bbox.height());
-  return ConnComp(QPoint(m_x, m_y), rect, pixCount);
-}  // ConnCompEraser::eraseConnComp4
-
-ConnComp ConnCompEraser::eraseConnComp8() {
-  pushInitialSegments();
-
-  BBox bbox(m_x, m_y);
-  int pixCount = 0;
-
-  while (!m_segStack.empty()) {
-    // Pop a segment off the stack.
-    const Segment seg(m_segStack.top());
-    m_segStack.pop();
-
-    const int xmax = std::min(seg.xright + 1, m_width - 1);
-
-    int x = seg.xleft - 1;
-    for (; x >= 0 && getBit(seg.line, x); --x) {
-      clearBit(seg.line, x);
-      ++pixCount;
-    }
-
-    int xstart = x + 1;
-
-    if (x >= seg.xleft - 1) {
-      // Pixel at seg.xleft - 1 was off and was not cleared.
-      goto skip;
-    }
-
-    if (xstart < seg.xleft) {
-      // Leak on left.
-      pushSegInvDir(seg, xstart, seg.xleft - 1, bbox);
-    }
-
-    x = seg.xleft;
-    do {
-      for (; x < m_width && getBit(seg.line, x); ++x) {
-        clearBit(seg.line, x);
-        ++pixCount;
-      }
-      pushSegSameDir(seg, xstart, x - 1, bbox);
-      if (x > seg.xright) {
-        // Leak on right.
-        pushSegInvDir(seg, seg.xright + 1, x - 1, bbox);
-      }
-
-    skip:
-      for (++x; x <= xmax && !getBit(seg.line, x); ++x) {
-        // Skip white pixels.
-      }
-      xstart = x;
-    } while (x <= xmax);
-  }
-
-  QRect rect(bbox.xmin, bbox.ymin, bbox.width(), bbox.height());
-  return ConnComp(QPoint(m_x, m_y), rect, pixCount);
-}  // ConnCompEraser::eraseConnComp8
+  return ConnComp(QPoint(m_x, m_y), QRect(bbox.xmin, bbox.ymin, bbox.width(), bbox.height()), pixCount);
+}
 }  // namespace imageproc

@@ -281,13 +281,13 @@ int ProjectWriter::pageId(const PageId& pageId) const {
   return it->numericId;
 }
 
-void ProjectWriter::enumImagesImpl(const VirtualFunction<void, const ImageId&, int>& out) const {
+void ProjectWriter::enumImagesImpl(const std::function<void(const ImageId&, int)>& out) const {
   for (const Image& image : m_images.get<Sequenced>()) {
     out(image.id, image.numericId);
   }
 }
 
-void ProjectWriter::enumPagesImpl(const VirtualFunction<void, const PageId&, int>& out) const {
+void ProjectWriter::enumPagesImpl(const std::function<void(const PageId&, int)>& out) const {
   for (const Page& page : m_pages.get<Sequenced>()) {
     out(page.id, page.numericId);
   }

@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "BinaryImage.h"
+#include "Grayscale.h"
 
 namespace imageproc {
 namespace {
@@ -28,22 +29,6 @@ inline void checkImagesHaveEqualSize(const T1& image1, const T2& image2) {
   if (image1.size() != image2.size()) {
     throw std::invalid_argument("ImageCombination: images size don't match.");
   }
-}
-
-bool isIdentityGray(const QImage& image) {
-  if ((image.format() != QImage::Format_Indexed8) || !image.isGrayscale()) {
-    return false;
-  }
-  const QVector<QRgb> palette = image.colorTable();
-  if (palette.size() != 256) {
-    return false;
-  }
-  for (int i = 0; i < 256; ++i) {
-    if (palette[i] != qRgb(i, i, i)) {
-      return false;
-    }
-  }
-  return true;
 }
 
 void mergePalettes(QVector<uint32_t>& mixedPalette, const QVector<uint32_t>& palette) {
@@ -238,7 +223,7 @@ void combineColor(QImage& image, const QImage& foreground, const BinaryImage* ma
     return;
   }
 
-  if (indexed && isIdentityGray(image) && isIdentityGray(foreground)) {
+  if (indexed && isIdentityGrayscalePalette(image) && isIdentityGrayscalePalette(foreground)) {
     overlay<uint8_t, uint8_t, Masked>(image, foreground, mask, [](uint8_t& dst, uint8_t gray) {
       if (Masked || gray != 255) {
         dst = gray;
@@ -294,7 +279,7 @@ template <bool Invert>
 void fillBinary(QImage& image, const BinaryImage& bits, QRgb color) {
   if (image.format() != QImage::Format_Indexed8) {
     fillBits<Invert>(image, bits, color);
-  } else if (isIdentityGray(image)) {
+  } else if (isIdentityGrayscalePalette(image)) {
     fillBits<Invert>(image, bits, static_cast<uint8_t>(color));
   } else {
     PaletteWriter palette(image);
@@ -331,7 +316,7 @@ void combineMono(QImage& image, const BinaryImage& foreground, const BinaryImage
     fillBinary<false>(image, foreground, black);
   } else if (image.format() != QImage::Format_Indexed8) {
     overlayMono(image, foreground, *mask, black, white);
-  } else if (isIdentityGray(image)) {
+  } else if (isIdentityGrayscalePalette(image)) {
     overlayMono<uint8_t>(image, foreground, *mask, 0, 255);
   } else {
     PaletteWriter palette(image);

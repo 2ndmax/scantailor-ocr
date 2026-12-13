@@ -1226,9 +1226,7 @@ BOOST_AUTO_TEST_CASE(test_jp2_gray_and_rgb) {
       BOOST_REQUIRE(Jp2Reader::canRead(file));
 
       std::vector<ImageMetadata> pages;
-      BOOST_REQUIRE(Jp2Reader::readMetadata(
-                        file, ProxyFunction<std::function<void(const ImageMetadata&)>, void, const ImageMetadata&>(
-                                  [&](const ImageMetadata& m) { pages.push_back(m); }))
+      BOOST_REQUIRE(Jp2Reader::readMetadata(file, [&](const ImageMetadata& m) { pages.push_back(m); })
                     == ImageMetadataLoader::LOADED);
       BOOST_REQUIRE_EQUAL(pages.size(), 1u);
       BOOST_CHECK(pages[0].size() == QSize(64, 48));

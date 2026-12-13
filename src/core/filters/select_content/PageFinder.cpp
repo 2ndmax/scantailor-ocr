@@ -5,7 +5,7 @@
 
 #include <Binarize.h>
 #include <BinaryImage.h>
-#include <GrayRasterOp.h>
+#include <Grayscale.h>
 #include <Transform.h>
 
 #include <QColor>

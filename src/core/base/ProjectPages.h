@@ -18,10 +18,11 @@
 #include "ImageInfo.h"
 #include "ImageMetadata.h"
 #include "NonCopyable.h"
+#include <functional>
+
 #include "PageId.h"
 #include "PageInfo.h"
 #include "PageView.h"
-#include "VirtualFunction.h"
 
 class DefaultParams;
 class ImageFileInfo;
@@ -69,7 +70,7 @@ class ProjectPages : public QObject {
   /** The IMAGE_VIEW entry for one image, or a null PageInfo if absent. */
   PageInfo findImageInfo(const ImageId& id) const;
 
-  void listRelinkablePaths(const VirtualFunction<void, const RelinkablePath&>& sink) const;
+  void listRelinkablePaths(const std::function<void(const RelinkablePath&)>& sink) const;
 
   /**
    * \note It's up to the caller to make sure different paths aren't collapsed into one.

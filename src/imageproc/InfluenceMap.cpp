@@ -189,43 +189,10 @@ void InfluenceMap::init(const ConnectivityMap& cmap, const BinaryImage* mask) {
 }  // InfluenceMap::init
 
 QImage InfluenceMap::visualized() const {
-  if (m_size.isEmpty()) {
-    return QImage();
-  }
-
-  const int width = m_size.width();
-  const int height = m_size.height();
-
-  QImage dst = badAllocIfNull(QImage(m_size, QImage::Format_ARGB32));
-  dst.fill(0x00FFFFFF);  // transparent white
-  const Cell* srcLine = m_plainData;
-  const int srcStride = m_stride;
-
-  auto* dstLine = reinterpret_cast<uint32_t*>(dst.bits());
-  const int dstStride = dst.bytesPerLine() / static_cast<int>(sizeof(uint32_t));
-
-  for (int y = 0; y < height; ++y) {
-    for (int x = 0; x < width; ++x) {
-      const uint32_t val = srcLine[x].label;
-      if (val == 0) {
-        continue;
-      }
-
-      const int bitsUnused = countMostSignificantZeroes(val);
-      const uint32_t reversed = reverseBits(val) >> bitsUnused;
-      const uint32_t mask = ~uint32_t(0) >> bitsUnused;
-
-      const float H = static_cast<float>(0.99 * (double(reversed) / mask));
-      const float S = 1.0f;
-      const float V = 1.0f;
-      QColor color;
-      color.setHsvF(H, S, V, 1.0f);
-
-      dstLine[x] = color.rgba();
-    }
-    srcLine += srcStride;
-    dstLine += dstStride;
-  }
-  return dst;
+  const Cell* const src = m_plainData;
+  const int stride = m_stride;
+  return detail::visualizeLabels(m_size, 0x00FFFFFFu, [src, stride](int x, int y) {
+    return src[static_cast<size_t>(y) * stride + x].label;
+  });
 }  // InfluenceMap::visualized
 }  // namespace imageproc

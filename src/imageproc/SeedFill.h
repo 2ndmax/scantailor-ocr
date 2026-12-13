@@ -46,13 +46,5 @@ GrayImage seedFillGray(const GrayImage& seed, const GrayImage& mask, Connectivit
  * \brief A faster, in-place version of seedFillGray().
  */
 void seedFillGrayInPlace(GrayImage& seed, const GrayImage& mask, Connectivity connectivity);
-
-/**
- * \brief A slower but more simple implementation of seedFillGray().
- *
- * This function should not be used for anything but testing the correctness
- * of the fast and complex implementation that is seedFillGray().
- */
-GrayImage seedFillGraySlow(const GrayImage& seed, const GrayImage& mask, Connectivity connectivity);
 }  // namespace imageproc
 #endif

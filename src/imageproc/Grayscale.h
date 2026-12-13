@@ -87,5 +87,7 @@ GrayImage createFramedImage(const QSize& size, unsigned char innerColor = 0xff, 
  *        a grayscale copy will be created.
  */
 unsigned char darkestGrayLevel(const QImage& image);
+
+bool isIdentityGrayscalePalette(const QImage& image);
 }  // namespace imageproc
 #endif  // ifndef SCANTAILOR_IMAGEPROC_GRAYSCALE_H_

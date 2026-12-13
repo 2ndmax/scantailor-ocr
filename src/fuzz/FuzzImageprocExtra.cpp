@@ -2,17 +2,15 @@
 // Use of this source code is governed by the GNU GPLv3 license that can be found in the LICENSE file.
 
 // Fuzzes the lower-coverage imageproc modules:
-//   group 0: RastLineFinder (arbitrary point clouds & polar search params)
-//   group 1: SubtractBackground (gray & color in-place background subtraction)
-//   group 2: Posterizer (palette building, indexed conversion, posterization)
-//   group 3: ImageCombination (combineImages overloads & applyMask across QImage formats)
+//   group 0: SubtractBackground (gray & color in-place background subtraction)
+//   group 1: Posterizer (palette building, indexed conversion, posterization)
+//   group 2: ImageCombination (combineImages overloads & applyMask across QImage formats)
 
 #include <BinaryImage.h>
 #include <GrayImage.h>
 #include <Grayscale.h>
 #include <ImageCombination.h>
 #include <Posterizer.h>
-#include <RastLineFinder.h>
 #include <SubtractBackground.h>
 
 #include <QImage>
@@ -133,46 +131,6 @@ BinaryImage buildBinary(const int w, const int h, const uint8_t* px, const size_
   return bin;
 }
 
-void fuzzRastLineFinder(const uint8_t* data, const size_t size) {
-  if (size < 10) {
-    return;
-  }
-  RastLineFinderParams params;
-  params.setOrigin(QPointF(static_cast<int8_t>(data[1]) * 2.0, static_cast<int8_t>(data[2]) * 2.0));
-  const double minDeg = static_cast<double>(data[3]) * (360.0 / 255.0);
-  const double maxDeg = static_cast<double>(data[4]) * (360.0 / 255.0);
-  params.setAngleRangeDeg(minDeg, maxDeg);
-  // Keep tolerances bounded so branch-and-bound terminates quickly.
-  params.setAngleToleranceDeg(0.5 + (static_cast<double>(data[5]) / 255.0) * 9.5);
-  params.setMaxDistFromLine(0.5 + (static_cast<double>(data[6]) / 255.0) * 15.0);
-  params.setMinSupportPoints(2u + (data[7] % 5u));
-
-  const size_t maxPoints = 48;
-  std::vector<QPointF> points;
-  for (size_t i = 8; (i + 1) < size && points.size() < maxPoints; i += 2) {
-    points.emplace_back(static_cast<int8_t>(data[i]) * 2.0, static_cast<int8_t>(data[i + 1]) * 2.0);
-  }
-  if (points.size() < 2) {
-    return;
-  }
-
-  try {
-    RastLineFinder finder(points, params);
-    for (int iter = 0; iter < 6; ++iter) {
-      std::vector<unsigned> support;
-      const QLineF line = finder.findNext(&support);
-      if (line.isNull()) {
-        break;
-      }
-      if (!std::isfinite(line.x1()) || !std::isfinite(line.y1()) || !std::isfinite(line.x2())
-          || !std::isfinite(line.y2())) {
-        std::abort();
-      }
-    }
-  } catch (const std::invalid_argument&) {
-  }
-}
-
 void fuzzSubtractBackground(const uint8_t* data, const size_t size) {
   if (size < 8) {
     return;
@@ -273,14 +231,11 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, const size_t size) {
   if (size < 2) {
     return 0;
   }
-  switch (byteAt(data, size, 0) % 4) {
+  switch (byteAt(data, size, 0) % 3) {
     case 0:
-      fuzzRastLineFinder(data, size);
-      break;
-    case 1:
       fuzzSubtractBackground(data, size);
       break;
-    case 2:
+    case 1:
       fuzzPosterizer(data, size);
       break;
     default:

@@ -20,7 +20,6 @@
 #include "AbstractRelinker.h"
 #include "NonCopyable.h"
 #include "RelinkablePath.h"
-#include "VirtualFunction.h"
 
 /**
  * Image files are presented as a two-level tree: folders (by their original location)

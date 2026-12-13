@@ -139,10 +139,8 @@ QImage savGolFilterGrayToGray(const QImage& src, const QSize& windowSize, const 
 
     const int shift = kw - 1;
 
-    // Allocate a 16-byte aligned temporary storage.
-    // That may help the compiler to emit efficient SSE code.
     const int tempStride = (width - shift + 3) & ~3;
-    AlignedArray<float, 4> tempArray(static_cast<size_t>(tempStride) * static_cast<size_t>(height));
+    std::vector<float> tempArray(static_cast<size_t>(tempStride) * static_cast<size_t>(height));
     // Horizontal pass.
     srcLine = srcData;
     float* tempLine = tempArray.data();

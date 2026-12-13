@@ -5,14 +5,12 @@
 #define SCANTAILOR_CORE_JP2METADATALOADER_H_
 
 #include "ImageMetadataLoader.h"
-#include "VirtualFunction.h"
 
 class QIODevice;
-class ImageMetadata;
 
 class Jp2MetadataLoader : public ImageMetadataLoader {
  protected:
-  Status loadMetadata(QIODevice& ioDevice, const VirtualFunction<void, const ImageMetadata&>& out) override;
+  Status loadMetadata(QIODevice& ioDevice, const MetadataSink& out) override;
 };
 
 

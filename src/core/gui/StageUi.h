@@ -5,13 +5,13 @@
 #define SCANTAILOR_CORE_STAGEUI_H_
 
 #include <QGraphicsItem>
+#include <memory>
 #include <utility>
 
 #include "AbstractFilterUi.h"
 #include "FilterResult.h"
 #include "FilterUiInterface.h"
 #include "PageSelectionAccessor.h"
-#include "SafeDeletingQObjectPtr.h"
 #include "ThumbnailDataBase.h"
 
 // One panel per stage, created on demand on the GUI thread. Batch results and
@@ -54,13 +54,18 @@ class StageUi : public AbstractFilterUi {
                                                        const QSizeF& size) const = 0;
 
   Widget* optionsWidget() {
-    if (!m_options.get()) {
+    if (!m_options) {
       m_options.reset(createOptions());
     }
     return m_options.get();
   }
 
-  SafeDeletingQObjectPtr<Widget> m_options;
+  struct QObjectDeleteLater {
+    void operator()(QObject* obj) const {
+      if (obj) obj->deleteLater();
+    }
+  };
+  std::unique_ptr<Widget, QObjectDeleteLater> m_options;
 };
 
 #endif  // SCANTAILOR_CORE_STAGEUI_H_

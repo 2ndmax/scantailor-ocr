@@ -54,7 +54,7 @@ SavGolKernel::SavGolKernel(const QSize& size, const QPoint& origin, const int ho
   // Allocate memory.
   m_dataPoints.resize(m_numDataPoints, 0.0);
   m_coeffs.resize(m_numTerms);
-  AlignedArray<float, 4>(m_numDataPoints).swap(m_kernel);
+  m_kernel.resize(m_numDataPoints);
   // Prepare equations.
   m_equations.reserve(static_cast<size_t>(m_numTerms) * static_cast<size_t>(m_numDataPoints));
   for (int y = 1; y <= m_height; ++y) {

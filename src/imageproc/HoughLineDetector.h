@@ -8,7 +8,6 @@
 #include <vector>
 
 class QSize;
-class QLineF;
 class QImage;
 
 namespace imageproc {
@@ -41,13 +40,6 @@ class HoughLine {
   unsigned quality() const { return m_quality; }
 
   QPointF pointAtY(double y) const;
-
-  QPointF pointAtX(double x) const;
-
-  /**
-   * \brief Returns an arbitrary line segment of length 1.
-   */
-  QLineF unitSegment() const;
 
  private:
   QPointF m_normUnitVector;
@@ -103,22 +95,6 @@ class HoughLineDetector {
   class GreaterQualityFirst;
 
   static BinaryImage findHistogramPeaks(const std::vector<unsigned>& hist, int width, int height, unsigned lowerBound);
-
-  static BinaryImage findPeakCandidates(const std::vector<unsigned>& hist, int width, int height, unsigned lowerBound);
-
-  static void incrementBinsMasked(std::vector<unsigned>& hist, int width, int height, const BinaryImage& mask);
-
-  static void max5x5(const std::vector<unsigned>& src, std::vector<unsigned>& dst, int width, int height);
-
-  static void max3x1(const std::vector<unsigned>& src, std::vector<unsigned>& dst, int width, int height);
-
-  static void max1x3(const std::vector<unsigned>& src, std::vector<unsigned>& dst, int width, int height);
-
-  static BinaryImage buildEqualMap(const std::vector<unsigned>& src1,
-                                   const std::vector<unsigned>& src2,
-                                   int width,
-                                   int height,
-                                   unsigned lowerBound);
 
   /**
    * \brief A 2D histogram laid out in raster order.

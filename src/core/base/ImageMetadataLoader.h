@@ -4,10 +4,9 @@
 #ifndef SCANTAILOR_CORE_IMAGEMETADATALOADER_H_
 #define SCANTAILOR_CORE_IMAGEMETADATALOADER_H_
 
+#include <functional>
 #include <memory>
 #include <vector>
-
-#include "VirtualFunction.h"
 
 class QString;
 class QIODevice;
@@ -30,35 +29,18 @@ class ImageMetadataLoader {
    */
   static void registerLoader(std::shared_ptr<ImageMetadataLoader> loader);
 
-  template <typename OutFunc>
-  static Status load(QIODevice& ioDevice, OutFunc out);
+  using MetadataSink = std::function<void(const ImageMetadata&)>;
 
-  template <typename OutFunc>
-  static Status load(const QString& filePath, OutFunc out);
+  static Status load(QIODevice& ioDevice, const MetadataSink& out);
+
+  static Status load(const QString& filePath, const MetadataSink& out);
 
  protected:
   virtual ~ImageMetadataLoader() = default;
 
-  /**
-   * \brief Loads metadata from a particular image format.
-   *
-   * This function must be reentrant, as it may be called from multiple
-   * threads at the same time.
-   *
-   * \param ioDevice The I/O device to read from. Usually a QFile.
-   *        In case FORMAT_NO_RECOGNIZED is returned, the implementation
-   *        must leave \p ioDevice in its original state.
-   * \param out A callback functional object that will be called to handle
-   *        the image metadata. If there are multiple images (pages) in
-   *        the file, this object will be called multiple times.
-   */
-  virtual Status loadMetadata(QIODevice& ioDevice, const VirtualFunction<void, const ImageMetadata&>& out) = 0;
+  virtual Status loadMetadata(QIODevice& ioDevice, const MetadataSink& out) = 0;
 
  private:
-  static Status loadImpl(QIODevice& ioDevice, const VirtualFunction<void, const ImageMetadata&>& out);
-
-  static Status loadImpl(const QString& filePath, const VirtualFunction<void, const ImageMetadata&>& out);
-
   using LoaderList = std::vector<std::shared_ptr<ImageMetadataLoader>>;
 
   static LoaderList m_sLoaders;
@@ -68,16 +50,5 @@ class ImageMetadataLoader {
     StaticInit();
   } m_staticInit;
 };
-
-
-template <typename Callable>
-ImageMetadataLoader::Status ImageMetadataLoader::load(QIODevice& ioDevice, Callable out) {
-  return loadImpl(ioDevice, ProxyFunction<Callable, void, const ImageMetadata&>(out));
-}
-
-template <typename Callable>
-ImageMetadataLoader::Status ImageMetadataLoader::load(const QString& filePath, Callable out) {
-  return loadImpl(filePath, ProxyFunction<Callable, void, const ImageMetadata&>(out));
-}
 
 #endif  // ifndef SCANTAILOR_CORE_IMAGEMETADATALOADER_H_

@@ -7,8 +7,6 @@
 #include <cstddef>
 #include <vector>
 
-#include "AlignedArray.h"
-
 class QPoint;
 class QSize;
 
@@ -63,10 +61,7 @@ class SavGolKernel {
    */
   std::vector<Rotation> m_rotations;
 
-  /**
-   * 16-byte aligned convolution kernel of size m_numDataPoints.
-   */
-  AlignedArray<float, 4> m_kernel;
+  std::vector<float> m_kernel;
 
   /**
    * The degree of the polynomial in horizontal direction.

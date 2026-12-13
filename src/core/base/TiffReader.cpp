@@ -705,8 +705,7 @@ bool TiffReader::canRead(QIODevice& device) {
   return checkHeader(header);
 }
 
-ImageMetadataLoader::Status TiffReader::readMetadata(QIODevice& device,
-                                                     const VirtualFunction<void, const ImageMetadata&>& out) {
+ImageMetadataLoader::Status TiffReader::readMetadata(QIODevice& device, const ImageMetadataLoader::MetadataSink& out) {
   if (!device.isReadable()) {
     return ImageMetadataLoader::GENERIC_ERROR;
   }

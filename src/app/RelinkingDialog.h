@@ -6,6 +6,7 @@
 
 #include <QDialog>
 #include <QTimer>
+#include <functional>
 #include <memory>
 
 #include "AbstractRelinker.h"
@@ -22,8 +23,8 @@ class RelinkingDialog : public QDialog {
  public:
   explicit RelinkingDialog(const QString& projectFilePath, QWidget* parent = nullptr);
 
-  ProxyFunction<RelinkingModel&, void, const RelinkablePath&> pathCollector() {
-    return ProxyFunction<RelinkingModel&, void, const RelinkablePath&>(m_model);
+  std::function<void(const RelinkablePath&)> pathCollector() {
+    return [this](const RelinkablePath& path) { m_model(path); };
   }
 
   /**

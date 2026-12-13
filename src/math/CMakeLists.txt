@@ -25,12 +25,7 @@ set(spfit_sources
     spfit/Optimizer.cpp spfit/Optimizer.h
     spfit/SplineFitter.cpp spfit/SplineFitter.h)
 
-set(adiff_sources
-    adiff/references.txt
-    adiff/SparseMap.cpp adiff/SparseMap.h
-    adiff/Function.cpp adiff/Function.h)
-
-add_library(math STATIC ${generic_sources} ${spfit_sources} ${adiff_sources})
+add_library(math STATIC ${generic_sources} ${spfit_sources})
 target_link_libraries(math PUBLIC foundation)
 target_include_directories(math PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 

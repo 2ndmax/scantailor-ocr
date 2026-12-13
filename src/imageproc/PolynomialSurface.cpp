@@ -9,8 +9,8 @@
 #include <cmath>
 #include <cstdint>
 #include <stdexcept>
+#include <vector>
 
-#include "AlignedArray.h"
 #include "BinaryImage.h"
 #include "GrayImage.h"
 #include "Grayscale.h"
@@ -95,8 +95,8 @@ GrayImage PolynomialSurface::render(const QSize& size) const {
   const double xscale = calcScale(width);
   const double yscale = calcScale(height);
 
-  AlignedArray<float, 4> vertMatrix(static_cast<size_t>(numCoeffs) * height);
-  float* out = &vertMatrix[0];
+  std::vector<float> vertMatrix(static_cast<size_t>(numCoeffs) * height);
+  float* out = vertMatrix.data();
   for (int y = 0; y < height; ++y) {
     const double yAdjusted = y * yscale;
     double pow = 1.0;
@@ -109,8 +109,8 @@ GrayImage PolynomialSurface::render(const QSize& size) const {
     }
   }
 
-  AlignedArray<float, 4> horMatrix(static_cast<size_t>(numCoeffs) * width);
-  out = &horMatrix[0];
+  std::vector<float> horMatrix(static_cast<size_t>(numCoeffs) * width);
+  out = horMatrix.data();
   for (int x = 0; x < width; ++x) {
     const double xAdjusted = x * xscale;
     for (int i = 0; i <= m_vertDegree; ++i) {

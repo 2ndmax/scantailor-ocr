@@ -2,15 +2,15 @@ set(sources
     BinaryImage.cpp BinaryImage.h
     BinaryThreshold.cpp BinaryThreshold.h
     SlicedHistogram.cpp SlicedHistogram.h
-    ByteOrder.h BWColor.h
+    BWColor.h
     ConnComp.h Connectivity.h
-    BitOps.cpp BitOps.h
+    BitOps.h
     SeedFill.cpp SeedFill.h
     ConnCompEraser.cpp ConnCompEraser.h
     ConnCompEraserExt.cpp ConnCompEraserExt.h
     GrayImage.cpp GrayImage.h
     Grayscale.cpp Grayscale.h
-    RasterOp.h GrayRasterOp.h RasterOpGeneric.h
+    RasterOp.h RasterOpGeneric.h LocalPeaks.h
     UpscaleIntegerTimes.cpp UpscaleIntegerTimes.h
     ReduceThreshold.cpp ReduceThreshold.h
     Shear.cpp Shear.h
@@ -49,11 +49,8 @@ set(sources
     ConnectivityMap.cpp ConnectivityMap.h
     InfluenceMap.cpp InfluenceMap.h
     MaxWhitespaceFinder.cpp MaxWhitespaceFinder.h
-    RastLineFinder.cpp RastLineFinder.h
     ColorInterpolation.cpp ColorInterpolation.h
-    LocalMinMaxGeneric.h
     SeedFillGeneric.cpp SeedFillGeneric.h
-    FindPeaksGeneric.h
     AreaSampler.h ColorMixer.h
     BackgroundColorCalculator.cpp BackgroundColorCalculator.h
     BadAllocIfNull.cpp BadAllocIfNull.h

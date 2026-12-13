@@ -95,16 +95,16 @@ inline void processNeighbor(SpreadOp spreadOp,
   }
 }
 
-template <typename T, typename SpreadOp, typename MaskOp>
-void spread4(SpreadOp spreadOp,
-             MaskOp maskOp,
-             FastQueue<Position<T>>& queue,
-             uint32_t* const inQueueData,
-             const int inQueueStride,
-             const HTransition* hTransitions,
-             const VTransition* vTransitions,
-             const int seedStride,
-             const int maskStride) {
+template <Connectivity Conn, typename T, typename SpreadOp, typename MaskOp>
+void spread(SpreadOp spreadOp,
+            MaskOp maskOp,
+            FastQueue<Position<T>>& queue,
+            uint32_t* const inQueueData,
+            const int inQueueStride,
+            const HTransition* hTransitions,
+            const VTransition* vTransitions,
+            const int seedStride,
+            const int maskStride) {
   while (!queue.empty()) {
     const Position<T> pos(queue.front());
     queue.pop();
@@ -113,256 +113,89 @@ void spread4(SpreadOp spreadOp,
     const HTransition ht(hTransitions[pos.x]);
     const VTransition vt(vTransitions[pos.y]);
     uint32_t* const inQueueLine = inQueueData + inQueueStride * pos.y;
-    // Clear the in-queue flag, so that if this pixel is improved again by a
-    // later update, it gets re-enqueued and the improvement keeps propagating.
     inQueueLine[pos.x >> 5] &= ~((uint32_t(1) << 31) >> (pos.x & 31));
-    T* seed;
-    const T* mask;
 
-    // Western neighbor.
-    seed = pos.seed + ht.westDelta;
-    mask = pos.mask + ht.westDelta;
-    processNeighbor(spreadOp, maskOp, queue, inQueueLine, thisVal, seed, mask, pos, ht.westDelta, 0);
+    const auto visit = [&](const int dx, const int vMask, const int yStep) {
+      const int seedOff = (seedStride * yStep & vMask) + dx;
+      const int maskOff = (maskStride * yStep & vMask) + dx;
+      const int iqOff = inQueueStride * yStep & vMask;
+      processNeighbor(spreadOp, maskOp, queue, inQueueLine + iqOff, thisVal, pos.seed + seedOff, pos.mask + maskOff,
+                      pos, dx, yStep & vMask);
+    };
 
-    // Eastern neighbor.
-    seed = pos.seed + ht.eastDelta;
-    mask = pos.mask + ht.eastDelta;
-    processNeighbor(spreadOp, maskOp, queue, inQueueLine, thisVal, seed, mask, pos, ht.eastDelta, 0);
-
-    // Northern neighbor.
-    seed = pos.seed - (seedStride & vt.northMask);
-    mask = pos.mask - (maskStride & vt.northMask);
-    processNeighbor(spreadOp, maskOp, queue, inQueueLine - (inQueueStride & vt.northMask), thisVal, seed, mask, pos, 0,
-                    -1 & vt.northMask);
-
-    // Southern neighbor.
-    seed = pos.seed + (seedStride & vt.southMask);
-    mask = pos.mask + (maskStride & vt.southMask);
-    processNeighbor(spreadOp, maskOp, queue, inQueueLine + (inQueueStride & vt.southMask), thisVal, seed, mask, pos, 0,
-                    1 & vt.southMask);
+    visit(ht.westDelta, 0, 0);
+    visit(ht.eastDelta, 0, 0);
+    visit(0, vt.northMask, -1);
+    visit(0, vt.southMask, 1);
+    if constexpr (Conn == CONN8) {
+      visit(ht.westDelta, vt.northMask, -1);
+      visit(ht.eastDelta, vt.northMask, -1);
+      visit(ht.eastDelta, vt.southMask, 1);
+      visit(ht.westDelta, vt.southMask, 1);
+    }
   }
-}  // spread4
+}  // spread
 
-template <typename T, typename SpreadOp, typename MaskOp>
-void spread8(SpreadOp spreadOp,
-             MaskOp maskOp,
-             FastQueue<Position<T>>& queue,
-             uint32_t* const inQueueData,
-             const int inQueueStride,
-             const HTransition* hTransitions,
-             const VTransition* vTransitions,
-             const int seedStride,
-             const int maskStride) {
-  while (!queue.empty()) {
-    const Position<T> pos(queue.front());
-    queue.pop();
-
-    const T thisVal(*pos.seed);
-    const HTransition ht(hTransitions[pos.x]);
-    const VTransition vt(vTransitions[pos.y]);
-    uint32_t* const inQueueLine = inQueueData + inQueueStride * pos.y;
-    // Clear the in-queue flag, so that if this pixel is improved again by a
-    // later update, it gets re-enqueued and the improvement keeps propagating.
-    inQueueLine[pos.x >> 5] &= ~((uint32_t(1) << 31) >> (pos.x & 31));
-    T* seed;
-    const T* mask;
-
-    // Northern neighbor.
-    seed = pos.seed - (seedStride & vt.northMask);
-    mask = pos.mask - (maskStride & vt.northMask);
-    processNeighbor(spreadOp, maskOp, queue, inQueueLine - (inQueueStride & vt.northMask), thisVal, seed, mask, pos, 0,
-                    -1 & vt.northMask);
-
-    // North-Western neighbor.
-    seed = pos.seed - (seedStride & vt.northMask) + ht.westDelta;
-    mask = pos.mask - (maskStride & vt.northMask) + ht.westDelta;
-    processNeighbor(spreadOp, maskOp, queue, inQueueLine - (inQueueStride & vt.northMask), thisVal, seed, mask, pos,
-                    ht.westDelta, -1 & vt.northMask);
-
-    // North-Eastern neighbor.
-    seed = pos.seed - (seedStride & vt.northMask) + ht.eastDelta;
-    mask = pos.mask - (maskStride & vt.northMask) + ht.eastDelta;
-    processNeighbor(spreadOp, maskOp, queue, inQueueLine - (inQueueStride & vt.northMask), thisVal, seed, mask, pos,
-                    ht.eastDelta, -1 & vt.northMask);
-
-    // Eastern neighbor.
-    seed = pos.seed + ht.eastDelta;
-    mask = pos.mask + ht.eastDelta;
-    processNeighbor(spreadOp, maskOp, queue, inQueueLine, thisVal, seed, mask, pos, ht.eastDelta, 0);
-
-    // Western neighbor.
-    seed = pos.seed + ht.westDelta;
-    mask = pos.mask + ht.westDelta;
-    processNeighbor(spreadOp, maskOp, queue, inQueueLine, thisVal, seed, mask, pos, ht.westDelta, 0);
-
-    // Southern neighbor.
-    seed = pos.seed + (seedStride & vt.southMask);
-    mask = pos.mask + (maskStride & vt.southMask);
-    processNeighbor(spreadOp, maskOp, queue, inQueueLine + (inQueueStride & vt.southMask), thisVal, seed, mask, pos, 0,
-                    1 & vt.southMask);
-
-    // South-Eastern neighbor.
-    seed = pos.seed + (seedStride & vt.southMask) + ht.eastDelta;
-    mask = pos.mask + (maskStride & vt.southMask) + ht.eastDelta;
-    processNeighbor(spreadOp, maskOp, queue, inQueueLine + (inQueueStride & vt.southMask), thisVal, seed, mask, pos,
-                    ht.eastDelta, 1 & vt.southMask);
-
-    // South-Western neighbor.
-    seed = pos.seed + (seedStride & vt.southMask) + ht.westDelta;
-    mask = pos.mask + (maskStride & vt.southMask) + ht.westDelta;
-    processNeighbor(spreadOp, maskOp, queue, inQueueLine + (inQueueStride & vt.southMask), thisVal, seed, mask, pos,
-                    ht.westDelta, 1 & vt.southMask);
-  }
-}  // spread8
-
-template <typename T, typename SpreadOp, typename MaskOp>
-void seedFill4(SpreadOp spreadOp,
-               MaskOp maskOp,
-               T* const seed,
-               const int seedStride,
-               const QSize size,
-               const T* const mask,
-               const int maskStride) {
+template <Connectivity Conn, typename T, typename SpreadOp, typename MaskOp>
+void seedFillImpl(SpreadOp spreadOp,
+                  MaskOp maskOp,
+                  T* const seed,
+                  const int seedStride,
+                  const QSize size,
+                  const T* const mask,
+                  const int maskStride) {
   const int w = size.width();
   const int h = size.height();
+
+  if constexpr (Conn == CONN8) {
+    if (w == 1) {
+      seedFillSingleLine(spreadOp, maskOp, h, seed, seedStride, mask, maskStride);
+      return;
+    } else if (h == 1) {
+      seedFillSingleLine(spreadOp, maskOp, w, seed, 1, mask, 1);
+      return;
+    }
+  }
 
   T* seedLine = seed;
   const T* maskLine = mask;
   T* prevLine = seedLine;
 
   // Top to bottom.
-  for (int y = 0; y < h; ++y) {
-    int x = 0;
-
-    // First item in line.
-    T prev(maskOp(maskLine[x], spreadOp(seedLine[x], prevLine[x])));
-    seedLine[x] = prev;
-
-    // Other items, left to right.
-    while (++x < w) {
-      prev = maskOp(maskLine[x], spreadOp(prev, spreadOp(seedLine[x], prevLine[x])));
+  if constexpr (Conn == CONN4) {
+    for (int y = 0; y < h; ++y) {
+      int x = 0;
+      T prev(maskOp(maskLine[x], spreadOp(seedLine[x], prevLine[x])));
       seedLine[x] = prev;
-    }
-
-    prevLine = seedLine;
-    seedLine += seedStride;
-    maskLine += maskStride;
-  }
-
-  seedLine -= seedStride;
-  maskLine -= maskStride;
-
-  FastQueue<Position<T>> queue;
-  BinaryImage inQueue(size, WHITE);
-  uint32_t* const inQueueData = inQueue.data();
-  const int inQueueStride = inQueue.wordsPerLine();
-  std::vector<HTransition> hTransitions;
-  std::vector<VTransition> vTransitions;
-  initHorTransitions(hTransitions, w);
-  initVertTransitions(vTransitions, h);
-
-  // Bottom to top.
-  uint32_t* inQueueLine = inQueueData + inQueueStride * (h - 1);
-  for (int y = h - 1; y >= 0; --y) {
-    const VTransition vt(vTransitions[y]);
-
-    // Right to left.
-    for (int x = w - 1; x >= 0; --x) {
-      const HTransition ht(hTransitions[x]);
-
-      T* const pBaseSeed = seedLine + x;
-      const T* const pBaseMask = maskLine + x;
-
-      T* const pEastSeed = pBaseSeed + ht.eastDelta;
-      T* const pSouthSeed = pBaseSeed + (seedStride & vt.southMask);
-
-      const T newVal(maskOp(*pBaseMask, spreadOp(*pBaseSeed, spreadOp(*pEastSeed, *pSouthSeed))));
-      if (newVal == *pBaseSeed) {
-        continue;
+      while (++x < w) {
+        prev = maskOp(maskLine[x], spreadOp(prev, spreadOp(seedLine[x], prevLine[x])));
+        seedLine[x] = prev;
       }
-
-      *pBaseSeed = newVal;
-
-      const Position<T> pos(pBaseSeed, pBaseMask, x, y);
-      const T* pEastMask = pBaseMask + ht.eastDelta;
-      const T* pSouthMask = pBaseMask + (maskStride & vt.southMask);
-
-      // Eastern neighbor.
-      processNeighbor(spreadOp, maskOp, queue, inQueueLine, newVal, pEastSeed, pEastMask, pos, ht.eastDelta, 0);
-
-      // Southern neighbor.
-      processNeighbor(spreadOp, maskOp, queue, inQueueLine + (inQueueStride & vt.southMask), newVal, pSouthSeed,
-                      pSouthMask, pos, 0, 1 & vt.southMask);
+      prevLine = seedLine;
+      seedLine += seedStride;
+      maskLine += maskStride;
     }
-
     seedLine -= seedStride;
     maskLine -= maskStride;
-    inQueueLine -= inQueueStride;
-  }
-
-  spread4(spreadOp, maskOp, queue, inQueueData, inQueueStride, &hTransitions[0], &vTransitions[0], seedStride,
-          maskStride);
-}  // seedFill4
-
-template <typename T, typename SpreadOp, typename MaskOp>
-void seedFill8(SpreadOp spreadOp,
-               MaskOp maskOp,
-               T* const seed,
-               const int seedStride,
-               const QSize size,
-               const T* const mask,
-               const int maskStride) {
-  const int w = size.width();
-  const int h = size.height();
-
-  // Some code below doesn't handle such cases.
-  if (w == 1) {
-    seedFillSingleLine(spreadOp, maskOp, h, seed, seedStride, mask, maskStride);
-    return;
-  } else if (h == 1) {
-    seedFillSingleLine(spreadOp, maskOp, w, seed, 1, mask, 1);
-    return;
-  }
-
-  T* seedLine = seed;
-  const T* maskLine = mask;
-
-  // Note: we usually process the first line by assigning
-  // prevLine = seedLine, but in this case prevLine[x + 1]
-  // won't be clipped by its mask when we use it to update seedLine[x].
-  // The wrong value may propagate further from there, so clipping
-  // we do on the anti-raster pass won't help.
-  // That's why we process the first line separately.
-  seedLine[0] = maskOp(seedLine[0], maskLine[0]);
-  for (int x = 1; x < w; ++x) {
-    seedLine[x] = maskOp(maskLine[x], spreadOp(seedLine[x], seedLine[x - 1]));
-  }
-
-  T* prevLine = seedLine;
-
-  // Top to bottom.
-  for (int y = 1; y < h; ++y) {
-    seedLine += seedStride;
-    maskLine += maskStride;
-
-    int x = 0;
-
-    // Leftmost pixel.
-    seedLine[x] = maskOp(maskLine[x], spreadOp(seedLine[x], spreadOp(prevLine[x], prevLine[x + 1])));
-
-    // Left to right.
-    while (++x < w - 1) {
+  } else {
+    seedLine[0] = maskOp(seedLine[0], maskLine[0]);
+    for (int x = 1; x < w; ++x) {
+      seedLine[x] = maskOp(maskLine[x], spreadOp(seedLine[x], seedLine[x - 1]));
+    }
+    for (int y = 1; y < h; ++y) {
+      seedLine += seedStride;
+      maskLine += maskStride;
+      int x = 0;
+      seedLine[x] = maskOp(maskLine[x], spreadOp(seedLine[x], spreadOp(prevLine[x], prevLine[x + 1])));
+      while (++x < w - 1) {
+        seedLine[x] = maskOp(
+            maskLine[x], spreadOp(spreadOp(spreadOp(seedLine[x], seedLine[x - 1]), spreadOp(prevLine[x], prevLine[x - 1])),
+                                  prevLine[x + 1]));
+      }
       seedLine[x]
-          = maskOp(maskLine[x],
-                   spreadOp(spreadOp(spreadOp(seedLine[x], seedLine[x - 1]), spreadOp(prevLine[x], prevLine[x - 1])),
-                            prevLine[x + 1]));
+          = maskOp(maskLine[x], spreadOp(spreadOp(seedLine[x], seedLine[x - 1]), spreadOp(prevLine[x], prevLine[x - 1])));
+      prevLine = seedLine;
     }
-
-    // Rightmost pixel.
-    seedLine[x]
-        = maskOp(maskLine[x], spreadOp(spreadOp(seedLine[x], seedLine[x - 1]), spreadOp(prevLine[x], prevLine[x - 1])));
-
-    prevLine = seedLine;
   }
 
   FastQueue<Position<T>> queue;
@@ -378,56 +211,49 @@ void seedFill8(SpreadOp spreadOp,
   uint32_t* inQueueLine = inQueueData + inQueueStride * (h - 1);
   for (int y = h - 1; y >= 0; --y) {
     const VTransition vt(vTransitions[y]);
-
     for (int x = w - 1; x >= 0; --x) {
       const HTransition ht(hTransitions[x]);
-
       T* const pBaseSeed = seedLine + x;
       const T* const pBaseMask = maskLine + x;
-
       T* const pEastSeed = pBaseSeed + ht.eastDelta;
       T* const pSouthSeed = pBaseSeed + (seedStride & vt.southMask);
-      T* const pSouthWestSeed = pSouthSeed + ht.westDelta;
-      T* const pSouthEastSeed = pSouthSeed + ht.eastDelta;
 
-      const T newVal = maskOp(*pBaseMask, spreadOp(*pBaseSeed, spreadOp(spreadOp(*pEastSeed, *pSouthEastSeed),
-                                                                        spreadOp(*pSouthSeed, *pSouthWestSeed))));
+      const T newVal = [&]() {
+        if constexpr (Conn == CONN4) {
+          return maskOp(*pBaseMask, spreadOp(*pBaseSeed, spreadOp(*pEastSeed, *pSouthSeed)));
+        } else {
+          T* const pSouthWestSeed = pSouthSeed + ht.westDelta;
+          T* const pSouthEastSeed = pSouthSeed + ht.eastDelta;
+          return maskOp(*pBaseMask, spreadOp(*pBaseSeed, spreadOp(spreadOp(*pEastSeed, *pSouthEastSeed),
+                                                                  spreadOp(*pSouthSeed, *pSouthWestSeed))));
+        }
+      }();
       if (newVal == *pBaseSeed) {
         continue;
       }
-
       *pBaseSeed = newVal;
 
       const Position<T> pos(pBaseSeed, pBaseMask, x, y);
       const T* pEastMask = pBaseMask + ht.eastDelta;
       const T* pSouthMask = pBaseMask + (maskStride & vt.southMask);
-      const T* pSouthWestMask = pSouthMask + ht.westDelta;
-      const T* pSouthEastMask = pSouthMask + ht.eastDelta;
-
-      // Eastern neighbor.
       processNeighbor(spreadOp, maskOp, queue, inQueueLine, newVal, pEastSeed, pEastMask, pos, ht.eastDelta, 0);
-
-      // South-eastern neighbor.
-      processNeighbor(spreadOp, maskOp, queue, inQueueLine + (inQueueStride & vt.southMask), newVal, pSouthEastSeed,
-                      pSouthEastMask, pos, ht.eastDelta, 1 & vt.southMask);
-
-      // Southern neighbor.
       processNeighbor(spreadOp, maskOp, queue, inQueueLine + (inQueueStride & vt.southMask), newVal, pSouthSeed,
                       pSouthMask, pos, 0, 1 & vt.southMask);
-
-      // South-western neighbor.
-      processNeighbor(spreadOp, maskOp, queue, inQueueLine + (inQueueStride & vt.southMask), newVal, pSouthWestSeed,
-                      pSouthWestMask, pos, ht.westDelta, 1 & vt.southMask);
+      if constexpr (Conn == CONN8) {
+        processNeighbor(spreadOp, maskOp, queue, inQueueLine + (inQueueStride & vt.southMask), newVal,
+                        pSouthSeed + ht.eastDelta, pSouthMask + ht.eastDelta, pos, ht.eastDelta, 1 & vt.southMask);
+        processNeighbor(spreadOp, maskOp, queue, inQueueLine + (inQueueStride & vt.southMask), newVal,
+                        pSouthSeed + ht.westDelta, pSouthMask + ht.westDelta, pos, ht.westDelta, 1 & vt.southMask);
+      }
     }
-
     seedLine -= seedStride;
     maskLine -= maskStride;
     inQueueLine -= inQueueStride;
   }
 
-  spread8(spreadOp, maskOp, queue, inQueueData, inQueueStride, &hTransitions[0], &vTransitions[0], seedStride,
-          maskStride);
-}  // seedFill8
+  spread<Conn>(spreadOp, maskOp, queue, inQueueData, inQueueStride, hTransitions.data(), vTransitions.data(),
+               seedStride, maskStride);
+}  // seedFillImpl
 }  // namespace seed_fill_generic
 }  // namespace detail
 
@@ -474,10 +300,10 @@ void seedFillGenericInPlace(SpreadOp spreadOp,
   }
 
   if (conn == CONN4) {
-    detail::seed_fill_generic::seedFill4(spreadOp, maskOp, seed, seedStride, size, mask, maskStride);
+    detail::seed_fill_generic::seedFillImpl<CONN4>(spreadOp, maskOp, seed, seedStride, size, mask, maskStride);
   } else {
     assert(conn == CONN8);
-    detail::seed_fill_generic::seedFill8(spreadOp, maskOp, seed, seedStride, size, mask, maskStride);
+    detail::seed_fill_generic::seedFillImpl<CONN8>(spreadOp, maskOp, seed, seedStride, size, mask, maskStride);
   }
 }
 }  // namespace imageproc

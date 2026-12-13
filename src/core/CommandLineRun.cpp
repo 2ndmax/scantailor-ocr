@@ -54,7 +54,6 @@
 #include "RunReportWriter.h"
 #include "StageSequence.h"
 #include "ThreadBudget.h"
-#include "VirtualFunction.h"
 #include "filters/fix_orientation/OrientationDetection.h"
 #include "filters/fix_orientation/Settings.h"
 #include "filters/output/ColorModeDetection.h"
@@ -2555,7 +2554,7 @@ CommandLineRun::ExitCode CommandLineRun::relinkProject(const RelinkOptions& opti
       = ProjectSession::load(*reader, DefaultParams(), ProjectSession::LoadMode::WithoutSideEffects, false);
 
   ProjectRelinker relinker;
-  session.pages->listRelinkablePaths(ProxyFunction<ProjectRelinker&, void, const RelinkablePath&>(relinker));
+  session.pages->listRelinkablePaths([&](const RelinkablePath& path) { relinker(path); });
   relinker.addPath(RelinkablePath(session.outFileNameGen.outDir(), RelinkablePath::Dir));
 
   for (const auto& [oldPrefix, newPrefix] : options.prefixMappings) {

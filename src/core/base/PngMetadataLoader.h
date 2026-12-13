@@ -4,17 +4,13 @@
 #ifndef SCANTAILOR_CORE_PNGMETADATALOADER_H_
 #define SCANTAILOR_CORE_PNGMETADATALOADER_H_
 
-#include <vector>
-
 #include "ImageMetadataLoader.h"
-#include "VirtualFunction.h"
 
 class QIODevice;
-class ImageMetadata;
 
 class PngMetadataLoader : public ImageMetadataLoader {
  protected:
-  Status loadMetadata(QIODevice& ioDevice, const VirtualFunction<void, const ImageMetadata&>& out) override;
+  Status loadMetadata(QIODevice& ioDevice, const MetadataSink& out) override;
 };
 
 

@@ -7,7 +7,7 @@
 #include <BitOps.h>
 #include <Connectivity.h>
 #include <GrayImage.h>
-#include <GrayRasterOp.h>
+#include <Grayscale.h>
 #include <Morphology.h>
 #include <PolygonRasterizer.h>
 #include <PolynomialLine.h>
@@ -24,10 +24,6 @@
 #include "TaskStatus.h"
 
 using namespace imageproc;
-
-struct AbsoluteDifference {
-  static uint8_t transform(uint8_t src, uint8_t dst) { return static_cast<uint8_t>(std::abs(int(src) - int(dst))); }
-};
 
 /**
  * The same as seedFillGrayInPlace() with a seed of two black lines

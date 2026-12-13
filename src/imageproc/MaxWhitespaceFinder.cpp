@@ -9,8 +9,6 @@
 #include <limits>
 
 namespace imageproc {
-using namespace max_whitespace_finder;
-
 namespace {
 class AreaCompare {
  public:
@@ -38,9 +36,15 @@ QRect computeMiddleRect(const QRect& outerRect, const QRect& innerRect) {
 
 MaxWhitespaceFinder::MaxWhitespaceFinder(const BinaryImage& img, QSize minSize)
     : m_integralImg(img.size()),
-      m_queuedRegions(std::make_unique<PriorityStorageImpl<AreaCompare>>(AreaCompare())),
+      m_qualityLess(AreaCompare()),
       m_minSize(std::max(1, minSize.width()), std::max(1, minSize.height())) {
   init(img);
+}
+
+void MaxWhitespaceFinder::pushRegion(Region region) {
+  m_queuedRegions.push_back(std::move(region));
+  std::push_heap(m_queuedRegions.begin(), m_queuedRegions.end(),
+                 [this](const Region& a, const Region& b) { return m_qualityLess(a.bounds(), b.bounds()); });
 }
 
 void MaxWhitespaceFinder::init(const BinaryImage& img) {
@@ -61,24 +65,23 @@ void MaxWhitespaceFinder::init(const BinaryImage& img) {
     }
   }
 
-  Region region(0, img.rect());
-  m_queuedRegions->push(region);
+  pushRegion(Region(0, img.rect()));
 }
 
 void MaxWhitespaceFinder::addObstacle(const QRect& obstacle) {
-  if (m_queuedRegions->size() == 1) {
-    m_queuedRegions->top().addObstacle(obstacle);
+  if (m_queuedRegions.size() == 1) {
+    m_queuedRegions.front().addObstacle(obstacle);
   } else {
     m_newObstacles.push_back(obstacle);
   }
 }
 
 QRect MaxWhitespaceFinder::next(const ObstacleMode obstacleMode, int maxIterations) {
-  while (maxIterations-- > 0 && !m_queuedRegions->empty()) {
-    Region& topRegion = m_queuedRegions->top();
-    Region region(topRegion);
-    region.swapObstacles(topRegion);
-    m_queuedRegions->pop();
+  auto regionLess = [this](const Region& a, const Region& b) { return m_qualityLess(a.bounds(), b.bounds()); };
+  while (maxIterations-- > 0 && !m_queuedRegions.empty()) {
+    std::pop_heap(m_queuedRegions.begin(), m_queuedRegions.end(), regionLess);
+    Region region = std::move(m_queuedRegions.back());
+    m_queuedRegions.pop_back();
 
     region.addNewObstacles(m_newObstacles);
 
@@ -118,7 +121,7 @@ void MaxWhitespaceFinder::subdivideUsingRaster(const Region& region) {
 void MaxWhitespaceFinder::pushSubRegion(const Region& parentRegion, const QRect& bounds) {
   Region newRegion(static_cast<unsigned int>(m_newObstacles.size()), bounds);
   newRegion.addObstacles(parentRegion);
-  m_queuedRegions->push(newRegion);
+  pushRegion(std::move(newRegion));
 }
 
 void MaxWhitespaceFinder::subdivide(const Region& region, const QRect bounds, const QRect pivot) {
@@ -170,29 +173,21 @@ QRect MaxWhitespaceFinder::findPivotObstacle(const Region& region) const {
   return bestObstacle;
 }
 
-void MaxWhitespaceFinder::narrowToBlackBoundary(QRect& outerRect, QRect& innerRect) const {
-  // We have two rectangles: the outer one, that always contains at least
-  // one black pixel, and the inner one (contained within the outer one),
-  // that doesn't contain any black pixels.
-
-  // The first thing we do is bringing those two rectangles as close
-  // as possible to each other, so that no more than 1 pixel separates
-  // their corresponding edges.
-  while (true) {
-    const int outerInnerDw = outerRect.width() - innerRect.width();
-    const int outerInnerDh = outerRect.height() - innerRect.height();
-
-    if ((outerInnerDw <= 1) && (outerInnerDh <= 1)) {
-      break;
-    }
-
+template <typename Pred>
+QRect MaxWhitespaceFinder::narrowRects(QRect& outerRect, QRect innerRect, Pred pred) const {
+  while (outerRect.width() - innerRect.width() > 1 || outerRect.height() - innerRect.height() > 1) {
     const QRect middleRect(computeMiddleRect(outerRect, innerRect));
-    if (m_integralImg.sum(middleRect) == 0) {
+    if (pred(middleRect)) {
       innerRect = middleRect;
     } else {
       outerRect = middleRect;
     }
   }
+  return innerRect;
+}
+
+void MaxWhitespaceFinder::narrowToBlackBoundary(QRect& outerRect, QRect& innerRect) const {
+  innerRect = narrowRects(outerRect, innerRect, [this](const QRect& r) { return m_integralImg.sum(r) == 0; });
 }
 
 bool MaxWhitespaceFinder::tryResolveEdgeBlackPixel(const QRect& edgeRect,
@@ -268,52 +263,19 @@ QRect MaxWhitespaceFinder::extendBlackPixelToBlackBox(const QPoint pixel, const 
   assert(bounds.contains(pixel));
 
   QRect outerRect(bounds);
-  QRect innerRect(pixel.x(), pixel.y(), 1, 1);
+  const QRect innerRect(pixel.x(), pixel.y(), 1, 1);
 
   if (m_integralImg.sum(outerRect) == static_cast<uint64_t>(outerRect.width()) * outerRect.height()) {
     return outerRect;
   }
 
-  // We have two rectangles: the outer one, that always contains at least
-  // one white pixel, and the inner one (contained within the outer one),
-  // that doesn't.
-
-  // We will be bringing those two rectangles as close as possible to
-  // each other, so that no more than 1 pixel separates their
-  // corresponding edges.
-
-  while (true) {
-    const int outerInnerDw = outerRect.width() - innerRect.width();
-    const int outerInnerDh = outerRect.height() - innerRect.height();
-
-    if ((outerInnerDw <= 1) && (outerInnerDh <= 1)) {
-      break;
-    }
-
-    const QRect middleRect(computeMiddleRect(outerRect, innerRect));
-    const uint64_t area = static_cast<uint64_t>(middleRect.width()) * middleRect.height();
-    if (m_integralImg.sum(middleRect) == area) {
-      innerRect = middleRect;
-    } else {
-      outerRect = middleRect;
-    }
-  }
-  return innerRect;
+  return narrowRects(outerRect, innerRect, [this](const QRect& r) {
+    return m_integralImg.sum(r) == static_cast<uint64_t>(r.width()) * r.height();
+  });
 }  // MaxWhitespaceFinder::extendBlackPixelToBlackBox
 
 /*======================= MaxWhitespaceFinder::Region =====================*/
 
-MaxWhitespaceFinder::Region::Region(unsigned knownNewObstacles, const QRect& bounds)
-    : m_knownNewObstacles(knownNewObstacles), m_bounds(bounds) {}
-
-MaxWhitespaceFinder::Region::Region(const Region& other)
-    : m_knownNewObstacles(other.m_knownNewObstacles), m_bounds(other.m_bounds) {
-  // Note that we don't copy m_obstacles. This is a shallow copy.
-}
-
-/**
- * Adds obstacles from another region that intersect this region's area.
- */
 void MaxWhitespaceFinder::Region::addObstacles(const Region& otherRegion) {
   for (const QRect& obstacle : otherRegion.obstacles()) {
     const QRect intersected(obstacle.intersected(m_bounds));
@@ -328,19 +290,7 @@ void MaxWhitespaceFinder::Region::addObstacles(const Region& otherRegion) {
  */
 void MaxWhitespaceFinder::Region::addNewObstacles(const std::vector<QRect>& newObstacles) {
   for (size_t i = m_knownNewObstacles; i < newObstacles.size(); ++i) {
-    const QRect intersected(newObstacles[i].intersected(m_bounds));
-    if (!intersected.isEmpty()) {
-      m_obstacles.push_back(intersected);
-    }
+    addObstacle(newObstacles[i]);
   }
-}
-
-/**
- * A fast and non-throwing swap operation.
- */
-void MaxWhitespaceFinder::Region::swap(Region& other) {
-  std::swap(m_bounds, other.m_bounds);
-  std::swap(m_knownNewObstacles, other.m_knownNewObstacles);
-  m_obstacles.swap(other.m_obstacles);
 }
 }  // namespace imageproc

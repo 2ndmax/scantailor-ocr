@@ -29,6 +29,7 @@
 #include <vector>
 
 #include "FuzzSetup.h"
+#include "../imageproc/tests/SeedFillSlow.h"
 
 using namespace imageproc;
 

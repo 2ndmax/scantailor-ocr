@@ -8,7 +8,6 @@
 #include <Constants.h>
 #include <GaussBlur.h>
 #include <Grayscale.h>
-#include <LocalMinMaxGeneric.h>
 #include <Morphology.h>
 #include <RasterOp.h>
 #include <RasterOpGeneric.h>

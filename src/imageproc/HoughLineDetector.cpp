@@ -15,9 +15,7 @@
 #include "ConnCompEraser.h"
 #include "Constants.h"
 #include "Grayscale.h"
-#include "Morphology.h"
-#include "RasterOp.h"
-#include "SeedFill.h"
+#include "LocalPeaks.h"
 
 namespace imageproc {
 class HoughLineDetector::GreaterQualityFirst {
@@ -183,220 +181,16 @@ BinaryImage HoughLineDetector::findHistogramPeaks(const std::vector<unsigned>& h
                                                   const int width,
                                                   const int height,
                                                   const unsigned lowerBound) {
-  // Peak candidates are connected components of bins having the same
-  // value. Such a connected component may or may not be a peak.
-  BinaryImage peakCandidates(findPeakCandidates(hist, width, height, lowerBound));
-
-  // To check if a peak candidate is really a peak, we have to check
-  // that every bin in its neighborhood has a lower value than that
-  // candidate. The are working with 5x5 neighborhoods.
-  BinaryImage neighborhoodMask(dilateBrick(peakCandidates, QSize(5, 5)));
-  rasterOp<RopXor<RopSrc, RopDst>>(neighborhoodMask, peakCandidates);
-
-  // Bins in the neighborhood of a peak candidate fall into two categories:
-  // 1. The bin has a lower value than the peak candidate.
-  // 2. The bin has the same value as the peak candidate,
-  // but it has a greater bin in its neighborhood.
-  // The second case indicates that our candidate is not relly a peak.
-  // To test for the second case we are going to increment the values
-  // of the bins in the neighborhood of peak candidates, find the peak
-  // candidates again and analize the differences.
-  std::vector<unsigned> newHist(hist);
-  incrementBinsMasked(newHist, width, height, neighborhoodMask);
-  neighborhoodMask.release();
-
-  BinaryImage diff(findPeakCandidates(newHist, width, height, lowerBound));
-  rasterOp<RopXor<RopSrc, RopDst>>(diff, peakCandidates);
-
-  // If a bin that has changed its state was a part of a peak candidate,
-  // it means a neighboring bin went from equal to a greater value,
-  // which indicates that such candidate is not a peak.
-  const BinaryImage notPeaks(seedFill(diff, peakCandidates, CONN8));
-
-  rasterOp<RopXor<RopSrc, RopDst>>(peakCandidates, notPeaks);
-  return peakCandidates;
-}  // HoughLineDetector::findHistogramPeaks
-
-/**
- * Build a binary image where a black pixel indicates that the corresponding
- * histogram bin meets the following conditions:
- * \li It doesn't have a greater neighbor (in a 5x5 window).
- * \li It's value is not below \p lowerBound.
- */
-BinaryImage HoughLineDetector::findPeakCandidates(const std::vector<unsigned>& hist,
-                                                  const int width,
-                                                  const int height,
-                                                  const unsigned lowerBound) {
-  std::vector<unsigned> maxed(hist.size(), 0);
-
-  // Every bin becomes the maximum of itself and its neighbors.
-  max5x5(hist, maxed, width, height);
-  // Those that haven't changed didn't have a greater neighbor.
-  BinaryImage equalMap(buildEqualMap(hist, maxed, width, height, lowerBound));
-  return equalMap;
-}
-
-/**
- * Increment bins that correspond to black pixels in \p mask.
- */
-void HoughLineDetector::incrementBinsMasked(std::vector<unsigned>& hist,
-                                            const int width,
-                                            const int height,
-                                            const BinaryImage& mask) {
-  const uint32_t* maskLine = mask.data();
-  const int maskWpl = mask.wordsPerLine();
-  unsigned* histLine = &hist[0];
-  const uint32_t msb = uint32_t(1) << 31;
-
-  for (int y = 0; y < height; ++y) {
-    for (int x = 0; x < width; ++x) {
-      if (maskLine[x >> 5] & (msb >> (x & 31))) {
-        ++histLine[x];
-      }
-    }
-    maskLine += maskWpl;
-    histLine += width;
-  }
-}
-
-/**
- * Every bin in \p dst is set to the maximum of the corresponding bin
- * in \p src and its neighbors in a 5x5 window.
- */
-void HoughLineDetector::max5x5(const std::vector<unsigned>& src,
-                               std::vector<unsigned>& dst,
-                               const int width,
-                               const int height) {
-  std::vector<unsigned> tmp(src.size(), 0);
-  max3x1(src, tmp, width, height);
-  max3x1(tmp, dst, width, height);
-  max1x3(dst, tmp, width, height);
-  max1x3(tmp, dst, width, height);
-}
-
-/**
- * Every bin in \p dst is set to the maximum of the corresponding bin
- * in \p src and its left and right neighbors (if it has them).
- */
-void HoughLineDetector::max3x1(const std::vector<unsigned>& src,
-                               std::vector<unsigned>& dst,
-                               const int width,
-                               const int height) {
-  if (width == 1) {
-    dst = src;
-    return;
-  }
-
-  const unsigned* srcLine = &src[0];
-  unsigned* dstLine = &dst[0];
-
-  for (int y = 0; y < height; ++y) {
-    // First column (no left neighbors).
-    int x = 0;
-    dstLine[x] = std::max(srcLine[x], srcLine[x + 1]);
-
-    for (++x; x < width - 1; ++x) {
-      const unsigned prev = srcLine[x - 1];
-      const unsigned cur = srcLine[x];
-      const unsigned next = srcLine[x + 1];
-      dstLine[x] = std::max(prev, std::max(cur, next));
-    }
-    // Last column (no right neighbors).
-    dstLine[x] = std::max(srcLine[x], srcLine[x - 1]);
-
-    srcLine += width;
-    dstLine += width;
-  }
-}
-
-/**
- * Every bin in \p dst is set to the maximum of the corresponding bin
- * in \p src and its top and bottom neighbors (if it has them).
- */
-void HoughLineDetector::max1x3(const std::vector<unsigned>& src,
-                               std::vector<unsigned>& dst,
-                               const int width,
-                               const int height) {
-  if (height == 1) {
-    dst = src;
-    return;
-  }
-  // First row (no top neighbors).
-  const unsigned* pSrc = &src[0];
-  unsigned* pDst = &dst[0];
-  for (int x = 0; x < width; ++x) {
-    *pDst = std::max(pSrc[0], pSrc[width]);
-    ++pSrc;
-    ++pDst;
-  }
-
-  for (int y = 1; y < height - 1; ++y) {
-    for (int x = 0; x < width; ++x) {
-      const unsigned prev = pSrc[x - width];
-      const unsigned cur = pSrc[x];
-      const unsigned next = pSrc[x + width];
-      pDst[x] = std::max(prev, std::max(cur, next));
-    }
-
-    pSrc += width;
-    pDst += width;
-  }
-  // Last row (no bottom neighbors).
-  for (int x = 0; x < width; ++x) {
-    *pDst = std::max(pSrc[0], pSrc[-width]);
-    ++pSrc;
-    ++pDst;
-  }
-}  // HoughLineDetector::max1x3
-
-/**
- * Builds a binary image where a black pixel indicates that the corresponding
- * bins in two histograms have equal values, and those values are not below
- * \p lowerBound.
- */
-BinaryImage HoughLineDetector::buildEqualMap(const std::vector<unsigned>& src1,
-                                             const std::vector<unsigned>& src2,
-                                             const int width,
-                                             const int height,
-                                             const unsigned lowerBound) {
-  BinaryImage dst(width, height, WHITE);
-  uint32_t* dstLine = dst.data();
-  const int dstWpl = dst.wordsPerLine();
-  const unsigned* src1Line = &src1[0];
-  const unsigned* src2Line = &src2[0];
-  const uint32_t msb = uint32_t(1) << 31;
-
-  for (int y = 0; y < height; ++y) {
-    for (int x = 0; x < width; ++x) {
-      if ((src1Line[x] >= lowerBound) && (src1Line[x] == src2Line[x])) {
-        dstLine[x >> 5] |= msb >> (x & 31);
-      }
-    }
-    dstLine += dstWpl;
-    src1Line += width;
-    src2Line += width;
-  }
-  return dst;
+  std::vector<unsigned> work(hist);
+  return detail::findLocalPeaks<unsigned>(work.data(), width, height, 0, 2, lowerBound);
 }
 
 /*=============================== HoughLine ================================*/
 
-// pointAtY() divides by the x of the normal, pointAtX() by its y: like the slope of a line, the
-// result is inf for a line parallel to the given axis. VertLineFinder, the only caller, asks
-// pointAtY() of near-vertical lines only.
+// pointAtY() divides by the x of the normal: like the slope of a line, the result is inf for a
+// line parallel to the axis. VertLineFinder, the only caller, asks pointAtY() of near-vertical lines only.
 QPointF HoughLine::pointAtY(const double y) const {
   double x = (m_distance - y * m_normUnitVector.y()) / m_normUnitVector.x();
   return QPointF(x, y);
-}
-
-QPointF HoughLine::pointAtX(const double x) const {
-  double y = (m_distance - x * m_normUnitVector.x()) / m_normUnitVector.y();
-  return QPointF(x, y);
-}
-
-QLineF HoughLine::unitSegment() const {
-  const QPointF linePoint(m_normUnitVector * m_distance);
-  const QPointF lineVector(m_normUnitVector.y(), -m_normUnitVector.x());
-  return QLineF(linePoint, linePoint + lineVector);
 }
 }  // namespace imageproc

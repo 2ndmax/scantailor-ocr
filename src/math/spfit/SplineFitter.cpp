@@ -12,10 +12,6 @@ SplineFitter::SplineFitter(FittableSpline* spline) : m_spline(spline), m_optimiz
   // Each control point is a pair of (x, y) varaiables.
 }
 
-void SplineFitter::splineModified() {
-  Optimizer(m_spline->numControlPoints() * 2).swap(m_optimizer);
-}
-
 void SplineFitter::setConstraints(const ConstraintSet& constraints) {
   m_optimizer.setConstraints(constraints.constraints());
 }
@@ -101,9 +97,7 @@ void SplineFitter::addAttractionForces(const ModelShape& modelShape, double from
     addAttractionForce(m_tempCoeffs, approx);
   };
 
-  m_spline->sample(ProxyFunction<decltype(sampleProcessor), void, const QPointF&, double, FittableSpline::SampleFlags>(
-                       sampleProcessor),
-                   m_samplingParams, fromT, toT);
+  m_spline->sample(sampleProcessor, m_samplingParams, fromT, toT);
 }
 
 void SplineFitter::addExternalForce(const QuadraticFunction& force) {

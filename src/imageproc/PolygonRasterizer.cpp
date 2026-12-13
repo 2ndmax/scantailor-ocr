@@ -96,19 +96,10 @@ class PolygonRasterizer::Rasterizer {
   void fillGrayscale(QImage& image, uint8_t color) const;
 
  private:
+  template <typename LinePtr, typename FillSpan>
+  void fillLines(LinePtr line, int stride, FillSpan fillSpan) const;
+
   void prepareEdges();
-
-  static void oddEvenLineBinary(const EdgeComponent* edges, int numEdges, uint32_t* line, uint32_t pattern);
-
-  static void oddEvenLineGrayscale(const EdgeComponent* edges, int numEdges, uint8_t* line, uint8_t color);
-
-  static void windingLineBinary(const EdgeComponent* edges,
-                                int numEdges,
-                                uint32_t* line,
-                                uint32_t pattern,
-                                bool invert);
-
-  static void windingLineGrayscale(const EdgeComponent* edges, int numEdges, uint8_t* line, uint8_t color, bool invert);
 
   static void fillBinarySegment(int xFrom, int xTo, uint32_t* line, uint32_t pattern);
 
@@ -302,153 +293,63 @@ void PolygonRasterizer::Rasterizer::prepareEdges() {
   std::sort(m_edgeComponents.begin(), m_edgeComponents.end(), EdgeOrderY());
 }  // PolygonRasterizer::Rasterizer::prepareEdges
 
-void PolygonRasterizer::Rasterizer::fillBinary(BinaryImage& image, const BWColor color) const {
+template <typename LinePtr, typename FillSpan>
+void PolygonRasterizer::Rasterizer::fillLines(LinePtr line, const int stride, FillSpan fillSpan) const {
   std::vector<EdgeComponent> edgesForLine;
   using EdgeIter = std::vector<EdgeComponent>::const_iterator;
 
-  uint32_t* line = image.data();
-  const int wpl = image.wordsPerLine();
-  const uint32_t pattern = (color == WHITE) ? 0 : ~uint32_t(0);
+  int yIdx = qRound(m_boundingBox.top());
+  line += yIdx * stride;
+  const int limit = qRound(m_boundingBox.bottom());
+  for (; yIdx < limit; ++yIdx, line += stride, edgesForLine.clear()) {
+    const double y = yIdx + 0.5;
+    const std::pair<EdgeIter, EdgeIter> range(
+        std::equal_range(m_edgeComponents.begin(), m_edgeComponents.end(), y, EdgeOrderY()));
+    if (range.first == range.second) {
+      continue;
+    }
 
+    std::copy(range.first, range.second, std::back_inserter(edgesForLine));
+    for (EdgeComponent& ecomp : edgesForLine) {
+      ecomp.setX(ecomp.edge().xForY(y));
+    }
+    std::sort(edgesForLine.begin(), edgesForLine.end(), EdgeOrderX());
+
+    const int numEdges = static_cast<int>(edgesForLine.size());
+    const int step = (m_fillRule == Qt::OddEvenFill) ? 2 : 1;
+    int dirSum = 0;
+    for (int i = 0; i < numEdges - 1; i += step) {
+      if (m_fillRule != Qt::OddEvenFill) {
+        dirSum += edgesForLine[i].edge().vertDirection();
+        if ((dirSum == 0) != m_invert) {
+          continue;
+        }
+      }
+      fillSpan(line, qRound(edgesForLine[i].x()), qRound(edgesForLine[i + 1].x()));
+    }
+  }
+}
+
+void PolygonRasterizer::Rasterizer::fillBinary(BinaryImage& image, const BWColor color) const {
   if (m_invert && m_edges.empty()) {
-    // The polygon doesn't overlap the image, so the whole image is outside of it.
     image.fill(color);
     return;
   }
-
-  int i = qRound(m_boundingBox.top());
-  line += i * wpl;
-  const int limit = qRound(m_boundingBox.bottom());
-  for (; i < limit; ++i, line += wpl, edgesForLine.clear()) {
-    const double y = i + 0.5;
-
-    // Get edges intersecting this horizontal line.
-    const std::pair<EdgeIter, EdgeIter> range(
-        std::equal_range(m_edgeComponents.begin(), m_edgeComponents.end(), y, EdgeOrderY()));
-
-    if (range.first == range.second) {
-      continue;
-    }
-
-    std::copy(range.first, range.second, std::back_inserter(edgesForLine));
-
-    // Calculate the intersection point of each edge with
-    // the current horizontal line.
-    for (EdgeComponent& ecomp : edgesForLine) {
-      ecomp.setX(ecomp.edge().xForY(y));
-    }
-    // Sort edge components by the x value of the intersection point.
-    std::sort(edgesForLine.begin(), edgesForLine.end(), EdgeOrderX());
-
-    if (m_fillRule == Qt::OddEvenFill) {
-      oddEvenLineBinary(&edgesForLine.front(), static_cast<int>(edgesForLine.size()), line, pattern);
-    } else {
-      windingLineBinary(&edgesForLine.front(), static_cast<int>(edgesForLine.size()), line, pattern, m_invert);
-    }
-  }
-}  // PolygonRasterizer::Rasterizer::fillBinary
+  const uint32_t pattern = (color == WHITE) ? 0 : ~uint32_t(0);
+  fillLines(image.data(), image.wordsPerLine(),
+            [pattern](uint32_t* line, int xFrom, int xTo) { fillBinarySegment(xFrom, xTo, line, pattern); });
+}
 
 void PolygonRasterizer::Rasterizer::fillGrayscale(QImage& image, const uint8_t color) const {
-  std::vector<EdgeComponent> edgesForLine;
-  using EdgeIter = std::vector<EdgeComponent>::const_iterator;
-
   if (m_invert && m_edges.empty()) {
-    // The polygon doesn't overlap the image, so the whole image is outside of it.
     image.fill(static_cast<uint>(color));
     return;
   }
-
-  uint8_t* line = image.bits();
-  const int bpl = image.bytesPerLine();
-
-  int i = qRound(m_boundingBox.top());
-  line += i * bpl;
-  const int limit = qRound(m_boundingBox.bottom());
-  for (; i < limit; ++i, line += bpl, edgesForLine.clear()) {
-    const double y = i + 0.5;
-
-    // Get edges intersecting this horizontal line.
-    const std::pair<EdgeIter, EdgeIter> range(
-        std::equal_range(m_edgeComponents.begin(), m_edgeComponents.end(), y, EdgeOrderY()));
-
-    if (range.first == range.second) {
-      continue;
-    }
-
-    std::copy(range.first, range.second, std::back_inserter(edgesForLine));
-
-    // Calculate the intersection point of each edge with
-    // the current horizontal line.
-    for (EdgeComponent& ecomp : edgesForLine) {
-      ecomp.setX(ecomp.edge().xForY(y));
-    }
-    // Sort edge components by the x value of the intersection point.
-    std::sort(edgesForLine.begin(), edgesForLine.end(), EdgeOrderX());
-
-    if (m_fillRule == Qt::OddEvenFill) {
-      oddEvenLineGrayscale(&edgesForLine.front(), static_cast<int>(edgesForLine.size()), line, color);
-    } else {
-      windingLineGrayscale(&edgesForLine.front(), static_cast<int>(edgesForLine.size()), line, color, m_invert);
-    }
-  }
-}  // PolygonRasterizer::Rasterizer::fillGrayscale
-
-void PolygonRasterizer::Rasterizer::oddEvenLineBinary(const EdgeComponent* const edges,
-                                                      const int numEdges,
-                                                      uint32_t* const line,
-                                                      const uint32_t pattern) {
-  for (int i = 0; i < numEdges - 1; i += 2) {
-    const double xFrom = edges[i].x();
-    const double xTo = edges[i + 1].x();
-    fillBinarySegment(qRound(xFrom), qRound(xTo), line, pattern);
-  }
-}
-
-void PolygonRasterizer::Rasterizer::oddEvenLineGrayscale(const EdgeComponent* const edges,
-                                                         const int numEdges,
-                                                         uint8_t* const line,
-                                                         const uint8_t color) {
-  for (int i = 0; i < numEdges - 1; i += 2) {
-    const int from = qRound(edges[i].x());
-    const int to = qRound(edges[i + 1].x());
+  fillLines(image.bits(), image.bytesPerLine(), [color](uint8_t* line, int from, int to) {
     if (to > from) {
       memset(line + from, color, to - from);
     }
-  }
-}
-
-void PolygonRasterizer::Rasterizer::windingLineBinary(const EdgeComponent* const edges,
-                                                      const int numEdges,
-                                                      uint32_t* const line,
-                                                      const uint32_t pattern,
-                                                      bool invert) {
-  int dirSum = 0;
-  for (int i = 0; i < numEdges - 1; ++i) {
-    dirSum += edges[i].edge().vertDirection();
-    if ((dirSum == 0) == invert) {
-      const double xFrom = edges[i].x();
-      const double xTo = edges[i + 1].x();
-      fillBinarySegment(qRound(xFrom), qRound(xTo), line, pattern);
-    }
-  }
-}
-
-void PolygonRasterizer::Rasterizer::windingLineGrayscale(const EdgeComponent* const edges,
-                                                         const int numEdges,
-                                                         uint8_t* const line,
-                                                         const uint8_t color,
-                                                         bool invert) {
-  int dirSum = 0;
-  for (int i = 0; i < numEdges - 1; ++i) {
-    dirSum += edges[i].edge().vertDirection();
-    if ((dirSum == 0) == invert) {
-      const int from = qRound(edges[i].x());
-      const int to = qRound(edges[i + 1].x());
-      if (to > from) {
-        memset(line + from, color, to - from);
-      }
-    }
-  }
+  });
 }
 
 void PolygonRasterizer::Rasterizer::fillBinarySegment(const int xFrom,

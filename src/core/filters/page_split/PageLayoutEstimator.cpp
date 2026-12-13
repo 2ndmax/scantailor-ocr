@@ -9,7 +9,6 @@
 #include <ConnCompEraserExt.h>
 #include <Connectivity.h>
 #include <Constants.h>
-#include <GrayRasterOp.h>
 #include <Grayscale.h>
 #include <Morphology.h>
 #include <PolygonRasterizer.h>

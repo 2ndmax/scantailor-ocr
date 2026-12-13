@@ -32,12 +32,6 @@
 
 namespace imageproc {
 
-GrayImage wienerFilter(GrayImage const& image, QSize const& window_size, double const noise_sigma) {
-  GrayImage dst(image);
-  wienerFilterInPlace(dst, window_size, noise_sigma);
-  return dst;
-}
-
 void wienerFilterInPlace(GrayImage& image, QSize const& window_size, double const noise_sigma) {
   if (window_size.isEmpty()) {
     throw std::invalid_argument("wienerFilter: empty window_size");
@@ -106,12 +100,6 @@ void wienerFilterInPlace(GrayImage& image, QSize const& window_size, double cons
     }
     image_line += image_stride;
   }
-}
-
-QImage wienerColorFilter(QImage const& image, QSize const& window_size, double const coef) {
-  QImage dst(image);
-  wienerColorFilterInPlace(dst, window_size, coef);
-  return dst;
 }
 
 void wienerColorFilterInPlace(QImage& image, QSize const& window_size, double const coef) {

@@ -3,26 +3,15 @@
 
 #include "PictureDetection.h"
 
-#include <GrayRasterOp.h>
 #include <Grayscale.h>
 #include <Morphology.h>
+#include <RasterOpGeneric.h>
 #include <SeedFill.h>
 
 #include "DebugImages.h"
 #include "TaskStatus.h"
 
 using namespace imageproc;
-
-namespace {
-struct CombineInverted {
-  static uint8_t transform(uint8_t src, uint8_t dst) {
-    const unsigned dilated = dst;
-    const unsigned eroded = src;
-    const unsigned res = 255 - (255 - dilated) * eroded / 255;
-    return static_cast<uint8_t>(res);
-  }
-};
-}  // namespace
 
 GrayImage detectPictures(const GrayImage& input300dpi,
                          const bool higherSearchSensitivity,
@@ -55,7 +44,10 @@ GrayImage detectPictures(const GrayImage& input300dpi,
   stretched = GrayImage();  // Save memory.
   status.throwIfCancelled();
 
-  grayRasterOp<CombineInverted>(dilated, eroded);
+  rasterOpGeneric(dilated.data(), dilated.stride(), dilated.size(), eroded.data(), eroded.stride(),
+                  [](uint8_t& dst, const uint8_t src) {
+                    dst = static_cast<uint8_t>(255u - (255u - dst) * src / 255u);
+                  });
   GrayImage grayGradient(dilated);
   dilated = GrayImage();
   eroded = GrayImage();
@@ -81,7 +73,8 @@ GrayImage detectPictures(const GrayImage& input300dpi,
 
   status.throwIfCancelled();
 
-  grayRasterOp<GRopInvert<GRopSrc>>(reconstructed, reconstructed);
+  rasterOpGeneric(reconstructed.data(), reconstructed.stride(), reconstructed.size(),
+                  [](uint8_t& px) { px = static_cast<uint8_t>(0xffu - px); });
   if (dbg) {
     dbg->add(reconstructed, "reconstructed_inverted");
   }

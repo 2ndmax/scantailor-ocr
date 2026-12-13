@@ -8,7 +8,6 @@
 #include <cstdint>
 
 #include "ImageMetadataLoader.h"
-#include "VirtualFunction.h"
 
 class QIODevice;
 class QImage;
@@ -30,8 +29,7 @@ class Jp2Reader {
    * Only the file header is parsed, the image data isn't touched, which makes
    * this very fast even for huge files.
    */
-  static ImageMetadataLoader::Status readMetadata(QIODevice& device,
-                                                  const VirtualFunction<void, const ImageMetadata&>& out);
+  static ImageMetadataLoader::Status readMetadata(QIODevice& device, const ImageMetadataLoader::MetadataSink& out);
 
   /**
    * \brief Decodes the image.

@@ -7,13 +7,13 @@
 #include <ColoredDimming.h>
 #include <ConnectivityMap.h>
 #include <DistortionModel.h>
-#include <GrayRasterOp.h>
 #include <Grayscale.h>
 #include <Morphology.h>
 #include <PictureDetection.h>
 #include <PolygonRasterizer.h>
 #include <PolynomialSurface.h>
 #include <RasterOp.h>
+#include <RasterOpGeneric.h>
 #include <Scale.h>
 #include <Transform.h>
 #include <imageproc/BackgroundColorCalculator.h>
@@ -335,7 +335,8 @@ GrayImage detail::Processor::normalizeIlluminationGray(const QImage& input,
   }
   m_inputs.status.throwIfCancelled();
 
-  grayRasterOp<detail::RaiseAboveBackground>(bgImg, toBeNormalized);
+  rasterOpGeneric(bgImg.data(), bgImg.stride(), bgImg.size(), toBeNormalized.data(), toBeNormalized.stride(),
+                  [](uint8_t& dst, const uint8_t src) { dst = detail::RaiseAboveBackground::transform(src, dst); });
   if (m_inputs.dbg) {
     m_inputs.dbg->add(bgImg, "normalized_illumination");
   }

@@ -243,51 +243,16 @@ BinaryImage ConnectivityMap::getBinaryMask() const {
 }
 
 QImage ConnectivityMap::visualized(QColor bgColor) const {
-  if (m_size.isEmpty()) {
-    return QImage();
-  }
-
-  const int width = m_size.width();
-  const int height = m_size.height();
   // Convert to premultiplied RGBA.
   bgColor = bgColor.toRgb();
   bgColor.setRedF(bgColor.redF() * bgColor.alphaF());
   bgColor.setGreenF(bgColor.greenF() * bgColor.alphaF());
   bgColor.setBlueF(bgColor.blueF() * bgColor.alphaF());
-
-  QImage dst(m_size, QImage::Format_ARGB32);
-  badAllocIfNull(dst);
-  dst.fill(bgColor.rgba());
-
-  const uint32_t* srcLine = m_plainData;
-  const int srcStride = m_stride;
-
-  auto* dstLine = reinterpret_cast<uint32_t*>(dst.bits());
-  const int dstStride = dst.bytesPerLine() / static_cast<int>(sizeof(uint32_t));
-
-  for (int y = 0; y < height; ++y) {
-    for (int x = 0; x < width; ++x) {
-      const uint32_t val = srcLine[x];
-      if (val == 0) {
-        continue;
-      }
-
-      const int bitsUnused = countMostSignificantZeroes(val);
-      const uint32_t reversed = reverseBits(val) >> bitsUnused;
-      const uint32_t mask = ~uint32_t(0) >> bitsUnused;
-
-      const float H = static_cast<float>(0.99 * (double(reversed) / mask));
-      const float S = 1.0f;
-      const float V = 1.0f;
-      QColor color;
-      color.setHsvF(H, S, V, 1.0f);
-
-      dstLine[x] = color.rgba();
-    }
-    srcLine += srcStride;
-    dstLine += dstStride;
-  }
-  return dst;
+  const uint32_t* const src = m_plainData;
+  const int stride = m_stride;
+  return detail::visualizeLabels(m_size, bgColor.rgba(), [src, stride](int x, int y) {
+    return src[static_cast<size_t>(y) * stride + x];
+  });
 }  // ConnectivityMap::visualized
 
 void ConnectivityMap::copyFromInfluenceMap(const InfluenceMap& imap) {
@@ -312,10 +277,10 @@ void ConnectivityMap::assignIds(const Connectivity conn) {
 
   switch (conn) {
     case CONN4:
-      spreadMin4();
+      spreadMinImpl<CONN4>();
       break;
     case CONN8:
-      spreadMin8();
+      spreadMinImpl<CONN8>();
       break;
   }
 
@@ -357,197 +322,89 @@ uint32_t ConnectivityMap::initialTagging() {
   return nextLabel - 1;
 }
 
-void ConnectivityMap::spreadMin4() {
+template <Connectivity Conn>
+void ConnectivityMap::spreadMinImpl() {
   const int width = m_size.width();
   const int height = m_size.height();
   const int stride = m_stride;
 
   uint32_t* line = m_plainData;
   uint32_t* prevLine = m_plainData - stride;
-  // Top to bottom.
-  for (int y = 0; y < height; ++y) {
-    // Left to right.
+  // Top to bottom, left to right.
+  for (int y = 0; y < height; ++y, prevLine = line, line += stride) {
     for (int x = 0; x < width; ++x) {
       if (line[x] == BACKGROUND) {
         continue;
       }
-      line[x] = std::min(prevLine[x], std::min(line[x - 1], line[x]));
+      if constexpr (Conn == CONN4) {
+        line[x] = std::min(prevLine[x], std::min(line[x - 1], line[x]));
+      } else {
+        line[x]
+            = std::min(std::min(std::min(prevLine[x - 1], prevLine[x]), std::min(prevLine[x + 1], line[x - 1])), line[x]);
+      }
     }
-
-    prevLine = line;
-    line += stride;
   }
 
   prevLine = line;
   line -= stride;
-
   FastQueue<uint32_t*> queue;
 
-  // Bottom to top.
-  for (int y = height - 1; y >= 0; --y) {
-    // Right to left.
+  // Bottom to top, right to left.
+  for (int y = height - 1; y >= 0; --y, prevLine = line, line -= stride) {
     for (int x = width - 1; x >= 0; --x) {
       if (line[x] == BACKGROUND) {
         continue;
       }
-
-      const uint32_t newVal = std::min(line[x + 1], prevLine[x]);
-
+      const uint32_t newVal = [&]() {
+        if constexpr (Conn == CONN4) {
+          return std::min(line[x + 1], prevLine[x]);
+        } else {
+          return std::min(std::min(prevLine[x - 1], prevLine[x]), std::min(prevLine[x + 1], line[x + 1]));
+        }
+      }();
       if (newVal >= line[x]) {
         continue;
       }
-
       line[x] = newVal;
-      // We compare newVal + 1 < neighbor + 1 to
-      // make BACKGROUND neighbors overflow and become
-      // zero.
+      // Comparing newVal + 1 < neighbor + 1 turns BACKGROUND neighbors into 0 via overflow.
       const uint32_t nvp1 = newVal + 1;
-      if ((nvp1 < line[x + 1] + 1) || (nvp1 < prevLine[x] + 1)) {
+      bool push = (nvp1 < line[x + 1] + 1) || (nvp1 < prevLine[x] + 1);
+      if constexpr (Conn == CONN8) {
+        push = push || (nvp1 < prevLine[x - 1] + 1) || (nvp1 < prevLine[x + 1] + 1);
+      }
+      if (push) {
         queue.push(&line[x]);
       }
     }
-    prevLine = line;
-    line -= stride;
   }
 
-  processQueue4(queue);
-}  // ConnectivityMap::spreadMin4
-
-void ConnectivityMap::spreadMin8() {
-  const int width = m_size.width();
-  const int height = m_size.height();
-  const int stride = m_stride;
-
-  uint32_t* line = m_plainData;
-  uint32_t* prevLine = m_plainData - stride;
-  // Top to bottom.
-  for (int y = 0; y < height; ++y) {
-    // Left to right.
-    for (int x = 0; x < width; ++x) {
-      if (line[x] == BACKGROUND) {
-        continue;
-      }
-      line[x]
-          = std::min(std::min(std::min(prevLine[x - 1], prevLine[x]), std::min(prevLine[x + 1], line[x - 1])), line[x]);
-    }
-
-    prevLine = line;
-    line += stride;
-  }
-
-  prevLine = line;
-  line -= stride;
-
-  FastQueue<uint32_t*> queue;
-
-  // Bottom to top.
-  for (int y = height - 1; y >= 0; --y) {
-    for (int x = width - 1; x >= 0; --x) {
-      if (line[x] == BACKGROUND) {
-        continue;
-      }
-
-      const uint32_t newVal = std::min(std::min(prevLine[x - 1], prevLine[x]), std::min(prevLine[x + 1], line[x + 1]));
-
-      if (newVal >= line[x]) {
-        continue;
-      }
-
-      line[x] = newVal;
-
-      // We compare newVal + 1 < neighbor + 1 to
-      // make BACKGROUND neighbors overflow and become
-      // zero.
-      const uint32_t nvp1 = newVal + 1;
-      if ((nvp1 < prevLine[x - 1] + 1) || (nvp1 < prevLine[x] + 1) || (nvp1 < prevLine[x + 1] + 1)
-          || (nvp1 < line[x + 1] + 1)) {
-        queue.push(&line[x]);
-      }
-    }
-
-    prevLine = line;
-    line -= stride;
-  }
-
-  processQueue8(queue);
-}  // ConnectivityMap::spreadMin8
+  processQueue<Conn>(queue);
+}
 
 void ConnectivityMap::processNeighbor(FastQueue<uint32_t*>& queue, const uint32_t thisVal, uint32_t* neighbor) {
-  // *neighbor + 1 will overflow if *neighbor == BACKGROUND,
-  // which is what we want.
   if (thisVal + 1 < *neighbor + 1) {
     *neighbor = thisVal;
     queue.push(neighbor);
   }
 }
 
-void ConnectivityMap::processQueue4(FastQueue<uint32_t*>& queue) {
-  const int stride = m_stride;
+template <Connectivity Conn>
+void ConnectivityMap::processQueue(FastQueue<uint32_t*>& queue) {
+  const int s = m_stride;
+  const int offsets4[4] = {-s, 1, s, -1};
+  const int offsets8[8] = {-s, -s + 1, 1, s + 1, s, s - 1, -1, -s - 1};
+  const int* offsets = (Conn == CONN4) ? offsets4 : offsets8;
+  constexpr int nOffsets = (Conn == CONN4) ? 4 : 8;
 
   while (!queue.empty()) {
     uint32_t* p = queue.front();
     queue.pop();
-
     const uint32_t thisVal = *p;
-
-    // Northern neighbor.
-    p -= stride;
-    processNeighbor(queue, thisVal, p);
-
-    // Eastern neighbor.
-    p += stride + 1;
-    processNeighbor(queue, thisVal, p);
-
-    // Southern neighbor.
-    p += stride - 1;
-    processNeighbor(queue, thisVal, p);
-    // Western neighbor.
-    p -= stride + 1;
-    processNeighbor(queue, thisVal, p);
+    for (int i = 0; i < nOffsets; ++i) {
+      processNeighbor(queue, thisVal, p + offsets[i]);
+    }
   }
 }
-
-void ConnectivityMap::processQueue8(FastQueue<uint32_t*>& queue) {
-  const int stride = m_stride;
-
-  while (!queue.empty()) {
-    uint32_t* p = queue.front();
-    queue.pop();
-
-    const uint32_t thisVal = *p;
-
-    // Northern neighbor.
-    p -= stride;
-    processNeighbor(queue, thisVal, p);
-
-    // North-eastern neighbor.
-    ++p;
-    processNeighbor(queue, thisVal, p);
-
-    // Eastern neighbor.
-    p += stride;
-    processNeighbor(queue, thisVal, p);
-
-    // South-eastern neighbor.
-    p += stride;
-    processNeighbor(queue, thisVal, p);
-
-    // Southern neighbor.
-    --p;
-    processNeighbor(queue, thisVal, p);
-
-    // South-western neighbor.
-    --p;
-    processNeighbor(queue, thisVal, p);
-
-    // Western neighbor.
-    p -= stride;
-    processNeighbor(queue, thisVal, p);
-    // North-western neighbor.
-    p -= stride;
-    processNeighbor(queue, thisVal, p);
-  }
-}  // ConnectivityMap::processQueue8
 
 void ConnectivityMap::markUsedIds(std::vector<uint32_t>& usedMap) const {
   const int width = m_size.width();

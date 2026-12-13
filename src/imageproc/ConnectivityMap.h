@@ -5,20 +5,51 @@
 #define SCANTAILOR_IMAGEPROC_CONNECTIVITYMAP_H_
 
 #include <QColor>
+#include <QImage>
 #include <QSize>
 #include <Qt>
 #include <cstdint>
 #include <unordered_set>
 #include <vector>
 
+#include "BadAllocIfNull.h"
+#include "BitOps.h"
 #include "Connectivity.h"
 #include "FastQueue.h"
-
-class QImage;
 
 namespace imageproc {
 class BinaryImage;
 class InfluenceMap;
+
+namespace detail {
+template <typename ReadLabel>
+QImage visualizeLabels(const QSize size, const uint32_t bgRgba, ReadLabel readLabel) {
+  if (size.isEmpty()) {
+    return QImage();
+  }
+  const int width = size.width();
+  const int height = size.height();
+  QImage dst = badAllocIfNull(QImage(size, QImage::Format_ARGB32));
+  dst.fill(bgRgba);
+  auto* dstLine = reinterpret_cast<uint32_t*>(dst.bits());
+  const int dstStride = dst.bytesPerLine() / static_cast<int>(sizeof(uint32_t));
+  for (int y = 0; y < height; ++y, dstLine += dstStride) {
+    for (int x = 0; x < width; ++x) {
+      const uint32_t val = readLabel(x, y);
+      if (val == 0) {
+        continue;
+      }
+      const int bitsUnused = countMostSignificantZeroes(val);
+      const uint32_t reversed = reverseBits(val) >> bitsUnused;
+      const uint32_t mask = ~uint32_t(0) >> bitsUnused;
+      QColor color;
+      color.setHsvF(static_cast<float>(0.99 * (double(reversed) / mask)), 1.0f, 1.0f, 1.0f);
+      dstLine[x] = color.rgba();
+    }
+  }
+  return dst;
+}
+}  // namespace detail
 
 /**
  * \brief Assigns each pixel a label that identifies the connected component
@@ -208,15 +239,13 @@ class ConnectivityMap {
 
   uint32_t initialTagging();
 
-  void spreadMin4();
+  template <Connectivity Conn>
+  void spreadMinImpl();
 
-  void spreadMin8();
+  static void processNeighbor(FastQueue<uint32_t*>& queue, uint32_t thisVal, uint32_t* neighbor);
 
-  void processNeighbor(FastQueue<uint32_t*>& queue, uint32_t thisVal, uint32_t* neighbor);
-
-  void processQueue4(FastQueue<uint32_t*>& queue);
-
-  void processQueue8(FastQueue<uint32_t*>& queue);
+  template <Connectivity Conn>
+  void processQueue(FastQueue<uint32_t*>& queue);
 
   void markUsedIds(std::vector<uint32_t>& usedMap) const;
 

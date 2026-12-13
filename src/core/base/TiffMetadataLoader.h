@@ -5,14 +5,12 @@
 #define SCANTAILOR_CORE_TIFFMETADATALOADER_H_
 
 #include "ImageMetadataLoader.h"
-#include "VirtualFunction.h"
 
 class QIODevice;
-class ImageMetadata;
 
 class TiffMetadataLoader : public ImageMetadataLoader {
  protected:
-  Status loadMetadata(QIODevice& ioDevice, const VirtualFunction<void, const ImageMetadata&>& out) override;
+  Status loadMetadata(QIODevice& ioDevice, const MetadataSink& out) override;
 };
 
 

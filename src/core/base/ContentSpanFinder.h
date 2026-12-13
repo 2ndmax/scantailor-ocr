@@ -4,8 +4,9 @@
 #ifndef SCANTAILOR_CORE_CONTENTSPANFINDER_H_
 #define SCANTAILOR_CORE_CONTENTSPANFINDER_H_
 
+#include <functional>
+
 #include "Span.h"
-#include "VirtualFunction.h"
 
 namespace imageproc {
 class SlicedHistogram;
@@ -27,20 +28,11 @@ class ContentSpanFinder {
    * allowed to merge with other content blocks, if whitespace that
    * separates them is shorter than min-whitespace-width.
    */
-  template <typename T>
-  void find(const imageproc::SlicedHistogram& histogram, T handler) const;
+  void find(const imageproc::SlicedHistogram& histogram, const std::function<void(const Span&)>& handler) const;
 
  private:
-  void findImpl(const imageproc::SlicedHistogram& histogram, const VirtualFunction<void, const Span&>& handler) const;
-
   int m_minContentWidth;
   int m_minWhitespaceWidth;
 };
-
-
-template <typename Callable>
-void ContentSpanFinder::find(const imageproc::SlicedHistogram& histogram, Callable handler) const {
-  findImpl(histogram, ProxyFunction<Callable, void, const Span&>(handler));
-}
 
 #endif  // ifndef SCANTAILOR_CORE_CONTENTSPANFINDER_H_

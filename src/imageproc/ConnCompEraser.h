@@ -69,17 +69,14 @@ class ConnCompEraser {
 
   struct BBox;
 
-  void pushSegSameDir(const Segment& seg, int xleft, int xright, BBox& bbox);
-
-  void pushSegInvDir(const Segment& seg, int xleft, int xright, BBox& bbox);
+  void pushSeg(const Segment& seg, int xleft, int xright, int dirSign, BBox& bbox);
 
   void pushInitialSegments();
 
   bool moveToNextBlackPixel();
 
-  ConnComp eraseConnComp4();
-
-  ConnComp eraseConnComp8();
+  template <Connectivity Conn>
+  ConnComp eraseConnCompImpl();
 
   static uint32_t getBit(const uint32_t* line, int x);
 

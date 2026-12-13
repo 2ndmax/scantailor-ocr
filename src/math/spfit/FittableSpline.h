@@ -5,11 +5,11 @@
 #define SCANTAILOR_SPFIT_FITTABLESPLINE_H_
 
 #include <QPointF>
+#include <functional>
 #include <limits>
 #include <vector>
 
 #include "FlagOps.h"
-#include "VirtualFunction.h"
 
 namespace spfit {
 /**
@@ -90,7 +90,7 @@ class FittableSpline {
    *       corresponding to them will be marked with HEAD_SAMPLE
    *       and TAIL_SAMPLE respectably.
    */
-  virtual void sample(const VirtualFunction<void, const QPointF&, double, SampleFlags>& sink,
+  virtual void sample(const std::function<void(const QPointF&, double, SampleFlags)>& sink,
                       const SamplingParams& params,
                       double fromT = 0.0,
                       double toT = 1.0) const = 0;

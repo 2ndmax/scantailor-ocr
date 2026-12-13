@@ -1,8 +1,6 @@
 // Copyright (C) 2026  ScanTailor OCR contributors
 // Use of this source code is governed by the GNU GPLv3 license that can be found in the LICENSE file.
 
-#include <AlignedArray.h>
-#include <DynamicPool.h>
 #include <FastQueue.h>
 #include <Grid.h>
 #include <MatMNT.h>
@@ -12,8 +10,6 @@
 #include <PropertySet.h>
 #include <ScopedIncDec.h>
 #include <Span.h>
-#include <StaticPool.h>
-#include <VirtualFunction.h>
 
 #include <QDomDocument>
 #include <QDomElement>
@@ -210,28 +206,7 @@ BOOST_AUTO_TEST_CASE(test_property_set_nothrow_move_and_xml_roundtrip) {
   BOOST_CHECK_EQUAL(moved.locate<PropBeta>()->val, 22);
 }
 
-BOOST_AUTO_TEST_CASE(test_aligned_array_pools_matmnt_span_and_virtual_function) {
-  AlignedArray<double, 8> aligned(10);
-  BOOST_CHECK_EQUAL(reinterpret_cast<uintptr_t>(aligned.data()) % (8 * sizeof(double)), 0u);
-  aligned[0] = 3.5;
-  AlignedArray<double, 8> otherAligned;
-  aligned.swap(otherAligned);
-  BOOST_CHECK_EQUAL(otherAligned[0], 3.5);
-
-  DynamicPool<int> dynPool;
-  int* d1 = dynPool.alloc(4);
-  int* d2 = dynPool.alloc(300);
-  d1[0] = 7;
-  d2[299] = 9;
-  BOOST_CHECK_EQUAL(d1[0], 7);
-  BOOST_CHECK_EQUAL(d2[299], 9);
-
-  StaticPool<int, 4> staticPool;
-  int* s1 = staticPool.alloc(3);
-  s1[2] = 5;
-  BOOST_CHECK_EQUAL(s1[2], 5);
-  BOOST_CHECK_THROW(staticPool.alloc(2), std::runtime_error);
-
+BOOST_AUTO_TEST_CASE(test_matmnt_and_span) {
   const double raw[6] = {1, 2, 3, 4, 5, 6};
   const MatMNT<2, 3, double> mat(raw);
   BOOST_CHECK_EQUAL(mat(1, 2), 6.0);
@@ -243,11 +218,6 @@ BOOST_AUTO_TEST_CASE(test_aligned_array_pools_matmnt_span_and_virtual_function) 
   BOOST_CHECK_EQUAL(span2.begin(), 20);
   BOOST_CHECK_EQUAL(span2.width(), 15);
   BOOST_CHECK_CLOSE((span1 + 5).center(), 20.0, 1e-9);
-
-  const auto fn = [](int x, int y) { return x * 10 + y; };
-  const ProxyFunction<decltype(fn), int, int, int> proxy(fn);
-  const VirtualFunction<int, int, int>& vf = proxy;
-  BOOST_CHECK_EQUAL(vf(3, 4), 34);
 }
 
 BOOST_AUTO_TEST_CASE(test_priority_queue_heap_operations) {

@@ -108,6 +108,76 @@ void verticalSobel(int width,
                    DstWriter dstWriter);
 
 
+namespace detail {
+template <typename T, typename SrcIt, typename TmpIt, typename SrcReader, typename TmpWriter>
+void sobelSmooth1D(const int lines,
+                   const int lineLen,
+                   SrcIt src,
+                   const int srcLineStride,
+                   const int srcStep,
+                   SrcReader srcReader,
+                   TmpIt tmp,
+                   const int tmpLineStride,
+                   const int tmpStep,
+                   TmpWriter tmpWriter) {
+  for (int l = 0; l < lines; ++l, src += srcLineStride, tmp += tmpLineStride) {
+    SrcIt pSrc(src);
+    TmpIt pTmp(tmp);
+    T prev(srcReader(*pSrc));
+    if (lineLen == 1) {
+      tmpWriter(*pTmp, prev + prev + prev + prev);
+      continue;
+    }
+    T mid(srcReader(pSrc[srcStep]));
+    tmpWriter(*pTmp, prev + prev + prev + mid);
+    for (int i = 1; i < lineLen - 1; ++i) {
+      pSrc += srcStep;
+      pTmp += tmpStep;
+      const T next(srcReader(pSrc[srcStep]));
+      tmpWriter(*pTmp, prev + mid + mid + next);
+      prev = mid;
+      mid = next;
+    }
+    pTmp += tmpStep;
+    tmpWriter(*pTmp, prev + mid + mid + mid);
+  }
+}
+
+template <typename T, typename TmpIt, typename DstIt, typename TmpReader, typename DstWriter>
+void sobelDiff1D(const int lines,
+                 const int lineLen,
+                 TmpIt tmp,
+                 const int tmpLineStride,
+                 const int tmpStep,
+                 TmpReader tmpReader,
+                 DstIt dst,
+                 const int dstLineStride,
+                 const int dstStep,
+                 DstWriter dstWriter) {
+  for (int l = 0; l < lines; ++l, tmp += tmpLineStride, dst += dstLineStride) {
+    TmpIt pTmp(tmp);
+    DstIt pDst(dst);
+    T prev(tmpReader(*pTmp));
+    if (lineLen == 1) {
+      dstWriter(*pDst, prev - prev);
+      continue;
+    }
+    T mid(tmpReader(pTmp[tmpStep]));
+    dstWriter(*pDst, mid - prev);
+    for (int i = 1; i < lineLen - 1; ++i) {
+      pTmp += tmpStep;
+      pDst += dstStep;
+      const T next(tmpReader(pTmp[tmpStep]));
+      dstWriter(*pDst, next - prev);
+      prev = mid;
+      mid = next;
+    }
+    pDst += dstStep;
+    dstWriter(*pDst, mid - prev);
+  }
+}
+}  // namespace detail
+
 template <typename T,
           typename SrcIt,
           typename TmpIt,
@@ -128,63 +198,10 @@ void horizontalSobel(const int width,
                      DstIt dst,
                      const int dstStride,
                      DstWriter dstWriter) {
-  if ((width <= 0) || (height <= 0)) {
-    return;
-  }
-
-  // Vertical pre-accumulation pass: mid = top + mid*2 + bottom
-  for (int x = 0; x < width; ++x) {
-    SrcIt pSrc(src + x);
-    TmpIt pTmp(tmp + x);
-
-    T top(srcReader(*pSrc));
-    if (height == 1) {
-      tmpWriter(*pTmp, top + top + top + top);
-      continue;
-    }
-
-    T mid(srcReader(pSrc[srcStride]));
-    tmpWriter(*pTmp, top + top + top + mid);
-
-    for (int y = 1; y < height - 1; ++y) {
-      pSrc += srcStride;
-      pTmp += tmpStride;
-      const T bottom(srcReader(pSrc[srcStride]));
-      tmpWriter(*pTmp, top + mid + mid + bottom);
-      top = mid;
-      mid = bottom;
-    }
-
-    pSrc += srcStride;
-    pTmp += tmpStride;
-    tmpWriter(*pTmp, top + mid + mid + mid);
-  }
-
-  // Horizontal pass: mid = right - left
-  for (int y = 0; y < height; ++y) {
-    T left(tmpReader(*tmp));
-
-    if (width == 1) {
-      dstWriter(*dst, left - left);
-    } else {
-      T mid(tmpReader(tmp[1]));
-      dstWriter(dst[0], mid - left);
-
-      int x = 1;
-      for (; x < width - 1; ++x) {
-        const T right(tmpReader(tmp[x + 1]));
-        dstWriter(dst[x], right - left);
-        left = mid;
-        mid = right;
-      }
-
-      dstWriter(dst[x], mid - left);
-    }
-
-    tmp += tmpStride;
-    dst += dstStride;
-  }
-}  // horizontalSobel
+  if ((width <= 0) || (height <= 0)) return;
+  detail::sobelSmooth1D<T>(width, height, src, 1, srcStride, srcReader, tmp, 1, tmpStride, tmpWriter);
+  detail::sobelDiff1D<T>(height, width, tmp, tmpStride, 1, tmpReader, dst, dstStride, 1, dstWriter);
+}
 
 template <typename T,
           typename SrcIt,
@@ -206,63 +223,9 @@ void verticalSobel(const int width,
                    DstIt dst,
                    const int dstStride,
                    DstWriter dstWriter) {
-  if ((width <= 0) || (height <= 0)) {
-    return;
-  }
-
-  const TmpIt tmpOrig(tmp);
-
-  // Horizontal pre-accumulation pass: mid = left + mid*2 + right
-  for (int y = 0; y < height; ++y) {
-    T left(srcReader(*src));
-
-    if (width == 1) {
-      tmpWriter(*tmp, left + left + left + left);
-    } else {
-      T mid(srcReader(src[1]));
-      tmpWriter(tmp[0], left + left + left + mid);
-
-      int x = 1;
-      for (; x < width - 1; ++x) {
-        const T right(srcReader(src[x + 1]));
-        tmpWriter(tmp[x], left + mid + mid + right);
-        left = mid;
-        mid = right;
-      }
-
-      tmpWriter(tmp[x], left + mid + mid + mid);
-    }
-    src += srcStride;
-    tmp += tmpStride;
-  }
-
-  // Vertical pass: mid = bottom - top
-  for (int x = 0; x < width; ++x) {
-    TmpIt pTmp(tmpOrig + x);
-    DstIt pDst(dst + x);
-
-    T top(tmpReader(*pTmp));
-    if (height == 1) {
-      dstWriter(*pDst, top - top);
-      continue;
-    }
-
-    T mid(tmpReader(pTmp[tmpStride]));
-    dstWriter(*pDst, mid - top);
-
-    for (int y = 1; y < height - 1; ++y) {
-      pTmp += tmpStride;
-      pDst += dstStride;
-      const T bottom(tmpReader(pTmp[tmpStride]));
-      dstWriter(*pDst, bottom - top);
-      top = mid;
-      mid = bottom;
-    }
-
-    pTmp += tmpStride;
-    pDst += dstStride;
-    dstWriter(*pDst, mid - top);
-  }
-}  // verticalSobel
+  if ((width <= 0) || (height <= 0)) return;
+  detail::sobelSmooth1D<T>(height, width, src, srcStride, 1, srcReader, tmp, tmpStride, 1, tmpWriter);
+  detail::sobelDiff1D<T>(width, height, tmp, 1, tmpStride, tmpReader, dst, 1, dstStride, dstWriter);
+}
 }  // namespace imageproc
 #endif  // ifndef SCANTAILOR_IMAGEPROC_SOBEL_H_

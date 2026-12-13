@@ -119,7 +119,7 @@ PageInfo ProjectPages::findImageInfo(const ImageId& id) const {
   return PageInfo();
 }
 
-void ProjectPages::listRelinkablePaths(const VirtualFunction<void, const RelinkablePath&>& sink) const {
+void ProjectPages::listRelinkablePaths(const std::function<void(const RelinkablePath&)>& sink) const {
   // It's generally a bad idea to do callbacks while holding an internal mutex,
   // so we accumulate results into this vector first.
   std::vector<QString> files;

@@ -10,8 +10,6 @@
 
 #include "ToLineProjector.h"
 #include "VecNT.h"
-#include "adiff/Function.h"
-#include "adiff/SparseMap.h"
 
 struct XSpline::TensionDerivedParams {
   static const double t0;
@@ -186,7 +184,7 @@ QPointF XSpline::pointAtImpl(int segment, double t) const {
   return pt;
 }
 
-void XSpline::sample(const VirtualFunction<void, const QPointF&, double, SampleFlags>& sink,
+void XSpline::sample(const std::function<void(const QPointF&, double, SampleFlags)>& sink,
                      const SamplingParams& params,
                      double fromT,
                      double toT) const {
@@ -223,7 +221,7 @@ void XSpline::sample(const VirtualFunction<void, const QPointF&, double, SampleF
   sink(toPt, toT, TAIL_SAMPLE);
 }  // XSpline::sample
 
-void XSpline::maybeAddMoreSamples(const VirtualFunction<void, const QPointF&, double, SampleFlags>& sink,
+void XSpline::maybeAddMoreSamples(const std::function<void(const QPointF&, double, SampleFlags)>& sink,
                                   double maxSqdistToSpline,
                                   double maxSqdistBetweenSamples,
                                   double numSegments,
@@ -544,102 +542,82 @@ XSpline::DecomposedDerivs XSpline::decomposedDerivsImpl(const int segment, const
   return derivs;
 }  // XSpline::decomposedDerivsImpl
 
+namespace {
+template <typename ControlPoints>
+void accumulateSquaredDiff(QuadraticFunction& f,
+                           const ControlPoints& cps,
+                           const std::vector<XSpline::LinearCoefficient>& coeffs) {
+  double dx = 0.0;
+  double dy = 0.0;
+  for (const auto& c : coeffs) {
+    const QPointF& pos = cps[c.controlPointIdx].pos;
+    dx += c.coeff * pos.x();
+    dy += c.coeff * pos.y();
+  }
+  f.c += dx * dx + dy * dy;
+  for (const auto& a : coeffs) {
+    const int ax = a.controlPointIdx * 2;
+    const int ay = ax + 1;
+    f.b[ax] += 2.0 * dx * a.coeff;
+    f.b[ay] += 2.0 * dy * a.coeff;
+    for (const auto& b : coeffs) {
+      const int bx = b.controlPointIdx * 2;
+      const int by = bx + 1;
+      const double ab = a.coeff * b.coeff;
+      f.A(ax, bx) += ab;
+      f.A(ay, by) += ab;
+    }
+  }
+}
+}  // namespace
+
 QuadraticFunction XSpline::controlPointsAttractionForce() const {
   return controlPointsAttractionForce(0, this->numSegments());
 }
 
 QuadraticFunction XSpline::controlPointsAttractionForce(int segBegin, int segEnd) const {
-  using namespace adiff;
-
   assert(segBegin >= 0 && segBegin <= this->numSegments());
   assert(segEnd >= 0 && segEnd <= this->numSegments());
   assert(segBegin <= segEnd);
 
-  const int numControlPoints = this->numControlPoints();
-
-  SparseMap<2> sparseMap(numControlPoints * 2);
-  sparseMap.markAllNonZero();
-
-  Function<2> force(sparseMap);
-  if (segBegin != segEnd) {
-    Function<2> prevX(segBegin * 2, m_controlPoints[segBegin].pos.x(), sparseMap);
-    Function<2> prevY(segBegin * 2 + 1, m_controlPoints[segBegin].pos.y(), sparseMap);
-
-    for (int i = segBegin + 1; i <= segEnd; ++i) {
-      Function<2> nextX(i * 2, m_controlPoints[i].pos.x(), sparseMap);
-      Function<2> nextY(i * 2 + 1, m_controlPoints[i].pos.y(), sparseMap);
-
-      const Function<2> dx(nextX - prevX);
-      const Function<2> dy(nextY - prevY);
-      force += dx * dx + dy * dy;
-
-      nextX.swap(prevX);
-      nextY.swap(prevY);
-    }
+  QuadraticFunction f(numControlPoints() * 2);
+  std::vector<LinearCoefficient> coeffs(2);
+  for (int i = segBegin + 1; i <= segEnd; ++i) {
+    coeffs[0] = LinearCoefficient(i, 1.0);
+    coeffs[1] = LinearCoefficient(i - 1, -1.0);
+    accumulateSquaredDiff(f, m_controlPoints, coeffs);
   }
-
-  QuadraticFunction f(numControlPoints * 2);
-  f.A = 0.5 * force.hessian(sparseMap);
-  f.b = force.gradient(sparseMap);
-  f.c = force.value;
   return f;
-}  // XSpline::controlPointsAttractionForce
+}
 
 QuadraticFunction XSpline::junctionPointsAttractionForce() const {
   return junctionPointsAttractionForce(0, this->numSegments());
 }
 
 QuadraticFunction XSpline::junctionPointsAttractionForce(int segBegin, int segEnd) const {
-  using namespace adiff;
-
   assert(segBegin >= 0 && segBegin <= this->numSegments());
   assert(segEnd >= 0 && segEnd <= this->numSegments());
   assert(segBegin <= segEnd);
 
-  const int numControlPoints = this->numControlPoints();
-
-  SparseMap<2> sparseMap(numControlPoints * 2);
-  sparseMap.markAllNonZero();
-
-  Function<2> force(sparseMap);
-
+  QuadraticFunction f(numControlPoints() * 2);
   if (segBegin != segEnd) {
-    std::vector<LinearCoefficient> coeffs;
-    Function<2> prevX(0);
-    Function<2> prevY(0);
-
-    for (int i = segBegin; i <= segEnd; ++i) {
-      Function<2> nextX(sparseMap);
-      Function<2> nextY(sparseMap);
-
-      linearCombinationAt(controlPointIndexToT(i), coeffs);
-      for (const LinearCoefficient& coeff : coeffs) {
-        const QPointF cp(m_controlPoints[coeff.controlPointIdx].pos);
-        Function<2> x(coeff.controlPointIdx * 2, cp.x(), sparseMap);
-        Function<2> y(coeff.controlPointIdx * 2 + 1, cp.y(), sparseMap);
-        x *= coeff.coeff;
-        y *= coeff.coeff;
-        nextX += x;
-        nextY += y;
+    std::vector<LinearCoefficient> prevCoeffs;
+    std::vector<LinearCoefficient> nextCoeffs;
+    std::vector<LinearCoefficient> diffCoeffs;
+    linearCombinationAt(controlPointIndexToT(segBegin), prevCoeffs);
+    for (int i = segBegin + 1; i <= segEnd; ++i) {
+      linearCombinationAt(controlPointIndexToT(i), nextCoeffs);
+      diffCoeffs = nextCoeffs;
+      for (LinearCoefficient& c : prevCoeffs) {
+        c.coeff = -c.coeff;
+        diffCoeffs.push_back(c);
       }
-
-      if (i != segBegin) {
-        const Function<2> dx(nextX - prevX);
-        const Function<2> dy(nextY - prevY);
-        force += dx * dx + dy * dy;
-      }
-
-      nextX.swap(prevX);
-      nextY.swap(prevY);
+      accumulateSquaredDiff(f, m_controlPoints, diffCoeffs);
+      prevCoeffs.swap(nextCoeffs);
     }
   }
-
-  QuadraticFunction f(numControlPoints * 2);
-  f.A = 0.5 * force.hessian(sparseMap);
-  f.b = force.gradient(sparseMap);
-  f.c = force.value;
   return f;
-}  // XSpline::junctionPointsAttractionForce
+}
 
 QPointF XSpline::pointClosestTo(const QPointF to, double* t, double accuracy) const {
   if (m_controlPoints.empty()) {
@@ -724,9 +702,7 @@ QPointF XSpline::pointClosestTo(const QPointF to, double accuracy) const {
 
 std::vector<QPointF> XSpline::toPolyline(const SamplingParams& params, double fromT, double toT) const {
   std::vector<QPointF> polyline;
-
-  auto sink = [&polyline](const QPointF& pt, double, SampleFlags) { polyline.push_back(pt); };
-  sample(ProxyFunction<decltype(sink), void, const QPointF&, double, SampleFlags>(sink), params, fromT, toT);
+  sample([&polyline](const QPointF& pt, double, SampleFlags) { polyline.push_back(pt); }, params, fromT, toT);
   return polyline;
 }
 

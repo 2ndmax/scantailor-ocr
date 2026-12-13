@@ -133,8 +133,8 @@ struct SplitIds final : ProjectIdReader, ProjectIdWriter {
     }
     return PageId();
   }
-  void enumImagesImpl(const VirtualFunction<void, const ImageId&, int>& out) const override { out(imageId(1), 1); }
-  void enumPagesImpl(const VirtualFunction<void, const PageId&, int>& out) const override {
+  void enumImagesImpl(const std::function<void(const ImageId&, int)>& out) const override { out(imageId(1), 1); }
+  void enumPagesImpl(const std::function<void(const PageId&, int)>& out) const override {
     out(pageId(0), 0);
     out(pageId(1), 1);
   }
