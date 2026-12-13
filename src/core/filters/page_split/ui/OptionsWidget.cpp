@@ -42,7 +42,7 @@ OptionsWidget::OptionsWidget(std::shared_ptr<Settings> settings,
   detectionMethodBox->addItem(tr("Edges"), EDGES_DETECTION);
   detectionMethodBox->addItem(tr("Spine line"), SPINE_LINE_DETECTION);
 
-  setupUiConnections();
+  OptionsWidget::setupUiConnections();
 }
 
 OptionsWidget::~OptionsWidget() = default;

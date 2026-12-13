@@ -367,7 +367,7 @@ void TestFixOrientationQt::testOrientationDetectionButtonRequestsDetection() {
 
   std::vector<std::pair<std::set<PageId>, bool>> requests;
   QObject::connect(
-      panel, &FilterOptionsWidget::orientationDetectionRequested,
+      panel, &FilterOptionsWidget::orientationDetectionRequested, panel,
       [&requests](const std::set<PageId>& pages, const bool bookRule) { requests.emplace_back(pages, bookRule); });
 
   auto* const button = panel->findChild<QPushButton*>("orientationDetectionBtn");
@@ -442,7 +442,8 @@ void TestFixOrientationQt::testOrientationDetectionDialogHidesBeforeSignal() {
   widget.preUpdateUI(page, OrthogonalRotation());
 
   bool panelDialogHidden = false;
-  QObject::connect(&widget, &FilterOptionsWidget::orientationDetectionRequested, [&](const std::set<PageId>&, bool) {
+  QObject::connect(&widget, &FilterOptionsWidget::orientationDetectionRequested, &widget,
+                   [&](const std::set<PageId>&, bool) {
     auto* const dlg = widget.findChild<OrientationDetectionDialog*>();
     panelDialogHidden = dlg && !dlg->isVisible();
     QCoreApplication::processEvents();

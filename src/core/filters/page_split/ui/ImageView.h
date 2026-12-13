@@ -43,11 +43,11 @@ class ImageView : public ImageViewBase, private InteractionHandler {
 
   void invalidateThumbnail(const PageInfo& pageInfo);
 
-  void pageLayoutSetLocally(const PageLayout& layout);
+  void pageLayoutSetLocally(const page_split::PageLayout& layout);
 
  public slots:
 
-  void pageLayoutSetExternally(const PageLayout& layout);
+  void pageLayoutSetExternally(const page_split::PageLayout& layout);
 
  protected:
   void onPaint(QPainter& painter, const InteractionState& interaction) override;

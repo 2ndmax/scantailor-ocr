@@ -130,7 +130,7 @@ OptionsWidget::OptionsWidget(std::shared_ptr<Settings> settings,
   connect(binarizationOptions, &QStackedWidget::currentChanged, this, &OptionsWidget::updateBinarizationOptionsDisplay);
 
   setupTiffCompressionPanel();
-  setupUiConnections();
+  OptionsWidget::setupUiConnections();
 }
 
 OptionsWidget::~OptionsWidget() = default;

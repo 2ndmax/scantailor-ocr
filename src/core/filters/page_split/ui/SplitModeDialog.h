@@ -35,7 +35,7 @@ class SplitModeDialog : public QDialog, private Ui::SplitModeDialog {
 
   void accepted(const std::set<PageId>& pages,
                 bool applyLayoutType,
-                LayoutType layoutType,
+                page_split::LayoutType layoutType,
                 bool applyCut,
                 bool applyDetectionMethod);
 

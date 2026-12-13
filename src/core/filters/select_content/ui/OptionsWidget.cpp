@@ -28,7 +28,7 @@ OptionsWidget::OptionsWidget(std::shared_ptr<Settings> settings,
     core::WidgetUtils::setNumberFieldWidth(spinBox, 100);
   }
 
-  setupUiConnections();
+  OptionsWidget::setupUiConnections();
 }
 
 OptionsWidget::~OptionsWidget() = default;

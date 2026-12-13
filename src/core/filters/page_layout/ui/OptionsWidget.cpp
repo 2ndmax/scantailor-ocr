@@ -43,7 +43,7 @@ OptionsWidget::OptionsWidget(std::shared_ptr<Settings> settings,
   m_alignmentControls.setup<Ui::OptionsWidget>(*this);
   m_alignmentControls.update(m_alignment);
 
-  setupUiConnections();
+  OptionsWidget::setupUiConnections();
 
   // The common size can change whenever a page is redrawn with new settings.
   connect(this, qOverload<const PageId&>(&OptionsWidget::invalidateThumbnail), this,

@@ -59,7 +59,7 @@ class OptionsWidget : public PageOptionsWidget, public UnitsListener, private Ui
 
   void topBottomLinkToggled(bool linked);
 
-  void alignmentChanged(const Alignment& alignment);
+  void alignmentChanged(const page_layout::Alignment& alignment);
 
   void marginsSetLocally(const Margins& marginsMm);
 

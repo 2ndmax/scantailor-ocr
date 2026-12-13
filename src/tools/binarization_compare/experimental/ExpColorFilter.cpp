@@ -457,9 +457,9 @@ double hsvKMeansInPlace(QImage& dst,
     int const sfull = ncount + 2;
     int const stop = (bgcount > 0) ? (sfull - 1) : sfull;
 
-    uint32_t const* mask_line = mask.data();
+    uint32_t const* mask_line = nullptr;
     int const mask_stride = mask.wordsPerLine();
-    uint32_t const* mask_zones_line = mask_zones.data();
+    uint32_t const* mask_zones_line = nullptr;
     int const mask_zones_stride = mask_zones.wordsPerLine();
 
     /* RGB to CS */

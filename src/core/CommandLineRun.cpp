@@ -221,8 +221,7 @@ bool loadFolderFiles(const QString& inputDir,
   QFileInfoList images = project_files::importableImagesIn(inputDir);
   // The app's Project Files dialog also lists hidden files, so the shared helper keeps them. They
   // are no scans here, and neither is the output of the default output folder in the input folder.
-  images.erase(std::remove_if(images.begin(), images.end(), [](const QFileInfo& file) { return file.isHidden(); }),
-               images.end());
+  images.removeIf([](const QFileInfo& file) { return file.isHidden(); });
   std::sort(images.begin(), images.end(), SmartFilenameOrdering());
   QSet<QString> usablePaths;
   for (const QFileInfo& file : images) {

@@ -144,13 +144,12 @@ class ModalDialogWatchdog : public QObject {
   // StageSequence defines the filter order used by the app: ... page_layout, output.
   // Using StageSequence here avoids hard-coded row numbers and keeps the test tied to
   // the same public source of truth as the app, without accessing MainWindow internals.
-  const StageSequence stages(std::make_shared<ProjectPages>());
-  const int marginsRow = stages.pageLayoutFilterIdx();
-  const int outputRow = stages.outputFilterIdx();
+  constexpr int marginsRow = StageSequence::pageLayoutFilterIdx();
+  constexpr int outputRow = StageSequence::outputFilterIdx();
 
   filterList->selectRow(marginsRow);
   if (!checkOrFail(
-          QTest::qWaitFor([filterList, marginsRow]() { return filterList->currentIndex().row() == marginsRow; }, 10000),
+          QTest::qWaitFor([filterList]() { return filterList->currentIndex().row() == marginsRow; }, 10000),
           "Timed out selecting Margins stage", __FILE__, __LINE__)) {
     return false;
   }
@@ -176,7 +175,7 @@ class ModalDialogWatchdog : public QObject {
 
   filterList->selectRow(outputRow);
   if (!checkOrFail(
-          QTest::qWaitFor([filterList, outputRow]() { return filterList->currentIndex().row() == outputRow; }, 10000),
+          QTest::qWaitFor([filterList]() { return filterList->currentIndex().row() == outputRow; }, 10000),
           "Timed out selecting Output stage", __FILE__, __LINE__)) {
     return false;
   }

@@ -277,15 +277,16 @@ void TestPageLayoutQt::testGuidesRespectScaleAndDoNotShrinkSettings() {
                                           QSizeF(100.0, 150.0));
   settings->setGuides({Guide(Qt::Vertical, 90.0)});
 
-  OptionsWidget optWidget(settings, largePages, PageSelectionAccessor(nullptr));
-  optWidget.preUpdateUI(largePage, Margins(0, 0, 0, 0), scaledCenter);
-  optWidget.postUpdateUI();
+  auto optWidget = std::make_unique<OptionsWidget>(settings, largePages, PageSelectionAccessor(nullptr));
+  optWidget->preUpdateUI(largePage, Margins(0, 0, 0, 0), scaledCenter);
+  optWidget->postUpdateUI();
 
   ContentMask mask(imageproc::GrayImage(largeImg), scaledXform, NullTaskStatus());
-  ImageView view(settings, pageId, largeImg, largeImg, mask, scaledXform, QRectF(0, 0, 1000, 1500), optWidget);
-  view.resize(400, 400);
-  view.alignmentChanged(scaledCenter);
-  view.aggregateHardSizeChanged();
+  auto view = std::make_unique<ImageView>(settings, pageId, largeImg, largeImg, mask, scaledXform,
+                                          QRectF(0, 0, 1000, 1500), *optWidget);
+  view->resize(400, 400);
+  view->alignmentChanged(scaledCenter);
+  view->aggregateHardSizeChanged();
 
   const std::vector<Guide> guides = settings->guides();
   QCOMPARE(guides.size(), size_t(1));
@@ -309,18 +310,18 @@ void TestPageLayoutQt::testGuidesRespectScaleAndDoNotShrinkSettings() {
                                           QSizeF(30.0, 20.0));
   Alignment scaledLeft(Alignment::TOP, Alignment::LEFT);
   scaledLeft.setScaleToFit(true);
-  optWidget.preUpdateUI(largePage, Margins(0, 0, 0, 0), scaledLeft);
-  optWidget.postUpdateUI();
-  ImageView scaledView(settings, pageId, blockImg, blockImg, blockMask, snapXform, QRectF(300, 500, 300, 200),
-                       optWidget);
-  scaledView.resize(400, 400);
+  optWidget->preUpdateUI(largePage, Margins(0, 0, 0, 0), scaledLeft);
+  optWidget->postUpdateUI();
+  auto scaledView = std::make_unique<ImageView>(settings, pageId, blockImg, blockImg, blockMask, snapXform,
+                                                QRectF(300, 500, 300, 200), *optWidget);
+  scaledView->resize(400, 400);
 
-  const QPointF snapClick = scaledView.virtualToWidget().map(QPointF(310.0, 600.0));
+  const QPointF snapClick = scaledView->virtualToWidget().map(QPointF(310.0, 600.0));
   InteractionState snapState;
   QMouseEvent snapDblClick(QEvent::MouseButtonDblClick, snapClick, snapClick, Qt::LeftButton, Qt::LeftButton,
                            Qt::NoModifier);
   snapDblClick.ignore();
-  scaledView.rootInteractionHandler().mouseDoubleClickEvent(&snapDblClick, snapState);
+  scaledView->rootInteractionHandler().mouseDoubleClickEvent(&snapDblClick, snapState);
   QVERIFY2(std::abs(settings->getHardMarginsMM(pageId).left() - 16.0) <= 1.5,
            qPrintable(
                QString("Expected scaled snap margin ~16.0 mm, got %1").arg(settings->getHardMarginsMM(pageId).left())));
@@ -341,18 +342,19 @@ void TestPageLayoutQt::testNegativeHardMarginsDoNotFlipPositive() {
   settings->updateContentSizeAndGetParams(pageId, QRectF(0, 0, 1000, 1500), QRectF(250, 350, 500, 800),
                                           QSizeF(50.0, 80.0));
 
-  OptionsWidget optWidget(settings, pages, PageSelectionAccessor(nullptr));
-  optWidget.preUpdateUI(pageInfo, negMargins, align);
-  optWidget.postUpdateUI();
+  auto optWidget = std::make_unique<OptionsWidget>(settings, pages, PageSelectionAccessor(nullptr));
+  optWidget->preUpdateUI(pageInfo, negMargins, align);
+  optWidget->postUpdateUI();
 
   QImage img(1000, 1500, QImage::Format_RGB32);
   img.fill(Qt::white);
   const ImageTransformation xform(QRectF(0, 0, 1000, 1500), Dpi(254, 254));
-  ImageView view(settings, pageId, img, img, ContentMask(), xform, QRectF(250, 350, 500, 800), optWidget);
-  view.resize(400, 400);
+  auto view = std::make_unique<ImageView>(settings, pageId, img, img, ContentMask(), xform, QRectF(250, 350, 500, 800),
+                                          *optWidget);
+  view->resize(400, 400);
 
-  view.alignmentChanged(Alignment(Alignment::TOP, Alignment::LEFT));
-  view.leftRightLinkToggled(true);
+  view->alignmentChanged(Alignment(Alignment::TOP, Alignment::LEFT));
+  view->leftRightLinkToggled(true);
   const Margins saved = settings->getHardMarginsMM(pageId);
   QVERIFY(saved.left() < 0.0);
   QCOMPARE(saved.left(), -5.0);
@@ -381,9 +383,9 @@ void TestPageLayoutQt::testAttachContentToNearestGuideWithEdgeAlignment() {
   // Vertical guide at -80 mm sits at 70 mm (= 700 px, 20 mm to the right of content left = 500 px).
   settings->setGuides({Guide(Qt::Vertical, -80.0)});
 
-  OptionsWidget optWidget(settings, pages, PageSelectionAccessor(nullptr));
-  optWidget.preUpdateUI(pageInfo, Margins(0, 0, 0, 0), topLeft);
-  optWidget.postUpdateUI();
+  auto optWidget = std::make_unique<OptionsWidget>(settings, pages, PageSelectionAccessor(nullptr));
+  optWidget->preUpdateUI(pageInfo, Margins(0, 0, 0, 0), topLeft);
+  optWidget->postUpdateUI();
 
   QImage img(2000, 2000, QImage::Format_RGB32);
   img.fill(Qt::white);
@@ -398,14 +400,15 @@ void TestPageLayoutQt::testAttachContentToNearestGuideWithEdgeAlignment() {
   const ImageTransformation xform(QRectF(0, 0, 2000, 2000), Dpi(254, 254));
   const ContentMask mask(imageproc::GrayImage(img), xform, NullTaskStatus());
 
-  ImageView view(settings, pageId, img, img, mask, xform, QRectF(500, 500, 400, 400), optWidget);
-  view.resize(400, 400);
+  auto view = std::make_unique<ImageView>(settings, pageId, img, img, mask, xform, QRectF(500, 500, 400, 400),
+                                          *optWidget);
+  view->resize(400, 400);
 
-  const QPointF clickPt = view.virtualToWidget().map(QPointF(510.0, 700.0));
+  const QPointF clickPt = view->virtualToWidget().map(QPointF(510.0, 700.0));
   InteractionState state;
   QMouseEvent dblClick(QEvent::MouseButtonDblClick, clickPt, clickPt, Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
   dblClick.ignore();
-  view.rootInteractionHandler().mouseDoubleClickEvent(&dblClick, state);
+  view->rootInteractionHandler().mouseDoubleClickEvent(&dblClick, state);
 
   const Margins snapped = settings->getHardMarginsMM(pageId);
   QVERIFY2(std::abs(snapped.left() - 18.0) <= 1.5,

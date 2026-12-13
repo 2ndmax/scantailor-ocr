@@ -14,19 +14,19 @@ using namespace imageproc;
 namespace output {
 OutputImage::OutputImage(QImage image) : m_image(std::move(image)) {}
 
-OutputImage::OutputImage(QImage image, BinaryImage foregroundMask, ForegroundType foregroundType)
+OutputImage::OutputImage(QImage image, const BinaryImage& foregroundMask, ForegroundType foregroundType)
     : m_image(std::move(image)),
-      m_foregroundMask(std::move(foregroundMask)),
+      m_foregroundMask(foregroundMask),
       m_foregroundType(foregroundType),
       m_hasSplitLayers(true) {}
 
 OutputImage::OutputImage(QImage image,
-                         BinaryImage foregroundMask,
+                         const BinaryImage& foregroundMask,
                          ForegroundType foregroundType,
-                         BinaryImage backgroundMask)
+                         const BinaryImage& backgroundMask)
     : m_image(std::move(image)),
-      m_foregroundMask(std::move(foregroundMask)),
-      m_backgroundMask(std::move(backgroundMask)),
+      m_foregroundMask(foregroundMask),
+      m_backgroundMask(backgroundMask),
       m_foregroundType(foregroundType),
       m_hasSplitLayers(true),
       m_hasOriginalBackground(true) {}

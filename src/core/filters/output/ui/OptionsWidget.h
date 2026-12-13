@@ -64,7 +64,7 @@ class OptionsWidget : public PageOptionsWidget, private Ui::OptionsWidget {
 
  public slots:
 
-  void tabChanged(ImageViewTab tab);
+  void tabChanged(output::ImageViewTab tab);
 
   void distortionModelChanged(const dewarping::DistortionModel& model);
 

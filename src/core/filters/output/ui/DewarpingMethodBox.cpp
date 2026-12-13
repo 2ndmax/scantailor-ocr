@@ -10,7 +10,7 @@
 namespace output {
 void DewarpingMethodBox::setUp(QComboBox* box, QLabel* label) {
   struct Method {
-    DewarpingMode mode;
+    DewarpingMode mode = OFF;
     QString name;
     QString description;
   };

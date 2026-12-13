@@ -33,11 +33,11 @@ class TabbedImageView : public QTabWidget {
 
  public slots:
 
-  void setCurrentTab(ImageViewTab tab);
+  void setCurrentTab(output::ImageViewTab tab);
 
  signals:
 
-  void tabChanged(ImageViewTab tab);
+  void tabChanged(output::ImageViewTab tab);
 
  private slots:
 

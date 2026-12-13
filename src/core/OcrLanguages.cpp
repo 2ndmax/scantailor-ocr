@@ -15,8 +15,8 @@
 #include "PathNames.h"
 
 namespace {
-const QString kSuffix = QStringLiteral(".traineddata");
-const QString kScriptPrefix = QStringLiteral("script/");
+constexpr QLatin1String kSuffix(".traineddata");
+constexpr QLatin1String kScriptPrefix("script/");
 
 std::mutex& userDirOverrideMutex() {
   static std::mutex mutex;
@@ -50,7 +50,7 @@ void collectLanguages(const QString& dirPath,
     return;
   }
   const QFileInfoList files
-      = dir.entryInfoList(QStringList("*" + kSuffix), QDir::Files | QDir::Readable | QDir::NoSymLinks);
+      = dir.entryInfoList(QStringList(QStringLiteral("*") + kSuffix), QDir::Files | QDir::Readable | QDir::NoSymLinks);
   for (const QFileInfo& file : files) {
     const QString name = file.fileName().chopped(kSuffix.size());
     if (name.isEmpty() || name.contains(QLatin1Char('+')) || !isValidLanguageCode(codePrefix + name)
@@ -124,7 +124,7 @@ std::map<QString, QString> OcrLanguages::available() {
   std::map<QString, QString> languages;
   for (const QString& dirPath : searchDirs()) {
     collectLanguages(dirPath, QString(), QString(), &languages);
-    collectLanguages(dirPath, "script", kScriptPrefix, &languages);
+    collectLanguages(dirPath, QStringLiteral("script"), QString(kScriptPrefix), &languages);
   }
   return languages;
 }

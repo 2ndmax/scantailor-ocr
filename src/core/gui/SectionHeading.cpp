@@ -29,6 +29,10 @@ bool SectionHeading::isFirst() const {
 }
 
 void SectionHeading::setFirst(const bool first) {
+  const bool changed = (m_first != first);
   m_first = first;
   setContentsMargins(0, first ? 0 : SPACE_ABOVE, 0, 0);
+  if (changed) {
+    emit firstChanged(first);
+  }
 }

@@ -27,8 +27,8 @@
 #include "OcrLanguages.h"
 
 namespace {
-const QString kListingUrl = QStringLiteral("https://api.github.com/repos/tesseract-ocr/tessdata_best/contents/");
-const QString kSuffix = QStringLiteral(".traineddata");
+constexpr QLatin1String kListingUrl("https://api.github.com/repos/tesseract-ocr/tessdata_best/contents/");
+constexpr QLatin1String kSuffix(".traineddata");
 // The time without any data after which a transfer is given up.
 constexpr int kTransferTimeoutMs = 30000;
 constexpr qint64 kMaxListingBytes = 8 * 1024 * 1024;
@@ -109,7 +109,7 @@ QNetworkReply* TessdataDownloader::get(const QString& url, const bool githubApi)
   connect(reply, &QNetworkReply::redirected, this, [this, reply](const QUrl& redirectUrl) {
     ++m_redirectCount;
     if ((m_redirectCount <= kMaxRedirects) && isAllowedDownloadUrl(redirectUrl)) {
-      reply->redirectAllowed();
+      emit reply->redirectAllowed();
     } else {
       reply->abort();
     }
@@ -181,7 +181,7 @@ void TessdataDownloader::fetchList() {
 void TessdataDownloader::requestListing(const QString& path) {
   m_listingBuffer.clear();
   m_listingTooLarge = false;
-  m_reply = get(kListingUrl + path, true);
+  m_reply = get(QString(kListingUrl) + path, true);
   m_reply->setProperty("listingPath", path);
   connect(m_reply, &QNetworkReply::readyRead, this, &TessdataDownloader::listingReadyRead);
   connect(m_reply, &QNetworkReply::finished, this, &TessdataDownloader::listingFinished);
@@ -240,7 +240,7 @@ void TessdataDownloader::listingFinished() {
       return;
     }
     const QJsonArray items = doc.array();
-    for (const QJsonValue& value : items) {
+    for (const auto& value : items) {
       TessdataFile file;
       if (listedFile(value.toObject(), path, &file)) {
         m_listedFiles.push_back(file);

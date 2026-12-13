@@ -64,7 +64,7 @@ class ImageView : public ImageViewBase, private InteractionHandler {
 
   void topBottomLinkToggled(bool linked);
 
-  void alignmentChanged(const Alignment& alignment);
+  void alignmentChanged(const page_layout::Alignment& alignment);
 
   void aggregateHardSizeChanged();
 

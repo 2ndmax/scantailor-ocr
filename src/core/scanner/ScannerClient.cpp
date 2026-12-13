@@ -50,8 +50,9 @@ ScannerClient::ScannerClient(QObject* parent) : QObject(parent), m_helpers(findH
   });
 }
 
-ScannerClient::ScannerClient(QString x64HelperPath, QString x86HelperPath, QObject* parent) : ScannerClient(parent) {
-  setHelperPaths(std::move(x64HelperPath), std::move(x86HelperPath));
+ScannerClient::ScannerClient(const QString& x64HelperPath, const QString& x86HelperPath, QObject* parent)
+    : ScannerClient(parent) {
+  setHelperPaths(x64HelperPath, x86HelperPath);
 }
 
 ScannerClient::~ScannerClient() {

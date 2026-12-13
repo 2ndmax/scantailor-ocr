@@ -365,9 +365,9 @@ QRect ContentBoxFinder::trimContentRect(const TaskStatus& status,
                                         DebugImages* const dbg) {
   enum Side { LEFT = 1, RIGHT = 2, TOP = 4, BOTTOM = 8 };
   struct EdgeSpec {
-    Side side;
-    Qt::Edge edge;
-    int retrySides;
+    Side side = LEFT;
+    Qt::Edge edge = Qt::LeftEdge;
+    int retrySides = 0;
     Garbage& garbage;
   };
   const EdgeSpec specs[] = {

@@ -114,12 +114,12 @@ const std::vector<std::pair<Layout, const char*>> kLayouts{
     {Layout::Poem, "poem"},           {Layout::ShortBlock, "short-block"},   {Layout::ShortRagged, "short-ragged"}};
 
 struct Distortion {
-  const char* name;
-  double tiltDegrees;    // The whole page turned, as left over by the deskew step.
-  double linesConverge;  // Per pixel: the lines meet far to the right of the page.
-  double edgesConverge;  // Per pixel: the edges meet far below the page.
-  double curveHeight;    // Pixels the left end of a line hangs down, as towards the spine of a book.
-  double shearDegrees;   // The edges lean while the lines stay level, as left over by the oblique correction.
+  const char* name = nullptr;
+  double tiltDegrees = 0.0;    // The whole page turned, as left over by the deskew step.
+  double linesConverge = 0.0;  // Per pixel: the lines meet far to the right of the page.
+  double edgesConverge = 0.0;  // Per pixel: the edges meet far below the page.
+  double curveHeight = 0.0;    // Pixels the left end of a line hangs down, as towards the spine of a book.
+  double shearDegrees = 0.0;   // The edges lean while the lines stay level, as left over by the oblique correction.
   double spineRise = 0;  // Pixels the left end of the lowest line rises over its last quarter; the rest is straight.
 };
 
@@ -853,9 +853,9 @@ bool parseArgs(const QStringList& args, Options& options) {
 }
 
 struct Case {
-  Layout layout;
-  const Distortion* distortion;
-  Method method;
+  Layout layout = Layout::Justified;
+  const Distortion* distortion = nullptr;
+  Method method = Method::Auto;
   QString name;
 };
 

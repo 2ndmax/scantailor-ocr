@@ -55,9 +55,9 @@ struct ProcessorInputs {
   const QRect& contentRect;
   const PageId pageId;
   const std::shared_ptr<Settings> settings;
-  const bool takeOverBlackOnWhite;
+  const bool takeOverBlackOnWhite = false;
   const TaskStatus& status;
-  DebugImages* const dbg;
+  DebugImages* const dbg = nullptr;
 };
 
 struct AreaGeometry {

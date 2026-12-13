@@ -87,8 +87,6 @@ class DefaultParamsDialog : public QDialog, private Ui::DefaultParamsDialog {
 
   void updateColorReductionControls();
 
-  output::BlackWhiteOptions::MethodValues methodValuesInFields() const;
-
   void showMethodValues();
 
   void colorReductionChanged(int index);
@@ -114,6 +112,8 @@ class DefaultParamsDialog : public QDialog, private Ui::DefaultParamsDialog {
   void profileDeletePressed();
 
  private:
+  output::BlackWhiteOptions::MethodValues methodValuesInFields() const;
+
   /** Applies the chosen profile; false if the user canceled. */
   bool commitChanges();
 

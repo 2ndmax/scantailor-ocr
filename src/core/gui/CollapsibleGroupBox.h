@@ -16,7 +16,7 @@ class CollapsibleGroupBox : public QGroupBox {
    * The collapsed state of this group box. If it is set to true, all content is hidden
    * if it is set to false all content is shown.
    */
-  Q_PROPERTY(bool collapsed READ isCollapsed WRITE setCollapsed USER true)
+  Q_PROPERTY(bool collapsed READ isCollapsed WRITE setCollapsed NOTIFY collapsedStateChanged USER true)
 
  public:
   explicit CollapsibleGroupBox(QWidget* parent = nullptr);

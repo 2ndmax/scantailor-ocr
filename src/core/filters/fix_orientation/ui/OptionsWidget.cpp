@@ -30,7 +30,7 @@ OptionsWidget::OptionsWidget(std::shared_ptr<Settings> settings, const PageSelec
   applyUnits();
   setupIcons();
 
-  setupUiConnections();
+  OptionsWidget::setupUiConnections();
 }
 
 OptionsWidget::~OptionsWidget() = default;

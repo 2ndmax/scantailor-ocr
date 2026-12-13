@@ -16,7 +16,7 @@ class SectionHeading : public QLabel {
   Q_OBJECT
 
   /** The first heading of a panel sits right below the title; the others get space above. */
-  Q_PROPERTY(bool first READ isFirst WRITE setFirst)
+  Q_PROPERTY(bool first READ isFirst WRITE setFirst NOTIFY firstChanged)
 
  public:
   explicit SectionHeading(QWidget* parent = nullptr);
@@ -26,6 +26,9 @@ class SectionHeading : public QLabel {
   bool isFirst() const;
 
   void setFirst(bool first);
+
+ signals:
+  void firstChanged(bool first);
 
  private:
   void initialize();

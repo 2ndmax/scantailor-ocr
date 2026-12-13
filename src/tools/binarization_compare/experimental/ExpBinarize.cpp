@@ -205,7 +205,7 @@ BinaryImage binarizeMean(GrayImage const& src,
 
   unsigned int const w = src.width();
   unsigned int const h = src.height();
-  uint8_t const* src_line = src.data();
+  uint8_t const* src_line = nullptr;
   unsigned int const src_stride = src.stride();
   uint64_t count = 0, countb = 0;
   double meanl = 0, meanw = 0.0;

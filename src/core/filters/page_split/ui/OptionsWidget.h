@@ -39,11 +39,11 @@ class OptionsWidget : public PageOptionsWidget, private Ui::OptionsWidget {
 
  signals:
 
-  void pageLayoutSetLocally(const PageLayout& pageLayout);
+  void pageLayoutSetLocally(const page_split::PageLayout& pageLayout);
 
  public slots:
 
-  void pageLayoutSetExternally(const PageLayout& pageLayout);
+  void pageLayoutSetExternally(const page_split::PageLayout& pageLayout);
 
  private slots:
 

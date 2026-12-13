@@ -336,12 +336,9 @@ int runMain(int argc, char** argv) {
       return 1;
     }
     projectRotations = *rotations;
-    files.erase(std::remove_if(files.begin(), files.end(),
-                               [&](const QString& file) {
-                                 return projectRotations.count(QFileInfo(inDir.filePath(file)).canonicalFilePath())
-                                        == 0;
-                               }),
-                files.end());
+    files.removeIf([&](const QString& file) {
+      return projectRotations.count(QFileInfo(inDir.filePath(file)).canonicalFilePath()) == 0;
+    });
   }
   std::cout << "file;width;edges_x;spine_x;spine_score;second_score;lines_x\n";
   for (const QString& file : files) {

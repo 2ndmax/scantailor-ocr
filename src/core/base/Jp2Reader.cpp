@@ -410,12 +410,8 @@ OPJ_OFF_T streamSkip(OPJ_OFF_T numBytes, void* userData) {
   if ((pos < 0) || (size < 0)) {
     return -1;
   }
-  qint64 target = pos;
-  if (numBytes >= 0) {
-    target = (numBytes > size - pos) ? size : (pos + numBytes);
-  } else {
-    target = (numBytes < -pos) ? -1 : (pos + numBytes);
-  }
+  const qint64 target = (numBytes >= 0) ? ((numBytes > size - pos) ? size : (pos + numBytes))
+                                        : ((numBytes < -pos) ? -1 : (pos + numBytes));
   // At the end of a truncated file, report what was really skipped, so that
   // OpenJPEG doesn't believe it is further on than it is.
   const qint64 skipped = target - pos;

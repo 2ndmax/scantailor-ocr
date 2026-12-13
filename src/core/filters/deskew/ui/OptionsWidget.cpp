@@ -46,7 +46,7 @@ OptionsWidget::OptionsWidget(std::shared_ptr<Settings> settings,
   obliqueGroup->addButton(obliqueManualBtn);
   (m_defaultParams->isAutoOblique() ? obliqueAutoBtn : obliqueManualBtn)->setChecked(true);
 
-  setupUiConnections();
+  OptionsWidget::setupUiConnections();
 }
 
 OptionsWidget::~OptionsWidget() = default;

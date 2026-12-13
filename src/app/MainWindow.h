@@ -153,7 +153,7 @@ class MainWindow : public QMainWindow, private FilterUiInterface, private Ui::Ma
 
   void startBatchProcessing();
 
-  void stopBatchProcessing(MainAreaAction mainArea = UPDATE_MAIN_AREA);
+  void stopBatchProcessing(MainWindow::MainAreaAction mainArea = UPDATE_MAIN_AREA);
 
   void invalidateThumbnail(const PageId& pageId) override;
 

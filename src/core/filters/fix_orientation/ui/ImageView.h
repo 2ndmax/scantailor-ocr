@@ -22,7 +22,7 @@ class ImageView : public ImageViewBase {
  public slots:
 
   /** \p trim is in source image pixels. */
-  void setRotationAndTrim(OrthogonalRotation rotation, const ImageTrim& trim);
+  void setRotationAndTrim(OrthogonalRotation rotation, const fix_orientation::ImageTrim& trim);
 
  private:
   DragHandler m_dragHandler;

@@ -31,7 +31,7 @@ class ScannerClient : public QObject {
   };
 
   explicit ScannerClient(QObject* parent = nullptr);
-  ScannerClient(QString x64HelperPath, QString x86HelperPath, QObject* parent = nullptr);
+  ScannerClient(const QString& x64HelperPath, const QString& x86HelperPath, QObject* parent = nullptr);
   ~ScannerClient() override;
 
   static QString defaultHelpersBaseDir();

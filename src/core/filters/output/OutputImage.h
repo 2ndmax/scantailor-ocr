@@ -19,12 +19,12 @@ class OutputImage {
 
   explicit OutputImage(QImage image);
 
-  OutputImage(QImage image, imageproc::BinaryImage foregroundMask, ForegroundType foregroundType);
+  OutputImage(QImage image, const imageproc::BinaryImage& foregroundMask, ForegroundType foregroundType);
 
   OutputImage(QImage image,
-              imageproc::BinaryImage foregroundMask,
+              const imageproc::BinaryImage& foregroundMask,
               ForegroundType foregroundType,
-              imageproc::BinaryImage backgroundMask);
+              const imageproc::BinaryImage& backgroundMask);
 
   const QImage& toImage() const { return m_image; }
 

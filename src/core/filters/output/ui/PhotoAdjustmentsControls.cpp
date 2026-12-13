@@ -120,10 +120,10 @@ void PhotoAdjustmentsControls::setupConnections(ConnectionManager& connectionMan
                            [this, row, onChanged](int value) { onSliderChanged(row, value, onChanged); });
     connectionManager.bind(r.slider, &QAbstractSlider::sliderReleased, this, [this, onChanged] { onChanged(currentValues()); });
     auto edited = [this, row, onChanged] { onFieldChanged(row, onChanged); };
-    if (auto* field = qobject_cast<QDoubleSpinBox*>(r.field)) {
-      connectionManager.bind(field, &QDoubleSpinBox::valueChanged, this, edited);
-    } else if (auto* field = qobject_cast<QSpinBox*>(r.field)) {
-      connectionManager.bind(field, &QSpinBox::valueChanged, this, edited);
+    if (auto* doubleField = qobject_cast<QDoubleSpinBox*>(r.field)) {
+      connectionManager.bind(doubleField, &QDoubleSpinBox::valueChanged, this, edited);
+    } else if (auto* intField = qobject_cast<QSpinBox*>(r.field)) {
+      connectionManager.bind(intField, &QSpinBox::valueChanged, this, edited);
     }
   }
   connectionManager.bind(m_keepWhiteCB, &QAbstractButton::clicked, this, [this, onChanged] { onChanged(currentValues()); });

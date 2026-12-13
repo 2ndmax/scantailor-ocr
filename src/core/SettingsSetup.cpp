@@ -21,7 +21,7 @@ namespace {
 // Before ScanTailor OCR 1.0.0 the program was called "scantailor-advanced". Its settings,
 // profiles and OCR languages are taken over once, so they aren't lost with the new name.
 // The old files are copied, not moved; they stay usable for ScanTailor Advanced.
-const QString oldApplicationName = QStringLiteral("scantailor-advanced");
+constexpr QLatin1String oldApplicationName("scantailor-advanced");
 
 void copyDirectory(const QString& from, const QString& to) {
   const QDir fromDir(from);
@@ -40,7 +40,8 @@ void takeOverOldSettings() {
     return;
   }
 
-  const QSettings oldSettings(QSettings::IniFormat, QSettings::UserScope, oldApplicationName, oldApplicationName);
+  const QSettings oldSettings(QSettings::IniFormat, QSettings::UserScope, QString(oldApplicationName),
+                              QString(oldApplicationName));
   for (const QString& key : oldSettings.allKeys()) {
     settings.setValue(key, oldSettings.value(key));
   }
@@ -49,8 +50,8 @@ void takeOverOldSettings() {
   const QString appData = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
   const QString applicationName = QCoreApplication::applicationName();
   const QString organizationName = QCoreApplication::organizationName();
-  QCoreApplication::setApplicationName(oldApplicationName);
-  QCoreApplication::setOrganizationName(oldApplicationName);
+  QCoreApplication::setApplicationName(QString(oldApplicationName));
+  QCoreApplication::setOrganizationName(QString(oldApplicationName));
   const QString oldAppData = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
   QCoreApplication::setApplicationName(applicationName);
   QCoreApplication::setOrganizationName(organizationName);

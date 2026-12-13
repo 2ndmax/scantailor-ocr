@@ -64,7 +64,8 @@ BOOST_AUTO_TEST_CASE(test_empty_name_is_rejected) {
 }
 
 BOOST_AUTO_TEST_CASE(test_every_forbidden_character_is_named) {
-  for (const QChar character : QStringLiteral("\\/:*?\"<>|")) {
+  const QString forbidden = QStringLiteral("\\/:*?\"<>|");
+  for (const QChar character : forbidden) {
     const QString reason = invalidNameReason(QStringLiteral("a") + character + QStringLiteral("b"));
     BOOST_CHECK(reason.contains(QStringLiteral("the character \"") + character + QLatin1Char('"')));
   }

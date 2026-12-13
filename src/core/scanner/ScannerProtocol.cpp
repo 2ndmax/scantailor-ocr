@@ -165,7 +165,7 @@ QList<ScannerInfo> parseListSources(const QJsonObject& obj, ScannerArch fallback
   QList<ScannerInfo> result;
   const QJsonArray arr = obj.value(QStringLiteral("sources")).toArray();
   result.reserve(arr.size());
-  for (const QJsonValue& v : arr) {
+  for (const auto& v : arr) {
     if (!v.isObject()) {
       continue;
     }
@@ -194,7 +194,7 @@ ScannerCapabilities parseCapabilities(const QJsonObject& obj) {
   caps.duplex = obj.value(QStringLiteral("duplex")).toBool(false);
 
   const QJsonArray ptArr = obj.value(QStringLiteral("pixelTypes")).toArray();
-  for (const QJsonValue& v : ptArr) {
+  for (const auto& v : ptArr) {
     if (const auto mode = colorModeFromWire(v.toString())) {
       if (!caps.pixelTypes.contains(*mode)) {
         caps.pixelTypes.append(*mode);
@@ -206,7 +206,7 @@ ScannerCapabilities parseCapabilities(const QJsonObject& obj) {
   }
 
   const QJsonArray dpiArr = obj.value(QStringLiteral("dpiList")).toArray();
-  for (const QJsonValue& v : dpiArr) {
+  for (const auto& v : dpiArr) {
     const int dpi = v.toInt(0);
     if (dpi > 0 && !caps.dpiList.contains(dpi)) {
       caps.dpiList.append(dpi);

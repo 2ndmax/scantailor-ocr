@@ -350,8 +350,8 @@ MainWindow::MainWindow()
   connect(thumbView->verticalScrollBar(), &QAbstractSlider::valueChanged, this, &MainWindow::thumbViewScrolled);
   connect(focusButton, &QAbstractButton::clicked, this, &MainWindow::thumbViewFocusToggled);
   connect(sortOptions, &QComboBox::currentIndexChanged, this, &MainWindow::pageOrderingChanged);
-  connect(thumbColumnViewBtn, &QToolButton::clicked, this, [this, &settings](bool checked) {
-    settings.setSingleColumnThumbnailDisplayEnabled(checked);
+  connect(thumbColumnViewBtn, &QToolButton::clicked, this, [this](bool checked) {
+    ApplicationSettings::getInstance().setSingleColumnThumbnailDisplayEnabled(checked);
     updateThumbnailViewMode();
     m_thumbSequence->updateSceneItemsPos();
   });
@@ -363,8 +363,8 @@ MainWindow::MainWindow()
     }
     resetThumbSequence(currentPageOrderProvider(), ThumbnailSequence::KEEP_SELECTION);
   });
-  connect(deviationHighlightingBtn, &QToolButton::clicked, this, [this, &settings](bool checked) {
-    settings.setHighlightDeviationEnabled(checked);
+  connect(deviationHighlightingBtn, &QToolButton::clicked, this, [this](bool checked) {
+    ApplicationSettings::getInstance().setHighlightDeviationEnabled(checked);
     m_thumbSequence->invalidateAllThumbnails();
   });
 
@@ -2513,7 +2513,7 @@ QStringList MainWindow::selectFilesToInsert(const ImageId& existing) {
 
   // I suspect on some platforms it may be possible to select the same file twice,
   // so to be safe, remove duplicates.
-  files.erase(std::unique(files.begin(), files.end()), files.end());
+  files.removeDuplicates();
   return files;
 }
 

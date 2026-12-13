@@ -37,7 +37,7 @@ class OptionsWidget : public PageOptionsWidget, public UnitsListener, private Ui
  signals:
 
   /** \p trim is in source image pixels. */
-  void rotationOrTrimChanged(OrthogonalRotation rotation, const ImageTrim& trim);
+  void rotationOrTrimChanged(OrthogonalRotation rotation, const fix_orientation::ImageTrim& trim);
 
  private slots:
 

@@ -52,8 +52,9 @@ std::string extractString(const std::string& line, const std::string& key) {
 
 int main() {
 #ifdef _WIN32
-  _setmode(_fileno(stdin), _O_BINARY);
-  _setmode(_fileno(stdout), _O_BINARY);
+  if (_setmode(_fileno(stdin), _O_BINARY) == -1 || _setmode(_fileno(stdout), _O_BINARY) == -1) {
+    return 1;
+  }
 #endif
 
   std::string line;

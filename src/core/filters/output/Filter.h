@@ -84,7 +84,7 @@ class Filter : public SettingsFilter<Settings> {
 
   struct PageSettingsSummary {
     OutputOptions options;
-    bool blackOnWhite;
+    bool blackOnWhite = true;
   };
 
   /** Output settings of the page for --project-info. */

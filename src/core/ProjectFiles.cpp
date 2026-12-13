@@ -12,11 +12,11 @@
 
 namespace project_files {
 namespace {
-const QString projectExtension = QStringLiteral(".ScanTailor");
+constexpr QLatin1String projectExtension(".ScanTailor");
 }  // namespace
 
 QString fileNamePattern() {
-  return '*' + projectExtension;
+  return QStringLiteral("*") + projectExtension;
 }
 
 QString withProjectExtension(const QString& path) {

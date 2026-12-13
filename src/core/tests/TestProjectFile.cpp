@@ -602,7 +602,8 @@ BOOST_AUTO_TEST_CASE(test_unreadable_start_profile_keeps_the_choice) {
   BOOST_REQUIRE(writeTextFile(dir.filePath("Damaged.stp"), "<profile version="));
   BOOST_REQUIRE(writeTextFile(dir.filePath("Newer.stp"), profileXml(PROJECT_VERSION + 1)));
 
-  for (const QString name : {"Damaged", "Newer"}) {
+  for (const char* const rawName : {"Damaged", "Newer"}) {
+    const QString name = QString::fromLatin1(rawName);
     const DefaultParamsProfileManager::StartProfile start = manager.startProfile(name);
     BOOST_CHECK(start.params != nullptr);
     BOOST_CHECK(start.name == "Default");

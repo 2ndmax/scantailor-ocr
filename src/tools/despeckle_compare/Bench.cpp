@@ -214,7 +214,7 @@ Glyph GlyphCache::render(const QChar c, const RunKind kind) const {
 
 struct Run {
   QString text;
-  RunKind kind;
+  RunKind kind = RunKind::Normal;
 };
 
 using Line = std::vector<Run>;
