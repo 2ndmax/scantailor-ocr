@@ -17,12 +17,7 @@ class QString;
 class QDomDocument;
 class QDomElement;
 
-namespace page_split {
-class Task;
-}  // namespace page_split
-
 namespace fix_orientation {
-class Task;
 
 /**
  * \note All methods of this class except the destructor
@@ -39,10 +34,6 @@ class Filter : public ImageSettingsFilter<Settings> {
   QDomElement saveSettings(const ProjectIdWriter& writer, QDomDocument& doc) const override;
 
   void loadDefaultSettings(const PageInfo& pageInfo, const FixOrientationParams& defaults);
-
-  std::shared_ptr<Task> createTask(const PageId& pageId,
-                                   std::shared_ptr<page_split::Task> nextTask,
-                                   bool batchProcessing);
 
  private:
   void writeParams(QDomDocument& doc, QDomElement& filterEl, const ImageId& imageId, int numericId) const;

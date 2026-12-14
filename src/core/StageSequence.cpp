@@ -25,13 +25,13 @@
 
 #include "LoadFileTask.h"
 #include "OutputFileNameGenerator.h"
+#include "PageProcessor.h"
 #include "PageSequence.h"
 #include "ProjectPages.h"
 #include "ProjectReader.h"
 #include "ThreadBudget.h"
 #include "filters/deskew/Task.h"
 #include "filters/fix_orientation/Settings.h"
-#include "filters/fix_orientation/Task.h"
 #include "filters/output/Task.h"
 #include "filters/output/Utils.h"
 #include "filters/page_layout/Params.h"
@@ -117,21 +117,34 @@ BackgroundTaskPtr StageSequence::createTask(const PageInfo& page,
                                             const bool batch,
                                             bool debug) const {
   assert(lastFilterIdx >= fixOrientationFilterIdx());
-  // Only the last interactive step produces debug images.
-  const auto debugAt = [&](int index) { return !batch && debug && index == lastFilterIdx; };
-  const auto step = [&](int index, const auto& filter, const auto& source, auto next) {
-    return lastFilterIdx >= index ? filter->createTask(source, std::move(next), batch, debugAt(index)) : nullptr;
-  };
-  auto output = lastFilterIdx >= outputFilterIdx()
-                    ? m_outputFilter->createTask(page.id(), thumbnailCache, outFileNameGen, batch, !batch && debug)
-                    : nullptr;
-  auto layout = step(pageLayoutFilterIdx(), m_pageLayoutFilter, page.id(), std::move(output));
-  auto content = step(selectContentFilterIdx(), m_selectContentFilter, page.id(), std::move(layout));
-  auto deskew = step(deskewFilterIdx(), m_deskewFilter, page.id(), std::move(content));
-  auto split = step(pageSplitFilterIdx(), m_pageSplitFilter, page, std::move(deskew));
-  auto fixOrientationTask = m_fixOrientationFilter->createTask(page.id(), std::move(split), batch);
-  return std::make_shared<LoadFileTask>(batch ? BackgroundTask::BATCH : BackgroundTask::INTERACTIVE, page,
-                                        thumbnailCache, pages, fixOrientationTask);
+
+  PageJob job;
+  job.page = page;
+  job.lastFilterIdx = lastFilterIdx;
+  job.batch = batch;
+  job.debug = debug;
+  job.thumbnailCache = thumbnailCache;
+  job.loadPages = pages;
+  job.targetFilter = filterAt(lastFilterIdx);
+  job.fixOrientationSettings = m_fixOrientationFilter->settings();
+  job.fixOrientationImageSettings = m_fixOrientationFilter->imageSettings();
+
+  if (lastFilterIdx >= pageSplitFilterIdx()) {
+    // Only the last interactive step produces debug images.
+    const auto debugAt = [&](int index) { return !batch && debug && index == lastFilterIdx; };
+    const auto step = [&](int index, const auto& filter, const auto& source, auto next) {
+      return lastFilterIdx >= index ? filter->createTask(source, std::move(next), batch, debugAt(index)) : nullptr;
+    };
+    auto output = lastFilterIdx >= outputFilterIdx()
+                      ? m_outputFilter->createTask(page.id(), thumbnailCache, outFileNameGen, batch, !batch && debug)
+                      : nullptr;
+    auto layout = step(pageLayoutFilterIdx(), m_pageLayoutFilter, page.id(), std::move(output));
+    auto content = step(selectContentFilterIdx(), m_selectContentFilter, page.id(), std::move(layout));
+    auto deskew = step(deskewFilterIdx(), m_deskewFilter, page.id(), std::move(content));
+    job.remainingChain = step(pageSplitFilterIdx(), m_pageSplitFilter, page, std::move(deskew));
+  }
+
+  return std::make_shared<LoadFileTask>(batch ? BackgroundTask::BATCH : BackgroundTask::INTERACTIVE, std::move(job));
 }  // StageSequence::createTask
 
 namespace {

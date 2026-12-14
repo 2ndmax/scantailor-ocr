@@ -155,8 +155,8 @@ BOOST_AUTO_TEST_CASE(task_otsu_threshold_uses_active_trim_area) {
   settings->setTrim(imageId, trim);
 
   auto imageSettings = std::make_shared<ImageSettings>();
-  fix_orientation::Task task(pageId, nullptr, settings, imageSettings, nullptr, true);
-  task.process(NullTaskStatus(), FilterData(image));
+  FilterData data(image);
+  fix_orientation::process(NullTaskStatus(), data, pageId, settings, imageSettings, nullptr, StepMode::BATCH_END);
 
   const std::unique_ptr<ImageSettings::PageParams> params = imageSettings->getPageParams(pageId);
   BOOST_REQUIRE(params != nullptr);

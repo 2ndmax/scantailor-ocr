@@ -43,6 +43,8 @@ void SettingsFilter<Settings>::loadSettings(const ProjectIdReader& reader, const
 template <typename Settings>
 class ImageSettingsFilter : public SettingsFilter<Settings> {
  public:
+  const std::shared_ptr<ImageSettings>& imageSettings() const { return m_imageSettings; }
+
   void performRelinking(const AbstractRelinker& relinker) override {
     SettingsFilter<Settings>::performRelinking(relinker);
     m_imageSettings->performRelinking(relinker);

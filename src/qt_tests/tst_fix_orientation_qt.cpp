@@ -202,8 +202,9 @@ void TestFixOrientationQt::testViewFollowsChangesDuringLoading() {
 
   QImage pixels(400, 300, QImage::Format_RGB32);
   pixels.fill(Qt::white);
-  const FilterResultPtr result
-      = filter->createTask(info.id(), nullptr, false)->process(NullTaskStatus(), FilterData(pixels));
+  FilterData data(pixels);
+  const FilterResultPtr result = fix_orientation::process(NullTaskStatus(), data, info.id(), filter->settings(),
+                                                          filter->imageSettings(), filter, StepMode::INTERACTIVE_END);
 
   auto* widget = dynamic_cast<OptionsWidget*>(ui.optionsWidget);
   QVERIFY(widget != nullptr);

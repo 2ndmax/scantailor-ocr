@@ -9,6 +9,8 @@
 class AbstractFilter;
 class FilterUiInterface;
 
+enum class StepMode { CONTINUE, BATCH_END, INTERACTIVE_END };
+
 class FilterResult {
  public:
   virtual ~FilterResult() = default;

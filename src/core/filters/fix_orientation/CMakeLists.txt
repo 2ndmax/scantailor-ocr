@@ -1,4 +1,4 @@
-add_processing_filter(fix_orientation NEXT page_split
+add_processing_filter(fix_orientation
   CORE
     ImageTrim.cpp ImageTrim.h
     FixOrientationParams.cpp FixOrientationParams.h

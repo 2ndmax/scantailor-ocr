@@ -583,6 +583,7 @@ BOOST_AUTO_TEST_CASE(cancellation_and_error_classification) {
                                                               session.outFileNameGen, session.pages, true, false);
     task->cancel();
     BOOST_CHECK((*task)() == nullptr);
+    BOOST_CHECK(session.stages->fixOrientationFilter()->imageSettings()->getPageParams(page.id()) == nullptr);
     BOOST_CHECK(session.stages->pageSplitFilter()->settings()->getPageRecord(page.imageId()).params() == nullptr);
     const auto deskewAfter = session.stages->deskewFilter()->settings()->getPageParams(page.id());
     BOOST_CHECK(!deskewAfter || deskewAfter->dependencies().matches(deskew::Dependencies()));

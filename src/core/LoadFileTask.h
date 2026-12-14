@@ -7,32 +7,20 @@
 #include <QString>
 #include <QStringList>
 #include <Qt>
-#include <memory>
 
 #include "BackgroundTask.h"
 #include "FilterResult.h"
-#include "ImageId.h"
-#include "ImageMetadata.h"
 #include "NonCopyable.h"
+#include "PageProcessor.h"
 
-class ThumbnailPixmapCache;
-class PageInfo;
-class ProjectPages;
+class ImageMetadata;
 class QImage;
-
-namespace fix_orientation {
-class Task;
-}
 
 class LoadFileTask : public BackgroundTask {
   DECLARE_NON_COPYABLE(LoadFileTask)
 
  public:
-  LoadFileTask(Type type,
-               const PageInfo& page,
-               std::shared_ptr<ThumbnailPixmapCache> thumbnailCache,
-               std::shared_ptr<ProjectPages> pages,
-               std::shared_ptr<fix_orientation::Task> nextTask);
+  LoadFileTask(Type type, PageJob job);
 
   ~LoadFileTask() override;
 
@@ -68,9 +56,9 @@ class LoadFileTask : public BackgroundTask {
  private:
   class ErrorResult;
 
-  void updateImageSizeIfChanged(const QImage& image);
+  void updateImageSizeIfChanged(const QImage& image, ImageMetadata& imageMetadata) const;
 
-  void overrideDpi(QImage& image) const;
+  static void overrideDpi(QImage& image, const ImageMetadata& imageMetadata);
 
   void convertToSupportedFormat(QImage& image) const;
 
@@ -80,11 +68,7 @@ class LoadFileTask : public BackgroundTask {
    */
   FilterResultPtr processingFailed(const QString& reason, Failure failure = Failure::PROCESSING) const;
 
-  std::shared_ptr<ThumbnailPixmapCache> m_thumbnailCache;
-  ImageId m_imageId;
-  ImageMetadata m_imageMetadata;
-  const std::shared_ptr<ProjectPages> m_pages;
-  const std::shared_ptr<fix_orientation::Task> m_nextTask;
+  PageJob m_job;
 };
 
 

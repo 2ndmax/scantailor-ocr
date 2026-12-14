@@ -1,0 +1,42 @@
+// Copyright (C) 2026  ScanTailor OCR contributors
+// Use of this source code is governed by the GNU GPLv3 license that can be found in the LICENSE file.
+
+#ifndef SCANTAILOR_CORE_PAGEPROCESSOR_H_
+#define SCANTAILOR_CORE_PAGEPROCESSOR_H_
+
+#include <memory>
+
+#include "FilterResult.h"
+#include "PageInfo.h"
+
+class AbstractFilter;
+class FilterData;
+class ImageSettings;
+class ProjectPages;
+class TaskStatus;
+class ThumbnailPixmapCache;
+
+namespace fix_orientation {
+class Settings;
+}
+
+namespace page_split {
+class Task;
+}
+
+struct PageJob {
+  PageInfo page;
+  int lastFilterIdx = 0;
+  bool batch = false;
+  bool debug = false;
+  std::shared_ptr<ThumbnailPixmapCache> thumbnailCache;
+  std::shared_ptr<ProjectPages> loadPages;
+  std::shared_ptr<AbstractFilter> targetFilter;
+  std::shared_ptr<fix_orientation::Settings> fixOrientationSettings;
+  std::shared_ptr<ImageSettings> fixOrientationImageSettings;
+  std::shared_ptr<page_split::Task> remainingChain;
+};
+
+FilterResultPtr processPage(const TaskStatus& status, const PageJob& job, FilterData data);
+
+#endif  // SCANTAILOR_CORE_PAGEPROCESSOR_H_

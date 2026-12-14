@@ -7,9 +7,8 @@
 #include <QImage>
 #include <memory>
 
-#include "Filter.h"
-#include "PageViewResult.h"
 #include "ImageId.h"
+#include "PageViewResult.h"
 
 namespace fix_orientation {
 
@@ -18,7 +17,7 @@ namespace fix_orientation {
  */
 class TaskResult : public PageViewResult {
  public:
-  TaskResult(std::shared_ptr<Filter> filter,
+  TaskResult(std::shared_ptr<AbstractFilter> filter,
              const QImage& image,
              const ImageId& imageId,
              const ImageTransformation& xform)

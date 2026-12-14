@@ -27,6 +27,8 @@ class FilterData {
 
   const ImageTransformation& xform() const;
 
+  void setXform(const ImageTransformation& xform);
+
   const QImage& origImage() const;
 
   const imageproc::GrayImage& grayImage() const;
@@ -49,6 +51,10 @@ class FilterData {
 
 inline const ImageTransformation& FilterData::xform() const {
   return m_xform;
+}
+
+inline void FilterData::setXform(const ImageTransformation& xform) {
+  m_xform = xform;
 }
 
 inline const QImage& FilterData::origImage() const {

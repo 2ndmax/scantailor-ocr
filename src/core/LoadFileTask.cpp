@@ -14,6 +14,7 @@
 #include <QTextDocument>
 #include <exception>
 #include <new>
+#include <utility>
 
 #include "AbstractFilter.h"
 #include "Dpm.h"
@@ -23,7 +24,6 @@
 #include "ImageSizeLimit.h"
 #include "ProjectPages.h"
 #include "ThumbnailPixmapCache.h"
-#include "filters/fix_orientation/Task.h"
 
 using namespace imageproc;
 
@@ -52,39 +52,29 @@ class LoadFileTask::ErrorResult : public FilterResult {
 };
 
 
-LoadFileTask::LoadFileTask(Type type,
-                           const PageInfo& page,
-                           std::shared_ptr<ThumbnailPixmapCache> thumbnailCache,
-                           std::shared_ptr<ProjectPages> pages,
-                           std::shared_ptr<fix_orientation::Task> nextTask)
-    : BackgroundTask(type),
-      m_thumbnailCache(std::move(thumbnailCache)),
-      m_imageId(page.imageId()),
-      m_imageMetadata(page.metadata()),
-      m_pages(std::move(pages)),
-      m_nextTask(std::move(nextTask)) {
-  assert(m_nextTask);
-}
+LoadFileTask::LoadFileTask(Type type, PageJob job) : BackgroundTask(type), m_job(std::move(job)) {}
 
 LoadFileTask::~LoadFileTask() = default;
 
 FilterResultPtr LoadFileTask::operator()() {
   QStringList loadErrors;
+  const ImageId imageId = m_job.page.imageId();
 
   try {
-    QImage image = ImageLoader::load(m_imageId, &loadErrors);
+    QImage image = ImageLoader::load(imageId, &loadErrors);
     throwIfCancelled();
 
     if (image.isNull()) {
-      return std::make_shared<ErrorResult>(m_imageId.filePath(), loadErrors);
+      return std::make_shared<ErrorResult>(imageId.filePath(), loadErrors);
     } else {
+      ImageMetadata imageMetadata = m_job.page.metadata();
       convertToSupportedFormat(image);
-      updateImageSizeIfChanged(image);
-      overrideDpi(image);
-      if (m_thumbnailCache) {
-        m_thumbnailCache->ensureThumbnailExists(m_imageId, image);
+      updateImageSizeIfChanged(image, imageMetadata);
+      overrideDpi(image, imageMetadata);
+      if (m_job.thumbnailCache) {
+        m_job.thumbnailCache->ensureThumbnailExists(imageId, image);
       }
-      return m_nextTask->process(*this, FilterData(image));
+      return processPage(*this, m_job, FilterData(image));
     }
   } catch (const CancelledException&) {
     return nullptr;
@@ -97,10 +87,10 @@ FilterResultPtr LoadFileTask::operator()() {
     // An unexpected error in one of the filters. Report it and show it in place of
     // the page, instead of letting it terminate the whole program.
     const QString detail = QString::fromUtf8(e.what());
-    qCritical().noquote() << "Unexpected error while processing page" << m_imageId.filePath() << ":" << detail;
+    qCritical().noquote() << "Unexpected error while processing page" << imageId.filePath() << ":" << detail;
     return processingFailed(unexpectedErrorReason(detail));
   } catch (...) {
-    qCritical().noquote() << "Unexpected error while processing page" << m_imageId.filePath();
+    qCritical().noquote() << "Unexpected error while processing page" << imageId.filePath();
     return processingFailed(QCoreApplication::translate("LoadFileTask", "Unknown error."));
   }
 }
@@ -133,38 +123,39 @@ QString LoadFileTask::unexpectedErrorReason(const QString& detail) {
 }
 
 FilterResultPtr LoadFileTask::processingFailed(const QString& reason, const Failure failure) const {
+  const ImageId imageId = m_job.page.imageId();
   const QStringList reasons(reason);
   ImageLoadErrorReporter& reporter = ImageLoadErrorReporter::instance();
   if (failure == Failure::OUTPUT_TOO_LARGE) {
-    reporter.reportOutputTooLarge(m_imageId.filePath(), m_imageId.page(), reasons);
+    reporter.reportOutputTooLarge(imageId.filePath(), imageId.page(), reasons);
   } else {
-    reporter.reportProcessingFailure(m_imageId.filePath(), m_imageId.page(), reasons);
+    reporter.reportProcessingFailure(imageId.filePath(), imageId.page(), reasons);
   }
-  return std::make_shared<ErrorResult>(m_imageId.filePath(), reasons, failure);
+  return std::make_shared<ErrorResult>(imageId.filePath(), reasons, failure);
 }
 
-void LoadFileTask::updateImageSizeIfChanged(const QImage& image) {
+void LoadFileTask::updateImageSizeIfChanged(const QImage& image, ImageMetadata& imageMetadata) const {
   // The user might just replace a file with another one.
   // In that case, we update its size that we store.
   // A changed size is the only sign of a replaced file, so only then the resolution of the new
   // file is taken as well, and only if it's plausible. Otherwise the stored resolution stays,
   // as it may have been corrected by hand. An image without a resolution gets Qt's default
   // of 96 dpi, which is not plausible either.
-  if (image.size() != m_imageMetadata.size()) {
-    m_imageMetadata.setSize(image.size());
+  if (image.size() != imageMetadata.size()) {
+    imageMetadata.setSize(image.size());
     const ImageMetadata fromFile(image.size(), Dpi(Dpm(image)));
     if ((fromFile.horizontalDpiStatus() == ImageMetadata::DPI_OK)
         && (fromFile.verticalDpiStatus() == ImageMetadata::DPI_OK)) {
-      m_imageMetadata.setDpi(fromFile.dpi());
+      imageMetadata.setDpi(fromFile.dpi());
     }
-    m_pages->updateImageMetadata(m_imageId, m_imageMetadata);
+    m_job.loadPages->updateImageMetadata(m_job.page.imageId(), imageMetadata);
   }
 }
 
-void LoadFileTask::overrideDpi(QImage& image) const {
+void LoadFileTask::overrideDpi(QImage& image, const ImageMetadata& imageMetadata) {
   // Beware: QImage will have a default DPI when loading
   // an image that doesn't specify one.
-  const Dpm dpm(m_imageMetadata.dpi());
+  const Dpm dpm(imageMetadata.dpi());
   image.setDotsPerMeterX(dpm.horizontal());
   image.setDotsPerMeterY(dpm.vertical());
 }

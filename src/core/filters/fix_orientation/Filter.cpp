@@ -4,10 +4,7 @@
 #include "Filter.h"
 #include "PageInfo.h"
 
-#include "page_split/Task.h"
-
 #include <QCoreApplication>
-#include <utility>
 
 #include "FixOrientationParams.h"
 #include "ImageSettings.h"
@@ -15,7 +12,6 @@
 #include "ProjectIdReader.h"
 #include "ProjectIdWriter.h"
 #include "Settings.h"
-#include "Task.h"
 #include "Utils.h"
 
 namespace fix_orientation {
@@ -32,13 +28,6 @@ QDomElement Filter::saveSettings(const ProjectIdWriter& writer, QDomDocument& do
 
   saveImageSettings(writer, doc, filterEl);
   return filterEl;
-}
-
-std::shared_ptr<Task> Filter::createTask(const PageId& pageId,
-                                         std::shared_ptr<page_split::Task> nextTask,
-                                         const bool batchProcessing) {
-  return std::make_shared<Task>(pageId, std::static_pointer_cast<Filter>(shared_from_this()), m_settings,
-                                m_imageSettings, std::move(nextTask), batchProcessing);
 }
 
 void Filter::writeParams(QDomDocument& doc, QDomElement& filterEl, const ImageId& imageId, int numericId) const {
