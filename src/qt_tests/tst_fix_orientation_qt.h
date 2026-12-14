@@ -27,6 +27,7 @@ class TestFixOrientationQt : public QObject {
   void testShowsPanelAndConnectedView();
   void testThumbnailOfPage();
   void testMainWindowStageSwitchPropagatesOrientations();
+  void testMainWindowStageSwitchPropagatesContentBoxes();
 };
 
 #endif

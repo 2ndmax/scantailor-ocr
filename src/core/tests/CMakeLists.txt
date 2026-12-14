@@ -1,6 +1,7 @@
 set(sources
     main.cpp
     TestApplicationSettings.cpp
+    TestCachePipeline.cpp
     TestContentSpanFinder.cpp
     TestDebugImages.cpp
     TestDeskewParams.cpp

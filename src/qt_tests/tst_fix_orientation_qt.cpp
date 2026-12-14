@@ -6,10 +6,12 @@
 #include <ApplicationSettings.h>
 #include <DefaultParams.h>
 #include <FilterData.h>
+#include <FilterOptionsWidget.h>
 #include <FilterResult.h>
 #include <FilterUiFactory.h>
 #include <FilterUiInterface.h>
 #include <ImageViewBase.h>
+#include <IncompleteThumbnail.h>
 #include <MainWindow.h>
 #include <NullTaskStatus.h>
 #include <PageInfo.h>
@@ -30,10 +32,16 @@
 #include <filters/fix_orientation/ui/ImageView.h>
 #include <filters/fix_orientation/ui/OptionsWidget.h>
 #include <filters/fix_orientation/ui/OrientationDetectionDialog.h>
+#include <filters/page_layout/Filter.h>
+#include <filters/page_layout/Params.h>
+#include <filters/page_layout/Settings.h>
 #include <filters/page_split/Filter.h>
+#include <filters/page_split/LayoutType.h>
 #include <filters/page_split/Settings.h>
+#include <filters/select_content/ui/ImageView.h>
 
 #include <QAbstractButton>
+#include <QAction>
 #include <QCheckBox>
 #include <QCoreApplication>
 #include <QDir>
@@ -637,4 +645,212 @@ void TestFixOrientationQt::testMainWindowStageSwitchPropagatesOrientations() {
   QCoreApplication::processEvents();
   QCOMPARE(mw.allPages().numPages(), 1);
   QCOMPARE(mw.allPages().pageAt(0).id().subPage(), PageId::SINGLE_PAGE);
+}
+
+void TestFixOrientationQt::testMainWindowStageSwitchPropagatesContentBoxes() {
+  QTemporaryDir tmp;
+  QVERIFY(tmp.isValid());
+
+  const auto createProcessedProject = [&](const QString& subDirName, int extraSpread) -> QString {
+    QDir root(tmp.filePath(subDirName));
+    QDir inDir(root.filePath(QStringLiteral("in")));
+    QDir outDir(root.filePath(QStringLiteral("out")));
+    if (!inDir.mkpath(QStringLiteral(".")) || !outDir.mkpath(QStringLiteral("."))) {
+      return {};
+    }
+    std::vector<ImageFileInfo> files;
+    const ImageFileInfo page0
+        = test_pages::saveScan(test_pages::skewedPage(), inDir.filePath(QStringLiteral("p0.png")));
+    if (page0.imageInfo().empty()) {
+      return {};
+    }
+    files.push_back(page0);
+    if (extraSpread) {
+      const ImageFileInfo spread
+          = test_pages::saveScan(test_pages::twoPageSpread(), inDir.filePath(QStringLiteral("spread.png")));
+      if (spread.imageInfo().empty()) {
+        return {};
+      }
+      files.push_back(spread);
+    } else {
+      const ImageFileInfo page1
+          = test_pages::saveScan(test_pages::skewedPage(), inDir.filePath(QStringLiteral("p1.png")));
+      if (page1.imageInfo().empty()) {
+        return {};
+      }
+      files.push_back(page1);
+    }
+
+    const DefaultParams defaults;
+    test_pages::TestProject proj(files, outDir.absolutePath(), defaults);
+    if (extraSpread) {
+      page_split::Settings::UpdateAction act;
+      act.setLayoutType(page_split::SINGLE_PAGE_UNCUT);
+      proj.stages->pageSplitFilter()->settings()->updatePage(ImageId(page0.fileInfo().absoluteFilePath()), act);
+    }
+    if (proj.stages->processAll(nullptr, proj.outFileNameGen, StageSequence::pageLayoutFilterIdx()).cancelled) {
+      return {};
+    }
+    const QString path = root.filePath(QStringLiteral("project.ScanTailor"));
+    return proj.write(path) ? path : QString();
+  };
+
+  struct SettingsGuard {
+    ApplicationSettings& s = ApplicationSettings::getInstance();
+    bool gl = s.get(ApplicationSettings::OpenGlEnabled);
+    bool autoSave = s.get(ApplicationSettings::AutoSaveProject);
+    ~SettingsGuard() {
+      s.set(ApplicationSettings::OpenGlEnabled, gl);
+      s.set(ApplicationSettings::AutoSaveProject, autoSave);
+    }
+  } guard;
+  ApplicationSettings::getInstance().set(ApplicationSettings::OpenGlEnabled, false);
+  ApplicationSettings::getInstance().set(ApplicationSettings::AutoSaveProject, false);
+
+  const QString proj1Path = createProcessedProject(QStringLiteral("proj1"), 1);
+  const QString proj2Path = createProcessedProject(QStringLiteral("proj2"), 0);
+  QVERIFY(!proj1Path.isEmpty());
+  QVERIFY(!proj2Path.isEmpty());
+
+  const auto readLayoutPageSizes = [](const QString& projectPath) -> std::vector<std::pair<PageId, QSizeF>> {
+    const ProjectReader::FileResult fileRes = ProjectReader::readFile(projectPath);
+    if (!fileRes.reader) {
+      return {};
+    }
+    const ProjectSession session = ProjectSession::load(*fileRes.reader, DefaultParams());
+    std::vector<std::pair<PageId, QSizeF>> out;
+    for (const PageInfo& p : session.pages->toPageSequence(PAGE_VIEW)) {
+      const auto params = session.stages->pageLayoutFilter()->settings()->getPageParams(p.id());
+      out.emplace_back(p.id(), params ? params->contentSizeMM() : QSizeF());
+    }
+    return out;
+  };
+
+  const auto countIncompleteThumbnails = [](QGraphicsView* thumbView) -> int {
+    int count = 0;
+    if (thumbView && thumbView->scene()) {
+      for (QGraphicsItem* item : thumbView->scene()->items()) {
+        if (dynamic_cast<IncompleteThumbnail*>(item)) {
+          ++count;
+        }
+      }
+    }
+    return count;
+  };
+
+  MainWindow mw;
+  auto* filterList = mw.findChild<StageListView*>(QStringLiteral("filterList"));
+  auto* thumbView = mw.findChild<QGraphicsView*>(QStringLiteral("thumbView"));
+  auto* saveAction = mw.findChild<QAction*>(QStringLiteral("actionSaveProject"));
+  QVERIFY(filterList != nullptr);
+  QVERIFY(thumbView != nullptr);
+  QVERIFY(saveAction != nullptr);
+
+  // Switching before any project is loaded must stay safe.
+  filterList->selectRow(StageSequence::pageLayoutFilterIdx());
+  QCoreApplication::processEvents();
+  filterList->selectRow(StageSequence::fixOrientationFilterIdx());
+  QCoreApplication::processEvents();
+
+  mw.openProject(proj1Path);
+  QVERIFY(QTest::qWaitFor(
+      [&]() {
+        return mw.allPages().numPages() == 2
+               && mw.findChild<QAbstractButton*>(QStringLiteral("rotateRightBtn")) != nullptr;
+      },
+      10000));
+
+  // 1. Direct jump across BOTH thresholds (FIX_ORIENTATION -> MARGINS):
+  // Rotate first page 90 deg so its select_content becomes invalid while the spread remains valid.
+  auto* rotateRight = mw.findChild<QAbstractButton*>(QStringLiteral("rotateRightBtn"));
+  QVERIFY(rotateRight != nullptr);
+  rotateRight->click();
+  QCoreApplication::processEvents();
+
+  filterList->selectRow(StageSequence::pageLayoutFilterIdx());
+  QVERIFY(QTest::qWaitFor([&]() { return filterList->currentIndex().row() == StageSequence::pageLayoutFilterIdx(); },
+                          5000));
+  QCoreApplication::processEvents();
+  // Wait for thumbnails in MARGINS to build/layout.
+  QVERIFY(QTest::qWaitFor([&]() { return countIncompleteThumbnails(thumbView) == 1; }, 5000));
+  // Orientation propagation also ran: p0 (1) + spread (LEFT+RIGHT = 2) = 3 logical pages.
+  QCOMPARE(mw.allPages().numPages(), 3);
+
+  saveAction->trigger();
+  QCoreApplication::processEvents();
+  const auto afterJump = readLayoutPageSizes(proj1Path);
+  QCOMPARE(afterJump.size(), size_t(3));
+  QVERIFY(afterJump[0].second.isEmpty());
+  QVERIFY(!afterJump[1].second.isEmpty());
+  QVERIFY(!afterJump[2].second.isEmpty());
+
+  // 2. Switch back to FIX_ORIENTATION (un-rotate 270 deg back to 0 deg) or edit content in SELECT_CONTENT,
+  const auto findSelectContentPanel = [&mw]() -> FilterOptionsWidget* {
+    for (FilterOptionsWidget* w : mw.findChildren<FilterOptionsWidget*>()) {
+      if (QByteArray(w->metaObject()->className()) == "select_content::OptionsWidget") {
+        return w;
+      }
+    }
+    return nullptr;
+  };
+
+  // then enter MARGINS, go back to SELECT_CONTENT, edit again, and re-enter MARGINS.
+  filterList->selectRow(StageSequence::selectContentFilterIdx());
+  QVERIFY(QTest::qWaitFor(
+      [&]() { return findSelectContentPanel() != nullptr && mw.findChild<select_content::ImageView*>() != nullptr; },
+      10000));
+  if (auto* scPanel = findSelectContentPanel()) {
+    QMetaObject::invokeMethod(scPanel, "manualContentRectSet", Qt::DirectConnection,
+                              Q_ARG(QRectF, QRectF(50, 50, 300, 450)));
+  }
+  QCoreApplication::processEvents();
+
+  filterList->selectRow(StageSequence::pageLayoutFilterIdx());
+  QVERIFY(QTest::qWaitFor([&]() { return filterList->currentIndex().row() == StageSequence::pageLayoutFilterIdx(); },
+                          5000));
+  QCoreApplication::processEvents();
+  saveAction->trigger();
+  QCoreApplication::processEvents();
+  const auto afterFirstContent = readLayoutPageSizes(proj1Path);
+  QCOMPARE(afterFirstContent.size(), size_t(3));
+  const QSizeF sizeFirst = afterFirstContent[0].second;
+  QVERIFY(!sizeFirst.isEmpty());
+
+  // Return to SELECT_CONTENT, resize content box noticeably, re-enter MARGINS.
+  filterList->selectRow(StageSequence::selectContentFilterIdx());
+  QVERIFY(QTest::qWaitFor(
+      [&]() { return findSelectContentPanel() != nullptr && mw.findChild<select_content::ImageView*>() != nullptr; },
+      10000));
+  if (auto* scPanel = findSelectContentPanel()) {
+    QMetaObject::invokeMethod(scPanel, "manualContentRectSet", Qt::DirectConnection,
+                              Q_ARG(QRectF, QRectF(100, 100, 150, 225)));
+  }
+  QCoreApplication::processEvents();
+
+  filterList->selectRow(StageSequence::pageLayoutFilterIdx());
+  QVERIFY(QTest::qWaitFor([&]() { return filterList->currentIndex().row() == StageSequence::pageLayoutFilterIdx(); },
+                          5000));
+  QCoreApplication::processEvents();
+  saveAction->trigger();
+  QCoreApplication::processEvents();
+  const auto afterSecondContent = readLayoutPageSizes(proj1Path);
+  QCOMPARE(afterSecondContent.size(), size_t(3));
+  QVERIFY(!afterSecondContent[0].second.isEmpty());
+  QVERIFY(afterSecondContent[0].second.width() < sizeFirst.width() * 0.7);
+  QCOMPARE(countIncompleteThumbnails(thumbView), 0);
+
+  // 3. Switch to project 2 and jump to MARGINS to confirm fresh project stages work.
+  mw.openProject(proj2Path);
+  QVERIFY(QTest::qWaitFor(
+      [&]() {
+        return mw.allPages().numPages() == 2
+               && mw.findChild<QAbstractButton*>(QStringLiteral("rotateRightBtn")) != nullptr;
+      },
+      10000));
+  filterList->selectRow(StageSequence::pageLayoutFilterIdx());
+  QVERIFY(QTest::qWaitFor([&]() { return filterList->currentIndex().row() == StageSequence::pageLayoutFilterIdx(); },
+                          5000));
+  QCoreApplication::processEvents();
+  QCOMPARE(mw.allPages().numPages(), 2);
+  QVERIFY(thumbView->scene() != nullptr && !thumbView->scene()->items().isEmpty());
 }
