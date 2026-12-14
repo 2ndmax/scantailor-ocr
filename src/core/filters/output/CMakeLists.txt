@@ -2,7 +2,6 @@ add_processing_filter(output
   CORE
     ImageViewTab.h
     LastImageViewTab.h
-    DefaultOutputParams.cpp DefaultOutputParams.h
     OutputParams.cpp OutputParams.h
     OrderByColorModeProvider.cpp OrderByColorModeProvider.h
     TaskResult.cpp

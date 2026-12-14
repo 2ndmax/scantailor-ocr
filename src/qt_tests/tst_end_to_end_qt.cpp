@@ -203,7 +203,7 @@ void TestEndToEndQt::testAllSteps() {
 
   // Each page has its output file, with the resolution of the start values,
   // black and white as by default, so compressed as the project says and with the text on it.
-  const Dpi outputDpi = startValues.getOutputParams().getDpi();
+  const Dpi outputDpi = startValues.getOutputParams().dpi;
   for (const PageInfo& page : pages) {
     const QString filePath = project.outFileNameGen.filePathFor(page.id());
     const TiffInfo output = readTiff(filePath);
@@ -258,9 +258,7 @@ void TestEndToEndQt::testColorOutputCompression() {
 
   DefaultParams startValues;
   DefaultParams::OutputParams outputParams = startValues.getOutputParams();
-  output::ColorParams colorParams = outputParams.getColorParams();
-  colorParams.setColorMode(output::COLOR_GRAYSCALE);
-  outputParams.setColorParams(colorParams);
+  outputParams.colorParams.setColorMode(output::COLOR_GRAYSCALE);
   startValues.setOutputParams(outputParams);
   ProcessingOptions processingOptions = startValues.getProcessingOptions();
   processingOptions.tiffCompression.color = COMPRESSION_JPEG;
@@ -337,7 +335,7 @@ void TestEndToEndQt::testOutputTooLarge() {
 
   DefaultParams startValues;
   DefaultParams::OutputParams outputParams = startValues.getOutputParams();
-  outputParams.setDpi(Dpi(100000, 100000));
+  outputParams.dpi = Dpi(100000, 100000);
   startValues.setOutputParams(outputParams);
 
   TestProject project(files, dir.absoluteFilePath("out"), startValues);
@@ -360,7 +358,7 @@ void TestEndToEndQt::testSplitTooLarge() {
 
   DefaultParams startValues;
   DefaultParams::OutputParams outputParams = startValues.getOutputParams();
-  outputParams.setDpi(Dpi(100000, 100000));
+  outputParams.dpi = Dpi(100000, 100000);
   startValues.setOutputParams(outputParams);
 
   PageId pageWithMax1, pageWithMax4;
@@ -499,13 +497,9 @@ void TestEndToEndQt::testMixedSplitOutputMrcPdfAndAutoDewarping() {
 
   DefaultParams startValues;
   DefaultParams::OutputParams outputParams = startValues.getOutputParams();
-  output::ColorParams colorParams = outputParams.getColorParams();
-  colorParams.setColorMode(output::MIXED);
-  outputParams.setColorParams(colorParams);
-  output::SplittingOptions splitOpts = outputParams.getSplittingOptions();
-  splitOpts.setSplitOutput(true);
-  outputParams.setSplittingOptions(splitOpts);
-  outputParams.setDewarpingOptions(output::DewarpingOptions(output::AUTO));
+  outputParams.colorParams.setColorMode(output::MIXED);
+  outputParams.splittingOptions.setSplitOutput(true);
+  outputParams.dewarpingOptions = output::DewarpingOptions(output::AUTO);
   startValues.setOutputParams(outputParams);
 
   TestProject project(files, dir.absoluteFilePath("out"), startValues);

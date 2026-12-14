@@ -120,9 +120,7 @@ QString readOnlyHintStyle(const bool accent) {
 }  // namespace
 
 DefaultParamsDialog::DefaultParamsDialog(QWidget* parent)
-    : QDialog(parent),
-      m_currentUnits(MILLIMETRES),
-      m_links([this] { setupUiConnections(); }) {
+    : QDialog(parent), m_currentUnits(MILLIMETRES), m_links([this] { setupUiConnections(); }) {
   setupUi(this);
   readOnlyProfileHint->setStyleSheet(readOnlyHintStyle(false));
   setupOutputPanels();
@@ -499,7 +497,7 @@ void DefaultParamsDialog::updatePageLayoutDisplay(const DefaultParams::PageLayou
 }
 
 void DefaultParamsDialog::updateOutputDisplay(const DefaultParams::OutputParams& params) {
-  const ColorParams& colorParams = params.getColorParams();
+  const ColorParams& colorParams = params.colorParams;
   colorModeBWBtn->setChecked(colorParams.colorMode() == BLACK_AND_WHITE);
   colorModeColorBtn->setChecked(colorParams.colorMode() == COLOR_GRAYSCALE);
   colorModeMixedBtn->setChecked(colorParams.colorMode() == MIXED);
@@ -535,15 +533,15 @@ void DefaultParamsDialog::updateOutputDisplay(const DefaultParams::OutputParams&
   upperBound->setValue(blackWhiteOptions.getUpperBound());
   coloredDimmingSB->setValue(blackWhiteOptions.getColoredDimming());
 
-  const PictureShapeOptions& shapeOptions = params.getPictureShapeOptions();
+  const PictureShapeOptions& shapeOptions = params.pictureShapeOptions;
   pictureShapeSelector->setCurrentIndex(pictureShapeSelector->findData(shapeOptions.getPictureShape()));
   pictureShapeSensitivitySB->setValue(shapeOptions.getSensitivity());
   higherSearchSensitivityCB->setChecked(shapeOptions.isHigherSearchSensitivity());
 
-  m_outputDpi = params.getDpi().vertical();
+  m_outputDpi = params.dpi.vertical();
   dpiSelector->setEditText(CoreUtils::dpiText(m_outputDpi));
 
-  const SplittingOptions& splitOptions = params.getSplittingOptions();
+  const SplittingOptions& splitOptions = params.splittingOptions;
   splittingCB->setChecked(splitOptions.isSplitOutput());
   switch (splitOptions.getSplittingMode()) {
     case BLACK_AND_WHITE_FOREGROUND:
@@ -555,7 +553,7 @@ void DefaultParamsDialog::updateOutputDisplay(const DefaultParams::OutputParams&
   }
   originalBackgroundCB->setChecked(splitOptions.isOriginalBackgroundEnabled());
 
-  const double despeckleLevel = params.getDespeckleLevel();
+  const double despeckleLevel = params.despeckleLevel;
   if (despeckleLevel != 0) {
     despeckleCB->setChecked(true);
     despeckleSlider->setValue(qRound(10 * despeckleLevel));
@@ -565,15 +563,15 @@ void DefaultParamsDialog::updateOutputDisplay(const DefaultParams::OutputParams&
   despeckleSlider->setToolTip(QLocale().toString(0.1 * despeckleSlider->value(), 'f', 1));
   despeckleValueLabel->setText(despeckleSlider->toolTip());
 
-  const DewarpingMode dewarpingMode = params.getDewarpingOptions().dewarpingMode();
+  const DewarpingMode dewarpingMode = params.dewarpingOptions.dewarpingMode();
   dewarpingCB->setChecked(dewarpingMode != OFF);
   if (dewarpingMode != OFF) {
     DewarpingMethodBox::selectMethod(dewarpingMethodBox, dewarpingMode);
   }
-  dewarpingPostDeskewCB->setChecked(params.getDewarpingOptions().needPostDeskew());
-  evenOutLetterWidthsCB->setChecked(params.getDewarpingOptions().evenOutLetterWidths());
-  depthPerceptionSlider->setValue(qRound(params.getDepthPerception().value() * 10));
-  depthPerceptionValueLabel->setText(QLocale().toString(params.getDepthPerception().value(), 'f', 1));
+  dewarpingPostDeskewCB->setChecked(params.dewarpingOptions.needPostDeskew());
+  evenOutLetterWidthsCB->setChecked(params.dewarpingOptions.evenOutLetterWidths());
+  depthPerceptionSlider->setValue(qRound(params.depthPerception.value() * 10));
+  depthPerceptionValueLabel->setText(QLocale().toString(params.depthPerception.value(), 'f', 1));
 
   // update the display
   colorModeChanged(currentColorMode());
@@ -601,15 +599,17 @@ void DefaultParamsDialog::setupUiConnections() {
   m_links.bind(ownTargetSizeCB, &QAbstractButton::toggled, this, &DefaultParamsDialog::updateTargetSizeEnabled);
   m_verticalMargins.bind(m_links, this, [] {}, [this](bool) { m_verticalMargins.useSmallerMargin(); });
   m_horizontalMargins.bind(m_links, this, [] {}, [this](bool) { m_horizontalMargins.useSmallerMargin(); });
-  m_links.bind(blackOnWhiteDetectionCB, &QAbstractButton::toggled, blackOnWhiteDetectionAtOutputCB, &QWidget::setEnabled);
+  m_links.bind(blackOnWhiteDetectionCB, &QAbstractButton::toggled, blackOnWhiteDetectionAtOutputCB,
+               &QWidget::setEnabled);
   m_links.bind(colorModeBWBtn, &QAbstractButton::clicked, this, [this] { colorModeChanged(BLACK_AND_WHITE); });
   m_links.bind(colorModeColorBtn, &QAbstractButton::clicked, this, [this] { colorModeChanged(COLOR_GRAYSCALE); });
   m_links.bind(colorModeMixedBtn, &QAbstractButton::clicked, this, [this] { colorModeChanged(MIXED); });
   m_links.bind(thresholdMethodBox, &QComboBox::currentIndexChanged, this, &DefaultParamsDialog::thresholdMethodChanged);
   m_links.bind(pictureShapeSelector, &QComboBox::currentIndexChanged, this, &DefaultParamsDialog::pictureShapeChanged);
-  m_links.bind(equalizeIlluminationCB, &QAbstractButton::clicked, this, &DefaultParamsDialog::equalizeIlluminationToggled);
+  m_links.bind(equalizeIlluminationCB, &QAbstractButton::clicked, this,
+               &DefaultParamsDialog::equalizeIlluminationToggled);
   m_links.bind(equalizeIlluminationColorCB, &QAbstractButton::clicked, this,
-          &DefaultParamsDialog::equalizeIlluminationColorToggled);
+               &DefaultParamsDialog::equalizeIlluminationColorToggled);
   m_links.bind(splittingCB, &QAbstractButton::clicked, this, &DefaultParamsDialog::splittingToggled);
   m_links.bind(bwForegroundRB, &QAbstractButton::clicked, this, &DefaultParamsDialog::bwForegroundToggled);
   m_links.bind(colorForegroundRB, &QAbstractButton::clicked, this, &DefaultParamsDialog::colorForegroundToggled);
@@ -629,15 +629,16 @@ void DefaultParamsDialog::setupUiConnections() {
   m_links.bind(dewarpingCB, &QAbstractButton::clicked, this, &DefaultParamsDialog::dewarpingModeChanged);
   m_links.bind(dewarpingMethodBox, &QComboBox::activated, this, &DefaultParamsDialog::dewarpingModeChanged);
   m_links.bind(depthPerceptionSlider, &QAbstractSlider::valueChanged, this,
-          &DefaultParamsDialog::depthPerceptionChangedSlot);
+               &DefaultParamsDialog::depthPerceptionChangedSlot);
   m_links.bind(profileCB, &QComboBox::currentIndexChanged, this, &DefaultParamsDialog::profileChanged);
   m_links.bind(profileSaveButton, &QAbstractButton::clicked, this, &DefaultParamsDialog::profileSavePressed);
   m_links.bind(profileDeleteButton, &QAbstractButton::clicked, this, &DefaultParamsDialog::profileDeletePressed);
   m_links.bind(colorSegmentationCB, &QAbstractButton::clicked, this, &DefaultParamsDialog::colorSegmentationToggled);
   m_links.bind(colorReductionCB, qOverload<int>(&QComboBox::currentIndexChanged), this,
-          &DefaultParamsDialog::colorReductionChanged);
+               &DefaultParamsDialog::colorReductionChanged);
   m_links.bind(despeckleCB, &QAbstractButton::clicked, this, &DefaultParamsDialog::despeckleToggled);
-  m_links.bind(despeckleSlider, &QAbstractSlider::valueChanged, this, &DefaultParamsDialog::despeckleSliderValueChanged);
+  m_links.bind(despeckleSlider, &QAbstractSlider::valueChanged, this,
+               &DefaultParamsDialog::despeckleSliderValueChanged);
 }
 
 void DefaultParamsDialog::rotateLeft() {
@@ -1083,9 +1084,13 @@ std::unique_ptr<DefaultParams> DefaultParamsDialog::buildParams() const {
     despeckleLevel = 0;
   }
 
-  DefaultParams::OutputParams outputParams(Dpi(dpi, dpi), colorParams, splitOptions, shapeOptions,
-                                           DepthPerception(0.1 * depthPerceptionSlider->value()), dewarpingOptions,
-                                           despeckleLevel);
+  DefaultParams::OutputParams outputParams{Dpi(dpi, dpi),
+                                           colorParams,
+                                           splitOptions,
+                                           shapeOptions,
+                                           DepthPerception(0.1 * depthPerceptionSlider->value()),
+                                           dewarpingOptions,
+                                           despeckleLevel};
 
   std::unique_ptr<DefaultParams> defaultParams = std::make_unique<DefaultParams>(
       fixOrientationParams, deskewParams, pageSplitParams, selectContentParams, pageLayoutParams, outputParams);
@@ -1467,7 +1472,8 @@ void DefaultParamsDialog::colorSegmentationToggled(bool /*checked*/) {
 
 void DefaultParamsDialog::updateColorReductionControls() {
   const bool text = color_reduction::forText(currentColorMode());
-  const int choice = text ? m_textColorReduction : (m_pagePosterize ? color_reduction::POSTERIZE : color_reduction::NONE);
+  const int choice
+      = text ? m_textColorReduction : (m_pagePosterize ? color_reduction::POSTERIZE : color_reduction::NONE);
   color_reduction::display<Ui::DefaultParamsDialog>(*this, text, colorSegmentationCB->isChecked(), choice);
 }
 

@@ -60,9 +60,7 @@ enum Tab { OUTPUT_TAB, PICTURE_ZONES_TAB, FILL_ZONES_TAB, DEWARPING_TAB, DESPECK
 DefaultParams mixedModeStartValues() {
   DefaultParams startValues;
   DefaultParams::OutputParams outputParams = startValues.getOutputParams();
-  ColorParams colorParams = outputParams.getColorParams();
-  colorParams.setColorMode(MIXED);
-  outputParams.setColorParams(colorParams);
+  outputParams.colorParams.setColorMode(MIXED);
   startValues.setOutputParams(outputParams);
   return startValues;
 }
@@ -553,8 +551,8 @@ void TestOutputQt::testOptionsWidgetSignalsNullIndexImmediateSwitchAndPostDeskew
   settings->setDewarpingOptions(page, currentDewarp);
   settings->setDistortionModel(page, model);
   const ImageTransformation xform(QRectF(0, 0, 100, 100), Dpi(300, 300));
-  Params rendered(Dpi(300, 300), customColor, SplittingOptions(), PictureShapeOptions(), model,
-                  DepthPerception(2.0), savedDewarp, 1.0);
+  Params rendered(Dpi(300, 300), customColor, SplittingOptions(), PictureShapeOptions(), model, DepthPerception(2.0),
+                  savedDewarp, 1.0);
   rendered.setBlackOnWhite(false);
   OutputImageParams savedImgParams(QSize(100, 100), QRect(0, 0, 100, 100), xform, rendered, OutputProcessingParams());
   settings->setOutputParams(

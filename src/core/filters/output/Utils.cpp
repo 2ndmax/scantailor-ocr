@@ -3,8 +3,6 @@
 
 #include "Utils.h"
 
-#include "DefaultOutputParams.h"
-
 #include <QDir>
 #include <QString>
 #include <QTransform>
@@ -12,7 +10,6 @@
 #include "Dpi.h"
 #include "OutputFileNameGenerator.h"
 #include "PageId.h"
-#include "Params.h"
 #include "ThumbnailPixmapCache.h"
 
 namespace output {
@@ -84,9 +81,5 @@ QTransform Utils::rotate(double degrees, const QRect& imageRect) {
   rotateXform *= QTransform().rotate(degrees);
   rotateXform *= QTransform().translate(origin.x(), origin.y());
   return rotateXform;
-}
-
-Params Utils::buildDefaultParams(const DefaultOutputParams& outputParams) {
-  return Params(outputParams.options());
 }
 }  // namespace output

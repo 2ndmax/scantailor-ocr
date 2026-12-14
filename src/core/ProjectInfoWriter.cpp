@@ -14,13 +14,13 @@
 #include "CliJsonHelpers.h"
 #include "DefaultParams.h"
 #include "Margins.h"
-#include "ProjectJsonValues.h"
 #include "PageInfo.h"
 #include "PageSequence.h"
 #include "PageSpec.h"
 #include "PageView.h"
 #include "PdfCompression.h"
 #include "ProcessingOptions.h"
+#include "ProjectJsonValues.h"
 #include "ProjectPages.h"
 #include "ProjectSession.h"
 #include "StageSequence.h"
@@ -296,7 +296,7 @@ QJsonObject serializeDefaults(const DefaultParams& defParams) {
   mg["alignment"] = alignmentObject(pl.getAlignment());
   defaultsObj["margins"] = mg;
 
-  defaultsObj["output"] = serializeOutput(defMm.getOutputParams().options());
+  defaultsObj["output"] = serializeOutput(defMm.getOutputParams());
 
 
   return defaultsObj;

@@ -423,7 +423,7 @@ void TestAppUiQt::testDefaultParamsDialogColorSegmenterSaveReopenAndModeSeparati
     dialog.accept();
 
     const DefaultParams saved = DefaultParamsProvider::getInstance().getParams();
-    const auto& seg = saved.getOutputParams().getColorParams().blackWhiteOptions().segmenter();
+    const auto& seg = saved.getOutputParams().colorParams.blackWhiteOptions().segmenter();
     QVERIFY(seg.enabled);
     QCOMPARE(seg.noiseReduction, 13);
     QCOMPARE(seg.redThresholdAdjustment, -14);
@@ -434,7 +434,7 @@ void TestAppUiQt::testDefaultParamsDialogColorSegmenterSaveReopenAndModeSeparati
     QCOMPARE(seg.kmeansColors, 9);
     QVERIFY(!seg.kmeansBlackFixed);
 
-    const auto& post = saved.getOutputParams().getColorParams().colorCommonOptions().getPosterizationOptions();
+    const auto& post = saved.getOutputParams().colorParams.colorCommonOptions().getPosterizationOptions();
     QVERIFY(post.isEnabled());
     QCOMPARE(post.getLevel(), 11);
     QVERIFY(post.isNormalizationEnabled());
@@ -470,7 +470,7 @@ void TestAppUiQt::testDefaultParamsDialogColorSegmenterSaveReopenAndModeSeparati
     dialog.accept();
 
     const DefaultParams saved = DefaultParamsProvider::getInstance().getParams();
-    const auto& seg = saved.getOutputParams().getColorParams().blackWhiteOptions().segmenter();
+    const auto& seg = saved.getOutputParams().colorParams.blackWhiteOptions().segmenter();
     QVERIFY(!seg.enabled);
     QCOMPARE(seg.noiseReduction, 13);
     QCOMPARE(seg.redThresholdAdjustment, -14);
@@ -487,14 +487,14 @@ void TestAppUiQt::testDefaultParamsDialogColorSegmenterSaveReopenAndModeSeparati
     DefaultParamsProfileManager mgr;
     auto params = mgr.createDefaultProfile();
     DefaultParams::OutputParams out = params->getOutputParams();
-    output::ColorParams cp = out.getColorParams();
+    output::ColorParams cp = out.colorParams;
     output::BlackWhiteOptions bw = cp.blackWhiteOptions();
     auto& seg = bw.segmenter();
     seg.enabled = true;
     seg.posterize = true;
     seg.kmeans = true;
     cp.setBlackWhiteOptions(bw);
-    out.setColorParams(cp);
+    out.colorParams = cp;
     params->setOutputParams(out);
     QVERIFY(mgr.writeProfile(*params, bothFlagsProfile));
 
@@ -637,7 +637,8 @@ void TestAppUiQt::testSettingsDialogOpenToggleAndCommit() {
       UnitsProvider::getInstance().setUnits(unitsFromString(units));
       settings.setProcessingThreads(threads);
     }
-  } restore{settings, origOpenGl, origAutoSave, origHighlight, origSingleColumn, origCancelQuestion, origUnits, origThreads};
+  } restore{settings,         origOpenGl,         origAutoSave, origHighlight,
+            origSingleColumn, origCancelQuestion, origUnits,    origThreads};
 
   SettingsDialog dialog;
   QSignalSpy changedSpy(&dialog, &SettingsDialog::settingsChanged);

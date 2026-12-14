@@ -140,7 +140,7 @@ void loadDefaultSettings(Steps& steps, const PageInfo& page) {
                                                           steps.defaults.getUnits()));
   }
   if (steps.output.isParamsNull(page.id())) {
-    steps.output.setParams(page.id(), output::Utils::buildDefaultParams(steps.defaults.getOutputParams()));
+    steps.output.setParams(page.id(), output::Params(steps.defaults.getOutputParams()));
   }
 }
 
@@ -284,7 +284,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, const size_t size) {
   }
   if (filtersEl.namedItem("page-layout").isNull()) {
     steps.pageLayout.setOutputSizeOptions(page_layout::Utils::buildDefaultOutputSizeOptions(
-        steps.defaults.getPageLayoutParams(), steps.defaults.getOutputParams().getDpi(), steps.defaults.getUnits()));
+        steps.defaults.getPageLayoutParams(), steps.defaults.getOutputParams().dpi, steps.defaults.getUnits()));
   }
 
   const PageSequence pages = reader.pages()->toPageSequence(PAGE_VIEW);

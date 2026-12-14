@@ -12,19 +12,18 @@
 #include <utility>
 
 #include "CacheDrivenTask.h"
-#include "DefaultOutputParams.h"
 #include "GeometryCollector.h"
 #include "ImageTransformation.h"
 #include "LastImageViewTab.h"
 #include "OrderByColorModeProvider.h"
 #include "OutputGenerator.h"
 #include "PageInfo.h"
+#include "Params.h"
 #include "ProjectIdReader.h"
 #include "ProjectIdWriter.h"
 #include "Settings.h"
 #include "Task.h"
 #include "ThumbnailPixmapCache.h"
-#include "Utils.h"
 
 template class SettingsFilter<output::Settings>;
 
@@ -87,11 +86,11 @@ std::shared_ptr<CacheDrivenTask> Filter::createCacheDrivenTask(const OutputFileN
   return std::make_shared<CacheDrivenTask>(m_settings, outFileNameGen);
 }
 
-void Filter::loadDefaultSettings(const PageInfo& pageInfo, const DefaultOutputParams& defaults) {
+void Filter::loadDefaultSettings(const PageInfo& pageInfo, const OutputOptions& defaults) {
   if (!m_settings->isParamsNull(pageInfo.id()))
     return;
 
-  m_settings->setParams(pageInfo.id(), Utils::buildDefaultParams(defaults));
+  m_settings->setParams(pageInfo.id(), Params(defaults));
 }
 
 bool Filter::isMixedMode(const PageId& pageId) const {

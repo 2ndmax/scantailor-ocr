@@ -16,6 +16,9 @@
 #include <ProjectWriter.h>
 #include <StageSequence.h>
 #include <filters/output/DewarpingOptions.h>
+#include <filters/output/Filter.h>
+#include <filters/output/Params.h>
+#include <filters/output/Settings.h>
 #include <filters/select_content/Filter.h>
 #include <filters/select_content/Settings.h>
 #include <version.h>
@@ -579,7 +582,8 @@ BOOST_AUTO_TEST_CASE(test_malformed_despeckle_level_falls_back) {
   QDomDocument doc;
   QDomElement el = doc.createElement("output");
   el.setAttribute("despeckleLevel", "strong");
-  BOOST_CHECK_EQUAL(DefaultParams::OutputParams(el).getDespeckleLevel(), 1.0);
+  BOOST_CHECK_EQUAL(DefaultParams::OutputParams::fromXml(el, output::OutputOptions::Format::Profile).despeckleLevel,
+                    1.0);
 }
 
 namespace {
@@ -676,7 +680,7 @@ BOOST_AUTO_TEST_CASE(test_default_params_omit_dewarping_runtime_results) {
 
   DefaultParams profile;
   DefaultParams::OutputParams out = profile.getOutputParams();
-  out.setDewarpingOptions(dewarp);
+  out.dewarpingOptions = dewarp;
   profile.setOutputParams(out);
 
   QDomDocument doc;
@@ -887,6 +891,147 @@ BOOST_AUTO_TEST_CASE(test_profile_manager_rejects_reserved_names_and_oversized_s
   DefaultParamsProfileManager::LoadStatus status = DefaultParamsProfileManager::SUCCESS;
   BOOST_CHECK(manager.readProfile(buf, &status) == nullptr);
   BOOST_CHECK(status == DefaultParamsProfileManager::IO_ERROR);
+}
+
+BOOST_AUTO_TEST_CASE(test_output_options_profile_roundtrip_and_page_preservation) {
+  // 1. Empty/incomplete <output-params/> defaults all seven fields identically to built-in OutputOptions.
+  {
+    const QDomDocument emptyDoc = parse(QStringLiteral("<default-params><output-params/></default-params>"));
+    const DefaultParams emptyDefaults(emptyDoc.documentElement());
+    const output::OutputOptions& opts = emptyDefaults.getOutputParams();
+    BOOST_CHECK(opts.dpi == Dpi(600, 600));
+    BOOST_CHECK(opts.colorParams.colorMode() == output::BLACK_AND_WHITE);
+    BOOST_CHECK(!opts.splittingOptions.isSplitOutput());
+    BOOST_CHECK(opts.pictureShapeOptions.getPictureShape() == output::FREE_SHAPE);
+    BOOST_CHECK_CLOSE(opts.depthPerception.value(), 2.0, 1e-9);
+    BOOST_CHECK(opts.dewarpingOptions.dewarpingMode() == output::OFF);
+    BOOST_CHECK_CLOSE(opts.despeckleLevel, 1.0, 1e-9);
+  }
+
+  // 2. Distinct non-default values across all seven fields roundtrip cleanly via Profile XML.
+  output::BlackWhiteOptions bw;
+  bw.setBinarizationMethod(output::T_SAUVOLA);
+  output::BlackWhiteOptions::MethodValues mv = bw.values(output::T_SAUVOLA);
+  mv.thresholdAdjustment = 12;
+  bw.setValues(output::T_SAUVOLA, mv);
+  bw.setLowerBound(15);
+  bw.setUpperBound(240);
+  bw.setColoredDimming(0.5);
+  bw.segmenter().enabled = true;
+  bw.segmenter().noiseReduction = 11;
+
+  output::ColorCommonOptions cc;
+  cc.setFillMargins(false);
+  cc.setFillOffcut(false);
+  cc.setFillOutsidePageBox(true);
+  cc.setFillingColor(output::FILL_WHITE);
+  cc.setGrayscaleOutput(true);
+
+  output::ColorParams cp;
+  cp.setColorMode(output::MIXED);
+  cp.setBlackWhiteOptions(bw);
+  cp.setColorCommonOptions(cc);
+
+  output::SplittingOptions split;
+  split.setSplitOutput(true);
+  split.setSplittingMode(output::COLOR_FOREGROUND);
+  split.setOriginalBackgroundEnabled(true);
+
+  output::PictureShapeOptions shape;
+  shape.setPictureShape(output::RECTANGULAR_SHAPE);
+  shape.setSensitivity(85);
+  shape.setHigherSearchSensitivity(true);
+
+  output::DewarpingOptions dewarp(output::AUTO);
+  dewarp.setPostDeskew(false);
+  dewarp.setEvenOutLetterWidths(true);
+  dewarp.setPostDeskewAngle(4.25);
+  dewarp.setNoModelFound(true);
+
+  const output::OutputOptions custom{Dpi(300, 450), cp, split, shape, output::DepthPerception(2.7), dewarp, 2.7};
+  DefaultParams profile;
+  profile.setOutputParams(custom);
+
+  QDomDocument doc;
+  const QDomElement root = profile.toXml(doc, QStringLiteral("default-params"));
+  const QDomElement outEl = root.namedItem(QStringLiteral("output-params")).toElement();
+  BOOST_REQUIRE(!outEl.isNull());
+  BOOST_CHECK(!outEl.firstChildElement(QStringLiteral("colorParams")).isNull());
+  BOOST_CHECK(outEl.firstChildElement(QStringLiteral("color-params")).isNull());
+  BOOST_CHECK(!outEl.firstChildElement(QStringLiteral("splittingOptions")).isNull());
+  BOOST_CHECK(!outEl.firstChildElement(QStringLiteral("pictureShapeOptions")).isNull());
+  BOOST_CHECK(!outEl.firstChildElement(QStringLiteral("dewarpingOptions")).isNull());
+
+  const DefaultParams reloaded(root);
+  const output::OutputOptions& r = reloaded.getOutputParams();
+  BOOST_CHECK(r.dpi == Dpi(300, 450));
+  BOOST_CHECK(r.colorParams.colorMode() == output::MIXED);
+  BOOST_CHECK(r.colorParams.blackWhiteOptions().getBinarizationMethod() == output::T_SAUVOLA);
+  BOOST_CHECK_EQUAL(r.colorParams.blackWhiteOptions().values().thresholdAdjustment, 12);
+  BOOST_CHECK_EQUAL(r.colorParams.blackWhiteOptions().segmenter().noiseReduction, 11);
+  BOOST_CHECK(!r.colorParams.colorCommonOptions().fillMargins());
+  BOOST_CHECK(r.colorParams.colorCommonOptions().fillOutsidePageBox());
+  BOOST_CHECK(r.colorParams.colorCommonOptions().getFillingColor() == output::FILL_WHITE);
+  BOOST_CHECK(r.splittingOptions.isSplitOutput());
+  BOOST_CHECK(r.splittingOptions.getSplittingMode() == output::COLOR_FOREGROUND);
+  BOOST_CHECK(r.splittingOptions.isOriginalBackgroundEnabled());
+  BOOST_CHECK(r.pictureShapeOptions.getPictureShape() == output::RECTANGULAR_SHAPE);
+  BOOST_CHECK_EQUAL(r.pictureShapeOptions.getSensitivity(), 85);
+  BOOST_CHECK(r.pictureShapeOptions.isHigherSearchSensitivity());
+  BOOST_CHECK_CLOSE(r.depthPerception.value(), 2.7, 1e-9);
+  BOOST_CHECK(r.dewarpingOptions.dewarpingMode() == output::AUTO);
+  BOOST_CHECK(!r.dewarpingOptions.needPostDeskew());
+  BOOST_CHECK(r.dewarpingOptions.evenOutLetterWidths());
+  // Profile format discards per-page runtime results.
+  BOOST_CHECK_CLOSE(r.dewarpingOptions.getPostDeskewAngle(), 0.0, 1e-9);
+  BOOST_CHECK(!r.dewarpingOptions.noModelFound());
+  BOOST_CHECK_CLOSE(r.despeckleLevel, 2.7, 1e-9);
+
+  // 3. Invalid DPI and despeckle edge cases differ cleanly between Profile and Page formats.
+  const QDomDocument badDpiDoc
+      = parse(QStringLiteral("<output-params><dpi horizontal=\"71\" vertical=\"300\"/></output-params>"));
+  BOOST_CHECK(output::OutputOptions::fromXml(badDpiDoc.documentElement(), output::OutputOptions::Format::Profile).dpi
+              == Dpi(600, 600));
+  const QDomDocument negDespeckleDoc = parse(QStringLiteral("<output-params despeckleLevel=\"-1\"/>"));
+  BOOST_CHECK_SMALL(
+      output::OutputOptions::fromXml(negDespeckleDoc.documentElement(), output::OutputOptions::Format::Profile)
+          .despeckleLevel,
+      1e-9);
+  BOOST_CHECK_SMALL(output::Params(negDespeckleDoc.documentElement()).despeckleLevel(), 1e-9);
+  const QDomDocument overDespeckleDoc = parse(QStringLiteral("<output-params despeckleLevel=\"25\"/>"));
+  BOOST_CHECK_CLOSE(
+      output::OutputOptions::fromXml(overDespeckleDoc.documentElement(), output::OutputOptions::Format::Profile)
+          .despeckleLevel,
+      output::OutputOptions::MAX_DESPECKLE, 1e-9);
+  const QDomDocument namedDespeckleDoc = parse(QStringLiteral("<output-params despeckleLevel=\"off\"/>"));
+  BOOST_CHECK_CLOSE(
+      output::OutputOptions::fromXml(namedDespeckleDoc.documentElement(), output::OutputOptions::Format::Profile)
+          .despeckleLevel,
+      output::OutputOptions::DEFAULT_DESPECKLE, 1e-9);
+  BOOST_CHECK_SMALL(output::Params(namedDespeckleDoc.documentElement()).despeckleLevel(), 1e-9);
+
+  // 4. Filter::loadDefaultSettings initializes new pages without overwriting already edited pages.
+  output::Filter filter(std::make_shared<ProcessingOptions>());
+  const PageInfo pageA(PageId(ImageId(QStringLiteral("a.png"))), ImageMetadata(QSize(100, 100), Dpi(300, 300)), 1,
+                       false, false);
+  const PageInfo pageB(PageId(ImageId(QStringLiteral("b.png"))), ImageMetadata(QSize(100, 100), Dpi(300, 300)), 1,
+                       false, false);
+  filter.loadDefaultSettings(pageA, r);
+  const output::Params pageAParams = filter.settings()->getParams(pageA.id());
+  BOOST_CHECK(pageAParams.outputDpi() == Dpi(300, 450));
+  BOOST_CHECK_CLOSE(pageAParams.despeckleLevel(), 2.7, 1e-9);
+  BOOST_CHECK(pageAParams.splittingOptions().isSplitOutput());
+
+  // Modify defaults, re-apply to pageA (must keep existing settings) and apply to new pageB (must adopt new defaults).
+  output::OutputOptions updated = r;
+  updated.dpi = Dpi(400, 400);
+  updated.despeckleLevel = 1.4;
+  filter.loadDefaultSettings(pageA, updated);
+  filter.loadDefaultSettings(pageB, updated);
+  BOOST_CHECK(filter.settings()->getParams(pageA.id()).outputDpi() == Dpi(300, 450));
+  BOOST_CHECK_CLOSE(filter.settings()->getParams(pageA.id()).despeckleLevel(), 2.7, 1e-9);
+  BOOST_CHECK(filter.settings()->getParams(pageB.id()).outputDpi() == Dpi(400, 400));
+  BOOST_CHECK_CLOSE(filter.settings()->getParams(pageB.id()).despeckleLevel(), 1.4, 1e-9);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

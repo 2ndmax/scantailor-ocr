@@ -205,7 +205,7 @@ std::unique_ptr<DefaultParams> DefaultParamsProfileManager::createMinimalProfile
   colorCommonOptions.setFillMargins(false);
   colorParams.setColorCommonOptions(colorCommonOptions);
 
-  outputParams.setColorParams(colorParams);
+  outputParams.colorParams = colorParams;
   return std::make_unique<DefaultParams>(DefaultParams::FixOrientationParams(), deskewParams, pageSplitParams,
                                          selectContentParams, pageLayoutParams, outputParams);
 }

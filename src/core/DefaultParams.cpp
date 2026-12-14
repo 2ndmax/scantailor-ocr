@@ -38,7 +38,8 @@ DefaultParams::DefaultParams(const QDomElement& el)
       m_pageSplitParams(el.namedItem("page-split-params").toElement()),
       m_selectContentParams(el.namedItem("select-content-params").toElement()),
       m_pageLayoutParams(el.namedItem("page-layout-params").toElement()),
-      m_outputParams(el.namedItem("output-params").toElement()),
+      m_outputParams(output::OutputOptions::fromXml(el.namedItem("output-params").toElement(),
+                                                    output::OutputOptions::Format::Profile)),
       m_units(unitsFromString(el.attribute("units"))),
       // Profiles from before these settings have none: the built-in defaults.
       m_processingOptions(el.namedItem("processing-options").toElement(), ProcessingOptions()) {}
@@ -50,7 +51,9 @@ QDomElement DefaultParams::toXml(QDomDocument& doc, const QString& name) const {
   el.appendChild(m_pageSplitParams.toXml(doc, "page-split-params"));
   el.appendChild(m_selectContentParams.toXml(doc, "select-content-params"));
   el.appendChild(m_pageLayoutParams.toXml(doc, "page-layout-params"));
-  el.appendChild(m_outputParams.toXml(doc, "output-params"));
+  QDomElement outputEl(doc.createElement("output-params"));
+  m_outputParams.writeXml(doc, outputEl, output::OutputOptions::Format::Profile);
+  el.appendChild(outputEl);
   el.appendChild(m_processingOptions.toXml(doc, "processing-options"));
   el.setAttribute("units", unitsToString(m_units));
   return el;

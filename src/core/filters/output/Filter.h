@@ -13,9 +13,9 @@
 
 #include "ColorModeDetector.h"
 #include "ColorParams.h"
-#include "DefaultOutputParams.h"
 #include "FilterResult.h"
 #include "NonCopyable.h"
+#include "OutputOptions.h"
 #include "PageView.h"
 #include "ProcessingOptions.h"
 #include "SettingsFilter.h"
@@ -50,7 +50,7 @@ class Filter : public SettingsFilter<Settings> {
 
   QDomElement saveSettings(const ProjectIdWriter& writer, QDomDocument& doc) const override;
 
-  void loadDefaultSettings(const PageInfo& pageInfo, const DefaultOutputParams& defaults);
+  void loadDefaultSettings(const PageInfo& pageInfo, const OutputOptions& defaults);
 
   std::shared_ptr<Task> createTask(const PageId& pageId,
                                    std::shared_ptr<ThumbnailPixmapCache> thumbnailCache,

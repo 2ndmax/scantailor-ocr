@@ -11,17 +11,12 @@ class OutputFileNameGenerator;
 class PageId;
 class ThumbnailPixmapCache;
 
-namespace output {
-class DefaultOutputParams;
-}
 class Dpi;
 class QString;
 class QTransform;
 class QRect;
 
 namespace output {
-class Params;
-
 class Utils {
  public:
   Utils() = default;
@@ -50,8 +45,6 @@ class Utils {
   static QTransform scaleFromToDpi(const Dpi& from, const Dpi& to);
 
   static QTransform rotate(double degrees, const QRect& imageRect);
-
-  static Params buildDefaultParams(const DefaultOutputParams& defaultParams);
 };
 }  // namespace output
 #endif

@@ -348,18 +348,19 @@ BOOST_AUTO_TEST_SUITE(OutputGeneratorTestSuite)
 
 BOOST_AUTO_TEST_CASE(shared_output_defaults_preserve_both_xml_formats) {
   QDomDocument doc;
-  DefaultOutputParams profile;
+  OutputOptions profile;
   const Params fresh;
-  BOOST_CHECK(profile.getDpi() == fresh.outputDpi());
+  BOOST_CHECK(profile.dpi == fresh.outputDpi());
   BOOST_CHECK_EQUAL(fresh.despeckleLevel(), 1.0);
-  profile.setDpi(Dpi(450, 600));
-  profile.setDespeckleLevel(2.5);
+  profile.dpi = Dpi(450, 600);
+  profile.despeckleLevel = 2.5;
   ColorParams colors;
   colors.setColorMode(MIXED);
-  profile.setColorParams(colors);
-  Params page = output::Utils::buildDefaultParams(profile);
+  profile.colorParams = colors;
+  Params page(profile);
   page.setBlackOnWhite(false);
-  auto profileXml = profile.toXml(doc, "profile");
+  QDomElement profileXml = doc.createElement("profile");
+  profile.writeXml(doc, profileXml, OutputOptions::Format::Profile);
   auto pageXml = page.toXml(doc, "params");
   BOOST_CHECK(!profileXml.firstChildElement("colorParams").isNull());
   BOOST_CHECK(!pageXml.firstChildElement("color-params").isNull());
@@ -372,7 +373,7 @@ BOOST_AUTO_TEST_CASE(shared_output_defaults_preserve_both_xml_formats) {
   pageXml.setAttribute("despeckleLevel", "aggressive");
   profileXml.setAttribute("despeckleLevel", "aggressive");
   BOOST_CHECK_EQUAL(Params(pageXml).despeckleLevel(), 3.0);
-  BOOST_CHECK_EQUAL(DefaultOutputParams(profileXml).getDespeckleLevel(), 1.0);
+  BOOST_CHECK_EQUAL(OutputOptions::fromXml(profileXml, OutputOptions::Format::Profile).despeckleLevel, 1.0);
 }
 
 BOOST_AUTO_TEST_CASE(output_has_the_size_of_the_page) {
@@ -559,13 +560,13 @@ BOOST_AUTO_TEST_CASE(fallbacks_start_just_below_the_smallest_allowed_value) {
     BOOST_TEST_CONTEXT("default parameters, dpi " << value) {
       QDomElement outputEl = doc.createElement(QStringLiteral("output-params"));
       outputEl.appendChild(dpiElement(value));
-      const DefaultParams::OutputParams outputParams(outputEl);
-      BOOST_CHECK(outputParams.getDpi() == Dpi(Params::DEFAULT_OUTPUT_DPI, Params::DEFAULT_OUTPUT_DPI));
+      const auto outputParams = DefaultParams::OutputParams::fromXml(outputEl, OutputOptions::Format::Profile);
+      BOOST_CHECK(outputParams.dpi == Dpi(Params::DEFAULT_OUTPUT_DPI, Params::DEFAULT_OUTPUT_DPI));
     }
   }
   QDomElement outputEl = doc.createElement(QStringLiteral("output-params"));
   outputEl.appendChild(dpiElement("72"));
-  BOOST_CHECK(DefaultParams::OutputParams(outputEl).getDpi() == Dpi(72, 72));
+  BOOST_CHECK(DefaultParams::OutputParams::fromXml(outputEl, OutputOptions::Format::Profile).dpi == Dpi(72, 72));
 
   BOOST_REQUIRE_EQUAL(BlackWhiteOptions::MIN_WINDOW_SIZE, 3);
   BlackWhiteOptions sauvola;

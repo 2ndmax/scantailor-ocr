@@ -16,7 +16,7 @@
 #include <filters/page_split/SplitDetectionMethod.h>
 #include <filters/select_content/DetectionOptions.h>
 #include "filters/deskew/DeskewParams.h"
-#include "filters/output/DefaultOutputParams.h"
+#include "filters/output/OutputOptions.h"
 #include "filters/page_layout/PageLayoutParams.h"
 #include "filters/page_split/PageSplitParams.h"
 #include "filters/select_content/SelectContentParams.h"
@@ -43,7 +43,7 @@ class DefaultParams {
 
   using PageLayoutParams = page_layout::PageLayoutParams;
 
-  using OutputParams = output::DefaultOutputParams;
+  using OutputParams = output::OutputOptions;
 
  public:
   DefaultParams();

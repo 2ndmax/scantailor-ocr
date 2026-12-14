@@ -86,7 +86,7 @@ void StageSequence::startNewProject(const DefaultParams& startValues) {
   m_selectContentFilter->settings()->setPageDetectionBox(sc.getPageDetectionBox());
   m_selectContentFilter->settings()->setPageDetectionTolerance(sc.getPageDetectionTolerance());
   m_pageLayoutFilter->loadNewProjectSettings(m_defaultParams->getPageLayoutParams(),
-                                             m_defaultParams->getOutputParams().getDpi(), m_defaultParams->getUnits());
+                                             m_defaultParams->getOutputParams().dpi, m_defaultParams->getUnits());
 }
 
 void StageSequence::loadProject(const ProjectReader& reader, const DefaultParams& fallback) {
