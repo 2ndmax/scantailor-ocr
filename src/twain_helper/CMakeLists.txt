@@ -11,6 +11,7 @@ if (NOT WIN32)
 endif()
 
 set(DTWAIN_DIR "${CMAKE_BINARY_DIR}/dtwain" CACHE PATH "Path to unpacked DTWAIN v5.10.1 directory")
+set(NLOHMANN_JSON_DIR "${CMAKE_BINARY_DIR}/nlohmann_json" CACHE PATH "Path to unpacked nlohmann/json v3.12.0 directory")
 set(TWAIN_DEPLOY_DIR "" CACHE PATH "Output directory for the deployed twain/<arch> files")
 
 if (CMAKE_SIZEOF_VOID_P EQUAL 8)
@@ -37,6 +38,20 @@ foreach (_required "${_dtwain_include}/dtwain.h" "${_dtwain_lib}" "${_dtwain_dll
   endif()
 endforeach()
 
+set(_nlohmann_json_include "")
+if (EXISTS "${NLOHMANN_JSON_DIR}/include/nlohmann/json.hpp")
+  set(_nlohmann_json_include "${NLOHMANN_JSON_DIR}/include")
+elseif (EXISTS "${NLOHMANN_JSON_DIR}/single_include/nlohmann/json.hpp")
+  set(_nlohmann_json_include "${NLOHMANN_JSON_DIR}/single_include")
+else()
+  message(FATAL_ERROR
+      "Missing nlohmann/json header under '${NLOHMANN_JSON_DIR}'. Run scripts/fetch-nlohmann-json.ps1 first, pass -DNLOHMANN_JSON_DIR=<path>, or disable ENABLE_TWAIN_SCANNING.")
+endif()
+
+add_library(twain_nlohmann_json INTERFACE)
+target_include_directories(twain_nlohmann_json SYSTEM INTERFACE "${_nlohmann_json_include}")
+target_compile_definitions(twain_nlohmann_json INTERFACE JSON_USE_IMPLICIT_CONVERSIONS=0)
+
 if (NOT TWAIN_DEPLOY_DIR)
   if (CMAKE_RUNTIME_OUTPUT_DIRECTORY)
     set(TWAIN_DEPLOY_DIR "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/twain")
@@ -45,7 +60,7 @@ if (NOT TWAIN_DEPLOY_DIR)
   endif()
 endif()
 
-add_executable(${_helper_target} main.cpp)
+add_executable(${_helper_target} main.cpp RequestJson.h)
 set_target_properties(${_helper_target} PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 target_include_directories(${_helper_target} PRIVATE "${_dtwain_include}")
 target_compile_definitions(
@@ -56,7 +71,7 @@ target_compile_definitions(
     UNICODE
     _UNICODE
     NOMINMAX)
-target_link_libraries(${_helper_target} PRIVATE "${_dtwain_lib}" user32)
+target_link_libraries(${_helper_target} PRIVATE "${_dtwain_lib}" user32 twain_nlohmann_json)
 
 if (MSVC)
   # Use static CRT (/MT) alongside DTWAIN's no_vcruntime build so the helper needs no VC++ runtime DLLs.

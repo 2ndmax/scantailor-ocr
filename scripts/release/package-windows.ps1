@@ -38,6 +38,9 @@
 .PARAMETER OutputDir
   Where the folder and the ZIP are created. Default: <BuildDir>\package.
 
+.PARAMETER NlohmannJsonDir
+  Directory containing the unpacked nlohmann/json v3.12.0 header and LICENSE.MIT. Default: <BuildDir>\nlohmann_json.
+
 .PARAMETER SkipStartTest
   Don't test-start the program (it opens its main window for a few seconds).
 #>
@@ -49,6 +52,7 @@ param(
   [string]$CrtDir = "",
   [string[]]$Languages = @("deu", "eng"),
   [string]$OutputDir = "",
+  [string]$NlohmannJsonDir = "",
   [switch]$SkipStartTest
 )
 
@@ -59,6 +63,7 @@ $repoRoot = (Resolve-Path "$PSScriptRoot\..\..").Path
 if (-not $BuildDir) { $BuildDir = Join-Path $repoRoot "build" }
 $BuildDir = (Resolve-Path $BuildDir).Path
 if (-not $OutputDir) { $OutputDir = Join-Path $BuildDir "package" }
+if (-not $NlohmannJsonDir) { $NlohmannJsonDir = Join-Path $BuildDir "nlohmann_json" }
 $exeName = "scantailor-ocr.exe"
 $cliExeName = "scantailor-ocr-cli.exe"
 $packageName = "ScanTailor-OCR-$Version-win64"
@@ -336,6 +341,19 @@ twain\x64\twain_helper_x64.exe and twain\x86\twain_helper_x86.exe.
 
 "@
   Set-Content -Path (Join-Path $licensesDir "dtwain.txt") -Value ($dtwainNote + (Get-Content $dtwainLicense -Raw)) -Encoding UTF8
+
+  $nlohmannLicense = Join-Path $NlohmannJsonDir "LICENSE.MIT"
+  if (-not (Test-Path $nlohmannLicense)) {
+    Fail "Missing nlohmann/json license at $nlohmannLicense."
+  }
+  $nlohmannNote = @"
+nlohmann/json (JSON for Modern C++) v3.12.0, https://github.com/nlohmann/json,
+licensed under the MIT License (below). Compiled into
+twain\x64\twain_helper_x64.exe and twain\x86\twain_helper_x86.exe.
+
+"@
+  Set-Content -Path (Join-Path $licensesDir "nlohmann-json.txt") -Value ($nlohmannNote + (Get-Content $nlohmannLicense -Raw)) -Encoding UTF8
+  $components.Add("twain\x64\twain_helper_x64.exe, twain\x86\twain_helper_x86.exe (nlohmann/json 3.12.0)  ->  licenses\nlohmann-json.txt")
 }
 
 $tessdataNote = @"

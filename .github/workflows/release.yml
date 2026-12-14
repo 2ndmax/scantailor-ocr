@@ -60,12 +60,19 @@ jobs:
           powershell -NoProfile -ExecutionPolicy Bypass -File scripts\fetch-dtwain.ps1 -OutDir build\dtwain
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
+      - name: Download nlohmann/json header
+        shell: pwsh
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts\fetch-nlohmann-json.ps1 -OutDir build\nlohmann_json
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
       # The tests already run in the CI workflow for the same commit.
       - name: Configure
         shell: pwsh
         run: >
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTS=OFF
           -DENABLE_TWAIN_SCANNING=ON "-DDTWAIN_DIR=$env:GITHUB_WORKSPACE/build/dtwain"
+          "-DNLOHMANN_JSON_DIR=$env:GITHUB_WORKSPACE/build/nlohmann_json"
           "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT\scripts\buildsystems\vcpkg.cmake"
 
       - name: Build
@@ -79,7 +86,7 @@ jobs:
           if (-not $vs) { throw "Visual Studio with C++ tools was not found." }
           $vcvars32 = Join-Path $vs "VC\Auxiliary\Build\vcvars32.bat"
           $ws = $env:GITHUB_WORKSPACE.Replace("\", "/")
-          $cmd = "set VSCMD_VER=&& set VCINSTALLDIR=&& set VSINSTALLDIR=&& set INCLUDE=&& set LIB=&& set LIBPATH=&& set Platform=&& call `"$vcvars32`" >nul && cmake -S `"$ws/src/twain_helper`" -B `"$ws/build/twain-x86`" -G Ninja -DCMAKE_BUILD_TYPE=Release -DDTWAIN_DIR=`"$ws/build/dtwain`" -DTWAIN_DEPLOY_DIR=`"$ws/build/twain`" && cmake --build `"$ws/build/twain-x86`""
+          $cmd = "set VSCMD_VER=&& set VCINSTALLDIR=&& set VSINSTALLDIR=&& set INCLUDE=&& set LIB=&& set LIBPATH=&& set Platform=&& call `"$vcvars32`" >nul && cmake -S `"$ws/src/twain_helper`" -B `"$ws/build/twain-x86`" -G Ninja -DCMAKE_BUILD_TYPE=Release -DDTWAIN_DIR=`"$ws/build/dtwain`" -DNLOHMANN_JSON_DIR=`"$ws/build/nlohmann_json`" -DTWAIN_DEPLOY_DIR=`"$ws/build/twain`" && cmake --build `"$ws/build/twain-x86`""
           cmd /c $cmd
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
 

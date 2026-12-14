@@ -82,16 +82,19 @@ Close the command prompt and open a new **"Native Tools Command Prompt for VS x6
 sees the variable. `echo %VCPKG_ROOT%` should now show `D:\vcpkg`.
 
 **6. Configure and build.** Optional Windows TWAIN scanner support uses
-[DTWAIN](https://github.com/dynarithmic/twain_library) (Apache License 2.0). To enable it,
-fetch the pinned library before running CMake:
+[DTWAIN](https://github.com/dynarithmic/twain_library) (Apache License 2.0) and
+[nlohmann/json](https://github.com/nlohmann/json) v3.12.0 (MIT License, header-only in the helper).
+To enable it, fetch both pinned dependencies before running CMake:
 
 ```
 powershell -ExecutionPolicy Bypass -File scripts\fetch-dtwain.ps1
+powershell -ExecutionPolicy Bypass -File scripts\fetch-nlohmann-json.ps1
 ```
 
-That puts the headers and DLLs under `third_party\dtwain`, so CMake enables
-`SCANTAILOR_ENABLE_TWAIN` automatically on Windows and builds `twain_helper_x64.exe` next to the
-program. Without it, ScanTailor OCR still builds normally without the direct scanner panel.
+That puts the files under `build\dtwain` and `build\nlohmann_json`, so CMake enables
+`ENABLE_TWAIN_SCANNING` automatically on Windows and builds `twain_helper_x64.exe` next to the
+program (for offline builds, pass `-DDTWAIN_DIR=<path>` and `-DNLOHMANN_JSON_DIR=<path>`).
+Without DTWAIN, ScanTailor OCR still builds normally without the direct scanner panel.
 
 In the new command prompt:
 
@@ -127,10 +130,10 @@ powershell -ExecutionPolicy Bypass -File scripts\release\package-windows.ps1 -Ve
 ```
 
 The script collects the program, `twain_helper_x64.exe` and `twain_helper_x86.exe` (along with the
-DTWAIN DLLs under `twain\x64\` and `twain\x86\` when `third_party\dtwain` is present), exactly the
+DTWAIN DLLs under `twain\x64\` and `twain\x86\` when `build\twain` is present), exactly the
 DLLs it needs (read from the import tables, so test libraries are left out), the Qt plugins, the
 translations, the OCR languages German and English from `build\tessdata` and the license texts of
-all components (from vcpkg, found through `VCPKG_ROOT`, plus `licenses\dtwain.txt`) into
+all components (from vcpkg, found through `VCPKG_ROOT`, plus `licenses\dtwain.txt` and `licenses\nlohmann-json.txt`) into
 `build\package`. It then starts a copy with a minimal `PATH` for a
 few seconds to check that nothing is missing, and packs the ZIP. `-Languages` selects other
 languages to ship, `-SkipStartTest` skips the start test; see the comments at the top of the

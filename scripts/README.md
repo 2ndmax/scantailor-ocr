@@ -14,8 +14,9 @@ They run in Windows PowerShell 5.1 or PowerShell 7, from any folder:
 | `release\` | `package-windows.ps1` builds the portable Windows ZIP from a finished Release build (see [BUILDING.md](../BUILDING.md)). |
 | `support\` | Helpers the scripts share (finding Visual Studio and vcpkg, the logs); not run on their own. |
 
-At the top level of `scripts\`, `fetch-dtwain.ps1` downloads the pinned DTWAIN library into
-`third_party\dtwain` for Windows TWAIN scanner builds.
+At the top level of `scripts\`, `fetch-dtwain.ps1` and `fetch-nlohmann-json.ps1` download the
+pinned DTWAIN library and nlohmann/json v3.12.0 header into `build\dtwain` and `build\nlohmann_json`
+for Windows TWAIN scanner builds.
 
 ## Setup
 

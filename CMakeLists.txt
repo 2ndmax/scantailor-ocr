@@ -106,6 +106,7 @@ option(BUILD_DEV_TOOLS "Build developer tools (binarization_compare: binarizatio
 
 if (WIN32)
   set(DTWAIN_DIR "${CMAKE_BINARY_DIR}/dtwain" CACHE PATH "Path to unpacked DTWAIN v5.10.1 directory")
+  set(NLOHMANN_JSON_DIR "${CMAKE_BINARY_DIR}/nlohmann_json" CACHE PATH "Path to unpacked nlohmann/json v3.12.0 directory")
   set(_dtwain_default OFF)
   if (EXISTS "${DTWAIN_DIR}/include/dtwain.h")
     set(_dtwain_default ON)

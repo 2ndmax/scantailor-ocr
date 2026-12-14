@@ -20,7 +20,6 @@
 #include <windows.h>
 
 #include <algorithm>
-#include <cctype>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -28,13 +27,13 @@
 #include <cstring>
 #include <fstream>
 #include <iostream>
-#include <map>
 #include <set>
 #include <sstream>
 #include <string>
 #include <utility>
 #include <vector>
 
+#include "RequestJson.h"
 #include "dtwain.h"
 
 #ifndef TWAIN_HELPER_ARCH
@@ -76,7 +75,7 @@ std::wstring utf8ToWide(const std::string& s) {
 }
 
 // ---------------------------------------------------------------------------
-// Minimal UTF-8 JSON parser & emitter
+// Minimal UTF-8 JSON emitter
 
 std::string jsonEscape(const std::string& s) {
   std::string out;
@@ -142,352 +141,6 @@ std::string formatDouble(double val) {
   }
   return s;
 }
-
-struct JsonValue {
-  enum class Type { Null, Bool, Number, String, Array, Object };
-
-  Type type = Type::Null;
-  bool boolVal = false;
-  double numVal = 0.0;
-  int64_t intVal = 0;
-  bool isInt = false;
-  std::string strVal;
-  std::vector<JsonValue> arrayVal;
-  std::map<std::string, JsonValue> objectVal;
-
-  const JsonValue* get(const std::string& key) const {
-    if (type != Type::Object) {
-      return nullptr;
-    }
-    const auto it = objectVal.find(key);
-    return (it == objectVal.end()) ? nullptr : &it->second;
-  }
-
-  std::string getString(const std::string& key, const std::string& def = {}) const {
-    const JsonValue* v = get(key);
-    return (v && v->type == Type::String) ? v->strVal : def;
-  }
-
-  double getDouble(const std::string& key, double def = 0.0) const {
-    const JsonValue* v = get(key);
-    return (v && v->type == Type::Number) ? v->numVal : def;
-  }
-
-  int64_t getInt64(const std::string& key, int64_t def = 0) const {
-    const JsonValue* v = get(key);
-    if (!v || v->type != Type::Number) {
-      return def;
-    }
-    return v->isInt ? v->intVal : static_cast<int64_t>(std::llround(v->numVal));
-  }
-
-  bool getBool(const std::string& key, bool def = false) const {
-    const JsonValue* v = get(key);
-    return (v && v->type == Type::Bool) ? v->boolVal : def;
-  }
-};
-
-class JsonParser {
- public:
-  explicit JsonParser(const std::string& src) : m_src(src) {}
-
-  bool parse(JsonValue& out) {
-    skipWs();
-    if (!parseValue(out)) {
-      return false;
-    }
-    skipWs();
-    return m_pos == m_src.size();
-  }
-
- private:
-  void skipWs() {
-    while (m_pos < m_src.size() && std::isspace(static_cast<unsigned char>(m_src[m_pos]))) {
-      ++m_pos;
-    }
-  }
-
-  bool parseValue(JsonValue& out) {
-    skipWs();
-    if (m_pos >= m_src.size()) {
-      return false;
-    }
-    const char c = m_src[m_pos];
-    if (c == '{') {
-      return parseObject(out);
-    }
-    if (c == '[') {
-      return parseArray(out);
-    }
-    if (c == '"') {
-      out = JsonValue{};
-      out.type = JsonValue::Type::String;
-      return parseString(out.strVal);
-    }
-    if (c == 't' && m_src.compare(m_pos, 4, "true") == 0) {
-      m_pos += 4;
-      out = JsonValue{};
-      out.type = JsonValue::Type::Bool;
-      out.boolVal = true;
-      return true;
-    }
-    if (c == 'f' && m_src.compare(m_pos, 5, "false") == 0) {
-      m_pos += 5;
-      out = JsonValue{};
-      out.type = JsonValue::Type::Bool;
-      out.boolVal = false;
-      return true;
-    }
-    if (c == 'n' && m_src.compare(m_pos, 4, "null") == 0) {
-      m_pos += 4;
-      out = JsonValue{};
-      out.type = JsonValue::Type::Null;
-      return true;
-    }
-    if (c == '-' || std::isdigit(static_cast<unsigned char>(c))) {
-      return parseNumber(out);
-    }
-    return false;
-  }
-
-  static void appendCodePointUtf8(uint32_t cp, std::string& out) {
-    if (cp <= 0x7F) {
-      out.push_back(static_cast<char>(cp));
-    } else if (cp <= 0x7FF) {
-      out.push_back(static_cast<char>(0xC0 | ((cp >> 6) & 0x1F)));
-      out.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
-    } else if (cp <= 0xFFFF) {
-      out.push_back(static_cast<char>(0xE0 | ((cp >> 12) & 0x0F)));
-      out.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3F)));
-      out.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
-    } else {
-      out.push_back(static_cast<char>(0xF0 | ((cp >> 18) & 0x07)));
-      out.push_back(static_cast<char>(0x80 | ((cp >> 12) & 0x3F)));
-      out.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3F)));
-      out.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
-    }
-  }
-
-  bool parseHex4(uint32_t& val) {
-    if (m_pos + 4 > m_src.size()) {
-      return false;
-    }
-    val = 0;
-    for (int i = 0; i < 4; ++i) {
-      const char c = m_src[m_pos++];
-      val <<= 4;
-      if (c >= '0' && c <= '9') {
-        val |= static_cast<uint32_t>(c - '0');
-      } else if (c >= 'a' && c <= 'f') {
-        val |= static_cast<uint32_t>(10 + (c - 'a'));
-      } else if (c >= 'A' && c <= 'F') {
-        val |= static_cast<uint32_t>(10 + (c - 'A'));
-      } else {
-        return false;
-      }
-    }
-    return true;
-  }
-
-  bool parseString(std::string& out) {
-    if (m_pos >= m_src.size() || m_src[m_pos] != '"') {
-      return false;
-    }
-    ++m_pos;
-    out.clear();
-    while (m_pos < m_src.size()) {
-      const char c = m_src[m_pos++];
-      if (c == '"') {
-        return true;
-      }
-      if (c == '\\') {
-        if (m_pos >= m_src.size()) {
-          return false;
-        }
-        const char esc = m_src[m_pos++];
-        switch (esc) {
-          case '"':
-          case '\\':
-          case '/':
-            out.push_back(esc);
-            break;
-          case 'b':
-            out.push_back('\b');
-            break;
-          case 'f':
-            out.push_back('\f');
-            break;
-          case 'n':
-            out.push_back('\n');
-            break;
-          case 'r':
-            out.push_back('\r');
-            break;
-          case 't':
-            out.push_back('\t');
-            break;
-          case 'u': {
-            uint32_t cp = 0;
-            if (!parseHex4(cp)) {
-              return false;
-            }
-            if (cp >= 0xD800 && cp <= 0xDBFF && m_pos + 2 <= m_src.size() && m_src[m_pos] == '\\'
-                && m_src[m_pos + 1] == 'u') {
-              m_pos += 2;
-              uint32_t low = 0;
-              if (!parseHex4(low) || low < 0xDC00 || low > 0xDFFF) {
-                return false;
-              }
-              cp = 0x10000 + (((cp - 0xD800) << 10) | (low - 0xDC00));
-            }
-            appendCodePointUtf8(cp, out);
-            break;
-          }
-          default:
-            return false;
-        }
-      } else {
-        out.push_back(c);
-      }
-    }
-    return false;
-  }
-
-  bool parseNumber(JsonValue& out) {
-    const size_t start = m_pos;
-    if (m_src[m_pos] == '-') {
-      ++m_pos;
-    }
-    if (m_pos >= m_src.size() || !std::isdigit(static_cast<unsigned char>(m_src[m_pos]))) {
-      return false;
-    }
-    while (m_pos < m_src.size() && std::isdigit(static_cast<unsigned char>(m_src[m_pos]))) {
-      ++m_pos;
-    }
-    bool isFloat = false;
-    if (m_pos < m_src.size() && m_src[m_pos] == '.') {
-      isFloat = true;
-      ++m_pos;
-      if (m_pos >= m_src.size() || !std::isdigit(static_cast<unsigned char>(m_src[m_pos]))) {
-        return false;
-      }
-      while (m_pos < m_src.size() && std::isdigit(static_cast<unsigned char>(m_src[m_pos]))) {
-        ++m_pos;
-      }
-    }
-    if (m_pos < m_src.size() && (m_src[m_pos] == 'e' || m_src[m_pos] == 'E')) {
-      isFloat = true;
-      ++m_pos;
-      if (m_pos < m_src.size() && (m_src[m_pos] == '+' || m_src[m_pos] == '-')) {
-        ++m_pos;
-      }
-      if (m_pos >= m_src.size() || !std::isdigit(static_cast<unsigned char>(m_src[m_pos]))) {
-        return false;
-      }
-      while (m_pos < m_src.size() && std::isdigit(static_cast<unsigned char>(m_src[m_pos]))) {
-        ++m_pos;
-      }
-    }
-
-    const std::string token = m_src.substr(start, m_pos - start);
-    char* end = nullptr;
-    const double d = std::strtod(token.c_str(), &end);
-    if (end != token.c_str() + token.size()) {
-      return false;
-    }
-    out = JsonValue{};
-    out.type = JsonValue::Type::Number;
-    out.numVal = d;
-    if (!isFloat) {
-      char* endInt = nullptr;
-      const long long iv = std::strtoll(token.c_str(), &endInt, 10);
-      if (endInt == token.c_str() + token.size()) {
-        out.isInt = true;
-        out.intVal = iv;
-      }
-    }
-    return true;
-  }
-
-  bool parseArray(JsonValue& out) {
-    if (m_pos >= m_src.size() || m_src[m_pos] != '[') {
-      return false;
-    }
-    ++m_pos;
-    out = JsonValue{};
-    out.type = JsonValue::Type::Array;
-    skipWs();
-    if (m_pos < m_src.size() && m_src[m_pos] == ']') {
-      ++m_pos;
-      return true;
-    }
-    for (;;) {
-      JsonValue elem;
-      if (!parseValue(elem)) {
-        return false;
-      }
-      out.arrayVal.push_back(std::move(elem));
-      skipWs();
-      if (m_pos >= m_src.size()) {
-        return false;
-      }
-      if (m_src[m_pos] == ']') {
-        ++m_pos;
-        return true;
-      }
-      if (m_src[m_pos] != ',') {
-        return false;
-      }
-      ++m_pos;
-    }
-  }
-
-  bool parseObject(JsonValue& out) {
-    if (m_pos >= m_src.size() || m_src[m_pos] != '{') {
-      return false;
-    }
-    ++m_pos;
-    out = JsonValue{};
-    out.type = JsonValue::Type::Object;
-    skipWs();
-    if (m_pos < m_src.size() && m_src[m_pos] == '}') {
-      ++m_pos;
-      return true;
-    }
-    for (;;) {
-      skipWs();
-      std::string key;
-      if (!parseString(key)) {
-        return false;
-      }
-      skipWs();
-      if (m_pos >= m_src.size() || m_src[m_pos] != ':') {
-        return false;
-      }
-      ++m_pos;
-      JsonValue val;
-      if (!parseValue(val)) {
-        return false;
-      }
-      out.objectVal[std::move(key)] = std::move(val);
-      skipWs();
-      if (m_pos >= m_src.size()) {
-        return false;
-      }
-      if (m_src[m_pos] == '}') {
-        ++m_pos;
-        return true;
-      }
-      if (m_src[m_pos] != ',') {
-        return false;
-      }
-      ++m_pos;
-    }
-  }
-
-  const std::string& m_src;
-  size_t m_pos = 0;
-};
 
 void sendJsonLine(const std::string& json) {
   std::fwrite(json.data(), 1, json.size(), stdout);
@@ -775,8 +428,8 @@ void handleList(int64_t reqId) {
   sendJsonLine(os.str());
 }
 
-void handleOpen(int64_t reqId, const JsonValue& req) {
-  const std::string sourceNameUtf8 = req.getString("source");
+void handleOpen(int64_t reqId, const twain_helper::JsonObject& req) {
+  const std::string sourceNameUtf8 = twain_helper::parseOpenSource(req);
   if (sourceNameUtf8.empty()) {
     sendError(reqId, "Missing 'source' parameter");
     return;
@@ -903,20 +556,18 @@ void handleOpen(int64_t reqId, const JsonValue& req) {
   sendJsonLine(os.str());
 }
 
-void handlePreview(int64_t reqId, const JsonValue& req) {
+void handlePreview(int64_t reqId, const twain_helper::JsonObject& req) {
   if (!g_activeSource) {
     sendError(reqId, "No scanner source is open");
     return;
   }
-  const std::string outputUtf8 = req.getString("output");
+  const twain_helper::PreviewParams params = twain_helper::parsePreviewParams(req);
+  const std::string& outputUtf8 = params.output;
   if (outputUtf8.empty()) {
     sendError(reqId, "Missing 'output' path");
     return;
   }
-  double dpi = req.getDouble("dpi", 100.0);
-  if (dpi <= 0.0) {
-    dpi = 100.0;
-  }
+  const double dpi = params.dpi;
 
   const std::wstring outW = utf8ToWide(outputUtf8);
   if (!ensureParentDirExists(outW)) {
@@ -979,19 +630,20 @@ void handlePreview(int64_t reqId, const JsonValue& req) {
   sendJsonLine(os.str());
 }
 
-void handleScan(int64_t reqId, const JsonValue& req) {
+void handleScan(int64_t reqId, const twain_helper::JsonObject& req) {
   if (!g_activeSource) {
     sendError(reqId, "No scanner source is open");
     return;
   }
-  const std::string outputUtf8 = req.getString("output");
+  const twain_helper::ScanParams params = twain_helper::parseScanParams(req, g_physWidthMm, g_physHeightMm);
+  const std::string& outputUtf8 = params.output;
   if (outputUtf8.empty()) {
     sendError(reqId, "Missing 'output' path");
     return;
   }
-  const double dpi = req.getDouble("dpi", 300.0);
-  const std::string color = req.getString("color", "rgb");
-  const bool showUI = req.getBool("showUI", false);
+  const double dpi = params.dpi;
+  const std::string& color = params.color;
+  const bool showUI = params.showUI;
 
   LONG pixelType = DTWAIN_PT_RGB;
   if (color == "bw") {
@@ -1000,23 +652,8 @@ void handleScan(int64_t reqId, const JsonValue& req) {
     pixelType = DTWAIN_PT_GRAY;
   }
 
-  bool hasArea = false;
-  double reqArea[4] = {0.0, 0.0, g_physWidthMm, g_physHeightMm};
-  if (const JsonValue* areaArr = req.get("areaMm")) {
-    if (areaArr->type == JsonValue::Type::Array && areaArr->arrayVal.size() == 4) {
-      bool valid = true;
-      for (size_t i = 0; i < 4; ++i) {
-        if (areaArr->arrayVal[i].type != JsonValue::Type::Number) {
-          valid = false;
-          break;
-        }
-        reqArea[i] = areaArr->arrayVal[i].numVal;
-      }
-      if (valid && reqArea[0] >= 0.0 && reqArea[1] >= 0.0 && reqArea[2] > reqArea[0] && reqArea[3] > reqArea[1]) {
-        hasArea = true;
-      }
-    }
-  }
+  const bool hasArea = params.hasArea;
+  const double* reqArea = params.areaMm;
 
   const std::wstring outW = utf8ToWide(outputUtf8);
   if (!ensureParentDirExists(outW)) {
@@ -1122,15 +759,21 @@ int wmain() {
       continue;
     }
 
-    JsonValue req;
-    JsonParser parser(line);
-    if (!parser.parse(req) || req.type != JsonValue::Type::Object) {
+    twain_helper::JsonObject req;
+    if (!twain_helper::parseRequestObject(line, req)) {
       sendError(-1, "Invalid JSON request");
       continue;
     }
 
-    const int64_t reqId = req.getInt64("id", -1);
-    const std::string cmd = req.getString("cmd");
+    int64_t reqId = -1;
+    std::string cmd;
+    try {
+      reqId = twain_helper::getInt64(req, "id", -1);
+      cmd = twain_helper::getString(req, "cmd");
+    } catch (const nlohmann::json::exception&) {
+      sendError(-1, "Invalid JSON request");
+      continue;
+    }
     if (cmd.empty()) {
       sendError(reqId, "Missing 'cmd' field");
       continue;
