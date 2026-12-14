@@ -10,12 +10,10 @@
 #include <XmlMarshaller.h>
 #include <XmlUnmarshaller.h>
 #include <foundation/Utils.h>
-#include "page_layout/CacheDrivenTask.h"
 #include "page_layout/Task.h"
 
 #include <utility>
 
-#include "CacheDrivenTask.h"
 #include "OrderBySizeProvider.h"
 #include "ProjectIdReader.h"
 #include "ProjectIdWriter.h"
@@ -59,10 +57,6 @@ std::shared_ptr<Task> Filter::createTask(const PageId& pageId,
                                          bool debug) {
   return std::make_shared<Task>(std::static_pointer_cast<Filter>(shared_from_this()), std::move(nextTask), m_settings,
                                 pageId, m_defaultParams->getDetectionOptions(), batch, debug);
-}
-
-std::shared_ptr<CacheDrivenTask> Filter::createCacheDrivenTask(std::shared_ptr<page_layout::CacheDrivenTask> nextTask) {
-  return std::make_shared<CacheDrivenTask>(m_settings, std::move(nextTask));
 }
 
 void Filter::loadDefaultSettings(const PageInfo& pageInfo, const SelectContentParams& defaults, Units units) {

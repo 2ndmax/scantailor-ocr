@@ -4,7 +4,6 @@ set(sources
     AbstractCommand.h
     AbstractFilter.h
     SettingsFilter.h
-    AbstractFilterDataCollector.h
     AbstractRelinker.h
     ApplicationSettings.cpp
     ApplicationSettings.h
@@ -17,8 +16,6 @@ set(sources
     BlackOnWhiteEstimator.h
     ColorModeDetector.cpp
     ColorModeDetector.h
-    CompositeCacheDrivenTask.h
-    ContentBoxCollector.h
     ContentMask.cpp
     ContentMask.h
     ContentSpanFinder.cpp
@@ -115,7 +112,6 @@ set(sources
     RelinkablePath.cpp
     RelinkablePath.h
     RelinkedKeys.h
-    ThumbnailCollector.h
     ThumbnailDataBase.h
     ThumbnailLoadResult.h
     ThumbnailPixmapCache.cpp

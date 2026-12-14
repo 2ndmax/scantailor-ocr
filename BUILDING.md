@@ -189,12 +189,12 @@ from the user interface:
 
 * `zones` – the picture and fill zones as data. It links only `foundation`.
 * `core_base` (`src/core/base`) – what the steps need from the core: types such as `PageId`,
-  `PageInfo` and `ImageSettings`, the interfaces `AbstractFilter` and the collectors, reading and
-  writing images, `ProjectPages`, and `ProjectIdReader`/`ProjectIdWriter`, through which a step
-  reads and writes the page and image IDs of the project file. It links Qt Core, Gui, Xml,
-  Network, OpenGL and Svg, but **not Qt Widgets**.
+  `PageInfo` and `ImageSettings`, `AbstractFilter`, reading and writing images, `ProjectPages`,
+  and `ProjectIdReader`/`ProjectIdWriter`, through which a step reads and writes the page and
+  image IDs of the project file. It links Qt Core, Gui, Xml, Network, OpenGL and Svg, but
+  **not Qt Widgets**.
 * One library per step (`fix_orientation`, `page_split`, `deskew`, `select_content`,
-  `page_layout`, `output`) – the step's processing: `Filter`, `Task`, `CacheDrivenTask`,
+  `page_layout`, `output`) – the step's processing: `Filter`, `Task`,
   settings, parameters and its default parameters. Each step links `core_base` and the next step
   of the chain `fix_orientation` → `page_split` → `deskew` → `select_content` → `page_layout` →
   `output`, because a step's `Task` hands its result to the `Task` of the next step. Like

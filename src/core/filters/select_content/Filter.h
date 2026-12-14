@@ -22,12 +22,10 @@ class QString;
 
 namespace page_layout {
 class Task;
-class CacheDrivenTask;
 }  // namespace page_layout
 
 namespace select_content {
 class Task;
-class CacheDrivenTask;
 
 class Filter : public SettingsFilter<Settings> {
   DECLARE_NON_COPYABLE(Filter)
@@ -46,8 +44,6 @@ class Filter : public SettingsFilter<Settings> {
                                    std::shared_ptr<page_layout::Task> nextTask,
                                    bool batch,
                                    bool debug);
-
-  std::shared_ptr<CacheDrivenTask> createCacheDrivenTask(std::shared_ptr<page_layout::CacheDrivenTask> nextTask);
 
   // For the options panel, which FilterUi builds from them.
   const std::shared_ptr<const SelectContentParams>& defaultParams() const { return m_defaultParams; }

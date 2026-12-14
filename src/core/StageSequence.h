@@ -31,7 +31,6 @@ class DefaultParams;
 class ProjectPages;
 class ProjectReader;
 class AbstractRelinker;
-class CompositeCacheDrivenTask;
 class OutputFileNameGenerator;
 class ThumbnailDataBase;
 class ThumbnailPixmapCache;
@@ -172,12 +171,6 @@ class StageSequence {
                               const AfterMarginsCallback& afterMargins = {},
                               const std::set<PageId>* selectedPages = nullptr,
                               int firstFilterIdx = 0) const;
-
-  /**
-   * The task that updates the thumbnails up to the step \p lastFilterIdx from the stored results.
-   */
-  std::shared_ptr<CompositeCacheDrivenTask> createCacheDrivenTask(int lastFilterIdx,
-                                                                  const OutputFileNameGenerator& outFileNameGen) const;
 
   std::unique_ptr<ThumbnailDataBase> cachedThumbnail(const PageInfo& page,
                                                      int lastFilterIdx,

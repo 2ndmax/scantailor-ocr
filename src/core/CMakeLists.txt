@@ -5,7 +5,6 @@ set(common_sources
     CliJsonHelpers.cpp CliJsonHelpers.h
     CommandLineRun.cpp CommandLineRun.h
     ConnectionManager.h
-    ContentBoxPropagator.cpp ContentBoxPropagator.h
     DefaultParams.cpp DefaultParams.h
     DefaultParamsProfileManager.cpp DefaultParamsProfileManager.h
     DefaultParamsProvider.cpp DefaultParamsProvider.h
@@ -89,7 +88,7 @@ function(add_processing_filter name)
   set(sources
       Filter.cpp Filter.h Settings.cpp Settings.h
       Task.cpp Task.h TaskResult.h ThumbnailData.h
-      CacheDrivenTask.cpp CacheDrivenTask.h Utils.cpp Utils.h
+      Utils.cpp Utils.h
       ${STAGE_CORE})
   set(ui_sources
       FilterUi.cpp ImageView.cpp ImageView.h

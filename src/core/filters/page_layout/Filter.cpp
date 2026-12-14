@@ -8,12 +8,10 @@
 #include "Units.h"
 
 #include <OrderByDeviationProvider.h>
-#include "output/CacheDrivenTask.h"
 #include "output/Task.h"
 
 #include <utility>
 
-#include "CacheDrivenTask.h"
 #include "Guide.h"
 #include "OrderBySizeProvider.h"
 #include "Params.h"
@@ -87,10 +85,6 @@ std::shared_ptr<Task> Filter::createTask(const PageId& pageId,
                                          const bool debug) {
   return std::make_shared<Task>(std::static_pointer_cast<Filter>(shared_from_this()), std::move(nextTask), m_settings,
                                 pageId, batch, debug);
-}
-
-std::shared_ptr<CacheDrivenTask> Filter::createCacheDrivenTask(std::shared_ptr<output::CacheDrivenTask> nextTask) {
-  return std::make_shared<CacheDrivenTask>(std::move(nextTask), m_settings);
 }
 
 void Filter::loadDefaultSettings(const PageInfo& pageInfo, const PageLayoutParams& defaults, Units units) {

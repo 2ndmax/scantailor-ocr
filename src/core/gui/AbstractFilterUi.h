@@ -35,8 +35,7 @@ class AbstractFilterUi {
   virtual void showResult(FilterResult& result, FilterUiInterface* ui) = 0;
 
   /**
-   * Draws the thumbnail that this step's CacheDrivenTask described, or returns null if \p data
-   * belongs to another step.
+   * Draws the thumbnail described for this step, or returns null if \p data belongs to another step.
    */
   virtual std::unique_ptr<QGraphicsItem> createThumbnail(const ThumbnailDataBase& data,
                                                          std::shared_ptr<ThumbnailPixmapCache> cache,

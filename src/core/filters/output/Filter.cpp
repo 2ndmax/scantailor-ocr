@@ -14,7 +14,6 @@
 #include <QPolygonF>
 #include <utility>
 
-#include "CacheDrivenTask.h"
 #include "ImageTransformation.h"
 #include "LastImageViewTab.h"
 #include "OrderByColorModeProvider.h"
@@ -87,10 +86,6 @@ std::shared_ptr<Task> Filter::createTask(const PageId& pageId,
   return std::make_shared<Task>(std::static_pointer_cast<Filter>(shared_from_this()), m_settings,
                                 std::move(thumbnailCache), pageId, outFileNameGen, m_lastTab->get(),
                                 *m_processingOptions, batch, debug);
-}
-
-std::shared_ptr<CacheDrivenTask> Filter::createCacheDrivenTask(const OutputFileNameGenerator& outFileNameGen) {
-  return std::make_shared<CacheDrivenTask>(m_settings, outFileNameGen);
 }
 
 void Filter::loadDefaultSettings(const PageInfo& pageInfo, const OutputOptions& defaults) {

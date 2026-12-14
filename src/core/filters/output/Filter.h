@@ -39,7 +39,6 @@ class QString;
 namespace output {
 class LastImageViewTab;
 class Task;
-class CacheDrivenTask;
 struct OutputGeometry;
 
 class Filter : public SettingsFilter<Settings> {
@@ -60,8 +59,6 @@ class Filter : public SettingsFilter<Settings> {
                                    const OutputFileNameGenerator& outFileNameGen,
                                    bool batch,
                                    bool debug);
-
-  std::shared_ptr<CacheDrivenTask> createCacheDrivenTask(const OutputFileNameGenerator& outFileNameGen);
 
   /** Whether the page is set to the "Mixed" colour mode. Used by the PDF export. */
   bool isMixedMode(const PageId& pageId) const;

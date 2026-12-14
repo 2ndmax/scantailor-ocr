@@ -26,12 +26,10 @@ class OrthogonalRotation;
 
 namespace deskew {
 class Task;
-class CacheDrivenTask;
 }  // namespace deskew
 
 namespace page_split {
 class Task;
-class CacheDrivenTask;
 
 class Params;
 
@@ -52,8 +50,6 @@ class Filter : public SettingsFilter<Settings> {
                                    std::shared_ptr<deskew::Task> nextTask,
                                    bool batchProcessing,
                                    bool debug);
-
-  std::shared_ptr<CacheDrivenTask> createCacheDrivenTask(std::shared_ptr<deskew::CacheDrivenTask> nextTask);
 
   void pageOrientationUpdate(const ImageId& imageId, const OrthogonalRotation& orientation);
 

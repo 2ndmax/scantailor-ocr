@@ -5,13 +5,11 @@
 #include "PageInfo.h"
 
 #include <OrderByDeviationProvider.h>
-#include "select_content/CacheDrivenTask.h"
 #include "select_content/Task.h"
 
 #include <utility>
 
 #include "AbstractRelinker.h"
-#include "CacheDrivenTask.h"
 #include "DeskewParams.h"
 #include "ProjectIdReader.h"
 #include "ProjectIdWriter.h"
@@ -66,11 +64,6 @@ std::shared_ptr<Task> Filter::createTask(const PageId& pageId,
                                 std::move(nextTask), pageId, m_processingOptions->blackOnWhiteDetection,
                                 m_defaultParams->isAutoOblique(), m_defaultParams->getDetection(), batchProcessing,
                                 debug);
-}
-
-std::shared_ptr<CacheDrivenTask> Filter::createCacheDrivenTask(
-    std::shared_ptr<select_content::CacheDrivenTask> nextTask) {
-  return std::make_shared<CacheDrivenTask>(m_settings, std::move(nextTask));
 }
 
 void Filter::loadDefaultSettings(const PageInfo& pageInfo, const DeskewParams& defaults) {

@@ -5,12 +5,10 @@
 #include "PageInfo.h"
 #include "PageSplitParams.h"
 
-#include "deskew/CacheDrivenTask.h"
 #include "deskew/Task.h"
 
 #include <utility>
 
-#include "CacheDrivenTask.h"
 #include "OrderBySplitTypeProvider.h"
 #include "ProjectIdReader.h"
 #include "ProjectIdWriter.h"
@@ -92,10 +90,6 @@ std::shared_ptr<Task> Filter::createTask(const PageInfo& pageInfo,
                                          const bool debug) {
   return std::make_shared<Task>(std::static_pointer_cast<Filter>(shared_from_this()), m_settings, m_pages,
                                 std::move(nextTask), pageInfo, batchProcessing, debug);
-}
-
-std::shared_ptr<CacheDrivenTask> Filter::createCacheDrivenTask(std::shared_ptr<deskew::CacheDrivenTask> nextTask) {
-  return std::make_shared<CacheDrivenTask>(m_settings, m_pages, std::move(nextTask));
 }
 
 void Filter::loadDefaultSettings(const PageInfo& pageInfo, const page_split::PageSplitParams& defaults) {

@@ -20,12 +20,10 @@ class QString;
 
 namespace select_content {
 class Task;
-class CacheDrivenTask;
 }  // namespace select_content
 
 namespace deskew {
 class Task;
-class CacheDrivenTask;
 
 class Filter : public ImageSettingsFilter<Settings> {
   DECLARE_NON_COPYABLE(Filter)
@@ -44,8 +42,6 @@ class Filter : public ImageSettingsFilter<Settings> {
                                    std::shared_ptr<select_content::Task> nextTask,
                                    bool batchProcessing,
                                    bool debug);
-
-  std::shared_ptr<CacheDrivenTask> createCacheDrivenTask(std::shared_ptr<select_content::CacheDrivenTask> nextTask);
 
   // For the options panel, which FilterUi builds from them.
   const std::shared_ptr<const DeskewParams>& defaultParams() const { return m_defaultParams; }

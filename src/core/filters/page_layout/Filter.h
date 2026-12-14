@@ -25,12 +25,10 @@ class QRectF;
 
 namespace output {
 class Task;
-class CacheDrivenTask;
 }  // namespace output
 
 namespace page_layout {
 class Task;
-class CacheDrivenTask;
 
 class Filter : public SettingsFilter<Settings> {
   DECLARE_NON_COPYABLE(Filter)
@@ -62,8 +60,6 @@ class Filter : public SettingsFilter<Settings> {
                                    std::shared_ptr<output::Task> nextTask,
                                    bool batch,
                                    bool debug);
-
-  std::shared_ptr<CacheDrivenTask> createCacheDrivenTask(std::shared_ptr<output::CacheDrivenTask> nextTask);
 
   const std::shared_ptr<ProjectPages>& pages() const { return m_pages; }
 

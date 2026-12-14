@@ -4,13 +4,11 @@
 #include "Filter.h"
 #include "PageInfo.h"
 
-#include "page_split/CacheDrivenTask.h"
 #include "page_split/Task.h"
 
 #include <QCoreApplication>
 #include <utility>
 
-#include "CacheDrivenTask.h"
 #include "FixOrientationParams.h"
 #include "ImageSettings.h"
 #include "ImageTrim.h"
@@ -41,10 +39,6 @@ std::shared_ptr<Task> Filter::createTask(const PageId& pageId,
                                          const bool batchProcessing) {
   return std::make_shared<Task>(pageId, std::static_pointer_cast<Filter>(shared_from_this()), m_settings,
                                 m_imageSettings, std::move(nextTask), batchProcessing);
-}
-
-std::shared_ptr<CacheDrivenTask> Filter::createCacheDrivenTask(std::shared_ptr<page_split::CacheDrivenTask> nextTask) {
-  return std::make_shared<CacheDrivenTask>(m_settings, std::move(nextTask));
 }
 
 void Filter::writeParams(QDomDocument& doc, QDomElement& filterEl, const ImageId& imageId, int numericId) const {

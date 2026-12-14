@@ -29,22 +29,15 @@
 #include "ProjectPages.h"
 #include "ProjectReader.h"
 #include "ThreadBudget.h"
-#include "filters/deskew/CacheDrivenTask.h"
 #include "filters/deskew/Task.h"
-#include "filters/fix_orientation/CacheDrivenTask.h"
 #include "filters/fix_orientation/Settings.h"
 #include "filters/fix_orientation/Task.h"
-#include "filters/output/CacheDrivenTask.h"
-#include "filters/output/OutputStatusCollector.h"
 #include "filters/output/Task.h"
 #include "filters/output/Utils.h"
-#include "filters/page_layout/CacheDrivenTask.h"
 #include "filters/page_layout/Params.h"
 #include "filters/page_layout/Settings.h"
 #include "filters/page_layout/Task.h"
-#include "filters/page_split/CacheDrivenTask.h"
 #include "filters/page_split/Task.h"
-#include "filters/select_content/CacheDrivenTask.h"
 #include "filters/select_content/Task.h"
 
 StageSequence::StageSequence(const std::shared_ptr<ProjectPages>& pages)
@@ -512,21 +505,6 @@ StageSequence::ProcessAllResult StageSequence::processAll(const std::shared_ptr<
   }
   return result;
 }
-
-std::shared_ptr<CompositeCacheDrivenTask> StageSequence::createCacheDrivenTask(
-    const int lastFilterIdx,
-    const OutputFileNameGenerator& outFileNameGen) const {
-  assert(lastFilterIdx >= fixOrientationFilterIdx());
-  const auto step = [&](int index, const auto& filter, auto next) {
-    return lastFilterIdx >= index ? filter->createCacheDrivenTask(std::move(next)) : nullptr;
-  };
-  auto output = lastFilterIdx >= outputFilterIdx() ? m_outputFilter->createCacheDrivenTask(outFileNameGen) : nullptr;
-  auto layout = step(pageLayoutFilterIdx(), m_pageLayoutFilter, std::move(output));
-  auto content = step(selectContentFilterIdx(), m_selectContentFilter, std::move(layout));
-  auto deskew = step(deskewFilterIdx(), m_deskewFilter, std::move(content));
-  auto split = step(pageSplitFilterIdx(), m_pageSplitFilter, std::move(deskew));
-  return m_fixOrientationFilter->createCacheDrivenTask(std::move(split));
-}  // StageSequence::createCacheDrivenTask
 
 std::vector<ExportPage> StageSequence::pdfExportPages(const ProjectPages& pages,
                                                       const OutputFileNameGenerator& outFileNameGen) const {

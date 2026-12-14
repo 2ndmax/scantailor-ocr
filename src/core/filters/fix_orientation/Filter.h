@@ -19,12 +19,10 @@ class QDomElement;
 
 namespace page_split {
 class Task;
-class CacheDrivenTask;
 }  // namespace page_split
 
 namespace fix_orientation {
 class Task;
-class CacheDrivenTask;
 
 /**
  * \note All methods of this class except the destructor
@@ -45,8 +43,6 @@ class Filter : public ImageSettingsFilter<Settings> {
   std::shared_ptr<Task> createTask(const PageId& pageId,
                                    std::shared_ptr<page_split::Task> nextTask,
                                    bool batchProcessing);
-
-  std::shared_ptr<CacheDrivenTask> createCacheDrivenTask(std::shared_ptr<page_split::CacheDrivenTask> nextTask);
 
  private:
   void writeParams(QDomDocument& doc, QDomElement& filterEl, const ImageId& imageId, int numericId) const;
