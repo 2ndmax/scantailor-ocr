@@ -37,9 +37,9 @@ QString toString(Italic italic);
 /** What a test page looks like. The same index and seed always give the same page. */
 struct PageSpec {
   int index = 0;
-  /** The deskew angle that straightens the scan, in the sense of deskew::Task::findDeskewAngle(). */
+  /** The deskew angle that straightens the scan, in the sense of deskew::findDeskewAngle(). */
   double rotationDeg = 0;
-  /** The oblique angle that straightens the scan, in the sense of deskew::Task::findObliqueAngle(). */
+  /** The oblique angle that straightens the scan, in the sense of deskew::findObliqueAngle(). */
   double shearDeg = 0;
   ShearClass shearClass = ShearClass::NONE;
   /**

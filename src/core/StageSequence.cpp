@@ -30,14 +30,12 @@
 #include "ProjectPages.h"
 #include "ProjectReader.h"
 #include "ThreadBudget.h"
-#include "filters/deskew/Task.h"
 #include "filters/fix_orientation/Settings.h"
 #include "filters/output/Task.h"
 #include "filters/output/Utils.h"
 #include "filters/page_layout/Params.h"
 #include "filters/page_layout/Settings.h"
 #include "filters/page_layout/Task.h"
-#include "filters/page_split/Task.h"
 #include "filters/select_content/Task.h"
 
 StageSequence::StageSequence(const std::shared_ptr<ProjectPages>& pages)
@@ -50,7 +48,6 @@ StageSequence::StageSequence(const std::shared_ptr<ProjectPages>& pages)
       // DefaultParams holds, so in-place assignment (*m_defaultParams = ...)
       // propagates to them. Depends on DefaultParams only assigning in place.
       m_deskewFilter(std::make_shared<deskew::Filter>(
-          m_processingOptions,
           std::shared_ptr<const deskew::DeskewParams>(m_defaultParams, &m_defaultParams->getDeskewParams()))),
       m_selectContentFilter(std::make_shared<select_content::Filter>(
           std::shared_ptr<const select_content::SelectContentParams>(m_defaultParams,
@@ -130,6 +127,17 @@ BackgroundTaskPtr StageSequence::createTask(const PageInfo& page,
   job.fixOrientationImageSettings = m_fixOrientationFilter->imageSettings();
 
   if (lastFilterIdx >= pageSplitFilterIdx()) {
+    job.pageSplitSettings = m_pageSplitFilter->settings();
+    job.pageSplitPages = m_pageSplitFilter->pages();
+  }
+  if (lastFilterIdx >= deskewFilterIdx()) {
+    job.deskewSettings = m_deskewFilter->settings();
+    job.deskewImageSettings = m_deskewFilter->imageSettings();
+    const auto& deskewDefaults = m_deskewFilter->defaultParams();
+    job.deskew
+        = {m_processingOptions->blackOnWhiteDetection, deskewDefaults->isAutoOblique(), deskewDefaults->getDetection()};
+  }
+  if (lastFilterIdx >= selectContentFilterIdx()) {
     // Only the last interactive step produces debug images.
     const auto debugAt = [&](int index) { return !batch && debug && index == lastFilterIdx; };
     const auto step = [&](int index, const auto& filter, const auto& source, auto next) {
@@ -139,9 +147,7 @@ BackgroundTaskPtr StageSequence::createTask(const PageInfo& page,
                       ? m_outputFilter->createTask(page.id(), thumbnailCache, outFileNameGen, batch, !batch && debug)
                       : nullptr;
     auto layout = step(pageLayoutFilterIdx(), m_pageLayoutFilter, page.id(), std::move(output));
-    auto content = step(selectContentFilterIdx(), m_selectContentFilter, page.id(), std::move(layout));
-    auto deskew = step(deskewFilterIdx(), m_deskewFilter, page.id(), std::move(content));
-    job.remainingChain = step(pageSplitFilterIdx(), m_pageSplitFilter, page, std::move(deskew));
+    job.remainingChain = step(selectContentFilterIdx(), m_selectContentFilter, page.id(), std::move(layout));
   }
 
   return std::make_shared<LoadFileTask>(batch ? BackgroundTask::BATCH : BackgroundTask::INTERACTIVE, std::move(job));

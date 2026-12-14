@@ -24,13 +24,7 @@ class PageInfo;
 class ProjectPages;
 class OrthogonalRotation;
 
-namespace deskew {
-class Task;
-}  // namespace deskew
-
 namespace page_split {
-class Task;
-
 class Params;
 
 class Filter : public SettingsFilter<Settings> {
@@ -45,11 +39,6 @@ class Filter : public SettingsFilter<Settings> {
   QDomElement saveSettings(const ProjectIdWriter& writer, QDomDocument& doc) const override;
 
   void loadDefaultSettings(const PageInfo& pageInfo, const page_split::PageSplitParams& defaults);
-
-  std::shared_ptr<Task> createTask(const PageInfo& pageInfo,
-                                   std::shared_ptr<deskew::Task> nextTask,
-                                   bool batchProcessing,
-                                   bool debug);
 
   void pageOrientationUpdate(const ImageId& imageId, const OrthogonalRotation& orientation);
 

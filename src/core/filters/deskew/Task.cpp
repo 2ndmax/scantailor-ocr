@@ -13,63 +13,93 @@
 #include <ReduceThreshold.h>
 #include <SeedFill.h>
 #include <SkewFinder.h>
-#include <UnitsProvider.h>
 #include <UpscaleIntegerTimes.h>
 #include <imageproc/Grayscale.h>
 #include <imageproc/PolygonRasterizer.h>
 #include <imageproc/RotateOrthogonally.h>
 
+#include <QSize>
 #include <utility>
 
-#include "PageResult.h"
 #include "DebugImagesImpl.h"
 #include "Dpi.h"
 #include "Dpm.h"
-#include "Filter.h"
 #include "FilterData.h"
+#include "ImageSettings.h"
 #include "ObliqueFinder.h"
+#include "PageResult.h"
+#include "Settings.h"
 #include "TaskStatus.h"
-#include "select_content/Task.h"
 
 namespace deskew {
 using namespace imageproc;
 
-Task::Task(std::shared_ptr<Filter> filter,
-           std::shared_ptr<Settings> settings,
-           std::shared_ptr<ImageSettings> imageSettings,
-           std::shared_ptr<select_content::Task> nextTask,
-           const PageId& pageId,
-           const bool blackOnWhiteDetection,
-           const bool autoObliqueByDefault,
-           const SkewDetection defaultDetection,
-           const bool batchProcessing,
-           const bool debug)
-    : m_filter(std::move(filter)),
-      m_settings(std::move(settings)),
-      m_imageSettings(std::move(imageSettings)),
-      m_nextTask(std::move(nextTask)),
-      m_pageId(pageId),
-      m_blackOnWhiteDetection(blackOnWhiteDetection),
-      m_autoObliqueByDefault(autoObliqueByDefault),
-      m_defaultDetection(defaultDetection),
-      m_batchProcessing(batchProcessing) {
-  if (debug) {
-    m_dbg = std::make_unique<DebugImagesImpl>();
+namespace {
+int from150dpi(int size, int targetDpi) {
+  const int newSize = (size * targetDpi + 75) / 150;
+  if (newSize < 1) {
+    return 1;
   }
+  return newSize;
 }
 
-Task::~Task() = default;
+QSize from150dpi(const QSize& size, const Dpi& targetDpi) {
+  const int width = from150dpi(size.width(), targetDpi.horizontal());
+  const int height = from150dpi(size.height(), targetDpi.vertical());
+  return QSize(width, height);
+}
 
-FilterResultPtr Task::process(const TaskStatus& status, FilterData data) {
+void updateFilterData(const TaskStatus& status,
+                      FilterData& data,
+                      const PageId& pageId,
+                      ImageSettings& imageSettings,
+                      const bool blackOnWhiteDetection,
+                      DebugImages* dbg,
+                      const bool needUpdate) {
+  const std::unique_ptr<ImageSettings::PageParams> params = imageSettings.getPageParams(pageId);
+  if (!needUpdate && params) {
+    data.updateImageParams(*params);
+  } else {
+    const GrayImage& img = data.grayImage();
+    BinaryImage mask(img.size(), BLACK);
+    // The gray image isn't transformed yet.
+    PolygonRasterizer::fillExcept(mask, WHITE, data.xform().origPreCropArea(), Qt::WindingFill);
+    bool isBlackOnWhite = true;
+    if (blackOnWhiteDetection) {
+      isBlackOnWhite = BlackOnWhiteEstimator::isBlackOnWhite(data.grayImage(), data.xform(), status, dbg);
+    }
+    ImageSettings::PageParams newParams(BinaryThreshold::otsuThreshold(GrayscaleHistogram(img, mask)), isBlackOnWhite);
+
+    imageSettings.setPageParams(pageId, newParams);
+    data.updateImageParams(newParams);
+  }
+}
+}  // namespace
+
+FilterResultPtr process(const TaskStatus& status,
+                        FilterData& data,
+                        const PageId& pageId,
+                        const std::shared_ptr<Settings>& settings,
+                        const std::shared_ptr<ImageSettings>& imageSettings,
+                        const Options& options,
+                        std::shared_ptr<AbstractFilter> filter,
+                        const StepMode mode,
+                        const bool debug) {
   status.throwIfCancelled();
+
+  std::unique_ptr<DebugImages> dbg;
+  if ((mode == StepMode::INTERACTIVE_END) && debug) {
+    dbg = std::make_unique<DebugImagesImpl>();
+  }
 
   const Dependencies deps(data.xform().preCropArea(), data.xform().preRotation());
 
-  const std::unique_ptr<Params> previous(m_settings->getPageParams(m_pageId));
-  updateFilterData(status, data, !previous || !deps.matches(previous->dependencies()));
+  const std::unique_ptr<Params> previous(settings->getPageParams(pageId));
+  updateFilterData(status, data, pageId, *imageSettings, options.blackOnWhiteDetection, dbg.get(),
+                   !previous || !deps.matches(previous->dependencies()));
 
   const bool measure = !previous || previous->needsRemeasure(deps);
-  Params current(0, 0, deps, MODE_AUTO, MODE_MANUAL, m_defaultDetection);
+  Params current(0, 0, deps, MODE_AUTO, MODE_MANUAL, options.defaultDetection);
   if (!measure) {
     current = *previous;
     current.setDependencies(deps);
@@ -80,8 +110,8 @@ FilterResultPtr Task::process(const TaskStatus& status, FilterData data) {
     status.throwIfCancelled();
 
     // A pending page edit takes priority over the stored mode and the project default.
-    const bool autoOblique = m_settings->takePendingAutoOblique(m_pageId).value_or(
-        previous ? previous->autoOblique() : m_autoObliqueByDefault);
+    const bool autoOblique = settings->takePendingAutoOblique(pageId).value_or(previous ? previous->autoOblique()
+                                                                                        : options.autoObliqueByDefault);
     current.setObliqueMode(autoOblique ? MODE_AUTO : MODE_MANUAL);
     // Keep manual angles even for an empty crop. Unmeasurable automatic angles stay at zero.
     if (previous) {
@@ -99,8 +129,8 @@ FilterResultPtr Task::process(const TaskStatus& status, FilterData data) {
       BinaryImage rotatedImage(orthogonalRotation(
           BinaryImage(data.grayImageBlackOnWhite(), boundedImageArea, data.bwThresholdBlackOnWhite()),
           data.xform().preRotation().toDegrees()));
-      if (m_dbg) {
-        m_dbg->add(rotatedImage, "bw_rotated");
+      if (dbg) {
+        dbg->add(rotatedImage, "bw_rotated");
       }
 
       Dpm rawDpm(data.origImage());
@@ -110,8 +140,8 @@ FilterResultPtr Task::process(const TaskStatus& status, FilterData data) {
       }
       const Dpm rotatedDpm(data.xform().preRotation().rotate(rawDpm.toSize()));
       cleanup(status, rotatedImage, Dpi(rotatedDpm));
-      if (m_dbg) {
-        m_dbg->add(rotatedImage, "after_cleanup");
+      if (dbg) {
+        dbg->add(rotatedImage, "after_cleanup");
       }
 
       status.throwIfCancelled();
@@ -128,7 +158,7 @@ FilterResultPtr Task::process(const TaskStatus& status, FilterData data) {
     }
   }
 
-  m_settings->setPageParams(m_pageId, current);
+  settings->setPageParams(pageId, current);
   if (measure) {
     status.throwIfCancelled();
   }
@@ -137,17 +167,17 @@ FilterResultPtr Task::process(const TaskStatus& status, FilterData data) {
   newXform.setPostRotation(current.deskewAngle());
   newXform.setPostOblique(current.obliqueAngle());
 
-  if (m_nextTask) {
-    return m_nextTask->process(status, FilterData(data, newXform));
-  } else {
-    if (m_batchProcessing) {
-      return std::make_shared<PageResult>(m_filter, m_pageId);
-    }
-    return std::make_shared<TaskResult>(m_filter, std::move(m_dbg), data.origImage(), m_pageId, newXform, current);
+  if (mode == StepMode::CONTINUE) {
+    data.setXform(newXform);
+    return nullptr;
   }
-}  // Task::process
+  if (mode == StepMode::BATCH_END) {
+    return std::make_shared<PageResult>(std::move(filter), pageId);
+  }
+  return std::make_shared<TaskResult>(std::move(filter), std::move(dbg), data.origImage(), pageId, newXform, current);
+}
 
-void Task::cleanup(const TaskStatus& status, BinaryImage& image, const Dpi& dpi) {
+void cleanup(const TaskStatus& status, BinaryImage& image, const Dpi& dpi) {
   // We don't have to clean up every piece of garbage.
   // The only concern are the horizontal shadows, which we remove here.
 
@@ -182,11 +212,9 @@ void Task::cleanup(const TaskStatus& status, BinaryImage& image, const Dpi& dpi)
   status.throwIfCancelled();
 
   rasterOp<RopSubtract<RopDst, RopSrc>>(image, garbage);
-}  // Task::cleanup
+}
 
-std::optional<double> Task::findDeskewAngle(SkewFinder& skewFinder,
-                                            const BinaryImage& image,
-                                            const SkewDetection detection) {
+std::optional<double> findDeskewAngle(SkewFinder& skewFinder, const BinaryImage& image, const SkewDetection detection) {
   const Skew skew(detection == DETECT_TOP_EDGE ? skewFinder.findSkewFromTopEdge(image) : skewFinder.findSkew(image));
   if (skew.confidence() < Skew::GOOD_CONFIDENCE) {
     return std::nullopt;
@@ -194,45 +222,11 @@ std::optional<double> Task::findDeskewAngle(SkewFinder& skewFinder,
   return -skew.angle();
 }
 
-std::optional<double> Task::findObliqueAngle(const TaskStatus& status,
-                                             const BinaryImage& image,
-                                             const double deskewAngleDeg,
-                                             const double resolutionRatio) {
+std::optional<double> findObliqueAngle(const TaskStatus& status,
+                                       const BinaryImage& image,
+                                       const double deskewAngleDeg,
+                                       const double resolutionRatio) {
   // The text edges are measured along the lines, so the lines have to be horizontal first.
   return findObliqueFromTextEdges(deskewedMask(image, deskewAngleDeg, resolutionRatio), status, resolutionRatio);
-}
-
-int Task::from150dpi(int size, int targetDpi) {
-  const int newSize = (size * targetDpi + 75) / 150;
-  if (newSize < 1) {
-    return 1;
-  }
-  return newSize;
-}
-
-QSize Task::from150dpi(const QSize& size, const Dpi& targetDpi) {
-  const int width = from150dpi(size.width(), targetDpi.horizontal());
-  const int height = from150dpi(size.height(), targetDpi.vertical());
-  return QSize(width, height);
-}
-
-void Task::updateFilterData(const TaskStatus& status, FilterData& data, bool needUpdate) {
-  const std::unique_ptr<ImageSettings::PageParams> params = m_imageSettings->getPageParams(m_pageId);
-  if (!needUpdate && params) {
-    data.updateImageParams(*params);
-  } else {
-    const GrayImage& img = data.grayImage();
-    BinaryImage mask(img.size(), BLACK);
-    // The gray image isn't transformed yet.
-    PolygonRasterizer::fillExcept(mask, WHITE, data.xform().origPreCropArea(), Qt::WindingFill);
-    bool isBlackOnWhite = true;
-    if (m_blackOnWhiteDetection) {
-      isBlackOnWhite = BlackOnWhiteEstimator::isBlackOnWhite(data.grayImage(), data.xform(), status, m_dbg.get());
-    }
-    ImageSettings::PageParams newParams(BinaryThreshold::otsuThreshold(GrayscaleHistogram(img, mask)), isBlackOnWhite);
-
-    m_imageSettings->setPageParams(m_pageId, newParams);
-    data.updateImageParams(newParams);
-  }
 }
 }  // namespace deskew

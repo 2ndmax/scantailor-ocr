@@ -13,7 +13,7 @@ class BinaryImage;
 }  // namespace imageproc
 
 // Candidate oblique methods for the comparison. Each takes the page and the deskew angle found for
-// it, like deskew::Task::findObliqueAngle(), and returns the oblique angle in the same sense, or
+// it, like deskew::findObliqueAngle(), and returns the oblique angle in the same sense, or
 // nothing if the page does not show it clearly enough.
 //
 // Up to commit 73d7c64c the tool also measured, and then dropped: the sausage mask with the full

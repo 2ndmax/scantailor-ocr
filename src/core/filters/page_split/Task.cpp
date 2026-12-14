@@ -2,48 +2,60 @@
 // Use of this source code is governed by the GNU GPLv3 license that can be found in the LICENSE file.
 
 #include "Task.h"
-#include "TaskResult.h"
 
 #include <utility>
 
-#include "PageResult.h"
 #include "DebugImagesImpl.h"
-#include "Filter.h"
 #include "FilterData.h"
+#include "PageInfo.h"
 #include "PageLayoutAdapter.h"
 #include "PageLayoutEstimator.h"
+#include "PageResult.h"
 #include "ProjectPages.h"
 #include "Settings.h"
+#include "TaskResult.h"
 #include "TaskStatus.h"
 #include "Utils.h"
-#include "deskew/Task.h"
 
 namespace page_split {
+namespace {
+/**
+ * Stores \p origPreCropArea in the dependencies of \p params, which were read from
+ * a project file written before the trim was part of them.
+ */
+void recordPreCropArea(Settings& settings,
+                       const ImageId& imageId,
+                       const Params& params,
+                       const QPolygonF& origPreCropArea) {
+  // The split line of such a page is kept (see Dependencies::compatibleWith()), but from
+  // now on a change of the trim must be noticed.
+  Dependencies deps(params.dependencies());
+  deps.setPreCropArea(origPreCropArea);
+  Params newParams(params);
+  newParams.setDependencies(deps);
 
-Task::Task(std::shared_ptr<Filter> filter,
-           std::shared_ptr<Settings> settings,
-           std::shared_ptr<ProjectPages> pages,
-           std::shared_ptr<deskew::Task> nextTask,
-           const PageInfo& pageInfo,
-           const bool batchProcessing,
-           const bool debug)
-    : m_filter(std::move(filter)),
-      m_settings(std::move(settings)),
-      m_pages(std::move(pages)),
-      m_nextTask(std::move(nextTask)),
-      m_pageInfo(pageInfo),
-      m_batchProcessing(batchProcessing) {
-  if (debug) {
-    m_dbg = std::make_unique<DebugImagesImpl>();
-  }
+  Settings::UpdateAction update;
+  update.setParams(newParams);
+  settings.updatePage(imageId, update);
 }
+}  // namespace
 
-Task::~Task() = default;
-
-FilterResultPtr Task::process(const TaskStatus& status, const FilterData& data) {
+FilterResultPtr process(const TaskStatus& status,
+                        FilterData& data,
+                        const PageInfo& pageInfo,
+                        const std::shared_ptr<Settings>& settings,
+                        const std::shared_ptr<ProjectPages>& pages,
+                        std::shared_ptr<AbstractFilter> filter,
+                        const StepMode mode,
+                        const bool debug) {
   status.throwIfCancelled();
 
-  Settings::Record record(m_settings->getPageRecord(m_pageInfo.imageId()));
+  std::unique_ptr<DebugImages> dbg;
+  if ((mode == StepMode::INTERACTIVE_END) && debug) {
+    dbg = std::make_unique<DebugImagesImpl>();
+  }
+
+  Settings::Record record(settings->getPageRecord(pageInfo.imageId()));
   Dependencies deps(data.origImage().size(), data.xform().preRotation(), data.xform().origPreCropArea(),
                     record.combinedLayoutType());
 
@@ -62,8 +74,8 @@ FilterResultPtr Task::process(const TaskStatus& status, const FilterData& data) 
       if (!storedLayoutUsable || (record.combinedLayoutType() == AUTO_LAYOUT_TYPE)
           || (params->splitLineMode() == MODE_AUTO)) {
         newLayout = PageLayoutEstimator::estimatePageLayout(
-            record.combinedLayoutType(), m_settings->detectionMethod(m_pageInfo.imageId()), data.grayImage(),
-            data.xform(), data.bwThreshold(), m_dbg.get());
+            record.combinedLayoutType(), settings->detectionMethod(pageInfo.imageId()), data.grayImage(), data.xform(),
+            data.bwThreshold(), dbg.get());
 
         status.throwIfCancelled();
       } else {
@@ -71,8 +83,8 @@ FilterResultPtr Task::process(const TaskStatus& status, const FilterData& data) 
             = PageLayoutAdapter::adaptPageLayout(params->pageLayout(), data.xform().resultingRect(), allowFullPageCut);
         if (!Utils::everyPageHasArea(newLayout, data.xform())) {
           newLayout = PageLayoutEstimator::estimatePageLayout(
-              record.combinedLayoutType(), m_settings->detectionMethod(m_pageInfo.imageId()), data.grayImage(),
-              data.xform(), data.bwThreshold(), m_dbg.get());
+              record.combinedLayoutType(), settings->detectionMethod(pageInfo.imageId()), data.grayImage(),
+              data.xform(), data.bwThreshold(), dbg.get());
 
           status.throwIfCancelled();
           splitLineMode = MODE_AUTO;
@@ -86,7 +98,7 @@ FilterResultPtr Task::process(const TaskStatus& status, const FilterData& data) 
       PageLayoutAdapter::correctPageLayoutType(&correctedPageLayout, allowFullPageCut);
       if (correctedPageLayout.type() == params->pageLayout().type()) {
         if (!params->dependencies().hasPreCropArea()) {
-          recordPreCropArea(*params, deps.preCropArea());
+          recordPreCropArea(*settings, pageInfo.imageId(), *params, deps.preCropArea());
         }
         break;
       } else {
@@ -114,17 +126,8 @@ FilterResultPtr Task::process(const TaskStatus& status, const FilterData& data) 
 #endif
 
     bool conflict = false;
-    record = m_settings->conditionalUpdate(m_pageInfo.imageId(), update, &conflict);
+    record = settings->conditionalUpdate(pageInfo.imageId(), update, &conflict);
     if (conflict && !record.params()) {
-      // If there was a conflict, it means
-      // the record was updated by another
-      // thread somewhere between getPageRecord()
-      // and conditionalUpdate(). If that
-      // external update didn't leave page
-      // parameters clear, we are just going
-      // to use it's data, otherwise we need
-      // to process this page again for the
-      // new layout type.
       continue;
     }
     if (conflict) {
@@ -136,34 +139,22 @@ FilterResultPtr Task::process(const TaskStatus& status, const FilterData& data) 
   }
 
   const PageLayout& layout = record.params()->pageLayout();
-  m_pages->setLayoutTypeFor(m_pageInfo.imageId(), Utils::toPageLayoutType(layout));
+  pages->setLayoutTypeFor(pageInfo.imageId(), Utils::toPageLayoutType(layout));
 
-  if (m_nextTask != nullptr) {
+  if (mode == StepMode::CONTINUE) {
     ImageTransformation newXform(data.xform());
     // REVIEW-NOTE (2026-10): if the sub-page no longer matches the layout type, pageOutline() is empty and the whole
     // image is passed on -> one run may process the full image for a page that is about to vanish. Not fixed because
     // the page list is corrected right after and a reschedule needs pipeline changes.
-    newXform.setPreCropArea(Utils::pageArea(layout, m_pageInfo.id().subPage(), newXform.preCropArea()));
-    return m_nextTask->process(status, FilterData(data, newXform));
+    newXform.setPreCropArea(Utils::pageArea(layout, pageInfo.id().subPage(), newXform.preCropArea()));
+    data.setXform(newXform);
+    return nullptr;
   }
-  if (m_batchProcessing) {
-    return std::make_shared<PageResult>(m_filter, m_pageInfo.id());
+  if (mode == StepMode::BATCH_END) {
+    return std::make_shared<PageResult>(std::move(filter), pageInfo.id());
   }
-  return std::make_shared<TaskResult>(m_filter, m_pages, std::move(m_dbg), data.origImage(), m_pageInfo, data.xform(),
-                                      Params(layout, deps, record.params()->splitLineMode()),
+  return std::make_shared<TaskResult>(std::move(filter), pages, std::move(dbg), data.origImage(), pageInfo,
+                                      data.xform(), Params(layout, deps, record.params()->splitLineMode()),
                                       record.combinedLayoutType() == AUTO_LAYOUT_TYPE);
-}  // Task::process
-
-void Task::recordPreCropArea(const Params& params, const QPolygonF& origPreCropArea) {
-  // The split line of such a page is kept (see Dependencies::compatibleWith()), but from
-  // now on a change of the trim must be noticed.
-  Dependencies deps(params.dependencies());
-  deps.setPreCropArea(origPreCropArea);
-  Params newParams(params);
-  newParams.setDependencies(deps);
-
-  Settings::UpdateAction update;
-  update.setParams(newParams);
-  m_settings->updatePage(m_pageInfo.imageId(), update);
 }
 }  // namespace page_split

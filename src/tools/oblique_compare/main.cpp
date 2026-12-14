@@ -71,24 +71,23 @@ struct ScanInput {
   int dpi = 0;
 };
 
-/** An oblique method: the angle in the sense of deskew::Task::findObliqueAngle(), or nothing. */
+/** An oblique method: the angle in the sense of deskew::findObliqueAngle(), or nothing. */
 struct Method {
   QString name;
   std::function<Finding(const ScanInput&)> find;
 };
 
 const std::vector<Method>& methods() {
-  static const std::vector<Method> METHODS
-      = {{QStringLiteral("program"),
-          [](const ScanInput& in) {
-            return Finding{deskew::Task::findObliqueAngle(NullTaskStatus(), in.cleaned, in.deskewAngleDeg, 1.0),
-                           std::nullopt};
-          }},
-         {QStringLiteral("(c2) edges"), [](const ScanInput& in) { return edgeFit(in.cleaned, in.deskewAngleDeg); }},
-         {QStringLiteral("(d) stroke direction"),
-          [](const ScanInput& in) { return strokeDirection(in.gray, in.deskewAngleDeg, in.dpi); }},
-         {QStringLiteral("(e) edges, else stroke direction"),
-          [](const ScanInput& in) { return edgesThenStrokes(in.cleaned, in.gray, in.deskewAngleDeg, in.dpi); }}};
+  static const std::vector<Method> METHODS = {
+      {QStringLiteral("program"),
+       [](const ScanInput& in) {
+         return Finding{deskew::findObliqueAngle(NullTaskStatus(), in.cleaned, in.deskewAngleDeg, 1.0), std::nullopt};
+       }},
+      {QStringLiteral("(c2) edges"), [](const ScanInput& in) { return edgeFit(in.cleaned, in.deskewAngleDeg); }},
+      {QStringLiteral("(d) stroke direction"),
+       [](const ScanInput& in) { return strokeDirection(in.gray, in.deskewAngleDeg, in.dpi); }},
+      {QStringLiteral("(e) edges, else stroke direction"),
+       [](const ScanInput& in) { return edgesThenStrokes(in.cleaned, in.gray, in.deskewAngleDeg, in.dpi); }}};
   return METHODS;
 }
 
@@ -104,7 +103,7 @@ struct Options {
 /** The black-and-white page the deskew step measures on, cleaned up like there. */
 BinaryImage cleanedPage(const QImage& scan, const int dpi) {
   BinaryImage image(scan, BinaryThreshold::otsuThreshold(scan));
-  deskew::Task::cleanup(NullTaskStatus(), image, Dpi(dpi, dpi));
+  deskew::cleanup(NullTaskStatus(), image, Dpi(dpi, dpi));
   return image;
 }
 
@@ -122,7 +121,7 @@ ScanMeasurement measureAll(const QImage& scan, const int dpi) {
   const BinaryImage image(cleanedPage(scan, dpi));
   SkewFinder skewFinder;
   ScanMeasurement result;
-  result.rotation = deskew::Task::findDeskewAngle(skewFinder, image, deskew::DETECT_CONTENT);
+  result.rotation = deskew::findDeskewAngle(skewFinder, image, deskew::DETECT_CONTENT);
   for (const Method& method : methods()) {
     QElapsedTimer timer;
     timer.start();

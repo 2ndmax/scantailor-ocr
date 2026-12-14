@@ -87,8 +87,8 @@ BOOST_AUTO_TEST_CASE(stored_split_line_that_leaves_a_page_no_area_is_found_again
                                               Qt::LeftToRight);
   const PageSequence sequence = pages->toPageSequence(PAGE_VIEW);
   BOOST_REQUIRE_EQUAL(sequence.numPages(), 2u);
-  Task task(nullptr, settings, pages, nullptr, sequence.pageAt(1), true, false);
-  task.process(NullTaskStatus(), data);
+  FilterData mutableData(data);
+  process(NullTaskStatus(), mutableData, sequence.pageAt(1), settings, pages, nullptr, StepMode::BATCH_END, false);
 
   const Settings::Record record = settings->getPageRecord(IMAGE);
   BOOST_REQUIRE(record.params());
@@ -110,9 +110,10 @@ BOOST_AUTO_TEST_CASE(page_plus_offcut_survives_second_task_run) {
     auto pages = std::make_shared<ProjectPages>(std::vector<ImageInfo>{ImageInfo(IMAGE, metadata, 1, false, false)},
                                                 Qt::LeftToRight);
     const PageSequence sequence = pages->toPageSequence(PAGE_VIEW);
-    Task task(nullptr, settings, pages, nullptr, sequence.pageAt(0), false, false);
-    task.process(NullTaskStatus(), data);
-    task.process(NullTaskStatus(), data);
+    FilterData d1(data);
+    process(NullTaskStatus(), d1, sequence.pageAt(0), settings, pages, nullptr, StepMode::INTERACTIVE_END, false);
+    FilterData d2(data);
+    process(NullTaskStatus(), d2, sequence.pageAt(0), settings, pages, nullptr, StepMode::INTERACTIVE_END, false);
 
     const Settings::Record record = settings->getPageRecord(IMAGE);
     BOOST_REQUIRE(record.params());
@@ -141,9 +142,10 @@ BOOST_AUTO_TEST_CASE(page_plus_offcut_survives_second_task_run) {
     auto pages = std::make_shared<ProjectPages>(std::vector<ImageInfo>{ImageInfo(IMAGE, metadata, 1, false, false)},
                                                 Qt::LeftToRight);
     const PageSequence sequence = pages->toPageSequence(PAGE_VIEW);
-    Task task(nullptr, settings, pages, nullptr, sequence.pageAt(0), false, false);
-    task.process(NullTaskStatus(), data);
-    task.process(NullTaskStatus(), data);
+    FilterData d1(data);
+    process(NullTaskStatus(), d1, sequence.pageAt(0), settings, pages, nullptr, StepMode::INTERACTIVE_END, false);
+    FilterData d2(data);
+    process(NullTaskStatus(), d2, sequence.pageAt(0), settings, pages, nullptr, StepMode::INTERACTIVE_END, false);
 
     const Settings::Record record = settings->getPageRecord(IMAGE);
     BOOST_REQUIRE(record.params());
@@ -176,8 +178,8 @@ BOOST_AUTO_TEST_CASE(two_pages_auto_split_reestimates_after_rotation) {
   auto pages = std::make_shared<ProjectPages>(std::vector<ImageInfo>{ImageInfo(IMAGE, metadata, 2, false, false)},
                                               Qt::LeftToRight);
   const PageSequence sequence = pages->toPageSequence(PAGE_VIEW);
-  Task task(nullptr, settings, pages, nullptr, sequence.pageAt(1), true, false);
-  task.process(NullTaskStatus(), baseData);
+  FilterData d1(baseData);
+  process(NullTaskStatus(), d1, sequence.pageAt(1), settings, pages, nullptr, StepMode::BATCH_END, false);
 
   const Settings::Record before = settings->getPageRecord(IMAGE);
   BOOST_REQUIRE(before.params());
@@ -189,7 +191,8 @@ BOOST_AUTO_TEST_CASE(two_pages_auto_split_reestimates_after_rotation) {
   OrthogonalRotation rot;
   rot.nextClockwiseDirection();
   rotatedXform.setPreRotation(rot);
-  task.process(NullTaskStatus(), FilterData(baseData, rotatedXform));
+  FilterData d2(baseData, rotatedXform);
+  process(NullTaskStatus(), d2, sequence.pageAt(1), settings, pages, nullptr, StepMode::BATCH_END, false);
 
   const Settings::Record after = settings->getPageRecord(IMAGE);
   BOOST_REQUIRE(after.params());

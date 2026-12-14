@@ -5,8 +5,6 @@
 #include "PageInfo.h"
 #include "PageSplitParams.h"
 
-#include "deskew/Task.h"
-
 #include <utility>
 
 #include "OrderBySplitTypeProvider.h"
@@ -14,7 +12,6 @@
 #include "ProjectIdWriter.h"
 #include "ProjectPages.h"
 #include "Settings.h"
-#include "Task.h"
 #include "Utils.h"
 
 namespace page_split {
@@ -82,14 +79,6 @@ void Filter::writeImageSettings(QDomDocument& doc,
     imageEl.appendChild(params->toXml(doc, "params"));
   }
   filterEl.appendChild(imageEl);
-}
-
-std::shared_ptr<Task> Filter::createTask(const PageInfo& pageInfo,
-                                         std::shared_ptr<deskew::Task> nextTask,
-                                         const bool batchProcessing,
-                                         const bool debug) {
-  return std::make_shared<Task>(std::static_pointer_cast<Filter>(shared_from_this()), m_settings, m_pages,
-                                std::move(nextTask), pageInfo, batchProcessing, debug);
 }
 
 void Filter::loadDefaultSettings(const PageInfo& pageInfo, const page_split::PageSplitParams& defaults) {

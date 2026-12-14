@@ -1,4 +1,4 @@
-add_processing_filter(page_split NEXT deskew
+add_processing_filter(page_split
   CORE
     SplitLineObject.h
     SplitDetectionMethod.cpp SplitDetectionMethod.h

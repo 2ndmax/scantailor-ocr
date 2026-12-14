@@ -7,30 +7,22 @@
 #include <QCoreApplication>
 #include <memory>
 
+#include "DeskewParams.h"
+#include "NonCopyable.h"
+#include "PageView.h"
 #include "Settings.h"
 #include "SettingsFilter.h"
 
-#include "DeskewParams.h"
-#include "FilterResult.h"
-#include "NonCopyable.h"
-#include "PageView.h"
-#include "ProcessingOptions.h"
-
 class QString;
 
-namespace select_content {
-class Task;
-}  // namespace select_content
-
 namespace deskew {
-class Task;
 
 class Filter : public ImageSettingsFilter<Settings> {
   DECLARE_NON_COPYABLE(Filter)
 
   Q_DECLARE_TR_FUNCTIONS(deskew::Filter)
  public:
-  Filter(std::shared_ptr<ProcessingOptions> processingOptions, std::shared_ptr<const DeskewParams> defaultParams);
+  explicit Filter(std::shared_ptr<const DeskewParams> defaultParams);
 
   QString getName() const override;
 
@@ -38,16 +30,10 @@ class Filter : public ImageSettingsFilter<Settings> {
 
   void loadDefaultSettings(const PageInfo& pageInfo, const DeskewParams& defaults);
 
-  std::shared_ptr<Task> createTask(const PageId& pageId,
-                                   std::shared_ptr<select_content::Task> nextTask,
-                                   bool batchProcessing,
-                                   bool debug);
-
   // For the options panel, which FilterUi builds from them.
   const std::shared_ptr<const DeskewParams>& defaultParams() const { return m_defaultParams; }
 
  private:
-  std::shared_ptr<ProcessingOptions> m_processingOptions;
   // The start values of the project.
   std::shared_ptr<const DeskewParams> m_defaultParams;
 };

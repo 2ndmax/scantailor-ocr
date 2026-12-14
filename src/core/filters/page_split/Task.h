@@ -7,57 +7,23 @@
 #include <memory>
 
 #include "FilterResult.h"
-#include "NonCopyable.h"
-#include "PageInfo.h"
 
-class TaskStatus;
+class AbstractFilter;
 class FilterData;
-class DebugImages;
+class PageInfo;
 class ProjectPages;
-class QImage;
-class QPolygonF;
-
-namespace deskew {
-class Task;
-}
+class TaskStatus;
 
 namespace page_split {
-class Filter;
 class Settings;
-class Params;
 
-class PageLayout;
-
-class Task {
-  DECLARE_NON_COPYABLE(Task)
-
- public:
-  Task(std::shared_ptr<Filter> filter,
-       std::shared_ptr<Settings> settings,
-       std::shared_ptr<ProjectPages> pages,
-       std::shared_ptr<deskew::Task> nextTask,
-       const PageInfo& pageInfo,
-       bool batchProcessing,
-       bool debug);
-
-  virtual ~Task();
-
-  FilterResultPtr process(const TaskStatus& status, const FilterData& data);
-
- private:
-  /**
-   * Stores \p origPreCropArea in the dependencies of \p params, which were read from
-   * a project file written before the trim was part of them.
-   */
-  void recordPreCropArea(const Params& params, const QPolygonF& origPreCropArea);
-
-  std::shared_ptr<Filter> m_filter;
-  std::shared_ptr<Settings> m_settings;
-  std::shared_ptr<ProjectPages> m_pages;
-  std::shared_ptr<deskew::Task> m_nextTask;
-  std::unique_ptr<DebugImages> m_dbg;
-  PageInfo m_pageInfo;
-  bool m_batchProcessing;
-};
+FilterResultPtr process(const TaskStatus& status,
+                        FilterData& data,
+                        const PageInfo& pageInfo,
+                        const std::shared_ptr<Settings>& settings,
+                        const std::shared_ptr<ProjectPages>& pages,
+                        std::shared_ptr<AbstractFilter> filter,
+                        StepMode mode,
+                        bool debug);
 }  // namespace page_split
 #endif  // ifndef SCANTAILOR_PAGE_SPLIT_TASK_H_

@@ -1,4 +1,4 @@
-add_processing_filter(deskew NEXT select_content
+add_processing_filter(deskew
   CORE
     DeskewParams.cpp DeskewParams.h
     Dependencies.cpp Dependencies.h

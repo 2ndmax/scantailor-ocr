@@ -7,7 +7,6 @@
 #include <QImage>
 #include <memory>
 
-#include "Filter.h"
 #include "PageViewResult.h"
 #include "Params.h"
 
@@ -18,7 +17,7 @@ namespace deskew {
  */
 class TaskResult : public PageViewResult {
  public:
-  TaskResult(std::shared_ptr<Filter> filter,
+  TaskResult(std::shared_ptr<AbstractFilter> filter,
              std::unique_ptr<DebugImages> dbgImg,
              const QImage& image,
              const PageId& pageId,

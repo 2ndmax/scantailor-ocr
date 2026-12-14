@@ -200,12 +200,12 @@ void deskewing(const Input& in) {
   BinaryImage rotated(orthogonalRotation(BinaryImage(data.grayImageBlackOnWhite(), data.bwThresholdBlackOnWhite()),
                                          in.rotation.toDegrees()));
   const Dpm rotatedDpm(in.rotation.rotate(Dpm(data.origImage()).toSize()));
-  deskew::Task::cleanup(status, rotated, Dpi(rotatedDpm));
+  deskew::cleanup(status, rotated, Dpi(rotatedDpm));
   SkewFinder skewFinder;
   skewFinder.setResolutionRatio(static_cast<double>(rotatedDpm.horizontal()) / rotatedDpm.vertical());
   const deskew::SkewDetection detection = (in.settings[0] & 1) ? deskew::DETECT_TOP_EDGE : deskew::DETECT_CONTENT;
-  const double angle = deskew::Task::findDeskewAngle(skewFinder, rotated, detection).value_or(0.0);
-  (void) deskew::Task::findObliqueAngle(status, rotated, angle, skewFinder.resolutionRatio());
+  const double angle = deskew::findDeskewAngle(skewFinder, rotated, detection).value_or(0.0);
+  (void) deskew::findObliqueAngle(status, rotated, angle, skewFinder.resolutionRatio());
 }
 
 // 3: the Split Pages step: the page layout for each layout type and detection method.

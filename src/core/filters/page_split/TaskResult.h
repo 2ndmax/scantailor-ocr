@@ -7,9 +7,8 @@
 #include <QImage>
 #include <memory>
 
-#include "Filter.h"
-#include "PageViewResult.h"
 #include "PageInfo.h"
+#include "PageViewResult.h"
 #include "Params.h"
 
 class ProjectPages;
@@ -21,7 +20,7 @@ namespace page_split {
  */
 class TaskResult : public PageViewResult {
  public:
-  TaskResult(std::shared_ptr<Filter> filter,
+  TaskResult(std::shared_ptr<AbstractFilter> filter,
              std::shared_ptr<ProjectPages> pages,
              std::unique_ptr<DebugImages> dbgImg,
              const QImage& image,

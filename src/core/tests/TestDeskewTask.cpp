@@ -47,9 +47,10 @@ std::unique_ptr<Params> runTask(const std::shared_ptr<Settings>& settings,
                                 const FilterData& data,
                                 const bool autoObliqueByDefault,
                                 const SkewDetection detection = DETECT_CONTENT) {
-  Task task(nullptr, settings, std::make_shared<ImageSettings>(), nullptr, PAGE, false, autoObliqueByDefault, detection,
-            true, false);
-  task.process(NullTaskStatus(), data);
+  FilterData mutableData(data);
+  const Options opts{false, autoObliqueByDefault, detection};
+  process(NullTaskStatus(), mutableData, PAGE, settings, std::make_shared<ImageSettings>(), opts, nullptr,
+          StepMode::BATCH_END, false);
   return settings->getPageParams(PAGE);
 }
 

@@ -155,7 +155,7 @@ BOOST_AUTO_TEST_CASE(filters_save_only_present_pages_and_keep_image_settings_sep
       </deskew>
     </filters>)xml")));
   fix_orientation::Filter orientation;
-  deskew::Filter skew(nullptr, nullptr);
+  deskew::Filter skew(nullptr);
   BOOST_CHECK(orientation.getView() == IMAGE_VIEW);
   BOOST_CHECK(skew.getView() == PAGE_VIEW);
   const auto save = [&](AbstractFilter& filter) {
