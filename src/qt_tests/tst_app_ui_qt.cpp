@@ -657,10 +657,10 @@ void TestAppUiQt::testSettingsDialogOpenToggleAndCommit() {
       settings.set(ApplicationSettings::CancelingSelectionQuestion, cancelQuestion);
       settings.set(ApplicationSettings::Units, units);
       UnitsProvider::getInstance().setUnits(unitsFromString(units));
-      settings.setDeskewDeviationCoef(deskewCoef);
-      settings.setDeskewDeviationThreshold(deskewThreshold);
-      settings.setThumbnailQuality(thumbQuality);
-      settings.setMaxLogicalThumbnailSize(thumbSize);
+      settings.set(ApplicationSettings::DeskewDeviationCoef, deskewCoef);
+      settings.set(ApplicationSettings::DeskewDeviationThreshold, deskewThreshold);
+      settings.set(ApplicationSettings::ThumbnailQuality, thumbQuality);
+      settings.set(ApplicationSettings::MaxLogicalThumbnailSize, thumbSize);
       settings.setDeskewHandleDistance(handleDistance);
       settings.setProcessingThreads(threads);
       ThreadBudget::setMaxThreads(budgetMaxThreads);
@@ -673,10 +673,10 @@ void TestAppUiQt::testSettingsDialogOpenToggleAndCommit() {
             settings.get(ApplicationSettings::SingleColumnThumbnailDisplay),
             settings.get(ApplicationSettings::CancelingSelectionQuestion),
             settings.get(ApplicationSettings::Units),
-            settings.getDeskewDeviationCoef(),
-            settings.getDeskewDeviationThreshold(),
-            settings.getThumbnailQuality(),
-            settings.getMaxLogicalThumbnailSize(),
+            settings.get(ApplicationSettings::DeskewDeviationCoef),
+            settings.get(ApplicationSettings::DeskewDeviationThreshold),
+            settings.get(ApplicationSettings::ThumbnailQuality),
+            settings.get(ApplicationSettings::MaxLogicalThumbnailSize),
             settings.getDeskewHandleDistance(),
             settings.getProcessingThreads(),
             ThreadBudget::maxThreads()};
@@ -745,10 +745,10 @@ void TestAppUiQt::testSettingsDialogOpenToggleAndCommit() {
     QCOMPARE(settings.get(ApplicationSettings::CancelingSelectionQuestion), restore.cancelQuestion);
     QCOMPARE(settings.get(ApplicationSettings::ColorScheme), restore.colorScheme);
     QCOMPARE(settings.get(ApplicationSettings::Units), restore.units);
-    QCOMPARE(settings.getDeskewDeviationCoef(), restore.deskewCoef);
-    QCOMPARE(settings.getDeskewDeviationThreshold(), restore.deskewThreshold);
-    QCOMPARE(settings.getThumbnailQuality(), restore.thumbQuality);
-    QCOMPARE(settings.getMaxLogicalThumbnailSize(), restore.thumbSize);
+    QCOMPARE(settings.get(ApplicationSettings::DeskewDeviationCoef), restore.deskewCoef);
+    QCOMPARE(settings.get(ApplicationSettings::DeskewDeviationThreshold), restore.deskewThreshold);
+    QCOMPARE(settings.get(ApplicationSettings::ThumbnailQuality), restore.thumbQuality);
+    QCOMPARE(settings.get(ApplicationSettings::MaxLogicalThumbnailSize), restore.thumbSize);
     QCOMPARE(settings.getDeskewHandleDistance(), restore.handleDistance);
     QCOMPARE(settings.getProcessingThreads(), restore.threads);
     QCOMPARE(ThreadBudget::maxThreads(), restore.budgetMaxThreads);
@@ -775,10 +775,10 @@ void TestAppUiQt::testSettingsDialogOpenToggleAndCommit() {
     QCOMPARE(settings.get(ApplicationSettings::ColorScheme), newColorScheme);
     QCOMPARE(settings.get(ApplicationSettings::Units), newUnits);
     QCOMPARE(UnitsProvider::getInstance().getUnits(), unitsFromString(newUnits));
-    QCOMPARE(settings.getDeskewDeviationCoef(), newDeskewCoef);
-    QCOMPARE(settings.getDeskewDeviationThreshold(), newDeskewThreshold);
-    QCOMPARE(settings.getThumbnailQuality(), QSize(newThumbQuality, newThumbQuality));
-    QCOMPARE(settings.getMaxLogicalThumbnailSize(), QSizeF(newThumbWidth, 192.0));
+    QCOMPARE(settings.get(ApplicationSettings::DeskewDeviationCoef), newDeskewCoef);
+    QCOMPARE(settings.get(ApplicationSettings::DeskewDeviationThreshold), newDeskewThreshold);
+    QCOMPARE(settings.get(ApplicationSettings::ThumbnailQuality), QSize(newThumbQuality, newThumbQuality));
+    QCOMPARE(settings.get(ApplicationSettings::MaxLogicalThumbnailSize), QSizeF(newThumbWidth, 192.0));
     QCOMPARE(settings.getDeskewHandleDistance(), newHandleDistance);
     QCOMPARE(settings.getProcessingThreads(), newThreads);
     QCOMPARE(ThreadBudget::maxThreads(), newThreads);

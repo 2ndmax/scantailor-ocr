@@ -75,19 +75,19 @@ SettingsDialog::SettingsDialog(QWidget* parent) : QDialog(parent) {
 
   ui.highlightDeviationCB->setChecked(settings.get(ApplicationSettings::HighlightDeviation));
 
-  ui.deskewDeviationCoefSB->setValue(settings.getDeskewDeviationCoef());
+  ui.deskewDeviationCoefSB->setValue(settings.get(ApplicationSettings::DeskewDeviationCoef));
   // In degrees, unlike the others, which are a percentage of the mean.
   ui.deskewDeviationThresholdSB->setSuffix(QString(QChar(0x00B0)));
-  ui.deskewDeviationThresholdSB->setValue(settings.getDeskewDeviationThreshold());
-  ui.selectContentDeviationCoefSB->setValue(settings.getSelectContentDeviationCoef());
-  ui.selectContentDeviationThresholdSB->setValue(settings.getSelectContentDeviationThreshold());
-  ui.marginsDeviationCoefSB->setValue(settings.getMarginsDeviationCoef());
-  ui.marginsDeviationThresholdSB->setValue(settings.getMarginsDeviationThreshold());
+  ui.deskewDeviationThresholdSB->setValue(settings.get(ApplicationSettings::DeskewDeviationThreshold));
+  ui.selectContentDeviationCoefSB->setValue(settings.get(ApplicationSettings::SelectContentDeviationCoef));
+  ui.selectContentDeviationThresholdSB->setValue(settings.get(ApplicationSettings::SelectContentDeviationThreshold));
+  ui.marginsDeviationCoefSB->setValue(settings.get(ApplicationSettings::MarginsDeviationCoef));
+  ui.marginsDeviationThresholdSB->setValue(settings.get(ApplicationSettings::MarginsDeviationThreshold));
 
   ui.autoSaveProjectCB->setChecked(settings.get(ApplicationSettings::AutoSaveProject));
 
-  ui.thumbnailQualitySB->setValue(settings.getThumbnailQuality().width());
-  ui.thumbnailSizeSB->setValue(settings.getMaxLogicalThumbnailSize().toSize().width());
+  ui.thumbnailQualitySB->setValue(settings.get(ApplicationSettings::ThumbnailQuality).width());
+  ui.thumbnailSizeSB->setValue(settings.get(ApplicationSettings::MaxLogicalThumbnailSize).toSize().width());
 
   ui.singleColumnThumbnailsCB->setChecked(settings.get(ApplicationSettings::SingleColumnThumbnailDisplay));
   ui.cancelingSelectionQuestionCB->setChecked(settings.get(ApplicationSettings::CancelingSelectionQuestion));
@@ -133,21 +133,21 @@ void SettingsDialog::commitChanges() {
     UnitsProvider::getInstance().setUnits(units);
   }
 
-  settings.setDeskewDeviationCoef(ui.deskewDeviationCoefSB->value());
-  settings.setDeskewDeviationThreshold(ui.deskewDeviationThresholdSB->value());
-  settings.setSelectContentDeviationCoef(ui.selectContentDeviationCoefSB->value());
-  settings.setSelectContentDeviationThreshold(ui.selectContentDeviationThresholdSB->value());
-  settings.setMarginsDeviationCoef(ui.marginsDeviationCoefSB->value());
-  settings.setMarginsDeviationThreshold(ui.marginsDeviationThresholdSB->value());
+  settings.set(ApplicationSettings::DeskewDeviationCoef, ui.deskewDeviationCoefSB->value());
+  settings.set(ApplicationSettings::DeskewDeviationThreshold, ui.deskewDeviationThresholdSB->value());
+  settings.set(ApplicationSettings::SelectContentDeviationCoef, ui.selectContentDeviationCoefSB->value());
+  settings.set(ApplicationSettings::SelectContentDeviationThreshold, ui.selectContentDeviationThresholdSB->value());
+  settings.set(ApplicationSettings::MarginsDeviationCoef, ui.marginsDeviationCoefSB->value());
+  settings.set(ApplicationSettings::MarginsDeviationThreshold, ui.marginsDeviationThresholdSB->value());
 
   {
     const int quality = ui.thumbnailQualitySB->value();
-    settings.setThumbnailQuality(QSize(quality, quality));
+    settings.set(ApplicationSettings::ThumbnailQuality, QSize(quality, quality));
   }
   {
     const double width = ui.thumbnailSizeSB->value();
     const double height = std::round((width * (16.0 / 25.0)) * 100) / 100;
-    settings.setMaxLogicalThumbnailSize(QSizeF(width, height));
+    settings.set(ApplicationSettings::MaxLogicalThumbnailSize, QSizeF(width, height));
   }
 
   settings.set(ApplicationSettings::SingleColumnThumbnailDisplay, ui.singleColumnThumbnailsCB->isChecked());

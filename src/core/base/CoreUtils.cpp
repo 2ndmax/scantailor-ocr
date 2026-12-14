@@ -73,7 +73,7 @@ QString CoreUtils::outputDirToThumbDir(const QString& outputDir) {
 }
 
 std::shared_ptr<ThumbnailPixmapCache> CoreUtils::createThumbnailCache(const QString& outputDir) {
-  const QSize maxPixmapSize = ApplicationSettings::getInstance().getThumbnailQuality();
+  const QSize maxPixmapSize = ApplicationSettings::getInstance().get(ApplicationSettings::ThumbnailQuality);
   const QString thumbsCachePath(outputDirToThumbDir(outputDir));
   return std::make_shared<ThumbnailPixmapCache>(thumbsCachePath, maxPixmapSize, 40, 5);
 }

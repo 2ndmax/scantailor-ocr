@@ -678,15 +678,17 @@ void OptionsWidget::connectColorControls() {
   m_links.bind(colorDetectionBtn, &QAbstractButton::clicked, this, [this] {
     openApplyDialog(tr("Detect Color Mode"), &OptionsWidget::colorModeDetectionRequested)->setThisPageIncluded(true);
   });
-  m_links.bind(colorDetectionMinColorSB, &QSpinBox::valueChanged, this,
-               [](int pct) { ApplicationSettings::getInstance().setColorDetectionMinColorShare(pct / 100.0); });
+  m_links.bind(colorDetectionMinColorSB, &QSpinBox::valueChanged, this, [](int pct) {
+    ApplicationSettings::getInstance().set(ApplicationSettings::ColorDetectionMinColorShare, pct / 100.0);
+  });
   m_links.bind(colorDetectionZonesCB, &QAbstractButton::clicked, this, [this](bool checked) {
     ApplicationSettings::getInstance().set(ApplicationSettings::ColorDetectionUsePictureZones, checked);
     colorDetectionMinPictureLabel->setEnabled(checked);
     colorDetectionMinPictureSB->setEnabled(checked);
   });
-  m_links.bind(colorDetectionMinPictureSB, &QSpinBox::valueChanged, this,
-               [](int pct) { ApplicationSettings::getInstance().setColorDetectionMinPictureShare(pct / 100.0); });
+  m_links.bind(colorDetectionMinPictureSB, &QSpinBox::valueChanged, this, [](int pct) {
+    ApplicationSettings::getInstance().set(ApplicationSettings::ColorDetectionMinPictureShare, pct / 100.0);
+  });
 
   m_links.bind(thresholdMethodBox, &QComboBox::currentIndexChanged, this, [this](int idx) {
     const auto method = static_cast<BinarizationMethod>(thresholdMethodBox->itemData(idx).toInt());

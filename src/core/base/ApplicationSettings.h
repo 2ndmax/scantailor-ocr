@@ -14,8 +14,8 @@
 #include <QSize>
 #include <QSizeF>
 #include <QString>
-#include <QStringList>
 #include <QVariant>
+#include <cmath>
 #include <type_traits>
 #include <utility>
 
@@ -45,15 +45,69 @@ class ApplicationSettings {
     }
   }
 
+  // Settings files can be damaged or edited by hand; rules recover valid values on read.
   struct DirectRule {
-    template <typename SettingT>
-    typename SettingT::ValueType fromVariant(const QVariant& raw, const SettingT& /*setting*/) const {
-      return convertVariant<typename SettingT::ValueType>(raw);
+    template <typename T>
+    T fromVariant(const QVariant& raw, const T& /*fallback*/) const {
+      return convertVariant<T>(raw);
     }
 
     template <typename SettingT>
     QVariant toStored(const typename SettingT::ValueType& value, const SettingT& /*setting*/) const {
       return QVariant::fromValue(value);
+    }
+  };
+
+  struct PositiveDoubleRule {
+    double fromVariant(const QVariant& raw, const double fallback) const {
+      const double v = raw.toDouble();
+      return (std::isfinite(v) && v > 0.0) ? v : fallback;
+    }
+
+    template <typename SettingT>
+    QVariant toStored(const double value, const SettingT& /*setting*/) const {
+      return value;
+    }
+  };
+
+  struct NonNegativeDoubleRule {
+    double fromVariant(const QVariant& raw, const double fallback) const {
+      const double v = raw.toDouble();
+      return (std::isfinite(v) && v >= 0.0) ? v : fallback;
+    }
+
+    template <typename SettingT>
+    QVariant toStored(const double value, const SettingT& /*setting*/) const {
+      return value;
+    }
+  };
+
+  struct PositiveSizeRule {
+    template <typename SizeT>
+    SizeT fromVariant(const QVariant& raw, const SizeT& fallback) const {
+      const SizeT size = convertVariant<SizeT>(raw);
+      return (size.width() > 0 && size.height() > 0) ? size : fallback;
+    }
+
+    template <typename SettingT>
+    QVariant toStored(const typename SettingT::ValueType& value, const SettingT& /*setting*/) const {
+      return QVariant::fromValue(value);
+    }
+  };
+
+  struct BoundedDoubleRule {
+    double minValue;
+    double maxValue;
+
+    double fromVariant(const QVariant& raw, const double fallback) const {
+      bool ok = false;
+      const double v = raw.toDouble(&ok);
+      return (ok && std::isfinite(v)) ? qBound(minValue, v, maxValue) : fallback;
+    }
+
+    template <typename SettingT>
+    QVariant toStored(const double value, const SettingT& setting) const {
+      return std::isfinite(value) ? qBound(minValue, value, maxValue) : setting.defaultValue();
     }
   };
 
@@ -94,6 +148,22 @@ class ApplicationSettings {
   inline static const Setting<QString> ColorScheme{"settings/color_scheme", QStringLiteral("dark")};
   inline static constexpr Setting<bool> AutoSaveProject{"settings/auto_save_project", false};
   inline static constexpr Setting<bool> HighlightDeviation{"settings/highlight_deviation", true};
+  inline static constexpr Setting<double, PositiveDoubleRule> DeskewDeviationCoef{"settings/deskew_deviation_coef",
+                                                                                  1.5};
+  inline static constexpr Setting<double, NonNegativeDoubleRule> DeskewDeviationThreshold{
+      "settings/deskew_deviation_threshold", 1.0};
+  inline static constexpr Setting<double, PositiveDoubleRule> SelectContentDeviationCoef{
+      "settings/select_content_deviation_coef", 0.35};
+  inline static constexpr Setting<double, NonNegativeDoubleRule> SelectContentDeviationThreshold{
+      "settings/select_content_deviation_threshold", 1.0};
+  inline static constexpr Setting<double, PositiveDoubleRule> MarginsDeviationCoef{"settings/margins_deviation_coef",
+                                                                                   0.35};
+  inline static constexpr Setting<double, NonNegativeDoubleRule> MarginsDeviationThreshold{
+      "settings/margins_deviation_threshold", 1.0};
+  inline static constexpr Setting<QSize, PositiveSizeRule> ThumbnailQuality{"settings/thumbnail_quality",
+                                                                            QSize(200, 200)};
+  inline static constexpr Setting<QSizeF, PositiveSizeRule> MaxLogicalThumbnailSize{"settings/max_logical_thumb_size",
+                                                                                    QSizeF(250, 160)};
   inline static constexpr Setting<bool> SingleColumnThumbnailDisplay{"settings/single_column_thumbnail_display", false};
   inline static const Setting<QString> Language{"settings/language", &defaultLanguage};
   inline static const Setting<QString> Units{"settings/units", QStringLiteral("mm")};
@@ -103,14 +173,20 @@ class ApplicationSettings {
   inline static constexpr Setting<bool> OutputShowGuides{"settings/output_show_guides", false};
   /** Show the rectangle of the margins in the Margins view; its corners then change the margins. */
   inline static constexpr Setting<bool> PageLayoutShowMiddleRect{"settings/page_layout_show_middle_rect", true};
+  inline static constexpr Setting<double, BoundedDoubleRule> ColorDetectionMinColorShare{
+      "settings/color_detection_min_color_share", kDefaultColorDetection.minColorShare, BoundedDoubleRule{0.0, 1.0}};
   inline static constexpr Setting<bool> ColorDetectionUsePictureZones{"settings/color_detection_use_picture_zones",
                                                                       kDefaultColorDetection.usePictureZones};
+  inline static constexpr Setting<double, BoundedDoubleRule> ColorDetectionMinPictureShare{
+      "settings/color_detection_min_picture_share", kDefaultColorDetection.minPictureShare,
+      BoundedDoubleRule{0.01, 0.95}};
 
   static ApplicationSettings& getInstance();
 
   template <typename T, typename Rule>
   T get(const Setting<T, Rule>& setting) const {
-    return setting.m_rule.fromVariant(readValue(setting.m_key, QVariant::fromValue(setting.defaultValue())), setting);
+    const T fallback = setting.defaultValue();
+    return setting.m_rule.fromVariant(readValue(setting.m_key, QVariant::fromValue(fallback)), fallback);
   }
 
   template <typename T, typename Rule>
@@ -122,38 +198,6 @@ class ApplicationSettings {
   QColor getAccentColor() const;
 
   void setAccentColor(const QColor& color);
-
-  double getDeskewDeviationCoef() const;
-
-  void setDeskewDeviationCoef(double value);
-
-  double getDeskewDeviationThreshold() const;
-
-  void setDeskewDeviationThreshold(double value);
-
-  double getSelectContentDeviationCoef() const;
-
-  void setSelectContentDeviationCoef(double value);
-
-  double getSelectContentDeviationThreshold() const;
-
-  void setSelectContentDeviationThreshold(double value);
-
-  double getMarginsDeviationCoef() const;
-
-  void setMarginsDeviationCoef(double value);
-
-  double getMarginsDeviationThreshold() const;
-
-  void setMarginsDeviationThreshold(double value);
-
-  QSize getThumbnailQuality() const;
-
-  void setThumbnailQuality(const QSize& quality);
-
-  QSizeF getMaxLogicalThumbnailSize() const;
-
-  void setMaxLogicalThumbnailSize(const QSizeF& size);
 
   /** Default zone creation mode: 0=polygonal (Z), 1=lasso (X), 2=rectangular (C). Issue #15. */
   int getDefaultZoneCreationMode() const;
@@ -169,8 +213,8 @@ class ApplicationSettings {
 
   void setDeskewHandleDistance(int percent);
 
-  static const int MIN_DESKEW_HANDLE_DISTANCE;
-  static const int MAX_DESKEW_HANDLE_DISTANCE;
+  static constexpr int MIN_DESKEW_HANDLE_DISTANCE = 30;
+  static constexpr int MAX_DESKEW_HANDLE_DISTANCE = 100;
 
   /**
    * The processor threads for all parallel work (see ThreadBudget), 1 to ThreadBudget::availableThreads().
@@ -180,54 +224,12 @@ class ApplicationSettings {
 
   void setProcessingThreads(int threads);
 
-  double getColorDetectionMinColorShare() const;
-
-  void setColorDetectionMinColorShare(double share);
-
-  double getColorDetectionMinPictureShare() const;
-
-  void setColorDetectionMinPictureShare(double share);
-
   ColorModeDetector::Options getColorDetectionOptions() const;
 
  private:
-  static inline QString getKey(const QString& keyName);
-
-  static const double DEFAULT_DESKEW_DEVIATION_COEF;
-  static const double DEFAULT_DESKEW_DEVIATION_THRESHOLD;
-  static const double DEFAULT_SELECT_CONTENT_DEVIATION_COEF;
-  static const double DEFAULT_SELECT_CONTENT_DEVIATION_THRESHOLD;
-  static const double DEFAULT_MARGINS_DEVIATION_COEF;
-  static const double DEFAULT_MARGINS_DEVIATION_THRESHOLD;
-  static const QSize DEFAULT_THUMBNAIL_QUALITY;
-  static const QSizeF DEFAULT_MAX_LOGICAL_THUMBNAIL_SIZE;
-
-  static const QString ROOT_KEY;
-  static const QString ACCENT_COLOR_KEY;
-  static const QString DESKEW_DEVIATION_COEF_KEY;
-  static const QString DESKEW_DEVIATION_THRESHOLD_KEY;
-  static const QString SELECT_CONTENT_DEVIATION_COEF_KEY;
-  static const QString SELECT_CONTENT_DEVIATION_THRESHOLD_KEY;
-  static const QString MARGINS_DEVIATION_COEF_KEY;
-  static const QString MARGINS_DEVIATION_THRESHOLD_KEY;
-  static const QString THUMBNAIL_QUALITY_KEY;
-  static const QString MAX_LOGICAL_THUMBNAIL_SIZE_KEY;
-  static const QString DEFAULT_ZONE_CREATION_MODE_KEY;
-  static const QString DESKEW_HANDLE_DISTANCE_KEY;
-  static const QString PROCESSING_THREADS_KEY;
-  static const QString COLOR_DETECTION_MIN_COLOR_SHARE_KEY;
-  static const QString COLOR_DETECTION_MIN_PICTURE_SHARE_KEY;
-
-  static const int DEFAULT_ZONE_CREATION_MODE;  // 0 = polygonal
-  static const int DEFAULT_DESKEW_HANDLE_DISTANCE;
-  static const double DEFAULT_COLOR_DETECTION_MIN_COLOR_SHARE;
-  static const double DEFAULT_COLOR_DETECTION_MIN_PICTURE_SHARE;
-
   QVariant readValue(const char* key, const QVariant& defaultValue) const;
-  QVariant readValue(const QString& key, const QVariant& defaultValue) const;
 
   void writeValue(const char* key, const QVariant& value);
-  void writeValue(const QString& key, const QVariant& value);
 
   // QSettings is only reentrant, not thread-safe. But the settings are read
   // from worker threads as well,

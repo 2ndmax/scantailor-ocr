@@ -180,7 +180,7 @@ MainWindow::MainWindow()
       m_closing(false) {
   ApplicationSettings& settings = ApplicationSettings::getInstance();
 
-  m_maxLogicalThumbSize = settings.getMaxLogicalThumbnailSize();
+  m_maxLogicalThumbSize = settings.get(ApplicationSettings::MaxLogicalThumbnailSize);
   m_deskewHandleDistance = settings.getDeskewHandleDistance();
   const ThumbnailSequence::ViewMode viewMode = settings.get(ApplicationSettings::SingleColumnThumbnailDisplay)
                                                    ? ThumbnailSequence::SINGLE_COLUMN
@@ -2049,7 +2049,7 @@ void MainWindow::onSettingsChanged(const bool needsRestart) {
   static_cast<Application*>(qApp)->installLanguage(settings.get(ApplicationSettings::Language));
 
   if (m_thumbnailCache) {
-    const QSize maxThumbSize = settings.getThumbnailQuality();
+    const QSize maxThumbSize = settings.get(ApplicationSettings::ThumbnailQuality);
     if (m_thumbnailCache->getMaxThumbSize() != maxThumbSize) {
       m_thumbnailCache->setMaxThumbSize(maxThumbSize);
     }
@@ -2061,7 +2061,7 @@ void MainWindow::onSettingsChanged(const bool needsRestart) {
   // No regression test because the tests don't create a MainWindow.
   updateThumbnailButtons();
 
-  const QSizeF maxLogicalThumbSize = settings.getMaxLogicalThumbnailSize();
+  const QSizeF maxLogicalThumbSize = settings.get(ApplicationSettings::MaxLogicalThumbnailSize);
   if (m_maxLogicalThumbSize != maxLogicalThumbSize) {
     m_maxLogicalThumbSize = maxLogicalThumbSize;
     updateMaxLogicalThumbSize();
@@ -3301,7 +3301,7 @@ void MainWindow::scaleThumbnails(int scaleFactor) {
   if (!m_maxLogicalThumbSizeUpdater.isActive()) {
     m_maxLogicalThumbSizeUpdater.start(350);
   }
-  ApplicationSettings::getInstance().setMaxLogicalThumbnailSize(m_maxLogicalThumbSize);
+  ApplicationSettings::getInstance().set(ApplicationSettings::MaxLogicalThumbnailSize, m_maxLogicalThumbSize);
 }
 
 void MainWindow::updateMaxLogicalThumbSize() {

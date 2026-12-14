@@ -81,14 +81,14 @@ BOOST_AUTO_TEST_CASE(test_all_26_defaults_when_keys_missing) {
   BOOST_CHECK(!s.getAccentColor().isValid());
   BOOST_CHECK_EQUAL(s.get(ApplicationSettings::AutoSaveProject), false);
   BOOST_CHECK_EQUAL(s.get(ApplicationSettings::HighlightDeviation), true);
-  BOOST_CHECK_CLOSE(s.getDeskewDeviationCoef(), 1.5, 1e-12);
-  BOOST_CHECK_CLOSE(s.getDeskewDeviationThreshold(), 1.0, 1e-12);
-  BOOST_CHECK_CLOSE(s.getSelectContentDeviationCoef(), 0.35, 1e-12);
-  BOOST_CHECK_CLOSE(s.getSelectContentDeviationThreshold(), 1.0, 1e-12);
-  BOOST_CHECK_CLOSE(s.getMarginsDeviationCoef(), 0.35, 1e-12);
-  BOOST_CHECK_CLOSE(s.getMarginsDeviationThreshold(), 1.0, 1e-12);
-  BOOST_CHECK(s.getThumbnailQuality() == QSize(200, 200));
-  BOOST_CHECK(s.getMaxLogicalThumbnailSize() == QSizeF(250, 160));
+  BOOST_CHECK_CLOSE(s.get(ApplicationSettings::DeskewDeviationCoef), 1.5, 1e-12);
+  BOOST_CHECK_CLOSE(s.get(ApplicationSettings::DeskewDeviationThreshold), 1.0, 1e-12);
+  BOOST_CHECK_CLOSE(s.get(ApplicationSettings::SelectContentDeviationCoef), 0.35, 1e-12);
+  BOOST_CHECK_CLOSE(s.get(ApplicationSettings::SelectContentDeviationThreshold), 1.0, 1e-12);
+  BOOST_CHECK_CLOSE(s.get(ApplicationSettings::MarginsDeviationCoef), 0.35, 1e-12);
+  BOOST_CHECK_CLOSE(s.get(ApplicationSettings::MarginsDeviationThreshold), 1.0, 1e-12);
+  BOOST_CHECK(s.get(ApplicationSettings::ThumbnailQuality) == QSize(200, 200));
+  BOOST_CHECK(s.get(ApplicationSettings::MaxLogicalThumbnailSize) == QSizeF(250, 160));
   BOOST_CHECK_EQUAL(s.get(ApplicationSettings::SingleColumnThumbnailDisplay), false);
   BOOST_CHECK_EQUAL(s.get(ApplicationSettings::Language).toStdString(), QLocale::system().name().toStdString());
   BOOST_CHECK_EQUAL(s.get(ApplicationSettings::Units).toStdString(), "mm");
@@ -99,9 +99,9 @@ BOOST_AUTO_TEST_CASE(test_all_26_defaults_when_keys_missing) {
   BOOST_CHECK_EQUAL(s.get(ApplicationSettings::PageLayoutShowMiddleRect), true);
   BOOST_CHECK_EQUAL(s.getDeskewHandleDistance(), 90);
   BOOST_CHECK_EQUAL(s.getProcessingThreads(), ThreadBudget::defaultThreads());
-  BOOST_CHECK_CLOSE(s.getColorDetectionMinColorShare(), 0.03, 1e-12);
+  BOOST_CHECK_CLOSE(s.get(ApplicationSettings::ColorDetectionMinColorShare), 0.03, 1e-12);
   BOOST_CHECK_EQUAL(s.get(ApplicationSettings::ColorDetectionUsePictureZones), false);
-  BOOST_CHECK_CLOSE(s.getColorDetectionMinPictureShare(), 0.05, 1e-12);
+  BOOST_CHECK_CLOSE(s.get(ApplicationSettings::ColorDetectionMinPictureShare), 0.05, 1e-12);
 
   const ColorModeDetector::Options cdOpts = s.getColorDetectionOptions();
   BOOST_CHECK_CLOSE(cdOpts.minColorShare, 0.03, 1e-12);
@@ -153,14 +153,14 @@ BOOST_AUTO_TEST_CASE(test_all_26_read_existing_ini_and_write_expected_keys) {
   BOOST_CHECK(s.getAccentColor() == QColor(QStringLiteral("#1188aa")));
   BOOST_CHECK_EQUAL(s.get(ApplicationSettings::AutoSaveProject), true);
   BOOST_CHECK_EQUAL(s.get(ApplicationSettings::HighlightDeviation), false);
-  BOOST_CHECK_CLOSE(s.getDeskewDeviationCoef(), 2.25, 1e-12);
-  BOOST_CHECK_CLOSE(s.getDeskewDeviationThreshold(), 2.5, 1e-12);
-  BOOST_CHECK_CLOSE(s.getSelectContentDeviationCoef(), 0.75, 1e-12);
-  BOOST_CHECK_CLOSE(s.getSelectContentDeviationThreshold(), 3.5, 1e-12);
-  BOOST_CHECK_CLOSE(s.getMarginsDeviationCoef(), 0.9, 1e-12);
-  BOOST_CHECK_CLOSE(s.getMarginsDeviationThreshold(), 4.25, 1e-12);
-  BOOST_CHECK(s.getThumbnailQuality() == QSize(320, 240));
-  BOOST_CHECK(s.getMaxLogicalThumbnailSize() == QSizeF(312.5, 199.75));
+  BOOST_CHECK_CLOSE(s.get(ApplicationSettings::DeskewDeviationCoef), 2.25, 1e-12);
+  BOOST_CHECK_CLOSE(s.get(ApplicationSettings::DeskewDeviationThreshold), 2.5, 1e-12);
+  BOOST_CHECK_CLOSE(s.get(ApplicationSettings::SelectContentDeviationCoef), 0.75, 1e-12);
+  BOOST_CHECK_CLOSE(s.get(ApplicationSettings::SelectContentDeviationThreshold), 3.5, 1e-12);
+  BOOST_CHECK_CLOSE(s.get(ApplicationSettings::MarginsDeviationCoef), 0.9, 1e-12);
+  BOOST_CHECK_CLOSE(s.get(ApplicationSettings::MarginsDeviationThreshold), 4.25, 1e-12);
+  BOOST_CHECK(s.get(ApplicationSettings::ThumbnailQuality) == QSize(320, 240));
+  BOOST_CHECK(s.get(ApplicationSettings::MaxLogicalThumbnailSize) == QSizeF(312.5, 199.75));
   BOOST_CHECK_EQUAL(s.get(ApplicationSettings::SingleColumnThumbnailDisplay), true);
   BOOST_CHECK_EQUAL(s.get(ApplicationSettings::Language).toStdString(), "de");
   BOOST_CHECK_EQUAL(s.get(ApplicationSettings::Units).toStdString(), "cm");
@@ -171,9 +171,9 @@ BOOST_AUTO_TEST_CASE(test_all_26_read_existing_ini_and_write_expected_keys) {
   BOOST_CHECK_EQUAL(s.get(ApplicationSettings::PageLayoutShowMiddleRect), false);
   BOOST_CHECK_EQUAL(s.getDeskewHandleDistance(), 45);
   BOOST_CHECK_EQUAL(s.getProcessingThreads(), 1);
-  BOOST_CHECK_CLOSE(s.getColorDetectionMinColorShare(), 0.22, 1e-12);
+  BOOST_CHECK_CLOSE(s.get(ApplicationSettings::ColorDetectionMinColorShare), 0.22, 1e-12);
   BOOST_CHECK_EQUAL(s.get(ApplicationSettings::ColorDetectionUsePictureZones), true);
-  BOOST_CHECK_CLOSE(s.getColorDetectionMinPictureShare(), 0.35, 1e-12);
+  BOOST_CHECK_CLOSE(s.get(ApplicationSettings::ColorDetectionMinPictureShare), 0.35, 1e-12);
 
   // 2. Write distinct values via ApplicationSettings setters and verify raw INI keys & preserved keys.
   const int targetThreads = (ThreadBudget::availableThreads() >= 2) ? 2 : 1;
@@ -182,14 +182,14 @@ BOOST_AUTO_TEST_CASE(test_all_26_read_existing_ini_and_write_expected_keys) {
   s.setAccentColor(QColor(QStringLiteral("#44aa22")));
   s.set(ApplicationSettings::AutoSaveProject, false);
   s.set(ApplicationSettings::HighlightDeviation, true);
-  s.setDeskewDeviationCoef(3.1);
-  s.setDeskewDeviationThreshold(0.5);
-  s.setSelectContentDeviationCoef(1.1);
-  s.setSelectContentDeviationThreshold(0.25);
-  s.setMarginsDeviationCoef(1.4);
-  s.setMarginsDeviationThreshold(0.75);
-  s.setThumbnailQuality(QSize(400, 400));
-  s.setMaxLogicalThumbnailSize(QSizeF(280.25, 179.5));
+  s.set(ApplicationSettings::DeskewDeviationCoef, 3.1);
+  s.set(ApplicationSettings::DeskewDeviationThreshold, 0.5);
+  s.set(ApplicationSettings::SelectContentDeviationCoef, 1.1);
+  s.set(ApplicationSettings::SelectContentDeviationThreshold, 0.25);
+  s.set(ApplicationSettings::MarginsDeviationCoef, 1.4);
+  s.set(ApplicationSettings::MarginsDeviationThreshold, 0.75);
+  s.set(ApplicationSettings::ThumbnailQuality, QSize(400, 400));
+  s.set(ApplicationSettings::MaxLogicalThumbnailSize, QSizeF(280.25, 179.5));
   s.set(ApplicationSettings::SingleColumnThumbnailDisplay, false);
   s.set(ApplicationSettings::Language, QStringLiteral("en"));
   s.set(ApplicationSettings::Units, QStringLiteral("px"));
@@ -200,9 +200,9 @@ BOOST_AUTO_TEST_CASE(test_all_26_read_existing_ini_and_write_expected_keys) {
   s.set(ApplicationSettings::PageLayoutShowMiddleRect, true);
   s.setDeskewHandleDistance(65);
   s.setProcessingThreads(targetThreads);
-  s.setColorDetectionMinColorShare(0.41);
+  s.set(ApplicationSettings::ColorDetectionMinColorShare, 0.41);
   s.set(ApplicationSettings::ColorDetectionUsePictureZones, false);
-  s.setColorDetectionMinPictureShare(0.52);
+  s.set(ApplicationSettings::ColorDetectionMinPictureShare, 0.52);
 
   QSettings checkRaw;
   checkRaw.sync();
@@ -252,30 +252,30 @@ BOOST_AUTO_TEST_CASE(test_validation_and_edge_cases) {
 
   // Deviation coefs: read validates (finite && > 0), setter stores value unchanged.
   for (const double bad : {0.0, -1.5, qnan, pinf, ninf}) {
-    s.setDeskewDeviationCoef(bad);
-    BOOST_CHECK_CLOSE(s.getDeskewDeviationCoef(), 1.5, 1e-12);
-    s.setSelectContentDeviationCoef(bad);
-    BOOST_CHECK_CLOSE(s.getSelectContentDeviationCoef(), 0.35, 1e-12);
-    s.setMarginsDeviationCoef(bad);
-    BOOST_CHECK_CLOSE(s.getMarginsDeviationCoef(), 0.35, 1e-12);
+    s.set(ApplicationSettings::DeskewDeviationCoef, bad);
+    BOOST_CHECK_CLOSE(s.get(ApplicationSettings::DeskewDeviationCoef), 1.5, 1e-12);
+    s.set(ApplicationSettings::SelectContentDeviationCoef, bad);
+    BOOST_CHECK_CLOSE(s.get(ApplicationSettings::SelectContentDeviationCoef), 0.35, 1e-12);
+    s.set(ApplicationSettings::MarginsDeviationCoef, bad);
+    BOOST_CHECK_CLOSE(s.get(ApplicationSettings::MarginsDeviationCoef), 0.35, 1e-12);
   }
-  s.setDeskewDeviationCoef(-3.0);
+  s.set(ApplicationSettings::DeskewDeviationCoef, -3.0);
   BOOST_CHECK_CLOSE(QSettings().value("settings/deskew_deviation_coef").toDouble(), -3.0, 1e-12);
 
   // Deviation thresholds: read validates (finite && >= 0), 0.0 is valid, setter stores unchanged.
-  s.setDeskewDeviationThreshold(0.0);
-  BOOST_CHECK_CLOSE(s.getDeskewDeviationThreshold(), 0.0, 1e-12);
-  s.setSelectContentDeviationThreshold(0.0);
-  BOOST_CHECK_CLOSE(s.getSelectContentDeviationThreshold(), 0.0, 1e-12);
-  s.setMarginsDeviationThreshold(0.0);
-  BOOST_CHECK_CLOSE(s.getMarginsDeviationThreshold(), 0.0, 1e-12);
+  s.set(ApplicationSettings::DeskewDeviationThreshold, 0.0);
+  BOOST_CHECK_CLOSE(s.get(ApplicationSettings::DeskewDeviationThreshold), 0.0, 1e-12);
+  s.set(ApplicationSettings::SelectContentDeviationThreshold, 0.0);
+  BOOST_CHECK_CLOSE(s.get(ApplicationSettings::SelectContentDeviationThreshold), 0.0, 1e-12);
+  s.set(ApplicationSettings::MarginsDeviationThreshold, 0.0);
+  BOOST_CHECK_CLOSE(s.get(ApplicationSettings::MarginsDeviationThreshold), 0.0, 1e-12);
   for (const double bad : {-0.1, -2.0, qnan, pinf, ninf}) {
-    s.setDeskewDeviationThreshold(bad);
-    BOOST_CHECK_CLOSE(s.getDeskewDeviationThreshold(), 1.0, 1e-12);
-    s.setSelectContentDeviationThreshold(bad);
-    BOOST_CHECK_CLOSE(s.getSelectContentDeviationThreshold(), 1.0, 1e-12);
-    s.setMarginsDeviationThreshold(bad);
-    BOOST_CHECK_CLOSE(s.getMarginsDeviationThreshold(), 1.0, 1e-12);
+    s.set(ApplicationSettings::DeskewDeviationThreshold, bad);
+    BOOST_CHECK_CLOSE(s.get(ApplicationSettings::DeskewDeviationThreshold), 1.0, 1e-12);
+    s.set(ApplicationSettings::SelectContentDeviationThreshold, bad);
+    BOOST_CHECK_CLOSE(s.get(ApplicationSettings::SelectContentDeviationThreshold), 1.0, 1e-12);
+    s.set(ApplicationSettings::MarginsDeviationThreshold, bad);
+    BOOST_CHECK_CLOSE(s.get(ApplicationSettings::MarginsDeviationThreshold), 1.0, 1e-12);
   }
   {
     QSettings raw;
@@ -283,47 +283,48 @@ BOOST_AUTO_TEST_CASE(test_validation_and_edge_cases) {
     raw.setValue("settings/deskew_deviation_threshold", QStringLiteral("abc"));
     raw.sync();
   }
-  BOOST_CHECK_CLOSE(s.getDeskewDeviationCoef(), 1.5, 1e-12);
-  BOOST_CHECK_CLOSE(s.getDeskewDeviationThreshold(), 0.0, 1e-12);  // Preserves Qt QVariant::toDouble() == 0.0
+  BOOST_CHECK_CLOSE(s.get(ApplicationSettings::DeskewDeviationCoef), 1.5, 1e-12);
+  BOOST_CHECK_CLOSE(s.get(ApplicationSettings::DeskewDeviationThreshold), 0.0,
+                    1e-12);  // Preserves Qt QVariant::toDouble() == 0.0
 
   // Thumbnail quality & max logical size: both dimensions must be > 0; decimals preserved on QSizeF.
   for (const QSize& badSize : {QSize(), QSize(0, 100), QSize(100, 0), QSize(-10, 50)}) {
-    s.setThumbnailQuality(badSize);
-    BOOST_CHECK(s.getThumbnailQuality() == QSize(200, 200));
+    s.set(ApplicationSettings::ThumbnailQuality, badSize);
+    BOOST_CHECK(s.get(ApplicationSettings::ThumbnailQuality) == QSize(200, 200));
   }
-  s.setThumbnailQuality(QSize(256, 128));
-  BOOST_CHECK(s.getThumbnailQuality() == QSize(256, 128));
+  s.set(ApplicationSettings::ThumbnailQuality, QSize(256, 128));
+  BOOST_CHECK(s.get(ApplicationSettings::ThumbnailQuality) == QSize(256, 128));
 
   for (const QSizeF& badSizeF : {QSizeF(), QSizeF(0.0, 100.0), QSizeF(100.0, -1.0), QSizeF(qnan, 100.0)}) {
-    s.setMaxLogicalThumbnailSize(badSizeF);
-    BOOST_CHECK(s.getMaxLogicalThumbnailSize() == QSizeF(250, 160));
+    s.set(ApplicationSettings::MaxLogicalThumbnailSize, badSizeF);
+    BOOST_CHECK(s.get(ApplicationSettings::MaxLogicalThumbnailSize) == QSizeF(250, 160));
   }
-  s.setMaxLogicalThumbnailSize(QSizeF(312.5, 199.75));
-  BOOST_CHECK(s.getMaxLogicalThumbnailSize() == QSizeF(312.5, 199.75));
+  s.set(ApplicationSettings::MaxLogicalThumbnailSize, QSizeF(312.5, 199.75));
+  BOOST_CHECK(s.get(ApplicationSettings::MaxLogicalThumbnailSize) == QSizeF(312.5, 199.75));
 
   // Color detection shares: non-finite / non-numeric -> default; out-of-range -> clamped on both read and write.
-  s.setColorDetectionMinColorShare(-0.2);
-  BOOST_CHECK_CLOSE(s.getColorDetectionMinColorShare(), 0.0, 1e-12);
+  s.set(ApplicationSettings::ColorDetectionMinColorShare, -0.2);
+  BOOST_CHECK_CLOSE(s.get(ApplicationSettings::ColorDetectionMinColorShare), 0.0, 1e-12);
   BOOST_CHECK_CLOSE(QSettings().value("settings/color_detection_min_color_share").toDouble(), 0.0, 1e-12);
-  s.setColorDetectionMinColorShare(1.5);
-  BOOST_CHECK_CLOSE(s.getColorDetectionMinColorShare(), 1.0, 1e-12);
-  s.setColorDetectionMinColorShare(qnan);
-  BOOST_CHECK_CLOSE(s.getColorDetectionMinColorShare(), 0.03, 1e-12);
+  s.set(ApplicationSettings::ColorDetectionMinColorShare, 1.5);
+  BOOST_CHECK_CLOSE(s.get(ApplicationSettings::ColorDetectionMinColorShare), 1.0, 1e-12);
+  s.set(ApplicationSettings::ColorDetectionMinColorShare, qnan);
+  BOOST_CHECK_CLOSE(s.get(ApplicationSettings::ColorDetectionMinColorShare), 0.03, 1e-12);
 
-  s.setColorDetectionMinPictureShare(0.005);
-  BOOST_CHECK_CLOSE(s.getColorDetectionMinPictureShare(), 0.01, 1e-12);
-  s.setColorDetectionMinPictureShare(1.2);
-  BOOST_CHECK_CLOSE(s.getColorDetectionMinPictureShare(), 0.95, 1e-12);
-  s.setColorDetectionMinPictureShare(pinf);
-  BOOST_CHECK_CLOSE(s.getColorDetectionMinPictureShare(), 0.05, 1e-12);
+  s.set(ApplicationSettings::ColorDetectionMinPictureShare, 0.005);
+  BOOST_CHECK_CLOSE(s.get(ApplicationSettings::ColorDetectionMinPictureShare), 0.01, 1e-12);
+  s.set(ApplicationSettings::ColorDetectionMinPictureShare, 1.2);
+  BOOST_CHECK_CLOSE(s.get(ApplicationSettings::ColorDetectionMinPictureShare), 0.95, 1e-12);
+  s.set(ApplicationSettings::ColorDetectionMinPictureShare, pinf);
+  BOOST_CHECK_CLOSE(s.get(ApplicationSettings::ColorDetectionMinPictureShare), 0.05, 1e-12);
   {
     QSettings raw;
     raw.setValue("settings/color_detection_min_color_share", QStringLiteral("abc"));
     raw.setValue("settings/color_detection_min_picture_share", -2.0);
     raw.sync();
   }
-  BOOST_CHECK_CLOSE(s.getColorDetectionMinColorShare(), 0.03, 1e-12);
-  BOOST_CHECK_CLOSE(s.getColorDetectionMinPictureShare(), 0.01, 1e-12);
+  BOOST_CHECK_CLOSE(s.get(ApplicationSettings::ColorDetectionMinColorShare), 0.03, 1e-12);
+  BOOST_CHECK_CLOSE(s.get(ApplicationSettings::ColorDetectionMinPictureShare), 0.01, 1e-12);
 
   // Special case 1: accent_color
   s.setAccentColor(QColor());
@@ -387,15 +388,15 @@ BOOST_AUTO_TEST_CASE(test_color_detection_options_from_settings_affect_detector)
   drawColorTestBar(page, 520, 1620, QColor(20, 20, 20));
 
   ApplicationSettings& s = ApplicationSettings::getInstance();
-  s.setColorDetectionMinColorShare(0.03);
+  s.set(ApplicationSettings::ColorDetectionMinColorShare, 0.03);
   s.set(ApplicationSettings::ColorDetectionUsePictureZones, false);
-  s.setColorDetectionMinPictureShare(0.05);
+  s.set(ApplicationSettings::ColorDetectionMinPictureShare, 0.05);
   BOOST_CHECK(ColorModeDetector::detect(page, s.getColorDetectionOptions(), NullTaskStatus())
               == ColorModeDetector::Mode::Color);
 
-  s.setColorDetectionMinColorShare(0.40);
+  s.set(ApplicationSettings::ColorDetectionMinColorShare, 0.40);
   s.set(ApplicationSettings::ColorDetectionUsePictureZones, true);
-  s.setColorDetectionMinPictureShare(0.50);
+  s.set(ApplicationSettings::ColorDetectionMinPictureShare, 0.50);
   const ColorModeDetector::Options modified = s.getColorDetectionOptions();
   BOOST_CHECK_CLOSE(modified.minColorShare, 0.40, 1e-12);
   BOOST_CHECK_EQUAL(modified.usePictureZones, true);
@@ -406,8 +407,8 @@ BOOST_AUTO_TEST_CASE(test_color_detection_options_from_settings_affect_detector)
 BOOST_AUTO_TEST_CASE(test_concurrent_background_thread_access) {
   const ScopedSettingsCleanup cleanup;
   ApplicationSettings& s = ApplicationSettings::getInstance();
-  s.setDeskewDeviationCoef(1.75);
-  s.setDeskewDeviationThreshold(2.0);
+  s.set(ApplicationSettings::DeskewDeviationCoef, 1.75);
+  s.set(ApplicationSettings::DeskewDeviationThreshold, 2.0);
   s.set(ApplicationSettings::HighlightDeviation, true);
 
   std::atomic<bool> failed{false};
@@ -416,11 +417,11 @@ BOOST_AUTO_TEST_CASE(test_concurrent_background_thread_access) {
     threads.emplace_back([&s, &failed, t]() {
       for (int i = 0; i < 300; ++i) {
         if (t % 2 == 0) {
-          s.setDeskewDeviationCoef(1.5 + (i % 5) * 0.25);
+          s.set(ApplicationSettings::DeskewDeviationCoef, 1.5 + (i % 5) * 0.25);
           s.set(ApplicationSettings::HighlightDeviation, (i % 2) == 0);
         }
-        const double coef = s.getDeskewDeviationCoef();
-        const double thresh = s.getDeskewDeviationThreshold();
+        const double coef = s.get(ApplicationSettings::DeskewDeviationCoef);
+        const double thresh = s.get(ApplicationSettings::DeskewDeviationThreshold);
         if (!std::isfinite(coef) || (coef <= 0.0) || !std::isfinite(thresh) || (thresh < 0.0)) {
           failed.store(true);
         }

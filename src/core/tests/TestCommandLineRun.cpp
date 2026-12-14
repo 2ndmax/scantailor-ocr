@@ -5676,19 +5676,19 @@ BOOST_AUTO_TEST_CASE(test_color_detect_options_validation) {
 BOOST_AUTO_TEST_CASE(test_color_detect_options_override_without_persisting) {
   struct ScopedColorDetectionSettingsRestore {
     ApplicationSettings& settings = ApplicationSettings::getInstance();
-    double savedMinColor = settings.getColorDetectionMinColorShare();
+    double savedMinColor = settings.get(ApplicationSettings::ColorDetectionMinColorShare);
     bool savedZones = settings.get(ApplicationSettings::ColorDetectionUsePictureZones);
-    double savedMinPicture = settings.getColorDetectionMinPictureShare();
+    double savedMinPicture = settings.get(ApplicationSettings::ColorDetectionMinPictureShare);
     ~ScopedColorDetectionSettingsRestore() {
-      settings.setColorDetectionMinColorShare(savedMinColor);
+      settings.set(ApplicationSettings::ColorDetectionMinColorShare, savedMinColor);
       settings.set(ApplicationSettings::ColorDetectionUsePictureZones, savedZones);
-      settings.setColorDetectionMinPictureShare(savedMinPicture);
+      settings.set(ApplicationSettings::ColorDetectionMinPictureShare, savedMinPicture);
     }
   } restore;
 
-  restore.settings.setColorDetectionMinColorShare(0.11);
+  restore.settings.set(ApplicationSettings::ColorDetectionMinColorShare, 0.11);
   restore.settings.set(ApplicationSettings::ColorDetectionUsePictureZones, false);
-  restore.settings.setColorDetectionMinPictureShare(0.22);
+  restore.settings.set(ApplicationSettings::ColorDetectionMinPictureShare, 0.22);
 
   QTemporaryDir dir;
   BOOST_REQUIRE(dir.isValid());
@@ -5717,24 +5717,24 @@ BOOST_AUTO_TEST_CASE(test_color_detect_options_override_without_persisting) {
   const QByteArray projectXml = Tests::readFile(projectFile);
   BOOST_CHECK(!projectXml.contains("<color-detection"));
 
-  BOOST_CHECK_CLOSE(restore.settings.getColorDetectionMinColorShare(), 0.11, 1e-9);
+  BOOST_CHECK_CLOSE(restore.settings.get(ApplicationSettings::ColorDetectionMinColorShare), 0.11, 1e-9);
   BOOST_CHECK_EQUAL(restore.settings.get(ApplicationSettings::ColorDetectionUsePictureZones), false);
-  BOOST_CHECK_CLOSE(restore.settings.getColorDetectionMinPictureShare(), 0.22, 1e-9);
+  BOOST_CHECK_CLOSE(restore.settings.get(ApplicationSettings::ColorDetectionMinPictureShare), 0.22, 1e-9);
 }
 
 BOOST_AUTO_TEST_CASE(test_deviation_thresholds_ignore_application_settings) {
   struct ScopedDeskewThresholdRestore {
     ApplicationSettings& settings = ApplicationSettings::getInstance();
-    double savedThreshold = settings.getDeskewDeviationThreshold();
-    double savedCoef = settings.getDeskewDeviationCoef();
+    double savedThreshold = settings.get(ApplicationSettings::DeskewDeviationThreshold);
+    double savedCoef = settings.get(ApplicationSettings::DeskewDeviationCoef);
     ~ScopedDeskewThresholdRestore() {
-      settings.setDeskewDeviationThreshold(savedThreshold);
-      settings.setDeskewDeviationCoef(savedCoef);
+      settings.set(ApplicationSettings::DeskewDeviationThreshold, savedThreshold);
+      settings.set(ApplicationSettings::DeskewDeviationCoef, savedCoef);
     }
   } restore;
 
-  restore.settings.setDeskewDeviationThreshold(9.5);
-  restore.settings.setDeskewDeviationCoef(4.2);
+  restore.settings.set(ApplicationSettings::DeskewDeviationThreshold, 9.5);
+  restore.settings.set(ApplicationSettings::DeskewDeviationCoef, 4.2);
 
   QTemporaryDir dir;
   BOOST_REQUIRE(dir.isValid());

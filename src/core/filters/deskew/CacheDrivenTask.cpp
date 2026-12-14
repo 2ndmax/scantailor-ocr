@@ -38,8 +38,8 @@ void CacheDrivenTask::process(const PageInfo& pageInfo,
   }
 
   ApplicationSettings& settings = ApplicationSettings::getInstance();
-  const double deviationCoef = settings.getDeskewDeviationCoef();
-  const double deviationThreshold = settings.getDeskewDeviationThreshold();
+  const double deviationCoef = settings.get(ApplicationSettings::DeskewDeviationCoef);
+  const double deviationThreshold = settings.get(ApplicationSettings::DeskewDeviationThreshold);
 
   if (auto* thumbCol = dynamic_cast<ThumbnailCollector*>(collector)) {
     thumbCol->processThumbnail(std::make_unique<ThumbnailData>(

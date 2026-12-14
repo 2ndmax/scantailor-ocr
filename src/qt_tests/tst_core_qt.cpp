@@ -467,24 +467,24 @@ void TestCoreQt::testImplausibleSettingsFallBackToDefaults() {
   struct ImplausibleSettingsGuard {
     ImplausibleSettingsGuard()
         : settings(ApplicationSettings::getInstance()),
-          thumbnailQuality(settings.getThumbnailQuality()),
-          maxLogicalThumbnailSize(settings.getMaxLogicalThumbnailSize()),
-          deskewDeviationCoef(settings.getDeskewDeviationCoef()),
-          selectContentDeviationCoef(settings.getSelectContentDeviationCoef()),
-          marginsDeviationCoef(settings.getMarginsDeviationCoef()),
-          deskewDeviationThreshold(settings.getDeskewDeviationThreshold()),
-          selectContentDeviationThreshold(settings.getSelectContentDeviationThreshold()),
-          marginsDeviationThreshold(settings.getMarginsDeviationThreshold()) {}
+          thumbnailQuality(settings.get(ApplicationSettings::ThumbnailQuality)),
+          maxLogicalThumbnailSize(settings.get(ApplicationSettings::MaxLogicalThumbnailSize)),
+          deskewDeviationCoef(settings.get(ApplicationSettings::DeskewDeviationCoef)),
+          selectContentDeviationCoef(settings.get(ApplicationSettings::SelectContentDeviationCoef)),
+          marginsDeviationCoef(settings.get(ApplicationSettings::MarginsDeviationCoef)),
+          deskewDeviationThreshold(settings.get(ApplicationSettings::DeskewDeviationThreshold)),
+          selectContentDeviationThreshold(settings.get(ApplicationSettings::SelectContentDeviationThreshold)),
+          marginsDeviationThreshold(settings.get(ApplicationSettings::MarginsDeviationThreshold)) {}
 
     ~ImplausibleSettingsGuard() {
-      settings.setThumbnailQuality(thumbnailQuality);
-      settings.setMaxLogicalThumbnailSize(maxLogicalThumbnailSize);
-      settings.setDeskewDeviationCoef(deskewDeviationCoef);
-      settings.setSelectContentDeviationCoef(selectContentDeviationCoef);
-      settings.setMarginsDeviationCoef(marginsDeviationCoef);
-      settings.setDeskewDeviationThreshold(deskewDeviationThreshold);
-      settings.setSelectContentDeviationThreshold(selectContentDeviationThreshold);
-      settings.setMarginsDeviationThreshold(marginsDeviationThreshold);
+      settings.set(ApplicationSettings::ThumbnailQuality, thumbnailQuality);
+      settings.set(ApplicationSettings::MaxLogicalThumbnailSize, maxLogicalThumbnailSize);
+      settings.set(ApplicationSettings::DeskewDeviationCoef, deskewDeviationCoef);
+      settings.set(ApplicationSettings::SelectContentDeviationCoef, selectContentDeviationCoef);
+      settings.set(ApplicationSettings::MarginsDeviationCoef, marginsDeviationCoef);
+      settings.set(ApplicationSettings::DeskewDeviationThreshold, deskewDeviationThreshold);
+      settings.set(ApplicationSettings::SelectContentDeviationThreshold, selectContentDeviationThreshold);
+      settings.set(ApplicationSettings::MarginsDeviationThreshold, marginsDeviationThreshold);
     }
 
     ImplausibleSettingsGuard(const ImplausibleSettingsGuard&) = delete;
@@ -504,33 +504,33 @@ void TestCoreQt::testImplausibleSettingsFallBackToDefaults() {
 
   // A damaged or hand-edited settings file must not give empty thumbnails or mark every page as deviating.
   ApplicationSettings& settings = ApplicationSettings::getInstance();
-  settings.setThumbnailQuality(QSize());
-  QCOMPARE(settings.getThumbnailQuality(), QSize(200, 200));
-  settings.setThumbnailQuality(QSize(300, 0));
-  QCOMPARE(settings.getThumbnailQuality(), QSize(200, 200));
-  settings.setMaxLogicalThumbnailSize(QSizeF(0, 0));
-  QCOMPARE(settings.getMaxLogicalThumbnailSize(), QSizeF(250, 160));
+  settings.set(ApplicationSettings::ThumbnailQuality, QSize());
+  QCOMPARE(settings.get(ApplicationSettings::ThumbnailQuality), QSize(200, 200));
+  settings.set(ApplicationSettings::ThumbnailQuality, QSize(300, 0));
+  QCOMPARE(settings.get(ApplicationSettings::ThumbnailQuality), QSize(200, 200));
+  settings.set(ApplicationSettings::MaxLogicalThumbnailSize, QSizeF(0, 0));
+  QCOMPARE(settings.get(ApplicationSettings::MaxLogicalThumbnailSize), QSizeF(250, 160));
 
-  settings.setDeskewDeviationCoef(0);
-  QCOMPARE(settings.getDeskewDeviationCoef(), 1.5);
-  settings.setSelectContentDeviationCoef(-1);
-  QCOMPARE(settings.getSelectContentDeviationCoef(), 0.35);
-  settings.setMarginsDeviationCoef(0);
-  QCOMPARE(settings.getMarginsDeviationCoef(), 0.35);
-  settings.setDeskewDeviationThreshold(-2);
-  QCOMPARE(settings.getDeskewDeviationThreshold(), 1.0);
-  settings.setSelectContentDeviationThreshold(-2);
-  QCOMPARE(settings.getSelectContentDeviationThreshold(), 1.0);
-  settings.setMarginsDeviationThreshold(-2);
-  QCOMPARE(settings.getMarginsDeviationThreshold(), 1.0);
+  settings.set(ApplicationSettings::DeskewDeviationCoef, 0.0);
+  QCOMPARE(settings.get(ApplicationSettings::DeskewDeviationCoef), 1.5);
+  settings.set(ApplicationSettings::SelectContentDeviationCoef, -1.0);
+  QCOMPARE(settings.get(ApplicationSettings::SelectContentDeviationCoef), 0.35);
+  settings.set(ApplicationSettings::MarginsDeviationCoef, 0.0);
+  QCOMPARE(settings.get(ApplicationSettings::MarginsDeviationCoef), 0.35);
+  settings.set(ApplicationSettings::DeskewDeviationThreshold, -2.0);
+  QCOMPARE(settings.get(ApplicationSettings::DeskewDeviationThreshold), 1.0);
+  settings.set(ApplicationSettings::SelectContentDeviationThreshold, -2.0);
+  QCOMPARE(settings.get(ApplicationSettings::SelectContentDeviationThreshold), 1.0);
+  settings.set(ApplicationSettings::MarginsDeviationThreshold, -2.0);
+  QCOMPARE(settings.get(ApplicationSettings::MarginsDeviationThreshold), 1.0);
 
   // Plausible values are kept.
-  settings.setThumbnailQuality(QSize(400, 400));
-  QCOMPARE(settings.getThumbnailQuality(), QSize(400, 400));
-  settings.setDeskewDeviationCoef(2.0);
-  QCOMPARE(settings.getDeskewDeviationCoef(), 2.0);
-  settings.setDeskewDeviationThreshold(0.0);
-  QCOMPARE(settings.getDeskewDeviationThreshold(), 0.0);
+  settings.set(ApplicationSettings::ThumbnailQuality, QSize(400, 400));
+  QCOMPARE(settings.get(ApplicationSettings::ThumbnailQuality), QSize(400, 400));
+  settings.set(ApplicationSettings::DeskewDeviationCoef, 2.0);
+  QCOMPARE(settings.get(ApplicationSettings::DeskewDeviationCoef), 2.0);
+  settings.set(ApplicationSettings::DeskewDeviationThreshold, 0.0);
+  QCOMPARE(settings.get(ApplicationSettings::DeskewDeviationThreshold), 0.0);
 }
 
 // A split line that misses the page has no inscribed part, a line from (0,0) to (0,0). The thumbnail
