@@ -59,7 +59,6 @@ class ProjectReader;
 struct ProjectSession;
 class DebugImages;
 class ContentBoxPropagator;
-class PageOrientationPropagator;
 class ProjectCreationContext;
 class ProjectOpeningContext;
 class CompositeCacheDrivenTask;
@@ -532,7 +531,6 @@ class MainWindow : public QMainWindow, private FilterUiInterface, private Ui::Ma
   QPointer<FixDpiDialog> m_fixDpiDialog;
   std::unique_ptr<TabbedDebugImages> m_tabbedDebugImages;
   std::unique_ptr<ContentBoxPropagator> m_contentBoxPropagator;
-  std::unique_ptr<PageOrientationPropagator> m_pageOrientationPropagator;
   std::unique_ptr<QWidget> m_batchProcessingWidget;
   std::unique_ptr<ProcessingIndicationWidget> m_processingIndicationWidget;
   /** The Export step; created when it's first shown, kept while the project is open. */

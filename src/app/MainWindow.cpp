@@ -58,7 +58,6 @@
 #include "NullTaskStatus.h"
 #include "OutOfMemoryDialog.h"
 #include "OutOfMemoryHandler.h"
-#include "PageOrientationPropagator.h"
 #include "PageSelectionAccessor.h"
 #include "PageSequence.h"
 #include "PartlyAddedFilesMessage.h"
@@ -496,9 +495,6 @@ void MainWindow::switchToNewProject(const ProjectSession& project,
 
   m_contentBoxPropagator = std::make_unique<ContentBoxPropagator>(
       m_stages->pageLayoutFilter(), createCompositeCacheDrivenTask(m_stages->selectContentFilterIdx()));
-
-  m_pageOrientationPropagator = std::make_unique<PageOrientationPropagator>(
-      m_stages->pageSplitFilter(), createCompositeCacheDrivenTask(m_stages->fixOrientationFilterIdx()));
 
   resetThumbSequence(currentPageOrderProvider());
 
@@ -1326,9 +1322,9 @@ void MainWindow::filterSelectionChanged(const QItemSelection& selected) {
   if (!wasBelowFixOrientation && nowBelowFixOrientation) {
     // IMPORTANT: this needs to go before resetting thumbnails,
     // because it may affect them.
-    if (m_pageOrientationPropagator) {
-      m_pageOrientationPropagator->propagate(*m_pages);
-    }  // Otherwise probably no project is loaded.
+    if (isProjectLoaded()) {
+      m_stages->propagateOrientations();
+    }
   }
 
   const int horScrollBarPos = thumbView->horizontalScrollBar()->value();

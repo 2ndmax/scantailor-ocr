@@ -124,6 +124,11 @@ class StageSequence {
   void loadDefaultSettings(const PageInfo& page) const;
 
   /**
+   * Passes each image's stored rotation to Split Pages so it can update page splitting if needed.
+   */
+  void propagateOrientations() const;
+
+  /**
    * The task that loads \p page and processes it up to the step \p lastFilterIdx.
    */
   BackgroundTaskPtr createTask(const PageInfo& page,

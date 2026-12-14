@@ -32,6 +32,7 @@
 #include "filters/deskew/CacheDrivenTask.h"
 #include "filters/deskew/Task.h"
 #include "filters/fix_orientation/CacheDrivenTask.h"
+#include "filters/fix_orientation/Settings.h"
 #include "filters/fix_orientation/Task.h"
 #include "filters/output/CacheDrivenTask.h"
 #include "filters/output/OutputStatusCollector.h"
@@ -104,6 +105,15 @@ void StageSequence::loadDefaultSettings(const PageInfo& page) const {
                                              m_defaultParams->getUnits());
   m_pageLayoutFilter->loadDefaultSettings(page, m_defaultParams->getPageLayoutParams(), m_defaultParams->getUnits());
   m_outputFilter->loadDefaultSettings(page, m_defaultParams->getOutputParams());
+}
+
+void StageSequence::propagateOrientations() const {
+  const PageSequence sequence = m_pages->toPageSequence(PAGE_VIEW);
+  for (const PageInfo& page : sequence) {
+    const ImageId id = page.imageId();
+    const OrthogonalRotation rotation = m_fixOrientationFilter->settings()->getRotationFor(id);
+    m_pageSplitFilter->pageOrientationUpdate(id, rotation);
+  }
 }
 
 BackgroundTaskPtr StageSequence::createTask(const PageInfo& page,

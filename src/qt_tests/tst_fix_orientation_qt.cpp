@@ -3,33 +3,47 @@
 
 #include "tst_fix_orientation_qt.h"
 
+#include <ApplicationSettings.h>
+#include <DefaultParams.h>
 #include <FilterData.h>
 #include <FilterResult.h>
+#include <FilterUiFactory.h>
 #include <FilterUiInterface.h>
 #include <ImageViewBase.h>
+#include <MainWindow.h>
 #include <NullTaskStatus.h>
 #include <PageInfo.h>
-#include <PageOrientationCollector.h>
 #include <PageSelectionAccessor.h>
+#include <PageSequence.h>
+#include <ProjectPages.h>
 #include <ProjectReader.h>
+#include <StageListView.h>
+#include <StageSequence.h>
 #include <ThumbnailBase.h>
+#include <ThumbnailCollector.h>
 #include <UnitsProvider.h>
 #include <filters/fix_orientation/CacheDrivenTask.h>
 #include <filters/fix_orientation/Filter.h>
 #include <filters/fix_orientation/Settings.h>
 #include <filters/fix_orientation/Task.h>
 #include <filters/fix_orientation/ui/ApplyDialog.h>
-#include <FilterUiFactory.h>
 #include <filters/fix_orientation/ui/ImageView.h>
 #include <filters/fix_orientation/ui/OptionsWidget.h>
 #include <filters/fix_orientation/ui/OrientationDetectionDialog.h>
+#include <filters/page_split/Filter.h>
+#include <filters/page_split/Settings.h>
 
 #include <QAbstractButton>
 #include <QCheckBox>
+#include <QCoreApplication>
+#include <QDir>
 #include <QDomDocument>
+#include <QGraphicsScene>
+#include <QGraphicsView>
 #include <QImage>
 #include <QPushButton>
 #include <QSpinBox>
+#include <QTemporaryDir>
 #include <QtTest/QtTest>
 #include <memory>
 #include <typeinfo>
@@ -37,6 +51,7 @@
 
 #include "filter_ui_checks.h"
 #include "length_field_checks.h"
+#include "test_project.h"
 #include "tst_project_xml.h"
 
 using namespace fix_orientation;
@@ -59,9 +74,11 @@ QDoubleSpinBox* spinBox(const QWidget& widget, const char* name) {
   return widget.findChild<QDoubleSpinBox*>(name);
 }
 
-class RotationCollector : public PageOrientationCollector {
+class ThumbnailOrientationSpy : public ThumbnailCollector {
  public:
-  void process(const OrthogonalRotation& orientation) override { rotation = orientation; }
+  void processThumbnail(std::unique_ptr<ThumbnailDataBase> thumbnail) override {
+    rotation = thumbnail->xform().preRotation();
+  }
 
   OrthogonalRotation rotation;
 };
@@ -200,7 +217,7 @@ void TestFixOrientationQt::testViewFollowsChangesDuringLoading() {
   result->updateUI(&ui);
   filterUi->showResult(*result, &ui);
 
-  RotationCollector collector;
+  ThumbnailOrientationSpy collector;
   filter->createCacheDrivenTask(nullptr)->process(info, &collector);
   QCOMPARE(collector.rotation.toDegrees(), 90);
 
@@ -444,10 +461,10 @@ void TestFixOrientationQt::testOrientationDetectionDialogHidesBeforeSignal() {
   bool panelDialogHidden = false;
   QObject::connect(&widget, &FilterOptionsWidget::orientationDetectionRequested, &widget,
                    [&](const std::set<PageId>&, bool) {
-    auto* const dlg = widget.findChild<OrientationDetectionDialog*>();
-    panelDialogHidden = dlg && !dlg->isVisible();
-    QCoreApplication::processEvents();
-  });
+                     auto* const dlg = widget.findChild<OrientationDetectionDialog*>();
+                     panelDialogHidden = dlg && !dlg->isVisible();
+                     QCoreApplication::processEvents();
+                   });
   auto* const detBtn = widget.findChild<QPushButton*>("orientationDetectionBtn");
   QVERIFY(detBtn != nullptr);
   detBtn->click();
@@ -457,4 +474,167 @@ void TestFixOrientationQt::testOrientationDetectionDialogHidesBeforeSignal() {
   QVERIFY(box != nullptr);
   box->button(QDialogButtonBox::Ok)->click();
   QVERIFY(panelDialogHidden);
+}
+
+void TestFixOrientationQt::testMainWindowStageSwitchPropagatesOrientations() {
+  QTemporaryDir tmp;
+  QVERIFY(tmp.isValid());
+
+  const auto createSpreadProject = [&](const QString& subDirName, bool manualUncut) -> QString {
+    QDir root(tmp.filePath(subDirName));
+    QDir inDir(root.filePath(QStringLiteral("in")));
+    QDir outDir(root.filePath(QStringLiteral("out")));
+    if (!inDir.mkpath(QStringLiteral(".")) || !outDir.mkpath(QStringLiteral("."))) {
+      return {};
+    }
+    const ImageFileInfo spread
+        = test_pages::saveScan(test_pages::twoPageSpread(), inDir.filePath(QStringLiteral("spread.png")));
+    if (spread.imageInfo().empty()) {
+      return {};
+    }
+    const DefaultParams defaults;
+    test_pages::TestProject proj({spread}, outDir.absolutePath(), defaults);
+    if (manualUncut) {
+      const ImageId imgId(spread.fileInfo().absoluteFilePath());
+      page_split::Settings::UpdateAction act;
+      act.setLayoutType(page_split::SINGLE_PAGE_UNCUT);
+      proj.stages->pageSplitFilter()->settings()->updatePage(imgId, act);
+      proj.pages->setLayoutTypeFor(imgId, ProjectPages::ONE_PAGE_LAYOUT);
+    }
+    const QString path = root.filePath(QStringLiteral("project.ScanTailor"));
+    return proj.write(path) ? path : QString();
+  };
+
+  struct SettingsGuard {
+    ApplicationSettings& s = ApplicationSettings::getInstance();
+    bool gl = s.isOpenGlEnabled();
+    bool autoSave = s.isAutoSaveProjectEnabled();
+    ~SettingsGuard() {
+      s.setOpenGlEnabled(gl);
+      s.setAutoSaveProjectEnabled(autoSave);
+    }
+  } guard;
+  ApplicationSettings::getInstance().setOpenGlEnabled(false);
+  ApplicationSettings::getInstance().setAutoSaveProjectEnabled(false);
+
+  const QString autoProjPath = createSpreadProject(QStringLiteral("auto_proj"), false);
+  const QString manualProjPath = createSpreadProject(QStringLiteral("manual_proj"), true);
+  QVERIFY(!autoProjPath.isEmpty());
+  QVERIFY(!manualProjPath.isEmpty());
+
+  MainWindow mw;
+  auto* filterList = mw.findChild<StageListView*>(QStringLiteral("filterList"));
+  auto* thumbView = mw.findChild<QGraphicsView*>(QStringLiteral("thumbView"));
+  QVERIFY(filterList != nullptr);
+  QVERIFY(thumbView != nullptr);
+
+  // Unloaded project: stage switching must not crash.
+  filterList->selectRow(StageSequence::pageSplitFilterIdx());
+  QCoreApplication::processEvents();
+  filterList->selectRow(StageSequence::fixOrientationFilterIdx());
+  QCoreApplication::processEvents();
+
+  // Open auto-split landscape spread project (Fix Orientation shows IMAGE_VIEW: 1 image).
+  mw.openProject(autoProjPath);
+  QVERIFY(QTest::qWaitFor(
+      [&]() {
+        return mw.allPages().numPages() == 1
+               && mw.findChild<QAbstractButton*>(QStringLiteral("rotateRightBtn")) != nullptr;
+      },
+      10000));
+
+  // Verify initial landscape state at 0° produces 2 logical pages in PAGE_VIEW (Deskew).
+  filterList->selectRow(StageSequence::deskewFilterIdx());
+  QVERIFY(
+      QTest::qWaitFor([&]() { return filterList->currentIndex().row() == StageSequence::deskewFilterIdx(); }, 5000));
+  QCoreApplication::processEvents();
+  QCOMPARE(mw.allPages().numPages(), 2);
+  QCOMPARE(mw.allPages().pageAt(0).id().subPage(), PageId::LEFT_PAGE);
+  QCOMPARE(mw.allPages().pageAt(1).id().subPage(), PageId::RIGHT_PAGE);
+
+  // Return to Fix Orientation, rotate 90° (portrait), jump directly to Deskew (skipping Split Pages).
+  filterList->selectRow(StageSequence::fixOrientationFilterIdx());
+  QVERIFY(QTest::qWaitFor(
+      [&]() {
+        return filterList->currentIndex().row() == StageSequence::fixOrientationFilterIdx()
+               && mw.findChild<QAbstractButton*>(QStringLiteral("rotateRightBtn")) != nullptr;
+      },
+      5000));
+  auto* rotateRight = mw.findChild<QAbstractButton*>(QStringLiteral("rotateRightBtn"));
+  QVERIFY(rotateRight != nullptr);
+  rotateRight->click();
+  QCoreApplication::processEvents();
+
+  filterList->selectRow(StageSequence::deskewFilterIdx());
+  QVERIFY(
+      QTest::qWaitFor([&]() { return filterList->currentIndex().row() == StageSequence::deskewFilterIdx(); }, 5000));
+  QCoreApplication::processEvents();
+
+  const PageSequence afterCollapse = mw.allPages();
+  QCOMPARE(afterCollapse.numPages(), 1);
+  QCOMPARE(afterCollapse.pageAt(0).id().subPage(), PageId::SINGLE_PAGE);
+  QVERIFY(thumbView->scene() != nullptr && !thumbView->scene()->items().isEmpty());
+
+  // Return to Fix Orientation, rotate another 90° (180° = landscape again), switch to Split Pages then Deskew.
+  filterList->selectRow(StageSequence::fixOrientationFilterIdx());
+  QVERIFY(QTest::qWaitFor(
+      [&]() {
+        return filterList->currentIndex().row() == StageSequence::fixOrientationFilterIdx()
+               && mw.findChild<QAbstractButton*>(QStringLiteral("rotateRightBtn")) != nullptr;
+      },
+      5000));
+  rotateRight = mw.findChild<QAbstractButton*>(QStringLiteral("rotateRightBtn"));
+  QVERIFY(rotateRight != nullptr);
+  rotateRight->click();
+  QCoreApplication::processEvents();
+
+  filterList->selectRow(StageSequence::pageSplitFilterIdx());
+  QVERIFY(
+      QTest::qWaitFor([&]() { return filterList->currentIndex().row() == StageSequence::pageSplitFilterIdx(); }, 5000));
+  QCoreApplication::processEvents();
+  filterList->selectRow(StageSequence::deskewFilterIdx());
+  QVERIFY(
+      QTest::qWaitFor([&]() { return filterList->currentIndex().row() == StageSequence::deskewFilterIdx(); }, 5000));
+  QCoreApplication::processEvents();
+
+  const PageSequence afterExpand = mw.allPages();
+  QCOMPARE(afterExpand.numPages(), 2);
+  QCOMPARE(afterExpand.pageAt(0).id().subPage(), PageId::LEFT_PAGE);
+  QCOMPARE(afterExpand.pageAt(1).id().subPage(), PageId::RIGHT_PAGE);
+
+  // Switch to another project whose manual SINGLE_PAGE_UNCUT layout must stay untouched across rotations.
+  mw.openProject(manualProjPath);
+  QVERIFY(QTest::qWaitFor(
+      [&]() {
+        return mw.allPages().numPages() == 1
+               && mw.findChild<QAbstractButton*>(QStringLiteral("rotateRightBtn")) != nullptr;
+      },
+      10000));
+  rotateRight = mw.findChild<QAbstractButton*>(QStringLiteral("rotateRightBtn"));
+  QVERIFY(rotateRight != nullptr);
+  rotateRight->click();
+  QCoreApplication::processEvents();
+
+  filterList->selectRow(StageSequence::deskewFilterIdx());
+  QCoreApplication::processEvents();
+  QCOMPARE(mw.allPages().numPages(), 1);
+  QCOMPARE(mw.allPages().pageAt(0).id().subPage(), PageId::SINGLE_PAGE);
+
+  // Rotate to 180° (back to landscape): manual SINGLE_PAGE_UNCUT must still keep 1 page.
+  filterList->selectRow(StageSequence::fixOrientationFilterIdx());
+  QVERIFY(QTest::qWaitFor(
+      [&]() {
+        return filterList->currentIndex().row() == StageSequence::fixOrientationFilterIdx()
+               && mw.findChild<QAbstractButton*>(QStringLiteral("rotateRightBtn")) != nullptr;
+      },
+      5000));
+  rotateRight = mw.findChild<QAbstractButton*>(QStringLiteral("rotateRightBtn"));
+  QVERIFY(rotateRight != nullptr);
+  rotateRight->click();
+  QCoreApplication::processEvents();
+
+  filterList->selectRow(StageSequence::deskewFilterIdx());
+  QCoreApplication::processEvents();
+  QCOMPARE(mw.allPages().numPages(), 1);
+  QCOMPARE(mw.allPages().pageAt(0).id().subPage(), PageId::SINGLE_PAGE);
 }

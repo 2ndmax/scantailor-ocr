@@ -7,7 +7,6 @@
 
 #include "ImageTransformation.h"
 #include "PageInfo.h"
-#include "PageOrientationCollector.h"
 #include "Settings.h"
 #include "ThumbnailCollector.h"
 #include "ThumbnailData.h"
@@ -24,10 +23,6 @@ void CacheDrivenTask::process(const PageInfo& pageInfo, AbstractFilterDataCollec
   ImageTransformation xform(initialRect, pageInfo.metadata().dpi());
   Utils::applyRotationAndTrim(xform, m_settings->getRotationFor(pageInfo.imageId()),
                               m_settings->getTrim(pageInfo.imageId()));
-
-  if (auto* col = dynamic_cast<PageOrientationCollector*>(collector)) {
-    col->process(xform.preRotation());
-  }
 
   if (m_nextTask) {
     m_nextTask->process(pageInfo, collector, xform);

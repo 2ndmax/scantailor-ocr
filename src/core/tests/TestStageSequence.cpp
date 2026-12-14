@@ -3,9 +3,16 @@
 
 #include <DefaultParams.h>
 #include <ImageFileInfo.h>
+#include <PageSequence.h>
 #include <ProjectPages.h>
 #include <ProjectSession.h>
 #include <StageSequence.h>
+#include <filters/fix_orientation/Filter.h>
+#include <filters/fix_orientation/Settings.h>
+#include <filters/page_split/Filter.h>
+#include <filters/page_split/PageLayout.h>
+#include <filters/page_split/Params.h>
+#include <filters/page_split/Settings.h>
 
 #include <QByteArray>
 #include <QDir>
@@ -57,9 +64,9 @@ BOOST_AUTO_TEST_CASE(filter_order_views_and_identity) {
   BOOST_REQUIRE(dir.isValid());
   const auto session = createProject(dir, 1);
   const StageSequence& stages = *session.stages;
-  const std::vector<StageSequence::FilterPtr> expected{
-      stages.fixOrientationFilter(), stages.pageSplitFilter(), stages.deskewFilter(),
-      stages.selectContentFilter(), stages.pageLayoutFilter(), stages.outputFilter()};
+  const std::vector<StageSequence::FilterPtr> expected{stages.fixOrientationFilter(), stages.pageSplitFilter(),
+                                                       stages.deskewFilter(),         stages.selectContentFilter(),
+                                                       stages.pageLayoutFilter(),     stages.outputFilter()};
   BOOST_REQUIRE_EQUAL(stages.count(), 6);
   for (int i = 0; i < stages.count(); ++i) {
     BOOST_CHECK(stages.filterAt(i) == expected[i]);
@@ -289,6 +296,136 @@ BOOST_AUTO_TEST_CASE(test_progress_names_the_page_and_its_result) {
     BOOST_CHECK(progress.done >= 1);
     BOOST_CHECK(progress.done <= progress.total);
   }
+}
+
+BOOST_AUTO_TEST_CASE(test_propagate_orientations) {
+  const auto quarterTurns = [](int turns) {
+    OrthogonalRotation r;
+    for (int i = 0; i < turns; ++i) {
+      r.nextClockwiseDirection();
+    }
+    return r;
+  };
+  const auto subPagesFor = [](const PageSequence& seq, const ImageId& id) {
+    std::vector<PageId::SubPage> subs;
+    for (const PageInfo& p : seq) {
+      if (p.imageId() == id) {
+        subs.push_back(p.id().subPage());
+      }
+    }
+    return subs;
+  };
+
+  // Empty project: safe no-op.
+  {
+    auto emptyPages = std::make_shared<ProjectPages>();
+    StageSequence emptyStages(emptyPages);
+    emptyStages.propagateOrientations();
+    BOOST_CHECK_EQUAL(emptyPages->toPageSequence(PAGE_VIEW).numPages(), 0);
+  }
+
+  // Construct synthetic ImageFileInfo entries pointing to non-existent files:
+  // ProjectPages::createNew normalizes filePath via QFileInfo::absoluteFilePath().
+  // Direct propagation must not load image files from disk or create cache tasks.
+  const auto absId = [](const char* name) { return ImageId(QFileInfo(QString::fromLatin1(name)).absoluteFilePath()); };
+  const ImageId imgMissing = absId("nonexistent_missing_rot.png");
+  const ImageId imgRot90 = absId("nonexistent_rot90.png");
+  const ImageId imgRot180 = absId("nonexistent_rot180.png");
+  const ImageId imgRot270 = absId("nonexistent_rot270.png");
+  const ImageId imgManual = absId("nonexistent_manual.png");
+  const ImageId imgAlreadyMatching = absId("nonexistent_matching.png");
+
+  const Dpi dpi(300, 300);
+  const QSize landscape(2000, 1200);
+  const std::vector<ImageFileInfo> files{
+      ImageFileInfo(QFileInfo(imgMissing.filePath()), {ImageMetadata(landscape, dpi)}),
+      ImageFileInfo(QFileInfo(imgRot90.filePath()), {ImageMetadata(landscape, dpi)}),
+      ImageFileInfo(QFileInfo(imgRot180.filePath()), {ImageMetadata(QSize(1200, 2000), dpi)}),
+      ImageFileInfo(QFileInfo(imgRot270.filePath()), {ImageMetadata(QSize(1200, 2000), dpi)}),
+      ImageFileInfo(QFileInfo(imgManual.filePath()), {ImageMetadata(landscape, dpi)}),
+      ImageFileInfo(QFileInfo(imgAlreadyMatching.filePath()), {ImageMetadata(landscape, dpi)}),
+  };
+
+  const DefaultParams defaults;
+  auto pages = ProjectPages::createNew(files, defaults.getPageSplitParams().getPageOrder());
+  StageSequence stages(pages);
+  stages.startNewProject(defaults);
+
+  auto orientSettings = stages.fixOrientationFilter()->settings();
+  auto splitSettings = stages.pageSplitFilter()->settings();
+
+  // imgMissing: leave without explicit rotation entry -> must default to 0° (stays 2 halves in landscape).
+  // Active trim must not affect the propagated rotation.
+  orientSettings->setTrim(imgMissing, fix_orientation::ImageTrim{true, 10, 20, 30, 40});
+
+  // imgRot90: landscape -> 90° (portrait) -> 2 halves must collapse to SINGLE_PAGE.
+  orientSettings->applyRotation(imgRot90, quarterTurns(1));
+  orientSettings->setTrim(imgRot90, fix_orientation::ImageTrim{true, 5, 5, 5, 5});
+
+  // imgRot180: portrait rotated 180° -> stays portrait (SINGLE_PAGE).
+  orientSettings->applyRotation(imgRot180, quarterTurns(2));
+
+  // imgRot270: portrait -> 270° (landscape) -> SINGLE_PAGE must split into LEFT_PAGE + RIGHT_PAGE.
+  orientSettings->applyRotation(imgRot270, quarterTurns(3));
+
+  // imgManual: explicit manual layout SINGLE_PAGE_UNCUT rotated 90° and back -> manual layout must remain.
+  {
+    page_split::Settings::UpdateAction act;
+    act.setLayoutType(page_split::SINGLE_PAGE_UNCUT);
+    splitSettings->updatePage(imgManual, act);
+    pages->setLayoutTypeFor(imgManual, ProjectPages::ONE_PAGE_LAYOUT);
+  }
+  orientSettings->applyRotation(imgManual, quarterTurns(1));
+
+  // imgAlreadyMatching: stored page_split::Params already match 90° in Dependencies, while rotated 90°
+  // in landscape -> pageOrientationUpdate must leave the stored Params untouched (even if layout would differ).
+  {
+    page_split::PageLayout manualTwo(QRectF(0, 0, 2000, 1200), QLineF(1000, 0, 1000, 1200));
+    page_split::Params storedParams(
+        manualTwo,
+        page_split::Dependencies(landscape, quarterTurns(1), QPolygonF(QRectF(0, 0, 2000, 1200)),
+                                 page_split::AUTO_LAYOUT_TYPE),
+        MODE_AUTO);
+    page_split::Settings::UpdateAction act;
+    act.setLayoutType(page_split::AUTO_LAYOUT_TYPE);
+    act.setParams(storedParams);
+    splitSettings->updatePage(imgAlreadyMatching, act);
+    // Start imgAlreadyMatching as 2 halves before propagating, and verify params & layout stay untouched.
+    pages->autoSetLayoutTypeFor(imgAlreadyMatching, quarterTurns(0));
+  }
+  orientSettings->applyRotation(imgAlreadyMatching, quarterTurns(1));
+
+  // Before propagation: imgRot90 has LEFT+RIGHT (2), imgRot270 has SINGLE (1).
+  const PageSequence beforeSeq = pages->toPageSequence(PAGE_VIEW);
+  BOOST_CHECK_EQUAL(subPagesFor(beforeSeq, imgRot90).size(), 2u);
+  BOOST_CHECK_EQUAL(subPagesFor(beforeSeq, imgRot270).size(), 1u);
+
+  stages.propagateOrientations();
+
+  const PageSequence afterSeq = pages->toPageSequence(PAGE_VIEW);
+  BOOST_CHECK(
+      (subPagesFor(afterSeq, imgMissing) == std::vector<PageId::SubPage>{PageId::LEFT_PAGE, PageId::RIGHT_PAGE}));
+  BOOST_CHECK((subPagesFor(afterSeq, imgRot90) == std::vector<PageId::SubPage>{PageId::SINGLE_PAGE}));
+  BOOST_CHECK((subPagesFor(afterSeq, imgRot180) == std::vector<PageId::SubPage>{PageId::SINGLE_PAGE}));
+  BOOST_CHECK(
+      (subPagesFor(afterSeq, imgRot270) == std::vector<PageId::SubPage>{PageId::LEFT_PAGE, PageId::RIGHT_PAGE}));
+  BOOST_CHECK((subPagesFor(afterSeq, imgManual) == std::vector<PageId::SubPage>{PageId::SINGLE_PAGE}));
+  BOOST_CHECK((subPagesFor(afterSeq, imgAlreadyMatching)
+               == std::vector<PageId::SubPage>{PageId::LEFT_PAGE, PageId::RIGHT_PAGE}));
+  BOOST_REQUIRE(splitSettings->getPageRecord(imgManual).layoutType() != nullptr);
+  BOOST_CHECK(*splitSettings->getPageRecord(imgManual).layoutType() == page_split::SINGLE_PAGE_UNCUT);
+  BOOST_REQUIRE(splitSettings->getPageRecord(imgAlreadyMatching).params() != nullptr);
+  BOOST_CHECK(splitSettings->getPageRecord(imgAlreadyMatching).params()->dependencies().orientation()
+              == quarterTurns(1));
+
+  // Now rotate imgMissing 90° and imgRot90 another 90° (180°, back to landscape), propagate again:
+  orientSettings->applyRotation(imgMissing, quarterTurns(1));
+  orientSettings->applyRotation(imgRot90, quarterTurns(2));
+  stages.propagateOrientations();
+
+  const PageSequence seq2 = pages->toPageSequence(PAGE_VIEW);
+  BOOST_CHECK((subPagesFor(seq2, imgMissing) == std::vector<PageId::SubPage>{PageId::SINGLE_PAGE}));
+  BOOST_CHECK((subPagesFor(seq2, imgRot90) == std::vector<PageId::SubPage>{PageId::LEFT_PAGE, PageId::RIGHT_PAGE}));
 }
 
 BOOST_AUTO_TEST_SUITE_END()

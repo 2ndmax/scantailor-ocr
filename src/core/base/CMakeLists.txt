@@ -94,7 +94,6 @@ set(sources
     PageOrderOption.h
     PageOrderProvider.cpp
     PageOrderProvider.h
-    PageOrientationCollector.h
     PageRange.cpp
     PageRange.h
     PageSequence.cpp
