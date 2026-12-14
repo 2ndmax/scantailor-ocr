@@ -681,7 +681,7 @@ void OptionsWidget::connectColorControls() {
   m_links.bind(colorDetectionMinColorSB, &QSpinBox::valueChanged, this,
                [](int pct) { ApplicationSettings::getInstance().setColorDetectionMinColorShare(pct / 100.0); });
   m_links.bind(colorDetectionZonesCB, &QAbstractButton::clicked, this, [this](bool checked) {
-    ApplicationSettings::getInstance().setColorDetectionUsePictureZones(checked);
+    ApplicationSettings::getInstance().set(ApplicationSettings::ColorDetectionUsePictureZones, checked);
     colorDetectionMinPictureLabel->setEnabled(checked);
     colorDetectionMinPictureSB->setEnabled(checked);
   });

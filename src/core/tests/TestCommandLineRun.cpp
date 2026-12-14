@@ -305,15 +305,15 @@ class ScopedDefaultProfile {
  public:
   ScopedDefaultProfile()
       : m_settings(ApplicationSettings::getInstance()),
-        m_savedProfile(m_settings.getCurrentProfile()),
+        m_savedProfile(m_settings.get(ApplicationSettings::CurrentProfile)),
         m_savedParams(DefaultParamsProvider::getInstance().getParams()),
         m_savedName(DefaultParamsProvider::getInstance().getProfileName()) {
     DefaultParamsProvider::getInstance().setParams(std::make_unique<DefaultParams>(), QStringLiteral("Default"));
-    m_settings.setCurrentProfile(QStringLiteral("Default"));
+    m_settings.set(ApplicationSettings::CurrentProfile, QStringLiteral("Default"));
   }
 
   ~ScopedDefaultProfile() {
-    m_settings.setCurrentProfile(m_savedProfile);
+    m_settings.set(ApplicationSettings::CurrentProfile, m_savedProfile);
     DefaultParamsProvider::getInstance().setParams(std::make_unique<DefaultParams>(m_savedParams), m_savedName);
   }
 
@@ -1309,7 +1309,7 @@ BOOST_AUTO_TEST_CASE(test_folder_mode_refuses_an_unreadable_settings_profile) {
   // The stored name differs from the one DefaultParamsProvider was started with, as startProfile()
   // reports an unreadable profile. The suite fixture puts the old setting back.
   const QString missingName = QStringLiteral("MissingSettingsProfile_") + QFileInfo(dir.path()).baseName();
-  ApplicationSettings::getInstance().setCurrentProfile(missingName);
+  ApplicationSettings::getInstance().set(ApplicationSettings::CurrentProfile, missingName);
 
   QString out;
   QString err;
@@ -2384,7 +2384,7 @@ BOOST_AUTO_TEST_CASE(test_profile_list_unreadable_program_profile) {
   QTemporaryDir dir;
   BOOST_REQUIRE(dir.isValid());
   const QString missingName = QStringLiteral("MissingSettingsProfile_") + QFileInfo(dir.path()).baseName();
-  ApplicationSettings::getInstance().setCurrentProfile(missingName);
+  ApplicationSettings::getInstance().set(ApplicationSettings::CurrentProfile, missingName);
 
   QString out;
   QString err;
@@ -5677,17 +5677,17 @@ BOOST_AUTO_TEST_CASE(test_color_detect_options_override_without_persisting) {
   struct ScopedColorDetectionSettingsRestore {
     ApplicationSettings& settings = ApplicationSettings::getInstance();
     double savedMinColor = settings.getColorDetectionMinColorShare();
-    bool savedZones = settings.getColorDetectionUsePictureZones();
+    bool savedZones = settings.get(ApplicationSettings::ColorDetectionUsePictureZones);
     double savedMinPicture = settings.getColorDetectionMinPictureShare();
     ~ScopedColorDetectionSettingsRestore() {
       settings.setColorDetectionMinColorShare(savedMinColor);
-      settings.setColorDetectionUsePictureZones(savedZones);
+      settings.set(ApplicationSettings::ColorDetectionUsePictureZones, savedZones);
       settings.setColorDetectionMinPictureShare(savedMinPicture);
     }
   } restore;
 
   restore.settings.setColorDetectionMinColorShare(0.11);
-  restore.settings.setColorDetectionUsePictureZones(false);
+  restore.settings.set(ApplicationSettings::ColorDetectionUsePictureZones, false);
   restore.settings.setColorDetectionMinPictureShare(0.22);
 
   QTemporaryDir dir;
@@ -5718,7 +5718,7 @@ BOOST_AUTO_TEST_CASE(test_color_detect_options_override_without_persisting) {
   BOOST_CHECK(!projectXml.contains("<color-detection"));
 
   BOOST_CHECK_CLOSE(restore.settings.getColorDetectionMinColorShare(), 0.11, 1e-9);
-  BOOST_CHECK_EQUAL(restore.settings.getColorDetectionUsePictureZones(), false);
+  BOOST_CHECK_EQUAL(restore.settings.get(ApplicationSettings::ColorDetectionUsePictureZones), false);
   BOOST_CHECK_CLOSE(restore.settings.getColorDetectionMinPictureShare(), 0.22, 1e-9);
 }
 

@@ -665,7 +665,8 @@ void ImageView::setupContextMenuInteraction() {
   m_guideActionsSeparator = m_contextMenu->addSeparator();
   m_showMiddleRectAction = m_contextMenu->addAction(tr("Show Hard Margins Rectangle"));
   m_showMiddleRectAction->setCheckable(true);
-  m_showMiddleRectAction->setChecked(ApplicationSettings::getInstance().isPageLayoutShowMiddleRectEnabled());
+  m_showMiddleRectAction->setChecked(
+      ApplicationSettings::getInstance().get(ApplicationSettings::PageLayoutShowMiddleRect));
 
   connect(m_addHorizontalGuideAction, &QAction::triggered, this,
           [this]() { addHorizontalGuide(widgetToGuideCs().map(m_lastContextMenuPos).y()); });
@@ -676,7 +677,7 @@ void ImageView::setupContextMenuInteraction() {
   connect(m_showMiddleRectAction, &QAction::toggled, this, [this](bool checked) {
     if (!m_alignment.isNull() && !m_nullContentRect) {
       enableMiddleRectInteraction(checked);
-      ApplicationSettings::getInstance().setPageLayoutShowMiddleRectEnabled(checked);
+      ApplicationSettings::getInstance().set(ApplicationSettings::PageLayoutShowMiddleRect, checked);
     }
   });
 }
@@ -1080,7 +1081,7 @@ void ImageView::enableMiddleRectInteraction(const bool state) {
 }
 
 bool ImageView::isShowingMiddleRectEnabled() const {
-  return (!m_nullContentRect && ApplicationSettings::getInstance().isPageLayoutShowMiddleRectEnabled())
+  return (!m_nullContentRect && ApplicationSettings::getInstance().get(ApplicationSettings::PageLayoutShowMiddleRect))
          || m_alignment.isNull();
 }
 }  // namespace page_layout

@@ -26,7 +26,7 @@ ImageView::~ImageView() = default;
 
 void ImageView::paintEvent(QPaintEvent* event) {
   ImageViewBase::paintEvent(event);
-  if (ApplicationSettings::getInstance().isOutputShowGuidesEnabled()) {
+  if (ApplicationSettings::getInstance().get(ApplicationSettings::OutputShowGuides)) {
     QPainter painter(viewport());
     painter.save();
     drawGuides(painter);
@@ -49,9 +49,9 @@ void ImageView::contextMenuEvent(QContextMenuEvent* event) {
   QMenu menu(this);
   QAction* showGuidesAction = menu.addAction(tr("Show Guides"));
   showGuidesAction->setCheckable(true);
-  showGuidesAction->setChecked(ApplicationSettings::getInstance().isOutputShowGuidesEnabled());
+  showGuidesAction->setChecked(ApplicationSettings::getInstance().get(ApplicationSettings::OutputShowGuides));
   connect(showGuidesAction, &QAction::toggled,
-          [](bool checked) { ApplicationSettings::getInstance().setOutputShowGuidesEnabled(checked); });
+          [](bool checked) { ApplicationSettings::getInstance().set(ApplicationSettings::OutputShowGuides, checked); });
   menu.exec(event->globalPos());
   updateViewport();
 }

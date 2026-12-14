@@ -9,7 +9,8 @@
 #include "Dpm.h"
 #include "UnitsConverter.h"
 
-UnitsProvider::UnitsProvider() : m_units(unitsFromString(ApplicationSettings::getInstance().getUnits())) {}
+UnitsProvider::UnitsProvider()
+    : m_units(unitsFromString(ApplicationSettings::getInstance().get(ApplicationSettings::Units))) {}
 
 UnitsProvider& UnitsProvider::getInstance() {
   static UnitsProvider instance;

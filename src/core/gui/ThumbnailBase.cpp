@@ -246,7 +246,8 @@ class ThumbnailMark : public QGraphicsItem {
 
  private:
   bool isShown() const {
-    return (m_mark != ThumbnailBase::DEVIANT_MARK) || ApplicationSettings::getInstance().isHighlightDeviationEnabled();
+    return (m_mark != ThumbnailBase::DEVIANT_MARK)
+           || ApplicationSettings::getInstance().get(ApplicationSettings::HighlightDeviation);
   }
 
   ThumbnailBase::Mark m_mark;

@@ -837,7 +837,7 @@ int main(int argc, char* argv[]) {
   // The settings and the language of the app.
   settings_setup::setUp();
   Translations translations;
-  translations.install(ApplicationSettings::getInstance().getLanguage());
+  translations.install(ApplicationSettings::getInstance().get(ApplicationSettings::Language));
 
   return Cli().run();
 }

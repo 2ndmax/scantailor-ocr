@@ -855,7 +855,7 @@ void ThumbnailSequence::Impl::invalidateAllThumbnails() {
 
 bool ThumbnailSequence::Impl::cancelingSelectionAccepted() {
   auto& appSettings = ApplicationSettings::getInstance();
-  if (appSettings.isCancelingSelectionQuestionEnabled()) {
+  if (appSettings.get(ApplicationSettings::CancelingSelectionQuestion)) {
     std::set<PageId> selectedPages = selectedItems();
     // Any two pages are a multi-page selection, also both halves of a split scan.
     if (selectedPages.size() < 2) {
@@ -877,7 +877,7 @@ bool ThumbnailSequence::Impl::cancelingSelectionAccepted() {
     msgBox.setCheckBox(&dontAskAgainCb);
     QObject::connect(&msgBox, &QMessageBox::accepted, &msgBox, [&appSettings, &dontAskAgainCb]() {
       if (dontAskAgainCb.isChecked()) {
-        appSettings.setCancelingSelectionQuestionEnabled(false);
+        appSettings.set(ApplicationSettings::CancelingSelectionQuestion, false);
       }
     });
     m_selectionQuestionOpen = true;

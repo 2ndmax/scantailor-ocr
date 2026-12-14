@@ -40,11 +40,11 @@ int main(int argc, char* argv[]) {
   settings_setup::setUp();
   QSettings settings;
 
-  app.installLanguage(ApplicationSettings::getInstance().getLanguage());
+  app.installLanguage(ApplicationSettings::getInstance().get(ApplicationSettings::Language));
 
   {
     std::unique_ptr<ColorScheme> scheme
-        = ColorSchemeFactory().create(ApplicationSettings::getInstance().getColorScheme());
+        = ColorSchemeFactory().create(ApplicationSettings::getInstance().get(ApplicationSettings::ColorScheme));
     // The title bars are drawn by the system, which colors them after the system's light or dark mode,
     // not after the app. The Light and Dark schemes tell it their own; System keeps the system's.
     // Set before the scheme, so that a palette Qt derives from the new mode can't replace the scheme's.

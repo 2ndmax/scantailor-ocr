@@ -13,12 +13,12 @@ DefaultParamsProvider::DefaultParamsProvider() {
   ApplicationSettings& settings = ApplicationSettings::getInstance();
   DefaultParamsProfileManager defaultParamsProfileManager;
 
-  const QString storedName = settings.getCurrentProfile();
+  const QString storedName = settings.get(ApplicationSettings::CurrentProfile);
   DefaultParamsProfileManager::StartProfile start = defaultParamsProfileManager.startProfile(storedName);
   m_params = std::move(start.params);
   m_profileName = start.name;
   if (start.storedName != storedName) {
-    settings.setCurrentProfile(start.storedName);
+    settings.set(ApplicationSettings::CurrentProfile, start.storedName);
   }
 }
 

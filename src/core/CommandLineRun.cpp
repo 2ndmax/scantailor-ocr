@@ -116,7 +116,7 @@ std::unique_ptr<DefaultParamsProfileManager> profileManager(const QString& folde
 std::optional<QString> programProfileName() {
   ApplicationSettings& settings = ApplicationSettings::getInstance();
   DefaultParamsProvider& provider = DefaultParamsProvider::getInstance();
-  if (settings.getCurrentProfile() != provider.getProfileName()) {
+  if (settings.get(ApplicationSettings::CurrentProfile) != provider.getProfileName()) {
     return std::nullopt;
   }
   return provider.getProfileName();

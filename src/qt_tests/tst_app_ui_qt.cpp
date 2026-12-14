@@ -140,10 +140,10 @@ void TestAppUiQt::testThumbnailSequenceSurvivesRemovalDuringSelectionQuestion() 
   // P9-09: If the clicked page is removed while cancelingSelectionAccepted() runs a modal dialog,
   // selectItemNoModifiers() must re-look up targetId and return safely without crashing.
   auto& appSettings = ApplicationSettings::getInstance();
-  const bool prevAsk = appSettings.isCancelingSelectionQuestionEnabled();
-  appSettings.setCancelingSelectionQuestionEnabled(true);
-  const auto restoreSetting
-      = qScopeGuard([&appSettings, prevAsk]() { appSettings.setCancelingSelectionQuestionEnabled(prevAsk); });
+  const bool prevAsk = appSettings.get(ApplicationSettings::CancelingSelectionQuestion);
+  appSettings.set(ApplicationSettings::CancelingSelectionQuestion, true);
+  const auto restoreSetting = qScopeGuard(
+      [&appSettings, prevAsk]() { appSettings.set(ApplicationSettings::CancelingSelectionQuestion, prevAsk); });
 
   QGraphicsView view;
   view.resize(300, 800);
@@ -379,8 +379,8 @@ void TestAppUiQt::testDefaultParamsDialogColorSegmenterSaveReopenAndModeSeparati
       } else {
         DefaultParamsProvider::getInstance().setParams(mgr.createDefaultProfile(), QStringLiteral("Default"));
       }
-      ApplicationSettings::getInstance().setCurrentProfile(prevProfile.isEmpty() ? QStringLiteral("Default")
-                                                                                 : prevProfile);
+      ApplicationSettings::getInstance().set(ApplicationSettings::CurrentProfile,
+                                             prevProfile.isEmpty() ? QStringLiteral("Default") : prevProfile);
     }
   } guard{prevProfile, testProfile, bothFlagsProfile};
 
@@ -649,13 +649,13 @@ void TestAppUiQt::testSettingsDialogOpenToggleAndCommit() {
     int threads;
     int budgetMaxThreads;
     ~RestoreSettings() {
-      settings.setOpenGlEnabled(openGl);
-      settings.setColorScheme(colorScheme);
-      settings.setAutoSaveProjectEnabled(autoSave);
-      settings.setHighlightDeviationEnabled(highlight);
-      settings.setSingleColumnThumbnailDisplayEnabled(singleColumn);
-      settings.setCancelingSelectionQuestionEnabled(cancelQuestion);
-      settings.setUnits(units);
+      settings.set(ApplicationSettings::OpenGlEnabled, openGl);
+      settings.set(ApplicationSettings::ColorScheme, colorScheme);
+      settings.set(ApplicationSettings::AutoSaveProject, autoSave);
+      settings.set(ApplicationSettings::HighlightDeviation, highlight);
+      settings.set(ApplicationSettings::SingleColumnThumbnailDisplay, singleColumn);
+      settings.set(ApplicationSettings::CancelingSelectionQuestion, cancelQuestion);
+      settings.set(ApplicationSettings::Units, units);
       UnitsProvider::getInstance().setUnits(unitsFromString(units));
       settings.setDeskewDeviationCoef(deskewCoef);
       settings.setDeskewDeviationThreshold(deskewThreshold);
@@ -666,13 +666,13 @@ void TestAppUiQt::testSettingsDialogOpenToggleAndCommit() {
       ThreadBudget::setMaxThreads(budgetMaxThreads);
     }
   } restore{settings,
-            settings.isOpenGlEnabled(),
-            settings.getColorScheme(),
-            settings.isAutoSaveProjectEnabled(),
-            settings.isHighlightDeviationEnabled(),
-            settings.isSingleColumnThumbnailDisplayEnabled(),
-            settings.isCancelingSelectionQuestionEnabled(),
-            settings.getUnits(),
+            settings.get(ApplicationSettings::OpenGlEnabled),
+            settings.get(ApplicationSettings::ColorScheme),
+            settings.get(ApplicationSettings::AutoSaveProject),
+            settings.get(ApplicationSettings::HighlightDeviation),
+            settings.get(ApplicationSettings::SingleColumnThumbnailDisplay),
+            settings.get(ApplicationSettings::CancelingSelectionQuestion),
+            settings.get(ApplicationSettings::Units),
             settings.getDeskewDeviationCoef(),
             settings.getDeskewDeviationThreshold(),
             settings.getThumbnailQuality(),
@@ -739,12 +739,12 @@ void TestAppUiQt::testSettingsDialogOpenToggleAndCommit() {
     cancelButton->click();
     QCoreApplication::processEvents();
     QCOMPARE(changedSpy.count(), 0);
-    QCOMPARE(settings.isAutoSaveProjectEnabled(), restore.autoSave);
-    QCOMPARE(settings.isHighlightDeviationEnabled(), restore.highlight);
-    QCOMPARE(settings.isSingleColumnThumbnailDisplayEnabled(), restore.singleColumn);
-    QCOMPARE(settings.isCancelingSelectionQuestionEnabled(), restore.cancelQuestion);
-    QCOMPARE(settings.getColorScheme(), restore.colorScheme);
-    QCOMPARE(settings.getUnits(), restore.units);
+    QCOMPARE(settings.get(ApplicationSettings::AutoSaveProject), restore.autoSave);
+    QCOMPARE(settings.get(ApplicationSettings::HighlightDeviation), restore.highlight);
+    QCOMPARE(settings.get(ApplicationSettings::SingleColumnThumbnailDisplay), restore.singleColumn);
+    QCOMPARE(settings.get(ApplicationSettings::CancelingSelectionQuestion), restore.cancelQuestion);
+    QCOMPARE(settings.get(ApplicationSettings::ColorScheme), restore.colorScheme);
+    QCOMPARE(settings.get(ApplicationSettings::Units), restore.units);
     QCOMPARE(settings.getDeskewDeviationCoef(), restore.deskewCoef);
     QCOMPARE(settings.getDeskewDeviationThreshold(), restore.deskewThreshold);
     QCOMPARE(settings.getThumbnailQuality(), restore.thumbQuality);
@@ -768,12 +768,12 @@ void TestAppUiQt::testSettingsDialogOpenToggleAndCommit() {
     okButton->click();
     QCoreApplication::processEvents();
     QCOMPARE(changedSpy.count(), 1);
-    QCOMPARE(settings.isAutoSaveProjectEnabled(), newAutoSave);
-    QCOMPARE(settings.isHighlightDeviationEnabled(), newHighlight);
-    QCOMPARE(settings.isSingleColumnThumbnailDisplayEnabled(), newSingleColumn);
-    QCOMPARE(settings.isCancelingSelectionQuestionEnabled(), newCancelQuestion);
-    QCOMPARE(settings.getColorScheme(), newColorScheme);
-    QCOMPARE(settings.getUnits(), newUnits);
+    QCOMPARE(settings.get(ApplicationSettings::AutoSaveProject), newAutoSave);
+    QCOMPARE(settings.get(ApplicationSettings::HighlightDeviation), newHighlight);
+    QCOMPARE(settings.get(ApplicationSettings::SingleColumnThumbnailDisplay), newSingleColumn);
+    QCOMPARE(settings.get(ApplicationSettings::CancelingSelectionQuestion), newCancelQuestion);
+    QCOMPARE(settings.get(ApplicationSettings::ColorScheme), newColorScheme);
+    QCOMPARE(settings.get(ApplicationSettings::Units), newUnits);
     QCOMPARE(UnitsProvider::getInstance().getUnits(), unitsFromString(newUnits));
     QCOMPARE(settings.getDeskewDeviationCoef(), newDeskewCoef);
     QCOMPARE(settings.getDeskewDeviationThreshold(), newDeskewThreshold);

@@ -40,13 +40,13 @@ namespace {
 class SettingsGuard {
  public:
   SettingsGuard() : m_settings(ApplicationSettings::getInstance()) {
-    m_openGl = m_settings.isOpenGlEnabled();
-    m_autoSave = m_settings.isAutoSaveProjectEnabled();
+    m_openGl = m_settings.get(ApplicationSettings::OpenGlEnabled);
+    m_autoSave = m_settings.get(ApplicationSettings::AutoSaveProject);
   }
 
   ~SettingsGuard() {
-    m_settings.setOpenGlEnabled(m_openGl);
-    m_settings.setAutoSaveProjectEnabled(m_autoSave);
+    m_settings.set(ApplicationSettings::OpenGlEnabled, m_openGl);
+    m_settings.set(ApplicationSettings::AutoSaveProject, m_autoSave);
   }
 
   SettingsGuard(const SettingsGuard&) = delete;
@@ -218,8 +218,8 @@ QStringList createProject(const QDir& dir, const DefaultParams& startValues) {
 
 void TestMainWindowBatchCliQt::testGuiBatchMatchesCli() {
   const SettingsGuard settingsGuard;
-  ApplicationSettings::getInstance().setOpenGlEnabled(false);
-  ApplicationSettings::getInstance().setAutoSaveProjectEnabled(false);
+  ApplicationSettings::getInstance().set(ApplicationSettings::OpenGlEnabled, false);
+  ApplicationSettings::getInstance().set(ApplicationSettings::AutoSaveProject, false);
 
   QTemporaryDir tmp;
   QVERIFY(tmp.isValid());

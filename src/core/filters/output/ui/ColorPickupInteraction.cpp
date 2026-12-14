@@ -68,7 +68,7 @@ void ColorPickupInteraction::takeColor() {
 
   const QRect rect(targetBoundingRect());
   QImage image;
-  if (ApplicationSettings::getInstance().isOpenGlEnabled()) {
+  if (ApplicationSettings::getInstance().get(ApplicationSettings::OpenGlEnabled)) {
     image = m_context.imageView().sampleImageAtWidgetRect(rect);
   }
   if (image.isNull()) {

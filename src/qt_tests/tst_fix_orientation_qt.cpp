@@ -507,15 +507,15 @@ void TestFixOrientationQt::testMainWindowStageSwitchPropagatesOrientations() {
 
   struct SettingsGuard {
     ApplicationSettings& s = ApplicationSettings::getInstance();
-    bool gl = s.isOpenGlEnabled();
-    bool autoSave = s.isAutoSaveProjectEnabled();
+    bool gl = s.get(ApplicationSettings::OpenGlEnabled);
+    bool autoSave = s.get(ApplicationSettings::AutoSaveProject);
     ~SettingsGuard() {
-      s.setOpenGlEnabled(gl);
-      s.setAutoSaveProjectEnabled(autoSave);
+      s.set(ApplicationSettings::OpenGlEnabled, gl);
+      s.set(ApplicationSettings::AutoSaveProject, autoSave);
     }
   } guard;
-  ApplicationSettings::getInstance().setOpenGlEnabled(false);
-  ApplicationSettings::getInstance().setAutoSaveProjectEnabled(false);
+  ApplicationSettings::getInstance().set(ApplicationSettings::OpenGlEnabled, false);
+  ApplicationSettings::getInstance().set(ApplicationSettings::AutoSaveProject, false);
 
   const QString autoProjPath = createSpreadProject(QStringLiteral("auto_proj"), false);
   const QString manualProjPath = createSpreadProject(QStringLiteral("manual_proj"), true);

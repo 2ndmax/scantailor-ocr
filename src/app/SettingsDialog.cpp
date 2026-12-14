@@ -32,7 +32,7 @@ SettingsDialog::SettingsDialog(QWidget* parent) : QDialog(parent) {
     ui.openglDeviceLabel->setEnabled(false);
     ui.openglDeviceLabel->setText(tr("Your hardware or driver doesn't provide the necessary features."));
   } else {
-    ui.enableOpenglCb->setChecked(settings.isOpenGlEnabled());
+    ui.enableOpenglCb->setChecked(settings.get(ApplicationSettings::OpenGlEnabled));
     const QString openglDevicePattern = ui.openglDeviceLabel->text();
     ui.openglDeviceLabel->setText(openglDevicePattern.arg(OpenGLSupport::deviceName()));
   }
@@ -40,7 +40,8 @@ SettingsDialog::SettingsDialog(QWidget* parent) : QDialog(parent) {
   ui.colorSchemeBox->addItem(tr("Dark"), "dark");
   ui.colorSchemeBox->addItem(tr("Light"), "light");
   ui.colorSchemeBox->addItem(tr("System"), "native");
-  ui.colorSchemeBox->setCurrentIndex(std::max(0, ui.colorSchemeBox->findData(settings.getColorScheme())));
+  ui.colorSchemeBox->setCurrentIndex(
+      std::max(0, ui.colorSchemeBox->findData(settings.get(ApplicationSettings::ColorScheme))));
   connect(ui.colorSchemeBox, static_cast<void (QComboBox::*)(int)>(&QComboBox::currentIndexChanged), this,
           [this](int) { updateAccentColorDisplay(); });
 
@@ -72,7 +73,7 @@ SettingsDialog::SettingsDialog(QWidget* parent) : QDialog(parent) {
   ui.unitsBox->setCurrentIndex(
       std::max(0, ui.unitsBox->findData(unitsToString(UnitsProvider::getInstance().getUnits()))));
 
-  ui.highlightDeviationCB->setChecked(settings.isHighlightDeviationEnabled());
+  ui.highlightDeviationCB->setChecked(settings.get(ApplicationSettings::HighlightDeviation));
 
   ui.deskewDeviationCoefSB->setValue(settings.getDeskewDeviationCoef());
   // In degrees, unlike the others, which are a percentage of the mean.
@@ -83,13 +84,13 @@ SettingsDialog::SettingsDialog(QWidget* parent) : QDialog(parent) {
   ui.marginsDeviationCoefSB->setValue(settings.getMarginsDeviationCoef());
   ui.marginsDeviationThresholdSB->setValue(settings.getMarginsDeviationThreshold());
 
-  ui.autoSaveProjectCB->setChecked(settings.isAutoSaveProjectEnabled());
+  ui.autoSaveProjectCB->setChecked(settings.get(ApplicationSettings::AutoSaveProject));
 
   ui.thumbnailQualitySB->setValue(settings.getThumbnailQuality().width());
   ui.thumbnailSizeSB->setValue(settings.getMaxLogicalThumbnailSize().toSize().width());
 
-  ui.singleColumnThumbnailsCB->setChecked(settings.isSingleColumnThumbnailDisplayEnabled());
-  ui.cancelingSelectionQuestionCB->setChecked(settings.isCancelingSelectionQuestionEnabled());
+  ui.singleColumnThumbnailsCB->setChecked(settings.get(ApplicationSettings::SingleColumnThumbnailDisplay));
+  ui.cancelingSelectionQuestionCB->setChecked(settings.get(ApplicationSettings::CancelingSelectionQuestion));
 
   ui.deskewHandleDistanceSB->setRange(ApplicationSettings::MIN_DESKEW_HANDLE_DISTANCE,
                                       ApplicationSettings::MAX_DESKEW_HANDLE_DISTANCE);
@@ -107,14 +108,14 @@ SettingsDialog::~SettingsDialog() = default;
 void SettingsDialog::commitChanges() {
   ApplicationSettings& settings = ApplicationSettings::getInstance();
 
-  settings.setOpenGlEnabled(ui.enableOpenglCb->isChecked());
-  settings.setAutoSaveProjectEnabled(ui.autoSaveProjectCB->isChecked());
-  settings.setHighlightDeviationEnabled(ui.highlightDeviationCB->isChecked());
+  settings.set(ApplicationSettings::OpenGlEnabled, ui.enableOpenglCb->isChecked());
+  settings.set(ApplicationSettings::AutoSaveProject, ui.autoSaveProjectCB->isChecked());
+  settings.set(ApplicationSettings::HighlightDeviation, ui.highlightDeviationCB->isChecked());
   bool colorsChanged = (m_accentColor != settings.getAccentColor());
   if (ui.colorSchemeBox->currentIndex() >= 0) {
     const QString colorScheme = ui.colorSchemeBox->currentData().toString();
-    colorsChanged = colorsChanged || (colorScheme != settings.getColorScheme());
-    settings.setColorScheme(colorScheme);
+    colorsChanged = colorsChanged || (colorScheme != settings.get(ApplicationSettings::ColorScheme));
+    settings.set(ApplicationSettings::ColorScheme, colorScheme);
   }
   settings.setAccentColor(m_accentColor);
 
@@ -122,12 +123,12 @@ void SettingsDialog::commitChanges() {
   if (ui.languageBox->currentIndex() >= 0) {
     const QString language = ui.languageBox->currentData().toString();
     languageChanged = (language != m_initialLanguage);
-    settings.setLanguage(language);
+    settings.set(ApplicationSettings::Language, language);
   }
 
   if (ui.unitsBox->currentIndex() >= 0) {
     const Units units = unitsFromString(ui.unitsBox->currentData().toString());
-    settings.setUnits(unitsToString(units));
+    settings.set(ApplicationSettings::Units, unitsToString(units));
     // Tells the open views and the status bar, which show lengths in these units.
     UnitsProvider::getInstance().setUnits(units);
   }
@@ -149,8 +150,8 @@ void SettingsDialog::commitChanges() {
     settings.setMaxLogicalThumbnailSize(QSizeF(width, height));
   }
 
-  settings.setSingleColumnThumbnailDisplayEnabled(ui.singleColumnThumbnailsCB->isChecked());
-  settings.setCancelingSelectionQuestionEnabled(ui.cancelingSelectionQuestionCB->isChecked());
+  settings.set(ApplicationSettings::SingleColumnThumbnailDisplay, ui.singleColumnThumbnailsCB->isChecked());
+  settings.set(ApplicationSettings::CancelingSelectionQuestion, ui.cancelingSelectionQuestionCB->isChecked());
   settings.setDeskewHandleDistance(ui.deskewHandleDistanceSB->value());
   settings.setProcessingThreads(ui.processingThreadsSB->value());
 

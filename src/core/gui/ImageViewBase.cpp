@@ -112,7 +112,7 @@ ImageViewBase::ImageViewBase(const QImage& image,
 
   // REVIEW-NOTE (2026-10): every view gets its own QOpenGLWidget -> one OpenGL context per open view.
   // Not fixed because OpenGL is off by default and only one or two views are open at a time.
-  if (ApplicationSettings::getInstance().isOpenGlEnabled()) {
+  if (ApplicationSettings::getInstance().get(ApplicationSettings::OpenGlEnabled)) {
     if (OpenGLSupport::supported()) {
       setViewport(new QOpenGLWidget());
     }

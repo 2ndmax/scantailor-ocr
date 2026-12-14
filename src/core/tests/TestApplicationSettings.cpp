@@ -76,11 +76,11 @@ BOOST_AUTO_TEST_CASE(test_all_26_defaults_when_keys_missing) {
   }
 
   ApplicationSettings& s = ApplicationSettings::getInstance();
-  BOOST_CHECK_EQUAL(s.isOpenGlEnabled(), false);
-  BOOST_CHECK_EQUAL(s.getColorScheme().toStdString(), "dark");
+  BOOST_CHECK_EQUAL(s.get(ApplicationSettings::OpenGlEnabled), false);
+  BOOST_CHECK_EQUAL(s.get(ApplicationSettings::ColorScheme).toStdString(), "dark");
   BOOST_CHECK(!s.getAccentColor().isValid());
-  BOOST_CHECK_EQUAL(s.isAutoSaveProjectEnabled(), false);
-  BOOST_CHECK_EQUAL(s.isHighlightDeviationEnabled(), true);
+  BOOST_CHECK_EQUAL(s.get(ApplicationSettings::AutoSaveProject), false);
+  BOOST_CHECK_EQUAL(s.get(ApplicationSettings::HighlightDeviation), true);
   BOOST_CHECK_CLOSE(s.getDeskewDeviationCoef(), 1.5, 1e-12);
   BOOST_CHECK_CLOSE(s.getDeskewDeviationThreshold(), 1.0, 1e-12);
   BOOST_CHECK_CLOSE(s.getSelectContentDeviationCoef(), 0.35, 1e-12);
@@ -89,18 +89,18 @@ BOOST_AUTO_TEST_CASE(test_all_26_defaults_when_keys_missing) {
   BOOST_CHECK_CLOSE(s.getMarginsDeviationThreshold(), 1.0, 1e-12);
   BOOST_CHECK(s.getThumbnailQuality() == QSize(200, 200));
   BOOST_CHECK(s.getMaxLogicalThumbnailSize() == QSizeF(250, 160));
-  BOOST_CHECK_EQUAL(s.isSingleColumnThumbnailDisplayEnabled(), false);
-  BOOST_CHECK_EQUAL(s.getLanguage().toStdString(), QLocale::system().name().toStdString());
-  BOOST_CHECK_EQUAL(s.getUnits().toStdString(), "mm");
-  BOOST_CHECK_EQUAL(s.getCurrentProfile().toStdString(), "Default");
-  BOOST_CHECK_EQUAL(s.isCancelingSelectionQuestionEnabled(), true);
+  BOOST_CHECK_EQUAL(s.get(ApplicationSettings::SingleColumnThumbnailDisplay), false);
+  BOOST_CHECK_EQUAL(s.get(ApplicationSettings::Language).toStdString(), QLocale::system().name().toStdString());
+  BOOST_CHECK_EQUAL(s.get(ApplicationSettings::Units).toStdString(), "mm");
+  BOOST_CHECK_EQUAL(s.get(ApplicationSettings::CurrentProfile).toStdString(), "Default");
+  BOOST_CHECK_EQUAL(s.get(ApplicationSettings::CancelingSelectionQuestion), true);
   BOOST_CHECK_EQUAL(s.getDefaultZoneCreationMode(), 0);
-  BOOST_CHECK_EQUAL(s.isOutputShowGuidesEnabled(), false);
-  BOOST_CHECK_EQUAL(s.isPageLayoutShowMiddleRectEnabled(), true);
+  BOOST_CHECK_EQUAL(s.get(ApplicationSettings::OutputShowGuides), false);
+  BOOST_CHECK_EQUAL(s.get(ApplicationSettings::PageLayoutShowMiddleRect), true);
   BOOST_CHECK_EQUAL(s.getDeskewHandleDistance(), 90);
   BOOST_CHECK_EQUAL(s.getProcessingThreads(), ThreadBudget::defaultThreads());
   BOOST_CHECK_CLOSE(s.getColorDetectionMinColorShare(), 0.03, 1e-12);
-  BOOST_CHECK_EQUAL(s.getColorDetectionUsePictureZones(), false);
+  BOOST_CHECK_EQUAL(s.get(ApplicationSettings::ColorDetectionUsePictureZones), false);
   BOOST_CHECK_CLOSE(s.getColorDetectionMinPictureShare(), 0.05, 1e-12);
 
   const ColorModeDetector::Options cdOpts = s.getColorDetectionOptions();
@@ -148,11 +148,11 @@ BOOST_AUTO_TEST_CASE(test_all_26_read_existing_ini_and_write_expected_keys) {
   }
 
   ApplicationSettings& s = ApplicationSettings::getInstance();
-  BOOST_CHECK_EQUAL(s.isOpenGlEnabled(), true);
-  BOOST_CHECK_EQUAL(s.getColorScheme().toStdString(), "light");
+  BOOST_CHECK_EQUAL(s.get(ApplicationSettings::OpenGlEnabled), true);
+  BOOST_CHECK_EQUAL(s.get(ApplicationSettings::ColorScheme).toStdString(), "light");
   BOOST_CHECK(s.getAccentColor() == QColor(QStringLiteral("#1188aa")));
-  BOOST_CHECK_EQUAL(s.isAutoSaveProjectEnabled(), true);
-  BOOST_CHECK_EQUAL(s.isHighlightDeviationEnabled(), false);
+  BOOST_CHECK_EQUAL(s.get(ApplicationSettings::AutoSaveProject), true);
+  BOOST_CHECK_EQUAL(s.get(ApplicationSettings::HighlightDeviation), false);
   BOOST_CHECK_CLOSE(s.getDeskewDeviationCoef(), 2.25, 1e-12);
   BOOST_CHECK_CLOSE(s.getDeskewDeviationThreshold(), 2.5, 1e-12);
   BOOST_CHECK_CLOSE(s.getSelectContentDeviationCoef(), 0.75, 1e-12);
@@ -161,27 +161,27 @@ BOOST_AUTO_TEST_CASE(test_all_26_read_existing_ini_and_write_expected_keys) {
   BOOST_CHECK_CLOSE(s.getMarginsDeviationThreshold(), 4.25, 1e-12);
   BOOST_CHECK(s.getThumbnailQuality() == QSize(320, 240));
   BOOST_CHECK(s.getMaxLogicalThumbnailSize() == QSizeF(312.5, 199.75));
-  BOOST_CHECK_EQUAL(s.isSingleColumnThumbnailDisplayEnabled(), true);
-  BOOST_CHECK_EQUAL(s.getLanguage().toStdString(), "de");
-  BOOST_CHECK_EQUAL(s.getUnits().toStdString(), "cm");
-  BOOST_CHECK_EQUAL(s.getCurrentProfile().toStdString(), "RefProfile");
-  BOOST_CHECK_EQUAL(s.isCancelingSelectionQuestionEnabled(), false);
+  BOOST_CHECK_EQUAL(s.get(ApplicationSettings::SingleColumnThumbnailDisplay), true);
+  BOOST_CHECK_EQUAL(s.get(ApplicationSettings::Language).toStdString(), "de");
+  BOOST_CHECK_EQUAL(s.get(ApplicationSettings::Units).toStdString(), "cm");
+  BOOST_CHECK_EQUAL(s.get(ApplicationSettings::CurrentProfile).toStdString(), "RefProfile");
+  BOOST_CHECK_EQUAL(s.get(ApplicationSettings::CancelingSelectionQuestion), false);
   BOOST_CHECK_EQUAL(s.getDefaultZoneCreationMode(), 2);
-  BOOST_CHECK_EQUAL(s.isOutputShowGuidesEnabled(), true);
-  BOOST_CHECK_EQUAL(s.isPageLayoutShowMiddleRectEnabled(), false);
+  BOOST_CHECK_EQUAL(s.get(ApplicationSettings::OutputShowGuides), true);
+  BOOST_CHECK_EQUAL(s.get(ApplicationSettings::PageLayoutShowMiddleRect), false);
   BOOST_CHECK_EQUAL(s.getDeskewHandleDistance(), 45);
   BOOST_CHECK_EQUAL(s.getProcessingThreads(), 1);
   BOOST_CHECK_CLOSE(s.getColorDetectionMinColorShare(), 0.22, 1e-12);
-  BOOST_CHECK_EQUAL(s.getColorDetectionUsePictureZones(), true);
+  BOOST_CHECK_EQUAL(s.get(ApplicationSettings::ColorDetectionUsePictureZones), true);
   BOOST_CHECK_CLOSE(s.getColorDetectionMinPictureShare(), 0.35, 1e-12);
 
   // 2. Write distinct values via ApplicationSettings setters and verify raw INI keys & preserved keys.
   const int targetThreads = (ThreadBudget::availableThreads() >= 2) ? 2 : 1;
-  s.setOpenGlEnabled(false);
-  s.setColorScheme(QStringLiteral("native"));
+  s.set(ApplicationSettings::OpenGlEnabled, false);
+  s.set(ApplicationSettings::ColorScheme, QStringLiteral("native"));
   s.setAccentColor(QColor(QStringLiteral("#44aa22")));
-  s.setAutoSaveProjectEnabled(false);
-  s.setHighlightDeviationEnabled(true);
+  s.set(ApplicationSettings::AutoSaveProject, false);
+  s.set(ApplicationSettings::HighlightDeviation, true);
   s.setDeskewDeviationCoef(3.1);
   s.setDeskewDeviationThreshold(0.5);
   s.setSelectContentDeviationCoef(1.1);
@@ -190,18 +190,18 @@ BOOST_AUTO_TEST_CASE(test_all_26_read_existing_ini_and_write_expected_keys) {
   s.setMarginsDeviationThreshold(0.75);
   s.setThumbnailQuality(QSize(400, 400));
   s.setMaxLogicalThumbnailSize(QSizeF(280.25, 179.5));
-  s.setSingleColumnThumbnailDisplayEnabled(false);
-  s.setLanguage(QStringLiteral("en"));
-  s.setUnits(QStringLiteral("px"));
-  s.setCurrentProfile(QStringLiteral("SecondProfile"));
-  s.setCancelingSelectionQuestionEnabled(true);
+  s.set(ApplicationSettings::SingleColumnThumbnailDisplay, false);
+  s.set(ApplicationSettings::Language, QStringLiteral("en"));
+  s.set(ApplicationSettings::Units, QStringLiteral("px"));
+  s.set(ApplicationSettings::CurrentProfile, QStringLiteral("SecondProfile"));
+  s.set(ApplicationSettings::CancelingSelectionQuestion, true);
   s.setDefaultZoneCreationMode(1);
-  s.setOutputShowGuidesEnabled(false);
-  s.setPageLayoutShowMiddleRectEnabled(true);
+  s.set(ApplicationSettings::OutputShowGuides, false);
+  s.set(ApplicationSettings::PageLayoutShowMiddleRect, true);
   s.setDeskewHandleDistance(65);
   s.setProcessingThreads(targetThreads);
   s.setColorDetectionMinColorShare(0.41);
-  s.setColorDetectionUsePictureZones(false);
+  s.set(ApplicationSettings::ColorDetectionUsePictureZones, false);
   s.setColorDetectionMinPictureShare(0.52);
 
   QSettings checkRaw;
@@ -388,13 +388,13 @@ BOOST_AUTO_TEST_CASE(test_color_detection_options_from_settings_affect_detector)
 
   ApplicationSettings& s = ApplicationSettings::getInstance();
   s.setColorDetectionMinColorShare(0.03);
-  s.setColorDetectionUsePictureZones(false);
+  s.set(ApplicationSettings::ColorDetectionUsePictureZones, false);
   s.setColorDetectionMinPictureShare(0.05);
   BOOST_CHECK(ColorModeDetector::detect(page, s.getColorDetectionOptions(), NullTaskStatus())
               == ColorModeDetector::Mode::Color);
 
   s.setColorDetectionMinColorShare(0.40);
-  s.setColorDetectionUsePictureZones(true);
+  s.set(ApplicationSettings::ColorDetectionUsePictureZones, true);
   s.setColorDetectionMinPictureShare(0.50);
   const ColorModeDetector::Options modified = s.getColorDetectionOptions();
   BOOST_CHECK_CLOSE(modified.minColorShare, 0.40, 1e-12);
@@ -408,7 +408,7 @@ BOOST_AUTO_TEST_CASE(test_concurrent_background_thread_access) {
   ApplicationSettings& s = ApplicationSettings::getInstance();
   s.setDeskewDeviationCoef(1.75);
   s.setDeskewDeviationThreshold(2.0);
-  s.setHighlightDeviationEnabled(true);
+  s.set(ApplicationSettings::HighlightDeviation, true);
 
   std::atomic<bool> failed{false};
   std::vector<std::thread> threads;
@@ -417,14 +417,14 @@ BOOST_AUTO_TEST_CASE(test_concurrent_background_thread_access) {
       for (int i = 0; i < 300; ++i) {
         if (t % 2 == 0) {
           s.setDeskewDeviationCoef(1.5 + (i % 5) * 0.25);
-          s.setHighlightDeviationEnabled((i % 2) == 0);
+          s.set(ApplicationSettings::HighlightDeviation, (i % 2) == 0);
         }
         const double coef = s.getDeskewDeviationCoef();
         const double thresh = s.getDeskewDeviationThreshold();
         if (!std::isfinite(coef) || (coef <= 0.0) || !std::isfinite(thresh) || (thresh < 0.0)) {
           failed.store(true);
         }
-        (void) s.isHighlightDeviationEnabled();
+        (void) s.get(ApplicationSettings::HighlightDeviation);
       }
     });
   }

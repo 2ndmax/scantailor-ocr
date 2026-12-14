@@ -182,7 +182,7 @@ MainWindow::MainWindow()
 
   m_maxLogicalThumbSize = settings.getMaxLogicalThumbnailSize();
   m_deskewHandleDistance = settings.getDeskewHandleDistance();
-  const ThumbnailSequence::ViewMode viewMode = settings.isSingleColumnThumbnailDisplayEnabled()
+  const ThumbnailSequence::ViewMode viewMode = settings.get(ApplicationSettings::SingleColumnThumbnailDisplay)
                                                    ? ThumbnailSequence::SINGLE_COLUMN
                                                    : ThumbnailSequence::MULTI_COLUMN;
   m_thumbSequence = std::make_unique<ThumbnailSequence>(m_maxLogicalThumbSize, viewMode);
@@ -350,7 +350,7 @@ MainWindow::MainWindow()
   connect(focusButton, &QAbstractButton::clicked, this, &MainWindow::thumbViewFocusToggled);
   connect(sortOptions, &QComboBox::currentIndexChanged, this, &MainWindow::pageOrderingChanged);
   connect(thumbColumnViewBtn, &QToolButton::clicked, this, [this](bool checked) {
-    ApplicationSettings::getInstance().setSingleColumnThumbnailDisplayEnabled(checked);
+    ApplicationSettings::getInstance().set(ApplicationSettings::SingleColumnThumbnailDisplay, checked);
     updateThumbnailViewMode();
     m_thumbSequence->updateSceneItemsPos();
   });
@@ -363,7 +363,7 @@ MainWindow::MainWindow()
     resetThumbSequence(currentPageOrderProvider(), ThumbnailSequence::KEEP_SELECTION);
   });
   connect(deviationHighlightingBtn, &QToolButton::clicked, this, [this](bool checked) {
-    ApplicationSettings::getInstance().setHighlightDeviationEnabled(checked);
+    ApplicationSettings::getInstance().set(ApplicationSettings::HighlightDeviation, checked);
     m_thumbSequence->invalidateAllThumbnails();
   });
 
@@ -1135,7 +1135,7 @@ void MainWindow::autoSaveProject() {
   if (m_projectFile.isEmpty()) {
     return;
   }
-  if (!ApplicationSettings::getInstance().isAutoSaveProjectEnabled()) {
+  if (!ApplicationSettings::getInstance().get(ApplicationSettings::AutoSaveProject)) {
     return;
   }
 
@@ -2046,7 +2046,7 @@ void MainWindow::onSettingsChanged(const bool needsRestart) {
   ApplicationSettings& settings = ApplicationSettings::getInstance();
   bool needInvalidate = true;
 
-  static_cast<Application*>(qApp)->installLanguage(settings.getLanguage());
+  static_cast<Application*>(qApp)->installLanguage(settings.get(ApplicationSettings::Language));
 
   if (m_thumbnailCache) {
     const QSize maxThumbSize = settings.getThumbnailQuality();
@@ -3350,8 +3350,9 @@ void MainWindow::execGotoPageDialog() {
 
 void MainWindow::updateThumbnailViewMode() {
   const ThumbnailSequence::ViewMode viewMode
-      = (ApplicationSettings::getInstance().isSingleColumnThumbnailDisplayEnabled()) ? ThumbnailSequence::SINGLE_COLUMN
-                                                                                     : ThumbnailSequence::MULTI_COLUMN;
+      = ApplicationSettings::getInstance().get(ApplicationSettings::SingleColumnThumbnailDisplay)
+            ? ThumbnailSequence::SINGLE_COLUMN
+            : ThumbnailSequence::MULTI_COLUMN;
   if (m_thumbSequence->getViewMode() != viewMode) {
     m_thumbSequence->setViewMode(viewMode);
   }
@@ -3360,8 +3361,8 @@ void MainWindow::updateThumbnailViewMode() {
 void MainWindow::updateThumbnailButtons() {
   const ApplicationSettings& settings = ApplicationSettings::getInstance();
   // setChecked() doesn't emit clicked(), so this doesn't write the settings back.
-  thumbColumnViewBtn->setChecked(settings.isSingleColumnThumbnailDisplayEnabled());
-  deviationHighlightingBtn->setChecked(settings.isHighlightDeviationEnabled());
+  thumbColumnViewBtn->setChecked(settings.get(ApplicationSettings::SingleColumnThumbnailDisplay));
+  deviationHighlightingBtn->setChecked(settings.get(ApplicationSettings::HighlightDeviation));
 }
 
 void MainWindow::updateAutoSaveTimer() {

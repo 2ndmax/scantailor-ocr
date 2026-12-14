@@ -1358,7 +1358,7 @@ bool DefaultParamsDialog::commitChanges() {
     }
   }
   DefaultParamsProvider::getInstance().setParams(std::move(params), profile);
-  ApplicationSettings::getInstance().setCurrentProfile(profile);
+  ApplicationSettings::getInstance().set(ApplicationSettings::CurrentProfile, profile);
   return true;
 }
 
