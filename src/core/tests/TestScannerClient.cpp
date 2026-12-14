@@ -4,6 +4,7 @@
 #include <QDir>
 #include <QEventLoop>
 #include <QFile>
+#include <QProcess>
 #include <QTemporaryDir>
 #include <QTimer>
 #include <boost/test/unit_test.hpp>
@@ -210,5 +211,67 @@ BOOST_AUTO_TEST_CASE(test_client_lifecycle_with_mock_helpers) {
   BOOST_CHECK(!client.isSessionOpen());
   BOOST_CHECK(!client.isBusy());
 }
+
+#ifdef REAL_TWAIN_HELPER_X64
+BOOST_AUTO_TEST_CASE(test_real_twain_helper_protocol_messages) {
+  QProcess proc;
+  proc.start(QStringLiteral(REAL_TWAIN_HELPER_X64), QStringList());
+  BOOST_REQUIRE(proc.waitForStarted(5000));
+
+  ScanRequest scanReq;
+  scanReq.outputPath = QStringLiteral("C:/tmp/scan_001.tif");
+  scanReq.dpi = 300;
+  scanReq.color = ScanColorMode::Color;
+  scanReq.areaMm = {0.0, 0.0, 148.0, 210.0};
+  scanReq.showUI = false;
+
+  proc.write(scanner_protocol::makeOpenRequest(10, QString()));
+  proc.write(scanner_protocol::makePreviewRequest(11, QStringLiteral("C:/tmp/p.tif"), 150));
+  proc.write(scanner_protocol::makeScanRequest(12, scanReq));
+  proc.write(scanner_protocol::makeCloseRequest(13));
+  proc.write(scanner_protocol::makeQuitRequest(14));
+  proc.closeWriteChannel();
+
+  BOOST_REQUIRE(proc.waitForFinished(10000));
+  BOOST_CHECK_EQUAL(proc.exitStatus(), QProcess::NormalExit);
+  BOOST_CHECK_EQUAL(proc.exitCode(), 0);
+
+  const QList<QByteArray> rawLines = proc.readAllStandardOutput().split('\n');
+  QList<scanner_protocol::HelperMessage> messages;
+  for (QByteArray line : rawLines) {
+    if (line.endsWith('\r')) {
+      line.chop(1);
+    }
+    if (line.trimmed().isEmpty()) {
+      continue;
+    }
+    messages.append(scanner_protocol::parseMessageLine(line));
+  }
+
+  BOOST_REQUIRE_EQUAL(messages.size(), 5);
+  BOOST_CHECK(messages[0].kind == scanner_protocol::HelperMessage::Kind::Response);
+  BOOST_CHECK_EQUAL(messages[0].id, 10);
+  BOOST_CHECK(!messages[0].ok);
+  BOOST_CHECK(messages[0].error == QLatin1String("Missing 'source' parameter"));
+
+  BOOST_CHECK(messages[1].kind == scanner_protocol::HelperMessage::Kind::Response);
+  BOOST_CHECK_EQUAL(messages[1].id, 11);
+  BOOST_CHECK(!messages[1].ok);
+  BOOST_CHECK(messages[1].error == QLatin1String("No scanner source is open"));
+
+  BOOST_CHECK(messages[2].kind == scanner_protocol::HelperMessage::Kind::Response);
+  BOOST_CHECK_EQUAL(messages[2].id, 12);
+  BOOST_CHECK(!messages[2].ok);
+  BOOST_CHECK(messages[2].error == QLatin1String("No scanner source is open"));
+
+  BOOST_CHECK(messages[3].kind == scanner_protocol::HelperMessage::Kind::Response);
+  BOOST_CHECK_EQUAL(messages[3].id, 13);
+  BOOST_CHECK(messages[3].ok);
+
+  BOOST_CHECK(messages[4].kind == scanner_protocol::HelperMessage::Kind::Response);
+  BOOST_CHECK_EQUAL(messages[4].id, 14);
+  BOOST_CHECK(messages[4].ok);
+}
+#endif
 
 BOOST_AUTO_TEST_SUITE_END()

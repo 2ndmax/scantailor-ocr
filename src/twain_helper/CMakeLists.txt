@@ -4,6 +4,10 @@ if (CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
   project("ScanTailor TWAIN Helper" LANGUAGES CXX)
   set(CMAKE_CXX_STANDARD 17)
   set(CMAKE_CXX_STANDARD_REQUIRED ON)
+  option(BUILD_TESTS "Build TWAIN helper JSON tests" ON)
+  if (BUILD_TESTS)
+    enable_testing()
+  endif()
 endif()
 
 if (NOT WIN32)
@@ -88,3 +92,29 @@ add_custom_command(
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${_dtwain_res_en}" "${_arch_deploy_dir}/"
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${_dtwain_res_de}" "${_arch_deploy_dir}/"
     COMMENT "Deploying ${_helper_target} and DTWAIN runtime into ${_arch_deploy_dir}")
+
+if (BUILD_TESTS)
+  set(_helper_test_target "twain_helper_json_tests_${_twain_arch}")
+  add_executable(${_helper_test_target} tests/TestTwainHelperJson.cpp RequestJson.h)
+  set_target_properties(${_helper_test_target} PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+  target_include_directories(${_helper_test_target} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+  target_compile_definitions(${_helper_test_target} PRIVATE UNICODE _UNICODE NOMINMAX)
+  target_link_libraries(${_helper_test_target} PRIVATE twain_nlohmann_json)
+  if (MSVC)
+    set_property(
+        TARGET ${_helper_test_target}
+        PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+  endif()
+  add_dependencies(${_helper_test_target} ${_helper_target})
+  set(_deployed_helper "${_arch_deploy_dir}/$<TARGET_FILE_NAME:${_helper_target}>")
+  add_test(
+      NAME ${_helper_test_target}
+      COMMAND ${_helper_test_target} "${_deployed_helper}")
+  set_tests_properties(${_helper_test_target} PROPERTIES WORKING_DIRECTORY "${_arch_deploy_dir}")
+endif()
+
+if (TARGET core_tests AND _twain_arch STREQUAL "x64")
+  add_dependencies(core_tests ${_helper_target})
+  target_compile_definitions(
+      core_tests PRIVATE REAL_TWAIN_HELPER_X64="${_arch_deploy_dir}/$<TARGET_FILE_NAME:${_helper_target}>")
+endif()
