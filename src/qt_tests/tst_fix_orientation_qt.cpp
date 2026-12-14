@@ -14,6 +14,7 @@
 #include <IncompleteThumbnail.h>
 #include <MainWindow.h>
 #include <NullTaskStatus.h>
+#include <OutputFileNameGenerator.h>
 #include <PageInfo.h>
 #include <PageSelectionAccessor.h>
 #include <PageSequence.h>
@@ -22,9 +23,8 @@
 #include <StageListView.h>
 #include <StageSequence.h>
 #include <ThumbnailBase.h>
-#include <ThumbnailCollector.h>
+#include <ThumbnailDataBase.h>
 #include <UnitsProvider.h>
-#include <filters/fix_orientation/CacheDrivenTask.h>
 #include <filters/fix_orientation/Filter.h>
 #include <filters/fix_orientation/Settings.h>
 #include <filters/fix_orientation/Task.h>
@@ -81,15 +81,6 @@ OrthogonalRotation quarterTurns(const int count) {
 QDoubleSpinBox* spinBox(const QWidget& widget, const char* name) {
   return widget.findChild<QDoubleSpinBox*>(name);
 }
-
-class ThumbnailOrientationSpy : public ThumbnailCollector {
- public:
-  void processThumbnail(std::unique_ptr<ThumbnailDataBase> thumbnail) override {
-    rotation = thumbnail->xform().preRotation();
-  }
-
-  OrthogonalRotation rotation;
-};
 }  // namespace
 
 void TestFixOrientationQt::testZeroRotationIsSaved() {
@@ -201,7 +192,8 @@ void TestFixOrientationQt::testViewFollowsChangesDuringLoading() {
   const ScopedUnits pixelUnits(PIXELS);
   // Rotating a page while it is processed must not be undone when it is shown, and the view must
   // show the rotation and the trim.
-  auto filter = std::make_shared<Filter>();
+  StageSequence stages(std::make_shared<ProjectPages>());
+  auto filter = stages.fixOrientationFilter();
   const ImageId image("page.png");
   const PageInfo info(pageInfo(image, QSize(400, 300)));
   RecordingUi ui;
@@ -225,9 +217,11 @@ void TestFixOrientationQt::testViewFollowsChangesDuringLoading() {
   result->updateUI(&ui);
   filterUi->showResult(*result, &ui);
 
-  ThumbnailOrientationSpy collector;
-  filter->createCacheDrivenTask(nullptr)->process(info, &collector);
-  QCOMPARE(collector.rotation.toDegrees(), 90);
+  const OutputFileNameGenerator noOutDir;
+  const std::unique_ptr<ThumbnailDataBase> thumbAfterRot
+      = stages.cachedThumbnail(info, StageSequence::fixOrientationFilterIdx(), noOutDir);
+  QVERIFY(thumbAfterRot != nullptr);
+  QCOMPARE(thumbAfterRot->xform().preRotation().toDegrees(), 90);
 
   const auto* view = dynamic_cast<ImageViewBase*>(ui.imageWidget.get());
   QVERIFY(view != nullptr);
@@ -236,6 +230,12 @@ void TestFixOrientationQt::testViewFollowsChangesDuringLoading() {
   trimEnabled->setChecked(true);
   top->setValue(10);
   QCOMPARE(view->virtualDisplayRect().size(), QSizeF(300, 390));
+
+  const std::unique_ptr<ThumbnailDataBase> thumbAfterTrim
+      = stages.cachedThumbnail(info, StageSequence::fixOrientationFilterIdx(), noOutDir);
+  QVERIFY(thumbAfterTrim != nullptr);
+  QCOMPARE(thumbAfterTrim->xform().preRotation().toDegrees(), 90);
+  QCOMPARE(thumbAfterTrim->xform().resultingRect().size(), QSizeF(300, 390));
 }
 
 void TestFixOrientationQt::testTrimFieldsShowTheUnits() {

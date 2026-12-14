@@ -3,16 +3,14 @@
 
 #include "ColorModeDetection.h"
 
-#include "CompositeCacheDrivenTask.h"
 #include "Filter.h"
-#include "GeometryCollector.h"
 #include "TaskStatus.h"
 
 namespace output {
 
 ColorModeDetection::Result ColorModeDetection::run(const std::shared_ptr<Filter>& filter,
                                                    const std::vector<PageInfo>& pages,
-                                                   const std::shared_ptr<CompositeCacheDrivenTask>& geometryTask,
+                                                   const GeometryProvider& geometryProvider,
                                                    const ColorModeDetector::Options& options,
                                                    const TaskStatus& status,
                                                    const std::function<bool(int)>& progress,
@@ -24,9 +22,8 @@ ColorModeDetection::Result ColorModeDetection::run(const std::shared_ptr<Filter>
       result.cancelled = true;
       break;
     }
-    GeometryCollector geometry;
-    geometryTask->process(pages[i], &geometry);
-    if (!geometry.hasGeometry()) {
+    const std::optional<OutputGeometry> geometry = geometryProvider ? geometryProvider(pages[i]) : std::nullopt;
+    if (!geometry) {
       ++result.skipped;
       if (pageResult) {
         PageResult pr;
@@ -36,7 +33,7 @@ ColorModeDetection::Result ColorModeDetection::run(const std::shared_ptr<Filter>
       continue;
     }
     ColorMode mode = COLOR_GRAYSCALE;
-    if (!filter->detectColorMode(pages[i], geometry, options, status, &mode)) {
+    if (!filter->detectColorMode(pages[i], *geometry, options, status, &mode)) {
       ++result.failed;
       if (pageResult) {
         PageResult pr;

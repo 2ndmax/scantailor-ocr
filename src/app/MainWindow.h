@@ -58,10 +58,8 @@ class WorkerThreadPool;
 class ProjectReader;
 struct ProjectSession;
 class DebugImages;
-class ContentBoxPropagator;
 class ProjectCreationContext;
 class ProjectOpeningContext;
-class CompositeCacheDrivenTask;
 class TabbedDebugImages;
 class ProcessingTaskQueue;
 class FixDpiDialog;
@@ -479,8 +477,6 @@ class MainWindow : public QMainWindow, private FilterUiInterface, private Ui::Ma
 
   BackgroundTaskPtr createCompositeTask(const PageInfo& page, int lastFilterIdx, bool batch, bool debug);
 
-  std::shared_ptr<CompositeCacheDrivenTask> createCompositeCacheDrivenTask(int lastFilterIdx);
-
   void createBatchProcessingWidget();
 
   void performRelinking(const std::shared_ptr<AbstractRelinker>& relinker);
@@ -530,7 +526,6 @@ class MainWindow : public QMainWindow, private FilterUiInterface, private Ui::Ma
   QPointer<FilterOptionsWidget> m_optionsWidget;
   QPointer<FixDpiDialog> m_fixDpiDialog;
   std::unique_ptr<TabbedDebugImages> m_tabbedDebugImages;
-  std::unique_ptr<ContentBoxPropagator> m_contentBoxPropagator;
   std::unique_ptr<QWidget> m_batchProcessingWidget;
   std::unique_ptr<ProcessingIndicationWidget> m_processingIndicationWidget;
   /** The Export step; created when it's first shown, kept while the project is open. */

@@ -1,8 +1,6 @@
 // Copyright (C) 2026  ScanTailor OCR contributors
 // Use of this source code is governed by the GNU GPLv3 license that can be found in the LICENSE file.
 
-#include <CompositeCacheDrivenTask.h>
-#include <ContentBoxPropagator.h>
 #include <DefaultParams.h>
 #include <ImageFileInfo.h>
 #include <ImageMetadata.h>
@@ -15,7 +13,6 @@
 #include <ProjectPages.h>
 #include <ProjectSession.h>
 #include <StageSequence.h>
-#include <ThumbnailCollector.h>
 #include <ThumbnailDataBase.h>
 #include <filters/deskew/Params.h>
 #include <filters/deskew/Settings.h>
@@ -28,9 +25,8 @@
 #include <filters/output/ColorModeDetection.h>
 #include <filters/output/ColorParams.h>
 #include <filters/output/FillColorProperty.h>
-#include <filters/output/GeometryCollector.h>
+#include <filters/output/OutputGeometry.h>
 #include <filters/output/OutputProcessingParams.h>
-#include <filters/output/OutputStatusCollector.h>
 #include <filters/output/Params.h>
 #include <filters/output/PictureLayerProperty.h>
 #include <filters/output/Settings.h>
@@ -67,19 +63,11 @@
 #include "TestHelpers.h"
 
 namespace {
-class ThumbRecorder : public ThumbnailCollector {
- public:
-  void processThumbnail(std::unique_ptr<ThumbnailDataBase> thumb) override { thumbnail = std::move(thumb); }
-  std::unique_ptr<ThumbnailDataBase> thumbnail;
-};
-
 std::unique_ptr<ThumbnailDataBase> queryThumb(const StageSequence& stages,
                                               const PageInfo& page,
                                               const int filterIdx,
                                               const OutputFileNameGenerator& outGen) {
-  ThumbRecorder rec;
-  stages.createCacheDrivenTask(filterIdx, outGen)->process(page, &rec);
-  return std::move(rec.thumbnail);
+  return stages.cachedThumbnail(page, filterIdx, outGen);
 }
 
 OrthogonalRotation quarterTurns(const int turns) {
@@ -473,9 +461,7 @@ BOOST_AUTO_TEST_CASE(content_box_propagation_valid_empty_and_invalidation) {
   // Case (c) p2: clear select_content params -> propagation must call invalidateContentBox(p2).
   stages.selectContentFilter()->settings()->clearPageParams(p2);
 
-  ContentBoxPropagator propagator(
-      stages.pageLayoutFilter(), stages.createCacheDrivenTask(stages.selectContentFilterIdx(), session.outFileNameGen));
-  propagator.propagate(*session.pages);
+  stages.propagateContentBoxes();
 
   // p0 updated & complete
   {
@@ -492,9 +478,7 @@ BOOST_AUTO_TEST_CASE(content_box_propagation_valid_empty_and_invalidation) {
     BOOST_CHECK(pl1->contentSizeMM().isEmpty());
     const auto t1 = queryThumb(stages, pages.pageAt(1), StageSequence::pageLayoutFilterIdx(), session.outFileNameGen);
     BOOST_CHECK(dynamic_cast<page_layout::ThumbnailData*>(t1.get()) != nullptr);
-    output::GeometryCollector geom;
-    stages.createCacheDrivenTask(stages.outputFilterIdx(), session.outFileNameGen)->process(pages.pageAt(1), &geom);
-    BOOST_CHECK(geom.hasGeometry());
+    BOOST_CHECK(stages.cachedOutputGeometry(pages.pageAt(1)).has_value());
   }
   // p2 invalidated -> incomplete & no output geometry
   {
@@ -503,9 +487,7 @@ BOOST_AUTO_TEST_CASE(content_box_propagation_valid_empty_and_invalidation) {
     BOOST_CHECK(pl2->contentSizeMM().isEmpty());
     const auto t2 = queryThumb(stages, pages.pageAt(2), StageSequence::pageLayoutFilterIdx(), session.outFileNameGen);
     BOOST_CHECK(dynamic_cast<IncompleteThumbnailData*>(t2.get()) != nullptr);
-    output::GeometryCollector geom;
-    stages.createCacheDrivenTask(stages.outputFilterIdx(), session.outFileNameGen)->process(pages.pageAt(2), &geom);
-    BOOST_CHECK(!geom.hasGeometry());
+    BOOST_CHECK(!stages.cachedOutputGeometry(pages.pageAt(2)).has_value());
   }
 }
 
@@ -526,43 +508,36 @@ BOOST_AUTO_TEST_CASE(output_geometry_before_dpi_scaling_and_without_output_files
   const PageInfo textPage = pages.pageAt(0);
   const PageInfo blankPage = pages.pageAt(1);
 
-  const auto getGeom = [&](const PageInfo& page) {
-    output::GeometryCollector geom;
-    stages.createCacheDrivenTask(stages.outputFilterIdx(), session.outFileNameGen)->process(page, &geom);
-    return geom;
-  };
-
   // Output geometry at 600 DPI must NOT scale to 600 DPI; only output thumbnail scales to 600 DPI.
   stages.outputFilter()->settings()->setDpi(textPage.id(), Dpi(600, 600));
-  const auto geom600 = getGeom(textPage);
-  BOOST_REQUIRE(geom600.hasGeometry());
+  const auto geom600 = stages.cachedOutputGeometry(textPage);
+  BOOST_REQUIRE(geom600.has_value());
   const auto layoutThumb = queryThumb(stages, textPage, StageSequence::pageLayoutFilterIdx(), session.outFileNameGen);
   BOOST_REQUIRE(dynamic_cast<page_layout::ThumbnailData*>(layoutThumb.get()) != nullptr);
-  checkSameXform(geom600.xform(), layoutThumb->xform());
+  checkSameXform(geom600->xform, layoutThumb->xform());
 
   const auto outInc600 = queryThumb(stages, textPage, StageSequence::outputFilterIdx(), session.outFileNameGen);
   BOOST_REQUIRE(dynamic_cast<IncompleteThumbnailData*>(outInc600.get()) != nullptr);
-  BOOST_CHECK_CLOSE(outInc600->xform().resultingRect().width(), geom600.xform().resultingRect().width() * 2.0, 1e-3);
+  BOOST_CHECK_CLOSE(outInc600->xform().resultingRect().width(), geom600->xform.resultingRect().width() * 2.0, 1e-3);
 
   // DetectColorMode gives identical result for 300 DPI and 600 DPI output settings (since it scales to 300 itself).
   output::ColorMode mode600 = output::COLOR_GRAYSCALE;
-  BOOST_REQUIRE(stages.outputFilter()->detectColorMode(textPage, geom600, ColorModeDetector::Options(),
+  BOOST_REQUIRE(stages.outputFilter()->detectColorMode(textPage, *geom600, ColorModeDetector::Options(),
                                                        NullTaskStatus(), &mode600));
   stages.outputFilter()->settings()->setDpi(textPage.id(), Dpi(300, 300));
-  const auto geom300 = getGeom(textPage);
-  BOOST_REQUIRE(geom300.hasGeometry());
+  const auto geom300 = stages.cachedOutputGeometry(textPage);
+  BOOST_REQUIRE(geom300.has_value());
   output::ColorMode mode300 = output::MIXED;
-  BOOST_REQUIRE(stages.outputFilter()->detectColorMode(textPage, geom300, ColorModeDetector::Options(),
+  BOOST_REQUIRE(stages.outputFilter()->detectColorMode(textPage, *geom300, ColorModeDetector::Options(),
                                                        NullTaskStatus(), &mode300));
   BOOST_CHECK(mode600 == mode300);
 
   // Valid empty content page has geometry and detectColorMode yields BLACK_AND_WHITE (not SKIPPED).
-  const auto blankGeom = getGeom(blankPage);
-  BOOST_REQUIRE(blankGeom.hasGeometry());
+  BOOST_REQUIRE(stages.cachedOutputGeometry(blankPage).has_value());
   std::vector<PageInfo> onePage{blankPage};
-  const auto task = stages.createCacheDrivenTask(stages.outputFilterIdx(), session.outFileNameGen);
-  const auto detectRes = output::ColorModeDetection::run(stages.outputFilter(), onePage, task,
-                                                         ColorModeDetector::Options(), NullTaskStatus());
+  const auto detectRes = output::ColorModeDetection::run(
+      stages.outputFilter(), onePage, [&](const PageInfo& p) { return stages.cachedOutputGeometry(p); },
+      ColorModeDetector::Options(), NullTaskStatus());
   BOOST_CHECK_EQUAL(detectRes.skipped, 0);
   BOOST_CHECK_EQUAL(detectRes.failed, 0);
   BOOST_CHECK_EQUAL(detectRes.blackAndWhite, 1);
@@ -593,9 +568,7 @@ BOOST_AUTO_TEST_CASE(export_status_matches_output_thumbnail_and_split_files) {
     const std::vector<ExportPage> ex = stages.pdfExportPages(*session.pages, session.outFileNameGen);
     BOOST_REQUIRE_EQUAL(ex.size(), 1u);
     BOOST_CHECK(ex[0].kind() == ExportPage::MISSING);
-    output::OutputStatusCollector status;
-    stages.createCacheDrivenTask(stages.outputFilterIdx(), session.outFileNameGen)->process(page0, &status);
-    BOOST_CHECK(!status.isUpToDate());
+    BOOST_CHECK(!stages.isOutputUpToDate(page0, session.outFileNameGen));
     BOOST_CHECK(dynamic_cast<IncompleteThumbnailData*>(
                     queryThumb(stages, page0, StageSequence::outputFilterIdx(), session.outFileNameGen).get())
                 != nullptr);
@@ -604,9 +577,7 @@ BOOST_AUTO_TEST_CASE(export_status_matches_output_thumbnail_and_split_files) {
   // After full output: up-to-date, split MRC files present.
   BOOST_REQUIRE(stages.processAll(nullptr, session.outFileNameGen, stages.outputFilterIdx()).output);
   const auto checkStatusAndThumbMatch = [&](const bool expectedUpToDate) {
-    output::OutputStatusCollector status;
-    stages.createCacheDrivenTask(stages.outputFilterIdx(), session.outFileNameGen)->process(page0, &status);
-    BOOST_CHECK_EQUAL(status.isUpToDate(), expectedUpToDate);
+    BOOST_CHECK_EQUAL(stages.isOutputUpToDate(page0, session.outFileNameGen), expectedUpToDate);
     const std::vector<ExportPage> ex = stages.pdfExportPages(*session.pages, session.outFileNameGen);
     BOOST_REQUIRE_EQUAL(ex.size(), 1u);
     BOOST_CHECK_EQUAL(!ex[0].isOutdated(), expectedUpToDate);

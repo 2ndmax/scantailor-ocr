@@ -15,12 +15,12 @@
 #include <utility>
 
 #include "CacheDrivenTask.h"
-#include "GeometryCollector.h"
 #include "ImageTransformation.h"
 #include "LastImageViewTab.h"
 #include "OrderByColorModeProvider.h"
 #include "OutputFileNameGenerator.h"
 #include "OutputGenerator.h"
+#include "OutputGeometry.h"
 #include "OutputImageParams.h"
 #include "OutputParams.h"
 #include "PageInfo.h"
@@ -181,7 +181,7 @@ bool Filter::isOutputUpToDate(const PageId& pageId,
 }
 
 bool Filter::detectColorMode(const PageInfo& pageInfo,
-                             const GeometryCollector& geometry,
+                             const OutputGeometry& geometry,
                              const ColorModeDetector::Options& options,
                              const TaskStatus& status,
                              ColorMode* detectedMode) {
@@ -192,9 +192,9 @@ bool Filter::detectColorMode(const PageInfo& pageInfo,
 
   // The content area at 300 dpi, independent of the output resolution.
   const Dpi detectionDpi(300, 300);
-  ImageTransformation xform(geometry.xform());
+  ImageTransformation xform(geometry.xform);
   xform.postScaleToDpi(detectionDpi);
-  const QRect contentRect = OutputGenerator(xform, geometry.contentRectPhys()).outputContentRect();
+  const QRect contentRect = OutputGenerator(xform, geometry.contentRectPhys).outputContentRect();
 
   ColorMode mode = BLACK_AND_WHITE;  // A page without content stays black and white.
   if ((contentRect.width() >= 16) && (contentRect.height() >= 16)) {

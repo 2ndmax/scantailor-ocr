@@ -37,8 +37,6 @@
 #include "AutoImportUtils.h"
 #include "AutoRemovingFile.h"
 #include "BasicImageView.h"
-#include "CompositeCacheDrivenTask.h"
-#include "ContentBoxPropagator.h"
 #include "CoreUtils.h"
 #include "DebugImageView.h"
 #include "DebugImages.h"
@@ -496,9 +494,6 @@ void MainWindow::switchToNewProject(const ProjectSession& project,
 
   updateSortOptions();
 
-  m_contentBoxPropagator = std::make_unique<ContentBoxPropagator>(
-      m_stages->pageLayoutFilter(), createCompositeCacheDrivenTask(m_stages->selectContentFilterIdx()));
-
   resetThumbSequence(currentPageOrderProvider());
 
   m_importDir = suggestedImportDirectory();
@@ -738,10 +733,8 @@ void MainWindow::updateSortOptions() {
 void MainWindow::resetThumbSequence(const std::shared_ptr<const PageOrderProvider>& pageOrderProvider,
                                     const ThumbnailSequence::SelectionAction selectionAction) {
   if (m_thumbnailCache) {
-    const std::shared_ptr<CompositeCacheDrivenTask> task(createCompositeCacheDrivenTask(m_curFilter));
-
-    m_thumbSequence->setThumbnailFactory(
-        std::make_shared<ThumbnailFactory>(m_thumbnailCache, m_maxLogicalThumbSize, task, m_filterUis));
+    m_thumbSequence->setThumbnailFactory(std::make_shared<ThumbnailFactory>(
+        m_thumbnailCache, m_maxLogicalThumbSize, m_curFilter, m_outFileNameGen, m_filterUis));
   }
 
   m_thumbSequence->reset(currentPageSequence(), selectionAction, pageOrderProvider);
@@ -1317,9 +1310,9 @@ void MainWindow::filterSelectionChanged(const QItemSelection& selected) {
   if (!wasBelowSelectContent && nowBelowSelectContent) {
     // IMPORTANT: this needs to go before resetting thumbnails,
     // because it may affect them.
-    if (m_contentBoxPropagator) {
-      m_contentBoxPropagator->propagate(*m_pages);
-    }  // Otherwise probably no project is loaded.
+    if (m_stages) {
+      m_stages->propagateContentBoxes();
+    }
   }
   // Propagate page orientations (that might have changed) to the "Split Pages" stage.
   if (!wasBelowFixOrientation && nowBelowFixOrientation) {
@@ -1581,10 +1574,10 @@ void MainWindow::colorModeDetectionRequested(const std::set<PageId>& pages) {
     return;
   }
 
+  // Keep a local owning handle on the stages while QProgressDialog processes events.
+  const std::shared_ptr<StageSequence> stages = m_stages;
   // The geometry of each page comes from the results of the steps before, as for the thumbnails,
   // so only the source images have to be loaded.
-  const std::shared_ptr<CompositeCacheDrivenTask> geometryTask(
-      createCompositeCacheDrivenTask(m_stages->outputFilterIdx()));
   std::vector<PageInfo> todo;
   for (const PageInfo& page : m_thumbSequence->toPageSequence()) {
     if (pages.find(page.id()) != pages.end()) {
@@ -1602,8 +1595,9 @@ void MainWindow::colorModeDetectionRequested(const std::set<PageId>& pages) {
   // between pages; a worker thread would change how cancelling and progress work.
   const NullTaskStatus status;
   const output::ColorModeDetection::Result result = output::ColorModeDetection::run(
-      m_stages->outputFilter(), todo, geometryTask, ApplicationSettings::getInstance().getColorDetectionOptions(),
-      status, [&progress](const int done) {
+      stages->outputFilter(), todo, [stages](const PageInfo& page) { return stages->cachedOutputGeometry(page); },
+      ApplicationSettings::getInstance().getColorDetectionOptions(), status,
+      [&progress](const int done) {
         progress.setValue(done);
         return !progress.wasCanceled();
       });
@@ -3259,10 +3253,6 @@ BackgroundTaskPtr MainWindow::createCompositeTask(const PageInfo& page,
                                                   const bool batch,
                                                   const bool debug) {
   return m_stages->createTask(page, lastFilterIdx, m_thumbnailCache, m_outFileNameGen, m_pages, batch, debug);
-}
-
-std::shared_ptr<CompositeCacheDrivenTask> MainWindow::createCompositeCacheDrivenTask(const int lastFilterIdx) {
-  return m_stages->createCacheDrivenTask(lastFilterIdx, m_outFileNameGen);
 }
 
 PageSelectionAccessor MainWindow::newPageSelectionAccessor() {

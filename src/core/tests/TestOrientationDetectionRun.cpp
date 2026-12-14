@@ -5,7 +5,6 @@
 #include <filters/fix_orientation/Settings.h>
 
 #include <BackgroundTask.h>
-#include <CompositeCacheDrivenTask.h>
 #include <DefaultParams.h>
 #include <ImageFileInfo.h>
 #include <ImageMetadata.h>

@@ -1,8 +1,8 @@
 // Copyright (C) 2026  ScanTailor OCR contributors
 // Use of this source code is governed by the GNU GPLv3 license that can be found in the LICENSE file.
 
-#include <CompositeCacheDrivenTask.h>
 #include <DefaultParams.h>
+#include <Dpi.h>
 #include <ImageFileInfo.h>
 #include <NullTaskStatus.h>
 #include <PageInfo.h>
@@ -12,6 +12,8 @@
 #include <ProjectSession.h>
 #include <StageSequence.h>
 #include <filters/output/ColorModeDetection.h>
+#include <filters/output/Filter.h>
+#include <filters/output/Settings.h>
 
 #include <QDir>
 #include <QTemporaryDir>
@@ -47,15 +49,15 @@ BOOST_AUTO_TEST_CASE(callback_called_per_page) {
   for (const PageInfo& page : session.pages->toPageSequence(PAGE_VIEW)) {
     pages.push_back(page);
   }
-  const std::shared_ptr<CompositeCacheDrivenTask> geometryTask(
-      session.stages->createCacheDrivenTask(session.stages->outputFilterIdx(), session.outFileNameGen));
   const NullTaskStatus status;
 
   // After the Margins pass all pages have their geometry, so each one is detected; the callback
   // names the pages in their order, with the mode that Result::detected has for them.
   std::vector<std::pair<PageId, output::ColorMode>> reported;
   const output::ColorModeDetection::Result result = output::ColorModeDetection::run(
-      session.stages->outputFilter(), pages, geometryTask, ColorModeDetector::Options(), status, {},
+      session.stages->outputFilter(), pages,
+      [&](const PageInfo& page) { return session.stages->cachedOutputGeometry(page); }, ColorModeDetector::Options(),
+      status, {},
       [&](const PageInfo& page, const output::ColorModeDetection::PageResult& pageResult) {
         BOOST_CHECK(pageResult.status == output::ColorModeDetection::PageResult::DETECTED);
         reported.emplace_back(page.id(), pageResult.mode);
@@ -81,13 +83,13 @@ BOOST_AUTO_TEST_CASE(callback_tells_a_skipped_page) {
   for (const PageInfo& page : session.pages->toPageSequence(PAGE_VIEW)) {
     pages.push_back(page);
   }
-  const std::shared_ptr<CompositeCacheDrivenTask> geometryTask(
-      session.stages->createCacheDrivenTask(session.stages->outputFilterIdx(), session.outFileNameGen));
   const NullTaskStatus status;
 
   std::vector<PageId> skipped;
   const output::ColorModeDetection::Result result = output::ColorModeDetection::run(
-      session.stages->outputFilter(), pages, geometryTask, ColorModeDetector::Options(), status, {},
+      session.stages->outputFilter(), pages,
+      [&](const PageInfo& page) { return session.stages->cachedOutputGeometry(page); }, ColorModeDetector::Options(),
+      status, {},
       [&](const PageInfo& page, const output::ColorModeDetection::PageResult& pageResult) {
         if (pageResult.status == output::ColorModeDetection::PageResult::SKIPPED) {
           skipped.push_back(page.id());
@@ -109,8 +111,6 @@ BOOST_AUTO_TEST_CASE(failed_and_cancelled_pages_update_counters) {
   for (const PageInfo& page : session.pages->toPageSequence(PAGE_VIEW)) {
     pages.push_back(page);
   }
-  const std::shared_ptr<CompositeCacheDrivenTask> geometryTask(
-      session.stages->createCacheDrivenTask(session.stages->outputFilterIdx(), session.outFileNameGen));
   const NullTaskStatus status;
 
   // Corrupt the first image so detectColorMode fails on it -> PageResult::FAILED.
@@ -121,7 +121,9 @@ BOOST_AUTO_TEST_CASE(failed_and_cancelled_pages_update_counters) {
   }
   std::vector<output::ColorModeDetection::PageResult::Status> statuses;
   const output::ColorModeDetection::Result failedRes = output::ColorModeDetection::run(
-      session.stages->outputFilter(), pages, geometryTask, ColorModeDetector::Options(), status, {},
+      session.stages->outputFilter(), pages,
+      [&](const PageInfo& page) { return session.stages->cachedOutputGeometry(page); }, ColorModeDetector::Options(),
+      status, {},
       [&](const PageInfo&, const output::ColorModeDetection::PageResult& pr) { statuses.push_back(pr.status); });
   BOOST_CHECK(!failedRes.cancelled);
   BOOST_CHECK_EQUAL(failedRes.failed, 1);
@@ -131,13 +133,46 @@ BOOST_AUTO_TEST_CASE(failed_and_cancelled_pages_update_counters) {
   // Cancel immediately after the first page -> cancelled flag set and remaining pages skipped.
   int progressCalls = 0;
   const output::ColorModeDetection::Result cancelRes = output::ColorModeDetection::run(
-      session.stages->outputFilter(), pages, geometryTask, ColorModeDetector::Options(), status, [&](const int done) {
+      session.stages->outputFilter(), pages,
+      [&](const PageInfo& page) { return session.stages->cachedOutputGeometry(page); }, ColorModeDetector::Options(),
+      status,
+      [&](const int done) {
         ++progressCalls;
         return done < 1;
       });
   BOOST_CHECK(cancelRes.cancelled);
   BOOST_CHECK_EQUAL(progressCalls, 2);
   BOOST_CHECK_EQUAL(cancelRes.detected.size() + cancelRes.failed, size_t(1));
+}
+
+BOOST_AUTO_TEST_CASE(detection_is_dpi_independent_and_works_without_output_files) {
+  QTemporaryDir dir;
+  BOOST_REQUIRE(dir.isValid());
+  const ProjectSession session = createProject(dir, 1);
+  session.stages->processAll(nullptr, session.outFileNameGen, session.stages->pageLayoutFilterIdx());
+
+  const PageSequence seq = session.pages->toPageSequence(PAGE_VIEW);
+  BOOST_REQUIRE_EQUAL(seq.numPages(), 1);
+  const std::vector<PageInfo> pages{seq.pageAt(0)};
+  const NullTaskStatus status;
+
+  session.stages->outputFilter()->settings()->setDpi(pages[0].id(), Dpi(600, 600));
+  const auto res600 = output::ColorModeDetection::run(
+      session.stages->outputFilter(), pages,
+      [&](const PageInfo& page) { return session.stages->cachedOutputGeometry(page); }, ColorModeDetector::Options(),
+      status);
+  BOOST_CHECK_EQUAL(res600.skipped, 0);
+  BOOST_CHECK_EQUAL(res600.failed, 0);
+  BOOST_REQUIRE_EQUAL(res600.detected.size(), 1u);
+
+  session.stages->outputFilter()->settings()->setDpi(pages[0].id(), Dpi(300, 300));
+  const auto res300 = output::ColorModeDetection::run(
+      session.stages->outputFilter(), pages,
+      [&](const PageInfo& page) { return session.stages->cachedOutputGeometry(page); }, ColorModeDetector::Options(),
+      status);
+  BOOST_CHECK_EQUAL(res300.skipped, 0);
+  BOOST_REQUIRE_EQUAL(res300.detected.size(), 1u);
+  BOOST_CHECK(res600.detected[0].second == res300.detected[0].second);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

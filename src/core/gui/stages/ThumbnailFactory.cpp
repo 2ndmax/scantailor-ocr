@@ -6,37 +6,29 @@
 #include <QGraphicsItem>
 #include <utility>
 
-#include "CompositeCacheDrivenTask.h"
 #include "FilterUiSequence.h"
-#include "ThumbnailCollector.h"
+#include "StageSequence.h"
 #include "ThumbnailDataBase.h"
-
-class ThumbnailFactory::Collector : public ThumbnailCollector {
- public:
-  void processThumbnail(std::unique_ptr<ThumbnailDataBase> thumbnail) override { m_thumbnail = std::move(thumbnail); }
-
-  std::unique_ptr<ThumbnailDataBase> retrieveThumbnail() { return std::move(m_thumbnail); }
-
- private:
-  std::unique_ptr<ThumbnailDataBase> m_thumbnail;
-};
-
 
 ThumbnailFactory::ThumbnailFactory(std::shared_ptr<ThumbnailPixmapCache> pixmapCache,
                                    const QSizeF& maxSize,
-                                   std::shared_ptr<CompositeCacheDrivenTask> task,
+                                   const int filterIdx,
+                                   OutputFileNameGenerator outFileNameGen,
                                    std::shared_ptr<const FilterUiSequence> filterUis)
     : m_pixmapCache(std::move(pixmapCache)),
       m_maxSize(maxSize),
-      m_task(std::move(task)),
+      m_filterIdx(filterIdx),
+      m_outFileNameGen(std::move(outFileNameGen)),
       m_filterUis(std::move(filterUis)) {}
 
 ThumbnailFactory::~ThumbnailFactory() = default;
 
 std::unique_ptr<QGraphicsItem> ThumbnailFactory::get(const PageInfo& pageInfo) {
-  Collector collector;
-  m_task->process(pageInfo, &collector);
-  const std::unique_ptr<ThumbnailDataBase> thumbnail = collector.retrieveThumbnail();
+  if (!m_filterUis || !m_filterUis->stages()) {
+    return nullptr;
+  }
+  const std::unique_ptr<ThumbnailDataBase> thumbnail
+      = m_filterUis->stages()->cachedThumbnail(pageInfo, m_filterIdx, m_outFileNameGen);
   if (!thumbnail) {
     return nullptr;
   }

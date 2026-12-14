@@ -19,7 +19,6 @@
 
 #include <ApplicationSettings.h>
 #include <ColorModeDetector.h>
-#include <CompositeCacheDrivenTask.h>
 #include <CoreUtils.h>
 #include <DefaultParamsProfileManager.h>
 #include <DefaultParamsProvider.h>
@@ -1837,8 +1836,6 @@ bool runColorModeDetection(const CommandLineRun::Options& options,
   if (options.colorDetectMinPicture) {
     detectOpts.minPictureShare = *options.colorDetectMinPicture;
   }
-  const std::shared_ptr<CompositeCacheDrivenTask> geometryTask(
-      stages.createCacheDrivenTask(stages.outputFilterIdx(), session.outFileNameGen));
   const NullTaskStatus status;
   const int total = static_cast<int>(pages.size());
   if (progressJson) {
@@ -1849,7 +1846,8 @@ bool runColorModeDetection(const CommandLineRun::Options& options,
   }
   int colorModeDone = 0;
   const output::ColorModeDetection::Result result = output::ColorModeDetection::run(
-      stages.outputFilter(), pages, geometryTask, detectOpts, status, [&cancel](const int) { return !cancel; },
+      stages.outputFilter(), pages, [&stages](const PageInfo& page) { return stages.cachedOutputGeometry(page); },
+      detectOpts, status, [&cancel](const int) { return !cancel; },
       [&](const PageInfo& page, const output::ColorModeDetection::PageResult& pr) {
         if (!progressJson) {
           return;

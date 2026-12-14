@@ -53,6 +53,8 @@ class FilterUiSequence {
                                                  const std::shared_ptr<ThumbnailPixmapCache>& cache,
                                                  const QSizeF& maxSize) const;
 
+  const std::shared_ptr<StageSequence>& stages() const { return m_stages; }
+
  private:
   std::shared_ptr<StageSequence> m_stages;
   // By the index of the step in m_stages.

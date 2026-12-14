@@ -6,7 +6,6 @@
 
 #include <AbstractFilter.h>
 #include <BackgroundTask.h>
-#include <CompositeCacheDrivenTask.h>
 #include <FilterOptionsWidget.h>
 #include <FilterResult.h>
 #include <FilterUiInterface.h>
@@ -17,7 +16,6 @@
 #include <PageSelectionProvider.h>
 #include <PageSequence.h>
 #include <StageSequence.h>
-#include <ThumbnailCollector.h>
 #include <ThumbnailDataBase.h>
 
 #include <QCheckBox>
@@ -80,14 +78,6 @@ class RecordingUi : public FilterUiInterface {
   int allThumbnailsInvalidated = 0;
 };
 
-// Keeps what a step describes as the thumbnail of a page.
-class RecordingThumbnails : public ThumbnailCollector {
- public:
-  void processThumbnail(std::unique_ptr<ThumbnailDataBase> data) override { thumbnail = std::move(data); }
-
-  std::unique_ptr<ThumbnailDataBase> thumbnail;
-};
-
 // A project of one drawn page, test_pages::skewedPage(), in a temporary folder.
 class OnePageProject {
  public:
@@ -134,12 +124,12 @@ inline FilterResultPtr showPage(OnePageProject& one, const PageInfo& page, const
 
 // The thumbnail of \p page in the step \p filterIdx, as the thumbnail list gets it.
 inline std::unique_ptr<QGraphicsItem> thumbnailFor(OnePageProject& one, const PageInfo& page, const int filterIdx) {
-  RecordingThumbnails thumbnails;
-  one.project.stages->createCacheDrivenTask(filterIdx, one.project.outFileNameGen)->process(page, &thumbnails);
-  if (!thumbnails.thumbnail) {
+  const std::unique_ptr<ThumbnailDataBase> thumbnail
+      = one.project.stages->cachedThumbnail(page, filterIdx, one.project.outFileNameGen);
+  if (!thumbnail) {
     return nullptr;
   }
-  return one.filterUis.createThumbnail(*thumbnails.thumbnail, one.project.thumbnailCache, QSizeF(200, 200));
+  return one.filterUis.createThumbnail(*thumbnail, one.project.thumbnailCache, QSizeF(200, 200));
 }
 /**
  * Checks that the apply dialog \p Dialog keeps OK disabled while neither of its two options,

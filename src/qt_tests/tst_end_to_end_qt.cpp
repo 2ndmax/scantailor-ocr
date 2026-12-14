@@ -3,7 +3,6 @@
 
 #include "tst_end_to_end_qt.h"
 
-#include <CompositeCacheDrivenTask.h>
 #include <DefaultParams.h>
 #include <Dpm.h>
 #include <ExportJob.h>
@@ -18,7 +17,7 @@
 #include <StageSequence.h>
 #include <filters/deskew/Params.h>
 #include <filters/deskew/Settings.h>
-#include <filters/output/GeometryCollector.h>
+#include <filters/output/OutputGeometry.h>
 #include <filters/output/Params.h>
 #include <filters/output/Settings.h>
 #include <filters/page_split/Params.h>
@@ -220,13 +219,10 @@ void TestEndToEndQt::testAllSteps() {
   }
 
   // "Detect Color Mode" as in the app: the geometry comes from the steps before.
-  const std::shared_ptr<CompositeCacheDrivenTask> geometryTask
-      = project.stages->createCacheDrivenTask(project.stages->outputFilterIdx(), project.outFileNameGen);
   const auto detect = [&](const PageInfo& page, output::ColorMode* mode) {
-    output::GeometryCollector geometry;
-    geometryTask->process(page, &geometry);
-    return geometry.hasGeometry()
-           && project.stages->outputFilter()->detectColorMode(page, geometry, ColorModeDetector::Options(),
+    const std::optional<output::OutputGeometry> geometry = project.stages->cachedOutputGeometry(page);
+    return geometry.has_value()
+           && project.stages->outputFilter()->detectColorMode(page, *geometry, ColorModeDetector::Options(),
                                                               NullTaskStatus(), mode);
   };
   // Each mode starts as one that is not expected, so a mode left unset fails as well.

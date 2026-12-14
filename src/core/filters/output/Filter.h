@@ -40,7 +40,7 @@ namespace output {
 class LastImageViewTab;
 class Task;
 class CacheDrivenTask;
-class GeometryCollector;
+struct OutputGeometry;
 
 class Filter : public SettingsFilter<Settings> {
   DECLARE_NON_COPYABLE(Filter)
@@ -122,11 +122,11 @@ class Filter : public SettingsFilter<Settings> {
 
   /**
    * Detects the color mode of a page and sets it. The geometry comes from the steps before (see
-   * GeometryCollector), so no image but the source is processed. Returns false if the source could
+   * OutputGeometry), so no image but the source is processed. Returns false if the source could
    * not be loaded.
    */
   bool detectColorMode(const PageInfo& pageInfo,
-                       const GeometryCollector& geometry,
+                       const OutputGeometry& geometry,
                        const ColorModeDetector::Options& options,
                        const TaskStatus& status,
                        ColorMode* detectedMode = nullptr);

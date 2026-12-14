@@ -8,10 +8,10 @@
 #include <memory>
 
 #include "NonCopyable.h"
+#include "OutputFileNameGenerator.h"
 #include "ThumbnailPixmapCache.h"
 
 class PageInfo;
-class CompositeCacheDrivenTask;
 class FilterUiSequence;
 class QGraphicsItem;
 
@@ -20,12 +20,13 @@ class ThumbnailFactory {
 
  public:
   /**
-   * The steps up to the current one describe a page's thumbnail through \p task; \p filterUis
-   * draws it.
+   * Queries \p filterUis' StageSequence up to \p filterIdx for a page's thumbnail data, then
+   * draws it through \p filterUis.
    */
   ThumbnailFactory(std::shared_ptr<ThumbnailPixmapCache> pixmapCache,
                    const QSizeF& maxSize,
-                   std::shared_ptr<CompositeCacheDrivenTask> task,
+                   int filterIdx,
+                   OutputFileNameGenerator outFileNameGen,
                    std::shared_ptr<const FilterUiSequence> filterUis);
 
   ~ThumbnailFactory();
@@ -33,11 +34,10 @@ class ThumbnailFactory {
   std::unique_ptr<QGraphicsItem> get(const PageInfo& pageInfo);
 
  private:
-  class Collector;
-
   std::shared_ptr<ThumbnailPixmapCache> m_pixmapCache;
   QSizeF m_maxSize;
-  std::shared_ptr<CompositeCacheDrivenTask> m_task;
+  int m_filterIdx;
+  OutputFileNameGenerator m_outFileNameGen;
   std::shared_ptr<const FilterUiSequence> m_filterUis;
 };
 

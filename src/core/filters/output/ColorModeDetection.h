@@ -6,15 +6,16 @@
 
 #include <functional>
 #include <memory>
+#include <optional>
 #include <utility>
 #include <vector>
 
 #include "ColorModeDetector.h"
 #include "ColorParams.h"
+#include "OutputGeometry.h"
 #include "PageId.h"
 #include "PageInfo.h"
 
-class CompositeCacheDrivenTask;
 class TaskStatus;
 
 namespace output {
@@ -22,8 +23,8 @@ class Filter;
 
 /**
  * The color mode of the pages, detected through output::Filter::detectColorMode(). The geometry of
- * each page comes from the steps before the Output step, through the CompositeCacheDrivenTask, so
- * no image but the source is processed. The counts and the detected pages are the ones the app
+ * each page comes from the steps before the Output step, supplied by the caller's geometry provider,
+ * so no image but the source is processed. The counts and the detected pages are the ones the app
  * reports; the command line tool reports them per page.
  */
 class ColorModeDetection {
@@ -39,6 +40,7 @@ class ColorModeDetection {
   };
 
   using PageResultCallback = std::function<void(const PageInfo& page, const PageResult& result)>;
+  using GeometryProvider = std::function<std::optional<OutputGeometry>(const PageInfo&)>;
 
   struct Result {
     int blackAndWhite = 0;
@@ -57,8 +59,8 @@ class ColorModeDetection {
    *
    * \param filter The output filter whose detectColorMode() sets the mode of each page.
    * \param pages The pages to look at.
-   * \param geometryTask The cache-driven task of the steps up to the Margins step; one whose steps
-   *        ran less finds no geometry and the page is skipped.
+   * \param geometryProvider Returns the geometry of a page from the steps before Output, or
+   *        std::nullopt if earlier steps have not produced it yet (such a page is skipped).
    * \param options Color mode detection thresholds and picture-zone setting.
    * \param status Passed to detectColorMode().
    * \param progress Called before each page with the number of pages done so far, from 0; the run
@@ -67,7 +69,7 @@ class ColorModeDetection {
    */
   static Result run(const std::shared_ptr<Filter>& filter,
                     const std::vector<PageInfo>& pages,
-                    const std::shared_ptr<CompositeCacheDrivenTask>& geometryTask,
+                    const GeometryProvider& geometryProvider,
                     const ColorModeDetector::Options& options,
                     const TaskStatus& status,
                     const std::function<bool(int)>& progress = {},
