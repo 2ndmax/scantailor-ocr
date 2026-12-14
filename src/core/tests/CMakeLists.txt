@@ -36,6 +36,7 @@ set(sources
     TestRecentProjects.cpp
     TestRectHandleGeometry.cpp
     TestRelinkedKeys.cpp
+    TestRegularPipeline.cpp
     TestRenderParams.cpp
     TestScanInsertion.cpp
     TestScannerClient.cpp

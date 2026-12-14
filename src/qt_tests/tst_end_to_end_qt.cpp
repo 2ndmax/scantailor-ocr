@@ -3,18 +3,27 @@
 
 #include "tst_end_to_end_qt.h"
 
+#include <ApplicationSettings.h>
+#include <DebugImages.h>
 #include <DefaultParams.h>
 #include <Dpm.h>
 #include <ExportJob.h>
+#include <FilterResult.h>
+#include <FilterUiInterface.h>
+#include <FilterUiSequence.h>
 #include <ImageFileInfo.h>
 #include <ImageMetadata.h>
 #include <ImageSizeLimit.h>
+#include <MainWindow.h>
 #include <NullTaskStatus.h>
 #include <PageSequence.h>
+#include <ProcessingStep.h>
 #include <ProjectPages.h>
 #include <ProjectReader.h>
 #include <ProjectSession.h>
+#include <StageListView.h>
 #include <StageSequence.h>
+#include <ThumbnailSequence.h>
 #include <filters/deskew/Params.h>
 #include <filters/deskew/Settings.h>
 #include <filters/output/OutputGeometry.h>
@@ -31,9 +40,11 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QImage>
+#include <QMetaObject>
 #include <QPainter>
 #include <QRegularExpression>
 #include <QTemporaryDir>
+#include <QThread>
 #include <QtTest/QtTest>
 #include <algorithm>
 #include <cmath>
@@ -42,6 +53,7 @@
 
 #include "core/tests/ScopedMaxThreads.h"
 #include "core/tests/TestTiffFile.h"
+#include "filter_ui_checks.h"
 #include "test_project.h"
 
 using namespace test_pages;
@@ -514,4 +526,143 @@ void TestEndToEndQt::testMixedSplitOutputMrcPdfAndAutoDewarping() {
   QVERIFY(isCompletePdf(pdf));
   QVERIFY(pdf.contains("/Count 1 "));
   QVERIFY(pdf.contains("/ImageMask true"));
+}
+
+namespace {
+class DebugRecordingUi : public filter_ui_checks::RecordingUi {
+ public:
+  void setImageWidget(QWidget* widget,
+                      const Ownership ownership,
+                      DebugImages* debugImages,
+                      const bool overlay) override {
+    RecordingUi::setImageWidget(widget, ownership, debugImages, overlay);
+    lastDebugImages = debugImages;
+  }
+
+  DebugImages* lastDebugImages = nullptr;
+};
+
+FilterResultPtr runTaskInWorkerThread(const BackgroundTaskPtr& task) {
+  FilterResultPtr result;
+  QThread* thread = QThread::create([&result, task]() { result = (*task)(); });
+  thread->start();
+  thread->wait();
+  delete thread;
+  return result;
+}
+}  // namespace
+
+void TestEndToEndQt::testFilterUiSequenceAllSixStages() {
+  for (const bool debug : {false, true}) {
+    filter_ui_checks::OnePageProject one;
+    QVERIFY(one.isValid());
+    // Ensure Output has known page layout sizes first.
+    QVERIFY(one.project.stages->processAll(one.project.thumbnailCache, one.project.outFileNameGen, processing::MARGINS)
+                .failures.empty());
+
+    for (int idx = processing::FIX_ORIENTATION; idx <= processing::OUTPUT; ++idx) {
+      const PageView view = idx <= processing::SPLIT_PAGES ? IMAGE_VIEW : PAGE_VIEW;
+      const PageInfo page = one.page(view);
+      one.project.stages->loadDefaultSettings(page);
+
+      DebugRecordingUi ui;
+      one.filterUis.preUpdateUI(idx, &ui, page);
+      QVERIFY2(ui.optionsWidget != nullptr, qPrintable(QString::number(idx)));
+
+      const BackgroundTaskPtr task = one.project.stages->createTask(
+          page, idx, one.project.thumbnailCache, one.project.outFileNameGen, one.project.pages, false, debug);
+      QVERIFY(task != nullptr);
+      // Execute the worker portion strictly on a non-GUI QThread: no widgets may be constructed there.
+      const FilterResultPtr result = runTaskInWorkerThread(task);
+      QVERIFY2(result != nullptr, qPrintable(QString::number(idx)));
+      QCOMPARE(one.project.stages->findFilter(result->filter()), idx);
+
+      result->updateUI(&ui);
+      one.filterUis.showResult(*result, &ui);
+      QVERIFY2(ui.imageWidgetPtr != nullptr, qPrintable(QString::number(idx)));
+      const bool expectDebug = debug && (idx != processing::FIX_ORIENTATION);
+      QCOMPARE(ui.lastDebugImages != nullptr, expectDebug);
+
+      QVERIFY2(filter_ui_checks::thumbnailFor(one, page, idx) != nullptr, qPrintable(QString::number(idx)));
+    }
+  }
+}
+
+void TestEndToEndQt::testStageAndPageSwitchWithInFlightTask() {
+  // 1. Deterministic stale result from another project or cancelled in-flight task does not affect current UI.
+  {
+    filter_ui_checks::OnePageProject projA;
+    filter_ui_checks::OnePageProject projB;
+    QVERIFY(projA.isValid() && projB.isValid());
+
+    const PageInfo pageA = projA.page(PAGE_VIEW);
+    const PageInfo pageB = projB.page(PAGE_VIEW);
+    projA.project.stages->loadDefaultSettings(pageA);
+    projB.project.stages->loadDefaultSettings(pageB);
+
+    const BackgroundTaskPtr inFlightA
+        = projA.project.stages->createTask(pageA, processing::DESKEW, projA.project.thumbnailCache,
+                                           projA.project.outFileNameGen, projA.project.pages, false, false);
+    // Cancel before starting (simulating stage/page switch while queued/running).
+    inFlightA->cancel();
+    QVERIFY(runTaskInWorkerThread(inFlightA) == nullptr);
+
+    // Stale uncancelled result from projA cannot drive projB's FilterUiSequence because findFilter() == -1.
+    const BackgroundTaskPtr completedA
+        = projA.project.stages->createTask(pageA, processing::FIX_ORIENTATION, projA.project.thumbnailCache,
+                                           projA.project.outFileNameGen, projA.project.pages, false, false);
+    const FilterResultPtr resA = runTaskInWorkerThread(completedA);
+    QVERIFY(resA != nullptr);
+    QCOMPARE(projB.project.stages->findFilter(resA->filter()), -1);
+
+    DebugRecordingUi uiB;
+    projB.filterUis.preUpdateUI(processing::DESKEW, &uiB, pageB);
+    QWidget* const activeOptions = uiB.optionsWidget;
+    QVERIFY(activeOptions != nullptr);
+    projB.filterUis.showResult(*resA, &uiB);
+    // showResult ignored stale result from another project: no image widget replaced/installed.
+    QVERIFY(uiB.imageWidgetPtr == nullptr);
+    QCOMPARE(uiB.optionsWidget, activeOptions);
+  }
+
+  // 2. Real MainWindow stage switch & page switch while an interactive task is in flight.
+  {
+    const bool prevOpenGl = ApplicationSettings::getInstance().get(ApplicationSettings::OpenGlEnabled);
+    const bool prevAutoSave = ApplicationSettings::getInstance().get(ApplicationSettings::AutoSaveProject);
+    ApplicationSettings::getInstance().set(ApplicationSettings::OpenGlEnabled, false);
+    ApplicationSettings::getInstance().set(ApplicationSettings::AutoSaveProject, true);
+
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+    const QDir dir(tempDir.path());
+    const std::vector<ImageFileInfo> files = saveScans(dir);
+    QVERIFY(allSaved(files));
+    const DefaultParams defaults;
+    TestProject project(files, dir.absoluteFilePath("out"), defaults);
+    const QString projectFile = dir.absoluteFilePath("switch.ScanTailor");
+    QVERIFY(project.write(projectFile));
+
+    MainWindow mw;
+    mw.openProject(projectFile);
+    QVERIFY(QTest::qWaitFor([&mw]() { return mw.allPages().numPages() > 0; }, 30000));
+
+    auto* filterList = mw.findChild<StageListView*>(QStringLiteral("filterList"));
+    QVERIFY(filterList != nullptr);
+
+    // Switch through stages and advance page while interactive tasks may still be in flight.
+    filterList->selectRow(processing::SPLIT_PAGES);
+    QCoreApplication::processEvents();
+    filterList->selectRow(processing::DESKEW);
+    QMetaObject::invokeMethod(&mw, "goNextPage", Qt::DirectConnection);
+    QCoreApplication::processEvents();
+    filterList->selectRow(processing::SELECT_CONTENT);
+
+    QVERIFY(QTest::qWaitFor([filterList]() { return filterList->currentIndex().row() == processing::SELECT_CONTENT; },
+                            10000));
+    QTest::qWait(200);
+    QCOMPARE(filterList->currentIndex().row(), static_cast<int>(processing::SELECT_CONTENT));
+
+    ApplicationSettings::getInstance().set(ApplicationSettings::OpenGlEnabled, prevOpenGl);
+    ApplicationSettings::getInstance().set(ApplicationSettings::AutoSaveProject, prevAutoSave);
+  }
 }

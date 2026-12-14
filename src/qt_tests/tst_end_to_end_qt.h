@@ -22,6 +22,8 @@ class TestEndToEndQt : public QObject {
   void testCancelWithoutThumbnails();
   void testPdfExport();
   void testMixedSplitOutputMrcPdfAndAutoDewarping();
+  void testFilterUiSequenceAllSixStages();
+  void testStageAndPageSwitchWithInFlightTask();
 };
 
 #endif
