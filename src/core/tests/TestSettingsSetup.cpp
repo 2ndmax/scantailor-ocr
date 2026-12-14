@@ -1,12 +1,16 @@
 // Copyright (C) 2026  ScanTailor OCR contributors
 // Use of this source code is governed by the GNU GPLv3 license that can be found in the LICENSE file.
 
+#include <ApplicationSettings.h>
 #include <SettingsSetup.h>
+#include <ThreadBudget.h>
 #include <config.h>
 
 #include <QDir>
 #include <QFile>
+#include <QSettings>
 #include <QTemporaryDir>
+#include <QVariant>
 #include <boost/test/unit_test.hpp>
 
 BOOST_AUTO_TEST_SUITE(SettingsSetupTestSuite)
@@ -40,6 +44,35 @@ BOOST_AUTO_TEST_CASE(test_no_portable_config_if_the_folder_cannot_be_made) {
   }
 
   BOOST_CHECK(settings_setup::portableConfigPath(programDir.path()).isNull());
+}
+
+BOOST_AUTO_TEST_CASE(test_thread_budget_initializes_from_existing_settings) {
+  QSettings raw;
+  const bool hadKey = raw.contains(QStringLiteral("settings/batch_processing_threads"));
+  const QVariant prevValue = raw.value(QStringLiteral("settings/batch_processing_threads"));
+  const int prevMaxThreads = ThreadBudget::maxThreads();
+  struct Restore {
+    bool hadKey;
+    QVariant prevValue;
+    int prevMaxThreads;
+    ~Restore() {
+      QSettings r;
+      if (hadKey) {
+        r.setValue(QStringLiteral("settings/batch_processing_threads"), prevValue);
+      } else {
+        r.remove(QStringLiteral("settings/batch_processing_threads"));
+      }
+      r.sync();
+      ThreadBudget::setMaxThreads(prevMaxThreads);
+    }
+  } restore{hadKey, prevValue, prevMaxThreads};
+
+  const int expected = (ThreadBudget::availableThreads() >= 2) ? 2 : 1;
+  raw.setValue(QStringLiteral("settings/batch_processing_threads"), expected);
+  raw.sync();
+
+  ThreadBudget::setMaxThreads(ApplicationSettings::getInstance().getProcessingThreads());
+  BOOST_CHECK_EQUAL(ThreadBudget::maxThreads(), expected);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

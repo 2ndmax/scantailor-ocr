@@ -29,6 +29,7 @@
 #include <RelinkingModel.h>
 #include <SettingsDialog.h>
 #include <StateIcon.h>
+#include <ThreadBudget.h>
 #include <ThumbnailPixmapCache.h>
 #include <ThumbnailSequence.h>
 #include <TiffWriter.h>
@@ -45,6 +46,7 @@
 #include <QComboBox>
 #include <QCoreApplication>
 #include <QDialogButtonBox>
+#include <QDoubleSpinBox>
 #include <QFile>
 #include <QGraphicsItem>
 #include <QGraphicsView>
@@ -630,59 +632,157 @@ void TestAppUiQt::testRelinkingDialogShowFilterAndEdit() {
 
 void TestAppUiQt::testSettingsDialogOpenToggleAndCommit() {
   ApplicationSettings& settings = ApplicationSettings::getInstance();
-  const bool origOpenGl = settings.isOpenGlEnabled();
-  const bool origAutoSave = settings.isAutoSaveProjectEnabled();
-  const bool origHighlight = settings.isHighlightDeviationEnabled();
-  const bool origSingleColumn = settings.isSingleColumnThumbnailDisplayEnabled();
-  const bool origCancelQuestion = settings.isCancelingSelectionQuestionEnabled();
-  const QString origUnits = settings.getUnits();
-  const int origThreads = settings.getProcessingThreads();
-  struct RestoreSettings {
+  const struct RestoreSettings {
     ApplicationSettings& settings;
     bool openGl;
+    QString colorScheme;
     bool autoSave;
     bool highlight;
     bool singleColumn;
     bool cancelQuestion;
     QString units;
+    double deskewCoef;
+    double deskewThreshold;
+    QSize thumbQuality;
+    QSizeF thumbSize;
+    int handleDistance;
     int threads;
+    int budgetMaxThreads;
     ~RestoreSettings() {
       settings.setOpenGlEnabled(openGl);
+      settings.setColorScheme(colorScheme);
       settings.setAutoSaveProjectEnabled(autoSave);
       settings.setHighlightDeviationEnabled(highlight);
       settings.setSingleColumnThumbnailDisplayEnabled(singleColumn);
       settings.setCancelingSelectionQuestionEnabled(cancelQuestion);
       settings.setUnits(units);
       UnitsProvider::getInstance().setUnits(unitsFromString(units));
+      settings.setDeskewDeviationCoef(deskewCoef);
+      settings.setDeskewDeviationThreshold(deskewThreshold);
+      settings.setThumbnailQuality(thumbQuality);
+      settings.setMaxLogicalThumbnailSize(thumbSize);
+      settings.setDeskewHandleDistance(handleDistance);
       settings.setProcessingThreads(threads);
+      ThreadBudget::setMaxThreads(budgetMaxThreads);
     }
-  } restore{settings,         origOpenGl,         origAutoSave, origHighlight,
-            origSingleColumn, origCancelQuestion, origUnits,    origThreads};
+  } restore{settings,
+            settings.isOpenGlEnabled(),
+            settings.getColorScheme(),
+            settings.isAutoSaveProjectEnabled(),
+            settings.isHighlightDeviationEnabled(),
+            settings.isSingleColumnThumbnailDisplayEnabled(),
+            settings.isCancelingSelectionQuestionEnabled(),
+            settings.getUnits(),
+            settings.getDeskewDeviationCoef(),
+            settings.getDeskewDeviationThreshold(),
+            settings.getThumbnailQuality(),
+            settings.getMaxLogicalThumbnailSize(),
+            settings.getDeskewHandleDistance(),
+            settings.getProcessingThreads(),
+            ThreadBudget::maxThreads()};
 
-  SettingsDialog dialog;
-  QSignalSpy changedSpy(&dialog, &SettingsDialog::settingsChanged);
-  dialog.show();
-  QCoreApplication::processEvents();
+  const bool newAutoSave = !restore.autoSave;
+  const bool newHighlight = !restore.highlight;
+  const bool newSingleColumn = !restore.singleColumn;
+  const bool newCancelQuestion = !restore.cancelQuestion;
+  const QString newColorScheme
+      = (restore.colorScheme == QStringLiteral("light")) ? QStringLiteral("dark") : QStringLiteral("light");
+  const QString newUnits = (restore.units == QStringLiteral("cm")) ? QStringLiteral("in") : QStringLiteral("cm");
+  const double newDeskewCoef = 2.75;
+  const double newDeskewThreshold = 3.5;
+  const int newThumbQuality = 300;
+  const int newThumbWidth = 300;
+  const int newHandleDistance = 55;
+  const int newThreads = (ThreadBudget::availableThreads() >= 2) ? ((restore.threads == 1) ? 2 : 1) : 1;
 
-  // Toggle autoSaveProjectCB (or the first enabled checkbox) and accept the dialog to exercise commitChanges().
-  auto* targetCb = dialog.findChild<QCheckBox*>(QStringLiteral("autoSaveProjectCB"));
-  if (targetCb && targetCb->isEnabled()) {
-    targetCb->setChecked(!targetCb->isChecked());
-  } else {
-    for (QCheckBox* cb : dialog.findChildren<QCheckBox*>()) {
-      if (cb->isEnabled()) {
-        cb->setChecked(!cb->isChecked());
-        break;
-      }
-    }
+  const auto applyWidgetChanges = [&](SettingsDialog& dlg) {
+    auto* autoSaveCb = dlg.findChild<QCheckBox*>(QStringLiteral("autoSaveProjectCB"));
+    auto* highlightCb = dlg.findChild<QCheckBox*>(QStringLiteral("highlightDeviationCB"));
+    auto* singleColCb = dlg.findChild<QCheckBox*>(QStringLiteral("singleColumnThumbnailsCB"));
+    auto* cancelCb = dlg.findChild<QCheckBox*>(QStringLiteral("cancelingSelectionQuestionCB"));
+    auto* schemeBox = dlg.findChild<QComboBox*>(QStringLiteral("colorSchemeBox"));
+    auto* unitsBox = dlg.findChild<QComboBox*>(QStringLiteral("unitsBox"));
+    auto* deskewCoefSb = dlg.findChild<QDoubleSpinBox*>(QStringLiteral("deskewDeviationCoefSB"));
+    auto* deskewThreshSb = dlg.findChild<QDoubleSpinBox*>(QStringLiteral("deskewDeviationThresholdSB"));
+    auto* qualitySb = dlg.findChild<QSpinBox*>(QStringLiteral("thumbnailQualitySB"));
+    auto* sizeSb = dlg.findChild<QSpinBox*>(QStringLiteral("thumbnailSizeSB"));
+    auto* handleSb = dlg.findChild<QSpinBox*>(QStringLiteral("deskewHandleDistanceSB"));
+    auto* threadsSb = dlg.findChild<QSpinBox*>(QStringLiteral("processingThreadsSB"));
+    QVERIFY(autoSaveCb && highlightCb && singleColCb && cancelCb && schemeBox && unitsBox && deskewCoefSb
+            && deskewThreshSb && qualitySb && sizeSb && handleSb && threadsSb);
+
+    autoSaveCb->setChecked(newAutoSave);
+    highlightCb->setChecked(newHighlight);
+    singleColCb->setChecked(newSingleColumn);
+    cancelCb->setChecked(newCancelQuestion);
+    schemeBox->setCurrentIndex(schemeBox->findData(newColorScheme));
+    unitsBox->setCurrentIndex(unitsBox->findData(newUnits));
+    deskewCoefSb->setValue(newDeskewCoef);
+    deskewThreshSb->setValue(newDeskewThreshold);
+    qualitySb->setValue(newThumbQuality);
+    sizeSb->setValue(newThumbWidth);
+    handleSb->setValue(newHandleDistance);
+    threadsSb->setValue(newThreads);
+  };
+
+  // Canceling the dialog must leave all persisted settings and ThreadBudget untouched.
+  {
+    SettingsDialog cancelDialog;
+    QSignalSpy changedSpy(&cancelDialog, &SettingsDialog::settingsChanged);
+    cancelDialog.show();
+    QCoreApplication::processEvents();
+    applyWidgetChanges(cancelDialog);
+    auto* buttonBox = cancelDialog.findChild<QDialogButtonBox*>();
+    QVERIFY(buttonBox != nullptr);
+    auto* cancelButton = buttonBox->button(QDialogButtonBox::Cancel);
+    QVERIFY(cancelButton != nullptr);
+    cancelButton->click();
+    QCoreApplication::processEvents();
+    QCOMPARE(changedSpy.count(), 0);
+    QCOMPARE(settings.isAutoSaveProjectEnabled(), restore.autoSave);
+    QCOMPARE(settings.isHighlightDeviationEnabled(), restore.highlight);
+    QCOMPARE(settings.isSingleColumnThumbnailDisplayEnabled(), restore.singleColumn);
+    QCOMPARE(settings.isCancelingSelectionQuestionEnabled(), restore.cancelQuestion);
+    QCOMPARE(settings.getColorScheme(), restore.colorScheme);
+    QCOMPARE(settings.getUnits(), restore.units);
+    QCOMPARE(settings.getDeskewDeviationCoef(), restore.deskewCoef);
+    QCOMPARE(settings.getDeskewDeviationThreshold(), restore.deskewThreshold);
+    QCOMPARE(settings.getThumbnailQuality(), restore.thumbQuality);
+    QCOMPARE(settings.getMaxLogicalThumbnailSize(), restore.thumbSize);
+    QCOMPARE(settings.getDeskewHandleDistance(), restore.handleDistance);
+    QCOMPARE(settings.getProcessingThreads(), restore.threads);
+    QCOMPARE(ThreadBudget::maxThreads(), restore.budgetMaxThreads);
   }
-  auto* buttonBox = dialog.findChild<QDialogButtonBox*>();
-  QVERIFY(buttonBox != nullptr);
-  auto* okButton = buttonBox->button(QDialogButtonBox::Ok);
-  QVERIFY(okButton != nullptr);
-  okButton->click();
-  QCoreApplication::processEvents();
-  QCOMPARE(changedSpy.count(), 1);
+
+  // Accepting the dialog must commit every modified setting and synchronize UnitsProvider/ThreadBudget.
+  {
+    SettingsDialog dialog;
+    QSignalSpy changedSpy(&dialog, &SettingsDialog::settingsChanged);
+    dialog.show();
+    QCoreApplication::processEvents();
+    applyWidgetChanges(dialog);
+    auto* buttonBox = dialog.findChild<QDialogButtonBox*>();
+    QVERIFY(buttonBox != nullptr);
+    auto* okButton = buttonBox->button(QDialogButtonBox::Ok);
+    QVERIFY(okButton != nullptr);
+    okButton->click();
+    QCoreApplication::processEvents();
+    QCOMPARE(changedSpy.count(), 1);
+    QCOMPARE(settings.isAutoSaveProjectEnabled(), newAutoSave);
+    QCOMPARE(settings.isHighlightDeviationEnabled(), newHighlight);
+    QCOMPARE(settings.isSingleColumnThumbnailDisplayEnabled(), newSingleColumn);
+    QCOMPARE(settings.isCancelingSelectionQuestionEnabled(), newCancelQuestion);
+    QCOMPARE(settings.getColorScheme(), newColorScheme);
+    QCOMPARE(settings.getUnits(), newUnits);
+    QCOMPARE(UnitsProvider::getInstance().getUnits(), unitsFromString(newUnits));
+    QCOMPARE(settings.getDeskewDeviationCoef(), newDeskewCoef);
+    QCOMPARE(settings.getDeskewDeviationThreshold(), newDeskewThreshold);
+    QCOMPARE(settings.getThumbnailQuality(), QSize(newThumbQuality, newThumbQuality));
+    QCOMPARE(settings.getMaxLogicalThumbnailSize(), QSizeF(newThumbWidth, 192.0));
+    QCOMPARE(settings.getDeskewHandleDistance(), newHandleDistance);
+    QCOMPARE(settings.getProcessingThreads(), newThreads);
+    QCOMPARE(ThreadBudget::maxThreads(), newThreads);
+  }
 }
 
 void TestAppUiQt::testExportViewOptionsToggleAndPdfExportRun() {

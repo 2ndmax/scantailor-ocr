@@ -1,5 +1,6 @@
 set(sources
     main.cpp
+    TestApplicationSettings.cpp
     TestContentSpanFinder.cpp
     TestDebugImages.cpp
     TestDeskewParams.cpp
