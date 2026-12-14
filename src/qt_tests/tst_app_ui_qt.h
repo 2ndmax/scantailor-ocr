@@ -16,6 +16,7 @@ class TestAppUiQt : public QObject {
   void testExportViewClearsStatusOnRowRemoval();
   void testProjectFilesDialogSanitizesPathsStopsTimersAndChecksOutDirFirst();
   void testMainWindowHidesRemovedKeepOwnershipWidgetsAndGuardsAutoImport();
+  void testMainWindowDestructionWithScrolledThumbnails();
   void testProfileAlignmentRoundTrip();
   void testDefaultParamsDialogOpenSwitchTabsAndInteract();
   void testDefaultParamsDialogColorSegmenterSaveReopenAndModeSeparation();

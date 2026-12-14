@@ -54,6 +54,7 @@
 #include <QMouseEvent>
 #include <QPushButton>
 #include <QRadioButton>
+#include <QScrollBar>
 #include <QSignalSpy>
 #include <QSpinBox>
 #include <QStandardItemModel>
@@ -261,6 +262,24 @@ void TestAppUiQt::testMainWindowHidesRemovedKeepOwnershipWidgetsAndGuardsAutoImp
   files[0].imageInfo()[0] = ImageMetadata(QSize(100, 100), Dpi(300, 300));
   pages->updateMetadataFrom(files);
   QCOMPARE(auto_import_utils::countImagesWithoutDpi(*pages), 0);
+}
+
+void TestAppUiQt::testMainWindowDestructionWithScrolledThumbnails() {
+  MainWindow window;
+  auto* view = window.findChild<QGraphicsView*>(QStringLiteral("thumbView"));
+  QVERIFY(view);
+  std::vector<ImageFileInfo> files;
+  for (int i = 0; i < 50; ++i) {
+    files.emplace_back(QFileInfo(QStringLiteral("/tmp/page%1.png").arg(i)),
+                       std::vector<ImageMetadata>{ImageMetadata(QSize(100, 140), Dpi(300, 300))});
+  }
+  const auto pages = ProjectPages::createNew(files, Qt::LeftToRight)->toPageSequence(PAGE_VIEW);
+  window.m_thumbSequence->reset(pages, ThumbnailSequence::KEEP_SELECTION);
+  QVERIFY(window.m_thumbSequence->setSelection(pages.pageAt(0).id()));
+  auto* scrollBar = view->verticalScrollBar();
+  scrollBar->setValue(scrollBar->maximum());
+  QVERIFY(scrollBar->value() > 0);
+  // Destroy the window with an active selection and a nonzero scroll offset.
 }
 
 void TestAppUiQt::testProfileAlignmentRoundTrip() {

@@ -405,6 +405,9 @@ MainWindow::MainWindow()
 }
 
 MainWindow::~MainWindow() {
+  // Scene destruction resets the scroll bar after the selected thumbnail has been deleted.
+  // Don't let thumbViewScrolled() query that selection during teardown.
+  thumbView->verticalScrollBar()->disconnect(this);
   for (ProjectOpeningContext* ctx : findChildren<ProjectOpeningContext*>()) {
     ctx->disconnect(this);
   }
