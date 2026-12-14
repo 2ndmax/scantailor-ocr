@@ -28,7 +28,6 @@
 #include "ProjectIdWriter.h"
 #include "RenderParams.h"
 #include "Settings.h"
-#include "Task.h"
 #include "ThumbnailPixmapCache.h"
 
 template class SettingsFilter<output::Settings>;
@@ -76,16 +75,6 @@ void Filter::writePageSettings(QDomDocument& doc, QDomElement& filterEl, const P
   }
 
   filterEl.appendChild(pageEl);
-}
-
-std::shared_ptr<Task> Filter::createTask(const PageId& pageId,
-                                         std::shared_ptr<ThumbnailPixmapCache> thumbnailCache,
-                                         const OutputFileNameGenerator& outFileNameGen,
-                                         const bool batch,
-                                         const bool debug) {
-  return std::make_shared<Task>(std::static_pointer_cast<Filter>(shared_from_this()), m_settings,
-                                std::move(thumbnailCache), pageId, outFileNameGen, m_lastTab->get(),
-                                *m_processingOptions, batch, debug);
 }
 
 void Filter::loadDefaultSettings(const PageInfo& pageInfo, const OutputOptions& defaults) {

@@ -82,9 +82,8 @@ if (BUILD_TESTS)
   add_subdirectory(tests)
 endif()
 # Each processing stage has a widget-free library and a separate GUI library.
-# NEXT is the downstream stage whose tasks this filter can invoke.
 function(add_processing_filter name)
-  cmake_parse_arguments(STAGE "" "NEXT" "CORE;UI" ${ARGN})
+  cmake_parse_arguments(STAGE "" "" "CORE;UI" ${ARGN})
   set(CMAKE_AUTOUIC ON)
   set(sources
       Filter.cpp Filter.h Settings.cpp Settings.h
@@ -98,7 +97,7 @@ function(add_processing_filter name)
   list(TRANSFORM ui_sources PREPEND "ui/")
 
   add_library(${name} STATIC ${sources})
-  target_link_libraries(${name} PUBLIC core_base ${STAGE_NEXT})
+  target_link_libraries(${name} PUBLIC core_base)
   target_include_directories(${name} PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")
   if (NOT BUILD_FUZZERS)
     add_library(${name}_ui STATIC ${ui_sources})

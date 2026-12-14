@@ -8,50 +8,34 @@
 
 #include "FilterResult.h"
 #include "ImageViewTab.h"
-#include "NonCopyable.h"
 #include "OutputFileNameGenerator.h"
-#include "PageId.h"
 #include "ProcessingOptions.h"
 
-class DebugImages;
-class TaskStatus;
+class AbstractFilter;
 class FilterData;
-class ThumbnailPixmapCache;
+class PageId;
 class QPolygonF;
+class TaskStatus;
+class ThumbnailPixmapCache;
 
 namespace output {
-class Filter;
 class Settings;
 
-class Task {
-  DECLARE_NON_COPYABLE(Task)
-
- public:
-  Task(std::shared_ptr<Filter> filter,
-       std::shared_ptr<Settings> settings,
-       std::shared_ptr<ThumbnailPixmapCache> thumbnailCache,
-       const PageId& pageId,
-       const OutputFileNameGenerator& outFileNameGen,
-       ImageViewTab lastTab,
-       const ProcessingOptions& processingOptions,
-       bool batch,
-       bool debug);
-
-  virtual ~Task();
-
-  FilterResultPtr process(const TaskStatus& status, const FilterData& data, const QPolygonF& contentRectPhys);
-
- private:
-  std::shared_ptr<Filter> m_filter;
-  std::shared_ptr<Settings> m_settings;
-  std::shared_ptr<ThumbnailPixmapCache> m_thumbnailCache;
-  std::unique_ptr<DebugImages> m_dbg;
-  PageId m_pageId;
-  OutputFileNameGenerator m_outFileNameGen;
-  ImageViewTab m_lastTab;
-  ProcessingOptions m_processingOptions;
-  bool m_batchProcessing;
-  bool m_debug;
+struct Options {
+  std::shared_ptr<Settings> settings;
+  OutputFileNameGenerator outFileNameGen;
+  ImageViewTab lastTab = TAB_OUTPUT;
+  ProcessingOptions processingOptions;
 };
+
+FilterResultPtr process(const TaskStatus& status,
+                        const FilterData& data,
+                        const QPolygonF& contentRectPhys,
+                        const PageId& pageId,
+                        const Options& options,
+                        const std::shared_ptr<ThumbnailPixmapCache>& thumbnailCache,
+                        std::shared_ptr<AbstractFilter> filter,
+                        bool batch,
+                        bool debug);
 }  // namespace output
 #endif  // ifndef SCANTAILOR_OUTPUT_TASK_H_

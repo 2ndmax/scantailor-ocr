@@ -1,10 +1,10 @@
-# Checks that no step includes the headers of a step it doesn't link.
+# Checks that no step includes the headers of another step it doesn't link.
 #
 # All steps share the include root src/core/filters, so the compiler finds every step's headers from
 # every step, and core links all steps, so the linker doesn't notice either. A step that included a
-# step before it in the chain (e.g. deskew including "page_split/Task.h") would bring back a hidden
-# dependency cycle. The allowed steps come from the steps' own target_link_libraries, so the chain is
-# written down in one place only.
+# header of another step (e.g. deskew including "page_split/Task.h" or "select_content/Task.h")
+# would reintroduce a hidden coupling across steps. The allowed links come from each target's own
+# target_link_libraries.
 #
 # Called by ctest (src/core/tests/CMakeLists.txt) with
 #   -DFILTERS_DIR=<src/core/filters>

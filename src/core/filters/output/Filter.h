@@ -13,7 +13,6 @@
 
 #include "ColorModeDetector.h"
 #include "ColorParams.h"
-#include "FilterResult.h"
 #include "NonCopyable.h"
 #include "OutputOptions.h"
 #include "PageView.h"
@@ -38,7 +37,6 @@ class QString;
 
 namespace output {
 class LastImageViewTab;
-class Task;
 struct OutputGeometry;
 
 class Filter : public SettingsFilter<Settings> {
@@ -53,12 +51,6 @@ class Filter : public SettingsFilter<Settings> {
   QDomElement saveSettings(const ProjectIdWriter& writer, QDomDocument& doc) const override;
 
   void loadDefaultSettings(const PageInfo& pageInfo, const OutputOptions& defaults);
-
-  std::shared_ptr<Task> createTask(const PageId& pageId,
-                                   std::shared_ptr<ThumbnailPixmapCache> thumbnailCache,
-                                   const OutputFileNameGenerator& outFileNameGen,
-                                   bool batch,
-                                   bool debug);
 
   /** Whether the page is set to the "Mixed" colour mode. Used by the PDF export. */
   bool isMixedMode(const PageId& pageId) const;

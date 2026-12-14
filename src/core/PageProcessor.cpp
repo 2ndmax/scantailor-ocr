@@ -59,5 +59,6 @@ FilterResultPtr processPage(const TaskStatus& status, const PageJob& job, Filter
     return layout.result;
   }
 
-  return job.remainingChain->process(status, data, layout.contentRectPhys);
+  return output::process(status, data, layout.contentRectPhys, job.page.id(), *job.output, job.thumbnailCache,
+                         job.targetFilter, job.batch, job.debug);
 }

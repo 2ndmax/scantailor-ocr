@@ -25,7 +25,7 @@ class QDomElement;
 /**
  * Filters represent processing stages, like "Deskew", "Margins" and "Output".
  */
-class AbstractFilter : public std::enable_shared_from_this<AbstractFilter> {
+class AbstractFilter {
  public:
   virtual ~AbstractFilter() = default;
 

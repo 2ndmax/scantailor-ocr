@@ -5,10 +5,12 @@
 #define SCANTAILOR_CORE_PAGEPROCESSOR_H_
 
 #include <memory>
+#include <optional>
 
 #include "FilterResult.h"
 #include "PageInfo.h"
 #include "filters/deskew/Task.h"
+#include "filters/output/Task.h"
 #include "filters/select_content/DetectionOptions.h"
 
 class AbstractFilter;
@@ -24,10 +26,6 @@ class Settings;
 
 namespace fix_orientation {
 class Settings;
-}
-
-namespace output {
-class Task;
 }
 
 namespace page_layout {
@@ -60,7 +58,7 @@ struct PageJob {
   std::shared_ptr<select_content::Settings> selectContentSettings;
   select_content::DetectionOptions selectContentDetection;
   std::shared_ptr<page_layout::Settings> pageLayoutSettings;
-  std::shared_ptr<output::Task> remainingChain;
+  std::optional<output::Options> output;
 };
 
 FilterResultPtr processPage(const TaskStatus& status, const PageJob& job, FilterData data);

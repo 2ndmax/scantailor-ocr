@@ -15,7 +15,6 @@
 #include "Params.h"
 
 namespace output {
-class Filter;
 class Settings;
 
 /**
@@ -23,7 +22,7 @@ class Settings;
  */
 class TaskResult : public PageViewResult {
  public:
-  TaskResult(std::shared_ptr<Filter> filter,
+  TaskResult(std::shared_ptr<AbstractFilter> filter,
              std::shared_ptr<Settings> settings,
              std::unique_ptr<DebugImages> dbgImg,
              const Params& params,

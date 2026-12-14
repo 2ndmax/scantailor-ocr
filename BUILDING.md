@@ -194,15 +194,13 @@ from the user interface:
   image IDs of the project file. It links Qt Core, Gui, Xml, Network, OpenGL and Svg, but
   **not Qt Widgets**.
 * One library per step (`fix_orientation`, `page_split`, `deskew`, `select_content`,
-  `page_layout`, `output`) – the step's processing: `Filter`, `Task`,
-  settings, parameters and its default parameters. Each step links `core_base` and the next step
-  of the chain `fix_orientation` → `page_split` → `deskew` → `select_content` → `page_layout` →
-  `output`, because a step's `Task` hands its result to the `Task` of the next step. Like
-  `core_base`, without widgets.
-* `core` – puts the steps together: the processing pipeline (`StageSequence`), the default
-  parameters of all steps and their profiles (`DefaultParams`), project files (`ProjectReader`,
-  `ProjectWriter`), export, OCR and the command line run. It links `core_base` and all steps,
-  without widgets.
+  `page_layout`, `output`) – the step's processing (`Filter`, `process()` in `Task.cpp`,
+  settings, parameters and its default parameters), without widgets and without knowing any
+  other step.
+* `core` – puts the steps together: the processing pipeline (`StageSequence`, `PageProcessor`,
+  `CachedPage`), the default parameters of all steps and their profiles (`DefaultParams`),
+  project files (`ProjectReader`, `ProjectWriter`), export, OCR and the command line run. It links
+  `core_base` and all steps, without widgets.
 * `core_gui` (`src/core/gui`) – the user interface on top of `core`: widgets, image views,
   icons, color schemes, mouse interaction (`gui/interaction`) and zone editing
   (`gui/zone_editing`).
@@ -215,14 +213,14 @@ from the user interface:
   linker leaves out resources of a static library that nothing refers to, so the program and
   `qt_tests` call `initAppResources()` (`src/app/AppResources.h`) once at the start.
 
-Each library depends only on those listed above it, and a step only on the steps after it. The
+Each library depends only on those listed above it, and the steps do not depend on one another. The
 program is only `main.cpp` and links `app_lib`, as does `qt_tests`; the command line tool `scantailor-ocr-cli` links only `core`, and `core_tests` and the
 developer tools link `core` plus widget-free libraries (`core_base`, `dewarping`, `deskew`, `page_split`, etc.), never `core_gui` or `stages_ui`, so they don't need the Qt Widgets libraries. Code that needs a
 widget belongs in `core_gui` or a `<step>_ui` library; code a step needs belongs in `core_base`,
 code that needs several steps in `core`.
 
-All steps share the include root `src/core/filters`, so a step includes a header of another step
-as e.g. `"deskew/Task.h"`; headers of `core_base` are included by their name alone.
+Headers of `core_base` are included by their name alone; `core` includes step headers as e.g.
+`"filters/deskew/Task.h"`.
 
 The build checks the layers:
 

@@ -31,6 +31,7 @@
 #include "ProjectReader.h"
 #include "ThreadBudget.h"
 #include "filters/fix_orientation/Settings.h"
+#include "filters/output/LastImageViewTab.h"
 #include "filters/output/Task.h"
 #include "filters/output/Utils.h"
 #include "filters/page_layout/Params.h"
@@ -143,7 +144,8 @@ BackgroundTaskPtr StageSequence::createTask(const PageInfo& page,
     job.pageLayoutSettings = m_pageLayoutFilter->settings();
   }
   if (lastFilterIdx >= outputFilterIdx()) {
-    job.remainingChain = m_outputFilter->createTask(page.id(), thumbnailCache, outFileNameGen, batch, !batch && debug);
+    job.output = output::Options{m_outputFilter->settings(), outFileNameGen, m_outputFilter->lastTab()->get(),
+                                 *m_processingOptions};
   }
 
   return std::make_shared<LoadFileTask>(batch ? BackgroundTask::BATCH : BackgroundTask::INTERACTIVE, std::move(job));

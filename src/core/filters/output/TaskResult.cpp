@@ -6,11 +6,10 @@
 #include <utility>
 
 #include "DownscaledImage.h"
-#include "Filter.h"
 #include "Settings.h"
 
 namespace output {
-TaskResult::TaskResult(std::shared_ptr<Filter> filter,
+TaskResult::TaskResult(std::shared_ptr<AbstractFilter> filter,
                        std::shared_ptr<Settings> settings,
                        std::unique_ptr<DebugImages> dbgImg,
                        const Params& params,

@@ -15,7 +15,6 @@
 #include "DebugImagesImpl.h"
 #include "DespeckleState.h"
 #include "DespeckleVisualization.h"
-#include "Filter.h"
 #include "FilterData.h"
 #include "ImageLoader.h"
 #include "OutputGenerator.h"
@@ -111,58 +110,47 @@ bool loadCachedOutputs(const OutputPaths& paths,
 }
 }  // namespace
 
-Task::Task(std::shared_ptr<Filter> filter,
-           std::shared_ptr<Settings> settings,
-           std::shared_ptr<ThumbnailPixmapCache> thumbnailCache,
-           const PageId& pageId,
-           const OutputFileNameGenerator& outFileNameGen,
-           const ImageViewTab lastTab,
-           const ProcessingOptions& processingOptions,
-           const bool batch,
-           const bool debug)
-    : m_filter(std::move(filter)),
-      m_settings(std::move(settings)),
-      m_thumbnailCache(std::move(thumbnailCache)),
-      m_pageId(pageId),
-      m_outFileNameGen(outFileNameGen),
-      m_lastTab(lastTab),
-      m_processingOptions(processingOptions),
-      m_batchProcessing(batch),
-      m_debug(debug) {
-  if (debug) {
-    m_dbg = std::make_unique<DebugImagesImpl>();
-  }
-}
-
-Task::~Task() = default;
-
-FilterResultPtr Task::process(const TaskStatus& status, const FilterData& data, const QPolygonF& contentRectPhys) {
+FilterResultPtr process(const TaskStatus& status,
+                        const FilterData& data,
+                        const QPolygonF& contentRectPhys,
+                        const PageId& pageId,
+                        const Options& options,
+                        const std::shared_ptr<ThumbnailPixmapCache>& thumbnailCache,
+                        std::shared_ptr<AbstractFilter> filter,
+                        const bool batch,
+                        const bool debug) {
   status.throwIfCancelled();
 
-  Params params = m_settings->getParams(m_pageId);
+  const bool debugActive = !batch && debug;
+  std::unique_ptr<DebugImages> dbg;
+  if (debugActive) {
+    dbg = std::make_unique<DebugImagesImpl>();
+  }
+
+  const auto& settings = options.settings;
+  Params params = settings->getParams(pageId);
   const RenderParams renderParams(params.colorParams(), params.splittingOptions());
 
   ImageTransformation newXform(data.xform());
   newXform.postScaleToDpi(params.outputDpi());
 
-  const OutputPaths paths(m_pageId, m_outFileNameGen);
-  const bool needPictureEditor = renderParams.mixedOutput() && !m_batchProcessing;
-  const bool needSpecklesImage
-      = ((params.despeckleLevel() != .0) && renderParams.needBinarization() && !m_batchProcessing);
+  const OutputPaths paths(pageId, options.outFileNameGen);
+  const bool needPictureEditor = renderParams.mixedOutput() && !batch;
+  const bool needSpecklesImage = ((params.despeckleLevel() != .0) && renderParams.needBinarization() && !batch);
 
-  const std::unique_ptr<OutputParams> storedOutputParams(m_settings->getOutputParams(m_pageId));
+  const std::unique_ptr<OutputParams> storedOutputParams(settings->getOutputParams(pageId));
   if (storedOutputParams
       && storedOutputParams->outputImageParams().params().pictureShapeOptions() != params.pictureShapeOptions()) {
-    OutputProcessingParams outputProcessingParams = m_settings->getOutputProcessingParams(m_pageId);
+    OutputProcessingParams outputProcessingParams = settings->getOutputProcessingParams(pageId);
     outputProcessingParams.setAutoZonesFound(false);
-    m_settings->setOutputProcessingParams(m_pageId, outputProcessingParams);
+    settings->setOutputProcessingParams(pageId, outputProcessingParams);
   }
 
   const OutputGenerator generator(newXform, contentRectPhys);
   OutputImageParams newOutputImageParams(generator.outputImageSize(), generator.outputContentRect(), newXform, params,
-                                         m_settings->getOutputProcessingParams(m_pageId));
-  ZoneSet newPictureZones(m_settings->pictureZonesForPage(m_pageId));
-  const ZoneSet newFillZones(m_settings->fillZonesForPage(m_pageId));
+                                         settings->getOutputProcessingParams(pageId));
+  ZoneSet newPictureZones(settings->pictureZonesForPage(pageId));
+  const ZoneSet newFillZones(settings->fillZonesForPage(pageId));
 
   QImage outImg;
   BinaryImage automaskImg;
@@ -171,11 +159,10 @@ FilterResultPtr Task::process(const TaskStatus& status, const FilterData& data, 
                         && storedOutputParams->isUpToDate(newOutputImageParams, newPictureZones, newFillZones,
                                                           paths.sourceFileInfo, paths.outFileInfo, paths.outDir,
                                                           renderParams, needPictureEditor, needSpecklesImage);
-  const bool needReprocess
-      = !upToDate
-        || (!m_batchProcessing
-            && !loadCachedOutputs(paths, renderParams, needPictureEditor, needSpecklesImage, outImg, automaskImg,
-                                  specklesImg));
+  const bool needReprocess = !upToDate
+                             || (!batch
+                                 && !loadCachedOutputs(paths, renderParams, needPictureEditor, needSpecklesImage,
+                                                       outImg, automaskImg, specklesImg));
 
   if (needReprocess) {
     // Even in batch processing mode we should still write automask/speckles for interactive viewing/redespeckling.
@@ -189,25 +176,24 @@ FilterResultPtr Task::process(const TaskStatus& status, const FilterData& data, 
 
     OutputImage outputImage = generator.process(
         status, data, newPictureZones, newFillZones, distortionModel, params.depthPerception(),
-        writeAutomask ? &automaskImg : nullptr, writeSpecklesFile ? &specklesImg : nullptr, m_dbg.get(), m_pageId,
-        m_settings,
-        m_processingOptions.blackOnWhiteDetection && m_processingOptions.blackOnWhiteAtOutput);
+        writeAutomask ? &automaskImg : nullptr, writeSpecklesFile ? &specklesImg : nullptr, dbg.get(), pageId, settings,
+        options.processingOptions.blackOnWhiteDetection && options.processingOptions.blackOnWhiteAtOutput);
 
-    params = m_settings->getParams(m_pageId);
+    params = settings->getParams(pageId);
     const DewarpingMode dewarpingMode = params.dewarpingOptions().dewarpingMode();
     const bool widthCorrectionChanged
         = (dewarpingMode == MANUAL)
           && !distortionModel.widthCorrection().matches(params.distortionModel().widthCorrection());
     if ((params.dewarpingOptions().findsCurvesItself() || widthCorrectionChanged) && distortionModel.isValid()) {
       // Only this field: writing back all of params would undo concurrent GUI edits.
-      m_settings->setDistortionModel(m_pageId, distortionModel);
-      params = m_settings->getParams(m_pageId);
+      settings->setDistortionModel(pageId, distortionModel);
+      params = settings->getParams(pageId);
       newOutputImageParams.setDistortionModel(distortionModel);
     }
     newOutputImageParams.setBlackOnWhite(params.isBlackOnWhite());
-    newOutputImageParams.setOutputProcessingParams(m_settings->getOutputProcessingParams(m_pageId));
+    newOutputImageParams.setOutputProcessingParams(settings->getOutputProcessingParams(pageId));
 
-    const auto& compression = m_processingOptions.tiffCompression;
+    const auto& compression = options.processingOptions.tiffCompression;
     bool invalidateParams = false;
     if (renderParams.splitOutput()) {
       const QString fgPath = paths.inDir(paths.foregroundDir);
@@ -251,8 +237,8 @@ FilterResultPtr Task::process(const TaskStatus& status, const FilterData& data, 
     if (!TiffWriter::writeImage(paths.outFilePath, outImg, compression)) {
       invalidateParams = true;
     } else {
-      Utils::removePageFiles(m_outFileNameGen, {m_pageId}, m_thumbnailCache.get(), true);
-      if (!m_batchProcessing || m_thumbnailCache) {
+      Utils::removePageFiles(options.outFileNameGen, {pageId}, thumbnailCache.get(), true);
+      if (!batch || thumbnailCache) {
         // Show the stored file rather than the computed image (e.g. with lossy JPEG compression).
         const QImage storedImg = loadImageFile(paths.outFilePath);
         if (!storedImg.isNull() && (storedImg.size() == outImg.size())) {
@@ -274,39 +260,39 @@ FilterResultPtr Task::process(const TaskStatus& status, const FilterData& data, 
     }
 
     if (invalidateParams) {
-      m_settings->removeOutputParams(m_pageId);
+      settings->removeOutputParams(pageId);
     } else {
       const auto optFileParams = [](bool enabled, const QString& path) {
         return enabled ? OutputFileParams(QFileInfo(path)) : OutputFileParams();
       };
-      m_settings->setOutputParams(
-          m_pageId,
-          OutputParams(newOutputImageParams, OutputFileParams(paths.sourceFileInfo),
-                       OutputFileParams(QFileInfo(paths.outFilePath)),
-                       optFileParams(renderParams.splitOutput(), paths.inDir(paths.foregroundDir)),
-                       optFileParams(renderParams.splitOutput(), paths.inDir(paths.backgroundDir)),
-                       optFileParams(renderParams.originalBackground(), paths.inDir(paths.originalBackgroundDir)),
-                       optFileParams(writeAutomask, paths.inDir(paths.automaskDir)),
-                       optFileParams(writeSpecklesFile, paths.inDir(paths.specklesDir)), newPictureZones, newFillZones));
+      settings->setOutputParams(
+          pageId, OutputParams(
+                      newOutputImageParams, OutputFileParams(paths.sourceFileInfo),
+                      OutputFileParams(QFileInfo(paths.outFilePath)),
+                      optFileParams(renderParams.splitOutput(), paths.inDir(paths.foregroundDir)),
+                      optFileParams(renderParams.splitOutput(), paths.inDir(paths.backgroundDir)),
+                      optFileParams(renderParams.originalBackground(), paths.inDir(paths.originalBackgroundDir)),
+                      optFileParams(writeAutomask, paths.inDir(paths.automaskDir)),
+                      optFileParams(writeSpecklesFile, paths.inDir(paths.specklesDir)), newPictureZones, newFillZones));
     }
 
-    if (m_thumbnailCache) {
-      m_thumbnailCache->recreateThumbnail(ImageId(paths.outFilePath), outImg);
+    if (thumbnailCache) {
+      thumbnailCache->recreateThumbnail(ImageId(paths.outFilePath), outImg);
     }
   }
 
-  if (m_batchProcessing) {
-    return std::make_shared<PageResult>(m_filter, m_pageId);
+  if (batch) {
+    return std::make_shared<PageResult>(std::move(filter), pageId);
   }
 
   const DespeckleState despeckleState(outImg, specklesImg, params.despeckleLevel(), params.outputDpi());
   DespeckleVisualization despeckleVisualization;
-  if (m_lastTab == TAB_DESPECKLING) {
+  if (options.lastTab == TAB_DESPECKLING) {
     // Constructing DespeckleVisualization takes noticeable time, so only build it eagerly if shown.
     despeckleVisualization = despeckleState.visualize();
   }
-  return std::make_shared<TaskResult>(m_filter, m_settings, std::move(m_dbg), params, newXform,
-                                      generator.outputContentRect(), m_pageId, data.origImage(), outImg, automaskImg,
-                                      despeckleState, despeckleVisualization, m_debug);
+  return std::make_shared<TaskResult>(std::move(filter), settings, std::move(dbg), params, newXform,
+                                      generator.outputContentRect(), pageId, data.origImage(), outImg, automaskImg,
+                                      despeckleState, despeckleVisualization, debugActive);
 }
 }  // namespace output
