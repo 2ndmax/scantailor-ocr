@@ -10,7 +10,6 @@
 #include <XmlMarshaller.h>
 #include <XmlUnmarshaller.h>
 #include <foundation/Utils.h>
-#include "page_layout/Task.h"
 
 #include <utility>
 
@@ -18,7 +17,6 @@
 #include "ProjectIdReader.h"
 #include "ProjectIdWriter.h"
 #include "Settings.h"
-#include "Task.h"
 #include "Utils.h"
 
 using namespace foundation;
@@ -49,14 +47,6 @@ QDomElement Filter::saveSettings(const ProjectIdWriter& writer, QDomDocument& do
 
   writer.writePageParams(doc, filterEl, *m_settings);
   return filterEl;
-}
-
-std::shared_ptr<Task> Filter::createTask(const PageId& pageId,
-                                         std::shared_ptr<page_layout::Task> nextTask,
-                                         bool batch,
-                                         bool debug) {
-  return std::make_shared<Task>(std::static_pointer_cast<Filter>(shared_from_this()), std::move(nextTask), m_settings,
-                                pageId, m_defaultParams->getDetectionOptions(), batch, debug);
 }
 
 void Filter::loadDefaultSettings(const PageInfo& pageInfo, const SelectContentParams& defaults, Units units) {

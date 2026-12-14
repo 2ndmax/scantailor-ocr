@@ -8,7 +8,6 @@
 #include <memory>
 
 #include "ContentMask.h"
-#include "Filter.h"
 #include "PageViewResult.h"
 #include "Params.h"
 
@@ -19,7 +18,7 @@ namespace select_content {
  */
 class TaskResult : public PageViewResult {
  public:
-  TaskResult(std::shared_ptr<Filter> filter,
+  TaskResult(std::shared_ptr<AbstractFilter> filter,
              const PageId& pageId,
              std::unique_ptr<DebugImages> dbg,
              const QImage& image,

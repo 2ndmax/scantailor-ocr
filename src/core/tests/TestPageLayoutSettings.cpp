@@ -170,9 +170,10 @@ BOOST_AUTO_TEST_CASE(test_auto_margins_aggregate_change_detected_with_same_conte
   settings->updateContentSizeAndGetParams(kPage, QRectF(100, 100, 400, 600), contentRect, contentSizeMm);
   settings->setPageAutoMarginsEnabled(kPage, true);
 
-  Task task(nullptr, nullptr, settings, kPage, false, false);
-  const FilterResultPtr res = task.process(NullTaskStatus(), data, QRectF(0, 0, 600, 800), contentRect);
-  const auto* taskResult = dynamic_cast<const TaskResult*>(res.get());
+  FilterData mutableData(data);
+  const StepResult step = process(NullTaskStatus(), mutableData, kPage, QRectF(0, 0, 600, 800), contentRect, settings,
+                                  nullptr, StepMode::INTERACTIVE_END, false);
+  const auto* taskResult = dynamic_cast<const TaskResult*>(step.result.get());
   BOOST_REQUIRE(taskResult != nullptr);
   BOOST_CHECK(taskResult->aggSizeChanged());
 }

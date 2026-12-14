@@ -4,51 +4,33 @@
 #ifndef SCANTAILOR_SELECT_CONTENT_TASK_H_
 #define SCANTAILOR_SELECT_CONTENT_TASK_H_
 
+#include <QRectF>
 #include <memory>
 
 #include "DetectionOptions.h"
 #include "FilterResult.h"
-#include "NonCopyable.h"
-#include "PageId.h"
 
-class TaskStatus;
+class AbstractFilter;
 class FilterData;
-class DebugImages;
-class ImageTransformation;
-
-namespace page_layout {
-class Task;
-}
+class PageId;
+class TaskStatus;
 
 namespace select_content {
-class Filter;
 class Settings;
 
-class Task {
-  DECLARE_NON_COPYABLE(Task)
-
- public:
-  Task(std::shared_ptr<Filter> filter,
-       std::shared_ptr<page_layout::Task> nextTask,
-       std::shared_ptr<Settings> settings,
-       const PageId& pageId,
-       const DetectionOptions& detectionOptions,
-       bool batch,
-       bool debug);
-
-  virtual ~Task();
-
-  FilterResultPtr process(const TaskStatus& status, const FilterData& data);
-
- private:
-  std::shared_ptr<Filter> m_filter;
-  std::shared_ptr<page_layout::Task> m_nextTask;
-  std::shared_ptr<Settings> m_settings;
-  std::unique_ptr<DebugImages> m_dbg;
-  PageId m_pageId;
-  // The start values of the project, for pages without detection settings of their own.
-  DetectionOptions m_detectionOptions;
-  bool m_batchProcessing;
+struct StepResult {
+  FilterResultPtr result;
+  QRectF pageRect;
+  QRectF contentRect;
 };
+
+StepResult process(const TaskStatus& status,
+                   const FilterData& data,
+                   const PageId& pageId,
+                   const std::shared_ptr<Settings>& settings,
+                   const DetectionOptions& detectionOptions,
+                   std::shared_ptr<AbstractFilter> filter,
+                   StepMode mode,
+                   bool debug);
 }  // namespace select_content
 #endif  // ifndef SCANTAILOR_SELECT_CONTENT_TASK_H_

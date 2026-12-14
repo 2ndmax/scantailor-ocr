@@ -8,7 +8,6 @@
 #include "Units.h"
 
 #include <OrderByDeviationProvider.h>
-#include "output/Task.h"
 
 #include <utility>
 
@@ -19,7 +18,6 @@
 #include "ProjectIdWriter.h"
 #include "ProjectPages.h"
 #include "Settings.h"
-#include "Task.h"
 #include "Utils.h"
 
 namespace page_layout {
@@ -77,14 +75,6 @@ void Filter::invalidateContentBox(const PageId& pageId) {
 bool Filter::checkReadyForOutput(const ProjectPages& pages, const PageId* ignore) {
   const PageSequence snapshot(pages.toPageSequence(PAGE_VIEW));
   return m_settings->checkEverythingDefined(snapshot, ignore);
-}
-
-std::shared_ptr<Task> Filter::createTask(const PageId& pageId,
-                                         std::shared_ptr<output::Task> nextTask,
-                                         const bool batch,
-                                         const bool debug) {
-  return std::make_shared<Task>(std::static_pointer_cast<Filter>(shared_from_this()), std::move(nextTask), m_settings,
-                                pageId, batch, debug);
 }
 
 void Filter::loadDefaultSettings(const PageInfo& pageInfo, const PageLayoutParams& defaults, Units units) {

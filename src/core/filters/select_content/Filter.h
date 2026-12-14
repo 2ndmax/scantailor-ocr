@@ -20,12 +20,7 @@
 
 class QString;
 
-namespace page_layout {
-class Task;
-}  // namespace page_layout
-
 namespace select_content {
-class Task;
 
 class Filter : public SettingsFilter<Settings> {
   DECLARE_NON_COPYABLE(Filter)
@@ -39,11 +34,6 @@ class Filter : public SettingsFilter<Settings> {
   QDomElement saveSettings(const ProjectIdWriter& writer, QDomDocument& doc) const override;
 
   void loadDefaultSettings(const PageInfo& pageInfo, const SelectContentParams& defaults, Units units);
-
-  std::shared_ptr<Task> createTask(const PageId& pageId,
-                                   std::shared_ptr<page_layout::Task> nextTask,
-                                   bool batch,
-                                   bool debug);
 
   // For the options panel, which FilterUi builds from them.
   const std::shared_ptr<const SelectContentParams>& defaultParams() const { return m_defaultParams; }

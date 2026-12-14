@@ -9,7 +9,6 @@
 #include <memory>
 
 #include "ContentMask.h"
-#include "Filter.h"
 #include "PageViewResult.h"
 
 namespace page_layout {
@@ -20,7 +19,7 @@ class Settings;
  */
 class TaskResult : public PageViewResult {
  public:
-  TaskResult(std::shared_ptr<Filter> filter,
+  TaskResult(std::shared_ptr<AbstractFilter> filter,
              std::shared_ptr<Settings> settings,
              std::unique_ptr<DebugImages> dbg,
              const PageId& pageId,
@@ -29,7 +28,11 @@ class TaskResult : public PageViewResult {
              const ContentMask& contentMask,
              const QRectF& adaptedContentRect,
              bool aggSizeChanged)
-      : PageViewResult(std::move(filter), pageId, std::move(dbg), image, xform,
+      : PageViewResult(std::move(filter),
+                       pageId,
+                       std::move(dbg),
+                       image,
+                       xform,
                        aggSizeChanged ? ALL_THUMBNAILS : PAGE_THUMBNAIL),
         m_settings(std::move(settings)),
         m_contentMask(contentMask),

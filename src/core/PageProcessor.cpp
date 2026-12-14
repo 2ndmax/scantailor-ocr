@@ -7,6 +7,8 @@
 #include "ProcessingStep.h"
 #include "TaskStatus.h"
 #include "filters/fix_orientation/Task.h"
+#include "filters/output/Task.h"
+#include "filters/page_layout/Task.h"
 #include "filters/page_split/Task.h"
 #include "filters/select_content/Task.h"
 
@@ -41,5 +43,21 @@ FilterResultPtr processPage(const TaskStatus& status, const PageJob& job, Filter
     return result;
   }
 
-  return job.remainingChain->process(status, data);
+  const StepMode contentMode = stepModeFor(processing::SELECT_CONTENT, job);
+  const select_content::StepResult content
+      = select_content::process(status, data, job.page.id(), job.selectContentSettings, job.selectContentDetection,
+                                job.targetFilter, contentMode, job.debug);
+  if (contentMode != StepMode::CONTINUE) {
+    return content.result;
+  }
+
+  const StepMode layoutMode = stepModeFor(processing::MARGINS, job);
+  const page_layout::StepResult layout
+      = page_layout::process(status, data, job.page.id(), content.pageRect, content.contentRect, job.pageLayoutSettings,
+                             job.targetFilter, layoutMode, job.debug);
+  if (layoutMode != StepMode::CONTINUE) {
+    return layout.result;
+  }
+
+  return job.remainingChain->process(status, data, layout.contentRectPhys);
 }

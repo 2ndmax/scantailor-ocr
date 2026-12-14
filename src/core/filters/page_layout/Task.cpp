@@ -7,84 +7,77 @@
 #include <optional>
 #include <utility>
 
-#include "PageResult.h"
 #include "DebugImagesImpl.h"
 #include "Dpm.h"
-#include "Filter.h"
 #include "FilterData.h"
+#include "PageResult.h"
 #include "Params.h"
 #include "Settings.h"
 #include "TaskStatus.h"
 #include "Utils.h"
-#include "output/Task.h"
 
 using namespace imageproc;
 
 namespace page_layout {
-Task::Task(std::shared_ptr<Filter> filter,
-           std::shared_ptr<output::Task> nextTask,
-           std::shared_ptr<Settings> settings,
-           const PageId& pageId,
-           bool batch,
-           bool debug)
-    : m_filter(std::move(filter)),
-      m_nextTask(std::move(nextTask)),
-      m_settings(std::move(settings)),
-      m_pageId(pageId),
-      m_batchProcessing(batch) {
-  if (debug) {
-    m_dbg = std::make_unique<DebugImagesImpl>();
-  }
-}
-
-Task::~Task() = default;
-
-FilterResultPtr Task::process(const TaskStatus& status,
-                              const FilterData& data,
-                              const QRectF& pageRect,
-                              const QRectF& contentRect) {
+StepResult process(const TaskStatus& status,
+                   FilterData& data,
+                   const PageId& pageId,
+                   const QRectF& pageRect,
+                   const QRectF& contentRect,
+                   const std::shared_ptr<Settings>& settings,
+                   std::shared_ptr<AbstractFilter> filter,
+                   const StepMode mode,
+                   const bool debug) {
   status.throwIfCancelled();
+
+  std::unique_ptr<DebugImages> dbg;
+  if ((mode == StepMode::INTERACTIVE_END) && debug) {
+    dbg = std::make_unique<DebugImagesImpl>();
+  }
 
   const QSizeF contentSizeMm(Utils::calcRectSizeMM(data.xform(), contentRect));
 
   const std::optional<Margins> autoMargins
-      = m_settings->isPageAutoMarginsEnabled(m_pageId)
+      = settings->isPageAutoMarginsEnabled(pageId)
             ? std::optional<Margins>(Utils::calcMarginsMM(data.xform(), pageRect, contentRect))
             : std::nullopt;
 
   QSizeF aggHardSizeBefore;
   QSizeF aggHardSizeAfter;
-  const Params params(m_settings->updateContentSizeAndGetParams(m_pageId, pageRect, contentRect, contentSizeMm,
-                                                                &aggHardSizeBefore, &aggHardSizeAfter,
-                                                                autoMargins ? &*autoMargins : nullptr));
+  const Params params(settings->updateContentSizeAndGetParams(pageId, pageRect, contentRect, contentSizeMm,
+                                                              &aggHardSizeBefore, &aggHardSizeAfter,
+                                                              autoMargins ? &*autoMargins : nullptr));
 
   const QRectF adaptedContentRect(Utils::adaptContentRect(data.xform(), contentRect));
 
-  if (m_nextTask) {
+  if (mode == StepMode::CONTINUE) {
     const QPolygonF contentRectPhys(data.xform().transformBack().map(adaptedContentRect));
     double scaleFactor = 1.0;
     const QPolygonF pageRectPhys(Utils::calcPageRectPhys(data.xform(), contentRectPhys, params, aggHardSizeAfter,
-                                                         m_settings->outputSizeOptions(), &scaleFactor));
+                                                         settings->outputSizeOptions(), &scaleFactor));
 
     ImageTransformation newXform(data.xform());
     newXform.setPostCropArea(Utils::shiftToRoundedOrigin(newXform.transform().map(pageRectPhys)));
     if (scaleFactor != 1.0) {
       newXform.setPostScaleFactor(scaleFactor);
     }
-    return m_nextTask->process(status, FilterData(data, newXform), contentRectPhys);
-  } else if (m_batchProcessing) {
-    return std::make_shared<PageResult>(m_filter, m_pageId,
-                                        aggHardSizeBefore != aggHardSizeAfter ? PageResult::ALL_THUMBNAILS
-                                                                             : PageResult::PAGE_THUMBNAIL);
-  } else {
-    const ContentMask contentMask(data.grayImageBlackOnWhite(), data.xform(), status);
-    if (m_dbg) {
-      m_dbg->add(contentMask.image(), "content_mask");
-    }
-
-    return std::make_shared<TaskResult>(m_filter, m_settings, std::move(m_dbg), m_pageId, data.origImage(),
-                                        data.xform(), contentMask, adaptedContentRect,
-                                        aggHardSizeBefore != aggHardSizeAfter);
+    data.setXform(newXform);
+    return {nullptr, contentRectPhys};
   }
+  if (mode == StepMode::BATCH_END) {
+    return {std::make_shared<PageResult>(
+                std::move(filter), pageId,
+                aggHardSizeBefore != aggHardSizeAfter ? PageResult::ALL_THUMBNAILS : PageResult::PAGE_THUMBNAIL),
+            {}};
+  }
+  const ContentMask contentMask(data.grayImageBlackOnWhite(), data.xform(), status);
+  if (dbg) {
+    dbg->add(contentMask.image(), "content_mask");
+  }
+
+  return {
+      std::make_shared<TaskResult>(std::move(filter), settings, std::move(dbg), pageId, data.origImage(), data.xform(),
+                                   contentMask, adaptedContentRect, aggHardSizeBefore != aggHardSizeAfter),
+      {}};
 }
 }  // namespace page_layout

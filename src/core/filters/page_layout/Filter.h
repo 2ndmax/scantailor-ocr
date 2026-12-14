@@ -23,12 +23,7 @@ class ImageTransformation;
 class QString;
 class QRectF;
 
-namespace output {
-class Task;
-}  // namespace output
-
 namespace page_layout {
-class Task;
 
 class Filter : public SettingsFilter<Settings> {
   DECLARE_NON_COPYABLE(Filter)
@@ -55,11 +50,6 @@ class Filter : public SettingsFilter<Settings> {
   void invalidateContentBox(const PageId& pageId);
 
   bool checkReadyForOutput(const ProjectPages& pages, const PageId* ignore = nullptr);
-
-  std::shared_ptr<Task> createTask(const PageId& pageId,
-                                   std::shared_ptr<output::Task> nextTask,
-                                   bool batch,
-                                   bool debug);
 
   const std::shared_ptr<ProjectPages>& pages() const { return m_pages; }
 

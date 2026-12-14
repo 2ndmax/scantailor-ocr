@@ -1,4 +1,4 @@
-add_processing_filter(select_content NEXT page_layout
+add_processing_filter(select_content
   CORE
     SelectContentParams.cpp SelectContentParams.h
     ContentBoxFinder.cpp ContentBoxFinder.h

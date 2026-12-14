@@ -40,8 +40,7 @@ FilterData whitePage() {
 QRectF runTask(const Params& params, const FilterData& data) {
   auto settings = std::make_shared<Settings>();
   settings->setPageParams(PAGE, params);
-  Task task(nullptr, nullptr, settings, PAGE, DetectionOptions(), true, false);
-  task.process(NullTaskStatus(), data);
+  process(NullTaskStatus(), data, PAGE, settings, DetectionOptions(), nullptr, StepMode::BATCH_END, false);
   const std::unique_ptr<Params> result(settings->getPageParams(PAGE));
   BOOST_REQUIRE(result);
   return result->pageRect();

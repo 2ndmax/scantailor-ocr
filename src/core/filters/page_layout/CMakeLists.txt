@@ -1,4 +1,4 @@
-add_processing_filter(page_layout NEXT output
+add_processing_filter(page_layout
   CORE
     OutputSizeOptions.cpp OutputSizeOptions.h
     PageLayoutParams.cpp PageLayoutParams.h

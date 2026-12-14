@@ -215,8 +215,8 @@ void TestSelectContentQt::testApplySelectionPreservesManualBoxes() {
     const Dpm dpm(Dpi(300, 300));
     image.setDotsPerMeterX(dpm.horizontal());
     image.setDotsPerMeterY(dpm.vertical());
-    Task task(nullptr, nullptr, panel.settings, pageB, DetectionOptions(), true, false);
-    task.process(NullTaskStatus(), FilterData(image));
+    select_content::process(NullTaskStatus(), FilterData(image), pageB, panel.settings, DetectionOptions(), nullptr,
+                            StepMode::BATCH_END, false);
 
     const std::unique_ptr<Params> updated = panel.settings->getPageParams(pageB);
     QVERIFY(updated != nullptr);

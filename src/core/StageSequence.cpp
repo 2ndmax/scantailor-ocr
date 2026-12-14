@@ -35,8 +35,6 @@
 #include "filters/output/Utils.h"
 #include "filters/page_layout/Params.h"
 #include "filters/page_layout/Settings.h"
-#include "filters/page_layout/Task.h"
-#include "filters/select_content/Task.h"
 
 StageSequence::StageSequence(const std::shared_ptr<ProjectPages>& pages)
     : m_pages(pages),
@@ -138,16 +136,14 @@ BackgroundTaskPtr StageSequence::createTask(const PageInfo& page,
         = {m_processingOptions->blackOnWhiteDetection, deskewDefaults->isAutoOblique(), deskewDefaults->getDetection()};
   }
   if (lastFilterIdx >= selectContentFilterIdx()) {
-    // Only the last interactive step produces debug images.
-    const auto debugAt = [&](int index) { return !batch && debug && index == lastFilterIdx; };
-    const auto step = [&](int index, const auto& filter, const auto& source, auto next) {
-      return lastFilterIdx >= index ? filter->createTask(source, std::move(next), batch, debugAt(index)) : nullptr;
-    };
-    auto output = lastFilterIdx >= outputFilterIdx()
-                      ? m_outputFilter->createTask(page.id(), thumbnailCache, outFileNameGen, batch, !batch && debug)
-                      : nullptr;
-    auto layout = step(pageLayoutFilterIdx(), m_pageLayoutFilter, page.id(), std::move(output));
-    job.remainingChain = step(selectContentFilterIdx(), m_selectContentFilter, page.id(), std::move(layout));
+    job.selectContentSettings = m_selectContentFilter->settings();
+    job.selectContentDetection = m_selectContentFilter->defaultParams()->getDetectionOptions();
+  }
+  if (lastFilterIdx >= pageLayoutFilterIdx()) {
+    job.pageLayoutSettings = m_pageLayoutFilter->settings();
+  }
+  if (lastFilterIdx >= outputFilterIdx()) {
+    job.remainingChain = m_outputFilter->createTask(page.id(), thumbnailCache, outFileNameGen, batch, !batch && debug);
   }
 
   return std::make_shared<LoadFileTask>(batch ? BackgroundTask::BATCH : BackgroundTask::INTERACTIVE, std::move(job));

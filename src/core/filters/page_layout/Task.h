@@ -8,49 +8,29 @@
 #include <memory>
 
 #include "FilterResult.h"
-#include "NonCopyable.h"
-#include "PageId.h"
 
-class TaskStatus;
+class AbstractFilter;
 class FilterData;
-class ImageTransformation;
+class PageId;
 class QRectF;
-class Dpi;
-class DebugImages;
-
-namespace output {
-class Task;
-}
+class TaskStatus;
 
 namespace page_layout {
-class Filter;
 class Settings;
 
-class Task {
-  DECLARE_NON_COPYABLE(Task)
-
- public:
-  Task(std::shared_ptr<Filter> filter,
-       std::shared_ptr<output::Task> nextTask,
-       std::shared_ptr<Settings> settings,
-       const PageId& pageId,
-       bool batch,
-       bool debug);
-
-  virtual ~Task();
-
-  FilterResultPtr process(const TaskStatus& status,
-                          const FilterData& data,
-                          const QRectF& pageRect,
-                          const QRectF& contentRect);
-
- private:
-  std::shared_ptr<Filter> m_filter;
-  std::shared_ptr<output::Task> m_nextTask;
-  std::shared_ptr<Settings> m_settings;
-  std::unique_ptr<DebugImages> m_dbg;
-  PageId m_pageId;
-  bool m_batchProcessing;
+struct StepResult {
+  FilterResultPtr result;
+  QPolygonF contentRectPhys;
 };
+
+StepResult process(const TaskStatus& status,
+                   FilterData& data,
+                   const PageId& pageId,
+                   const QRectF& pageRect,
+                   const QRectF& contentRect,
+                   const std::shared_ptr<Settings>& settings,
+                   std::shared_ptr<AbstractFilter> filter,
+                   StepMode mode,
+                   bool debug);
 }  // namespace page_layout
 #endif  // ifndef SCANTAILOR_PAGE_LAYOUT_TASK_H_

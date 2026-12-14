@@ -9,6 +9,7 @@
 #include "FilterResult.h"
 #include "PageInfo.h"
 #include "filters/deskew/Task.h"
+#include "filters/select_content/DetectionOptions.h"
 
 class AbstractFilter;
 class FilterData;
@@ -25,12 +26,20 @@ namespace fix_orientation {
 class Settings;
 }
 
+namespace output {
+class Task;
+}
+
+namespace page_layout {
+class Settings;
+}
+
 namespace page_split {
 class Settings;
 }
 
 namespace select_content {
-class Task;
+class Settings;
 }
 
 struct PageJob {
@@ -48,7 +57,10 @@ struct PageJob {
   std::shared_ptr<deskew::Settings> deskewSettings;
   std::shared_ptr<ImageSettings> deskewImageSettings;
   deskew::Options deskew;
-  std::shared_ptr<select_content::Task> remainingChain;
+  std::shared_ptr<select_content::Settings> selectContentSettings;
+  select_content::DetectionOptions selectContentDetection;
+  std::shared_ptr<page_layout::Settings> pageLayoutSettings;
+  std::shared_ptr<output::Task> remainingChain;
 };
 
 FilterResultPtr processPage(const TaskStatus& status, const PageJob& job, FilterData data);

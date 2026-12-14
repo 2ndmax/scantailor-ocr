@@ -2,46 +2,37 @@
 // Use of this source code is governed by the GNU GPLv3 license that can be found in the LICENSE file.
 
 #include "Task.h"
-#include "TaskResult.h"
 #include "PhysSizeCalc.h"
+#include "TaskResult.h"
 
 #include <utility>
 
-#include "PageResult.h"
 #include "ContentBoxFinder.h"
 #include "DebugImagesImpl.h"
 #include "Dpm.h"
-#include "Filter.h"
 #include "FilterData.h"
 #include "PageFinder.h"
+#include "PageResult.h"
+#include "Settings.h"
 #include "TaskStatus.h"
-#include "page_layout/Task.h"
 
 namespace select_content {
-Task::Task(std::shared_ptr<Filter> filter,
-           std::shared_ptr<page_layout::Task> nextTask,
-           std::shared_ptr<Settings> settings,
-           const PageId& pageId,
-           const DetectionOptions& detectionOptions,
-           const bool batch,
-           const bool debug)
-    : m_filter(std::move(filter)),
-      m_nextTask(std::move(nextTask)),
-      m_settings(std::move(settings)),
-      m_pageId(pageId),
-      m_detectionOptions(detectionOptions),
-      m_batchProcessing(batch) {
-  if (debug) {
-    m_dbg = std::make_unique<DebugImagesImpl>();
-  }
-}
-
-Task::~Task() = default;
-
-FilterResultPtr Task::process(const TaskStatus& status, const FilterData& data) {
+StepResult process(const TaskStatus& status,
+                   const FilterData& data,
+                   const PageId& pageId,
+                   const std::shared_ptr<Settings>& settings,
+                   const DetectionOptions& detectionOptions,
+                   std::shared_ptr<AbstractFilter> filter,
+                   const StepMode mode,
+                   const bool debug) {
   status.throwIfCancelled();
 
-  std::unique_ptr<Params> params(m_settings->getPageParams(m_pageId));
+  std::unique_ptr<DebugImages> dbg;
+  if ((mode == StepMode::INTERACTIVE_END) && debug) {
+    dbg = std::make_unique<DebugImagesImpl>();
+  }
+
+  std::unique_ptr<Params> params(settings->getPageParams(pageId));
   Dependencies deps
       = (params) ? Dependencies(data.xform().resultingPreCropArea(), params->contentDetectionMode(),
                                 params->pageDetectionMode(), params->isFineTuningEnabled(), params->detectionOptions())
@@ -65,9 +56,8 @@ FilterResultPtr Task::process(const TaskStatus& status, const FilterData& data) 
       const QRectF oldPageRect(pageRect);
 
       if (newParams.pageDetectionMode() == MODE_AUTO) {
-        pageRect
-            = PageFinder::findPageBox(status, data, newParams.isFineTuningEnabled(), m_settings->pageDetectionBox(),
-                                      m_settings->pageDetectionTolerance(), m_dbg.get());
+        pageRect = PageFinder::findPageBox(status, data, newParams.isFineTuningEnabled(), settings->pageDetectionBox(),
+                                           settings->pageDetectionTolerance(), dbg.get());
       } else if (newParams.pageDetectionMode() == MODE_DISABLED) {
         pageRect = data.xform().resultingRect();
       } else if (!params || params->dependencies().rotatedPageOutline().empty()) {
@@ -107,8 +97,8 @@ FilterResultPtr Task::process(const TaskStatus& status, const FilterData& data) 
     if (needUpdateContentBox) {
       if (newParams.contentDetectionMode() == MODE_AUTO) {
         // A page without settings of its own takes the start values of the project and keeps them.
-        const DetectionOptions options = newParams.detectionOptions().value_or(m_detectionOptions);
-        contentRect = ContentBoxFinder::findContentBox(status, data, pageRect, options, m_dbg.get());
+        const DetectionOptions options = newParams.detectionOptions().value_or(detectionOptions);
+        contentRect = ContentBoxFinder::findContentBox(status, data, pageRect, options, dbg.get());
         newParams.setDetectionOptions(options);
         deps.setDetectionOptions(options);
         newParams.setDependencies(deps);
@@ -132,17 +122,19 @@ FilterResultPtr Task::process(const TaskStatus& status, const FilterData& data) 
     }
   }
 
-  m_settings->setPageParams(m_pageId, newParams);
+  settings->setPageParams(pageId, newParams);
 
   status.throwIfCancelled();
 
-  if (m_nextTask) {
-    return m_nextTask->process(status, FilterData(data, data.xform()), newParams.pageRect(), newParams.contentRect());
-  } else if (m_batchProcessing) {
-    return std::make_shared<PageResult>(m_filter, m_pageId);
-  } else {
-    return std::make_shared<TaskResult>(m_filter, m_pageId, std::move(m_dbg), data.origImage(), data.xform(),
-                                        ContentMask(data.grayImageBlackOnWhite(), data.xform(), status), newParams);
+  if (mode == StepMode::CONTINUE) {
+    return {nullptr, newParams.pageRect(), newParams.contentRect()};
   }
-}  // Task::process
+  if (mode == StepMode::BATCH_END) {
+    return {std::make_shared<PageResult>(std::move(filter), pageId), {}, {}};
+  }
+  return {std::make_shared<TaskResult>(std::move(filter), pageId, std::move(dbg), data.origImage(), data.xform(),
+                                       ContentMask(data.grayImageBlackOnWhite(), data.xform(), status), newParams),
+          {},
+          {}};
+}
 }  // namespace select_content
