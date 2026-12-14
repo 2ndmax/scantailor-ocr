@@ -5,7 +5,10 @@
 
 #include <ApplicationSettings.h>
 #include <AutoImportUtils.h>
+#include <DefaultParams.h>
 #include <DefaultParamsDialog.h>
+#include <DefaultParamsProfileManager.h>
+#include <DefaultParamsProvider.h>
 #include <Dpi.h>
 #include <EditableZoneSet.h>
 #include <ExportView.h>
@@ -34,6 +37,7 @@
 #include <ZoneDefaultInteraction.h>
 #include <ZoneInteractionContext.h>
 
+#include <QAbstractButton>
 #include <QAbstractItemModelTester>
 #include <QAbstractProxyModel>
 #include <QApplication>
@@ -51,6 +55,8 @@
 #include <QPushButton>
 #include <QRadioButton>
 #include <QSignalSpy>
+#include <QSpinBox>
+#include <QStandardItemModel>
 #include <QTabWidget>
 #include <QTemporaryDir>
 #include <QTimer>
@@ -330,6 +336,178 @@ void TestAppUiQt::testDefaultParamsDialogOpenSwitchTabsAndInteract() {
 
   dialog.reject();
   QCoreApplication::processEvents();
+}
+
+void TestAppUiQt::testDefaultParamsDialogColorSegmenterSaveReopenAndModeSeparation() {
+  const QString prevProfile = DefaultParamsProvider::getInstance().getProfileName();
+  const QString testProfile = QStringLiteral("st_pilot_seg_%1").arg(QCoreApplication::applicationPid());
+  const QString bothFlagsProfile = QStringLiteral("st_pilot_seg_both_%1").arg(QCoreApplication::applicationPid());
+
+  struct Guard {
+    QString prevProfile;
+    QString testProfile;
+    QString bothFlagsProfile;
+    ~Guard() {
+      DefaultParamsProfileManager mgr;
+      mgr.deleteProfile(testProfile);
+      mgr.deleteProfile(bothFlagsProfile);
+      if (auto restored = (prevProfile == QLatin1String("Minimal"))   ? mgr.createMinimalProfile()
+                          : (prevProfile == QLatin1String("Default")) ? mgr.createDefaultProfile()
+                                                                      : mgr.readProfile(prevProfile)) {
+        DefaultParamsProvider::getInstance().setParams(std::move(restored), prevProfile);
+      } else {
+        DefaultParamsProvider::getInstance().setParams(mgr.createDefaultProfile(), QStringLiteral("Default"));
+      }
+      ApplicationSettings::getInstance().setCurrentProfile(prevProfile.isEmpty() ? QStringLiteral("Default")
+                                                                                 : prevProfile);
+    }
+  } guard{prevProfile, testProfile, bothFlagsProfile};
+
+  // 1. Configure segmenter + separate page posterization, save as named profile, accept, and verify.
+  {
+    DefaultParamsDialog dialog;
+    auto* profileCB = dialog.findChild<QComboBox*>(QStringLiteral("profileCB"));
+    auto* saveBtn = dialog.findChild<QPushButton*>(QStringLiteral("profileSaveButton"));
+    auto* bwBtn = dialog.findChild<QAbstractButton*>(QStringLiteral("colorModeBWBtn"));
+    auto* colorBtn = dialog.findChild<QAbstractButton*>(QStringLiteral("colorModeColorBtn"));
+    auto* mixedBtn = dialog.findChild<QAbstractButton*>(QStringLiteral("colorModeMixedBtn"));
+    auto* segCB = dialog.findChild<QCheckBox*>(QStringLiteral("colorSegmentationCB"));
+    auto* noiseSB = dialog.findChild<QSpinBox*>(QStringLiteral("reduceNoiseSB"));
+    auto* redSB = dialog.findChild<QSpinBox*>(QStringLiteral("redAdjustmentSB"));
+    auto* greenSB = dialog.findChild<QSpinBox*>(QStringLiteral("greenAdjustmentSB"));
+    auto* blueSB = dialog.findChild<QSpinBox*>(QStringLiteral("blueAdjustmentSB"));
+    auto* reductionCB = dialog.findChild<QComboBox*>(QStringLiteral("colorReductionCB"));
+    auto* kmeansSB = dialog.findChild<QSpinBox*>(QStringLiteral("kmeansColorsSB"));
+    auto* fixBlackCB = dialog.findChild<QCheckBox*>(QStringLiteral("kmeansFixBlackCB"));
+    auto* postLevelSB = dialog.findChild<QSpinBox*>(QStringLiteral("posterizeLevelSB"));
+    auto* postNormCB = dialog.findChild<QCheckBox*>(QStringLiteral("posterizeNormalizationCB"));
+    auto* postBwCB = dialog.findChild<QCheckBox*>(QStringLiteral("posterizeForceBwCB"));
+    QVERIFY(profileCB && saveBtn && bwBtn && colorBtn && mixedBtn && segCB && noiseSB && redSB && greenSB && blueSB
+            && reductionCB && kmeansSB && fixBlackCB && postLevelSB && postNormCB && postBwCB);
+
+    const int customIdx = profileCB->findData(QStringLiteral("Custom"));
+    QVERIFY(customIdx >= 0);
+    profileCB->setCurrentIndex(customIdx);
+    profileCB->setEditText(testProfile);
+
+    mixedBtn->click();
+    segCB->click();
+    QVERIFY(segCB->isChecked());
+    noiseSB->setValue(13);
+    redSB->setValue(-14);
+    greenSB->setValue(22);
+    blueSB->setValue(-31);
+    reductionCB->setCurrentIndex(2);  // K-means
+    kmeansSB->setValue(9);
+    fixBlackCB->setChecked(false);
+
+    // Whole-page posterization in Color/Grayscale stays separate from text reduction.
+    colorBtn->click();
+    QCOMPARE(reductionCB->currentIndex(), 0);
+    if (auto* model = qobject_cast<QStandardItemModel*>(reductionCB->model())) {
+      QVERIFY(!model->item(2)->isEnabled());
+    }
+    reductionCB->setCurrentIndex(1);  // Posterize
+    postLevelSB->setValue(11);
+    postNormCB->setChecked(true);
+    postBwCB->setChecked(false);
+
+    // Switching back to BW keeps text K-means selection and values intact.
+    bwBtn->click();
+    QCOMPARE(reductionCB->currentIndex(), 2);
+    if (auto* model = qobject_cast<QStandardItemModel*>(reductionCB->model())) {
+      QVERIFY(model->item(2)->isEnabled());
+    }
+
+    saveBtn->click();
+    dialog.accept();
+
+    const DefaultParams saved = DefaultParamsProvider::getInstance().getParams();
+    const auto& seg = saved.getOutputParams().getColorParams().blackWhiteOptions().segmenter();
+    QVERIFY(seg.enabled);
+    QCOMPARE(seg.noiseReduction, 13);
+    QCOMPARE(seg.redThresholdAdjustment, -14);
+    QCOMPARE(seg.greenThresholdAdjustment, 22);
+    QCOMPARE(seg.blueThresholdAdjustment, -31);
+    QVERIFY(!seg.posterize);
+    QVERIFY(seg.kmeans);
+    QCOMPARE(seg.kmeansColors, 9);
+    QVERIFY(!seg.kmeansBlackFixed);
+
+    const auto& post = saved.getOutputParams().getColorParams().colorCommonOptions().getPosterizationOptions();
+    QVERIFY(post.isEnabled());
+    QCOMPARE(post.getLevel(), 11);
+    QVERIFY(post.isNormalizationEnabled());
+    QVERIFY(!post.isForceBlackAndWhite());
+  }
+
+  // 2. Reopen dialog, verify all controls load, then deactivate segmentation and verify other 8 fields are preserved.
+  {
+    DefaultParamsDialog dialog;
+    auto* saveBtn = dialog.findChild<QPushButton*>(QStringLiteral("profileSaveButton"));
+    auto* segCB = dialog.findChild<QCheckBox*>(QStringLiteral("colorSegmentationCB"));
+    auto* noiseSB = dialog.findChild<QSpinBox*>(QStringLiteral("reduceNoiseSB"));
+    auto* redSB = dialog.findChild<QSpinBox*>(QStringLiteral("redAdjustmentSB"));
+    auto* greenSB = dialog.findChild<QSpinBox*>(QStringLiteral("greenAdjustmentSB"));
+    auto* blueSB = dialog.findChild<QSpinBox*>(QStringLiteral("blueAdjustmentSB"));
+    auto* reductionCB = dialog.findChild<QComboBox*>(QStringLiteral("colorReductionCB"));
+    auto* kmeansSB = dialog.findChild<QSpinBox*>(QStringLiteral("kmeansColorsSB"));
+    auto* fixBlackCB = dialog.findChild<QCheckBox*>(QStringLiteral("kmeansFixBlackCB"));
+    QVERIFY(saveBtn && segCB && noiseSB && redSB && greenSB && blueSB && reductionCB && kmeansSB && fixBlackCB);
+
+    QVERIFY(segCB->isChecked());
+    QCOMPARE(noiseSB->value(), 13);
+    QCOMPARE(redSB->value(), -14);
+    QCOMPARE(greenSB->value(), 22);
+    QCOMPARE(blueSB->value(), -31);
+    QCOMPARE(reductionCB->currentIndex(), 2);
+    QCOMPARE(kmeansSB->value(), 9);
+    QVERIFY(!fixBlackCB->isChecked());
+
+    segCB->click();
+    QVERIFY(!segCB->isChecked());
+    saveBtn->click();
+    dialog.accept();
+
+    const DefaultParams saved = DefaultParamsProvider::getInstance().getParams();
+    const auto& seg = saved.getOutputParams().getColorParams().blackWhiteOptions().segmenter();
+    QVERIFY(!seg.enabled);
+    QCOMPARE(seg.noiseReduction, 13);
+    QCOMPARE(seg.redThresholdAdjustment, -14);
+    QCOMPARE(seg.greenThresholdAdjustment, 22);
+    QCOMPARE(seg.blueThresholdAdjustment, -31);
+    QVERIFY(!seg.posterize);
+    QVERIFY(seg.kmeans);
+    QCOMPARE(seg.kmeansColors, 9);
+    QVERIFY(!seg.kmeansBlackFixed);
+  }
+
+  // 3. Profile with both text flags true shows K-means precedence in the combo box.
+  {
+    DefaultParamsProfileManager mgr;
+    auto params = mgr.createDefaultProfile();
+    DefaultParams::OutputParams out = params->getOutputParams();
+    output::ColorParams cp = out.getColorParams();
+    output::BlackWhiteOptions bw = cp.blackWhiteOptions();
+    auto& seg = bw.segmenter();
+    seg.enabled = true;
+    seg.posterize = true;
+    seg.kmeans = true;
+    cp.setBlackWhiteOptions(bw);
+    out.setColorParams(cp);
+    params->setOutputParams(out);
+    QVERIFY(mgr.writeProfile(*params, bothFlagsProfile));
+
+    DefaultParamsDialog dialog;
+    auto* profileCB = dialog.findChild<QComboBox*>(QStringLiteral("profileCB"));
+    auto* reductionCB = dialog.findChild<QComboBox*>(QStringLiteral("colorReductionCB"));
+    QVERIFY(profileCB && reductionCB);
+    const int idx = profileCB->findData(bothFlagsProfile);
+    QVERIFY(idx >= 0);
+    profileCB->setCurrentIndex(idx);
+    QCOMPARE(reductionCB->currentIndex(), 2);
+    dialog.reject();
+  }
 }
 
 void TestAppUiQt::testRelinkingModelTreePrefixReplaceAndMergeRejection() {

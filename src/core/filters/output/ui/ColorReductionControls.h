@@ -4,7 +4,9 @@
 #ifndef SCANTAILOR_OUTPUT_COLORREDUCTIONCONTROLS_H_
 #define SCANTAILOR_OUTPUT_COLORREDUCTIONCONTROLS_H_
 
+#include <QCheckBox>
 #include <QSignalBlocker>
+#include <QSpinBox>
 #include <QStandardItemModel>
 #include <QWidget>
 #include <initializer_list>
@@ -20,7 +22,24 @@ inline bool forText(ColorMode mode) {
 }
 
 inline Choice textChoice(const BlackWhiteOptions::ColorSegmenterOptions& options) {
-  return options.isKMeansEnabled() ? KMEANS : options.isPosterizeEnabled() ? POSTERIZE : NONE;
+  return options.kmeans ? KMEANS : options.posterize ? POSTERIZE : NONE;
+}
+
+inline void setTextChoice(BlackWhiteOptions::ColorSegmenterOptions& options, int choice) {
+  options.posterize = (choice == POSTERIZE);
+  options.kmeans = (choice == KMEANS);
+}
+
+template <typename Form>
+void loadSegmenter(Form& ui, const BlackWhiteOptions::ColorSegmenterOptions& options) {
+  ui.colorSegmentationCB->setChecked(options.enabled);
+  ui.reduceNoiseSB->setValue(options.noiseReduction);
+  ui.redAdjustmentSB->setValue(options.redThresholdAdjustment);
+  ui.greenAdjustmentSB->setValue(options.greenThresholdAdjustment);
+  ui.blueAdjustmentSB->setValue(options.blueThresholdAdjustment);
+  const QSignalBlocker colorsBlocker(ui.kmeansColorsSB);
+  ui.kmeansColorsSB->setValue(options.kmeansColors);
+  ui.kmeansFixBlackCB->setChecked(options.kmeansBlackFixed);
 }
 
 template <typename Form>

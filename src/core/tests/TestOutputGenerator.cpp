@@ -207,11 +207,10 @@ OutputImage generate(const Run& run) {
     blackWhiteOptions.setNormalizeIllumination(*run.normalizeIlluminationBW);
   }
   if (run.kmeansColors > 0) {
-    BlackWhiteOptions::ColorSegmenterOptions segmenterOptions = blackWhiteOptions.getColorSegmenterOptions();
-    segmenterOptions.setEnabled(true);
-    segmenterOptions.setKMeansEnabled(true);
-    segmenterOptions.setKMeansColors(run.kmeansColors);
-    blackWhiteOptions.setColorSegmenterOptions(segmenterOptions);
+    auto& segmenterOptions = blackWhiteOptions.segmenter();
+    segmenterOptions.enabled = true;
+    segmenterOptions.kmeans = true;
+    segmenterOptions.kmeansColors = run.kmeansColors;
   }
   if (!run.windowSizeAttribute.isEmpty()) {
     QDomDocument doc;
@@ -814,15 +813,15 @@ BOOST_AUTO_TEST_CASE(kmeans_settings_are_stored_only_when_set) {
   QDomElement el = options.toXml(doc, "segmenter");
   BOOST_CHECK(!el.hasAttribute("kmeans") && !el.hasAttribute("kmeansColors") && !el.hasAttribute("kmeansBlackFixed"));
 
-  options.setKMeansEnabled(true);
-  options.setKMeansColors(8);
-  options.setKMeansBlackFixed(false);
+  options.kmeans = true;
+  options.kmeansColors = 8;
+  options.kmeansBlackFixed = false;
   el = options.toXml(doc, "segmenter");
   const BlackWhiteOptions::ColorSegmenterOptions read(el);
   BOOST_CHECK(read == options);
-  BOOST_CHECK(read.isKMeansEnabled());
-  BOOST_CHECK_EQUAL(read.getKMeansColors(), 8);
-  BOOST_CHECK(!read.isKMeansBlackFixed());
+  BOOST_CHECK(read.kmeans);
+  BOOST_CHECK_EQUAL(read.kmeansColors, 8);
+  BOOST_CHECK(!read.kmeansBlackFixed);
 }
 
 BOOST_AUTO_TEST_CASE(older_projects_posterize_text_when_posterizing_was_on) {
@@ -836,12 +835,69 @@ BOOST_AUTO_TEST_CASE(older_projects_posterize_text_when_posterizing_was_on) {
   QDomDocument doc;
   QDomElement el = params.toXml(doc, "color-params");
   el.namedItem("bw").toElement().namedItem("color-segmenter-options").toElement().removeAttribute("posterize");
-  BOOST_CHECK(ColorParams(el).blackWhiteOptions().getColorSegmenterOptions().isPosterizeEnabled());
+  BOOST_CHECK(ColorParams(el).blackWhiteOptions().segmenter().posterize);
 
   // Projects since then keep the two apart.
   el = params.toXml(doc, "color-params");
-  BOOST_CHECK(!ColorParams(el).blackWhiteOptions().getColorSegmenterOptions().isPosterizeEnabled());
+  BOOST_CHECK(!ColorParams(el).blackWhiteOptions().segmenter().posterize);
   BOOST_CHECK(ColorParams(el).colorCommonOptions().getPosterizationOptions().isEnabled());
+
+  // Explicit posterize="0" is respected even when page posterization is on.
+  el.namedItem("bw").toElement().namedItem("color-segmenter-options").toElement().setAttribute("posterize", "0");
+  BOOST_CHECK(!ColorParams(el).blackWhiteOptions().segmenter().posterize);
+
+  // Missing color-segmenter-options element also inherits page posterization.
+  el.namedItem("bw").toElement().removeChild(el.namedItem("bw").toElement().namedItem("color-segmenter-options"));
+  BOOST_CHECK(ColorParams(el).blackWhiteOptions().segmenter().posterize);
+
+  posterization.setEnabled(false);
+  common.setPosterizationOptions(posterization);
+  params.setColorCommonOptions(common);
+  el = params.toXml(doc, "color-params");
+  el.namedItem("bw").toElement().removeChild(el.namedItem("bw").toElement().namedItem("color-segmenter-options"));
+  BOOST_CHECK(!ColorParams(el).blackWhiteOptions().segmenter().posterize);
+}
+
+BOOST_AUTO_TEST_CASE(kmeans_takes_precedence_over_text_posterize_in_renderer) {
+  const QImage page = syntheticPage(false, DARK_RED);
+  auto renderWith = [&](const bool posterize, const bool kmeans) {
+    const PageId pageId(ImageId(QStringLiteral("precedence.png")), PageId::SINGLE_PAGE);
+    auto settings = std::make_shared<Settings>();
+    Params params;
+    params.setOutputDpi(DPI);
+    ColorParams colorParams;
+    colorParams.setColorMode(BLACK_AND_WHITE);
+    BlackWhiteOptions bw = colorParams.blackWhiteOptions();
+    auto& seg = bw.segmenter();
+    seg.enabled = true;
+    seg.noiseReduction = 5;
+    seg.redThresholdAdjustment = -12;
+    seg.greenThresholdAdjustment = 15;
+    seg.blueThresholdAdjustment = -18;
+    seg.posterize = posterize;
+    seg.kmeans = kmeans;
+    seg.kmeansColors = 4;
+    seg.kmeansBlackFixed = false;
+    colorParams.setBlackWhiteOptions(bw);
+    params.setColorParams(colorParams);
+    settings->setParams(pageId, params);
+
+    const FilterData data(page);
+    ImageTransformation xform(data.xform());
+    xform.postScaleToDpi(DPI);
+    const OutputGenerator generator(xform, QPolygonF(QRectF(0, 0, WIDTH, HEIGHT)));
+    ZoneSet pictureZones;
+    dewarping::DistortionModel distortionModel;
+    const OutputImage out = generator.process(NullTaskStatus(), data, pictureZones, ZoneSet(), distortionModel,
+                                              DepthPerception(), nullptr, nullptr, nullptr, pageId, settings, true);
+    return out.toImage().convertToFormat(QImage::Format_RGB32);
+  };
+
+  const QImage bothFlags = renderWith(true, true);
+  const QImage kmeansOnly = renderWith(false, true);
+  const QImage posterizeOnly = renderWith(true, false);
+  BOOST_CHECK(bothFlags == kmeansOnly);
+  BOOST_CHECK(bothFlags != posterizeOnly);
 }
 
 // A gray image is filled with the gray of the color, not with its blue byte.

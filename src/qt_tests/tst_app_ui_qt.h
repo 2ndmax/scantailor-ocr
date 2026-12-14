@@ -18,6 +18,7 @@ class TestAppUiQt : public QObject {
   void testMainWindowHidesRemovedKeepOwnershipWidgetsAndGuardsAutoImport();
   void testProfileAlignmentRoundTrip();
   void testDefaultParamsDialogOpenSwitchTabsAndInteract();
+  void testDefaultParamsDialogColorSegmenterSaveReopenAndModeSeparation();
   void testRelinkingModelTreePrefixReplaceAndMergeRejection();
   void testRelinkingDialogShowFilterAndEdit();
   void testSettingsDialogOpenToggleAndCommit();

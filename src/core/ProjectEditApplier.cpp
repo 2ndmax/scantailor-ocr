@@ -1160,7 +1160,15 @@ class OutputGroupSetter {
             Setter setter, Args... args) {
     std::optional<Value> v;
     (m_fields.*reader)(key, v, args...);
-    if (v) m_ops.push_back([setter, val = *v](Target& target) { (target.*setter)(val); });
+    if (v) {
+      m_ops.push_back([setter, val = *v](Target& target) {
+        if constexpr (std::is_member_object_pointer_v<Setter>) {
+          target.*setter = val;
+        } else {
+          (target.*setter)(val);
+        }
+      });
+    }
   }
 
   template <typename Setter>
@@ -1378,13 +1386,8 @@ bool parseOutputDetails(const QJsonObject& op,
       cc.setPosterizationOptions(p);
     });
   };
-  const auto editSeg = [](output::OutputOptions& o, const auto& fn) {
-    editBlackWhite(o, [&](BW& bw) {
-      auto cs = bw.getColorSegmenterOptions();
-      fn(cs);
-      bw.setColorSegmenterOptions(cs);
-    });
-  };
+  const auto editSeg
+      = [](output::OutputOptions& o, const auto& fn) { editBlackWhite(o, [&](BW& bw) { fn(bw.segmenter()); }); };
 
   return parseOutputGroup<Shape>(op, outCtx, "pictureShape", updates, error, editShape,
                                  [](auto& f) {
@@ -1448,18 +1451,15 @@ bool parseOutputDetails(const QJsonObject& op,
                                        f.flag("forceBlackAndWhite", &Poster::setForceBlackAndWhite);
                                      })
          && parseBlackWhiteDetailFields(op, outCtx, patch, error)
-         && parseOutputGroup<Seg>(
-             op, outCtx, "colorSegmenter", updates, error, editSeg, [](auto& f) {
-               f.flag("enabled", &Seg::setEnabled);
-               f.integer("noiseReduction", &Seg::setNoiseReduction, 0, 999);
-               f.integer("redThresholdAdjustment", &Seg::setRedThresholdAdjustment, -99, 99);
-               f.integer("greenThresholdAdjustment", &Seg::setGreenThresholdAdjustment, -99, 99);
-               f.integer("blueThresholdAdjustment", &Seg::setBlueThresholdAdjustment, -99, 99);
-               f.flag("posterize", &Seg::setPosterizeEnabled);
-               f.flag("kmeans", &Seg::setKMeansEnabled);
-               f.integer("kmeansColors", &Seg::setKMeansColors, Seg::MIN_KMEANS_COLORS, Seg::MAX_KMEANS_COLORS);
-               f.flag("kmeansBlackFixed", &Seg::setKMeansBlackFixed);
-             });
+         && parseOutputGroup<Seg>(op, outCtx, "colorSegmenter", updates, error, editSeg, [](auto& f) {
+              project_json::colorSegmenterFields([&](const char* key, auto member, auto... bounds) {
+                if constexpr (std::is_same_v<decltype(member), bool Seg::*>) {
+                  f.flag(key, member);
+                } else {
+                  f.integer(key, member, bounds...);
+                }
+              });
+            });
 }
 
 bool parseOutputPatch(const QJsonObject& obj,

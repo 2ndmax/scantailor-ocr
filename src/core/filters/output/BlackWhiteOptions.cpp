@@ -7,9 +7,10 @@
 
 #include <QDomDocument>
 #include <QStringView>
-#include <iterator>
 #include <algorithm>
 #include <cmath>
+#include <iterator>
+#include <tuple>
 
 #include "XmlUnmarshaller.h"
 
@@ -227,48 +228,46 @@ int thresholdAdjustment(const QDomElement& el, const char* name) {
 }  // namespace
 
 BlackWhiteOptions::ColorSegmenterOptions::ColorSegmenterOptions(const QDomElement& el)
-    : m_isEnabled(el.attribute("enabled") == "1"),
-      m_noiseReduction(segmenterValue(el, "noiseReduction", 0, 999, 7)),
-      m_redThresholdAdjustment(thresholdAdjustment(el, "redThresholdAdjustment")),
-      m_greenThresholdAdjustment(thresholdAdjustment(el, "greenThresholdAdjustment")),
-      m_blueThresholdAdjustment(thresholdAdjustment(el, "blueThresholdAdjustment")),
-      m_posterizeEnabled(el.attribute("posterize") == "1"),
-      m_kmeansEnabled(el.attribute("kmeans") == "1"),
-      m_kmeansBlackFixed(el.attribute("kmeansBlackFixed", "1") == "1") {
-  if (el.hasAttribute("kmeansColors")) {
-    m_kmeansColors = std::clamp(el.attribute("kmeansColors").toInt(), MIN_KMEANS_COLORS, MAX_KMEANS_COLORS);
-  }
-}
+    : enabled(el.attribute("enabled") == "1"),
+      noiseReduction(segmenterValue(el, "noiseReduction", 0, 999, 7)),
+      redThresholdAdjustment(thresholdAdjustment(el, "redThresholdAdjustment")),
+      greenThresholdAdjustment(thresholdAdjustment(el, "greenThresholdAdjustment")),
+      blueThresholdAdjustment(thresholdAdjustment(el, "blueThresholdAdjustment")),
+      posterize(el.attribute("posterize") == "1"),
+      kmeans(el.attribute("kmeans") == "1"),
+      kmeansColors(el.hasAttribute("kmeansColors")
+                       ? std::clamp(el.attribute("kmeansColors").toInt(), MIN_KMEANS_COLORS, MAX_KMEANS_COLORS)
+                       : DEFAULT_KMEANS_COLORS),
+      kmeansBlackFixed(el.attribute("kmeansBlackFixed", "1") == "1") {}
 
 QDomElement BlackWhiteOptions::ColorSegmenterOptions::toXml(QDomDocument& doc, const QString& name) const {
   QDomElement el(doc.createElement(name));
-  el.setAttribute("enabled", m_isEnabled ? "1" : "0");
-  el.setAttribute("noiseReduction", m_noiseReduction);
-  el.setAttribute("redThresholdAdjustment", m_redThresholdAdjustment);
-  el.setAttribute("greenThresholdAdjustment", m_greenThresholdAdjustment);
-  el.setAttribute("blueThresholdAdjustment", m_blueThresholdAdjustment);
+  el.setAttribute("enabled", enabled ? "1" : "0");
+  el.setAttribute("noiseReduction", noiseReduction);
+  el.setAttribute("redThresholdAdjustment", redThresholdAdjustment);
+  el.setAttribute("greenThresholdAdjustment", greenThresholdAdjustment);
+  el.setAttribute("blueThresholdAdjustment", blueThresholdAdjustment);
   // Always written: without it, a project is from before it was kept apart (see ColorParams).
-  el.setAttribute("posterize", m_posterizeEnabled ? "1" : "0");
+  el.setAttribute("posterize", posterize ? "1" : "0");
   // Only when not the default, so that older versions read the same file.
-  if (m_kmeansEnabled) {
+  if (kmeans) {
     el.setAttribute("kmeans", "1");
   }
-  if (m_kmeansColors != DEFAULT_KMEANS_COLORS) {
-    el.setAttribute("kmeansColors", m_kmeansColors);
+  if (kmeansColors != DEFAULT_KMEANS_COLORS) {
+    el.setAttribute("kmeansColors", kmeansColors);
   }
-  if (!m_kmeansBlackFixed) {
+  if (!kmeansBlackFixed) {
     el.setAttribute("kmeansBlackFixed", "0");
   }
   return el;
 }
 
 bool BlackWhiteOptions::ColorSegmenterOptions::operator==(const BlackWhiteOptions::ColorSegmenterOptions& other) const {
-  return (m_isEnabled == other.m_isEnabled) && (m_noiseReduction == other.m_noiseReduction)
-         && (m_redThresholdAdjustment == other.m_redThresholdAdjustment)
-         && (m_greenThresholdAdjustment == other.m_greenThresholdAdjustment)
-         && (m_blueThresholdAdjustment == other.m_blueThresholdAdjustment)
-         && (m_posterizeEnabled == other.m_posterizeEnabled) && (m_kmeansEnabled == other.m_kmeansEnabled)
-         && (m_kmeansColors == other.m_kmeansColors) && (m_kmeansBlackFixed == other.m_kmeansBlackFixed);
+  return std::tie(enabled, noiseReduction, redThresholdAdjustment, greenThresholdAdjustment, blueThresholdAdjustment,
+                  posterize, kmeans, kmeansColors, kmeansBlackFixed)
+         == std::tie(other.enabled, other.noiseReduction, other.redThresholdAdjustment, other.greenThresholdAdjustment,
+                     other.blueThresholdAdjustment, other.posterize, other.kmeans, other.kmeansColors,
+                     other.kmeansBlackFixed);
 }
 
 }  // namespace output

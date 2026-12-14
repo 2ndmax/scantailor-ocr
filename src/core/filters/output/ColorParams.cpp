@@ -15,9 +15,7 @@ ColorParams::ColorParams(const QDomElement& el)
   // their text was posterized whenever posterizing was on.
   const QDomElement segmenterEl = el.namedItem("bw").toElement().namedItem("color-segmenter-options").toElement();
   if (!segmenterEl.hasAttribute("posterize")) {
-    BlackWhiteOptions::ColorSegmenterOptions segmenterOptions = m_bwOptions.getColorSegmenterOptions();
-    segmenterOptions.setPosterizeEnabled(m_colorCommonOptions.getPosterizationOptions().isEnabled());
-    m_bwOptions.setColorSegmenterOptions(segmenterOptions);
+    m_bwOptions.segmenter().posterize = m_colorCommonOptions.getPosterizationOptions().isEnabled();
   }
 }
 

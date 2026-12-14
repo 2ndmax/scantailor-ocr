@@ -42,11 +42,10 @@ RenderParams::RenderParams(const ColorParams& colorParams, const SplittingOption
     if (blackWhiteOptions.normalizeIllumination()) {
       m_mask |= NORMALIZE_ILLUMINATION;
     }
-    if (blackWhiteOptions.getColorSegmenterOptions().isEnabled()) {
+    if (const auto& segmenter = blackWhiteOptions.segmenter(); segmenter.enabled) {
       m_mask |= COLOR_SEGMENTATION;
       // The text colors have their own posterizing, apart from that of whole color pages.
-      if (blackWhiteOptions.getColorSegmenterOptions().isPosterizeEnabled()
-          && !blackWhiteOptions.getColorSegmenterOptions().isKMeansEnabled()) {
+      if (segmenter.posterize && !segmenter.kmeans) {
         m_mask |= POSTERIZE;
       }
     }

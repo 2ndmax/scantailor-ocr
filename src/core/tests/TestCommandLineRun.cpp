@@ -5205,6 +5205,228 @@ BOOST_AUTO_TEST_CASE(apply_p2b_validation_and_partial_patches) {
   }
 }
 
+BOOST_AUTO_TEST_CASE(apply_color_segmenter_contracts_and_error_order) {
+  // 1. Validation order: unknown key beats value error; value errors follow field order.
+  const std::vector<std::pair<QByteArray, QString>> orderedErrorCases = {
+      {R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"colorSegmenter":{"enabled":1,"unknownKey":true}}}]})json",
+       QStringLiteral("unknownKey")},
+      {R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"colorSegmenter":{"noiseReduction":-1,"kmeansColors":99}}}]})json",
+       QStringLiteral("noiseReduction")},
+      {R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"colorSegmenter":{"redThresholdAdjustment":100,"blueThresholdAdjustment":-100}}}]})json",
+       QStringLiteral("redThresholdAdjustment")},
+      {R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"colorSegmenter":{"posterize":1,"kmeansBlackFixed":0}}}]})json",
+       QStringLiteral("posterize")},
+  };
+  for (const auto& [json, expectedField] : orderedErrorCases) {
+    ProjectEditApplier::Document doc;
+    QString err;
+    BOOST_CHECK_MESSAGE(!ProjectEditApplier::parse(json, &doc, &err), json.constData());
+    BOOST_CHECK_MESSAGE(err.contains(expectedField), err.toStdString() << " expected " << expectedField.toStdString());
+  }
+
+  QTemporaryDir dir;
+  BOOST_REQUIRE(dir.isValid());
+  const QString inputDir = dir.filePath(QStringLiteral("book_seg_contract"));
+  BOOST_REQUIRE(QDir().mkpath(inputDir));
+  BOOST_REQUIRE(!Tests::saveTextPageScan(inputDir + QStringLiteral("/p1.png"), 300).imageInfo().empty());
+  const QString projectFile = inputDir + QStringLiteral("/book_seg_contract.ScanTailor");
+
+  // 2. Default project outputs all 9 keys even when inactive.
+  {
+    CommandLineRun::Options opts;
+    opts.inputFolder = inputDir;
+    opts.profile = QStringLiteral("Default");
+    opts.lastStep = CommandLineRun::Options::MARGINS;
+    QString out, err;
+    QTextStream outStream(&out), errStream(&err);
+    BOOST_CHECK_MESSAGE(
+        CommandLineRun::run(opts, outStream, errStream, std::atomic<bool>(false)) == CommandLineRun::SUCCESS,
+        err.toStdString());
+
+    QString infoOut, infoErr;
+    QTextStream infoOutStream(&infoOut), infoErrStream(&infoErr);
+    BOOST_CHECK_EQUAL(CommandLineRun::projectInfo(projectFile, infoOutStream, infoErrStream), CommandLineRun::SUCCESS);
+    const QJsonObject info = QJsonDocument::fromJson(infoOut.toUtf8()).object();
+    const QJsonObject defCs = info["defaults"].toObject()["output"].toObject()["colorSegmenter"].toObject();
+    const QJsonObject pageCs = info["pages"].toArray()[0].toObject()["output"].toObject()["colorSegmenter"].toObject();
+    for (const QJsonObject& cs : {defCs, pageCs}) {
+      BOOST_CHECK_EQUAL(cs.size(), 9);
+      BOOST_CHECK_EQUAL(cs["enabled"].toBool(), false);
+      BOOST_CHECK_EQUAL(cs["noiseReduction"].toInt(), 7);
+      BOOST_CHECK_EQUAL(cs["redThresholdAdjustment"].toInt(), 0);
+      BOOST_CHECK_EQUAL(cs["greenThresholdAdjustment"].toInt(), 0);
+      BOOST_CHECK_EQUAL(cs["blueThresholdAdjustment"].toInt(), 0);
+      BOOST_CHECK_EQUAL(cs["posterize"].toBool(), false);
+      BOOST_CHECK_EQUAL(cs["kmeans"].toBool(), false);
+      BOOST_CHECK_EQUAL(cs["kmeansColors"].toInt(), 6);
+      BOOST_CHECK_EQUAL(cs["kmeansBlackFixed"].toBool(), true);
+    }
+  }
+
+  // 3. Apply all 9 keys with distinct RGB values (-17, 29, -43), then test empty {} no-op.
+  {
+    CommandLineRun::Options opts;
+    opts.projectFile = projectFile;
+    opts.lastStep = CommandLineRun::Options::MARGINS;
+    opts.applyJson = R"json({
+      "schemaVersion": 1,
+      "defaults": {
+        "output": {
+          "colorSegmenter": {
+            "enabled": true,
+            "noiseReduction": 999,
+            "redThresholdAdjustment": -99,
+            "greenThresholdAdjustment": 99,
+            "blueThresholdAdjustment": -43,
+            "posterize": true,
+            "kmeans": true,
+            "kmeansColors": 2,
+            "kmeansBlackFixed": false
+          }
+        }
+      },
+      "edits": [
+        {
+          "pages": "1",
+          "output": {
+            "colorSegmenter": {
+              "enabled": true,
+              "noiseReduction": 0,
+              "redThresholdAdjustment": -17,
+              "greenThresholdAdjustment": 29,
+              "blueThresholdAdjustment": -43,
+              "posterize": true,
+              "kmeans": true,
+              "kmeansColors": 16,
+              "kmeansBlackFixed": false
+            }
+          }
+        }
+      ]
+    })json";
+    QString out, err;
+    QTextStream outStream(&out), errStream(&err);
+    BOOST_CHECK_MESSAGE(
+        CommandLineRun::run(opts, outStream, errStream, std::atomic<bool>(false)) == CommandLineRun::SUCCESS,
+        err.toStdString());
+
+    opts.applyJson = R"json({
+      "schemaVersion": 1,
+      "defaults": { "output": { "colorSegmenter": {} } },
+      "edits": [{ "pages": "1", "output": { "colorSegmenter": {} } }]
+    })json";
+    out.clear();
+    err.clear();
+    BOOST_CHECK_MESSAGE(
+        CommandLineRun::run(opts, outStream, errStream, std::atomic<bool>(false)) == CommandLineRun::SUCCESS,
+        err.toStdString());
+
+    // 4. Invalid patch must leave the project completely unmodified (atomicity).
+    opts.applyJson = R"json({
+      "schemaVersion": 1,
+      "edits": [{
+        "pages": "1",
+        "output": {
+          "colorSegmenter": { "noiseReduction": 55, "kmeansColors": 8, "unknownKey": 1 }
+        }
+      }]
+    })json";
+    out.clear();
+    err.clear();
+    BOOST_CHECK(CommandLineRun::run(opts, outStream, errStream, std::atomic<bool>(false)) != CommandLineRun::SUCCESS);
+
+    QString infoOut, infoErr;
+    QTextStream infoOutStream(&infoOut), infoErrStream(&infoErr);
+    BOOST_CHECK_EQUAL(CommandLineRun::projectInfo(projectFile, infoOutStream, infoErrStream), CommandLineRun::SUCCESS);
+    const QJsonObject info = QJsonDocument::fromJson(infoOut.toUtf8()).object();
+    const QJsonObject defCs = info["defaults"].toObject()["output"].toObject()["colorSegmenter"].toObject();
+    BOOST_CHECK_EQUAL(defCs["noiseReduction"].toInt(), 999);
+    BOOST_CHECK_EQUAL(defCs["redThresholdAdjustment"].toInt(), -99);
+    BOOST_CHECK_EQUAL(defCs["greenThresholdAdjustment"].toInt(), 99);
+    BOOST_CHECK_EQUAL(defCs["blueThresholdAdjustment"].toInt(), -43);
+    BOOST_CHECK_EQUAL(defCs["kmeansColors"].toInt(), 2);
+
+    const QJsonObject cs0 = info["pages"].toArray()[0].toObject()["output"].toObject()["colorSegmenter"].toObject();
+    BOOST_CHECK_EQUAL(cs0["enabled"].toBool(), true);
+    BOOST_CHECK_EQUAL(cs0["noiseReduction"].toInt(), 0);
+    BOOST_CHECK_EQUAL(cs0["redThresholdAdjustment"].toInt(), -17);
+    BOOST_CHECK_EQUAL(cs0["greenThresholdAdjustment"].toInt(), 29);
+    BOOST_CHECK_EQUAL(cs0["blueThresholdAdjustment"].toInt(), -43);
+    BOOST_CHECK_EQUAL(cs0["posterize"].toBool(), true);
+    BOOST_CHECK_EQUAL(cs0["kmeans"].toBool(), true);
+    BOOST_CHECK_EQUAL(cs0["kmeansColors"].toInt(), 16);
+    BOOST_CHECK_EQUAL(cs0["kmeansBlackFixed"].toBool(), false);
+  }
+
+  // 5. Explicit false and 0 overwrite non-default values while missing fields preserve theirs.
+  {
+    CommandLineRun::Options opts;
+    opts.projectFile = projectFile;
+    opts.lastStep = CommandLineRun::Options::MARGINS;
+    opts.applyJson = R"json({
+      "schemaVersion": 1,
+      "defaults": {
+        "output": {
+          "colorSegmenter": {
+            "enabled": false,
+            "redThresholdAdjustment": 0,
+            "greenThresholdAdjustment": 0,
+            "blueThresholdAdjustment": 0,
+            "posterize": false,
+            "kmeans": false
+          }
+        }
+      },
+      "edits": [
+        {
+          "pages": "1",
+          "output": {
+            "colorSegmenter": {
+              "enabled": false,
+              "redThresholdAdjustment": 0,
+              "greenThresholdAdjustment": 0,
+              "blueThresholdAdjustment": 0,
+              "posterize": false,
+              "kmeans": false
+            }
+          }
+        }
+      ]
+    })json";
+    QString out, err;
+    QTextStream outStream(&out), errStream(&err);
+    BOOST_CHECK_MESSAGE(
+        CommandLineRun::run(opts, outStream, errStream, std::atomic<bool>(false)) == CommandLineRun::SUCCESS,
+        err.toStdString());
+
+    QString infoOut, infoErr;
+    QTextStream infoOutStream(&infoOut), infoErrStream(&infoErr);
+    BOOST_CHECK_EQUAL(CommandLineRun::projectInfo(projectFile, infoOutStream, infoErrStream), CommandLineRun::SUCCESS);
+    const QJsonObject info = QJsonDocument::fromJson(infoOut.toUtf8()).object();
+    const QJsonObject defCs = info["defaults"].toObject()["output"].toObject()["colorSegmenter"].toObject();
+    BOOST_CHECK_EQUAL(defCs["enabled"].toBool(), false);
+    BOOST_CHECK_EQUAL(defCs["noiseReduction"].toInt(), 999);
+    BOOST_CHECK_EQUAL(defCs["redThresholdAdjustment"].toInt(), 0);
+    BOOST_CHECK_EQUAL(defCs["greenThresholdAdjustment"].toInt(), 0);
+    BOOST_CHECK_EQUAL(defCs["blueThresholdAdjustment"].toInt(), 0);
+    BOOST_CHECK_EQUAL(defCs["posterize"].toBool(), false);
+    BOOST_CHECK_EQUAL(defCs["kmeans"].toBool(), false);
+    BOOST_CHECK_EQUAL(defCs["kmeansColors"].toInt(), 2);
+    BOOST_CHECK_EQUAL(defCs["kmeansBlackFixed"].toBool(), false);
+
+    const QJsonObject cs0 = info["pages"].toArray()[0].toObject()["output"].toObject()["colorSegmenter"].toObject();
+    BOOST_CHECK_EQUAL(cs0["enabled"].toBool(), false);
+    BOOST_CHECK_EQUAL(cs0["noiseReduction"].toInt(), 0);
+    BOOST_CHECK_EQUAL(cs0["redThresholdAdjustment"].toInt(), 0);
+    BOOST_CHECK_EQUAL(cs0["greenThresholdAdjustment"].toInt(), 0);
+    BOOST_CHECK_EQUAL(cs0["blueThresholdAdjustment"].toInt(), 0);
+    BOOST_CHECK_EQUAL(cs0["posterize"].toBool(), false);
+    BOOST_CHECK_EQUAL(cs0["kmeans"].toBool(), false);
+    BOOST_CHECK_EQUAL(cs0["kmeansColors"].toInt(), 16);
+    BOOST_CHECK_EQUAL(cs0["kmeansBlackFixed"].toBool(), false);
+  }
+}
+
 BOOST_AUTO_TEST_CASE(apply_project_settings_validation_and_defaults) {
   // Invalid project settings are rejected with a hard parse error.
   for (

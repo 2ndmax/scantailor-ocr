@@ -196,15 +196,7 @@ QJsonObject posterizationObject(const output::ColorCommonOptions::PosterizationO
 
 QJsonObject colorSegmenterObject(const output::BlackWhiteOptions::ColorSegmenterOptions& cs) {
   QJsonObject obj;
-  obj["enabled"] = cs.isEnabled();
-  obj["noiseReduction"] = cs.getNoiseReduction();
-  obj["redThresholdAdjustment"] = cs.getRedThresholdAdjustment();
-  obj["greenThresholdAdjustment"] = cs.getGreenThresholdAdjustment();
-  obj["blueThresholdAdjustment"] = cs.getBlueThresholdAdjustment();
-  obj["posterize"] = cs.isPosterizeEnabled();
-  obj["kmeans"] = cs.isKMeansEnabled();
-  obj["kmeansColors"] = cs.getKMeansColors();
-  obj["kmeansBlackFixed"] = cs.isKMeansBlackFixed();
+  project_json::colorSegmenterFields([&](const char* key, auto member, auto...) { obj[key] = cs.*member; });
   return obj;
 }
 
@@ -229,7 +221,7 @@ void appendBlackWhiteDetails(const output::BlackWhiteOptions& bw, QJsonObject& o
   op["lowerBound"] = bw.getLowerBound();
   op["upperBound"] = bw.getUpperBound();
   op["coloredDimming"] = bw.getColoredDimming();
-  op["colorSegmenter"] = colorSegmenterObject(bw.getColorSegmenterOptions());
+  op["colorSegmenter"] = colorSegmenterObject(bw.segmenter());
 }
 
 QJsonObject serializeOutput(const output::OutputOptions& options) {

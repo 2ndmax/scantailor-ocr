@@ -41,6 +41,8 @@
 #include <QRadioButton>
 #include <QScrollBar>
 #include <QShortcut>
+#include <QSignalSpy>
+#include <QSpinBox>
 #include <QStackedWidget>
 #include <QtTest/QtTest>
 #include <cmath>
@@ -380,17 +382,115 @@ void TestOutputQt::testSeparateTextAndPageColorReduction() {
   ui.colorModeChanged(BLACK_AND_WHITE);
   QCOMPARE(ui.colorReductionCB->currentIndex(), 2);
   const ColorParams saved = settings->getParams(page).colorParams();
-  const auto segmenter = saved.blackWhiteOptions().getColorSegmenterOptions();
-  QVERIFY(segmenter.isKMeansEnabled() && !segmenter.isPosterizeEnabled());
-  QCOMPARE(segmenter.getKMeansColors(), 8);
-  QVERIFY(!segmenter.isKMeansBlackFixed());
-  QCOMPARE(segmenter.getRedThresholdAdjustment(), -12);
-  QCOMPARE(segmenter.getGreenThresholdAdjustment(), 15);
-  QCOMPARE(segmenter.getBlueThresholdAdjustment(), 21);
-  QCOMPARE(segmenter.getNoiseReduction(), 5);
+  const auto segmenter = saved.blackWhiteOptions().segmenter();
+  QVERIFY(segmenter.kmeans && !segmenter.posterize);
+  QCOMPARE(segmenter.kmeansColors, 8);
+  QVERIFY(!segmenter.kmeansBlackFixed);
+  QCOMPARE(segmenter.redThresholdAdjustment, -12);
+  QCOMPARE(segmenter.greenThresholdAdjustment, 15);
+  QCOMPARE(segmenter.blueThresholdAdjustment, 21);
+  QCOMPARE(segmenter.noiseReduction, 5);
   const auto poster = saved.colorCommonOptions().getPosterizationOptions();
   QVERIFY(poster.isEnabled() && poster.isNormalizationEnabled() && !poster.isForceBlackAndWhite());
   QCOMPARE(poster.getLevel(), 9);
+}
+
+void TestOutputQt::testColorSegmenterNoDuplicateReloadOrCrossFieldNormalization() {
+  auto settings = std::make_shared<Settings>();
+  const PageId page(ImageId(QStringLiteral("seg_panel.png")));
+
+  Params initial;
+  ColorParams cp = initial.colorParams();
+  cp.setColorMode(MIXED);
+  BlackWhiteOptions bw = cp.blackWhiteOptions();
+  auto& seg = bw.segmenter();
+  seg.enabled = true;
+  seg.noiseReduction = 9;
+  seg.redThresholdAdjustment = -11;
+  seg.greenThresholdAdjustment = 22;
+  seg.blueThresholdAdjustment = -33;
+  seg.posterize = true;
+  seg.kmeans = true;
+  seg.kmeansColors = 11;
+  seg.kmeansBlackFixed = false;
+  cp.setBlackWhiteOptions(bw);
+  initial.setColorParams(cp);
+  settings->setParams(page, initial);
+
+  OptionsWidget ui(settings, std::make_shared<ProcessingOptions>(), PageSelectionAccessor(nullptr),
+                   std::make_shared<LastImageViewTab>());
+  QSignalSpy reloadSpy(&ui, &FilterOptionsWidget::reloadRequested);
+
+  // No-op UI refresh must not emit any reload or start delayed reload.
+  ui.preUpdateUI(page);
+  QCOMPARE(reloadSpy.count(), 0);
+  QVERIFY(!ui.hasPendingReload());
+  QCOMPARE(ui.colorReductionCB->currentIndex(), 2);
+
+  // Editing one numeric field must delay reload and MUST NOT normalize simultaneously-true text flags.
+  ui.redAdjustmentSB->setValue(-19);
+  QCOMPARE(reloadSpy.count(), 0);
+  QVERIFY(ui.hasPendingReload());
+  {
+    const auto afterEdit = settings->getParams(page).colorParams().blackWhiteOptions().segmenter();
+    QVERIFY(afterEdit.enabled);
+    QCOMPARE(afterEdit.noiseReduction, 9);
+    QCOMPARE(afterEdit.redThresholdAdjustment, -19);
+    QCOMPARE(afterEdit.greenThresholdAdjustment, 22);
+    QCOMPARE(afterEdit.blueThresholdAdjustment, -33);
+    QVERIFY(afterEdit.posterize);
+    QVERIFY(afterEdit.kmeans);
+    QCOMPARE(afterEdit.kmeansColors, 11);
+    QVERIFY(!afterEdit.kmeansBlackFixed);
+  }
+
+  // Remaining spinboxes also trigger delayed reload only.
+  ui.reduceNoiseSB->setValue(14);
+  ui.greenAdjustmentSB->setValue(-25);
+  ui.blueAdjustmentSB->setValue(31);
+  ui.kmeansColorsSB->setValue(7);
+  QCOMPARE(reloadSpy.count(), 0);
+  QVERIFY(ui.hasPendingReload());
+
+  // Single clicks and combo changes emit reloadRequested exactly once (no double recomputation).
+  ui.kmeansFixBlackCB->click();
+  QCOMPARE(reloadSpy.count(), 1);
+  QVERIFY(!ui.hasPendingReload());
+
+  ui.colorReductionCB->setCurrentIndex(1);  // Posterize
+  QCOMPARE(reloadSpy.count(), 2);
+  ui.colorReductionCB->setCurrentIndex(0);  // None
+  QCOMPARE(reloadSpy.count(), 3);
+  ui.colorReductionCB->setCurrentIndex(2);  // K-means
+  QCOMPARE(reloadSpy.count(), 4);
+
+  // Disabling color segmentation emits reloadRequested once and preserves all 8 other values across reopen.
+  ui.colorSegmentationCB->click();
+  QCOMPARE(reloadSpy.count(), 5);
+  QVERIFY(!ui.hasPendingReload());
+  {
+    const auto disabled = settings->getParams(page).colorParams().blackWhiteOptions().segmenter();
+    QVERIFY(!disabled.enabled);
+    QCOMPARE(disabled.noiseReduction, 14);
+    QCOMPARE(disabled.redThresholdAdjustment, -19);
+    QCOMPARE(disabled.greenThresholdAdjustment, -25);
+    QCOMPARE(disabled.blueThresholdAdjustment, 31);
+    QVERIFY(!disabled.posterize);
+    QVERIFY(disabled.kmeans);
+    QCOMPARE(disabled.kmeansColors, 7);
+    QVERIFY(disabled.kmeansBlackFixed);
+  }
+
+  ui.preUpdateUI(page);
+  QCOMPARE(reloadSpy.count(), 5);
+  QVERIFY(!ui.colorSegmentationCB->isChecked());
+  QCOMPARE(ui.reduceNoiseSB->value(), 14);
+  QCOMPARE(ui.redAdjustmentSB->value(), -19);
+  QCOMPARE(ui.greenAdjustmentSB->value(), -25);
+  QCOMPARE(ui.blueAdjustmentSB->value(), 31);
+  QCOMPARE(ui.kmeansColorsSB->value(), 7);
+  QVERIFY(ui.kmeansFixBlackCB->isChecked());
+  QCOMPARE(ui.colorReductionCB->currentIndex(), 2);
 }
 
 void TestOutputQt::testOptionsWidgetSignalsNullIndexImmediateSwitchAndPostDeskew() {

@@ -634,10 +634,9 @@ void detail::Processor::maybeDespeckleInPlace(BinaryImage& image,
 
 QImage detail::Processor::segmentImage(const BinaryImage& image, const QImage& colorImage) const {
   const BlackWhiteOptions::ColorSegmenterOptions& segmenterOptions
-      = m_options.colorParams.blackWhiteOptions().getColorSegmenterOptions();
-  ColorSegmenter segmenter(m_options.dpi, segmenterOptions.getNoiseReduction(),
-                           segmenterOptions.getRedThresholdAdjustment(), segmenterOptions.getGreenThresholdAdjustment(),
-                           segmenterOptions.getBlueThresholdAdjustment());
+      = m_options.colorParams.blackWhiteOptions().segmenter();
+  ColorSegmenter segmenter(m_options.dpi, segmenterOptions.noiseReduction, segmenterOptions.redThresholdAdjustment,
+                           segmenterOptions.greenThresholdAdjustment, segmenterOptions.blueThresholdAdjustment);
 
   QImage segmented;
   {
@@ -671,24 +670,22 @@ QImage detail::Processor::posterizeImage(const QImage& image, const QColor& back
 }
 
 QImage detail::Processor::colorText(const BinaryImage& text, const QImage& colorImage) const {
-  const BlackWhiteOptions::ColorSegmenterOptions& options
-      = m_options.colorParams.blackWhiteOptions().getColorSegmenterOptions();
-  if (options.isKMeansEnabled()) {
+  const BlackWhiteOptions::ColorSegmenterOptions& options = m_options.colorParams.blackWhiteOptions().segmenter();
+  if (options.kmeans) {
     // Letters up to a filled square of a quarter inch get one color for each of their segments, so
     // the red, green and blue thresholds and the noise reduction apply to them; larger areas keep
     // their shading. An indexed image, as after posterizing, keeps the files small.
     const ConnectivityMap segments
-        = m_images.colorOriginal
-              ? ColorSegmenter(m_options.dpi, options.getNoiseReduction(), options.getRedThresholdAdjustment(),
-                               options.getGreenThresholdAdjustment(), options.getBlueThresholdAdjustment())
-                    .segmentMap(text, colorImage)
-              : ConnectivityMap(text, CONN8);
+        = m_images.colorOriginal ? ColorSegmenter(m_options.dpi, options.noiseReduction, options.redThresholdAdjustment,
+                                                  options.greenThresholdAdjustment, options.blueThresholdAdjustment)
+                                       .segmentMap(text, colorImage)
+                                 : ConnectivityMap(text, CONN8);
     m_inputs.status.throwIfCancelled();
     const qint64 quarterInch = (static_cast<qint64>(m_options.dpi.horizontal()) + m_options.dpi.vertical()) / 8;
     const int maxLetterPixels
         = static_cast<int>(std::min<qint64>(quarterInch * quarterInch, std::numeric_limits<int>::max()));
     QImage colored = Posterizer::convertToIndexed(reduceTextColorsKMeans(
-        colorImage, text, segments, options.getKMeansColors(), options.isKMeansBlackFixed(), maxLetterPixels));
+        colorImage, text, segments, options.kmeansColors, options.kmeansBlackFixed, maxLetterPixels));
     if (m_inputs.dbg) {
       m_inputs.dbg->add(colored, "k-means");
     }

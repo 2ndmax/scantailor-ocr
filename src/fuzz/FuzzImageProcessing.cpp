@@ -323,9 +323,9 @@ void colorProcessing(const Input& in) {
       posterizationEl.setAttribute(QStringLiteral("normalizationEnabled"), (s[6] & 1) ? 1 : 0);
       posterizationEl.setAttribute(QStringLiteral("forceBlackAndWhite"), (s[6] & 2) ? 1 : 0);
       const output::BlackWhiteOptions::ColorSegmenterOptions segmenterOptions(segmenterEl);
-      const ColorSegmenter segmenter(
-          in.dpi, segmenterOptions.getNoiseReduction(), segmenterOptions.getRedThresholdAdjustment(),
-          segmenterOptions.getGreenThresholdAdjustment(), segmenterOptions.getBlueThresholdAdjustment());
+      const ColorSegmenter segmenter(in.dpi, segmenterOptions.noiseReduction, segmenterOptions.redThresholdAdjustment,
+                                     segmenterOptions.greenThresholdAdjustment,
+                                     segmenterOptions.blueThresholdAdjustment);
       const QImage segmented
           = colorOriginal ? segmenter.segment(text, image) : segmenter.segment(text, GrayImage(image)).toQImage();
       const output::ColorCommonOptions::PosterizationOptions posterization(posterizationEl);
@@ -344,12 +344,12 @@ void colorProcessing(const Input& in) {
       const output::BlackWhiteOptions::ColorSegmenterOptions options(segmenterEl);
       const ConnectivityMap segments
           = !colorOriginal ? ConnectivityMap(text, CONN8)
-                           : ColorSegmenter(in.dpi, options.getNoiseReduction(), options.getRedThresholdAdjustment(),
-                                            options.getGreenThresholdAdjustment(), options.getBlueThresholdAdjustment())
+                           : ColorSegmenter(in.dpi, options.noiseReduction, options.redThresholdAdjustment,
+                                            options.greenThresholdAdjustment, options.blueThresholdAdjustment)
                                  .segmentMap(text, image);
       const int quarterInch = (in.dpi.horizontal() + in.dpi.vertical()) / 8;
-      (void) Posterizer::convertToIndexed(reduceTextColorsKMeans(
-          image, text, segments, options.getKMeansColors(), options.isKMeansBlackFixed(), quarterInch * quarterInch));
+      (void) Posterizer::convertToIndexed(reduceTextColorsKMeans(image, text, segments, options.kmeansColors,
+                                                                 options.kmeansBlackFixed, quarterInch * quarterInch));
       break;
     }
     default: {

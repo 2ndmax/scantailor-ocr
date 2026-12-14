@@ -120,8 +120,8 @@ BOOST_AUTO_TEST_CASE(missing_output_attributes_get_defaults) {
   BOOST_CHECK(bw.values() == defaults.values());
   BOOST_CHECK_EQUAL(bw.getLowerBound(), defaults.getLowerBound());
   BOOST_CHECK_EQUAL(bw.getUpperBound(), defaults.getUpperBound());
-  BOOST_CHECK_EQUAL(BlackWhiteOptions::ColorSegmenterOptions(empty).getNoiseReduction(),
-                    BlackWhiteOptions::ColorSegmenterOptions().getNoiseReduction());
+  BOOST_CHECK_EQUAL(BlackWhiteOptions::ColorSegmenterOptions(empty).noiseReduction,
+                    BlackWhiteOptions::ColorSegmenterOptions().noiseReduction);
   BOOST_CHECK_EQUAL(PictureShapeOptions(empty).getSensitivity(), PictureShapeOptions().getSensitivity());
   BOOST_CHECK_EQUAL(ColorCommonOptions::PosterizationOptions(empty).getLevel(),
                     ColorCommonOptions::PosterizationOptions().getLevel());
@@ -334,6 +334,81 @@ BOOST_AUTO_TEST_CASE(extreme_despeckle_level_is_clamped) {
 
   paramsEl.setAttribute("despeckleLevel", "-5");
   BOOST_CHECK_EQUAL(Params(paramsEl).despeckleLevel(), 0.0);
+}
+
+BOOST_AUTO_TEST_CASE(render_params_separates_text_and_page_posterize_and_prefers_kmeans) {
+  auto makeParams = [](ColorMode mode, bool segEnabled, bool textPosterize, bool kmeans, bool pagePosterize) {
+    ColorParams cp;
+    cp.setColorMode(mode);
+    BlackWhiteOptions bw = cp.blackWhiteOptions();
+    auto& seg = bw.segmenter();
+    seg.enabled = segEnabled;
+    seg.posterize = textPosterize;
+    seg.kmeans = kmeans;
+    cp.setBlackWhiteOptions(bw);
+    ColorCommonOptions cc = cp.colorCommonOptions();
+    ColorCommonOptions::PosterizationOptions post = cc.getPosterizationOptions();
+    post.setEnabled(pagePosterize);
+    cc.setPosterizationOptions(post);
+    cp.setColorCommonOptions(cc);
+    return cp;
+  };
+
+  for (const ColorMode mode : {BLACK_AND_WHITE, MIXED}) {
+    const RenderParams disabled(makeParams(mode, false, true, false, true), SplittingOptions());
+    BOOST_CHECK(!disabled.needColorSegmentation());
+    BOOST_CHECK(!disabled.posterize());
+
+    const RenderParams textPost(makeParams(mode, true, true, false, false), SplittingOptions());
+    BOOST_CHECK(textPost.needColorSegmentation());
+    BOOST_CHECK(textPost.posterize());
+
+    const RenderParams bothFlags(makeParams(mode, true, true, true, false), SplittingOptions());
+    BOOST_CHECK(bothFlags.needColorSegmentation());
+    BOOST_CHECK(!bothFlags.posterize());
+  }
+
+  const RenderParams colorOff(makeParams(COLOR_GRAYSCALE, true, true, false, false), SplittingOptions());
+  BOOST_CHECK(!colorOff.needColorSegmentation());
+  BOOST_CHECK(!colorOff.posterize());
+
+  const RenderParams colorOn(makeParams(COLOR_GRAYSCALE, false, false, true, true), SplittingOptions());
+  BOOST_CHECK(!colorOn.needColorSegmentation());
+  BOOST_CHECK(colorOn.posterize());
+}
+
+BOOST_AUTO_TEST_CASE(output_cache_tracks_all_nine_color_segmenter_fields) {
+  const ImageTransformation xform(QRectF(0, 0, 100, 100), Dpi(300, 300));
+  const auto snapshot = [&](const Params& params) {
+    return OutputImageParams(QSize(100, 100), QRect(0, 0, 100, 100), xform, params, OutputProcessingParams());
+  };
+  for (const ColorMode mode : {BLACK_AND_WHITE, MIXED, COLOR_GRAYSCALE}) {
+    Params baseParams;
+    ColorParams cp;
+    cp.setColorMode(mode);
+    baseParams.setColorParams(cp);
+    const OutputImageParams base = snapshot(baseParams);
+
+    auto checkMutated = [&](const auto& mutate) {
+      Params p = baseParams;
+      ColorParams modifiedCp = p.colorParams();
+      BlackWhiteOptions bw = modifiedCp.blackWhiteOptions();
+      mutate(bw.segmenter());
+      modifiedCp.setBlackWhiteOptions(bw);
+      p.setColorParams(modifiedCp);
+      BOOST_CHECK_EQUAL(base.matches(snapshot(p)), mode == COLOR_GRAYSCALE);
+    };
+
+    checkMutated([](auto& s) { s.enabled = true; });
+    checkMutated([](auto& s) { s.noiseReduction = 12; });
+    checkMutated([](auto& s) { s.redThresholdAdjustment = -15; });
+    checkMutated([](auto& s) { s.greenThresholdAdjustment = 22; });
+    checkMutated([](auto& s) { s.blueThresholdAdjustment = -35; });
+    checkMutated([](auto& s) { s.posterize = true; });
+    checkMutated([](auto& s) { s.kmeans = true; });
+    checkMutated([](auto& s) { s.kmeansColors = 9; });
+    checkMutated([](auto& s) { s.kmeansBlackFixed = false; });
+  }
 }
 
 BOOST_AUTO_TEST_SUITE_END()

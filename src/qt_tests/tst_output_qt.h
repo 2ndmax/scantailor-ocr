@@ -18,6 +18,7 @@ class TestOutputQt : public QObject {
   void testOutputToggles();
   void testEnhancementControls();
   void testSeparateTextAndPageColorReduction();
+  void testColorSegmenterNoDuplicateReloadOrCrossFieldNormalization();
   void testOptionsWidgetSignalsNullIndexImmediateSwitchAndPostDeskew();
   void testApplyParamsDialogModePartsAndThisPageIncluded();
 };

@@ -518,19 +518,11 @@ void DefaultParamsDialog::updateOutputDisplay(const DefaultParams::OutputParams&
   fillingColorBox->setCurrentIndex(fillingColorBox->findData(colorCommonOptions.getFillingColor()));
 
   m_enhancements.load<Ui::DefaultParamsDialog>(*this, colorCommonOptions, &QWidget::setEnabled);
-  colorSegmentationCB->setChecked(blackWhiteOptions.getColorSegmenterOptions().isEnabled());
-  reduceNoiseSB->setValue(blackWhiteOptions.getColorSegmenterOptions().getNoiseReduction());
-  redAdjustmentSB->setValue(blackWhiteOptions.getColorSegmenterOptions().getRedThresholdAdjustment());
-  greenAdjustmentSB->setValue(blackWhiteOptions.getColorSegmenterOptions().getGreenThresholdAdjustment());
-  blueAdjustmentSB->setValue(blackWhiteOptions.getColorSegmenterOptions().getBlueThresholdAdjustment());
-  {
-    const BlackWhiteOptions::ColorSegmenterOptions& segmenterOptions = blackWhiteOptions.getColorSegmenterOptions();
-    m_textColorReduction = color_reduction::textChoice(segmenterOptions);
-    m_pagePosterize = colorCommonOptions.getPosterizationOptions().isEnabled();
-    updateColorReductionControls();
-    kmeansColorsSB->setValue(segmenterOptions.getKMeansColors());
-    kmeansFixBlackCB->setChecked(segmenterOptions.isKMeansBlackFixed());
-  }
+  const auto& segmenterOptions = blackWhiteOptions.segmenter();
+  color_reduction::loadSegmenter<Ui::DefaultParamsDialog>(*this, segmenterOptions);
+  m_textColorReduction = color_reduction::textChoice(segmenterOptions);
+  m_pagePosterize = colorCommonOptions.getPosterizationOptions().isEnabled();
+  updateColorReductionControls();
   posterizeLevelSB->setValue(colorCommonOptions.getPosterizationOptions().getLevel());
   posterizeNormalizationCB->setChecked(colorCommonOptions.getPosterizationOptions().isNormalizationEnabled());
   posterizeForceBwCB->setChecked(colorCommonOptions.getPosterizationOptions().isForceBlackAndWhite());
@@ -1057,17 +1049,15 @@ std::unique_ptr<DefaultParams> DefaultParamsDialog::buildParams() const {
   blackWhiteOptions.setLowerBound(lowerBound->value());
   blackWhiteOptions.setUpperBound(upperBound->value());
   blackWhiteOptions.setColoredDimming(coloredDimmingSB->value());
-  BlackWhiteOptions::ColorSegmenterOptions segmenterOptions = blackWhiteOptions.getColorSegmenterOptions();
-  segmenterOptions.setEnabled(colorSegmentationCB->isChecked());
-  segmenterOptions.setNoiseReduction(reduceNoiseSB->value());
-  segmenterOptions.setRedThresholdAdjustment(redAdjustmentSB->value());
-  segmenterOptions.setGreenThresholdAdjustment(greenAdjustmentSB->value());
-  segmenterOptions.setBlueThresholdAdjustment(blueAdjustmentSB->value());
-  segmenterOptions.setPosterizeEnabled(m_textColorReduction == color_reduction::POSTERIZE);
-  segmenterOptions.setKMeansEnabled(m_textColorReduction == color_reduction::KMEANS);
-  segmenterOptions.setKMeansColors(kmeansColorsSB->value());
-  segmenterOptions.setKMeansBlackFixed(kmeansFixBlackCB->isChecked());
-  blackWhiteOptions.setColorSegmenterOptions(segmenterOptions);
+  auto& segmenterOptions = blackWhiteOptions.segmenter();
+  segmenterOptions.enabled = colorSegmentationCB->isChecked();
+  segmenterOptions.noiseReduction = reduceNoiseSB->value();
+  segmenterOptions.redThresholdAdjustment = redAdjustmentSB->value();
+  segmenterOptions.greenThresholdAdjustment = greenAdjustmentSB->value();
+  segmenterOptions.blueThresholdAdjustment = blueAdjustmentSB->value();
+  color_reduction::setTextChoice(segmenterOptions, m_textColorReduction);
+  segmenterOptions.kmeansColors = kmeansColorsSB->value();
+  segmenterOptions.kmeansBlackFixed = kmeansFixBlackCB->isChecked();
   colorParams.setBlackWhiteOptions(blackWhiteOptions);
 
   SplittingOptions splitOptions;

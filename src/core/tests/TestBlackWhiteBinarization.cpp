@@ -159,14 +159,14 @@ BOOST_AUTO_TEST_CASE(segmenter_preserves_explicit_false_and_distinguishes_missin
   QDomElement el = Segmenter().toXml(doc, "segmenter");
   BOOST_CHECK(el.attribute("posterize") == "0");
   BOOST_CHECK(!el.hasAttribute("kmeansColors"));
-  BOOST_CHECK_EQUAL(Segmenter(el).getKMeansColors(), 6);
+  BOOST_CHECK_EQUAL(Segmenter(el).kmeansColors, 6);
   el.setAttribute("kmeansColors", "invalid");
-  BOOST_CHECK_EQUAL(Segmenter(el).getKMeansColors(), 2);
+  BOOST_CHECK_EQUAL(Segmenter(el).kmeansColors, 2);
   el.setAttribute("kmeansColors", 99);
   el.setAttribute("kmeansBlackFixed", "0");
   const Segmenter loaded(el);
-  BOOST_CHECK_EQUAL(loaded.getKMeansColors(), 16);
-  BOOST_CHECK(!loaded.isKMeansBlackFixed());
+  BOOST_CHECK_EQUAL(loaded.kmeansColors, 16);
+  BOOST_CHECK(!loaded.kmeansBlackFixed);
   BOOST_CHECK(Segmenter(loaded.toXml(doc, "segmenter")) == loaded);
 }
 
@@ -362,7 +362,7 @@ BOOST_AUTO_TEST_CASE(test_color_segmenter_values_outside_their_fields_give_the_d
   for (const QString& noiseReduction : {QStringLiteral("-1"), QStringLiteral("1000"), QStringLiteral("2147483647")}) {
     QDomElement el = doc.createElement(QStringLiteral("segmenter"));
     el.setAttribute(QStringLiteral("noiseReduction"), noiseReduction);
-    BOOST_CHECK_EQUAL(SegmenterOptions(el).getNoiseReduction(), SegmenterOptions().getNoiseReduction());
+    BOOST_CHECK_EQUAL(SegmenterOptions(el).noiseReduction, SegmenterOptions().noiseReduction);
   }
   for (const QString& adjustment : {QStringLiteral("-100"), QStringLiteral("100"), QStringLiteral("2147483647")}) {
     QDomElement el = doc.createElement(QStringLiteral("segmenter"));
@@ -370,9 +370,9 @@ BOOST_AUTO_TEST_CASE(test_color_segmenter_values_outside_their_fields_give_the_d
     el.setAttribute(QStringLiteral("greenThresholdAdjustment"), adjustment);
     el.setAttribute(QStringLiteral("blueThresholdAdjustment"), adjustment);
     const SegmenterOptions options(el);
-    BOOST_CHECK_EQUAL(options.getRedThresholdAdjustment(), 0);
-    BOOST_CHECK_EQUAL(options.getGreenThresholdAdjustment(), 0);
-    BOOST_CHECK_EQUAL(options.getBlueThresholdAdjustment(), 0);
+    BOOST_CHECK_EQUAL(options.redThresholdAdjustment, 0);
+    BOOST_CHECK_EQUAL(options.greenThresholdAdjustment, 0);
+    BOOST_CHECK_EQUAL(options.blueThresholdAdjustment, 0);
   }
 }
 
@@ -383,9 +383,152 @@ BOOST_AUTO_TEST_CASE(test_color_segmenter_values_at_the_ends_of_their_fields_are
   el.setAttribute(QStringLiteral("redThresholdAdjustment"), -99);
   el.setAttribute(QStringLiteral("greenThresholdAdjustment"), 99);
   const BlackWhiteOptions::ColorSegmenterOptions options(el);
-  BOOST_CHECK_EQUAL(options.getNoiseReduction(), 999);
-  BOOST_CHECK_EQUAL(options.getRedThresholdAdjustment(), -99);
-  BOOST_CHECK_EQUAL(options.getGreenThresholdAdjustment(), 99);
+  BOOST_CHECK_EQUAL(options.noiseReduction, 999);
+  BOOST_CHECK_EQUAL(options.redThresholdAdjustment, -99);
+  BOOST_CHECK_EQUAL(options.greenThresholdAdjustment, 99);
+  el.setAttribute(QStringLiteral("blueThresholdAdjustment"), -99);
+  BOOST_CHECK_EQUAL(BlackWhiteOptions::ColorSegmenterOptions(el).blueThresholdAdjustment, -99);
+  el.setAttribute(QStringLiteral("noiseReduction"), 0);
+  el.setAttribute(QStringLiteral("blueThresholdAdjustment"), 99);
+  const BlackWhiteOptions::ColorSegmenterOptions minMax(el);
+  BOOST_CHECK_EQUAL(minMax.noiseReduction, 0);
+  BOOST_CHECK_EQUAL(minMax.blueThresholdAdjustment, 99);
+}
+
+BOOST_AUTO_TEST_CASE(test_color_segmenter_xml_contract_and_equality) {
+  using Segmenter = BlackWhiteOptions::ColorSegmenterOptions;
+  QDomDocument doc;
+
+  // 1. Default XML writes exactly the first 6 attributes and omits the last 3.
+  {
+    const Segmenter def;
+    const QDomElement el = def.toXml(doc, QStringLiteral("color-segmenter-options"));
+    BOOST_CHECK_EQUAL(el.attributes().count(), 6);
+    BOOST_CHECK_EQUAL(el.attribute(QStringLiteral("enabled")).toStdString(), "0");
+    BOOST_CHECK_EQUAL(el.attribute(QStringLiteral("noiseReduction")).toStdString(), "7");
+    BOOST_CHECK_EQUAL(el.attribute(QStringLiteral("redThresholdAdjustment")).toStdString(), "0");
+    BOOST_CHECK_EQUAL(el.attribute(QStringLiteral("greenThresholdAdjustment")).toStdString(), "0");
+    BOOST_CHECK_EQUAL(el.attribute(QStringLiteral("blueThresholdAdjustment")).toStdString(), "0");
+    BOOST_CHECK_EQUAL(el.attribute(QStringLiteral("posterize")).toStdString(), "0");
+    BOOST_CHECK(!el.hasAttribute(QStringLiteral("kmeans")));
+    BOOST_CHECK(!el.hasAttribute(QStringLiteral("kmeansColors")));
+    BOOST_CHECK(!el.hasAttribute(QStringLiteral("kmeansBlackFixed")));
+  }
+
+  // 2. Strict boolean parsing ("1" only) and missing kmeansBlackFixed -> true.
+  {
+    QDomElement missingEl = doc.createElement(QStringLiteral("color-segmenter-options"));
+    BOOST_CHECK(Segmenter(missingEl).kmeansBlackFixed);
+
+    for (const char* nonOne : {"0", "", "true", "yes", "2"}) {
+      QDomElement el = doc.createElement(QStringLiteral("color-segmenter-options"));
+      el.setAttribute(QStringLiteral("enabled"), nonOne);
+      el.setAttribute(QStringLiteral("posterize"), nonOne);
+      el.setAttribute(QStringLiteral("kmeans"), nonOne);
+      el.setAttribute(QStringLiteral("kmeansBlackFixed"), nonOne);
+      const Segmenter parsed(el);
+      BOOST_CHECK(!parsed.enabled);
+      BOOST_CHECK(!parsed.posterize);
+      BOOST_CHECK(!parsed.kmeans);
+      BOOST_CHECK(!parsed.kmeansBlackFixed);
+    }
+
+    QDomElement oneEl = doc.createElement(QStringLiteral("color-segmenter-options"));
+    oneEl.setAttribute(QStringLiteral("enabled"), QStringLiteral("1"));
+    oneEl.setAttribute(QStringLiteral("posterize"), QStringLiteral("1"));
+    oneEl.setAttribute(QStringLiteral("kmeans"), QStringLiteral("1"));
+    oneEl.setAttribute(QStringLiteral("kmeansBlackFixed"), QStringLiteral("1"));
+    const Segmenter parsedOne(oneEl);
+    BOOST_CHECK(parsedOne.enabled);
+    BOOST_CHECK(parsedOne.posterize);
+    BOOST_CHECK(parsedOne.kmeans);
+    BOOST_CHECK(parsedOne.kmeansBlackFixed);
+  }
+
+  // 3. kmeansColors: missing -> 6; empty / non-numeric -> toInt() == 0 -> clamped to 2.
+  {
+    QDomElement el = doc.createElement(QStringLiteral("color-segmenter-options"));
+    BOOST_CHECK_EQUAL(Segmenter(el).kmeansColors, 6);
+    el.setAttribute(QStringLiteral("kmeansColors"), QStringLiteral(""));
+    BOOST_CHECK_EQUAL(Segmenter(el).kmeansColors, 2);
+    el.setAttribute(QStringLiteral("kmeansColors"), QStringLiteral("invalid"));
+    BOOST_CHECK_EQUAL(Segmenter(el).kmeansColors, 2);
+    el.setAttribute(QStringLiteral("kmeansColors"), QStringLiteral("-5"));
+    BOOST_CHECK_EQUAL(Segmenter(el).kmeansColors, 2);
+    el.setAttribute(QStringLiteral("kmeansColors"), QStringLiteral("2"));
+    BOOST_CHECK_EQUAL(Segmenter(el).kmeansColors, 2);
+    el.setAttribute(QStringLiteral("kmeansColors"), QStringLiteral("16"));
+    BOOST_CHECK_EQUAL(Segmenter(el).kmeansColors, 16);
+  }
+
+  // 4. Invalid / empty noiseReduction and RGB adjustments fall back to defaults.
+  {
+    for (const char* bad : {"", "abc"}) {
+      QDomElement el = doc.createElement(QStringLiteral("color-segmenter-options"));
+      el.setAttribute(QStringLiteral("noiseReduction"), bad);
+      el.setAttribute(QStringLiteral("redThresholdAdjustment"), bad);
+      el.setAttribute(QStringLiteral("greenThresholdAdjustment"), bad);
+      el.setAttribute(QStringLiteral("blueThresholdAdjustment"), bad);
+      const Segmenter parsed(el);
+      BOOST_CHECK_EQUAL(parsed.noiseReduction, 7);
+      BOOST_CHECK_EQUAL(parsed.redThresholdAdjustment, 0);
+      BOOST_CHECK_EQUAL(parsed.greenThresholdAdjustment, 0);
+      BOOST_CHECK_EQUAL(parsed.blueThresholdAdjustment, 0);
+    }
+  }
+
+  // 5. Independent expectation with distinct RGB values and both text flags true simultaneously.
+  {
+    Segmenter custom;
+    custom.enabled = true;
+    custom.noiseReduction = 19;
+    custom.redThresholdAdjustment = -17;
+    custom.greenThresholdAdjustment = 23;
+    custom.blueThresholdAdjustment = -41;
+    custom.posterize = true;
+    custom.kmeans = true;
+    custom.kmeansColors = 11;
+    custom.kmeansBlackFixed = false;
+
+    const QDomElement el = custom.toXml(doc, QStringLiteral("color-segmenter-options"));
+    BOOST_CHECK_EQUAL(el.attributes().count(), 9);
+    BOOST_CHECK_EQUAL(el.attribute(QStringLiteral("posterize")).toStdString(), "1");
+    BOOST_CHECK_EQUAL(el.attribute(QStringLiteral("kmeans")).toStdString(), "1");
+    BOOST_CHECK_EQUAL(el.attribute(QStringLiteral("kmeansColors")).toStdString(), "11");
+    BOOST_CHECK_EQUAL(el.attribute(QStringLiteral("kmeansBlackFixed")).toStdString(), "0");
+
+    const Segmenter roundtrip(el);
+    BOOST_CHECK(roundtrip == custom);
+    BOOST_CHECK_EQUAL(roundtrip.enabled, true);
+    BOOST_CHECK_EQUAL(roundtrip.noiseReduction, 19);
+    BOOST_CHECK_EQUAL(roundtrip.redThresholdAdjustment, -17);
+    BOOST_CHECK_EQUAL(roundtrip.greenThresholdAdjustment, 23);
+    BOOST_CHECK_EQUAL(roundtrip.blueThresholdAdjustment, -41);
+    BOOST_CHECK_EQUAL(roundtrip.posterize, true);
+    BOOST_CHECK_EQUAL(roundtrip.kmeans, true);
+    BOOST_CHECK_EQUAL(roundtrip.kmeansColors, 11);
+    BOOST_CHECK_EQUAL(roundtrip.kmeansBlackFixed, false);
+  }
+
+  // 6. Equality compares all 9 fields even when enabled is false.
+  {
+    const Segmenter base;
+    auto checkDiffers = [&](const auto& mutate) {
+      Segmenter modified = base;
+      mutate(modified);
+      BOOST_CHECK(!(base == modified));
+      BOOST_CHECK(base != modified);
+    };
+    checkDiffers([](Segmenter& s) { s.enabled = true; });
+    checkDiffers([](Segmenter& s) { s.noiseReduction = 8; });
+    checkDiffers([](Segmenter& s) { s.redThresholdAdjustment = -1; });
+    checkDiffers([](Segmenter& s) { s.greenThresholdAdjustment = 2; });
+    checkDiffers([](Segmenter& s) { s.blueThresholdAdjustment = -3; });
+    checkDiffers([](Segmenter& s) { s.posterize = true; });
+    checkDiffers([](Segmenter& s) { s.kmeans = true; });
+    checkDiffers([](Segmenter& s) { s.kmeansColors = 7; });
+    checkDiffers([](Segmenter& s) { s.kmeansBlackFixed = false; });
+  }
 }
 
 BOOST_AUTO_TEST_CASE(test_otsu_uses_mask_so_masked_dark_border_does_not_skew_threshold) {

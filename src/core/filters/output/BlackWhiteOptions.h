@@ -39,8 +39,25 @@ class BlackWhiteOptions {
   static constexpr int DEFAULT_WINDOW_SIZE = 200;
   static constexpr int METHOD_COUNT = T_MULTISCALE + 1;
 
-  class ColorSegmenterOptions {
-   public:
+  struct ColorSegmenterOptions {
+    static constexpr int DEFAULT_KMEANS_COLORS = 6;
+    static constexpr int MIN_KMEANS_COLORS = 2;
+    static constexpr int MAX_KMEANS_COLORS = 16;
+
+    bool enabled = false;
+    int noiseReduction = 7;
+    int redThresholdAdjustment = 0;
+    int greenThresholdAdjustment = 0;
+    int blueThresholdAdjustment = 0;
+    /// Posterizing of the text colors, for black and white and mixed pages. Kept apart from the
+    /// posterizing of whole color pages; older projects had one setting for both.
+    bool posterize = false;
+    /// K-means: the letter colors are reduced to this many colors (idea from ScanTailor
+    /// Experimental), instead of posterizing them. With a fixed black, one color is pure black.
+    bool kmeans = false;
+    int kmeansColors = DEFAULT_KMEANS_COLORS;
+    bool kmeansBlackFixed = true;
+
     ColorSegmenterOptions() = default;
 
     explicit ColorSegmenterOptions(const QDomElement& el);
@@ -50,52 +67,6 @@ class BlackWhiteOptions {
     bool operator==(const ColorSegmenterOptions& other) const;
 
     bool operator!=(const ColorSegmenterOptions& other) const { return !(*this == other); }
-
-    bool isEnabled() const { return m_isEnabled; }
-    void setEnabled(bool enabled) { m_isEnabled = enabled; }
-
-    int getNoiseReduction() const { return m_noiseReduction; }
-    void setNoiseReduction(int noiseReduction) { m_noiseReduction = noiseReduction; }
-
-    int getRedThresholdAdjustment() const { return m_redThresholdAdjustment; }
-    void setRedThresholdAdjustment(int value) { m_redThresholdAdjustment = value; }
-
-    int getGreenThresholdAdjustment() const { return m_greenThresholdAdjustment; }
-    void setGreenThresholdAdjustment(int value) { m_greenThresholdAdjustment = value; }
-
-    int getBlueThresholdAdjustment() const { return m_blueThresholdAdjustment; }
-    void setBlueThresholdAdjustment(int value) { m_blueThresholdAdjustment = value; }
-
-    /// Posterizing of the text colors, for black and white and mixed pages. Kept apart from the
-    /// posterizing of whole color pages; older projects had one setting for both.
-    bool isPosterizeEnabled() const { return m_posterizeEnabled; }
-    void setPosterizeEnabled(bool enabled) { m_posterizeEnabled = enabled; }
-
-    /// K-means: the letter colors are reduced to this many colors (idea from ScanTailor
-    /// Experimental), instead of posterizing them. With a fixed black, one color is pure black.
-    bool isKMeansEnabled() const { return m_kmeansEnabled; }
-    void setKMeansEnabled(bool enabled) { m_kmeansEnabled = enabled; }
-
-    int getKMeansColors() const { return m_kmeansColors; }
-    void setKMeansColors(int colors) { m_kmeansColors = colors; }
-
-    bool isKMeansBlackFixed() const { return m_kmeansBlackFixed; }
-    void setKMeansBlackFixed(bool fixed) { m_kmeansBlackFixed = fixed; }
-
-    static constexpr int DEFAULT_KMEANS_COLORS = 6;
-    static constexpr int MIN_KMEANS_COLORS = 2;
-    static constexpr int MAX_KMEANS_COLORS = 16;
-
-   private:
-    bool m_isEnabled = false;
-    int m_noiseReduction = 7;
-    int m_redThresholdAdjustment = 0;
-    int m_greenThresholdAdjustment = 0;
-    int m_blueThresholdAdjustment = 0;
-    bool m_posterizeEnabled = false;
-    bool m_kmeansEnabled = false;
-    int m_kmeansColors = DEFAULT_KMEANS_COLORS;
-    bool m_kmeansBlackFixed = true;
   };
 
   BlackWhiteOptions();
@@ -154,8 +125,8 @@ class BlackWhiteOptions {
   BinarizationMethod getBinarizationMethod() const { return m_binarizationMethod; }
   void setBinarizationMethod(BinarizationMethod value) { m_binarizationMethod = value; }
 
-  const ColorSegmenterOptions& getColorSegmenterOptions() const { return m_colorSegmenterOptions; }
-  void setColorSegmenterOptions(const ColorSegmenterOptions& value) { m_colorSegmenterOptions = value; }
+  const ColorSegmenterOptions& segmenter() const { return m_colorSegmenterOptions; }
+  ColorSegmenterOptions& segmenter() { return m_colorSegmenterOptions; }
 
   /// Exact name as stored in a project. The CLI normalizes its input separately.
   static bool findMethod(const QString& name, BinarizationMethod* out);

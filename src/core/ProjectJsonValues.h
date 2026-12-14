@@ -89,5 +89,19 @@ inline constexpr Choice<PdfCompression> pdf[] = {
 inline constexpr Choice<int> tiff[] = {
     {"none", COMPRESSION_NONE}, {"lzw", COMPRESSION_LZW}, {"deflate", COMPRESSION_DEFLATE},
     {"lzma", COMPRESSION_LZMA}, {"ccitt-g4", COMPRESSION_CCITTFAX4}, {"jpeg", COMPRESSION_JPEG}};
+
+template <typename Visit>
+void colorSegmenterFields(Visit&& visit) {
+  using S = output::BlackWhiteOptions::ColorSegmenterOptions;
+  visit("enabled", &S::enabled);
+  visit("noiseReduction", &S::noiseReduction, 0, 999);
+  visit("redThresholdAdjustment", &S::redThresholdAdjustment, -99, 99);
+  visit("greenThresholdAdjustment", &S::greenThresholdAdjustment, -99, 99);
+  visit("blueThresholdAdjustment", &S::blueThresholdAdjustment, -99, 99);
+  visit("posterize", &S::posterize);
+  visit("kmeans", &S::kmeans);
+  visit("kmeansColors", &S::kmeansColors, S::MIN_KMEANS_COLORS, S::MAX_KMEANS_COLORS);
+  visit("kmeansBlackFixed", &S::kmeansBlackFixed);
+}
 }  // namespace project_json
 #endif
