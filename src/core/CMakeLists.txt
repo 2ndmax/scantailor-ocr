@@ -1,6 +1,7 @@
 set(common_sources
     BackgroundExecutor.cpp BackgroundExecutor.h
     BackgroundTask.cpp BackgroundTask.h
+    CachedPage.cpp
     CliJsonHelpers.cpp CliJsonHelpers.h
     CommandLineRun.cpp CommandLineRun.h
     ConnectionManager.h

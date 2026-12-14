@@ -6,6 +6,7 @@ add_processing_filter(output
     OrderByColorModeProvider.cpp OrderByColorModeProvider.h
     TaskResult.cpp
     GeometryCollector.h
+    OutputGeometry.h
     OutputStatusCollector.h
     OutputGenerator.cpp OutputGenerator.h
     OutputGeneratorDewarping.cpp

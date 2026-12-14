@@ -7,6 +7,7 @@
 #include <QStringList>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <set>
 #include <vector>
 
@@ -21,6 +22,7 @@
 #include "filters/deskew/Filter.h"
 #include "filters/fix_orientation/Filter.h"
 #include "filters/output/Filter.h"
+#include "filters/output/OutputGeometry.h"
 #include "filters/page_layout/Filter.h"
 #include "filters/page_split/Filter.h"
 #include "filters/select_content/Filter.h"
@@ -31,6 +33,7 @@ class ProjectReader;
 class AbstractRelinker;
 class CompositeCacheDrivenTask;
 class OutputFileNameGenerator;
+class ThumbnailDataBase;
 class ThumbnailPixmapCache;
 
 class StageSequence {
@@ -175,6 +178,16 @@ class StageSequence {
    */
   std::shared_ptr<CompositeCacheDrivenTask> createCacheDrivenTask(int lastFilterIdx,
                                                                   const OutputFileNameGenerator& outFileNameGen) const;
+
+  std::unique_ptr<ThumbnailDataBase> cachedThumbnail(const PageInfo& page,
+                                                     int lastFilterIdx,
+                                                     const OutputFileNameGenerator& outFileNameGen) const;
+
+  std::optional<output::OutputGeometry> cachedOutputGeometry(const PageInfo& page) const;
+
+  bool isOutputUpToDate(const PageInfo& page, const OutputFileNameGenerator& outFileNameGen) const;
+
+  void propagateContentBoxes() const;
 
   /**
    * The output files of the pages for the export, in the order of the project.

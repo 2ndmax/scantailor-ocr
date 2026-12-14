@@ -27,10 +27,13 @@ class Settings;
 // Keep the output settings' dewarping dependencies private to the output library.
 extern template class SettingsFilter<output::Settings>;
 
+class Dpi;
+class ImageTransformation;
 class PageInfo;
 class TaskStatus;
 class ThumbnailPixmapCache;
 class OutputFileNameGenerator;
+class QPolygonF;
 class QString;
 
 namespace output {
@@ -62,6 +65,16 @@ class Filter : public SettingsFilter<Settings> {
 
   /** Whether the page is set to the "Mixed" colour mode. Used by the PDF export. */
   bool isMixedMode(const PageId& pageId) const;
+
+  /**
+   * Scales \p xform to the page's output DPI and checks whether the existing output files still
+   * match the page settings, zones, processing params, and source file.
+   */
+  bool isOutputUpToDate(const PageId& pageId,
+                        ImageTransformation& xform,
+                        const QPolygonF& contentRectPhys,
+                        const OutputFileNameGenerator& outFileNameGen,
+                        Dpi* outputDpi = nullptr) const;
 
   /** The color mode the page has in the project, whether set by the user or detected. */
   ColorMode colorMode(const PageId& pageId) const;

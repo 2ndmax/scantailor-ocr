@@ -4,11 +4,14 @@
 #include "Filter.h"
 
 #include <ColorModeDetector.h>
+#include <Dpi.h>
 #include <Dpm.h>
 #include <ImageLoader.h>
 #include <OrderByCompletenessProvider.h>
 #include <Transform.h>
 
+#include <QFileInfo>
+#include <QPolygonF>
 #include <utility>
 
 #include "CacheDrivenTask.h"
@@ -16,11 +19,15 @@
 #include "ImageTransformation.h"
 #include "LastImageViewTab.h"
 #include "OrderByColorModeProvider.h"
+#include "OutputFileNameGenerator.h"
 #include "OutputGenerator.h"
+#include "OutputImageParams.h"
+#include "OutputParams.h"
 #include "PageInfo.h"
 #include "Params.h"
 #include "ProjectIdReader.h"
 #include "ProjectIdWriter.h"
+#include "RenderParams.h"
 #include "Settings.h"
 #include "Task.h"
 #include "ThumbnailPixmapCache.h"
@@ -146,6 +153,31 @@ void Filter::applyPageSettings(const PageId& pageId, const PageSettingsPatch& pa
     opp.setBlackOnWhiteSetManually(true);
     m_settings->setOutputProcessingParams(pageId, opp);
   }
+}
+
+bool Filter::isOutputUpToDate(const PageId& pageId,
+                              ImageTransformation& xform,
+                              const QPolygonF& contentRectPhys,
+                              const OutputFileNameGenerator& outFileNameGen,
+                              Dpi* outputDpi) const {
+  const Params params(m_settings->getParams(pageId));
+  if (outputDpi) {
+    *outputDpi = params.outputDpi();
+  }
+  xform.postScaleToDpi(params.outputDpi());
+
+  const std::unique_ptr<OutputParams> storedOutputParams(m_settings->getOutputParams(pageId));
+  if (!storedOutputParams) {
+    return false;
+  }
+
+  const OutputGenerator generator(xform, contentRectPhys);
+  const OutputImageParams newOutputImageParams(generator.outputImageSize(), generator.outputContentRect(), xform,
+                                               params, m_settings->getOutputProcessingParams(pageId));
+  return storedOutputParams->isUpToDate(newOutputImageParams, m_settings->pictureZonesForPage(pageId),
+                                        m_settings->fillZonesForPage(pageId), QFileInfo(pageId.imageId().filePath()),
+                                        QFileInfo(outFileNameGen.filePathFor(pageId)), outFileNameGen.outDir(),
+                                        RenderParams(params.colorParams(), params.splittingOptions()));
 }
 
 bool Filter::detectColorMode(const PageInfo& pageInfo,
