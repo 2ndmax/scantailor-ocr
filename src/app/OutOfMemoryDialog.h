@@ -6,12 +6,8 @@
 
 #include <QDialog>
 #include <QString>
-#include <memory>
 
-#include "OutputFileNameGenerator.h"
-#include "ProjectPages.h"
-#include "SelectedPage.h"
-#include "StageSequence.h"
+#include "ProjectSession.h"
 #include "ui_OutOfMemoryDialog.h"
 
 class OutOfMemoryDialog : public QDialog {
@@ -19,14 +15,7 @@ class OutOfMemoryDialog : public QDialog {
  public:
   explicit OutOfMemoryDialog(QWidget* parent = nullptr);
 
-  void setParams(const QString& projectFile,
-                 // may be empty
-                 std::shared_ptr<StageSequence> stages,
-                 std::shared_ptr<ProjectPages> pages,
-                 const SelectedPage& selectedPage,
-                 const OutputFileNameGenerator& outFileNameGen,
-                 // Written for a project without images, see ProjectWriter.
-                 const QString& emptyProjectInputDir);
+  void setParams(const QString& projectFile, ProjectSession session);
 
  private slots:
 
@@ -41,11 +30,7 @@ class OutOfMemoryDialog : public QDialog {
 
   Ui::OutOfMemoryDialog ui;
   QString m_projectFile;
-  std::shared_ptr<StageSequence> m_stages;
-  std::shared_ptr<ProjectPages> m_pages;
-  SelectedPage m_selectedPage;
-  OutputFileNameGenerator m_outFileNameGen;
-  QString m_emptyProjectInputDir;
+  ProjectSession m_session;
 };
 
 

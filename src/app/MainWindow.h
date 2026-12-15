@@ -28,12 +28,11 @@
 #include "ImageFileInfo.h"
 #include "ImageId.h"
 #include "NonCopyable.h"
-#include "OutputFileNameGenerator.h"
 #include "PageId.h"
 #include "PageView.h"
 #include "ProjectLock.h"
+#include "ProjectSession.h"
 #include "ScanInsertion.h"
-#include "SelectedPage.h"
 #include "StatusBarPanel.h"
 #include "ThumbnailSequence.h"
 #include "ui_MainWindow.h"
@@ -50,13 +49,11 @@ class PageOrderProvider;
 class PageSelectionAccessor;
 class FilterOptionsWidget;
 class ProcessingIndicationWidget;
-struct ImageInfo;
 class ImageViewBase;
 class PageInfo;
 class QStackedLayout;
 class WorkerThreadPool;
 class ProjectReader;
-struct ProjectSession;
 class DebugImages;
 class ProjectCreationContext;
 class ProjectOpeningContext;
@@ -297,8 +294,6 @@ class MainWindow : public QMainWindow, private FilterUiInterface, private Ui::Ma
 
   void finishBatchProcessing();
 
-  static bool compareFiles(const QString& fpath1, const QString& fpath2);
-
   std::shared_ptr<const PageOrderProvider> currentPageOrderProvider() const;
 
   void updateSortOptions();
@@ -373,11 +368,13 @@ class MainWindow : public QMainWindow, private FilterUiInterface, private Ui::Ma
 
   void showRemovePagesDialog(const std::set<PageId>& pages);
 
-  /** Returns the pages inserted, in order. */
-  std::vector<PageInfo> insertImage(const ImageInfo& newImage, BeforeOrAfter beforeOrAfter, ImageId existing);
-
   /** Inserts all images of \p file (more than one for a multi-page TIFF). Returns the pages inserted. */
   std::vector<PageInfo> insertImageFile(const ImageFileInfo& file, BeforeOrAfter beforeOrAfter, ImageId existing);
+
+  /** Inserts all images of \p files into the project and thumbnail list. Returns the pages inserted. */
+  std::vector<PageInfo> insertImageFiles(const std::vector<ImageFileInfo>& files,
+                                         BeforeOrAfter beforeOrAfter,
+                                         ImageId existing);
 
   void setupAutoImport();
 
@@ -470,9 +467,6 @@ class MainWindow : public QMainWindow, private FilterUiInterface, private Ui::Ma
 
   void removeFromProject(const std::set<PageId>& pages);
 
-  /** Removes the thumbnails of the images no longer in the project. */
-  void eraseInputThumbnails(const std::set<PageId>& removedPages);
-
   void invalidateThumbnailsOfImage(const ImageId& imageId);
 
   BackgroundTaskPtr createCompositeTask(const PageInfo& page, int lastFilterIdx, bool batch, bool debug);
@@ -501,18 +495,13 @@ class MainWindow : public QMainWindow, private FilterUiInterface, private Ui::Ma
 
   QSizeF m_maxLogicalThumbSize;
   int m_deskewHandleDistance = 0;  // As last applied to the image views, in percent.
-  std::shared_ptr<ProjectPages> m_pages;
-  std::shared_ptr<StageSequence> m_stages;
-  // What is shown of the steps in m_stages; set up together with them.
+  ProjectSession m_session;
+  // What is shown of the steps in m_session.stages; set up together with them.
   // Shared with the thumbnail factories, which may outlive a change of project.
   std::shared_ptr<FilterUiSequence> m_filterUis;
   QString m_projectFile;
   ProjectLock m_projectLock;
   ProjectLock m_pendingProjectLock;
-  // The input directory of a project without images, written into the project file.
-  QString m_emptyProjectInputDir;
-  OutputFileNameGenerator m_outFileNameGen;
-  std::shared_ptr<ThumbnailPixmapCache> m_thumbnailCache;
   std::unique_ptr<ThumbnailSequence> m_thumbSequence;
   std::unique_ptr<WorkerThreadPool> m_workerThreadPool;
   std::unique_ptr<ProcessingTaskQueue> m_batchQueue;
@@ -556,7 +545,6 @@ class MainWindow : public QMainWindow, private FilterUiInterface, private Ui::Ma
   /** While non-zero, page selections don't move the anchor, e.g. while removing pages. */
   int m_ignoreAnchorSelection = 0;
   std::function<bool()> m_checkBeepWhenFinished;
-  SelectedPage m_selectedPage;
   /** The step openProject(const QString&, int) is to select once the project it started opening is open. */
   int m_pendingSelectStep = -1;
   QObjectCleanupHandler m_optionsWidgetCleanup;

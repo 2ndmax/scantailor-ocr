@@ -8,7 +8,6 @@
 #include <utility>
 
 #include "ProjectFileDialogs.h"
-#include "ProjectWriter.h"
 
 OutOfMemoryDialog::OutOfMemoryDialog(QWidget* parent) : QDialog(parent) {
   ui.setupUi(this);
@@ -23,20 +22,13 @@ OutOfMemoryDialog::OutOfMemoryDialog(QWidget* parent) : QDialog(parent) {
   ui.saveProjectAsBtn->setEnabled(false);
 }
 
-void OutOfMemoryDialog::setParams(const QString& projectFile,
-                                  std::shared_ptr<StageSequence> stages,
-                                  std::shared_ptr<ProjectPages> pages,
-                                  const SelectedPage& selectedPage,
-                                  const OutputFileNameGenerator& outFileNameGen,
-                                  const QString& emptyProjectInputDir) {
+void OutOfMemoryDialog::setParams(const QString& projectFile, ProjectSession session) {
   m_projectFile = projectFile;
-  m_stages = std::move(stages);
-  m_pages = std::move(pages);
-  m_selectedPage = selectedPage;
-  m_outFileNameGen = outFileNameGen;
-  m_emptyProjectInputDir = emptyProjectInputDir;
+  m_session = std::move(session);
+  // Release cached thumbnail pixmaps immediately under low memory.
+  m_session.thumbnailCache.reset();
 
-  const bool canSave = static_cast<bool>(m_stages) && static_cast<bool>(m_pages);
+  const bool canSave = static_cast<bool>(m_session.stages) && static_cast<bool>(m_session.pages);
   ui.saveProjectBtn->setVisible(!projectFile.isEmpty());
   ui.saveProjectBtn->setEnabled(canSave);
   ui.saveProjectAsBtn->setEnabled(canSave);
@@ -64,11 +56,7 @@ void OutOfMemoryDialog::saveProjectAs() {
 }
 
 bool OutOfMemoryDialog::saveProjectWithFeedback(const QString& projectFile) {
-  if (!m_stages || !m_pages) {
-    return false;
-  }
-  const ProjectWriter writer(m_pages, m_selectedPage, m_outFileNameGen, m_emptyProjectInputDir);
-  if (!writer.write(projectFile, *m_stages)) {
+  if (!m_session.write(projectFile)) {
     QMessageBox::warning(this, tr("Error"),
                          tr("Unable to save the project file \"%1\". Check write permissions and available disk space.")
                              .arg(QDir::toNativeSeparators(projectFile)));

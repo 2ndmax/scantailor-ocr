@@ -46,10 +46,7 @@
 #include "FilterOptionsWidget.h"
 #include "FilterUiSequence.h"
 #include "FixDpiDialog.h"
-#include "ImageInfo.h"
 #include "ImageLoadErrorNotifier.h"
-#include "ImageLoadErrors.h"
-#include "ImageMetadataLoader.h"
 #include "ImageViewBase.h"
 #include "LoadFilesStatusDialog.h"
 #include "NewOpenProjectPanel.h"
@@ -69,7 +66,6 @@
 #include "ProjectPages.h"
 #include "ProjectReader.h"
 #include "ProjectSession.h"
-#include "ProjectWriter.h"
 #include "RecentProjects.h"
 #include "RelinkingDialog.h"
 #include "ScanFolderWatcher.h"
@@ -88,7 +84,6 @@
 #include "filters/fix_orientation/OrientationDetection.h"
 #include "filters/output/ColorModeDetection.h"
 #include "filters/output/Filter.h"
-#include "filters/output/Utils.h"
 #include "filters/output/ui/TabbedImageView.h"
 #include "scanner/ScannerClient.h"
 #include "ui_AboutDialog.h"
@@ -164,9 +159,8 @@ class MainWindow::PageSelectionProviderImpl : public PageSelectionProvider {
 
 
 MainWindow::MainWindow()
-    : m_pages(std::make_shared<ProjectPages>()),
-      m_stages(std::make_shared<StageSequence>(m_pages)),
-      m_filterUis(std::make_shared<FilterUiSequence>(m_stages, newPageSelectionAccessor())),
+    : m_session(ProjectSession::createEmpty()),
+      m_filterUis(std::make_shared<FilterUiSequence>(m_session.stages, newPageSelectionAccessor())),
       m_workerThreadPool(std::make_unique<WorkerThreadPool>()),
       m_interactiveQueue(std::make_unique<ProcessingTaskQueue>()),
       m_outOfMemoryDialog(std::make_unique<OutOfMemoryDialog>()),
@@ -235,7 +229,7 @@ MainWindow::MainWindow()
   createBatchProcessingWidget();
   m_processingIndicationWidget = std::make_unique<ProcessingIndicationWidget>();
 
-  filterList->setStages(m_stages);
+  filterList->setStages(m_session.stages);
   filterList->selectRow(0);
 
   setupThumbView();  // Expects m_thumbSequence to be initialized.
@@ -353,7 +347,7 @@ MainWindow::MainWindow()
     m_thumbSequence->updateSceneItemsPos();
   });
   connect(sortingOrderBtn, &QToolButton::clicked, this,
-          [this](bool) { pageOrderingChanged(m_stages->filterAt(m_curFilter)->selectedPageOrder()); });
+          [this](bool) { pageOrderingChanged(m_session.stages->filterAt(m_curFilter)->selectedPageOrder()); });
   connect(pauseSortingBtn, &QToolButton::toggled, this, [this](bool) {
     if (!isProjectLoaded()) {
       return;
@@ -451,8 +445,13 @@ void MainWindow::switchToNewProject(const ProjectSession& project,
   m_deferredScans.clear();
   resetImportMode();
 
-  m_emptyProjectInputDir = project.emptyProjectInputDir;
-  m_pages = project.pages;
+  if (m_session.pages) {
+    disconnect(m_session.pages.get(), nullptr, this, nullptr);
+  }
+  const SelectedPage previousSelectedPage = m_session.selectedPage;
+  m_session = project;
+  m_session.selectedPage = selectedPage ? *selectedPage : previousSelectedPage;
+
   m_projectFile = projectFilePath;
   if (m_projectFile.isEmpty()) {
     m_projectLock.release();
@@ -468,22 +467,16 @@ void MainWindow::switchToNewProject(const ProjectSession& project,
   // Changes to the page list (inserting, removing, splitting pages) should
   // trigger the auto-save just like switching pages does. The signal may
   // come from a worker thread, the connection is queued then.
-  connect(m_pages.get(), &ProjectPages::modified, this, &MainWindow::updateAutoSaveTimer);
-  connect(m_pages.get(), &ProjectPages::layoutDirectionChanged, this, &MainWindow::pageOrderChanged);
+  connect(m_session.pages.get(), &ProjectPages::modified, this, &MainWindow::updateAutoSaveTimer);
+  connect(m_session.pages.get(), &ProjectPages::layoutDirectionChanged, this, &MainWindow::pageOrderChanged);
 
-  if (selectedPage) {
-    m_selectedPage = *selectedPage;
-  }
-  m_outFileNameGen = project.outFileNameGen;
-  m_stages = project.stages;
-  m_filterUis = std::make_shared<FilterUiSequence>(m_stages, newPageSelectionAccessor());
-  m_thumbnailCache = project.thumbnailCache;
+  m_filterUis = std::make_shared<FilterUiSequence>(m_session.stages, newPageSelectionAccessor());
 
   // Connect the filter list model to the view and select
   // the first item.
   {
     ScopedIncDec<int> guard(m_ignoreSelectionChanges);
-    filterList->setStages(m_stages);
+    filterList->setStages(m_session.stages);
     filterList->selectRow(0);
     m_curFilter = 0;
     // Setting a data model also implicitly sets a new
@@ -504,7 +497,7 @@ void MainWindow::switchToNewProject(const ProjectSession& project,
   updateMainArea();
 
   // Offer relinking right away, like fixing the DPI when adding images without it.
-  if (project_files::needsRelinking(*m_pages, m_outFileNameGen.outDir())) {
+  if (project_files::needsRelinking(*m_session.pages, m_session.outFileNameGen.outDir())) {
     showRelinkingDialog();
   }
 }  // MainWindow::switchToNewProject
@@ -659,35 +652,6 @@ MainWindow::SavePromptResult MainWindow::promptProjectSave() {
   }
 }
 
-bool MainWindow::compareFiles(const QString& fpath1, const QString& fpath2) {
-  QFile file1(fpath1);
-  QFile file2(fpath2);
-
-  if (!file1.open(QIODevice::ReadOnly)) {
-    return false;
-  }
-  if (!file2.open(QIODevice::ReadOnly)) {
-    return false;
-  }
-
-  if (!file1.isSequential() && !file2.isSequential()) {
-    if (file1.size() != file2.size()) {
-      return false;
-    }
-  }
-
-  const int chunkSize = 4096;
-  while (true) {
-    const QByteArray chunk1(file1.read(chunkSize));
-    const QByteArray chunk2(file2.read(chunkSize));
-    if (chunk1 != chunk2) {
-      return false;
-    } else if (chunk1.isEmpty()) {
-      return true;
-    }
-  }
-}
-
 std::shared_ptr<const PageOrderProvider> MainWindow::currentPageOrderProvider() const {
   if (pauseSortingBtn->isChecked()) {
     return nullptr;
@@ -698,7 +662,7 @@ std::shared_ptr<const PageOrderProvider> MainWindow::currentPageOrderProvider() 
     return nullptr;
   }
 
-  const std::shared_ptr<AbstractFilter> filter(m_stages->filterAt(m_curFilter));
+  const std::shared_ptr<AbstractFilter> filter(m_session.stages->filterAt(m_curFilter));
   std::shared_ptr<const PageOrderProvider> currentOrderProvider = filter->pageOrderOptions()[idx].provider();
   return (currentOrderProvider && sortingOrderBtn->isChecked()) ? currentOrderProvider->reversed()
                                                                 : currentOrderProvider;
@@ -707,7 +671,7 @@ std::shared_ptr<const PageOrderProvider> MainWindow::currentPageOrderProvider() 
 void MainWindow::updateSortOptions() {
   const ScopedIncDec<int> guard(m_ignorePageOrderingChanges);
 
-  const std::shared_ptr<AbstractFilter> filter(m_stages->filterAt(m_curFilter));
+  const std::shared_ptr<AbstractFilter> filter(m_session.stages->filterAt(m_curFilter));
 
   sortOptions->clear();
 
@@ -732,21 +696,21 @@ void MainWindow::updateSortOptions() {
 
 void MainWindow::resetThumbSequence(const std::shared_ptr<const PageOrderProvider>& pageOrderProvider,
                                     const ThumbnailSequence::SelectionAction selectionAction) {
-  if (m_thumbnailCache) {
+  if (m_session.thumbnailCache) {
     m_thumbSequence->setThumbnailFactory(std::make_shared<ThumbnailFactory>(
-        m_thumbnailCache, m_maxLogicalThumbSize, m_curFilter, m_outFileNameGen, m_filterUis));
+        m_session.thumbnailCache, m_maxLogicalThumbSize, m_curFilter, m_session.outFileNameGen, m_filterUis));
   }
 
   m_thumbSequence->reset(currentPageSequence(), selectionAction, pageOrderProvider);
 
-  if (!m_thumbnailCache) {
+  if (!m_session.thumbnailCache) {
     // Empty project.
-    assert(m_pages->numImages() == 0);
+    assert(m_session.pages->numImages() == 0);
     m_thumbSequence->setThumbnailFactory(nullptr);
   }
 
   if (selectionAction != ThumbnailSequence::KEEP_SELECTION) {
-    const PageId page(m_selectedPage.get(getCurrentView()));
+    const PageId page(m_session.selectedPage.get(getCurrentView()));
     if (!m_thumbSequence->setSelection(page)
         && !m_thumbSequence->setSelection(PageId(page.imageId(), PageId::LEFT_PAGE))
         && !m_thumbSequence->setSelection(PageId(page.imageId(), PageId::RIGHT_PAGE))
@@ -980,8 +944,8 @@ void MainWindow::showRelinkingDialog() {
   dialog->setAttribute(Qt::WA_DeleteOnClose);
   dialog->setWindowModality(Qt::WindowModal);
 
-  m_pages->listRelinkablePaths(dialog->pathCollector());
-  dialog->pathCollector()(RelinkablePath(m_outFileNameGen.outDir(), RelinkablePath::Dir));
+  m_session.pages->listRelinkablePaths(dialog->pathCollector());
+  dialog->pathCollector()(RelinkablePath(m_session.outFileNameGen.outDir(), RelinkablePath::Dir));
 
   connect(dialog, &QDialog::accepted, this, [this, dialog]() { this->performRelinking(dialog->relinker()); });
 
@@ -995,17 +959,9 @@ void MainWindow::performRelinking(const std::shared_ptr<AbstractRelinker>& relin
     return;
   }
 
-  m_pages->performRelinking(*relinker);
-  m_stages->performRelinking(*relinker);
-  m_outFileNameGen.performRelinking(*relinker);
-
-  CoreUtils::maybeCreateCacheDir(m_outFileNameGen.outDir());
-
-  // A loaded project always has a thumbnail cache: ProjectSession makes one exactly when the output
-  // folder isn't empty, which isProjectLoaded() checked above.
-  m_thumbnailCache->setThumbDir(CoreUtils::outputDirToThumbDir(m_outFileNameGen.outDir()));
+  m_session.performRelinking(*relinker, true);
   resetThumbSequence(currentPageOrderProvider());
-  m_selectedPage.set(m_thumbSequence->selectionLeader().id(), getCurrentView());
+  m_session.selectedPage.set(m_thumbSequence->selectionLeader().id(), getCurrentView());
 
   reloadRequested();
   // ProjectPages doesn't report relinking as a modification.
@@ -1092,7 +1048,7 @@ void MainWindow::goToPage(const PageId& pageId, const ThumbnailSequence::Selecti
 void MainWindow::currentPageChanged(const PageInfo& pageInfo,
                                     const QRectF& thumbRect,
                                     const ThumbnailSequence::SelectionFlags flags) {
-  m_selectedPage.set(pageInfo.id(), getCurrentView());
+  m_session.selectedPage.set(pageInfo.id(), getCurrentView());
   // Selecting another page moves the anchor of "Insert after selected page". Batch processing
   // and removing pages select pages, too, without the user choosing them.
   if (!m_ignoreAnchorSelection && !isBatchProcessingInProgress()) {
@@ -1205,23 +1161,7 @@ void MainWindow::pageContextMenuRequested(const PageInfo& pageInfo_, const QPoin
 }  // MainWindow::pageContextMenuRequested
 
 void MainWindow::pageOrderChanged(const Qt::LayoutDirection dir) {
-  std::vector<ImageId> images;
-  for (const PageInfo& pageInfo : m_pages->toPageSequence(IMAGE_VIEW)) {
-    images.push_back(pageInfo.imageId());
-  }
-  const OutputFileNameGenerator oldGenerator(m_outFileNameGen);
-  m_outFileNameGen.setLayoutDirectionRenamingFiles(dir, images,
-                                                   output::Utils::outputFileDirs(m_outFileNameGen.outDir()));
-  // The thumbnails of the Output step are named after the output files.
-  if (m_thumbnailCache) {
-    for (const ImageId& imageId : images) {
-      for (const PageId::SubPage subPage : {PageId::LEFT_PAGE, PageId::RIGHT_PAGE}) {
-        const PageId pageId(imageId, subPage);
-        m_thumbnailCache->renameThumbnails(ImageId(oldGenerator.filePathFor(pageId)),
-                                           ImageId(m_outFileNameGen.filePathFor(pageId)));
-      }
-    }
-  }
+  m_session.setLayoutDirection(dir, true);
   resetThumbSequence(currentPageOrderProvider(), ThumbnailSequence::KEEP_SELECTION);
   invalidateAllThumbnails();
 }
@@ -1302,7 +1242,7 @@ void MainWindow::filterSelectionChanged(const QItemSelection& selected) {
   const bool nowBelowFixOrientation = isBelowFixOrientation(m_curFilter);
   const bool nowBelowSelectContent = isBelowSelectContent(m_curFilter);
 
-  m_stages->filterAt(m_curFilter)->selected();
+  m_session.stages->filterAt(m_curFilter)->selected();
 
   updateSortOptions();
 
@@ -1310,8 +1250,8 @@ void MainWindow::filterSelectionChanged(const QItemSelection& selected) {
   if (!wasBelowSelectContent && nowBelowSelectContent) {
     // IMPORTANT: this needs to go before resetting thumbnails,
     // because it may affect them.
-    if (m_stages) {
-      m_stages->propagateContentBoxes();
+    if (m_session.stages) {
+      m_session.stages->propagateContentBoxes();
     }
   }
   // Propagate page orientations (that might have changed) to the "Split Pages" stage.
@@ -1319,7 +1259,7 @@ void MainWindow::filterSelectionChanged(const QItemSelection& selected) {
     // IMPORTANT: this needs to go before resetting thumbnails,
     // because it may affect them.
     if (isProjectLoaded()) {
-      m_stages->propagateOrientations();
+      m_session.stages->propagateOrientations();
     }
   }
 
@@ -1349,7 +1289,7 @@ void MainWindow::pageOrderingChanged(int idx) {
   const int horScrollBarPos = thumbView->horizontalScrollBar()->value();
   const int verScrollBarPos = thumbView->verticalScrollBar()->value();
 
-  m_stages->filterAt(m_curFilter)->selectPageOrder(idx);
+  m_session.stages->filterAt(m_curFilter)->selectPageOrder(idx);
 
   m_thumbSequence->reset(currentPageSequence(), ThumbnailSequence::KEEP_SELECTION, currentPageOrderProvider());
 
@@ -1388,7 +1328,7 @@ void MainWindow::startBatchProcessingOf(const std::set<PageId>* const pages) {
     if (pages && (pages->find(page.id()) == pages->end())) {
       continue;
     }
-    m_stages->loadDefaultSettings(page);
+    m_session.stages->loadDefaultSettings(page);
     m_batchQueue->addProcessingTask(page, createCompositeTask(page, m_curFilter, /*batch=*/true, m_debug));
   }
 
@@ -1455,11 +1395,11 @@ void MainWindow::applyFilterResult(const FilterResultPtr& result) {
   if (!isBatchProcessingInProgress()) {
     if (!result->filter()) {
       // Error loading file. No special action is necessary.
-    } else if (result->filter() != m_stages->filterAt(m_curFilter)) {
+    } else if (result->filter() != m_session.stages->filterAt(m_curFilter)) {
       // Error from one of the previous filters.
       // Tasks of a closed project are cancelled before their result arrives, so the filter is one
       // of the current stages; a stale one (-1) must not become the current filter.
-      const int idx = m_stages->findFilter(result->filter());
+      const int idx = m_session.stages->findFilter(result->filter());
       if (idx >= 0) {
         m_curFilter = idx;
 
@@ -1488,7 +1428,7 @@ void MainWindow::finishBatchProcessing() {
     playBatchFinishedSound();
   }
 
-  if (m_selectedPage.get(getCurrentView()) == m_thumbSequence->lastPage().id()) {
+  if (m_session.selectedPage.get(getCurrentView()) == m_thumbSequence->lastPage().id()) {
     // If batch processing finished at the last page, jump to the first one.
     goFirstPage();
   }
@@ -1575,7 +1515,7 @@ void MainWindow::colorModeDetectionRequested(const std::set<PageId>& pages) {
   }
 
   // Keep a local owning handle on the stages while QProgressDialog processes events.
-  const std::shared_ptr<StageSequence> stages = m_stages;
+  const std::shared_ptr<StageSequence> stages = m_session.stages;
   // The geometry of each page comes from the results of the steps before, as for the thumbnails,
   // so only the source images have to be loaded.
   std::vector<PageInfo> todo;
@@ -1604,27 +1544,11 @@ void MainWindow::colorModeDetectionRequested(const std::set<PageId>& pages) {
   progress.setValue(static_cast<int>(todo.size()));
 
   invalidateAllThumbnails();
-  if (m_curFilter == m_stages->outputFilterIdx()) {
+  if (m_curFilter == m_session.stages->outputFilterIdx()) {
     reloadRequested();
   }
 
-  QString summary = tr("Color mode detected for %n page(s): %1 black and white, %2 color / grayscale, %3 mixed.",
-                       nullptr, result.blackAndWhite + result.colorGrayscale + result.mixed)
-                        .arg(result.blackAndWhite)
-                        .arg(result.colorGrayscale)
-                        .arg(result.mixed);
-  if (result.skipped > 0) {
-    summary
-        += "\n\n"
-           + tr("%n page(s) skipped because the steps before Output have not been done yet.", nullptr, result.skipped);
-  }
-  if (result.failed > 0) {
-    summary += "\n\n" + tr("%n page(s) could not be loaded.", nullptr, result.failed);
-  }
-  if (result.cancelled) {
-    summary += "\n\n" + tr("The detection was canceled.");
-  }
-  QMessageBox::information(this, tr("Detect Color Mode"), summary);
+  QMessageBox::information(this, tr("Detect Color Mode"), output::ColorModeDetection::summary(result));
 }
 
 void MainWindow::orientationDetectionRequested(const std::set<PageId>& pages, bool bookRule) {
@@ -1646,7 +1570,7 @@ void MainWindow::orientationDetectionRequested(const std::set<PageId>& pages, bo
   // number of images run returns. Without it, only the chosen pages are detected.
   std::vector<PageInfo> allPages;
   if (bookRule) {
-    const PageSequence sequence = m_pages->toPageSequence(IMAGE_VIEW);
+    const PageSequence sequence = m_session.pages->toPageSequence(IMAGE_VIEW);
     for (size_t i = 0; i < sequence.numPages(); ++i) {
       allPages.push_back(sequence.pageAt(i));
     }
@@ -1665,7 +1589,7 @@ void MainWindow::orientationDetectionRequested(const std::set<PageId>& pages, bo
   // between pages; a worker thread would change how cancelling and progress work.
   const NullTaskStatus status;
   const fix_orientation::OrientationDetection::Result result = fix_orientation::OrientationDetection::run(
-      m_stages->fixOrientationFilter()->settings(), allPages, pages, bookRule, status, [&progress](const int done) {
+      m_session.stages->fixOrientationFilter()->settings(), allPages, pages, bookRule, status, [&progress](const int done) {
         progress.setValue(done);
         return !progress.wasCanceled();
       });
@@ -1673,7 +1597,7 @@ void MainWindow::orientationDetectionRequested(const std::set<PageId>& pages, bo
   progress.setValue(static_cast<int>(allPages.size()));
 
   invalidateAllThumbnails();
-  if (m_curFilter == m_stages->fixOrientationFilterIdx()) {
+  if (m_curFilter == m_session.stages->fixOrientationFilterIdx()) {
     reloadRequested();
   }
 
@@ -1701,7 +1625,7 @@ void MainWindow::fixDpiDialogRequested() {
   }
 
   assert(!m_fixDpiDialog);
-  m_fixDpiDialog = new FixDpiDialog(m_pages->toImageFileInfo(), this);
+  m_fixDpiDialog = new FixDpiDialog(m_session.pages->toImageFileInfo(), this);
   m_fixDpiDialog->setAttribute(Qt::WA_DeleteOnClose);
   m_fixDpiDialog->setWindowModality(Qt::WindowModal);
 
@@ -1712,12 +1636,12 @@ void MainWindow::fixDpiDialogRequested() {
 
 void MainWindow::fixedDpiSubmitted() {
   assert(m_fixDpiDialog);
-  assert(m_pages);
+  assert(m_session.pages);
   assert(m_thumbSequence);
 
   const PageInfo selectedPageBefore(m_thumbSequence->selectionLeader());
 
-  m_pages->updateMetadataFrom(m_fixDpiDialog->files());
+  m_session.pages->updateMetadataFrom(m_fixDpiDialog->files());
 
   // The thumbnail list also stores page metadata, including the DPI.
   m_thumbSequence->reset(currentPageSequence(), ThumbnailSequence::KEEP_SELECTION,
@@ -1750,13 +1674,14 @@ void MainWindow::enterPdfStage() {
   m_pdfStage = true;
   setPageNavigationEnabled(false);
   if (!m_pdfView) {
-    m_pdfView = std::make_unique<ExportView>(m_thumbnailCache, m_stages->processingOptions());
+    m_pdfView = std::make_unique<ExportView>(m_session.thumbnailCache, m_session.stages->processingOptions());
     connect(m_pdfView.get(), &ExportView::runningChanged, this, &MainWindow::pdfExportRunningChanged);
     connect(m_pdfView.get(), &ExportView::projectOptionsChanged, this, &MainWindow::updateAutoSaveTimer);
     connect(m_pdfView.get(), &ExportView::outputMissingPagesRequested, this, &MainWindow::outputMissingPages);
   }
   // The output files may have changed since the Export step was last shown.
-  m_pdfView->setDefaultBase(project_files::defaultExportBase(m_projectFile, m_outFileNameGen.outDir()));
+  m_pdfView->setDefaultBase(project_files::defaultExportBase(m_projectFile, m_session.outFileNameGen.outDir()));
+  m_pdfView->setProjectContext(m_projectFile, m_session.pages);
   // The files of the pages are analyzed meanwhile.
   QApplication::setOverrideCursor(Qt::WaitCursor);
   std::vector<ExportView::Entry> entries = pdfExportEntries();
@@ -1783,7 +1708,7 @@ void MainWindow::leavePdfStage() {
 
 std::vector<ExportView::Entry> MainWindow::pdfExportEntries() const {
   std::vector<ExportView::Entry> entries;
-  for (ExportPage& page : m_stages->pdfExportPages(*m_pages, m_outFileNameGen)) {
+  for (ExportPage& page : m_session.stages->pdfExportPages(*m_session.pages, m_session.outFileNameGen)) {
     ExportView::Entry entry;
     entry.label = QFileInfo(page.mainFile()).fileName();
     entry.page = std::move(page);
@@ -1803,7 +1728,7 @@ void MainWindow::outputMissingPages() {
   }
 
   // Shows the Output step, then processes the missing pages there.
-  filterList->selectRow(m_stages->outputFilterIdx());
+  filterList->selectRow(m_session.stages->outputFilterIdx());
   startBatchProcessingOf(&missing);
   m_returnToPdfAfterBatch = isBatchProcessingInProgress();
 }
@@ -2023,7 +1948,7 @@ void MainWindow::defaultParamsChanged(const QString& startValuesBefore) {
   const DefaultParams profile = DefaultParamsProvider::getInstance().getParams();
   const QString startValues = startValuesXml(profile);
   // Only asked when the dialog changed them, not each time it's confirmed.
-  if ((startValues == startValuesBefore) || (startValues == startValuesXml(*m_stages->defaultParams()))) {
+  if ((startValues == startValuesBefore) || (startValues == startValuesXml(*m_session.stages->defaultParams()))) {
     return;
   }
   const QMessageBox::StandardButton answer = QMessageBox::question(
@@ -2032,7 +1957,7 @@ void MainWindow::defaultParamsChanged(const QString& startValuesBefore) {
          "Otherwise, they only apply to new projects."),
       QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes);
   if (answer == QMessageBox::Yes) {
-    *m_stages->defaultParams() = profile;
+    *m_session.stages->defaultParams() = profile;
   }
 }
 
@@ -2042,10 +1967,10 @@ void MainWindow::onSettingsChanged(const bool needsRestart) {
 
   static_cast<Application*>(qApp)->installLanguage(settings.get(ApplicationSettings::Language));
 
-  if (m_thumbnailCache) {
+  if (m_session.thumbnailCache) {
     const QSize maxThumbSize = settings.get(ApplicationSettings::ThumbnailQuality);
-    if (m_thumbnailCache->getMaxThumbSize() != maxThumbSize) {
-      m_thumbnailCache->setMaxThumbSize(maxThumbSize);
+    if (m_session.thumbnailCache->getMaxThumbSize() != maxThumbSize) {
+      m_session.thumbnailCache->setMaxThumbSize(maxThumbSize);
     }
   }
 
@@ -2150,8 +2075,7 @@ void MainWindow::handleOutOfMemorySituation() {
 
   deleteLater();
 
-  m_outOfMemoryDialog->setParams(m_projectFile, m_stages, m_pages, m_selectedPage, m_outFileNameGen,
-                                 m_emptyProjectInputDir);
+  m_outOfMemoryDialog->setParams(m_projectFile, m_session);
 
   closeProjectWithoutSaving();
 
@@ -2199,7 +2123,7 @@ bool MainWindow::isBatchProcessingInProgress() const {
 }
 
 bool MainWindow::isProjectLoaded() const {
-  return !m_outFileNameGen.outDir().isEmpty();
+  return m_session.isLoaded();
 }
 
 bool MainWindow::isBelowSelectContent() const {
@@ -2207,11 +2131,11 @@ bool MainWindow::isBelowSelectContent() const {
 }
 
 bool MainWindow::isBelowSelectContent(const int filterIdx) const {
-  return filterIdx > m_stages->selectContentFilterIdx();
+  return filterIdx > m_session.stages->selectContentFilterIdx();
 }
 
 bool MainWindow::isBelowFixOrientation(int filterIdx) const {
-  return filterIdx > m_stages->fixOrientationFilterIdx();
+  return filterIdx > m_session.stages->fixOrientationFilterIdx();
 }
 
 bool MainWindow::isOutputFilter() const {
@@ -2219,11 +2143,11 @@ bool MainWindow::isOutputFilter() const {
 }
 
 bool MainWindow::isOutputFilter(const int filterIdx) const {
-  return filterIdx == m_stages->outputFilterIdx();
+  return filterIdx == m_session.stages->outputFilterIdx();
 }
 
 PageView MainWindow::getCurrentView() const {
-  return m_stages->filterAt(m_curFilter)->getView();
+  return m_session.stages->filterAt(m_curFilter)->getView();
 }
 
 void MainWindow::updateMainArea() {
@@ -2298,7 +2222,7 @@ void MainWindow::updateMainArea() {
 }
 
 bool MainWindow::checkReadyForOutput(const PageId* ignore) const {
-  return m_stages->pageLayoutFilter()->checkReadyForOutput(*m_pages, ignore);
+  return m_session.stages->pageLayoutFilter()->checkReadyForOutput(*m_session.pages, ignore);
 }
 
 void MainWindow::loadPageInteractive(const PageInfo& page) {
@@ -2320,7 +2244,7 @@ void MainWindow::loadPageInteractive(const PageInfo& page) {
     return;
   }
 
-  m_stages->loadDefaultSettings(page);
+  m_session.stages->loadDefaultSettings(page);
 
   if (m_imageFrameLayout->indexOf(m_processingIndicationWidget.get()) != -1) {
     m_processingIndicationWidget->processingRestartedEffect();
@@ -2329,7 +2253,7 @@ void MainWindow::loadPageInteractive(const PageInfo& page) {
   setImageWidget(m_processingIndicationWidget.get(), KEEP_OWNERSHIP, nullptr, currentWidgetIsImage);
   m_filterUis->preUpdateUI(m_curFilter, this, page);
 
-  assert(m_thumbnailCache);
+  assert(m_session.thumbnailCache);
 
   // Again, as the options panel updated by preUpdateUI() may have requested a reload meanwhile.
   m_interactiveQueue->cancelAndClear();
@@ -2376,48 +2300,11 @@ bool MainWindow::promptAndSaveBeforeClose() {
 }
 
 bool MainWindow::resolveDirtyProjectBeforeClose() {
-  if (m_projectFile.isEmpty()) {
-    return promptAndSaveBeforeClose();
-  }
-
-  const QFileInfo projectFile(m_projectFile);
-  const QFileInfo backupFile(projectFile.absoluteDir(), QString::fromLatin1("Backup.") + projectFile.fileName());
-  const QString backupFilePath(backupFile.absoluteFilePath());
-
-  const ProjectWriter writer(m_pages, m_selectedPage, m_outFileNameGen, m_emptyProjectInputDir);
-  if (!writer.write(backupFilePath, *m_stages)) {
-    // Backup file could not be written???
-    QFile::remove(backupFilePath);
-    return promptAndSaveBeforeClose();
-  }
-
-  if (compareFiles(m_projectFile, backupFilePath)) {
+  if (!m_projectFile.isEmpty() && m_session.matchesFile(m_projectFile)) {
     // The project hasn't really changed.
-    QFile::remove(backupFilePath);
     return true;
   }
-
-  switch (promptProjectSave()) {
-    case SAVE:
-      if (!CoreUtils::overwritingRename(backupFilePath, m_projectFile)) {
-        QFile::remove(backupFilePath);  // Otherwise it stays next to the project, and is written again at the next try.
-        QMessageBox::warning(
-            this, tr("Error"),
-            tr("Unable to save the project file \"%1\". Check write permissions and available disk space.")
-                .arg(QDir::toNativeSeparators(m_projectFile)));
-        return false;
-      }
-      QFile::remove(backupFilePath);
-      return true;
-    case DONT_SAVE:
-      QFile::remove(backupFilePath);
-      return true;
-    case CANCEL:
-      // The project stays open; the backup would only be left next to it.
-      QFile::remove(backupFilePath);
-      return false;
-  }
-  return false;
+  return promptAndSaveBeforeClose();
 }
 
 /**
@@ -2458,13 +2345,11 @@ bool MainWindow::closeProjectInteractive(QString* closedProjectFile) {
 
 void MainWindow::closeProjectWithoutSaving() {
   m_pendingSelectStep = -1;
-  switchToNewProject(ProjectSession::createNew(std::make_shared<ProjectPages>(), QString(), QString(),
-                                               DefaultParamsProvider::getInstance().getParams()));
+  switchToNewProject(ProjectSession::createEmpty(DefaultParamsProvider::getInstance().getParams()));
 }
 
 bool MainWindow::saveProjectWithFeedback(const QString& projectFile) {
-  const ProjectWriter writer(m_pages, m_selectedPage, m_outFileNameGen, m_emptyProjectInputDir);
-  if (!writer.write(projectFile, *m_stages)) {
+  if (!m_session.write(projectFile)) {
     QMessageBox::warning(this, tr("Error"),
                          tr("Unable to save the project file \"%1\". Check write permissions and available disk space.")
                              .arg(QDir::toNativeSeparators(projectFile)));
@@ -2515,21 +2400,14 @@ bool MainWindow::loadInsertImageFiles(const QStringList& files, std::vector<Imag
   std::vector<QString> failedFiles;  // Those we failed to read metadata from.
   for (const QString& filePath : files) {
     const QFileInfo fileInfo(filePath);
-    ImageFileInfo imageFileInfo(fileInfo, std::vector<ImageMetadata>());
-
-    ImageLoadErrorCapture errorCapture;
-    const ImageMetadataLoader::Status status = ImageMetadataLoader::load(
-        filePath, [&](const ImageMetadata& metadata) { imageFileInfo.imageInfo().push_back(metadata); });
-
-    if (status == ImageMetadataLoader::LOADED) {
-      imageFileInfo.setPartialReads(errorCapture.partialReads());
-      newFiles->push_back(imageFileInfo);
+    QStringList loadErrors;
+    if (std::optional<ImageFileInfo> imageFileInfo = ImageFileInfo::load(fileInfo, &loadErrors, nullptr)) {
+      newFiles->push_back(std::move(*imageFileInfo));
       loadedFiles.push_back(fileInfo.absoluteFilePath());
     } else {
       QString failedFile = fileInfo.absoluteFilePath();
-      const QStringList reasons = errorCapture.messages();
-      if (!reasons.isEmpty()) {
-        failedFile += QLatin1String(" (") + reasons.front() + QLatin1Char(')');
+      if (!loadErrors.isEmpty()) {
+        failedFile += QLatin1String(" (") + loadErrors.front() + QLatin1Char(')');
       }
       failedFiles.push_back(failedFile);
     }
@@ -2546,8 +2424,7 @@ bool MainWindow::loadInsertImageFiles(const QStringList& files, std::vector<Imag
   }
 
   // Check if there is at least one DPI that's not OK.
-  if (std::find_if(newFiles->begin(), newFiles->end(), [](const ImageFileInfo& p) { return !p.isDpiOK(); })
-      != newFiles->end()) {
+  if (!project_files::allDpisOk(*newFiles)) {
     auto dpiDialog = std::make_unique<FixDpiDialog>(*newFiles, this);
     dpiDialog->setWindowModality(Qt::WindowModal);
     if (dpiDialog->exec() != QDialog::Accepted) {
@@ -2583,13 +2460,7 @@ void MainWindow::showInsertFileDialog(BeforeOrAfter beforeOrAfter, const ImageId
   }
 
   // Actually insert the new pages, in the order of the file names.
-  ImageId insertionPoint(existing);
-  for (const ImageFileInfo& file : newFiles) {
-    const std::vector<PageInfo> inserted = insertImageFile(file, beforeOrAfter, insertionPoint);
-    if ((beforeOrAfter == AFTER) && !inserted.empty()) {
-      insertionPoint = inserted.back().imageId();
-    }
-  }
+  insertImageFiles(newFiles, beforeOrAfter, existing);
   if (!newFiles.empty()) {
     if (m_thumbSequence->selectionLeader().isNull()) {
       goToPage(m_thumbSequence->firstPage().id());
@@ -2602,25 +2473,22 @@ void MainWindow::showInsertFileDialog(BeforeOrAfter beforeOrAfter, const ImageId
 std::vector<PageInfo> MainWindow::insertImageFile(const ImageFileInfo& file,
                                                   const BeforeOrAfter beforeOrAfter,
                                                   ImageId existing) {
-  std::vector<PageInfo> inserted;
-  const auto numImages = static_cast<int>(file.imageInfo().size());
-  int imageNum = -1;  // Zero-based image number in a multi-page TIFF.
-  for (const ImageMetadata& metadata : file.imageInfo()) {
-    ++imageNum;
+  return insertImageFiles({file}, beforeOrAfter, existing);
+}
 
-    const int numSubPages = ProjectPages::adviseNumberOfLogicalPages(metadata, OrthogonalRotation());
-    // Numbered like the pages of a new project; counting from 0 here made the first two
-    // pages of a multi-page file the same image and lost the last one.
-    const ImageId imageId(ImageId::ofImageInFile(file.fileInfo().absoluteFilePath(), numImages, imageNum));
-    const ImageInfo imageInfo(imageId, metadata, numSubPages, false, false);
-    const std::vector<PageInfo> pages = insertImage(imageInfo, beforeOrAfter, existing);
-    inserted.insert(inserted.end(), pages.begin(), pages.end());
-    // The next image of a multi-page TIFF follows this one.
-    if ((beforeOrAfter == AFTER) && !pages.empty()) {
-      existing = pages.back().imageId();
-    }
+std::vector<PageInfo> MainWindow::insertImageFiles(const std::vector<ImageFileInfo>& files,
+                                                   const BeforeOrAfter beforeOrAfter,
+                                                   ImageId existing) {
+  const std::vector<PageInfo> pages = m_session.insertImageFiles(files, beforeOrAfter, existing, getCurrentView());
+  std::vector<PageInfo> insertionOrder(pages);
+  if (beforeOrAfter == BEFORE) {
+    std::reverse(insertionOrder.begin(), insertionOrder.end());
   }
-  return inserted;
+  for (const PageInfo& pageInfo : insertionOrder) {
+    m_thumbSequence->insert(pageInfo, beforeOrAfter, existing);
+    existing = pageInfo.imageId();
+  }
+  return pages;
 }
 
 void MainWindow::showRemovePagesDialog(const std::set<PageId>& pages) {
@@ -2637,32 +2505,7 @@ void MainWindow::showRemovePagesDialog(const std::set<PageId>& pages) {
   dialog->setWindowModality(Qt::WindowModal);
   if (dialog->exec() == QDialog::Accepted) {
     removeFromProject(pages);
-    output::Utils::removePageFiles(m_outFileNameGen, pages, m_thumbnailCache.get());
-    eraseInputThumbnails(pages);
   }
-}
-
-/**
- * Note: insertImage(..., BEFORE, ImageId()) is legal and means inserting at the end.
- */
-std::vector<PageInfo> MainWindow::insertImage(const ImageInfo& newImage,
-                                              BeforeOrAfter beforeOrAfter,
-                                              ImageId existing) {
-  const std::vector<PageInfo> pages(m_pages->insertImage(newImage, beforeOrAfter, existing, getCurrentView()));
-  std::vector<PageInfo> insertionOrder(pages);
-
-  if (beforeOrAfter == BEFORE) {
-    // The second one will be inserted first, then the first
-    // one will be inserted BEFORE the second one.
-    std::reverse(insertionOrder.begin(), insertionOrder.end());
-  }
-
-  for (const PageInfo& pageInfo : insertionOrder) {
-    m_outFileNameGen.disambiguator()->registerFile(pageInfo.imageId().filePath());
-    m_thumbSequence->insert(pageInfo, beforeOrAfter, existing);
-    existing = pageInfo.imageId();
-  }
-  return pages;
 }
 
 void MainWindow::setupAutoImport() {
@@ -2745,13 +2588,13 @@ void MainWindow::updateAutoImportPanel() {
     return;
   }
   const bool visible = isProjectLoaded() && !m_pdfStage && !isBatchProcessingInProgress()
-                       && (m_curFilter == m_stages->fixOrientationFilterIdx());
+                       && (m_curFilter == m_session.stages->fixOrientationFilterIdx());
   m_autoImportPanel->setVisible(visible);
   m_autoImportPanel->setImportPossible(!m_projectFile.isEmpty());
   m_autoImportPanel->setImporting(m_scanWatcher->isWatching());
   m_autoImportPanel->setDirectory(m_importDir);
-  m_autoImportPanel->setScansWithoutDpi(auto_import_utils::countImagesWithoutDpi(*m_pages));
-  m_autoImportPanel->setInsertingPossible(m_pages->numImages() > 0);
+  m_autoImportPanel->setScansWithoutDpi(auto_import_utils::countImagesWithoutDpi(*m_session.pages));
+  m_autoImportPanel->setInsertingPossible(m_session.pages->numImages() > 0);
   m_autoImportPanel->setMode(m_importMode);
   updateReplaceSelection();
 
@@ -2811,7 +2654,7 @@ std::vector<ImageId> MainWindow::imagesToReplace(bool* contiguous) const {
   std::vector<ImageId> images;
   int first = -1;
   int last = -1;
-  for (const PageInfo& page : m_pages->toPageSequence(IMAGE_VIEW)) {
+  for (const PageInfo& page : m_session.pages->toPageSequence(IMAGE_VIEW)) {
     if (selectedImages.count(page.imageId()) != 0) {
       if (first < 0) {
         first = static_cast<int>(images.size());
@@ -2842,7 +2685,7 @@ QString MainWindow::imagePathKey(const QString& filePath) {
 }
 
 QSet<QString> MainWindow::projectImagePathKeys() const {
-  return auto_import_utils::projectImagePathKeys(*m_pages);
+  return auto_import_utils::projectImagePathKeys(*m_session.pages);
 }
 
 bool MainWindow::renameRetrying(const QString& from, const QString& to) {
@@ -2890,7 +2733,7 @@ void MainWindow::moveReplacedImage(const QString& filePath) {
 }
 
 QString MainWindow::suggestedImportDirectory() const {
-  return auto_import_utils::suggestedImportDirectory(*m_pages, m_emptyProjectInputDir);
+  return auto_import_utils::suggestedImportDirectory(*m_session.pages, m_session.emptyProjectInputDir);
 }
 
 bool MainWindow::startAutoImport(const QString& dir, const bool chooseExistingImages) {
@@ -2917,9 +2760,7 @@ bool MainWindow::startAutoImport(const QString& dir, const bool chooseExistingIm
         return false;
       }
       const std::vector<ImageFileInfo> chosen = dialog.inProjectFiles();
-      for (const ImageFileInfo& file : chosen) {
-        insertImageFile(file, BEFORE, ImageId());
-      }
+      insertImageFiles(chosen, BEFORE, ImageId());
       if (!chosen.empty()) {
         if (m_thumbSequence->selectionLeader().isNull()) {
           goToPage(m_thumbSequence->firstPage().id());
@@ -2954,9 +2795,9 @@ void MainWindow::changeAutoImportDirectory() {
     return;
   }
   m_importDir = QDir(dir).absolutePath();
-  if (m_pages->numImages() == 0) {
+  if (m_session.pages->numImages() == 0) {
     // An empty project keeps the folder in its project file.
-    m_emptyProjectInputDir = m_importDir;
+    m_session.emptyProjectInputDir = m_importDir;
   }
   if (m_scanWatcher->isWatching()) {
     stopAutoImport();
@@ -3025,15 +2866,13 @@ void MainWindow::removeReplacedScanImages(const std::vector<ImageId>& replacedIm
                                           const std::vector<PageInfo>& insertedPages) {
   const std::set<ImageId> replaced(replacedImages.begin(), replacedImages.end());
   std::set<PageId> replacedPages;
-  for (const PageInfo& page : m_pages->toPageSequence(getCurrentView())) {
+  for (const PageInfo& page : m_session.pages->toPageSequence(getCurrentView())) {
     if (replaced.count(page.imageId()) != 0) {
       replacedPages.insert(page.id());
     }
   }
   // Their settings go with them, and so do their output files: the new scan has another name.
   removeFromProject(replacedPages);
-  output::Utils::removePageFiles(m_outFileNameGen, replacedPages, m_thumbnailCache.get());
-  eraseInputThumbnails(replacedPages);
   // A file is moved away only once none of its pages is in the project: of a multi-page file,
   // the other pages stay.
   std::set<QString> replacedFiles;
@@ -3077,7 +2916,7 @@ void MainWindow::importScan(const ImageFileInfo& scan) {
   if (!replacedImages.empty()) {
     removeReplacedScanImages(replacedImages, pages);
   }
-  if (!pages.empty() && !m_pdfStage && (m_curFilter == m_stages->fixOrientationFilterIdx())) {
+  if (!pages.empty() && !m_pdfStage && (m_curFilter == m_session.stages->fixOrientationFilterIdx())) {
     goToPage(pages.front().id());
     thumbView->ensureVisible(m_thumbSequence->selectionLeaderSceneRect(), 20, 20);
   }
@@ -3180,7 +3019,7 @@ void MainWindow::removeFromProject(const std::set<PageId>& pages) {
     m_batchQueue->cancelAndRemove(pages);
   }
 
-  m_pages->removePages(pages);
+  m_session.removePages(pages, true);
 
 
   const PageSequence itemsInOrder = m_thumbSequence->toPageSequence();
@@ -3232,27 +3071,12 @@ void MainWindow::removeFromProject(const std::set<PageId>& pages) {
   updateMainArea();
 }  // MainWindow::removeFromProject
 
-void MainWindow::eraseInputThumbnails(const std::set<PageId>& removedPages) {
-  if (!m_thumbnailCache) {
-    return;
-  }
-  std::set<ImageId> imagesInProject;
-  for (const PageInfo& pageInfo : m_pages->toPageSequence(IMAGE_VIEW)) {
-    imagesInProject.insert(pageInfo.imageId());
-  }
-  // The thumbnail of an image is still needed while one of its halves is in the project.
-  for (const PageId& pageId : removedPages) {
-    if (imagesInProject.count(pageId.imageId()) == 0) {
-      m_thumbnailCache->removeThumbnails(pageId.imageId());
-    }
-  }
-}
-
 BackgroundTaskPtr MainWindow::createCompositeTask(const PageInfo& page,
                                                   const int lastFilterIdx,
                                                   const bool batch,
                                                   const bool debug) {
-  return m_stages->createTask(page, lastFilterIdx, m_thumbnailCache, m_outFileNameGen, m_pages, batch, debug);
+  return m_session.stages->createTask(page, lastFilterIdx, m_session.thumbnailCache, m_session.outFileNameGen,
+                                      m_session.pages, batch, debug);
 }
 
 PageSelectionAccessor MainWindow::newPageSelectionAccessor() {
@@ -3362,7 +3186,7 @@ void MainWindow::updateAutoSaveTimer() {
 }
 
 PageSequence MainWindow::currentPageSequence() {
-  PageSequence pageSequence = m_pages->toPageSequence(getCurrentView());
+  PageSequence pageSequence = m_session.pages->toPageSequence(getCurrentView());
   if (sortingOrderBtn->isChecked()) {
     std::reverse(pageSequence.begin(), pageSequence.end());
   }

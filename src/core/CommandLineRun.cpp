@@ -33,9 +33,7 @@
 #include "DefaultParams.h"
 #include "ExportJob.h"
 #include "ImageFileInfo.h"
-#include "ImageInfo.h"
 #include "OcrLanguages.h"
-#include "OrthogonalRotation.h"
 #include "PageSequence.h"
 #include "PageSpec.h"
 #include "PathNames.h"
@@ -56,7 +54,6 @@
 #include "filters/fix_orientation/OrientationDetection.h"
 #include "filters/fix_orientation/Settings.h"
 #include "filters/output/ColorModeDetection.h"
-#include "filters/output/Utils.h"
 #include "filters/page_layout/Settings.h"
 
 namespace {
@@ -75,50 +72,10 @@ bool reject(QTextStream& err, const QString& message) {
   return false;
 }
 
-/** The built-in profiles and their old name: "Source" is the old name of "Minimal". A profile
- * with \c listed == false is accepted by --profile but not shown by --profile-list. */
-struct BuiltinProfile {
-  const char* name;
-  const char* canonical;
-  bool listed;
-};
-const BuiltinProfile builtinProfiles[]
-    = {{"Default", "Default", true}, {"Minimal", "Minimal", true}, {"Source", "Minimal", false}};
-
-/** Whether \p name is the name of a built-in profile, including the old "Source". */
-bool isBuiltinProfileName(const QString& name) {
-  for (const BuiltinProfile& profile : builtinProfiles) {
-    if (name == QLatin1String(profile.name)) {
-      return true;
-    }
-  }
-  return false;
-}
-
-/** The canonical name of a built-in profile: "Source" becomes "Minimal". Empty if not built-in. */
-QString builtinProfileCanonicalName(const QString& name) {
-  for (const BuiltinProfile& profile : builtinProfiles) {
-    if (name == QLatin1String(profile.name)) {
-      return QLatin1String(profile.canonical);
-    }
-  }
-  return QString();
-}
-
 /** The profiles of \p folder, or of the profile folder of the program when it is empty. */
 std::unique_ptr<DefaultParamsProfileManager> profileManager(const QString& folder) {
   return folder.isEmpty() ? std::make_unique<DefaultParamsProfileManager>()
                           : std::make_unique<DefaultParamsProfileManager>(folder);
-}
-
-/** The profile of the program, if it is readable; empty (null) otherwise. */
-std::optional<QString> programProfileName() {
-  ApplicationSettings& settings = ApplicationSettings::getInstance();
-  DefaultParamsProvider& provider = DefaultParamsProvider::getInstance();
-  if (settings.get(ApplicationSettings::CurrentProfile) != provider.getProfileName()) {
-    return std::nullopt;
-  }
-  return provider.getProfileName();
 }
 
 QString failureMessage(const StageSequence::PageFailure& failure) {
@@ -144,36 +101,6 @@ QString failureMessage(const StageSequence::PageFailure& failure) {
   return message;
 }
 
-/** The images of the project whose resolution is missing or implausible. */
-QStringList filesWithoutDpi(const ProjectPages& pages) {
-  QStringList files;
-  for (const ImageFileInfo& file : pages.toImageFileInfo()) {
-    const std::vector<ImageMetadata>& images = file.imageInfo();
-    if (std::any_of(images.begin(), images.end(), [](const ImageMetadata& image) { return !image.isDpiOK(); })) {
-      files.push_back(nativePath(file.fileInfo().filePath()));
-    }
-  }
-  return files;
-}
-
-/** Whether the two folders are the same, by canonical path when existing or cleaned absolute path. */
-bool isSameFolder(const QString& lhs, const QString& rhs) {
-  auto normalize = [](const QString& path) {
-    const QFileInfo info(path);
-    const QString canonical = info.canonicalFilePath();
-    return canonical.isEmpty() ? QDir::cleanPath(info.absoluteFilePath()) : canonical;
-  };
-#ifdef Q_OS_WIN
-  return normalize(lhs).compare(normalize(rhs), Qt::CaseInsensitive) == 0;
-#else
-  return normalize(lhs) == normalize(rhs);
-#endif
-}
-
-/**
- * The project is saved at the end of a run, which may take hours; this tells at the start that it
- * couldn't be.
- */
 QString projectNotSavableMessage(const QString& projectFile) {
   return CommandLineRun::tr(
              "The project file can't be saved: %1. Its folder must take new files, and the file must "
@@ -271,7 +198,7 @@ std::optional<QString> resolveOutputFolder(const CommandLineRun::Options& option
     err << reason << Qt::endl;
     return std::nullopt;
   }
-  if (isSameFolder(folder, inputDir)) {
+  if (project_files::isSameFolder(folder, inputDir)) {
     err << CommandLineRun::tr("The input and the output folders can't be the same.") << Qt::endl;
     return std::nullopt;
   }
@@ -320,34 +247,17 @@ bool loadNamedOrFileProfile(const CommandLineRun::Options& options,
                             DefaultParams* startValues,
                             QString* profileName) {
   const std::unique_ptr<DefaultParamsProfileManager> manager = profileManager(options.profileFolder);
-  std::unique_ptr<DefaultParams> profile;
-  if (options.profile.endsWith(QStringLiteral(".stp"), Qt::CaseInsensitive)) {
-    QFile file(options.profile);
-    if (file.open(QIODevice::ReadOnly)) {
-      profile = DefaultParamsProfileManager::readProfile(file);
-    }
-    if (!profile) {
+  DefaultParamsProfileManager::ResolvedProfile resolved = manager->resolveProfile(options.profile);
+  if (!resolved.params) {
+    if (resolved.isFile) {
       return reject(
           err,
           CommandLineRun::tr("The profile file doesn't exist or can't be read: %1").arg(nativePath(options.profile)));
     }
-    *profileName = options.profile;
-    *startValues = std::move(*profile);
-    return true;
-  }
-
-  const QString canonical = builtinProfileCanonicalName(options.profile);
-  if (!canonical.isEmpty()) {
-    profile
-        = (canonical == QLatin1String("Default")) ? manager->createDefaultProfile() : manager->createMinimalProfile();
-  } else {
-    profile = manager->readProfile(options.profile);
-  }
-  if (!profile) {
     return reject(err, CommandLineRun::tr("The profile %1 isn't available.").arg(options.profile));
   }
-  *profileName = canonical.isEmpty() ? options.profile : canonical;
-  *startValues = std::move(*profile);
+  *profileName = resolved.canonicalName;
+  *startValues = std::move(*resolved.params);
   return true;
 }
 
@@ -363,7 +273,7 @@ bool resolveStartValues(const CommandLineRun::Options& options,
     }
   } else {
     // The profile of the program: refuse it when it is unreadable.
-    const std::optional<QString> programProfile = programProfileName();
+    const std::optional<QString> programProfile = DefaultParamsProvider::getInstance().readableProfileName();
     if (!programProfile) {
       return reject(err,
                     CommandLineRun::tr("The profile of the program isn't readable; pass --profile with the name or the "
@@ -374,23 +284,6 @@ bool resolveStartValues(const CommandLineRun::Options& options,
   }
   out << CommandLineRun::tr("Profile: %1").arg(*profileName) << Qt::endl;
   return true;
-}
-
-/** Collects doubtful (yellow) DPI files and whether any file has a missing/too-small (red) DPI. */
-void collectDpiWarnings(const std::vector<ImageFileInfo>& files, QStringList* yellowFiles, bool* redFound) {
-  for (const ImageFileInfo& file : files) {
-    bool yellow = false;
-    for (const ImageMetadata& metadata : file.imageInfo()) {
-      if (!metadata.isDpiOK()) {
-        *redFound = true;
-      } else if (metadata.worseDpiStatus() != ImageMetadata::DPI_OK) {
-        yellow = true;
-      }
-    }
-    if (yellow) {
-      yellowFiles->append(nativePath(file.fileInfo().absoluteFilePath()));
-    }
-  }
 }
 
 /** Checks that an override DPI (--dpi or --dpi-fix) is not red for the target images. */
@@ -415,18 +308,13 @@ bool checkOverrideDpiNotRed(const std::vector<ImageFileInfo>& files,
 }
 
 /** Prints the images whose DPI is missing or too small to process. */
-void reportMissingDpi(const std::vector<ImageFileInfo>& files, QTextStream& err) {
+void reportMissingDpi(const QStringList& missingFiles, QTextStream& err) {
   err << CommandLineRun::tr(
       "The resolution (DPI) of these images is missing or too small to process; set it "
       "once in ScanTailor OCR, or pass --dpi:")
       << Qt::endl;
-  for (const ImageFileInfo& file : files) {
-    for (const ImageMetadata& metadata : file.imageInfo()) {
-      if (!metadata.isDpiOK()) {
-        err << "  " << nativePath(file.fileInfo().absoluteFilePath()) << Qt::endl;
-        break;
-      }
-    }
+  for (const QString& file : missingFiles) {
+    err << "  " << nativePath(file) << Qt::endl;
   }
 }
 
@@ -456,9 +344,7 @@ bool validateAndApplyDpi(const CommandLineRun::Options& options,
                          QStringList* fixedFiles) {
   // The red and the yellow of the files: red is no DPI at all or too small to process, yellow a
   // doubtful one.
-  QStringList yellowFiles;
-  bool redFound = false;
-  collectDpiWarnings(files, &yellowFiles, &redFound);
+  const project_files::DpiSummary dpiSummary = project_files::inspectDpis(files);
 
   // --dpi: the value must not be red for any image; it is the DPI of all of them.
   if (options.dpi && !checkOverrideDpiNotRed(files, *options.dpi, false, err)) {
@@ -468,17 +354,17 @@ bool validateAndApplyDpi(const CommandLineRun::Options& options,
   if (options.dpiFix && !checkOverrideDpiNotRed(files, *options.dpiFix, true, err)) {
     return false;
   }
-  if (!options.dpi && !options.dpiFix && redFound) {
-    reportMissingDpi(files, err);
+  if (!options.dpi && !options.dpiFix && dpiSummary.hasMissingOrTooSmall()) {
+    reportMissingDpi(dpiSummary.missingOrTooSmallFiles, err);
     return false;
   }
   // The DPI of the files: --dpi for all of them, --dpi-fix for the ones that need fixing.
   applyDpiOverrides(options, files, fixedFiles);
 
-  if (!options.dpi && !options.dpiFix && !yellowFiles.isEmpty()) {
+  if (!options.dpi && !options.dpiFix && dpiSummary.hasDoubtful()) {
     err << CommandLineRun::tr("Warning: the resolution of these files is doubtful:") << Qt::endl;
-    for (const QString& file : yellowFiles) {
-      err << "  " << file << Qt::endl;
+    for (const QString& file : dpiSummary.doubtfulFiles) {
+      err << "  " << nativePath(file) << Qt::endl;
     }
   }
   if (options.dpi) {
@@ -577,34 +463,35 @@ std::optional<ProjectSession> createFolderProject(const CommandLineRun::Options&
 }
 
 bool checkReadableProject(const ProjectReader& reader, const bool allowEmptyProject, QTextStream& err) {
-  if (const QStringList unc = reader.uncPaths(); !unc.isEmpty()) {
+  const ProjectReader::OpenDiagnostics diag = reader.inspect();
+  if (!diag.uncPaths.isEmpty()) {
     QStringList shown;
-    const int limit = std::min<int>(static_cast<int>(unc.size()), 5);
+    const int limit = std::min<int>(static_cast<int>(diag.uncPaths.size()), 5);
     for (int i = 0; i < limit; ++i) {
-      shown << nativePath(unc.at(i));
+      shown << nativePath(diag.uncPaths.at(i));
     }
     QString listed = shown.join(QStringLiteral(", "));
-    if (unc.size() > limit) {
-      listed += QStringLiteral(" (+%1)").arg(unc.size() - limit);
+    if (diag.uncPaths.size() > limit) {
+      listed += QStringLiteral(" (+%1)").arg(diag.uncPaths.size() - limit);
     }
     err << CommandLineRun::tr("Warning: project references network (UNC) paths: %1").arg(listed) << Qt::endl;
   }
   // The app asks what to do with these; here they are left to the app.
-  if (reader.isFromOlderVersion()) {
+  if (diag.olderVersion) {
     return reject(
         err, CommandLineRun::tr(
                  "The project was saved by ScanTailor Advanced or an older version of ScanTailor OCR. Open it once "
                  "in ScanTailor OCR and save it there, then it can be processed here."));
   }
   // Saved here, the project would lose these images from the file without a word.
-  if (reader.numDamagedImages() > 0) {
+  if (diag.damagedImages > 0) {
     return reject(
         err, CommandLineRun::tr(
                  "The project file is damaged: %n image(s) can't be read. Open the project in ScanTailor OCR, which "
                  "offers a backup copy, and save it there, then it can be processed here.",
-                 nullptr, reader.numDamagedImages()));
+                 nullptr, diag.damagedImages));
   }
-  if (!allowEmptyProject && (reader.pages()->numImages() == 0)) {
+  if (!allowEmptyProject && diag.emptyProject) {
     return reject(err, CommandLineRun::tr("The project has no images."));
   }
   return true;
@@ -658,14 +545,14 @@ std::optional<ProjectSession> loadExistingProject(const ProjectReader& reader,
     reader.pages()->updateMetadataFrom(files);
   }
 
-  const QStringList noDpi = filesWithoutDpi(*reader.pages());
+  const QStringList noDpi = project_files::inspectDpis(*reader.pages()).missingOrTooSmallFiles;
   if (!noDpi.isEmpty()) {
     err << CommandLineRun::tr(
         "The resolution (DPI) of these images is missing or implausible. Set it once in ScanTailor OCR, "
         "then the project can be processed here:")
         << Qt::endl;
     for (const QString& file : noDpi) {
-      err << "  " << file << Qt::endl;
+      err << "  " << nativePath(file) << Qt::endl;
     }
     return std::nullopt;
   }
@@ -775,12 +662,9 @@ bool checkExportOptions(const CommandLineRun::Options& options,
 
 /** The files the chosen formats create, for telling the user and for the report. */
 QStringList selectedOutputs(const ExportPaths& paths, const ProcessingOptions::Formats& formats) {
-  QStringList outputs;
-  for (const auto& [chosen, path] : {std::pair(formats.pdf, paths.pdf), std::pair(formats.txt, paths.txt),
-                                     std::pair(formats.hocr, paths.hocr), std::pair(formats.alto, paths.altoDir)}) {
-    if (chosen) {
-      outputs.push_back(nativePath(path));
-    }
+  QStringList outputs = paths.selectedOutputs(formats);
+  for (QString& path : outputs) {
+    path = nativePath(path);
   }
   return outputs;
 }
@@ -792,9 +676,6 @@ QString describeOutputs(const ExportPaths& paths, const ProcessingOptions::Forma
 
 /**
  * Whether the export would replace the project file or one of its images, e.g. after a typing error.
- * QFileInfo compares existing files by their canonical path, so different spellings of the same file are
- * found. Only files that exist are compared: QFileInfo takes two missing files as equal, and a missing
- * image would make any export look like it replaced that image.
  * If so, it tells \p err which file it is.
  */
 bool exportReplacesProjectFile(const ExportPaths& paths,
@@ -802,30 +683,12 @@ bool exportReplacesProjectFile(const ExportPaths& paths,
                                const QString& projectFile,
                                const ProjectPages& pages,
                                QTextStream& err) {
-  const std::vector<ImageFileInfo> images = pages.toImageFileInfo();
-  const auto replaces = [&](const QString& path, const bool asFolderOfTheFile) {
-    const QFileInfo target(path);
-    const auto hits = [&](const QFileInfo& file) {
-      const QFileInfo other = asFolderOfTheFile ? QFileInfo(file.absolutePath()) : file;
-      return target.exists() && other.exists() && (target == other);
-    };
-    if (hits(QFileInfo(projectFile))) {
-      err << CommandLineRun::tr("The export would replace the project file: %1").arg(nativePath(path)) << Qt::endl;
-      return true;
-    }
-    for (const ImageFileInfo& file : images) {
-      if (hits(file.fileInfo())) {
-        err << CommandLineRun::tr("The export would replace an image of the project: %1").arg(nativePath(path))
-            << Qt::endl;
-        return true;
-      }
-    }
-    return false;
-  };
-  return (formats.pdf && replaces(paths.pdf, false)) || (formats.txt && replaces(paths.txt, false))
-         || (formats.hocr && replaces(paths.hocr, false))
-         // The ALTO folder is replaced as a whole, with everything in it.
-         || (formats.alto && (replaces(paths.altoDir, false) || replaces(paths.altoDir, true)));
+  const ExportPaths::ProjectCollision collision = paths.checkProjectCollision(formats, projectFile, &pages);
+  if (collision.exists()) {
+    err << ExportPaths::collisionMessage(collision) << Qt::endl;
+    return true;
+  }
+  return false;
 }
 
 QString noOcrLanguageMessage() {
@@ -875,10 +738,7 @@ bool setUpOcr(const ProcessingOptions& project, ExportOptions* options, QTextStr
     case ExportOptions::OcrSetup::NO_LANGUAGE:
       return reject(err, noOcrLanguageMessage());
     case ExportOptions::OcrSetup::NOT_GATHERED:
-      err << CommandLineRun::tr(
-          "The files of the selected languages are in different folders, and they could not be "
-          "copied into one folder, which text recognition needs.")
-          << ' ' << error << Qt::endl;
+      err << ExportOptions::ocrNotGatheredMessage(error) << Qt::endl;
       return false;
   }
   return false;
@@ -1250,7 +1110,7 @@ bool applyDryRunOutputFolder(const CommandLineRun::Options& options, ProjectSess
   if (!reason.isEmpty()) {
     return reject(err, reason);
   }
-  if (isSameFolder(probeOutDir, session.outFileNameGen.outDir())) {
+  if (project_files::isSameFolder(probeOutDir, session.outFileNameGen.outDir())) {
     return reject(err,
                   CommandLineRun::tr("With --no-save, --output-folder must differ from the project's output folder."));
   }
@@ -1452,15 +1312,6 @@ bool resolveRunSelectedPages(const CommandLineRun::Options& options,
   return true;
 }
 
-QString normalizedPathKey(const QString& path) {
-  const QString cleaned = QDir::cleanPath(QFileInfo(path).absoluteFilePath());
-#ifdef Q_OS_WIN
-  return cleaned.toLower();
-#else
-  return cleaned;
-#endif
-}
-
 /** Resolves a 1-based image index or filename/path against IMAGE_VIEW to a single ImageId. */
 bool resolveAnchorImage(const QString& anchorSpec, const PageSequence& images, ImageId* anchorOut, QTextStream& err) {
   const QString trimmed = anchorSpec.trimmed();
@@ -1505,16 +1356,13 @@ std::optional<CommandLineRun::ExitCode> loadInsertImages(const CommandLineRun::O
                                                          const ProjectPages& pages,
                                                          std::vector<ImageFileInfo>* newFiles,
                                                          QTextStream& err) {
-  QSet<QString> existingPaths;
-  for (const PageInfo& page : pages.toPageSequence(IMAGE_VIEW)) {
-    existingPaths.insert(normalizedPathKey(page.imageId().filePath()));
-  }
+  const QSet<QString> existingPaths = project_files::projectImagePathKeys(pages);
   QSet<QString> seenInsertPaths;
   std::vector<QFileInfo> filesToLoad;
   filesToLoad.reserve(static_cast<size_t>(options.insertImages.size()));
   for (const QString& rawPath : options.insertImages) {
     const QFileInfo fileInfo(QFileInfo(rawPath).absoluteFilePath());
-    const QString key = normalizedPathKey(fileInfo.absoluteFilePath());
+    const QString key = project_files::imagePathKey(fileInfo.absoluteFilePath());
     if (existingPaths.contains(key)) {
       err << CommandLineRun::tr("Image is already in the project: %1").arg(nativePath(fileInfo.absoluteFilePath()))
           << Qt::endl;
@@ -1548,28 +1396,6 @@ std::optional<CommandLineRun::ExitCode> loadInsertImages(const CommandLineRun::O
   return std::nullopt;
 }
 
-/** Inserts loaded image files (expanding multi-page TIFFs) into \p session and registers disambiguator entries. */
-void insertImagesIntoSession(const std::vector<ImageFileInfo>& newFiles,
-                             const BeforeOrAfter beforeOrAfter,
-                             ImageId anchor,
-                             ProjectSession& session) {
-  for (const ImageFileInfo& file : newFiles) {
-    const QString absPath = file.fileInfo().absoluteFilePath();
-    const int numImages = static_cast<int>(file.imageInfo().size());
-    session.outFileNameGen.disambiguator()->registerFile(absPath);
-    for (int imageNum = 0; imageNum < numImages; ++imageNum) {
-      const ImageMetadata& metadata = file.imageInfo()[static_cast<size_t>(imageNum)];
-      const int numSubPages = ProjectPages::adviseNumberOfLogicalPages(metadata, OrthogonalRotation());
-      const ImageId imageId(ImageId::ofImageInFile(absPath, numImages, imageNum));
-      const ImageInfo imageInfo(imageId, metadata, numSubPages, false, false);
-      const std::vector<PageInfo> inserted = session.pages->insertImage(imageInfo, beforeOrAfter, anchor, PAGE_VIEW);
-      if ((beforeOrAfter == AFTER) && !inserted.empty()) {
-        anchor = inserted.back().imageId();
-      }
-    }
-  }
-}
-
 /** Applies --remove-pages and --insert-image to \p session; collects removed pages for deferred output cleanup. */
 std::optional<CommandLineRun::ExitCode> applyStructuralMutations(const CommandLineRun::Options& options,
                                                                  ProjectSession& session,
@@ -1589,8 +1415,7 @@ std::optional<CommandLineRun::ExitCode> applyStructuralMutations(const CommandLi
       err << specError << Qt::endl;
       return CommandLineRun::USAGE_ERROR;
     }
-    session.pages->removePages(pagesToRemove);
-    session.stages->pageLayoutFilter()->settings()->removePagesMissingFrom(session.pages->toPageSequence(PAGE_VIEW));
+    session.removePages(pagesToRemove, false);
   }
 
   if (!options.insertImages.isEmpty()) {
@@ -1622,7 +1447,7 @@ std::optional<CommandLineRun::ExitCode> applyStructuralMutations(const CommandLi
       }
     }
 
-    insertImagesIntoSession(newFiles, beforeOrAfter, anchor, session);
+    session.insertImageFiles(newFiles, beforeOrAfter, anchor, PAGE_VIEW);
   }
 
   if (session.pages->numImages() == 0) {
@@ -1783,28 +1608,6 @@ void emitColorModeProgressJson(const PageInfo& page,
   writeProgressLine(progressJson, QStringLiteral("page"), pageObj);
 }
 
-/** Formats the human-readable summary for --color-mode-detect. */
-QString formatColorModeSummary(const output::ColorModeDetection::Result& result) {
-  QString summary
-      = CommandLineRun::tr("Color mode detected for %n page(s): %1 black and white, %2 color / grayscale, %3 mixed.",
-                           nullptr, result.blackAndWhite + result.colorGrayscale + result.mixed)
-            .arg(result.blackAndWhite)
-            .arg(result.colorGrayscale)
-            .arg(result.mixed);
-  if (result.skipped > 0) {
-    summary += "\n\n"
-               + CommandLineRun::tr("%n page(s) skipped because the steps before the detection have no result yet.",
-                                    nullptr, result.skipped);
-  }
-  if (result.failed > 0) {
-    summary += "\n\n" + CommandLineRun::tr("%n page(s) could not be loaded.", nullptr, result.failed);
-  }
-  if (result.cancelled) {
-    summary += "\n\n" + CommandLineRun::tr("The detection was canceled.");
-  }
-  return summary;
-}
-
 /** Runs --color-mode-detect after the Margins pass; returns false if cancelled. */
 bool runColorModeDetection(const CommandLineRun::Options& options,
                            const ProjectSession& session,
@@ -1856,7 +1659,7 @@ bool runColorModeDetection(const CommandLineRun::Options& options,
       });
   *detectedPages = result.detected;
   *detectionCancelled = result.cancelled;
-  out << formatColorModeSummary(result) << Qt::endl;
+  out << output::ColorModeDetection::summary(result) << Qt::endl;
   return !result.cancelled && !cancel;
 }
 
@@ -2278,18 +2081,11 @@ CommandLineRun::ExitCode CommandLineRun::run(const Options& options,
   }
 
   if (options.saveProject && (session->outFileNameGen.layoutDirection() != layoutDirBeforeApply)) {
-    const Qt::LayoutDirection targetDir = session->outFileNameGen.layoutDirection();
-    session->outFileNameGen.setLayoutDirection(layoutDirBeforeApply);
-    std::vector<ImageId> images;
-    for (const PageInfo& pageInfo : session->pages->toPageSequence(IMAGE_VIEW)) {
-      images.push_back(pageInfo.imageId());
-    }
-    session->outFileNameGen.setLayoutDirectionRenamingFiles(
-        targetDir, images, output::Utils::outputFileDirs(session->outFileNameGen.outDir()));
+    session->renameOutputFilesForLayoutDirection(layoutDirBeforeApply);
   }
 
   if (options.saveProject && !removedPages.empty()) {
-    output::Utils::removePageFiles(session->outFileNameGen, removedPages);
+    session->removeFilesForRemovedPages(removedPages);
   }
 
   const StageSequence& stages = *session->stages;
@@ -2347,35 +2143,17 @@ CommandLineRun::ExitCode CommandLineRun::profileList(QTextStream& out, QTextStre
   root["schemaVersion"] = 1;
 
   // The profile a run without --profile takes, only when it is readable.
-  const std::optional<QString> programProfile = programProfileName();
+  const std::optional<QString> programProfile = DefaultParamsProvider::getInstance().readableProfileName();
   if (programProfile) {
     root["profile"] = *programProfile;
   }
 
   QJsonArray profiles;
-  // Built-in profiles first.
-  for (const BuiltinProfile& builtin : builtinProfiles) {
-    if (!builtin.listed) {
-      continue;
-    }
-    QJsonObject entry;
-    entry["name"] = QLatin1String(builtin.name);
-    entry["source"] = QStringLiteral("built-in");
-    profiles.append(entry);
-  }
-
-  // File profiles, sorted by name; skip names shadowed by the built-ins and unreadable files.
   const std::unique_ptr<DefaultParamsProfileManager> manager = profileManager(profileDir);
-  std::list<QString> fileNames = manager->getProfileList();
-  std::vector<QString> sorted(fileNames.begin(), fileNames.end());
-  std::sort(sorted.begin(), sorted.end());
-  for (const QString& name : sorted) {
-    if (isBuiltinProfileName(name) || !manager->readProfile(name)) {
-      continue;
-    }
+  for (const DefaultParamsProfileManager::ProfileEntry& item : manager->listAvailableProfiles()) {
     QJsonObject entry;
-    entry["name"] = name;
-    entry["source"] = QStringLiteral("file");
+    entry["name"] = item.name;
+    entry["source"] = item.builtin ? QStringLiteral("built-in") : QStringLiteral("file");
     profiles.append(entry);
   }
   root["profiles"] = profiles;
@@ -2576,19 +2354,7 @@ CommandLineRun::ExitCode CommandLineRun::relinkProject(const RelinkOptions& opti
   }
 
   const std::shared_ptr<AbstractRelinker> abstractRelinker = relinker.buildRelinker();
-  session.pages->performRelinking(*abstractRelinker);
-  session.stages->performRelinking(*abstractRelinker);
-  session.outFileNameGen.performRelinking(*abstractRelinker);
-  if (!session.selectedPage.isNull()) {
-    const PageId sel = session.selectedPage.get(PAGE_VIEW);
-    const QString newSelPath
-        = abstractRelinker->substitutionPathFor(RelinkablePath(sel.imageId().filePath(), RelinkablePath::File));
-    if (newSelPath != sel.imageId().filePath()) {
-      ImageId newImageId = sel.imageId();
-      newImageId.setFilePath(newSelPath);
-      session.selectedPage.set(PageId(newImageId, sel.subPage()), PAGE_VIEW);
-    }
-  }
+  session.performRelinking(*abstractRelinker, false);
 
   if (options.saveProject && !session.write(targetProjectFile)) {
     err << projectNotSavableMessage(targetProjectFile) << Qt::endl;
