@@ -16,9 +16,11 @@
 #include <QPainterPath>
 #include <functional>
 
+#include "../GuideSnap.h"
 #include "../Params.h"
 #include "../Settings.h"
 #include "../Utils.h"
+#include "GuideOverlayController.h"
 #include "ImagePresentation.h"
 #include "OptionsWidget.h"
 
@@ -50,7 +52,6 @@ ImageView::ImageView(const std::shared_ptr<Settings>& settings,
       m_alignment(optWidget.alignment()),
       m_leftRightLinked(optWidget.leftRightLinked()),
       m_topBottomLinked(optWidget.topBottomLinked()),
-      m_guidesFreeIndex(0),
       m_contextMenu(new QMenu(this)),
       m_guideUnderMouse(-1),
       m_innerRectVerticalDragModifier(Qt::ControlModifier),
@@ -194,7 +195,7 @@ void ImageView::alignmentChanged(const Alignment& alignment) {
 
   recalcBoxesAndFit(calcHardMarginsMM());
 
-  enableGuidesInteraction(!m_alignment.isNull());
+  m_guideController->setInteractionEnabled(!m_alignment.isNull());
 
   enableMiddleRectInteraction(isShowingMiddleRectEnabled());
 
@@ -266,20 +267,7 @@ void ImageView::onPaint(QPainter& painter, const InteractionState& /*interaction
     painter.drawRect(m_outerRect);
 
     // Draw guides.
-    if (!m_guides.empty()) {
-      painter.setWorldTransform(QTransform());
-
-      QPen guidePen(OverlayStyle::pen(OverlayStyle::secondary(), OverlayStyle::Line::Normal));
-      // Dotted, so that the guides are told apart from the dashed outer box of the same color.
-      guidePen.setStyle(Qt::DotLine);
-      painter.setPen(guidePen);
-      painter.setBrush(Qt::NoBrush);
-
-      for (const auto& idxAndGuide : m_guides) {
-        const QLineF guide(widgetGuideLine(idxAndGuide.first));
-        painter.drawLine(guide);
-      }
-    }
+    m_guideController->paint(painter);
   }
 }  // ImageView::onPaint
 
@@ -647,11 +635,12 @@ void ImageView::setupContextMenuInteraction() {
       ApplicationSettings::getInstance().get(ApplicationSettings::PageLayoutShowMiddleRect));
 
   connect(m_addHorizontalGuideAction, &QAction::triggered, this,
-          [this]() { addHorizontalGuide(widgetToGuideCs().map(m_lastContextMenuPos).y()); });
+          [this]() { m_guideController->addHorizontalGuideAtWidgetPos(m_lastContextMenuPos); });
   connect(m_addVerticalGuideAction, &QAction::triggered, this,
-          [this]() { addVerticalGuide(widgetToGuideCs().map(m_lastContextMenuPos).x()); });
-  connect(m_removeAllGuidesAction, &QAction::triggered, this, &ImageView::removeAllGuides);
-  connect(m_removeGuideUnderMouseAction, &QAction::triggered, this, [this]() { removeGuide(m_guideUnderMouse); });
+          [this]() { m_guideController->addVerticalGuideAtWidgetPos(m_lastContextMenuPos); });
+  connect(m_removeAllGuidesAction, &QAction::triggered, this, [this]() { m_guideController->removeAllGuides(); });
+  connect(m_removeGuideUnderMouseAction, &QAction::triggered, this,
+          [this]() { m_guideController->removeGuide(m_guideUnderMouse); });
   connect(m_showMiddleRectAction, &QAction::toggled, this, [this](bool checked) {
     if (!m_alignment.isNull() && !m_nullContentRect) {
       enableMiddleRectInteraction(checked);
@@ -675,11 +664,11 @@ void ImageView::onContextMenuEvent(QContextMenuEvent* event, InteractionState& i
     return;
   }
 
-  m_guideUnderMouse = getGuideUnderMouse(eventPos, interaction);
+  m_guideUnderMouse = m_guideController->guideUnderMouse(eventPos, interaction);
   if (m_guideUnderMouse == -1) {
     m_addHorizontalGuideAction->setVisible(true);
     m_addVerticalGuideAction->setVisible(true);
-    m_removeAllGuidesAction->setVisible(!m_guides.empty());
+    m_removeAllGuidesAction->setVisible(!m_guideController->empty());
     m_removeGuideUnderMouseAction->setVisible(false);
     m_guideActionsSeparator->setVisible(!m_nullContentRect);
     m_showMiddleRectAction->setVisible(!m_nullContentRect);
@@ -698,67 +687,19 @@ void ImageView::onContextMenuEvent(QContextMenuEvent* event, InteractionState& i
 }
 
 void ImageView::setupGuides() {
-  const std::vector<Guide> guides(m_settings->guides());
-  for (const Guide& guide : guides) {
-    m_guides[m_guidesFreeIndex] = guide;
-    setupGuideInteraction(m_guidesFreeIndex++);
-  }
-}
+  GuideOverlayController::Host host;
+  host.settings = m_settings;
+  host.isAlignmentNull = [this]() { return m_alignment.isNull(); };
+  host.outerRect = [this]() { return m_outerRect; };
+  host.viewportRect = [this]() { return viewport()->rect(); };
+  host.widgetToVirtual = [this]() { return widgetToVirtual(); };
+  host.virtualToWidget = [this]() { return virtualToWidget(); };
+  host.virtualToOutputMmScale = [this]() { return virtualToOutputMmScale(); };
+  host.attachHandler = [this](InteractionHandler& handler) { makeLastFollower(handler); };
+  host.updateViewport = [this]() { updateViewport(); };
 
-void ImageView::addHorizontalGuide(double y) {
-  if (m_alignment.isNull()) {
-    return;
-  }
-
-  m_guides[m_guidesFreeIndex] = Guide(Qt::Horizontal, y);
-  setupGuideInteraction(m_guidesFreeIndex++);
-
-  updateViewport();
-  syncGuidesSettings();
-}
-
-void ImageView::addVerticalGuide(double x) {
-  if (m_alignment.isNull()) {
-    return;
-  }
-
-  m_guides[m_guidesFreeIndex] = Guide(Qt::Vertical, x);
-  setupGuideInteraction(m_guidesFreeIndex++);
-
-  updateViewport();
-  syncGuidesSettings();
-}
-
-void ImageView::removeAllGuides() {
-  if (m_alignment.isNull()) {
-    return;
-  }
-
-  m_draggableGuideHandlers.clear();
-  m_draggableGuides.clear();
-
-  m_guides.clear();
-  m_guidesFreeIndex = 0;
-
-  updateViewport();
-  syncGuidesSettings();
-}
-
-void ImageView::removeGuide(const int index) {
-  if (m_alignment.isNull()) {
-    return;
-  }
-  if (m_guides.find(index) == m_guides.end()) {
-    return;
-  }
-
-  m_draggableGuideHandlers.erase(index);
-  m_draggableGuides.erase(index);
-
-  m_guides.erase(index);
-
-  updateViewport();
-  syncGuidesSettings();
+  m_guideController = std::make_unique<GuideOverlayController>(std::move(host));
+  m_guideController->loadFromSettings();
 }
 
 QPointF ImageView::virtualToOutputMmScale() const {
@@ -766,117 +707,6 @@ QPointF ImageView::virtualToOutputMmScale() const {
   const double sx = virtToMm.map(QLineF(0.0, 0.0, 1.0, 0.0)).length() * m_scaleFactor;
   const double sy = virtToMm.map(QLineF(0.0, 0.0, 0.0, 1.0)).length() * m_scaleFactor;
   return QPointF(sx, sy);
-}
-
-QTransform ImageView::widgetToGuideCs() const {
-  const QPointF scale = virtualToOutputMmScale();
-  QTransform xform(widgetToVirtual());
-  xform *= QTransform().translate(-m_outerRect.center().x(), -m_outerRect.center().y());
-  xform *= QTransform::fromScale(scale.x(), scale.y());
-  return xform;
-}
-
-QTransform ImageView::guideToWidgetCs() const {
-  return widgetToGuideCs().inverted();
-}
-
-void ImageView::syncGuidesSettings() {
-  std::vector<Guide> guides;
-  guides.reserve(m_guides.size());
-  for (const auto& idxAndGuide : m_guides) {
-    guides.emplace_back(idxAndGuide.second);
-  }
-  m_settings->setGuides(guides);
-}
-
-void ImageView::setupGuideInteraction(const int index) {
-  m_draggableGuides[index].setProximityPriority(1);
-  m_draggableGuides[index].setPositionCallback(std::bind(&ImageView::guidePosition, this, index));
-  m_draggableGuides[index].setMoveRequestCallback(
-      std::bind(&ImageView::guideMoveRequest, this, index, std::placeholders::_1));
-  m_draggableGuides[index].setDragFinishedCallback(std::bind(&ImageView::guideDragFinished, this));
-
-  const Qt::CursorShape cursorShape
-      = (m_guides[index].getOrientation() == Qt::Horizontal) ? Qt::SplitVCursor : Qt::SplitHCursor;
-  m_draggableGuideHandlers[index].setObject(&m_draggableGuides[index]);
-  m_draggableGuideHandlers[index].setProximityCursor(cursorShape);
-  m_draggableGuideHandlers[index].setInteractionCursor(cursorShape);
-  m_draggableGuideHandlers[index].setProximityStatusTip(tr("Drag the guide."));
-  m_draggableGuideHandlers[index].setKeyboardModifiers({Qt::ControlModifier | Qt::AltModifier});
-
-  if (!m_alignment.isNull()) {
-    makeLastFollower(m_draggableGuideHandlers[index]);
-  }
-}
-
-QLineF ImageView::guidePosition(const int index) const {
-  return widgetGuideLine(index);
-}
-
-void ImageView::guideMoveRequest(const int index, QLineF line) {
-  const QRectF validArea(virtualToWidget().mapRect(m_outerRect));
-
-  // Limit movement.
-  if (m_guides[index].getOrientation() == Qt::Horizontal) {
-    const double linePos = line.y1();
-    const double top = validArea.top() - linePos;
-    const double bottom = linePos - validArea.bottom();
-    if (top > 0.0) {
-      line.translate(0.0, top);
-    } else if (bottom > 0.0) {
-      line.translate(0.0, -bottom);
-    }
-  } else {
-    const double linePos = line.x1();
-    const double left = validArea.left() - linePos;
-    const double right = linePos - validArea.right();
-    if (left > 0.0) {
-      line.translate(left, 0.0);
-    } else if (right > 0.0) {
-      line.translate(-right, 0.0);
-    }
-  }
-
-  m_guides[index] = widgetToGuideCs().map(line);
-  updateViewport();
-}
-
-void ImageView::guideDragFinished() {
-  syncGuidesSettings();
-}
-
-QLineF ImageView::widgetGuideLine(const int index) const {
-  const QRectF widgetRect(viewport()->rect());
-  const Guide& guide = m_guides.at(index);
-  QLineF guideLine = guideToWidgetCs().map(guide);
-  if (guide.getOrientation() == Qt::Horizontal) {
-    guideLine = QLineF(widgetRect.left(), guideLine.y1(), widgetRect.right(), guideLine.y2());
-  } else {
-    guideLine = QLineF(guideLine.x1(), widgetRect.top(), guideLine.x2(), widgetRect.bottom());
-  }
-  return guideLine;
-}
-
-int ImageView::getGuideUnderMouse(const QPointF& screenMousePos, const InteractionState& state) const {
-  for (const auto& idxAndGuide : m_guides) {
-    const QLineF guide(widgetGuideLine(idxAndGuide.first));
-    if (Proximity::pointAndLineSegment(screenMousePos, guide) <= state.proximityThreshold()) {
-      return idxAndGuide.first;
-    }
-  }
-  return -1;
-}
-
-void ImageView::enableGuidesInteraction(const bool state) {
-  if (state) {
-    for (auto& idxAndGuideHandler : m_draggableGuideHandlers) {
-      makeLastFollower(idxAndGuideHandler.second);
-    }
-  } else {
-    for (auto& idxAndGuideHandler : m_draggableGuideHandlers) {
-      idxAndGuideHandler.second.unlink();
-    }
-  }
 }
 
 void ImageView::innerRectMoveRequest(const QPointF& mousePos, const Qt::KeyboardModifiers mask) {
@@ -914,97 +744,10 @@ Proximity ImageView::rectProximity(const QRectF& box, const QPointF& mousePos) c
 
 void ImageView::onMouseDoubleClickEvent(QMouseEvent* event, InteractionState& /*interaction*/) {
   if (event->button() == Qt::LeftButton) {
-    if (!m_alignment.isNull() && !m_guides.empty()) {
+    if (!m_alignment.isNull() && !m_guideController->empty()) {
       attachContentToNearestGuide(QPointF(0.5, 0.5) + event->pos(), event->modifiers());
     }
   }
-}
-
-double ImageView::guidePosInVirtual(const Guide& guide) const {
-  const QPointF scale = virtualToOutputMmScale();
-  if (guide.getOrientation() == Qt::Vertical) {
-    return (scale.x() > 0.0) ? (guide.getPosition() / scale.x() + m_outerRect.center().x()) : m_outerRect.center().x();
-  }
-  return (scale.y() > 0.0) ? (guide.getPosition() / scale.y() + m_outerRect.center().y()) : m_outerRect.center().y();
-}
-
-QPointF ImageView::findNearestGuideDelta(const QRectF& foundAreaInVirtual, const Qt::KeyboardModifiers mask) const {
-  const bool onlyHorizontalDirection = (mask == m_innerRectHorizontalDragModifier);
-  const bool onlyVerticalDirection = (mask == m_innerRectVerticalDragModifier);
-  const bool bothDirections = (mask == (m_innerRectVerticalDragModifier | m_innerRectHorizontalDragModifier));
-
-  QPointF delta;
-  double minDistX = std::numeric_limits<double>::max();
-  double minDistY = std::numeric_limits<double>::max();
-  for (const auto& idxAndGuide : m_guides) {
-    const Guide& guide = idxAndGuide.second;
-    if (guide.getOrientation() == Qt::Vertical) {
-      if (onlyVerticalDirection) {
-        continue;
-      }
-
-      const double guideX = guidePosInVirtual(guide);
-      const double diffLeft = guideX - foundAreaInVirtual.left();
-      const double diffRight = guideX - foundAreaInVirtual.right();
-      const double diff = (std::abs(diffLeft) <= std::abs(diffRight)) ? diffLeft : diffRight;
-      const double dist = std::abs(diff);
-      const double minDist = bothDirections ? minDistX : std::min(minDistX, minDistY);
-      if (dist < minDist) {
-        minDistX = dist;
-        delta.setX(diff);
-        if (!bothDirections) {
-          delta.setY(0.0);
-        }
-      }
-    } else {
-      if (onlyHorizontalDirection) {
-        continue;
-      }
-
-      const double guideY = guidePosInVirtual(guide);
-      const double diffTop = guideY - foundAreaInVirtual.top();
-      const double diffBottom = guideY - foundAreaInVirtual.bottom();
-      const double diff = (std::abs(diffTop) <= std::abs(diffBottom)) ? diffTop : diffBottom;
-      const double dist = std::abs(diff);
-      const double minDist = bothDirections ? minDistY : std::min(minDistX, minDistY);
-      if (dist < minDist) {
-        minDistY = dist;
-        delta.setY(diff);
-        if (!bothDirections) {
-          delta.setX(0.0);
-        }
-      }
-    }
-  }
-  return delta;
-}
-
-QPointF ImageView::adjustGuideSnapDelta(QPointF delta) const {
-  QRectF correctedMiddleRect = m_middleRect;
-  correctedMiddleRect.translate(-delta);
-  correctedMiddleRect |= m_innerRect;
-
-  // Compensate center shift when the middle rect grows under centered/auto alignment; edge-aligned
-  // pages anchor directly at that edge so no extra shift compensation applies.
-  const bool centerCompX
-      = (m_alignment.horizontal() != Alignment::LEFT) && (m_alignment.horizontal() != Alignment::RIGHT);
-  const bool centerCompY = (m_alignment.vertical() != Alignment::TOP) && (m_alignment.vertical() != Alignment::BOTTOM);
-  const double xCorrection
-      = centerCompX ? std::copysign(std::max(0.0, correctedMiddleRect.width() - m_middleRect.width()), delta.x()) : 0.0;
-  const double yCorrection
-      = centerCompY ? std::copysign(std::max(0.0, correctedMiddleRect.height() - m_middleRect.height()), delta.y())
-                    : 0.0;
-  delta.setX(delta.x() + xCorrection);
-  delta.setY(delta.y() + yCorrection);
-
-  correctedMiddleRect.translate(-xCorrection, -yCorrection);
-  correctedMiddleRect |= m_innerRect;
-
-  const double excessX = std::max(0.0, correctedMiddleRect.width() - m_outerRect.width());
-  const double excessY = std::max(0.0, correctedMiddleRect.height() - m_outerRect.height());
-  delta.setX(delta.x() - std::copysign(std::min(std::abs(delta.x()), excessX), delta.x()));
-  delta.setY(delta.y() - std::copysign(std::min(std::abs(delta.y()), excessY), delta.y()));
-  return delta;
 }
 
 void ImageView::attachContentToNearestGuide(const QPointF& pos, const Qt::KeyboardModifiers mask) {
@@ -1023,12 +766,21 @@ void ImageView::attachContentToNearestGuide(const QPointF& pos, const Qt::Keyboa
     return;
   }
 
-  QPointF delta = findNearestGuideDelta(foundAreaInVirtual, mask);
+  guide_snap::AxisMode axisMode = guide_snap::AxisMode::NearestSingle;
+  if (mask == (m_innerRectVerticalDragModifier | m_innerRectHorizontalDragModifier)) {
+    axisMode = guide_snap::AxisMode::BothAxes;
+  } else if (mask == m_innerRectHorizontalDragModifier) {
+    axisMode = guide_snap::AxisMode::HorizontalOnly;
+  } else if (mask == m_innerRectVerticalDragModifier) {
+    axisMode = guide_snap::AxisMode::VerticalOnly;
+  }
+
+  QPointF delta = m_guideController->findNearestSnapDelta(foundAreaInVirtual, axisMode);
   if (delta.isNull()) {
     return;
   }
 
-  delta = adjustGuideSnapDelta(delta);
+  delta = guide_snap::adjustGuideSnapDelta(delta, m_middleRect, m_innerRect, m_outerRect, m_alignment);
 
   // Move the page content.
   dragInitiated(virtualToWidget().map(QPointF(0, 0)));

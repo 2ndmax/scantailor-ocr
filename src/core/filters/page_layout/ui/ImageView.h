@@ -5,7 +5,6 @@
 #define SCANTAILOR_PAGE_LAYOUT_IMAGEVIEW_H_
 
 #include <ContentMask.h>
-#include <interaction/DraggableLineSegment.h>
 #include <interaction/RectHandleGeometry.h>
 
 #include <QMenu>
@@ -15,10 +14,8 @@
 #include <QSizeF>
 #include <QTransform>
 #include <memory>
-#include <unordered_map>
 
 #include "../Alignment.h"
-#include "../Guide.h"
 #include "DragHandler.h"
 #include "DraggableObject.h"
 #include "ImageTransformation.h"
@@ -31,6 +28,7 @@
 class Margins;
 
 namespace page_layout {
+class GuideOverlayController;
 class OptionsWidget;
 class Settings;
 
@@ -153,41 +151,7 @@ class ImageView : public ImageViewBase, private InteractionHandler {
 
   void setupGuides();
 
-  void addHorizontalGuide(double y);
-
-  void addVerticalGuide(double x);
-
-  void removeAllGuides();
-
-  void removeGuide(int index);
-
-  QTransform widgetToGuideCs() const;
-
-  QTransform guideToWidgetCs() const;
-
-  void syncGuidesSettings();
-
-  void setupGuideInteraction(int index);
-
-  QLineF guidePosition(int index) const;
-
-  void guideMoveRequest(int index, QLineF line);
-
-  void guideDragFinished();
-
-  QLineF widgetGuideLine(int index) const;
-
-  int getGuideUnderMouse(const QPointF& screenMousePos, const InteractionState& state) const;
-
-  void enableGuidesInteraction(bool state);
-
   QPointF virtualToOutputMmScale() const;
-
-  double guidePosInVirtual(const Guide& guide) const;
-
-  QPointF findNearestGuideDelta(const QRectF& foundAreaInVirtual, Qt::KeyboardModifiers mask) const;
-
-  QPointF adjustGuideSnapDelta(QPointF delta) const;
 
   Proximity rectProximity(const QRectF& box, const QPointF& mousePos) const;
 
@@ -287,12 +251,8 @@ class ImageView : public ImageViewBase, private InteractionHandler {
   bool m_leftRightLinked;
   bool m_topBottomLinked;
 
-  /** Guides settings. */
-  std::unordered_map<int, Guide> m_guides;
-  int m_guidesFreeIndex;
-
-  std::unordered_map<int, DraggableLineSegment> m_draggableGuides;
-  std::unordered_map<int, ObjectDragHandler> m_draggableGuideHandlers;
+  /** Guides overlay & snap controller. */
+  std::unique_ptr<GuideOverlayController> m_guideController;
 
   QMenu* m_contextMenu;
   QAction* m_addHorizontalGuideAction;

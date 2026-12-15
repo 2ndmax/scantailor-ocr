@@ -6,8 +6,10 @@ add_processing_filter(page_layout
     Alignment.cpp Alignment.h
     OrderBySizeProvider.cpp OrderBySizeProvider.h
     Guide.cpp Guide.h
+    GuideSnap.h
   UI
     AlignmentControls.h MarginPair.h
+    GuideOverlayController.cpp GuideOverlayController.h
     Thumbnail.cpp Thumbnail.h
     ApplyDialog.h
     ApplyMarginsDialog.h
