@@ -10,20 +10,14 @@
 
 #include <filters/page_layout/ui/AlignmentControls.h>
 #include <filters/page_layout/ui/MarginPair.h>
-#include <QButtonGroup>
-#include <QPointer>
-#include <QTimer>
 #include <QWidget>
-#include <list>
-#include <set>
-#include <utility>
-#include <vector>
+#include <memory>
 
 #include "DefaultParams.h"
-#include "DefaultParamsProfileManager.h"
 #include "OrthogonalRotation.h"
 #include "ui_DefaultParamsDialog.h"
 
+class DefaultParamsProfileController;
 class ExportFormatsPanel;
 class OcrPanel;
 class PdfCompressionPanel;
@@ -34,15 +28,13 @@ class DefaultParamsDialog : public QDialog, private Ui::DefaultParamsDialog {
  public:
   explicit DefaultParamsDialog(QWidget* parent = nullptr);
 
-  ~DefaultParamsDialog() override = default;
+  ~DefaultParamsDialog() override;
 
   /** Commits the changes, unless the question about saving the profile is canceled. */
   void accept() override;
 
  protected:
   void showEvent(QShowEvent* event) override;
-
-  bool eventFilter(QObject* watched, QEvent* event) override;
 
  private slots:
 
@@ -106,20 +98,8 @@ class DefaultParamsDialog : public QDialog, private Ui::DefaultParamsDialog {
 
   void despeckleSliderValueChanged(int value);
 
-  void profileChanged(int index);
-
-  void profileSavePressed();
-
-  void profileDeletePressed();
-
  private:
   output::BlackWhiteOptions::MethodValues methodValuesInFields() const;
-
-  /** Applies the chosen profile; false if the user canceled. */
-  bool commitChanges();
-
-  /** Whether \p params are what the profile file of \p profile holds. */
-  bool isSavedInProfile(const DefaultParams& params, const QString& profile) const;
 
   // The color mode of the pressed mode button.
   output::ColorMode currentColorMode() const;
@@ -164,18 +144,6 @@ class DefaultParamsDialog : public QDialog, private Ui::DefaultParamsDialog {
   /** The profile to use or to save: as loaded while nothing was changed, else from the fields. */
   std::unique_ptr<DefaultParams> currentParams() const;
 
-  bool isProfileNameReserved(const QString& name);
-
-  // Fixed profiles (Default, Minimal) show a hint in place of Save and Delete. Their settings keep
-  // their look but can't be changed; a click on one makes the hint blink.
-  void setProfileReadOnly(bool readOnly);
-
-  void setupReadOnlyCovers();
-
-  void highlightReadOnlyHint();
-
-  void advanceHintBlink();
-
   void setupIcons();
 
   void fitToContents();
@@ -188,7 +156,6 @@ class DefaultParamsDialog : public QDialog, private Ui::DefaultParamsDialog {
   page_layout::MarginPair m_verticalMargins;
   OrthogonalRotation m_orthogonalRotation;
   page_layout::AlignmentControls m_alignmentControls;
-  DefaultParamsProfileManager m_profileManager;
   // The output resolution shown before the current editing, restored after an invalid value.
   int m_outputDpi = 600;
   output::EnhancementControls m_enhancements;
@@ -206,11 +173,9 @@ class DefaultParamsDialog : public QDialog, private Ui::DefaultParamsDialog {
   // apart, as the list shows the one of the chosen color mode.
   int m_textColorReduction = 0;
   bool m_pagePosterize = false;
-  int m_customProfileItemIdx;
   Units m_currentUnits;
   std::unique_ptr<DefaultParams> m_loadedParams;
   QString m_shownAfterLoad;
-  std::set<QString> m_reservedProfileNames;
   TiffCompressionPanel* m_tiffCompressionPanel = nullptr;
   ExportFormatsPanel* m_exportFormatsPanel = nullptr;
   PdfCompressionPanel* m_pdfCompressionPanel = nullptr;
@@ -218,13 +183,7 @@ class DefaultParamsDialog : public QDialog, private Ui::DefaultParamsDialog {
   // Greyed out while the formats of the profile don't use them, as in the Export step.
   QWidget* m_ocrGroup = nullptr;
   QWidget* m_pdfCompressionGroup = nullptr;
-  // The widgets holding the settings of the tabs, and the covers over them for fixed profiles.
-  std::vector<QWidget*> m_settingsAreas;
-  std::vector<QWidget*> m_readOnlyCovers;
-  // The settings taken out of the keyboard focus chain while a fixed profile is shown.
-  std::vector<std::pair<QPointer<QWidget>, Qt::FocusPolicy>> m_focusPoliciesBeforeReadOnly;
-  QTimer m_hintBlinkTimer;
-  int m_hintBlinkStep = 0;
+  std::unique_ptr<DefaultParamsProfileController> m_profileController;
 
   ConnectionManager m_links;
 };

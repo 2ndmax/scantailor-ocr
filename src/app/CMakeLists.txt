@@ -38,6 +38,7 @@ set(app_lib_sources
     MainWindow.cpp MainWindow.h
     StatusBarPanel.cpp StatusBarPanel.h
     DefaultParamsDialog.cpp DefaultParamsDialog.h
+    DefaultParamsProfileController.cpp DefaultParamsProfileController.h
     ExportView.cpp ExportView.h
     ExportFormatsPanel.cpp ExportFormatsPanel.h
     PdfCompressionPanel.cpp PdfCompressionPanel.h

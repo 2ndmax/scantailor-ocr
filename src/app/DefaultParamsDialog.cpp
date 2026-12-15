@@ -3,7 +3,6 @@
 
 #include "DefaultParamsDialog.h"
 
-#include <ApplicationSettings.h>
 #include <core/gui/IconProvider.h>
 #include <filters/deskew/Params.h>
 #include <filters/output/ColorParams.h>
@@ -15,36 +14,27 @@
 #include <filters/page_split/LayoutType.h>
 
 #include <QCoreApplication>
-#include <QDomDocument>
-#include <QHelpEvent>
-#include <QKeyEvent>
 #include <QLineEdit>
 #include <QLocale>
-#include <QMouseEvent>
 #include <QScreen>
 #include <QScrollArea>
 #include <QSignalBlocker>
 #include <QStackedWidget>
 #include <QStyle>
-#include <QWheelEvent>
 #include <QWindow>
 #include <QtWidgets/QButtonGroup>
-#include <QtWidgets/QMessageBox>
-#include <QtWidgets/QToolTip>
 #include <algorithm>
 #include <cassert>
 #include <cmath>
 #include <functional>
-#include <iterator>
 #include <memory>
 #include <vector>
 
 #include "CollapsibleGroupBox.h"
 #include "CoreUtils.h"
-#include "DefaultParamsProvider.h"
+#include "DefaultParamsProfileController.h"
 #include "ExportFormatsPanel.h"
 #include "OcrPanel.h"
-#include "PathNames.h"
 #include "PdfCompressionPanel.h"
 #include "TiffCompressionPanel.h"
 #include "UnitsProvider.h"
@@ -55,74 +45,9 @@ using namespace page_split;
 using namespace output;
 using namespace page_layout;
 
-namespace {
-// Lies over the settings of a tab while a fixed profile is shown. The settings keep their look, so
-// what the profile chose stays readable, but the mouse reaches this cover instead of them. The
-// wheel still scrolls the tab, and tool tips still show.
-class ReadOnlyCover : public QWidget {
- public:
-  ReadOnlyCover(QWidget* covered, std::function<void()> onClick) : QWidget(covered), m_onClick(std::move(onClick)) {
-    covered->installEventFilter(this);
-    setGeometry(covered->rect());
-    hide();
-  }
-
- protected:
-  bool eventFilter(QObject* watched, QEvent* event) override {
-    if ((watched == parentWidget()) && (event->type() == QEvent::Resize)) {
-      setGeometry(parentWidget()->rect());
-    }
-    return false;
-  }
-
-  bool event(QEvent* event) override {
-    if (event->type() == QEvent::ToolTip) {
-      showToolTipOfSettingBelow(static_cast<QHelpEvent*>(event));
-      return true;
-    }
-    return QWidget::event(event);
-  }
-
-  // Double clicks arrive here too.
-  void mousePressEvent(QMouseEvent* /*event*/) override { m_onClick(); }
-
-  // Ignored, the wheel goes on to the scroll area below.
-  void wheelEvent(QWheelEvent* event) override { event->ignore(); }
-
- private:
-  void showToolTipOfSettingBelow(const QHelpEvent* event) {
-    // childAt() passes over widgets transparent for the mouse, so the cover is made so for a moment.
-    setAttribute(Qt::WA_TransparentForMouseEvents, true);
-    QWidget* widget = parentWidget()->childAt(mapToParent(event->pos()));
-    setAttribute(Qt::WA_TransparentForMouseEvents, false);
-    for (; widget && (widget != parentWidget()); widget = widget->parentWidget()) {
-      if (!widget->toolTip().isEmpty()) {
-        QToolTip::showText(event->globalPos(), widget->toolTip(), widget);
-        return;
-      }
-    }
-    QToolTip::hideText();
-  }
-
-  std::function<void()> m_onClick;
-};
-
-QString readOnlyHintStyle(const bool accent) {
-  if (accent) {
-    return QStringLiteral(
-        "QLabel { border: none; border-left: 3px solid palette(highlight);"
-        " background-color: transparent; color: palette(highlight); padding: 2px 6px 2px 8px; }");
-  }
-  return QStringLiteral(
-      "QLabel { border: none; border-left: 3px solid palette(highlight);"
-      " background-color: transparent; padding: 2px 6px 2px 8px; }");
-}
-}  // namespace
-
 DefaultParamsDialog::DefaultParamsDialog(QWidget* parent)
     : QDialog(parent), m_currentUnits(MILLIMETRES), m_links([this] { setupUiConnections(); }) {
   setupUi(this);
-  readOnlyProfileHint->setStyleSheet(readOnlyHintStyle(false));
   setupOutputPanels();
   CollapsibleGroupBox::styleGroupBoxes(this);
   setupIcons();
@@ -169,27 +94,6 @@ DefaultParamsDialog::DefaultParamsDialog(QWidget* parent)
     WidgetUtils::setNumberFieldWidth(spinBox, -100, 0);
   }
 
-  m_reservedProfileNames.insert("Default");
-  m_reservedProfileNames.insert("Minimal");
-  m_reservedProfileNames.insert("Custom");
-
-  profileCB->addItem(tr("Default"), "Default");
-  profileCB->addItem(tr("Minimal"), "Minimal");
-  const std::list<QString> profileList = m_profileManager.getProfileList();
-  for (const QString& profileName : profileList) {
-    if (!isProfileNameReserved(profileName)) {
-      profileCB->addItem(profileName, profileName);
-    }
-  }
-  m_customProfileItemIdx = profileCB->count();
-  profileCB->addItem(tr("Custom"), "Custom");
-  // The name typed for Custom is saved with the Save button or Enter, never added as an item by the box.
-  profileCB->setInsertPolicy(QComboBox::NoInsert);
-
-  m_reservedProfileNames.insert(profileCB->itemText(profileCB->findData("Default")));
-  m_reservedProfileNames.insert(profileCB->itemText(profileCB->findData("Minimal")));
-  m_reservedProfileNames.insert(profileCB->itemText(profileCB->findData("Custom")));
-
   m_verticalMargins.setup(topMarginSpinBox, bottomMarginSpinBox, topBottomLink);
   m_horizontalMargins.setup(leftMarginSpinBox, rightMarginSpinBox, leftRightLink);
 
@@ -204,15 +108,19 @@ DefaultParamsDialog::DefaultParamsDialog(QWidget* parent)
   despeckleSlider->setMinimum(qRound(1.0 * 10));
   despeckleSlider->setMaximum(qRound(3.0 * 10));
 
-  setupReadOnlyCovers();
-  m_hintBlinkTimer.setSingleShot(true);
-  connect(&m_hintBlinkTimer, &QTimer::timeout, this, &DefaultParamsDialog::advanceHintBlink);
-
-  const int index = profileCB->findData(DefaultParamsProvider::getInstance().getProfileName());
-  if (index != -1) {
-    profileCB->setCurrentIndex(index);
-  }
-  profileChanged(profileCB->currentIndex());
+  DefaultParamsProfileController::Host profileHost{
+      this,
+      tabWidget,
+      profileCB,
+      profileSaveButton,
+      profileDeleteButton,
+      readOnlyProfileHint,
+      &m_links,
+      [this](const DefaultParams& params) { loadParams(params); },
+      [this] { return currentParams(); },
+  };
+  m_profileController = std::make_unique<DefaultParamsProfileController>(std::move(profileHost), this);
+  m_profileController->initialize();
 
   connect(binarizationOptions, &QStackedWidget::currentChanged, this,
           &DefaultParamsDialog::updateBinarizationPageSizes);
@@ -220,6 +128,8 @@ DefaultParamsDialog::DefaultParamsDialog(QWidget* parent)
 
   setupUiConnections();
 }
+
+DefaultParamsDialog::~DefaultParamsDialog() = default;
 
 void DefaultParamsDialog::updateBinarizationPageSizes() {
   // Only the page of the chosen method counts for the height, so the smoothing options follow
@@ -240,24 +150,6 @@ void DefaultParamsDialog::showEvent(QShowEvent* event) {
     m_fittedToContents = true;
     fitToContents();
   }
-}
-
-bool DefaultParamsDialog::eventFilter(QObject* watched, QEvent* event) {
-  // Enter in the name field of Custom saves the profile instead of closing the dialog. Caught
-  // before the field itself sees it, which would select an item of the same name.
-  if ((event->type() == QEvent::KeyPress) && profileCB->isEditable() && (watched == profileCB->lineEdit())) {
-    const int key = static_cast<QKeyEvent*>(event)->key();
-    if ((key == Qt::Key_Return) || (key == Qt::Key_Enter)) {
-      profileSavePressed();
-      return true;
-    }
-  }
-  if (((event->type() == QEvent::Shortcut) || (event->type() == QEvent::ShortcutOverride))
-      && (watched != profileCB->lineEdit())) {
-    event->accept();
-    return true;
-  }
-  return QDialog::eventFilter(watched, event);
 }
 
 void DefaultParamsDialog::fitToContents() {
@@ -559,9 +451,7 @@ void DefaultParamsDialog::setupUiConnections() {
   m_links.bind(dewarpingMethodBox, &QComboBox::activated, this, &DefaultParamsDialog::dewarpingModeChanged);
   m_links.bind(depthPerceptionSlider, &QAbstractSlider::valueChanged, this,
                &DefaultParamsDialog::depthPerceptionChangedSlot);
-  m_links.bind(profileCB, &QComboBox::currentIndexChanged, this, &DefaultParamsDialog::profileChanged);
-  m_links.bind(profileSaveButton, &QAbstractButton::clicked, this, &DefaultParamsDialog::profileSavePressed);
-  m_links.bind(profileDeleteButton, &QAbstractButton::clicked, this, &DefaultParamsDialog::profileDeletePressed);
+  m_profileController->bindConnections(m_links);
   m_links.bind(colorSegmentationCB, &QAbstractButton::clicked, this, &DefaultParamsDialog::colorSegmentationToggled);
   m_links.bind(colorReductionCB, qOverload<int>(&QComboBox::currentIndexChanged), this,
                &DefaultParamsDialog::colorReductionChanged);
@@ -742,14 +632,6 @@ void DefaultParamsDialog::colorForegroundToggled(bool checked) {
   output::controls::updateSplittingEnabled<Ui::DefaultParamsDialog>(*this, splittingCB->isChecked(), false);
 }
 
-namespace {
-QString paramsAsXml(const DefaultParams& params) {
-  QDomDocument doc;
-  doc.appendChild(params.toXml(doc, "profile"));
-  return doc.toString();
-}
-}  // namespace
-
 void DefaultParamsDialog::loadParams(const DefaultParams& stored) {
   auto block = m_links.block();
 
@@ -768,7 +650,7 @@ void DefaultParamsDialog::loadParams(const DefaultParams& stored) {
   updateProcessingDisplay(params.processingOptions);
 
   m_loadedParams = std::make_unique<DefaultParams>(stored);
-  m_shownAfterLoad = paramsAsXml(*buildParams());
+  m_shownAfterLoad = DefaultParamsProfileController::paramsAsXml(*buildParams());
 }
 
 void DefaultParamsDialog::updateProcessingDisplay(const ProcessingOptions& options) {
@@ -997,306 +879,19 @@ void DefaultParamsDialog::depthPerceptionChangedSlot(const int val) {
   WidgetUtils::showSliderValue(depthPerceptionSlider, depthPerceptionValueLabel, 0.1 * val);
 }
 
-void DefaultParamsDialog::profileChanged(const int index) {
-  profileCB->setEditable(index == m_customProfileItemIdx);
-  if (index == m_customProfileItemIdx) {
-    profileCB->setEditText(profileCB->currentText());
-    // The field is created anew each time the box becomes editable.
-    profileCB->lineEdit()->installEventFilter(this);
-    profileCB->lineEdit()->selectAll();
-    profileCB->setFocus();
-    profileSaveButton->setEnabled(true);
-    profileDeleteButton->setEnabled(false);
-    setProfileReadOnly(false);
-
-    // Custom is kept in a profile file of its own; otherwise it starts from the values shown.
-    if (DefaultParamsProvider::getInstance().getProfileName() == "Custom") {
-      loadParams(DefaultParamsProvider::getInstance().getParams());
-    } else if (std::unique_ptr<DefaultParams> custom = m_profileManager.readProfile("Custom")) {
-      loadParams(*custom);
-    } else {
-      // The dialog is part of the application, which the tests don't reach; the conversion is tested
-      // in TestUnits.
-      loadParams(*currentParams());
-    }
-  } else if (profileCB->currentData().toString() == "Default") {
-    setProfileReadOnly(true);
-
-    std::unique_ptr<DefaultParams> defaultProfile = m_profileManager.createDefaultProfile();
-    loadParams(*defaultProfile);
-  } else if (profileCB->currentData().toString() == "Minimal") {
-    setProfileReadOnly(true);
-
-    std::unique_ptr<DefaultParams> minimalProfile = m_profileManager.createMinimalProfile();
-    loadParams(*minimalProfile);
-  } else {
-    const QString profileName = profileCB->currentData().toString();
-    DefaultParamsProfileManager::LoadStatus loadStatus;
-
-    std::unique_ptr<DefaultParams> profile = m_profileManager.readProfile(profileName, &loadStatus);
-    if (loadStatus == DefaultParamsProfileManager::SUCCESS) {
-      profileSaveButton->setEnabled(true);
-      profileDeleteButton->setEnabled(true);
-      setProfileReadOnly(false);
-
-      loadParams(*profile);
-    } else {
-      if (loadStatus == DefaultParamsProfileManager::INCOMPATIBLE_VERSION_ERROR) {
-        const int result = QMessageBox::warning(
-            this, tr("Error"), tr("The profile file is not compatible with the current application version. Remove?"),
-            QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes);
-        if (result == QMessageBox::Yes) {
-          m_profileManager.deleteProfile(profileName);
-        }
-      } else {
-        QMessageBox::critical(this, tr("Error"), tr("Error loading the profile."));
-      }
-      profileCB->setCurrentIndex(0);
-      profileCB->removeItem(index);
-      m_customProfileItemIdx--;
-
-      setProfileReadOnly(true);
-
-      std::unique_ptr<DefaultParams> defaultProfile = m_profileManager.createDefaultProfile();
-      loadParams(*defaultProfile);
-    }
-  }
-}
-
-void DefaultParamsDialog::profileSavePressed() {
-  auto block = m_links.block();
-
-  // Custom under its own name is a profile of its own, which is kept for the next start.
-  // File names don't depend on case on Windows and macOS, so neither does the name.
-  const QString name = profileCB->currentText().trimmed();
-  const bool isCustomItem = (profileCB->currentIndex() == m_customProfileItemIdx);
-  const bool customUnderItsName
-      = isCustomItem
-        && ((name.compare(profileCB->itemText(m_customProfileItemIdx), Qt::CaseInsensitive) == 0)
-            || (name.compare(QLatin1String("Custom"), Qt::CaseInsensitive) == 0));
-  if (customUnderItsName) {
-    if (!m_profileManager.writeProfile(*currentParams(), "Custom")) {
-      QMessageBox::critical(this, tr("Error"), tr("Error saving the profile."));
-    }
-    return;
-  }
-
-  const QString currentData = profileCB->currentData().toString();
-  if ((!isCustomItem && DefaultParamsProfileManager::isBuiltinProfileName(currentData))
-      || (name.compare(QLatin1String("Default"), Qt::CaseInsensitive) == 0)
-      || (name.compare(QLatin1String("Minimal"), Qt::CaseInsensitive) == 0) || isProfileNameReserved(name)) {
-    QMessageBox::information(this, tr("Error"),
-                             tr("The name conflicts with a default profile name. Please enter a different name."));
-    return;
-  }
-
-  int existingIdx = -1;
-  if (isCustomItem) {
-    // The name becomes a file name in the profile folder.
-    const QString reason = path_names::invalidNameReason(name);
-    if (!reason.isEmpty()) {
-      QMessageBox::information(this, tr("Error"), reason);
-      return;
-    }
-    if (name.startsWith(QLatin1Char('.'))) {
-      QMessageBox::information(this, tr("Error"),
-                               tr("Please enter a name that doesn't contain any of the characters \\ / : * ? \" < > | "
-                                  "and doesn't start with a dot."));
-      return;
-    }
-    // File names don't depend on case on Windows and macOS.
-    for (int i = 0; i < m_customProfileItemIdx; ++i) {
-      const QString entry = profileCB->itemData(i).toString();
-      if ((entry != "Default") && (entry != "Minimal") && (entry.compare(name, Qt::CaseInsensitive) == 0)) {
-        existingIdx = i;
-        break;
-      }
-    }
-    if ((existingIdx != -1)
-        && (QMessageBox::question(this, tr("Save Profile"),
-                                  tr("A profile named \"%1\" already exists. Replace it?").arg(name),
-                                  QMessageBox::Yes | QMessageBox::No, QMessageBox::No)
-            != QMessageBox::Yes)) {
-      return;
-    }
-  }
-
-  const QString fileName
-      = (existingIdx != -1) ? profileCB->itemData(existingIdx).toString() : (isCustomItem ? name : currentData);
-  if (m_profileManager.writeProfile(*currentParams(), fileName)) {
-    if (existingIdx != -1) {
-      // The existing entry shows the profile now, Custom keeps its name.
-      profileCB->setCurrentIndex(existingIdx);
-      profileCB->setEditable(false);
-      profileDeleteButton->setEnabled(true);
-    } else if (isCustomItem) {
-      profileCB->setItemData(profileCB->currentIndex(), name);
-      profileCB->setItemText(profileCB->currentIndex(), name);
-      m_customProfileItemIdx = profileCB->count();
-      profileCB->addItem(tr("Custom"), "Custom");
-
-      profileCB->setEditable(false);
-      profileDeleteButton->setEnabled(true);
-    }
-  } else {
-    QMessageBox::critical(this, tr("Error"), tr("Error saving the profile."));
-  }
-}
-
-void DefaultParamsDialog::profileDeletePressed() {
-  if (m_profileManager.deleteProfile(profileCB->currentText())) {
-    {
-      auto block = m_links.block();
-
-      const int deletedProfileIndex = profileCB->currentIndex();
-      profileCB->setCurrentIndex(m_customProfileItemIdx--);
-      profileCB->removeItem(deletedProfileIndex);
-    }
-    profileChanged(m_customProfileItemIdx);
-  } else {
-    QMessageBox::critical(this, tr("Error"), tr("Error deleting the profile."));
-  }
-}
-
-bool DefaultParamsDialog::isProfileNameReserved(const QString& name) {
-  // File names don't depend on case on Windows and macOS.
-  return std::any_of(m_reservedProfileNames.begin(), m_reservedProfileNames.end(),
-                     [&name](const QString& reserved) { return reserved.compare(name, Qt::CaseInsensitive) == 0; });
-}
-
 void DefaultParamsDialog::accept() {
-  if (commitChanges()) {
+  if (m_profileController->commitChanges()) {
     QDialog::accept();
   }
-}
-
-bool DefaultParamsDialog::commitChanges() {
-  const QString profile = profileCB->currentData().toString();
-  std::unique_ptr<DefaultParams> params;
-  if (std::unique_ptr<DefaultParams> builtin = m_profileManager.createBuiltinProfile(profile)) {
-    params = std::move(builtin);
-  } else {
-    params = currentParams();
-    // OK alone applies the values only until the program is closed, for all editable profiles alike.
-    if (!isSavedInProfile(*params, profile)) {
-      const QString name = (profile == "Custom") ? profileCB->itemText(m_customProfileItemIdx) : profile;
-      const QMessageBox::StandardButton answer = QMessageBox::question(
-          this, tr("Save Profile"),
-          tr("The changes to the profile \"%1\" haven't been saved. Without saving, they only apply until the "
-             "program is closed. Save them in the profile?")
-              .arg(name),
-          QMessageBox::Yes | QMessageBox::No | QMessageBox::Cancel, QMessageBox::Yes);
-      if (answer == QMessageBox::Cancel) {
-        return false;
-      }
-      if ((answer == QMessageBox::Yes) && !m_profileManager.writeProfile(*params, profile)) {
-        QMessageBox::critical(this, tr("Error"), tr("Error saving the profile."));
-        return false;
-      }
-    }
-  }
-  DefaultParamsProvider::getInstance().setParams(std::move(params), profile);
-  ApplicationSettings::getInstance().set(ApplicationSettings::CurrentProfile, profile);
-  return true;
 }
 
 std::unique_ptr<DefaultParams> DefaultParamsDialog::currentParams() const {
   std::unique_ptr<DefaultParams> shown = buildParams();
   // Unchanged since loading: the exact lengths, not those rounded to the decimals of the fields.
-  if (m_loadedParams && (paramsAsXml(*shown) == m_shownAfterLoad)) {
+  if (m_loadedParams && (DefaultParamsProfileController::paramsAsXml(*shown) == m_shownAfterLoad)) {
     return std::make_unique<DefaultParams>(*m_loadedParams);
   }
   return shown;
-}
-
-bool DefaultParamsDialog::isSavedInProfile(const DefaultParams& params, const QString& profile) const {
-  const std::unique_ptr<DefaultParams> saved = m_profileManager.readProfile(profile);
-  if (!saved) {
-    return false;
-  }
-  // Compared as they would be written.
-  return paramsAsXml(params) == paramsAsXml(*saved);
-}
-
-void DefaultParamsDialog::setProfileReadOnly(const bool readOnly) {
-  profileSaveButton->setVisible(!readOnly);
-  profileDeleteButton->setVisible(!readOnly);
-  readOnlyProfileHint->setVisible(readOnly);
-  if (!readOnly) {
-    m_hintBlinkTimer.stop();
-    readOnlyProfileHint->setStyleSheet(readOnlyHintStyle(false));
-  }
-
-  for (QWidget* cover : m_readOnlyCovers) {
-    cover->setVisible(readOnly);
-    cover->raise();
-  }
-  // The covers keep the mouse away; without focus and with Shortcut/ShortcutOverride filtered,
-  // the keyboard cannot change or activate the settings either.
-  if (readOnly) {
-    for (QWidget* settings : m_settingsAreas) {
-      settings->installEventFilter(this);
-      for (QObject* obj : settings->findChildren<QObject*>()) {
-        obj->installEventFilter(this);
-      }
-      for (QWidget* widget : settings->findChildren<QWidget*>()) {
-        if (widget->focusPolicy() != Qt::NoFocus) {
-          m_focusPoliciesBeforeReadOnly.emplace_back(widget, widget->focusPolicy());
-          widget->setFocusPolicy(Qt::NoFocus);
-        }
-      }
-    }
-  } else {
-    for (QWidget* settings : m_settingsAreas) {
-      settings->removeEventFilter(this);
-      for (QObject* obj : settings->findChildren<QObject*>()) {
-        obj->removeEventFilter(this);
-      }
-    }
-    for (const auto& [widget, policy] : m_focusPoliciesBeforeReadOnly) {
-      if (widget) {
-        widget->setFocusPolicy(policy);
-      }
-    }
-    m_focusPoliciesBeforeReadOnly.clear();
-  }
-}
-
-void DefaultParamsDialog::setupReadOnlyCovers() {
-  for (int i = 0; i < tabWidget->count(); i++) {
-    QWidget* tabPage = tabWidget->widget(i);
-    // On tabs with scroll areas the covers lie on their viewports and stay in place while the
-    // settings scroll beneath them.
-    const QList<QScrollArea*> areas = tabPage->findChildren<QScrollArea*>();
-    if (areas.isEmpty()) {
-      m_settingsAreas.push_back(tabPage);
-      m_readOnlyCovers.push_back(new ReadOnlyCover(tabPage, [this]() { highlightReadOnlyHint(); }));
-      continue;
-    }
-    for (QScrollArea* area : areas) {
-      if (area->widget()) {
-        m_settingsAreas.push_back(area->widget());
-        m_readOnlyCovers.push_back(new ReadOnlyCover(area->viewport(), [this]() { highlightReadOnlyHint(); }));
-      }
-    }
-  }
-}
-
-void DefaultParamsDialog::highlightReadOnlyHint() {
-  m_hintBlinkStep = 0;
-  advanceHintBlink();
-}
-
-void DefaultParamsDialog::advanceHintBlink() {
-  // The hint blinks twice in the accent color: accent, plain, accent, plain (milliseconds).
-  static constexpr int kPhaseDurations[] = {500, 250, 500};
-  const int phases = static_cast<int>(std::size(kPhaseDurations));
-  const bool accent = (m_hintBlinkStep < phases) && (m_hintBlinkStep % 2 == 0);
-  readOnlyProfileHint->setStyleSheet(readOnlyHintStyle(accent));
-  if (m_hintBlinkStep < phases) {
-    m_hintBlinkTimer.start(kPhaseDurations[m_hintBlinkStep]);
-    ++m_hintBlinkStep;
-  }
 }
 
 void DefaultParamsDialog::colorSegmentationToggled(bool /*checked*/) {
