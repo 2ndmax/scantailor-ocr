@@ -133,12 +133,11 @@ BackgroundTaskPtr StageSequence::createTask(const PageInfo& page,
     job.deskewSettings = m_deskewFilter->settings();
     job.deskewImageSettings = m_deskewFilter->imageSettings();
     const auto& deskewDefaults = m_deskewFilter->defaultParams();
-    job.deskew
-        = {m_processingOptions->blackOnWhiteDetection, deskewDefaults->isAutoOblique(), deskewDefaults->getDetection()};
+    job.deskew = {m_processingOptions->blackOnWhiteDetection, deskewDefaults->autoOblique, deskewDefaults->detection};
   }
   if (lastFilterIdx >= selectContentFilterIdx()) {
     job.selectContentSettings = m_selectContentFilter->settings();
-    job.selectContentDetection = m_selectContentFilter->defaultParams()->getDetectionOptions();
+    job.selectContentDetection = m_selectContentFilter->defaultParams()->detectionOptions;
   }
   if (lastFilterIdx >= pageLayoutFilterIdx()) {
     job.pageLayoutSettings = m_pageLayoutFilter->settings();

@@ -171,7 +171,7 @@ ProjectSession createTwoPageSession(const QTemporaryDir& dir, const DefaultParam
   BOOST_REQUIRE(!files.front().imageInfo().empty());
   const QString outDir = dir.filePath(QStringLiteral("out"));
   BOOST_REQUIRE(QDir().mkpath(outDir));
-  auto pages = ProjectPages::createNew(files, startValues.getPageSplitParams().getPageOrder());
+  auto pages = ProjectPages::createNew(files, startValues.getPageSplitParams().pageOrder);
   return ProjectSession::createNew(pages, outDir, QString(), startValues);
 }
 
@@ -319,7 +319,7 @@ BOOST_AUTO_TEST_CASE(margins_aggregate_size_change_invalidates_all_thumbnails_in
     BOOST_REQUIRE(QDir().mkpath(outDir));
     const DefaultParams defaults;
     const ProjectSession session = ProjectSession::createNew(
-        ProjectPages::createNew(files, defaults.getPageSplitParams().getPageOrder()), outDir, QString(), defaults);
+        ProjectPages::createNew(files, defaults.getPageSplitParams().pageOrder), outDir, QString(), defaults);
     const PageInfo page = session.pages->toPageSequence(PAGE_VIEW).pageAt(0);
     session.stages->loadDefaultSettings(page);
 
@@ -355,7 +355,7 @@ BOOST_AUTO_TEST_CASE(frozen_early_and_output_options_vs_live_page_settings) {
       BOOST_REQUIRE(!files.front().imageInfo().empty());
       const QString outDir = dir.filePath(QStringLiteral("out"));
       BOOST_REQUIRE(QDir().mkpath(outDir));
-      return ProjectSession::createNew(ProjectPages::createNew(files, defaults.getPageSplitParams().getPageOrder()),
+      return ProjectSession::createNew(ProjectPages::createNew(files, defaults.getPageSplitParams().pageOrder),
                                        outDir, QString(), defaults);
     };
 
@@ -392,12 +392,12 @@ BOOST_AUTO_TEST_CASE(frozen_early_and_output_options_vs_live_page_settings) {
     const auto makeSession = [&](const QTemporaryDir& dir, const int fillFactor) {
       DefaultParams defaults;
       DefaultParams::SelectContentParams sc = defaults.getSelectContentParams();
-      sc.setDetectionOptions(select_content::DetectionOptions(fillFactor, 0, false));
+      sc.detectionOptions = select_content::DetectionOptions(fillFactor, 0, false);
       defaults.setSelectContentParams(sc);
       const std::vector<ImageFileInfo> files{saveTopEdgeSkewScan(dir.filePath(QStringLiteral("top.png")), 300)};
       const QString outDir = dir.filePath(QStringLiteral("out"));
       BOOST_REQUIRE(QDir().mkpath(outDir));
-      return ProjectSession::createNew(ProjectPages::createNew(files, defaults.getPageSplitParams().getPageOrder()),
+      return ProjectSession::createNew(ProjectPages::createNew(files, defaults.getPageSplitParams().pageOrder),
                                        outDir, QString(), defaults);
     };
 
@@ -415,7 +415,7 @@ BOOST_AUTO_TEST_CASE(frozen_early_and_output_options_vs_live_page_settings) {
     {
       DefaultParams mutated = *sessA.stages->defaultParams();
       DefaultParams::SelectContentParams sc = mutated.getSelectContentParams();
-      sc.setDetectionOptions(select_content::DetectionOptions(90, 0, false));
+      sc.detectionOptions = select_content::DetectionOptions(90, 0, false);
       mutated.setSelectContentParams(sc);
       *sessA.stages->defaultParams() = mutated;
     }
@@ -425,7 +425,7 @@ BOOST_AUTO_TEST_CASE(frozen_early_and_output_options_vs_live_page_settings) {
     {
       DefaultParams mutated = *sessB.stages->defaultParams();
       DefaultParams::SelectContentParams sc = mutated.getSelectContentParams();
-      sc.setDetectionOptions(select_content::DetectionOptions(25, 0, false));
+      sc.detectionOptions = select_content::DetectionOptions(25, 0, false);
       mutated.setSelectContentParams(sc);
       *sessB.stages->defaultParams() = mutated;
     }
@@ -446,13 +446,13 @@ BOOST_AUTO_TEST_CASE(frozen_early_and_output_options_vs_live_page_settings) {
     const auto makeDeskewSession = [&](const QTemporaryDir& dir, const deskew::SkewDetection det, const bool oblique) {
       DefaultParams defaults;
       DefaultParams::DeskewParams dk = defaults.getDeskewParams();
-      dk.setDetection(det);
-      dk.setAutoOblique(oblique);
+      dk.detection = det;
+      dk.autoOblique = oblique;
       defaults.setDeskewParams(dk);
       const std::vector<ImageFileInfo> files{saveTopEdgeSkewScan(dir.filePath(QStringLiteral("top.png")), 300)};
       const QString outDir = dir.filePath(QStringLiteral("out"));
       BOOST_REQUIRE(QDir().mkpath(outDir));
-      return ProjectSession::createNew(ProjectPages::createNew(files, defaults.getPageSplitParams().getPageOrder()),
+      return ProjectSession::createNew(ProjectPages::createNew(files, defaults.getPageSplitParams().pageOrder),
                                        outDir, QString(), defaults);
     };
     const ProjectSession sessTop = makeDeskewSession(dirTop, deskew::DETECT_TOP_EDGE, true);
@@ -465,8 +465,8 @@ BOOST_AUTO_TEST_CASE(frozen_early_and_output_options_vs_live_page_settings) {
     {
       DefaultParams mutated = *sessTop.stages->defaultParams();
       DefaultParams::DeskewParams dk = mutated.getDeskewParams();
-      dk.setDetection(deskew::DETECT_CONTENT);
-      dk.setAutoOblique(false);
+      dk.detection = deskew::DETECT_CONTENT;
+      dk.autoOblique = false;
       mutated.setDeskewParams(dk);
       *sessTop.stages->defaultParams() = mutated;
     }
@@ -476,8 +476,8 @@ BOOST_AUTO_TEST_CASE(frozen_early_and_output_options_vs_live_page_settings) {
     {
       DefaultParams mutated = *sessContent.stages->defaultParams();
       DefaultParams::DeskewParams dk = mutated.getDeskewParams();
-      dk.setDetection(deskew::DETECT_TOP_EDGE);
-      dk.setAutoOblique(true);
+      dk.detection = deskew::DETECT_TOP_EDGE;
+      dk.autoOblique = true;
       mutated.setDeskewParams(dk);
       *sessContent.stages->defaultParams() = mutated;
     }
@@ -506,7 +506,7 @@ BOOST_AUTO_TEST_CASE(frozen_early_and_output_options_vs_live_page_settings) {
       const QString out1 = dir.filePath(QStringLiteral("out1"));
       const QString out2 = dir.filePath(QStringLiteral("out2"));
       BOOST_REQUIRE(QDir().mkpath(out1) && QDir().mkpath(out2));
-      auto pages = ProjectPages::createNew(files, defaults.getPageSplitParams().getPageOrder());
+      auto pages = ProjectPages::createNew(files, defaults.getPageSplitParams().pageOrder);
       auto session = ProjectSession::createNew(pages, out1, QString(), defaults);
       BOOST_REQUIRE(session.stages->processAll(nullptr, session.outFileNameGen, processing::MARGINS).failures.empty());
       session.stages->outputFilter()->lastTab()->set(tab);
@@ -584,7 +584,7 @@ BOOST_AUTO_TEST_CASE(stack_stage_sequence_and_task_lifetime) {
     const QString outDir = dir.filePath(QStringLiteral("out"));
     BOOST_REQUIRE(QDir().mkpath(outDir));
     const DefaultParams defaults;
-    auto pages = ProjectPages::createNew(files, defaults.getPageSplitParams().getPageOrder());
+    auto pages = ProjectPages::createNew(files, defaults.getPageSplitParams().pageOrder);
 
     BackgroundTaskPtr task;
     std::weak_ptr<fix_orientation::Filter> weakOrient;
@@ -675,7 +675,7 @@ BOOST_AUTO_TEST_CASE(cancellation_and_error_classification) {
     const QString blockerFile = dir.filePath(QStringLiteral("not_a_dir"));
     BOOST_REQUIRE(Tests::writeFile(blockerFile, "file"));
     const DefaultParams defaults;
-    auto pages = ProjectPages::createNew(files, defaults.getPageSplitParams().getPageOrder());
+    auto pages = ProjectPages::createNew(files, defaults.getPageSplitParams().pageOrder);
     const ProjectSession session = ProjectSession::createNew(pages, blockerFile, QString(), defaults);
     const StageSequence::ProcessAllResult res
         = session.stages->processAll(nullptr, session.outFileNameGen, processing::OUTPUT);
@@ -694,7 +694,7 @@ BOOST_AUTO_TEST_CASE(cancellation_and_error_classification) {
     const QString outDir = dir.filePath(QStringLiteral("out"));
     BOOST_REQUIRE(QDir().mkpath(outDir));
     const DefaultParams defaults;
-    auto pages = ProjectPages::createNew({info}, defaults.getPageSplitParams().getPageOrder());
+    auto pages = ProjectPages::createNew({info}, defaults.getPageSplitParams().pageOrder);
     const ProjectSession session = ProjectSession::createNew(pages, outDir, QString(), defaults);
     const PageInfo page = pages->toPageSequence(IMAGE_VIEW).pageAt(0);
     const BackgroundTaskPtr task = session.stages->createTask(page, processing::FIX_ORIENTATION, nullptr,
@@ -723,7 +723,7 @@ BOOST_AUTO_TEST_CASE(parallel_processing_with_split_pending_oblique_and_layout) 
                                            saveSkewedSpreadScan(dir.filePath(QStringLiteral("2-spread.png")), 300)};
     const QString outDir = dir.filePath(QStringLiteral("out"));
     BOOST_REQUIRE(QDir().mkpath(outDir));
-    auto pages = ProjectPages::createNew(files, defaults.getPageSplitParams().getPageOrder());
+    auto pages = ProjectPages::createNew(files, defaults.getPageSplitParams().pageOrder);
     const ProjectSession session = ProjectSession::createNew(pages, outDir, QString(), defaults);
 
     const PageInfo spread1 = pages->toPageSequence(IMAGE_VIEW).pageAt(0);

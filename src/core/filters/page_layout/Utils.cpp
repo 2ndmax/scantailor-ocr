@@ -272,7 +272,7 @@ QPolygonF Utils::shiftToRoundedOrigin(const QPolygonF& poly) {
 Params Utils::buildDefaultParams(const Dpi& dpi, const PageLayoutParams& pageLayoutParams, Units units) {
   const UnitsConverter unitsConverter(dpi);
 
-  const Margins& margins = pageLayoutParams.getHardMargins();
+  const Margins& margins = pageLayoutParams.hardMargins;
   double leftMargin = margins.left();
   double topMargin = margins.top();
   double rightMargin = margins.right();
@@ -281,13 +281,13 @@ Params Utils::buildDefaultParams(const Dpi& dpi, const PageLayoutParams& pageLay
   unitsConverter.convert(rightMargin, bottomMargin, units, MILLIMETRES);
 
   return Params(Margins(leftMargin, topMargin, rightMargin, bottomMargin), QRectF(), QRectF(), QSizeF(),
-                pageLayoutParams.getAlignment(), pageLayoutParams.isAutoMargins());
+                pageLayoutParams.alignment, pageLayoutParams.autoMargins);
 }
 
 OutputSizeOptions Utils::buildDefaultOutputSizeOptions(const PageLayoutParams& pageLayoutParams,
                                                        const Dpi& outputDpi,
                                                        Units units) {
-  OutputSizeOptions options(pageLayoutParams.getOutputSizeOptions());
+  OutputSizeOptions options(pageLayoutParams.outputSizeOptions);
 
   double width = options.targetSizeMM().width();
   double height = options.targetSizeMM().height();

@@ -14,35 +14,18 @@
 namespace deskew {
 class DeskewParams {
  public:
-  DeskewParams();
+  double deskewAngleDeg = 0.0;
+  AutoManualMode mode = MODE_AUTO;
+  bool autoOblique = false;
+  SkewDetection detection = DETECT_CONTENT;
 
-  explicit DeskewParams(double deskewAngleDeg, AutoManualMode mode, bool autoOblique = false);
+  DeskewParams() = default;
+
+  explicit DeskewParams(double angleDeg, AutoManualMode deskewMode, bool autoObliqueEnabled = false);
 
   explicit DeskewParams(const QDomElement& el);
 
   QDomElement toXml(QDomDocument& doc, const QString& name) const;
-
-  double getDeskewAngleDeg() const;
-
-  void setDeskewAngleDeg(double deskewAngleDeg);
-
-  AutoManualMode getMode() const;
-
-  void setMode(AutoManualMode mode);
-
-  bool isAutoOblique() const;
-
-  void setAutoOblique(bool autoOblique);
-
-  SkewDetection getDetection() const;
-
-  void setDetection(SkewDetection detection);
-
- private:
-  double m_deskewAngleDeg;
-  AutoManualMode m_mode;
-  bool m_autoOblique;
-  SkewDetection m_detection;
 };
 }  // namespace deskew
 

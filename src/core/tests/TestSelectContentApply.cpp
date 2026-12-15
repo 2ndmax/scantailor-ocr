@@ -182,9 +182,9 @@ BOOST_AUTO_TEST_CASE(missing_xml_page_detection_attributes_use_safe_defaults) {
 
   QDomElement defaultsEl = doc.createElement("select-content-params");
   const SelectContentParams restoredDefaults(defaultsEl);
-  BOOST_CHECK(restoredDefaults.getPageDetectMode() == MODE_DISABLED);
-  BOOST_CHECK_CLOSE(restoredDefaults.getPageRectSize().width(), 210.0, 1e-9);
-  BOOST_CHECK_CLOSE(restoredDefaults.getPageRectSize().height(), 297.0, 1e-9);
+  BOOST_CHECK(restoredDefaults.pageDetectMode == MODE_DISABLED);
+  BOOST_CHECK_CLOSE(restoredDefaults.pageRectSize.width(), 210.0, 1e-9);
+  BOOST_CHECK_CLOSE(restoredDefaults.pageRectSize.height(), 297.0, 1e-9);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

@@ -198,7 +198,7 @@ BOOST_AUTO_TEST_CASE(params_missing_oblique_mode_defaults_manual) {
 
 BOOST_AUTO_TEST_CASE(default_params_deskew_auto_oblique_off_by_default) {
   const DefaultParams::DeskewParams deskew;
-  BOOST_CHECK(!deskew.isAutoOblique());
+  BOOST_CHECK(!deskew.autoOblique);
 }
 
 BOOST_AUTO_TEST_CASE(params_detection_roundtrip_xml) {
@@ -230,15 +230,15 @@ BOOST_AUTO_TEST_CASE(params_missing_detection_uses_legacy_method) {
 
 BOOST_AUTO_TEST_CASE(default_params_deskew_detection_roundtrip_xml) {
   DefaultParams::DeskewParams original;
-  BOOST_CHECK(original.getDetection() == DETECT_CONTENT);
-  original.setDetection(DETECT_TOP_EDGE);
+  BOOST_CHECK(original.detection == DETECT_CONTENT);
+  original.detection = DETECT_TOP_EDGE;
 
   QDomDocument doc;
   const QDomElement el = original.toXml(doc, "deskew-params");
   doc.appendChild(el);
 
   const DefaultParams::DeskewParams restored(doc.documentElement());
-  BOOST_CHECK(restored.getDetection() == DETECT_TOP_EDGE);
+  BOOST_CHECK(restored.detection == DETECT_TOP_EDGE);
 }
 
 BOOST_AUTO_TEST_CASE(params_remeasure_when_any_angle_is_automatic) {
@@ -283,11 +283,11 @@ BOOST_AUTO_TEST_CASE(default_params_deskew_angle_from_xml_is_limited) {
   QDomDocument doc;
   QDomElement el = doc.createElement("deskew-params");
   el.setAttribute("deskewAngleDeg", "nan");
-  BOOST_CHECK_EQUAL(DefaultParams::DeskewParams(el).getDeskewAngleDeg(), 0.0);
+  BOOST_CHECK_EQUAL(DefaultParams::DeskewParams(el).deskewAngleDeg, 0.0);
   el.setAttribute("deskewAngleDeg", "1e300");
-  BOOST_CHECK_EQUAL(DefaultParams::DeskewParams(el).getDeskewAngleDeg(), 45.0);
+  BOOST_CHECK_EQUAL(DefaultParams::DeskewParams(el).deskewAngleDeg, 45.0);
   el.setAttribute("deskewAngleDeg", "-2.5");
-  BOOST_CHECK_EQUAL(DefaultParams::DeskewParams(el).getDeskewAngleDeg(), -2.5);
+  BOOST_CHECK_EQUAL(DefaultParams::DeskewParams(el).deskewAngleDeg, -2.5);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

@@ -153,8 +153,8 @@ BOOST_AUTO_TEST_CASE(removing_deletes_the_files_in_all_folders) {
 
 BOOST_AUTO_TEST_CASE(default_page_order_roundtrip_xml) {
   DefaultParams::PageSplitParams original;
-  BOOST_CHECK(original.getPageOrder() == Qt::LeftToRight);
-  original.setPageOrder(Qt::RightToLeft);
+  BOOST_CHECK(original.pageOrder == Qt::LeftToRight);
+  original.pageOrder = Qt::RightToLeft;
 
   QDomDocument doc;
   const QDomElement el = original.toXml(doc, "page-split-params");
@@ -162,7 +162,7 @@ BOOST_AUTO_TEST_CASE(default_page_order_roundtrip_xml) {
   BOOST_CHECK(el.attribute("pageOrder") == "RTL");
 
   const DefaultParams::PageSplitParams restored(doc.documentElement());
-  BOOST_CHECK(restored.getPageOrder() == Qt::RightToLeft);
+  BOOST_CHECK(restored.pageOrder == Qt::RightToLeft);
 }
 
 BOOST_AUTO_TEST_CASE(default_page_order_missing_in_old_profiles) {
@@ -172,7 +172,7 @@ BOOST_AUTO_TEST_CASE(default_page_order_missing_in_old_profiles) {
   doc.appendChild(el);
 
   const DefaultParams::PageSplitParams restored(doc.documentElement());
-  BOOST_CHECK(restored.getPageOrder() == Qt::LeftToRight);
+  BOOST_CHECK(restored.pageOrder == Qt::LeftToRight);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

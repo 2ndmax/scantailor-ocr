@@ -17,14 +17,14 @@ using namespace select_content;
 Params Utils::buildDefaultParams(const Dpi& dpi, const SelectContentParams& selectContentParams, Units units) {
   const UnitsConverter unitsConverter(virtualDpi(dpi));
 
-  const QSizeF& pageRectSize = selectContentParams.getPageRectSize();
+  const QSizeF& pageRectSize = selectContentParams.pageRectSize;
   double pageRectWidth = pageRectSize.width();
   double pageRectHeight = pageRectSize.height();
   unitsConverter.convert(pageRectWidth, pageRectHeight, units, PIXELS);
 
   return Params(QRectF(), QSizeF(), QRectF(QPointF(0, 0), QSizeF(pageRectWidth, pageRectHeight)), Dependencies(),
-                selectContentParams.isContentDetectEnabled() ? MODE_AUTO : MODE_DISABLED,
-                selectContentParams.getPageDetectMode(), selectContentParams.isFineTuneCorners());
+                selectContentParams.contentDetectEnabled ? MODE_AUTO : MODE_DISABLED,
+                selectContentParams.pageDetectMode, selectContentParams.fineTuneCorners);
 }
 
 Dpi Utils::virtualDpi(const Dpi& imageDpi) {

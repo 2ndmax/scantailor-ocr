@@ -181,20 +181,18 @@ std::unique_ptr<DefaultParams> DefaultParamsProfileManager::createDefaultProfile
 
 std::unique_ptr<DefaultParams> DefaultParamsProfileManager::createMinimalProfile() const {
   DefaultParams::DeskewParams deskewParams;
-  deskewParams.setMode(MODE_MANUAL);
+  deskewParams.mode = MODE_MANUAL;
 
   DefaultParams::PageSplitParams pageSplitParams;
-  pageSplitParams.setLayoutType(SINGLE_PAGE_UNCUT);
+  pageSplitParams.layoutType = SINGLE_PAGE_UNCUT;
 
   DefaultParams::SelectContentParams selectContentParams;
-  selectContentParams.setContentDetectEnabled(false);
+  selectContentParams.contentDetectEnabled = false;
 
   DefaultParams::PageLayoutParams pageLayoutParams;
-  pageLayoutParams.setHardMargins(Margins(0, 0, 0, 0));
+  pageLayoutParams.hardMargins = Margins(0, 0, 0, 0);
 
-  Alignment alignment;
-  alignment.setNull(true);
-  pageLayoutParams.setAlignment(alignment);
+  pageLayoutParams.alignment.setNull(true);
 
   DefaultParams::OutputParams outputParams;
 

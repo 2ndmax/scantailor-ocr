@@ -15,30 +15,17 @@
 namespace page_split {
 class PageSplitParams {
  public:
-  PageSplitParams();
+  LayoutType layoutType = AUTO_LAYOUT_TYPE;
+  Qt::LayoutDirection pageOrder = Qt::LeftToRight;
+  SplitDetectionMethod detectionMethod = SPINE_LINE_DETECTION;
 
-  explicit PageSplitParams(LayoutType layoutType);
+  PageSplitParams() = default;
+
+  explicit PageSplitParams(LayoutType type);
 
   explicit PageSplitParams(const QDomElement& el);
 
   QDomElement toXml(QDomDocument& doc, const QString& name) const;
-
-  LayoutType getLayoutType() const;
-
-  void setLayoutType(LayoutType layoutType);
-
-  Qt::LayoutDirection getPageOrder() const;
-
-  void setPageOrder(Qt::LayoutDirection pageOrder);
-
-  SplitDetectionMethod getDetectionMethod() const;
-
-  void setDetectionMethod(SplitDetectionMethod method);
-
- private:
-  LayoutType m_layoutType;
-  Qt::LayoutDirection m_pageOrder;
-  SplitDetectionMethod m_detectionMethod;
 };
 }  // namespace page_split
 

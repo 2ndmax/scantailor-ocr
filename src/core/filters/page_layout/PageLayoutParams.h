@@ -15,35 +15,18 @@
 namespace page_layout {
 class PageLayoutParams {
  public:
-  PageLayoutParams();
+  Margins hardMargins{10, 5, 10, 5};
+  Alignment alignment;
+  bool autoMargins = false;
+  OutputSizeOptions outputSizeOptions;
 
-  PageLayoutParams(const Margins& hardMargins, const Alignment& alignment, bool autoMargins);
+  PageLayoutParams() = default;
+
+  PageLayoutParams(const Margins& margins, const Alignment& align, bool autoMarginsEnabled);
 
   explicit PageLayoutParams(const QDomElement& el);
 
   QDomElement toXml(QDomDocument& doc, const QString& name) const;
-
-  const Margins& getHardMargins() const;
-
-  void setHardMargins(const Margins& hardMargins);
-
-  const Alignment& getAlignment() const;
-
-  void setAlignment(const Alignment& alignment);
-
-  bool isAutoMargins() const;
-
-  void setAutoMargins(bool autoMargins);
-
-  const OutputSizeOptions& getOutputSizeOptions() const;
-
-  void setOutputSizeOptions(const OutputSizeOptions& options);
-
- private:
-  Margins m_hardMargins;
-  Alignment m_alignment;
-  bool m_autoMargins;
-  OutputSizeOptions m_outputSizeOptions;
 };
 }  // namespace page_layout
 

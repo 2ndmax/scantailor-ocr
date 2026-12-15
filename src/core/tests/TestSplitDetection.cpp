@@ -117,8 +117,8 @@ BOOST_AUTO_TEST_CASE(detection_method_strings) {
 
 BOOST_AUTO_TEST_CASE(default_detection_method_roundtrip_xml) {
   DefaultParams::PageSplitParams original;
-  BOOST_CHECK(original.getDetectionMethod() == SPINE_LINE_DETECTION);
-  original.setDetectionMethod(EDGES_DETECTION);
+  BOOST_CHECK(original.detectionMethod == SPINE_LINE_DETECTION);
+  original.detectionMethod = EDGES_DETECTION;
 
   QDomDocument doc;
   const QDomElement el = original.toXml(doc, "page-split-params");
@@ -126,7 +126,7 @@ BOOST_AUTO_TEST_CASE(default_detection_method_roundtrip_xml) {
   BOOST_CHECK(el.attribute("detectionMethod") == "edges");
 
   const DefaultParams::PageSplitParams restored(doc.documentElement());
-  BOOST_CHECK(restored.getDetectionMethod() == EDGES_DETECTION);
+  BOOST_CHECK(restored.detectionMethod == EDGES_DETECTION);
 }
 
 BOOST_AUTO_TEST_CASE(default_detection_method_missing_in_old_profiles) {
@@ -136,7 +136,7 @@ BOOST_AUTO_TEST_CASE(default_detection_method_missing_in_old_profiles) {
   doc.appendChild(el);
 
   const DefaultParams::PageSplitParams restored(doc.documentElement());
-  BOOST_CHECK(restored.getDetectionMethod() == SPINE_LINE_DETECTION);
+  BOOST_CHECK(restored.detectionMethod == SPINE_LINE_DETECTION);
 }
 
 BOOST_AUTO_TEST_CASE(page_without_method_keeps_edges) {

@@ -194,7 +194,7 @@ void OptionsWidget::updatePageDetectOptionsDisplay() {
 void OptionsWidget::updateContentDetectOptionsDisplay() {
   auto block = m_links.block();
 
-  const DetectionOptions options = m_params.detectionOptions().value_or(m_defaultParams->getDetectionOptions());
+  const DetectionOptions options = m_params.detectionOptions().value_or(m_defaultParams->detectionOptions);
   fillFactorSpinBox->setValue(options.fillFactor());
   borderToleranceSpinBox->setValue(options.borderTolerance());
   ignorePageBoxCB->setChecked(options.ignorePageBox());
@@ -249,7 +249,7 @@ void OptionsWidget::applySelection(const std::set<PageId>& pages, const bool app
   Params params(m_params);
   params.setDependencies(Dependencies());
   // The detection settings go with the content box, as shown, also if the page has none of its own yet.
-  params.setDetectionOptions(m_params.detectionOptions().value_or(m_defaultParams->getDetectionOptions()));
+  params.setDetectionOptions(m_params.detectionOptions().value_or(m_defaultParams->detectionOptions));
 
   for (const PageId& pageId : pages) {
     if (m_pageId == pageId) {

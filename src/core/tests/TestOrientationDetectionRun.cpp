@@ -39,7 +39,7 @@ ProjectSession createProject(const QTemporaryDir& dir,
   const QString outDir = dir.filePath(QStringLiteral("out"));
   QDir().mkpath(outDir);
   const DefaultParams startValues;
-  return ProjectSession::createNew(ProjectPages::createNew(files, startValues.getPageSplitParams().getPageOrder()),
+  return ProjectSession::createNew(ProjectPages::createNew(files, startValues.getPageSplitParams().pageOrder),
                                    outDir, QString(), startValues);
 }
 
@@ -107,7 +107,7 @@ BOOST_AUTO_TEST_CASE(book_rule_unselected_participate_not_set) {
   QDir().mkpath(outDir);
   const DefaultParams startValues;
   ProjectSession session = ProjectSession::createNew(
-      ProjectPages::createNew(files, startValues.getPageSplitParams().getPageOrder()), outDir, QString(), startValues);
+      ProjectPages::createNew(files, startValues.getPageSplitParams().pageOrder), outDir, QString(), startValues);
 
   const std::vector<PageInfo> pages = pageList(session);
   const auto settings = session.stages->fixOrientationFilter()->settings();
@@ -145,7 +145,7 @@ BOOST_AUTO_TEST_CASE(undecided_keeps_rotation) {
   QDir().mkpath(outDir);
   const DefaultParams startValues;
   ProjectSession session = ProjectSession::createNew(
-      ProjectPages::createNew(files, startValues.getPageSplitParams().getPageOrder()), outDir, QString(), startValues);
+      ProjectPages::createNew(files, startValues.getPageSplitParams().pageOrder), outDir, QString(), startValues);
 
   const std::vector<PageInfo> pages = pageList(session);
   const auto settings = session.stages->fixOrientationFilter()->settings();

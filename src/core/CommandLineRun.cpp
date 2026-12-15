@@ -569,7 +569,7 @@ std::optional<ProjectSession> createFolderProject(const CommandLineRun::Options&
     *fixedFilesOut = fixedFiles;
   }
   const std::shared_ptr<ProjectPages> pages
-      = ProjectPages::createNew(files, startValues.getPageSplitParams().getPageOrder());
+      = ProjectPages::createNew(files, startValues.getPageSplitParams().pageOrder);
   const ProjectSession::LoadMode loadMode
       = (options.saveProject || (options.lastStep >= CommandLineRun::Options::OUTPUT))
             ? ProjectSession::LoadMode::Normal

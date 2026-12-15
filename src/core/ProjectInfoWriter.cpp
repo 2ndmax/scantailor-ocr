@@ -261,39 +261,39 @@ QJsonObject serializeDefaults(const DefaultParams& defParams) {
   QJsonObject defaultsObj;
 
   QJsonObject fo;
-  fo["rotation"] = defMm.getFixOrientationParams().getImageRotation().toDegrees();
+  fo["rotation"] = defMm.getFixOrientationParams().imageRotation.toDegrees();
   defaultsObj["fixOrientation"] = fo;
 
   const DefaultParams::PageSplitParams& psDef = defMm.getPageSplitParams();
   QJsonObject ps;
-  ps["layoutType"] = nameOf(project_json::layouts, psDef.getLayoutType(), "auto");
-  ps["detectionMethod"] = page_split::splitDetectionMethodToString(psDef.getDetectionMethod());
+  ps["layoutType"] = nameOf(project_json::layouts, psDef.layoutType, "auto");
+  ps["detectionMethod"] = page_split::splitDetectionMethodToString(psDef.detectionMethod);
   defaultsObj["pageSplit"] = ps;
 
   QJsonObject dk;
-  dk["mode"] = cli_json::autoManualModeName(defMm.getDeskewParams().getMode());
-  dk["angleDeg"] = deskew::degreesToSpinBox(defMm.getDeskewParams().getDeskewAngleDeg());
-  dk["obliqueMode"] = defMm.getDeskewParams().isAutoOblique() ? QStringLiteral("auto") : QStringLiteral("manual");
-  dk["detection"] = deskew::skewDetectionToString(defMm.getDeskewParams().getDetection());
+  dk["mode"] = cli_json::autoManualModeName(defMm.getDeskewParams().mode);
+  dk["angleDeg"] = deskew::degreesToSpinBox(defMm.getDeskewParams().deskewAngleDeg);
+  dk["obliqueMode"] = defMm.getDeskewParams().autoOblique ? QStringLiteral("auto") : QStringLiteral("manual");
+  dk["detection"] = deskew::skewDetectionToString(defMm.getDeskewParams().detection);
   defaultsObj["deskew"] = dk;
 
   const DefaultParams::SelectContentParams& scDef = defMm.getSelectContentParams();
   QJsonObject sc;
-  sc["mode"] = scDef.isContentDetectEnabled() ? QStringLiteral("auto") : QStringLiteral("manual");
-  sc["pageDetectionMode"] = autoManualModeToString(scDef.getPageDetectMode());
-  sc["pageRectSize"] = sizeMMObject(scDef.getPageRectSize());
-  sc["fineTuneCorners"] = scDef.isFineTuneCorners();
-  sc["detectionOptions"] = detectionOptionsObject(scDef.getDetectionOptions());
+  sc["mode"] = scDef.contentDetectEnabled ? QStringLiteral("auto") : QStringLiteral("manual");
+  sc["pageDetectionMode"] = autoManualModeToString(scDef.pageDetectMode);
+  sc["pageRectSize"] = sizeMMObject(scDef.pageRectSize);
+  sc["fineTuneCorners"] = scDef.fineTuneCorners;
+  sc["detectionOptions"] = detectionOptionsObject(scDef.detectionOptions);
   defaultsObj["selectContent"] = sc;
 
   const DefaultParams::PageLayoutParams& pl = defMm.getPageLayoutParams();
   QJsonObject mg;
-  mg["top"] = pl.getHardMargins().top();
-  mg["bottom"] = pl.getHardMargins().bottom();
-  mg["left"] = pl.getHardMargins().left();
-  mg["right"] = pl.getHardMargins().right();
-  mg["autoMargins"] = pl.isAutoMargins();
-  mg["alignment"] = alignmentObject(pl.getAlignment());
+  mg["top"] = pl.hardMargins.top();
+  mg["bottom"] = pl.hardMargins.bottom();
+  mg["left"] = pl.hardMargins.left();
+  mg["right"] = pl.hardMargins.right();
+  mg["autoMargins"] = pl.autoMargins;
+  mg["alignment"] = alignmentObject(pl.alignment);
   defaultsObj["margins"] = mg;
 
   defaultsObj["output"] = serializeOutput(defMm.getOutputParams());

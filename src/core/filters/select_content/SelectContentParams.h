@@ -15,12 +15,15 @@
 namespace select_content {
 class SelectContentParams {
  public:
-  SelectContentParams();
+  QSizeF pageRectSize{210, 297};
+  bool contentDetectEnabled = true;
+  AutoManualMode pageDetectMode = MODE_DISABLED;
+  bool fineTuneCorners = false;
+  DetectionOptions detectionOptions;
 
-  SelectContentParams(const QSizeF& pageRectSize,
-                      bool contentDetectEnabled,
-                      AutoManualMode pageDetectMode,
-                      bool fineTuneCorners);
+  SelectContentParams() = default;
+
+  SelectContentParams(const QSizeF& rectSize, bool contentDetect, AutoManualMode pageDetect, bool fineTune);
 
   explicit SelectContentParams(const QDomElement& el);
 
@@ -29,26 +32,6 @@ class SelectContentParams {
   bool operator==(const SelectContentParams& other) const;
 
   bool operator!=(const SelectContentParams& other) const;
-
-  const QSizeF& getPageRectSize() const;
-
-  void setPageRectSize(const QSizeF& pageRectSize);
-
-  bool isContentDetectEnabled() const;
-
-  void setContentDetectEnabled(bool contentDetectEnabled);
-
-  bool isFineTuneCorners() const;
-
-  void setFineTuneCorners(bool fineTuneCorners);
-
-  AutoManualMode getPageDetectMode() const;
-
-  void setPageDetectMode(AutoManualMode pageDetectMode);
-
-  const DetectionOptions& getDetectionOptions() const;
-
-  void setDetectionOptions(const DetectionOptions& options);
 
   /** Expected page size in the profile's units for automatic page detection; (0, 0) means unconstrained. */
   const QSizeF& getPageDetectionBox() const;
@@ -61,11 +44,6 @@ class SelectContentParams {
   void setPageDetectionTolerance(double tolerance);
 
  private:
-  QSizeF m_pageRectSize;
-  bool m_contentDetectEnabled;
-  AutoManualMode m_pageDetectMode;
-  bool m_fineTuneCorners;
-  DetectionOptions m_detectionOptions;
   QSizeF m_pageDetectionBox = QSizeF(0.0, 0.0);
   double m_pageDetectionTolerance = 0.1;
 };

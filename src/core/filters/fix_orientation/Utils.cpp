@@ -11,7 +11,7 @@
 using namespace fix_orientation;
 
 OrthogonalRotation Utils::getDefaultOrthogonalRotation(const fix_orientation::FixOrientationParams& defaultParams) {
-  return defaultParams.getImageRotation();
+  return defaultParams.imageRotation;
 }
 
 void Utils::applyRotationAndTrim(ImageTransformation& xform,

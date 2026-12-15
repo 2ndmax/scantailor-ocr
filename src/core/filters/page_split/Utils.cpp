@@ -15,13 +15,13 @@ using namespace page_split;
 
 Settings::UpdateAction Utils::buildDefaultUpdateAction(const PageSplitParams& pageSplitParams) {
   Settings::UpdateAction update;
-  update.setLayoutType(pageSplitParams.getLayoutType());
+  update.setLayoutType(pageSplitParams.layoutType);
 
   return update;
 }
 
 SplitDetectionMethod Utils::defaultDetectionMethod(const PageSplitParams& pageSplitParams) {
-  return pageSplitParams.getDetectionMethod();
+  return pageSplitParams.detectionMethod;
 }
 
 QPolygonF Utils::intersectPreCropWithPageOutline(const QPolygonF& pageOutlinePoly, const QPolygonF& incomingPreCrop) {

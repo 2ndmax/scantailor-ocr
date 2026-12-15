@@ -81,7 +81,7 @@ DefaultParams DefaultParams::inUnits(const Units units) const {
   };
 
   SelectContentParams selectContentParams(m_selectContentParams);
-  selectContentParams.setPageRectSize(convert(selectContentParams.getPageRectSize()));
+  selectContentParams.pageRectSize = convert(selectContentParams.pageRectSize);
   const QSizeF& detectionBox = selectContentParams.getPageDetectionBox();
   if ((detectionBox.width() > 0.0) || (detectionBox.height() > 0.0)) {
     selectContentParams.setPageDetectionBox(convert(detectionBox));
@@ -89,14 +89,11 @@ DefaultParams DefaultParams::inUnits(const Units units) const {
   converted.setSelectContentParams(selectContentParams);
 
   PageLayoutParams pageLayoutParams(m_pageLayoutParams);
-  const Margins& margins = pageLayoutParams.getHardMargins();
+  const Margins& margins = pageLayoutParams.hardMargins;
   const QSizeF leftTop = convert(QSizeF(margins.left(), margins.top()));
   const QSizeF rightBottom = convert(QSizeF(margins.right(), margins.bottom()));
-  pageLayoutParams.setHardMargins(
-      Margins(leftTop.width(), leftTop.height(), rightBottom.width(), rightBottom.height()));
-  page_layout::OutputSizeOptions outputSizeOptions(pageLayoutParams.getOutputSizeOptions());
-  outputSizeOptions.setTargetSizeMM(convert(outputSizeOptions.targetSizeMM()));
-  pageLayoutParams.setOutputSizeOptions(outputSizeOptions);
+  pageLayoutParams.hardMargins = Margins(leftTop.width(), leftTop.height(), rightBottom.width(), rightBottom.height());
+  pageLayoutParams.outputSizeOptions.setTargetSizeMM(convert(pageLayoutParams.outputSizeOptions.targetSizeMM()));
   converted.setPageLayoutParams(pageLayoutParams);
 
   converted.setUnits(units);

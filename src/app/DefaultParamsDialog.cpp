@@ -368,12 +368,12 @@ void DefaultParamsDialog::fitToContents() {
 }
 
 void DefaultParamsDialog::updateFixOrientationDisplay(const DefaultParams::FixOrientationParams& params) {
-  m_orthogonalRotation = params.getImageRotation();
+  m_orthogonalRotation = params.imageRotation;
   setRotationPixmap();
 }
 
 void DefaultParamsDialog::updatePageSplitDisplay(const DefaultParams::PageSplitParams& params) {
-  LayoutType layoutType = params.getLayoutType();
+  LayoutType layoutType = params.layoutType;
   if (layoutType == AUTO_LAYOUT_TYPE) {
     layoutAutoBtn->setChecked(true);
     pageLayoutGroup->setEnabled(false);
@@ -402,16 +402,16 @@ void DefaultParamsDialog::updatePageSplitDisplay(const DefaultParams::PageSplitP
       break;
   }
 
-  if (params.getPageOrder() == Qt::RightToLeft) {
+  if (params.pageOrder == Qt::RightToLeft) {
     rightFirstBtn->setChecked(true);
   } else {
     leftFirstBtn->setChecked(true);
   }
-  detectionMethodBox->setCurrentIndex(detectionMethodBox->findData(params.getDetectionMethod()));
+  detectionMethodBox->setCurrentIndex(detectionMethodBox->findData(params.detectionMethod));
 }
 
 void DefaultParamsDialog::updateDeskewDisplay(const DefaultParams::DeskewParams& params) {
-  AutoManualMode mode = params.getMode();
+  AutoManualMode mode = params.mode;
   if (mode == MODE_AUTO) {
     deskewAutoBtn->setChecked(true);
   } else {
@@ -419,11 +419,11 @@ void DefaultParamsDialog::updateDeskewDisplay(const DefaultParams::DeskewParams&
   }
   angleSpinBox->setEnabled(mode == MODE_MANUAL);
   // With the sign the Deskew step shows, so that an angle reads the same in both.
-  angleSpinBox->setValue(deskew::degreesToSpinBox(params.getDeskewAngleDeg()));
+  angleSpinBox->setValue(deskew::degreesToSpinBox(params.deskewAngleDeg));
   deskewDetectionLabel->setEnabled(mode == MODE_AUTO);
   deskewDetectionCB->setEnabled(mode == MODE_AUTO);
-  deskewDetectionCB->setCurrentIndex(params.getDetection());
-  if (params.isAutoOblique()) {
+  deskewDetectionCB->setCurrentIndex(params.detection);
+  if (params.autoOblique) {
     deskewObliqueAutoBtn->setChecked(true);
   } else {
     deskewObliqueManualBtn->setChecked(true);
@@ -438,7 +438,7 @@ void DefaultParamsDialog::updatePageDetectControls(const AutoManualMode mode) {
 }
 
 void DefaultParamsDialog::updateSelectContentDisplay(const DefaultParams::SelectContentParams& params) {
-  const AutoManualMode pageDetectMode = params.getPageDetectMode();
+  const AutoManualMode pageDetectMode = params.pageDetectMode;
   updatePageDetectControls(pageDetectMode);
   switch (pageDetectMode) {
     case MODE_AUTO:
@@ -452,33 +452,33 @@ void DefaultParamsDialog::updateSelectContentDisplay(const DefaultParams::Select
       break;
   }
 
-  if (params.isContentDetectEnabled()) {
+  if (params.contentDetectEnabled) {
     contentDetectAutoBtn->setChecked(true);
   } else {
     contentDetectDisableBtn->setChecked(true);
   }
-  const select_content::DetectionOptions& detection = params.getDetectionOptions();
+  const select_content::DetectionOptions& detection = params.detectionOptions;
   fillFactorSpinBox->setValue(detection.fillFactor());
   borderToleranceSpinBox->setValue(detection.borderTolerance());
   ignorePageBoxCB->setChecked(detection.ignorePageBox());
-  contentDetectOptions->setEnabled(params.isContentDetectEnabled());
+  contentDetectOptions->setEnabled(params.contentDetectEnabled);
 
   const QSizeF& pageDetectionBox = params.getPageDetectionBox();
   pageDetectionBoxWidthSB->setValue(pageDetectionBox.width());
   pageDetectionBoxHeightSB->setValue(pageDetectionBox.height());
   pageDetectionToleranceSB->setValue(qRound(params.getPageDetectionTolerance() * 100));
 
-  QSizeF pageRectSize = params.getPageRectSize();
+  const QSizeF& pageRectSize = params.pageRectSize;
   widthSpinBox->setValue(pageRectSize.width());
   heightSpinBox->setValue(pageRectSize.height());
-  fineTuneBtn->setChecked(params.isFineTuneCorners());
+  fineTuneBtn->setChecked(params.fineTuneCorners);
 }
 
 void DefaultParamsDialog::updatePageLayoutDisplay(const DefaultParams::PageLayoutParams& params) {
-  autoMargins->setChecked(params.isAutoMargins());
-  marginsWidget->setEnabled(!params.isAutoMargins());
+  autoMargins->setChecked(params.autoMargins);
+  marginsWidget->setEnabled(!params.autoMargins);
 
-  const page_layout::OutputSizeOptions& outputSizeOptions = params.getOutputSizeOptions();
+  const page_layout::OutputSizeOptions& outputSizeOptions = params.outputSizeOptions;
   ownTargetSizeCB->setChecked(outputSizeOptions.hasOwnTargetSize());
   targetWidthSpinBox->setValue(outputSizeOptions.targetSizeMM().width());
   targetHeightSpinBox->setValue(outputSizeOptions.targetSizeMM().height());
@@ -486,7 +486,7 @@ void DefaultParamsDialog::updatePageLayoutDisplay(const DefaultParams::PageLayou
   minReduceSpinBox->setValue(outputSizeOptions.minReducePercent());
   updateTargetSizeEnabled();
 
-  const Margins& margins = params.getHardMargins();
+  const Margins& margins = params.hardMargins;
   topMarginSpinBox->setValue(margins.top());
   rightMarginSpinBox->setValue(margins.right());
   bottomMarginSpinBox->setValue(margins.bottom());
@@ -495,7 +495,7 @@ void DefaultParamsDialog::updatePageLayoutDisplay(const DefaultParams::PageLayou
   m_verticalMargins.load(margins.top(), margins.bottom());
   m_horizontalMargins.load(margins.left(), margins.right());
 
-  m_alignmentControls.load(params.getAlignment());
+  m_alignmentControls.load(params.alignment);
 }
 
 void DefaultParamsDialog::updateOutputDisplay(const DefaultParams::OutputParams& params) {
@@ -972,13 +972,13 @@ std::unique_ptr<DefaultParams> DefaultParamsDialog::buildParams() const {
     layoutType = TWO_PAGES;
   }
   DefaultParams::PageSplitParams pageSplitParams(layoutType);
-  pageSplitParams.setPageOrder(rightFirstBtn->isChecked() ? Qt::RightToLeft : Qt::LeftToRight);
-  pageSplitParams.setDetectionMethod(static_cast<SplitDetectionMethod>(detectionMethodBox->currentData().toInt()));
+  pageSplitParams.pageOrder = rightFirstBtn->isChecked() ? Qt::RightToLeft : Qt::LeftToRight;
+  pageSplitParams.detectionMethod = static_cast<SplitDetectionMethod>(detectionMethodBox->currentData().toInt());
 
   DefaultParams::DeskewParams deskewParams(deskew::spinBoxToDegrees(angleSpinBox->value()),
                                            deskewAutoBtn->isChecked() ? MODE_AUTO : MODE_MANUAL,
                                            deskewObliqueAutoBtn->isChecked());
-  deskewParams.setDetection(static_cast<deskew::SkewDetection>(deskewDetectionCB->currentIndex()));
+  deskewParams.detection = static_cast<deskew::SkewDetection>(deskewDetectionCB->currentIndex());
 
   const AutoManualMode pageBoxMode = pageDetectDisableBtn->isChecked()  ? MODE_DISABLED
                                      : pageDetectManualBtn->isChecked() ? MODE_MANUAL
@@ -986,8 +986,8 @@ std::unique_ptr<DefaultParams> DefaultParamsDialog::buildParams() const {
   DefaultParams::SelectContentParams selectContentParams(QSizeF(widthSpinBox->value(), heightSpinBox->value()),
                                                          !contentDetectDisableBtn->isChecked(), pageBoxMode,
                                                          fineTuneBtn->isChecked());
-  selectContentParams.setDetectionOptions(select_content::DetectionOptions(
-      fillFactorSpinBox->value(), borderToleranceSpinBox->value(), ignorePageBoxCB->isChecked()));
+  selectContentParams.detectionOptions = select_content::DetectionOptions(
+      fillFactorSpinBox->value(), borderToleranceSpinBox->value(), ignorePageBoxCB->isChecked());
   selectContentParams.setPageDetectionBox(QSizeF(pageDetectionBoxWidthSB->value(), pageDetectionBoxHeightSB->value()));
   selectContentParams.setPageDetectionTolerance(pageDetectionToleranceSB->value() / 100.0);
 
@@ -1002,7 +1002,7 @@ std::unique_ptr<DefaultParams> DefaultParamsDialog::buildParams() const {
   outputSizeOptions.setTargetSizeMM(QSizeF(targetWidthSpinBox->value(), targetHeightSpinBox->value()));
   outputSizeOptions.setMaxEnlargePercent(maxEnlargeSpinBox->value());
   outputSizeOptions.setMinReducePercent(minReduceSpinBox->value());
-  pageLayoutParams.setOutputSizeOptions(outputSizeOptions);
+  pageLayoutParams.outputSizeOptions = outputSizeOptions;
 
   const int dpi = m_outputDpi;
   ColorParams colorParams;

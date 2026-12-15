@@ -12,20 +12,15 @@
 namespace fix_orientation {
 class FixOrientationParams {
  public:
+  OrthogonalRotation imageRotation;
+
   FixOrientationParams() = default;
 
-  explicit FixOrientationParams(const OrthogonalRotation& imageRotation);
+  explicit FixOrientationParams(const OrthogonalRotation& rotation);
 
   explicit FixOrientationParams(const QDomElement& el);
 
   QDomElement toXml(QDomDocument& doc, const QString& name) const;
-
-  const OrthogonalRotation& getImageRotation() const;
-
-  void setImageRotation(const OrthogonalRotation& imageRotation);
-
- private:
-  OrthogonalRotation m_imageRotation;
 };
 }  // namespace fix_orientation
 

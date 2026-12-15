@@ -32,41 +32,35 @@ QSizeF pageDetectionBoxFromXml(const QDomElement& el) {
 }
 }  // namespace
 
-SelectContentParams::SelectContentParams()
-    : m_pageRectSize(QSizeF(210, 297)),
-      m_contentDetectEnabled(true),
-      m_pageDetectMode(MODE_DISABLED),
-      m_fineTuneCorners(false) {}
-
-SelectContentParams::SelectContentParams(const QSizeF& pageRectSize,
-                                         bool contentDetectEnabled,
-                                         AutoManualMode pageDetectMode,
-                                         bool fineTuneCorners)
-    : m_pageRectSize(pageRectSize),
-      m_contentDetectEnabled(contentDetectEnabled),
-      m_pageDetectMode(pageDetectMode),
-      m_fineTuneCorners(fineTuneCorners) {}
+SelectContentParams::SelectContentParams(const QSizeF& rectSize,
+                                         bool contentDetect,
+                                         AutoManualMode pageDetect,
+                                         bool fineTune)
+    : pageRectSize(rectSize),
+      contentDetectEnabled(contentDetect),
+      pageDetectMode(pageDetect),
+      fineTuneCorners(fineTune) {}
 
 SelectContentParams::SelectContentParams(const QDomElement& el)
-    : m_pageRectSize(el.namedItem("pageRectSize").isNull()
-                         ? QSizeF(210, 297)
-                         : XmlUnmarshaller::sizeF(el.namedItem("pageRectSize").toElement())),
-      m_contentDetectEnabled(el.attribute("contentDetectEnabled", "1") != "0"),
-      m_pageDetectMode(stringToAutoManualMode(el.attribute("pageDetectMode", "disabled"))),
-      m_fineTuneCorners(el.attribute("fineTuneCorners") == "1"),
-      m_detectionOptions(el.namedItem("detection").toElement()),
+    : pageRectSize(el.namedItem("pageRectSize").isNull()
+                       ? QSizeF(210, 297)
+                       : XmlUnmarshaller::sizeF(el.namedItem("pageRectSize").toElement())),
+      contentDetectEnabled(el.attribute("contentDetectEnabled", "1") != "0"),
+      pageDetectMode(stringToAutoManualMode(el.attribute("pageDetectMode", "disabled"))),
+      fineTuneCorners(el.attribute("fineTuneCorners") == "1"),
+      detectionOptions(el.namedItem("detection").toElement()),
       m_pageDetectionBox(pageDetectionBoxFromXml(el.namedItem("page-detection-box").toElement())),
       m_pageDetectionTolerance(XmlUnmarshaller::numberInRange(el, "pageDetectionTolerance", 0.0, 1.0, 0.1)) {}
 
 QDomElement SelectContentParams::toXml(QDomDocument& doc, const QString& name) const {
   QDomElement el(doc.createElement(name));
-  el.appendChild(XmlMarshaller(doc).sizeF(m_pageRectSize, "pageRectSize"));
-  el.setAttribute("contentDetectEnabled", m_contentDetectEnabled ? "1" : "0");
-  el.setAttribute("pageDetectMode", autoManualModeToString(m_pageDetectMode));
-  el.setAttribute("fineTuneCorners", m_fineTuneCorners ? "1" : "0");
+  el.appendChild(XmlMarshaller(doc).sizeF(pageRectSize, "pageRectSize"));
+  el.setAttribute("contentDetectEnabled", contentDetectEnabled ? "1" : "0");
+  el.setAttribute("pageDetectMode", autoManualModeToString(pageDetectMode));
+  el.setAttribute("fineTuneCorners", fineTuneCorners ? "1" : "0");
   el.setAttribute("pageDetectionTolerance", foundation::Utils::doubleToString(m_pageDetectionTolerance));
   QDomElement detectionEl(doc.createElement("detection"));
-  m_detectionOptions.toXml(detectionEl);
+  detectionOptions.toXml(detectionEl);
   el.appendChild(detectionEl);
   if ((m_pageDetectionBox.width() > 0.0) || (m_pageDetectionBox.height() > 0.0)) {
     el.appendChild(XmlMarshaller(doc).sizeF(m_pageDetectionBox, "page-detection-box"));
@@ -75,54 +69,14 @@ QDomElement SelectContentParams::toXml(QDomDocument& doc, const QString& name) c
 }
 
 bool SelectContentParams::operator==(const SelectContentParams& other) const {
-  return (m_pageRectSize == other.m_pageRectSize) && (m_contentDetectEnabled == other.m_contentDetectEnabled)
-         && (m_pageDetectMode == other.m_pageDetectMode) && (m_fineTuneCorners == other.m_fineTuneCorners)
-         && (m_detectionOptions == other.m_detectionOptions) && (m_pageDetectionBox == other.m_pageDetectionBox)
+  return (pageRectSize == other.pageRectSize) && (contentDetectEnabled == other.contentDetectEnabled)
+         && (pageDetectMode == other.pageDetectMode) && (fineTuneCorners == other.fineTuneCorners)
+         && (detectionOptions == other.detectionOptions) && (m_pageDetectionBox == other.m_pageDetectionBox)
          && (m_pageDetectionTolerance == other.m_pageDetectionTolerance);
 }
 
 bool SelectContentParams::operator!=(const SelectContentParams& other) const {
   return !(*this == other);
-}
-
-const QSizeF& SelectContentParams::getPageRectSize() const {
-  return m_pageRectSize;
-}
-
-void SelectContentParams::setPageRectSize(const QSizeF& pageRectSize) {
-  m_pageRectSize = pageRectSize;
-}
-
-bool SelectContentParams::isContentDetectEnabled() const {
-  return m_contentDetectEnabled;
-}
-
-void SelectContentParams::setContentDetectEnabled(bool contentDetectEnabled) {
-  m_contentDetectEnabled = contentDetectEnabled;
-}
-
-bool SelectContentParams::isFineTuneCorners() const {
-  return m_fineTuneCorners;
-}
-
-void SelectContentParams::setFineTuneCorners(bool fineTuneCorners) {
-  m_fineTuneCorners = fineTuneCorners;
-}
-
-AutoManualMode SelectContentParams::getPageDetectMode() const {
-  return m_pageDetectMode;
-}
-
-void SelectContentParams::setPageDetectMode(AutoManualMode pageDetectMode) {
-  m_pageDetectMode = pageDetectMode;
-}
-
-const DetectionOptions& SelectContentParams::getDetectionOptions() const {
-  return m_detectionOptions;
-}
-
-void SelectContentParams::setDetectionOptions(const DetectionOptions& options) {
-  m_detectionOptions = options;
 }
 
 const QSizeF& SelectContentParams::getPageDetectionBox() const {

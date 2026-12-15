@@ -55,8 +55,8 @@ void TestDeskewQt::testObliqueAutoMeasuresAgain() {
   auto settings = std::make_shared<Settings>();
   const PageId page(ImageId("page.png"));
   auto manualStart = std::make_shared<deskew::DeskewParams>();
-  manualStart->setAutoOblique(false);
-  const bool profileAutoOblique = DefaultParamsProvider::getInstance().getParams().getDeskewParams().isAutoOblique();
+  manualStart->autoOblique = false;
+  const bool profileAutoOblique = DefaultParamsProvider::getInstance().getParams().getDeskewParams().autoOblique;
   OptionsWidget widget(settings, manualStart, PageSelectionAccessor(nullptr));
   widget.preUpdateUI(page);
   widget.postUpdateUI(uiData(MODE_MANUAL, MODE_MANUAL));
@@ -73,8 +73,8 @@ void TestDeskewQt::testObliqueAutoMeasuresAgain() {
   QCOMPARE(settings->takePendingAutoOblique(page), std::optional<bool>(true));
   // The choice applies to this page only: neither the start value of the project nor the one
   // of the profile changes.
-  QVERIFY(!manualStart->isAutoOblique());
-  QCOMPARE(DefaultParamsProvider::getInstance().getParams().getDeskewParams().isAutoOblique(), profileAutoOblique);
+  QVERIFY(!manualStart->autoOblique);
+  QCOMPARE(DefaultParamsProvider::getInstance().getParams().getDeskewParams().autoOblique, profileAutoOblique);
 }
 
 void TestDeskewQt::testObliqueManualLeavesNothingPending() {

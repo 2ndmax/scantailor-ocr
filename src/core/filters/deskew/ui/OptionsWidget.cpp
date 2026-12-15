@@ -44,7 +44,7 @@ OptionsWidget::OptionsWidget(std::shared_ptr<Settings> settings,
   auto* obliqueGroup = new QButtonGroup(this);
   obliqueGroup->addButton(obliqueAutoBtn);
   obliqueGroup->addButton(obliqueManualBtn);
-  (m_defaultParams->isAutoOblique() ? obliqueAutoBtn : obliqueManualBtn)->setChecked(true);
+  (m_defaultParams->autoOblique ? obliqueAutoBtn : obliqueManualBtn)->setChecked(true);
 
   OptionsWidget::setupUiConnections();
 }
@@ -63,7 +63,7 @@ void OptionsWidget::appliedTo(const std::set<PageId>& pages, const bool applyDes
   for (const PageId& pageId : pages) {
     std::unique_ptr<Params> existing(m_settings->getPageParams(pageId));
     const Params merged(Params::mergedForApply(existing.get(), m_params, applyDeskew, applyOblique, pageId == m_pageId,
-                                               m_defaultParams->getDetection(), m_defaultParams->isAutoOblique()));
+                                               m_defaultParams->detection, m_defaultParams->autoOblique));
     m_settings->setPageParams(pageId, merged);
     if (applyOblique) {
       // The applied oblique mode wins over one the page still had pending.

@@ -10,6 +10,6 @@
 using namespace deskew;
 
 Params Utils::buildDefaultParams(const DeskewParams& deskewParams) {
-  return Params(deskewParams.getDeskewAngleDeg(), 0.0, Dependencies(), deskewParams.getMode(),
-                deskewParams.isAutoOblique() ? MODE_AUTO : MODE_MANUAL, deskewParams.getDetection());
+  return Params(deskewParams.deskewAngleDeg, 0.0, Dependencies(), deskewParams.mode,
+                deskewParams.autoOblique ? MODE_AUTO : MODE_MANUAL, deskewParams.detection);
 }
