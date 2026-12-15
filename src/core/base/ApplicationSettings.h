@@ -21,6 +21,122 @@
 
 #include "ColorModeDetector.h"
 
+class ApplicationSettings;
+
+namespace application_settings_detail {
+template <typename T>
+T convertVariant(const QVariant& raw) {
+  if constexpr (std::is_same_v<T, bool>) {
+    return raw.toBool();
+  } else if constexpr (std::is_same_v<T, QString>) {
+    return raw.toString();
+  } else if constexpr (std::is_same_v<T, QSize>) {
+    return raw.toSize();
+  } else if constexpr (std::is_same_v<T, QSizeF>) {
+    return raw.toSizeF();
+  } else if constexpr (std::is_same_v<T, double>) {
+    return raw.toDouble();
+  } else {
+    return raw.value<T>();
+  }
+}
+
+// Settings files can be damaged or edited by hand; rules recover valid values on read.
+struct DirectRule {
+  template <typename T>
+  T fromVariant(const QVariant& raw, const T& /*fallback*/) const {
+    return convertVariant<T>(raw);
+  }
+
+  template <typename SettingT>
+  QVariant toStored(const typename SettingT::ValueType& value, const SettingT& /*setting*/) const {
+    return QVariant::fromValue(value);
+  }
+};
+
+struct PositiveDoubleRule {
+  double fromVariant(const QVariant& raw, const double fallback) const {
+    const double v = raw.toDouble();
+    return (std::isfinite(v) && v > 0.0) ? v : fallback;
+  }
+
+  template <typename SettingT>
+  QVariant toStored(const double value, const SettingT& /*setting*/) const {
+    return value;
+  }
+};
+
+struct NonNegativeDoubleRule {
+  double fromVariant(const QVariant& raw, const double fallback) const {
+    const double v = raw.toDouble();
+    return (std::isfinite(v) && v >= 0.0) ? v : fallback;
+  }
+
+  template <typename SettingT>
+  QVariant toStored(const double value, const SettingT& /*setting*/) const {
+    return value;
+  }
+};
+
+struct PositiveSizeRule {
+  template <typename SizeT>
+  SizeT fromVariant(const QVariant& raw, const SizeT& fallback) const {
+    const SizeT size = convertVariant<SizeT>(raw);
+    return (size.width() > 0 && size.height() > 0) ? size : fallback;
+  }
+
+  template <typename SettingT>
+  QVariant toStored(const typename SettingT::ValueType& value, const SettingT& /*setting*/) const {
+    return QVariant::fromValue(value);
+  }
+};
+
+struct BoundedDoubleRule {
+  double minValue;
+  double maxValue;
+
+  double fromVariant(const QVariant& raw, const double fallback) const {
+    bool ok = false;
+    const double v = raw.toDouble(&ok);
+    return (ok && std::isfinite(v)) ? qBound(minValue, v, maxValue) : fallback;
+  }
+
+  template <typename SettingT>
+  QVariant toStored(const double value, const SettingT& setting) const {
+    return std::isfinite(value) ? qBound(minValue, value, maxValue) : setting.defaultValue();
+  }
+};
+
+/**
+ * Typed, non-forging descriptor for an application setting. Only ApplicationSettings may
+ * construct descriptors so keys, types, and validation rules stay centralized.
+ */
+template <typename T, typename Rule = DirectRule>
+class Setting {
+ public:
+  using ValueType = T;
+
+  Setting(const Setting&) = delete;
+  Setting& operator=(const Setting&) = delete;
+
+  T defaultValue() const { return m_defaultFn ? m_defaultFn() : m_defaultValue; }
+
+ private:
+  friend class ::ApplicationSettings;
+
+  constexpr Setting(const char* key, T defaultValue, Rule rule = {})
+      : m_key(key), m_defaultValue(std::move(defaultValue)), m_rule(rule) {}
+
+  constexpr Setting(const char* key, T (*defaultFn)(), Rule rule = {})
+      : m_key(key), m_defaultFn(defaultFn), m_rule(rule) {}
+
+  const char* m_key;
+  T m_defaultValue{};
+  T (*m_defaultFn)() = nullptr;
+  Rule m_rule{};
+};
+}  // namespace application_settings_detail
+
 class ApplicationSettings {
   DECLARE_NON_COPYABLE(ApplicationSettings)
  private:
@@ -28,120 +144,17 @@ class ApplicationSettings {
 
   static QString defaultLanguage();
 
-  template <typename T>
-  static T convertVariant(const QVariant& raw) {
-    if constexpr (std::is_same_v<T, bool>) {
-      return raw.toBool();
-    } else if constexpr (std::is_same_v<T, QString>) {
-      return raw.toString();
-    } else if constexpr (std::is_same_v<T, QSize>) {
-      return raw.toSize();
-    } else if constexpr (std::is_same_v<T, QSizeF>) {
-      return raw.toSizeF();
-    } else if constexpr (std::is_same_v<T, double>) {
-      return raw.toDouble();
-    } else {
-      return raw.value<T>();
-    }
-  }
-
-  // Settings files can be damaged or edited by hand; rules recover valid values on read.
-  struct DirectRule {
-    template <typename T>
-    T fromVariant(const QVariant& raw, const T& /*fallback*/) const {
-      return convertVariant<T>(raw);
-    }
-
-    template <typename SettingT>
-    QVariant toStored(const typename SettingT::ValueType& value, const SettingT& /*setting*/) const {
-      return QVariant::fromValue(value);
-    }
-  };
-
-  struct PositiveDoubleRule {
-    double fromVariant(const QVariant& raw, const double fallback) const {
-      const double v = raw.toDouble();
-      return (std::isfinite(v) && v > 0.0) ? v : fallback;
-    }
-
-    template <typename SettingT>
-    QVariant toStored(const double value, const SettingT& /*setting*/) const {
-      return value;
-    }
-  };
-
-  struct NonNegativeDoubleRule {
-    double fromVariant(const QVariant& raw, const double fallback) const {
-      const double v = raw.toDouble();
-      return (std::isfinite(v) && v >= 0.0) ? v : fallback;
-    }
-
-    template <typename SettingT>
-    QVariant toStored(const double value, const SettingT& /*setting*/) const {
-      return value;
-    }
-  };
-
-  struct PositiveSizeRule {
-    template <typename SizeT>
-    SizeT fromVariant(const QVariant& raw, const SizeT& fallback) const {
-      const SizeT size = convertVariant<SizeT>(raw);
-      return (size.width() > 0 && size.height() > 0) ? size : fallback;
-    }
-
-    template <typename SettingT>
-    QVariant toStored(const typename SettingT::ValueType& value, const SettingT& /*setting*/) const {
-      return QVariant::fromValue(value);
-    }
-  };
-
-  struct BoundedDoubleRule {
-    double minValue;
-    double maxValue;
-
-    double fromVariant(const QVariant& raw, const double fallback) const {
-      bool ok = false;
-      const double v = raw.toDouble(&ok);
-      return (ok && std::isfinite(v)) ? qBound(minValue, v, maxValue) : fallback;
-    }
-
-    template <typename SettingT>
-    QVariant toStored(const double value, const SettingT& setting) const {
-      return std::isfinite(value) ? qBound(minValue, value, maxValue) : setting.defaultValue();
-    }
-  };
+  using DirectRule = application_settings_detail::DirectRule;
+  using PositiveDoubleRule = application_settings_detail::PositiveDoubleRule;
+  using NonNegativeDoubleRule = application_settings_detail::NonNegativeDoubleRule;
+  using PositiveSizeRule = application_settings_detail::PositiveSizeRule;
+  using BoundedDoubleRule = application_settings_detail::BoundedDoubleRule;
 
   ApplicationSettings();
 
  public:
-  /**
-   * Typed, non-forging descriptor for an application setting. Only ApplicationSettings may
-   * construct descriptors so keys, types, and validation rules stay centralized.
-   */
   template <typename T, typename Rule = DirectRule>
-  class Setting {
-   public:
-    using ValueType = T;
-
-    Setting(const Setting&) = delete;
-    Setting& operator=(const Setting&) = delete;
-
-    T defaultValue() const { return m_defaultFn ? m_defaultFn() : m_defaultValue; }
-
-   private:
-    friend class ApplicationSettings;
-
-    constexpr Setting(const char* key, T defaultValue, Rule rule = {})
-        : m_key(key), m_defaultValue(std::move(defaultValue)), m_rule(rule) {}
-
-    constexpr Setting(const char* key, T (*defaultFn)(), Rule rule = {})
-        : m_key(key), m_defaultFn(defaultFn), m_rule(rule) {}
-
-    const char* m_key;
-    T m_defaultValue{};
-    T (*m_defaultFn)() = nullptr;
-    Rule m_rule{};
-  };
+  using Setting = application_settings_detail::Setting<T, Rule>;
 
   inline static constexpr Setting<bool> OpenGlEnabled{"settings/enable_opengl", false};
   // Also the fallback of ColorSchemeFactory for unknown names.
