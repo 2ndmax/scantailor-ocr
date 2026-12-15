@@ -41,7 +41,7 @@ add_processing_filter(output
   UI
     ApplyParamsDialog.h
     TabbedImageView.cpp TabbedImageView.h
-    EnhancementControls.h ColorReductionControls.h
+    EnhancementControls.h ColorReductionControls.h OutputControls.h
     PhotoAdjustmentsControls.cpp PhotoAdjustmentsControls.h
     Thumbnail.cpp Thumbnail.h
     BinarizationMethods.cpp BinarizationMethods.h

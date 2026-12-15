@@ -29,6 +29,7 @@
 #include "DewarpingMethodBox.h"
 #include "OptionsWidgetBinarizationLocal.h"
 #include "OptionsWidgetBinarizationOtsu.h"
+#include "OutputControls.h"
 #include "PhotoAdjustmentsControls.h"
 #include "ProcessingOptions.h"
 #include "TiffCompressionPanel.h"
@@ -64,17 +65,10 @@ OptionsWidget::OptionsWidget(std::shared_ptr<Settings> settings,
 
   m_delayedReloadRequest.setSingleShot(true);
 
-  depthPerceptionSlider->setMinimum(qRound(DepthPerception::minValue() * 10));
-  depthPerceptionSlider->setMaximum(qRound(DepthPerception::maxValue() * 10));
-
   despeckleSlider->setMinimum(qRound(0.5 * 10));
   despeckleSlider->setMaximum(qRound(3.5 * 10));
 
-  fillBinarizationMethodBox(thresholdMethodBox);
-
-  fillingColorBox->addItem(tr("Background"), FILL_BACKGROUND);
-  fillingColorBox->addItem(tr("White"), FILL_WHITE);
-  fillingColorBox->addItem(tr("Black"), FILL_BLACK);
+  controls::setupCommonControls<Ui::OptionsWidget>(*this);
 
   while (binarizationOptions->count() != 0) {
     QWidget* dummy = binarizationOptions->widget(0);
@@ -89,36 +83,11 @@ OptionsWidget::OptionsWidget(std::shared_ptr<Settings> settings,
   QList<QGridLayout*> binarizationGrids = binarizationOptions->findChildren<QGridLayout*>();
   binarizationGrids.append(allMethodsLayout);
   core::WidgetUtils::alignLabelColumns(binarizationGrids);
-  // The fields of the enhancement filters start at the same place; column 0 is the indent.
-  core::WidgetUtils::alignLabelColumns(
-      {chromaOptionsLayout, subtractBgOptionsLayout, knnOptionsLayout, wienerOptionsLayout, sharpenOptionsLayout}, 1);
-  // The settings of the threshold method are indented below the method list, as the settings of
-  // the enhancement filters below their check boxes (a 15 px indent column plus the spacing).
-  const int methodIndent = 15 + chromaOptionsLayout->horizontalSpacing();
-  binarizationOptions->setContentsMargins(methodIndent, 0, 0, 0);
   // "Reduce colors" starts where "Reduce noise" starts, its settings one indent further. The list
   // has its own row, so that its width doesn't move the fields of the settings.
   colorReductionChoiceLayout->setSpacing(segmenterReductionLayout->horizontalSpacing());
   colorReductionLayout->setHorizontalSpacing(segmenterReductionLayout->horizontalSpacing());
   updateBinarizationOptionsDisplay(binarizationOptions->currentIndex());
-
-  // The order follows color_reduction::Choice.
-  colorReductionCB->addItem(tr("None", "color reduction"));
-  colorReductionCB->addItem(tr("Posterize"));
-  colorReductionCB->addItem(tr("K-means"));
-
-  pictureShapeSelector->addItem(tr("Off"), OFF_SHAPE);
-  pictureShapeSelector->addItem(tr("Contour mask"), FREE_SHAPE);
-  pictureShapeSelector->addItem(tr("Rectangle"), RECTANGULAR_SHAPE);
-
-  // Common resolutions; others can be typed in.
-  for (const int dpi : {300, 400, 600, 1200}) {
-    dpiSelector->addItem(CoreUtils::dpiText(dpi));
-  }
-  dpiSelector->setValidator(WidgetUtils::createDpiValidator(dpiSelector));
-  WidgetUtils::setDpiFieldWidth(dpiSelector);
-
-  DewarpingMethodBox::setUp(dewarpingMethodBox, dewarpingMethodLabel);
 
   m_photoAdjustmentsControls = new PhotoAdjustmentsControls(photoAdjustmentsPanel, colorBalanceGrid, toneGrid,
                                                             colorBalanceHeading, keepWhiteCB, this);
@@ -447,9 +416,6 @@ void OptionsWidget::updateColorsDisplay() {
   const QSignalBlocker upperBoundBlocker(upperBoundSB);
 
   const ColorMode colorMode = m_options.colorParams.colorMode();
-  colorModeBWBtn->setChecked(colorMode == BLACK_AND_WHITE);
-  colorModeColorBtn->setChecked(colorMode == COLOR_GRAYSCALE);
-  colorModeMixedBtn->setChecked(colorMode == MIXED);
   const ColorModeDetector::Options colorDetection = ApplicationSettings::getInstance().getColorDetectionOptions();
   colorDetectionMinColorSB->setValue(qRound(colorDetection.minColorShare * 100));
   colorDetectionZonesCB->setChecked(colorDetection.usePictureZones);
@@ -457,87 +423,50 @@ void OptionsWidget::updateColorsDisplay() {
   colorDetectionMinPictureLabel->setEnabled(colorDetectionZonesCB->isChecked());
   colorDetectionMinPictureSB->setEnabled(colorDetectionZonesCB->isChecked());
 
-  const bool thresholdOptionsVisible = (colorMode == MIXED) || (colorMode == BLACK_AND_WHITE);
-  const bool pictureShapeVisible = (colorMode == MIXED);
-  const bool splittingOptionsVisible = (colorMode == MIXED);
-
   // All settings stay visible; those that the color mode doesn't use are grayed out.
+  controls::displayColorMode<Ui::OptionsWidget>(*this, colorMode);
+
   const ColorCommonOptions& colorCommonOptions = m_options.colorParams.colorCommonOptions();
   const BlackWhiteOptions& blackWhiteOptions = m_options.colorParams.blackWhiteOptions();
 
   fillMarginsCB->setChecked(colorCommonOptions.fillMargins());
   fillOffcutCB->setChecked(colorCommonOptions.fillOffcut());
   fillOutsidePageBoxCB->setChecked(colorCommonOptions.fillOutsidePageBox());
-  equalizeIlluminationCB->setChecked((colorMode == COLOR_GRAYSCALE) ? colorCommonOptions.normalizeIllumination()
-                                                                    : blackWhiteOptions.normalizeIllumination());
-  const bool colorEqualizationUsable = (colorMode != MIXED) || blackWhiteOptions.normalizeIllumination();
-  equalizeIlluminationColorCB->setChecked(colorCommonOptions.normalizeIllumination() && colorEqualizationUsable);
-  equalizeIlluminationColorCB->setEnabled(colorMode == MIXED && blackWhiteOptions.normalizeIllumination());
+  controls::displayEqualizeIllumination<Ui::OptionsWidget>(*this, colorMode, blackWhiteOptions.normalizeIllumination(),
+                                                           colorCommonOptions.normalizeIllumination());
   grayscaleOutputCB->setChecked(colorCommonOptions.isGrayscaleOutput());
-  grayscaleOutputCB->setEnabled(colorMode != BLACK_AND_WHITE);
   savitzkyGolaySmoothingCB->setChecked(blackWhiteOptions.isSavitzkyGolaySmoothingEnabled());
-  savitzkyGolaySmoothingCB->setEnabled(thresholdOptionsVisible);
   morphologicalSmoothingCB->setChecked(blackWhiteOptions.isMorphologicalSmoothingEnabled());
-  morphologicalSmoothingCB->setEnabled(thresholdOptionsVisible);
   coloredDimmingSB->setValue(blackWhiteOptions.getColoredDimming());
   lowerBoundSB->setValue(blackWhiteOptions.getLowerBound());
   upperBoundSB->setValue(blackWhiteOptions.getUpperBound());
 
-  pictureShapeOptions->setEnabled(pictureShapeVisible);
-  thresholdOptions->setEnabled(thresholdOptionsVisible);
-  despecklePanel->setEnabled(thresholdOptionsVisible);
-
   m_photoAdjustmentsControls->updateDisplay(colorMode, colorCommonOptions.isGrayscaleOutput(),
                                             m_options.colorParams.photoAdjustments());
 
-  splittingOptions->setEnabled(splittingOptionsVisible);
-  splittingCB->setChecked(m_options.splittingOptions.isSplitOutput());
-  (m_options.splittingOptions.getSplittingMode() == BLACK_AND_WHITE_FOREGROUND ? bwForegroundRB : colorForegroundRB)
-      ->setChecked(true);
-  originalBackgroundCB->setChecked(m_options.splittingOptions.isOriginalBackgroundEnabled());
-  colorForegroundRB->setEnabled(m_options.splittingOptions.isSplitOutput());
-  bwForegroundRB->setEnabled(m_options.splittingOptions.isSplitOutput());
-  updateOriginalBackgroundEnabled();
+  controls::loadSplitting<Ui::OptionsWidget>(*this, m_options.splittingOptions);
 
   thresholdMethodBox->setCurrentIndex(thresholdMethodBox->findData(blackWhiteOptions.getBinarizationMethod()));
   selectBinarizationPanel(blackWhiteOptions.getBinarizationMethod());
 
-  // The areas to fill are used in every color mode, the color not in black and white.
-  fillingColorLabel->setEnabled(colorMode != BLACK_AND_WHITE);
-  fillingColorBox->setEnabled(colorMode != BLACK_AND_WHITE);
   fillingColorBox->setCurrentIndex(fillingColorBox->findData(colorCommonOptions.getFillingColor()));
 
-  colorSegmentationCB->setEnabled(thresholdOptionsVisible);
   updateColorReductionControls();
   m_enhancements.load<Ui::OptionsWidget>(*this, colorCommonOptions, &QWidget::setVisible);
   color_reduction::loadSegmenter<Ui::OptionsWidget>(*this, blackWhiteOptions.segmenter());
-  posterizeLevelSB->setValue(colorCommonOptions.getPosterizationOptions().getLevel());
-  posterizeNormalizationCB->setChecked(colorCommonOptions.getPosterizationOptions().isNormalizationEnabled());
-  posterizeForceBwCB->setChecked(colorCommonOptions.getPosterizationOptions().isForceBlackAndWhite());
+  color_reduction::loadPosterization<Ui::OptionsWidget>(*this, colorCommonOptions.getPosterizationOptions());
 
   {
     const QSignalBlocker shapeBlocker(pictureShapeSelector);
     const QSignalBlocker sensitivityBlocker(pictureShapeSensitivitySB);
     const QSignalBlocker higherBlocker(higherSearchSensitivityCB);
-    pictureShapeSelector->setCurrentIndex(
-        pictureShapeSelector->findData(m_options.pictureShapeOptions.getPictureShape()));
-    pictureShapeSensitivitySB->setValue(m_options.pictureShapeOptions.getSensitivity());
-    pictureShapeSensitivityOptions->setEnabled(m_options.pictureShapeOptions.getPictureShape() == RECTANGULAR_SHAPE);
-    higherSearchSensitivityCB->setChecked(m_options.pictureShapeOptions.isHigherSearchSensitivity());
-    higherSearchSensitivityCB->setEnabled(m_options.pictureShapeOptions.getPictureShape() != OFF_SHAPE);
+    controls::loadPictureShape<Ui::OptionsWidget>(*this, m_options.pictureShapeOptions);
   }
 
   {
     const QSignalBlocker despeckleBlocker(despeckleCB);
     const QSignalBlocker sliderBlocker(despeckleSlider);
-    despeckleCB->setChecked(m_options.despeckleLevel != 0);
-    if (m_options.despeckleLevel != 0) {
-      despeckleSlider->setValue(qRound(10 * m_options.despeckleLevel));
-    }
-    despeckleSlider->setEnabled(m_options.despeckleLevel != 0);
-    despeckleValueLabel->setEnabled(m_options.despeckleLevel != 0);
-    despeckleSlider->setToolTip(QLocale().toString(0.1 * despeckleSlider->value(), 'f', 1));
-    despeckleValueLabel->setText(despeckleSlider->toolTip());
+    controls::loadDespeckle<Ui::OptionsWidget>(*this, m_options.despeckleLevel);
   }
 
   updateBinarizationWidgets();
@@ -545,26 +474,13 @@ void OptionsWidget::updateColorsDisplay() {
 
 void OptionsWidget::updateDewarpingDisplay() {
   const DewarpingMode mode = m_options.dewarpingOptions.dewarpingMode();
-  dewarpingMethodBox->setEnabled(mode != OFF);
-  dewarpingMethodLabel->setEnabled(mode != OFF);
-  // Straight lines have no curvature for the depth perception to work on.
-  depthPerceptionPanel->setEnabled((mode != OFF) && (mode != TRAPEZOID));
-  evenOutLetterWidthsCB->setEnabled(mode != OFF);
   dewarpingNotFoundLabel->setVisible(m_options.dewarpingOptions.noModelFound()
                                      && ((mode == AUTO) || (mode == TRAPEZOID)));
-
   {
     const QSignalBlocker dewarpingBlocker(dewarpingCB);
     const QSignalBlocker postDeskewBlocker(dewarpingPostDeskewCB);
     const QSignalBlocker evenOutBlocker(evenOutLetterWidthsCB);
-    dewarpingCB->setChecked(mode != OFF);
-    if (mode != OFF) {
-      // While dewarping is off, the list goes on showing the method used last.
-      const QSignalBlocker methodBlocker(dewarpingMethodBox);
-      DewarpingMethodBox::selectMethod(dewarpingMethodBox, mode);
-    }
-    dewarpingPostDeskewCB->setChecked(m_options.dewarpingOptions.needPostDeskew());
-    evenOutLetterWidthsCB->setChecked(m_options.dewarpingOptions.evenOutLetterWidths());
+    controls::loadDewarping<Ui::OptionsWidget>(*this, m_options.dewarpingOptions, m_options.depthPerception);
   }
 
   // The angle found by the post deskew is shown where it is used.
@@ -577,14 +493,6 @@ void OptionsWidget::updateDewarpingDisplay() {
     postDeskewText += " (" + QString::number(deskewAngle) + QChar(0x00B0) + ")";
   }
   dewarpingPostDeskewCB->setText(postDeskewText);
-  // Only Manual and Marginal deskew the page after dewarping.
-  dewarpingPostDeskewCB->setEnabled((mode == MANUAL) || (mode == MARGINAL));
-
-  {
-    const QSignalBlocker sliderBlocker(depthPerceptionSlider);
-    depthPerceptionSlider->setValue(qRound(m_options.depthPerception.value() * 10));
-  }
-  depthPerceptionValueLabel->setText(QLocale().toString(m_options.depthPerception.value(), 'f', 1));
 }
 
 void OptionsWidget::setForeground(SplittingMode mode) {
@@ -595,8 +503,9 @@ void OptionsWidget::setForeground(SplittingMode mode) {
 }
 
 void OptionsWidget::updateOriginalBackgroundEnabled() {
-  originalBackgroundCB->setEnabled(m_options.splittingOptions.isSplitOutput()
-                                   && (m_options.splittingOptions.getSplittingMode() == BLACK_AND_WHITE_FOREGROUND));
+  controls::updateSplittingEnabled<Ui::OptionsWidget>(
+      *this, m_options.splittingOptions.isSplitOutput(),
+      m_options.splittingOptions.getSplittingMode() == BLACK_AND_WHITE_FOREGROUND);
 }
 
 void OptionsWidget::updateColorReductionControls() {
@@ -932,8 +841,7 @@ void OptionsWidget::connectDewarpingAndDespeckle() {
 
   m_links.bind(despeckleCB, &QAbstractButton::clicked, this, [this](bool checked) {
     handleDespeckleLevelChange(checked ? 0.1 * despeckleSlider->value() : 0.0);
-    despeckleSlider->setEnabled(checked);
-    despeckleValueLabel->setEnabled(checked);
+    controls::updateDespeckleEnabled<Ui::OptionsWidget>(*this, checked);
   });
   m_links.bind(despeckleSlider, &QAbstractSlider::sliderReleased, this,
                [this] { handleDespeckleLevelChange(0.1 * despeckleSlider->value()); });
@@ -954,20 +862,10 @@ void OptionsWidget::connectDewarpingAndDespeckle() {
 
 void OptionsWidget::setupUiConnections() {
   const auto onDpiEdited = [this] {
-    if (m_checkingDpi) {
-      return;
-    }
-    bool ok = false;
-    const int dpi = CoreUtils::dpiFromText(dpiSelector->currentText(), &ok);
-    if (!ok || (dpi < output::OutputOptions::MIN_DPI) || (dpi > output::OutputOptions::MAX_UI_DPI)) {
-      m_checkingDpi = true;
-      QMessageBox::warning(this, tr("Output Resolution"), tr("The resolution must be between 72 and 1200 DPI."));
-      updateDpiDisplay();
-      m_checkingDpi = false;
-      return;
-    }
-    if (Dpi(dpi, dpi) != m_options.dpi) {
-      dpiChanged({m_pageId}, Dpi(dpi, dpi));
+    const int fallback = std::max(m_options.dpi.horizontal(), m_options.dpi.vertical());
+    const std::optional<int> dpi = controls::validateDpiInput(this, dpiSelector, m_checkingDpi, fallback);
+    if (dpi && (Dpi(*dpi, *dpi) != m_options.dpi)) {
+      dpiChanged({m_pageId}, Dpi(*dpi, *dpi));
     }
   };
   m_links.bind(dpiSelector, &QComboBox::activated, this, onDpiEdited);

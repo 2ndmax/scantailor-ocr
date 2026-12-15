@@ -136,39 +136,14 @@ DefaultParamsDialog::DefaultParamsDialog(QWidget* parent)
   deskewObliqueModeGroup->addButton(deskewObliqueAutoBtn);
   deskewObliqueModeGroup->addButton(deskewObliqueManualBtn);
 
-  fillingColorBox->addItem(tr("Background"), FILL_BACKGROUND);
-  fillingColorBox->addItem(tr("White"), FILL_WHITE);
-  fillingColorBox->addItem(tr("Black"), FILL_BLACK);
-
-  fillBinarizationMethodBox(thresholdMethodBox);
   detectionMethodBox->addItem(tr("Edges"), EDGES_DETECTION);
   detectionMethodBox->addItem(tr("Spine line"), SPINE_LINE_DETECTION);
 
-  pictureShapeSelector->addItem(tr("Off"), OFF_SHAPE);
-  pictureShapeSelector->addItem(tr("Contour mask"), FREE_SHAPE);
-  pictureShapeSelector->addItem(tr("Rectangle"), RECTANGULAR_SHAPE);
-  // The order as in the Output step: none, posterize, K-means.
-  colorReductionCB->addItem(tr("None", "color reduction"));
-  colorReductionCB->addItem(tr("Posterize"));
-  colorReductionCB->addItem(tr("K-means"));
-
-  // Common resolutions; others can be typed in, as in the Output step.
-  for (const int dpi : {300, 400, 600, 1200}) {
-    dpiSelector->addItem(CoreUtils::dpiText(dpi));
-  }
-  dpiSelector->setValidator(WidgetUtils::createDpiValidator(dpiSelector));
-  WidgetUtils::setDpiFieldWidth(dpiSelector);
+  output::controls::setupCommonControls<Ui::DefaultParamsDialog>(*this);
   QList<QGridLayout*> binarizationGrids = binarizationOptions->findChildren<QGridLayout*>();
   binarizationGrids.append(allMethodsLayout);
   WidgetUtils::alignLabelColumns(binarizationGrids);
   WidgetUtils::alignLabelColumns({pageDetectionGridLayout, gridLayout_6, contentDetectOptionsGrid});
-  // The fields of the enhancement filters start at the same place; column 0 is the indent.
-  WidgetUtils::alignLabelColumns(
-      {chromaOptionsLayout, subtractBgOptionsLayout, knnOptionsLayout, wienerOptionsLayout, sharpenOptionsLayout}, 1);
-  // The settings of the threshold method are indented below the method list, as the settings of
-  // the enhancement filters below their check boxes (a 15 px indent column plus the spacing).
-  const int methodIndent = 15 + chromaOptionsLayout->horizontalSpacing();
-  binarizationOptions->setContentsMargins(methodIndent, 0, 0, 0);
   // "Reduce colors" starts where "Reduce noise" starts, its settings one indent further. The list
   // has its own row, so that its width doesn't move the fields of the settings.
   colorReductionChoiceLayout->setSpacing(segmenterChannelsLayout->horizontalSpacing());
@@ -193,8 +168,6 @@ DefaultParamsDialog::DefaultParamsDialog(QWidget* parent)
            reduceNoiseSB, kmeansColorsSB, posterizeLevelSB}) {
     WidgetUtils::setNumberFieldWidth(spinBox, -100, 0);
   }
-
-  DewarpingMethodBox::setUp(dewarpingMethodBox, dewarpingMethodLabel);
 
   m_reservedProfileNames.insert("Default");
   m_reservedProfileNames.insert("Minimal");
@@ -227,10 +200,6 @@ DefaultParamsDialog::DefaultParamsDialog(QWidget* parent)
   // The items follow the order of deskew::SkewDetection, as in the Deskew step.
   deskewDetectionCB->addItem(QCoreApplication::translate("deskew::OptionsWidget", "Content"));
   deskewDetectionCB->addItem(QCoreApplication::translate("deskew::OptionsWidget", "Top page edge"));
-
-
-  depthPerceptionSlider->setMinimum(qRound(DepthPerception::minValue() * 10));
-  depthPerceptionSlider->setMaximum(qRound(DepthPerception::maxValue() * 10));
 
   despeckleSlider->setMinimum(qRound(1.0 * 10));
   despeckleSlider->setMaximum(qRound(3.0 * 10));
@@ -498,9 +467,7 @@ void DefaultParamsDialog::updatePageLayoutDisplay(const DefaultParams::PageLayou
 
 void DefaultParamsDialog::updateOutputDisplay(const DefaultParams::OutputParams& params) {
   const ColorParams& colorParams = params.colorParams;
-  colorModeBWBtn->setChecked(colorParams.colorMode() == BLACK_AND_WHITE);
-  colorModeColorBtn->setChecked(colorParams.colorMode() == COLOR_GRAYSCALE);
-  colorModeMixedBtn->setChecked(colorParams.colorMode() == MIXED);
+  output::controls::displayColorMode<Ui::DefaultParamsDialog>(*this, colorParams.colorMode());
 
   const ColorCommonOptions& colorCommonOptions = colorParams.colorCommonOptions();
   const BlackWhiteOptions& blackWhiteOptions = colorParams.blackWhiteOptions();
@@ -521,9 +488,7 @@ void DefaultParamsDialog::updateOutputDisplay(const DefaultParams::OutputParams&
   m_textColorReduction = color_reduction::textChoice(segmenterOptions);
   m_pagePosterize = colorCommonOptions.getPosterizationOptions().isEnabled();
   updateColorReductionControls();
-  posterizeLevelSB->setValue(colorCommonOptions.getPosterizationOptions().getLevel());
-  posterizeNormalizationCB->setChecked(colorCommonOptions.getPosterizationOptions().isNormalizationEnabled());
-  posterizeForceBwCB->setChecked(colorCommonOptions.getPosterizationOptions().isForceBlackAndWhite());
+  color_reduction::loadPosterization<Ui::DefaultParamsDialog>(*this, colorCommonOptions.getPosterizationOptions());
 
   thresholdMethodBox->setCurrentIndex(thresholdMethodBox->findData(blackWhiteOptions.getBinarizationMethod()));
   m_binarizationMethod = blackWhiteOptions.getBinarizationMethod();
@@ -533,54 +498,18 @@ void DefaultParamsDialog::updateOutputDisplay(const DefaultParams::OutputParams&
   upperBound->setValue(blackWhiteOptions.getUpperBound());
   coloredDimmingSB->setValue(blackWhiteOptions.getColoredDimming());
 
-  const PictureShapeOptions& shapeOptions = params.pictureShapeOptions;
-  pictureShapeSelector->setCurrentIndex(pictureShapeSelector->findData(shapeOptions.getPictureShape()));
-  pictureShapeSensitivitySB->setValue(shapeOptions.getSensitivity());
-  higherSearchSensitivityCB->setChecked(shapeOptions.isHigherSearchSensitivity());
+  output::controls::loadPictureShape<Ui::DefaultParamsDialog>(*this, params.pictureShapeOptions);
 
   m_outputDpi = params.dpi.vertical();
   dpiSelector->setEditText(CoreUtils::dpiText(m_outputDpi));
 
-  const SplittingOptions& splitOptions = params.splittingOptions;
-  splittingCB->setChecked(splitOptions.isSplitOutput());
-  switch (splitOptions.getSplittingMode()) {
-    case BLACK_AND_WHITE_FOREGROUND:
-      bwForegroundRB->setChecked(true);
-      break;
-    case COLOR_FOREGROUND:
-      colorForegroundRB->setChecked(true);
-      break;
-  }
-  originalBackgroundCB->setChecked(splitOptions.isOriginalBackgroundEnabled());
-
-  const double despeckleLevel = params.despeckleLevel;
-  if (despeckleLevel != 0) {
-    despeckleCB->setChecked(true);
-    despeckleSlider->setValue(qRound(10 * despeckleLevel));
-  } else {
-    despeckleCB->setChecked(false);
-  }
-  despeckleSlider->setToolTip(QLocale().toString(0.1 * despeckleSlider->value(), 'f', 1));
-  despeckleValueLabel->setText(despeckleSlider->toolTip());
-
-  const DewarpingMode dewarpingMode = params.dewarpingOptions.dewarpingMode();
-  dewarpingCB->setChecked(dewarpingMode != OFF);
-  if (dewarpingMode != OFF) {
-    DewarpingMethodBox::selectMethod(dewarpingMethodBox, dewarpingMode);
-  }
-  dewarpingPostDeskewCB->setChecked(params.dewarpingOptions.needPostDeskew());
-  evenOutLetterWidthsCB->setChecked(params.dewarpingOptions.evenOutLetterWidths());
-  depthPerceptionSlider->setValue(qRound(params.depthPerception.value() * 10));
-  depthPerceptionValueLabel->setText(QLocale().toString(params.depthPerception.value(), 'f', 1));
+  output::controls::loadSplitting<Ui::DefaultParamsDialog>(*this, params.splittingOptions);
+  output::controls::loadDespeckle<Ui::DefaultParamsDialog>(*this, params.despeckleLevel);
+  output::controls::loadDewarping<Ui::DefaultParamsDialog>(*this, params.dewarpingOptions, params.depthPerception);
 
   // update the display
-  colorModeChanged(currentColorMode());
   thresholdMethodChanged(thresholdMethodBox->currentIndex());
-  pictureShapeChanged(pictureShapeSelector->currentIndex());
   updateEqualizeIlluminationDisplay();
-  splittingToggled(splittingCB->isChecked());
-  despeckleToggled(despeckleCB->isChecked());
-  dewarpingModeChanged();
 }
 
 void DefaultParamsDialog::setupUiConnections() {
@@ -732,42 +661,12 @@ void DefaultParamsDialog::matchSizeModeChanged(int /*index*/) {
 }
 
 ColorMode DefaultParamsDialog::currentColorMode() const {
-  if (colorModeMixedBtn->isChecked()) {
-    return MIXED;
-  }
-  return colorModeColorBtn->isChecked() ? COLOR_GRAYSCALE : BLACK_AND_WHITE;
+  return output::controls::currentColorMode<Ui::DefaultParamsDialog>(*this);
 }
 
 void DefaultParamsDialog::colorModeChanged(const ColorMode colorMode) {
-  bool thresholdOptionsVisible = false;
-  bool pictureShapeVisible = false;
-  bool splittingOptionsVisible = false;
-  switch (colorMode) {
-    case MIXED:
-      pictureShapeVisible = true;
-      splittingOptionsVisible = true;
-      // fall through
-    case BLACK_AND_WHITE:
-      thresholdOptionsVisible = true;
-      // fall through
-    case COLOR_GRAYSCALE:
-      break;
-  }
-  thresholdOptions->setEnabled(thresholdOptionsVisible);
-  despecklePanel->setEnabled(thresholdOptionsVisible);
-  pictureShapeOptions->setEnabled(pictureShapeVisible);
-  splittingOptions->setEnabled(splittingOptionsVisible);
-
-  // The areas to fill are used in every color mode, the color not in black and white.
-  fillingColorLabel->setEnabled(colorMode != BLACK_AND_WHITE);
-  fillingColorBox->setEnabled(colorMode != BLACK_AND_WHITE);
-
+  output::controls::displayColorMode<Ui::DefaultParamsDialog>(*this, colorMode);
   updateEqualizeIlluminationDisplay();
-  grayscaleOutputCB->setEnabled(colorMode != BLACK_AND_WHITE);
-  savitzkyGolaySmoothingCB->setEnabled(colorMode != COLOR_GRAYSCALE);
-  morphologicalSmoothingCB->setEnabled(colorMode != COLOR_GRAYSCALE);
-
-  colorSegmentationCB->setEnabled(thresholdOptionsVisible);
   updateColorReductionControls();
 }
 
@@ -799,8 +698,7 @@ void DefaultParamsDialog::showMethodValues() {
 
 void DefaultParamsDialog::pictureShapeChanged(const int idx) {
   const auto shapeMode = static_cast<PictureShape>(pictureShapeSelector->itemData(idx).toInt());
-  pictureShapeSensitivityOptions->setEnabled(shapeMode == RECTANGULAR_SHAPE);
-  higherSearchSensitivityCB->setEnabled(shapeMode != OFF_SHAPE);
+  output::controls::updatePictureShapeEnabled<Ui::DefaultParamsDialog>(*this, shapeMode);
 }
 
 void DefaultParamsDialog::equalizeIlluminationToggled(const bool checked) {
@@ -822,33 +720,26 @@ void DefaultParamsDialog::equalizeIlluminationColorToggled(const bool checked) {
 }
 
 void DefaultParamsDialog::updateEqualizeIlluminationDisplay() {
-  const auto colorMode = currentColorMode();
-  const QSignalBlocker blocker(equalizeIlluminationCB);
-  const QSignalBlocker colorBlocker(equalizeIlluminationColorCB);
-  equalizeIlluminationCB->setChecked((colorMode == COLOR_GRAYSCALE) ? m_colorNormalizeIllumination
-                                                                    : m_bwNormalizeIllumination);
-  equalizeIlluminationColorCB->setChecked(m_colorNormalizeIllumination);
-  equalizeIlluminationColorCB->setEnabled((colorMode == MIXED) && m_bwNormalizeIllumination);
+  output::controls::displayEqualizeIllumination<Ui::DefaultParamsDialog>(
+      *this, currentColorMode(), m_bwNormalizeIllumination, m_colorNormalizeIllumination);
 }
 
 void DefaultParamsDialog::splittingToggled(const bool checked) {
-  bwForegroundRB->setEnabled(checked);
-  colorForegroundRB->setEnabled(checked);
-  originalBackgroundCB->setEnabled(checked && bwForegroundRB->isChecked());
+  output::controls::updateSplittingEnabled<Ui::DefaultParamsDialog>(*this, checked, bwForegroundRB->isChecked());
 }
 
 void DefaultParamsDialog::bwForegroundToggled(bool checked) {
   if (!checked) {
     return;
   }
-  originalBackgroundCB->setEnabled(checked);
+  output::controls::updateSplittingEnabled<Ui::DefaultParamsDialog>(*this, splittingCB->isChecked(), true);
 }
 
 void DefaultParamsDialog::colorForegroundToggled(bool checked) {
   if (!checked) {
     return;
   }
-  originalBackgroundCB->setEnabled(!checked);
+  output::controls::updateSplittingEnabled<Ui::DefaultParamsDialog>(*this, splittingCB->isChecked(), false);
 }
 
 namespace {
@@ -1014,25 +905,11 @@ std::unique_ptr<DefaultParams> DefaultParamsDialog::buildParams() const {
   colorCommonOptions.setFillMargins(fillMarginsCB->isChecked());
   colorCommonOptions.setFillOffcut(fillOffcutCB->isChecked());
   colorCommonOptions.setFillOutsidePageBox(fillOutsidePageBoxCB->isChecked());
-  colorCommonOptions.setChromaDenoise(chromaCB->isChecked());
-  colorCommonOptions.setChromaRadius(chromaRadius->value());
-  colorCommonOptions.setChromaGrayLimit(chromaGrayLimit->value());
-  colorCommonOptions.setSubtractBackgroundCoef(subtractBgCB->isChecked() ? subtractBgCoef->value() : 0.0);
-  colorCommonOptions.setSubtractBackgroundRadius(subtractBgRadius->value());
-  colorCommonOptions.setSubtractBackgroundWhite(subtractBgWhiteCB->isChecked());
-  colorCommonOptions.setKnnCoef(knnCB->isChecked() ? knnCoef->value() : 0.0);
-  colorCommonOptions.setKnnRadius(knnRadius->value());
-  colorCommonOptions.setSharpenCoef(sharpenCB->isChecked() ? sharpenCoef->value() : 0.0);
-  colorCommonOptions.setSharpenRadius(sharpenRadius->value());
-  colorCommonOptions.setWienerCoef(wienerCB->isChecked() ? wienerCoef->value() : 0.0);
-  colorCommonOptions.setWienerWindowSize(wienerWindowSize->value());
+  m_enhancements.save<Ui::DefaultParamsDialog>(*this, colorCommonOptions);
   colorCommonOptions.setNormalizeIllumination(m_colorNormalizeIllumination);
   colorCommonOptions.setGrayscaleOutput(grayscaleOutputCB->isChecked());
   ColorCommonOptions::PosterizationOptions posterizationOptions = colorCommonOptions.getPosterizationOptions();
-  posterizationOptions.setEnabled(m_pagePosterize);
-  posterizationOptions.setLevel(posterizeLevelSB->value());
-  posterizationOptions.setNormalizationEnabled(posterizeNormalizationCB->isChecked());
-  posterizationOptions.setForceBlackAndWhite(posterizeForceBwCB->isChecked());
+  color_reduction::savePosterization<Ui::DefaultParamsDialog>(*this, posterizationOptions, m_pagePosterize);
   colorCommonOptions.setPosterizationOptions(posterizationOptions);
   colorParams.setColorCommonOptions(colorCommonOptions);
 
@@ -1050,39 +927,13 @@ std::unique_ptr<DefaultParams> DefaultParamsDialog::buildParams() const {
   blackWhiteOptions.setLowerBound(lowerBound->value());
   blackWhiteOptions.setUpperBound(upperBound->value());
   blackWhiteOptions.setColoredDimming(coloredDimmingSB->value());
-  auto& segmenterOptions = blackWhiteOptions.segmenter();
-  segmenterOptions.enabled = colorSegmentationCB->isChecked();
-  segmenterOptions.noiseReduction = reduceNoiseSB->value();
-  segmenterOptions.redThresholdAdjustment = redAdjustmentSB->value();
-  segmenterOptions.greenThresholdAdjustment = greenAdjustmentSB->value();
-  segmenterOptions.blueThresholdAdjustment = blueAdjustmentSB->value();
-  color_reduction::setTextChoice(segmenterOptions, m_textColorReduction);
-  segmenterOptions.kmeansColors = kmeansColorsSB->value();
-  segmenterOptions.kmeansBlackFixed = kmeansFixBlackCB->isChecked();
+  color_reduction::saveSegmenter<Ui::DefaultParamsDialog>(*this, blackWhiteOptions.segmenter(), m_textColorReduction);
   colorParams.setBlackWhiteOptions(blackWhiteOptions);
 
-  SplittingOptions splitOptions;
-  splitOptions.setSplitOutput(splittingCB->isChecked());
-  splitOptions.setSplittingMode(bwForegroundRB->isChecked() ? BLACK_AND_WHITE_FOREGROUND : COLOR_FOREGROUND);
-  splitOptions.setOriginalBackgroundEnabled(originalBackgroundCB->isChecked());
-
-  PictureShapeOptions shapeOptions;
-  shapeOptions.setPictureShape(static_cast<PictureShape>(pictureShapeSelector->currentData().toInt()));
-  shapeOptions.setSensitivity(pictureShapeSensitivitySB->value());
-  shapeOptions.setHigherSearchSensitivity(higherSearchSensitivityCB->isChecked());
-
-  DewarpingOptions dewarpingOptions;
-  dewarpingOptions.setDewarpingMode(dewarpingCB->isChecked() ? DewarpingMethodBox::selectedMethod(dewarpingMethodBox)
-                                                             : OFF);
-  dewarpingOptions.setPostDeskew(dewarpingPostDeskewCB->isChecked());
-  dewarpingOptions.setEvenOutLetterWidths(evenOutLetterWidthsCB->isChecked());
-
-  double despeckleLevel;
-  if (despeckleCB->isChecked()) {
-    despeckleLevel = 0.1 * despeckleSlider->value();
-  } else {
-    despeckleLevel = 0;
-  }
+  const SplittingOptions splitOptions = output::controls::saveSplitting<Ui::DefaultParamsDialog>(*this);
+  const PictureShapeOptions shapeOptions = output::controls::savePictureShape<Ui::DefaultParamsDialog>(*this);
+  const DewarpingOptions dewarpingOptions = output::controls::saveDewarping<Ui::DefaultParamsDialog>(*this);
+  const double despeckleLevel = output::controls::saveDespeckle<Ui::DefaultParamsDialog>(*this);
 
   DefaultParams::OutputParams outputParams{Dpi(dpi, dpi),
                                            colorParams,
@@ -1118,20 +969,10 @@ void DefaultParamsDialog::updateUnits(const Units units) {
 }
 
 void DefaultParamsDialog::dpiSelectionChanged() {
-  // The message box takes the focus, which finishes the editing a second time.
-  if (m_checkingDpi) {
-    return;
+  if (const std::optional<int> dpi
+      = output::controls::validateDpiInput(this, dpiSelector, m_checkingDpi, m_outputDpi)) {
+    m_outputDpi = *dpi;
   }
-  bool ok = false;
-  const int dpi = CoreUtils::dpiFromText(dpiSelector->currentText(), &ok);
-  if (!ok || (dpi < output::OutputOptions::MIN_DPI) || (dpi > output::OutputOptions::MAX_UI_DPI)) {
-    m_checkingDpi = true;
-    QMessageBox::warning(this, tr("Output Resolution"), tr("The resolution must be between 72 and 1200 DPI."));
-    dpiSelector->setEditText(CoreUtils::dpiText(m_outputDpi));
-    m_checkingDpi = false;
-    return;
-  }
-  m_outputDpi = dpi;
 }
 
 void DefaultParamsDialog::fillOffcutToggled(const bool checked) {
@@ -1148,14 +989,8 @@ void DefaultParamsDialog::fillOutsidePageBoxToggled(const bool checked) {
 }
 
 void DefaultParamsDialog::dewarpingModeChanged() {
-  const bool dewarping = dewarpingCB->isChecked();
-  const DewarpingMode mode = DewarpingMethodBox::selectedMethod(dewarpingMethodBox);
-  dewarpingMethodBox->setEnabled(dewarping);
-  dewarpingMethodLabel->setEnabled(dewarping);
-  dewarpingPostDeskewCB->setEnabled(dewarping && ((mode == MANUAL) || (mode == MARGINAL)));
-  // Straight lines have no curvature for the depth perception to work on.
-  depthPerceptionPanel->setEnabled(dewarping && (mode != TRAPEZOID));
-  evenOutLetterWidthsCB->setEnabled(dewarping);
+  output::controls::updateDewarpingEnabled<Ui::DefaultParamsDialog>(
+      *this, dewarpingCB->isChecked(), DewarpingMethodBox::selectedMethod(dewarpingMethodBox));
 }
 
 void DefaultParamsDialog::depthPerceptionChangedSlot(const int val) {
@@ -1485,8 +1320,7 @@ void DefaultParamsDialog::colorReductionChanged(const int index) {
 }
 
 void DefaultParamsDialog::despeckleToggled(bool checked) {
-  despeckleSlider->setEnabled(checked);
-  despeckleValueLabel->setEnabled(checked);
+  output::controls::updateDespeckleEnabled<Ui::DefaultParamsDialog>(*this, checked);
 }
 
 void DefaultParamsDialog::despeckleSliderValueChanged(int value) {

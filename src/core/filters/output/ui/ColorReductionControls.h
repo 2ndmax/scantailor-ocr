@@ -43,6 +43,33 @@ void loadSegmenter(Form& ui, const BlackWhiteOptions::ColorSegmenterOptions& opt
 }
 
 template <typename Form>
+void saveSegmenter(const Form& ui, BlackWhiteOptions::ColorSegmenterOptions& options, int textChoice) {
+  options.enabled = ui.colorSegmentationCB->isChecked();
+  options.noiseReduction = ui.reduceNoiseSB->value();
+  options.redThresholdAdjustment = ui.redAdjustmentSB->value();
+  options.greenThresholdAdjustment = ui.greenAdjustmentSB->value();
+  options.blueThresholdAdjustment = ui.blueAdjustmentSB->value();
+  setTextChoice(options, textChoice);
+  options.kmeansColors = ui.kmeansColorsSB->value();
+  options.kmeansBlackFixed = ui.kmeansFixBlackCB->isChecked();
+}
+
+template <typename Form>
+void loadPosterization(Form& ui, const ColorCommonOptions::PosterizationOptions& options) {
+  ui.posterizeLevelSB->setValue(options.getLevel());
+  ui.posterizeNormalizationCB->setChecked(options.isNormalizationEnabled());
+  ui.posterizeForceBwCB->setChecked(options.isForceBlackAndWhite());
+}
+
+template <typename Form>
+void savePosterization(const Form& ui, ColorCommonOptions::PosterizationOptions& options, bool enabled) {
+  options.setEnabled(enabled);
+  options.setLevel(ui.posterizeLevelSB->value());
+  options.setNormalizationEnabled(ui.posterizeNormalizationCB->isChecked());
+  options.setForceBlackAndWhite(ui.posterizeForceBwCB->isChecked());
+}
+
+template <typename Form>
 void display(Form& ui, bool text, bool segmentationEnabled, int choice) {
   // Only segmented text supports K-means. Whole-page posterization is independent of segmentation.
   const bool usable = !text || segmentationEnabled;

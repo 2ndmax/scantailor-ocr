@@ -6,6 +6,7 @@
 
 #include <ConnectionManager.h>
 #include <filters/output/ui/EnhancementControls.h>
+#include <filters/output/ui/OutputControls.h>
 
 #include <filters/page_layout/ui/AlignmentControls.h>
 #include <filters/page_layout/ui/MarginPair.h>

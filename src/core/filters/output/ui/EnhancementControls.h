@@ -44,6 +44,22 @@ struct EnhancementControls {
     set(ui.wienerCB, ui.wienerOptionsWidget, ui.wienerCoef, wiener, options.wienerCoef());
     ui.wienerWindowSize->setValue(options.wienerWindowSize());
   }
+
+  template <typename Form>
+  void save(const Form& ui, ColorCommonOptions& options) const {
+    options.setChromaDenoise(ui.chromaCB->isChecked());
+    options.setChromaRadius(ui.chromaRadius->value());
+    options.setChromaGrayLimit(ui.chromaGrayLimit->value());
+    options.setSubtractBackgroundCoef(ui.subtractBgCB->isChecked() ? ui.subtractBgCoef->value() : 0.0);
+    options.setSubtractBackgroundRadius(ui.subtractBgRadius->value());
+    options.setSubtractBackgroundWhite(ui.subtractBgWhiteCB->isChecked());
+    options.setKnnCoef(ui.knnCB->isChecked() ? ui.knnCoef->value() : 0.0);
+    options.setKnnRadius(ui.knnRadius->value());
+    options.setSharpenCoef(ui.sharpenCB->isChecked() ? ui.sharpenCoef->value() : 0.0);
+    options.setSharpenRadius(ui.sharpenRadius->value());
+    options.setWienerCoef(ui.wienerCB->isChecked() ? ui.wienerCoef->value() : 0.0);
+    options.setWienerWindowSize(ui.wienerWindowSize->value());
+  }
 };
 }  // namespace output
 #endif  // SCANTAILOR_OUTPUT_ENHANCEMENTCONTROLS_H_
