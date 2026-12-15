@@ -3,71 +3,56 @@
 
 #include "DefaultParams.h"
 
-#include <filters/deskew/Params.h>
-#include <filters/output/Params.h>
-#include <foundation/Utils.h>
-
-#include <cmath>
-
 #include "Dpi.h"
 #include "UnitsConverter.h"
-#include "XmlMarshaller.h"
-#include "XmlUnmarshaller.h"
 
-using namespace foundation;
-using namespace page_split;
-using namespace output;
-
-DefaultParams::DefaultParams(const DefaultParams::FixOrientationParams& fixOrientationParams,
-                             const DefaultParams::DeskewParams& deskewParams,
-                             const DefaultParams::PageSplitParams& pageSplitParams,
-                             const DefaultParams::SelectContentParams& selectContentParams,
-                             const DefaultParams::PageLayoutParams& pageLayoutParams,
-                             const DefaultParams::OutputParams& outputParams)
-    : m_fixOrientationParams(fixOrientationParams),
-      m_deskewParams(deskewParams),
-      m_pageSplitParams(pageSplitParams),
-      m_selectContentParams(selectContentParams),
-      m_pageLayoutParams(pageLayoutParams),
-      m_outputParams(outputParams),
-      m_units(MILLIMETRES) {}
+DefaultParams::DefaultParams(const FixOrientationParams& fixOrientationParams,
+                             const DeskewParams& deskewParams,
+                             const PageSplitParams& pageSplitParams,
+                             const SelectContentParams& selectContentParams,
+                             const PageLayoutParams& pageLayoutParams,
+                             const OutputParams& output)
+    : fixOrientation(fixOrientationParams),
+      deskew(deskewParams),
+      pageSplit(pageSplitParams),
+      selectContent(selectContentParams),
+      pageLayout(pageLayoutParams),
+      outputOptions(output) {}
 
 DefaultParams::DefaultParams(const QDomElement& el)
-    : m_fixOrientationParams(el.namedItem("fix-orientation-params").toElement()),
-      m_deskewParams(el.namedItem("deskew-params").toElement()),
-      m_pageSplitParams(el.namedItem("page-split-params").toElement()),
-      m_selectContentParams(el.namedItem("select-content-params").toElement()),
-      m_pageLayoutParams(el.namedItem("page-layout-params").toElement()),
-      m_outputParams(output::OutputOptions::fromXml(el.namedItem("output-params").toElement(),
-                                                    output::OutputOptions::Format::Profile)),
-      m_units(unitsFromString(el.attribute("units"))),
+    : fixOrientation(el.namedItem("fix-orientation-params").toElement()),
+      deskew(el.namedItem("deskew-params").toElement()),
+      pageSplit(el.namedItem("page-split-params").toElement()),
+      selectContent(el.namedItem("select-content-params").toElement()),
+      pageLayout(el.namedItem("page-layout-params").toElement()),
+      outputOptions(output::OutputOptions::fromXml(el.namedItem("output-params").toElement(),
+                                                   output::OutputOptions::Format::Profile)),
+      units(unitsFromString(el.attribute("units"))),
       // Profiles from before these settings have none: the built-in defaults.
-      m_processingOptions(el.namedItem("processing-options").toElement(), ProcessingOptions()) {}
+      processingOptions(el.namedItem("processing-options").toElement(), ProcessingOptions()) {}
 
 QDomElement DefaultParams::toXml(QDomDocument& doc, const QString& name) const {
   QDomElement el(doc.createElement(name));
-  el.appendChild(m_fixOrientationParams.toXml(doc, "fix-orientation-params"));
-  el.appendChild(m_deskewParams.toXml(doc, "deskew-params"));
-  el.appendChild(m_pageSplitParams.toXml(doc, "page-split-params"));
-  el.appendChild(m_selectContentParams.toXml(doc, "select-content-params"));
-  el.appendChild(m_pageLayoutParams.toXml(doc, "page-layout-params"));
+  el.appendChild(fixOrientation.toXml(doc, "fix-orientation-params"));
+  el.appendChild(deskew.toXml(doc, "deskew-params"));
+  el.appendChild(pageSplit.toXml(doc, "page-split-params"));
+  el.appendChild(selectContent.toXml(doc, "select-content-params"));
+  el.appendChild(pageLayout.toXml(doc, "page-layout-params"));
   QDomElement outputEl(doc.createElement("output-params"));
-  m_outputParams.writeXml(doc, outputEl, output::OutputOptions::Format::Profile);
+  outputOptions.writeXml(doc, outputEl, output::OutputOptions::Format::Profile);
   el.appendChild(outputEl);
-  el.appendChild(m_processingOptions.toXml(doc, "processing-options"));
-  el.setAttribute("units", unitsToString(m_units));
+  el.appendChild(processingOptions.toXml(doc, "processing-options"));
+  el.setAttribute("units", unitsToString(units));
   return el;
 }
-
-DefaultParams::DefaultParams() : m_units(MILLIMETRES) {}
 
 Units DefaultParams::displayUnits(const Units profileUnits, const Units programUnits) {
   return ((profileUnits == PIXELS) || (programUnits == PIXELS)) ? profileUnits : programUnits;
 }
 
-DefaultParams DefaultParams::inUnits(const Units units) const {
+DefaultParams DefaultParams::inUnits(const Units targetUnits) const {
   DefaultParams converted(*this);
-  if ((units == m_units) || (m_units == PIXELS) || (units == PIXELS)) {
+  if ((targetUnits == units) || (units == PIXELS) || (targetUnits == PIXELS)) {
     return converted;
   }
 
@@ -76,26 +61,24 @@ DefaultParams DefaultParams::inUnits(const Units units) const {
   const auto convert = [&](QSizeF size) {
     double width = size.width();
     double height = size.height();
-    converter.convert(width, height, m_units, units);
+    converter.convert(width, height, units, targetUnits);
     return QSizeF(width, height);
   };
 
-  SelectContentParams selectContentParams(m_selectContentParams);
-  selectContentParams.pageRectSize = convert(selectContentParams.pageRectSize);
-  const QSizeF& detectionBox = selectContentParams.getPageDetectionBox();
+  converted.selectContent.pageRectSize = convert(converted.selectContent.pageRectSize);
+  const QSizeF& detectionBox = converted.selectContent.getPageDetectionBox();
   if ((detectionBox.width() > 0.0) || (detectionBox.height() > 0.0)) {
-    selectContentParams.setPageDetectionBox(convert(detectionBox));
+    converted.selectContent.setPageDetectionBox(convert(detectionBox));
   }
-  converted.setSelectContentParams(selectContentParams);
 
-  PageLayoutParams pageLayoutParams(m_pageLayoutParams);
-  const Margins& margins = pageLayoutParams.hardMargins;
+  const Margins& margins = converted.pageLayout.hardMargins;
   const QSizeF leftTop = convert(QSizeF(margins.left(), margins.top()));
   const QSizeF rightBottom = convert(QSizeF(margins.right(), margins.bottom()));
-  pageLayoutParams.hardMargins = Margins(leftTop.width(), leftTop.height(), rightBottom.width(), rightBottom.height());
-  pageLayoutParams.outputSizeOptions.setTargetSizeMM(convert(pageLayoutParams.outputSizeOptions.targetSizeMM()));
-  converted.setPageLayoutParams(pageLayoutParams);
+  converted.pageLayout.hardMargins
+      = Margins(leftTop.width(), leftTop.height(), rightBottom.width(), rightBottom.height());
+  converted.pageLayout.outputSizeOptions.setTargetSizeMM(
+      convert(converted.pageLayout.outputSizeOptions.targetSizeMM()));
 
-  converted.setUnits(units);
+  converted.units = targetUnits;
   return converted;
 }

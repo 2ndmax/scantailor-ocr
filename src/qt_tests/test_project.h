@@ -112,7 +112,7 @@ class TestProject : public ProjectSession {
  public:
   TestProject(const std::vector<ImageFileInfo>& files, const QString& outDir, const DefaultParams& startValues)
       : ProjectSession(
-            ProjectSession::createNew(ProjectPages::createNew(files, startValues.getPageSplitParams().pageOrder),
+            ProjectSession::createNew(ProjectPages::createNew(files, startValues.pageSplit.pageOrder),
                                       createdDir(outDir),
                                       QString(),
                                       startValues)) {}

@@ -124,23 +124,23 @@ struct Steps {
 void loadDefaultSettings(Steps& steps, const PageInfo& page) {
   if (steps.fixOrientation.isRotationNull(page.imageId())) {
     steps.fixOrientation.applyRotation(
-        page.imageId(), fix_orientation::Utils::getDefaultOrthogonalRotation(steps.defaults.getFixOrientationParams()));
+        page.imageId(), fix_orientation::Utils::getDefaultOrthogonalRotation(steps.defaults.fixOrientation));
   }
   if (steps.deskew.isParamsNull(page.id())) {
-    steps.deskew.setPageParams(page.id(), deskew::Utils::buildDefaultParams(steps.defaults.getDeskewParams()));
+    steps.deskew.setPageParams(page.id(), deskew::Utils::buildDefaultParams(steps.defaults.deskew));
   }
   if (steps.selectContent.isParamsNull(page.id())) {
     steps.selectContent.setPageParams(
-        page.id(), select_content::Utils::buildDefaultParams(
-                       page.metadata().dpi(), steps.defaults.getSelectContentParams(), steps.defaults.getUnits()));
+        page.id(), select_content::Utils::buildDefaultParams(page.metadata().dpi(), steps.defaults.selectContent,
+                                                             steps.defaults.units));
   }
   if (steps.pageLayout.isParamsNull(page.id())) {
     steps.pageLayout.setPageParams(
-        page.id(), page_layout::Utils::buildDefaultParams(page.metadata().dpi(), steps.defaults.getPageLayoutParams(),
-                                                          steps.defaults.getUnits()));
+        page.id(),
+        page_layout::Utils::buildDefaultParams(page.metadata().dpi(), steps.defaults.pageLayout, steps.defaults.units));
   }
   if (steps.output.isParamsNull(page.id())) {
-    steps.output.setParams(page.id(), output::Params(steps.defaults.getOutputParams()));
+    steps.output.setParams(page.id(), output::Params(steps.defaults.outputOptions));
   }
 }
 
@@ -284,7 +284,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, const size_t size) {
   }
   if (filtersEl.namedItem("page-layout").isNull()) {
     steps.pageLayout.setOutputSizeOptions(page_layout::Utils::buildDefaultOutputSizeOptions(
-        steps.defaults.getPageLayoutParams(), steps.defaults.getOutputParams().dpi, steps.defaults.getUnits()));
+        steps.defaults.pageLayout, steps.defaults.outputOptions.dpi, steps.defaults.units));
   }
 
   const PageSequence pages = reader.pages()->toPageSequence(PAGE_VIEW);

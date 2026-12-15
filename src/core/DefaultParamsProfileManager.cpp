@@ -180,21 +180,12 @@ std::unique_ptr<DefaultParams> DefaultParamsProfileManager::createDefaultProfile
 }
 
 std::unique_ptr<DefaultParams> DefaultParamsProfileManager::createMinimalProfile() const {
-  DefaultParams::DeskewParams deskewParams;
-  deskewParams.mode = MODE_MANUAL;
-
-  DefaultParams::PageSplitParams pageSplitParams;
-  pageSplitParams.layoutType = SINGLE_PAGE_UNCUT;
-
-  DefaultParams::SelectContentParams selectContentParams;
-  selectContentParams.contentDetectEnabled = false;
-
-  DefaultParams::PageLayoutParams pageLayoutParams;
-  pageLayoutParams.hardMargins = Margins(0, 0, 0, 0);
-
-  pageLayoutParams.alignment.setNull(true);
-
-  DefaultParams::OutputParams outputParams;
+  auto profile = std::make_unique<DefaultParams>();
+  profile->deskew.mode = MODE_MANUAL;
+  profile->pageSplit.layoutType = SINGLE_PAGE_UNCUT;
+  profile->selectContent.contentDetectEnabled = false;
+  profile->pageLayout.hardMargins = Margins(0, 0, 0, 0);
+  profile->pageLayout.alignment.setNull(true);
 
   ColorParams colorParams;
   colorParams.setColorMode(COLOR_GRAYSCALE);
@@ -203,9 +194,8 @@ std::unique_ptr<DefaultParams> DefaultParamsProfileManager::createMinimalProfile
   colorCommonOptions.setFillMargins(false);
   colorParams.setColorCommonOptions(colorCommonOptions);
 
-  outputParams.colorParams = colorParams;
-  return std::make_unique<DefaultParams>(DefaultParams::FixOrientationParams(), deskewParams, pageSplitParams,
-                                         selectContentParams, pageLayoutParams, outputParams);
+  profile->outputOptions.colorParams = colorParams;
+  return profile;
 }
 
 DefaultParamsProfileManager::StartProfile DefaultParamsProfileManager::startProfile(const QString& storedName) const {

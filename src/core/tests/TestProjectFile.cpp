@@ -305,18 +305,18 @@ BOOST_AUTO_TEST_CASE(test_profiles_store_formats_and_read_older_versions) {
   options.formats.hocr = true;
   options.pdf.textLayer = false;
   DefaultParams profile;
-  profile.setProcessingOptions(options);
+  profile.processingOptions = options;
   QDomDocument doc;
   const DefaultParams read(profile.toXml(doc, "profile"));
-  BOOST_CHECK(read.getProcessingOptions().formats == options.formats);
-  BOOST_CHECK(!read.getProcessingOptions().pdf.textLayer);
+  BOOST_CHECK(read.processingOptions.formats == options.formats);
+  BOOST_CHECK(!read.processingOptions.pdf.textLayer);
 
   // A profile of version 1.0.x.
   const QDomDocument oldDoc
       = parse(QStringLiteral("<profile><processing-options><ocr enabled=\"0\"/></processing-options></profile>"));
   const DefaultParams oldProfile(oldDoc.documentElement());
-  BOOST_CHECK(!oldProfile.getProcessingOptions().pdf.textLayer);
-  BOOST_CHECK(oldProfile.getProcessingOptions().formats == ProcessingOptions::Formats());
+  BOOST_CHECK(!oldProfile.processingOptions.pdf.textLayer);
+  BOOST_CHECK(oldProfile.processingOptions.formats == ProcessingOptions::Formats());
 }
 
 BOOST_AUTO_TEST_CASE(test_text_recognition_is_needed_if_a_format_uses_the_text) {
@@ -346,15 +346,9 @@ BOOST_AUTO_TEST_CASE(test_start_values_are_stored_in_the_project) {
   const QString projectFile = QDir(tempDir.path()).absoluteFilePath("Buch.ScanTailor");
 
   DefaultParams startValues;
-  DefaultParams::DeskewParams deskewParams;
-  deskewParams.autoOblique = true;
-  startValues.setDeskewParams(deskewParams);
-  DefaultParams::PageSplitParams pageSplitParams;
-  pageSplitParams.pageOrder = Qt::RightToLeft;
-  startValues.setPageSplitParams(pageSplitParams);
-  DefaultParams::SelectContentParams selectContentParams;
-  selectContentParams.detectionOptions = select_content::DetectionOptions(80, 20, true);
-  startValues.setSelectContentParams(selectContentParams);
+  startValues.deskew.autoOblique = true;
+  startValues.pageSplit.pageOrder = Qt::RightToLeft;
+  startValues.selectContent.detectionOptions = select_content::DetectionOptions(80, 20, true);
 
   auto pages = std::make_shared<ProjectPages>();
   const OutputFileNameGenerator outGen(std::make_shared<FileNameDisambiguator>(), tempDir.path(), Qt::LeftToRight);
@@ -367,9 +361,9 @@ BOOST_AUTO_TEST_CASE(test_start_values_are_stored_in_the_project) {
   const ProjectReader reader(doc, projectFile);
   const std::unique_ptr<DefaultParams> read = reader.readDefaultParams();
   BOOST_REQUIRE(read);
-  BOOST_CHECK(read->getDeskewParams().autoOblique);
-  BOOST_CHECK(read->getPageSplitParams().pageOrder == Qt::RightToLeft);
-  BOOST_CHECK(read->getSelectContentParams().detectionOptions == select_content::DetectionOptions(80, 20, true));
+  BOOST_CHECK(read->deskew.autoOblique);
+  BOOST_CHECK(read->pageSplit.pageOrder == Qt::RightToLeft);
+  BOOST_CHECK(read->selectContent.detectionOptions == select_content::DetectionOptions(80, 20, true));
 
   // Projects from before have none; they take the active profile.
   BOOST_CHECK(!ProjectReader(parse(QStringLiteral("<project version=\"10\"/>"))).readDefaultParams());
@@ -682,9 +676,7 @@ BOOST_AUTO_TEST_CASE(test_default_params_omit_dewarping_runtime_results) {
   dewarp.setNoModelFound(true);
 
   DefaultParams profile;
-  DefaultParams::OutputParams out = profile.getOutputParams();
-  out.dewarpingOptions = dewarp;
-  profile.setOutputParams(out);
+  profile.outputOptions.dewarpingOptions = dewarp;
 
   QDomDocument doc;
   const QDomElement root = profile.toXml(doc, "default-params");
@@ -701,11 +693,10 @@ BOOST_AUTO_TEST_CASE(test_default_params_omit_dewarping_runtime_results) {
 
 BOOST_AUTO_TEST_CASE(test_select_content_page_detection_roundtrip_units_and_stage_sequence) {
   DefaultParams profile;
-  DefaultParams::SelectContentParams sc = profile.getSelectContentParams();
+  DefaultParams::SelectContentParams& sc = profile.selectContent;
   sc.pageDetectMode = MODE_AUTO;
   sc.setPageDetectionBox(QSizeF(148.5, 210.0));
   sc.setPageDetectionTolerance(0.25);
-  profile.setSelectContentParams(sc);
 
   QDomDocument doc;
   const QDomElement xml = profile.toXml(doc, "default-params");
@@ -715,21 +706,21 @@ BOOST_AUTO_TEST_CASE(test_select_content_page_detection_roundtrip_units_and_stag
   BOOST_CHECK_EQUAL(scEl.attribute("pageDetectionTolerance").toDouble(), 0.25);
 
   const DefaultParams restored(xml);
-  BOOST_CHECK(restored.getSelectContentParams() == sc);
-  BOOST_CHECK_CLOSE(restored.getSelectContentParams().getPageDetectionBox().width(), 148.5, 1e-6);
-  BOOST_CHECK_CLOSE(restored.getSelectContentParams().getPageDetectionBox().height(), 210.0, 1e-6);
-  BOOST_CHECK_CLOSE(restored.getSelectContentParams().getPageDetectionTolerance(), 0.25, 1e-6);
+  BOOST_CHECK(restored.selectContent == sc);
+  BOOST_CHECK_CLOSE(restored.selectContent.getPageDetectionBox().width(), 148.5, 1e-6);
+  BOOST_CHECK_CLOSE(restored.selectContent.getPageDetectionBox().height(), 210.0, 1e-6);
+  BOOST_CHECK_CLOSE(restored.selectContent.getPageDetectionTolerance(), 0.25, 1e-6);
 
   // Unit conversion mm <-> cm <-> in.
   const DefaultParams inCm = restored.inUnits(CENTIMETRES);
-  BOOST_CHECK_CLOSE(inCm.getSelectContentParams().getPageDetectionBox().width(), 14.85, 1e-6);
-  BOOST_CHECK_CLOSE(inCm.getSelectContentParams().getPageDetectionBox().height(), 21.0, 1e-6);
+  BOOST_CHECK_CLOSE(inCm.selectContent.getPageDetectionBox().width(), 14.85, 1e-6);
+  BOOST_CHECK_CLOSE(inCm.selectContent.getPageDetectionBox().height(), 21.0, 1e-6);
   const DefaultParams inInches = restored.inUnits(INCHES);
-  BOOST_CHECK_CLOSE(inInches.getSelectContentParams().getPageDetectionBox().width(), 148.5 / 25.4, 1e-6);
-  BOOST_CHECK_CLOSE(inInches.getSelectContentParams().getPageDetectionBox().height(), 210.0 / 25.4, 1e-6);
+  BOOST_CHECK_CLOSE(inInches.selectContent.getPageDetectionBox().width(), 148.5 / 25.4, 1e-6);
+  BOOST_CHECK_CLOSE(inInches.selectContent.getPageDetectionBox().height(), 210.0 / 25.4, 1e-6);
   const DefaultParams backToMm = inCm.inUnits(MILLIMETRES);
-  BOOST_CHECK_CLOSE(backToMm.getSelectContentParams().getPageDetectionBox().width(), 148.5, 1e-6);
-  BOOST_CHECK_CLOSE(backToMm.getSelectContentParams().getPageDetectionBox().height(), 210.0, 1e-6);
+  BOOST_CHECK_CLOSE(backToMm.selectContent.getPageDetectionBox().width(), 148.5, 1e-6);
+  BOOST_CHECK_CLOSE(backToMm.selectContent.getPageDetectionBox().height(), 210.0, 1e-6);
 
   // StageSequence::startNewProject converts profile units to millimetres and applies to select_content::Settings.
   auto pages = std::make_shared<ProjectPages>();
@@ -775,9 +766,7 @@ BOOST_AUTO_TEST_CASE(test_project_xml_save_load_save_idempotency) {
   options.ocr.languages = QStringList{"deu", "eng"};
 
   DefaultParams defaults;
-  DefaultParams::DeskewParams deskew;
-  deskew.autoOblique = true;
-  defaults.setDeskewParams(deskew);
+  defaults.deskew.autoOblique = true;
 
   const OutputFileNameGenerator outGen(std::make_shared<FileNameDisambiguator>(), outDir, Qt::LeftToRight);
   const QString file1 = QDir(tempDir.path()).absoluteFilePath("pass1.ScanTailor");
@@ -901,7 +890,7 @@ BOOST_AUTO_TEST_CASE(test_output_options_profile_roundtrip_and_page_preservation
   {
     const QDomDocument emptyDoc = parse(QStringLiteral("<default-params><output-params/></default-params>"));
     const DefaultParams emptyDefaults(emptyDoc.documentElement());
-    const output::OutputOptions& opts = emptyDefaults.getOutputParams();
+    const output::OutputOptions& opts = emptyDefaults.outputOptions;
     BOOST_CHECK(opts.dpi == Dpi(600, 600));
     BOOST_CHECK(opts.colorParams.colorMode() == output::BLACK_AND_WHITE);
     BOOST_CHECK(!opts.splittingOptions.isSplitOutput());
@@ -953,7 +942,7 @@ BOOST_AUTO_TEST_CASE(test_output_options_profile_roundtrip_and_page_preservation
 
   const output::OutputOptions custom{Dpi(300, 450), cp, split, shape, output::DepthPerception(2.7), dewarp, 2.7};
   DefaultParams profile;
-  profile.setOutputParams(custom);
+  profile.outputOptions = custom;
 
   QDomDocument doc;
   const QDomElement root = profile.toXml(doc, QStringLiteral("default-params"));
@@ -966,7 +955,7 @@ BOOST_AUTO_TEST_CASE(test_output_options_profile_roundtrip_and_page_preservation
   BOOST_CHECK(!outEl.firstChildElement(QStringLiteral("dewarpingOptions")).isNull());
 
   const DefaultParams reloaded(root);
-  const output::OutputOptions& r = reloaded.getOutputParams();
+  const output::OutputOptions& r = reloaded.outputOptions;
   BOOST_CHECK(r.dpi == Dpi(300, 450));
   BOOST_CHECK(r.colorParams.colorMode() == output::MIXED);
   BOOST_CHECK(r.colorParams.blackWhiteOptions().getBinarizationMethod() == output::T_SAUVOLA);
@@ -1347,12 +1336,10 @@ BOOST_AUTO_TEST_CASE(test_default_params_profile_structure_constructors_and_vari
 
   // Value constructor order: FixOrientation, Deskew, PageSplit, SelectContent, PageLayout, Output.
   DefaultParams custom(fo, dk, ps, sc, pl, out);
-  BOOST_CHECK(custom.getUnits() == MILLIMETRES);
-  custom.setUnits(CENTIMETRES);
-  ProcessingOptions proc;
-  proc.blackOnWhiteDetection = false;
-  proc.formats.txt = true;
-  custom.setProcessingOptions(proc);
+  BOOST_CHECK(custom.units == MILLIMETRES);
+  custom.units = CENTIMETRES;
+  custom.processingOptions.blackOnWhiteDetection = false;
+  custom.processingOptions.formats.txt = true;
 
   QDomDocument doc;
   const QDomElement root = custom.toXml(doc, QStringLiteral("default-params"));
@@ -1371,22 +1358,22 @@ BOOST_AUTO_TEST_CASE(test_default_params_profile_structure_constructors_and_vari
   BOOST_CHECK(tagOrder == expectedOrder);
 
   const DefaultParams restored(root);
-  BOOST_CHECK_EQUAL(restored.getFixOrientationParams().imageRotation.toDegrees(), 90);
-  BOOST_CHECK_CLOSE(restored.getDeskewParams().deskewAngleDeg, -3.5, 1e-9);
-  BOOST_CHECK(restored.getDeskewParams().mode == MODE_MANUAL);
-  BOOST_CHECK(restored.getDeskewParams().autoOblique);
-  BOOST_CHECK(restored.getDeskewParams().detection == deskew::DETECT_TOP_EDGE);
-  BOOST_CHECK(restored.getPageSplitParams().layoutType == page_split::TWO_PAGES);
-  BOOST_CHECK(restored.getPageSplitParams().pageOrder == Qt::RightToLeft);
-  BOOST_CHECK(restored.getPageSplitParams().detectionMethod == page_split::EDGES_DETECTION);
-  BOOST_CHECK(restored.getSelectContentParams() == sc);
-  BOOST_CHECK_CLOSE(restored.getPageLayoutParams().hardMargins.left(), 11.0, 1e-9);
-  BOOST_CHECK_CLOSE(restored.getPageLayoutParams().hardMargins.bottom(), 8.0, 1e-9);
-  BOOST_CHECK(restored.getPageLayoutParams().outputSizeOptions == oso);
-  BOOST_CHECK(restored.getOutputParams().dpi == Dpi(350, 350));
-  BOOST_CHECK(restored.getUnits() == CENTIMETRES);
-  BOOST_CHECK(!restored.getProcessingOptions().blackOnWhiteDetection);
-  BOOST_CHECK(restored.getProcessingOptions().formats.txt);
+  BOOST_CHECK_EQUAL(restored.fixOrientation.imageRotation.toDegrees(), 90);
+  BOOST_CHECK_CLOSE(restored.deskew.deskewAngleDeg, -3.5, 1e-9);
+  BOOST_CHECK(restored.deskew.mode == MODE_MANUAL);
+  BOOST_CHECK(restored.deskew.autoOblique);
+  BOOST_CHECK(restored.deskew.detection == deskew::DETECT_TOP_EDGE);
+  BOOST_CHECK(restored.pageSplit.layoutType == page_split::TWO_PAGES);
+  BOOST_CHECK(restored.pageSplit.pageOrder == Qt::RightToLeft);
+  BOOST_CHECK(restored.pageSplit.detectionMethod == page_split::EDGES_DETECTION);
+  BOOST_CHECK(restored.selectContent == sc);
+  BOOST_CHECK_CLOSE(restored.pageLayout.hardMargins.left(), 11.0, 1e-9);
+  BOOST_CHECK_CLOSE(restored.pageLayout.hardMargins.bottom(), 8.0, 1e-9);
+  BOOST_CHECK(restored.pageLayout.outputSizeOptions == oso);
+  BOOST_CHECK(restored.outputOptions.dpi == Dpi(350, 350));
+  BOOST_CHECK(restored.units == CENTIMETRES);
+  BOOST_CHECK(!restored.processingOptions.blackOnWhiteDetection);
+  BOOST_CHECK(restored.processingOptions.formats.txt);
 
   // Built-in Minimal profile + legacy profile round-trip via DefaultParamsProfileManager.
   QTemporaryDir dir;
@@ -1394,17 +1381,17 @@ BOOST_AUTO_TEST_CASE(test_default_params_profile_structure_constructors_and_vari
   DefaultParamsProfileManager mgr(dir.path());
   const std::unique_ptr<DefaultParams> minimal = mgr.createMinimalProfile();
   BOOST_REQUIRE(minimal != nullptr);
-  BOOST_CHECK(minimal->getDeskewParams().mode == MODE_MANUAL);
-  BOOST_CHECK(minimal->getPageSplitParams().layoutType == page_split::SINGLE_PAGE_UNCUT);
-  BOOST_CHECK(!minimal->getSelectContentParams().contentDetectEnabled);
-  BOOST_CHECK(minimal->getPageLayoutParams().alignment.isNull());
-  BOOST_CHECK(minimal->getOutputParams().colorParams.colorMode() == output::COLOR_GRAYSCALE);
+  BOOST_CHECK(minimal->deskew.mode == MODE_MANUAL);
+  BOOST_CHECK(minimal->pageSplit.layoutType == page_split::SINGLE_PAGE_UNCUT);
+  BOOST_CHECK(!minimal->selectContent.contentDetectEnabled);
+  BOOST_CHECK(minimal->pageLayout.alignment.isNull());
+  BOOST_CHECK(minimal->outputOptions.colorParams.colorMode() == output::COLOR_GRAYSCALE);
   BOOST_CHECK(mgr.writeProfile(*minimal, QStringLiteral("MinimalCopy")));
   const std::unique_ptr<DefaultParams> minimalRead = mgr.readProfile(QStringLiteral("MinimalCopy"));
   BOOST_REQUIRE(minimalRead != nullptr);
-  BOOST_CHECK(minimalRead->getDeskewParams().mode == MODE_MANUAL);
-  BOOST_CHECK(minimalRead->getPageSplitParams().layoutType == page_split::SINGLE_PAGE_UNCUT);
-  BOOST_CHECK(minimalRead->getPageLayoutParams().alignment.isNull());
+  BOOST_CHECK(minimalRead->deskew.mode == MODE_MANUAL);
+  BOOST_CHECK(minimalRead->pageSplit.layoutType == page_split::SINGLE_PAGE_UNCUT);
+  BOOST_CHECK(minimalRead->pageLayout.alignment.isNull());
 }
 
 BOOST_AUTO_TEST_SUITE_END()

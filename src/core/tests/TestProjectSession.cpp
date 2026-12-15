@@ -34,7 +34,7 @@ QString createProject(const QTemporaryDir& dir) {
 
   const DefaultParams startValues;
   const ProjectSession session = ProjectSession::createNew(
-      ProjectPages::createNew(files, startValues.getPageSplitParams().pageOrder), outDir, QString(), startValues);
+      ProjectPages::createNew(files, startValues.pageSplit.pageOrder), outDir, QString(), startValues);
 
   const QString projectFile = dir.filePath("project.ScanTailor");
   BOOST_REQUIRE(session.write(projectFile));

@@ -453,7 +453,7 @@ void TestAppUiQt::testDefaultParamsDialogColorSegmenterSaveReopenAndModeSeparati
     dialog.accept();
 
     const DefaultParams saved = DefaultParamsProvider::getInstance().getParams();
-    const auto& seg = saved.getOutputParams().colorParams.blackWhiteOptions().segmenter();
+    const auto& seg = saved.outputOptions.colorParams.blackWhiteOptions().segmenter();
     QVERIFY(seg.enabled);
     QCOMPARE(seg.noiseReduction, 13);
     QCOMPARE(seg.redThresholdAdjustment, -14);
@@ -464,7 +464,7 @@ void TestAppUiQt::testDefaultParamsDialogColorSegmenterSaveReopenAndModeSeparati
     QCOMPARE(seg.kmeansColors, 9);
     QVERIFY(!seg.kmeansBlackFixed);
 
-    const auto& post = saved.getOutputParams().colorParams.colorCommonOptions().getPosterizationOptions();
+    const auto& post = saved.outputOptions.colorParams.colorCommonOptions().getPosterizationOptions();
     QVERIFY(post.isEnabled());
     QCOMPARE(post.getLevel(), 11);
     QVERIFY(post.isNormalizationEnabled());
@@ -500,7 +500,7 @@ void TestAppUiQt::testDefaultParamsDialogColorSegmenterSaveReopenAndModeSeparati
     dialog.accept();
 
     const DefaultParams saved = DefaultParamsProvider::getInstance().getParams();
-    const auto& seg = saved.getOutputParams().colorParams.blackWhiteOptions().segmenter();
+    const auto& seg = saved.outputOptions.colorParams.blackWhiteOptions().segmenter();
     QVERIFY(!seg.enabled);
     QCOMPARE(seg.noiseReduction, 13);
     QCOMPARE(seg.redThresholdAdjustment, -14);
@@ -516,16 +516,14 @@ void TestAppUiQt::testDefaultParamsDialogColorSegmenterSaveReopenAndModeSeparati
   {
     DefaultParamsProfileManager mgr;
     auto params = mgr.createDefaultProfile();
-    DefaultParams::OutputParams out = params->getOutputParams();
-    output::ColorParams cp = out.colorParams;
+    output::ColorParams cp = params->outputOptions.colorParams;
     output::BlackWhiteOptions bw = cp.blackWhiteOptions();
     auto& seg = bw.segmenter();
     seg.enabled = true;
     seg.posterize = true;
     seg.kmeans = true;
     cp.setBlackWhiteOptions(bw);
-    out.colorParams = cp;
-    params->setOutputParams(out);
+    params->outputOptions.colorParams = cp;
     QVERIFY(mgr.writeProfile(*params, bothFlagsProfile));
 
     DefaultParamsDialog dialog;
@@ -663,32 +661,32 @@ void TestAppUiQt::testDefaultParamsDialogFirstFiveStagesSaveReopenAndCancelRound
     dialog.accept();
 
     const DefaultParams saved = DefaultParamsProvider::getInstance().getParams();
-    QCOMPARE(saved.getFixOrientationParams().imageRotation.toDegrees(), 90);
-    QCOMPARE(saved.getPageSplitParams().layoutType, page_split::TWO_PAGES);
-    QCOMPARE(saved.getPageSplitParams().pageOrder, Qt::RightToLeft);
-    QCOMPARE(saved.getPageSplitParams().detectionMethod, page_split::EDGES_DETECTION);
-    QCOMPARE(saved.getDeskewParams().mode, MODE_MANUAL);
-    QVERIFY(qFuzzyCompare(deskew::degreesToSpinBox(saved.getDeskewParams().deskewAngleDeg), 3.5));
-    QVERIFY(saved.getDeskewParams().autoOblique);
-    QCOMPARE(saved.getDeskewParams().detection, deskew::DETECT_TOP_EDGE);
-    QVERIFY(!saved.getSelectContentParams().contentDetectEnabled);
-    QCOMPARE(saved.getSelectContentParams().pageDetectMode, MODE_AUTO);
-    QVERIFY(saved.getSelectContentParams().fineTuneCorners);
-    QCOMPARE(saved.getSelectContentParams().detectionOptions, select_content::DetectionOptions(74, 16, true));
-    QCOMPARE(saved.getSelectContentParams().pageRectSize.width(), 185.5);
-    QCOMPARE(saved.getSelectContentParams().pageRectSize.height(), 265.2);
-    QCOMPARE(saved.getSelectContentParams().getPageDetectionBox().width(), 132.4);
-    QCOMPARE(saved.getSelectContentParams().getPageDetectionBox().height(), 198.6);
-    QVERIFY(qAbs(saved.getSelectContentParams().getPageDetectionTolerance() - 0.27) < 1e-6);
-    QVERIFY(!saved.getPageLayoutParams().autoMargins);
-    QCOMPARE(saved.getPageLayoutParams().hardMargins.left(), 11.2);
-    QCOMPARE(saved.getPageLayoutParams().hardMargins.top(), 6.4);
-    QCOMPARE(saved.getPageLayoutParams().hardMargins.right(), 14.6);
-    QCOMPARE(saved.getPageLayoutParams().hardMargins.bottom(), 8.8);
-    QVERIFY(saved.getPageLayoutParams().outputSizeOptions.hasOwnTargetSize());
-    QCOMPARE(saved.getPageLayoutParams().outputSizeOptions.targetSizeMM(), QSizeF(144.2, 219.6));
-    QCOMPARE(saved.getPageLayoutParams().outputSizeOptions.maxEnlargePercent(), 165);
-    QCOMPARE(saved.getPageLayoutParams().outputSizeOptions.minReducePercent(), 70);
+    QCOMPARE(saved.fixOrientation.imageRotation.toDegrees(), 90);
+    QCOMPARE(saved.pageSplit.layoutType, page_split::TWO_PAGES);
+    QCOMPARE(saved.pageSplit.pageOrder, Qt::RightToLeft);
+    QCOMPARE(saved.pageSplit.detectionMethod, page_split::EDGES_DETECTION);
+    QCOMPARE(saved.deskew.mode, MODE_MANUAL);
+    QVERIFY(qFuzzyCompare(deskew::degreesToSpinBox(saved.deskew.deskewAngleDeg), 3.5));
+    QVERIFY(saved.deskew.autoOblique);
+    QCOMPARE(saved.deskew.detection, deskew::DETECT_TOP_EDGE);
+    QVERIFY(!saved.selectContent.contentDetectEnabled);
+    QCOMPARE(saved.selectContent.pageDetectMode, MODE_AUTO);
+    QVERIFY(saved.selectContent.fineTuneCorners);
+    QCOMPARE(saved.selectContent.detectionOptions, select_content::DetectionOptions(74, 16, true));
+    QCOMPARE(saved.selectContent.pageRectSize.width(), 185.5);
+    QCOMPARE(saved.selectContent.pageRectSize.height(), 265.2);
+    QCOMPARE(saved.selectContent.getPageDetectionBox().width(), 132.4);
+    QCOMPARE(saved.selectContent.getPageDetectionBox().height(), 198.6);
+    QVERIFY(qAbs(saved.selectContent.getPageDetectionTolerance() - 0.27) < 1e-6);
+    QVERIFY(!saved.pageLayout.autoMargins);
+    QCOMPARE(saved.pageLayout.hardMargins.left(), 11.2);
+    QCOMPARE(saved.pageLayout.hardMargins.top(), 6.4);
+    QCOMPARE(saved.pageLayout.hardMargins.right(), 14.6);
+    QCOMPARE(saved.pageLayout.hardMargins.bottom(), 8.8);
+    QVERIFY(saved.pageLayout.outputSizeOptions.hasOwnTargetSize());
+    QCOMPARE(saved.pageLayout.outputSizeOptions.targetSizeMM(), QSizeF(144.2, 219.6));
+    QCOMPARE(saved.pageLayout.outputSizeOptions.maxEnlargePercent(), 165);
+    QCOMPARE(saved.pageLayout.outputSizeOptions.minReducePercent(), 70);
   }
 
   // 2. Reopen dialog and verify controls reloaded, then cancel after edits leaving state intact.
@@ -709,20 +707,16 @@ void TestAppUiQt::testDefaultParamsDialogFirstFiveStagesSaveReopenAndCancelRound
     dialog.reject();
 
     const DefaultParams afterReject = DefaultParamsProvider::getInstance().getParams();
-    QCOMPARE(afterReject.getFixOrientationParams().imageRotation.toDegrees(), 90);
-    QCOMPARE(afterReject.getPageLayoutParams().hardMargins.top(), 6.4);
+    QCOMPARE(afterReject.fixOrientation.imageRotation.toDegrees(), 90);
+    QCOMPARE(afterReject.pageLayout.hardMargins.top(), 6.4);
   }
 
   // 3. Reopening and accepting without edits preserves high-precision unrounded lengths.
   {
     DefaultParamsProfileManager mgr;
     auto exact = mgr.createDefaultProfile();
-    DefaultParams::SelectContentParams sc = exact->getSelectContentParams();
-    sc.pageRectSize = QSizeF(148.5678, 210.1234);
-    exact->setSelectContentParams(sc);
-    DefaultParams::PageLayoutParams pl = exact->getPageLayoutParams();
-    pl.hardMargins = Margins(12.3456, 7.8901, 14.2345, 9.8765);
-    exact->setPageLayoutParams(pl);
+    exact->selectContent.pageRectSize = QSizeF(148.5678, 210.1234);
+    exact->pageLayout.hardMargins = Margins(12.3456, 7.8901, 14.2345, 9.8765);
     QVERIFY(mgr.writeProfile(*exact, exactProfile));
 
     DefaultParamsDialog dialog;
@@ -734,8 +728,8 @@ void TestAppUiQt::testDefaultParamsDialogFirstFiveStagesSaveReopenAndCancelRound
     dialog.accept();
 
     const DefaultParams accepted = DefaultParamsProvider::getInstance().getParams();
-    QVERIFY(qAbs(accepted.getSelectContentParams().pageRectSize.width() - 148.5678) < 1e-6);
-    QVERIFY(qAbs(accepted.getPageLayoutParams().hardMargins.left() - 12.3456) < 1e-6);
+    QVERIFY(qAbs(accepted.selectContent.pageRectSize.width() - 148.5678) < 1e-6);
+    QVERIFY(qAbs(accepted.pageLayout.hardMargins.left() - 12.3456) < 1e-6);
   }
 }
 

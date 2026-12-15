@@ -85,7 +85,7 @@ QString createProject(const QTemporaryDir& dir,
   QDir().mkpath(outDir);
   const DefaultParams startValues;
   const ProjectSession session = ProjectSession::createNew(
-      ProjectPages::createNew(files, startValues.getPageSplitParams().pageOrder), outDir, QString(), startValues);
+      ProjectPages::createNew(files, startValues.pageSplit.pageOrder), outDir, QString(), startValues);
   ProcessingOptions& options = *session.stages->processingOptions();
   options.pdf.textLayer = !ocrLanguages.isEmpty();
   options.ocr.languages = ocrLanguages;
@@ -1381,10 +1381,8 @@ BOOST_AUTO_TEST_CASE(test_folder_mode_color_detect_is_used_by_the_output) {
   BOOST_REQUIRE(!saveColorPageScan(inputDir + QStringLiteral("/page.png")).isEmpty());
 
   DefaultParams params;
-  ProcessingOptions processing = params.getProcessingOptions();
-  processing.pdf.textLayer = false;
-  processing.ocr.languages.clear();
-  params.setProcessingOptions(processing);
+  params.processingOptions.pdf.textLayer = false;
+  params.processingOptions.ocr.languages.clear();
   const QString profilesDir = dir.filePath("profiles");
   BOOST_REQUIRE(QDir().mkpath(profilesDir));
   BOOST_REQUIRE(DefaultParamsProfileManager(profilesDir).writeProfile(params, QStringLiteral("NoOcr")));
@@ -1712,7 +1710,7 @@ BOOST_AUTO_TEST_CASE(test_report_cancelled_during_export) {
   QDir().mkpath(outDir);
   const DefaultParams startValues;
   const ProjectSession session = ProjectSession::createNew(
-      ProjectPages::createNew(files, startValues.getPageSplitParams().pageOrder), outDir, QString(), startValues);
+      ProjectPages::createNew(files, startValues.pageSplit.pageOrder), outDir, QString(), startValues);
   ProcessingOptions& options = *session.stages->processingOptions();
   options.pdf.textLayer = false;
   options.formats = formats;
@@ -1774,7 +1772,7 @@ BOOST_AUTO_TEST_CASE(test_folder_mode_creates_the_project_the_app_would_create) 
   const DefaultParams startValues = DefaultParamsProvider::getInstance().getParams();
   const QString outDir = QDir(inputDir).absoluteFilePath(QStringLiteral("out"));
   const ProjectSession appSession = ProjectSession::createNew(
-      ProjectPages::createNew(files, startValues.getPageSplitParams().pageOrder), outDir, inputDir, startValues);
+      ProjectPages::createNew(files, startValues.pageSplit.pageOrder), outDir, inputDir, startValues);
   const QString appProject = dir.filePath("app.ScanTailor");
   BOOST_REQUIRE(appSession.write(appProject));
 
@@ -1912,9 +1910,9 @@ BOOST_AUTO_TEST_CASE(test_progress_json_split_image) {
   const QString outDir = dir.filePath(QStringLiteral("out"));
   BOOST_REQUIRE(QDir().mkpath(outDir));
   DefaultParams startValues;
-  startValues.setPageSplitParams(page_split::PageSplitParams(page_split::TWO_PAGES));
+  startValues.pageSplit.layoutType = page_split::TWO_PAGES;
   const ProjectSession session = ProjectSession::createNew(
-      ProjectPages::createNew(files, startValues.getPageSplitParams().pageOrder), outDir, QString(), startValues);
+      ProjectPages::createNew(files, startValues.pageSplit.pageOrder), outDir, QString(), startValues);
   const QString projectFile = dir.filePath(QStringLiteral("project.ScanTailor"));
   BOOST_REQUIRE(session.write(projectFile));
 
@@ -2452,9 +2450,9 @@ BOOST_AUTO_TEST_CASE(test_project_info_reports_split_pages) {
   const QString outDir = dir.filePath(QStringLiteral("out"));
   BOOST_REQUIRE(QDir().mkpath(outDir));
   DefaultParams startValues;
-  startValues.setPageSplitParams(page_split::PageSplitParams(page_split::TWO_PAGES));
+  startValues.pageSplit.layoutType = page_split::TWO_PAGES;
   const ProjectSession session = ProjectSession::createNew(
-      ProjectPages::createNew(files, startValues.getPageSplitParams().pageOrder), outDir, QString(), startValues);
+      ProjectPages::createNew(files, startValues.pageSplit.pageOrder), outDir, QString(), startValues);
   const QString projectFile = dir.filePath(QStringLiteral("project.ScanTailor"));
   BOOST_REQUIRE(session.write(projectFile));
 
@@ -2486,9 +2484,9 @@ BOOST_AUTO_TEST_CASE(test_project_info_matches_report) {
   const QString outDir = dir.filePath(QStringLiteral("out"));
   BOOST_REQUIRE(QDir().mkpath(outDir));
   DefaultParams startValues;
-  startValues.setPageSplitParams(page_split::PageSplitParams(page_split::TWO_PAGES));
+  startValues.pageSplit.layoutType = page_split::TWO_PAGES;
   const ProjectSession session = ProjectSession::createNew(
-      ProjectPages::createNew(files, startValues.getPageSplitParams().pageOrder), outDir, QString(), startValues);
+      ProjectPages::createNew(files, startValues.pageSplit.pageOrder), outDir, QString(), startValues);
   const QString projectFile = dir.filePath(QStringLiteral("project.ScanTailor"));
   BOOST_REQUIRE(session.write(projectFile));
 
@@ -3135,7 +3133,7 @@ BOOST_AUTO_TEST_CASE(test_project_info_missing_dpi_and_json_failure_types) {
     const std::vector<ImageFileInfo> files{Tests::saveTextPageScan(dir.filePath("page.png"), 300)};
     const DefaultParams startValues;
     const ProjectSession session
-        = ProjectSession::createNew(ProjectPages::createNew(files, startValues.getPageSplitParams().pageOrder),
+        = ProjectSession::createNew(ProjectPages::createNew(files, startValues.pageSplit.pageOrder),
                                     blockerOut, QString(), startValues);
     const QString projectFile = dir.filePath("blocked.ScanTailor");
     BOOST_REQUIRE(session.write(projectFile));
@@ -3274,7 +3272,7 @@ BOOST_AUTO_TEST_CASE(test_pages_selection_processes_subset_and_marks_others_skip
   BOOST_REQUIRE(QDir().mkpath(outDir));
   const DefaultParams startValues;
   const ProjectSession session = ProjectSession::createNew(
-      ProjectPages::createNew(files, startValues.getPageSplitParams().pageOrder), outDir, inputDir, startValues);
+      ProjectPages::createNew(files, startValues.pageSplit.pageOrder), outDir, inputDir, startValues);
   const QString projectFile = dir.filePath("book.ScanTailor");
   BOOST_REQUIRE(session.write(projectFile));
 
@@ -3809,7 +3807,7 @@ BOOST_AUTO_TEST_CASE(apply_export_formats_replace_only_when_specified) {
     const QByteArray json = R"({"schemaVersion":1,"project":)" + project + "}";
     BOOST_REQUIRE_MESSAGE(ProjectEditApplier::parse(json, &doc, &error), error.toStdString());
     ProjectEditApplier::applyToStartValues(doc, values);
-    return values.getProcessingOptions().formats;
+    return values.processingOptions.formats;
   };
   const auto text = apply(R"({"exportFormats":[" TXT ","txt","hocr"]})");
   BOOST_CHECK(!text.pdf && text.txt && text.hocr && !text.alto);
@@ -5517,12 +5515,12 @@ BOOST_AUTO_TEST_CASE(apply_project_settings_validation_and_defaults) {
   BOOST_REQUIRE_MESSAGE(ProjectEditApplier::parse(patchJson, &doc, &parseErr), parseErr.toStdString());
   DefaultParams startValues;
   ProjectEditApplier::applyToStartValues(doc, startValues);
-  BOOST_CHECK_EQUAL(startValues.getProcessingOptions().ocr.pageLayout, static_cast<int>(OcrEngine::SINGLE_BLOCK));
-  BOOST_CHECK_EQUAL(startValues.getProcessingOptions().pdf.colorQuality, 90);
-  BOOST_CHECK_EQUAL(startValues.getPageLayoutParams().outputSizeOptions.maxEnlargePercent(), 180);
-  BOOST_CHECK_CLOSE(startValues.getSelectContentParams().getPageDetectionBox().width(), 150.0, 1e-4);
-  BOOST_CHECK_CLOSE(startValues.getSelectContentParams().getPageDetectionBox().height(), 220.0, 1e-4);
-  BOOST_CHECK_CLOSE(startValues.getSelectContentParams().getPageDetectionTolerance(), 0.2, 1e-4);
+  BOOST_CHECK_EQUAL(startValues.processingOptions.ocr.pageLayout, static_cast<int>(OcrEngine::SINGLE_BLOCK));
+  BOOST_CHECK_EQUAL(startValues.processingOptions.pdf.colorQuality, 90);
+  BOOST_CHECK_EQUAL(startValues.pageLayout.outputSizeOptions.maxEnlargePercent(), 180);
+  BOOST_CHECK_CLOSE(startValues.selectContent.getPageDetectionBox().width(), 150.0, 1e-4);
+  BOOST_CHECK_CLOSE(startValues.selectContent.getPageDetectionBox().height(), 220.0, 1e-4);
+  BOOST_CHECK_CLOSE(startValues.selectContent.getPageDetectionTolerance(), 0.2, 1e-4);
 }
 
 BOOST_AUTO_TEST_CASE(test_render_contact_sheet_builds_grid_manifest_and_png) {
@@ -6024,7 +6022,7 @@ BOOST_AUTO_TEST_CASE(test_apply_non_mm_profile_unit_conversion) {
   BOOST_REQUIRE(!Tests::saveTextPageScan(inputDir + QStringLiteral("/p1.png"), 300).imageInfo().empty());
 
   DefaultParams cmProfile = DefaultParams().inUnits(CENTIMETRES);
-  BOOST_REQUIRE(cmProfile.getUnits() == CENTIMETRES);
+  BOOST_REQUIRE(cmProfile.units == CENTIMETRES);
   BOOST_REQUIRE(DefaultParamsProfileManager(profilesDir).writeProfile(cmProfile, QStringLiteral("cm_profile")));
   const QString profilePath = profilesDir + QStringLiteral("/cm_profile.stp");
 
@@ -6060,22 +6058,22 @@ BOOST_AUTO_TEST_CASE(test_apply_non_mm_profile_unit_conversion) {
 
     DefaultParams startCm = DefaultParams().inUnits(CENTIMETRES);
     ProjectEditApplier::applyToStartValues(doc, startCm);
-    BOOST_CHECK_CLOSE(startCm.getPageLayoutParams().hardMargins.top(), 1.5, 1e-4);
-    BOOST_CHECK_CLOSE(startCm.getPageLayoutParams().hardMargins.bottom(), 2.0, 1e-4);
-    BOOST_CHECK_CLOSE(startCm.getPageLayoutParams().hardMargins.left(), 1.0, 1e-4);
-    BOOST_CHECK_CLOSE(startCm.getPageLayoutParams().hardMargins.right(), 2.5, 1e-4);
-    BOOST_CHECK_CLOSE(startCm.getPageLayoutParams().outputSizeOptions.targetSizeMM().width(), 15.0, 1e-4);
-    BOOST_CHECK_CLOSE(startCm.getPageLayoutParams().outputSizeOptions.targetSizeMM().height(), 22.0, 1e-4);
-    BOOST_CHECK_CLOSE(startCm.getSelectContentParams().pageRectSize.width(), 19.0, 1e-4);
-    BOOST_CHECK_CLOSE(startCm.getSelectContentParams().pageRectSize.height(), 27.0, 1e-4);
-    BOOST_CHECK_CLOSE(startCm.getSelectContentParams().getPageDetectionBox().width(), 14.0, 1e-4);
-    BOOST_CHECK_CLOSE(startCm.getSelectContentParams().getPageDetectionBox().height(), 21.0, 1e-4);
+    BOOST_CHECK_CLOSE(startCm.pageLayout.hardMargins.top(), 1.5, 1e-4);
+    BOOST_CHECK_CLOSE(startCm.pageLayout.hardMargins.bottom(), 2.0, 1e-4);
+    BOOST_CHECK_CLOSE(startCm.pageLayout.hardMargins.left(), 1.0, 1e-4);
+    BOOST_CHECK_CLOSE(startCm.pageLayout.hardMargins.right(), 2.5, 1e-4);
+    BOOST_CHECK_CLOSE(startCm.pageLayout.outputSizeOptions.targetSizeMM().width(), 15.0, 1e-4);
+    BOOST_CHECK_CLOSE(startCm.pageLayout.outputSizeOptions.targetSizeMM().height(), 22.0, 1e-4);
+    BOOST_CHECK_CLOSE(startCm.selectContent.pageRectSize.width(), 19.0, 1e-4);
+    BOOST_CHECK_CLOSE(startCm.selectContent.pageRectSize.height(), 27.0, 1e-4);
+    BOOST_CHECK_CLOSE(startCm.selectContent.getPageDetectionBox().width(), 14.0, 1e-4);
+    BOOST_CHECK_CLOSE(startCm.selectContent.getPageDetectionBox().height(), 21.0, 1e-4);
 
     DefaultParams startIn = DefaultParams().inUnits(INCHES);
     ProjectEditApplier::applyToStartValues(doc, startIn);
-    BOOST_CHECK_CLOSE(startIn.getPageLayoutParams().hardMargins.left(), 10.0 / 25.4, 1e-4);
-    BOOST_CHECK_CLOSE(startIn.getPageLayoutParams().outputSizeOptions.targetSizeMM().width(), 150.0 / 25.4, 1e-4);
-    BOOST_CHECK_CLOSE(startIn.getSelectContentParams().pageRectSize.width(), 190.0 / 25.4, 1e-4);
+    BOOST_CHECK_CLOSE(startIn.pageLayout.hardMargins.left(), 10.0 / 25.4, 1e-4);
+    BOOST_CHECK_CLOSE(startIn.pageLayout.outputSizeOptions.targetSizeMM().width(), 150.0 / 25.4, 1e-4);
+    BOOST_CHECK_CLOSE(startIn.selectContent.pageRectSize.width(), 190.0 / 25.4, 1e-4);
   }
 
   // 2. End-to-end folder run with cm_profile.stp + --project-info returns mm everywhere.
@@ -6409,7 +6407,7 @@ BOOST_AUTO_TEST_CASE(test_project_mode_dpi_repair) {
     QDir().mkpath(outDir);
     const DefaultParams startValues;
     const ProjectSession session
-        = ProjectSession::createNew(ProjectPages::createNew(files, startValues.getPageSplitParams().pageOrder),
+        = ProjectSession::createNew(ProjectPages::createNew(files, startValues.pageSplit.pageOrder),
                                     outDir, QString(), startValues);
     const QString projectFile = dir.filePath("project.ScanTailor");
     return session.write(projectFile) ? projectFile : QString();
@@ -6578,9 +6576,9 @@ BOOST_AUTO_TEST_CASE(test_apply_layout_direction_renames_output_files) {
   const QString outDir = dir.filePath(QStringLiteral("out"));
   BOOST_REQUIRE(QDir().mkpath(outDir));
   DefaultParams startValues;
-  startValues.setPageSplitParams(page_split::PageSplitParams(page_split::TWO_PAGES));
+  startValues.pageSplit.layoutType = page_split::TWO_PAGES;
   const ProjectSession session = ProjectSession::createNew(
-      ProjectPages::createNew(files, startValues.getPageSplitParams().pageOrder), outDir, QString(), startValues);
+      ProjectPages::createNew(files, startValues.pageSplit.pageOrder), outDir, QString(), startValues);
   const QString projectFile = dir.filePath(QStringLiteral("project.ScanTailor"));
   BOOST_REQUIRE(session.write(projectFile));
 
@@ -6667,7 +6665,7 @@ BOOST_AUTO_TEST_CASE(test_insert_image_positions_and_empty_project) {
   BOOST_REQUIRE(QDir().mkpath(outDir));
   const DefaultParams startValues;
   const ProjectSession session = ProjectSession::createNew(
-      ProjectPages::createNew(initialFiles, startValues.getPageSplitParams().pageOrder), outDir, QString(),
+      ProjectPages::createNew(initialFiles, startValues.pageSplit.pageOrder), outDir, QString(),
       startValues);
   const QString projectFile = dir.filePath(QStringLiteral("project.ScanTailor"));
   BOOST_REQUIRE(session.write(projectFile));
@@ -6806,7 +6804,7 @@ BOOST_AUTO_TEST_CASE(test_insert_multipage_tiff_and_duplicate_rejection) {
   BOOST_REQUIRE(QDir().mkpath(outDir));
   const DefaultParams startValues;
   const ProjectSession session = ProjectSession::createNew(
-      ProjectPages::createNew(initialFiles, startValues.getPageSplitParams().pageOrder), outDir, QString(),
+      ProjectPages::createNew(initialFiles, startValues.pageSplit.pageOrder), outDir, QString(),
       startValues);
   const QString projectFile = dir.filePath(QStringLiteral("project.ScanTailor"));
   BOOST_REQUIRE(session.write(projectFile));
@@ -6997,7 +6995,7 @@ BOOST_AUTO_TEST_CASE(test_remove_pages_whole_and_no_save) {
   BOOST_REQUIRE(QDir().mkpath(outDir));
   const DefaultParams startValues;
   const ProjectSession session = ProjectSession::createNew(
-      ProjectPages::createNew(files, startValues.getPageSplitParams().pageOrder), outDir, QString(), startValues);
+      ProjectPages::createNew(files, startValues.pageSplit.pageOrder), outDir, QString(), startValues);
   const QString projectFile = dir.filePath(QStringLiteral("project.ScanTailor"));
   BOOST_REQUIRE(session.write(projectFile));
 
@@ -7063,9 +7061,9 @@ BOOST_AUTO_TEST_CASE(test_remove_split_half_page_keeps_other_half) {
   const QString outDir = dir.filePath(QStringLiteral("out"));
   BOOST_REQUIRE(QDir().mkpath(outDir));
   DefaultParams startValues;
-  startValues.setPageSplitParams(page_split::PageSplitParams(page_split::TWO_PAGES));
+  startValues.pageSplit.layoutType = page_split::TWO_PAGES;
   const ProjectSession session = ProjectSession::createNew(
-      ProjectPages::createNew(files, startValues.getPageSplitParams().pageOrder), outDir, QString(), startValues);
+      ProjectPages::createNew(files, startValues.pageSplit.pageOrder), outDir, QString(), startValues);
   const QString projectFile = dir.filePath(QStringLiteral("project.ScanTailor"));
   BOOST_REQUIRE(session.write(projectFile));
 
@@ -7224,7 +7222,7 @@ BOOST_AUTO_TEST_CASE(test_relink_moved_project_no_save_then_save_and_run) {
 
   const DefaultParams startValues;
   const ProjectSession session
-      = ProjectSession::createNew(ProjectPages::createNew(files, startValues.getPageSplitParams().pageOrder),
+      = ProjectSession::createNew(ProjectPages::createNew(files, startValues.pageSplit.pageOrder),
                                   oldOutDir, QString(), startValues);
   session.stages->processingOptions()->ocr.languages = QStringList();
   session.stages->processingOptions()->pdf.textLayer = false;
@@ -7347,7 +7345,7 @@ BOOST_AUTO_TEST_CASE(test_relink_single_file_merge_collision_and_save_as) {
 
   const DefaultParams startValues;
   const ProjectSession session = ProjectSession::createNew(
-      ProjectPages::createNew(files, startValues.getPageSplitParams().pageOrder), outDir, QString(), startValues);
+      ProjectPages::createNew(files, startValues.pageSplit.pageOrder), outDir, QString(), startValues);
   const ImageId idA(fileA);
   session.stages->fixOrientationFilter()->settings()->applyRotation(idA, OrthogonalRotation(90));
   const QString projectFile = dir.filePath(QStringLiteral("single.ScanTailor"));
@@ -7416,7 +7414,7 @@ BOOST_AUTO_TEST_CASE(test_relink_allows_missing_dpi_and_respects_project_lock) {
   BOOST_REQUIRE(!noDpiFile.imageInfo().empty());
   const DefaultParams startValues;
   const ProjectSession session
-      = ProjectSession::createNew(ProjectPages::createNew({noDpiFile}, startValues.getPageSplitParams().pageOrder),
+      = ProjectSession::createNew(ProjectPages::createNew({noDpiFile}, startValues.pageSplit.pageOrder),
                                   outDir, QString(), startValues);
   const QString projectFile = dir.filePath(QStringLiteral("nodpi.ScanTailor"));
   BOOST_REQUIRE(session.write(projectFile));

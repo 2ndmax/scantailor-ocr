@@ -59,9 +59,7 @@ enum Tab { OUTPUT_TAB, PICTURE_ZONES_TAB, FILL_ZONES_TAB, DEWARPING_TAB, DESPECK
 
 DefaultParams mixedModeStartValues() {
   DefaultParams startValues;
-  DefaultParams::OutputParams outputParams = startValues.getOutputParams();
-  outputParams.colorParams.setColorMode(MIXED);
-  startValues.setOutputParams(outputParams);
+  startValues.outputOptions.colorParams.setColorMode(MIXED);
   return startValues;
 }
 }  // namespace

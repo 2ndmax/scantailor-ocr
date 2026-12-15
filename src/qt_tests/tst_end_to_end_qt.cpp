@@ -214,7 +214,7 @@ void TestEndToEndQt::testAllSteps() {
 
   // Each page has its output file, with the resolution of the start values,
   // black and white as by default, so compressed as the project says and with the text on it.
-  const Dpi outputDpi = startValues.getOutputParams().dpi;
+  const Dpi outputDpi = startValues.outputOptions.dpi;
   for (const PageInfo& page : pages) {
     const QString filePath = project.outFileNameGen.filePathFor(page.id());
     const TiffInfo output = readTiff(filePath);
@@ -265,12 +265,8 @@ void TestEndToEndQt::testColorOutputCompression() {
   QVERIFY(allSaved(files));
 
   DefaultParams startValues;
-  DefaultParams::OutputParams outputParams = startValues.getOutputParams();
-  outputParams.colorParams.setColorMode(output::COLOR_GRAYSCALE);
-  startValues.setOutputParams(outputParams);
-  ProcessingOptions processingOptions = startValues.getProcessingOptions();
-  processingOptions.tiffCompression.color = COMPRESSION_JPEG;
-  startValues.setProcessingOptions(processingOptions);
+  startValues.outputOptions.colorParams.setColorMode(output::COLOR_GRAYSCALE);
+  startValues.processingOptions.tiffCompression.color = COMPRESSION_JPEG;
 
   TestProject project(files, dir.absoluteFilePath("out"), startValues);
   QVERIFY(project.processAll());
@@ -342,9 +338,7 @@ void TestEndToEndQt::testOutputTooLarge() {
   QVERIFY(allSaved(files));
 
   DefaultParams startValues;
-  DefaultParams::OutputParams outputParams = startValues.getOutputParams();
-  outputParams.dpi = Dpi(100000, 100000);
-  startValues.setOutputParams(outputParams);
+  startValues.outputOptions.dpi = Dpi(100000, 100000);
 
   TestProject project(files, dir.absoluteFilePath("out"), startValues);
   const StageSequence::ProcessAllResult result
@@ -365,9 +359,7 @@ void TestEndToEndQt::testSplitTooLarge() {
   QVERIFY(allSaved(files));
 
   DefaultParams startValues;
-  DefaultParams::OutputParams outputParams = startValues.getOutputParams();
-  outputParams.dpi = Dpi(100000, 100000);
-  startValues.setOutputParams(outputParams);
+  startValues.outputOptions.dpi = Dpi(100000, 100000);
 
   PageId pageWithMax1, pageWithMax4;
   {
@@ -504,11 +496,9 @@ void TestEndToEndQt::testMixedSplitOutputMrcPdfAndAutoDewarping() {
   QVERIFY(allSaved(files));
 
   DefaultParams startValues;
-  DefaultParams::OutputParams outputParams = startValues.getOutputParams();
-  outputParams.colorParams.setColorMode(output::MIXED);
-  outputParams.splittingOptions.setSplitOutput(true);
-  outputParams.dewarpingOptions = output::DewarpingOptions(output::AUTO);
-  startValues.setOutputParams(outputParams);
+  startValues.outputOptions.colorParams.setColorMode(output::MIXED);
+  startValues.outputOptions.splittingOptions.setSplitOutput(true);
+  startValues.outputOptions.dewarpingOptions = output::DewarpingOptions(output::AUTO);
 
   TestProject project(files, dir.absoluteFilePath("out"), startValues);
   QVERIFY(project.processAll());

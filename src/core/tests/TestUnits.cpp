@@ -157,30 +157,26 @@ BOOST_AUTO_TEST_CASE(test_profile_units_follow_the_program_unless_pixels_are_inv
 // A profile shown in another unit keeps its lengths: 25.4 mm are one inch, not 25.4 inches.
 BOOST_AUTO_TEST_CASE(test_profile_lengths_are_converted_with_their_unit) {
   DefaultParams profile;
-  DefaultParams::SelectContentParams selectContent(profile.getSelectContentParams());
-  selectContent.pageRectSize = QSizeF(254, 508);
-  profile.setSelectContentParams(selectContent);
-  DefaultParams::PageLayoutParams pageLayout(profile.getPageLayoutParams());
-  pageLayout.hardMargins = Margins(25.4, 50.8, 76.2, 101.6);
-  pageLayout.outputSizeOptions.setTargetSizeMM(QSizeF(127, 254));
-  profile.setPageLayoutParams(pageLayout);
+  profile.selectContent.pageRectSize = QSizeF(254, 508);
+  profile.pageLayout.hardMargins = Margins(25.4, 50.8, 76.2, 101.6);
+  profile.pageLayout.outputSizeOptions.setTargetSizeMM(QSizeF(127, 254));
 
   const DefaultParams inches = profile.inUnits(INCHES);
 
-  BOOST_CHECK(inches.getUnits() == INCHES);
-  BOOST_CHECK_CLOSE(inches.getSelectContentParams().pageRectSize.width(), 10.0, 1e-9);
-  BOOST_CHECK_CLOSE(inches.getSelectContentParams().pageRectSize.height(), 20.0, 1e-9);
-  const Margins& margins = inches.getPageLayoutParams().hardMargins;
+  BOOST_CHECK(inches.units == INCHES);
+  BOOST_CHECK_CLOSE(inches.selectContent.pageRectSize.width(), 10.0, 1e-9);
+  BOOST_CHECK_CLOSE(inches.selectContent.pageRectSize.height(), 20.0, 1e-9);
+  const Margins& margins = inches.pageLayout.hardMargins;
   BOOST_CHECK_CLOSE(margins.left(), 1.0, 1e-9);
   BOOST_CHECK_CLOSE(margins.top(), 2.0, 1e-9);
   BOOST_CHECK_CLOSE(margins.right(), 3.0, 1e-9);
   BOOST_CHECK_CLOSE(margins.bottom(), 4.0, 1e-9);
-  const QSizeF target = inches.getPageLayoutParams().outputSizeOptions.targetSizeMM();
+  const QSizeF target = inches.pageLayout.outputSizeOptions.targetSizeMM();
   BOOST_CHECK_CLOSE(target.width(), 5.0, 1e-9);
   BOOST_CHECK_CLOSE(target.height(), 10.0, 1e-9);
   // The profile itself is unchanged.
-  BOOST_CHECK(profile.getUnits() == MILLIMETRES);
-  BOOST_CHECK_CLOSE(profile.getPageLayoutParams().hardMargins.left(), 25.4, 1e-9);
+  BOOST_CHECK(profile.units == MILLIMETRES);
+  BOOST_CHECK_CLOSE(profile.pageLayout.hardMargins.left(), 25.4, 1e-9);
 }
 
 BOOST_AUTO_TEST_CASE(test_profile_units_matrix_pixels_copy_and_set_units) {
@@ -194,64 +190,56 @@ BOOST_AUTO_TEST_CASE(test_profile_units_matrix_pixels_copy_and_set_units) {
 
   // Asymmetric, non-integer measurements converted mm -> cm -> in -> mm and mm -> in -> cm -> mm.
   DefaultParams mm;
-  DefaultParams::SelectContentParams sc;
-  sc.pageRectSize = QSizeF(148.5, 210.25);
-  sc.setPageDetectionBox(QSizeF(125.75, 192.125));
-  mm.setSelectContentParams(sc);
-  DefaultParams::PageLayoutParams pl;
-  pl.hardMargins = Margins(11.25, 7.5, 14.75, 9.125);
-  pl.outputSizeOptions.setOwnTargetSize(true);
-  pl.outputSizeOptions.setTargetSizeMM(QSizeF(140.25, 216.75));
-  mm.setPageLayoutParams(pl);
+  mm.selectContent.pageRectSize = QSizeF(148.5, 210.25);
+  mm.selectContent.setPageDetectionBox(QSizeF(125.75, 192.125));
+  mm.pageLayout.hardMargins = Margins(11.25, 7.5, 14.75, 9.125);
+  mm.pageLayout.outputSizeOptions.setOwnTargetSize(true);
+  mm.pageLayout.outputSizeOptions.setTargetSizeMM(QSizeF(140.25, 216.75));
 
   const DefaultParams round1 = mm.inUnits(CENTIMETRES).inUnits(INCHES).inUnits(MILLIMETRES);
   const DefaultParams round2 = mm.inUnits(INCHES).inUnits(CENTIMETRES).inUnits(MILLIMETRES);
   for (const DefaultParams* r : {&round1, &round2}) {
-    BOOST_CHECK(r->getUnits() == MILLIMETRES);
-    BOOST_CHECK_CLOSE(r->getSelectContentParams().pageRectSize.width(), 148.5, 1e-7);
-    BOOST_CHECK_CLOSE(r->getSelectContentParams().pageRectSize.height(), 210.25, 1e-7);
-    BOOST_CHECK_CLOSE(r->getSelectContentParams().getPageDetectionBox().width(), 125.75, 1e-7);
-    BOOST_CHECK_CLOSE(r->getSelectContentParams().getPageDetectionBox().height(), 192.125, 1e-7);
-    BOOST_CHECK_CLOSE(r->getPageLayoutParams().hardMargins.left(), 11.25, 1e-7);
-    BOOST_CHECK_CLOSE(r->getPageLayoutParams().hardMargins.top(), 7.5, 1e-7);
-    BOOST_CHECK_CLOSE(r->getPageLayoutParams().hardMargins.right(), 14.75, 1e-7);
-    BOOST_CHECK_CLOSE(r->getPageLayoutParams().hardMargins.bottom(), 9.125, 1e-7);
-    BOOST_CHECK_CLOSE(r->getPageLayoutParams().outputSizeOptions.targetSizeMM().width(), 140.25, 1e-7);
-    BOOST_CHECK_CLOSE(r->getPageLayoutParams().outputSizeOptions.targetSizeMM().height(), 216.75, 1e-7);
+    BOOST_CHECK(r->units == MILLIMETRES);
+    BOOST_CHECK_CLOSE(r->selectContent.pageRectSize.width(), 148.5, 1e-7);
+    BOOST_CHECK_CLOSE(r->selectContent.pageRectSize.height(), 210.25, 1e-7);
+    BOOST_CHECK_CLOSE(r->selectContent.getPageDetectionBox().width(), 125.75, 1e-7);
+    BOOST_CHECK_CLOSE(r->selectContent.getPageDetectionBox().height(), 192.125, 1e-7);
+    BOOST_CHECK_CLOSE(r->pageLayout.hardMargins.left(), 11.25, 1e-7);
+    BOOST_CHECK_CLOSE(r->pageLayout.hardMargins.top(), 7.5, 1e-7);
+    BOOST_CHECK_CLOSE(r->pageLayout.hardMargins.right(), 14.75, 1e-7);
+    BOOST_CHECK_CLOSE(r->pageLayout.hardMargins.bottom(), 9.125, 1e-7);
+    BOOST_CHECK_CLOSE(r->pageLayout.outputSizeOptions.targetSizeMM().width(), 140.25, 1e-7);
+    BOOST_CHECK_CLOSE(r->pageLayout.outputSizeOptions.targetSizeMM().height(), 216.75, 1e-7);
   }
 
   // PIXELS conversions in both directions keep existing units and lengths (no implicit DPI).
   const DefaultParams mmToPx = mm.inUnits(PIXELS);
-  BOOST_CHECK(mmToPx.getUnits() == MILLIMETRES);
-  BOOST_CHECK_CLOSE(mmToPx.getPageLayoutParams().hardMargins.left(), 11.25, 1e-9);
-  BOOST_CHECK_CLOSE(mmToPx.getSelectContentParams().getPageDetectionBox().width(), 125.75, 1e-9);
+  BOOST_CHECK(mmToPx.units == MILLIMETRES);
+  BOOST_CHECK_CLOSE(mmToPx.pageLayout.hardMargins.left(), 11.25, 1e-9);
+  BOOST_CHECK_CLOSE(mmToPx.selectContent.getPageDetectionBox().width(), 125.75, 1e-9);
 
   DefaultParams px = mm;
-  px.setUnits(PIXELS);
-  // setUnits only changes the unit tag; it must NOT convert lengths.
-  BOOST_CHECK(px.getUnits() == PIXELS);
-  BOOST_CHECK_CLOSE(px.getPageLayoutParams().hardMargins.left(), 11.25, 1e-9);
-  BOOST_CHECK_CLOSE(px.getSelectContentParams().pageRectSize.width(), 148.5, 1e-9);
+  px.units = PIXELS;
+  // Changing units only changes the unit tag; it must NOT convert lengths.
+  BOOST_CHECK(px.units == PIXELS);
+  BOOST_CHECK_CLOSE(px.pageLayout.hardMargins.left(), 11.25, 1e-9);
+  BOOST_CHECK_CLOSE(px.selectContent.pageRectSize.width(), 148.5, 1e-9);
   const DefaultParams pxToIn = px.inUnits(INCHES);
-  BOOST_CHECK(pxToIn.getUnits() == PIXELS);
-  BOOST_CHECK_CLOSE(pxToIn.getPageLayoutParams().hardMargins.left(), 11.25, 1e-9);
+  BOOST_CHECK(pxToIn.units == PIXELS);
+  BOOST_CHECK_CLOSE(pxToIn.pageLayout.hardMargins.left(), 11.25, 1e-9);
   const DefaultParams pxToPx = px.inUnits(PIXELS);
-  BOOST_CHECK(pxToPx.getUnits() == PIXELS);
-  BOOST_CHECK_CLOSE(pxToPx.getPageLayoutParams().hardMargins.left(), 11.25, 1e-9);
+  BOOST_CHECK(pxToPx.units == PIXELS);
+  BOOST_CHECK_CLOSE(pxToPx.pageLayout.hardMargins.left(), 11.25, 1e-9);
 
   // Copy semantics: mutating a copy of DefaultParams or provider's copy never changes source.
   DefaultParams copy = mm;
-  DefaultParams::PageLayoutParams copyPl = copy.getPageLayoutParams();
-  copyPl.hardMargins = Margins(1, 2, 3, 4);
-  copy.setPageLayoutParams(copyPl);
-  BOOST_CHECK_CLOSE(mm.getPageLayoutParams().hardMargins.left(), 11.25, 1e-9);
+  copy.pageLayout.hardMargins = Margins(1, 2, 3, 4);
+  BOOST_CHECK_CLOSE(mm.pageLayout.hardMargins.left(), 11.25, 1e-9);
 
   DefaultParams providerCopy = DefaultParamsProvider::getInstance().getParams();
-  const double origProviderLeft = providerCopy.getPageLayoutParams().hardMargins.left();
-  DefaultParams::PageLayoutParams modPl = providerCopy.getPageLayoutParams();
-  modPl.hardMargins = Margins(origProviderLeft + 9.0, 1.0, 2.0, 3.0);
-  providerCopy.setPageLayoutParams(modPl);
-  BOOST_CHECK_CLOSE(DefaultParamsProvider::getInstance().getParams().getPageLayoutParams().hardMargins.left(),
+  const double origProviderLeft = providerCopy.pageLayout.hardMargins.left();
+  providerCopy.pageLayout.hardMargins = Margins(origProviderLeft + 9.0, 1.0, 2.0, 3.0);
+  BOOST_CHECK_CLOSE(DefaultParamsProvider::getInstance().getParams().pageLayout.hardMargins.left(),
                     origProviderLeft, 1e-9);
 }
 

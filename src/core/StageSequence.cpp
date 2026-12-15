@@ -47,10 +47,10 @@ StageSequence::StageSequence(const std::shared_ptr<ProjectPages>& pages)
       // DefaultParams holds, so in-place assignment (*m_defaultParams = ...)
       // propagates to them. Depends on DefaultParams only assigning in place.
       m_deskewFilter(std::make_shared<deskew::Filter>(
-          std::shared_ptr<const deskew::DeskewParams>(m_defaultParams, &m_defaultParams->getDeskewParams()))),
+          std::shared_ptr<const deskew::DeskewParams>(m_defaultParams, &m_defaultParams->deskew))),
       m_selectContentFilter(std::make_shared<select_content::Filter>(
           std::shared_ptr<const select_content::SelectContentParams>(m_defaultParams,
-                                                                     &m_defaultParams->getSelectContentParams()))),
+                                                                     &m_defaultParams->selectContent))),
       m_pageLayoutFilter(std::make_shared<page_layout::Filter>(pages)),
       m_outputFilter(std::make_shared<output::Filter>(m_processingOptions)),
       m_filters(processing::OUTPUT + 1) {
@@ -69,31 +69,30 @@ int StageSequence::findFilter(const FilterPtr& filter) const {
 }
 
 void StageSequence::startNewProject(const DefaultParams& startValues) {
-  *m_processingOptions = startValues.getProcessingOptions();
+  *m_processingOptions = startValues.processingOptions;
   *m_defaultParams = startValues;
   const DefaultParams inMm = m_defaultParams->inUnits(MILLIMETRES);
-  const DefaultParams::SelectContentParams& sc = inMm.getSelectContentParams();
+  const DefaultParams::SelectContentParams& sc = inMm.selectContent;
   m_selectContentFilter->settings()->setPageDetectionBox(sc.getPageDetectionBox());
   m_selectContentFilter->settings()->setPageDetectionTolerance(sc.getPageDetectionTolerance());
-  m_pageLayoutFilter->loadNewProjectSettings(m_defaultParams->getPageLayoutParams(),
-                                             m_defaultParams->getOutputParams().dpi, m_defaultParams->getUnits());
+  m_pageLayoutFilter->loadNewProjectSettings(m_defaultParams->pageLayout, m_defaultParams->outputOptions.dpi,
+                                             m_defaultParams->units);
 }
 
 void StageSequence::loadProject(const ProjectReader& reader, const DefaultParams& fallback) {
-  *m_processingOptions = reader.readProcessingOptions(fallback.getProcessingOptions());
+  *m_processingOptions = reader.readProcessingOptions(fallback.processingOptions);
   std::unique_ptr<DefaultParams> startValues = reader.readDefaultParams();
   *m_defaultParams = startValues ? *startValues : fallback;
   reader.readFilterSettings(m_filters);
 }
 
 void StageSequence::loadDefaultSettings(const PageInfo& page) const {
-  m_fixOrientationFilter->loadDefaultSettings(page, m_defaultParams->getFixOrientationParams());
-  m_pageSplitFilter->loadDefaultSettings(page, m_defaultParams->getPageSplitParams());
-  m_deskewFilter->loadDefaultSettings(page, m_defaultParams->getDeskewParams());
-  m_selectContentFilter->loadDefaultSettings(page, m_defaultParams->getSelectContentParams(),
-                                             m_defaultParams->getUnits());
-  m_pageLayoutFilter->loadDefaultSettings(page, m_defaultParams->getPageLayoutParams(), m_defaultParams->getUnits());
-  m_outputFilter->loadDefaultSettings(page, m_defaultParams->getOutputParams());
+  m_fixOrientationFilter->loadDefaultSettings(page, m_defaultParams->fixOrientation);
+  m_pageSplitFilter->loadDefaultSettings(page, m_defaultParams->pageSplit);
+  m_deskewFilter->loadDefaultSettings(page, m_defaultParams->deskew);
+  m_selectContentFilter->loadDefaultSettings(page, m_defaultParams->selectContent, m_defaultParams->units);
+  m_pageLayoutFilter->loadDefaultSettings(page, m_defaultParams->pageLayout, m_defaultParams->units);
+  m_outputFilter->loadDefaultSettings(page, m_defaultParams->outputOptions);
 }
 
 void StageSequence::propagateOrientations() const {

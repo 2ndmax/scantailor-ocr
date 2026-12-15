@@ -40,16 +40,12 @@ BOOST_AUTO_TEST_SUITE(SharedDefaultParamsSuite)
 
 BOOST_AUTO_TEST_CASE(start_new_project_propagates_deskew_and_select_content_params) {
   DefaultParams startValues;
-  DefaultParams::DeskewParams deskewParams;
-  deskewParams.autoOblique = true;
-  deskewParams.deskewAngleDeg = 7.0;
-  deskewParams.detection = deskew::DETECT_TOP_EDGE;
-  startValues.setDeskewParams(deskewParams);
+  startValues.deskew.autoOblique = true;
+  startValues.deskew.deskewAngleDeg = 7.0;
+  startValues.deskew.detection = deskew::DETECT_TOP_EDGE;
 
-  DefaultParams::SelectContentParams selectParams;
-  selectParams.contentDetectEnabled = false;
-  selectParams.detectionOptions = select_content::DetectionOptions(42, 7, false);
-  startValues.setSelectContentParams(selectParams);
+  startValues.selectContent.contentDetectEnabled = false;
+  startValues.selectContent.detectionOptions = select_content::DetectionOptions(42, 7, false);
 
   auto pages = std::make_shared<ProjectPages>();
   StageSequence stages(pages);
@@ -70,16 +66,12 @@ BOOST_AUTO_TEST_CASE(profile_change_propagates_deskew_and_select_content_params)
   stages.startNewProject(startValues);
 
   // Mutate the shared default params (as a profile change would).
-  DefaultParams::DeskewParams updated = stages.defaultParams()->getDeskewParams();
-  updated.autoOblique = true;
-  updated.deskewAngleDeg = 9.0;
-  updated.detection = deskew::DETECT_TOP_EDGE;
-  stages.defaultParams()->setDeskewParams(updated);
+  stages.defaultParams()->deskew.autoOblique = true;
+  stages.defaultParams()->deskew.deskewAngleDeg = 9.0;
+  stages.defaultParams()->deskew.detection = deskew::DETECT_TOP_EDGE;
 
-  DefaultParams::SelectContentParams updatedSel = stages.defaultParams()->getSelectContentParams();
-  updatedSel.contentDetectEnabled = false;
-  updatedSel.detectionOptions = select_content::DetectionOptions(13, 31, false);
-  stages.defaultParams()->setSelectContentParams(updatedSel);
+  stages.defaultParams()->selectContent.contentDetectEnabled = false;
+  stages.defaultParams()->selectContent.detectionOptions = select_content::DetectionOptions(13, 31, false);
 
   BOOST_CHECK(stages.deskewFilter()->defaultParams()->autoOblique);
   BOOST_CHECK_CLOSE(stages.deskewFilter()->defaultParams()->deskewAngleDeg, 9.0, 1e-9);
@@ -99,18 +91,14 @@ BOOST_AUTO_TEST_CASE(address_stability_across_new_and_load_project_and_load_defa
 
   const deskew::DeskewParams* const initialDeskewAddr = stages.deskewFilter()->defaultParams().get();
   const select_content::SelectContentParams* const initialScAddr = stages.selectContentFilter()->defaultParams().get();
-  BOOST_CHECK_EQUAL(initialDeskewAddr, &stages.defaultParams()->getDeskewParams());
-  BOOST_CHECK_EQUAL(initialScAddr, &stages.defaultParams()->getSelectContentParams());
+  BOOST_CHECK_EQUAL(initialDeskewAddr, &stages.defaultParams()->deskew);
+  BOOST_CHECK_EQUAL(initialScAddr, &stages.defaultParams()->selectContent);
 
   DefaultParams profileA;
-  {
-    DefaultParams::DeskewParams dk(2.5, MODE_MANUAL, true);
-    dk.detection = deskew::DETECT_TOP_EDGE;
-    profileA.setDeskewParams(dk);
-    DefaultParams::SelectContentParams sc(QSizeF(180.0, 250.0), false, MODE_MANUAL, true);
-    sc.detectionOptions = select_content::DetectionOptions(55, 12, false);
-    profileA.setSelectContentParams(sc);
-  }
+  profileA.deskew = DefaultParams::DeskewParams(2.5, MODE_MANUAL, true);
+  profileA.deskew.detection = deskew::DETECT_TOP_EDGE;
+  profileA.selectContent = DefaultParams::SelectContentParams(QSizeF(180.0, 250.0), false, MODE_MANUAL, true);
+  profileA.selectContent.detectionOptions = select_content::DetectionOptions(55, 12, false);
   stages.startNewProject(profileA);
   BOOST_CHECK_EQUAL(stages.deskewFilter()->defaultParams().get(), initialDeskewAddr);
   BOOST_CHECK_EQUAL(stages.selectContentFilter()->defaultParams().get(), initialScAddr);
@@ -119,18 +107,13 @@ BOOST_AUTO_TEST_CASE(address_stability_across_new_and_load_project_and_load_defa
   BOOST_CHECK_EQUAL(stages.selectContentFilter()->defaultParams()->detectionOptions.fillFactor(), 55);
 
   DefaultParams profileB;
-  {
-    DefaultParams::DeskewParams dk(-3.25, MODE_AUTO, false);
-    dk.detection = deskew::DETECT_CONTENT;
-    profileB.setDeskewParams(dk);
-    DefaultParams::SelectContentParams sc(QSizeF(195.0, 275.0), true, MODE_AUTO, false);
-    sc.detectionOptions = select_content::DetectionOptions(88, 22, true);
-    profileB.setSelectContentParams(sc);
-    DefaultParams::PageLayoutParams pl(
-        Margins(14.0, 8.0, 16.0, 12.0),
-        page_layout::Alignment(page_layout::Alignment::TOP, page_layout::Alignment::LEFT), true);
-    profileB.setPageLayoutParams(pl);
-  }
+  profileB.deskew = DefaultParams::DeskewParams(-3.25, MODE_AUTO, false);
+  profileB.deskew.detection = deskew::DETECT_CONTENT;
+  profileB.selectContent = DefaultParams::SelectContentParams(QSizeF(195.0, 275.0), true, MODE_AUTO, false);
+  profileB.selectContent.detectionOptions = select_content::DetectionOptions(88, 22, true);
+  profileB.pageLayout = DefaultParams::PageLayoutParams(
+      Margins(14.0, 8.0, 16.0, 12.0),
+      page_layout::Alignment(page_layout::Alignment::TOP, page_layout::Alignment::LEFT), true);
   stages.startNewProject(profileB);
   BOOST_CHECK_EQUAL(stages.deskewFilter()->defaultParams().get(), initialDeskewAddr);
   BOOST_CHECK_EQUAL(stages.selectContentFilter()->defaultParams().get(), initialScAddr);

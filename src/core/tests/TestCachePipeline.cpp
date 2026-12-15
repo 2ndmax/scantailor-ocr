@@ -138,7 +138,7 @@ ProjectSession createSession(const QTemporaryDir& dir, const std::vector<ImageFi
   const QString outDir = dir.filePath(QStringLiteral("out"));
   BOOST_REQUIRE(QDir().mkpath(outDir));
   const DefaultParams defaults;
-  return ProjectSession::createNew(ProjectPages::createNew(files, defaults.getPageSplitParams().pageOrder), outDir,
+  return ProjectSession::createNew(ProjectPages::createNew(files, defaults.pageSplit.pageOrder), outDir,
                                    QString(), defaults);
 }
 }  // namespace

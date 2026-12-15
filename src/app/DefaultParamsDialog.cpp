@@ -862,18 +862,18 @@ void DefaultParamsDialog::loadParams(const DefaultParams& stored) {
   auto block = m_links.block();
 
   const DefaultParams params
-      = stored.inUnits(DefaultParams::displayUnits(stored.getUnits(), UnitsProvider::getInstance().getUnits()));
+      = stored.inUnits(DefaultParams::displayUnits(stored.units, UnitsProvider::getInstance().getUnits()));
 
   // must be done before updating the displays in order to set the precise of the spin boxes
-  updateUnits(params.getUnits());
+  updateUnits(params.units);
 
-  updateFixOrientationDisplay(params.getFixOrientationParams());
-  updatePageSplitDisplay(params.getPageSplitParams());
-  updateDeskewDisplay(params.getDeskewParams());
-  updateSelectContentDisplay(params.getSelectContentParams());
-  updatePageLayoutDisplay(params.getPageLayoutParams());
-  updateOutputDisplay(params.getOutputParams());
-  updateProcessingDisplay(params.getProcessingOptions());
+  updateFixOrientationDisplay(params.fixOrientation);
+  updatePageSplitDisplay(params.pageSplit);
+  updateDeskewDisplay(params.deskew);
+  updateSelectContentDisplay(params.selectContent);
+  updatePageLayoutDisplay(params.pageLayout);
+  updateOutputDisplay(params.outputOptions);
+  updateProcessingDisplay(params.processingOptions);
 
   m_loadedParams = std::make_unique<DefaultParams>(stored);
   m_shownAfterLoad = paramsAsXml(*buildParams());
@@ -1089,8 +1089,8 @@ std::unique_ptr<DefaultParams> DefaultParamsDialog::buildParams() const {
 
   std::unique_ptr<DefaultParams> defaultParams = std::make_unique<DefaultParams>(
       fixOrientationParams, deskewParams, pageSplitParams, selectContentParams, pageLayoutParams, outputParams);
-  defaultParams->setUnits(m_currentUnits);
-  defaultParams->setProcessingOptions(buildProcessingOptions());
+  defaultParams->units = m_currentUnits;
+  defaultParams->processingOptions = buildProcessingOptions();
   return defaultParams;
 }
 

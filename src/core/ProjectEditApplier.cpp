@@ -1939,15 +1939,11 @@ void applyPageDetection(const ProjectEditApplier::PageDetectionPatch& patch, Tar
 
 void applyProjectDefaults(const ProjectEditApplier::ProjectPatch& project, DefaultParams& target) {
   if (project.outputSizeOptions) {
-    auto layout = target.getPageLayoutParams();
-    layout.outputSizeOptions
-        = mergeOutputSizeOptions(layout.outputSizeOptions, *project.outputSizeOptions, target.getUnits());
-    target.setPageLayoutParams(layout);
+    target.pageLayout.outputSizeOptions
+        = mergeOutputSizeOptions(target.pageLayout.outputSizeOptions, *project.outputSizeOptions, target.units);
   }
   if (project.pageDetection) {
-    auto content = target.getSelectContentParams();
-    applyPageDetection(*project.pageDetection, content, target.getUnits());
-    target.setSelectContentParams(content);
+    applyPageDetection(*project.pageDetection, target.selectContent, target.units);
   }
 }
 
@@ -1996,21 +1992,18 @@ Margins mergeMargins(const ProjectEditApplier::MarginsPatch& patch, const Margin
 }
 
 void applyDefaultMargins(const ProjectEditApplier::MarginsPatch& margins, DefaultParams& target) {
-  auto pl = target.getPageLayoutParams();
-  pl.hardMargins = mergeMargins(margins, pl.hardMargins, target.getUnits());
+  auto& pl = target.pageLayout;
+  pl.hardMargins = mergeMargins(margins, pl.hardMargins, target.units);
   if (margins.autoMargins) {
     pl.autoMargins = *margins.autoMargins;
   }
   if (margins.alignment) {
     pl.alignment = mergeAlignment(pl.alignment, *margins.alignment);
   }
-  target.setPageLayoutParams(pl);
 }
 
 void applyDefaultOutput(const output::Filter::PageSettingsPatch& patch, DefaultParams& target) {
-  auto op = target.getOutputParams();
-  patch.applyTo(op);
-  target.setOutputParams(op);
+  patch.applyTo(target.outputOptions);
 }
 
 select_content::DetectionOptions mergeDetectionOptions(select_content::DetectionOptions base,
@@ -2028,7 +2021,7 @@ select_content::DetectionOptions mergeDetectionOptions(select_content::Detection
 }
 
 void applyDefaultSelectContent(const ProjectEditApplier::SelectContentPatch& patch, DefaultParams& target) {
-  DefaultParams::SelectContentParams sc = target.getSelectContentParams();
+  auto& sc = target.selectContent;
   if (patch.mode) {
     sc.contentDetectEnabled = (*patch.mode == MODE_AUTO);
   }
@@ -2036,7 +2029,7 @@ void applyDefaultSelectContent(const ProjectEditApplier::SelectContentPatch& pat
     sc.pageDetectMode = *patch.pageDetectionMode;
   }
   if (patch.pageRectSizeMM) {
-    sc.pageRectSize = sizeMMToUnits(*patch.pageRectSizeMM, target.getUnits());
+    sc.pageRectSize = sizeMMToUnits(*patch.pageRectSizeMM, target.units);
   }
   if (patch.fineTuneCorners) {
     sc.fineTuneCorners = *patch.fineTuneCorners;
@@ -2044,27 +2037,22 @@ void applyDefaultSelectContent(const ProjectEditApplier::SelectContentPatch& pat
   if (patch.detectionOptions) {
     sc.detectionOptions = mergeDetectionOptions(sc.detectionOptions, *patch.detectionOptions);
   }
-  target.setSelectContentParams(sc);
 }
 
 void applyDefaultsToDefaultParams(const ProjectEditApplier::StepPatches& defaults, DefaultParams& target) {
   if (defaults.fixOrientation && defaults.fixOrientation->rotationDeg) {
-    DefaultParams::FixOrientationParams fo = target.getFixOrientationParams();
-    fo.imageRotation = rotationFromDegrees(*defaults.fixOrientation->rotationDeg);
-    target.setFixOrientationParams(fo);
+    target.fixOrientation.imageRotation = rotationFromDegrees(*defaults.fixOrientation->rotationDeg);
   }
-  if (defaults.pageSplit && (defaults.pageSplit->layoutType || defaults.pageSplit->detectionMethod)) {
-    DefaultParams::PageSplitParams ps = target.getPageSplitParams();
+  if (defaults.pageSplit) {
     if (defaults.pageSplit->layoutType) {
-      ps.layoutType = *defaults.pageSplit->layoutType;
+      target.pageSplit.layoutType = *defaults.pageSplit->layoutType;
     }
     if (defaults.pageSplit->detectionMethod) {
-      ps.detectionMethod = *defaults.pageSplit->detectionMethod;
+      target.pageSplit.detectionMethod = *defaults.pageSplit->detectionMethod;
     }
-    target.setPageSplitParams(ps);
   }
   if (defaults.deskew) {
-    DefaultParams::DeskewParams dk = target.getDeskewParams();
+    auto& dk = target.deskew;
     if (defaults.deskew->angleDegGui) {
       dk.deskewAngleDeg = deskew::spinBoxToDegrees(*defaults.deskew->angleDegGui);
       dk.mode = defaults.deskew->mode.value_or(MODE_MANUAL);
@@ -2077,7 +2065,6 @@ void applyDefaultsToDefaultParams(const ProjectEditApplier::StepPatches& default
     if (defaults.deskew->detection) {
       dk.detection = *defaults.deskew->detection;
     }
-    target.setDeskewParams(dk);
   }
   if (defaults.selectContent) {
     applyDefaultSelectContent(*defaults.selectContent, target);
@@ -2571,7 +2558,7 @@ void applySelectContentOptions(const ProjectEditApplier::SelectContentPatch& sc,
     updated.setFineTuneCornersEnabled(*sc.fineTuneCorners);
   }
   if (sc.detectionOptions) {
-    const auto base = updated.detectionOptions().value_or(stages.defaultParams()->getSelectContentParams().detectionOptions);
+    const auto base = updated.detectionOptions().value_or(stages.defaultParams()->selectContent.detectionOptions);
     updated.setDetectionOptions(mergeDetectionOptions(base, *sc.detectionOptions));
   }
 }
@@ -2691,8 +2678,8 @@ void applyImageEdit(const ResolvedImageEdit& edit,
         report->explicitDpiImages.insert(imageId);
       }
     }
-    stages.fixOrientationFilter()->loadDefaultSettings(info, stages.defaultParams()->getFixOrientationParams());
-    stages.pageSplitFilter()->loadDefaultSettings(info, stages.defaultParams()->getPageSplitParams());
+    stages.fixOrientationFilter()->loadDefaultSettings(info, stages.defaultParams()->fixOrientation);
+    stages.pageSplitFilter()->loadDefaultSettings(info, stages.defaultParams()->pageSplit);
 
     if (p.fixOrientation) {
       applyFixOrientationPatch(*p.fixOrientation, imageId, stages, report);
@@ -2792,13 +2779,9 @@ bool ProjectEditApplier::parse(const QByteArray& jsonBytes, Document* doc, QStri
 
 void ProjectEditApplier::applyToStartValues(const Document& doc, DefaultParams& startValues) {
   if (doc.project) {
-    ProcessingOptions opts = startValues.getProcessingOptions();
-    applyProjectToProcessingOptions(*doc.project, opts);
-    startValues.setProcessingOptions(opts);
+    applyProjectToProcessingOptions(*doc.project, startValues.processingOptions);
     if (doc.project->layoutDirection) {
-      DefaultParams::PageSplitParams ps = startValues.getPageSplitParams();
-      ps.pageOrder = *doc.project->layoutDirection;
-      startValues.setPageSplitParams(ps);
+      startValues.pageSplit.pageOrder = *doc.project->layoutDirection;
     }
     applyProjectDefaults(*doc.project, startValues);
   }

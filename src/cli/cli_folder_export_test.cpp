@@ -59,10 +59,8 @@ int main(int argc, char* argv[]) {
   // languages installed on it decide the run. The built-in profile recognizes German and English
   // text, which a machine without these languages, like the CI, refuses before processing.
   DefaultParams params;
-  ProcessingOptions processing = params.getProcessingOptions();
-  processing.pdf.textLayer = false;
-  processing.ocr.languages.clear();
-  params.setProcessingOptions(processing);
+  params.processingOptions.pdf.textLayer = false;
+  params.processingOptions.ocr.languages.clear();
   const QString profilesDir = dir.filePath(QStringLiteral("profiles"));
   if (!QDir().mkpath(profilesDir)
       || !DefaultParamsProfileManager(profilesDir).writeProfile(params, QStringLiteral("NoOcr"))) {

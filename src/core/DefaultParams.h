@@ -33,59 +33,41 @@
 
 class DefaultParams {
  public:
-  using FixOrientationParams = fix_orientation::FixOrientationParams;
+  using FixOrientationParams = ::fix_orientation::FixOrientationParams;
 
-  using DeskewParams = deskew::DeskewParams;
+  using DeskewParams = ::deskew::DeskewParams;
 
-  using PageSplitParams = page_split::PageSplitParams;
+  using PageSplitParams = ::page_split::PageSplitParams;
 
-  using SelectContentParams = select_content::SelectContentParams;
+  using SelectContentParams = ::select_content::SelectContentParams;
 
-  using PageLayoutParams = page_layout::PageLayoutParams;
+  using PageLayoutParams = ::page_layout::PageLayoutParams;
 
-  using OutputParams = output::OutputOptions;
+  using OutputParams = ::output::OutputOptions;
 
  public:
-  DefaultParams();
+  FixOrientationParams fixOrientation;
+  DeskewParams deskew;
+  PageSplitParams pageSplit;
+  SelectContentParams selectContent;
+  PageLayoutParams pageLayout;
+  OutputParams outputOptions;
+  Units units = MILLIMETRES;
+  /** The settings that apply to a whole project; new projects start with them. */
+  ProcessingOptions processingOptions;
+
+  DefaultParams() = default;
 
   DefaultParams(const FixOrientationParams& fixOrientationParams,
                 const DeskewParams& deskewParams,
                 const PageSplitParams& pageSplitParams,
                 const SelectContentParams& selectContentParams,
                 const PageLayoutParams& pageLayoutParams,
-                const OutputParams& outputParams);
+                const OutputParams& output);
 
   explicit DefaultParams(const QDomElement& el);
 
   QDomElement toXml(QDomDocument& doc, const QString& name) const;
-
-  const FixOrientationParams& getFixOrientationParams() const;
-
-  void setFixOrientationParams(const FixOrientationParams& fixOrientationParams);
-
-  const DeskewParams& getDeskewParams() const;
-
-  void setDeskewParams(const DeskewParams& deskewParams);
-
-  const PageSplitParams& getPageSplitParams() const;
-
-  void setPageSplitParams(const PageSplitParams& pageSplitParams);
-
-  const SelectContentParams& getSelectContentParams() const;
-
-  void setSelectContentParams(const SelectContentParams& selectContentParams);
-
-  const PageLayoutParams& getPageLayoutParams() const;
-
-  void setPageLayoutParams(const PageLayoutParams& pageLayoutParams);
-
-  const OutputParams& getOutputParams() const;
-
-  void setOutputParams(const OutputParams& outputParams);
-
-  Units getUnits() const;
-
-  void setUnits(Units units);
 
   /**
    * The unit in which a profile in \p profileUnits is shown when the program is set to
@@ -94,82 +76,10 @@ class DefaultParams {
    */
   static Units displayUnits(Units profileUnits, Units programUnits);
 
-  /** This profile with its lengths in \p units. Neither its units nor \p units may be pixels, unless equal. */
-  DefaultParams inUnits(Units units) const;
-
-
-  /** The settings that apply to a whole project; new projects start with them. */
-  const ProcessingOptions& getProcessingOptions() const { return m_processingOptions; }
-
-  void setProcessingOptions(const ProcessingOptions& options) { m_processingOptions = options; }
-
- private:
-  FixOrientationParams m_fixOrientationParams;
-  DeskewParams m_deskewParams;
-  PageSplitParams m_pageSplitParams;
-  SelectContentParams m_selectContentParams;
-  PageLayoutParams m_pageLayoutParams;
-  OutputParams m_outputParams;
-  Units m_units;
-  ProcessingOptions m_processingOptions;
+  /** This profile with its lengths in \p targetUnits. Neither its units nor \p targetUnits may be pixels, unless equal.
+   */
+  DefaultParams inUnits(Units targetUnits) const;
 };
-
-
-inline Units DefaultParams::getUnits() const {
-  return m_units;
-}
-
-inline void DefaultParams::setUnits(Units units) {
-  DefaultParams::m_units = units;
-}
-
-inline const DefaultParams::FixOrientationParams& DefaultParams::getFixOrientationParams() const {
-  return m_fixOrientationParams;
-}
-
-inline void DefaultParams::setFixOrientationParams(const DefaultParams::FixOrientationParams& fixOrientationParams) {
-  DefaultParams::m_fixOrientationParams = fixOrientationParams;
-}
-
-inline const DefaultParams::DeskewParams& DefaultParams::getDeskewParams() const {
-  return m_deskewParams;
-}
-
-inline void DefaultParams::setDeskewParams(const DefaultParams::DeskewParams& deskewParams) {
-  DefaultParams::m_deskewParams = deskewParams;
-}
-
-inline const DefaultParams::PageSplitParams& DefaultParams::getPageSplitParams() const {
-  return m_pageSplitParams;
-}
-
-inline void DefaultParams::setPageSplitParams(const DefaultParams::PageSplitParams& pageSplitParams) {
-  DefaultParams::m_pageSplitParams = pageSplitParams;
-}
-
-inline const DefaultParams::SelectContentParams& DefaultParams::getSelectContentParams() const {
-  return m_selectContentParams;
-}
-
-inline void DefaultParams::setSelectContentParams(const DefaultParams::SelectContentParams& selectContentParams) {
-  DefaultParams::m_selectContentParams = selectContentParams;
-}
-
-inline const DefaultParams::PageLayoutParams& DefaultParams::getPageLayoutParams() const {
-  return m_pageLayoutParams;
-}
-
-inline void DefaultParams::setPageLayoutParams(const DefaultParams::PageLayoutParams& pageLayoutParams) {
-  DefaultParams::m_pageLayoutParams = pageLayoutParams;
-}
-
-inline const DefaultParams::OutputParams& DefaultParams::getOutputParams() const {
-  return m_outputParams;
-}
-
-inline void DefaultParams::setOutputParams(const DefaultParams::OutputParams& outputParams) {
-  DefaultParams::m_outputParams = outputParams;
-}
 
 
 #endif  // SCANTAILOR_CORE_DEFAULTPARAMS_H_

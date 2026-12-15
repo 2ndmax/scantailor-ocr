@@ -257,27 +257,27 @@ QJsonObject serializeOutput(const output::OutputOptions& options) {
 }
 
 QJsonObject serializeDefaults(const DefaultParams& defParams) {
-  const DefaultParams defMm = (defParams.getUnits() != MILLIMETRES) ? defParams.inUnits(MILLIMETRES) : defParams;
+  const DefaultParams defMm = (defParams.units != MILLIMETRES) ? defParams.inUnits(MILLIMETRES) : defParams;
   QJsonObject defaultsObj;
 
   QJsonObject fo;
-  fo["rotation"] = defMm.getFixOrientationParams().imageRotation.toDegrees();
+  fo["rotation"] = defMm.fixOrientation.imageRotation.toDegrees();
   defaultsObj["fixOrientation"] = fo;
 
-  const DefaultParams::PageSplitParams& psDef = defMm.getPageSplitParams();
+  const DefaultParams::PageSplitParams& psDef = defMm.pageSplit;
   QJsonObject ps;
   ps["layoutType"] = nameOf(project_json::layouts, psDef.layoutType, "auto");
   ps["detectionMethod"] = page_split::splitDetectionMethodToString(psDef.detectionMethod);
   defaultsObj["pageSplit"] = ps;
 
   QJsonObject dk;
-  dk["mode"] = cli_json::autoManualModeName(defMm.getDeskewParams().mode);
-  dk["angleDeg"] = deskew::degreesToSpinBox(defMm.getDeskewParams().deskewAngleDeg);
-  dk["obliqueMode"] = defMm.getDeskewParams().autoOblique ? QStringLiteral("auto") : QStringLiteral("manual");
-  dk["detection"] = deskew::skewDetectionToString(defMm.getDeskewParams().detection);
+  dk["mode"] = cli_json::autoManualModeName(defMm.deskew.mode);
+  dk["angleDeg"] = deskew::degreesToSpinBox(defMm.deskew.deskewAngleDeg);
+  dk["obliqueMode"] = defMm.deskew.autoOblique ? QStringLiteral("auto") : QStringLiteral("manual");
+  dk["detection"] = deskew::skewDetectionToString(defMm.deskew.detection);
   defaultsObj["deskew"] = dk;
 
-  const DefaultParams::SelectContentParams& scDef = defMm.getSelectContentParams();
+  const DefaultParams::SelectContentParams& scDef = defMm.selectContent;
   QJsonObject sc;
   sc["mode"] = scDef.contentDetectEnabled ? QStringLiteral("auto") : QStringLiteral("manual");
   sc["pageDetectionMode"] = autoManualModeToString(scDef.pageDetectMode);
@@ -286,7 +286,7 @@ QJsonObject serializeDefaults(const DefaultParams& defParams) {
   sc["detectionOptions"] = detectionOptionsObject(scDef.detectionOptions);
   defaultsObj["selectContent"] = sc;
 
-  const DefaultParams::PageLayoutParams& pl = defMm.getPageLayoutParams();
+  const DefaultParams::PageLayoutParams& pl = defMm.pageLayout;
   QJsonObject mg;
   mg["top"] = pl.hardMargins.top();
   mg["bottom"] = pl.hardMargins.bottom();
@@ -296,7 +296,7 @@ QJsonObject serializeDefaults(const DefaultParams& defParams) {
   mg["alignment"] = alignmentObject(pl.alignment);
   defaultsObj["margins"] = mg;
 
-  defaultsObj["output"] = serializeOutput(defMm.getOutputParams());
+  defaultsObj["output"] = serializeOutput(defMm.outputOptions);
 
 
   return defaultsObj;

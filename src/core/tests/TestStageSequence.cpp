@@ -42,7 +42,7 @@ ProjectSession createProject(const QTemporaryDir& dir, const int numPages) {
   const QString outDir = dir.filePath(QStringLiteral("out"));
   BOOST_REQUIRE(QDir().mkpath(outDir));
   const DefaultParams startValues;
-  return ProjectSession::createNew(ProjectPages::createNew(files, startValues.getPageSplitParams().pageOrder),
+  return ProjectSession::createNew(ProjectPages::createNew(files, startValues.pageSplit.pageOrder),
                                    outDir, QString(), startValues);
 }
 
@@ -90,7 +90,7 @@ BOOST_AUTO_TEST_CASE(test_process_all_without_gui) {
   BOOST_REQUIRE(QDir().mkpath(outDir));
   const DefaultParams startValues;
   const ProjectSession session = ProjectSession::createNew(
-      ProjectPages::createNew(files, startValues.getPageSplitParams().pageOrder), outDir, QString(), startValues);
+      ProjectPages::createNew(files, startValues.pageSplit.pageOrder), outDir, QString(), startValues);
 
   // Without thumbnails: they are pixmaps, which also need a GUI.
   const StageSequence::ProcessAllResult result
@@ -241,9 +241,9 @@ BOOST_AUTO_TEST_CASE(test_progress_names_the_page_and_its_result) {
   BOOST_REQUIRE(QDir().mkpath(outDir));
   DefaultParams startValues;
   // Two pages per image, so the Split pass cuts book.png without depending on the detection.
-  startValues.setPageSplitParams(page_split::PageSplitParams(page_split::TWO_PAGES));
+  startValues.pageSplit.layoutType = page_split::TWO_PAGES;
   const ProjectSession session = ProjectSession::createNew(
-      ProjectPages::createNew(files, startValues.getPageSplitParams().pageOrder), outDir, QString(), startValues);
+      ProjectPages::createNew(files, startValues.pageSplit.pageOrder), outDir, QString(), startValues);
   BOOST_REQUIRE(Tests::writeFile(dir.filePath(QStringLiteral("broken.png")), "not an image"));
 
   std::vector<StageSequence::PageProgress> calls;
@@ -347,7 +347,7 @@ BOOST_AUTO_TEST_CASE(test_propagate_orientations) {
   };
 
   const DefaultParams defaults;
-  auto pages = ProjectPages::createNew(files, defaults.getPageSplitParams().pageOrder);
+  auto pages = ProjectPages::createNew(files, defaults.pageSplit.pageOrder);
   StageSequence stages(pages);
   stages.startNewProject(defaults);
 

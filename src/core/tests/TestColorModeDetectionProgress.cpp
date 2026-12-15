@@ -31,7 +31,7 @@ ProjectSession createProject(const QTemporaryDir& dir, const int numPages) {
   const QString outDir = dir.filePath(QStringLiteral("out"));
   QDir().mkpath(outDir);
   const DefaultParams startValues;
-  return ProjectSession::createNew(ProjectPages::createNew(files, startValues.getPageSplitParams().pageOrder),
+  return ProjectSession::createNew(ProjectPages::createNew(files, startValues.pageSplit.pageOrder),
                                    outDir, QString(), startValues);
 }
 }  // namespace
