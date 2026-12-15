@@ -25,6 +25,8 @@ set(common_sources
     PreviewRenderer.cpp PreviewRenderer.h
     ProcessingTaskQueue.cpp ProcessingTaskQueue.h
     ProjectEditApplier.cpp ProjectEditApplier.h ProjectJsonValues.h
+    ProjectEditParser.cpp
+    ProjectEditSelectors.cpp ProjectEditSelectors.h
     ProjectFiles.cpp ProjectFiles.h
     ProjectInfoWriter.cpp ProjectInfoWriter.h
     ProjectLock.cpp ProjectLock.h
