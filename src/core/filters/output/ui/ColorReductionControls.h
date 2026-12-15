@@ -92,5 +92,12 @@ void display(Form& ui, bool text, bool segmentationEnabled, int choice) {
   show(KMEANS, {ui.kmeansColorsLabel, ui.kmeansColorsSB, ui.kmeansFixBlackCB});
   show(POSTERIZE, {ui.posterizeLevelLabel, ui.posterizeLevelSB, ui.posterizeNormalizationCB, ui.posterizeForceBwCB});
 }
+
+template <typename Form>
+void displayForMode(Form& ui, ColorMode colorMode, bool segmentationEnabled, int textChoiceValue, bool pagePosterize) {
+  const bool text = forText(colorMode);
+  const int choice = text ? textChoiceValue : (pagePosterize ? POSTERIZE : NONE);
+  display(ui, text, segmentationEnabled, choice);
+}
 }  // namespace output::color_reduction
 #endif  // SCANTAILOR_OUTPUT_COLORREDUCTIONCONTROLS_H_

@@ -49,17 +49,11 @@ OptionsWidget::OptionsWidget(std::shared_ptr<Settings> settings,
   m_options.dpi = Dpi();  // No page loaded yet.
   setupUi(this);
   // Percent fields are as wide as "100 %", their highest value.
-  for (QSpinBox* spinBox : {colorDetectionMinColorSB, colorDetectionMinPictureSB, pictureShapeSensitivitySB}) {
+  for (QSpinBox* spinBox : {colorDetectionMinColorSB, colorDetectionMinPictureSB}) {
     core::WidgetUtils::setNumberFieldWidth(spinBox, 100);
   }
-  // Pixel fields of the filters are as wide as "999 px", fields without a unit as "-100".
-  for (QSpinBox* spinBox : {chromaRadius, subtractBgRadius, knnRadius, wienerWindowSize, sharpenRadius}) {
-    core::WidgetUtils::setNumberFieldWidth(spinBox, 999);
-  }
-  for (QAbstractSpinBox* spinBox : std::initializer_list<QAbstractSpinBox*>{
-           chromaGrayLimit, subtractBgCoef, knnCoef, wienerCoef, sharpenCoef, redAdjustmentSB, greenAdjustmentSB,
-           blueAdjustmentSB, reduceNoiseSB, kmeansColorsSB, posterizeLevelSB, coloredDimmingSB, lowerBoundSB,
-           upperBoundSB}) {
+  // Fields without a unit as "-100".
+  for (QAbstractSpinBox* spinBox : std::initializer_list<QAbstractSpinBox*>{lowerBoundSB, upperBoundSB}) {
     core::WidgetUtils::setNumberFieldWidth(spinBox, -100, 0);
   }
 
@@ -429,15 +423,9 @@ void OptionsWidget::updateColorsDisplay() {
   const ColorCommonOptions& colorCommonOptions = m_options.colorParams.colorCommonOptions();
   const BlackWhiteOptions& blackWhiteOptions = m_options.colorParams.blackWhiteOptions();
 
-  fillMarginsCB->setChecked(colorCommonOptions.fillMargins());
-  fillOffcutCB->setChecked(colorCommonOptions.fillOffcut());
-  fillOutsidePageBoxCB->setChecked(colorCommonOptions.fillOutsidePageBox());
+  controls::loadCommonColorOptions<Ui::OptionsWidget>(*this, colorCommonOptions, blackWhiteOptions);
   controls::displayEqualizeIllumination<Ui::OptionsWidget>(*this, colorMode, blackWhiteOptions.normalizeIllumination(),
                                                            colorCommonOptions.normalizeIllumination());
-  grayscaleOutputCB->setChecked(colorCommonOptions.isGrayscaleOutput());
-  savitzkyGolaySmoothingCB->setChecked(blackWhiteOptions.isSavitzkyGolaySmoothingEnabled());
-  morphologicalSmoothingCB->setChecked(blackWhiteOptions.isMorphologicalSmoothingEnabled());
-  coloredDimmingSB->setValue(blackWhiteOptions.getColoredDimming());
   lowerBoundSB->setValue(blackWhiteOptions.getLowerBound());
   upperBoundSB->setValue(blackWhiteOptions.getUpperBound());
 
@@ -446,10 +434,7 @@ void OptionsWidget::updateColorsDisplay() {
 
   controls::loadSplitting<Ui::OptionsWidget>(*this, m_options.splittingOptions);
 
-  thresholdMethodBox->setCurrentIndex(thresholdMethodBox->findData(blackWhiteOptions.getBinarizationMethod()));
   selectBinarizationPanel(blackWhiteOptions.getBinarizationMethod());
-
-  fillingColorBox->setCurrentIndex(fillingColorBox->findData(colorCommonOptions.getFillingColor()));
 
   updateColorReductionControls();
   m_enhancements.load<Ui::OptionsWidget>(*this, colorCommonOptions, &QWidget::setVisible);
@@ -509,12 +494,10 @@ void OptionsWidget::updateOriginalBackgroundEnabled() {
 }
 
 void OptionsWidget::updateColorReductionControls() {
-  const bool text = color_reduction::forText(m_options.colorParams.colorMode());
   const auto& segmenter = m_options.colorParams.blackWhiteOptions().segmenter();
   const bool pagePosterize = m_options.colorParams.colorCommonOptions().getPosterizationOptions().isEnabled();
-  const auto choice = text ? color_reduction::textChoice(segmenter)
-                           : (pagePosterize ? color_reduction::POSTERIZE : color_reduction::NONE);
-  color_reduction::display<Ui::OptionsWidget>(*this, text, segmenter.enabled, choice);
+  color_reduction::displayForMode<Ui::OptionsWidget>(*this, m_options.colorParams.colorMode(), segmenter.enabled,
+                                                     color_reduction::textChoice(segmenter), pagePosterize);
 }
 
 void OptionsWidget::updateBinarizationOptionsDisplay(int idx) {
@@ -614,8 +597,7 @@ void OptionsWidget::connectColorControls() {
     const auto shapeMode = static_cast<PictureShape>(pictureShapeSelector->itemData(idx).toInt());
     m_options.pictureShapeOptions.setPictureShape(shapeMode);
     m_settings->setPictureShapeOptions(m_pageId, m_options.pictureShapeOptions);
-    pictureShapeSensitivityOptions->setEnabled(shapeMode == RECTANGULAR_SHAPE);
-    higherSearchSensitivityCB->setEnabled(shapeMode != OFF_SHAPE);
+    controls::updatePictureShapeEnabled<Ui::OptionsWidget>(*this, shapeMode);
     requestReloadNow();
   });
   m_links.bind(pictureShapeSensitivitySB, &QSpinBox::valueChanged, this, [this](int value) {
@@ -882,8 +864,6 @@ void OptionsWidget::setupUiConnections() {
 
   m_links.bind(splittingCB, &QAbstractButton::clicked, this, [this](bool checked) {
     m_options.splittingOptions.setSplitOutput(checked);
-    bwForegroundRB->setEnabled(checked);
-    colorForegroundRB->setEnabled(checked);
     updateOriginalBackgroundEnabled();
     m_settings->setSplittingOptions(m_pageId, m_options.splittingOptions);
     requestReloadNow();

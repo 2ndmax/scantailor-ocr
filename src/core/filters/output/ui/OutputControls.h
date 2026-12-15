@@ -4,6 +4,7 @@
 #ifndef SCANTAILOR_OUTPUT_OUTPUTCONTROLS_H_
 #define SCANTAILOR_OUTPUT_OUTPUTCONTROLS_H_
 
+#include <QAbstractSpinBox>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QCoreApplication>
@@ -17,6 +18,7 @@
 #include <QToolButton>
 #include <QWidget>
 #include <cmath>
+#include <initializer_list>
 #include <optional>
 
 #include "../ColorParams.h"
@@ -73,6 +75,31 @@ void setupCommonControls(Form& ui) {
   // the enhancement filters below their check boxes (a 15 px indent column plus the spacing).
   const int methodIndent = 15 + ui.chromaOptionsLayout->horizontalSpacing();
   ui.binarizationOptions->setContentsMargins(methodIndent, 0, 0, 0);
+
+  core::WidgetUtils::setNumberFieldWidth(ui.pictureShapeSensitivitySB, 100);
+  for (QSpinBox* spinBox :
+       {ui.chromaRadius, ui.subtractBgRadius, ui.knnRadius, ui.wienerWindowSize, ui.sharpenRadius}) {
+    core::WidgetUtils::setNumberFieldWidth(spinBox, 999);
+  }
+  for (QAbstractSpinBox* spinBox : std::initializer_list<QAbstractSpinBox*>{
+           ui.chromaGrayLimit, ui.subtractBgCoef, ui.knnCoef, ui.wienerCoef, ui.sharpenCoef, ui.coloredDimmingSB,
+           ui.redAdjustmentSB, ui.greenAdjustmentSB, ui.blueAdjustmentSB, ui.reduceNoiseSB, ui.kmeansColorsSB,
+           ui.posterizeLevelSB}) {
+    core::WidgetUtils::setNumberFieldWidth(spinBox, -100, 0);
+  }
+}
+
+template <typename Form>
+void loadCommonColorOptions(Form& ui, const ColorCommonOptions& colorCommon, const BlackWhiteOptions& blackWhite) {
+  ui.fillMarginsCB->setChecked(colorCommon.fillMargins());
+  ui.fillOffcutCB->setChecked(colorCommon.fillOffcut());
+  ui.fillOutsidePageBoxCB->setChecked(colorCommon.fillOutsidePageBox());
+  ui.grayscaleOutputCB->setChecked(colorCommon.isGrayscaleOutput());
+  ui.savitzkyGolaySmoothingCB->setChecked(blackWhite.isSavitzkyGolaySmoothingEnabled());
+  ui.morphologicalSmoothingCB->setChecked(blackWhite.isMorphologicalSmoothingEnabled());
+  ui.coloredDimmingSB->setValue(blackWhite.getColoredDimming());
+  ui.fillingColorBox->setCurrentIndex(ui.fillingColorBox->findData(colorCommon.getFillingColor()));
+  ui.thresholdMethodBox->setCurrentIndex(ui.thresholdMethodBox->findData(blackWhite.getBinarizationMethod()));
 }
 
 template <typename Form>

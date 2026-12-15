@@ -78,19 +78,13 @@ DefaultParamsDialog::DefaultParamsDialog(QWidget* parent)
   for (QSpinBox* spinBox : {maxEnlargeSpinBox, minReduceSpinBox}) {
     WidgetUtils::setNumberFieldWidth(spinBox, 1000);
   }
-  for (QSpinBox* spinBox :
-       {fillFactorSpinBox, borderToleranceSpinBox, pageDetectionToleranceSB, pictureShapeSensitivitySB}) {
+  for (QSpinBox* spinBox : {fillFactorSpinBox, borderToleranceSpinBox, pageDetectionToleranceSB}) {
     WidgetUtils::setNumberFieldWidth(spinBox, 100);
   }
   // Pixel fields of the filters are as wide as "999 px", fields without a unit as "-100".
-  for (QSpinBox* spinBox :
-       {chromaRadius, subtractBgRadius, knnRadius, wienerWindowSize, sharpenRadius, methodWindowSize}) {
-    WidgetUtils::setNumberFieldWidth(spinBox, 999);
-  }
-  for (QAbstractSpinBox* spinBox : std::initializer_list<QAbstractSpinBox*>{
-           chromaGrayLimit, subtractBgCoef, knnCoef, wienerCoef, sharpenCoef, otsuDelta, methodDelta, methodCoef,
-           lowerBound, upperBound, coloredDimmingSB, redAdjustmentSB, greenAdjustmentSB, blueAdjustmentSB,
-           reduceNoiseSB, kmeansColorsSB, posterizeLevelSB}) {
+  WidgetUtils::setNumberFieldWidth(methodWindowSize, 999);
+  for (QAbstractSpinBox* spinBox :
+       std::initializer_list<QAbstractSpinBox*>{otsuDelta, methodDelta, methodCoef, lowerBound, upperBound}) {
     WidgetUtils::setNumberFieldWidth(spinBox, -100, 0);
   }
 
@@ -363,16 +357,9 @@ void DefaultParamsDialog::updateOutputDisplay(const DefaultParams::OutputParams&
 
   const ColorCommonOptions& colorCommonOptions = colorParams.colorCommonOptions();
   const BlackWhiteOptions& blackWhiteOptions = colorParams.blackWhiteOptions();
-  fillMarginsCB->setChecked(colorCommonOptions.fillMargins());
-  fillOffcutCB->setChecked(colorCommonOptions.fillOffcut());
-  fillOutsidePageBoxCB->setChecked(colorCommonOptions.fillOutsidePageBox());
+  output::controls::loadCommonColorOptions<Ui::DefaultParamsDialog>(*this, colorCommonOptions, blackWhiteOptions);
   m_bwNormalizeIllumination = blackWhiteOptions.normalizeIllumination();
   m_colorNormalizeIllumination = colorCommonOptions.normalizeIllumination();
-  grayscaleOutputCB->setChecked(colorCommonOptions.isGrayscaleOutput());
-  savitzkyGolaySmoothingCB->setChecked(blackWhiteOptions.isSavitzkyGolaySmoothingEnabled());
-  morphologicalSmoothingCB->setChecked(blackWhiteOptions.isMorphologicalSmoothingEnabled());
-
-  fillingColorBox->setCurrentIndex(fillingColorBox->findData(colorCommonOptions.getFillingColor()));
 
   m_enhancements.load<Ui::DefaultParamsDialog>(*this, colorCommonOptions, &QWidget::setEnabled);
   const auto& segmenterOptions = blackWhiteOptions.segmenter();
@@ -382,13 +369,11 @@ void DefaultParamsDialog::updateOutputDisplay(const DefaultParams::OutputParams&
   updateColorReductionControls();
   color_reduction::loadPosterization<Ui::DefaultParamsDialog>(*this, colorCommonOptions.getPosterizationOptions());
 
-  thresholdMethodBox->setCurrentIndex(thresholdMethodBox->findData(blackWhiteOptions.getBinarizationMethod()));
   m_binarizationMethod = blackWhiteOptions.getBinarizationMethod();
   m_methodValues = blackWhiteOptions;
   showMethodValues();
   lowerBound->setValue(blackWhiteOptions.getLowerBound());
   upperBound->setValue(blackWhiteOptions.getUpperBound());
-  coloredDimmingSB->setValue(blackWhiteOptions.getColoredDimming());
 
   output::controls::loadPictureShape<Ui::DefaultParamsDialog>(*this, params.pictureShapeOptions);
 
@@ -899,10 +884,8 @@ void DefaultParamsDialog::colorSegmentationToggled(bool /*checked*/) {
 }
 
 void DefaultParamsDialog::updateColorReductionControls() {
-  const bool text = color_reduction::forText(currentColorMode());
-  const int choice
-      = text ? m_textColorReduction : (m_pagePosterize ? color_reduction::POSTERIZE : color_reduction::NONE);
-  color_reduction::display<Ui::DefaultParamsDialog>(*this, text, colorSegmentationCB->isChecked(), choice);
+  color_reduction::displayForMode<Ui::DefaultParamsDialog>(*this, currentColorMode(), colorSegmentationCB->isChecked(),
+                                                           m_textColorReduction, m_pagePosterize);
 }
 
 void DefaultParamsDialog::colorReductionChanged(const int index) {
