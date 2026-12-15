@@ -6,7 +6,10 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QSet>
+#include <algorithm>
 
+#include "ImageFileInfo.h"
+#include "ImageMetadata.h"
 #include "PageSequence.h"
 #include "ProjectPages.h"
 
@@ -101,6 +104,29 @@ bool needsRelinking(const ProjectPages& pages, const QString& outDir) {
   return !QDir(outDir).exists() || !allImagesExist(pages);
 }
 
+QString imagePathKey(const QString& filePath) {
+  if (filePath.isEmpty()) {
+    return QString();
+  }
+  const QString path = QDir::cleanPath(QFileInfo(filePath).absoluteFilePath());
+#ifdef Q_OS_WIN
+  return path.toCaseFolded();
+#else
+  return path;
+#endif
+}
+
+QSet<QString> projectImagePathKeys(const ProjectPages& pages) {
+  QSet<QString> keys;
+  for (const PageInfo& page : pages.toPageSequence(IMAGE_VIEW)) {
+    const QString& filePath = page.imageId().filePath();
+    if (!filePath.isEmpty()) {
+      keys.insert(imagePathKey(filePath));
+    }
+  }
+  return keys;
+}
+
 QString backupFilePath(const QString& projectFile) {
   const QFileInfo info(projectFile);
   const QString suffix = info.suffix().isEmpty() ? QString() : '.' + info.suffix();
@@ -110,5 +136,52 @@ QString backupFilePath(const QString& projectFile) {
     path = base + '_' + QString::number(number) + suffix;
   }
   return path;
+}
+
+DpiSummary inspectDpis(const std::vector<ImageFileInfo>& files) {
+  DpiSummary summary;
+  for (const ImageFileInfo& file : files) {
+    bool red = false;
+    bool yellow = false;
+    for (const ImageMetadata& metadata : file.imageInfo()) {
+      if (!metadata.isDpiOK()) {
+        red = true;
+      } else if (metadata.worseDpiStatus() != ImageMetadata::DPI_OK) {
+        yellow = true;
+      }
+    }
+    const QString path = file.fileInfo().absoluteFilePath();
+    if (red) {
+      summary.missingOrTooSmallFiles.append(path);
+    }
+    if (yellow) {
+      summary.doubtfulFiles.append(path);
+    }
+  }
+  return summary;
+}
+
+DpiSummary inspectDpis(const ProjectPages& pages) {
+  return inspectDpis(pages.toImageFileInfo());
+}
+
+bool allDpisOk(const std::vector<ImageFileInfo>& files) {
+  return std::all_of(files.begin(), files.end(), [](const ImageFileInfo& info) { return info.isDpiOK(); });
+}
+
+bool isSameFolder(const QString& lhs, const QString& rhs) {
+  if (lhs.isEmpty() || rhs.isEmpty()) {
+    return false;
+  }
+  auto normalize = [](const QString& path) {
+    const QFileInfo info(path);
+    const QString canonical = info.canonicalFilePath();
+    return canonical.isEmpty() ? QDir::cleanPath(info.absoluteFilePath()) : canonical;
+  };
+#ifdef Q_OS_WIN
+  return normalize(lhs).compare(normalize(rhs), Qt::CaseInsensitive) == 0;
+#else
+  return normalize(lhs) == normalize(rhs);
+#endif
 }
 }  // namespace project_files

@@ -26,6 +26,18 @@ using namespace page_layout;
 namespace {
 constexpr qint64 MAX_PROFILE_BYTES = 16LL * 1024 * 1024;
 
+struct BuiltinProfileSpec {
+  const char* name;
+  const char* canonical;
+  bool listed;
+};
+
+constexpr BuiltinProfileSpec BUILTIN_PROFILES[] = {
+    {"Default", "Default", true},
+    {"Minimal", "Minimal", true},
+    {"Source", "Minimal", false},
+};
+
 bool isValidProfileName(const QString& name) {
   for (const QChar ch : name) {
     if (ch.isNull()) {
@@ -50,6 +62,24 @@ DefaultParamsProfileManager::DefaultParamsProfileManager() {
 
 DefaultParamsProfileManager::DefaultParamsProfileManager(const QString& path) : m_path(path) {}
 
+bool DefaultParamsProfileManager::isBuiltinProfileName(const QString& name) {
+  for (const BuiltinProfileSpec& spec : BUILTIN_PROFILES) {
+    if (name == QLatin1String(spec.name)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+QString DefaultParamsProfileManager::canonicalBuiltinProfileName(const QString& name) {
+  for (const BuiltinProfileSpec& spec : BUILTIN_PROFILES) {
+    if (name == QLatin1String(spec.name)) {
+      return QLatin1String(spec.canonical);
+    }
+  }
+  return QString();
+}
+
 std::list<QString> DefaultParamsProfileManager::getProfileList() const {
   std::list<QString> profileList;
   if (m_path.isEmpty()) {
@@ -70,6 +100,26 @@ std::list<QString> DefaultParamsProfileManager::getProfileList() const {
     }
   }
   return profileList;
+}
+
+std::vector<DefaultParamsProfileManager::ProfileEntry> DefaultParamsProfileManager::listAvailableProfiles() const {
+  std::vector<ProfileEntry> entries;
+  for (const BuiltinProfileSpec& spec : BUILTIN_PROFILES) {
+    if (spec.listed) {
+      entries.push_back(ProfileEntry{QLatin1String(spec.name), true});
+    }
+  }
+
+  const std::list<QString> fileNames = getProfileList();
+  std::vector<QString> sorted(fileNames.begin(), fileNames.end());
+  std::sort(sorted.begin(), sorted.end());
+  for (const QString& name : sorted) {
+    if (isBuiltinProfileName(name) || !readProfile(name)) {
+      continue;
+    }
+    entries.push_back(ProfileEntry{name, false});
+  }
+  return entries;
 }
 
 QFileInfo DefaultParamsProfileManager::profileFile(const QString& name) const {
@@ -198,15 +248,54 @@ std::unique_ptr<DefaultParams> DefaultParamsProfileManager::createMinimalProfile
   return profile;
 }
 
+std::unique_ptr<DefaultParams> DefaultParamsProfileManager::createBuiltinProfile(const QString& name) const {
+  const QString canonical = canonicalBuiltinProfileName(name);
+  if (canonical == QLatin1String("Default")) {
+    return createDefaultProfile();
+  }
+  if (canonical == QLatin1String("Minimal")) {
+    return createMinimalProfile();
+  }
+  return nullptr;
+}
+
+DefaultParamsProfileManager::ResolvedProfile DefaultParamsProfileManager::resolveProfile(
+    const QString& nameOrFile) const {
+  ResolvedProfile resolved;
+  if (nameOrFile.endsWith(QLatin1String(".stp"), Qt::CaseInsensitive)) {
+    resolved.isFile = true;
+    QFile file(nameOrFile);
+    if (file.open(QIODevice::ReadOnly)) {
+      resolved.params = readProfile(file);
+    }
+    if (resolved.params) {
+      resolved.canonicalName = nameOrFile;
+    }
+    return resolved;
+  }
+
+  const QString canonical = canonicalBuiltinProfileName(nameOrFile);
+  if (!canonical.isEmpty()) {
+    resolved.params = createBuiltinProfile(canonical);
+    if (resolved.params) {
+      resolved.canonicalName = canonical;
+    }
+    return resolved;
+  }
+
+  resolved.params = readProfile(nameOrFile);
+  if (resolved.params) {
+    resolved.canonicalName = nameOrFile;
+  }
+  return resolved;
+}
+
 DefaultParamsProfileManager::StartProfile DefaultParamsProfileManager::startProfile(const QString& storedName) const {
   StartProfile start;
-  if (storedName == "Default") {
-    start.params = createDefaultProfile();
-    start.name = storedName;
-  } else if ((storedName == "Minimal") || (storedName == "Source")) {
-    // "Source" is the former name of the minimal profile.
-    start.params = createMinimalProfile();
-    start.name = "Minimal";
+  const QString canonical = canonicalBuiltinProfileName(storedName);
+  if (!canonical.isEmpty()) {
+    start.params = createBuiltinProfile(canonical);
+    start.name = canonical;
   } else {
     start.params = readProfile(storedName);
     if (start.params != nullptr) {

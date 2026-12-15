@@ -11,6 +11,7 @@
 #include <QtCore/QString>
 #include <list>
 #include <memory>
+#include <vector>
 
 class DefaultParams;
 class QIODevice;
@@ -24,7 +25,24 @@ class DefaultParamsProfileManager {
 
   enum LoadStatus { SUCCESS, IO_ERROR, INCOMPATIBLE_VERSION_ERROR };
 
+  struct ProfileEntry {
+    QString name;
+    bool builtin = false;
+  };
+
+  struct ResolvedProfile {
+    std::unique_ptr<DefaultParams> params;
+    QString canonicalName;
+    bool isFile = false;
+  };
+
+  static bool isBuiltinProfileName(const QString& name);
+
+  static QString canonicalBuiltinProfileName(const QString& name);
+
   std::list<QString> getProfileList() const;
+
+  std::vector<ProfileEntry> listAvailableProfiles() const;
 
   std::unique_ptr<DefaultParams> readProfile(const QString& name, LoadStatus* status = nullptr) const;
 
@@ -40,6 +58,10 @@ class DefaultParamsProfileManager {
   std::unique_ptr<DefaultParams> createDefaultProfile() const;
 
   std::unique_ptr<DefaultParams> createMinimalProfile() const;
+
+  std::unique_ptr<DefaultParams> createBuiltinProfile(const QString& name) const;
+
+  ResolvedProfile resolveProfile(const QString& nameOrFile) const;
 
   struct StartProfile {
     std::unique_ptr<DefaultParams> params;

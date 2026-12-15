@@ -42,6 +42,16 @@ class ProjectReader : public ProjectIdReader {
     FileError error = FileError::NONE;
   };
 
+  struct OpenDiagnostics {
+    QStringList uncPaths;
+    bool olderVersion = false;
+    int damagedImages = 0;
+    bool emptyProject = false;
+    bool hasMissingDpis = false;
+
+    bool needsBackupConfirmation() const { return olderVersion || (damagedImages > 0); }
+  };
+
   explicit ProjectReader(const QDomDocument& doc, const QString& projectFilePath = QString());
 
   ~ProjectReader();
@@ -51,6 +61,8 @@ class ProjectReader : public ProjectIdReader {
 
   /** What went wrong in readFile(), as a sentence for the user; empty for NONE. */
   static QString errorMessage(FileError error);
+
+  OpenDiagnostics inspect() const;
 
   /**
    * Whether the project was saved by ScanTailor Advanced or an older version of this program,

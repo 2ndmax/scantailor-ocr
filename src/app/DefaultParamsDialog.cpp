@@ -1242,7 +1242,7 @@ void DefaultParamsDialog::profileSavePressed() {
   }
 
   const QString currentData = profileCB->currentData().toString();
-  if ((!isCustomItem && ((currentData == QLatin1String("Default")) || (currentData == QLatin1String("Minimal"))))
+  if ((!isCustomItem && DefaultParamsProfileManager::isBuiltinProfileName(currentData))
       || (name.compare(QLatin1String("Default"), Qt::CaseInsensitive) == 0)
       || (name.compare(QLatin1String("Minimal"), Qt::CaseInsensitive) == 0) || isProfileNameReserved(name)) {
     QMessageBox::information(this, tr("Error"),
@@ -1333,10 +1333,8 @@ void DefaultParamsDialog::accept() {
 bool DefaultParamsDialog::commitChanges() {
   const QString profile = profileCB->currentData().toString();
   std::unique_ptr<DefaultParams> params;
-  if (profile == "Default") {
-    params = m_profileManager.createDefaultProfile();
-  } else if (profile == "Minimal") {
-    params = m_profileManager.createMinimalProfile();
+  if (std::unique_ptr<DefaultParams> builtin = m_profileManager.createBuiltinProfile(profile)) {
+    params = std::move(builtin);
   } else {
     params = currentParams();
     // OK alone applies the values only until the program is closed, for all editable profiles alike.

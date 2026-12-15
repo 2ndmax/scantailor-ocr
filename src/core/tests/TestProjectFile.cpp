@@ -1394,4 +1394,127 @@ BOOST_AUTO_TEST_CASE(test_default_params_profile_structure_constructors_and_vari
   BOOST_CHECK(minimalRead->pageLayout.alignment.isNull());
 }
 
+BOOST_AUTO_TEST_CASE(test_profile_manager_builtin_listing_and_resolution) {
+  BOOST_CHECK(DefaultParamsProfileManager::isBuiltinProfileName(QStringLiteral("Default")));
+  BOOST_CHECK(DefaultParamsProfileManager::isBuiltinProfileName(QStringLiteral("Minimal")));
+  BOOST_CHECK(DefaultParamsProfileManager::isBuiltinProfileName(QStringLiteral("Source")));
+  BOOST_CHECK(!DefaultParamsProfileManager::isBuiltinProfileName(QStringLiteral("default")));
+  BOOST_CHECK(!DefaultParamsProfileManager::isBuiltinProfileName(QStringLiteral("Custom")));
+
+  BOOST_CHECK(DefaultParamsProfileManager::canonicalBuiltinProfileName(QStringLiteral("Default"))
+              == QLatin1String("Default"));
+  BOOST_CHECK(DefaultParamsProfileManager::canonicalBuiltinProfileName(QStringLiteral("Minimal"))
+              == QLatin1String("Minimal"));
+  BOOST_CHECK(DefaultParamsProfileManager::canonicalBuiltinProfileName(QStringLiteral("Source"))
+              == QLatin1String("Minimal"));
+  BOOST_CHECK(DefaultParamsProfileManager::canonicalBuiltinProfileName(QStringLiteral("Custom")).isEmpty());
+
+  QTemporaryDir dir;
+  BOOST_REQUIRE(dir.isValid());
+  DefaultParamsProfileManager mgr(dir.path());
+  BOOST_CHECK(mgr.createBuiltinProfile(QStringLiteral("Unknown")) == nullptr);
+
+  DefaultParams zeta;
+  zeta.deskew.deskewAngleDeg = 4.25;
+  BOOST_REQUIRE(mgr.writeProfile(zeta, QStringLiteral("Zeta")));
+
+  DefaultParams alpha;
+  alpha.deskew.deskewAngleDeg = -1.5;
+  BOOST_REQUIRE(mgr.writeProfile(alpha, QStringLiteral("Alpha")));
+
+  // Shadowed by built-in names and corrupted files must be skipped by listAvailableProfiles().
+  BOOST_REQUIRE(mgr.writeProfile(zeta, QStringLiteral("Default")));
+  BOOST_REQUIRE(mgr.writeProfile(zeta, QStringLiteral("Source")));
+  {
+    QFile broken(dir.filePath(QStringLiteral("Broken.stp")));
+    BOOST_REQUIRE(broken.open(QIODevice::WriteOnly));
+    broken.write("<not-a-profile/>");
+  }
+
+  const std::vector<DefaultParamsProfileManager::ProfileEntry> available = mgr.listAvailableProfiles();
+  BOOST_REQUIRE_EQUAL(available.size(), 4u);
+  BOOST_CHECK(available[0].name == QLatin1String("Default") && available[0].builtin);
+  BOOST_CHECK(available[1].name == QLatin1String("Minimal") && available[1].builtin);
+  BOOST_CHECK(available[2].name == QLatin1String("Alpha") && !available[2].builtin);
+  BOOST_CHECK(available[3].name == QLatin1String("Zeta") && !available[3].builtin);
+
+  const DefaultParamsProfileManager::ResolvedProfile sourceResolved = mgr.resolveProfile(QStringLiteral("Source"));
+  BOOST_REQUIRE(sourceResolved.params != nullptr);
+  BOOST_CHECK(!sourceResolved.isFile);
+  BOOST_CHECK(sourceResolved.canonicalName == QLatin1String("Minimal"));
+  BOOST_CHECK(sourceResolved.params->deskew.mode == MODE_MANUAL);
+
+  const DefaultParamsProfileManager::ResolvedProfile namedResolved = mgr.resolveProfile(QStringLiteral("Zeta"));
+  BOOST_REQUIRE(namedResolved.params != nullptr);
+  BOOST_CHECK(!namedResolved.isFile);
+  BOOST_CHECK(namedResolved.canonicalName == QLatin1String("Zeta"));
+  BOOST_CHECK_CLOSE(namedResolved.params->deskew.deskewAngleDeg, 4.25, 1e-9);
+
+  const DefaultParamsProfileManager::ResolvedProfile missingNamed = mgr.resolveProfile(QStringLiteral("NoSuchProfile"));
+  BOOST_CHECK(missingNamed.params == nullptr);
+  BOOST_CHECK(!missingNamed.isFile);
+
+  const QString stpPath = dir.filePath(QStringLiteral("Alpha.stp"));
+  const DefaultParamsProfileManager::ResolvedProfile fileResolved = mgr.resolveProfile(stpPath);
+  BOOST_REQUIRE(fileResolved.params != nullptr);
+  BOOST_CHECK(fileResolved.isFile);
+  BOOST_CHECK(fileResolved.canonicalName == stpPath);
+  BOOST_CHECK_CLOSE(fileResolved.params->deskew.deskewAngleDeg, -1.5, 1e-9);
+
+  const DefaultParamsProfileManager::ResolvedProfile missingFile
+      = mgr.resolveProfile(dir.filePath(QStringLiteral("Missing.stp")));
+  BOOST_CHECK(missingFile.params == nullptr);
+  BOOST_CHECK(missingFile.isFile);
+}
+
+BOOST_AUTO_TEST_CASE(test_project_reader_inspect_reports_open_diagnostics) {
+  const ProjectReader clean(
+      parse(QString("<project version=\"%1\" outputDirectory=\"/tmp/out\" layoutDirection=\"LTR\">"
+                    "<directories><directory id=\"1\" path=\"/tmp/scans\"/></directories>"
+                    "<files><file id=\"1\" dirId=\"1\" name=\"p1.png\"/></files>"
+                    "<images><image id=\"1\" subPages=\"1\" fileId=\"1\" fileImage=\"0\">"
+                    "<size width=\"2000\" height=\"3000\"/><dpi horizontal=\"300\" vertical=\"300\"/>"
+                    "</image></images>"
+                    "<pages/></project>")
+                .arg(PROJECT_VERSION)));
+  BOOST_REQUIRE(clean.success());
+  const ProjectReader::OpenDiagnostics cleanDiag = clean.inspect();
+  BOOST_CHECK(cleanDiag.uncPaths.isEmpty());
+  BOOST_CHECK(!cleanDiag.olderVersion);
+  BOOST_CHECK_EQUAL(cleanDiag.damagedImages, 0);
+  BOOST_CHECK(!cleanDiag.emptyProject);
+  BOOST_CHECK(!cleanDiag.hasMissingDpis);
+  BOOST_CHECK(!cleanDiag.needsBackupConfirmation());
+
+  const ProjectReader problematic(
+      parse(QString("<project version=\"%1\" outputDirectory=\"//server/out\" layoutDirection=\"LTR\">"
+                    "<directories><directory id=\"1\" path=\"/tmp/scans\"/></directories>"
+                    "<files><file id=\"1\" dirId=\"1\" name=\"p1.png\"/></files>"
+                    "<images>"
+                    "<image id=\"1\" subPages=\"1\" fileId=\"1\" fileImage=\"0\">"
+                    "<size width=\"2000\" height=\"3000\"/>"
+                    "</image>"
+                    "<image id=\"2\" subPages=\"99\" fileId=\"1\" fileImage=\"0\"/>"
+                    "</images>"
+                    "<pages/></project>")
+                .arg(PROJECT_VERSION_UPSTREAM)));
+  BOOST_REQUIRE(problematic.success());
+  const ProjectReader::OpenDiagnostics probDiag = problematic.inspect();
+  BOOST_CHECK(probDiag.uncPaths == QStringList{QStringLiteral("//server/out")});
+  BOOST_CHECK(probDiag.olderVersion);
+  BOOST_CHECK_EQUAL(probDiag.damagedImages, 1);
+  BOOST_CHECK(!probDiag.emptyProject);
+  BOOST_CHECK(probDiag.hasMissingDpis);
+  BOOST_CHECK(probDiag.needsBackupConfirmation());
+
+  const ProjectReader empty(
+      parse(QString("<project version=\"%1\" outputDirectory=\"/tmp/out\" layoutDirection=\"LTR\">"
+                    "<directories/><files/><images/><pages/></project>")
+                .arg(PROJECT_VERSION)));
+  BOOST_REQUIRE(empty.success());
+  const ProjectReader::OpenDiagnostics emptyDiag = empty.inspect();
+  BOOST_CHECK(emptyDiag.emptyProject);
+  BOOST_CHECK(!emptyDiag.hasMissingDpis);
+}
+
 BOOST_AUTO_TEST_SUITE_END()

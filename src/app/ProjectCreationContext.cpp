@@ -6,6 +6,7 @@
 #include <cassert>
 
 #include "FixDpiDialog.h"
+#include "ProjectFiles.h"
 #include "ProjectFilesDialog.h"
 
 ProjectCreationContext::ProjectCreationContext(QWidget* parent) : QObject(parent), m_parent(parent) {
@@ -19,14 +20,6 @@ ProjectCreationContext::~ProjectCreationContext() {
   delete m_fixDpiDialog;
 }
 
-namespace {
-template <typename T>
-bool allDpisOK(const T& container) {
-  return std::find_if(container.begin(), container.end(), [](const ImageFileInfo& info) { return !info.isDpiOK(); })
-         == container.end();
-}
-}  // anonymous namespace
-
 void ProjectCreationContext::projectFilesSubmitted() {
   m_files = m_projectFilesDialog->inProjectFiles();
   m_outDir = m_projectFilesDialog->outputDirectory();
@@ -34,7 +27,7 @@ void ProjectCreationContext::projectFilesSubmitted() {
   m_projectFile = m_projectFilesDialog->projectFile();
   m_importNewScans = m_projectFilesDialog->isImportingNewScans();
 
-  if (m_files.empty() || allDpisOK(m_files)) {
+  if (m_files.empty() || project_files::allDpisOk(m_files)) {
     emit done(this);
   } else {
     showFixDpiDialog();

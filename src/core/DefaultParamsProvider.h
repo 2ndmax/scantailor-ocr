@@ -9,6 +9,7 @@
 #include <QMutex>
 #include <QtCore/QString>
 #include <memory>
+#include <optional>
 
 #include "DefaultParams.h"
 
@@ -26,6 +27,8 @@ class DefaultParamsProvider {
   static DefaultParamsProvider& getInstance();
 
   QString getProfileName() const;
+
+  std::optional<QString> readableProfileName() const;
 
   DefaultParams getParams() const;
 

@@ -3,45 +3,27 @@
 
 #include "AutoImportUtils.h"
 
-#include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QThread>
 #include <map>
 
-#include "ImageFileInfo.h"
 #include "PageInfo.h"
 #include "PageSequence.h"
+#include "ProjectFiles.h"
 #include "ProjectPages.h"
 
 namespace auto_import_utils {
 QString imagePathKey(const QString& filePath) {
-  const QString path(QDir::cleanPath(QFileInfo(filePath).absoluteFilePath()));
-#ifdef Q_OS_WIN
-  return path.toCaseFolded();
-#else
-  return path;
-#endif
+  return project_files::imagePathKey(filePath);
 }
 
 QSet<QString> projectImagePathKeys(const ProjectPages& pages) {
-  QSet<QString> keys;
-  for (const PageInfo& page : pages.toPageSequence(IMAGE_VIEW)) {
-    if (!page.imageId().filePath().isEmpty()) {
-      keys.insert(imagePathKey(page.imageId().filePath()));
-    }
-  }
-  return keys;
+  return project_files::projectImagePathKeys(pages);
 }
 
 int countImagesWithoutDpi(const ProjectPages& pages) {
-  int count = 0;
-  for (const ImageFileInfo& info : pages.toImageFileInfo()) {
-    if (!info.isDpiOK()) {
-      ++count;
-    }
-  }
-  return count;
+  return static_cast<int>(project_files::inspectDpis(pages).missingOrTooSmallFiles.size());
 }
 
 QString suggestedImportDirectory(const ProjectPages& pages, const QString& emptyProjectInputDir) {

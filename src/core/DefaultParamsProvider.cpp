@@ -32,6 +32,14 @@ QString DefaultParamsProvider::getProfileName() const {
   return m_profileName;
 }
 
+std::optional<QString> DefaultParamsProvider::readableProfileName() const {
+  const QString activeName = getProfileName();
+  if (ApplicationSettings::getInstance().get(ApplicationSettings::CurrentProfile) != activeName) {
+    return std::nullopt;
+  }
+  return activeName;
+}
+
 DefaultParams DefaultParamsProvider::getParams() const {
   const QMutexLocker locker(&m_mutex);
   assert(m_params != nullptr);

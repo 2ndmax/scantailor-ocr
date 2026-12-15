@@ -523,7 +523,7 @@ bool ProjectFilesDialog::validateFolders(const QDir& inpDir, const QDir& outDir)
     QMessageBox::warning(this, tr("Error"), tr("Input folder is not set or doesn't exist."));
     return false;
   }
-  if (inpDir == outDir) {
+  if (project_files::isSameFolder(inpDir.path(), outDir.path())) {
     QMessageBox::warning(this, tr("Error"), tr("Input and output folders can't be the same."));
     return false;
   }

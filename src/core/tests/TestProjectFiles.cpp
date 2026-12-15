@@ -1,12 +1,15 @@
 // Copyright (C) 2026  ScanTailor OCR contributors
 // Use of this source code is governed by the GNU GPLv3 license that can be found in the LICENSE file.
 
+#include <ImageFileInfo.h>
 #include <ImageInfo.h>
+#include <ImageMetadata.h>
 #include <ProjectFiles.h>
 #include <ProjectPages.h>
 
 #include <QDir>
 #include <QFile>
+#include <QSet>
 #include <QTemporaryDir>
 #include <boost/test/unit_test.hpp>
 
@@ -152,6 +155,86 @@ BOOST_AUTO_TEST_CASE(test_backup_does_not_overwrite_an_earlier_one) {
   BOOST_CHECK(project_files::backupFilePath(project) == root.absoluteFilePath("Buch_BACKUP_2.ScanTailor"));
   BOOST_REQUIRE(createFile(root.absoluteFilePath("Buch_BACKUP_2.ScanTailor")));
   BOOST_CHECK(project_files::backupFilePath(project) == root.absoluteFilePath("Buch_BACKUP_3.ScanTailor"));
+}
+
+BOOST_AUTO_TEST_CASE(test_image_path_keys_normalize_and_collect_project_images) {
+  QTemporaryDir dir;
+  BOOST_REQUIRE(dir.isValid());
+  const QDir root(dir.path());
+  BOOST_REQUIRE(root.mkdir("sub"));
+
+  const QString direct = root.absoluteFilePath("page1.png");
+  const QString dotDot = root.absoluteFilePath("sub/../page1.png");
+  BOOST_CHECK(project_files::imagePathKey(QString()).isEmpty());
+  BOOST_CHECK(project_files::imagePathKey(direct) == project_files::imagePathKey(dotDot));
+#ifdef Q_OS_WIN
+  BOOST_CHECK(project_files::imagePathKey(direct)
+              == project_files::imagePathKey(root.absoluteFilePath("PAGE1.PNG")));
+#endif
+
+  const ImageMetadata metadata(QSize(1000, 1500), Dpi(300, 300));
+  const ProjectPages pages({ImageInfo(ImageId(dotDot), metadata, 2, false, false),
+                            ImageInfo(ImageId(root.absoluteFilePath("page2.png")), metadata, 1, false, false)},
+                           Qt::LeftToRight);
+  const QSet<QString> keys = project_files::projectImagePathKeys(pages);
+  BOOST_CHECK_EQUAL(keys.size(), 2);
+  BOOST_CHECK(keys.contains(project_files::imagePathKey(direct)));
+  BOOST_CHECK(keys.contains(project_files::imagePathKey(root.absoluteFilePath("page2.png"))));
+}
+
+BOOST_AUTO_TEST_CASE(test_dpi_inspection_and_folder_comparison) {
+  QTemporaryDir dir;
+  BOOST_REQUIRE(dir.isValid());
+  const QDir root(dir.path());
+  BOOST_REQUIRE(root.mkdir("input"));
+  BOOST_REQUIRE(root.mkdir("other"));
+
+  const QString inputDir = root.absoluteFilePath("input");
+  const QString inputDotDot = root.absoluteFilePath("other/../input");
+  const QString missingNonExistent = root.absoluteFilePath("new_out");
+  const QString missingNonExistentDotDot = root.absoluteFilePath("other/../new_out");
+
+  BOOST_CHECK(!project_files::isSameFolder(QString(), inputDir));
+  BOOST_CHECK(!project_files::isSameFolder(inputDir, QString()));
+  BOOST_CHECK(project_files::isSameFolder(inputDir, inputDotDot));
+  BOOST_CHECK(project_files::isSameFolder(missingNonExistent, missingNonExistentDotDot));
+  BOOST_CHECK(!project_files::isSameFolder(inputDir, root.absoluteFilePath("other")));
+#ifdef Q_OS_WIN
+  BOOST_CHECK(project_files::isSameFolder(inputDir, root.absoluteFilePath("INPUT")));
+#endif
+
+  const QFileInfo okFile(root.absoluteFilePath("ok.png"));
+  const QFileInfo yellowFile(root.absoluteFilePath("yellow.png"));
+  const QFileInfo mixedMultiFile(root.absoluteFilePath("mixed.tif"));
+  const ImageMetadata okMeta(QSize(2000, 3000), Dpi(300, 300));
+  const ImageMetadata yellowMeta(QSize(2000, 3000), Dpi(120, 120));
+  const ImageMetadata missingMeta(QSize(2000, 3000), Dpi());
+
+  const std::vector<ImageFileInfo> allOk{ImageFileInfo(okFile, {okMeta})};
+  BOOST_CHECK(project_files::allDpisOk(allOk));
+  const project_files::DpiSummary okSummary = project_files::inspectDpis(allOk);
+  BOOST_CHECK(!okSummary.hasMissingOrTooSmall());
+  BOOST_CHECK(!okSummary.hasDoubtful());
+
+  // A multi-page file with both a missing DPI and a doubtful DPI appears once in each bucket.
+  const std::vector<ImageFileInfo> mixedFiles{ImageFileInfo(okFile, {okMeta}),
+                                              ImageFileInfo(yellowFile, {yellowMeta}),
+                                              ImageFileInfo(mixedMultiFile, {missingMeta, yellowMeta})};
+  BOOST_CHECK(!project_files::allDpisOk(mixedFiles));
+  const project_files::DpiSummary mixedSummary = project_files::inspectDpis(mixedFiles);
+  BOOST_CHECK(mixedSummary.hasMissingOrTooSmall());
+  BOOST_CHECK(mixedSummary.hasDoubtful());
+  BOOST_CHECK(mixedSummary.missingOrTooSmallFiles == QStringList{mixedMultiFile.absoluteFilePath()});
+  BOOST_CHECK(mixedSummary.doubtfulFiles
+              == (QStringList{yellowFile.absoluteFilePath(), mixedMultiFile.absoluteFilePath()}));
+
+  const ProjectPages pages({ImageInfo(ImageId(okFile.absoluteFilePath()), okMeta, 1, false, false),
+                            ImageInfo(ImageId(mixedMultiFile.absoluteFilePath(), 1), missingMeta, 1, false, false),
+                            ImageInfo(ImageId(mixedMultiFile.absoluteFilePath(), 2), yellowMeta, 1, false, false)},
+                           Qt::LeftToRight);
+  const project_files::DpiSummary pagesSummary = project_files::inspectDpis(pages);
+  BOOST_CHECK(pagesSummary.missingOrTooSmallFiles == QStringList{mixedMultiFile.absoluteFilePath()});
+  BOOST_CHECK(pagesSummary.doubtfulFiles == QStringList{mixedMultiFile.absoluteFilePath()});
 }
 
 BOOST_AUTO_TEST_SUITE_END()

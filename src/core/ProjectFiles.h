@@ -6,8 +6,12 @@
 
 #include <QFileInfo>
 #include <QFileInfoList>
+#include <QSet>
 #include <QString>
+#include <QStringList>
+#include <vector>
 
+class ImageFileInfo;
 class ProjectPages;
 
 /** Naming rules for project files and the images a project can be made of. */
@@ -53,10 +57,38 @@ bool isProjectInPlace(const ProjectPages& pages, const QString& outDir, const QS
 bool needsRelinking(const ProjectPages& pages, const QString& outDir);
 
 /**
+ * A file path key for matching images in a project: absolute, cleaned, and case-folded on Windows.
+ */
+QString imagePathKey(const QString& filePath);
+
+/** imagePathKey() of every non-empty image path in \p pages. */
+QSet<QString> projectImagePathKeys(const ProjectPages& pages);
+
+/**
  * Where the backup copy of a project file from an older version goes: "Book_BACKUP.ScanTailor"
  * next to "Book.ScanTailor", numbered if that file already exists.
  */
 QString backupFilePath(const QString& projectFile);
+
+struct DpiSummary {
+  QStringList missingOrTooSmallFiles;
+  QStringList doubtfulFiles;
+
+  bool hasMissingOrTooSmall() const { return !missingOrTooSmallFiles.isEmpty(); }
+  bool hasDoubtful() const { return !doubtfulFiles.isEmpty(); }
+};
+
+/** Classifies image DPI metadata into missing/too-small (red) and doubtful (yellow) file paths. */
+DpiSummary inspectDpis(const std::vector<ImageFileInfo>& files);
+
+/** Classifies all image DPI metadata of \p pages. */
+DpiSummary inspectDpis(const ProjectPages& pages);
+
+/** Whether all images in \p files have a usable (non-red) DPI. */
+bool allDpisOk(const std::vector<ImageFileInfo>& files);
+
+/** Whether the two folders refer to the same location (canonical path if existing, else cleaned absolute). */
+bool isSameFolder(const QString& lhs, const QString& rhs);
 }  // namespace project_files
 
 #endif  // SCANTAILOR_CORE_PROJECTFILES_H_

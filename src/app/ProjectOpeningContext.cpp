@@ -41,12 +41,13 @@ void ProjectOpeningContext::proceed() {
   }
   m_reader = std::move(result.reader);
 
-  if (!confirmUncPaths() || !confirmOpening()) {
+  const ProjectReader::OpenDiagnostics diag = m_reader->inspect();
+  if (!confirmUncPaths(diag.uncPaths) || !confirmOpening(diag)) {
     deleteLater();
     return;
   }
 
-  if (m_reader->pages()->validateDpis()) {
+  if (!diag.hasMissingDpis) {
     emit done(this);
     deleteLater();
     return;
@@ -72,8 +73,7 @@ QString profileDisplayName() {
 }
 }  // namespace
 
-bool ProjectOpeningContext::confirmUncPaths() {
-  const QStringList unc = m_reader->uncPaths();
+bool ProjectOpeningContext::confirmUncPaths(const QStringList& unc) {
   if (unc.isEmpty()) {
     return true;
   }
@@ -97,10 +97,10 @@ bool ProjectOpeningContext::confirmUncPaths() {
   return box.clickedButton() == openButton;
 }
 
-bool ProjectOpeningContext::confirmOpening() {
-  const bool olderVersion = m_reader->isFromOlderVersion();
-  const int numDamagedImages = m_reader->numDamagedImages();
-  if ((!olderVersion && (numDamagedImages == 0)) || m_projectFile.isEmpty()) {
+bool ProjectOpeningContext::confirmOpening(const ProjectReader::OpenDiagnostics& diag) {
+  const bool olderVersion = diag.olderVersion;
+  const int numDamagedImages = diag.damagedImages;
+  if (!diag.needsBackupConfirmation() || m_projectFile.isEmpty()) {
     return true;
   }
 

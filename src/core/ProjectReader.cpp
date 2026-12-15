@@ -124,6 +124,16 @@ QString ProjectReader::errorMessage(const FileError error) {
   return QString();
 }
 
+ProjectReader::OpenDiagnostics ProjectReader::inspect() const {
+  OpenDiagnostics diag;
+  diag.uncPaths = uncPaths();
+  diag.olderVersion = isFromOlderVersion();
+  diag.damagedImages = m_numDamagedImages;
+  diag.emptyProject = !m_pages || (m_pages->numImages() == 0);
+  diag.hasMissingDpis = m_pages && !m_pages->validateDpis();
+  return diag;
+}
+
 bool ProjectReader::isFromOlderVersion() const {
   return getVersion().toInt() != PROJECT_VERSION;
 }
