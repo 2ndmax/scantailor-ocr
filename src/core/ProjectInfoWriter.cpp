@@ -10,6 +10,8 @@
 #include <QRectF>
 #include <QSizeF>
 #include <QTextStream>
+#include <tuple>
+#include <type_traits>
 
 #include "CliJsonHelpers.h"
 #include "DefaultParams.h"
@@ -155,42 +157,20 @@ QJsonObject trimObject(const fix_orientation::ImageTrim& trim) {
   return obj;
 }
 
-QJsonObject pictureShapeObject(const output::PictureShapeOptions& ps) {
+template <typename Target, typename FieldsFn>
+QJsonObject serializeFields(const Target& target, const FieldsFn& fields) {
   QJsonObject obj;
-  obj["shape"] = nameOf(project_json::shapes, ps.getPictureShape(), "free");
-  obj["sensitivity"] = ps.getSensitivity();
-  obj["higherSearchSensitivity"] = ps.isHigherSearchSensitivity();
-  return obj;
-}
-
-QJsonObject splittingObject(const output::SplittingOptions& sp) {
-  QJsonObject obj;
-  obj["splitOutput"] = sp.isSplitOutput();
-  obj["mode"] = nameOf(project_json::splitting, sp.getSplittingMode(), "bw");
-  obj["originalBackground"] = sp.isOriginalBackgroundEnabled();
-  return obj;
-}
-
-QJsonObject photoAdjustmentsObject(const output::PhotoAdjustments& pa) {
-  QJsonObject obj;
-  obj["temperature"] = pa.temperature();
-  obj["tint"] = pa.tint();
-  obj["exposure"] = pa.exposure();
-  obj["contrast"] = pa.contrast();
-  obj["highlights"] = pa.highlights();
-  obj["shadows"] = pa.shadows();
-  obj["whites"] = pa.whites();
-  obj["blacks"] = pa.blacks();
-  obj["keepWhite"] = pa.keepWhite();
-  return obj;
-}
-
-QJsonObject posterizationObject(const output::ColorCommonOptions::PosterizationOptions& post) {
-  QJsonObject obj;
-  obj["enabled"] = post.isEnabled();
-  obj["level"] = post.getLevel();
-  obj["normalizationEnabled"] = post.isNormalizationEnabled();
-  obj["forceBlackAndWhite"] = post.isForceBlackAndWhite();
+  fields([&](const char* key, auto getter, auto /*setter*/, const auto&... extra) {
+    if constexpr (sizeof...(extra) == 2) {
+      auto rest = std::forward_as_tuple(extra...);
+      using First = std::decay_t<decltype(std::get<0>(rest))>;
+      if constexpr (!std::is_arithmetic_v<First>) {
+        obj[key] = nameOf(std::get<0>(rest), (target.*getter)(), std::get<1>(rest));
+        return;
+      }
+    }
+    obj[key] = (target.*getter)();
+  });
   return obj;
 }
 
@@ -201,15 +181,12 @@ QJsonObject colorSegmenterObject(const output::BlackWhiteOptions::ColorSegmenter
 }
 
 void appendColorCommonDetails(const output::ColorCommonOptions& cc, QJsonObject& op) {
-  op["wiener"] = QJsonObject{{"coef", cc.wienerCoef()}, {"windowSize", cc.wienerWindowSize()}};
-  op["subtractBackground"] = QJsonObject{{"coef", cc.subtractBackgroundCoef()},
-                                         {"radius", cc.subtractBackgroundRadius()},
-                                         {"white", cc.subtractBackgroundWhite()}};
-  op["chromaDenoise"] = QJsonObject{
-      {"enabled", cc.chromaDenoise()}, {"radius", cc.chromaRadius()}, {"grayLimit", cc.chromaGrayLimit()}};
+  op["wiener"] = serializeFields(cc, project_json::wienerFields);
+  op["subtractBackground"] = serializeFields(cc, project_json::subtractBackgroundFields);
+  op["chromaDenoise"] = serializeFields(cc, project_json::chromaDenoiseFields);
   op["knn"] = QJsonObject{{"coef", cc.knnCoef()}, {"radius", cc.knnRadius()}};
-  op["sharpen"] = QJsonObject{{"coef", cc.sharpenCoef()}, {"radius", cc.sharpenRadius()}};
-  op["posterization"] = posterizationObject(cc.getPosterizationOptions());
+  op["sharpen"] = serializeFields(cc, project_json::sharpenFields);
+  op["posterization"] = serializeFields(cc.getPosterizationOptions(), project_json::posterizationFields);
 }
 
 void appendBlackWhiteDetails(const output::BlackWhiteOptions& bw, QJsonObject& op) {
@@ -237,7 +214,7 @@ QJsonObject serializeOutput(const output::OutputOptions& options) {
   op["binarizationMethod"] = output::Filter::formatBinarizationMethodName(bw.getBinarizationMethod());
   op["thresholdAdjustment"] = bw.values().thresholdAdjustment;
   op["despeckleLevel"] = options.despeckleLevel;
-  op["dewarpingMode"] = output::DewarpingOptions::formatDewarpingMode(dw.dewarpingMode());
+  op["dewarpingMode"] = nameOf(project_json::dewarpingModes, dw.dewarpingMode(), "off");
   op["fillOffcut"] = cc.fillOffcut();
   op["fillOutsidePageBox"] = cc.fillOutsidePageBox();
   op["fillMargins"] = cc.fillMargins();
@@ -248,9 +225,10 @@ QJsonObject serializeOutput(const output::OutputOptions& options) {
   op["dewarpingPostDeskew"] = dw.needPostDeskew();
   op["dewarpingEvenOutLetterWidths"] = dw.evenOutLetterWidths();
   op["depthPerception"] = options.depthPerception.value();
-  op["pictureShape"] = pictureShapeObject(options.pictureShapeOptions);
-  op["splitting"] = splittingObject(options.splittingOptions);
-  op["photoAdjustments"] = photoAdjustmentsObject(options.colorParams.photoAdjustments());
+  op["pictureShape"] = serializeFields(options.pictureShapeOptions, project_json::pictureShapeFields);
+  op["splitting"] = serializeFields(options.splittingOptions, project_json::splittingFields);
+  op["photoAdjustments"]
+      = serializeFields(options.colorParams.photoAdjustments(), project_json::photoAdjustmentsFields);
   appendColorCommonDetails(cc, op);
   appendBlackWhiteDetails(bw, op);
   return op;
@@ -267,20 +245,20 @@ QJsonObject serializeDefaults(const DefaultParams& defParams) {
   const DefaultParams::PageSplitParams& psDef = defMm.pageSplit;
   QJsonObject ps;
   ps["layoutType"] = nameOf(project_json::layouts, psDef.layoutType, "auto");
-  ps["detectionMethod"] = page_split::splitDetectionMethodToString(psDef.detectionMethod);
+  ps["detectionMethod"] = nameOf(project_json::splitDetection, psDef.detectionMethod, "edges");
   defaultsObj["pageSplit"] = ps;
 
   QJsonObject dk;
   dk["mode"] = cli_json::autoManualModeName(defMm.deskew.mode);
   dk["angleDeg"] = deskew::degreesToSpinBox(defMm.deskew.deskewAngleDeg);
   dk["obliqueMode"] = defMm.deskew.autoOblique ? QStringLiteral("auto") : QStringLiteral("manual");
-  dk["detection"] = deskew::skewDetectionToString(defMm.deskew.detection);
+  dk["detection"] = nameOf(project_json::deskewDetection, defMm.deskew.detection, "content");
   defaultsObj["deskew"] = dk;
 
   const DefaultParams::SelectContentParams& scDef = defMm.selectContent;
   QJsonObject sc;
   sc["mode"] = scDef.contentDetectEnabled ? QStringLiteral("auto") : QStringLiteral("manual");
-  sc["pageDetectionMode"] = autoManualModeToString(scDef.pageDetectMode);
+  sc["pageDetectionMode"] = cli_json::autoManualModeName(scDef.pageDetectMode);
   sc["pageRectSize"] = sizeMMObject(scDef.pageRectSize);
   sc["fineTuneCorners"] = scDef.fineTuneCorners;
   sc["detectionOptions"] = detectionOptionsObject(scDef.detectionOptions);
@@ -333,7 +311,7 @@ QJsonObject serializePageSplit(const StageSequence& stages, const ImageId& image
   const page_split::Settings::Record splitRecord = splitSettings->getPageRecord(imageId);
   QJsonObject ps;
   ps["layoutType"] = nameOf(project_json::layouts, splitRecord.combinedLayoutType(), "auto");
-  ps["detectionMethod"] = page_split::splitDetectionMethodToString(splitSettings->detectionMethod(imageId));
+  ps["detectionMethod"] = nameOf(project_json::splitDetection, splitSettings->detectionMethod(imageId), "edges");
   if (const page_split::Params* splitParams = splitRecord.params()) {
     ps["layoutType"] = cli_json::pageLayoutTypeName(splitParams->pageLayout().type());
     ps["mode"] = cli_json::autoManualModeName(splitParams->splitLineMode());
@@ -356,7 +334,7 @@ void appendPageDeskew(const StageSequence& stages, const PageId& pageId, QJsonOb
   dk["angleDeg"] = deskew::degreesToSpinBox(dkParams->deskewAngle());
   dk["obliqueMode"] = cli_json::autoManualModeName(dkParams->obliqueMode());
   dk["obliqueDeg"] = dkParams->obliqueAngle();
-  dk["detection"] = deskew::skewDetectionToString(dkParams->detection());
+  dk["detection"] = nameOf(project_json::deskewDetection, dkParams->detection(), "content");
   pageObj["deskew"] = dk;
 }
 
@@ -368,7 +346,7 @@ void appendPageSelectContent(const StageSequence& stages, const PageId& pageId, 
   }
   QJsonObject sc;
   sc["mode"] = cli_json::autoManualModeName(scParams->contentDetectionMode());
-  sc["pageDetectionMode"] = autoManualModeToString(scParams->pageDetectionMode());
+  sc["pageDetectionMode"] = cli_json::autoManualModeName(scParams->pageDetectionMode());
   const QRectF contentRect = scParams->contentRect();
   const QRectF pageRect = scParams->pageRect();
   const QRectF outlineRect = scParams->dependencies().rotatedPageOutline().boundingRect();

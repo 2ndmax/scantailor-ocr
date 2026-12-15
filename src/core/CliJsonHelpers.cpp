@@ -49,15 +49,7 @@ QString autoManualModeName(const AutoManualMode mode) {
 }
 
 QString pageLayoutTypeName(const page_split::PageLayout::Type type) {
-  switch (type) {
-    case page_split::PageLayout::SINGLE_PAGE_UNCUT:
-      return QStringLiteral("single-uncut");
-    case page_split::PageLayout::SINGLE_PAGE_CUT:
-      return QStringLiteral("page-plus-offcut");
-    case page_split::PageLayout::TWO_PAGES:
-      return QStringLiteral("two-pages");
-  }
-  return QStringLiteral("single-uncut");
+  return project_json::nameOf(project_json::pageLayoutTypes, type, "single-uncut");
 }
 
 QString errorKindName(const StageSequence::PageFailure::Kind kind) {

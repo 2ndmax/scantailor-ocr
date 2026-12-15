@@ -11,6 +11,7 @@
 #include <functional>
 #include <initializer_list>
 #include <limits>
+#include <tuple>
 #include <type_traits>
 #include <utility>
 
@@ -732,11 +733,7 @@ bool parsePageSplitPatch(const QJsonObject& obj,
       patch.layoutType = lt;
     }
   });
-  static constexpr project_json::Choice<page_split::SplitDetectionMethod> kDetectionMethodMap[] = {
-      {"edges", page_split::EDGES_DETECTION},
-      {"spine-line", page_split::SPINE_LINE_DETECTION},
-  };
-  fields.choice(QStringLiteral("detectionMethod"), patch.detectionMethod, kDetectionMethodMap);
+  fields.choice(QStringLiteral("detectionMethod"), patch.detectionMethod, project_json::splitDetection);
   if (!isDefaults) {
     fields.custom(QStringLiteral("mode"), [&](const QJsonValue& val, const QString& fieldCtx, QString* err) {
       AutoManualMode m = MODE_AUTO;
@@ -823,11 +820,7 @@ bool parseDeskewPatch(const QJsonObject& obj,
       parseDeskewAngle(val, fieldCtx, deskew::MAX_OBLIQUE_ANGLE_DEG, &patch.obliqueDeg, err);
     });
   }
-  static constexpr project_json::Choice<deskew::SkewDetection> kDeskewDetectionMap[] = {
-      {"content", deskew::DETECT_CONTENT},
-      {"top-edge", deskew::DETECT_TOP_EDGE},
-  };
-  fields.choice(QStringLiteral("detection"), patch.detection, kDeskewDetectionMap);
+  fields.choice(QStringLiteral("detection"), patch.detection, project_json::deskewDetection);
   if (!fields.valid(error)) {
     return false;
   }
@@ -1065,6 +1058,31 @@ void registerOutputGroup(PatchFields& parentFields,
   });
 }
 
+template <typename Target, typename Access, typename FieldsFn>
+void registerOutputFields(PatchFields& parentFields,
+                          const QString& key,
+                          std::vector<std::function<void(output::OutputOptions&)>>& updates,
+                          Access access,
+                          FieldsFn fieldsFn) {
+  registerOutputGroup<Target>(parentFields, key, updates, access, [fieldsFn](OutputGroupSetter<Target>& f) {
+    fieldsFn([&](const char* name, auto /*getter*/, auto setter, const auto&... extra) {
+      if constexpr (sizeof...(extra) == 0) {
+        f.flag(name, setter);
+      } else {
+        auto rest = std::forward_as_tuple(extra...);
+        using First = std::decay_t<decltype(std::get<0>(rest))>;
+        if constexpr (std::is_same_v<First, int>) {
+          f.integer(name, setter, std::get<0>(rest), std::get<1>(rest));
+        } else if constexpr (std::is_same_v<First, double>) {
+          f.number(name, setter, std::get<0>(rest), std::get<1>(rest));
+        } else {
+          f.choice(name, setter, std::get<0>(rest));
+        }
+      }
+    });
+  });
+}
+
 template <typename Access, typename Fn>
 void pushOptionUpdate(std::vector<std::function<void(output::OutputOptions&)>>& updates, Access access, Fn fn) {
   updates.push_back([access, fn](output::OutputOptions& o) { access(o, fn); });
@@ -1145,13 +1163,9 @@ void registerOutputColorAndFilling(PatchFields& fields, output::Filter::PageSett
 }
 
 void registerOutputDewarpingAndDepth(PatchFields& fields, output::Filter::PageSettingsPatch* patch) {
-  static constexpr project_json::Choice<output::DewarpingMode> kDewarpingModes[] = {
-      {"off", output::OFF},           {"auto", output::AUTO},           {"manual", output::MANUAL},
-      {"marginal", output::MARGINAL}, {"trapezoid", output::TRAPEZOID},
-  };
   const auto readDewarp = [&](const QJsonValue& val, const QString& fieldCtx, QString* err) {
     output::DewarpingMode dm = output::OFF;
-    if (parseChoiceValue(val, fieldCtx, kDewarpingModes, QStringLiteral("dewarping mode"), &dm, err)) {
+    if (parseChoiceValue(val, fieldCtx, project_json::dewarpingModes, QStringLiteral("dewarping mode"), &dm, err)) {
       patch->updates.push_back([dm](output::OutputOptions& o) { o.dewarpingOptions.setDewarpingMode(dm); });
     }
   };
@@ -1240,55 +1254,23 @@ void registerOutputDetails(PatchFields& fields, output::Filter::PageSettingsPatc
   const auto editSeg
       = [](output::OutputOptions& o, const auto& fn) { editBlackWhite(o, [&](BW& bw) { fn(bw.segmenter()); }); };
 
-  registerOutputGroup<Shape>(fields, QStringLiteral("pictureShape"), updates, editShape, [](auto& f) {
-    f.choice("shape", &Shape::setPictureShape, project_json::shapes);
-    f.integer("sensitivity", &Shape::setSensitivity, 0, 100);
-    f.flag("higherSearchSensitivity", &Shape::setHigherSearchSensitivity);
-  });
-  registerOutputGroup<Split>(fields, QStringLiteral("splitting"), updates, editSplit, [](auto& f) {
-    f.flag("splitOutput", &Split::setSplitOutput);
-    f.choice("mode", &Split::setSplittingMode, project_json::splitting);
-    f.flag("originalBackground", &Split::setOriginalBackgroundEnabled);
-  });
-  registerOutputGroup<Photo>(fields, QStringLiteral("photoAdjustments"), updates, editPhoto, [](auto& f) {
-    f.integer("temperature", &Photo::setTemperature, Photo::MIN_VALUE, Photo::MAX_VALUE);
-    f.integer("tint", &Photo::setTint, Photo::MIN_VALUE, Photo::MAX_VALUE);
-    f.integer("contrast", &Photo::setContrast, Photo::MIN_VALUE, Photo::MAX_VALUE);
-    f.integer("highlights", &Photo::setHighlights, Photo::MIN_VALUE, Photo::MAX_VALUE);
-    f.integer("shadows", &Photo::setShadows, Photo::MIN_VALUE, Photo::MAX_VALUE);
-    f.integer("whites", &Photo::setWhites, Photo::MIN_VALUE, Photo::MAX_VALUE);
-    f.integer("blacks", &Photo::setBlacks, Photo::MIN_VALUE, Photo::MAX_VALUE);
-    f.number("exposure", &Photo::setExposure, Photo::MIN_EXPOSURE, Photo::MAX_EXPOSURE);
-    f.flag("keepWhite", &Photo::setKeepWhite);
-  });
-  registerOutputGroup<CC>(fields, QStringLiteral("wiener"), updates, editColorCommon, [](auto& f) {
-    f.number("coef", &CC::setWienerCoef, 0.0, 1.0);
-    f.integer("windowSize", &CC::setWienerWindowSize, 3, 99);
-  });
-  registerOutputGroup<CC>(fields, QStringLiteral("subtractBackground"), updates, editColorCommon, [](auto& f) {
-    f.number("coef", &CC::setSubtractBackgroundCoef, 0.0, 1.0);
-    f.integer("radius", &CC::setSubtractBackgroundRadius, 1, 300);
-    f.flag("white", &CC::setSubtractBackgroundWhite);
-  });
-  registerOutputGroup<CC>(fields, QStringLiteral("chromaDenoise"), updates, editColorCommon, [](auto& f) {
-    f.flag("enabled", &CC::setChromaDenoise);
-    f.integer("radius", &CC::setChromaRadius, 1, 10);
-    f.integer("grayLimit", &CC::setChromaGrayLimit, 0, 255);
-  });
+  registerOutputFields<Shape>(fields, QStringLiteral("pictureShape"), updates, editShape,
+                              project_json::pictureShapeFields);
+  registerOutputFields<Split>(fields, QStringLiteral("splitting"), updates, editSplit, project_json::splittingFields);
+  registerOutputFields<Photo>(fields, QStringLiteral("photoAdjustments"), updates, editPhoto,
+                              project_json::photoAdjustmentsFields);
+  registerOutputFields<CC>(fields, QStringLiteral("wiener"), updates, editColorCommon, project_json::wienerFields);
+  registerOutputFields<CC>(fields, QStringLiteral("subtractBackground"), updates, editColorCommon,
+                           project_json::subtractBackgroundFields);
+  registerOutputFields<CC>(fields, QStringLiteral("chromaDenoise"), updates, editColorCommon,
+                           project_json::chromaDenoiseFields);
   registerOutputGroup<CC>(fields, QStringLiteral("knn"), updates, editColorCommon, [](auto& f) {
     f.knnCoef(&CC::setKnnCoef);
     f.integer("radius", &CC::setKnnRadius, 1, 20);
   });
-  registerOutputGroup<CC>(fields, QStringLiteral("sharpen"), updates, editColorCommon, [](auto& f) {
-    f.number("coef", &CC::setSharpenCoef, 0.0, 3.0);
-    f.integer("radius", &CC::setSharpenRadius, 1, 10);
-  });
-  registerOutputGroup<Poster>(fields, QStringLiteral("posterization"), updates, editPoster, [](auto& f) {
-    f.flag("enabled", &Poster::setEnabled);
-    f.integer("level", &Poster::setLevel, 2, 255);
-    f.flag("normalizationEnabled", &Poster::setNormalizationEnabled);
-    f.flag("forceBlackAndWhite", &Poster::setForceBlackAndWhite);
-  });
+  registerOutputFields<CC>(fields, QStringLiteral("sharpen"), updates, editColorCommon, project_json::sharpenFields);
+  registerOutputFields<Poster>(fields, QStringLiteral("posterization"), updates, editPoster,
+                               project_json::posterizationFields);
   registerBlackWhiteDetailFields(fields, patch);
   registerOutputGroup<Seg>(fields, QStringLiteral("colorSegmenter"), updates, editSeg, [](auto& f) {
     project_json::colorSegmenterFields([&](const char* key, auto member, auto... bounds) {
