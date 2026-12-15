@@ -13,13 +13,11 @@
 #include <QTimer>
 #include <array>
 #include <functional>
-#include <map>
 #include <memory>
 #include <set>
 #include <vector>
 
 #include "AbstractCommand.h"
-#include "AutoImportPanel.h"
 #include "BackgroundTask.h"
 #include "BeforeOrAfter.h"
 #include "ExportView.h"
@@ -32,7 +30,6 @@
 #include "PageView.h"
 #include "ProjectLock.h"
 #include "ProjectSession.h"
-#include "ScanInsertion.h"
 #include "StatusBarPanel.h"
 #include "ThumbnailSequence.h"
 #include "ui_MainWindow.h"
@@ -52,21 +49,17 @@ class ProcessingIndicationWidget;
 class ImageViewBase;
 class PageInfo;
 class QStackedLayout;
-class WorkerThreadPool;
+class AutoImportController;
+class ProcessingController;
 class ProjectReader;
 class DebugImages;
 class ProjectCreationContext;
 class ProjectOpeningContext;
 class TabbedDebugImages;
-class ProcessingTaskQueue;
 class FixDpiDialog;
 class OutOfMemoryDialog;
-class ScanFolderWatcher;
-class ScannerClient;
-class ScannerPanel;
 class QLineF;
 class QRectF;
-class QShortcut;
 class QLayout;
 class TestAppUiQt;
 
@@ -157,8 +150,6 @@ class MainWindow : public QMainWindow, private FilterUiInterface, private Ui::Ma
 
   void showRelinkingDialog();
 
-  void filterResult(const BackgroundTaskPtr& task, const FilterResultPtr& result);
-
   void debugToggled(bool enabled);
 
   void fixDpiDialogRequested();
@@ -208,14 +199,6 @@ class MainWindow : public QMainWindow, private FilterUiInterface, private Ui::Ma
   void handleOutOfMemorySituation();
 
   void reloadCurrentPage();
-
-  void autoImportToggled(bool importing);
-
-  void changeAutoImportDirectory();
-
-  void scanReady(const ImageFileInfo& file);
-
-  void scanFailed(const QString& filePath, const QStringList& reasons);
 
  private:
   /** The shortcut actions for the steps, in the order of the step list. */
@@ -287,10 +270,6 @@ class MainWindow : public QMainWindow, private FilterUiInterface, private Ui::Ma
   bool resolveDirtyProjectBeforeClose();
 
   void applyFilterResult(const FilterResultPtr& result);
-
-  void refillBatchWorkerPool();
-
-  void advanceBatchProcessing();
 
   void finishBatchProcessing();
 
@@ -378,86 +357,8 @@ class MainWindow : public QMainWindow, private FilterUiInterface, private Ui::Ma
 
   void setupAutoImport();
 
-  /** Shows or hides the "Automatic import" panel and brings it up to date. */
-  void updateAutoImportPanel();
-
   /** The folder suggested for importing: the input folder of an empty project, else the one with the most images. */
   QString suggestedImportDirectory() const;
-
-  /**
-   * Starts importing new scans from \p dir. If there are images in it that are not in the
-   * project, the user chooses which of them to add. Returns false if cancelled or impossible.
-   */
-  bool startAutoImport(const QString& dir, bool chooseExistingImages);
-
-  void stopAutoImport();
-
-  /** Adds a new scan where the import mode says and saves the project. */
-  void importScan(const ImageFileInfo& file);
-
-  void prepareScanInsertion(const ImageFileInfo& scan,
-                            ImageFileInfo* file,
-                            BeforeOrAfter* beforeOrAfter,
-                            ImageId* existing,
-                            std::vector<ImageId>* replacedImages);
-
-  void removeReplacedScanImages(const std::vector<ImageId>& replacedImages, const std::vector<PageInfo>& insertedPages);
-
-  /** The user chose another mode in the "Automatic import" panel. */
-  void importModeChanged(AutoImportPanel::Mode mode);
-
-  /** Back to adding new scans at the end. */
-  void resetImportMode();
-
-  bool isImageInProject(const QString& filePath) const;
-
-  /**
-   * \brief A file path in the form used to tell whether an image is in the project.
-   *
-   * Absolute and cleaned, and on Windows without case, so that "c:\scans\a.tif" and
-   * "C:/Scans/a.tif" are the same image.
-   */
-  static QString imagePathKey(const QString& filePath);
-
-  /** imagePathKey() of every image in the project. */
-  QSet<QString> projectImagePathKeys() const;
-
-  /**
-   * The images of the selected pages, in page order, each once; a new scan replaces them.
-   * \p contiguous tells whether they are next to each other.
-   */
-  std::vector<ImageId> imagesToReplace(bool* contiguous) const;
-
-  /** Shows in the panel how many pages a new scan replaces, and whether it can. */
-  void updateReplaceSelection();
-
-  /** Renames a file that another program may still hold open, with a few attempts. */
-  static bool renameRetrying(const QString& from, const QString& to);
-
-  /**
-   * Renames the new scan \p file to \p newName in its folder, retrying a few times in case the
-   * scanning program still has it open. Returns the renamed file, or \p file if that fails.
-   */
-  ImageFileInfo renameScan(const ImageFileInfo& file, const QString& newName);
-
-  /** Moves an image replaced by a new scan into the folder "replaced" next to it. */
-  void moveReplacedImage(const QString& filePath);
-
-  /** Shows a warning about importing scans that doesn't block further imports. */
-  void showImportWarning(const QString& text);
-
-  void refreshScannerList();
-
-  void openScannerPreview();
-
-  void startDirectScan();
-
-  QString nextScanFilePath() const;
-
-  void onDirectScanFinished(const QString& filePath);
-
-  /** Imports the scans that arrived while the project couldn't be changed. */
-  void importDeferredScans();
 
   /**
    * Whether scans can be added right now: no batch processing, no Export step, no other scan being imported
@@ -503,11 +404,8 @@ class MainWindow : public QMainWindow, private FilterUiInterface, private Ui::Ma
   ProjectLock m_projectLock;
   ProjectLock m_pendingProjectLock;
   std::unique_ptr<ThumbnailSequence> m_thumbSequence;
-  std::unique_ptr<WorkerThreadPool> m_workerThreadPool;
-  std::unique_ptr<ProcessingTaskQueue> m_batchQueue;
-  std::unique_ptr<ProcessingTaskQueue> m_interactiveQueue;
-  // Interactive tasks until their result arrives, with the image they process.
-  std::map<BackgroundTaskPtr, ImageId> m_interactiveTasks;
+  std::unique_ptr<ProcessingController> m_processing;
+  std::unique_ptr<AutoImportController> m_autoImport;
   QStackedLayout* m_imageFrameLayout;
   QStackedLayout* m_optionsFrameLayout;
   QDockWidget* m_exportDockWidget = nullptr;
@@ -523,27 +421,10 @@ class MainWindow : public QMainWindow, private FilterUiInterface, private Ui::Ma
   bool m_pdfStage = false;
   /** Whether the Export step is shown again when the current batch processing has finished. */
   bool m_returnToPdfAfterBatch = false;
-  /** The "Automatic import" panel above the options of the first step; owned by the options area. */
-  AutoImportPanel* m_autoImportPanel = nullptr;
-  ScannerPanel* m_scannerPanel = nullptr;
-  std::unique_ptr<ScannerClient> m_scannerClient;
-  QShortcut* m_scanShortcut = nullptr;
-  bool m_directScanInProgress = false;
-  std::unique_ptr<ScanFolderWatcher> m_scanWatcher;
-  /** The folder shown in the panel, watched while importing is on. */
-  QString m_importDir;
-  /** Scans that arrived while they couldn't be imported (see canImportScansNow()), in their order. */
-  std::vector<ImageFileInfo> m_deferredScans;
-  /** Whether importScan() is running; its questions run a nested event loop in which more scans may arrive. */
-  bool m_importingScan = false;
   /** Whether closeProjectInteractive() is showing a prompt (pauses auto-import / auto-save). */
   bool m_closingPrompt = false;
   /** Whether showInsertFileDialog() is running modal dialogs (defers auto-import until done). */
   bool m_insertingFiles = false;
-  AutoImportPanel::Mode m_importMode = AutoImportPanel::APPEND;
-  ScanInsertionAnchor m_insertAnchor;
-  /** While non-zero, page selections don't move the anchor, e.g. while removing pages. */
-  int m_ignoreAnchorSelection = 0;
   std::function<bool()> m_checkBeepWhenFinished;
   /** The step openProject(const QString&, int) is to select once the project it started opening is open. */
   int m_pendingSelectStep = -1;

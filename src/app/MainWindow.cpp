@@ -21,19 +21,17 @@
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QSet>
-#include <QShortcut>
 #include <QSortFilterProxyModel>
 #include <QStackedLayout>
 #include <QThread>
 #include <QTimer>
 #include <QToolTip>
 #include <QtWidgets/QInputDialog>
-#include <map>
 #include <memory>
 
 #include "AbstractRelinker.h"
 #include "Application.h"
-#include "AutoImportPanel.h"
+#include "AutoImportController.h"
 #include "AutoImportUtils.h"
 #include "AutoRemovingFile.h"
 #include "BasicImageView.h"
@@ -56,21 +54,17 @@
 #include "PageSelectionAccessor.h"
 #include "PageSequence.h"
 #include "PartlyAddedFilesMessage.h"
+#include "ProcessingController.h"
 #include "ProcessingIndicationWidget.h"
-#include "ProcessingTaskQueue.h"
 #include "ProjectCreationContext.h"
 #include "ProjectFileDialogs.h"
 #include "ProjectFiles.h"
-#include "ProjectFilesDialog.h"
 #include "ProjectOpeningContext.h"
 #include "ProjectPages.h"
 #include "ProjectReader.h"
 #include "ProjectSession.h"
 #include "RecentProjects.h"
 #include "RelinkingDialog.h"
-#include "ScanFolderWatcher.h"
-#include "ScannerPanel.h"
-#include "ScannerPreviewDialog.h"
 #include "ScopedIncDec.h"
 #include "SettingsDialog.h"
 #include "SkinnedButton.h"
@@ -79,13 +73,11 @@
 #include "TabbedDebugImages.h"
 #include "ThumbnailFactory.h"
 #include "WidgetUtils.h"
-#include "WorkerThreadPool.h"
 #include "config.h"
 #include "filters/fix_orientation/OrientationDetection.h"
 #include "filters/output/ColorModeDetection.h"
 #include "filters/output/Filter.h"
 #include "filters/output/ui/TabbedImageView.h"
-#include "scanner/ScannerClient.h"
 #include "ui_AboutDialog.h"
 #include "ui_BatchProcessingLowerPanel.h"
 #include "ui_RemovePagesDialog.h"
@@ -161,8 +153,7 @@ class MainWindow::PageSelectionProviderImpl : public PageSelectionProvider {
 MainWindow::MainWindow()
     : m_session(ProjectSession::createEmpty()),
       m_filterUis(std::make_shared<FilterUiSequence>(m_session.stages, newPageSelectionAccessor())),
-      m_workerThreadPool(std::make_unique<WorkerThreadPool>()),
-      m_interactiveQueue(std::make_unique<ProcessingTaskQueue>()),
+      m_processing(std::make_unique<ProcessingController>(this)),
       m_outOfMemoryDialog(std::make_unique<OutOfMemoryDialog>()),
       m_curFilter(0),
       m_savedMainAreaViewState(),
@@ -324,7 +315,12 @@ MainWindow::MainWindow()
           &MainWindow::filterSelectionChanged);
   connect(filterList, &StageListView::launchBatchProcessing, this, &MainWindow::startBatchProcessing);
 
-  connect(m_workerThreadPool.get(), &WorkerThreadPool::taskResult, this, &MainWindow::filterResult);
+  connect(m_processing.get(), &ProcessingController::resultReady, this, &MainWindow::applyFilterResult);
+  connect(m_processing.get(), &ProcessingController::cancelledInteractiveTask, this,
+          &MainWindow::invalidateThumbnailsOfImage);
+  connect(m_processing.get(), &ProcessingController::batchPageSelected, this,
+          [this](const PageInfo& page) { m_thumbSequence->setSelection(page.id()); });
+  connect(m_processing.get(), &ProcessingController::batchFinished, this, &MainWindow::finishBatchProcessing);
 
   connect(m_thumbSequence.get(), &ThumbnailSequence::newSelectionLeader, this, &MainWindow::currentPageChanged);
   connect(m_thumbSequence.get(), &ThumbnailSequence::pageContextMenuRequested, this,
@@ -333,7 +329,7 @@ MainWindow::MainWindow()
           &MainWindow::pastLastPageContextMenuRequested);
   // Scans that arrived while the question was open; later, as the answer may still be handled.
   connect(m_thumbSequence.get(), &ThumbnailSequence::selectionQuestionClosed, this,
-          [this]() { QTimer::singleShot(0, this, [this]() { importDeferredScans(); }); });
+          [this]() { QTimer::singleShot(0, this, [this]() { m_autoImport->importDeferredScans(); }); });
   connect(selectionModeBtn, &QAbstractButton::clicked, m_thumbSequence.get(),
           &ThumbnailSequence::setSelectionModeEnabled);
 
@@ -404,16 +400,12 @@ MainWindow::~MainWindow() {
     ctx->disconnect(this);
   }
   // Waits for an image still being loaded.
-  m_scanWatcher.reset();
-  if (m_scannerClient) {
-    m_scannerClient->shutdown();
-    m_scannerClient.reset();
+  if (m_autoImport) {
+    m_autoImport->shutdown();
   }
-  m_interactiveQueue->cancelAndClear();
-  if (m_batchQueue) {
-    m_batchQueue->cancelAndClear();
+  if (m_processing) {
+    m_processing->shutdown();
   }
-  m_workerThreadPool->shutdown();
 
   removeWidgetsFromLayout(m_imageFrameLayout);
   removeWidgetsFromLayout(m_optionsFrameLayout);
@@ -433,17 +425,13 @@ void MainWindow::switchToNewProject(const ProjectSession& project,
                                     const QString& projectFilePath,
                                     const SelectedPage* selectedPage) {
   stopBatchProcessing(CLEAR_MAIN_AREA);
-  m_interactiveQueue->cancelAndClear();
+  m_processing->cancelInteractive();
   // The PDF page selection belongs to the project.
   leavePdfStage();
   m_pdfView.reset();
 
   // Importing new scans is always off in a project just opened.
-  if (m_scanWatcher) {
-    m_scanWatcher->stop();
-  }
-  m_deferredScans.clear();
-  resetImportMode();
+  m_autoImport->stopWatchingAndClear();
 
   if (m_session.pages) {
     disconnect(m_session.pages.get(), nullptr, this, nullptr);
@@ -489,7 +477,7 @@ void MainWindow::switchToNewProject(const ProjectSession& project,
 
   resetThumbSequence(currentPageOrderProvider());
 
-  m_importDir = suggestedImportDirectory();
+  m_autoImport->setImportDir(suggestedImportDirectory());
 
   removeFilterOptionsWidget();
   updateProjectActions();
@@ -1051,11 +1039,11 @@ void MainWindow::currentPageChanged(const PageInfo& pageInfo,
   m_session.selectedPage.set(pageInfo.id(), getCurrentView());
   // Selecting another page moves the anchor of "Insert after selected page". Batch processing
   // and removing pages select pages, too, without the user choosing them.
-  if (!m_ignoreAnchorSelection && !isBatchProcessingInProgress()) {
-    m_insertAnchor.pageSelected(pageInfo.imageId().filePath());
+  if (!isBatchProcessingInProgress()) {
+    m_autoImport->onPageSelected(pageInfo.imageId().filePath());
+  } else {
+    m_autoImport->updateReplaceSelection();
   }
-  // The panel shows how many pages a new scan replaces.
-  updateReplaceSelection();
 
   if ((flags & ThumbnailSequence::SELECTED_BY_USER) || focusButton->isChecked()) {
     if (!(flags & ThumbnailSequence::AVOID_SCROLLING_TO)) {
@@ -1223,11 +1211,7 @@ void MainWindow::filterSelectionChanged(const QItemSelection& selected) {
     return;
   }
 
-  m_interactiveQueue->cancelAndClear();
-  if (m_batchQueue) {
-    // Should not happen, but just in case.
-    m_batchQueue->cancelAndClear();
-  }
+  m_processing->cancelAll();
 
   if (selected.front().top() == filterList->pdfRow()) {
     enterPdfStage();
@@ -1321,15 +1305,13 @@ void MainWindow::startBatchProcessingOf(const std::set<PageId>* const pages) {
     return;  // A project without pages has nothing to process.
   }
 
-  m_interactiveQueue->cancelAndClear();
-
-  m_batchQueue = std::make_unique<ProcessingTaskQueue>();
+  std::vector<std::pair<PageInfo, BackgroundTaskPtr>> tasks;
   for (const PageInfo& page : sequence) {
     if (pages && (pages->find(page.id()) == pages->end())) {
       continue;
     }
     m_session.stages->loadDefaultSettings(page);
-    m_batchQueue->addProcessingTask(page, createCompositeTask(page, m_curFilter, /*batch=*/true, m_debug));
+    tasks.emplace_back(page, createCompositeTask(page, m_curFilter, /*batch=*/true, m_debug));
   }
 
   focusButton->setChecked(true);
@@ -1338,21 +1320,12 @@ void MainWindow::startBatchProcessingOf(const std::set<PageId>* const pages) {
   filterList->setBatchProcessingInProgress(true);
   filterList->setEnabled(false);
 
-  BackgroundTaskPtr task(m_batchQueue->takeForProcessing());
-  if (task) {
-    do {
-      m_workerThreadPool->submitTask(task);
-      if (!m_workerThreadPool->hasSpareCapacity()) {
-        break;
-      }
-    } while ((task = m_batchQueue->takeForProcessing()));
-  } else {
-    // Nothing to process. This also resets m_batchQueue.
+  PageInfo selectedPage;
+  if (!m_processing->startBatch(tasks, &selectedPage)) {
     stopBatchProcessing();
     return;
   }
 
-  PageInfo selectedPage(m_batchQueue->selectedPage());
   if (!selectedPage.isNull()) {
     m_thumbSequence->setSelection(selectedPage.id());
   }
@@ -1365,14 +1338,12 @@ void MainWindow::stopBatchProcessing(MainAreaAction mainArea) {
     return;
   }
 
-  const PageInfo page(m_batchQueue->selectedPage());
+  const PageInfo page(m_processing->stopBatch());
   if (!page.isNull()) {
     m_thumbSequence->setSelection(page.id());
   }
 
-  m_batchQueue->cancelAndClear();
-  m_batchQueue.reset();
-  // Only a batch that has finished goes back to the Export step; see filterResult().
+  // Only a batch that has finished goes back to the Export step; see finishBatchProcessing().
   m_returnToPdfAfterBatch = false;
 
   filterList->setBatchProcessingInProgress(false);
@@ -1388,7 +1359,7 @@ void MainWindow::stopBatchProcessing(MainAreaAction mainArea) {
   }
 
   resetThumbSequence(currentPageOrderProvider());
-  importDeferredScans();
+  m_autoImport->importDeferredScans();
 }
 
 void MainWindow::applyFilterResult(const FilterResultPtr& result) {
@@ -1437,73 +1408,6 @@ void MainWindow::finishBatchProcessing() {
     filterList->selectRow(filterList->pdfRow());
   }
 }
-
-void MainWindow::refillBatchWorkerPool() {
-  do {
-    const BackgroundTaskPtr nextTask(m_batchQueue->takeForProcessing());
-    if (!nextTask) {
-      break;
-    }
-    m_workerThreadPool->submitTask(nextTask);
-  } while (m_workerThreadPool->hasSpareCapacity());
-}
-
-void MainWindow::advanceBatchProcessing() {
-  if (m_batchQueue->allProcessed()) {
-    finishBatchProcessing();
-    return;
-  }
-
-  if (m_workerThreadPool->hasSpareCapacity()) {
-    refillBatchWorkerPool();
-  }
-
-  const PageInfo page(m_batchQueue->selectedPage());
-  if (!page.isNull()) {
-    m_thumbSequence->setSelection(page.id());
-  }
-}
-
-void MainWindow::filterResult(const BackgroundTaskPtr& task, const FilterResultPtr& result) {
-  // Cancelled or not, we must mark it as finished.
-  m_interactiveQueue->processingFinished(task);
-  if (m_batchQueue) {
-    m_batchQueue->processingFinished(task);
-  }
-
-  ImageId interactiveImage;
-  const auto interactiveIt = m_interactiveTasks.find(task);
-  if (interactiveIt != m_interactiveTasks.end()) {
-    interactiveImage = interactiveIt->second;
-    m_interactiveTasks.erase(interactiveIt);
-  }
-
-  if (task->isCancelled() || m_pdfStage) {
-    // The result isn't shown: the user went to another page, or to the PDF. A task stops only
-    // at its next check for cancellation, so it may have changed the page parameters already,
-    // and the thumbnails of the page have to show them.
-    if (!interactiveImage.isNull()) {
-      invalidateThumbnailsOfImage(interactiveImage);
-    }
-    return;
-  }
-
-  // Refill the worker pool before GUI updates so worker threads stay busy while thumbnails and
-  // widgets refresh (and a UI error cannot stall the pool).
-  if (isBatchProcessingInProgress() && !m_batchQueue->allProcessed()) {
-    refillBatchWorkerPool();
-  }
-
-  // A task that failed with an exception has no result to show (the error is reported already);
-  // a batch goes on with the next pages below.
-  if (result) {
-    applyFilterResult(result);
-  }
-
-  if (isBatchProcessingInProgress()) {
-    advanceBatchProcessing();
-  }
-}  // MainWindow::filterResult
 
 void MainWindow::debugToggled(const bool enabled) {
   m_debug = enabled;
@@ -1656,7 +1560,7 @@ void MainWindow::fixedDpiSubmitted() {
       || (selectedPageBefore.metadata() != selectedPageAfter.metadata())) {
     reloadRequested();
   }
-  updateAutoImportPanel();
+  m_autoImport->updatePanel();
 }
 
 void MainWindow::sourceDpiChanged() {
@@ -1664,7 +1568,7 @@ void MainWindow::sourceDpiChanged() {
   m_thumbSequence->reset(currentPageSequence(), ThumbnailSequence::KEEP_SELECTION,
                          m_thumbSequence->pageOrderProvider());
   reloadRequested();
-  updateAutoImportPanel();
+  m_autoImport->updatePanel();
 }
 
 void MainWindow::enterPdfStage() {
@@ -1673,6 +1577,7 @@ void MainWindow::enterPdfStage() {
   }
 
   m_pdfStage = true;
+  m_processing->setSuppressResults(true);
   setPageNavigationEnabled(false);
   if (!m_pdfView) {
     m_pdfView = std::make_unique<ExportView>(m_session.thumbnailCache, m_session.stages->processingOptions());
@@ -1697,6 +1602,7 @@ void MainWindow::leavePdfStage() {
   }
 
   m_pdfStage = false;
+  m_processing->setSuppressResults(false);
   setPageNavigationEnabled(true);
   // The PDF view and its options are kept, just taken out of the window.
   removeFilterOptionsWidget();
@@ -1704,7 +1610,7 @@ void MainWindow::leavePdfStage() {
   removeImageWidget();
   m_exportDockWidget->setVisible(false);
   // Scans that arrived in the step. Not right away: the new step is still being set up.
-  QTimer::singleShot(0, this, [this]() { importDeferredScans(); });
+  QTimer::singleShot(0, this, [this]() { m_autoImport->importDeferredScans(); });
 }
 
 std::vector<ExportView::Entry> MainWindow::pdfExportEntries() const {
@@ -1756,7 +1662,7 @@ void MainWindow::pdfExportRunningChanged(const bool running) {
   if (!running) {
     updateProjectActions();
     // Once the PDF view has finished, too.
-    QTimer::singleShot(0, this, [this]() { importDeferredScans(); });
+    QTimer::singleShot(0, this, [this]() { m_autoImport->importDeferredScans(); });
   }
 }
 
@@ -1811,7 +1717,7 @@ void MainWindow::setSavedProjectFile(const QString& projectFile) {
   }
   updateWindowTitle();
   // Importing scans needs a saved project.
-  updateAutoImportPanel();
+  m_autoImport->updatePanel();
 
   project_file_dialogs::rememberSavedProject(m_projectFile);
 }
@@ -1839,11 +1745,12 @@ void MainWindow::newProjectCreated(ProjectCreationContext* context) {
     setSavedProjectFile(context->projectFile());
     if (context->isImportingNewScans()) {
       // The images already there were chosen from in the "Project Files" dialog.
-      m_importDir = QDir(context->inputDir()).absolutePath();
-      startAutoImport(m_importDir, false);
+      const QString dir = QDir(context->inputDir()).absolutePath();
+      m_autoImport->setImportDir(dir);
+      m_autoImport->startAutoImport(dir, false);
     }
   }
-  updateAutoImportPanel();
+  m_autoImport->updatePanel();
 }
 
 void MainWindow::openProject() {
@@ -2120,7 +2027,7 @@ void MainWindow::updateProjectActions() {
 }
 
 bool MainWindow::isBatchProcessingInProgress() const {
-  return m_batchQueue != nullptr;
+  return m_processing && m_processing->isBatchInProgress();
 }
 
 bool MainWindow::isProjectLoaded() const {
@@ -2152,7 +2059,7 @@ PageView MainWindow::getCurrentView() const {
 }
 
 void MainWindow::updateMainArea() {
-  updateAutoImportPanel();
+  m_autoImport->updatePanel();
   if (!isProjectLoaded()) {
     filterList->setBatchProcessingPossible(false);
     setDockWidgetsVisible(false);
@@ -2229,7 +2136,7 @@ bool MainWindow::checkReadyForOutput(const PageId* ignore) const {
 void MainWindow::loadPageInteractive(const PageInfo& page) {
   assert(!isBatchProcessingInProgress());
 
-  m_interactiveQueue->cancelAndClear();
+  m_processing->cancelInteractive();
 
   if (isOutputFilter() && !checkReadyForOutput(&page.id())) {
     filterList->setBatchProcessingPossible(false);
@@ -2257,11 +2164,7 @@ void MainWindow::loadPageInteractive(const PageInfo& page) {
   assert(m_session.thumbnailCache);
 
   // Again, as the options panel updated by preUpdateUI() may have requested a reload meanwhile.
-  m_interactiveQueue->cancelAndClear();
-  m_interactiveQueue->addProcessingTask(page, createCompositeTask(page, m_curFilter, false, m_debug));
-  const BackgroundTaskPtr task(m_interactiveQueue->takeForProcessing());
-  m_interactiveTasks.emplace(task, page.imageId());
-  m_workerThreadPool->submitTask(task);
+  m_processing->submitInteractive(page, createCompositeTask(page, m_curFilter, false, m_debug));
 }  // MainWindow::loadPageInteractive
 
 void MainWindow::updateWindowTitle() {
@@ -2328,7 +2231,7 @@ bool MainWindow::closeProjectInteractive(QString* closedProjectFile) {
       if (autoSaveWasActive) {
         updateAutoSaveTimer();
       }
-      QTimer::singleShot(0, this, [this]() { importDeferredScans(); });
+      QTimer::singleShot(0, this, [this]() { m_autoImport->importDeferredScans(); });
     }
   });
 
@@ -2372,7 +2275,7 @@ QString MainWindow::insertFileDialogDir(const ImageId& existing) const {
 QStringList MainWindow::selectFilesToInsert(const ImageId& existing) {
   auto dialog = std::make_unique<QFileDialog>(this, tr("Files to Insert"), insertFileDialogDir(existing));
   dialog->setFileMode(QFileDialog::ExistingFiles);
-  dialog->setProxyModel(new InsertFileProxyModel(projectImagePathKeys()));
+  dialog->setProxyModel(new InsertFileProxyModel(auto_import_utils::projectImagePathKeys(*m_session.pages)));
   dialog->setNameFilter(tr("Images not in project (%1)")
                             .arg("*.png *.tiff *.tif *.jpeg *.jpg *.jp2 *.j2k *.j2c *.jpc *.jpf *.jpx *.jph *.jhc"));
   // XXX: Adding individual pages from a multi-page TIFF where
@@ -2447,7 +2350,7 @@ void MainWindow::showInsertFileDialog(BeforeOrAfter beforeOrAfter, const ImageId
   m_insertingFiles = true;
   const auto insertGuard = qScopeGuard([this]() {
     m_insertingFiles = false;
-    importDeferredScans();
+    m_autoImport->importDeferredScans();
   });
 
   const QStringList files = selectFilesToInsert(existing);
@@ -2466,7 +2369,7 @@ void MainWindow::showInsertFileDialog(BeforeOrAfter beforeOrAfter, const ImageId
     if (m_thumbSequence->selectionLeader().isNull()) {
       goToPage(m_thumbSequence->firstPage().id());
     }
-    updateAutoImportPanel();
+    m_autoImport->updatePanel();
   }
   PartlyAddedFilesMessage::showIfNeeded(this, newFiles);
 }  // MainWindow::showInsertFileDialog
@@ -2510,303 +2413,33 @@ void MainWindow::showRemovePagesDialog(const std::set<PageId>& pages) {
 }
 
 void MainWindow::setupAutoImport() {
-  // Above the options of the step, so it is there even while the project has no pages.
-  m_autoImportPanel = new AutoImportPanel(scrollAreaWidgetContents);
-  verticalLayout_4->insertWidget(0, m_autoImportPanel);
-  m_autoImportPanel->hide();
-
-  const bool hasScanner = ScannerClient::hasAvailableHelpers();
-  m_autoImportPanel->setScannerAvailable(hasScanner);
-  if (hasScanner) {
-    m_scannerPanel = new ScannerPanel(scrollAreaWidgetContents);
-    verticalLayout_4->insertWidget(1, m_scannerPanel);
-    m_scannerPanel->hide();
-
-    m_scannerClient = std::make_unique<ScannerClient>();
-    m_scanShortcut = new QShortcut(QKeySequence(Qt::Key_F5), this);
-    m_scanShortcut->setContext(Qt::WindowShortcut);
-    connect(m_scanShortcut, &QShortcut::activated, this, &MainWindow::startDirectScan);
-
-    connect(m_scannerPanel, &ScannerPanel::refreshRequested, this, &MainWindow::refreshScannerList);
-    connect(m_scannerPanel, &ScannerPanel::sourceSelected, this, [this](const ScannerInfo& source) {
-      m_scannerPanel->setBusy(true, tr("Connecting to scanner..."));
-      m_scannerClient->openSource(source);
-    });
-    connect(m_scannerPanel, &ScannerPanel::previewRequested, this, &MainWindow::openScannerPreview);
-    connect(m_scannerPanel, &ScannerPanel::scanRequested, this, &MainWindow::startDirectScan);
-
-    connect(m_scannerClient.get(), &ScannerClient::sourcesListed, this,
-            [this](const QList<ScannerInfo>& sources, const QString& warning) {
-              m_scannerPanel->setBusy(false);
-              m_scannerPanel->setSources(sources, warning);
-            });
-    connect(m_scannerClient.get(), &ScannerClient::sessionOpened, this,
-            [this](const ScannerInfo& source, const ScannerCapabilities& caps) {
-              m_scannerPanel->setBusy(false);
-              m_scannerPanel->setCapabilities(source, caps);
-              updateAutoImportPanel();
-            });
-    connect(m_scannerClient.get(), &ScannerClient::scanProgress, this, [this](const QString& stage) {
-      if (!m_directScanInProgress) {
-        return;
-      }
-      if (stage == QLatin1String("started")) {
-        m_scannerPanel->setStatusText(tr("Scanning..."));
-      } else if (stage == QLatin1String("transferring")) {
-        m_scannerPanel->setStatusText(tr("Transferring image..."));
-      } else if (stage == QLatin1String("saved")) {
-        m_scannerPanel->setStatusText(tr("Importing scan..."));
-      }
-    });
-    connect(m_scannerClient.get(), &ScannerClient::previewFinished, this, [this]() { updateAutoImportPanel(); });
-    connect(m_scannerClient.get(), &ScannerClient::scanFinished, this, [this](const QString& path, const ScanAreaMm&) {
-      if (!m_directScanInProgress) {
-        return;
-      }
-      m_directScanInProgress = false;
-      m_scannerPanel->setBusy(false);
-      onDirectScanFinished(path);
-      updateAutoImportPanel();
-    });
-    connect(m_scannerClient.get(), &ScannerClient::errorOccurred, this, [this](const QString& message) {
-      m_directScanInProgress = false;
-      m_scannerPanel->setBusy(false);
-      m_scannerPanel->setStatusText(message, true);
-      updateAutoImportPanel();
-    });
-  }
-
-  m_scanWatcher = std::make_unique<ScanFolderWatcher>();
-  connect(m_autoImportPanel, &AutoImportPanel::importToggled, this, &MainWindow::autoImportToggled);
-  connect(m_autoImportPanel, &AutoImportPanel::changeDirectoryRequested, this, &MainWindow::changeAutoImportDirectory);
-  connect(m_autoImportPanel, &AutoImportPanel::modeChanged, this, &MainWindow::importModeChanged);
-  connect(m_scanWatcher.get(), &ScanFolderWatcher::imageReady, this, &MainWindow::scanReady);
-  connect(m_scanWatcher.get(), &ScanFolderWatcher::imageFailed, this, &MainWindow::scanFailed);
-}
-
-void MainWindow::updateAutoImportPanel() {
-  if (!m_autoImportPanel) {
-    return;
-  }
-  const bool visible = isProjectLoaded() && !m_pdfStage && !isBatchProcessingInProgress()
-                       && (m_curFilter == m_session.stages->fixOrientationFilterIdx());
-  m_autoImportPanel->setVisible(visible);
-  m_autoImportPanel->setImportPossible(!m_projectFile.isEmpty());
-  m_autoImportPanel->setImporting(m_scanWatcher->isWatching());
-  m_autoImportPanel->setDirectory(m_importDir);
-  m_autoImportPanel->setScansWithoutDpi(auto_import_utils::countImagesWithoutDpi(*m_session.pages));
-  m_autoImportPanel->setInsertingPossible(m_session.pages->numImages() > 0);
-  m_autoImportPanel->setMode(m_importMode);
-  updateReplaceSelection();
-
-  if (m_scannerPanel) {
-    m_scannerPanel->setVisible(visible);
-    const bool busy = m_scannerClient && m_scannerClient->isBusy();
-    m_scannerPanel->setBusy(busy);
-    const bool canDirectScan
-        = visible && canImportScansNow() && !m_projectFile.isEmpty() && !m_importDir.isEmpty() && !busy;
-    m_scannerPanel->setScanEnabled(canDirectScan);
-    if (m_scanShortcut) {
-      m_scanShortcut->setEnabled(canDirectScan && m_scannerClient->isSessionOpen());
+  AutoImportController::Host host;
+  host.parentWindow = this;
+  host.isPanelVisible = [this]() {
+    return isProjectLoaded() && !m_pdfStage && !isBatchProcessingInProgress()
+           && (m_curFilter == m_session.stages->fixOrientationFilterIdx());
+  };
+  host.canImportNow = [this]() { return canImportScansNow(); };
+  host.session = [this]() { return &m_session; };
+  host.projectFile = [this]() { return m_projectFile; };
+  host.currentView = [this]() { return getCurrentView(); };
+  host.selectionLeader = [this]() { return m_thumbSequence->selectionLeader(); };
+  host.selectedPages = [this]() { return m_thumbSequence->selectedItems(); };
+  host.firstPage = [this]() { return m_thumbSequence->firstPage(); };
+  host.insertFiles = [this](const std::vector<ImageFileInfo>& files, BeforeOrAfter beforeOrAfter, ImageId existing) {
+    return insertImageFiles(files, beforeOrAfter, existing);
+  };
+  host.removePages = [this](const std::set<PageId>& pages) { removeFromProject(pages); };
+  host.goToPage = [this](const PageId& pageId, const bool ensureVisible) {
+    goToPage(pageId);
+    if (ensureVisible) {
+      thumbView->ensureVisible(m_thumbSequence->selectionLeaderSceneRect(), 20, 20);
     }
-  }
-}
+  };
+  host.saveProject = [this](const QString& projectFile) { saveProjectWithFeedback(projectFile); };
 
-void MainWindow::updateReplaceSelection() {
-  if (!m_autoImportPanel) {
-    return;
-  }
-  bool contiguous = false;
-  const std::vector<ImageId> images = imagesToReplace(&contiguous);
-  m_autoImportPanel->setReplaceSelection(static_cast<int>(images.size()), contiguous);
-}
-
-void MainWindow::importModeChanged(const AutoImportPanel::Mode mode) {
-  m_insertAnchor.clear();
-  if (mode == AutoImportPanel::INSERT_AFTER) {
-    const PageInfo selected(m_thumbSequence->selectionLeader());
-    if (selected.isNull()) {
-      resetImportMode();
-      return;
-    }
-    // The page selected now is the anchor.
-    m_insertAnchor.start(selected.imageId().filePath());
-  }
-  m_importMode = mode;
-}
-
-void MainWindow::resetImportMode() {
-  m_importMode = AutoImportPanel::APPEND;
-  m_insertAnchor.clear();
-  if (m_autoImportPanel) {
-    m_autoImportPanel->setMode(m_importMode);
-  }
-}
-
-std::vector<ImageId> MainWindow::imagesToReplace(bool* contiguous) const {
-  // Images, not files: a page of a multi-page file is an image of its own.
-  std::set<ImageId> selectedImages;
-  for (const PageId& page : m_thumbSequence->selectedItems()) {
-    selectedImages.insert(page.imageId());
-  }
-
-  // The images in the order of the project, each once (both pages of a two-page scan are one
-  // image). Not in the order of the thumbnails, which may be sorted by size or the like.
-  std::vector<ImageId> images;
-  int first = -1;
-  int last = -1;
-  for (const PageInfo& page : m_session.pages->toPageSequence(IMAGE_VIEW)) {
-    if (selectedImages.count(page.imageId()) != 0) {
-      if (first < 0) {
-        first = static_cast<int>(images.size());
-      }
-      last = static_cast<int>(images.size());
-    }
-    images.push_back(page.imageId());
-  }
-
-  std::vector<ImageId> selected;
-  if (first >= 0) {
-    selected.assign(images.begin() + first, images.begin() + last + 1);
-  }
-  // Without gaps, all images from the first to the last selected one are selected.
-  *contiguous = (selected.size() == selectedImages.size());
-  return selected;
-}
-
-bool MainWindow::isImageInProject(const QString& filePath) const {
-  // REVIEW-NOTE (2026-10): every call collects the paths of all images again -> the work per
-  // imported scan grows with the project. Not fixed because it takes milliseconds even for large
-  // projects and reads nothing from disk.
-  return projectImagePathKeys().contains(imagePathKey(filePath));
-}
-
-QString MainWindow::imagePathKey(const QString& filePath) {
-  return auto_import_utils::imagePathKey(filePath);
-}
-
-QSet<QString> MainWindow::projectImagePathKeys() const {
-  return auto_import_utils::projectImagePathKeys(*m_session.pages);
-}
-
-bool MainWindow::renameRetrying(const QString& from, const QString& to) {
-  return auto_import_utils::renameRetrying(from, to);
-}
-
-ImageFileInfo MainWindow::renameScan(const ImageFileInfo& file, const QString& newName) {
-  const QString oldPath = file.fileInfo().absoluteFilePath();
-  const QString newPath = file.fileInfo().absoluteDir().absoluteFilePath(newName);
-  if (!QFileInfo::exists(newPath)) {
-    // Don't take the renamed file for another new scan.
-    m_scanWatcher->ignore(newPath);
-    // The scanning program may not have closed the file yet.
-    if (renameRetrying(oldPath, newPath)) {
-      ImageFileInfo renamed(QFileInfo(newPath), file.imageInfo());
-      renamed.setPartialReads(file.partialReads());
-      return renamed;
-    }
-  }
-
-  showImportWarning(
-      tr("The new scan %1 couldn't be renamed to %2, so it keeps its name.").arg(file.fileInfo().fileName(), newName));
-  return file;
-}
-
-void MainWindow::showImportWarning(const QString& text) {
-  // Not modal, so further scans are still imported.
-  auto* box = new QMessageBox(QMessageBox::Warning, tr("Automatic Import"), text, QMessageBox::Ok, this);
-  box->setAttribute(Qt::WA_DeleteOnClose);
-  box->setWindowModality(Qt::NonModal);
-  box->show();
-}
-
-void MainWindow::moveReplacedImage(const QString& filePath) {
-  const QString dir = scan_insertion::replacedDir(filePath);
-  const QString target
-      = scan_insertion::replacedFilePath(filePath, [](const QString& path) { return QFileInfo::exists(path); });
-  // A background task may still be reading the image.
-  if (!QFileInfo(dir).isSymLink() && !QFileInfo(filePath).isSymLink() && QDir().mkpath(dir)
-      && renameRetrying(filePath, target)) {
-    return;
-  }
-  showImportWarning(tr("The replaced image %1 couldn't be moved to %2.")
-                        .arg(QDir::toNativeSeparators(filePath), QDir::toNativeSeparators(dir)));
-}
-
-QString MainWindow::suggestedImportDirectory() const {
-  return auto_import_utils::suggestedImportDirectory(*m_session.pages, m_session.emptyProjectInputDir);
-}
-
-bool MainWindow::startAutoImport(const QString& dir, const bool chooseExistingImages) {
-  if (dir.isEmpty() || !QDir(dir).exists()) {
-    QMessageBox::warning(this, tr("Automatic Import"),
-                         tr("The folder %1 doesn't exist.").arg(QDir::toNativeSeparators(dir)));
-    return false;
-  }
-
-  if (chooseExistingImages) {
-    const QSet<QString> inProject(projectImagePathKeys());
-    std::vector<QFileInfo> others;
-    const QSet<QString> dirImages = ScanFolderWatcher::imagesIn(dir);
-    for (const QString& image : dirImages) {
-      if (!inProject.contains(imagePathKey(image))) {
-        others.emplace_back(image);
-      }
-    }
-
-    if (!others.empty()) {
-      ProjectFilesDialog dialog(this);
-      dialog.chooseExistingImages(dir, others);
-      if (dialog.exec() != QDialog::Accepted) {
-        return false;
-      }
-      const std::vector<ImageFileInfo> chosen = dialog.inProjectFiles();
-      insertImageFiles(chosen, BEFORE, ImageId());
-      if (!chosen.empty()) {
-        if (m_thumbSequence->selectionLeader().isNull()) {
-          goToPage(m_thumbSequence->firstPage().id());
-        }
-        saveProjectWithFeedback(m_projectFile);
-      }
-      PartlyAddedFilesMessage::showIfNeeded(this, chosen);
-    }
-  }
-
-  m_scanWatcher->start(dir);
-  updateAutoImportPanel();
-  return true;
-}
-
-void MainWindow::stopAutoImport() {
-  m_scanWatcher->stop();
-}
-
-void MainWindow::autoImportToggled(const bool importing) {
-  if (!importing) {
-    stopAutoImport();
-    resetImportMode();
-  } else if (!startAutoImport(m_importDir, true)) {
-    m_autoImportPanel->setImporting(false);
-  }
-}
-
-void MainWindow::changeAutoImportDirectory() {
-  const QString dir = QFileDialog::getExistingDirectory(this, tr("Folder for New Scans"), m_importDir);
-  if (dir.isEmpty()) {
-    return;
-  }
-  m_importDir = QDir(dir).absolutePath();
-  if (m_session.pages->numImages() == 0) {
-    // An empty project keeps the folder in its project file.
-    m_session.emptyProjectInputDir = m_importDir;
-  }
-  if (m_scanWatcher->isWatching()) {
-    stopAutoImport();
-    if (!startAutoImport(m_importDir, true)) {
-      m_autoImportPanel->setImporting(false);
-    }
-  }
-  updateAutoImportPanel();
+  m_autoImport
+      = std::make_unique<AutoImportController>(scrollAreaWidgetContents, verticalLayout_4, std::move(host), this);
 }
 
 bool MainWindow::canImportScansNow() const {
@@ -2815,210 +2448,19 @@ bool MainWindow::canImportScansNow() const {
   // While a scan is imported, closing prompts run, files are inserted interactively, or the
   // question about canceling a multi-page selection is open, a nested event loop runs; a scan
   // imported in it would change the project mid-operation.
-  return !isBatchProcessingInProgress() && !m_pdfStage && !(m_pdfView && m_pdfView->isRunning()) && !m_importingScan
-         && !m_closingPrompt && !m_insertingFiles && !m_thumbSequence->isSelectionQuestionOpen();
+  return !isBatchProcessingInProgress() && !m_pdfStage && !(m_pdfView && m_pdfView->isRunning())
+         && !(m_autoImport && m_autoImport->isImportingScan()) && !m_closingPrompt && !m_insertingFiles
+         && !m_thumbSequence->isSelectionQuestionOpen();
 }
 
-void MainWindow::scanReady(const ImageFileInfo& file) {
-  // Behind the scans that are already waiting, so all of them are imported in the order they arrived.
-  m_deferredScans.push_back(file);
-  importDeferredScans();
-}
-
-void MainWindow::prepareScanInsertion(const ImageFileInfo& scan,
-                                      ImageFileInfo* file,
-                                      BeforeOrAfter* beforeOrAfter,
-                                      ImageId* existing,
-                                      std::vector<ImageId>* replacedImages) {
-  if (m_importMode == AutoImportPanel::INSERT_AFTER) {
-    if (!isImageInProject(m_insertAnchor.anchorFile()) || !isImageInProject(m_insertAnchor.insertAfterFile())) {
-      // The page to insert after is gone: add at the end, as the panel shows then.
-      resetImportMode();
-    } else {
-      // Named after the anchor, so it is sorted after it in the folder, too.
-      *file
-          = renameScan(scan, scan_insertion::prefixedFileName(m_insertAnchor.anchorFile(), scan.fileInfo().fileName()));
-      *beforeOrAfter = AFTER;
-      *existing = ImageId(m_insertAnchor.insertAfterFile());
-    }
-    return;
-  }
-
-  if (m_importMode == AutoImportPanel::REPLACE) {
-    bool contiguous = false;
-    const std::vector<ImageId> selected = imagesToReplace(&contiguous);
-    if (!contiguous) {
-      showImportWarning(tr("Only pages next to each other can be replaced together. The new scan %1 is added at "
-                           "the end.")
-                            .arg(scan.fileInfo().fileName()));
-    } else if (!selected.empty()) {
-      *replacedImages = selected;
-      // In place of the first of them and named after it.
-      *file
-          = renameScan(scan, scan_insertion::prefixedFileName(selected.front().filePath(), scan.fileInfo().fileName()));
-      *existing = selected.front();  // Inserted before it, then they are removed.
-    }
-    // Only the next scan replaces pages; see below for what follows.
-    resetImportMode();
-  }
-}
-
-void MainWindow::removeReplacedScanImages(const std::vector<ImageId>& replacedImages,
-                                          const std::vector<PageInfo>& insertedPages) {
-  const std::set<ImageId> replaced(replacedImages.begin(), replacedImages.end());
-  std::set<PageId> replacedPages;
-  for (const PageInfo& page : m_session.pages->toPageSequence(getCurrentView())) {
-    if (replaced.count(page.imageId()) != 0) {
-      replacedPages.insert(page.id());
-    }
-  }
-  // Their settings go with them, and so do their output files: the new scan has another name.
-  removeFromProject(replacedPages);
-  // A file is moved away only once none of its pages is in the project: of a multi-page file,
-  // the other pages stay.
-  std::set<QString> replacedFiles;
-  for (const ImageId& image : replacedImages) {
-    replacedFiles.insert(image.filePath());
-  }
-  for (const QString& replacedFile : replacedFiles) {
-    if (!isImageInProject(replacedFile)) {
-      moveReplacedImage(replacedFile);
-    }
-  }
-
-  // Further scans usually belong right after the replaced page: insert them after the new scan.
-  if (!insertedPages.empty()) {
-    m_importMode = AutoImportPanel::INSERT_AFTER;
-    m_insertAnchor.start(insertedPages.front().imageId().filePath());
-    m_autoImportPanel->setMode(m_importMode);
-  }
-}
-
-void MainWindow::importScan(const ImageFileInfo& scan) {
-  // It may have been inserted by hand in the meantime.
-  if (isImageInProject(scan.fileInfo().absoluteFilePath())) {
-    return;
-  }
-  m_importingScan = true;
-  const auto importFinished = qScopeGuard([this]() { m_importingScan = false; });
-
-  ImageFileInfo file(scan);
-  BeforeOrAfter beforeOrAfter = BEFORE;
-  ImageId existing;  // Null with BEFORE: at the end.
-  // The whole images of the selected pages are replaced, both pages of a two-page scan.
-  std::vector<ImageId> replacedImages;
-  prepareScanInsertion(scan, &file, &beforeOrAfter, &existing, &replacedImages);
-
-  const std::vector<PageInfo> pages = insertImageFile(file, beforeOrAfter, existing);
-  if (!pages.empty()) {
-    m_insertAnchor.inserted(pages.front().imageId().filePath());
-  }
-
-  if (!replacedImages.empty()) {
-    removeReplacedScanImages(replacedImages, pages);
-  }
-  if (!pages.empty() && !m_pdfStage && (m_curFilter == m_session.stages->fixOrientationFilterIdx())) {
-    goToPage(pages.front().id());
-    thumbView->ensureVisible(m_thumbSequence->selectionLeaderSceneRect(), 20, 20);
-  }
-  saveProjectWithFeedback(m_projectFile);
-  // E.g. inserting becomes possible with the first page.
-  updateAutoImportPanel();
-  PartlyAddedFilesMessage::showIfNeeded(this, {file});
-}
-
-void MainWindow::importDeferredScans() {
-  // One at a time: a scan arriving during an import waits behind the others, and if importing
-  // becomes impossible in between, the rest waits.
-  while (!m_deferredScans.empty() && canImportScansNow()) {
-    const ImageFileInfo file = m_deferredScans.front();
-    m_deferredScans.erase(m_deferredScans.begin());
-    importScan(file);
-  }
-}
-
-void MainWindow::scanFailed(const QString& filePath, const QStringList& reasons) {
-  QString text = tr("The new image %1 can't be opened and is not imported.").arg(QDir::toNativeSeparators(filePath));
-  if (!reasons.isEmpty()) {
-    text += QStringLiteral("\n\n") + reasons.join(QLatin1Char('\n'));
-  }
-  showImportWarning(text);
-}
-
-void MainWindow::refreshScannerList() {
-  if (!m_scannerPanel || !m_scannerClient || m_scannerClient->isBusy()) {
-    return;
-  }
-  m_scannerPanel->setBusy(true, tr("Searching for scanners..."));
-  m_scannerClient->listSources();
-}
-
-void MainWindow::openScannerPreview() {
-  if (!m_scannerPanel || !m_scannerClient || !m_scannerClient->isSessionOpen() || m_scannerClient->isBusy()) {
-    return;
-  }
-  ScannerPreviewDialog dialog(m_scannerClient.get(), m_scannerPanel->capabilities(), m_scannerPanel->areaMm(), this);
-  if (dialog.exec() == QDialog::Accepted) {
-    m_scannerPanel->setAreaMm(dialog.selectedAreaMm());
-  }
-  updateAutoImportPanel();
-}
-
-QString MainWindow::nextScanFilePath() const {
-  const QDir dir(m_importDir);
-  const QSet<QString> inProject(projectImagePathKeys());
-  for (int idx = 1;; ++idx) {
-    const QString candidate = dir.filePath(QStringLiteral("scan_%1.tif").arg(idx, 4, 10, QLatin1Char('0')));
-    if (!QFileInfo::exists(candidate) && !inProject.contains(imagePathKey(candidate))) {
-      return candidate;
-    }
-  }
-}
-
-void MainWindow::startDirectScan() {
-  if (!canImportScansNow() || m_projectFile.isEmpty() || m_importDir.isEmpty() || !m_scannerPanel || !m_scannerClient
-      || !m_scannerClient->isSessionOpen() || m_scannerClient->isBusy()) {
-    return;
-  }
-  if (!QDir().mkpath(m_importDir)) {
-    m_scannerPanel->setStatusText(tr("Cannot access the folder %1.").arg(QDir::toNativeSeparators(m_importDir)), true);
-    return;
-  }
-
-  const QString outPath = nextScanFilePath();
-  if (m_scanWatcher && m_scanWatcher->isWatching()) {
-    // Prevent the folder watcher from importing the same file a second time.
-    m_scanWatcher->ignore(outPath);
-  }
-  m_directScanInProgress = true;
-  m_scannerPanel->setBusy(true, tr("Starting scan..."));
-  if (m_scanShortcut) {
-    m_scanShortcut->setEnabled(false);
-  }
-  m_scannerClient->scan(m_scannerPanel->buildScanRequest(outPath));
-}
-
-void MainWindow::onDirectScanFinished(const QString& filePath) {
-  QStringList loadErrors;
-  QStringList partialReads;
-  const std::optional<ImageFileInfo> info = ImageFileInfo::load(QFileInfo(filePath), &loadErrors, &partialReads);
-  if (!info.has_value()) {
-    scanFailed(filePath, loadErrors);
-    return;
-  }
-  if (m_scannerPanel) {
-    m_scannerPanel->setStatusText(tr("Imported %1").arg(QFileInfo(filePath).fileName()));
-  }
-  scanReady(*info);
+QString MainWindow::suggestedImportDirectory() const {
+  return auto_import_utils::suggestedImportDirectory(*m_session.pages, m_session.emptyProjectInputDir);
 }
 
 void MainWindow::removeFromProject(const std::set<PageId>& pages) {
   // The selection moves on from the removed pages without the user choosing a page.
-  const ScopedIncDec<int> anchorGuard(m_ignoreAnchorSelection);
-  m_interactiveQueue->cancelAndRemove(pages);
-  if (m_batchQueue) {
-    m_batchQueue->cancelAndRemove(pages);
-  }
+  const ScopedIncDec<int> anchorGuard(m_autoImport->ignoreAnchorSelectionCounter());
+  m_processing->cancelPages(pages);
 
   m_session.removePages(pages, true);
 
@@ -3062,13 +2504,7 @@ void MainWindow::removeFromProject(const std::set<PageId>& pages) {
     }
   }
 
-  // New scans can't be inserted after a removed page.
-  if ((m_importMode == AutoImportPanel::INSERT_AFTER)
-      && (!isImageInProject(m_insertAnchor.anchorFile()) || !isImageInProject(m_insertAnchor.insertAfterFile()))) {
-    resetImportMode();
-  }
-
-  updateAutoImportPanel();
+  m_autoImport->onPagesRemoved();
   updateMainArea();
 }  // MainWindow::removeFromProject
 

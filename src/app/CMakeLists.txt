@@ -25,8 +25,10 @@ set(app_lib_sources
     ProjectFileDialogs.cpp ProjectFileDialogs.h
     ThumbnailSequence.cpp ThumbnailSequence.h
     ProjectFilesDialog.cpp ProjectFilesDialog.h
+    AutoImportController.cpp AutoImportController.h
     AutoImportPanel.cpp AutoImportPanel.h
     AutoImportUtils.cpp AutoImportUtils.h
+    ProcessingController.cpp ProcessingController.h
     ScanFolderWatcher.cpp ScanFolderWatcher.h
     ScannerPanel.cpp ScannerPanel.h
     ScannerPreviewDialog.cpp ScannerPreviewDialog.h
