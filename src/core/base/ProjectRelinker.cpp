@@ -44,8 +44,13 @@ constexpr Qt::CaseSensitivity kPathCase = Qt::CaseInsensitive;
 #else
 constexpr Qt::CaseSensitivity kPathCase = Qt::CaseSensitive;
 #endif
+}  // namespace
 
-bool replaceDirPrefix(QString& path, const QString& oldDir, const QString& newDir) {
+bool ProjectRelinker::replaceDirPrefix(QString& path, const QString& oldDir, const QString& newDir) {
+  if (path.compare(oldDir, kPathCase) == 0) {
+    path = newDir;
+    return true;
+  }
   QString slashPrefix = oldDir;
   if (!slashPrefix.endsWith(QChar('/'))) {
     slashPrefix += QChar('/');
@@ -61,33 +66,40 @@ bool replaceDirPrefix(QString& path, const QString& oldDir, const QString& newDi
   }
   return true;
 }
-}  // namespace
 
-void ProjectRelinker::addPath(const RelinkablePath& path) {
+bool ProjectRelinker::addPath(const RelinkablePath& path) {
   if (path.normalizedPath().isEmpty()) {
-    return;
+    return false;
   }
   const auto ins = m_origPathSet.insert(path.normalizedPath());
   if (!ins.second) {
-    return;
+    return false;
   }
 
   if (path.type() == RelinkablePath::Dir) {
     if (m_hasOutputDir) {
-      return;
+      return false;
     }
     m_hasOutputDir = true;
     m_origOutputDir = path.normalizedPath();
     m_outputDir = m_origOutputDir;
-    return;
+    return true;
   }
 
   m_files.push_back(FileItem{path.normalizedPath(), path.normalizedPath()});
+  return true;
 }
 
-bool ProjectRelinker::replacePrefix(const QString& oldPrefix, const QString& newPrefix, Merge* merge) {
+bool ProjectRelinker::replacePrefix(const QString& oldPrefix,
+                                    const QString& newPrefix,
+                                    Merge* merge,
+                                    const PrefixMatch match,
+                                    std::vector<size_t>* changedFileIndices) {
   if (merge) {
     *merge = Merge{};
+  }
+  if (changedFileIndices) {
+    changedFileIndices->clear();
   }
   const QString oldNorm = RelinkablePath::normalize(oldPrefix);
   const QString newNorm = RelinkablePath::normalize(newPrefix);
@@ -100,10 +112,12 @@ bool ProjectRelinker::replacePrefix(const QString& oldPrefix, const QString& new
   bool exactFileMatch = false;
   for (const FileItem& item : m_files) {
     QString path = item.path;
-    if (path.compare(oldNorm, kPathCase) == 0) {
+    if (match == PrefixMatch::Dir) {
+      replaceDirPrefix(path, oldNorm, newNorm);
+    } else if (path.compare(oldNorm, kPathCase) == 0) {
       path = newNorm;
       exactFileMatch = true;
-    } else {
+    } else if (match == PrefixMatch::Auto) {
       replaceDirPrefix(path, oldNorm, newNorm);
     }
     newFilePaths.push_back(std::move(path));
@@ -114,15 +128,16 @@ bool ProjectRelinker::replacePrefix(const QString& oldPrefix, const QString& new
   }
 
   for (size_t i = 0; i < m_files.size(); ++i) {
-    m_files[i].path = std::move(newFilePaths[i]);
+    if (m_files[i].path != newFilePaths[i]) {
+      m_files[i].path = std::move(newFilePaths[i]);
+      if (changedFileIndices) {
+        changedFileIndices->push_back(i);
+      }
+    }
   }
 
-  if (m_hasOutputDir && !exactFileMatch) {
-    if (m_outputDir.compare(oldNorm, kPathCase) == 0) {
-      m_outputDir = newNorm;
-    } else {
-      replaceDirPrefix(m_outputDir, oldNorm, newNorm);
-    }
+  if (m_hasOutputDir && (match != PrefixMatch::File) && !exactFileMatch) {
+    replaceDirPrefix(m_outputDir, oldNorm, newNorm);
   }
   return true;
 }

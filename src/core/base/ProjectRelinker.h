@@ -19,6 +19,8 @@ class RelinkablePath;
  */
 class ProjectRelinker {
  public:
+  enum class PrefixMatch { Auto, File, Dir };
+
   struct FileItem {
     QString origPath;
     QString path;
@@ -32,18 +34,26 @@ class ProjectRelinker {
     int count = 0;
   };
 
-  /** Adds a file or the single output folder, deduplicating by normalizedPath(). */
-  void addPath(const RelinkablePath& path);
+  /** Adds a file or the single output folder, deduplicating by normalizedPath(). Returns true if added. */
+  bool addPath(const RelinkablePath& path);
 
   void operator()(const RelinkablePath& path) { addPath(path); }
 
   /**
-   * Replaces \p oldPrefix with \p newPrefix across collected file paths (exact file match or
-   * directory prefix match) and updates the output folder when it shares a directory prefix.
+   * Replaces \p oldPrefix with \p newPrefix according to \p match (Auto checks exact file match first,
+   * then directory prefix; File matches files only; Dir matches directory prefixes including outputDir).
    * Rejects any change that would map two distinct original files to the same destination path,
    * leaving state untouched, populating \p merge, and returning false.
+   * When \p changedFileIndices is non-null, appends indices into files() whose path changed.
    */
-  bool replacePrefix(const QString& oldPrefix, const QString& newPrefix, Merge* merge = nullptr);
+  bool replacePrefix(const QString& oldPrefix,
+                     const QString& newPrefix,
+                     Merge* merge = nullptr,
+                     PrefixMatch match = PrefixMatch::Auto,
+                     std::vector<size_t>* changedFileIndices = nullptr);
+
+  /** Replaces \p oldDir (exact folder or parent directory prefix) with \p newDir in \p path. */
+  static bool replaceDirPrefix(QString& path, const QString& oldDir, const QString& newDir);
 
   /** Updates the output folder path (if one was added). */
   void setOutputDir(const QString& newOutDir);

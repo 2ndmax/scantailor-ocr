@@ -5,6 +5,8 @@
 #include <PageId.h>
 #include <ProjectIdReader.h>
 #include <ProjectIdWriter.h>
+#include <ProjectRelinker.h>
+#include <RelinkablePath.h>
 #include <filters/deskew/Filter.h>
 #include <filters/fix_orientation/Filter.h>
 #include <PropertySet.h>
@@ -262,6 +264,58 @@ BOOST_AUTO_TEST_CASE(reading_defaults_does_not_create_settings_and_updates_prese
   BOOST_CHECK_EQUAL(params.despeckleLevel(), 0.0);
   BOOST_CHECK_EQUAL(params.dewarpingOptions().getPostDeskewAngle(), 1.5);
   BOOST_CHECK(settings.isParamsNull(right));
+}
+
+BOOST_AUTO_TEST_CASE(project_relinker_prefix_modes_and_merge_rejection) {
+  ProjectRelinker planner;
+  BOOST_CHECK(planner.addPath(RelinkablePath(QStringLiteral("/old/scans/a.tif"), RelinkablePath::File)));
+  BOOST_CHECK(!planner.addPath(RelinkablePath(QStringLiteral("/old/scans/a.tif"), RelinkablePath::File)));
+  BOOST_CHECK(planner.addPath(RelinkablePath(QStringLiteral("/old/scans/b.tif"), RelinkablePath::File)));
+  BOOST_CHECK(planner.addPath(RelinkablePath(QStringLiteral("/old/scans/out"), RelinkablePath::Dir)));
+  BOOST_CHECK(!planner.addPath(RelinkablePath(QStringLiteral("/old/other_out"), RelinkablePath::Dir)));
+  BOOST_CHECK(!planner.addPath(RelinkablePath(QString(), RelinkablePath::File)));
+
+  ProjectRelinker::Merge merge;
+  std::vector<size_t> changed;
+
+  // PrefixMatch::File only matches exact file paths and leaves outputDir untouched.
+  BOOST_CHECK(planner.replacePrefix(QStringLiteral("/old/scans/b.tif"), QStringLiteral("/old/scans/b_moved.tif"),
+                                    &merge, ProjectRelinker::PrefixMatch::File, &changed));
+  BOOST_REQUIRE_EQUAL(changed.size(), 1);
+  BOOST_CHECK_EQUAL(changed[0], 1U);
+  BOOST_CHECK(planner.outputDir() == QStringLiteral("/old/scans/out"));
+
+  // Collision check rejects mapping a.tif onto b_moved.tif without mutating state.
+  BOOST_CHECK(!planner.replacePrefix(QStringLiteral("/old/scans/a.tif"), QStringLiteral("/old/scans/b_moved.tif"),
+                                     &merge, ProjectRelinker::PrefixMatch::File, &changed));
+  BOOST_CHECK_EQUAL(merge.count, 1);
+  BOOST_CHECK(merge.newPath == QStringLiteral("/old/scans/b_moved.tif"));
+  BOOST_CHECK(planner.files()[0].path == QStringLiteral("/old/scans/a.tif"));
+
+  // PrefixMatch::Dir rewrites directory prefix across files and outputDir.
+  BOOST_CHECK(planner.replacePrefix(QStringLiteral("/old/scans"), QStringLiteral("/new/book"), &merge,
+                                    ProjectRelinker::PrefixMatch::Dir, &changed));
+  BOOST_REQUIRE_EQUAL(changed.size(), 2);
+  BOOST_CHECK(planner.files()[0].path == QStringLiteral("/new/book/a.tif"));
+  BOOST_CHECK(planner.files()[1].path == QStringLiteral("/new/book/b_moved.tif"));
+  BOOST_CHECK(planner.outputDir() == QStringLiteral("/new/book/out"));
+
+  // PrefixMatch::Auto matches exact file without moving outputDir, even if outputDir shares that prefix.
+  ProjectRelinker autoPlanner;
+  BOOST_CHECK(autoPlanner.addPath(RelinkablePath(QStringLiteral("/root/scans/out"), RelinkablePath::Dir)));
+  BOOST_CHECK(autoPlanner.addPath(RelinkablePath(QStringLiteral("/root/scans"), RelinkablePath::File)));
+  BOOST_CHECK(autoPlanner.replacePrefix(QStringLiteral("/root/scans"), QStringLiteral("/root/moved.tif"), &merge,
+                                        ProjectRelinker::PrefixMatch::Auto));
+  BOOST_REQUIRE_EQUAL(autoPlanner.files().size(), 1U);
+  BOOST_CHECK(autoPlanner.files()[0].path == QStringLiteral("/root/moved.tif"));
+  BOOST_CHECK(autoPlanner.outputDir() == QStringLiteral("/root/scans/out"));
+
+  // buildRelinker protects relinked target paths from unmapped collisions via |removed.
+  const std::shared_ptr<AbstractRelinker> relinker = planner.buildRelinker();
+  BOOST_CHECK(relinker->substitutionPathFor(RelinkablePath(QStringLiteral("/old/scans/a.tif"), RelinkablePath::File))
+              == QStringLiteral("/new/book/a.tif"));
+  BOOST_CHECK(relinker->substitutionPathFor(RelinkablePath(QStringLiteral("/new/book/a.tif"), RelinkablePath::File))
+              == QStringLiteral("/new/book/a.tif|removed"));
 }
 
 BOOST_AUTO_TEST_SUITE_END()

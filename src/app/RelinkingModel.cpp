@@ -100,14 +100,30 @@ int groupTarget(const int group) {
 }
 }  // namespace
 
+class RelinkingModel::LiveRelinker : public AbstractRelinker {
+ public:
+  void setTarget(std::shared_ptr<AbstractRelinker> target) { m_target = std::move(target); }
+
+  QString substitutionPathFor(const RelinkablePath& path) const override {
+    return m_target ? m_target->substitutionPathFor(path) : path.normalizedPath();
+  }
+
+ private:
+  std::shared_ptr<AbstractRelinker> m_target;
+};
+
 /*============================ RelinkingModel =============================*/
 
 RelinkingModel::RelinkingModel()
-    : m_outputItem(-1),
-      m_relinker(std::make_shared<Relinker>()),
-      m_statusUpdateThread(std::make_unique<StatusUpdateThread>(this)) {}
+    : m_relinker(std::make_shared<LiveRelinker>()), m_statusUpdateThread(std::make_unique<StatusUpdateThread>(this)) {
+  updateRelinker();
+}
 
 RelinkingModel::~RelinkingModel() = default;
+
+std::shared_ptr<AbstractRelinker> RelinkingModel::relinker() const {
+  return m_relinker;
+}
 
 QModelIndex RelinkingModel::index(const int row, const int column, const QModelIndex& parent) const {
   if (!hasIndex(row, column, parent)) {
@@ -184,28 +200,30 @@ QVariant RelinkingModel::data(const QModelIndex& index, const int role) const {
   }
 
   const Group& group = m_groups[index.internalId() - 1];
-  const Item& item = m_items[group.items[index.row()]];
+  const int fileIdx = group.items[index.row()];
+  const ProjectRelinker::FileItem& fileItem = m_planner.files()[fileIdx];
+  const FileState& state = m_fileStates[fileIdx];
   switch (role) {
     case TypeRole:
-      return item.type;
+      return RelinkablePath::File;
     case PathRole:
-      return item.path;
+      return fileItem.path;
     case HasMissingRole:
-      return item.status == Missing;
+      return state.status == Missing;
     case Qt::DisplayRole:
       if (index.column() == 0) {
         // A file relinked on its own may have left the folder of its node.
-        if (parentDir(item.path) == group.dir) {
-          return item.path.mid(group.dir.length() + 1);
+        if (parentDir(fileItem.path) == group.dir) {
+          return fileItem.path.mid(group.dir.length() + 1);
         }
-        return toDisplayPath(item.path);
+        return toDisplayPath(fileItem.path);
       }
       break;
     case Qt::ToolTipRole:
-      return toDisplayPath(item.path);
+      return toDisplayPath(fileItem.path);
     case Qt::DecorationRole:
       if (index.column() == 0) {
-        switch (item.status) {
+        switch (state.status) {
           case Exists:
             return stateIcon(AllPresent);
           case Missing:
@@ -222,24 +240,14 @@ QVariant RelinkingModel::data(const QModelIndex& index, const int role) const {
 }
 
 void RelinkingModel::addPath(const RelinkablePath& path) {
-  const std::pair<std::set<QString>::iterator, bool> ins(m_origPathSet.insert(path.normalizedPath()));
-  if (!ins.second) {
-    // Not inserted because identical path is already there.
+  if (!m_planner.addPath(path)) {
     return;
   }
-
-  const int itemIdx = static_cast<int>(m_items.size());
-
   if (path.type() == RelinkablePath::Dir) {
-    if (m_outputItem >= 0) {
-      return;  // Only one output folder is expected.
-    }
-    m_items.emplace_back(path);
-    m_outputItem = itemIdx;
-    requestItemStatusUpdate(itemIdx);
     return;
   }
 
+  const int fileIdx = static_cast<int>(m_fileStates.size());
   const QString dir(parentDir(path.normalizedPath()));
   auto it = m_groupByOrigDir.find(dir);
   if (it == m_groupByOrigDir.end()) {
@@ -257,13 +265,14 @@ void RelinkingModel::addPath(const RelinkablePath& path) {
   const int pos = static_cast<int>(group.items.size());
 
   beginInsertRows(groupIndex(groupIdx), pos, pos);
-  m_items.emplace_back(path);
-  m_items.back().group = groupIdx;
-  m_items.back().posInGroup = pos;
-  group.items.push_back(itemIdx);
+  FileState state;
+  state.group = groupIdx;
+  state.posInGroup = pos;
+  m_fileStates.push_back(state);
+  group.items.push_back(fileIdx);
   endInsertRows();
 
-  requestItemStatusUpdate(itemIdx);
+  requestItemStatusUpdate(fileIdx);
 }
 
 bool RelinkingModel::replacePrefix(const QString& prefix,
@@ -275,17 +284,29 @@ bool RelinkingModel::replacePrefix(const QString& prefix,
   const QString prefixCopy = prefix;
   const QString replacementCopy = replacement;
 
-  // The new paths are worked out first, so a rejected change leaves the model untouched.
-  const std::vector<QString> newPaths = buildReplacedPaths(prefixCopy, replacementCopy, type);
-  if (findMerge(newPaths, merge)) {
+  const auto match
+      = (type == RelinkablePath::File) ? ProjectRelinker::PrefixMatch::File : ProjectRelinker::PrefixMatch::Dir;
+  std::vector<size_t> changedFiles;
+  if (!m_planner.replacePrefix(prefixCopy, replacementCopy, merge, match, &changedFiles)) {
     return false;
   }
 
   std::set<int> changedGroups;
-  applyReplacedItemPaths(newPaths, changedGroups);
+  for (const size_t idx : changedFiles) {
+    const int i = static_cast<int>(idx);
+    requestItemStatusUpdate(i);  // This sets status to StatusUpdatePending.
+    emitItemChanged(i);
+    if (m_fileStates[i].group >= 0) {
+      changedGroups.insert(m_fileStates[i].group);
+    }
+  }
 
   if (type == RelinkablePath::Dir) {
-    applyReplacedGroupPrefixes(prefixCopy, replacementCopy, changedGroups);
+    const QString normPrefix = RelinkablePath::normalize(prefixCopy);
+    const QString normReplacement = RelinkablePath::normalize(replacementCopy);
+    if (!normPrefix.isEmpty() && !normReplacement.isEmpty()) {
+      applyReplacedGroupPrefixes(normPrefix, normReplacement, changedGroups);
+    }
   }
 
   for (const int g : changedGroups) {
@@ -296,45 +317,11 @@ bool RelinkingModel::replacePrefix(const QString& prefix,
   return true;
 }  // RelinkingModel::replacePrefix
 
-std::vector<QString> RelinkingModel::buildReplacedPaths(const QString& prefix,
-                                                        const QString& replacement,
-                                                        const RelinkablePath::Type type) const {
-  std::vector<QString> newPaths;
-  newPaths.reserve(m_items.size());
-  for (const Item& item : m_items) {
-    QString path(item.path);
-    if (type == RelinkablePath::File) {
-      if ((item.type == RelinkablePath::File) && (path == prefix)) {
-        path = replacement;
-      }
-    } else {
-      assert(type == RelinkablePath::Dir);
-      replacePathPrefix(path, prefix, replacement);
-    }
-    newPaths.push_back(path);
-  }
-  return newPaths;
-}
-
-void RelinkingModel::applyReplacedItemPaths(const std::vector<QString>& newPaths, std::set<int>& changedGroups) {
-  for (int i = 0; i < static_cast<int>(m_items.size()); ++i) {
-    Item& item = m_items[i];
-    if (newPaths[i] != item.path) {
-      item.path = newPaths[i];
-      requestItemStatusUpdate(i);  // This sets item.status to StatusUpdatePending.
-      emitItemChanged(i);
-      if (item.group >= 0) {
-        changedGroups.insert(item.group);
-      }
-    }
-  }
-}
-
 void RelinkingModel::applyReplacedGroupPrefixes(const QString& prefix,
                                                 const QString& replacement,
                                                 std::set<int>& changedGroups) {
   for (int g = 0; g < static_cast<int>(m_groups.size()); ++g) {
-    if (replacePathPrefix(m_groups[g].dir, prefix, replacement)) {
+    if (ProjectRelinker::replaceDirPrefix(m_groups[g].dir, prefix, replacement)) {
       requestGroupStatusUpdate(g);
       changedGroups.insert(g);
       // The display of files depends on the folder path.
@@ -345,74 +332,25 @@ void RelinkingModel::applyReplacedGroupPrefixes(const QString& prefix,
   }
 }
 
-bool RelinkingModel::findMerge(const std::vector<QString>& newPaths, Merge* merge) const {
-  struct Path {
-    QString key;  // The new path, as the file system compares it.
-    QString newPath;
-    QString origPath;
-
-    bool operator<(const Path& other) const { return key < other.key; }
-  };
-
-  std::vector<Path> paths;
-  paths.reserve(m_items.size());
-  for (size_t i = 0; i < m_items.size(); ++i) {
-    const QString& newPath = newPaths[i];
-#ifdef _WIN32
-    // Windows doesn't tell upper and lower case apart in paths.
-    paths.push_back({newPath.toLower(), newPath, m_items[i].origPath});
-#else
-    paths.push_back({newPath, newPath, m_items[i].origPath});
-#endif
-  }
-  std::sort(paths.begin(), paths.end());
-
-  Merge found;
-  for (size_t i = 1; i < paths.size(); ++i) {
-    if ((paths[i].key != paths[i - 1].key) || ((i >= 2) && (paths[i].key == paths[i - 2].key))) {
-      continue;  // Each new path shared by several files counts once.
-    }
-    if (found.count == 0) {
-      found.origPath1 = paths[i - 1].origPath;
-      found.origPath2 = paths[i].origPath;
-      found.newPath = paths[i].newPath;
-    }
-    ++found.count;
-  }
-
-  if (merge) {
-    *merge = found;
-  }
-  return found.count > 0;
-}
-
 void RelinkingModel::updateRelinker() {
   // The relinker handed out by relinker() stays the same object; only its mappings are replaced.
-  Relinker newRelinker;
-  for (const Item& item : m_items) {
-    if (item.origPath != item.path) {
-      newRelinker.addMapping(item.origPath, item.path);
-    }
-  }
-  m_relinker->swap(newRelinker);
+  m_relinker->setTarget(m_planner.buildRelinker());
 }
 
 QString RelinkingModel::outputDir() const {
-  return (m_outputItem >= 0) ? m_items[m_outputItem].path : QString();
+  return m_planner.outputDir();
 }
 
 void RelinkingModel::setOutputDir(const QString& path) {
-  if (m_outputItem < 0) {
+  if (!m_planner.hasOutputDir()) {
     return;
   }
-
-  m_items[m_outputItem].path = path;
-  requestItemStatusUpdate(m_outputItem);
+  m_planner.setOutputDir(path);
   updateRelinker();
 }
 
 int RelinkingModel::fileCount() const {
-  return static_cast<int>(m_items.size()) - (m_outputItem >= 0 ? 1 : 0);
+  return static_cast<int>(m_planner.files().size());
 }
 
 int RelinkingModel::missingFileCount() const {
@@ -429,8 +367,8 @@ bool RelinkingModel::isStatusUpdatePending() const {
       return true;
     }
   }
-  for (const Item& item : m_items) {
-    if ((item.group >= 0) && (item.status == StatusUpdatePending)) {
+  for (const FileState& state : m_fileStates) {
+    if ((state.group >= 0) && (state.status == StatusUpdatePending)) {
       return true;
     }
   }
@@ -458,28 +396,6 @@ QString RelinkingModel::toDisplayPath(const QString& path) {
   return QDir::toNativeSeparators(path);
 }
 
-void RelinkingModel::ensureEndsWithSlash(QString& str) {
-  if (!str.endsWith(QChar('/'))) {
-    str += QChar('/');
-  }
-}
-
-bool RelinkingModel::replacePathPrefix(QString& path, const QString& prefix, const QString& replacement) {
-  QString slashTerminatedPrefix(prefix);
-  ensureEndsWithSlash(slashTerminatedPrefix);
-
-  if (path.startsWith(slashTerminatedPrefix)) {
-    const int suffixLen = path.length() - slashTerminatedPrefix.length() + 1;
-    path = replacement + path.right(suffixLen);
-    return true;
-  }
-  if (path == prefix) {
-    path = replacement;
-    return true;
-  }
-  return false;
-}
-
 QString RelinkingModel::parentDir(const QString& path) {
   return path.left(path.lastIndexOf(QChar('/')));
 }
@@ -489,11 +405,11 @@ QModelIndex RelinkingModel::groupIndex(const int group, const int column) const 
 }
 
 QModelIndex RelinkingModel::itemIndex(const int item, const int column) const {
-  const Item& it = m_items[item];
-  if (it.group < 0) {
+  const FileState& state = m_fileStates[item];
+  if (state.group < 0) {
     return QModelIndex();
   }
-  return createIndex(it.posInGroup, column, quintptr(it.group) + 1);
+  return createIndex(state.posInGroup, column, quintptr(state.group) + 1);
 }
 
 void RelinkingModel::emitGroupChanged(const int group) {
@@ -501,7 +417,7 @@ void RelinkingModel::emitGroupChanged(const int group) {
 }
 
 void RelinkingModel::emitItemChanged(const int item) {
-  if (m_items[item].group >= 0) {
+  if (m_fileStates[item].group >= 0) {
     emit dataChanged(itemIndex(item, 0), itemIndex(item, 1));
   }
 }
@@ -509,7 +425,7 @@ void RelinkingModel::emitItemChanged(const int item) {
 int RelinkingModel::missingCountInGroup(const Group& group) const {
   int count = 0;
   for (const int i : group.items) {
-    if (m_items[i].status == Missing) {
+    if (m_fileStates[i].status == Missing) {
       ++count;
     }
   }
@@ -525,10 +441,10 @@ RelinkingModel::State RelinkingModel::groupState(const Group& group) const {
   }
   bool pending = false;
   for (const int i : group.items) {
-    if (m_items[i].status == Missing) {
+    if (m_fileStates[i].status == Missing) {
       return SomeMissing;
     }
-    if (m_items[i].status == StatusUpdatePending) {
+    if (m_fileStates[i].status == StatusUpdatePending) {
       pending = true;
     }
   }
@@ -536,9 +452,8 @@ RelinkingModel::State RelinkingModel::groupState(const Group& group) const {
 }
 
 void RelinkingModel::requestItemStatusUpdate(const int item) {
-  Item& it = m_items[item];
-  it.status = StatusUpdatePending;
-  m_statusUpdateThread->requestStatusUpdate(it.path, item);
+  m_fileStates[item].status = StatusUpdatePending;
+  m_statusUpdateThread->requestStatusUpdate(m_planner.files()[item].path, item);
 }
 
 void RelinkingModel::requestGroupStatusUpdate(const int group) {
@@ -570,15 +485,15 @@ void RelinkingModel::customEvent(QEvent* event) {
     return;
   }
 
-  if ((target >= int(m_items.size())) || (m_items[target].path != response.path())) {
+  if ((target >= int(m_fileStates.size())) || (m_planner.files()[target].path != response.path())) {
     return;
   }
 
-  Item& item = m_items[target];
-  item.status = response.status();
+  FileState& state = m_fileStates[target];
+  state.status = response.status();
   emitItemChanged(target);
-  if (item.group >= 0) {
-    emitGroupChanged(item.group);
+  if (state.group >= 0) {
+    emitGroupChanged(state.group);
   }
 }
 
@@ -673,46 +588,6 @@ catch (const std::bad_alloc&) {
   OutOfMemoryHandler::instance().handleOutOfMemorySituation();
 }
 
-/*================================ Item =================================*/
-
-RelinkingModel::Item::Item(const RelinkablePath& relinkablePath)
-    : origPath(relinkablePath.normalizedPath()),
-      path(relinkablePath.normalizedPath()),
-      type(relinkablePath.type()),
-      status(StatusUpdatePending),
-      group(-1),
-      posInGroup(-1) {}
-
 /*================================ Group ================================*/
 
 RelinkingModel::Group::Group(const QString& folder) : dir(folder), status(StatusUpdatePending) {}
-
-/*============================== Relinker ================================*/
-
-void RelinkingModel::Relinker::addMapping(const QString& from, const QString& to) {
-  // Each path is added once, see updateRelinker().
-  m_mappings[from] = to;
-  m_targets.insert(to);
-}
-
-QString RelinkingModel::Relinker::substitutionPathFor(const RelinkablePath& path) const {
-  const QString& normalizedPath = path.normalizedPath();
-  const auto it(m_mappings.find(normalizedPath));
-  if (it != m_mappings.end()) {
-    return it->second;
-  }
-  if (m_targets.count(normalizedPath) != 0) {
-    // An image is relinked to this path, but it isn't mapped itself. Then it isn't a path of the
-    // project any more, as relinking onto one would have been rejected as a merge, but still
-    // kept in some settings, e.g. those of a removed page. Such an entry is moved out of the
-    // way, so it doesn't take the place of the relinked image's own one. The '|' can't be
-    // part of a Windows file name, and such paths aren't saved with the project.
-    return normalizedPath + QLatin1String("|removed");
-  }
-  return normalizedPath;
-}
-
-void RelinkingModel::Relinker::swap(Relinker& other) {
-  m_mappings.swap(other.m_mappings);
-  m_targets.swap(other.m_targets);
-}

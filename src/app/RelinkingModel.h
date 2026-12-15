@@ -5,7 +5,6 @@
 #define SCANTAILOR_APP_RELINKINGMODEL_H_
 
 #include <QAbstractItemModel>
-#include <QHashFunctions>
 #include <QModelIndex>
 #include <QPixmap>
 #include <QString>
@@ -14,11 +13,11 @@
 #include <memory>
 #include <set>
 #include <unordered_map>
-#include <unordered_set>
 #include <vector>
 
 #include "AbstractRelinker.h"
 #include "NonCopyable.h"
+#include "ProjectRelinker.h"
 #include "RelinkablePath.h"
 
 /**
@@ -55,7 +54,7 @@ class RelinkingModel : public QAbstractItemModel {
    * This allows you to take the relinker right after construction
    * and then use it when accepted() signal is emitted.
    */
-  std::shared_ptr<AbstractRelinker> relinker() const { return m_relinker; }
+  std::shared_ptr<AbstractRelinker> relinker() const;
 
   void operator()(const RelinkablePath& path) { addPath(path); }
 
@@ -63,12 +62,7 @@ class RelinkingModel : public QAbstractItemModel {
   void addPath(const RelinkablePath& path);
 
   /** Describes a change that would remap different original paths to the same one. */
-  struct Merge {
-    QString origPath1;
-    QString origPath2;
-    QString newPath;
-    int count = 0;
-  };
+  using Merge = ProjectRelinker::Merge;
 
   /**
    * Replaces \p prefix with \p replacement in all paths, taking effect at once.
@@ -79,7 +73,7 @@ class RelinkingModel : public QAbstractItemModel {
    */
   bool replacePrefix(const QString& prefix, const QString& replacement, RelinkablePath::Type type, Merge* merge);
 
-  bool hasOutputDir() const { return m_outputItem >= 0; }
+  bool hasOutputDir() const { return m_planner.hasOutputDir(); }
 
   QString outputDir() const;
 
@@ -106,20 +100,12 @@ class RelinkingModel : public QAbstractItemModel {
  private:
   class StatusUpdateThread;
   class StatusUpdateResponse;
+  class LiveRelinker;
 
-  /** Stands for File System Object (file or directory). */
-  struct Item {
-    /** The path passed through addPath(). It never changes. */
-    QString origPath;
-    /** The path after all relinkings so far. */
-    QString path;
-    RelinkablePath::Type type;
-    Status status;
-    /** The folder node the file belongs to, or -1 for the output folder. */
-    int group;
-    int posInGroup;
-
-    explicit Item(const RelinkablePath& relinkablePath);
+  struct FileState {
+    Status status = StatusUpdatePending;
+    int group = -1;
+    int posInGroup = -1;
   };
 
   /** A folder node. Its path follows folder relinkings the same way the paths of its files do. */
@@ -131,39 +117,7 @@ class RelinkingModel : public QAbstractItemModel {
     explicit Group(const QString& folder);
   };
 
-  class Relinker : public AbstractRelinker {
-   public:
-    void addMapping(const QString& from, const QString& to);
-
-    /**
-     * Returns path.normalizedPath() if there is no mapping for it, unless an image is relinked
-     * to that path, see the implementation.
-     */
-    QString substitutionPathFor(const RelinkablePath& path) const override;
-
-    void swap(Relinker& other);
-
-   private:
-    std::unordered_map<QString, QString> m_mappings;
-    /** The paths mapped to. */
-    std::unordered_set<QString> m_targets;
-  };
-
-
-  static void ensureEndsWithSlash(QString& str);
-
-  static bool replacePathPrefix(QString& path, const QString& prefix, const QString& replacement);
-
   static QString parentDir(const QString& path);
-
-  /** Returns true if \p newPaths (one per item) would remap different original paths to the same one. */
-  bool findMerge(const std::vector<QString>& newPaths, Merge* merge) const;
-
-  std::vector<QString> buildReplacedPaths(const QString& prefix,
-                                          const QString& replacement,
-                                          RelinkablePath::Type type) const;
-
-  void applyReplacedItemPaths(const std::vector<QString>& newPaths, std::set<int>& changedGroups);
 
   void applyReplacedGroupPrefixes(const QString& prefix, const QString& replacement, std::set<int>& changedGroups);
 
@@ -186,12 +140,11 @@ class RelinkingModel : public QAbstractItemModel {
 
   void requestGroupStatusUpdate(int group);
 
-  std::vector<Item> m_items;
+  ProjectRelinker m_planner;
+  std::vector<FileState> m_fileStates;
   std::vector<Group> m_groups;
   std::unordered_map<QString, int> m_groupByOrigDir;
-  std::set<QString> m_origPathSet;
-  int m_outputItem;
-  const std::shared_ptr<Relinker> m_relinker;
+  const std::shared_ptr<LiveRelinker> m_relinker;
   std::unique_ptr<StatusUpdateThread> m_statusUpdateThread;
 };
 
