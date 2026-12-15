@@ -3,6 +3,10 @@ set(common_sources
     BackgroundTask.cpp BackgroundTask.h
     CachedPage.cpp
     CliJsonHelpers.cpp CliJsonHelpers.h
+    CliOptionValidation.cpp
+    CliProgressJson.cpp
+    CliSubcommands.cpp
+    CommandLineInternal.h
     CommandLineRun.cpp CommandLineRun.h
     ConnectionManager.h
     DefaultParams.cpp DefaultParams.h

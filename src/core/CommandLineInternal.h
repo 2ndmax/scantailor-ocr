@@ -1,0 +1,84 @@
+// Copyright (C) 2026  ScanTailor OCR contributors
+// Use of this source code is governed by the GNU GPLv3 license that can be found in the LICENSE file.
+
+#ifndef SCANTAILOR_CORE_COMMANDLINEINTERNAL_H_
+#define SCANTAILOR_CORE_COMMANDLINEINTERNAL_H_
+
+#include <QString>
+#include <QStringList>
+#include <atomic>
+#include <memory>
+#include <optional>
+#include <set>
+
+#include "CommandLineRun.h"
+#include "ProcessingOptions.h"
+#include "ProjectEditApplier.h"
+#include "ProjectSession.h"
+#include "StageSequence.h"
+#include "filters/fix_orientation/OrientationDetection.h"
+#include "filters/output/ColorModeDetection.h"
+
+class DefaultParamsProfileManager;
+class OutputFileNameGenerator;
+class PageInfo;
+class ProjectReader;
+class QTextStream;
+
+namespace cli_internal {
+
+bool reject(QTextStream& err, const QString& message);
+std::unique_ptr<DefaultParamsProfileManager> profileManager(const QString& folder);
+QString projectNotSavableMessage(const QString& projectFile);
+bool checkProjectTarget(const QString& path, QTextStream& err);
+std::unique_ptr<ProjectReader> readProject(const QString& path, QTextStream& err);
+bool checkReadableProject(const ProjectReader& reader, bool allowEmptyProject, QTextStream& err);
+
+std::optional<ProjectSession> loadExistingProject(const ProjectReader& reader,
+                                                  QTextStream& err,
+                                                  ProjectSession::LoadMode mode,
+                                                  const CommandLineRun::Options* runOptions = nullptr,
+                                                  const ProjectEditApplier::Document* editDoc = nullptr,
+                                                  QTextStream* out = nullptr,
+                                                  QStringList* fixedFilesOut = nullptr,
+                                                  CommandLineRun::ExitCode* errorExit = nullptr);
+
+bool checkProjectPaths(const ProjectSession& session, QTextStream& err);
+
+std::optional<ProjectSession> openReadOnlySession(const QString& projectFile,
+                                                  const std::optional<QString>& pagesSpec,
+                                                  QTextStream& err,
+                                                  std::set<PageId>* selectedPagesOut,
+                                                  CommandLineRun::ExitCode* earlyExit);
+
+bool validateSaveAsTarget(const std::optional<QString>& saveAs, bool saveProject, QTextStream& err);
+bool validateRunOptions(const CommandLineRun::Options& options, QTextStream& err);
+bool checkExportOptions(const CommandLineRun::Options& options,
+                        const QString& projectFile,
+                        QString* exportBase,
+                        ProcessingOptions::Formats* formats,
+                        QTextStream& err);
+
+void emitPassStartProgressJson(const QString& step, int total, QTextStream& progressJson);
+
+StageSequence::ProgressCallback makeStageProgressCallback(const StageSequence& stages,
+                                                          const OutputFileNameGenerator& outFileNameGen,
+                                                          QTextStream& out,
+                                                          const std::atomic<bool>& cancel,
+                                                          QTextStream* progressJson);
+
+void emitOrientationProgressJson(const PageInfo& page,
+                                 const fix_orientation::OrientationDetection::PageResult& pr,
+                                 int done,
+                                 int total,
+                                 QTextStream& progressJson);
+
+void emitColorModeProgressJson(const PageInfo& page,
+                               const output::ColorModeDetection::PageResult& pr,
+                               int done,
+                               int total,
+                               QTextStream& progressJson);
+
+}  // namespace cli_internal
+
+#endif  // SCANTAILOR_CORE_COMMANDLINEINTERNAL_H_

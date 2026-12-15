@@ -7,13 +7,11 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
-#include <QJsonDocument>
 #include <QJsonObject>
 #include <QRegularExpression>
 #include <QSet>
 #include <QTextStream>
 #include <algorithm>
-#include <cmath>
 #include <utility>
 #include <vector>
 
@@ -27,9 +25,9 @@
 #include <PageView.h>
 #include <SmartFilenameOrdering.h>
 
-#include "AbstractRelinker.h"
 #include "BeforeOrAfter.h"
 #include "CliJsonHelpers.h"
+#include "CommandLineInternal.h"
 #include "DefaultParams.h"
 #include "ExportJob.h"
 #include "ImageFileInfo.h"
@@ -40,14 +38,10 @@
 #include "ProcessingOptions.h"
 #include "ProjectEditApplier.h"
 #include "ProjectFiles.h"
-#include "ProjectInfoWriter.h"
-#include "ProjectJsonValues.h"
 #include "ProjectLock.h"
 #include "ProjectPages.h"
 #include "ProjectReader.h"
-#include "ProjectRelinker.h"
 #include "ProjectSession.h"
-#include "RelinkablePath.h"
 #include "RunReportWriter.h"
 #include "StageSequence.h"
 #include "ThreadBudget.h"
@@ -58,25 +52,19 @@
 
 namespace {
 
-using cli_json::colorModeName;
-using cli_json::errorKindName;
+using cli_internal::checkProjectPaths;
+using cli_internal::checkProjectTarget;
+using cli_internal::checkReadableProject;
+using cli_internal::loadExistingProject;
+using cli_internal::profileManager;
+using cli_internal::projectNotSavableMessage;
+using cli_internal::readProject;
+using cli_internal::reject;
 using cli_json::nativePath;
 using cli_json::nativePaths;
-using cli_json::pageIdentity;
 using cli_json::pageName;
 using cli_json::writeProgressLine;
 using page_spec::isPageInSelection;
-
-bool reject(QTextStream& err, const QString& message) {
-  err << message << Qt::endl;
-  return false;
-}
-
-/** The profiles of \p folder, or of the profile folder of the program when it is empty. */
-std::unique_ptr<DefaultParamsProfileManager> profileManager(const QString& folder) {
-  return folder.isEmpty() ? std::make_unique<DefaultParamsProfileManager>()
-                          : std::make_unique<DefaultParamsProfileManager>(folder);
-}
 
 QString failureMessage(const StageSequence::PageFailure& failure) {
   QString what;
@@ -99,13 +87,6 @@ QString failureMessage(const StageSequence::PageFailure& failure) {
     message += QLatin1Char(' ') + failure.reasons.join(QStringLiteral(" "));
   }
   return message;
-}
-
-QString projectNotSavableMessage(const QString& projectFile) {
-  return CommandLineRun::tr(
-             "The project file can't be saved: %1. Its folder must take new files, and the file must "
-             "not be read-only.")
-      .arg(nativePath(projectFile));
 }
 
 /** Whether the DPI \p dpi is red for an image of the pixel size \p size, as ImageMetadata says. */
@@ -203,28 +184,6 @@ std::optional<QString> resolveOutputFolder(const CommandLineRun::Options& option
     return std::nullopt;
   }
   return folder;
-}
-
-bool checkProjectTarget(const QString& path, QTextStream& err) {
-  const QDir folder = QFileInfo(path).absoluteDir();
-  if (!folder.exists()) {
-    return reject(
-        err,
-        CommandLineRun::tr("The folder of the project file doesn't exist: %1").arg(nativePath(folder.absolutePath())));
-  }
-  if (!path_names::canWriteFile(path)) {
-    return reject(err, projectNotSavableMessage(path));
-  }
-  return true;
-}
-
-std::unique_ptr<ProjectReader> readProject(const QString& path, QTextStream& err) {
-  auto result = ProjectReader::readFile(path);
-  if (result.error != ProjectReader::FileError::NONE) {
-    err << nativePath(path) << ": " << ProjectReader::errorMessage(result.error) << Qt::endl;
-    return nullptr;
-  }
-  return std::move(result.reader);
 }
 
 /** Validates that \p projectFile can be created as a new project file. */
@@ -462,204 +421,6 @@ std::optional<ProjectSession> createFolderProject(const CommandLineRun::Options&
   return ProjectSession::createNew(pages, *outDir, inputDir, startValues, false, loadMode);
 }
 
-bool checkReadableProject(const ProjectReader& reader, const bool allowEmptyProject, QTextStream& err) {
-  const ProjectReader::OpenDiagnostics diag = reader.inspect();
-  if (!diag.uncPaths.isEmpty()) {
-    QStringList shown;
-    const int limit = std::min<int>(static_cast<int>(diag.uncPaths.size()), 5);
-    for (int i = 0; i < limit; ++i) {
-      shown << nativePath(diag.uncPaths.at(i));
-    }
-    QString listed = shown.join(QStringLiteral(", "));
-    if (diag.uncPaths.size() > limit) {
-      listed += QStringLiteral(" (+%1)").arg(diag.uncPaths.size() - limit);
-    }
-    err << CommandLineRun::tr("Warning: project references network (UNC) paths: %1").arg(listed) << Qt::endl;
-  }
-  // The app asks what to do with these; here they are left to the app.
-  if (diag.olderVersion) {
-    return reject(
-        err, CommandLineRun::tr(
-                 "The project was saved by ScanTailor Advanced or an older version of ScanTailor OCR. Open it once "
-                 "in ScanTailor OCR and save it there, then it can be processed here."));
-  }
-  // Saved here, the project would lose these images from the file without a word.
-  if (diag.damagedImages > 0) {
-    return reject(
-        err, CommandLineRun::tr(
-                 "The project file is damaged: %n image(s) can't be read. Open the project in ScanTailor OCR, which "
-                 "offers a backup copy, and save it there, then it can be processed here.",
-                 nullptr, diag.damagedImages));
-  }
-  if (!allowEmptyProject && diag.emptyProject) {
-    return reject(err, CommandLineRun::tr("The project has no images."));
-  }
-  return true;
-}
-
-/**
- * The session of a project file: refuses, after telling \p err, what it can't be processed with
- * (an older or damaged project, one without images or without a usable DPI). When \p runOptions
- * and/or \p editDoc are passed from a run, repairs missing/doubtful DPIs via imageEdits[].dpi
- * and/or --dpi-fix before the missing-DPI check.
- */
-std::optional<ProjectSession> loadExistingProject(const ProjectReader& reader,
-                                                  QTextStream& err,
-                                                  ProjectSession::LoadMode mode,
-                                                  const CommandLineRun::Options* runOptions = nullptr,
-                                                  const ProjectEditApplier::Document* editDoc = nullptr,
-                                                  QTextStream* out = nullptr,
-                                                  QStringList* fixedFilesOut = nullptr,
-                                                  CommandLineRun::ExitCode* errorExit = nullptr) {
-  const bool allowEmptyProject = (runOptions != nullptr) && !runOptions->insertImages.isEmpty();
-  if (!checkReadableProject(reader, allowEmptyProject, err)) {
-    return std::nullopt;
-  }
-
-  const bool hasApplyDpiEdits
-      = editDoc
-        && std::any_of(editDoc->imageEdits.begin(), editDoc->imageEdits.end(),
-                       [](const ProjectEditApplier::ImageEditEntry& entry) { return entry.patches.dpi.has_value(); });
-  const bool hasDpiFix = runOptions && runOptions->dpiFix.has_value();
-  if (hasApplyDpiEdits || hasDpiFix) {
-    std::vector<ImageFileInfo> files = reader.pages()->toImageFileInfo();
-    if (hasApplyDpiEdits) {
-      QString applyDpiError;
-      if (!ProjectEditApplier::applyImageDpisToFiles(*editDoc, &files, &applyDpiError)) {
-        err << applyDpiError << Qt::endl;
-        if (errorExit) {
-          *errorExit = CommandLineRun::USAGE_ERROR;
-        }
-        return std::nullopt;
-      }
-    }
-    if (hasDpiFix && out) {
-      QStringList fixedFiles;
-      if (!validateAndApplyDpi(*runOptions, *out, err, files, &fixedFiles)) {
-        return std::nullopt;
-      }
-      if (fixedFilesOut != nullptr) {
-        *fixedFilesOut = std::move(fixedFiles);
-      }
-    }
-    reader.pages()->updateMetadataFrom(files);
-  }
-
-  const QStringList noDpi = project_files::inspectDpis(*reader.pages()).missingOrTooSmallFiles;
-  if (!noDpi.isEmpty()) {
-    err << CommandLineRun::tr(
-        "The resolution (DPI) of these images is missing or implausible. Set it once in ScanTailor OCR, "
-        "then the project can be processed here:")
-        << Qt::endl;
-    for (const QString& file : noDpi) {
-      err << "  " << nativePath(file) << Qt::endl;
-    }
-    return std::nullopt;
-  }
-  // The fallback fills in what a project of 1.0.9 to 1.0.12 lacks.
-  return ProjectSession::load(reader, DefaultParams(), mode, false);
-}
-
-/** A missing output folder can be recreated if the project is still in place. */
-bool checkProjectPaths(const ProjectSession& session, QTextStream& err) {
-  const ProjectPages& pages = *session.pages;
-  const QString outDir = session.outFileNameGen.outDir();
-  if (project_files::allImagesExist(pages)
-      && (QDir(outDir).exists() || project_files::isProjectInPlace(pages, outDir, QString()))) {
-    return true;
-  }
-  return reject(err,
-                CommandLineRun::tr(
-                    "The output folder or some images of the project are missing, for example because the project was "
-                    "moved. Open it in ScanTailor OCR, relink it there and save it, then it can be processed here."));
-}
-
-/** Opens an existing project read-only, validates relinking, and resolves an optional --pages filter. */
-std::optional<ProjectSession> openReadOnlySession(const QString& projectFile,
-                                                  const std::optional<QString>& pagesSpec,
-                                                  QTextStream& err,
-                                                  std::set<PageId>* selectedPagesOut,
-                                                  CommandLineRun::ExitCode* earlyExit) {
-  if (pagesSpec) {
-    QString specError;
-    if (!CommandLineRun::validatePageSpec(*pagesSpec, &specError)) {
-      err << specError << Qt::endl;
-      *earlyExit = CommandLineRun::USAGE_ERROR;
-      return std::nullopt;
-    }
-  }
-
-  const auto reader = readProject(projectFile, err);
-  if (!reader) {
-    *earlyExit = CommandLineRun::PROJECT_UNUSABLE;
-    return std::nullopt;
-  }
-  std::optional<ProjectSession> session
-      = loadExistingProject(*reader, err, ProjectSession::LoadMode::WithoutSideEffects);
-  if (!session || !checkProjectPaths(*session, err)) {
-    *earlyExit = CommandLineRun::PROJECT_UNUSABLE;
-    return std::nullopt;
-  }
-
-  if (pagesSpec) {
-    QString specError;
-    if (!CommandLineRun::resolvePageSpec(*pagesSpec, session->pages->toPageSequence(PAGE_VIEW), selectedPagesOut,
-                                         &specError)) {
-      err << specError << Qt::endl;
-      *earlyExit = CommandLineRun::USAGE_ERROR;
-      return std::nullopt;
-    }
-  }
-  return session;
-}
-
-/**
- * The checks of the command line that need no project content. Returns the absolute path and
- * name of the exported files through \p exportBase, or false after telling \p err what is wrong.
- */
-bool checkExportOptions(const CommandLineRun::Options& options,
-                        const QString& projectFile,
-                        QString* exportBase,
-                        ProcessingOptions::Formats* formats,
-                        QTextStream& err) {
-  if (!options.exports()) {
-    return true;
-  }
-  if (options.exportDir && options.exportDir->isEmpty()) {
-    return reject(err, CommandLineRun::tr("The folder after --export-folder is empty."));
-  }
-  if (options.formats && !CommandLineRun::parseFormats(*options.formats, formats)) {
-    return reject(err, CommandLineRun::tr("The list after --export-formats may only hold pdf, txt, hocr and alto: %1")
-                           .arg(*options.formats));
-  }
-
-  // As in the app: next to the project file and named like it.
-  const QFileInfo defaultBase(project_files::defaultExportBase(QFileInfo(projectFile).absoluteFilePath(), QString()));
-  const QString name = ExportPaths::nameFromInput(options.exportName ? *options.exportName : defaultBase.fileName());
-  const QString folder = options.exportDir ? QFileInfo(*options.exportDir).absoluteFilePath() : defaultBase.path();
-  QString reason = path_names::invalidNameReason(name);
-  if (reason.isEmpty()) {
-    reason = path_names::invalidNewPathReason(folder);
-  }
-  if (!reason.isEmpty()) {
-    return reject(err, reason);
-  }
-  // Without --export-folder it is the folder of the project file. If that is missing, reading the
-  // project fails, which is told with the right exit code. A folder named on the command line must
-  // take the files or be possible to create, which is checked now, before a long run; it is only
-  // created once the project and the pages are known to be usable.
-  if (options.exportDir && !path_names::canCreateOrWriteDir(folder)) {
-    if (QFileInfo(folder).isDir()) {
-      err << CommandLineRun::tr("The export folder can't be written to: %1").arg(nativePath(folder)) << Qt::endl;
-    } else {
-      err << CommandLineRun::tr("Unable to create the export folder: %1").arg(nativePath(folder)) << Qt::endl;
-    }
-    return false;
-  }
-  *exportBase = QDir(folder).filePath(name);
-  return true;
-}
-
 /** The files the chosen formats create, for telling the user and for the report. */
 QStringList selectedOutputs(const ExportPaths& paths, const ProcessingOptions::Formats& formats) {
   QStringList outputs = paths.selectedOutputs(formats);
@@ -817,287 +578,6 @@ CommandLineRun::ExitCode exportFiles(const ExportPaths& paths,
     err << "  " << error << Qt::endl;
   }
   return CommandLineRun::EXPORT_FAILED;
-}
-
-int filterIndexForLastStep(CommandLineRun::Options::LastStep step) {
-  return step >= CommandLineRun::Options::FIX_ORIENTATION && step <= CommandLineRun::Options::OUTPUT
-             ? static_cast<int>(step)
-             : StageSequence::outputFilterIdx();
-}
-
-/** Temporarily overrides ThreadBudget::maxThreads() for the lifetime of one CLI run. */
-class ThreadBudgetGuard {
- public:
-  explicit ThreadBudgetGuard(const std::optional<int> threads) {
-    if (threads) {
-      m_previous = ThreadBudget::maxThreads();
-      ThreadBudget::setMaxThreads(*threads);
-    }
-  }
-  ~ThreadBudgetGuard() {
-    if (m_previous) {
-      ThreadBudget::setMaxThreads(*m_previous);
-    }
-  }
-  ThreadBudgetGuard(const ThreadBudgetGuard&) = delete;
-  ThreadBudgetGuard& operator=(const ThreadBudgetGuard&) = delete;
-
- private:
-  std::optional<int> m_previous;
-};
-
-/** Checks that --report-file, if given, can be written at the end of the run. */
-bool validateReportFile(const CommandLineRun::Options& options, QTextStream& err) {
-  // REVIEW-NOTE (2026-11): a usage error or an unusable project returns before the report is written
-  // -> exit codes 1 and 2 have no report. Not fixed because the spec leaves this open; a report with
-  // only "run" would give scripts one artifact for every exit.
-  // The folder of the report file must exist; the tool writes the report into it at the end, so
-  // that it must be possible is checked now, before a long run.
-  if (!options.reportFile) {
-    return true;
-  }
-  if (options.reportFile->trimmed().isEmpty()) {
-    return reject(err,
-                  CommandLineRun::tr("The report file could not be written: %1").arg(nativePath(*options.reportFile)));
-  }
-  const QString reason = path_names::invalidNewPathReason(*options.reportFile);
-  if (!reason.isEmpty()) {
-    return reject(err, reason);
-  }
-  const QFileInfo report(*options.reportFile);
-  if (!report.absoluteDir().exists()) {
-    return reject(
-        err,
-        CommandLineRun::tr("The folder of the report file doesn't exist: %1").arg(nativePath(report.absolutePath())));
-  }
-  if (!path_names::canWriteFile(*options.reportFile)) {
-    return reject(err,
-                  CommandLineRun::tr("The report file could not be written: %1").arg(nativePath(*options.reportFile)));
-  }
-  return true;
-}
-
-/** Validates folder-mode-only options (--output-folder, --profile, --dpi) and --dpi/--dpi-fix exclusion. */
-bool validateFolderModeOnlyOptions(const CommandLineRun::Options& options, QTextStream& err) {
-  if (options.dpi && options.dpiFix) {
-    return reject(err, CommandLineRun::tr("The options --dpi and --dpi-fix exclude each other."));
-  }
-  if (!options.inputFolder.isEmpty()) {
-    return true;
-  }
-  // The project of a file: its values are its own; the options of the creation don't apply,
-  // except --output-folder with --no-save to direct dry-run output into a separate folder,
-  // and --dpi-fix to repair missing or doubtful DPIs.
-  if (options.outputFolder && options.saveProject) {
-    return reject(
-        err, CommandLineRun::tr("The option --output-folder is only for the folder mode, which creates the project."));
-  }
-  if (!options.profile.isEmpty()) {
-    return reject(err, CommandLineRun::tr(
-                           "The option --profile is only for the folder mode; the project knows its start values."));
-  }
-  if (options.dpi) {
-    return reject(err, CommandLineRun::tr(
-                           "The option --dpi is only for the folder mode; the project knows the DPI of its images."));
-  }
-  return true;
-}
-
-/** Validates --color-detect-* overrides (requires --color-mode-detect and finite in-range values). */
-bool validateColorDetectOptions(const CommandLineRun::Options& options, QTextStream& err) {
-  const bool hasOverrides = options.colorDetectMinColor.has_value() || options.colorDetectUsePictureZones.has_value()
-                            || options.colorDetectMinPicture.has_value();
-  if (!hasOverrides) {
-    return true;
-  }
-  if (!options.colorModeDetect) {
-    return reject(err, CommandLineRun::tr("--color-detect-* options require --color-mode-detect."));
-  }
-  if (options.colorDetectMinColor
-      && (!std::isfinite(*options.colorDetectMinColor) || (*options.colorDetectMinColor < 0.0)
-          || (*options.colorDetectMinColor > 1.0))) {
-    return reject(err,
-                  CommandLineRun::tr("Invalid --color-detect-min-color value: must be a finite number in [0.0, 1.0]."));
-  }
-  if (options.colorDetectMinPicture
-      && (!std::isfinite(*options.colorDetectMinPicture) || (*options.colorDetectMinPicture < 0.01)
-          || (*options.colorDetectMinPicture > 0.95))) {
-    return reject(
-        err, CommandLineRun::tr("Invalid --color-detect-min-picture value: must be a finite number in [0.01, 0.95]."));
-  }
-  return true;
-}
-
-/** Validates --color-mode-detect and --orientation-detect options. */
-bool validateDetectionOptions(const CommandLineRun::Options& options, QTextStream& err) {
-  if (!validateColorDetectOptions(options, err)) {
-    return false;
-  }
-  // --color-mode-detect runs from the Margins step on, the geometry only exists there.
-  if (options.colorModeDetect) {
-    if (options.lastStep < CommandLineRun::Options::MARGINS) {
-      return reject(err, CommandLineRun::tr("The option --color-mode-detect needs --last-step margins or later."));
-    }
-    if (options.firstStep && (*options.firstStep == CommandLineRun::Options::OUTPUT)) {
-      return reject(err, CommandLineRun::tr("--color-mode-detect cannot be combined with --first-step=output."));
-    }
-  }
-  // --orientation-detect runs before the first step (fix-orientation).
-  if (!options.orientationDetect.isEmpty()) {
-    if (options.firstStep && (*options.firstStep != CommandLineRun::Options::FIX_ORIENTATION)) {
-      return reject(
-          err, CommandLineRun::tr("--orientation-detect cannot be combined with --first-step after fix-orientation."));
-    }
-    if (options.orientationDetect != QStringLiteral("pages") && options.orientationDetect != QStringLiteral("book")) {
-      return reject(
-          err, CommandLineRun::tr("Unknown method after --orientation-detect: %1. The methods are: pages and book.")
-                   .arg(options.orientationDetect));
-    }
-  }
-  return true;
-}
-
-/** Validates --first-step, --last-step, --no-save, and export option combinations. */
-bool validateStepAndSaveOptions(const CommandLineRun::Options& options, const bool folderMode, QTextStream& err) {
-  // The export options lead the run to the export; an explicit earlier last step contradicts them.
-  if ((options.exportDir || options.exportName || options.formats)
-      && (options.lastStep != CommandLineRun::Options::EXPORT)) {
-    return reject(err, CommandLineRun::tr(
-                           "The options --export-folder, --export-name and --export-formats need --last-step export."));
-  }
-  if (!options.saveProject) {
-    if (options.lastStep == CommandLineRun::Options::EXPORT) {
-      return reject(err, CommandLineRun::tr("The option --no-save can't be used with --last-step export."));
-    }
-    if ((options.lastStep == CommandLineRun::Options::OUTPUT) && !options.outputFolder) {
-      return reject(
-          err, CommandLineRun::tr(
-                   "With --no-save, the output step needs --output-folder, or stop earlier with --last-step margins."));
-    }
-  }
-  if (options.firstStep) {
-    if (folderMode) {
-      return reject(err, CommandLineRun::tr("The option --first-step is only for existing projects."));
-    }
-    if (*options.firstStep == CommandLineRun::Options::EXPORT) {
-      return reject(err, CommandLineRun::tr(
-                             "The option --first-step must be a processing step (fix-orientation through output)."));
-    }
-    if (*options.firstStep > options.lastStep) {
-      return reject(err, CommandLineRun::tr("The step after --first-step can't be later than --last-step."));
-    }
-  }
-  return true;
-}
-
-bool validateSaveAsTarget(const std::optional<QString>& saveAs, const bool saveProject, QTextStream& err) {
-  if (!saveAs) {
-    return true;
-  }
-  if (!saveProject) {
-    return reject(err, CommandLineRun::tr("The options --save-as and --no-save exclude each other."));
-  }
-  if (saveAs->trimmed().isEmpty()) {
-    return reject(err, CommandLineRun::tr("The file after --save-as is empty."));
-  }
-  if (!saveAs->endsWith(QStringLiteral(".ScanTailor"), Qt::CaseInsensitive)) {
-    return reject(err, CommandLineRun::tr("The file after --save-as must end with .ScanTailor: %1").arg(*saveAs));
-  }
-  const QString reason = path_names::invalidNewPathReason(*saveAs);
-  if (!reason.isEmpty()) {
-    return reject(err, reason);
-  }
-  return true;
-}
-
-/** Validates --save-as in project mode (rejected in folder mode, with --no-save, or without .ScanTailor). */
-bool validateSaveAsOption(const CommandLineRun::Options& options, const bool folderMode, QTextStream& err) {
-  if (!options.saveAs) {
-    return true;
-  }
-  if (folderMode) {
-    return reject(
-        err, CommandLineRun::tr("The option --save-as is only for project mode; use --project-file in folder mode."));
-  }
-  return validateSaveAsTarget(options.saveAs, options.saveProject, err);
-}
-
-/** Validates project-structure mutation options (--insert-image, --insert-before, --insert-after, --remove-pages). */
-bool validateStructureOptions(const CommandLineRun::Options& options, const bool folderMode, QTextStream& err) {
-  const bool hasInsert = !options.insertImages.isEmpty();
-  if (folderMode) {
-    if (hasInsert) {
-      return reject(err, CommandLineRun::tr("The option --insert-image is only for existing projects."));
-    }
-    if (options.insertBefore) {
-      return reject(err, CommandLineRun::tr("The option --insert-before is only for existing projects."));
-    }
-    if (options.insertAfter) {
-      return reject(err, CommandLineRun::tr("The option --insert-after is only for existing projects."));
-    }
-    if (options.removePages) {
-      return reject(err, CommandLineRun::tr("The option --remove-pages is only for existing projects."));
-    }
-    return true;
-  }
-
-  for (const QString& path : options.insertImages) {
-    if (path.trimmed().isEmpty()) {
-      return reject(err, CommandLineRun::tr("The option --insert-image needs a value."));
-    }
-  }
-  if (options.insertBefore && options.insertAfter) {
-    return reject(err, CommandLineRun::tr("The options --insert-before and --insert-after exclude each other."));
-  }
-  if (options.insertBefore) {
-    if (options.insertBefore->trimmed().isEmpty()) {
-      return reject(err, CommandLineRun::tr("The option --insert-before needs a value."));
-    }
-    if (!hasInsert) {
-      return reject(err, CommandLineRun::tr("The option --insert-before requires --insert-image."));
-    }
-  }
-  if (options.insertAfter) {
-    if (options.insertAfter->trimmed().isEmpty()) {
-      return reject(err, CommandLineRun::tr("The option --insert-after needs a value."));
-    }
-    if (!hasInsert) {
-      return reject(err, CommandLineRun::tr("The option --insert-after requires --insert-image."));
-    }
-  }
-  if (options.removePages) {
-    QString specError;
-    if (!CommandLineRun::validatePageSpec(*options.removePages, &specError)) {
-      return reject(err, specError);
-    }
-  }
-  return true;
-}
-
-/** Validates all command-line options before opening or creating a project. */
-bool validateRunOptions(const CommandLineRun::Options& options, QTextStream& err) {
-  if (!validateReportFile(options, err) || !validateFolderModeOnlyOptions(options, err)) {
-    return false;
-  }
-  if (!validateDetectionOptions(options, err)) {
-    return false;
-  }
-  const bool folderMode = !options.inputFolder.isEmpty();
-  if (!validateSaveAsOption(options, folderMode, err) || !validateStructureOptions(options, folderMode, err)) {
-    return false;
-  }
-  // --threads: the budget of this run; the setting of the program stays as it is.
-  if (options.threads && (*options.threads < 1)) {
-    return reject(err,
-                  CommandLineRun::tr("The number of threads after --threads is too small; it must be at least 1."));
-  }
-  if (options.pages) {
-    QString specError;
-    if (!CommandLineRun::validatePageSpec(*options.pages, &specError)) {
-      return reject(err, specError);
-    }
-  }
-  return validateStepAndSaveOptions(options, folderMode, err);
 }
 
 /** Applies --output-folder in --no-save project mode, validating and creating the folder if needed. */
@@ -1459,82 +939,6 @@ std::optional<CommandLineRun::ExitCode> applyStructuralMutations(const CommandLi
   return std::nullopt;
 }
 
-/** Writes pass-start (when entering a new pass) and page progress JSON lines for stage processing. */
-void emitStageProgressJson(const OutputFileNameGenerator& outFileNameGen,
-                           const StageSequence::PageProgress& p,
-                           int& lastProgressPassFilterIdx,
-                           QTextStream& progressJson) {
-  const QString step
-      = CommandLineRun::Options::stepName(static_cast<CommandLineRun::Options::LastStep>(p.lastFilterIdx));
-  if (p.lastFilterIdx != lastProgressPassFilterIdx) {
-    lastProgressPassFilterIdx = p.lastFilterIdx;
-    QJsonObject passStart;
-    passStart["step"] = step;
-    passStart["total"] = p.total;
-    writeProgressLine(progressJson, QStringLiteral("pass-start"), passStart);
-  }
-  QJsonObject pageObj = pageIdentity(p.page);
-  pageObj["step"] = step;
-  pageObj["done"] = p.done;
-  pageObj["total"] = p.total;
-  if (p.status == StageSequence::PageProgress::OK) {
-    pageObj["status"] = QStringLiteral("ok");
-  } else if (p.status == StageSequence::PageProgress::FAILED) {
-    pageObj["status"] = QStringLiteral("failed");
-    pageObj["errorKind"] = errorKindName(p.failure.kind);
-    pageObj["reasons"] = QJsonArray::fromStringList(p.failure.reasons);
-  } else {
-    pageObj["status"] = QStringLiteral("skipped");
-  }
-  if (step == QStringLiteral("output")) {
-    pageObj["outputFile"] = nativePath(outFileNameGen.filePathFor(p.page.id()));
-  }
-  writeProgressLine(progressJson, QStringLiteral("page"), pageObj);
-}
-
-/** Builds the StageSequence progress callback that writes stdout progress and optional JSON lines. */
-StageSequence::ProgressCallback makeStageProgressCallback(const StageSequence& stages,
-                                                          const OutputFileNameGenerator& outFileNameGen,
-                                                          QTextStream& out,
-                                                          const std::atomic<bool>& cancel,
-                                                          QTextStream* progressJson) {
-  const auto lastProgressPassFilterIdx = std::make_shared<int>(-1);
-  return [&stages, &outFileNameGen, &out, &cancel, progressJson,
-          lastProgressPassFilterIdx](const StageSequence::PageProgress& p) {
-    out << CommandLineRun::tr("%1: %2 of %3").arg(stages.filterAt(p.lastFilterIdx)->getName()).arg(p.done).arg(p.total)
-        << Qt::endl;
-    if (progressJson) {
-      emitStageProgressJson(outFileNameGen, p, *lastProgressPassFilterIdx, *progressJson);
-    }
-    return !cancel;
-  };
-}
-
-/** Emits one page progress JSON line for orientation detection. */
-void emitOrientationProgressJson(const PageInfo& page,
-                                 const fix_orientation::OrientationDetection::PageResult& pr,
-                                 const int done,
-                                 const int total,
-                                 QTextStream& progressJson) {
-  QJsonObject pageObj = pageIdentity(page);
-  pageObj["step"] = QStringLiteral("orientation-detect");
-  pageObj["done"] = done;
-  pageObj["total"] = total;
-  if (pr.status == fix_orientation::OrientationDetection::PageResult::DETECTED
-      || pr.status == fix_orientation::OrientationDetection::PageResult::BOOK_RULE) {
-    pageObj["status"] = QStringLiteral("ok");
-    pageObj["rotation"] = pr.angle;
-    pageObj["rotationDetection"] = (pr.status == fix_orientation::OrientationDetection::PageResult::DETECTED)
-                                       ? QStringLiteral("detected")
-                                       : QStringLiteral("book-rule");
-  } else if (pr.status == fix_orientation::OrientationDetection::PageResult::UNDECIDED) {
-    pageObj["status"] = QStringLiteral("uncertain");
-  } else {
-    pageObj["status"] = QStringLiteral("failed");
-  }
-  writeProgressLine(progressJson, QStringLiteral("page"), pageObj);
-}
-
 /** Runs --orientation-detect before the first stage pass; returns whether detection was cancelled. */
 bool runOrientationDetection(
     const QString& method,
@@ -1563,10 +967,7 @@ bool runOrientationDetection(
   }
   const int total = static_cast<int>(pages.size());
   if (progressJson) {
-    QJsonObject passStart;
-    passStart["step"] = QStringLiteral("orientation-detect");
-    passStart["total"] = total;
-    writeProgressLine(*progressJson, QStringLiteral("pass-start"), passStart);
+    cli_internal::emitPassStartProgressJson(QStringLiteral("orientation-detect"), total, *progressJson);
   }
   int orientationDone = 0;
   const fix_orientation::OrientationDetection::Result result = fix_orientation::OrientationDetection::run(
@@ -1576,7 +977,7 @@ bool runOrientationDetection(
         detectedOrientations->emplace_back(page.imageId(), pr);
         if (progressJson) {
           ++orientationDone;
-          emitOrientationProgressJson(page, pr, orientationDone, total, *progressJson);
+          cli_internal::emitOrientationProgressJson(page, pr, orientationDone, total, *progressJson);
         }
       });
 
@@ -1585,28 +986,6 @@ bool runOrientationDetection(
     return pageName(pageId);
   }) << Qt::endl;
   return result.cancelled;
-}
-
-/** Emits one page progress JSON line for color mode detection. */
-void emitColorModeProgressJson(const PageInfo& page,
-                               const output::ColorModeDetection::PageResult& pr,
-                               const int done,
-                               const int total,
-                               QTextStream& progressJson) {
-  QJsonObject pageObj = pageIdentity(page);
-  pageObj["step"] = QStringLiteral("color-mode-detect");
-  pageObj["done"] = done;
-  pageObj["total"] = total;
-  if (pr.status == output::ColorModeDetection::PageResult::DETECTED) {
-    pageObj["status"] = QStringLiteral("ok");
-    pageObj["colorMode"] = colorModeName(pr.mode);
-  } else if (pr.status == output::ColorModeDetection::PageResult::SKIPPED) {
-    pageObj["status"] = QStringLiteral("skipped");
-  } else {
-    pageObj["status"] = QStringLiteral("failed");
-    pageObj["errorKind"] = QStringLiteral("LOAD_FAILED");
-  }
-  writeProgressLine(progressJson, QStringLiteral("page"), pageObj);
 }
 
 /** Runs --color-mode-detect after the Margins pass; returns false if cancelled. */
@@ -1642,10 +1021,7 @@ bool runColorModeDetection(const CommandLineRun::Options& options,
   const NullTaskStatus status;
   const int total = static_cast<int>(pages.size());
   if (progressJson) {
-    QJsonObject passStart;
-    passStart["step"] = QStringLiteral("color-mode-detect");
-    passStart["total"] = total;
-    writeProgressLine(*progressJson, QStringLiteral("pass-start"), passStart);
+    cli_internal::emitPassStartProgressJson(QStringLiteral("color-mode-detect"), total, *progressJson);
   }
   int colorModeDone = 0;
   const output::ColorModeDetection::Result result = output::ColorModeDetection::run(
@@ -1656,7 +1032,7 @@ bool runColorModeDetection(const CommandLineRun::Options& options,
           return;
         }
         ++colorModeDone;
-        emitColorModeProgressJson(page, pr, colorModeDone, total, *progressJson);
+        cli_internal::emitColorModeProgressJson(page, pr, colorModeDone, total, *progressJson);
       });
   *detectedPages = result.detected;
   *detectionCancelled = result.cancelled;
@@ -1832,178 +1208,227 @@ CommandLineRun::ExitCode finalizeRun(
   return exitCode;
 }
 
-/** Validates PreviewOptions and resolves the target preview directory. */
-bool validatePreviewOptions(const CommandLineRun::PreviewOptions& options, QString* previewDir, QTextStream& err) {
-  if (options.previewFolder.trimmed().isEmpty()) {
-    return reject(err, CommandLineRun::tr("The folder after --render-preview is empty."));
-  }
-  *previewDir = QFileInfo(options.previewFolder).absoluteFilePath();
-  const QString pathReason = path_names::invalidNewPathReason(*previewDir);
-  if (!pathReason.isEmpty()) {
-    return reject(err, pathReason);
-  }
-  if (options.maxSize < 64) {
-    return reject(err, CommandLineRun::tr("The size after --preview-size must be at least 64 pixels."));
-  }
-  return true;
+int filterIndexForLastStep(CommandLineRun::Options::LastStep step) {
+  return step >= CommandLineRun::Options::FIX_ORIENTATION && step <= CommandLineRun::Options::OUTPUT
+             ? static_cast<int>(step)
+             : StageSequence::outputFilterIdx();
 }
 
-QString previewSideSuffix(const PageId::SubPage subPage) {
-  if (subPage == PageId::LEFT_PAGE) {
-    return QStringLiteral("_L");
+/** Temporarily overrides ThreadBudget::maxThreads() for the lifetime of one CLI run. */
+class ThreadBudgetGuard {
+ public:
+  explicit ThreadBudgetGuard(const std::optional<int> threads) {
+    if (threads) {
+      m_previous = ThreadBudget::maxThreads();
+      ThreadBudget::setMaxThreads(*threads);
+    }
   }
-  if (subPage == PageId::RIGHT_PAGE) {
-    return QStringLiteral("_R");
+  ~ThreadBudgetGuard() {
+    if (m_previous) {
+      ThreadBudget::setMaxThreads(*m_previous);
+    }
   }
-  return QString();
-}
+  ThreadBudgetGuard(const ThreadBudgetGuard&) = delete;
+  ThreadBudgetGuard& operator=(const ThreadBudgetGuard&) = delete;
 
-/** Renders and saves one preview image, returning its manifest entry or nullopt on failure. */
-std::optional<QJsonObject> renderSinglePreviewPage(const ProjectSession& session,
-                                                   const PageInfo& page,
-                                                   const int pageIndex,
-                                                   const QString& previewDir,
-                                                   const CommandLineRun::PreviewOptions& options,
-                                                   const PreviewRenderer::Options& renderOpts,
-                                                   QTextStream& err) {
-  const PreviewRenderer::Result res = PreviewRenderer::render(session, page, renderOpts);
-  if (!res.ok()) {
-    err << pageName(page.id()) << ": " << res.error << Qt::endl;
-    return std::nullopt;
-  }
-  const QString stem = QFileInfo(page.imageId().filePath()).completeBaseName();
-  const QString sideSuffix = previewSideSuffix(page.id().subPage());
-  const QString stepStr = PreviewRenderer::stepName(res.renderedStep);
-  const QString fileName
-      = QStringLiteral("%1_%2%3_%4.png").arg(pageIndex, 4, 10, QLatin1Char('0')).arg(stem, sideSuffix, stepStr);
-  const QString previewPath = QDir(previewDir).filePath(fileName);
-  if (!res.image.save(previewPath, "PNG")) {
-    err << CommandLineRun::tr("Unable to write preview image: %1").arg(nativePath(previewPath)) << Qt::endl;
-    return std::nullopt;
-  }
-  QJsonObject entry = pageIdentity(page);
-  entry["pageIndex"] = pageIndex;
-  entry["step"] = stepStr;
-  entry["overlay"] = options.overlay && (res.renderedStep != PreviewRenderer::FIX_ORIENTATION)
-                     && (res.renderedStep != PreviewRenderer::OUTPUT);
-  entry["width"] = res.image.width();
-  entry["height"] = res.image.height();
-  entry["previewFile"] = nativePath(previewPath);
-  return entry;
-}
-
-/** Validates ContactSheetOptions and resolves the target output file path. */
-bool validateContactSheetOptions(const CommandLineRun::ContactSheetOptions& options,
-                                 QString* outFilePath,
-                                 QTextStream& err) {
-  if (options.outputFile.trimmed().isEmpty()) {
-    return reject(err, CommandLineRun::tr("The file after --render-contact-sheet is empty."));
-  }
-  *outFilePath = QFileInfo(options.outputFile).absoluteFilePath();
-  const QString pathReason = path_names::invalidNewPathReason(*outFilePath);
-  if (!pathReason.isEmpty()) {
-    return reject(err, pathReason);
-  }
-  if (options.columns < 1) {
-    return reject(err, CommandLineRun::tr("The column count after --contact-cols must be at least 1."));
-  }
-  if (options.tileSize < 64) {
-    return reject(err, CommandLineRun::tr("The tile size after --preview-size must be at least 64 pixels."));
-  }
-  return true;
-}
-
-/** Validates RelinkOptions before accessing the project file. */
-bool validateRelinkOptions(const CommandLineRun::RelinkOptions& options, QTextStream& err) {
-  if (options.projectFile.trimmed().isEmpty()) {
-    return reject(err, CommandLineRun::tr("The project file path is empty."));
-  }
-  if (!options.projectFile.endsWith(QStringLiteral(".ScanTailor"), Qt::CaseInsensitive)) {
-    return reject(err, CommandLineRun::tr("The project file must end with .ScanTailor: %1").arg(options.projectFile));
-  }
-  if (!validateSaveAsTarget(options.saveAs, options.saveProject, err)) {
-    return false;
-  }
-  if (options.outputFolder) {
-    if (options.outputFolder->trimmed().isEmpty()) {
-      return reject(err, CommandLineRun::tr("The folder after --output-folder is empty."));
-    }
-    const QString absOut = QFileInfo(*options.outputFolder).absoluteFilePath();
-    const QFileInfo outInfo(absOut);
-    if (outInfo.exists() && !outInfo.isDir()) {
-      return reject(err, CommandLineRun::tr("The output folder can't be written to: %1").arg(nativePath(absOut)));
-    }
-    const QString reason = path_names::invalidNewPathReason(absOut);
-    if (!reason.isEmpty()) {
-      return reject(err, reason);
-    }
-  }
-  for (const auto& [oldPrefix, newPrefix] : options.prefixMappings) {
-    if (oldPrefix.trimmed().isEmpty() || newPrefix.trimmed().isEmpty()) {
-      return reject(err, CommandLineRun::tr("Relink prefix mappings must have non-empty old and new paths."));
-    }
-    if (RelinkablePath::normalize(oldPrefix).isEmpty() || RelinkablePath::normalize(newPrefix).isEmpty()
-        || !QDir::isAbsolutePath(newPrefix)) {
-      return reject(err,
-                    CommandLineRun::tr("Invalid path in --relink-prefix mapping: %1=%2").arg(oldPrefix, newPrefix));
-    }
-  }
-  return true;
-}
+ private:
+  std::optional<int> m_previous;
+};
 
 }  // namespace
 
-bool CommandLineRun::parseFormats(const QString& list, ProcessingOptions::Formats* formats) {
-  ProcessingOptions::Formats parsed;
-  parsed.pdf = false;
-  static const QRegularExpression separator(QStringLiteral("[,+]"));
-  for (const QString& name : list.split(separator)) {
-    if (!project_json::enableFormat(parsed, name)) {
-      return false;
-    }
+namespace cli_internal {
+
+bool reject(QTextStream& err, const QString& message) {
+  err << message << Qt::endl;
+  return false;
+}
+
+std::unique_ptr<DefaultParamsProfileManager> profileManager(const QString& folder) {
+  return folder.isEmpty() ? std::make_unique<DefaultParamsProfileManager>()
+                          : std::make_unique<DefaultParamsProfileManager>(folder);
+}
+
+QString projectNotSavableMessage(const QString& projectFile) {
+  return CommandLineRun::tr(
+             "The project file can't be saved: %1. Its folder must take new files, and the file must "
+             "not be read-only.")
+      .arg(nativePath(projectFile));
+}
+
+bool checkProjectTarget(const QString& path, QTextStream& err) {
+  const QDir folder = QFileInfo(path).absoluteDir();
+  if (!folder.exists()) {
+    return reject(
+        err,
+        CommandLineRun::tr("The folder of the project file doesn't exist: %1").arg(nativePath(folder.absolutePath())));
   }
-  *formats = parsed;
+  if (!path_names::canWriteFile(path)) {
+    return reject(err, projectNotSavableMessage(path));
+  }
   return true;
 }
 
-bool CommandLineRun::validatePageSpec(const QString& spec, QString* error) {
-  return page_spec::validate(spec, error);
-}
-
-bool CommandLineRun::resolvePageSpec(const QString& spec,
-                                     const PageSequence& pages,
-                                     std::set<PageId>* selected,
-                                     QString* error) {
-  return page_spec::resolve(spec, pages, selected, error);
-}
-
-QString CommandLineRun::Options::stepName(const LastStep step) {
-  if (step == EXPORT) {
-    return QStringLiteral("export");
+std::unique_ptr<ProjectReader> readProject(const QString& path, QTextStream& err) {
+  auto result = ProjectReader::readFile(path);
+  if (result.error != ProjectReader::FileError::NONE) {
+    err << nativePath(path) << ": " << ProjectReader::errorMessage(result.error) << Qt::endl;
+    return nullptr;
   }
-  return step >= FIX_ORIENTATION && step <= OUTPUT ? PreviewRenderer::stepName(static_cast<PreviewRenderer::Step>(step))
-                                                   : QString();
+  return std::move(result.reader);
 }
 
-bool CommandLineRun::Options::parseLastStep(const QString& name, LastStep* step) {
-  if (name == QLatin1String("export")) {
-    *step = EXPORT;
+bool checkReadableProject(const ProjectReader& reader, const bool allowEmptyProject, QTextStream& err) {
+  const ProjectReader::OpenDiagnostics diag = reader.inspect();
+  if (!diag.uncPaths.isEmpty()) {
+    QStringList shown;
+    const int limit = std::min<int>(static_cast<int>(diag.uncPaths.size()), 5);
+    for (int i = 0; i < limit; ++i) {
+      shown << nativePath(diag.uncPaths.at(i));
+    }
+    QString listed = shown.join(QStringLiteral(", "));
+    if (diag.uncPaths.size() > limit) {
+      listed += QStringLiteral(" (+%1)").arg(diag.uncPaths.size() - limit);
+    }
+    err << CommandLineRun::tr("Warning: project references network (UNC) paths: %1").arg(listed) << Qt::endl;
+  }
+  // The app asks what to do with these; here they are left to the app.
+  if (diag.olderVersion) {
+    return reject(
+        err, CommandLineRun::tr(
+                 "The project was saved by ScanTailor Advanced or an older version of ScanTailor OCR. Open it once "
+                 "in ScanTailor OCR and save it there, then it can be processed here."));
+  }
+  // Saved here, the project would lose these images from the file without a word.
+  if (diag.damagedImages > 0) {
+    return reject(
+        err, CommandLineRun::tr(
+                 "The project file is damaged: %n image(s) can't be read. Open the project in ScanTailor OCR, which "
+                 "offers a backup copy, and save it there, then it can be processed here.",
+                 nullptr, diag.damagedImages));
+  }
+  if (!allowEmptyProject && diag.emptyProject) {
+    return reject(err, CommandLineRun::tr("The project has no images."));
+  }
+  return true;
+}
+
+std::optional<ProjectSession> loadExistingProject(const ProjectReader& reader,
+                                                  QTextStream& err,
+                                                  ProjectSession::LoadMode mode,
+                                                  const CommandLineRun::Options* runOptions,
+                                                  const ProjectEditApplier::Document* editDoc,
+                                                  QTextStream* out,
+                                                  QStringList* fixedFilesOut,
+                                                  CommandLineRun::ExitCode* errorExit) {
+  const bool allowEmptyProject = (runOptions != nullptr) && !runOptions->insertImages.isEmpty();
+  if (!checkReadableProject(reader, allowEmptyProject, err)) {
+    return std::nullopt;
+  }
+
+  const bool hasApplyDpiEdits
+      = editDoc
+        && std::any_of(editDoc->imageEdits.begin(), editDoc->imageEdits.end(),
+                       [](const ProjectEditApplier::ImageEditEntry& entry) { return entry.patches.dpi.has_value(); });
+  const bool hasDpiFix = runOptions && runOptions->dpiFix.has_value();
+  if (hasApplyDpiEdits || hasDpiFix) {
+    std::vector<ImageFileInfo> files = reader.pages()->toImageFileInfo();
+    if (hasApplyDpiEdits) {
+      QString applyDpiError;
+      if (!ProjectEditApplier::applyImageDpisToFiles(*editDoc, &files, &applyDpiError)) {
+        err << applyDpiError << Qt::endl;
+        if (errorExit) {
+          *errorExit = CommandLineRun::USAGE_ERROR;
+        }
+        return std::nullopt;
+      }
+    }
+    if (hasDpiFix && out) {
+      QStringList fixedFiles;
+      if (!validateAndApplyDpi(*runOptions, *out, err, files, &fixedFiles)) {
+        return std::nullopt;
+      }
+      if (fixedFilesOut != nullptr) {
+        *fixedFilesOut = std::move(fixedFiles);
+      }
+    }
+    reader.pages()->updateMetadataFrom(files);
+  }
+
+  const QStringList noDpi = project_files::inspectDpis(*reader.pages()).missingOrTooSmallFiles;
+  if (!noDpi.isEmpty()) {
+    err << CommandLineRun::tr(
+        "The resolution (DPI) of these images is missing or implausible. Set it once in ScanTailor OCR, "
+        "then the project can be processed here:")
+        << Qt::endl;
+    for (const QString& file : noDpi) {
+      err << "  " << nativePath(file) << Qt::endl;
+    }
+    return std::nullopt;
+  }
+  // The fallback fills in what a project of 1.0.9 to 1.0.12 lacks.
+  return ProjectSession::load(reader, DefaultParams(), mode, false);
+}
+
+bool checkProjectPaths(const ProjectSession& session, QTextStream& err) {
+  const ProjectPages& pages = *session.pages;
+  const QString outDir = session.outFileNameGen.outDir();
+  if (project_files::allImagesExist(pages)
+      && (QDir(outDir).exists() || project_files::isProjectInPlace(pages, outDir, QString()))) {
     return true;
   }
-  PreviewRenderer::Step parsed;
-  if (!PreviewRenderer::parseStep(name, &parsed)) {
-    return false;
-  }
-  *step = static_cast<LastStep>(parsed);
-  return true;
+  return reject(err,
+                CommandLineRun::tr(
+                    "The output folder or some images of the project are missing, for example because the project was "
+                    "moved. Open it in ScanTailor OCR, relink it there and save it, then it can be processed here."));
 }
+
+std::optional<ProjectSession> openReadOnlySession(const QString& projectFile,
+                                                  const std::optional<QString>& pagesSpec,
+                                                  QTextStream& err,
+                                                  std::set<PageId>* selectedPagesOut,
+                                                  CommandLineRun::ExitCode* earlyExit) {
+  if (pagesSpec) {
+    QString specError;
+    if (!CommandLineRun::validatePageSpec(*pagesSpec, &specError)) {
+      err << specError << Qt::endl;
+      *earlyExit = CommandLineRun::USAGE_ERROR;
+      return std::nullopt;
+    }
+  }
+
+  const auto reader = readProject(projectFile, err);
+  if (!reader) {
+    *earlyExit = CommandLineRun::PROJECT_UNUSABLE;
+    return std::nullopt;
+  }
+  std::optional<ProjectSession> session
+      = loadExistingProject(*reader, err, ProjectSession::LoadMode::WithoutSideEffects);
+  if (!session || !checkProjectPaths(*session, err)) {
+    *earlyExit = CommandLineRun::PROJECT_UNUSABLE;
+    return std::nullopt;
+  }
+
+  if (pagesSpec) {
+    QString specError;
+    if (!CommandLineRun::resolvePageSpec(*pagesSpec, session->pages->toPageSequence(PAGE_VIEW), selectedPagesOut,
+                                         &specError)) {
+      err << specError << Qt::endl;
+      *earlyExit = CommandLineRun::USAGE_ERROR;
+      return std::nullopt;
+    }
+  }
+  return session;
+}
+
+}  // namespace cli_internal
 
 CommandLineRun::ExitCode CommandLineRun::run(const Options& options,
                                              QTextStream& out,
                                              QTextStream& err,
                                              const std::atomic<bool>& cancel,
                                              QTextStream* progressJson) {
-  if (!validateRunOptions(options, err)) {
+  if (!cli_internal::validateRunOptions(options, err)) {
     return USAGE_ERROR;
   }
   std::optional<ProjectEditApplier::Document> editDoc;
@@ -2017,7 +1442,7 @@ CommandLineRun::ExitCode CommandLineRun::run(const Options& options,
   const QString targetProjectFile = options.saveAs ? QFileInfo(*options.saveAs).absoluteFilePath() : sourceProjectFile;
   QString exportBase;
   ProcessingOptions::Formats formats;
-  if (!checkExportOptions(options, targetProjectFile, &exportBase, &formats, err)) {
+  if (!cli_internal::checkExportOptions(options, targetProjectFile, &exportBase, &formats, err)) {
     return USAGE_ERROR;
   }
   // Only now that all usage checks passed does the budget of this run replace the program's one.
@@ -2092,7 +1517,7 @@ CommandLineRun::ExitCode CommandLineRun::run(const Options& options,
   const StageSequence& stages = *session->stages;
   const QSizeF aggregateBefore = stages.pageLayoutFilter()->settings()->getAggregateHardSizeMM();
   const StageSequence::ProgressCallback progress
-      = makeStageProgressCallback(stages, session->outFileNameGen, out, cancel, progressJson);
+      = cli_internal::makeStageProgressCallback(stages, session->outFileNameGen, out, cancel, progressJson);
   const int runLastFilterIdx = filterIndexForLastStep(options.lastStep);
 
   std::vector<std::pair<ImageId, fix_orientation::OrientationDetection::PageResult>> detectedOrientations;
@@ -2137,260 +1562,4 @@ CommandLineRun::ExitCode CommandLineRun::run(const Options& options,
   return finalizeRun(options, targetProjectFile, usedProfile, exportBase, exportPaths, formats, *session, selectedPages,
                      aggregateSizeChanged, applyReport, processed, cancelled, passedOver, detectedPages,
                      detectedOrientations, fixedFiles, out, err, cancel, progressJson);
-}
-
-CommandLineRun::ExitCode CommandLineRun::profileList(QTextStream& out, QTextStream&, const QString& profileDir) {
-  QJsonObject root;
-  root["schemaVersion"] = 1;
-
-  // The profile a run without --profile takes, only when it is readable.
-  const std::optional<QString> programProfile = DefaultParamsProvider::getInstance().readableProfileName();
-  if (programProfile) {
-    root["profile"] = *programProfile;
-  }
-
-  QJsonArray profiles;
-  const std::unique_ptr<DefaultParamsProfileManager> manager = profileManager(profileDir);
-  for (const DefaultParamsProfileManager::ProfileEntry& item : manager->listAvailableProfiles()) {
-    QJsonObject entry;
-    entry["name"] = item.name;
-    entry["source"] = item.builtin ? QStringLiteral("built-in") : QStringLiteral("file");
-    profiles.append(entry);
-  }
-  root["profiles"] = profiles;
-
-  out << QJsonDocument(root).toJson(QJsonDocument::Indented);
-  return SUCCESS;
-}
-
-CommandLineRun::ExitCode CommandLineRun::projectInfo(const QString& projectFile,
-                                                     QTextStream& out,
-                                                     QTextStream& err,
-                                                     const std::optional<QString>& pagesSpec) {
-  std::set<PageId> selectedPages;
-  ExitCode earlyExit = SUCCESS;
-  const std::optional<ProjectSession> session
-      = openReadOnlySession(projectFile, pagesSpec, err, &selectedPages, &earlyExit);
-  if (!session) {
-    return earlyExit;
-  }
-  project_info::writeProjectInfo(projectFile, *session, pagesSpec ? &selectedPages : nullptr, out);
-  return SUCCESS;
-}
-
-CommandLineRun::ExitCode CommandLineRun::renderPreview(const PreviewOptions& options,
-                                                       QTextStream& out,
-                                                       QTextStream& err) {
-  QString previewDir;
-  if (!validatePreviewOptions(options, &previewDir, err)) {
-    return USAGE_ERROR;
-  }
-  std::set<PageId> selectedPages;
-  ExitCode earlyExit = SUCCESS;
-  const std::optional<ProjectSession> session
-      = openReadOnlySession(options.projectFile, options.pages, err, &selectedPages, &earlyExit);
-  if (!session) {
-    return earlyExit;
-  }
-  if (!QDir().mkpath(previewDir)) {
-    err << tr("Unable to create the preview folder: %1").arg(nativePath(previewDir)) << Qt::endl;
-    return PROJECT_UNUSABLE;
-  }
-
-  PreviewRenderer::Options renderOpts;
-  renderOpts.step = options.step;
-  renderOpts.maxSize = options.maxSize;
-  renderOpts.overlay = options.overlay;
-
-  QJsonArray previews;
-  bool anyFailed = false;
-  int pageIndex = 0;
-  for (const PageInfo& page : session->pages->toPageSequence(PAGE_VIEW)) {
-    ++pageIndex;
-    if (options.pages && !isPageInSelection(page.id(), &selectedPages)) {
-      continue;
-    }
-    if (const std::optional<QJsonObject> entry
-        = renderSinglePreviewPage(*session, page, pageIndex, previewDir, options, renderOpts, err)) {
-      previews.append(*entry);
-    } else {
-      anyFailed = true;
-    }
-  }
-
-  QJsonObject root;
-  root["schemaVersion"] = 1;
-  root["projectFile"] = nativePath(options.projectFile);
-  root["previewFolder"] = nativePath(previewDir);
-  root["previews"] = previews;
-  out << QJsonDocument(root).toJson(QJsonDocument::Indented);
-  return anyFailed ? PAGES_FAILED : SUCCESS;
-}
-
-CommandLineRun::ExitCode CommandLineRun::renderContactSheet(const ContactSheetOptions& options,
-                                                            QTextStream& out,
-                                                            QTextStream& err) {
-  QString outFilePath;
-  if (!validateContactSheetOptions(options, &outFilePath, err)) {
-    return USAGE_ERROR;
-  }
-  std::set<PageId> selectedPages;
-  ExitCode earlyExit = SUCCESS;
-  const std::optional<ProjectSession> session
-      = openReadOnlySession(options.projectFile, options.pages, err, &selectedPages, &earlyExit);
-  if (!session) {
-    return earlyExit;
-  }
-
-  std::vector<std::pair<int, PageInfo>> targets;
-  int pageIndex = 0;
-  for (const PageInfo& page : session->pages->toPageSequence(PAGE_VIEW)) {
-    ++pageIndex;
-    if (!options.pages || isPageInSelection(page.id(), &selectedPages)) {
-      targets.emplace_back(pageIndex, page);
-    }
-  }
-
-  PreviewRenderer::ContactSheetOptions sheetOpts;
-  sheetOpts.step = options.step;
-  sheetOpts.columns = options.columns;
-  sheetOpts.tileSize = options.tileSize;
-  sheetOpts.overlay = options.overlay;
-
-  const PreviewRenderer::ContactSheetResult res = PreviewRenderer::renderContactSheet(*session, targets, sheetOpts);
-  if (!res.ok()) {
-    err << res.error << Qt::endl;
-    return PAGES_FAILED;
-  }
-  if (!QDir().mkpath(QFileInfo(outFilePath).absolutePath()) || !res.image.save(outFilePath, "PNG")) {
-    err << tr("Unable to write contact sheet image: %1").arg(nativePath(outFilePath)) << Qt::endl;
-    return PROJECT_UNUSABLE;
-  }
-
-  QJsonArray tiles;
-  for (size_t i = 0; i < res.tiles.size(); ++i) {
-    const auto& t = res.tiles[i];
-    QJsonObject entry = pageIdentity(targets[i].second);
-    entry["pageIndex"] = t.pageIndex;
-    entry["row"] = t.row;
-    entry["col"] = t.col;
-    entry["step"] = PreviewRenderer::stepName(t.renderedStep);
-    entry["width"] = t.width;
-    entry["height"] = t.height;
-    tiles.append(entry);
-  }
-
-  QJsonObject root;
-  root["schemaVersion"] = 1;
-  root["projectFile"] = nativePath(options.projectFile);
-  root["contactSheetFile"] = nativePath(outFilePath);
-  root["columns"] = res.columns;
-  root["rows"] = res.rows;
-  root["width"] = res.image.width();
-  root["height"] = res.image.height();
-  root["tiles"] = tiles;
-  out << QJsonDocument(root).toJson(QJsonDocument::Indented);
-  return SUCCESS;
-}
-
-CommandLineRun::ExitCode CommandLineRun::relinkProject(const RelinkOptions& options,
-                                                       QTextStream& out,
-                                                       QTextStream& err) {
-  if (!validateRelinkOptions(options, err)) {
-    return USAGE_ERROR;
-  }
-
-  const QString targetProjectFile = options.saveAs ? QFileInfo(*options.saveAs).absoluteFilePath()
-                                                   : QFileInfo(options.projectFile).absoluteFilePath();
-
-  ProjectLock projectLock;
-  if (options.saveProject) {
-    if (!checkProjectTarget(targetProjectFile, err)) {
-      return PROJECT_UNUSABLE;
-    }
-    if (options.saveAs || QFileInfo(targetProjectFile).exists()) {
-      ProjectLock::LockInfo holder;
-      if (!projectLock.acquire(targetProjectFile, &holder)) {
-        err << ProjectLock::formatLockedMessage(targetProjectFile, holder) << Qt::endl;
-        return PROJECT_LOCKED;
-      }
-    }
-  }
-
-  const auto reader = readProject(options.projectFile, err);
-  if (!reader) {
-    return PROJECT_UNUSABLE;
-  }
-  if (!checkReadableProject(*reader, false, err)) {
-    return PROJECT_UNUSABLE;
-  }
-
-  ProjectSession session
-      = ProjectSession::load(*reader, DefaultParams(), ProjectSession::LoadMode::WithoutSideEffects, false);
-
-  ProjectRelinker relinker;
-  session.pages->listRelinkablePaths([&](const RelinkablePath& path) { relinker(path); });
-  relinker.addPath(RelinkablePath(session.outFileNameGen.outDir(), RelinkablePath::Dir));
-
-  for (const auto& [oldPrefix, newPrefix] : options.prefixMappings) {
-    ProjectRelinker::Merge merge;
-    if (!relinker.replacePrefix(oldPrefix, newPrefix, &merge)) {
-      if (merge.count > 0) {
-        QString msg = tr("Cannot relink %1 to %2 because multiple images would map to the same file: %3 and %4 -> %5.")
-                          .arg(nativePath(oldPrefix), nativePath(newPrefix), nativePath(merge.origPath1),
-                               nativePath(merge.origPath2), nativePath(merge.newPath));
-        if (merge.count > 1) {
-          msg += QLatin1Char(' ') + tr("%n file(s) would collide in total.", nullptr, merge.count);
-        }
-        err << msg << Qt::endl;
-      } else {
-        err << tr("Cannot relink %1 to %2.").arg(nativePath(oldPrefix), nativePath(newPrefix)) << Qt::endl;
-      }
-      return USAGE_ERROR;
-    }
-  }
-
-  if (options.outputFolder) {
-    relinker.setOutputDir(QFileInfo(*options.outputFolder).absoluteFilePath());
-  }
-
-  const std::shared_ptr<AbstractRelinker> abstractRelinker = relinker.buildRelinker();
-  session.performRelinking(*abstractRelinker, false);
-
-  if (options.saveProject && !session.write(targetProjectFile)) {
-    err << projectNotSavableMessage(targetProjectFile) << Qt::endl;
-    return PROJECT_UNUSABLE;
-  }
-
-  QJsonArray filesArray;
-  int missingCount = 0;
-  int relinkedCount = 0;
-  for (const ProjectRelinker::FileItem& item : relinker.files()) {
-    const bool exists = QFileInfo(item.path).isFile();
-    const bool changed = (item.path != item.origPath);
-    if (!exists) {
-      ++missingCount;
-    }
-    if (changed) {
-      ++relinkedCount;
-    }
-    QJsonObject fileObj;
-    fileObj["origPath"] = nativePath(item.origPath);
-    fileObj["path"] = nativePath(item.path);
-    fileObj["exists"] = exists;
-    fileObj["changed"] = changed;
-    filesArray.append(fileObj);
-  }
-
-  QJsonObject root;
-  root["schemaVersion"] = 1;
-  root["projectFile"] = nativePath(targetProjectFile);
-  root["saved"] = options.saveProject;
-  root["outputFolder"] = nativePath(relinker.outputDir());
-  root["outputFolderExists"] = QFileInfo(relinker.outputDir()).isDir();
-  root["missingCount"] = missingCount;
-  root["relinkedCount"] = relinkedCount;
-  root["files"] = filesArray;
-  out << QJsonDocument(root).toJson(QJsonDocument::Indented);
-  return SUCCESS;
 }
