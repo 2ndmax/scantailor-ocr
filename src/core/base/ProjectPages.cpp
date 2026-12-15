@@ -4,12 +4,14 @@
 #include "ProjectPages.h"
 
 #include <QDebug>
+#include <algorithm>
 #include <boost/multi_index/member.hpp>
 #include <boost/multi_index/ordered_index.hpp>
 #include <boost/multi_index/sequenced_index.hpp>
 #include <boost/multi_index_container.hpp>
 #include <cassert>
 #include <cstdint>
+#include <mutex>
 #include <unordered_map>
 
 #include "AbstractRelinker.h"
@@ -107,6 +109,41 @@ PageSequence ProjectPages::toPageSequence(const PageView view) const {
     }
   }
   return pages;
+}
+
+std::shared_ptr<ProjectPages> ProjectPages::clone() const {
+  auto copy = std::make_shared<ProjectPages>();
+  QMutexLocker locker(&m_mutex);
+  copy->m_images = m_images;
+  std::copy_n(m_subPagesInOrder, 2, copy->m_subPagesInOrder);
+  return copy;
+}
+
+void ProjectPages::commitImages(ProjectPages&& draft) {
+  if (&draft == this) {
+    return;
+  }
+  const auto sameImage = [](const ImageDesc& a, const ImageDesc& b) {
+    return a.id == b.id && a.metadata == b.metadata && a.numSubPages == b.numSubPages
+           && a.leftHalfRemoved == b.leftHalfRemoved && a.rightHalfRemoved == b.rightHalfRemoved;
+  };
+  Qt::LayoutDirection direction;
+  bool directionChanged;
+  {
+    std::scoped_lock lock(m_mutex, draft.m_mutex);
+    direction = draft.m_subPagesInOrder[0] == PageId::LEFT_PAGE ? Qt::LeftToRight : Qt::RightToLeft;
+    directionChanged = m_subPagesInOrder[0] != draft.m_subPagesInOrder[0];
+    if (!directionChanged
+        && std::equal(m_images.begin(), m_images.end(), draft.m_images.begin(), draft.m_images.end(), sameImage)) {
+      return;
+    }
+    initSubPagesInOrder(direction);
+    m_images = std::move(draft.m_images);
+  }
+  if (directionChanged) {
+    emit layoutDirectionChanged(direction);
+  }
+  emit modified();
 }
 
 PageInfo ProjectPages::findImageInfo(const ImageId& id) const {

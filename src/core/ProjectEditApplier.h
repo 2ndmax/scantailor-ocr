@@ -239,8 +239,8 @@ class ProjectEditApplier {
                                     std::set<ImageId>* dpiAppliedImages = nullptr);
 
   /**
-   * Validates image and page selectors before mutating anything, then applies \c project,
-   * \c defaults, \c imageEdits, and \c edits to \p session. On error, \p session is left unmodified.
+   * Resolves image edits on a working copy, then selects pages in the resulting layout.
+   * A rejected document leaves the session, report and output files unchanged.
    * When \p renameOutputFiles is true, changing \c project.layoutDirection also renames existing
    * split-page output files to match the new direction.
    */

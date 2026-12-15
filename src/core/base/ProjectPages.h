@@ -67,6 +67,12 @@ class ProjectPages : public QObject {
 
   PageSequence toPageSequence(PageView view) const;
 
+  /** An independent working copy for edits that may change the logical page sequence. */
+  std::shared_ptr<ProjectPages> clone() const;
+
+  /** Adopt the images of a private working copy, keeping this object's identity and connections. */
+  void commitImages(ProjectPages&& draft);
+
   /** The IMAGE_VIEW entry for one image, or a null PageInfo if absent. */
   PageInfo findImageInfo(const ImageId& id) const;
 

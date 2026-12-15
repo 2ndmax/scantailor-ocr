@@ -11,7 +11,6 @@
 #include "DefaultParams.h"
 #include "Dpi.h"
 #include "ImageFileInfo.h"
-#include "ImageInfo.h"
 #include "ImageTransformation.h"
 #include "Margins.h"
 #include "OrthogonalRotation.h"
@@ -36,7 +35,6 @@
 #include "filters/page_split/PageLayout.h"
 #include "filters/page_split/Params.h"
 #include "filters/page_split/Settings.h"
-#include "filters/page_split/Utils.h"
 #include "filters/select_content/Dependencies.h"
 #include "filters/select_content/DetectionOptions.h"
 #include "filters/select_content/Params.h"
@@ -160,13 +158,8 @@ void applyProjectDefaults(const ProjectEditApplier::ProjectPatch& project, Defau
   }
 }
 
-void applyProjectToSession(const ProjectEditApplier::ProjectPatch& project,
-                           ProjectSession& session,
-                           const bool renameOutputFiles) {
-  if (project.layoutDirection) {
-    session.setLayoutDirection(*project.layoutDirection, renameOutputFiles);
-  }
-  StageSequence& stages = *session.stages;
+void applyProjectSettings(const ProjectEditApplier::ProjectPatch& project, StageSequence& stages) {
+  applyProjectToProcessingOptions(project, *stages.processingOptions());
   if (project.outputSizeOptions) {
     const auto plSettings = stages.pageLayoutFilter()->settings();
     plSettings->setOutputSizeOptions(
@@ -175,7 +168,6 @@ void applyProjectToSession(const ProjectEditApplier::ProjectPatch& project,
   if (project.pageDetection) {
     applyPageDetection(*project.pageDetection, *stages.selectContentFilter()->settings(), MILLIMETRES);
   }
-  applyProjectDefaults(project, *stages.defaultParams());
 }
 
 OrthogonalRotation rotationFromDegrees(const int deg) {
@@ -277,101 +269,33 @@ page_split::LayoutType effectiveSplitLayoutType(const ProjectEditApplier::PageSp
   return fallback;
 }
 
-bool applySingleHalfRemoval(ProjectPages& pages,
-                            const ImageId& imageId,
-                            const PageId::SubPage side,
-                            const bool remove,
-                            QString* error) {
-  const PageInfo info = pages.findImageInfo(imageId);
-  const bool currentlyRemoved = (side == PageId::LEFT_PAGE) ? info.leftHalfRemoved() : info.rightHalfRemoved();
-  if (!remove) {
-    if (currentlyRemoved) {
-      pages.unremovePage(PageId(imageId, side));
-    }
-    return true;
-  }
-  if (currentlyRemoved) {
-    return true;
-  }
-  if (info.imageSubPages() < 2) {
-    if (error) {
-      *error = QStringLiteral("cannot remove half of single-page image \"%1\".").arg(imageId.filePath());
-    }
-    return false;
-  }
-  pages.removePages({PageId(imageId, side)});
-  return true;
-}
-
 bool applyHalfRemoval(ProjectPages& pages,
-                      const ImageId& imageId,
-                      const std::optional<bool> leftHalfRemoved,
-                      const std::optional<bool> rightHalfRemoved,
+                      const ImageId& id,
+                      const ProjectEditApplier::ImagePatches& patch,
                       QString* error) {
-  if (leftHalfRemoved && !*leftHalfRemoved) {
-    applySingleHalfRemoval(pages, imageId, PageId::LEFT_PAGE, false, error);
+  // Restore first so a single edit can switch which half is visible.
+  if (patch.leftHalfRemoved == false) {
+    pages.unremovePage(PageId(id, PageId::LEFT_PAGE));
   }
-  if (rightHalfRemoved && !*rightHalfRemoved) {
-    applySingleHalfRemoval(pages, imageId, PageId::RIGHT_PAGE, false, error);
+  if (patch.rightHalfRemoved == false) {
+    pages.unremovePage(PageId(id, PageId::RIGHT_PAGE));
   }
-  if (leftHalfRemoved && *leftHalfRemoved && !applySingleHalfRemoval(pages, imageId, PageId::LEFT_PAGE, true, error)) {
-    return false;
-  }
-  if (rightHalfRemoved && *rightHalfRemoved
-      && !applySingleHalfRemoval(pages, imageId, PageId::RIGHT_PAGE, true, error)) {
-    return false;
-  }
-  return true;
-}
-
-bool simulateSingleImageLayout(const ProjectEditApplier::ImagePatches& p,
-                               const ProjectEditApplier::Document& doc,
-                               const ImageId& imageId,
-                               ProjectPages& simPages,
-                               std::map<ImageId, OrthogonalRotation>& simRotations,
-                               std::map<ImageId, page_split::LayoutType>& simLayouts,
-                               QString* error) {
-  if (p.dpi) {
-    const PageInfo simInfo = simPages.findImageInfo(imageId);
-    simPages.updateImageMetadata(imageId, ImageMetadata(simInfo.metadata().size(), *p.dpi));
-  }
-  if (p.fixOrientation && p.fixOrientation->rotationDeg) {
-    simRotations[imageId] = rotationFromDegrees(*p.fixOrientation->rotationDeg);
-  }
-  page_split::LayoutType fallback = simLayouts[imageId];
-  if ((fallback == page_split::AUTO_LAYOUT_TYPE) && doc.defaults && doc.defaults->pageSplit
-      && doc.defaults->pageSplit->layoutType) {
-    fallback = *doc.defaults->pageSplit->layoutType;
-  }
-  if (p.pageSplit) {
-    const page_split::LayoutType lt = effectiveSplitLayoutType(*p.pageSplit, fallback);
-    simLayouts[imageId] = lt;
-    if (lt == page_split::TWO_PAGES) {
-      simPages.setLayoutTypeFor(imageId, ProjectPages::TWO_PAGE_LAYOUT);
-    } else if ((lt == page_split::SINGLE_PAGE_UNCUT) || (lt == page_split::PAGE_PLUS_OFFCUT)) {
-      simPages.setLayoutTypeFor(imageId, ProjectPages::ONE_PAGE_LAYOUT);
-    } else {
-      simPages.autoSetLayoutTypeFor(imageId, simRotations[imageId]);
+  const auto remove = [&](PageId::SubPage side) {
+    const PageInfo info = pages.findImageInfo(id);
+    if (side == PageId::LEFT_PAGE ? info.leftHalfRemoved() : info.rightHalfRemoved()) {
+      return true;
     }
-  } else if (p.fixOrientation && p.fixOrientation->rotationDeg && (fallback == page_split::AUTO_LAYOUT_TYPE)) {
-    simPages.autoSetLayoutTypeFor(imageId, simRotations[imageId]);
-  }
-  return applyHalfRemoval(simPages, imageId, p.leftHalfRemoved, p.rightHalfRemoved, error);
-}
-
-bool simulateImageEditLayout(const ResolvedImageEdit& edit,
-                             const ProjectEditApplier::Document& doc,
-                             ProjectPages& simPages,
-                             std::map<ImageId, OrthogonalRotation>& simRotations,
-                             std::map<ImageId, page_split::LayoutType>& simLayouts,
-                             QString* error) {
-  const ProjectEditApplier::ImagePatches& p = edit.patches;
-  for (const ImageId& imageId : edit.targets) {
-    if (!simulateSingleImageLayout(p, doc, imageId, simPages, simRotations, simLayouts, error)) {
+    if (info.imageSubPages() < 2) {
+      if (error) {
+        *error = QStringLiteral("cannot remove half of single-page image \"%1\".").arg(id.filePath());
+      }
       return false;
     }
-  }
-  return true;
+    pages.removePages({PageId(id, side)});
+    return true;
+  };
+  return (!patch.leftHalfRemoved.value_or(false) || remove(PageId::LEFT_PAGE))
+         && (!patch.rightHalfRemoved.value_or(false) || remove(PageId::RIGHT_PAGE));
 }
 
 bool isPageShadowedByDefaults(const ProjectEditApplier::StepPatches& defaults,
@@ -413,13 +337,11 @@ void countDefaultsShadowedPages(const ProjectEditApplier::StepPatches& defaults,
 void applyFixOrientationPatch(const ProjectEditApplier::FixOrientationPatch& fo,
                               const ImageId& imageId,
                               StageSequence& stages,
-                              ProjectEditApplier::ApplyReport* report) {
+                              ProjectEditApplier::ApplyReport& report) {
   if (fo.rotationDeg) {
     const OrthogonalRotation rot = rotationFromDegrees(*fo.rotationDeg);
     stages.fixOrientationFilter()->settings()->applyRotation(imageId, rot);
-    if (report) {
-      report->explicitOrientationImages.insert(imageId);
-    }
+    report.explicitOrientationImages.insert(imageId);
   }
   if (fo.trim) {
     fix_orientation::ImageTrim trim = stages.fixOrientationFilter()->settings()->getTrim(imageId);
@@ -455,22 +377,6 @@ page_split::PageLayout buildPageLayoutFromSplitLines(const QRectF& fullRect,
   return page_split::PageLayout(fullRect, cutter1);
 }
 
-void updatePagesLayoutFromPatch(const ProjectEditApplier::PageSplitPatch& ps,
-                                const ImageId& imageId,
-                                ProjectPages& pages,
-                                StageSequence& stages) {
-  const page_split::LayoutType lt
-      = ps.layoutType.value_or(stages.pageSplitFilter()->settings()->getPageRecord(imageId).combinedLayoutType());
-  if (lt == page_split::TWO_PAGES) {
-    pages.setLayoutTypeFor(imageId, ProjectPages::TWO_PAGE_LAYOUT);
-  } else if ((lt == page_split::SINGLE_PAGE_UNCUT) || (lt == page_split::PAGE_PLUS_OFFCUT)) {
-    pages.setLayoutTypeFor(imageId, ProjectPages::ONE_PAGE_LAYOUT);
-  } else {
-    const OrthogonalRotation rot = stages.fixOrientationFilter()->settings()->getRotationFor(imageId);
-    pages.autoSetLayoutTypeFor(imageId, rot);
-  }
-}
-
 void applyPageSplitPatch(const ProjectEditApplier::PageSplitPatch& ps,
                          const PageInfo& info,
                          ProjectPages& pages,
@@ -480,43 +386,35 @@ void applyPageSplitPatch(const ProjectEditApplier::PageSplitPatch& ps,
   if (ps.detectionMethod) {
     splitSettings->setDetectionMethod(imageId, *ps.detectionMethod);
   }
-  const page_split::Settings::Record existingRecord = splitSettings->getPageRecord(imageId);
+  const auto existing = splitSettings->getPageRecord(imageId);
+  const auto layoutType = effectiveSplitLayoutType(ps, existing.combinedLayoutType());
   page_split::Settings::UpdateAction action;
-  if (ps.layoutType) {
-    action.setLayoutType(*ps.layoutType);
+  if (ps.layoutType || !ps.splitLines.empty()) {
+    action.setLayoutType(layoutType);
   }
-  if (!ps.splitLines.empty()) {
+  if (!ps.splitLines.empty() || (ps.mode == MODE_MANUAL && layoutType == page_split::SINGLE_PAGE_UNCUT)) {
     const auto xform = page_geometry::orientedImage(stages, info, info.metadata().size());
-    const QRectF fullRect = xform.resultingRect();
-    const page_split::LayoutType effectiveLayout = effectiveSplitLayoutType(ps, existingRecord.combinedLayoutType());
-    const page_split::PageLayout layout = buildPageLayoutFromSplitLines(fullRect, effectiveLayout, ps.splitLines);
+    const QRectF rect = xform.resultingRect();
+    const auto layout = ps.splitLines.empty() ? page_split::PageLayout(rect)
+                                              : buildPageLayoutFromSplitLines(rect, layoutType, ps.splitLines);
     const page_split::Dependencies deps(info.metadata().size(), xform.preRotation(), xform.origPreCropArea(),
-                                        effectiveLayout);
-    action.setParams(page_split::Params(layout, deps, ps.mode.value_or(MODE_MANUAL)));
-    if (!ps.layoutType) {
-      action.setLayoutType(effectiveLayout);
-    }
-    splitSettings->updatePage(imageId, action);
-    pages.setLayoutTypeFor(imageId, page_split::Utils::toPageLayoutType(layout));
-    return;
-  }
-  if (ps.mode && (*ps.mode == MODE_AUTO)) {
+                                        layoutType);
+    action.setParams(page_split::Params(layout, deps, MODE_MANUAL));
+  } else if (ps.mode == MODE_AUTO) {
     action.clearParams();
-  } else if (ps.mode && (*ps.mode == MODE_MANUAL)) {
-    const page_split::LayoutType effectiveLayout = ps.layoutType.value_or(existingRecord.combinedLayoutType());
-    if (effectiveLayout == page_split::SINGLE_PAGE_UNCUT) {
-      const auto xform = page_geometry::orientedImage(stages, info, info.metadata().size());
-      const page_split::PageLayout layout(xform.resultingRect());
-      const page_split::Dependencies deps(info.metadata().size(), xform.preRotation(), xform.origPreCropArea(),
-                                          effectiveLayout);
-      action.setParams(page_split::Params(layout, deps, MODE_MANUAL));
-    } else if (existingRecord.params()) {
-      const page_split::Params* existing = existingRecord.params();
-      action.setParams(page_split::Params(existing->pageLayout(), existing->dependencies(), MODE_MANUAL));
-    }
+  } else if (ps.mode == MODE_MANUAL && existing.params()) {
+    auto params = *existing.params();
+    params.setSplitLineMode(MODE_MANUAL);
+    action.setParams(params);
   }
   splitSettings->updatePage(imageId, action);
-  updatePagesLayoutFromPatch(ps, imageId, pages, stages);
+
+  if (layoutType == page_split::AUTO_LAYOUT_TYPE) {
+    pages.autoSetLayoutTypeFor(imageId, stages.fixOrientationFilter()->settings()->getRotationFor(imageId));
+  } else {
+    pages.setLayoutTypeFor(
+        imageId, layoutType == page_split::TWO_PAGES ? ProjectPages::TWO_PAGE_LAYOUT : ProjectPages::ONE_PAGE_LAYOUT);
+  }
 }
 
 void applyDeskewPatch(const ProjectEditApplier::DeskewPatch& dk, const PageId& pid, StageSequence& stages) {
@@ -663,45 +561,105 @@ void applyOutputPatch(const output::Filter::PageSettingsPatch& op,
   }
 }
 
-void applyImageEdit(const ResolvedImageEdit& edit,
-                    ProjectPages& pages,
-                    StageSequence& stages,
-                    ProjectEditApplier::ApplyReport* report) {
-  const ProjectEditApplier::ImagePatches& p = edit.patches;
-  for (const ImageId& imageId : edit.targets) {
-    PageInfo info = pages.findImageInfo(imageId);
-    if (p.dpi) {
-      const ImageMetadata updatedMeta(info.metadata().size(), *p.dpi);
-      pages.updateImageMetadata(imageId, updatedMeta);
-      info = pages.findImageInfo(imageId);
-      if (report) {
-        report->explicitDpiImages.insert(imageId);
-      }
-    }
-    stages.fixOrientationFilter()->loadDefaultSettings(info, stages.defaultParams()->fixOrientation);
-    stages.pageSplitFilter()->loadDefaultSettings(info, stages.defaultParams()->pageSplit);
+// Only the two image filters can change which pages a selector denotes. Copy their
+// settings for each touched image once, preserving the distinction between absent and Auto.
+void copyImageSettings(const StageSequence& from, StageSequence& to, const ImageId& id) {
+  const auto& orientation = from.fixOrientationFilter()->settings();
+  const auto& target = to.fixOrientationFilter()->settings();
+  if (!orientation->isRotationNull(id)) {
+    target->applyRotation(id, orientation->getRotationFor(id));
+  }
+  target->setTrim(id, orientation->getTrim(id));
 
-    if (p.fixOrientation) {
-      applyFixOrientationPatch(*p.fixOrientation, imageId, stages, report);
-    }
-    if (p.pageSplit) {
-      applyPageSplitPatch(*p.pageSplit, info, pages, stages);
-    } else if (p.fixOrientation && p.fixOrientation->rotationDeg) {
-      stages.pageSplitFilter()->pageOrientationUpdate(imageId, rotationFromDegrees(*p.fixOrientation->rotationDeg));
-    }
-    if (p.leftHalfRemoved || p.rightHalfRemoved) {
-      applyHalfRemoval(pages, imageId, p.leftHalfRemoved, p.rightHalfRemoved, nullptr);
-    }
+  const auto& split = from.pageSplitFilter()->settings();
+  const auto& dest = to.pageSplitFilter()->settings();
+  const auto record = split->getPageRecord(id);
+  page_split::Settings::UpdateAction action;
+  if (record.layoutType()) {
+    action.setLayoutType(*record.layoutType());
+  }
+  if (record.params()) {
+    action.setParams(*record.params());
+  } else {
+    action.clearParams();
+  }
+  dest->updatePage(id, action);
+  if (split->isDetectionMethodSet(id)) {
+    dest->setDetectionMethod(id, split->detectionMethod(id));
   }
 }
 
-void applyEditToPages(const ResolvedPageEdit& edit,
-                      const std::map<PageId, PageInfo>& pageInfoById,
-                      StageSequence& stages,
-                      ProjectEditApplier::ApplyReport* report) {
+class ImageEditPlan {
+ public:
+  ImageEditPlan(const std::shared_ptr<ProjectPages>& pages, const StageSequence& source, const DefaultParams& defaults)
+      : m_pages(*pages), m_stages(pages), m_source(source), m_defaults(defaults) {
+    m_stages.pageSplitFilter()->settings()->setLayoutTypeForAllPages(
+        source.pageSplitFilter()->settings()->defaultLayoutType());
+  }
+
+  bool prepare(const std::vector<ProjectEditApplier::ImageEditEntry>& entries, QString* error) {
+    std::vector<ResolvedImageEdit> edits;
+    if (!project_edit_detail::resolveEdits(entries, m_pages.toPageSequence(IMAGE_VIEW), QStringLiteral("imageEdits"),
+                                           edits, error, [](const auto& entry) { return &entry.images; })) {
+      return false;
+    }
+    for (const auto& edit : edits) {
+      for (const auto& id : edit.targets) {
+        if (m_touched.insert(id).second) {
+          copyImageSettings(m_source, m_stages, id);
+        }
+        if (!apply(id, edit.patches, error)) {
+          return false;
+        }
+      }
+    }
+    return true;
+  }
+
+  void commitSettings(StageSequence& stages, ProjectEditApplier::ApplyReport* report) {
+    for (const auto& id : m_touched) {
+      copyImageSettings(m_stages, stages, id);
+    }
+    if (report) {
+      report->explicitDpiImages.merge(m_changes.explicitDpiImages);
+      report->explicitOrientationImages.merge(m_changes.explicitOrientationImages);
+    }
+  }
+
+ private:
+  bool apply(const ImageId& id, const ProjectEditApplier::ImagePatches& patch, QString* error) {
+    PageInfo info = m_pages.findImageInfo(id);
+    if (patch.dpi) {
+      m_pages.updateImageMetadata(id, ImageMetadata(info.metadata().size(), *patch.dpi));
+      info = m_pages.findImageInfo(id);
+      m_changes.explicitDpiImages.insert(id);
+    }
+    m_stages.fixOrientationFilter()->loadDefaultSettings(info, m_defaults.fixOrientation);
+    m_stages.pageSplitFilter()->loadDefaultSettings(info, m_defaults.pageSplit);
+    if (patch.fixOrientation) {
+      applyFixOrientationPatch(*patch.fixOrientation, id, m_stages, m_changes);
+    }
+    if (patch.pageSplit) {
+      applyPageSplitPatch(*patch.pageSplit, info, m_pages, m_stages);
+    } else if (patch.fixOrientation && patch.fixOrientation->rotationDeg) {
+      m_stages.pageSplitFilter()->pageOrientationUpdate(
+          id, m_stages.fixOrientationFilter()->settings()->getRotationFor(id));
+    }
+    return applyHalfRemoval(m_pages, id, patch, error);
+  }
+
+  ProjectPages& m_pages;
+  StageSequence m_stages;
+  const StageSequence& m_source;
+  const DefaultParams& m_defaults;
+  std::set<ImageId> m_touched;
+  ProjectEditApplier::ApplyReport m_changes;
+};
+
+void applyEditToPages(const ResolvedPageEdit& edit, StageSequence& stages, ProjectEditApplier::ApplyReport* report) {
   const ProjectEditApplier::StepPatches& p = edit.patches;
-  for (const PageId& pid : edit.targets) {
-    const PageInfo& info = pageInfoById.at(pid);
+  for (const PageInfo& info : edit.targets) {
+    const PageId& pid = info.id();
     // Ensure uninitialized pages inherit project/profile defaults before applying partial edits.
     stages.loadDefaultSettings(info);
 
@@ -789,68 +747,57 @@ bool ProjectEditApplier::applyToSession(const Document& doc,
                                         QString* error,
                                         const bool renameOutputFiles) {
   StageSequence& stages = *session.stages;
-  const PageSequence allImages = session.pages->toPageSequence(IMAGE_VIEW);
-  const PageSequence initialPages = session.pages->toPageSequence(PAGE_VIEW);
-
-  std::vector<ImageInfo> simImages;
-  simImages.reserve(allImages.numPages());
-  std::map<ImageId, OrthogonalRotation> simRotations;
-  std::map<ImageId, page_split::LayoutType> simLayouts;
-  for (const PageInfo& img : allImages) {
-    simRotations.emplace(img.imageId(), stages.fixOrientationFilter()->settings()->getRotationFor(img.imageId()));
-    simLayouts.emplace(img.imageId(),
-                       stages.pageSplitFilter()->settings()->getPageRecord(img.imageId()).combinedLayoutType());
-    simImages.emplace_back(img.imageId(), img.metadata(), img.imageSubPages(), img.leftHalfRemoved(),
-                           img.rightHalfRemoved());
+  DefaultParams defaults = *stages.defaultParams();
+  if (doc.project) {
+    applyProjectDefaults(*doc.project, defaults);
   }
-  const Qt::LayoutDirection effectiveDir = (doc.project && doc.project->layoutDirection)
-                                               ? *doc.project->layoutDirection
-                                               : session.pages->layoutDirection();
-  ProjectPages simPages(simImages, effectiveDir);
-
-  // Phase 1: resolve all imageEdits and edits (accounting for imageEdits layout changes) before mutating anything.
-  std::vector<ResolvedImageEdit> resolvedImageEdits;
-  if (!project_edit_detail::resolveEdits(doc.imageEdits, allImages, QStringLiteral("imageEdits"), resolvedImageEdits,
-                                         error, [](const auto& entry) { return &entry.images; })) {
-    return false;
+  if (doc.defaults) {
+    applyDefaultsToDefaultParams(*doc.defaults, defaults);
   }
-  for (const ResolvedImageEdit& imgEdit : resolvedImageEdits) {
-    if (!simulateImageEditLayout(imgEdit, doc, simPages, simRotations, simLayouts, error)) {
+
+  auto pages = session.pages;
+  const auto direction = doc.project ? doc.project->layoutDirection : std::nullopt;
+  if (!doc.imageEdits.empty() || (direction && !doc.edits.empty())) {
+    pages = session.pages->clone();
+    if (direction) {
+      pages->setLayoutDirection(*direction);
+    }
+  }
+  std::optional<ImageEditPlan> images;
+  if (!doc.imageEdits.empty()) {
+    images.emplace(pages, stages, defaults);
+    if (!images->prepare(doc.imageEdits, error)) {
       return false;
     }
   }
 
-  std::vector<ResolvedPageEdit> resolvedEdits;
-  if (!project_edit_detail::resolveEdits(doc.edits, simPages.toPageSequence(PAGE_VIEW), QStringLiteral("edits"),
-                                         resolvedEdits, error, [](const auto& entry) { return &entry.pages; })) {
+  std::vector<ResolvedPageEdit> edits;
+  if (!doc.edits.empty()
+      && !project_edit_detail::resolveEdits(doc.edits, pages->toPageSequence(PAGE_VIEW), QStringLiteral("edits"), edits,
+                                            error, [](const auto& entry) { return &entry.pages; })) {
     return false;
   }
 
-  // Phase 2: apply project, defaults, imageEdits, and edits.
+  // Commit only after every selector and half removal has succeeded. No layout decisions are replayed.
+  if (doc.defaults && existingProject && report) {
+    countDefaultsShadowedPages(*doc.defaults, session.pages->toPageSequence(PAGE_VIEW), stages, report);
+  }
   if (doc.project) {
-    applyProjectToProcessingOptions(*doc.project, *stages.processingOptions());
-    applyProjectToSession(*doc.project, session, renameOutputFiles);
+    applyProjectSettings(*doc.project, stages);
   }
-
-  if (doc.defaults) {
-    applyDefaultsToDefaultParams(*doc.defaults, *stages.defaultParams());
-    if (existingProject && report) {
-      countDefaultsShadowedPages(*doc.defaults, initialPages, stages, report);
-    }
+  *stages.defaultParams() = std::move(defaults);
+  if (images) {
+    images->commitSettings(stages, report);
   }
-
-  for (const ResolvedImageEdit& imgEdit : resolvedImageEdits) {
-    applyImageEdit(imgEdit, *session.pages, stages, report);
+  for (const auto& edit : edits) {
+    applyEditToPages(edit, stages, report);
   }
-
-  const PageSequence updatedPages = session.pages->toPageSequence(PAGE_VIEW);
-  std::map<PageId, PageInfo> pageInfoById;
-  for (const PageInfo& info : updatedPages) {
-    pageInfoById.emplace(info.id(), info);
+  // Observers see the final page settings. Output renames are the last side effect.
+  if (images) {
+    session.pages->commitImages(std::move(*pages));
   }
-  for (const ResolvedPageEdit& edit : resolvedEdits) {
-    applyEditToPages(edit, pageInfoById, stages, report);
+  if (direction) {
+    session.setLayoutDirection(*direction, renameOutputFiles);
   }
-
   return true;
 }

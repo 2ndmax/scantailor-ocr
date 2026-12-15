@@ -256,14 +256,14 @@ bool resolveSpecStringSelector(const QString& spec,
   return true;
 }
 
-template <typename Selector, typename Id>
+template <typename Selector, typename Target>
 bool resolveSelectionImpl(const Selector& selector,
                           const PageSequence& sequence,
                           const QString& ctx,
-                          std::vector<Id>* result,
+                          std::vector<Target>* result,
                           QString* error) {
   constexpr bool images = std::is_same_v<Selector, ImageSelector>;
-  std::set<Id> matched;
+  std::set<std::conditional_t<images, ImageId, PageId>> matched;
   if (selector.kind == Selector::SPEC_STRING) {
     if (!resolveSpecStringSelector(selector.specString, sequence, ctx, &matched, error)) {
       return false;
@@ -288,7 +288,7 @@ bool resolveSelectionImpl(const Selector& selector,
         result->push_back(page.imageId());
       }
     } else if (selector.kind == Selector::ALL || matched.count(page.id())) {
-      result->push_back(page.id());
+      result->push_back(page);
     }
   }
   return true;
@@ -304,19 +304,19 @@ bool parsePageSelector(const QJsonValue& val, const QString& ctx, PageSelector* 
   return parseSelectorImpl(val, ctx, out, error);
 }
 
-bool resolveImageSelection(const ImageSelector& selector,
-                           const PageSequence& sequence,
-                           const QString& ctx,
-                           std::vector<ImageId>* result,
-                           QString* error) {
+bool resolveSelection(const ImageSelector& selector,
+                      const PageSequence& sequence,
+                      const QString& ctx,
+                      std::vector<ImageId>* result,
+                      QString* error) {
   return resolveSelectionImpl(selector, sequence, ctx, result, error);
 }
 
-bool resolvePageSelection(const PageSelector& selector,
-                          const PageSequence& sequence,
-                          const QString& ctx,
-                          std::vector<PageId>* result,
-                          QString* error) {
+bool resolveSelection(const PageSelector& selector,
+                      const PageSequence& sequence,
+                      const QString& ctx,
+                      std::vector<PageInfo>* result,
+                      QString* error) {
   return resolveSelectionImpl(selector, sequence, ctx, result, error);
 }
 

@@ -10,6 +10,7 @@
 #include <PageSequence.h>
 #include <PageView.h>
 #include <ProcessingOptions.h>
+#include <ProjectEditApplier.h>
 #include <ProjectFiles.h>
 #include <ProjectPages.h>
 #include <ProjectReader.h>
@@ -17,6 +18,7 @@
 #include <ProjectSession.h>
 #include <RelinkablePath.h>
 #include <StageSequence.h>
+#include <filters/deskew/Settings.h>
 #include <filters/fix_orientation/Settings.h>
 #include <filters/page_layout/Settings.h>
 
@@ -52,6 +54,85 @@ QString createProject(const QTemporaryDir& dir) {
 }  // namespace
 
 BOOST_AUTO_TEST_SUITE(ProjectSessionTestSuite)
+
+BOOST_AUTO_TEST_CASE(edits_resolve_pages_after_rotation_with_an_explicit_auto_layout) {
+  QTemporaryDir dir;
+  BOOST_REQUIRE(dir.isValid());
+  const auto read = ProjectReader::readFile(createProject(dir));
+  BOOST_REQUIRE(read.reader);
+  auto session = ProjectSession::load(*read.reader, DefaultParams(), ProjectSession::LoadMode::WithoutSideEffects);
+  const auto pages = session.pages;
+  const ImageId id = pages->toPageSequence(IMAGE_VIEW).pageAt(0).imageId();
+  int changes = 0;
+  QObject::connect(pages.get(), &ProjectPages::modified, [&] {
+    ++changes;
+    BOOST_CHECK(pages->layoutDirection() == Qt::RightToLeft);
+    BOOST_CHECK(!session.stages->deskewFilter()->settings()->isParamsNull(PageId(id, PageId::LEFT_PAGE)));
+  });
+  page_split::Settings::UpdateAction action;
+  action.setLayoutType(page_split::AUTO_LAYOUT_TYPE);
+  session.stages->pageSplitFilter()->settings()->updatePage(id, action);
+
+  // The new default cannot override the stored Auto. Rotating the portrait scan creates two pages.
+  ProjectEditApplier::Document doc;
+  QString error;
+  BOOST_REQUIRE_MESSAGE(ProjectEditApplier::parse(R"({
+    "schemaVersion":1, "project":{"layoutDirection":"RTL"},
+    "defaults":{"pageSplit":{"layoutType":"single-uncut"}},
+    "imageEdits":[{"images":"1","dpi":400},{"images":"1","fixOrientation":{"rotation":90}}],
+    "edits":[{"pages":"2","deskew":{"angleDeg":2}}]
+  })",
+                                                  &doc, &error),
+                        error.toStdString());
+  ProjectEditApplier::ApplyReport report;
+  BOOST_REQUIRE_MESSAGE(ProjectEditApplier::applyToSession(doc, session, true, &report, &error), error.toStdString());
+  BOOST_CHECK(session.pages == pages);
+  BOOST_CHECK_EQUAL(changes, 1);
+  BOOST_CHECK(session.outFileNameGen.layoutDirection() == Qt::RightToLeft);
+  const PageSequence result = pages->toPageSequence(PAGE_VIEW);
+  BOOST_REQUIRE_EQUAL(result.numPages(), 2);
+  BOOST_CHECK(result.pageAt(1).id() == PageId(id, PageId::LEFT_PAGE));
+  BOOST_CHECK(result.pageAt(1).metadata().dpi() == Dpi(400, 400));
+  const auto params = session.stages->deskewFilter()->settings()->getPageParams(result.pageAt(1).id());
+  BOOST_REQUIRE(params);
+  BOOST_CHECK_EQUAL(params->deskewAngle(), -2.0);
+  BOOST_CHECK_EQUAL(report.explicitOrientationImages.count(id), 1u);
+  BOOST_CHECK_EQUAL(report.explicitDpiImages.count(id), 1u);
+  BOOST_REQUIRE(ProjectEditApplier::applyToSession(doc, session, true, nullptr, &error));
+  BOOST_CHECK_EQUAL(changes, 1);
+}
+
+BOOST_AUTO_TEST_CASE(rejected_edits_leave_session_and_report_untouched) {
+  QTemporaryDir dir;
+  BOOST_REQUIRE(dir.isValid());
+  const QString path = createProject(dir);
+  const auto read = ProjectReader::readFile(path);
+  BOOST_REQUIRE(read.reader);
+  auto session = ProjectSession::load(*read.reader, DefaultParams(), ProjectSession::LoadMode::WithoutSideEffects);
+  BOOST_REQUIRE(session.write(path));
+  int changes = 0;
+  QObject::connect(session.pages.get(), &ProjectPages::modified, [&] { ++changes; });
+  ProjectEditApplier::Document doc;
+  QString error;
+  BOOST_REQUIRE_MESSAGE(ProjectEditApplier::parse(R"({
+    "schemaVersion":1, "project":{"layoutDirection":"RTL"},
+    "defaults":{"deskew":{"angleDeg":3}},
+    "imageEdits":[{"images":"1","dpi":400,"fixOrientation":{"rotation":90}},
+                  {"images":"1","pageSplit":{"layoutType":"two-pages","splitLine":0.5},"leftHalfRemoved":true}],
+    "edits":[{"pages":"1","deskew":{"angleDeg":2}},{"pages":"2","deskew":{"angleDeg":1}}]
+  })",
+                                                  &doc, &error),
+                        error.toStdString());
+  ProjectEditApplier::ApplyReport report;
+  const ImageId prior(QStringLiteral("prior.png"));
+  report.explicitDpiImages.insert(prior);
+  BOOST_CHECK(!ProjectEditApplier::applyToSession(doc, session, true, &report, &error));
+  BOOST_CHECK_MESSAGE(error.contains("edits[1]"), error.toStdString());
+  BOOST_CHECK(session.matchesFile(path));
+  BOOST_CHECK_EQUAL(changes, 0);
+  BOOST_CHECK(report.explicitOrientationImages.empty());
+  BOOST_CHECK(report.explicitDpiImages == std::set<ImageId>{prior});
+}
 
 BOOST_AUTO_TEST_CASE(loading_without_side_effects_leaves_deleted_output_folder_absent) {
   QTemporaryDir dir;

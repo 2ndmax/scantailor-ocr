@@ -9,21 +9,21 @@
 #include <vector>
 
 #include "ImageId.h"
-#include "PageId.h"
+#include "PageInfo.h"
 #include "ProjectEditApplier.h"
 
 class PageSequence;
 
 namespace project_edit_detail {
 
-template <typename Id, typename Patch>
+template <typename Target, typename Patch>
 struct ResolvedEdit {
-  std::vector<Id> targets;
+  std::vector<Target> targets;
   const Patch& patches;
 };
 
 using ResolvedImageEdit = ResolvedEdit<ImageId, ProjectEditApplier::ImagePatches>;
-using ResolvedPageEdit = ResolvedEdit<PageId, ProjectEditApplier::StepPatches>;
+using ResolvedPageEdit = ResolvedEdit<PageInfo, ProjectEditApplier::StepPatches>;
 
 bool parseImageSelector(const QJsonValue& val,
                         const QString& ctx,
@@ -35,39 +35,23 @@ bool parsePageSelector(const QJsonValue& val,
                        ProjectEditApplier::PageSelector* out,
                        QString* error);
 
-bool resolveImageSelection(const ProjectEditApplier::ImageSelector& selector,
-                           const PageSequence& sequence,
-                           const QString& ctx,
-                           std::vector<ImageId>* result,
-                           QString* error);
+bool resolveSelection(const ProjectEditApplier::ImageSelector& selector,
+                      const PageSequence& sequence,
+                      const QString& ctx,
+                      std::vector<ImageId>* result,
+                      QString* error);
 
-bool resolvePageSelection(const ProjectEditApplier::PageSelector& selector,
-                          const PageSequence& sequence,
-                          const QString& ctx,
-                          std::vector<PageId>* result,
-                          QString* error);
+bool resolveSelection(const ProjectEditApplier::PageSelector& selector,
+                      const PageSequence& sequence,
+                      const QString& ctx,
+                      std::vector<PageInfo>* result,
+                      QString* error);
 
-inline bool resolveSelection(const ProjectEditApplier::ImageSelector& selector,
-                             const PageSequence& sequence,
-                             const QString& ctx,
-                             std::vector<ImageId>* result,
-                             QString* error) {
-  return resolveImageSelection(selector, sequence, ctx, result, error);
-}
-
-inline bool resolveSelection(const ProjectEditApplier::PageSelector& selector,
-                             const PageSequence& sequence,
-                             const QString& ctx,
-                             std::vector<PageId>* result,
-                             QString* error) {
-  return resolvePageSelection(selector, sequence, ctx, result, error);
-}
-
-template <typename Entry, typename Id, typename Patch, typename Select>
+template <typename Entry, typename Target, typename Patch, typename Select>
 bool resolveEdits(const std::vector<Entry>& edits,
                   const PageSequence& sequence,
                   const QString& key,
-                  std::vector<ResolvedEdit<Id, Patch>>& result,
+                  std::vector<ResolvedEdit<Target, Patch>>& result,
                   QString* error,
                   Select select) {
   result.reserve(edits.size());
@@ -77,7 +61,7 @@ bool resolveEdits(const std::vector<Entry>& edits,
       continue;
     }
     const QString ctx = QStringLiteral("%1[%2]").arg(key).arg(i);
-    std::vector<Id> targets;
+    std::vector<Target> targets;
     if (!resolveSelection(*selector, sequence, ctx, &targets, error)) {
       return false;
     }
