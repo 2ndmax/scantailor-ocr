@@ -20,6 +20,7 @@
 #include <stdexcept>
 #include <thread>
 
+#include "ImageFileInfo.h"
 #include "ImageLoadErrors.h"
 #include "ImageLoader.h"
 #include "OcrEngine.h"
@@ -27,6 +28,7 @@
 #include "OcrTextOutputs.h"
 #include "PdfImageEncoder.h"
 #include "ProcessingOptions.h"
+#include "ProjectPages.h"
 #include "ThreadBudget.h"
 
 namespace {
@@ -765,6 +767,80 @@ ExportPaths ExportPaths::forPdfFile(const QString& pdfFile) {
   return paths;
 }
 
+QStringList ExportPaths::selectedFiles(const ProcessingOptions::Formats& formats) const {
+  QStringList files;
+  if (formats.pdf) {
+    files.push_back(pdf);
+  }
+  if (formats.txt) {
+    files.push_back(txt);
+  }
+  if (formats.hocr) {
+    files.push_back(hocr);
+  }
+  return files;
+}
+
+QStringList ExportPaths::selectedOutputs(const ProcessingOptions::Formats& formats) const {
+  QStringList outputs = selectedFiles(formats);
+  if (formats.alto) {
+    outputs.push_back(altoDir);
+  }
+  return outputs;
+}
+
+ExportPaths::ProjectCollision ExportPaths::checkProjectCollision(const ProcessingOptions::Formats& formats,
+                                                                 const QString& projectFile,
+                                                                 const ProjectPages* pages) const {
+  const std::vector<ImageFileInfo> images = (pages != nullptr) ? pages->toImageFileInfo() : std::vector<ImageFileInfo>{};
+  const auto replaces = [&](const QString& path, const bool asFolderOfTheFile) -> ProjectCollision {
+    const QFileInfo target(path);
+    const auto hits = [&](const QFileInfo& file) {
+      const QFileInfo other = asFolderOfTheFile ? QFileInfo(file.absolutePath()) : file;
+      return target.exists() && other.exists() && (target == other);
+    };
+    if (!projectFile.isEmpty() && hits(QFileInfo(projectFile))) {
+      return {ProjectCollision::Kind::PROJECT_FILE, path};
+    }
+    for (const ImageFileInfo& file : images) {
+      if (hits(file.fileInfo())) {
+        return {ProjectCollision::Kind::PROJECT_IMAGE, path};
+      }
+    }
+    return {};
+  };
+
+  for (const QString& file : selectedFiles(formats)) {
+    if (const ProjectCollision collision = replaces(file, false); collision.exists()) {
+      return collision;
+    }
+  }
+  if (formats.alto) {
+    if (const ProjectCollision collision = replaces(altoDir, false); collision.exists()) {
+      return collision;
+    }
+    // The ALTO folder is replaced as a whole, with everything in it.
+    if (const ProjectCollision collision = replaces(altoDir, true); collision.exists()) {
+      return collision;
+    }
+  }
+  return {};
+}
+
+QString ExportPaths::collisionMessage(const ProjectCollision& collision) {
+  switch (collision.kind) {
+    case ProjectCollision::Kind::NONE:
+      return QString();
+    case ProjectCollision::Kind::PROJECT_FILE:
+      return ExportJob::tr("The export would replace the project file: %1")
+          .arg(QDir::toNativeSeparators(collision.targetPath));
+    case ProjectCollision::Kind::PROJECT_IMAGE:
+      return ExportJob::tr("The export would replace an image of the project: %1")
+          .arg(QDir::toNativeSeparators(collision.targetPath));
+  }
+  return QString();
+}
+
 ExportOptions ExportOptions::fromProject(const ProcessingOptions& options) {
   ExportOptions result;
   result.formats = options.formats;
@@ -788,6 +864,13 @@ ExportOptions::OcrSetup ExportOptions::setUpOcr(const QStringList& languages, co
   ocrLanguages = languages.join('+');
   ocrPageLayout = pageLayout;
   return OcrSetup::DONE;
+}
+
+QString ExportOptions::ocrNotGatheredMessage(const QString& detail, const QString& separator) {
+  const QString base = ExportJob::tr(
+      "The files of the selected languages are in different folders, and they could not be "
+      "copied into one folder, which text recognition needs.");
+  return detail.isEmpty() ? base : (base + separator + detail);
 }
 
 ExportJob::ExportJob(std::vector<ExportPage> pages, const ExportPaths& paths, const ExportOptions& options)

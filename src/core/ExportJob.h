@@ -15,6 +15,7 @@
 #include "ProcessingOptions.h"
 
 struct OcrPageTexts;
+class ProjectPages;
 
 /** Where the formats of an export go. */
 struct ExportPaths {
@@ -37,6 +38,31 @@ struct ExportPaths {
 
   /** For callers that are given a PDF file: the other formats go beside it, under the same name. */
   static ExportPaths forPdfFile(const QString& pdfFile);
+
+  /** The selected single-file outputs (PDF, TXT, hOCR) in canonical order, without the ALTO folder. */
+  QStringList selectedFiles(const ProcessingOptions::Formats& formats) const;
+
+  /** All selected outputs (PDF, TXT, hOCR, ALTO folder) in canonical order. */
+  QStringList selectedOutputs(const ProcessingOptions::Formats& formats) const;
+
+  struct ProjectCollision {
+    enum class Kind { NONE, PROJECT_FILE, PROJECT_IMAGE };
+    Kind kind = Kind::NONE;
+    QString targetPath;
+
+    bool exists() const { return kind != Kind::NONE; }
+  };
+
+  /**
+   * Whether exporting \p formats to these paths would replace \p projectFile or one of the images
+   * of \p pages (including replacing their parent folder as the ALTO folder).
+   */
+  ProjectCollision checkProjectCollision(const ProcessingOptions::Formats& formats,
+                                         const QString& projectFile,
+                                         const ProjectPages* pages) const;
+
+  /** Human-readable error message for a non-NONE collision; empty for NONE. */
+  static QString collisionMessage(const ProjectCollision& collision);
 };
 
 struct ExportOptions {
@@ -86,6 +112,10 @@ struct ExportOptions {
    * receives the reason.
    */
   OcrSetup setUpOcr(const QStringList& languages, int pageLayout, QString* error);
+
+  /** Explains why OcrSetup::NOT_GATHERED occurred, optionally followed by \p detail. */
+  static QString ocrNotGatheredMessage(const QString& detail = QString(),
+                                       const QString& separator = QStringLiteral(" "));
 };
 
 class OcrEngine;

@@ -175,4 +175,25 @@ BOOST_AUTO_TEST_CASE(detection_is_dpi_independent_and_works_without_output_files
   BOOST_CHECK(res600.detected[0].second == res300.detected[0].second);
 }
 
+BOOST_AUTO_TEST_CASE(summary_formats_counts_and_optional_notices) {
+  output::ColorModeDetection::Result clean;
+  clean.blackAndWhite = 2;
+  clean.colorGrayscale = 1;
+  clean.mixed = 3;
+  BOOST_CHECK(output::ColorModeDetection::summary(clean)
+              == QLatin1String("Color mode detected for 6 page(s): 2 black and white, 1 color / grayscale, 3 mixed."));
+
+  output::ColorModeDetection::Result partial = clean;
+  partial.skipped = 2;
+  partial.failed = 1;
+  partial.cancelled = true;
+  const QString fullText = output::ColorModeDetection::summary(partial);
+  BOOST_CHECK(fullText.contains(
+      QLatin1String("Color mode detected for 6 page(s): 2 black and white, 1 color / grayscale, 3 mixed.\n\n")));
+  BOOST_CHECK(fullText.contains(
+      QLatin1String("2 page(s) skipped because the steps before Output have not been done yet.\n\n")));
+  BOOST_CHECK(fullText.contains(QLatin1String("1 page(s) could not be loaded.\n\n")));
+  BOOST_CHECK(fullText.endsWith(QLatin1String("The detection was canceled.")));
+}
+
 BOOST_AUTO_TEST_SUITE_END()

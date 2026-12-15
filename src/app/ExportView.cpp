@@ -658,6 +658,11 @@ void ExportView::setDefaultBase(const QString& base) {
   }
 }
 
+void ExportView::setProjectContext(const QString& projectFile, std::shared_ptr<ProjectPages> pages) {
+  m_projectFile = projectFile;
+  m_projectPages = std::move(pages);
+}
+
 bool ExportView::isRunning() const {
   return (m_thread != nullptr) || m_starting;
 }
@@ -795,9 +800,8 @@ QString ExportView::exportBase(QString* problem) const {
 
 QStringList ExportView::existingOutputs(const ExportPaths& paths, const ProcessingOptions::Formats& formats) const {
   QStringList existing;
-  for (const auto& [chosen, file] :
-       {std::pair(formats.pdf, paths.pdf), std::pair(formats.txt, paths.txt), std::pair(formats.hocr, paths.hocr)}) {
-    if (chosen && QFileInfo::exists(file)) {
+  for (const QString& file : paths.selectedFiles(formats)) {
+    if (QFileInfo::exists(file)) {
       existing.push_back(QFileInfo(file).fileName());
     }
   }
@@ -920,10 +924,7 @@ bool ExportView::prepareOcrExportOptions(const QString& title, ExportOptions* op
     return false;
   }
   if (setup == ExportOptions::OcrSetup::NOT_GATHERED) {
-    QMessageBox::warning(this, title,
-                         tr("The files of the selected languages are in different folders, and they could "
-                            "not be copied into one folder, which text recognition needs.")
-                             + QStringLiteral("\n\n") + error);
+    QMessageBox::warning(this, title, ExportOptions::ocrNotGatheredMessage(error, QStringLiteral("\n\n")));
     return false;
   }
   return true;
@@ -955,6 +956,13 @@ void ExportView::startExport() {
   std::vector<ExportPage> pages = collectSelectedExportPages(&outdated);
   if (pages.empty()) {
     QMessageBox::information(this, title, tr("Please tick the pages to include in the export."));
+    return;
+  }
+
+  const ExportPaths::ProjectCollision collision
+      = paths.checkProjectCollision(formats, m_projectFile, m_projectPages.get());
+  if (collision.exists()) {
+    QMessageBox::warning(this, title, ExportPaths::collisionMessage(collision));
     return;
   }
 
@@ -1045,12 +1053,8 @@ void ExportView::showCreatedFiles() {
   };
 
   QStringList created;
-  for (const auto& [chosen, file] :
-       {std::pair(m_runningFormats.pdf, m_runningPaths.pdf), std::pair(m_runningFormats.txt, m_runningPaths.txt),
-        std::pair(m_runningFormats.hocr, m_runningPaths.hocr)}) {
-    if (chosen) {
-      created.push_back(fileWithSize(file));
-    }
+  for (const QString& file : m_runningPaths.selectedFiles(m_runningFormats)) {
+    created.push_back(fileWithSize(file));
   }
   if (m_runningFormats.alto) {
     const int count = static_cast<int>(QDir(m_runningPaths.altoDir).entryList(QDir::Files).size());
@@ -1156,11 +1160,8 @@ void ExportView::updateTargetPreview(const ProcessingOptions::Formats& formats,
   }
   const ExportPaths paths = ExportPaths::fromBase(base);
   QStringList names;
-  for (const auto& [chosen, file] :
-       {std::pair(formats.pdf, paths.pdf), std::pair(formats.txt, paths.txt), std::pair(formats.hocr, paths.hocr)}) {
-    if (chosen) {
-      names.push_back(QFileInfo(file).fileName().toHtmlEscaped());
-    }
+  for (const QString& file : paths.selectedFiles(formats)) {
+    names.push_back(QFileInfo(file).fileName().toHtmlEscaped());
   }
   if (formats.alto) {
     names.push_back((QFileInfo(paths.altoDir).fileName() + QDir::separator()).toHtmlEscaped());

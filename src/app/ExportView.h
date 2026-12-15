@@ -32,6 +32,7 @@ class OcrPanel;
 class PdfCompressionPanel;
 class ExportFormatsPanel;
 class ElidedPathLabel;
+class ProjectPages;
 class ThumbnailLoadResult;
 class TestAppUiQt;
 struct ProcessingOptions;
@@ -87,6 +88,9 @@ class ExportView : public QWidget {
    * project_files::defaultExportBase()), unless the user has chosen them.
    */
   void setDefaultBase(const QString& base);
+
+  /** Sets the loaded project file and pages so export checks can guard against overwriting them. */
+  void setProjectContext(const QString& projectFile, std::shared_ptr<ProjectPages> pages);
 
   bool isRunning() const;
 
@@ -360,6 +364,8 @@ class ExportView : public QWidget {
   /** Where the running export writes, and what. */
   ExportPaths m_runningPaths;
   ProcessingOptions::Formats m_runningFormats;
+  QString m_projectFile;
+  std::shared_ptr<ProjectPages> m_projectPages;
 };
 
 

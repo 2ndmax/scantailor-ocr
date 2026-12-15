@@ -4,6 +4,8 @@
 #ifndef SCANTAILOR_OUTPUT_COLORMODEDETECTION_H_
 #define SCANTAILOR_OUTPUT_COLORMODEDETECTION_H_
 
+#include <QCoreApplication>
+#include <QString>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -28,6 +30,8 @@ class Filter;
  * reports; the command line tool reports them per page.
  */
 class ColorModeDetection {
+  Q_DECLARE_TR_FUNCTIONS(ColorModeDetection)
+
  public:
   /**
    * The outcome of one page: the detected mode, or that it was skipped (no geometry) or could not
@@ -74,6 +78,9 @@ class ColorModeDetection {
                     const TaskStatus& status,
                     const std::function<bool(int)>& progress = {},
                     const PageResultCallback& pageResult = {});
+
+  /** Builds the human-readable summary of a color mode detection run, shared by the app and the CLI. */
+  static QString summary(const Result& result);
 };
 }  // namespace output
 

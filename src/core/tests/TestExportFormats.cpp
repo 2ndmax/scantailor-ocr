@@ -2,8 +2,10 @@
 // Use of this source code is governed by the GNU GPLv3 license that can be found in the LICENSE file.
 
 #include <ExportJob.h>
+#include <ImageInfo.h>
 #include <OcrTextOutputs.h>
 #include <ProcessingOptions.h>
+#include <ProjectPages.h>
 #include <TiffWriter.h>
 
 #include <QDir>
@@ -614,6 +616,81 @@ BOOST_AUTO_TEST_CASE(test_alto_trailing_slash_is_normalized) {
 BOOST_AUTO_TEST_CASE(test_xml_text_escapes_single_quotes) {
   BOOST_CHECK_EQUAL(OcrTextOutputs::xmlText(QStringLiteral("a'b<c>\"d&e")).toStdString(),
                     "a&#39;b&lt;c&gt;&quot;d&amp;e");
+}
+
+BOOST_AUTO_TEST_CASE(test_selected_outputs_and_project_collision_guard) {
+  const ExportPaths paths = ExportPaths::fromBase(QStringLiteral("D:/Books/Book"));
+  ProcessingOptions::Formats formats;
+  formats.pdf = true;
+  formats.txt = false;
+  formats.hocr = true;
+  formats.alto = true;
+  BOOST_CHECK(paths.selectedFiles(formats)
+              == (QStringList{QStringLiteral("D:/Books/Book.pdf"), QStringLiteral("D:/Books/Book.hocr")}));
+  BOOST_CHECK(paths.selectedOutputs(formats)
+              == (QStringList{QStringLiteral("D:/Books/Book.pdf"), QStringLiteral("D:/Books/Book.hocr"),
+                              QStringLiteral("D:/Books/Book_alto")}));
+
+  const QTemporaryDir dir;
+  BOOST_REQUIRE(dir.isValid());
+  const QDir root(dir.path());
+  const QString projectFile = root.filePath(QStringLiteral("book.pdf"));
+  const QString imageFile = root.filePath(QStringLiteral("scan.txt"));
+  BOOST_REQUIRE(writeFile(projectFile, "project"));
+  BOOST_REQUIRE(writeFile(imageFile, "image"));
+
+  const ImageMetadata meta(QSize(2000, 3000), Dpi(300, 300));
+  const ProjectPages pages({ImageInfo(ImageId(imageFile), meta, 1, false, false)}, Qt::LeftToRight);
+
+  // Non-existing target paths never collide.
+  const ExportPaths safePaths = ExportPaths::fromBase(root.filePath(QStringLiteral("export")));
+  ProcessingOptions::Formats allFormats;
+  allFormats.pdf = true;
+  allFormats.txt = true;
+  allFormats.hocr = true;
+  allFormats.alto = true;
+  const ExportPaths::ProjectCollision none = safePaths.checkProjectCollision(allFormats, projectFile, &pages);
+  BOOST_CHECK(!none.exists());
+  BOOST_CHECK(ExportPaths::collisionMessage(none).isEmpty());
+
+  // Existing PDF named identically to projectFile triggers PROJECT_FILE collision.
+  const ExportPaths sameName = ExportPaths::fromBase(root.filePath(QStringLiteral("book")));
+  ProcessingOptions::Formats pdfOnly;
+  pdfOnly.pdf = true;
+  const ExportPaths::ProjectCollision hitProject = sameName.checkProjectCollision(pdfOnly, projectFile, &pages);
+  BOOST_CHECK(hitProject.kind == ExportPaths::ProjectCollision::Kind::PROJECT_FILE);
+  BOOST_CHECK(hitProject.targetPath == sameName.pdf);
+  BOOST_CHECK(ExportPaths::collisionMessage(hitProject).contains(QStringLiteral("replace the project file")));
+
+  // Empty projectFile / null pages does not report PROJECT_FILE for sameName, only image if pages passed.
+  BOOST_CHECK(!sameName.checkProjectCollision(pdfOnly, QString(), nullptr).exists());
+
+  // Existing TXT named identically to a project image triggers PROJECT_IMAGE collision.
+  const ExportPaths scanName = ExportPaths::fromBase(root.filePath(QStringLiteral("scan")));
+  ProcessingOptions::Formats txtOnly;
+  txtOnly.pdf = false;
+  txtOnly.txt = true;
+  const ExportPaths::ProjectCollision hitImage = scanName.checkProjectCollision(txtOnly, projectFile, &pages);
+  BOOST_CHECK(hitImage.kind == ExportPaths::ProjectCollision::Kind::PROJECT_IMAGE);
+  BOOST_CHECK(hitImage.targetPath == scanName.txt);
+  BOOST_CHECK(ExportPaths::collisionMessage(hitImage).contains(QStringLiteral("replace an image of the project")));
+
+  // ALTO folder matching the folder containing the project file / image triggers collision.
+  ExportPaths altoParent = ExportPaths::fromBase(root.filePath(QStringLiteral("other")));
+  altoParent.altoDir = root.path();
+  ProcessingOptions::Formats altoOnly;
+  altoOnly.pdf = false;
+  altoOnly.alto = true;
+  const ExportPaths::ProjectCollision hitAltoParent = altoParent.checkProjectCollision(altoOnly, projectFile, &pages);
+  BOOST_CHECK(hitAltoParent.kind == ExportPaths::ProjectCollision::Kind::PROJECT_FILE);
+  BOOST_CHECK(hitAltoParent.targetPath == root.path());
+  const ExportPaths::ProjectCollision hitAltoImg = altoParent.checkProjectCollision(altoOnly, QString(), &pages);
+  BOOST_CHECK(hitAltoImg.kind == ExportPaths::ProjectCollision::Kind::PROJECT_IMAGE);
+
+  BOOST_CHECK(ExportOptions::ocrNotGatheredMessage().startsWith(
+      QStringLiteral("The files of the selected languages are in different folders")));
+  BOOST_CHECK(ExportOptions::ocrNotGatheredMessage(QStringLiteral("disk full"), QStringLiteral("\n\n"))
+                  .endsWith(QStringLiteral("\n\ndisk full")));
 }
 
 BOOST_AUTO_TEST_SUITE_END()

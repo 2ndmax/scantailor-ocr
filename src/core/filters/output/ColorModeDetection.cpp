@@ -64,4 +64,24 @@ ColorModeDetection::Result ColorModeDetection::run(const std::shared_ptr<Filter>
   return result;
 }
 
+QString ColorModeDetection::summary(const Result& result) {
+  QString text = tr("Color mode detected for %n page(s): %1 black and white, %2 color / grayscale, %3 mixed.",
+                    nullptr, result.blackAndWhite + result.colorGrayscale + result.mixed)
+                     .arg(result.blackAndWhite)
+                     .arg(result.colorGrayscale)
+                     .arg(result.mixed);
+  if (result.skipped > 0) {
+    text += QStringLiteral("\n\n")
+            + tr("%n page(s) skipped because the steps before Output have not been done yet.", nullptr,
+                 result.skipped);
+  }
+  if (result.failed > 0) {
+    text += QStringLiteral("\n\n") + tr("%n page(s) could not be loaded.", nullptr, result.failed);
+  }
+  if (result.cancelled) {
+    text += QStringLiteral("\n\n") + tr("The detection was canceled.");
+  }
+  return text;
+}
+
 }  // namespace output
