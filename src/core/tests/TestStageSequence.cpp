@@ -4,6 +4,7 @@
 #include <DefaultParams.h>
 #include <ImageFileInfo.h>
 #include <PageSequence.h>
+#include <PreviewRenderer.h>
 #include <ProjectPages.h>
 #include <ProjectSession.h>
 #include <StageSequence.h>
@@ -58,6 +59,66 @@ std::map<QString, QByteArray> outputFiles(const ProjectSession& session) {
   return files;
 }
 }  // namespace
+
+BOOST_AUTO_TEST_CASE(preview_preserves_rotated_trim_through_split) {
+  QTemporaryDir dir;
+  BOOST_REQUIRE(dir.isValid());
+  const auto session = createProject(dir, 1);
+  const PageInfo page = session.pages->toPageSequence(PAGE_VIEW).pageAt(0);
+  const auto orientation = session.stages->fixOrientationFilter()->settings();
+  OrthogonalRotation rotation;
+  rotation.nextClockwiseDirection();
+  orientation->applyRotation(page.imageId(), rotation);
+  orientation->setTrim(page.imageId(), fix_orientation::ImageTrim{true, 10, 20, 30, 40});
+
+  // A stored outline covering the entire rotated scan must not undo the trim.
+  const QSize rotated = page.metadata().size().transposed();
+  const page_split::PageLayout layout(QRectF(QPointF(), rotated));
+  page_split::Settings::UpdateAction action;
+  action.setLayoutType(page_split::SINGLE_PAGE_UNCUT);
+  action.setParams(page_split::Params(layout, page_split::Dependencies(), MODE_MANUAL));
+  session.stages->pageSplitFilter()->settings()->updatePage(page.imageId(), action);
+
+  for (const auto step : {PreviewRenderer::FIX_ORIENTATION, PreviewRenderer::SPLIT_PAGES, PreviewRenderer::DESKEW,
+                          PreviewRenderer::SELECT_CONTENT, PreviewRenderer::MARGINS}) {
+    const auto result = PreviewRenderer::render(session, page, {step, 0, false});
+    BOOST_REQUIRE_MESSAGE(result.ok(), result.error.toStdString());
+    BOOST_CHECK_EQUAL(result.image.width(), rotated.width() - 60);
+    BOOST_CHECK_EQUAL(result.image.height(), rotated.height() - 40);
+  }
+}
+
+BOOST_AUTO_TEST_CASE(preview_split_uses_the_trimmed_image_origin) {
+  QTemporaryDir dir;
+  BOOST_REQUIRE(dir.isValid());
+  const auto session = createProject(dir, 1);
+  const PageInfo image = session.pages->toPageSequence(IMAGE_VIEW).pageAt(0);
+  const fix_orientation::ImageTrim trim{true, 100, 50, 20, 10};
+  session.stages->fixOrientationFilter()->settings()->setTrim(image.imageId(), trim);
+  const QRectF frame(QPointF(), trim.toInnerRect(image.metadata().size()).size());
+  const int top = 400;
+  const int bottom = 600;
+  const page_split::PageLayout layout(frame, QLineF(top, 0, bottom, frame.height()));
+  page_split::Settings::UpdateAction action;
+  action.setLayoutType(page_split::TWO_PAGES);
+  action.setParams(page_split::Params(layout, page_split::Dependencies(), MODE_MANUAL));
+  session.stages->pageSplitFilter()->settings()->updatePage(image.imageId(), action);
+  session.pages->setLayoutTypeFor(image.imageId(), ProjectPages::TWO_PAGE_LAYOUT);
+
+  const PageSequence pages = session.pages->toPageSequence(PAGE_VIEW);
+  BOOST_REQUIRE_EQUAL(pages.numPages(), 2);
+  for (const PageInfo& page : pages) {
+    const auto result = PreviewRenderer::render(session, page, {PreviewRenderer::DESKEW, 0, false});
+    BOOST_REQUIRE_MESSAGE(result.ok(), result.error.toStdString());
+    const bool left = page.id().subPage() == PageId::LEFT_PAGE;
+    BOOST_REQUIRE_EQUAL(result.image.width(), left ? bottom : int(frame.width()) - top);
+    BOOST_REQUIRE_EQUAL(result.image.height(), frame.height());
+    // Inside the bounding rectangle, the wedge across the slanted cut belongs to the other page.
+    const int y = left ? 20 : result.image.height() - 20;
+    BOOST_CHECK_EQUAL(result.image.pixel(left ? bottom - 20 : 20, y), qRgb(224, 224, 224));
+    BOOST_CHECK_EQUAL(result.image.pixel(left ? 20 : result.image.width() - 20, y), qRgb(255, 255, 255));
+  }
+}
 
 BOOST_AUTO_TEST_CASE(filter_order_views_and_identity) {
   QTemporaryDir dir;

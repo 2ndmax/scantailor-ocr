@@ -40,8 +40,13 @@ QPolygonF Utils::intersectPreCropWithPageOutline(const QPolygonF& pageOutlinePol
   return clipped;
 }
 
-QPolygonF Utils::pageArea(const PageLayout& layout, const PageId::SubPage page, const QPolygonF& incomingPreCrop) {
-  return intersectPreCropWithPageOutline(layout.pageOutline(page).toPolygon(), incomingPreCrop);
+void Utils::applyPageSplit(ImageTransformation& xform, const PageLayout& layout, const PageId::SubPage page) {
+  // Split lines are measured from the trimmed origin. Round in that space before undoing the crop offset.
+  const QPolygonF outline = xform.croppedToPreCropSpace(layout.pageOutline(page).toPolygon());
+  // REVIEW-NOTE (2026-10): if the sub-page no longer matches the layout type, pageOutline() is empty and the whole
+  // image is passed on -> one run may process the full image for a page that is about to vanish. Not fixed because
+  // the page list is corrected right after and a reschedule needs pipeline changes.
+  xform.setPreCropArea(intersectPreCropWithPageOutline(outline, xform.preCropArea()));
 }
 
 namespace {
@@ -63,7 +68,7 @@ bool Utils::everyPageHasArea(const PageLayout& layout, const ImageTransformation
   }
   for (const PageId::SubPage page : pages) {
     ImageTransformation pageXform(xform);
-    pageXform.setPreCropArea(pageArea(layout, page, xform.preCropArea()));
+    applyPageSplit(pageXform, layout, page);
     // The part of the original image the later steps work on.
     const QPolygonF part = pageXform.origPreCropArea().intersected(QPolygonF(pageXform.origRect()));
     if (polygonArea(part) < 1.0) {

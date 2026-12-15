@@ -13,13 +13,13 @@
 
 #include "ImageLoader.h"
 #include "ImageTransformation.h"
+#include "PageGeometry.h"
 #include "PageInfo.h"
 #include "ProjectSession.h"
 #include "StageSequence.h"
 #include "base/ImageSizeLimit.h"
 #include "filters/deskew/Params.h"
 #include "filters/deskew/Settings.h"
-#include "filters/fix_orientation/Settings.h"
 #include "filters/page_layout/Params.h"
 #include "filters/page_layout/Settings.h"
 #include "filters/page_layout/Utils.h"
@@ -151,27 +151,6 @@ PreviewRenderer::Result renderOutputStep(const ProjectSession& session, const Pa
   return res;
 }
 
-void applyStepTransform(const StageSequence& stages,
-                        const PageInfo& page,
-                        const PreviewRenderer::Step step,
-                        const page_split::Params* splitParams,
-                        ImageTransformation& xform) {
-  xform.setPreRotation(stages.fixOrientationFilter()->settings()->getRotationFor(page.imageId()));
-  if (step < PreviewRenderer::DESKEW) {
-    return;
-  }
-  if (splitParams && !splitParams->pageLayout().isNull()) {
-    xform.setPreCropArea(splitParams->pageLayout().pageOutline(page.id().subPage()));
-  }
-  if (const std::unique_ptr<deskew::Params> deskewParams
-      = stages.deskewFilter()->settings()->getPageParams(page.id())) {
-    xform.setPostRotation(deskewParams->deskewAngle());
-    if (deskewParams->obliqueAngle() != 0.0) {
-      xform.setPostOblique(deskewParams->obliqueAngle());
-    }
-  }
-}
-
 QPolygonF computeMarginsOuterPoly(const StageSequence& stages,
                                   const ImageTransformation& xform,
                                   const select_content::Params& contentParams,
@@ -252,8 +231,10 @@ PreviewRenderer::Result PreviewRenderer::render(const ProjectSession& session,
   const page_split::Settings::Record splitRecord = stages.pageSplitFilter()->settings()->getPageRecord(page.imageId());
   const page_split::Params* splitParams = splitRecord.params();
 
-  ImageTransformation xform(origImage.rect(), page.metadata().dpi());
-  applyStepTransform(stages, page, step, splitParams, xform);
+  ImageTransformation xform = page_geometry::orientedImage(stages, page, origImage.size());
+  if (step >= DESKEW) {
+    page_geometry::applyStoredSplitAndDeskew(xform, stages, page.id(), splitParams);
+  }
 
   const std::unique_ptr<select_content::Params> contentParams
       = (step >= SELECT_CONTENT) ? stages.selectContentFilter()->settings()->getPageParams(page.id()) : nullptr;
@@ -289,6 +270,10 @@ PreviewRenderer::Result PreviewRenderer::render(const ProjectSession& session,
   painter.setRenderHint(QPainter::Antialiasing, true);
 
   painter.save();
+  // The bounding rectangle can include the other half of a spread along a slanted split.
+  QPainterPath pageClip;
+  pageClip.addPolygon(sceneToCanvas.map(xform.resultingPreCropArea()));
+  painter.setClipPath(pageClip);
   painter.setTransform(xform.transform() * sceneToCanvas);
   painter.drawImage(QPointF(0.0, 0.0), origImage);
   painter.restore();

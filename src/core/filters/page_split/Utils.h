@@ -31,11 +31,8 @@ class Utils {
    */
   static QPolygonF intersectPreCropWithPageOutline(const QPolygonF& pageOutlinePoly, const QPolygonF& incomingPreCrop);
 
-  /**
-   * The area of a page that Split Pages passes on: the page outline, rounded to whole pixels, inside
-   * the incoming pre-crop area (see intersectPreCropWithPageOutline()).
-   */
-  static QPolygonF pageArea(const PageLayout& layout, PageId::SubPage page, const QPolygonF& incomingPreCrop);
+  /** Narrow the incoming crop to the selected page of the already trimmed scan. */
+  static void applyPageSplit(ImageTransformation& xform, const PageLayout& layout, PageId::SubPage page);
 
   /**
    * Whether every page of p layout keeps at least a pixel of the image of p xform. A split line

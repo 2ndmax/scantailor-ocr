@@ -15,6 +15,7 @@
 #include "ImageTransformation.h"
 #include "Margins.h"
 #include "OrthogonalRotation.h"
+#include "PageGeometry.h"
 #include "PageSequence.h"
 #include "ProjectEditSelectors.h"
 #include "ProjectPages.h"
@@ -26,7 +27,6 @@
 #include "filters/deskew/Settings.h"
 #include "filters/fix_orientation/ImageTrim.h"
 #include "filters/fix_orientation/Settings.h"
-#include "filters/fix_orientation/Utils.h"
 #include "filters/output/OutputOptions.h"
 #include "filters/page_layout/OutputSizeOptions.h"
 #include "filters/page_layout/Params.h"
@@ -485,11 +485,8 @@ void applyPageSplitPatch(const ProjectEditApplier::PageSplitPatch& ps,
   if (ps.layoutType) {
     action.setLayoutType(*ps.layoutType);
   }
-  const auto foSettings = stages.fixOrientationFilter()->settings();
   if (!ps.splitLines.empty()) {
-    ImageTransformation xform(QRectF(QPointF(0.0, 0.0), info.metadata().size()), info.metadata().dpi());
-    fix_orientation::Utils::applyRotationAndTrim(xform, foSettings->getRotationFor(imageId),
-                                                 foSettings->getTrim(imageId));
+    const auto xform = page_geometry::orientedImage(stages, info, info.metadata().size());
     const QRectF fullRect = xform.resultingRect();
     const page_split::LayoutType effectiveLayout = effectiveSplitLayoutType(ps, existingRecord.combinedLayoutType());
     const page_split::PageLayout layout = buildPageLayoutFromSplitLines(fullRect, effectiveLayout, ps.splitLines);
@@ -508,9 +505,7 @@ void applyPageSplitPatch(const ProjectEditApplier::PageSplitPatch& ps,
   } else if (ps.mode && (*ps.mode == MODE_MANUAL)) {
     const page_split::LayoutType effectiveLayout = ps.layoutType.value_or(existingRecord.combinedLayoutType());
     if (effectiveLayout == page_split::SINGLE_PAGE_UNCUT) {
-      ImageTransformation xform(QRectF(QPointF(0.0, 0.0), info.metadata().size()), info.metadata().dpi());
-      fix_orientation::Utils::applyRotationAndTrim(xform, foSettings->getRotationFor(imageId),
-                                                   foSettings->getTrim(imageId));
+      const auto xform = page_geometry::orientedImage(stages, info, info.metadata().size());
       const page_split::PageLayout layout(xform.resultingRect());
       const page_split::Dependencies deps(info.metadata().size(), xform.preRotation(), xform.origPreCropArea(),
                                           effectiveLayout);
@@ -549,25 +544,6 @@ void applyDeskewPatch(const ProjectEditApplier::DeskewPatch& dk, const PageId& p
   }
 
   dkSettings->setPageParams(pid, deskew::Params(internalDeg, oblique, deps, mode, obliqueMode, det));
-}
-
-ImageTransformation buildSelectContentTransform(const PageInfo& info, StageSequence& stages) {
-  const PageId& pid = info.id();
-  ImageTransformation xform(QRectF(QPointF(0.0, 0.0), info.metadata().size()), info.metadata().dpi());
-  const auto foSettings = stages.fixOrientationFilter()->settings();
-  fix_orientation::Utils::applyRotationAndTrim(xform, foSettings->getRotationFor(pid.imageId()),
-                                               foSettings->getTrim(pid.imageId()));
-  const page_split::Settings::Record rec = stages.pageSplitFilter()->settings()->getPageRecord(pid.imageId());
-  if (rec.params() && !rec.params()->pageLayout().isNull()) {
-    xform.setPreCropArea(page_split::Utils::pageArea(rec.params()->pageLayout(), pid.subPage(), xform.preCropArea()));
-  }
-  if (const std::unique_ptr<deskew::Params> dkParams = stages.deskewFilter()->settings()->getPageParams(pid)) {
-    xform.setPostRotation(dkParams->deskewAngle());
-    if (dkParams->obliqueAngle() != 0.0) {
-      xform.setPostOblique(dkParams->obliqueAngle());
-    }
-  }
-  return xform;
 }
 
 void applySelectContentOptions(const ProjectEditApplier::SelectContentPatch& sc,
@@ -630,7 +606,9 @@ void applySelectContentPatch(const ProjectEditApplier::SelectContentPatch& sc,
   select_content::Params updated = existing ? *existing : select_content::Params(select_content::Dependencies());
   applySelectContentOptions(sc, stages, updated);
 
-  const ImageTransformation xform = buildSelectContentTransform(info, stages);
+  auto xform = page_geometry::orientedImage(stages, info, info.metadata().size());
+  const auto split = stages.pageSplitFilter()->settings()->getPageRecord(pid.imageId());
+  page_geometry::applyStoredSplitAndDeskew(xform, stages, pid, split.params());
   if (sc.pageRectRel) {
     updated.setPageRect(scaleNormalizedRect(xform.resultingRect(), *sc.pageRectRel));
     if (!sc.pageDetectionMode) {

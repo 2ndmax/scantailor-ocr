@@ -164,8 +164,7 @@ FilterResultPtr process(const TaskStatus& status,
   }
 
   ImageTransformation newXform(data.xform());
-  newXform.setPostRotation(current.deskewAngle());
-  newXform.setPostOblique(current.obliqueAngle());
+  newXform.setDeskew(current.deskewAngle(), current.obliqueAngle());
 
   if (mode == StepMode::CONTINUE) {
     data.setXform(newXform);

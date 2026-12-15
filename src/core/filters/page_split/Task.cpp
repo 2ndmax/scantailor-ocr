@@ -143,10 +143,7 @@ FilterResultPtr process(const TaskStatus& status,
 
   if (mode == StepMode::CONTINUE) {
     ImageTransformation newXform(data.xform());
-    // REVIEW-NOTE (2026-10): if the sub-page no longer matches the layout type, pageOutline() is empty and the whole
-    // image is passed on -> one run may process the full image for a page that is about to vanish. Not fixed because
-    // the page list is corrected right after and a reschedule needs pipeline changes.
-    newXform.setPreCropArea(Utils::pageArea(layout, pageInfo.id().subPage(), newXform.preCropArea()));
+    Utils::applyPageSplit(newXform, layout, pageInfo.id().subPage());
     data.setXform(newXform);
     return nullptr;
   }

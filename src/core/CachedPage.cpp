@@ -10,6 +10,7 @@
 
 #include "ImageTransformation.h"
 #include "OutputFileNameGenerator.h"
+#include "PageGeometry.h"
 #include "PageInfo.h"
 #include "PageSequence.h"
 #include "ProjectPages.h"
@@ -17,7 +18,6 @@
 #include "ThumbnailDataBase.h"
 #include "filters/deskew/ThumbnailData.h"
 #include "filters/fix_orientation/ThumbnailData.h"
-#include "filters/fix_orientation/Utils.h"
 #include "filters/output/ThumbnailData.h"
 #include "filters/page_layout/Params.h"
 #include "filters/page_layout/ThumbnailData.h"
@@ -41,13 +41,7 @@ struct LayoutState {
 class CachedPage {
  public:
   CachedPage(const StageSequence& stages, const PageInfo& page)
-      : m_stages(stages),
-        m_page(page),
-        m_xform(QRectF(QPointF(0.0, 0.0), page.metadata().size()), page.metadata().dpi()) {
-    const auto& settings = m_stages.fixOrientationFilter()->settings();
-    fix_orientation::Utils::applyRotationAndTrim(m_xform, settings->getRotationFor(page.imageId()),
-                                                 settings->getTrim(page.imageId()));
-  }
+      : m_stages(stages), m_page(page), m_xform(page_geometry::orientedImage(stages, page, page.metadata().size())) {}
 
   ImageTransformation& xform() { return m_xform; }
 
@@ -79,10 +73,7 @@ class CachedPage {
     if (!layout) {
       return false;
     }
-    // REVIEW-NOTE (2026-10): if the sub-page no longer matches the layout type, pageOutline() is empty and the whole
-    // image is passed on -> one run may process the full image for a page that is about to vanish. Not fixed because
-    // the page list is corrected right after and a reschedule needs pipeline changes.
-    m_xform.setPreCropArea(page_split::Utils::pageArea(*layout, m_page.id().subPage(), m_xform.preCropArea()));
+    page_split::Utils::applyPageSplit(m_xform, *layout, m_page.id().subPage());
 
     const deskew::Dependencies deps(m_xform.preCropArea(), m_xform.preRotation());
     const std::unique_ptr<deskew::Params> params(m_stages.deskewFilter()->settings()->getPageParams(m_page.id()));
@@ -90,8 +81,7 @@ class CachedPage {
       return false;
     }
 
-    m_xform.setPostRotation(params->deskewAngle());
-    m_xform.setPostOblique(params->obliqueAngle());
+    m_xform.setDeskew(params->deskewAngle(), params->obliqueAngle());
     return true;
   }
 

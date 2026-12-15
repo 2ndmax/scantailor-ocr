@@ -250,6 +250,9 @@ BOOST_AUTO_TEST_CASE(all_six_stages_valid_thumbnails_and_transforms) {
     BOOST_CHECK(d->imageId() == page0.imageId());
     BOOST_CHECK_CLOSE(d->xform().postRotation(), 1.5, 1e-6);
     BOOST_CHECK_CLOSE(d->xform().postOblique(), -0.75, 1e-6);
+    // The full single-page layout must preserve the original trim even with unequal DPI and rotation.
+    const QSize size = page0.metadata().size();
+    checkCloseRects(d->xform().origPreCropArea().boundingRect(), QRectF(10, 20, size.width() - 40, size.height() - 60));
   }
 
   // Stage 3: SELECT_CONTENT -> select_content::ThumbnailData
@@ -647,8 +650,7 @@ BOOST_AUTO_TEST_CASE(regular_continue_and_cache_produce_identical_layout_geometr
                                                  fixSettings->getTrim(page.imageId()));
     const page_split::Settings::Record rec(stages.pageSplitFilter()->settings()->getPageRecord(page.imageId()));
     BOOST_REQUIRE(rec.params() != nullptr);
-    xform.setPreCropArea(
-        page_split::Utils::pageArea(rec.params()->pageLayout(), page.id().subPage(), xform.preCropArea()));
+    page_split::Utils::applyPageSplit(xform, rec.params()->pageLayout(), page.id().subPage());
     const auto dkParams = stages.deskewFilter()->settings()->getPageParams(page.id());
     BOOST_REQUIRE(dkParams != nullptr);
     xform.setPostRotation(dkParams->deskewAngle());

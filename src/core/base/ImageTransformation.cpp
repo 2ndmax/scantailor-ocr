@@ -91,15 +91,16 @@ void ImageTransformation::setPreCropArea(const QPolygonF& area) {
 }
 
 void ImageTransformation::setPostRotation(const double degrees) {
-  m_postRotation = degrees;
-  m_postRotateXform = calcPostRotateXform(m_postRotation, m_postOblique);
-  resetPostCrop();
-  resetPostScale();
-  update();
+  setDeskew(degrees, m_postOblique);
 }
 
 void ImageTransformation::setPostOblique(const double degrees) {
-  m_postOblique = degrees;
+  setDeskew(m_postRotation, degrees);
+}
+
+void ImageTransformation::setDeskew(const double rotationDegrees, const double obliqueDegrees) {
+  m_postRotation = rotationDegrees;
+  m_postOblique = obliqueDegrees;
   m_postRotateXform = calcPostRotateXform(m_postRotation, m_postOblique);
   resetPostCrop();
   resetPostScale();

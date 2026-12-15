@@ -186,7 +186,7 @@ void splitPage(const Steps& steps, const PageInfo& page, ImageTransformation& xf
   } else {
     return;
   }
-  xform.setPreCropArea(page_split::Utils::pageArea(layout, page.id().subPage(), xform.preCropArea()));
+  page_split::Utils::applyPageSplit(xform, layout, page.id().subPage());
 }
 
 void processPage(Steps& steps, const PageInfo& page) {
@@ -212,8 +212,7 @@ void processPage(Steps& steps, const PageInfo& page) {
         "Split Pages leaves the page a part of the image");
 
   if (const std::unique_ptr<deskew::Params> params = steps.deskew.getPageParams(page.id())) {
-    xform.setPostRotation(params->deskewAngle());
-    xform.setPostOblique(params->obliqueAngle());
+    xform.setDeskew(params->deskewAngle(), params->obliqueAngle());
   }
   checkGeometry(xform, "Deskew leaves a finite geometry");
 

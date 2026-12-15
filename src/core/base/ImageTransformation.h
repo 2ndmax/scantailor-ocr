@@ -119,6 +119,9 @@ class ImageTransformation {
    */
   const QPolygonF& preCropArea() const { return m_preCropArea; }
 
+  /** Map from the cropped image (before deskew) back to the coordinates of setPreCropArea(). */
+  QPolygonF croppedToPreCropSpace(const QPolygonF& area) const { return m_preCropXform.inverted().map(area); }
+
   /**
    * \brief Returns the pre-crop area after all transformations.
    *
@@ -145,6 +148,9 @@ class ImageTransformation {
    * Applied after rotation. Vertical shear: x' = x - tan(degrees)*y.
    */
   void setPostOblique(double degrees);
+
+  /** Apply both deskew angles in one transformation, resetting post-crop and post-scale. */
+  void setDeskew(double rotationDegrees, double obliqueDegrees);
 
   /**
    * \brief Returns the 4th step rotation in degrees, as specified.
