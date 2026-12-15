@@ -2,9 +2,12 @@
 // Use of this source code is governed by the GNU GPLv3 license that can be found in the LICENSE file.
 
 #include <DefaultParams.h>
+#include <Dpi.h>
+#include <FilterData.h>
 #include <ImageFileInfo.h>
 #include <ImageMetadata.h>
 #include <ImageTransformation.h>
+#include <Margins.h>
 #include <NullTaskStatus.h>
 #include <OutputFileNameGenerator.h>
 #include <PageInfo.h>
@@ -21,6 +24,7 @@
 #include <filters/fix_orientation/ImageTrim.h>
 #include <filters/fix_orientation/Settings.h>
 #include <filters/fix_orientation/ThumbnailData.h>
+#include <filters/fix_orientation/Utils.h>
 #include <filters/output/BlackWhiteOptions.h>
 #include <filters/output/ColorModeDetection.h>
 #include <filters/output/ColorParams.h>
@@ -37,11 +41,14 @@
 #include <filters/page_layout/OutputSizeOptions.h>
 #include <filters/page_layout/Params.h>
 #include <filters/page_layout/Settings.h>
+#include <filters/page_layout/Task.h>
 #include <filters/page_layout/ThumbnailData.h>
+#include <filters/page_layout/Utils.h>
 #include <filters/page_split/PageLayout.h>
 #include <filters/page_split/Params.h>
 #include <filters/page_split/Settings.h>
 #include <filters/page_split/ThumbnailData.h>
+#include <filters/page_split/Utils.h>
 #include <filters/select_content/Filter.h>
 #include <filters/select_content/Params.h>
 #include <filters/select_content/Settings.h>
@@ -629,6 +636,216 @@ BOOST_AUTO_TEST_CASE(export_status_matches_output_thumbnail_and_split_files) {
     BOOST_REQUIRE(ex[0].kind() == ExportPage::MRC);
     BOOST_REQUIRE(QFile::remove(ex[0].foregroundFile()));
     checkStatusAndThumbMatch(false);
+  }
+}
+
+BOOST_AUTO_TEST_CASE(regular_continue_and_cache_produce_identical_layout_geometry) {
+  auto buildPreLayoutXform = [](const StageSequence& stages, const PageInfo& page) {
+    ImageTransformation xform(QRectF(QPointF(0.0, 0.0), page.metadata().size()), page.metadata().dpi());
+    const auto fixSettings = stages.fixOrientationFilter()->settings();
+    fix_orientation::Utils::applyRotationAndTrim(xform, fixSettings->getRotationFor(page.imageId()),
+                                                 fixSettings->getTrim(page.imageId()));
+    const page_split::Settings::Record rec(stages.pageSplitFilter()->settings()->getPageRecord(page.imageId()));
+    BOOST_REQUIRE(rec.params() != nullptr);
+    xform.setPreCropArea(
+        page_split::Utils::pageArea(rec.params()->pageLayout(), page.id().subPage(), xform.preCropArea()));
+    const auto dkParams = stages.deskewFilter()->settings()->getPageParams(page.id());
+    BOOST_REQUIRE(dkParams != nullptr);
+    xform.setPostRotation(dkParams->deskewAngle());
+    xform.setPostOblique(dkParams->obliqueAngle());
+    return xform;
+  };
+
+  auto checkContinueMatchesCache = [&](const StageSequence& stages, const PageInfo& page) {
+    const auto scParams = stages.selectContentFilter()->settings()->getPageParams(page.id());
+    BOOST_REQUIRE(scParams != nullptr);
+    const ImageTransformation preLayoutXform = buildPreLayoutXform(stages, page);
+    QImage dummy(page.metadata().size(), QImage::Format_RGB32);
+    dummy.fill(Qt::white);
+    FilterData regularData(FilterData(dummy), preLayoutXform);
+
+    const page_layout::StepResult regRes = page_layout::process(
+        NullTaskStatus(), regularData, page.id(), scParams->pageRect(), scParams->contentRect(),
+        stages.pageLayoutFilter()->settings(), stages.pageLayoutFilter(), StepMode::CONTINUE, false);
+    BOOST_CHECK(regRes.result == nullptr);
+
+    const std::optional<output::OutputGeometry> cachedGeom = stages.cachedOutputGeometry(page);
+    BOOST_REQUIRE(cachedGeom.has_value());
+
+    checkSameXform(regularData.xform(), cachedGeom->xform);
+    checkClosePolygons(regRes.contentRectPhys, cachedGeom->contentRectPhys);
+    checkClosePolygons(regularData.xform().transform().map(regRes.contentRectPhys),
+                       cachedGeom->xform.transform().map(cachedGeom->contentRectPhys));
+    return std::make_pair(regularData.xform(), regRes.contentRectPhys);
+  };
+
+  // 1. Non-trivial cross-caller case: 600x300 DPI + 90 deg rotation + trim + manual rotation/oblique +
+  //    asymmetric hard margins + scale-to-fit, paired with an empty blank page in the same project.
+  {
+    QTemporaryDir dir;
+    BOOST_REQUIRE(dir.isValid());
+    const ImageFileInfo baseText = Tests::saveTextPage(dir.filePath(QStringLiteral("text.png")), 0, 300);
+    const ImageFileInfo asymFile(baseText.fileInfo(),
+                                 {ImageMetadata(baseText.imageInfo().front().size(), Dpi(600, 300))});
+    const ImageFileInfo blankFile = saveBlankPage(dir.filePath(QStringLiteral("blank.png")), Dpi(300, 300));
+    BOOST_REQUIRE(!asymFile.imageInfo().empty() && !blankFile.imageInfo().empty());
+
+    const ProjectSession session = createSession(dir, {asymFile, blankFile});
+    StageSequence& stages = *session.stages;
+
+    const ImageId img0(asymFile.fileInfo().absoluteFilePath());
+    stages.fixOrientationFilter()->settings()->applyRotation(img0, quarterTurns(1));
+    stages.fixOrientationFilter()->settings()->setTrim(img0, fix_orientation::ImageTrim{true, 7, 13, 19, 23});
+    {
+      page_split::Settings::UpdateAction act;
+      act.setLayoutType(page_split::SINGLE_PAGE_UNCUT);
+      stages.pageSplitFilter()->settings()->updatePage(img0, act);
+    }
+
+    BOOST_REQUIRE(!stages.processAll(nullptr, session.outFileNameGen, stages.selectContentFilterIdx()).cancelled);
+    const PageSequence pages = session.pages->toPageSequence(PAGE_VIEW);
+    BOOST_REQUIRE_EQUAL(pages.numPages(), 2);
+    const PageInfo pText = pages.pageAt(0);
+    const PageInfo pBlank = pages.pageAt(1);
+
+    // Fix manual fractional skew + oblique on text page; keep blank page contentRect empty.
+    {
+      auto dk = stages.deskewFilter()->settings()->getPageParams(pText.id());
+      BOOST_REQUIRE(dk);
+      dk->setMode(MODE_MANUAL);
+      dk->setObliqueMode(MODE_MANUAL);
+      dk->setDeskewAngle(2.25);
+      dk->setObliqueAngle(-0.85);
+      stages.deskewFilter()->settings()->setPageParams(pText.id(), *dk);
+    }
+    page_layout::Alignment align(page_layout::Alignment::BOTTOM, page_layout::Alignment::RIGHT);
+    align.setScaleToFit(true);
+    for (const PageInfo& p : pages) {
+      stages.pageLayoutFilter()->settings()->setHardMarginsMM(p.id(), Margins(11.5, 6.25, 15.75, 9.5));
+      stages.pageLayoutFilter()->settings()->setPageAlignment(p.id(), align);
+    }
+    page_layout::OutputSizeOptions sizeOpts;
+    sizeOpts.setOwnTargetSize(true);
+    sizeOpts.setTargetSizeMM(QSizeF(320.0, 420.0));
+    sizeOpts.setMaxEnlargePercent(250);
+    stages.pageLayoutFilter()->settings()->setOutputSizeOptions(sizeOpts);
+
+    BOOST_REQUIRE(!stages.processAll(nullptr, session.outFileNameGen, stages.pageLayoutFilterIdx()).cancelled);
+
+    const auto [textXform, textPoly] = checkContinueMatchesCache(stages, pText);
+    BOOST_CHECK_GT(textXform.postScaleFactor(), 1.0);
+    BOOST_CHECK(textXform.preScaledDpi() == Dpi(300, 300));
+    BOOST_CHECK_SMALL(textXform.resultingRect().left(), 1e-9);
+    BOOST_CHECK_SMALL(textXform.resultingRect().top(), 1e-9);
+
+    // Re-save blank content box as truly empty (in case any noise remained) and verify identical geometry.
+    {
+      auto scBlank = stages.selectContentFilter()->settings()->getPageParams(pBlank.id());
+      BOOST_REQUIRE(scBlank);
+      scBlank->setContentRect(QRectF());
+      scBlank->setContentSizeMM(QSizeF(0.0, 0.0));
+      stages.selectContentFilter()->settings()->setPageParams(pBlank.id(), *scBlank);
+      stages.propagateContentBoxes();
+    }
+    const auto [blankXform, blankPoly] = checkContinueMatchesCache(stages, pBlank);
+    BOOST_CHECK_EQUAL(blankXform.postScaleFactor(), 1.0);
+    BOOST_CHECK_EQUAL(blankPoly.size(), 5);
+    BOOST_CHECK_CLOSE(blankPoly.boundingRect().width(), 0.02, 1e-6);
+    BOOST_CHECK_CLOSE(blankPoly.boundingRect().height(), 0.02, 1e-6);
+  }
+
+  // 2. Analytical axis-aligned cases at 254 DPI (10 px/mm): factor 1.0, enlargement 1.4, reduction 0.9, blank page.
+  {
+    auto runAnalyticalCase = [&](const Margins& marginsMm, const QRectF& contentPx, const QSizeF& targetSizeMm,
+                                 const bool ownTarget, const bool scaleToFit, const double expectedFactor,
+                                 const double expectedOutW, const double expectedOutH) {
+      QTemporaryDir dir;
+      BOOST_REQUIRE(dir.isValid());
+      QImage img(3000, 4000, QImage::Format_RGB32);
+      img.fill(Qt::white);
+      const QString imgPath = dir.filePath(QStringLiteral("canvas.png"));
+      BOOST_REQUIRE(img.save(imgPath));
+      const ImageFileInfo fileInfo(QFileInfo(imgPath), {ImageMetadata(QSize(3000, 4000), Dpi(254, 254))});
+      const ProjectSession session = createSession(dir, {fileInfo});
+      StageSequence& stages = *session.stages;
+
+      const PageInfo page = session.pages->toPageSequence(PAGE_VIEW).pageAt(0);
+      stages.fixOrientationFilter()->settings()->applyRotation(page.imageId(), OrthogonalRotation());
+      {
+        page_split::Settings::UpdateAction act;
+        act.setLayoutType(page_split::SINGLE_PAGE_UNCUT);
+        act.setParams(page_split::Params(
+            page_split::PageLayout(QRectF(0, 0, 3000, 4000)),
+            page_split::Dependencies(QSize(3000, 4000), OrthogonalRotation(), QPolygonF(QRectF(0, 0, 3000, 4000)),
+                                     page_split::SINGLE_PAGE_UNCUT),
+            MODE_MANUAL));
+        stages.pageSplitFilter()->settings()->updatePage(page.imageId(), act);
+      }
+      {
+        const deskew::Params dk(0.0, 0.0,
+                                deskew::Dependencies(QPolygonF(QRectF(0, 0, 3000, 4000)), OrthogonalRotation()),
+                                MODE_MANUAL, MODE_MANUAL);
+        stages.deskewFilter()->settings()->setPageParams(page.id(), dk);
+      }
+      {
+        const select_content::Dependencies scDeps(QPolygonF(QRectF(0, 0, 3000, 4000)), MODE_MANUAL, MODE_DISABLED,
+                                                  false, select_content::DetectionOptions());
+        const select_content::Params sc(contentPx, QSizeF(contentPx.width() / 10.0, contentPx.height() / 10.0),
+                                        QRectF(0, 0, 3000, 4000), scDeps, MODE_MANUAL, MODE_DISABLED, false);
+        stages.selectContentFilter()->settings()->setPageParams(page.id(), sc);
+      }
+      page_layout::Alignment align(page_layout::Alignment::VCENTER, page_layout::Alignment::HCENTER);
+      align.setScaleToFit(scaleToFit);
+      stages.pageLayoutFilter()->settings()->setHardMarginsMM(page.id(), marginsMm);
+      stages.pageLayoutFilter()->settings()->setPageAlignment(page.id(), align);
+      page_layout::OutputSizeOptions sizeOpts;
+      sizeOpts.setOwnTargetSize(ownTarget);
+      sizeOpts.setTargetSizeMM(targetSizeMm);
+      stages.pageLayoutFilter()->settings()->setOutputSizeOptions(sizeOpts);
+      stages.propagateContentBoxes();
+
+      const auto [xform, poly] = checkContinueMatchesCache(stages, page);
+      BOOST_CHECK_CLOSE(xform.postScaleFactor(), expectedFactor, 1e-9);
+      BOOST_CHECK_CLOSE(xform.resultingRect().width(), expectedOutW, 1e-6);
+      BOOST_CHECK_CLOSE(xform.resultingRect().height(), expectedOutH, 1e-6);
+      BOOST_CHECK_EQUAL(qRound(xform.resultingPostCropArea().boundingRect().left()), 0);
+      BOOST_CHECK_EQUAL(qRound(xform.resultingPostCropArea().boundingRect().top()), 0);
+      return std::make_pair(xform, poly);
+    };
+
+    // (a) Factor 1.0 with asymmetric margins (12,7,18,13 mm) around 100x150 mm -> 1300 x 1700 px
+    {
+      const auto [xf, poly] = runAnalyticalCase(Margins(12, 7, 18, 13), QRectF(500, 500, 1000, 1500), QSizeF(130, 170),
+                                                true, false, 1.0, 1300.0, 1700.0);
+      const QRectF mappedContent = xf.transform().map(poly).boundingRect();
+      BOOST_CHECK_CLOSE(mappedContent.left(), 120.0, 1e-6);
+      BOOST_CHECK_CLOSE(mappedContent.top(), 70.0, 1e-6);
+      BOOST_CHECK_CLOSE(mappedContent.width(), 1000.0, 1e-6);
+      BOOST_CHECK_CLOSE(mappedContent.height(), 1500.0, 1e-6);
+    }
+    // (b) Enlargement factor 1.4: 100x150 mm + 10mm margins -> 160x230 mm (1600x2300 px), content = 1400x2100 px
+    {
+      const auto [xf, poly] = runAnalyticalCase(Margins(10, 10, 10, 10), QRectF(500, 500, 1000, 1500), QSizeF(160, 230),
+                                                true, true, 1.4, 1600.0, 2300.0);
+      const QRectF mappedContent = xf.transform().map(poly).boundingRect();
+      BOOST_CHECK_CLOSE(mappedContent.width(), 1400.0, 1e-6);
+      BOOST_CHECK_CLOSE(mappedContent.height(), 2100.0, 1e-6);
+    }
+    // (c) Reduction factor 0.9: 100x150 mm + 10mm margins -> 110x160 mm (1100x1600 px), content = 900x1350 px
+    {
+      const auto [xf, poly] = runAnalyticalCase(Margins(10, 10, 10, 10), QRectF(500, 500, 1000, 1500), QSizeF(110, 160),
+                                                true, true, 0.9, 1100.0, 1600.0);
+      const QRectF mappedContent = xf.transform().map(poly).boundingRect();
+      BOOST_CHECK_CLOSE(mappedContent.width(), 900.0, 1e-6);
+      BOOST_CHECK_CLOSE(mappedContent.height(), 1350.0, 1e-6);
+    }
+    // (d) Blank page: empty contentRect -> factor 1.0, padded to ownTarget 160x230 mm (1600x2300 px)
+    {
+      const auto [xf, poly]
+          = runAnalyticalCase(Margins(10, 10, 10, 10), QRectF(), QSizeF(160, 230), true, true, 1.0, 1600.0, 2300.0);
+      BOOST_CHECK_CLOSE(poly.boundingRect().width(), 0.02, 1e-6);
+      BOOST_CHECK_CLOSE(poly.boundingRect().height(), 0.02, 1e-6);
+    }
   }
 }
 
