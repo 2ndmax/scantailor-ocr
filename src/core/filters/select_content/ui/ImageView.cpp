@@ -46,58 +46,60 @@ ImageView::ImageView(const QImage& image,
       tr("Use the context menu to create or remove the content box. Hold Shift to drag a box. Double-click "
          "on content to automatically adjust the content box."));
 
-  const QString contentRectDragTip(tr("Drag lines or corners to resize the content box."));
-  const QString pageRectDragTip(tr("Drag lines or corners to resize the page box."));
-  static const int masks_by_edge[] = {TOP, RIGHT, BOTTOM, LEFT};
-  static const int masks_by_corner[] = {TOP | LEFT, TOP | RIGHT, BOTTOM | RIGHT, BOTTOM | LEFT};
+  const auto configureBox
+      = [this](DraggablePoint(&corners)[4], ObjectDragHandler(&cornerHandlers)[4], DraggableLineSegment(&edges)[4],
+               ObjectDragHandler(&edgeHandlers)[4], DraggablePolygon& area, ObjectDragHandler& areaHandler,
+               const int basePriority, const QString& resizeTip, const QString& moveTip, auto cornerPos,
+               auto cornerMove, auto edgePos, auto edgeMove, auto rectPos, auto rectMove, auto dragFinished) {
+          for (int i = 0; i < 4; ++i) {
+            corners[i].setProximityPriority(basePriority + 1);
+            corners[i].setPositionCallback(std::bind(cornerPos, this, kRectCorners[i]));
+            corners[i].setMoveRequestCallback(std::bind(cornerMove, this, kRectCorners[i], std::placeholders::_1));
+            corners[i].setDragFinishedCallback(std::bind(dragFinished, this));
+            cornerHandlers[i].setObject(&corners[i]);
+            cornerHandlers[i].setProximityStatusTip(resizeTip);
+            const Qt::CursorShape cornerCursor = rectCornerCursor(i);
+            cornerHandlers[i].setProximityCursor(cornerCursor);
+            cornerHandlers[i].setInteractionCursor(cornerCursor);
+
+            edges[i].setProximityPriority(basePriority);
+            edges[i].setPositionCallback(std::bind(edgePos, this, kRectEdges[i]));
+            edges[i].setMoveRequestCallback(std::bind(edgeMove, this, kRectEdges[i], std::placeholders::_1));
+            edges[i].setDragFinishedCallback(std::bind(dragFinished, this));
+            edgeHandlers[i].setObject(&edges[i]);
+            edgeHandlers[i].setProximityStatusTip(resizeTip);
+            const Qt::CursorShape edgeCursor = rectEdgeCursor(i);
+            edgeHandlers[i].setProximityCursor(edgeCursor);
+            edgeHandlers[i].setInteractionCursor(edgeCursor);
+          }
+
+          area.setProximityPriority((basePriority + 1) / 2);
+          area.setPositionCallback(std::bind(rectPos, this));
+          area.setMoveRequestCallback(std::bind(rectMove, this, std::placeholders::_1));
+          area.setDragFinishedCallback(std::bind(dragFinished, this));
+          areaHandler.setObject(&area);
+          areaHandler.setProximityStatusTip(moveTip);
+          areaHandler.setInteractionStatusTip(tr("Release the left mouse button to finish dragging."));
+          areaHandler.setKeyboardModifiers({Qt::ShiftModifier});
+          areaHandler.setProximityCursor(Qt::DragMoveCursor);
+          areaHandler.setInteractionCursor(Qt::DragMoveCursor);
+        };
+
+  configureBox(m_contentRectCorners, m_contentRectCornerHandlers, m_contentRectEdges, m_contentRectEdgeHandlers,
+               m_contentRectArea, m_contentRectAreaHandler, 3, tr("Drag lines or corners to resize the content box."),
+               tr("Hold the left mouse button and drag to move the content box."),
+               &ImageView::contentRectCornerPosition, &ImageView::contentRectCornerMoveRequest,
+               &ImageView::contentRectEdgePosition, &ImageView::contentRectEdgeMoveRequest,
+               &ImageView::contentRectPosition, &ImageView::contentRectMoveRequest,
+               &ImageView::contentRectDragFinished);
+  configureBox(m_pageRectCorners, m_pageRectCornerHandlers, m_pageRectEdges, m_pageRectEdgeHandlers, m_pageRectArea,
+               m_pageRectAreaHandler, 1, tr("Drag lines or corners to resize the page box."),
+               tr("Hold the left mouse button and drag to move the page box."), &ImageView::pageRectCornerPosition,
+               &ImageView::pageRectCornerMoveRequest, &ImageView::pageRectEdgePosition,
+               &ImageView::pageRectEdgeMoveRequest, &ImageView::pageRectPosition, &ImageView::pageRectMoveRequest,
+               &ImageView::pageRectDragFinished);
+
   for (int i = 0; i < 4; ++i) {
-    // Proximity priority - content rect higher than page, corners higher than edges.
-    m_contentRectCorners[i].setProximityPriority(4);
-    m_contentRectEdges[i].setProximityPriority(3);
-    m_pageRectCorners[i].setProximityPriority(2);
-    m_pageRectEdges[i].setProximityPriority(1);
-
-    // Setup corner drag handlers.
-    m_contentRectCorners[i].setPositionCallback(
-        std::bind(&ImageView::contentRectCornerPosition, this, masks_by_corner[i]));
-    m_contentRectCorners[i].setMoveRequestCallback(
-        std::bind(&ImageView::contentRectCornerMoveRequest, this, masks_by_corner[i], std::placeholders::_1));
-    m_contentRectCorners[i].setDragFinishedCallback(std::bind(&ImageView::contentRectDragFinished, this));
-    m_contentRectCornerHandlers[i].setObject(&m_contentRectCorners[i]);
-    m_contentRectCornerHandlers[i].setProximityStatusTip(contentRectDragTip);
-    m_pageRectCorners[i].setPositionCallback(std::bind(&ImageView::pageRectCornerPosition, this, masks_by_corner[i]));
-    m_pageRectCorners[i].setMoveRequestCallback(
-        std::bind(&ImageView::pageRectCornerMoveRequest, this, masks_by_corner[i], std::placeholders::_1));
-    m_pageRectCorners[i].setDragFinishedCallback(std::bind(&ImageView::pageRectDragFinished, this));
-    m_pageRectCornerHandlers[i].setObject(&m_pageRectCorners[i]);
-    m_pageRectCornerHandlers[i].setProximityStatusTip(pageRectDragTip);
-
-    // Setup edge drag handlers.
-    m_contentRectEdges[i].setPositionCallback(std::bind(&ImageView::contentRectEdgePosition, this, masks_by_edge[i]));
-    m_contentRectEdges[i].setMoveRequestCallback(
-        std::bind(&ImageView::contentRectEdgeMoveRequest, this, masks_by_edge[i], std::placeholders::_1));
-    m_contentRectEdges[i].setDragFinishedCallback(std::bind(&ImageView::contentRectDragFinished, this));
-    m_contentRectEdgeHandlers[i].setObject(&m_contentRectEdges[i]);
-    m_contentRectEdgeHandlers[i].setProximityStatusTip(contentRectDragTip);
-    m_pageRectEdges[i].setPositionCallback(std::bind(&ImageView::pageRectEdgePosition, this, masks_by_edge[i]));
-    m_pageRectEdges[i].setMoveRequestCallback(
-        std::bind(&ImageView::pageRectEdgeMoveRequest, this, masks_by_edge[i], std::placeholders::_1));
-    m_pageRectEdges[i].setDragFinishedCallback(std::bind(&ImageView::pageRectDragFinished, this));
-    m_pageRectEdgeHandlers[i].setObject(&m_pageRectEdges[i]);
-    m_pageRectEdgeHandlers[i].setProximityStatusTip(pageRectDragTip);
-
-    Qt::CursorShape cornerCursor = (i & 1) ? Qt::SizeBDiagCursor : Qt::SizeFDiagCursor;
-    m_contentRectCornerHandlers[i].setProximityCursor(cornerCursor);
-    m_contentRectCornerHandlers[i].setInteractionCursor(cornerCursor);
-    m_pageRectCornerHandlers[i].setProximityCursor(cornerCursor);
-    m_pageRectCornerHandlers[i].setInteractionCursor(cornerCursor);
-
-    Qt::CursorShape edgeCursor = (i & 1) ? Qt::SizeHorCursor : Qt::SizeVerCursor;
-    m_contentRectEdgeHandlers[i].setProximityCursor(edgeCursor);
-    m_contentRectEdgeHandlers[i].setInteractionCursor(edgeCursor);
-    m_pageRectEdgeHandlers[i].setProximityCursor(edgeCursor);
-    m_pageRectEdgeHandlers[i].setInteractionCursor(edgeCursor);
-
     if (hasContentRect()) {
       makeLastFollower(m_contentRectCornerHandlers[i]);
       makeLastFollower(m_contentRectEdgeHandlers[i]);
@@ -107,41 +109,11 @@ ImageView::ImageView(const QImage& image,
       makeLastFollower(m_pageRectEdgeHandlers[i]);
     }
   }
-
-  {
-    // Proximity priority - content rect higher than page
-    m_contentRectArea.setProximityPriority(2);
-    m_pageRectArea.setProximityPriority(1);
-
-    // Setup rectangle drag interaction
-    m_contentRectArea.setPositionCallback(std::bind(&ImageView::contentRectPosition, this));
-    m_contentRectArea.setMoveRequestCallback(
-        std::bind(&ImageView::contentRectMoveRequest, this, std::placeholders::_1));
-    m_contentRectArea.setDragFinishedCallback(std::bind(&ImageView::contentRectDragFinished, this));
-    m_contentRectAreaHandler.setObject(&m_contentRectArea);
-    m_contentRectAreaHandler.setProximityStatusTip(tr("Hold the left mouse button and drag to move the content box."));
-    m_contentRectAreaHandler.setInteractionStatusTip(tr("Release the left mouse button to finish dragging."));
-    m_pageRectArea.setPositionCallback(std::bind(&ImageView::pageRectPosition, this));
-    m_pageRectArea.setMoveRequestCallback(std::bind(&ImageView::pageRectMoveRequest, this, std::placeholders::_1));
-    m_pageRectArea.setDragFinishedCallback(std::bind(&ImageView::pageRectDragFinished, this));
-    m_pageRectAreaHandler.setObject(&m_pageRectArea);
-    m_pageRectAreaHandler.setProximityStatusTip(tr("Hold the left mouse button and drag to move the page box."));
-    m_pageRectAreaHandler.setInteractionStatusTip(tr("Release the left mouse button to finish dragging."));
-
-    Qt::CursorShape cursor = Qt::DragMoveCursor;
-    m_contentRectAreaHandler.setKeyboardModifiers({Qt::ShiftModifier});
-    m_contentRectAreaHandler.setProximityCursor(cursor);
-    m_contentRectAreaHandler.setInteractionCursor(cursor);
-    m_pageRectAreaHandler.setKeyboardModifiers({Qt::ShiftModifier});
-    m_pageRectAreaHandler.setProximityCursor(cursor);
-    m_pageRectAreaHandler.setInteractionCursor(cursor);
-
-    if (hasContentRect()) {
-      makeLastFollower(m_contentRectAreaHandler);
-    }
-    if (m_pageRectEnabled) {
-      makeLastFollower(m_pageRectAreaHandler);
-    }
+  if (hasContentRect()) {
+    makeLastFollower(m_contentRectAreaHandler);
+  }
+  if (m_pageRectEnabled) {
+    makeLastFollower(m_pageRectAreaHandler);
   }
 
   rootInteractionHandler().makeLastFollower(*this);

@@ -5,7 +5,6 @@
 
 #include <QApplication>
 #include <QCheckBox>
-#include <QComboBox>
 #include <QCursor>
 #include <QDesktopServices>
 #include <QDir>
@@ -33,7 +32,6 @@
 #include <QPushButton>
 #include <QScopeGuard>
 #include <QScrollBar>
-#include <QSpinBox>
 #include <QStyle>
 #include <QStyleOptionButton>
 #include <QStyledItemDelegate>
@@ -93,12 +91,6 @@ QString warningSign() {
 /** With the emoji variation selector, as there is no colored character of its own. */
 QString informationSign() {
   return QStringLiteral(u"ℹ️");
-}
-
-/** Whether the method chosen in a compression box uses the quality setting. */
-bool usesQuality(const QComboBox* box) {
-  const auto compression = static_cast<PdfCompression>(box->currentData().toInt());
-  return (compression == PdfCompression::JPEG) || (compression == PdfCompression::JPEG2000);
 }
 }  // namespace
 
@@ -431,11 +423,6 @@ QWidget* ExportView::createOptionsWidget() {
   m_compressionPanel = new PdfCompressionPanel;
   m_compressionPanel->setOptions(m_processingOptions->pdf);
   compressionLayout->addWidget(m_compressionPanel);
-  m_colorCompression = m_compressionPanel->colorCompressionBox();
-  m_colorQuality = m_compressionPanel->colorQualityBox();
-  m_paletteCompression = m_compressionPanel->paletteCompressionBox();
-  m_paletteQuality = m_compressionPanel->paletteQualityBox();
-  m_bitonalCompression = m_compressionPanel->bitonalCompressionBox();
   layout->addWidget(compressionGroup);
   m_compressionGroup = compressionGroup;
   connect(m_compressionPanel, &PdfCompressionPanel::compressionChanged, this, &ExportView::compressionChanged);
@@ -1344,99 +1331,10 @@ QIcon ExportView::makeIcon(const QPixmap& thumbnail, const bool missing, const b
   return QIcon(canvas);
 }
 
-QString ExportView::pdfMethodName(const QComboBox* box) const {
-  return (box->currentData().toInt() == static_cast<int>(PdfCompression::NONE)) ? tr("uncompressed")
-                                                                                : box->currentText();
-}
-
-const QComboBox* ExportView::pictureCompressionBox(const ExportPage& page) const {
-  switch (page.kind()) {
-    case ExportPage::BITONAL:
-      return m_bitonalCompression;
-    case ExportPage::PALETTE:
-      return m_paletteCompression;
-    case ExportPage::MRC:
-      return page.hasPalettePicture() ? m_paletteCompression : m_colorCompression;
-    default:
-      return m_colorCompression;
-  }
-}
-
-const QSpinBox* ExportView::pictureQualityBox(const ExportPage& page) const {
-  return (pictureCompressionBox(page) == m_paletteCompression) ? m_paletteQuality : m_colorQuality;
-}
-
-ExportView::PageQuality ExportView::pageQuality(const ExportPage& page) const {
-  PageQuality quality;
-  if (page.kind() == ExportPage::MISSING) {
-    return quality;
-  }
-  const QComboBox* box = pictureCompressionBox(page);
-  quality.part = (box == m_colorCompression) ? 0 : (box == m_paletteCompression) ? 1 : 2;
-  quality.fileProblem = !page.warning().isEmpty();
-  quality.tiffPictureLossy = ExportPage::isLossyTiffCompression(page.pictureCompression());
-  quality.tiffTextLossy
-      = (page.kind() == ExportPage::MRC) && ExportPage::isLossyTiffCompression(page.textCompression());
-  // The black and white methods of the PDF are all lossless.
-  if (page.kind() != ExportPage::BITONAL) {
-    const auto compression = static_cast<PdfCompression>(box->currentData().toInt());
-    quality.pdfLossy = isLossyPdfCompression(compression, pictureQualityBox(page)->value());
-  }
-  quality.posterizedAsJpeg = (box == m_paletteCompression) && usesQuality(m_paletteCompression);
-  quality.withoutSplitOutput = page.isWithoutSplitOutput();
-  return quality;
-}
-
-QStringList ExportView::pageWarnings(const ExportPage& page, const PageQuality& quality) const {
-  QStringList warnings;
-  if (quality.fileProblem) {
-    warnings.push_back(page.warning());
-  }
-  // Losses in the PDF alone are chosen in the PDF Compression panel and aren't warned about.
-  if (quality.tiffPictureLossy) {
-    const QString tiffMethod = ExportPage::tiffCompressionName(page.pictureCompression());
-    const QString pdfMethod = pdfMethodName(pictureCompressionBox(page));
-    const QString stored
-        = (page.kind() == ExportPage::MRC)
-              ? tr("In the output folder, the picture of this page is stored with lossy compression (%1).")
-                    .arg(tiffMethod)
-              : tr("In the output folder, this page is stored with lossy compression (%1).").arg(tiffMethod);
-    const QString inPdf
-        = quality.pdfLossy
-              ? tr("The PDF compresses it with loss a second time (%1), so the losses add up.").arg(pdfMethod)
-              : tr("The PDF stores it losslessly (%1), which keeps the losses and makes the file larger than "
-                   "necessary.")
-                    .arg(pdfMethod);
-    warnings.push_back(stored + ' ' + inPdf);
-  }
-  if (quality.tiffTextLossy) {
-    warnings.push_back(tr("In the output folder, the text of this page is stored with lossy compression (%1). The "
-                          "PDF can't undo these losses.")
-                           .arg(ExportPage::tiffCompressionName(page.textCompression())));
-  }
-  if (quality.posterizedAsJpeg) {
-    warnings.push_back(tr("%1 converts the posterized picture of this page to full color, which blurs the color "
-                          "areas and often makes the file larger. Deflate keeps the colors exactly.")
-                           .arg(pdfMethodName(m_paletteCompression)));
-  }
-  if (quality.withoutSplitOutput && quality.pdfLossy) {
-    warnings.push_back(tr("Mixed page without split output. It is stored as a single image, so with %1 the text is "
-                          "less sharp and the PDF is larger. Enable \"Split output\" in the Output step and process "
-                          "the page again.")
-                           .arg(pdfMethodName(pictureCompressionBox(page))));
-  }
-  return warnings;
-}  // ExportView::pageWarnings
-
-QStringList ExportView::pageNotes(const PageQuality& quality) const {
-  QStringList notes;
-  // Without losses, only the size of the PDF is at stake.
-  if (quality.withoutSplitOutput && !quality.pdfLossy) {
-    notes.push_back(
-        tr("Mixed page without split output. It is stored losslessly as a single image. With split output, the "
-           "PDF is usually much smaller."));
-  }
-  return notes;
+ProcessingOptions::Pdf ExportView::currentPdfOptions() const {
+  ProcessingOptions::Pdf pdf = m_processingOptions->pdf;
+  m_compressionPanel->storeOptions(pdf);
+  return pdf;
 }
 
 QString ExportView::pageToolTip(const int entryIndex) const {
@@ -1447,34 +1345,35 @@ QString ExportView::pageToolTip(const int entryIndex) const {
   if (page.kind() == ExportPage::MISSING) {
     return tr("Not output yet. Process the page in the Output step to include it in the export.");
   }
-  const PageQuality quality = pageQuality(page);
-  const QStringList warnings = pageWarnings(page, quality);
-  const QStringList notes = pageNotes(quality);
+  const ProcessingOptions::Pdf pdfOpts = currentPdfOptions();
+  const ExportQuality::PageQuality quality = ExportQuality::analyzePage(page, pdfOpts);
+  const QStringList warnings = ExportQuality::pageWarnings(page, quality, pdfOpts);
+  const QStringList notes = ExportQuality::pageNotes(quality);
   // A method, marked if it loses quality.
   auto tiffMethod = [](const int compression) {
     const QString name = ExportPage::tiffCompressionName(compression);
     return ExportPage::isLossyTiffCompression(compression) ? tr("%1 (lossy)", "tooltip").arg(name) : name;
   };
-  auto pdfMethod = [this](const QComboBox* box, const bool lossy) {
-    const QString name = pdfMethodName(box);
+  auto pdfMethod = [](const PdfCompression compression, const bool lossy) {
+    const QString name = ExportQuality::pdfMethodName(compression);
     return lossy ? tr("%1 (lossy)", "tooltip").arg(name) : name;
   };
 
   QString mode;
   QString tiff;
   QString pdf;
-  const QString picturePdf = pdfMethod(pictureCompressionBox(page), quality.pdfLossy);
+  const QString picturePdf = pdfMethod(ExportQuality::pictureCompression(page, pdfOpts), quality.pdfLossy);
   switch (page.kind()) {
     case ExportPage::BITONAL:
       mode = tr("Black and white");
       tiff = tiffMethod(page.pictureCompression());
-      pdf = pdfMethod(m_bitonalCompression, false);
+      pdf = pdfMethod(pdfOpts.bitonalCompression, false);
       break;
     case ExportPage::MRC:
       mode = tr("Mixed, split output");
       tiff = tr("%1 (picture), %2 (text)")
                  .arg(tiffMethod(page.pictureCompression()), tiffMethod(page.textCompression()));
-      pdf = tr("%1 (picture), %2 (text)").arg(picturePdf, pdfMethod(m_bitonalCompression, false));
+      pdf = tr("%1 (picture), %2 (text)").arg(picturePdf, pdfMethod(pdfOpts.bitonalCompression, false));
       break;
     default:
       if (page.isMixedMode()) {
@@ -1513,44 +1412,29 @@ QString ExportView::pageToolTip(const int entryIndex) const {
 void ExportView::updatePageSigns() {
   // Not a change by the user.
   const QSignalBlocker blocker(m_pageList);
+  const ProcessingOptions::Pdf pdfOpts = currentPdfOptions();
   for (int row = 0; row < m_pageList->count(); ++row) {
     QListWidgetItem* item = m_pageList->item(row);
-    const PageQuality quality = pageQuality(m_entries[item->data(ENTRY_INDEX_ROLE).toInt()].page);
+    const ExportQuality::PageQuality quality
+        = ExportQuality::analyzePage(m_entries[item->data(ENTRY_INDEX_ROLE).toInt()].page, pdfOpts);
     item->setData(SIGN_ROLE, quality.hasWarnings() ? WARNING_SIGN : quality.hasNotes() ? INFORMATION_SIGN : NO_SIGN);
   }
   m_pageList->viewport()->update();
 }
 
-ExportView::QualitySummary ExportView::collectQualitySummary() const {
-  QualitySummary summary;
+ExportQuality::QualitySummary ExportView::collectQualitySummary() const {
+  std::vector<const ExportPage*> selectedPages;
+  selectedPages.reserve(static_cast<size_t>(m_pageList->count()));
   for (int row = 0; row < m_pageList->count(); ++row) {
     const QListWidgetItem* item = m_pageList->item(row);
-    if (!item->flags().testFlag(Qt::ItemIsUserCheckable) || (item->checkState() != Qt::Checked)) {
-      continue;
-    }
-    const ExportPage& page = m_entries[item->data(ENTRY_INDEX_ROLE).toInt()].page;
-    const PageQuality quality = pageQuality(page);
-    ++summary.tiffCounts[quality.part][page.pictureCompression()];
-    ++summary.pdfCounts[quality.part];
-    if (page.kind() == ExportPage::MRC) {
-      ++summary.tiffCounts[2][page.textCompression()];
-      ++summary.pdfCounts[2];
-    }
-    ++summary.pages;
-    if (quality.tiffPictureLossy || quality.tiffTextLossy) {
-      ++summary.tiffLossyPages;
-    }
-    if (quality.tiffPictureLossy && quality.pdfLossy) {
-      ++summary.twiceLossyPages;
-    }
-    if (quality.posterizedAsJpeg) {
-      ++summary.posterizedAsJpegPages;
+    if (item->flags().testFlag(Qt::ItemIsUserCheckable) && (item->checkState() == Qt::Checked)) {
+      selectedPages.push_back(&m_entries[item->data(ENTRY_INDEX_ROLE).toInt()].page);
     }
   }
-  return summary;
+  return ExportQuality::summarize(selectedPages, currentPdfOptions());
 }
 
-void ExportView::updateQualityWarnings(const QualitySummary& summary) {
+void ExportView::updateQualityWarnings(const ExportQuality::QualitySummary& summary) {
   const QString sign = warningSign() + ' ';
   m_tiffWarning->setText(sign + tr("Stored with lossy compression: %1").arg(summary.tiffLossyPages));
   m_tiffWarning->setToolTip(
@@ -1584,10 +1468,12 @@ void ExportView::updateQualityPanel() {
     return;
   }
   // Color / grayscale, posterized, black and white: the pages for each TIFF compression, and in the PDF.
-  const QualitySummary summary = collectQualitySummary();
+  const ProcessingOptions::Pdf pdfOpts = currentPdfOptions();
+  const ExportQuality::QualitySummary summary = collectQualitySummary();
 
-  const QComboBox* pdfBoxes[3] = {m_colorCompression, m_paletteCompression, m_bitonalCompression};
-  const QSpinBox* qualityBoxes[3] = {m_colorQuality, m_paletteQuality, nullptr};
+  const PdfCompression compressions[3]
+      = {pdfOpts.colorCompression, pdfOpts.paletteCompression, pdfOpts.bitonalCompression};
+  const int qualities[3] = {pdfOpts.colorQuality, pdfOpts.paletteQuality, 100};
   for (int part = 0; part < 3; ++part) {
     QStringList methods;
     for (const auto& [compression, count] : summary.tiffCounts[part]) {
@@ -1599,9 +1485,8 @@ void ExportView::updateQualityPanel() {
     }
     m_tiffQuality[part]->setText(methods.join(QStringLiteral(", ")));
 
-    QString pdfMethod = pdfMethodName(pdfBoxes[part]);
-    const auto compression = static_cast<PdfCompression>(pdfBoxes[part]->currentData().toInt());
-    if (qualityBoxes[part] && isLossyPdfCompression(compression, qualityBoxes[part]->value())) {
+    QString pdfMethod = ExportQuality::pdfMethodName(compressions[part]);
+    if ((part < 2) && isLossyPdfCompression(compressions[part], qualities[part])) {
       pdfMethod = tr("%1 (lossy)", "short").arg(pdfMethod);
     }
     m_pdfQuality[part]->setText(QStringLiteral(u"%1 × %2").arg(summary.pdfCounts[part]).arg(pdfMethod));

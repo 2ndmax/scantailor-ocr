@@ -62,62 +62,40 @@ ImageView::ImageView(const std::shared_ptr<Settings>& settings,
   interactionState().setDefaultStatusTip(tr("Resize margins by dragging any of the solid lines."));
 
   // Setup interaction stuff.
-  static const int masks_by_edge[] = {TOP, RIGHT, BOTTOM, LEFT};
-  static const int masks_by_corner[] = {TOP | LEFT, TOP | RIGHT, BOTTOM | RIGHT, BOTTOM | LEFT};
+  const auto configureRect = [this](DraggableObject(&corners)[4], ObjectDragHandler(&cornerHandlers)[4],
+                                    DraggableObject(&edges)[4], ObjectDragHandler(&edgeHandlers)[4], const QRectF* rect,
+                                    const int basePriority, auto dragContinuation) {
+    for (int i = 0; i < 4; ++i) {
+      corners[i].setProximityPriorityCallback([p = basePriority + 1] { return p; });
+      corners[i].setProximityCallback(
+          std::bind(&ImageView::cornerProximity, this, kRectCorners[i], rect, std::placeholders::_1));
+      corners[i].setDragInitiatedCallback(std::bind(&ImageView::dragInitiated, this, std::placeholders::_1));
+      corners[i].setDragContinuationCallback(std::bind(dragContinuation, this, kRectCorners[i], std::placeholders::_1));
+      corners[i].setDragFinishedCallback(std::bind(&ImageView::dragFinished, this));
+      cornerHandlers[i].setObject(&corners[i]);
+      const Qt::CursorShape cornerCursor = rectCornerCursor(i);
+      cornerHandlers[i].setProximityCursor(cornerCursor);
+      cornerHandlers[i].setInteractionCursor(cornerCursor);
+
+      edges[i].setProximityPriorityCallback([basePriority] { return basePriority; });
+      edges[i].setProximityCallback(
+          std::bind(&ImageView::edgeProximity, this, kRectEdges[i], rect, std::placeholders::_1));
+      edges[i].setDragInitiatedCallback(std::bind(&ImageView::dragInitiated, this, std::placeholders::_1));
+      edges[i].setDragContinuationCallback(std::bind(dragContinuation, this, kRectEdges[i], std::placeholders::_1));
+      edges[i].setDragFinishedCallback(std::bind(&ImageView::dragFinished, this));
+      edgeHandlers[i].setObject(&edges[i]);
+      const Qt::CursorShape edgeCursor = rectEdgeCursor(i);
+      edgeHandlers[i].setProximityCursor(edgeCursor);
+      edgeHandlers[i].setInteractionCursor(edgeCursor);
+    }
+  };
+
+  configureRect(m_innerCorners, m_innerCornerHandlers, m_innerEdges, m_innerEdgeHandlers, &m_innerRect, 3,
+                &ImageView::innerRectDragContinuation);
+  configureRect(m_middleCorners, m_middleCornerHandlers, m_middleEdges, m_middleEdgeHandlers, &m_middleRect, 1,
+                &ImageView::middleRectDragContinuation);
+
   for (int i = 0; i < 4; ++i) {
-    // Proximity priority - inner rect higher than middle, corners higher than edges.
-    m_innerCorners[i].setProximityPriorityCallback([] { return 4; });
-    m_innerEdges[i].setProximityPriorityCallback([] { return 3; });
-    m_middleCorners[i].setProximityPriorityCallback([] { return 2; });
-    m_middleEdges[i].setProximityPriorityCallback([] { return 1; });
-
-    // Proximity.
-    m_innerCorners[i].setProximityCallback(
-        std::bind(&ImageView::cornerProximity, this, masks_by_corner[i], &m_innerRect, std::placeholders::_1));
-    m_middleCorners[i].setProximityCallback(
-        std::bind(&ImageView::cornerProximity, this, masks_by_corner[i], &m_middleRect, std::placeholders::_1));
-    m_innerEdges[i].setProximityCallback(
-        std::bind(&ImageView::edgeProximity, this, masks_by_edge[i], &m_innerRect, std::placeholders::_1));
-    m_middleEdges[i].setProximityCallback(
-        std::bind(&ImageView::edgeProximity, this, masks_by_edge[i], &m_middleRect, std::placeholders::_1));
-    // Drag initiation.
-    m_innerCorners[i].setDragInitiatedCallback(std::bind(&ImageView::dragInitiated, this, std::placeholders::_1));
-    m_middleCorners[i].setDragInitiatedCallback(std::bind(&ImageView::dragInitiated, this, std::placeholders::_1));
-    m_innerEdges[i].setDragInitiatedCallback(std::bind(&ImageView::dragInitiated, this, std::placeholders::_1));
-    m_middleEdges[i].setDragInitiatedCallback(std::bind(&ImageView::dragInitiated, this, std::placeholders::_1));
-
-    // Drag continuation.
-    m_innerCorners[i].setDragContinuationCallback(
-        std::bind(&ImageView::innerRectDragContinuation, this, masks_by_corner[i], std::placeholders::_1));
-    m_middleCorners[i].setDragContinuationCallback(
-        std::bind(&ImageView::middleRectDragContinuation, this, masks_by_corner[i], std::placeholders::_1));
-    m_innerEdges[i].setDragContinuationCallback(
-        std::bind(&ImageView::innerRectDragContinuation, this, masks_by_edge[i], std::placeholders::_1));
-    m_middleEdges[i].setDragContinuationCallback(
-        std::bind(&ImageView::middleRectDragContinuation, this, masks_by_edge[i], std::placeholders::_1));
-    // Drag finishing.
-    m_innerCorners[i].setDragFinishedCallback(std::bind(&ImageView::dragFinished, this));
-    m_middleCorners[i].setDragFinishedCallback(std::bind(&ImageView::dragFinished, this));
-    m_innerEdges[i].setDragFinishedCallback(std::bind(&ImageView::dragFinished, this));
-    m_middleEdges[i].setDragFinishedCallback(std::bind(&ImageView::dragFinished, this));
-
-    m_innerCornerHandlers[i].setObject(&m_innerCorners[i]);
-    m_middleCornerHandlers[i].setObject(&m_middleCorners[i]);
-    m_innerEdgeHandlers[i].setObject(&m_innerEdges[i]);
-    m_middleEdgeHandlers[i].setObject(&m_middleEdges[i]);
-
-    Qt::CursorShape cornerCursor = (i & 1) ? Qt::SizeBDiagCursor : Qt::SizeFDiagCursor;
-    m_innerCornerHandlers[i].setProximityCursor(cornerCursor);
-    m_innerCornerHandlers[i].setInteractionCursor(cornerCursor);
-    m_middleCornerHandlers[i].setProximityCursor(cornerCursor);
-    m_middleCornerHandlers[i].setInteractionCursor(cornerCursor);
-
-    Qt::CursorShape edgeCursor = (i & 1) ? Qt::SizeHorCursor : Qt::SizeVerCursor;
-    m_innerEdgeHandlers[i].setProximityCursor(edgeCursor);
-    m_innerEdgeHandlers[i].setInteractionCursor(edgeCursor);
-    m_middleEdgeHandlers[i].setProximityCursor(edgeCursor);
-    m_middleEdgeHandlers[i].setInteractionCursor(edgeCursor);
-
     if (isShowingMiddleRectEnabled()) {
       makeLastFollower(m_middleCornerHandlers[i]);
       makeLastFollower(m_middleEdgeHandlers[i]);

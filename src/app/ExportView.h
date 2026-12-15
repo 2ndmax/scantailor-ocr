@@ -14,9 +14,9 @@
 
 #include "ExportJob.h"
 #include "ExportPage.h"
+#include "ExportQuality.h"
 #include "ThumbnailPixmapCache.h"
 
-class QComboBox;
 class QFormLayout;
 class QIcon;
 class QLabel;
@@ -26,7 +26,6 @@ class QListWidget;
 class QListWidgetItem;
 class QProgressBar;
 class QPushButton;
-class QSpinBox;
 class QThread;
 class OcrPanel;
 class PdfCompressionPanel;
@@ -215,47 +214,7 @@ class ExportView : public QWidget {
    */
   QIcon makeIcon(const QPixmap& thumbnail, bool missing = false, bool outdated = false) const;
 
-  /** The name of the method chosen in a compression box, as shown there. */
-  QString pdfMethodName(const QComboBox* box) const;
-
-  /** The compression box and quality field that apply to the picture of a page. */
-  const QComboBox* pictureCompressionBox(const ExportPage& page) const;
-
-  const QSpinBox* pictureQualityBox(const ExportPage& page) const;
-
-  /** How a page loses quality with the compression currently chosen. */
-  struct PageQuality {
-    /** The compression that applies to the picture: 0 color / grayscale, 1 posterized, 2 black and white. */
-    int part = 0;
-    /** Its files have a problem, see ExportPage::warning(). */
-    bool fileProblem = false;
-    /** The output folder stores the picture with lossy compression. */
-    bool tiffPictureLossy = false;
-    /** Split output: the output folder stores the text with lossy compression. */
-    bool tiffTextLossy = false;
-    /** The PDF compresses the picture with loss. */
-    bool pdfLossy = false;
-    /** JPEG or JPEG 2000 converts a posterized picture to full color. */
-    bool posterizedAsJpeg = false;
-    /** A mixed page without split output files. */
-    bool withoutSplitOutput = false;
-
-    /** Whether pageWarnings() has something to say. */
-    bool hasWarnings() const {
-      return fileProblem || tiffPictureLossy || tiffTextLossy || posterizedAsJpeg || (withoutSplitOutput && pdfLossy);
-    }
-
-    /** Whether pageNotes() has something to say. */
-    bool hasNotes() const { return withoutSplitOutput && !pdfLossy; }
-  };
-
-  PageQuality pageQuality(const ExportPage& page) const;
-
-  /** What to warn about for a page: problems with its files and losses that may be unintended. */
-  QStringList pageWarnings(const ExportPage& page, const PageQuality& quality) const;
-
-  /** What is good to know about a page without being a problem. */
-  QStringList pageNotes(const PageQuality& quality) const;
+  ProcessingOptions::Pdf currentPdfOptions() const;
 
   /**
    * The tooltip of a tile outside the file name: color mode, compression in the output folder and
@@ -269,18 +228,9 @@ class ExportView : public QWidget {
   /** Shows the compressions of the ticked pages in the Quality panel. */
   void updateQualityPanel();
 
-  struct QualitySummary {
-    std::map<int, int> tiffCounts[3] = {};
-    int pdfCounts[3] = {};
-    int pages = 0;
-    int tiffLossyPages = 0;
-    int twiceLossyPages = 0;
-    int posterizedAsJpegPages = 0;
-  };
+  ExportQuality::QualitySummary collectQualitySummary() const;
 
-  QualitySummary collectQualitySummary() const;
-
-  void updateQualityWarnings(const QualitySummary& summary);
+  void updateQualityWarnings(const ExportQuality::QualitySummary& summary);
 
   /** Greys out the quality fields that the chosen compression doesn't use, and updates the pages. */
   void compressionChanged();
@@ -336,12 +286,6 @@ class ExportView : public QWidget {
   QWidget* m_compressionGroup = nullptr;
   QWidget* m_qualityGroup = nullptr;
   PdfCompressionPanel* m_compressionPanel = nullptr;
-  // The fields of the compression panel, for the Quality panel.
-  QComboBox* m_colorCompression = nullptr;
-  QSpinBox* m_colorQuality = nullptr;
-  QComboBox* m_paletteCompression = nullptr;
-  QSpinBox* m_paletteQuality = nullptr;
-  QComboBox* m_bitonalCompression = nullptr;
   /** The Quality panel: a row for each kind of picture (color, posterized, black and white), for the TIFF and the PDF.
    */
   QFormLayout* m_qualityLayout = nullptr;

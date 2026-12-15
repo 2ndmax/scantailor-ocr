@@ -8,11 +8,24 @@
 #include <QPointF>
 #include <QRectF>
 #include <QSizeF>
+#include <Qt>
 #include <algorithm>
 #include <cmath>
 
 /** The edges of a rectangle with handles. A corner is the mask of its two edges. */
 enum RectEdge { RECT_LEFT = 1, RECT_RIGHT = 2, RECT_TOP = 4, RECT_BOTTOM = 8 };
+
+inline constexpr int kRectEdges[4] = {RECT_TOP, RECT_RIGHT, RECT_BOTTOM, RECT_LEFT};
+inline constexpr int kRectCorners[4]
+    = {RECT_TOP | RECT_LEFT, RECT_TOP | RECT_RIGHT, RECT_BOTTOM | RECT_RIGHT, RECT_BOTTOM | RECT_LEFT};
+
+inline Qt::CursorShape rectCornerCursor(const int index) {
+  return (index & 1) ? Qt::SizeBDiagCursor : Qt::SizeFDiagCursor;
+}
+
+inline Qt::CursorShape rectEdgeCursor(const int index) {
+  return (index & 1) ? Qt::SizeHorCursor : Qt::SizeVerCursor;
+}
 
 /** The corner of \p rect given by \p edgeMask. */
 inline QPointF rectCorner(const QRectF& rect, const int edgeMask) {

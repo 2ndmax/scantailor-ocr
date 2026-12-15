@@ -14,6 +14,7 @@ set(common_sources
     DefaultParamsProvider.cpp DefaultParamsProvider.h
     ExportJob.cpp ExportJob.h
     ExportPage.cpp ExportPage.h
+    ExportQuality.cpp ExportQuality.h
     GlyphLessFont.cpp GlyphLessFont.h
     LoadFileTask.cpp LoadFileTask.h
     NewScanTracker.cpp NewScanTracker.h
