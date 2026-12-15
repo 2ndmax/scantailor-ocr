@@ -5,18 +5,17 @@
 #define SCANTAILOR_APP_EXPORTVIEW_H_
 
 #include <QString>
-#include <QStringList>
 #include <QWidget>
-#include <map>
 #include <memory>
 #include <set>
 #include <vector>
 
-#include "ExportJob.h"
 #include "ExportPage.h"
 #include "ExportQuality.h"
+#include "ProcessingOptions.h"
 #include "ThumbnailPixmapCache.h"
 
+class ExportRunController;
 class QFormLayout;
 class QIcon;
 class QLabel;
@@ -26,7 +25,6 @@ class QListWidget;
 class QListWidgetItem;
 class QProgressBar;
 class QPushButton;
-class QThread;
 class OcrPanel;
 class PdfCompressionPanel;
 class ExportFormatsPanel;
@@ -34,7 +32,6 @@ class ElidedPathLabel;
 class ProjectPages;
 class ThumbnailLoadResult;
 class TestAppUiQt;
-struct ProcessingOptions;
 
 /**
  * \brief The Export step: picks and orders the output files of the project and writes them in the
@@ -124,12 +121,6 @@ class ExportView : public QWidget {
 
   void startExport();
 
-  void cancelExport();
-
-  void exportProgress(int pagesDone, int pagesTotal);
-
-  void exportFinished();
-
   void updateControls();
 
   /** Stores the options in the project. */
@@ -137,7 +128,6 @@ class ExportView : public QWidget {
 
  private:
   class ThumbnailHandler;
-  class PageTileDelegate;
 
   QWidget* createOptionsWidget();
   QWidget* createRightPanelWidget();
@@ -147,35 +137,13 @@ class ExportView : public QWidget {
   /** Greys out the panels that the chosen formats don't use. */
   void updateFormatDependents();
 
-  /**
-   * The folder and name of the exported files as one path without extension, see
-   * ExportPaths::fromBase(). Empty if the fields don't give a usable one; \p problem then says why.
-   */
-  QString exportBase(QString* problem) const;
-
-  /** The chosen outputs that exist already, as they are named in the question about replacing them. */
-  QStringList existingOutputs(const ExportPaths& paths, const ProcessingOptions::Formats& formats) const;
-
   std::vector<ExportPage> collectSelectedExportPages(int* outdatedCount) const;
-
-  bool confirmOutdatedAndExisting(const QString& title,
-                                  const QString& base,
-                                  const ExportPaths& paths,
-                                  const ProcessingOptions::Formats& formats,
-                                  int outdated);
-
-  bool confirmMissingOcrLanguages(const QString& title);
-
-  bool prepareOcrExportOptions(const QString& title, ExportOptions* options);
 
   int updateSelectionControls(bool running);
 
   void updateTargetPreview(const ProcessingOptions::Formats& formats,
                            const QString& base,
                            const QString& targetProblem);
-
-  /** The status after a successful export, with links that open the files and the folder. */
-  void showCreatedFiles();
 
   /**
    * Shows a message in place of the preview of the files. It stands until the folder, the name, an
@@ -188,9 +156,6 @@ class ExportView : public QWidget {
 
   /** Sets the preview. */
   void showPreviewText(const QString& text, Qt::TextFormat format = Qt::PlainText);
-
-  /** A heading with the items below it, one per line with a bullet. All are rich text already. */
-  static QString bulletList(const QString& heading, const QStringList& items);
 
   /** The ticked pages in their order, as indexes of m_entries. */
   std::vector<int> checkedEntries() const;
@@ -207,20 +172,7 @@ class ExportView : public QWidget {
   /** Shows a loaded thumbnail; the first one also sets the proportions of the placeholders. */
   void showThumbnail(int entryIndex, const QPixmap& thumbnail);
 
-  /**
-   * A thumbnail, or a placeholder in the proportions of the pages if \p thumbnail is null.
-   * The placeholder of a page that isn't output yet says so and has the hourglass. A page changed
-   * since the output has a circular arrow.
-   */
-  QIcon makeIcon(const QPixmap& thumbnail, bool missing = false, bool outdated = false) const;
-
   ProcessingOptions::Pdf currentPdfOptions() const;
-
-  /**
-   * The tooltip of a tile outside the file name: color mode, compression in the output folder and
-   * in the PDF, warnings and notes. Built when it's shown, for the compression chosen then.
-   */
-  QString pageToolTip(int entryIndex) const;
 
   /** Sets the warning signs of the pages for the compression currently chosen. */
   void updatePageSigns();
@@ -301,15 +253,7 @@ class ExportView : public QWidget {
   /** Set once the user has typed or chosen the folder or the name; setDefaultBase() doesn't replace them then. */
   bool m_fileChosen = false;
 
-  std::unique_ptr<ExportJob> m_job;
-  QThread* m_thread = nullptr;
-  /** Set while startExport() runs pre-export confirmation dialogs (blocks setPages() and re-entry). */
-  bool m_starting = false;
-  /** Where the running export writes, and what. */
-  ExportPaths m_runningPaths;
-  ProcessingOptions::Formats m_runningFormats;
-  QString m_projectFile;
-  std::shared_ptr<ProjectPages> m_projectPages;
+  std::unique_ptr<ExportRunController> m_runController;
 };
 
 

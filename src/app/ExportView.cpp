@@ -4,7 +4,6 @@
 #include "ExportView.h"
 
 #include <QApplication>
-#include <QCheckBox>
 #include <QCursor>
 #include <QDesktopServices>
 #include <QDir>
@@ -12,265 +11,36 @@
 #include <QFileInfo>
 #include <QFormLayout>
 #include <QFrame>
-#include <QGridLayout>
-#include <QGroupBox>
-#include <QHBoxLayout>
 #include <QHash>
-#include <QHelpEvent>
 #include <QIcon>
-#include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
-#include <QLocale>
-#include <QMargins>
-#include <QMessageBox>
-#include <QMouseEvent>
-#include <QPainter>
 #include <QPixmap>
 #include <QProgressBar>
 #include <QPushButton>
-#include <QScopeGuard>
 #include <QScrollBar>
-#include <QStyle>
-#include <QStyleOptionButton>
-#include <QStyledItemDelegate>
-#include <QThread>
+#include <QSignalBlocker>
 #include <QTimer>
 #include <QToolTip>
 #include <QUrl>
 #include <QVBoxLayout>
 #include <algorithm>
-#include <functional>
-#include <map>
-#include <tuple>
 #include <utility>
 
 #include "AccentFrameButton.h"
-#include "Application.h"
 #include "CollapsibleGroupBox.h"
-#include "ColorSchemeManager.h"
 #include "ElidedPathLabel.h"
 #include "ExportFormatsPanel.h"
 #include "ExportJob.h"
+#include "ExportPageTileDelegate.h"
+#include "ExportRunController.h"
 #include "ImageId.h"
-#include "OcrEngine.h"
-#include "OcrLanguages.h"
 #include "OcrPanel.h"
-#include "PathNames.h"
 #include "PdfCompressionPanel.h"
 #include "PdfPageOrder.h"
 #include "SectionHeading.h"
-#include "ThumbnailBase.h"
 #include "ThumbnailLoadResult.h"
-
-namespace {
-/** The area of a tile the thumbnail is fitted into. */
-const QSize THUMBNAIL_SIZE(120, 160);
-const int TILE_MARGIN = 6;
-const int TILE_WIDTH = THUMBNAIL_SIZE.width() + 4 * TILE_MARGIN;
-
-/** Data of the items of the page list, besides the file name, thumbnail and tick. */
-enum PageRole {
-  ENTRY_INDEX_ROLE = Qt::UserRole,
-  KEY_ROLE,
-  /** The sign above the thumbnail, a PageSign. */
-  SIGN_ROLE,
-  /** The position of the page in the PDF, starting at 1; 0 if it's not in the PDF. */
-  POSITION_ROLE
-};
-
-/** A warning outweighs information. */
-enum PageSign { NO_SIGN, INFORMATION_SIGN, WARNING_SIGN };
-
-// Characters that emoji fonts show in color, such as Segoe UI Emoji on Windows.
-QString warningSign() {
-  return QString(QChar(0x26A0));
-}
-
-/** With the emoji variation selector, as there is no colored character of its own. */
-QString informationSign() {
-  return QStringLiteral(u"ℹ️");
-}
-}  // namespace
-
-/**
- * Draws a page of the list as a tile: tick, warning sign and position in the PDF on top, the
- * thumbnail in the middle, the file name below. The tooltip tells the rest.
- */
-class ExportView::PageTileDelegate : public QStyledItemDelegate {
- public:
-  /** param view Builds the tooltips when they are shown. */
-  PageTileDelegate(const ExportView* view, QObject* parent) : QStyledItemDelegate(parent), m_view(view) {}
-
-  QSize sizeHint(const QStyleOptionViewItem& option, const QModelIndex& /*index*/) const override {
-    const int lineHeight = option.fontMetrics.height();
-    return QSize(TILE_WIDTH, TILE_MARGIN + headerHeight(option) + TILE_MARGIN + THUMBNAIL_SIZE.height() + TILE_MARGIN
-                                 + lineHeight + TILE_MARGIN);
-  }
-
-  void paint(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const override {
-    const QStyle* style = option.widget ? option.widget->style() : QApplication::style();
-    // QListWidget#exportPageList sets the imageView canvas background in QSS, which replaces Window/Base on
-    // option.palette; read the application palette so each card keeps the normal Window surface and contrast.
-    const QPalette palette = QApplication::palette();
-    const bool checkable = index.flags().testFlag(Qt::ItemIsUserCheckable);
-    const bool included = checkable && (index.data(Qt::CheckStateRole).toInt() == Qt::Checked);
-    const bool selected = option.state.testFlag(QStyle::State_Selected);
-
-    painter->save();
-    painter->setRenderHint(QPainter::Antialiasing);
-    // Square or rounded corners, as the buttons of the color scheme.
-    const bool rounded = ColorSchemeManager::instance().hasRoundedCorners();
-
-    // Frame; selected tiles have one in the accent color.
-    const QRectF frame = QRectF(option.rect).adjusted(1.5, 1.5, -1.5, -1.5);
-    const double frameRadius = rounded ? 4.0 : 0.0;
-    const QColor cardBackground = ColorSchemeManager::instance().getColorParam(QStringLiteral("ExportTileBackground"));
-    const QColor cardBorder = ColorSchemeManager::instance().getColorParam(QStringLiteral("ExportTileBorder"));
-    painter->setBrush(cardBackground);
-    painter->setPen(selected ? QPen(AccentFrameButton::accentColor(), 2) : QPen(cardBorder, 1));
-    painter->drawRoundedRect(frame, frameRadius, frameRadius);
-
-    // Tick.
-    if (checkable) {
-      QStyleOptionButton check;
-      check.rect = checkRect(option);
-      check.state = QStyle::State_Enabled | (included ? QStyle::State_On : QStyle::State_Off);
-      style->drawPrimitive(QStyle::PE_IndicatorCheckBox, &check, painter, option.widget);
-    }
-
-    // Position in the PDF.
-    const int position = index.data(POSITION_ROLE).toInt();
-    if (position > 0) {
-      QFont font = option.font;
-      font.setBold(true);
-      const QFontMetrics metrics(font);
-      const QString text = QString::number(position);
-      const int height = headerHeight(option);
-      const int width = std::max(height, metrics.horizontalAdvance(text) + 10);
-      const QRect badge(option.rect.right() - TILE_MARGIN - width + 1, option.rect.top() + TILE_MARGIN, width, height);
-      painter->setFont(font);
-      painter->setPen(palette.color(QPalette::WindowText));
-      painter->drawText(badge, Qt::AlignCenter, text);
-    }
-
-    // Warning or information sign, in the middle between tick and position.
-    const int sign = index.data(SIGN_ROLE).toInt();
-    const QRect header(option.rect.left(), option.rect.top() + TILE_MARGIN, option.rect.width(), headerHeight(option));
-    if (sign != NO_SIGN) {
-      QFont font = option.font;
-      font.setBold(true);
-      painter->setFont(font);
-      painter->setPen(palette.color(QPalette::WindowText));
-      painter->drawText(header, Qt::AlignCenter, (sign == WARNING_SIGN) ? warningSign() : informationSign());
-    }
-
-    // Pages left out of the PDF are drawn faded; pages not output yet are not, so that their
-    // placeholder stays readable.
-    if (checkable && !included) {
-      painter->setOpacity(0.4);
-    }
-
-    // Thumbnail.
-    const int thumbnailTop = option.rect.top() + TILE_MARGIN + headerHeight(option) + TILE_MARGIN;
-    const QRect thumbnailRect(option.rect.left() + (option.rect.width() - THUMBNAIL_SIZE.width()) / 2, thumbnailTop,
-                              THUMBNAIL_SIZE.width(), THUMBNAIL_SIZE.height());
-    const QIcon icon = index.data(Qt::DecorationRole).value<QIcon>();
-    if (!icon.isNull()) {
-      icon.paint(painter, thumbnailRect, Qt::AlignCenter);
-    }
-
-    // File name.
-    const QRect textRect = nameRect(option);
-    painter->setFont(option.font);
-    painter->setPen(palette.color(QPalette::WindowText));
-    painter->drawText(
-        textRect, Qt::AlignHCenter | Qt::AlignVCenter,
-        option.fontMetrics.elidedText(index.data(Qt::DisplayRole).toString(), Qt::ElideMiddle, textRect.width()));
-
-    painter->restore();
-  }
-
-  bool editorEvent(QEvent* event,
-                   QAbstractItemModel* model,
-                   const QStyleOptionViewItem& option,
-                   const QModelIndex& index) override {
-    if (!index.flags().testFlag(Qt::ItemIsUserCheckable)) {
-      return false;
-    }
-    bool toggle = false;
-    if ((event->type() == QEvent::MouseButtonRelease) || (event->type() == QEvent::MouseButtonDblClick)) {
-      const auto* mouseEvent = static_cast<QMouseEvent*>(event);
-      const QPoint pos = mouseEvent->position().toPoint();
-      if ((mouseEvent->button() != Qt::LeftButton) || !checkRect(option).adjusted(-2, -2, 2, 2).contains(pos)) {
-        return false;
-      }
-      // A double click toggles once (on release), not twice.
-      toggle = (event->type() == QEvent::MouseButtonRelease);
-      if (!toggle) {
-        return true;
-      }
-    } else if (event->type() == QEvent::KeyPress) {
-      const int key = static_cast<QKeyEvent*>(event)->key();
-      toggle = (key == Qt::Key_Space) || (key == Qt::Key_Select);
-    }
-    if (!toggle) {
-      return false;
-    }
-    const bool included = (index.data(Qt::CheckStateRole).toInt() == Qt::Checked);
-    return model->setData(index, included ? Qt::Unchecked : Qt::Checked, Qt::CheckStateRole);
-  }
-
-  /** The file name shows its full text, the rest of the tile the information about the page. */
-  bool helpEvent(QHelpEvent* event,
-                 QAbstractItemView* view,
-                 const QStyleOptionViewItem& option,
-                 const QModelIndex& index) override {
-    if (event->type() != QEvent::ToolTip) {
-      return QStyledItemDelegate::helpEvent(event, view, option, index);
-    }
-    // The list may hand over the nearest tile for the background beside it; only the tile itself has a tooltip.
-    // REVIEW-NOTE (2026-11): no regression test -> qt_tests doesn't build the views of the app. Fixed after a hand
-    // test.
-    if (!option.rect.contains(event->pos())) {
-      QToolTip::hideText();
-      return true;
-    }
-    const QString tip = nameRect(option).contains(event->pos())
-                            ? index.data(Qt::DisplayRole).toString()
-                            : m_view->pageToolTip(index.data(ENTRY_INDEX_ROLE).toInt());
-    if (tip.isEmpty()) {
-      QToolTip::hideText();
-    } else {
-      // Bound to the tile, so that the same text over another tile moves along.
-      QToolTip::showText(event->globalPos(), Application::wrapToolTip(tip), view->viewport(), option.rect);
-    }
-    return true;
-  }
-
- private:
-  static QRect nameRect(const QStyleOptionViewItem& option) {
-    const int top
-        = option.rect.top() + TILE_MARGIN + headerHeight(option) + TILE_MARGIN + THUMBNAIL_SIZE.height() + TILE_MARGIN;
-    return QRect(option.rect.left() + TILE_MARGIN, top, option.rect.width() - 2 * TILE_MARGIN,
-                 option.fontMetrics.height());
-  }
-
-  static int headerHeight(const QStyleOptionViewItem& option) {
-    const QStyle* style = option.widget ? option.widget->style() : QApplication::style();
-    return std::max(option.fontMetrics.height() + 4, style->pixelMetric(QStyle::PM_IndicatorHeight));
-  }
-
-  static QRect checkRect(const QStyleOptionViewItem& option) {
-    const QStyle* style = option.widget ? option.widget->style() : QApplication::style();
-    const QSize size(style->pixelMetric(QStyle::PM_IndicatorWidth), style->pixelMetric(QStyle::PM_IndicatorHeight));
-    const int top = option.rect.top() + TILE_MARGIN + (headerHeight(option) - size.height()) / 2;
-    return QRect(QPoint(option.rect.left() + TILE_MARGIN, top), size);
-  }
-
-  const ExportView* m_view;
-};
 
 class ExportView::ThumbnailHandler : public ThumbnailPixmapCache::CompletionHandler {
  public:
@@ -309,8 +79,15 @@ ExportView::ExportView(std::shared_ptr<ThumbnailPixmapCache> thumbnailCache,
   m_pageList->setResizeMode(QListView::Adjust);
   m_pageList->setUniformItemSizes(true);
   m_pageList->setSpacing(4);
-  m_pageList->setIconSize(THUMBNAIL_SIZE);
-  m_pageList->setItemDelegate(new PageTileDelegate(this, m_pageList));
+  m_pageList->setIconSize(ExportPageTileDelegate::THUMBNAIL_SIZE);
+  m_pageList->setItemDelegate(new ExportPageTileDelegate(
+      [this](const int entryIndex) {
+        if ((entryIndex < 0) || (entryIndex >= static_cast<int>(m_entries.size()))) {
+          return QString();
+        }
+        return ExportPageTileDelegate::formatPageToolTip(m_entries[entryIndex].page, currentPdfOptions());
+      },
+      m_pageList));
   m_pageList->setSelectionMode(QAbstractItemView::ExtendedSelection);
   m_pageList->setDragDropMode(QAbstractItemView::InternalMove);
   m_pageList->setDefaultDropAction(Qt::MoveAction);
@@ -350,6 +127,20 @@ ExportView::ExportView(std::shared_ptr<ThumbnailPixmapCache> thumbnailCache,
   m_optionsWidget.reset(createOptionsWidget());
   m_rightPanelWidget.reset(createRightPanelWidget());
 
+  ExportRunController::Host runHost;
+  runHost.parentWidget = this;
+  runHost.processingOptions = m_processingOptions;
+  runHost.ocrPanel = m_ocrPanel;
+  runHost.progressBar = m_progressBar;
+  runHost.cancelButton = m_cancelButton;
+  runHost.folderPath = [this]() { return m_folderLabel->path(); };
+  runHost.exportName = [this]() { return m_nameEdit->text(); };
+  runHost.collectSelectedPages = [this](int* outdatedCount) { return collectSelectedExportPages(outdatedCount); };
+  runHost.showStatus = [this](const QString& text, const Qt::TextFormat format) { showStatus(text, format); };
+  runHost.showPreview = [this]() { showPreview(); };
+  runHost.setRunning = [this](const bool running) { setRunning(running); };
+  m_runController = std::make_unique<ExportRunController>(std::move(runHost), this);
+
   connect(m_statusLabel, &QLabel::linkActivated, this,
           [](const QString& link) { QDesktopServices::openUrl(QUrl(link)); });
   connect(m_statusLabel, &QLabel::linkHovered, this, [](const QString& link) {
@@ -378,17 +169,14 @@ ExportView::ExportView(std::shared_ptr<ThumbnailPixmapCache> thumbnailCache,
   });
   connect(m_browseButton, &QPushButton::clicked, this, &ExportView::browse);
   connect(m_createButton, &QPushButton::clicked, this, &ExportView::startExport);
-  connect(m_cancelButton, &QPushButton::clicked, this, &ExportView::cancelExport);
+  connect(m_cancelButton, &QPushButton::clicked, this, [this]() { m_runController->cancelExport(); });
 
   updateFormatDependents();
 }
 
 ExportView::~ExportView() {
-  if (m_thread) {
-    m_job->cancel();
-    m_thread->wait();
-    delete m_thread;
-  }
+  // Stop the export thread before child widgets (progress bar, buttons, panels) are destroyed.
+  m_runController.reset();
 }
 
 QWidget* ExportView::createOptionsWidget() {
@@ -567,7 +355,7 @@ QWidget* ExportView::rightPanelWidget() const {
 }
 
 void ExportView::setPages(std::vector<Entry> entries) {
-  if (m_thread || m_starting) {
+  if (m_runController->isRunning()) {
     return;
   }
 
@@ -584,7 +372,7 @@ void ExportView::setPages(std::vector<Entry> entries) {
   QHash<QString, QIcon> previousIcons;
   for (int row = 0; row < m_pageList->count(); ++row) {
     const QListWidgetItem* item = m_pageList->item(row);
-    const QString key = item->data(KEY_ROLE).toString();
+    const QString key = item->data(ExportPageTileDelegate::KEY_ROLE).toString();
     previous.push_back(PdfPageOrder::Item{key, item->checkState() == Qt::Checked});
     if (item->flags().testFlag(Qt::ItemIsUserCheckable)) {
       previousIcons.insert(key, item->icon());
@@ -608,18 +396,20 @@ void ExportView::setPages(std::vector<Entry> entries) {
       const int i = entryIndexes.value(orderItem.key);
       const ExportPage& page = m_entries[i].page;
       auto* item = new QListWidgetItem(m_pageList);
-      item->setData(ENTRY_INDEX_ROLE, i);
-      item->setData(KEY_ROLE, orderItem.key);
+      item->setData(ExportPageTileDelegate::ENTRY_INDEX_ROLE, i);
+      item->setData(ExportPageTileDelegate::KEY_ROLE, orderItem.key);
       item->setText(m_entries[i].label);
       // Kept for pages that aren't output yet, for when they are.
       item->setCheckState(orderItem.checked ? Qt::Checked : Qt::Unchecked);
       if (page.kind() == ExportPage::MISSING) {
         // Can't be ticked or selected; the placeholder shows the hourglass of pages not processed yet.
         item->setFlags(Qt::ItemIsEnabled);
-        item->setIcon(makeIcon(QPixmap(), true));
+        item->setIcon(ExportPageTileDelegate::makeThumbnailIcon(m_pageList, QPixmap(), m_placeholderAspect, true));
       } else {
         item->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable | Qt::ItemIsUserCheckable | Qt::ItemIsDragEnabled);
-        item->setIcon(previousIcons.value(orderItem.key, makeIcon(QPixmap(), false, page.isOutdated())));
+        item->setIcon(previousIcons.value(
+            orderItem.key, ExportPageTileDelegate::makeThumbnailIcon(m_pageList, QPixmap(), m_placeholderAspect, false,
+                                                                     page.isOutdated())));
       }
     }
   }
@@ -646,12 +436,11 @@ void ExportView::setDefaultBase(const QString& base) {
 }
 
 void ExportView::setProjectContext(const QString& projectFile, std::shared_ptr<ProjectPages> pages) {
-  m_projectFile = projectFile;
-  m_projectPages = std::move(pages);
+  m_runController->setProjectContext(projectFile, std::move(pages));
 }
 
 bool ExportView::isRunning() const {
-  return (m_thread != nullptr) || m_starting;
+  return m_runController->isRunning();
 }
 
 std::set<PageId> ExportView::pagesToOutput() const {
@@ -664,15 +453,7 @@ std::set<PageId> ExportView::pagesToOutput() const {
 }
 
 void ExportView::cancelAndWait() {
-  if (!m_thread) {
-    return;
-  }
-  m_job->cancel();
-  // REVIEW-NOTE (2026-11): the GUI thread waits for the export thread to end the page it is preparing -> the window
-  // doesn't respond for up to one page, without a wait cursor. Not fixed because the user has just confirmed the
-  // cancel, and text recognition stops at once on cancel.
-  m_thread->wait();
-  exportFinished();
+  m_runController->cancelAndWait();
 }
 
 void ExportView::setAllChecked(const Qt::CheckState state) {
@@ -701,8 +482,8 @@ void ExportView::updatePositions() {
     QListWidgetItem* item = m_pageList->item(row);
     const bool included = item->flags().testFlag(Qt::ItemIsUserCheckable) && (item->checkState() == Qt::Checked);
     const int newPosition = included ? ++position : 0;
-    if (item->data(POSITION_ROLE).toInt() != newPosition) {
-      item->setData(POSITION_ROLE, newPosition);
+    if (item->data(ExportPageTileDelegate::POSITION_ROLE).toInt() != newPosition) {
+      item->setData(ExportPageTileDelegate::POSITION_ROLE, newPosition);
     }
   }
 }
@@ -757,55 +538,13 @@ void ExportView::browse() {
   showPreview();
 }
 
-QString ExportView::exportBase(QString* problem) const {
-  const QString folder = QDir::fromNativeSeparators(m_folderLabel->path().trimmed());
-  // An extension of a format, as someone may type it, is no part of the name.
-  const QString name = ExportPaths::nameFromInput(m_nameEdit->text());
-  if (folder.isEmpty()) {
-    *problem = tr("Choose the folder for the export.");
-    return QString();
-  }
-  if (QDir::isRelativePath(folder)) {
-    *problem = tr("Enter the complete path of the folder.");
-    return QString();
-  }
-  // Also for the existing folder: Windows calls "D:/Books." existing if "D:/Books" exists.
-  QString reason = path_names::invalidNameReason(name);
-  if (reason.isEmpty()) {
-    reason = path_names::invalidNewPathReason(folder);
-  }
-  if (!reason.isEmpty()) {
-    *problem = reason;
-    return QString();
-  }
-  if (!QFileInfo(folder).isDir()) {
-    *problem = tr("The folder %1 doesn't exist.").arg(QDir::toNativeSeparators(folder));
-    return QString();
-  }
-  return QDir(QDir::cleanPath(folder)).filePath(name);
-}
-
-QStringList ExportView::existingOutputs(const ExportPaths& paths, const ProcessingOptions::Formats& formats) const {
-  QStringList existing;
-  for (const QString& file : paths.selectedFiles(formats)) {
-    if (QFileInfo::exists(file)) {
-      existing.push_back(QFileInfo(file).fileName());
-    }
-  }
-  if (formats.alto && QFileInfo::exists(paths.altoDir)) {
-    const int count = static_cast<int>(QDir(paths.altoDir).entryList(QDir::Files | QDir::Hidden).size());
-    existing.push_back(tr("%1 (folder with %n file(s))", nullptr, count).arg(QFileInfo(paths.altoDir).fileName()));
-  }
-  return existing;
-}
-
 std::vector<ExportPage> ExportView::collectSelectedExportPages(int* outdatedCount) const {
   std::vector<ExportPage> pages;
   int outdated = 0;
   for (int row = 0; row < m_pageList->count(); ++row) {
     const QListWidgetItem* item = m_pageList->item(row);
     if (item->flags().testFlag(Qt::ItemIsUserCheckable) && (item->checkState() == Qt::Checked)) {
-      const ExportPage& page = m_entries[item->data(ENTRY_INDEX_ROLE).toInt()].page;
+      const ExportPage& page = m_entries[item->data(ExportPageTileDelegate::ENTRY_INDEX_ROLE).toInt()].page;
       pages.push_back(page);
       if (page.isOutdated()) {
         ++outdated;
@@ -816,250 +555,8 @@ std::vector<ExportPage> ExportView::collectSelectedExportPages(int* outdatedCoun
   return pages;
 }
 
-bool ExportView::confirmOutdatedAndExisting(const QString& title,
-                                            const QString& base,
-                                            const ExportPaths& paths,
-                                            const ProcessingOptions::Formats& formats,
-                                            const int outdated) {
-  // Asked first: whoever goes back to output the pages exports later.
-  if (outdated > 0) {
-    QMessageBox box(QMessageBox::Question, title,
-                    tr("%n selected page(s) changed since the output. The export would show the state of the last "
-                       "output.\n\nDo you want to export anyway? To include the changes, choose \"Back\" "
-                       "and then \"Output missing and changed pages\".",
-                       nullptr, outdated),
-                    QMessageBox::NoButton, this);
-    QPushButton* createButton = box.addButton(tr("Export anyway"), QMessageBox::AcceptRole);
-    QPushButton* backButton = box.addButton(tr("Back"), QMessageBox::RejectRole);
-    box.setDefaultButton(backButton);
-    box.setEscapeButton(backButton);
-    box.exec();
-    if (box.clickedButton() != createButton) {
-      return false;
-    }
-  }
-
-  // Asked each time, even about files this view created: they may have been changed outside the
-  // program since.
-  const QStringList existing = existingOutputs(paths, formats);
-  if (!existing.isEmpty()) {
-    const QMessageBox::StandardButton answer
-        = QMessageBox::question(this, title,
-                                tr("These already exist in %1:\n\n%2\n\nDo you want to replace them?")
-                                    .arg(QDir::toNativeSeparators(QFileInfo(base).path()), existing.join('\n')),
-                                QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
-    if (answer != QMessageBox::Yes) {
-      return false;
-    }
-  }
-  return true;
-}
-
-bool ExportView::confirmMissingOcrLanguages(const QString& title) {
-  if (m_ocrPanel->missingLanguages().isEmpty()) {
-    return true;
-  }
-  const QMessageBox::StandardButton answer = QMessageBox::question(
-      this, title,
-      tr("The languages %1 of the project aren't installed on this computer. Download them now?\n\nWithout "
-         "them, the text is only recognized with the other ticked languages.")
-          .arg(m_ocrPanel->missingLanguageNames()),
-      QMessageBox::Yes | QMessageBox::No | QMessageBox::Cancel, QMessageBox::Yes);
-  if (answer == QMessageBox::Cancel) {
-    return false;
-  }
-  if (answer == QMessageBox::Yes) {
-    m_ocrPanel->downloadMissingLanguages();
-    // The download may have been canceled or failed.
-    if (!m_ocrPanel->missingLanguages().isEmpty()) {
-      const QMessageBox::StandardButton goOn = QMessageBox::question(
-          this, title,
-          tr("The languages %1 still aren't installed. Recognize the text with the other ticked languages "
-             "only?")
-              .arg(m_ocrPanel->missingLanguageNames()),
-          QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Yes);
-      if (goOn != QMessageBox::Yes) {
-        return false;
-      }
-    }
-  }
-  return true;
-}
-
-bool ExportView::prepareOcrExportOptions(const QString& title, ExportOptions* options) {
-  if (!confirmMissingOcrLanguages(title)) {
-    return false;
-  }
-  const QStringList languages = m_ocrPanel->checkedLanguages();
-  // Only copying the language files into one folder takes noticeable time.
-  const bool copying = !languages.isEmpty() && OcrLanguages::commonDir(languages).isEmpty();
-  if (copying) {
-    showStatus(tr("Copying language files..."));
-    QApplication::setOverrideCursor(Qt::WaitCursor);
-  }
-  QString error;
-  // REVIEW-NOTE (2026-11): copying the language files runs on the GUI thread -> the window doesn't respond for a
-  // moment. Not fixed because it is short and shown by a wait cursor.
-  const ExportOptions::OcrSetup setup = options->setUpOcr(languages, m_ocrPanel->pageLayout(), &error);
-  if (copying) {
-    QApplication::restoreOverrideCursor();
-    showPreview();
-  }
-  if (setup == ExportOptions::OcrSetup::NO_LANGUAGE) {
-    // Missing languages that were not downloaded leave none.
-    QMessageBox::warning(this, title, tr("Please tick at least one installed language for the text recognition."));
-    return false;
-  }
-  if (setup == ExportOptions::OcrSetup::NOT_GATHERED) {
-    QMessageBox::warning(this, title, ExportOptions::ocrNotGatheredMessage(error, QStringLiteral("\n\n")));
-    return false;
-  }
-  return true;
-}
-
 void ExportView::startExport() {
-  if (m_thread || m_starting) {
-    return;
-  }
-  m_starting = true;
-  const auto startingGuard = qScopeGuard([this]() { m_starting = false; });
-
-  const QString title = tr("Export");
-
-  QString problem;
-  const QString base = exportBase(&problem);
-  if (base.isEmpty()) {
-    QMessageBox::warning(this, title, problem);
-    return;
-  }
-  const ExportPaths paths = ExportPaths::fromBase(base);
-  const ProcessingOptions::Formats formats = m_processingOptions->formats;
-  if (!formats.any()) {
-    QMessageBox::warning(this, title, tr("Tick at least one format."));
-    return;
-  }
-
-  int outdated = 0;
-  std::vector<ExportPage> pages = collectSelectedExportPages(&outdated);
-  if (pages.empty()) {
-    QMessageBox::information(this, title, tr("Please tick the pages to include in the export."));
-    return;
-  }
-
-  const ExportPaths::ProjectCollision collision
-      = paths.checkProjectCollision(formats, m_projectFile, m_projectPages.get());
-  if (collision.exists()) {
-    QMessageBox::warning(this, title, ExportPaths::collisionMessage(collision));
-    return;
-  }
-
-  if (!confirmOutdatedAndExisting(title, base, paths, formats, outdated)) {
-    return;
-  }
-
-  ExportOptions options = ExportOptions::fromProject(*m_processingOptions);
-  options.threadCount = ExportJob::defaultThreadCount();
-
-  if (m_processingOptions->needsTextRecognition() && !prepareOcrExportOptions(title, &options)) {
-    return;
-  }
-
-  const int pageCount = static_cast<int>(pages.size());
-  m_job = std::make_unique<ExportJob>(std::move(pages), paths, options);
-  connect(m_job.get(), &ExportJob::progress, this, &ExportView::exportProgress, Qt::QueuedConnection);
-  ExportJob* job = m_job.get();
-  m_thread = QThread::create([job]() { job->run(); });
-  connect(m_thread, &QThread::finished, this, &ExportView::exportFinished);
-
-  m_runningPaths = paths;
-  m_runningFormats = formats;
-  m_progressBar->setRange(0, pageCount);
-  m_progressBar->setValue(0);
-  showStatus(options.runsTextRecognition() ? tr("Recognizing the text and exporting...") : tr("Exporting..."));
-  setRunning(true);
-  m_thread->start();
-}  // ExportView::startExport
-
-void ExportView::cancelExport() {
-  if (!m_thread) {
-    return;
-  }
-  m_job->cancel();
-  showStatus(tr("Canceling..."));
-  m_cancelButton->setEnabled(false);
-}
-
-void ExportView::exportProgress(const int pagesDone, const int pagesTotal) {
-  if (!m_thread) {
-    return;
-  }
-  m_progressBar->setRange(0, pagesTotal);
-  m_progressBar->setValue(pagesDone);
-}
-
-void ExportView::exportFinished() {
-  if (!m_thread) {
-    return;
-  }
-  m_thread->wait();
-  delete m_thread;
-  m_thread = nullptr;
-  const std::unique_ptr<ExportJob> job = std::move(m_job);
-  setRunning(false);
-
-  if (job->succeeded()) {
-    showCreatedFiles();
-  } else if (job->wasCancelled()) {
-    m_progressBar->setValue(0);
-    showStatus(tr("Canceled. Nothing was exported."));
-  } else {
-    m_progressBar->setValue(0);
-    showStatus(tr("The export failed."));
-    QStringList errors = job->errors();
-    const int maxShown = 20;
-    if (errors.size() > maxShown) {
-      const int hidden = static_cast<int>(errors.size()) - maxShown;
-      errors = errors.mid(0, maxShown);
-      errors.push_back(tr("... and %n more.", nullptr, hidden));
-    }
-    QMessageBox::warning(this, tr("Export"), tr("The export failed.") + QStringLiteral("\n\n") + errors.join('\n'));
-  }
-}  // ExportView::exportFinished
-
-void ExportView::showCreatedFiles() {
-  // Opening a link opens the file with its program, or the folder in the file manager.
-  const auto link = [](const QString& path, const QString& text) {
-    return QStringLiteral("<a href=\"%1\">%2</a>")
-        .arg(QUrl::fromLocalFile(path).toString(QUrl::FullyEncoded).toHtmlEscaped(), text.toHtmlEscaped());
-  };
-  const auto fileLink = [&link](const QString& path) { return link(path, QFileInfo(path).fileName()); };
-
-  const auto fileWithSize = [&fileLink](const QString& path) {
-    return fileLink(path) + QStringLiteral(" (") + QLocale().formattedDataSize(QFileInfo(path).size()).toHtmlEscaped()
-           + QLatin1Char(')');
-  };
-
-  QStringList created;
-  for (const QString& file : m_runningPaths.selectedFiles(m_runningFormats)) {
-    created.push_back(fileWithSize(file));
-  }
-  if (m_runningFormats.alto) {
-    const int count = static_cast<int>(QDir(m_runningPaths.altoDir).entryList(QDir::Files).size());
-    created.push_back(fileLink(m_runningPaths.altoDir) + QStringLiteral(" (")
-                      + tr("%n file(s)", nullptr, count).toHtmlEscaped() + QLatin1Char(')'));
-  }
-  // The folder once at the start, as all files are in it.
-  const QString folder = QFileInfo(m_runningPaths.pdf).absolutePath();
-  showStatus(bulletList(tr("Created in %1:").arg(link(folder, QDir::toNativeSeparators(folder))), created),
-             Qt::RichText);
-}
-
-QString ExportView::bulletList(const QString& heading, const QStringList& items) {
-  QString html = heading;
-  for (const QString& item : items) {
-    html += QStringLiteral("<br>&bull;&nbsp;") + item;
-  }
-  return html;
+  m_runController->startExport();
 }
 
 void ExportView::showStatus(const QString& text, const Qt::TextFormat format) {
@@ -1085,7 +582,7 @@ std::vector<int> ExportView::checkedEntries() const {
   for (int row = 0; row < m_pageList->count(); ++row) {
     const QListWidgetItem* item = m_pageList->item(row);
     if (item->flags().testFlag(Qt::ItemIsUserCheckable) && (item->checkState() == Qt::Checked)) {
-      entries.push_back(item->data(ENTRY_INDEX_ROLE).toInt());
+      entries.push_back(item->data(ExportPageTileDelegate::ENTRY_INDEX_ROLE).toInt());
     }
   }
   return entries;
@@ -1142,7 +639,7 @@ void ExportView::updateTargetPreview(const ProcessingOptions::Formats& formats,
     return;
   }
   if (base.isEmpty()) {
-    showPreviewText(warningSign() + ' ' + targetProblem);
+    showPreviewText(ExportPageTileDelegate::warningSign() + ' ' + targetProblem);
     return;
   }
   const ExportPaths paths = ExportPaths::fromBase(base);
@@ -1154,11 +651,11 @@ void ExportView::updateTargetPreview(const ProcessingOptions::Formats& formats,
     names.push_back((QFileInfo(paths.altoDir).fileName() + QDir::separator()).toHtmlEscaped());
   }
   // The folder stands in the field beside it; the result names it, as the field may change.
-  showPreviewText(bulletList(tr("Will be created:"), names), Qt::RichText);
+  showPreviewText(ExportRunController::bulletList(tr("Will be created:"), names), Qt::RichText);
 }
 
 void ExportView::updateControls() {
-  const bool running = (m_thread != nullptr);
+  const bool running = m_runController->isThreadRunning();
   const int checked = updateSelectionControls(running);
 
   // A message or the result of the last export stands until the ticked pages or their order change;
@@ -1170,7 +667,7 @@ void ExportView::updateControls() {
   // What the export creates, or what is wrong with the folder or the name, already while typing.
   const ProcessingOptions::Formats& formats = m_processingOptions->formats;
   QString targetProblem;
-  const QString base = exportBase(&targetProblem);
+  const QString base = m_runController->exportBase(&targetProblem);
   updateTargetPreview(formats, base, targetProblem);
 
   // The button tells why it can't be used.
@@ -1253,7 +750,7 @@ void ExportView::thumbnailLoaded(const int generation, const int entryIndex, con
 QListWidgetItem* ExportView::itemForEntry(const int entryIndex) const {
   for (int row = 0; row < m_pageList->count(); ++row) {
     QListWidgetItem* item = m_pageList->item(row);
-    if (item->data(ENTRY_INDEX_ROLE).toInt() == entryIndex) {
+    if (item->data(ExportPageTileDelegate::ENTRY_INDEX_ROLE).toInt() == entryIndex) {
       return item;
     }
   }
@@ -1262,7 +759,8 @@ QListWidgetItem* ExportView::itemForEntry(const int entryIndex) const {
 
 void ExportView::showThumbnail(const int entryIndex, const QPixmap& thumbnail) {
   if (QListWidgetItem* item = itemForEntry(entryIndex)) {
-    item->setIcon(makeIcon(thumbnail, false, m_entries[entryIndex].page.isOutdated()));
+    item->setIcon(ExportPageTileDelegate::makeThumbnailIcon(m_pageList, thumbnail, m_placeholderAspect, false,
+                                                            m_entries[entryIndex].page.isOutdated()));
   }
   m_thumbnailShown[entryIndex] = true;
 
@@ -1274,61 +772,12 @@ void ExportView::showThumbnail(const int entryIndex, const QPixmap& thumbnail) {
       if (!m_thumbnailShown[i]) {
         if (QListWidgetItem* item = itemForEntry(i)) {
           const ExportPage& page = m_entries[i].page;
-          item->setIcon(makeIcon(QPixmap(), page.kind() == ExportPage::MISSING, page.isOutdated()));
+          item->setIcon(ExportPageTileDelegate::makeThumbnailIcon(
+              m_pageList, QPixmap(), m_placeholderAspect, page.kind() == ExportPage::MISSING, page.isOutdated()));
         }
       }
     }
   }
-}
-
-QIcon ExportView::makeIcon(const QPixmap& thumbnail, const bool missing, const bool outdated) const {
-  // All icons have the same size, so that the texts line up.
-  const QSize size = m_pageList->iconSize();
-  // Painted in screen pixels, so that the icons stay sharp on scaled screens.
-  const qreal dpr = m_pageList->devicePixelRatioF();
-  QPixmap canvas(size * dpr);
-  canvas.setDevicePixelRatio(dpr);
-  canvas.fill(Qt::transparent);
-  QPainter painter(&canvas);
-  if (thumbnail.isNull()) {
-    // Centered like the thumbnails, which keep their proportions.
-    QSize placeholderSize = QSize(qRound(size.height() * m_placeholderAspect), size.height());
-    if (placeholderSize.width() > size.width()) {
-      placeholderSize = QSize(size.width(), qRound(size.width() / m_placeholderAspect));
-    }
-    placeholderSize = placeholderSize.expandedTo(QSize(2, 2));
-    const QPoint topLeft((size.width() - placeholderSize.width()) / 2, (size.height() - placeholderSize.height()) / 2);
-    const QRect rect = QRect(topLeft, placeholderSize).adjusted(0, 0, -1, -1);
-    painter.fillRect(rect, QColor(220, 220, 220));
-    painter.setPen(QColor(160, 160, 160));
-    painter.drawRect(rect);
-    if (missing) {
-      // On the light grey of the placeholder, whatever the color scheme.
-      painter.setFont(m_pageList->font());
-      painter.setPen(QColor(80, 80, 80));
-      painter.drawText(rect.adjusted(4, 4, -4, -4), Qt::AlignCenter | Qt::TextWordWrap, tr("Not output yet"));
-    }
-    if (missing || outdated) {
-      // A page not output yet waits (hourglass); one changed since the output needs to be output again.
-      const ThumbnailBase::Mark mark = missing ? ThumbnailBase::INCOMPLETE_MARK : ThumbnailBase::OUTDATED_MARK;
-      ThumbnailBase::drawMark(painter, ThumbnailBase::markRect(rect), mark);
-    }
-  } else {
-    QPixmap scaled = thumbnail.scaled(size * dpr, Qt::KeepAspectRatio, Qt::SmoothTransformation);
-    scaled.setDevicePixelRatio(dpr);
-    const QSize scaledSize = scaled.deviceIndependentSize().toSize();
-    const QPoint topLeft((size.width() - scaledSize.width()) / 2, (size.height() - scaledSize.height()) / 2);
-    painter.drawPixmap(topLeft, scaled);
-    painter.setPen(QColor(160, 160, 160));
-    const QRect rect = QRect(topLeft, scaledSize).adjusted(0, 0, -1, -1);
-    painter.drawRect(rect);
-    if (outdated) {
-      // The output file shows an older state of the page.
-      ThumbnailBase::drawMark(painter, ThumbnailBase::markRect(rect), ThumbnailBase::OUTDATED_MARK);
-    }
-  }
-  painter.end();
-  return QIcon(canvas);
 }
 
 ProcessingOptions::Pdf ExportView::currentPdfOptions() const {
@@ -1337,87 +786,17 @@ ProcessingOptions::Pdf ExportView::currentPdfOptions() const {
   return pdf;
 }
 
-QString ExportView::pageToolTip(const int entryIndex) const {
-  if ((entryIndex < 0) || (entryIndex >= static_cast<int>(m_entries.size()))) {
-    return QString();
-  }
-  const ExportPage& page = m_entries[entryIndex].page;
-  if (page.kind() == ExportPage::MISSING) {
-    return tr("Not output yet. Process the page in the Output step to include it in the export.");
-  }
-  const ProcessingOptions::Pdf pdfOpts = currentPdfOptions();
-  const ExportQuality::PageQuality quality = ExportQuality::analyzePage(page, pdfOpts);
-  const QStringList warnings = ExportQuality::pageWarnings(page, quality, pdfOpts);
-  const QStringList notes = ExportQuality::pageNotes(quality);
-  // A method, marked if it loses quality.
-  auto tiffMethod = [](const int compression) {
-    const QString name = ExportPage::tiffCompressionName(compression);
-    return ExportPage::isLossyTiffCompression(compression) ? tr("%1 (lossy)", "tooltip").arg(name) : name;
-  };
-  auto pdfMethod = [](const PdfCompression compression, const bool lossy) {
-    const QString name = ExportQuality::pdfMethodName(compression);
-    return lossy ? tr("%1 (lossy)", "tooltip").arg(name) : name;
-  };
-
-  QString mode;
-  QString tiff;
-  QString pdf;
-  const QString picturePdf = pdfMethod(ExportQuality::pictureCompression(page, pdfOpts), quality.pdfLossy);
-  switch (page.kind()) {
-    case ExportPage::BITONAL:
-      mode = tr("Black and white");
-      tiff = tiffMethod(page.pictureCompression());
-      pdf = pdfMethod(pdfOpts.bitonalCompression, false);
-      break;
-    case ExportPage::MRC:
-      mode = tr("Mixed, split output");
-      tiff = tr("%1 (picture), %2 (text)")
-                 .arg(tiffMethod(page.pictureCompression()), tiffMethod(page.textCompression()));
-      pdf = tr("%1 (picture), %2 (text)").arg(picturePdf, pdfMethod(pdfOpts.bitonalCompression, false));
-      break;
-    default:
-      if (page.isMixedMode()) {
-        mode = tr("Mixed");
-      } else if (page.kind() == ExportPage::PALETTE) {
-        mode = tr("Color / grayscale, posterized");
-      } else {
-        mode = tr("Color / grayscale");
-      }
-      tiff = tiffMethod(page.pictureCompression());
-      pdf = picturePdf;
-      break;
-  }
-  QStringList lines;
-  if (page.isOutdated()) {
-    lines.push_back(
-        tr("Changed since the output. The export would show the state of the last output. Process the page in the "
-           "Output step to include the changes."));
-    lines.push_back(QString());
-  }
-  lines.push_back(tr("Color mode: %1").arg(mode));
-  lines.push_back(tr("Compression TIFF: %1").arg(tiff));
-  lines.push_back(tr("Compression PDF: %1").arg(pdf));
-  if (!warnings.isEmpty() || !notes.isEmpty()) {
-    lines.push_back(QString());
-  }
-  for (const QString& warning : warnings) {
-    lines.push_back(warningSign() + ' ' + warning);
-  }
-  for (const QString& note : notes) {
-    lines.push_back(informationSign() + ' ' + note);
-  }
-  return lines.join('\n');
-}  // ExportView::pageToolTip
-
 void ExportView::updatePageSigns() {
   // Not a change by the user.
   const QSignalBlocker blocker(m_pageList);
   const ProcessingOptions::Pdf pdfOpts = currentPdfOptions();
   for (int row = 0; row < m_pageList->count(); ++row) {
     QListWidgetItem* item = m_pageList->item(row);
-    const ExportQuality::PageQuality quality
-        = ExportQuality::analyzePage(m_entries[item->data(ENTRY_INDEX_ROLE).toInt()].page, pdfOpts);
-    item->setData(SIGN_ROLE, quality.hasWarnings() ? WARNING_SIGN : quality.hasNotes() ? INFORMATION_SIGN : NO_SIGN);
+    const ExportQuality::PageQuality quality = ExportQuality::analyzePage(
+        m_entries[item->data(ExportPageTileDelegate::ENTRY_INDEX_ROLE).toInt()].page, pdfOpts);
+    item->setData(ExportPageTileDelegate::SIGN_ROLE, quality.hasWarnings() ? ExportPageTileDelegate::WARNING_SIGN
+                                                     : quality.hasNotes()  ? ExportPageTileDelegate::INFORMATION_SIGN
+                                                                           : ExportPageTileDelegate::NO_SIGN);
   }
   m_pageList->viewport()->update();
 }
@@ -1428,14 +807,14 @@ ExportQuality::QualitySummary ExportView::collectQualitySummary() const {
   for (int row = 0; row < m_pageList->count(); ++row) {
     const QListWidgetItem* item = m_pageList->item(row);
     if (item->flags().testFlag(Qt::ItemIsUserCheckable) && (item->checkState() == Qt::Checked)) {
-      selectedPages.push_back(&m_entries[item->data(ENTRY_INDEX_ROLE).toInt()].page);
+      selectedPages.push_back(&m_entries[item->data(ExportPageTileDelegate::ENTRY_INDEX_ROLE).toInt()].page);
     }
   }
   return ExportQuality::summarize(selectedPages, currentPdfOptions());
 }
 
 void ExportView::updateQualityWarnings(const ExportQuality::QualitySummary& summary) {
-  const QString sign = warningSign() + ' ';
+  const QString sign = ExportPageTileDelegate::warningSign() + ' ';
   m_tiffWarning->setText(sign + tr("Stored with lossy compression: %1").arg(summary.tiffLossyPages));
   m_tiffWarning->setToolTip(
       tr("The PDF can't undo these losses. A lossless method in the PDF keeps them and makes the file larger than "
