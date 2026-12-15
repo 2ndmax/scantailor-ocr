@@ -40,7 +40,6 @@
 #include "filters/fix_orientation/Settings.h"
 #include "filters/fix_orientation/Utils.h"
 #include "filters/output/OutputOptions.h"
-#include "filters/output/Utils.h"
 #include "filters/page_layout/OutputSizeOptions.h"
 #include "filters/page_layout/Params.h"
 #include "filters/page_layout/Settings.h"
@@ -1951,17 +1950,7 @@ void applyProjectToSession(const ProjectEditApplier::ProjectPatch& project,
                            ProjectSession& session,
                            const bool renameOutputFiles) {
   if (project.layoutDirection) {
-    session.pages->setLayoutDirection(*project.layoutDirection);
-    if (renameOutputFiles && (*project.layoutDirection != session.outFileNameGen.layoutDirection())) {
-      std::vector<ImageId> images;
-      for (const PageInfo& pageInfo : session.pages->toPageSequence(IMAGE_VIEW)) {
-        images.push_back(pageInfo.imageId());
-      }
-      session.outFileNameGen.setLayoutDirectionRenamingFiles(
-          *project.layoutDirection, images, output::Utils::outputFileDirs(session.outFileNameGen.outDir()));
-    } else {
-      session.outFileNameGen.setLayoutDirection(*project.layoutDirection);
-    }
+    session.setLayoutDirection(*project.layoutDirection, renameOutputFiles);
   }
   StageSequence& stages = *session.stages;
   if (project.outputSizeOptions) {

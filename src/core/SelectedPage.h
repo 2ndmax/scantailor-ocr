@@ -7,6 +7,8 @@
 #include "PageId.h"
 #include "PageView.h"
 
+class AbstractRelinker;
+
 /**
  * The whole point of this class can be demonstrated with a few lines of code:
  * \code
@@ -30,6 +32,8 @@ class SelectedPage {
   void set(const PageId& pageId, PageView view);
 
   PageId get(PageView view) const;
+
+  void performRelinking(const AbstractRelinker& relinker);
 
  private:
   PageId m_pageId;

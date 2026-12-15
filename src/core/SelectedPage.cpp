@@ -3,6 +3,9 @@
 
 #include "SelectedPage.h"
 
+#include "AbstractRelinker.h"
+#include "RelinkablePath.h"
+
 SelectedPage::SelectedPage(const PageId& pageId, PageView view) {
   set(pageId, view);
 }
@@ -18,5 +21,18 @@ PageId SelectedPage::get(PageView view) const {
     return m_pageId;
   } else {
     return PageId(m_pageId.imageId(), PageId::SINGLE_PAGE);
+  }
+}
+
+void SelectedPage::performRelinking(const AbstractRelinker& relinker) {
+  if (m_pageId.isNull()) {
+    return;
+  }
+  const QString& oldPath = m_pageId.imageId().filePath();
+  const QString newPath = relinker.substitutionPathFor(RelinkablePath(oldPath, RelinkablePath::File));
+  if (newPath != oldPath) {
+    ImageId newImageId = m_pageId.imageId();
+    newImageId.setFilePath(newPath);
+    m_pageId = PageId(newImageId, m_pageId.subPage());
   }
 }

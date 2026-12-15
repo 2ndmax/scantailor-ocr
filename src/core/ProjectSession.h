@@ -5,12 +5,20 @@
 #define SCANTAILOR_CORE_PROJECTSESSION_H_
 
 #include <QString>
+#include <Qt>
 #include <memory>
+#include <set>
+#include <vector>
 
+#include "BeforeOrAfter.h"
 #include "OutputFileNameGenerator.h"
+#include "PageInfo.h"
+#include "PageView.h"
 #include "SelectedPage.h"
 
+class AbstractRelinker;
 class DefaultParams;
+class ImageFileInfo;
 class ProjectPages;
 class ProjectReader;
 class StageSequence;
@@ -41,14 +49,53 @@ struct ProjectSession {
                                   bool createThumbnails = true,
                                   LoadMode mode = LoadMode::Normal);
 
+  /** An empty session without pages or output folder, e.g. when no project is open. */
+  static ProjectSession createEmpty();
+
+  /** An empty session initialized with \p startValues. */
+  static ProjectSession createEmpty(const DefaultParams& startValues);
+
   /** A project read from its file. Settings the file lacks come from \p fallback. */
   static ProjectSession load(const ProjectReader& reader,
                              const DefaultParams& fallback,
                              LoadMode mode = LoadMode::Normal,
                              bool createThumbnails = true);
 
+  /** Whether a project with an output folder is currently open. */
+  bool isLoaded() const { return !outFileNameGen.outDir().isEmpty(); }
+
   /** Writes the project file. Returns false if it could not be written. */
   bool write(const QString& projectFile) const;
+
+  /** Returns true if \p projectFile on disk already matches the serialized session bytes. */
+  bool matchesFile(const QString& projectFile) const;
+
+  /** Updates paths across pages, stages, output naming, selection and optional cache/thumbnails. */
+  void performRelinking(const AbstractRelinker& relinker, bool createCacheDir = true);
+
+  /** Updates layout direction on pages and output naming, optionally renaming split output files/thumbnails. */
+  void setLayoutDirection(Qt::LayoutDirection dir, bool renameOutputFiles = true);
+
+  /** Renames split output files and thumbnails from \p previousDir to outFileNameGen.layoutDirection(). */
+  void renameOutputFilesForLayoutDirection(Qt::LayoutDirection previousDir);
+
+  /** Inserts all images of \p file, registers the file name disambiguator, and returns inserted pages. */
+  std::vector<PageInfo> insertImageFile(const ImageFileInfo& file,
+                                        BeforeOrAfter beforeOrAfter,
+                                        ImageId anchor,
+                                        PageView view);
+
+  /** Inserts all images of \p files in order, advancing \p anchor when \p beforeOrAfter == AFTER. */
+  std::vector<PageInfo> insertImageFiles(const std::vector<ImageFileInfo>& files,
+                                         BeforeOrAfter beforeOrAfter,
+                                         ImageId anchor,
+                                         PageView view);
+
+  /** Removes \p removedPages from pages and page_layout settings, and optionally deletes their files/thumbnails. */
+  void removePages(const std::set<PageId>& removedPages, bool removeFiles = false);
+
+  /** Removes output files and orphaned input thumbnails for \p removedPages. */
+  void removeFilesForRemovedPages(const std::set<PageId>& removedPages) const;
 
   std::shared_ptr<ProjectPages> pages;
   std::shared_ptr<StageSequence> stages;

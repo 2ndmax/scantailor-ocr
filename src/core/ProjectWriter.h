@@ -5,6 +5,7 @@
 #define SCANTAILOR_CORE_PROJECTWRITER_H_
 
 
+#include <QByteArray>
 #include <QHashFunctions>
 #include <QString>
 #include <Qt>
@@ -49,6 +50,14 @@ class ProjectWriter : public ProjectIdWriter {
                 const QString& inputDir = QString());
 
   ~ProjectWriter();
+
+  QByteArray serialize(const QString& filePath,
+                       const std::vector<FilterPtr>& filters,
+                       const ProcessingOptions& processingOptions,
+                       const DefaultParams& defaultParams) const;
+
+  /** Serializes the project and settings of \p stages into XML bytes. */
+  QByteArray serialize(const QString& filePath, const StageSequence& stages) const;
 
   bool write(const QString& filePath,
              const std::vector<FilterPtr>& filters,

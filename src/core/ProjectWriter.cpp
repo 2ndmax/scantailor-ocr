@@ -88,14 +88,14 @@ static QString toRelativeIfPossible(const QString& projectDirPath, const QString
   return rel;
 }
 
-bool ProjectWriter::write(const QString& filePath, const StageSequence& stages) const {
-  return write(filePath, stages.filters(), *stages.processingOptions(), *stages.defaultParams());
+QByteArray ProjectWriter::serialize(const QString& filePath, const StageSequence& stages) const {
+  return serialize(filePath, stages.filters(), *stages.processingOptions(), *stages.defaultParams());
 }
 
-bool ProjectWriter::write(const QString& filePath,
-                          const std::vector<FilterPtr>& filters,
-                          const ProcessingOptions& processingOptions,
-                          const DefaultParams& defaultParams) const {
+QByteArray ProjectWriter::serialize(const QString& filePath,
+                                    const std::vector<FilterPtr>& filters,
+                                    const ProcessingOptions& processingOptions,
+                                    const DefaultParams& defaultParams) const {
   const QString projectDirPath(QFileInfo(filePath).absolutePath());
 
   QDomDocument doc;
@@ -128,15 +128,32 @@ bool ProjectWriter::write(const QString& filePath,
     filtersEl.appendChild((*it)->saveSettings(*this, doc));
   }
 
+  QByteArray data;
+  QTextStream strm(&data, QIODevice::WriteOnly);
+  doc.save(strm, 2);
+  strm.flush();
+  return data;
+}  // ProjectWriter::serialize
+
+bool ProjectWriter::write(const QString& filePath, const StageSequence& stages) const {
+  return write(filePath, stages.filters(), *stages.processingOptions(), *stages.defaultParams());
+}
+
+bool ProjectWriter::write(const QString& filePath,
+                          const std::vector<FilterPtr>& filters,
+                          const ProcessingOptions& processingOptions,
+                          const DefaultParams& defaultParams) const {
+  const QByteArray data = serialize(filePath, filters, processingOptions, defaultParams);
+
   // QSaveFile writes to a temporary file and replaces the project file only once everything has
   // been written, so a full disk or a crash while saving can't leave a broken project behind.
   QSaveFile file(filePath);
   if (!file.open(QIODevice::WriteOnly)) {
     return false;
   }
-  QTextStream strm(&file);
-  doc.save(strm, 2);
-  strm.flush();
+  if (file.write(data) != data.size()) {
+    return false;
+  }
   return file.commit();
 }  // ProjectWriter::write
 
