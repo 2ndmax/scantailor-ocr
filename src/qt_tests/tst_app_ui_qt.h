@@ -20,6 +20,7 @@ class TestAppUiQt : public QObject {
   void testProfileAlignmentRoundTrip();
   void testDefaultParamsDialogOpenSwitchTabsAndInteract();
   void testDefaultParamsDialogColorSegmenterSaveReopenAndModeSeparation();
+  void testDefaultParamsDialogFirstFiveStagesSaveReopenAndCancelRoundTrip();
   void testRelinkingModelTreePrefixReplaceAndMergeRejection();
   void testRelinkingDialogShowFilterAndEdit();
   void testSettingsDialogOpenToggleAndCommit();

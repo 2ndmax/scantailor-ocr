@@ -408,8 +408,8 @@ BOOST_AUTO_TEST_CASE(frozen_early_and_output_options_vs_live_page_settings) {
     sessA.stages->loadDefaultSettings(pageA);
     sessB.stages->loadDefaultSettings(pageB);
 
-    // Mutate deskew detection after Task A is created, and before running.
-    // Note: without loadDefaultSettings overriding deskew, deskew defaultDetection is also frozen.
+    // Mutate deskew detection options & autoOblique/detection defaults after Task A is created, and before running.
+    // Note: without loadDefaultSettings overriding deskew, deskew autoOblique and detection are also frozen.
     const BackgroundTaskPtr taskA = sessA.stages->createTask(pageA, processing::SELECT_CONTENT, nullptr,
                                                              sessA.outFileNameGen, sessA.pages, true, false);
     {
@@ -437,6 +437,60 @@ BOOST_AUTO_TEST_CASE(frozen_early_and_output_options_vs_live_page_settings) {
     BOOST_REQUIRE(pA && pB && pA->detectionOptions().has_value() && pB->detectionOptions().has_value());
     BOOST_CHECK_EQUAL(pA->detectionOptions()->fillFactor(), 25);
     BOOST_CHECK_EQUAL(pB->detectionOptions()->fillFactor(), 90);
+  }
+
+  // 1c. Frozen deskew defaults (autoOblique + detection) vs live mutations before task execution.
+  {
+    QTemporaryDir dirTop, dirContent;
+    BOOST_REQUIRE(dirTop.isValid() && dirContent.isValid());
+    const auto makeDeskewSession = [&](const QTemporaryDir& dir, const deskew::SkewDetection det, const bool oblique) {
+      DefaultParams defaults;
+      DefaultParams::DeskewParams dk = defaults.getDeskewParams();
+      dk.setDetection(det);
+      dk.setAutoOblique(oblique);
+      defaults.setDeskewParams(dk);
+      const std::vector<ImageFileInfo> files{saveTopEdgeSkewScan(dir.filePath(QStringLiteral("top.png")), 300)};
+      const QString outDir = dir.filePath(QStringLiteral("out"));
+      BOOST_REQUIRE(QDir().mkpath(outDir));
+      return ProjectSession::createNew(ProjectPages::createNew(files, defaults.getPageSplitParams().getPageOrder()),
+                                       outDir, QString(), defaults);
+    };
+    const ProjectSession sessTop = makeDeskewSession(dirTop, deskew::DETECT_TOP_EDGE, true);
+    const ProjectSession sessContent = makeDeskewSession(dirContent, deskew::DETECT_CONTENT, false);
+    const PageInfo pageTop = sessTop.pages->toPageSequence(PAGE_VIEW).pageAt(0);
+    const PageInfo pageContent = sessContent.pages->toPageSequence(PAGE_VIEW).pageAt(0);
+
+    const BackgroundTaskPtr taskTop = sessTop.stages->createTask(pageTop, processing::DESKEW, nullptr,
+                                                                 sessTop.outFileNameGen, sessTop.pages, true, false);
+    {
+      DefaultParams mutated = *sessTop.stages->defaultParams();
+      DefaultParams::DeskewParams dk = mutated.getDeskewParams();
+      dk.setDetection(deskew::DETECT_CONTENT);
+      dk.setAutoOblique(false);
+      mutated.setDeskewParams(dk);
+      *sessTop.stages->defaultParams() = mutated;
+    }
+
+    const BackgroundTaskPtr taskContent = sessContent.stages->createTask(
+        pageContent, processing::DESKEW, nullptr, sessContent.outFileNameGen, sessContent.pages, true, false);
+    {
+      DefaultParams mutated = *sessContent.stages->defaultParams();
+      DefaultParams::DeskewParams dk = mutated.getDeskewParams();
+      dk.setDetection(deskew::DETECT_TOP_EDGE);
+      dk.setAutoOblique(true);
+      mutated.setDeskewParams(dk);
+      *sessContent.stages->defaultParams() = mutated;
+    }
+
+    BOOST_REQUIRE((*taskTop)() != nullptr);
+    BOOST_REQUIRE((*taskContent)() != nullptr);
+    const auto resTop = sessTop.stages->deskewFilter()->settings()->getPageParams(pageTop.id());
+    const auto resContent = sessContent.stages->deskewFilter()->settings()->getPageParams(pageContent.id());
+    BOOST_REQUIRE(resTop && resContent);
+    BOOST_CHECK(resTop->detection() == deskew::DETECT_TOP_EDGE);
+    BOOST_CHECK(resTop->autoOblique());
+    BOOST_CHECK(resContent->detection() == deskew::DETECT_CONTENT);
+    BOOST_CHECK(!resContent->autoOblique());
   }
 
   // 2. Frozen Output options: TIFF compression, LastImageViewTab, OutputFileNameGenerator outDir.

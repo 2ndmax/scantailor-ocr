@@ -37,6 +37,13 @@
 #include <UnitsProvider.h>
 #include <ZoneDefaultInteraction.h>
 #include <ZoneInteractionContext.h>
+#include <filters/deskew/Params.h>
+#include <filters/deskew/SkewDetection.h>
+#include <filters/page_split/LayoutType.h>
+#include <filters/page_split/SplitDetectionMethod.h>
+#include <filters/select_content/DetectionOptions.h>
+
+#include "length_field_checks.h"
 
 #include <QAbstractButton>
 #include <QAbstractItemModelTester>
@@ -406,8 +413,10 @@ void TestAppUiQt::testDefaultParamsDialogColorSegmenterSaveReopenAndModeSeparati
     QVERIFY(profileCB && saveBtn && bwBtn && colorBtn && mixedBtn && segCB && noiseSB && redSB && greenSB && blueSB
             && reductionCB && kmeansSB && fixBlackCB && postLevelSB && postNormCB && postBwCB);
 
+    const int defaultIdx = profileCB->findData(QStringLiteral("Default"));
     const int customIdx = profileCB->findData(QStringLiteral("Custom"));
-    QVERIFY(customIdx >= 0);
+    QVERIFY(defaultIdx >= 0 && customIdx >= 0);
+    profileCB->setCurrentIndex(defaultIdx);
     profileCB->setCurrentIndex(customIdx);
     profileCB->setEditText(testProfile);
 
@@ -528,6 +537,205 @@ void TestAppUiQt::testDefaultParamsDialogColorSegmenterSaveReopenAndModeSeparati
     profileCB->setCurrentIndex(idx);
     QCOMPARE(reductionCB->currentIndex(), 2);
     dialog.reject();
+  }
+}
+
+void TestAppUiQt::testDefaultParamsDialogFirstFiveStagesSaveReopenAndCancelRoundTrip() {
+  const QString prevProfile = DefaultParamsProvider::getInstance().getProfileName();
+  const QString testProfile = QStringLiteral("st_five_stages_%1").arg(QCoreApplication::applicationPid());
+  const QString exactProfile = QStringLiteral("st_exact_len_%1").arg(QCoreApplication::applicationPid());
+
+  struct Guard {
+    QString prevProfile;
+    QString testProfile;
+    QString exactProfile;
+    ~Guard() {
+      DefaultParamsProfileManager mgr;
+      mgr.deleteProfile(testProfile);
+      mgr.deleteProfile(exactProfile);
+      if (auto restored = (prevProfile == QLatin1String("Minimal"))   ? mgr.createMinimalProfile()
+                          : (prevProfile == QLatin1String("Default")) ? mgr.createDefaultProfile()
+                                                                      : mgr.readProfile(prevProfile)) {
+        DefaultParamsProvider::getInstance().setParams(std::move(restored), prevProfile);
+      } else {
+        DefaultParamsProvider::getInstance().setParams(mgr.createDefaultProfile(), QStringLiteral("Default"));
+      }
+      ApplicationSettings::getInstance().set(ApplicationSettings::CurrentProfile,
+                                             prevProfile.isEmpty() ? QStringLiteral("Default") : prevProfile);
+    }
+  } guard{prevProfile, testProfile, exactProfile};
+
+  const ScopedUnits scopedMm(MILLIMETRES);
+
+  // 1. Configure all first 5 stages, save as named profile, accept, and verify saved DefaultParams.
+  {
+    DefaultParamsDialog dialog;
+    auto* profileCB = dialog.findChild<QComboBox*>(QStringLiteral("profileCB"));
+    auto* saveBtn = dialog.findChild<QPushButton*>(QStringLiteral("profileSaveButton"));
+    auto* rotateRightBtn = dialog.findChild<QAbstractButton*>(QStringLiteral("rotateRightBtn"));
+    auto* layoutManualBtn = dialog.findChild<QAbstractButton*>(QStringLiteral("layoutManualBtn"));
+    auto* twoPagesBtn = dialog.findChild<QAbstractButton*>(QStringLiteral("twoPagesBtn"));
+    auto* rightFirstBtn = dialog.findChild<QAbstractButton*>(QStringLiteral("rightFirstBtn"));
+    auto* detectionMethodBox = dialog.findChild<QComboBox*>(QStringLiteral("detectionMethodBox"));
+    auto* deskewManualBtn = dialog.findChild<QAbstractButton*>(QStringLiteral("deskewManualBtn"));
+    auto* angleSpinBox = dialog.findChild<QDoubleSpinBox*>(QStringLiteral("angleSpinBox"));
+    auto* deskewObliqueAutoBtn = dialog.findChild<QAbstractButton*>(QStringLiteral("deskewObliqueAutoBtn"));
+    auto* deskewDetectionCB = dialog.findChild<QComboBox*>(QStringLiteral("deskewDetectionCB"));
+    auto* contentDetectDisableBtn = dialog.findChild<QAbstractButton*>(QStringLiteral("contentDetectDisableBtn"));
+    auto* pageDetectAutoBtn = dialog.findChild<QAbstractButton*>(QStringLiteral("pageDetectAutoBtn"));
+    auto* pageDetectManualBtn = dialog.findChild<QAbstractButton*>(QStringLiteral("pageDetectManualBtn"));
+    auto* fineTuneBtn = dialog.findChild<QAbstractButton*>(QStringLiteral("fineTuneBtn"));
+    auto* widthSpinBox = dialog.findChild<QDoubleSpinBox*>(QStringLiteral("widthSpinBox"));
+    auto* heightSpinBox = dialog.findChild<QDoubleSpinBox*>(QStringLiteral("heightSpinBox"));
+    auto* pageDetectionBoxWidthSB = dialog.findChild<QDoubleSpinBox*>(QStringLiteral("pageDetectionBoxWidthSB"));
+    auto* pageDetectionBoxHeightSB = dialog.findChild<QDoubleSpinBox*>(QStringLiteral("pageDetectionBoxHeightSB"));
+    auto* pageDetectionToleranceSB = dialog.findChild<QSpinBox*>(QStringLiteral("pageDetectionToleranceSB"));
+    auto* fillFactorSpinBox = dialog.findChild<QSpinBox*>(QStringLiteral("fillFactorSpinBox"));
+    auto* borderToleranceSpinBox = dialog.findChild<QSpinBox*>(QStringLiteral("borderToleranceSpinBox"));
+    auto* ignorePageBoxCB = dialog.findChild<QCheckBox*>(QStringLiteral("ignorePageBoxCB"));
+    auto* autoMargins = dialog.findChild<QCheckBox*>(QStringLiteral("autoMargins"));
+    auto* topMarginSB = dialog.findChild<QDoubleSpinBox*>(QStringLiteral("topMarginSpinBox"));
+    auto* rightMarginSB = dialog.findChild<QDoubleSpinBox*>(QStringLiteral("rightMarginSpinBox"));
+    auto* bottomMarginSB = dialog.findChild<QDoubleSpinBox*>(QStringLiteral("bottomMarginSpinBox"));
+    auto* leftMarginSB = dialog.findChild<QDoubleSpinBox*>(QStringLiteral("leftMarginSpinBox"));
+    auto* topBottomLink = dialog.findChild<QAbstractButton*>(QStringLiteral("topBottomLink"));
+    auto* leftRightLink = dialog.findChild<QAbstractButton*>(QStringLiteral("leftRightLink"));
+    auto* ownTargetSizeCB = dialog.findChild<QCheckBox*>(QStringLiteral("ownTargetSizeCB"));
+    auto* targetWidthSB = dialog.findChild<QDoubleSpinBox*>(QStringLiteral("targetWidthSpinBox"));
+    auto* targetHeightSB = dialog.findChild<QDoubleSpinBox*>(QStringLiteral("targetHeightSpinBox"));
+    auto* maxEnlargeSB = dialog.findChild<QSpinBox*>(QStringLiteral("maxEnlargeSpinBox"));
+    auto* minReduceSB = dialog.findChild<QSpinBox*>(QStringLiteral("minReduceSpinBox"));
+    QVERIFY(profileCB && saveBtn && rotateRightBtn && layoutManualBtn && twoPagesBtn && rightFirstBtn
+            && detectionMethodBox && deskewManualBtn && angleSpinBox && deskewObliqueAutoBtn && deskewDetectionCB
+            && contentDetectDisableBtn && pageDetectAutoBtn && pageDetectManualBtn && fineTuneBtn && widthSpinBox
+            && heightSpinBox && pageDetectionBoxWidthSB && pageDetectionBoxHeightSB && pageDetectionToleranceSB
+            && fillFactorSpinBox && borderToleranceSpinBox && ignorePageBoxCB && autoMargins && topMarginSB
+            && rightMarginSB && bottomMarginSB && leftMarginSB && topBottomLink && leftRightLink && ownTargetSizeCB
+            && targetWidthSB && targetHeightSB && maxEnlargeSB && minReduceSB);
+
+    const int defaultIdx = profileCB->findData(QStringLiteral("Default"));
+    const int customIdx = profileCB->findData(QStringLiteral("Custom"));
+    QVERIFY(defaultIdx >= 0 && customIdx >= 0);
+    profileCB->setCurrentIndex(defaultIdx);
+    profileCB->setCurrentIndex(customIdx);
+    profileCB->setEditText(testProfile);
+
+    rotateRightBtn->click();
+    layoutManualBtn->click();
+    twoPagesBtn->click();
+    rightFirstBtn->click();
+    const int edgesIdx = detectionMethodBox->findData(page_split::EDGES_DETECTION);
+    QVERIFY(edgesIdx >= 0);
+    detectionMethodBox->setCurrentIndex(edgesIdx);
+
+    deskewManualBtn->click();
+    angleSpinBox->setValue(3.5);
+    deskewObliqueAutoBtn->click();
+    deskewDetectionCB->setCurrentIndex(deskew::DETECT_TOP_EDGE);
+
+    contentDetectDisableBtn->click();
+    pageDetectManualBtn->click();
+    widthSpinBox->setValue(185.5);
+    heightSpinBox->setValue(265.2);
+    pageDetectAutoBtn->click();
+    fineTuneBtn->setChecked(true);
+    pageDetectionBoxWidthSB->setValue(132.4);
+    pageDetectionBoxHeightSB->setValue(198.6);
+    pageDetectionToleranceSB->setValue(27);
+    fillFactorSpinBox->setValue(74);
+    borderToleranceSpinBox->setValue(16);
+    ignorePageBoxCB->setChecked(true);
+
+    autoMargins->setChecked(false);
+    leftRightLink->click();
+    topBottomLink->click();
+    leftMarginSB->setValue(11.2);
+    topMarginSB->setValue(6.4);
+    rightMarginSB->setValue(14.6);
+    bottomMarginSB->setValue(8.8);
+    ownTargetSizeCB->setChecked(true);
+    targetWidthSB->setValue(144.2);
+    targetHeightSB->setValue(219.6);
+    maxEnlargeSB->setValue(165);
+    minReduceSB->setValue(70);
+
+    saveBtn->click();
+    dialog.accept();
+
+    const DefaultParams saved = DefaultParamsProvider::getInstance().getParams();
+    QCOMPARE(saved.getFixOrientationParams().getImageRotation().toDegrees(), 90);
+    QCOMPARE(saved.getPageSplitParams().getLayoutType(), page_split::TWO_PAGES);
+    QCOMPARE(saved.getPageSplitParams().getPageOrder(), Qt::RightToLeft);
+    QCOMPARE(saved.getPageSplitParams().getDetectionMethod(), page_split::EDGES_DETECTION);
+    QCOMPARE(saved.getDeskewParams().getMode(), MODE_MANUAL);
+    QVERIFY(qFuzzyCompare(deskew::degreesToSpinBox(saved.getDeskewParams().getDeskewAngleDeg()), 3.5));
+    QVERIFY(saved.getDeskewParams().isAutoOblique());
+    QCOMPARE(saved.getDeskewParams().getDetection(), deskew::DETECT_TOP_EDGE);
+    QVERIFY(!saved.getSelectContentParams().isContentDetectEnabled());
+    QCOMPARE(saved.getSelectContentParams().getPageDetectMode(), MODE_AUTO);
+    QVERIFY(saved.getSelectContentParams().isFineTuneCorners());
+    QCOMPARE(saved.getSelectContentParams().getDetectionOptions(), select_content::DetectionOptions(74, 16, true));
+    QCOMPARE(saved.getSelectContentParams().getPageRectSize().width(), 185.5);
+    QCOMPARE(saved.getSelectContentParams().getPageRectSize().height(), 265.2);
+    QCOMPARE(saved.getSelectContentParams().getPageDetectionBox().width(), 132.4);
+    QCOMPARE(saved.getSelectContentParams().getPageDetectionBox().height(), 198.6);
+    QVERIFY(qAbs(saved.getSelectContentParams().getPageDetectionTolerance() - 0.27) < 1e-6);
+    QVERIFY(!saved.getPageLayoutParams().isAutoMargins());
+    QCOMPARE(saved.getPageLayoutParams().getHardMargins().left(), 11.2);
+    QCOMPARE(saved.getPageLayoutParams().getHardMargins().top(), 6.4);
+    QCOMPARE(saved.getPageLayoutParams().getHardMargins().right(), 14.6);
+    QCOMPARE(saved.getPageLayoutParams().getHardMargins().bottom(), 8.8);
+    QVERIFY(saved.getPageLayoutParams().getOutputSizeOptions().hasOwnTargetSize());
+    QCOMPARE(saved.getPageLayoutParams().getOutputSizeOptions().targetSizeMM(), QSizeF(144.2, 219.6));
+    QCOMPARE(saved.getPageLayoutParams().getOutputSizeOptions().maxEnlargePercent(), 165);
+    QCOMPARE(saved.getPageLayoutParams().getOutputSizeOptions().minReducePercent(), 70);
+  }
+
+  // 2. Reopen dialog and verify controls reloaded, then cancel after edits leaving state intact.
+  {
+    DefaultParamsDialog dialog;
+    auto* angleSpinBox = dialog.findChild<QDoubleSpinBox*>(QStringLiteral("angleSpinBox"));
+    auto* topMarginSB = dialog.findChild<QDoubleSpinBox*>(QStringLiteral("topMarginSpinBox"));
+    auto* pageDetectionBoxWidthSB = dialog.findChild<QDoubleSpinBox*>(QStringLiteral("pageDetectionBoxWidthSB"));
+    auto* rotateLeftBtn = dialog.findChild<QAbstractButton*>(QStringLiteral("rotateLeftBtn"));
+    QVERIFY(angleSpinBox && topMarginSB && pageDetectionBoxWidthSB && rotateLeftBtn);
+    QCOMPARE(angleSpinBox->value(), 3.5);
+    QCOMPARE(topMarginSB->value(), 6.4);
+    QCOMPARE(pageDetectionBoxWidthSB->value(), 132.4);
+
+    // Mutate UI, then reject().
+    rotateLeftBtn->click();
+    topMarginSB->setValue(33.3);
+    dialog.reject();
+
+    const DefaultParams afterReject = DefaultParamsProvider::getInstance().getParams();
+    QCOMPARE(afterReject.getFixOrientationParams().getImageRotation().toDegrees(), 90);
+    QCOMPARE(afterReject.getPageLayoutParams().getHardMargins().top(), 6.4);
+  }
+
+  // 3. Reopening and accepting without edits preserves high-precision unrounded lengths.
+  {
+    DefaultParamsProfileManager mgr;
+    auto exact = mgr.createDefaultProfile();
+    DefaultParams::SelectContentParams sc = exact->getSelectContentParams();
+    sc.setPageRectSize(QSizeF(148.5678, 210.1234));
+    exact->setSelectContentParams(sc);
+    DefaultParams::PageLayoutParams pl = exact->getPageLayoutParams();
+    pl.setHardMargins(Margins(12.3456, 7.8901, 14.2345, 9.8765));
+    exact->setPageLayoutParams(pl);
+    QVERIFY(mgr.writeProfile(*exact, exactProfile));
+
+    DefaultParamsDialog dialog;
+    auto* profileCB = dialog.findChild<QComboBox*>(QStringLiteral("profileCB"));
+    QVERIFY(profileCB);
+    const int idx = profileCB->findData(exactProfile);
+    QVERIFY(idx >= 0);
+    profileCB->setCurrentIndex(idx);
+    dialog.accept();
+
+    const DefaultParams accepted = DefaultParamsProvider::getInstance().getParams();
+    QVERIFY(qAbs(accepted.getSelectContentParams().getPageRectSize().width() - 148.5678) < 1e-6);
+    QVERIFY(qAbs(accepted.getPageLayoutParams().getHardMargins().left() - 12.3456) < 1e-6);
   }
 }
 
