@@ -2,6 +2,8 @@ set(common_sources
     BackgroundExecutor.cpp BackgroundExecutor.h
     BackgroundTask.cpp BackgroundTask.h
     CachedPage.cpp
+    CliExport.cpp
+    CliFolderProject.cpp
     CliJsonHelpers.cpp CliJsonHelpers.h
     CliOptionValidation.cpp
     CliProgressJson.cpp

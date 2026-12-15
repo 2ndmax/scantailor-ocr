@@ -20,10 +20,13 @@
 #include "filters/output/ColorModeDetection.h"
 
 class DefaultParamsProfileManager;
+class ImageFileInfo;
 class OutputFileNameGenerator;
 class PageInfo;
 class ProjectReader;
+class QFileInfo;
 class QTextStream;
+struct ExportPaths;
 
 namespace cli_internal {
 
@@ -58,6 +61,44 @@ bool checkExportOptions(const CommandLineRun::Options& options,
                         QString* exportBase,
                         ProcessingOptions::Formats* formats,
                         QTextStream& err);
+
+std::optional<ImageFileInfo> loadSingleFolderImage(const QFileInfo& file, QTextStream& err);
+
+bool validateAndApplyDpi(const CommandLineRun::Options& options,
+                         QTextStream& out,
+                         QTextStream& err,
+                         std::vector<ImageFileInfo>& files,
+                         QStringList* fixedFiles);
+
+std::optional<ProjectSession> createFolderProject(const CommandLineRun::Options& options,
+                                                  const QString& projectFile,
+                                                  const ProjectEditApplier::Document* editDoc,
+                                                  QTextStream& out,
+                                                  QTextStream& err,
+                                                  QString* profileOut,
+                                                  QStringList* passedOver,
+                                                  QStringList* fixedFilesOut,
+                                                  CommandLineRun::ExitCode* errorExit);
+
+QStringList selectedOutputs(const ExportPaths& paths, const ProcessingOptions::Formats& formats);
+
+std::optional<CommandLineRun::ExitCode> prepareRunExport(const CommandLineRun::Options& options,
+                                                         const QString& projectFile,
+                                                         const QString& exportBase,
+                                                         const ProjectSession& session,
+                                                         QTextStream& out,
+                                                         QTextStream& err,
+                                                         ProcessingOptions::Formats* formats,
+                                                         ExportPaths* exportPaths);
+
+CommandLineRun::ExitCode exportFiles(const ExportPaths& paths,
+                                     const ProcessingOptions::Formats& formats,
+                                     const ProjectSession& session,
+                                     const std::set<PageId>* selectedPages,
+                                     QTextStream& out,
+                                     QTextStream& err,
+                                     const std::atomic<bool>& cancel,
+                                     QTextStream* progressJson);
 
 void emitPassStartProgressJson(const QString& step, int total, QTextStream& progressJson);
 
