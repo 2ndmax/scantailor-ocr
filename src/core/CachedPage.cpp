@@ -126,17 +126,8 @@ class CachedPage {
 
     page_layout::Params newParams(settings->updateContentSizeAndGetParams(
         m_page.id(), content->pageRect(), content->contentRect(), params->contentSizeMM()));
-    const QRectF adaptedContentRect(page_layout::Utils::adaptContentRect(m_xform, content->contentRect()));
-    const QPolygonF contentRectPhys(m_xform.transformBack().map(adaptedContentRect));
-    double scaleFactor = 1.0;
-    const QPolygonF pageRectPhys(page_layout::Utils::calcPageRectPhys(m_xform, contentRectPhys, newParams,
-                                                                      settings->getAggregateHardSizeMM(),
-                                                                      settings->outputSizeOptions(), &scaleFactor));
-
-    m_xform.setPostCropArea(page_layout::Utils::shiftToRoundedOrigin(m_xform.transform().map(pageRectPhys)));
-    if (scaleFactor != 1.0) {
-      m_xform.setPostScaleFactor(scaleFactor);
-    }
+    const QPolygonF contentRectPhys(page_layout::Utils::applyPageLayout(
+        m_xform, content->contentRect(), newParams, settings->getAggregateHardSizeMM(), settings->outputSizeOptions()));
     return LayoutState{std::move(newParams), contentRectPhys};
   }
 

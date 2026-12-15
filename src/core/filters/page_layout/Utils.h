@@ -94,6 +94,23 @@ class Utils {
                                     double* scaleFactor = nullptr);
 
   /**
+   * \brief Applies the finalized page layout to \p xform before downstream output DPI scaling.
+   *
+   * \param xform Transformation in pre-layout virtual space; updated in place with the rounded
+   *              post-crop area (in pixels) and, when different from 1.0, the post-scale factor.
+   * \param contentRect Content rectangle in pre-layout virtual image coordinates.
+   * \param params Finalized per-page layout parameters (margins and alignment in millimeters).
+   * \param aggregateHardSizeMm Common page hard size across matched pages, in millimeters.
+   * \param outputSizeOptions Project-wide target size and scaling limits.
+   * \return The possibly adapted content polygon in physical image coordinates.
+   */
+  static QPolygonF applyPageLayout(ImageTransformation& xform,
+                                   const QRectF& contentRect,
+                                   const Params& params,
+                                   const QSizeF& aggregateHardSizeMm,
+                                   const OutputSizeOptions& outputSizeOptions);
+
+  /**
    * \brief The factor the content of a page is scaled by to fit the output size.
    *
    * The one rule for the output (calcPageRectPhys()), the view and the options panel: a page

@@ -48,19 +48,10 @@ StepResult process(const TaskStatus& status,
                                                               &aggHardSizeBefore, &aggHardSizeAfter,
                                                               autoMargins ? &*autoMargins : nullptr));
 
-  const QRectF adaptedContentRect(Utils::adaptContentRect(data.xform(), contentRect));
-
   if (mode == StepMode::CONTINUE) {
-    const QPolygonF contentRectPhys(data.xform().transformBack().map(adaptedContentRect));
-    double scaleFactor = 1.0;
-    const QPolygonF pageRectPhys(Utils::calcPageRectPhys(data.xform(), contentRectPhys, params, aggHardSizeAfter,
-                                                         settings->outputSizeOptions(), &scaleFactor));
-
     ImageTransformation newXform(data.xform());
-    newXform.setPostCropArea(Utils::shiftToRoundedOrigin(newXform.transform().map(pageRectPhys)));
-    if (scaleFactor != 1.0) {
-      newXform.setPostScaleFactor(scaleFactor);
-    }
+    const QPolygonF contentRectPhys(
+        Utils::applyPageLayout(newXform, contentRect, params, aggHardSizeAfter, settings->outputSizeOptions()));
     data.setXform(newXform);
     return {nullptr, contentRectPhys};
   }
@@ -70,6 +61,7 @@ StepResult process(const TaskStatus& status,
                 aggHardSizeBefore != aggHardSizeAfter ? PageResult::ALL_THUMBNAILS : PageResult::PAGE_THUMBNAIL),
             {}};
   }
+  const QRectF adaptedContentRect(Utils::adaptContentRect(data.xform(), contentRect));
   const ContentMask contentMask(data.grayImageBlackOnWhite(), data.xform(), status);
   if (dbg) {
     dbg->add(contentMask.image(), "content_mask");

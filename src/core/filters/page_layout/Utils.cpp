@@ -249,6 +249,24 @@ QPolygonF Utils::calcPageRectPhys(const ImageTransformation& xform,
   return pixelsToMmTransform.inverted().map(polyMm);
 }
 
+QPolygonF Utils::applyPageLayout(ImageTransformation& xform,
+                                 const QRectF& contentRect,
+                                 const Params& params,
+                                 const QSizeF& aggregateHardSizeMm,
+                                 const OutputSizeOptions& outputSizeOptions) {
+  const QRectF adaptedContentRect(adaptContentRect(xform, contentRect));
+  const QPolygonF contentRectPhys(xform.transformBack().map(adaptedContentRect));
+  double scaleFactor = 1.0;
+  const QPolygonF pageRectPhys(
+      calcPageRectPhys(xform, contentRectPhys, params, aggregateHardSizeMm, outputSizeOptions, &scaleFactor));
+
+  xform.setPostCropArea(shiftToRoundedOrigin(xform.transform().map(pageRectPhys)));
+  if (scaleFactor != 1.0) {
+    xform.setPostScaleFactor(scaleFactor);
+  }
+  return contentRectPhys;
+}
+
 QPointF Utils::getRightUnitVector(const QPolygonF& polyRect) {
   const QPointF topLeft(polyRect[0]);
   const QPointF topRight(polyRect[1]);
