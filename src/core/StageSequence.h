@@ -28,6 +28,7 @@
 #include "filters/select_content/Filter.h"
 
 class DefaultParams;
+struct ProjectProfile;
 class ProjectPages;
 class ProjectReader;
 class AbstractRelinker;
@@ -112,13 +113,13 @@ class StageSequence {
   /**
    * Sets up a new project: its settings and start values are taken from \p startValues.
    */
-  void startNewProject(const DefaultParams& startValues);
+  void startNewProject(const ProjectProfile& startValues);
 
   /**
    * Loads the settings, start values and page parameters of a saved project.
    * What an older project lacks is taken from \p fallback.
    */
-  void loadProject(const ProjectReader& reader, const DefaultParams& fallback);
+  void loadProject(const ProjectReader& reader, const ProjectProfile& fallback);
 
   /**
    * Gives each step the start values for \p page if it has no parameters of its own yet.

@@ -17,7 +17,7 @@
 #include "SelectedPage.h"
 
 class AbstractRelinker;
-class DefaultParams;
+struct ProjectProfile;
 class ImageFileInfo;
 class ProjectPages;
 class ProjectReader;
@@ -38,6 +38,14 @@ struct ProjectSession {
    */
   enum class LoadMode { Normal, WithoutSideEffects };
 
+  /** Create the pages and initialize the project from the same profile, including its page order. */
+  static ProjectSession fromFiles(const std::vector<ImageFileInfo>& files,
+                                  const QString& outDir,
+                                  const QString& inputDir,
+                                  const ProjectProfile& profile,
+                                  bool createThumbnails = true,
+                                  LoadMode mode = LoadMode::Normal);
+
   /**
    * A new project of \p pages. \p inputDir is the folder its images come from; a project
    * without images remembers it. \p outDir may be empty for no project at all.
@@ -45,7 +53,7 @@ struct ProjectSession {
   static ProjectSession createNew(const std::shared_ptr<ProjectPages>& pages,
                                   const QString& outDir,
                                   const QString& inputDir,
-                                  const DefaultParams& startValues,
+                                  const ProjectProfile& startValues,
                                   bool createThumbnails = true,
                                   LoadMode mode = LoadMode::Normal);
 
@@ -53,11 +61,11 @@ struct ProjectSession {
   static ProjectSession createEmpty();
 
   /** An empty session initialized with \p startValues. */
-  static ProjectSession createEmpty(const DefaultParams& startValues);
+  static ProjectSession createEmpty(const ProjectProfile& startValues);
 
   /** A project read from its file. Settings the file lacks come from \p fallback. */
   static ProjectSession load(const ProjectReader& reader,
-                             const DefaultParams& fallback,
+                             const ProjectProfile& fallback,
                              LoadMode mode = LoadMode::Normal,
                              bool createThumbnails = true);
 

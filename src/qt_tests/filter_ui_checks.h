@@ -81,7 +81,7 @@ class RecordingUi : public FilterUiInterface {
 // A project of one drawn page, test_pages::skewedPage(), in a temporary folder.
 class OnePageProject {
  public:
-  explicit OnePageProject(const DefaultParams& startValues = DefaultParams())
+  explicit OnePageProject(const ProjectProfile& startValues = ProjectProfile())
       : m_files(m_dir.isValid() ? std::vector<ImageFileInfo>{test_pages::saveScan(test_pages::skewedPage(),
                                                                                   m_dir.filePath("page.png"))}
                                 : std::vector<ImageFileInfo>{}),

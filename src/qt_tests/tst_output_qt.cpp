@@ -3,7 +3,6 @@
 
 #include "tst_output_qt.h"
 
-#include <DefaultParams.h>
 #include <ErrorWidget.h>
 #include <FilterUiInterface.h>
 #include <ImagePresentation.h>
@@ -13,6 +12,7 @@
 #include <PageSelectionProvider.h>
 #include <PageSequence.h>
 #include <ProcessingOptions.h>
+#include <ProjectProfile.h>
 #include <filters/output/ColorParams.h>
 #include <filters/output/DewarpingOptions.h>
 #include <filters/output/OutputImageParams.h>
@@ -57,9 +57,9 @@ namespace {
 // The tabs in the order the step adds them.
 enum Tab { OUTPUT_TAB, PICTURE_ZONES_TAB, FILL_ZONES_TAB, DEWARPING_TAB, DESPECKLING_TAB, TAB_COUNT };
 
-DefaultParams mixedModeStartValues() {
-  DefaultParams startValues;
-  startValues.outputOptions.colorParams.setColorMode(MIXED);
+ProjectProfile mixedModeStartValues() {
+  ProjectProfile startValues;
+  startValues.defaults.outputOptions.colorParams.setColorMode(MIXED);
   return startValues;
 }
 }  // namespace

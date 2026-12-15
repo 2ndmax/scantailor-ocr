@@ -11,7 +11,6 @@
 #include <CollapsibleGroupBox.h>
 #include <ColorSchemeManager.h>
 #include <DebugImageView.h>
-#include <DefaultParams.h>
 #include <Dpi.h>
 #include <DraggableLineSegment.h>
 #include <DraggablePoint.h>
@@ -34,6 +33,7 @@
 #include <PageSequence.h>
 #include <ProcessingIndicationWidget.h>
 #include <ProjectPages.h>
+#include <ProjectProfile.h>
 #include <SerializableSpline.h>
 #include <StageListView.h>
 #include <StageSequence.h>
@@ -1162,7 +1162,7 @@ void TestUxQt::testStageListViewBatchAndPdfRowStates() {
                                          ImageMetadata(QSize(200, 300), Dpi(300, 300)), 1, false, false)};
   const auto projectPages = std::make_shared<ProjectPages>(infos, Qt::LeftToRight);
   const auto stages = std::make_shared<StageSequence>(projectPages);
-  stages->startNewProject(DefaultParams());
+  stages->startNewProject(ProjectProfile());
 
   StageListView view(nullptr);
   view.setStages(stages);

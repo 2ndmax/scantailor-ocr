@@ -8,7 +8,6 @@
 #include <set>
 #include <utility>
 
-#include "DefaultParams.h"
 #include "Dpi.h"
 #include "ImageFileInfo.h"
 #include "ImageTransformation.h"
@@ -18,6 +17,7 @@
 #include "PageSequence.h"
 #include "ProjectEditSelectors.h"
 #include "ProjectPages.h"
+#include "ProjectProfile.h"
 #include "ProjectSession.h"
 #include "StageSequence.h"
 #include "UnitsConverter.h"
@@ -680,16 +680,16 @@ void applyEditToPages(const ResolvedPageEdit& edit, StageSequence& stages, Proje
 
 }  // namespace
 
-void ProjectEditApplier::applyToStartValues(const Document& doc, DefaultParams& startValues) {
+void ProjectEditApplier::applyToStartValues(const Document& doc, ProjectProfile& startValues) {
   if (doc.project) {
     applyProjectToProcessingOptions(*doc.project, startValues.processingOptions);
     if (doc.project->layoutDirection) {
-      startValues.pageSplit.pageOrder = *doc.project->layoutDirection;
+      startValues.defaults.pageSplit.pageOrder = *doc.project->layoutDirection;
     }
-    applyProjectDefaults(*doc.project, startValues);
+    applyProjectDefaults(*doc.project, startValues.defaults);
   }
   if (doc.defaults) {
-    applyDefaultsToDefaultParams(*doc.defaults, startValues);
+    applyDefaultsToDefaultParams(*doc.defaults, startValues.defaults);
   }
 }
 

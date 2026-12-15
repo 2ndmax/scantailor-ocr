@@ -13,7 +13,6 @@
 #include "AbstractRelinker.h"
 #include "CliJsonHelpers.h"
 #include "CommandLineInternal.h"
-#include "DefaultParams.h"
 #include "DefaultParamsProfileManager.h"
 #include "DefaultParamsProvider.h"
 #include "PageSequence.h"
@@ -23,6 +22,7 @@
 #include "ProjectInfoWriter.h"
 #include "ProjectLock.h"
 #include "ProjectPages.h"
+#include "ProjectProfile.h"
 #include "ProjectReader.h"
 #include "ProjectRelinker.h"
 #include "RelinkablePath.h"
@@ -350,7 +350,7 @@ CommandLineRun::ExitCode CommandLineRun::relinkProject(const RelinkOptions& opti
   }
 
   ProjectSession session
-      = ProjectSession::load(*reader, DefaultParams(), ProjectSession::LoadMode::WithoutSideEffects, false);
+      = ProjectSession::load(*reader, ProjectProfile(), ProjectSession::LoadMode::WithoutSideEffects, false);
 
   ProjectRelinker relinker;
   session.pages->listRelinkablePaths([&](const RelinkablePath& path) { relinker(path); });

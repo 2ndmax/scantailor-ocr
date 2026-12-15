@@ -16,7 +16,6 @@
 #include <memory>
 #include <vector>
 
-#include "DefaultParams.h"
 #include "Dpi.h"
 #include "FuzzSetup.h"
 #include "ImageFileInfo.h"
@@ -24,6 +23,7 @@
 #include "ProjectEditApplier.h"
 #include "ProjectInfoWriter.h"
 #include "ProjectPages.h"
+#include "ProjectProfile.h"
 #include "ProjectSession.h"
 #include "StageSequence.h"
 
@@ -51,7 +51,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, const size_t size) {
     return 0;
   }
 
-  DefaultParams startValues;
+  ProjectProfile startValues;
   ProjectEditApplier::applyToStartValues(doc, startValues);
 
   std::vector<ImageFileInfo> files = makeSampleFiles();

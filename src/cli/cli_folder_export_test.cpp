@@ -5,8 +5,8 @@
 // export. The other tests of what the tool does live in core_tests; this one needs the real tool
 // because the mapping from options to the last step is in main.cpp.
 
-#include <DefaultParams.h>
 #include <DefaultParamsProfileManager.h>
+#include <ProjectProfile.h>
 
 #include <QCoreApplication>
 #include <QDir>
@@ -58,7 +58,7 @@ int main(int argc, char* argv[]) {
   // A profile of the test's own: neither the profile of the machine's settings nor the OCR
   // languages installed on it decide the run. The built-in profile recognizes German and English
   // text, which a machine without these languages, like the CI, refuses before processing.
-  DefaultParams params;
+  ProjectProfile params;
   params.processingOptions.pdf.textLayer = false;
   params.processingOptions.ocr.languages.clear();
   const QString profilesDir = dir.filePath(QStringLiteral("profiles"));

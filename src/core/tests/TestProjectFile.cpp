@@ -1,7 +1,6 @@
 // Copyright (C) 2026  ScanTailor OCR contributors
 // Use of this source code is governed by the GNU GPLv3 license that can be found in the LICENSE file.
 
-#include <DefaultParams.h>
 #include <DefaultParamsProfileManager.h>
 #include <FileNameDisambiguator.h>
 #include <ImageFileInfo.h>
@@ -12,6 +11,7 @@
 #include <PageInfo.h>
 #include <PageSequence.h>
 #include <ProjectPages.h>
+#include <ProjectProfile.h>
 #include <ProjectReader.h>
 #include <ProjectWriter.h>
 #include <StageSequence.h>
@@ -304,17 +304,17 @@ BOOST_AUTO_TEST_CASE(test_profiles_store_formats_and_read_older_versions) {
   options.formats.pdf = false;
   options.formats.hocr = true;
   options.pdf.textLayer = false;
-  DefaultParams profile;
+  ProjectProfile profile;
   profile.processingOptions = options;
   QDomDocument doc;
-  const DefaultParams read(profile.toXml(doc, "profile"));
+  const ProjectProfile read(profile.toXml(doc, "profile"));
   BOOST_CHECK(read.processingOptions.formats == options.formats);
   BOOST_CHECK(!read.processingOptions.pdf.textLayer);
 
   // A profile of version 1.0.x.
   const QDomDocument oldDoc
       = parse(QStringLiteral("<profile><processing-options><ocr enabled=\"0\"/></processing-options></profile>"));
-  const DefaultParams oldProfile(oldDoc.documentElement());
+  const ProjectProfile oldProfile(oldDoc.documentElement());
   BOOST_CHECK(!oldProfile.processingOptions.pdf.textLayer);
   BOOST_CHECK(oldProfile.processingOptions.formats == ProcessingOptions::Formats());
 }
@@ -357,6 +357,7 @@ BOOST_AUTO_TEST_CASE(test_start_values_are_stored_in_the_project) {
 
   const QDomDocument doc = readDocument(projectFile);
   // The processing options are stored once, for the project.
+  BOOST_CHECK_EQUAL(doc.elementsByTagName("processing-options").size(), 1);
   BOOST_CHECK(doc.documentElement().namedItem("default-params").namedItem("processing-options").isNull());
   const ProjectReader reader(doc, projectFile);
   const std::unique_ptr<DefaultParams> read = reader.readDefaultParams();
@@ -367,6 +368,39 @@ BOOST_AUTO_TEST_CASE(test_start_values_are_stored_in_the_project) {
 
   // Projects from before have none; they take the active profile.
   BOOST_CHECK(!ProjectReader(parse(QStringLiteral("<project version=\"10\"/>"))).readDefaultParams());
+}
+
+BOOST_AUTO_TEST_CASE(project_defaults_and_processing_options_fall_back_independently) {
+  ProjectProfile profile;
+  profile.defaults.deskew.deskewAngleDeg = 3.0;
+  profile.processingOptions.pdf.colorQuality = 71;
+  StageSequence stages(std::make_shared<ProjectPages>());
+  stages.startNewProject(profile);
+  stages.processingOptions()->pdf.colorQuality = 92;
+  ProjectProfile replacement;
+  replacement.defaults.deskew.deskewAngleDeg = 5.0;
+  *stages.defaultParams() = replacement.defaults;
+  BOOST_CHECK_EQUAL(stages.processingOptions()->pdf.colorQuality, 92);
+  BOOST_CHECK_EQUAL(profile.processingOptions.pdf.colorQuality, 71);
+  BOOST_CHECK_EQUAL(profile.defaults.deskew.deskewAngleDeg, 3.0);
+
+  QDomDocument doc;
+  QDomElement root = doc.createElement("project");
+  doc.appendChild(root);
+  root.setAttribute("version", PROJECT_VERSION);
+  // Only a profile embeds processing options in default-params. Projects ignore such a child.
+  root.appendChild(replacement.toXml(doc, "default-params"));
+  stages.loadProject(ProjectReader(doc), profile);
+  BOOST_CHECK_EQUAL(stages.defaultParams()->deskew.deskewAngleDeg, 5.0);
+  BOOST_CHECK_EQUAL(stages.processingOptions()->pdf.colorQuality, 71);
+  QDomDocument defaultsDoc;
+  BOOST_CHECK(stages.defaultParams()->toXml(defaultsDoc, "default-params").namedItem("processing-options").isNull());
+
+  root.removeChild(root.firstChildElement("default-params"));
+  root.appendChild(replacement.processingOptions.toXml(doc, "processing-options"));
+  stages.loadProject(ProjectReader(doc), profile);
+  BOOST_CHECK_EQUAL(stages.defaultParams()->deskew.deskewAngleDeg, 3.0);
+  BOOST_CHECK_EQUAL(stages.processingOptions()->pdf.colorQuality, replacement.processingOptions.pdf.colorQuality);
 }
 
 BOOST_AUTO_TEST_CASE(test_projects_without_processing_options_take_the_fallback) {
@@ -725,7 +759,9 @@ BOOST_AUTO_TEST_CASE(test_select_content_page_detection_roundtrip_units_and_stag
   // StageSequence::startNewProject converts profile units to millimetres and applies to select_content::Settings.
   auto pages = std::make_shared<ProjectPages>();
   StageSequence stages(pages);
-  stages.startNewProject(inCm);
+  ProjectProfile cmProfile;
+  cmProfile.defaults = inCm;
+  stages.startNewProject(cmProfile);
   const auto scSettings = stages.selectContentFilter()->settings();
   BOOST_CHECK_CLOSE(scSettings->pageDetectionBox().width(), 148.5, 1e-6);
   BOOST_CHECK_CLOSE(scSettings->pageDetectionBox().height(), 210.0, 1e-6);
@@ -866,7 +902,7 @@ BOOST_AUTO_TEST_CASE(test_profile_manager_rejects_reserved_names_and_oversized_s
   QTemporaryDir dir;
   BOOST_REQUIRE(dir.isValid());
   const DefaultParamsProfileManager manager(dir.path());
-  const DefaultParams defaults;
+  const ProjectProfile defaults;
 
   for (const QString& badName :
        {QStringLiteral("CON"), QStringLiteral("nul"), QStringLiteral("COM1"), QStringLiteral("trail."),
@@ -1335,9 +1371,10 @@ BOOST_AUTO_TEST_CASE(test_default_params_profile_structure_constructors_and_vari
   out.despeckleLevel = 1.8;
 
   // Value constructor order: FixOrientation, Deskew, PageSplit, SelectContent, PageLayout, Output.
-  DefaultParams custom(fo, dk, ps, sc, pl, out);
-  BOOST_CHECK(custom.units == MILLIMETRES);
-  custom.units = CENTIMETRES;
+  ProjectProfile custom;
+  custom.defaults = DefaultParams(fo, dk, ps, sc, pl, out);
+  BOOST_CHECK(custom.defaults.units == MILLIMETRES);
+  custom.defaults.units = CENTIMETRES;
   custom.processingOptions.blackOnWhiteDetection = false;
   custom.processingOptions.formats.txt = true;
 
@@ -1357,7 +1394,8 @@ BOOST_AUTO_TEST_CASE(test_default_params_profile_structure_constructors_and_vari
       QStringLiteral("processing-options")};
   BOOST_CHECK(tagOrder == expectedOrder);
 
-  const DefaultParams restored(root);
+  const ProjectProfile restoredProfile(root);
+  const DefaultParams& restored = restoredProfile.defaults;
   BOOST_CHECK_EQUAL(restored.fixOrientation.imageRotation.toDegrees(), 90);
   BOOST_CHECK_CLOSE(restored.deskew.deskewAngleDeg, -3.5, 1e-9);
   BOOST_CHECK(restored.deskew.mode == MODE_MANUAL);
@@ -1372,26 +1410,26 @@ BOOST_AUTO_TEST_CASE(test_default_params_profile_structure_constructors_and_vari
   BOOST_CHECK(restored.pageLayout.outputSizeOptions == oso);
   BOOST_CHECK(restored.outputOptions.dpi == Dpi(350, 350));
   BOOST_CHECK(restored.units == CENTIMETRES);
-  BOOST_CHECK(!restored.processingOptions.blackOnWhiteDetection);
-  BOOST_CHECK(restored.processingOptions.formats.txt);
+  BOOST_CHECK(!restoredProfile.processingOptions.blackOnWhiteDetection);
+  BOOST_CHECK(restoredProfile.processingOptions.formats.txt);
 
   // Built-in Minimal profile + legacy profile round-trip via DefaultParamsProfileManager.
   QTemporaryDir dir;
   BOOST_REQUIRE(dir.isValid());
   DefaultParamsProfileManager mgr(dir.path());
-  const std::unique_ptr<DefaultParams> minimal = mgr.createMinimalProfile();
+  const std::unique_ptr<ProjectProfile> minimal = mgr.createMinimalProfile();
   BOOST_REQUIRE(minimal != nullptr);
-  BOOST_CHECK(minimal->deskew.mode == MODE_MANUAL);
-  BOOST_CHECK(minimal->pageSplit.layoutType == page_split::SINGLE_PAGE_UNCUT);
-  BOOST_CHECK(!minimal->selectContent.contentDetectEnabled);
-  BOOST_CHECK(minimal->pageLayout.alignment.isNull());
-  BOOST_CHECK(minimal->outputOptions.colorParams.colorMode() == output::COLOR_GRAYSCALE);
+  BOOST_CHECK(minimal->defaults.deskew.mode == MODE_MANUAL);
+  BOOST_CHECK(minimal->defaults.pageSplit.layoutType == page_split::SINGLE_PAGE_UNCUT);
+  BOOST_CHECK(!minimal->defaults.selectContent.contentDetectEnabled);
+  BOOST_CHECK(minimal->defaults.pageLayout.alignment.isNull());
+  BOOST_CHECK(minimal->defaults.outputOptions.colorParams.colorMode() == output::COLOR_GRAYSCALE);
   BOOST_CHECK(mgr.writeProfile(*minimal, QStringLiteral("MinimalCopy")));
-  const std::unique_ptr<DefaultParams> minimalRead = mgr.readProfile(QStringLiteral("MinimalCopy"));
+  const std::unique_ptr<ProjectProfile> minimalRead = mgr.readProfile(QStringLiteral("MinimalCopy"));
   BOOST_REQUIRE(minimalRead != nullptr);
-  BOOST_CHECK(minimalRead->deskew.mode == MODE_MANUAL);
-  BOOST_CHECK(minimalRead->pageSplit.layoutType == page_split::SINGLE_PAGE_UNCUT);
-  BOOST_CHECK(minimalRead->pageLayout.alignment.isNull());
+  BOOST_CHECK(minimalRead->defaults.deskew.mode == MODE_MANUAL);
+  BOOST_CHECK(minimalRead->defaults.pageSplit.layoutType == page_split::SINGLE_PAGE_UNCUT);
+  BOOST_CHECK(minimalRead->defaults.pageLayout.alignment.isNull());
 }
 
 BOOST_AUTO_TEST_CASE(test_profile_manager_builtin_listing_and_resolution) {
@@ -1414,12 +1452,12 @@ BOOST_AUTO_TEST_CASE(test_profile_manager_builtin_listing_and_resolution) {
   DefaultParamsProfileManager mgr(dir.path());
   BOOST_CHECK(mgr.createBuiltinProfile(QStringLiteral("Unknown")) == nullptr);
 
-  DefaultParams zeta;
-  zeta.deskew.deskewAngleDeg = 4.25;
+  ProjectProfile zeta;
+  zeta.defaults.deskew.deskewAngleDeg = 4.25;
   BOOST_REQUIRE(mgr.writeProfile(zeta, QStringLiteral("Zeta")));
 
-  DefaultParams alpha;
-  alpha.deskew.deskewAngleDeg = -1.5;
+  ProjectProfile alpha;
+  alpha.defaults.deskew.deskewAngleDeg = -1.5;
   BOOST_REQUIRE(mgr.writeProfile(alpha, QStringLiteral("Alpha")));
 
   // Shadowed by built-in names and corrupted files must be skipped by listAvailableProfiles().
@@ -1442,13 +1480,13 @@ BOOST_AUTO_TEST_CASE(test_profile_manager_builtin_listing_and_resolution) {
   BOOST_REQUIRE(sourceResolved.params != nullptr);
   BOOST_CHECK(!sourceResolved.isFile);
   BOOST_CHECK(sourceResolved.canonicalName == QLatin1String("Minimal"));
-  BOOST_CHECK(sourceResolved.params->deskew.mode == MODE_MANUAL);
+  BOOST_CHECK(sourceResolved.params->defaults.deskew.mode == MODE_MANUAL);
 
   const DefaultParamsProfileManager::ResolvedProfile namedResolved = mgr.resolveProfile(QStringLiteral("Zeta"));
   BOOST_REQUIRE(namedResolved.params != nullptr);
   BOOST_CHECK(!namedResolved.isFile);
   BOOST_CHECK(namedResolved.canonicalName == QLatin1String("Zeta"));
-  BOOST_CHECK_CLOSE(namedResolved.params->deskew.deskewAngleDeg, 4.25, 1e-9);
+  BOOST_CHECK_CLOSE(namedResolved.params->defaults.deskew.deskewAngleDeg, 4.25, 1e-9);
 
   const DefaultParamsProfileManager::ResolvedProfile missingNamed = mgr.resolveProfile(QStringLiteral("NoSuchProfile"));
   BOOST_CHECK(missingNamed.params == nullptr);
@@ -1459,7 +1497,7 @@ BOOST_AUTO_TEST_CASE(test_profile_manager_builtin_listing_and_resolution) {
   BOOST_REQUIRE(fileResolved.params != nullptr);
   BOOST_CHECK(fileResolved.isFile);
   BOOST_CHECK(fileResolved.canonicalName == stpPath);
-  BOOST_CHECK_CLOSE(fileResolved.params->deskew.deskewAngleDeg, -1.5, 1e-9);
+  BOOST_CHECK_CLOSE(fileResolved.params->defaults.deskew.deskewAngleDeg, -1.5, 1e-9);
 
   const DefaultParamsProfileManager::ResolvedProfile missingFile
       = mgr.resolveProfile(dir.filePath(QStringLiteral("Missing.stp")));

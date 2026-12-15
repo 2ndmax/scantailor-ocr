@@ -14,7 +14,6 @@
 #include <QTimer>
 #include <utility>
 
-#include "DefaultParams.h"
 #include "DefaultParamsProvider.h"
 #include "PartlyAddedFilesMessage.h"
 #include "ProjectCreationContext.h"
@@ -22,6 +21,7 @@
 #include "ProjectFiles.h"
 #include "ProjectOpeningContext.h"
 #include "ProjectPages.h"
+#include "ProjectProfile.h"
 #include "ProjectSession.h"
 #include "RecentProjects.h"
 #include "RelinkingDialog.h"
@@ -168,11 +168,10 @@ void ProjectLifecycleController::newProject() {
 
 void ProjectLifecycleController::newProjectCreated(ProjectCreationContext* context) {
   // The profile is read once: the new project takes its start values and page order from it.
-  const DefaultParams startValues = DefaultParamsProvider::getInstance().getParams();
+  const ProjectProfile startValues = DefaultParamsProvider::getInstance().getProfile();
   m_host.switchToNewProject(
-      ProjectSession::createNew(ProjectPages::createNew(context->files(), startValues.pageSplit.pageOrder),
-                                context->outDir(), context->inputDir(), startValues),
-      QString(), nullptr);
+      ProjectSession::fromFiles(context->files(), context->outDir(), context->inputDir(), startValues), QString(),
+      nullptr);
   PartlyAddedFilesMessage::showIfNeeded(m_host.parentWindow, context->files());
   // A new project is saved right away, so it can be opened again even while it is empty.
   if (saveProjectWithFeedback(context->projectFile())) {
@@ -234,7 +233,7 @@ void ProjectLifecycleController::projectOpened(ProjectOpeningContext* context) {
   QSettings().setValue("project/lastDir", QFileInfo(context->projectFile()).absolutePath());
 
   const ProjectSession project
-      = ProjectSession::load(*context->projectReader(), DefaultParamsProvider::getInstance().getParams());
+      = ProjectSession::load(*context->projectReader(), DefaultParamsProvider::getInstance().getProfile());
   m_host.switchToNewProject(project, context->projectFile(), &project.selectedPage);
 
   const int selectStep = m_pendingSelectStep;
@@ -327,7 +326,7 @@ bool ProjectLifecycleController::closeProjectInteractive(QString* closedProjectF
 
 void ProjectLifecycleController::closeProjectWithoutSaving() {
   m_pendingSelectStep = -1;
-  m_host.switchToNewProject(ProjectSession::createEmpty(DefaultParamsProvider::getInstance().getParams()), QString(),
+  m_host.switchToNewProject(ProjectSession::createEmpty(DefaultParamsProvider::getInstance().getProfile()), QString(),
                             nullptr);
 }
 

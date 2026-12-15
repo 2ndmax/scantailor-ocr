@@ -5,7 +5,6 @@
 
 #include <ApplicationSettings.h>
 #include <DebugImages.h>
-#include <DefaultParams.h>
 #include <Dpm.h>
 #include <ExportJob.h>
 #include <FilterResult.h>
@@ -19,6 +18,7 @@
 #include <PageSequence.h>
 #include <ProcessingStep.h>
 #include <ProjectPages.h>
+#include <ProjectProfile.h>
 #include <ProjectReader.h>
 #include <ProjectSession.h>
 #include <StageListView.h>
@@ -167,7 +167,7 @@ void TestEndToEndQt::testAllSteps() {
   const std::vector<ImageFileInfo> files = saveScans(dir);
   QVERIFY(allSaved(files));
 
-  const DefaultParams startValues;
+  const ProjectProfile startValues;
   TestProject project(files, dir.absoluteFilePath("out"), startValues);
   QElapsedTimer timer;
   timer.start();
@@ -214,7 +214,7 @@ void TestEndToEndQt::testAllSteps() {
 
   // Each page has its output file, with the resolution of the start values,
   // black and white as by default, so compressed as the project says and with the text on it.
-  const Dpi outputDpi = startValues.outputOptions.dpi;
+  const Dpi outputDpi = startValues.defaults.outputOptions.dpi;
   for (const PageInfo& page : pages) {
     const QString filePath = project.outFileNameGen.filePathFor(page.id());
     const TiffInfo output = readTiff(filePath);
@@ -251,7 +251,7 @@ void TestEndToEndQt::testAllSteps() {
   QVERIFY(project.write(firstFile));
   const ProjectReader::FileResult read = ProjectReader::readFile(firstFile);
   QVERIFY(read.reader);
-  const ProjectSession loaded = ProjectSession::load(*read.reader, DefaultParams());
+  const ProjectSession loaded = ProjectSession::load(*read.reader, ProjectProfile());
   QVERIFY(loaded.write(secondFile));
   QCOMPARE(readFile(secondFile), readFile(firstFile));
 }
@@ -264,8 +264,8 @@ void TestEndToEndQt::testColorOutputCompression() {
   const std::vector<ImageFileInfo> files{saveScan(colorPage(), dir.absoluteFilePath("color.png"))};
   QVERIFY(allSaved(files));
 
-  DefaultParams startValues;
-  startValues.outputOptions.colorParams.setColorMode(output::COLOR_GRAYSCALE);
+  ProjectProfile startValues;
+  startValues.defaults.outputOptions.colorParams.setColorMode(output::COLOR_GRAYSCALE);
   startValues.processingOptions.tiffCompression.color = COMPRESSION_JPEG;
 
   TestProject project(files, dir.absoluteFilePath("out"), startValues);
@@ -298,7 +298,7 @@ void TestEndToEndQt::testMissingImage() {
   QVERIFY(QFile::remove(missingFile));
 
   const QString outDir = dir.absoluteFilePath("out");
-  TestProject project(files, outDir, DefaultParams());
+  TestProject project(files, outDir, ProjectProfile());
   const StageSequence::ProcessAllResult result
       = project.stages->processAll(project.thumbnailCache, project.outFileNameGen, project.stages->outputFilterIdx());
   QVERIFY(!result.output);
@@ -317,7 +317,7 @@ void TestEndToEndQt::testMissingImageAfterEarlierRun() {
   const QDir dir(tempDir.path());
   const std::vector<ImageFileInfo> files = saveScans(dir);
   QVERIFY(allSaved(files));
-  TestProject project(files, dir.absoluteFilePath("out"), DefaultParams());
+  TestProject project(files, dir.absoluteFilePath("out"), ProjectProfile());
   QVERIFY(project.processAll());
 
   QVERIFY(QFile::remove(files[2].fileInfo().absoluteFilePath()));
@@ -337,8 +337,8 @@ void TestEndToEndQt::testOutputTooLarge() {
   const std::vector<ImageFileInfo> files{saveScan(colorPage(), dir.absoluteFilePath("page.png"))};
   QVERIFY(allSaved(files));
 
-  DefaultParams startValues;
-  startValues.outputOptions.dpi = Dpi(100000, 100000);
+  ProjectProfile startValues;
+  startValues.defaults.outputOptions.dpi = Dpi(100000, 100000);
 
   TestProject project(files, dir.absoluteFilePath("out"), startValues);
   const StageSequence::ProcessAllResult result
@@ -358,8 +358,8 @@ void TestEndToEndQt::testSplitTooLarge() {
   const std::vector<ImageFileInfo> files{saveScan(twoPageSpread(), dir.absoluteFilePath("spread.png"))};
   QVERIFY(allSaved(files));
 
-  DefaultParams startValues;
-  startValues.outputOptions.dpi = Dpi(100000, 100000);
+  ProjectProfile startValues;
+  startValues.defaults.outputOptions.dpi = Dpi(100000, 100000);
 
   PageId pageWithMax1, pageWithMax4;
   {
@@ -391,7 +391,7 @@ void TestEndToEndQt::testCancelWithoutThumbnails() {
   const std::vector<ImageFileInfo> files{saveScan(skewedPage(), dir.absoluteFilePath("1-skewed.png")),
                                          saveScan(colorPage(), dir.absoluteFilePath("2-color.png"))};
   QVERIFY(allSaved(files));
-  TestProject project(files, dir.absoluteFilePath("out"), DefaultParams());
+  TestProject project(files, dir.absoluteFilePath("out"), ProjectProfile());
   project.thumbnailCache.reset();
   const int outputIdx = project.stages->outputFilterIdx();
 
@@ -424,7 +424,7 @@ void TestEndToEndQt::testPdfExport() {
   const QDir dir(tempDir.path());
   const std::vector<ImageFileInfo> files = saveScans(dir);
   QVERIFY(allSaved(files));
-  TestProject project(files, dir.absoluteFilePath("out"), DefaultParams());
+  TestProject project(files, dir.absoluteFilePath("out"), ProjectProfile());
   QVERIFY(project.processAll());
 
   // One page of the PDF for each page of the project, in the order of the project.
@@ -495,10 +495,10 @@ void TestEndToEndQt::testMixedSplitOutputMrcPdfAndAutoDewarping() {
   const std::vector<ImageFileInfo> files{saveScan(colorPage(), dir.absoluteFilePath("mixed_dewarp.png"))};
   QVERIFY(allSaved(files));
 
-  DefaultParams startValues;
-  startValues.outputOptions.colorParams.setColorMode(output::MIXED);
-  startValues.outputOptions.splittingOptions.setSplitOutput(true);
-  startValues.outputOptions.dewarpingOptions = output::DewarpingOptions(output::AUTO);
+  ProjectProfile startValues;
+  startValues.defaults.outputOptions.colorParams.setColorMode(output::MIXED);
+  startValues.defaults.outputOptions.splittingOptions.setSplitOutput(true);
+  startValues.defaults.outputOptions.dewarpingOptions = output::DewarpingOptions(output::AUTO);
 
   TestProject project(files, dir.absoluteFilePath("out"), startValues);
   QVERIFY(project.processAll());
@@ -627,7 +627,7 @@ void TestEndToEndQt::testStageAndPageSwitchWithInFlightTask() {
     const QDir dir(tempDir.path());
     const std::vector<ImageFileInfo> files = saveScans(dir);
     QVERIFY(allSaved(files));
-    const DefaultParams defaults;
+    const ProjectProfile defaults;
     TestProject project(files, dir.absoluteFilePath("out"), defaults);
     const QString projectFile = dir.absoluteFilePath("switch.ScanTailor");
     QVERIFY(project.write(projectFile));

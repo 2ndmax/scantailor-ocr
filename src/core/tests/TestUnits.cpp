@@ -236,11 +236,11 @@ BOOST_AUTO_TEST_CASE(test_profile_units_matrix_pixels_copy_and_set_units) {
   copy.pageLayout.hardMargins = Margins(1, 2, 3, 4);
   BOOST_CHECK_CLOSE(mm.pageLayout.hardMargins.left(), 11.25, 1e-9);
 
-  DefaultParams providerCopy = DefaultParamsProvider::getInstance().getParams();
+  DefaultParams providerCopy = DefaultParamsProvider::getInstance().getProfile().defaults;
   const double origProviderLeft = providerCopy.pageLayout.hardMargins.left();
   providerCopy.pageLayout.hardMargins = Margins(origProviderLeft + 9.0, 1.0, 2.0, 3.0);
-  BOOST_CHECK_CLOSE(DefaultParamsProvider::getInstance().getParams().pageLayout.hardMargins.left(), origProviderLeft,
-                    1e-9);
+  BOOST_CHECK_CLOSE(DefaultParamsProvider::getInstance().getProfile().defaults.pageLayout.hardMargins.left(),
+                    origProviderLeft, 1e-9);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

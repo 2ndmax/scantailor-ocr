@@ -5,10 +5,10 @@
 
 #include <ApplicationSettings.h>
 #include <CommandLineRun.h>
-#include <DefaultParams.h>
 #include <MainWindow.h>
 #include <PageSequence.h>
 #include <ProjectPages.h>
+#include <ProjectProfile.h>
 #include <StageListView.h>
 #include <StageSequence.h>
 
@@ -192,7 +192,7 @@ class ModalDialogWatchdog : public QObject {
   return waitForBatchFinished(filterList, watchdog);
 }
 
-QStringList createProject(const QDir& dir, const DefaultParams& startValues) {
+QStringList createProject(const QDir& dir, const ProjectProfile& startValues) {
   QDir inDir(dir.filePath(QStringLiteral("in")));
   QDir outDir(dir.filePath(QStringLiteral("out")));
   if (!inDir.mkpath(QStringLiteral(".")) || !outDir.mkpath(QStringLiteral("."))) {
@@ -222,7 +222,7 @@ void TestMainWindowBatchCliQt::testGuiBatchMatchesCli() {
   QTemporaryDir tmp;
   QVERIFY(tmp.isValid());
 
-  const DefaultParams startValues;
+  const ProjectProfile startValues;
 
   QDir guiDir(tmp.filePath(QStringLiteral("gui")));
   QVERIFY(guiDir.mkpath(QStringLiteral(".")));

@@ -14,8 +14,8 @@
 #include <QtXml/QDomDocument>
 #include <algorithm>
 
-#include "DefaultParams.h"
 #include "PathNames.h"
+#include "ProjectProfile.h"
 #include "SettingsSetup.h"
 #include "version.h"
 
@@ -132,7 +132,8 @@ QFileInfo DefaultParamsProfileManager::profileFile(const QString& name) const {
   return stp.exists() ? stp : QFileInfo(dir.absoluteFilePath(name + ".xml"));
 }
 
-std::unique_ptr<DefaultParams> DefaultParamsProfileManager::readProfile(const QString& name, LoadStatus* status) const {
+std::unique_ptr<ProjectProfile> DefaultParamsProfileManager::readProfile(const QString& name,
+                                                                         LoadStatus* status) const {
   const QFileInfo profile = profileFile(name);
   if (profile.filePath().isEmpty() || !profile.exists()) {
     if (status) {
@@ -151,7 +152,7 @@ std::unique_ptr<DefaultParams> DefaultParamsProfileManager::readProfile(const QS
   return readProfile(profileFile, status);
 }
 
-std::unique_ptr<DefaultParams> DefaultParamsProfileManager::readProfile(QIODevice& device, LoadStatus* status) {
+std::unique_ptr<ProjectProfile> DefaultParamsProfileManager::readProfile(QIODevice& device, LoadStatus* status) {
   if (!device.isSequential() && ((device.size() < 0) || (device.size() > MAX_PROFILE_BYTES))) {
     if (status) {
       *status = IO_ERROR;
@@ -196,10 +197,10 @@ std::unique_ptr<DefaultParams> DefaultParamsProfileManager::readProfile(QIODevic
   if (status) {
     *status = SUCCESS;
   }
-  return std::make_unique<DefaultParams>(defaultParamsElement);
+  return std::make_unique<ProjectProfile>(defaultParamsElement);
 }
 
-bool DefaultParamsProfileManager::writeProfile(const DefaultParams& params, const QString& name) const {
+bool DefaultParamsProfileManager::writeProfile(const ProjectProfile& params, const QString& name) const {
   if (m_path.isEmpty() || !isValidProfileName(name)) {
     return false;
   }
@@ -225,17 +226,17 @@ bool DefaultParamsProfileManager::writeProfile(const DefaultParams& params, cons
   return file.commit();
 }
 
-std::unique_ptr<DefaultParams> DefaultParamsProfileManager::createDefaultProfile() const {
-  return std::make_unique<DefaultParams>();
+std::unique_ptr<ProjectProfile> DefaultParamsProfileManager::createDefaultProfile() const {
+  return std::make_unique<ProjectProfile>();
 }
 
-std::unique_ptr<DefaultParams> DefaultParamsProfileManager::createMinimalProfile() const {
-  auto profile = std::make_unique<DefaultParams>();
-  profile->deskew.mode = MODE_MANUAL;
-  profile->pageSplit.layoutType = SINGLE_PAGE_UNCUT;
-  profile->selectContent.contentDetectEnabled = false;
-  profile->pageLayout.hardMargins = Margins(0, 0, 0, 0);
-  profile->pageLayout.alignment.setNull(true);
+std::unique_ptr<ProjectProfile> DefaultParamsProfileManager::createMinimalProfile() const {
+  auto profile = std::make_unique<ProjectProfile>();
+  profile->defaults.deskew.mode = MODE_MANUAL;
+  profile->defaults.pageSplit.layoutType = SINGLE_PAGE_UNCUT;
+  profile->defaults.selectContent.contentDetectEnabled = false;
+  profile->defaults.pageLayout.hardMargins = Margins(0, 0, 0, 0);
+  profile->defaults.pageLayout.alignment.setNull(true);
 
   ColorParams colorParams;
   colorParams.setColorMode(COLOR_GRAYSCALE);
@@ -244,11 +245,11 @@ std::unique_ptr<DefaultParams> DefaultParamsProfileManager::createMinimalProfile
   colorCommonOptions.setFillMargins(false);
   colorParams.setColorCommonOptions(colorCommonOptions);
 
-  profile->outputOptions.colorParams = colorParams;
+  profile->defaults.outputOptions.colorParams = colorParams;
   return profile;
 }
 
-std::unique_ptr<DefaultParams> DefaultParamsProfileManager::createBuiltinProfile(const QString& name) const {
+std::unique_ptr<ProjectProfile> DefaultParamsProfileManager::createBuiltinProfile(const QString& name) const {
   const QString canonical = canonicalBuiltinProfileName(name);
   if (canonical == QLatin1String("Default")) {
     return createDefaultProfile();

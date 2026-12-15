@@ -11,7 +11,7 @@
 #include <memory>
 #include <optional>
 
-#include "DefaultParams.h"
+#include "ProjectProfile.h"
 
 /**
  * Thread-safe: the parameters are read by worker threads, while the GUI
@@ -30,14 +30,14 @@ class DefaultParamsProvider {
 
   std::optional<QString> readableProfileName() const;
 
-  DefaultParams getParams() const;
+  ProjectProfile getProfile() const;
 
-  void setParams(std::unique_ptr<DefaultParams> params, const QString& name);
+  void setProfile(std::unique_ptr<ProjectProfile> params, const QString& name);
 
  private:
   mutable QMutex m_mutex;
   QString m_profileName;
-  std::unique_ptr<DefaultParams> m_params;
+  std::unique_ptr<ProjectProfile> m_profile;
 };
 
 

@@ -2,7 +2,7 @@
 // Use of this source code is governed by the GNU GPLv3 license that can be found in the LICENSE file.
 
 #include "StageSequence.h"
-#include "DefaultParams.h"
+#include "ProjectProfile.h"
 
 #include <algorithm>
 #include <atomic>
@@ -68,9 +68,9 @@ int StageSequence::findFilter(const FilterPtr& filter) const {
   return it == m_filters.end() ? -1 : static_cast<int>(it - m_filters.begin());
 }
 
-void StageSequence::startNewProject(const DefaultParams& startValues) {
+void StageSequence::startNewProject(const ProjectProfile& startValues) {
   *m_processingOptions = startValues.processingOptions;
-  *m_defaultParams = startValues;
+  *m_defaultParams = startValues.defaults;
   const DefaultParams inMm = m_defaultParams->inUnits(MILLIMETRES);
   const DefaultParams::SelectContentParams& sc = inMm.selectContent;
   m_selectContentFilter->settings()->setPageDetectionBox(sc.getPageDetectionBox());
@@ -79,10 +79,10 @@ void StageSequence::startNewProject(const DefaultParams& startValues) {
                                              m_defaultParams->units);
 }
 
-void StageSequence::loadProject(const ProjectReader& reader, const DefaultParams& fallback) {
+void StageSequence::loadProject(const ProjectReader& reader, const ProjectProfile& fallback) {
   *m_processingOptions = reader.readProcessingOptions(fallback.processingOptions);
   std::unique_ptr<DefaultParams> startValues = reader.readDefaultParams();
-  *m_defaultParams = startValues ? *startValues : fallback;
+  *m_defaultParams = startValues ? *startValues : fallback.defaults;
   reader.readFilterSettings(m_filters);
 }
 

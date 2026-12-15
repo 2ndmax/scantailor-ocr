@@ -8,7 +8,6 @@
 
 #include "AbstractRelinker.h"
 #include "CoreUtils.h"
-#include "DefaultParams.h"
 #include "FileNameDisambiguator.h"
 #include "ImageFileInfo.h"
 #include "ImageInfo.h"
@@ -16,6 +15,7 @@
 #include "PageSequence.h"
 #include "ProjectFiles.h"
 #include "ProjectPages.h"
+#include "ProjectProfile.h"
 #include "ProjectReader.h"
 #include "ProjectWriter.h"
 #include "StageSequence.h"
@@ -29,7 +29,7 @@ ProjectSession setUp(const std::shared_ptr<ProjectPages>& pages,
                      const QString& outDir,
                      const QString& inputDir,
                      const ProjectReader* reader,
-                     const DefaultParams& defaults,
+                     const ProjectProfile& profile,
                      const ProjectSession::LoadMode mode,
                      const bool createThumbnails) {
   ProjectSession session;
@@ -68,9 +68,9 @@ ProjectSession setUp(const std::shared_ptr<ProjectPages>& pages,
   session.stages = std::make_shared<StageSequence>(pages);
   // New projects start with the default parameters; older projects take what they lack from them.
   if (reader) {
-    session.stages->loadProject(*reader, defaults);
+    session.stages->loadProject(*reader, profile);
   } else {
-    session.stages->startNewProject(defaults);
+    session.stages->startNewProject(profile);
   }
 
   // Thumbnails are stored relative to the output folder. Loading without side effects or with
@@ -82,26 +82,36 @@ ProjectSession setUp(const std::shared_ptr<ProjectPages>& pages,
 }
 }  // namespace
 
+ProjectSession ProjectSession::fromFiles(const std::vector<ImageFileInfo>& files,
+                                         const QString& outDir,
+                                         const QString& inputDir,
+                                         const ProjectProfile& profile,
+                                         const bool createThumbnails,
+                                         const LoadMode mode) {
+  return createNew(ProjectPages::createNew(files, profile.defaults.pageSplit.pageOrder), outDir, inputDir, profile,
+                   createThumbnails, mode);
+}
+
 ProjectSession ProjectSession::createNew(const std::shared_ptr<ProjectPages>& pages,
                                          const QString& outDir,
                                          const QString& inputDir,
-                                         const DefaultParams& startValues,
+                                         const ProjectProfile& startValues,
                                          const bool createThumbnails,
                                          const ProjectSession::LoadMode mode) {
   return setUp(pages, outDir, inputDir, nullptr, startValues, mode, createThumbnails);
 }
 
 ProjectSession ProjectSession::createEmpty() {
-  return createEmpty(DefaultParams());
+  return createEmpty(ProjectProfile());
 }
 
-ProjectSession ProjectSession::createEmpty(const DefaultParams& startValues) {
+ProjectSession ProjectSession::createEmpty(const ProjectProfile& startValues) {
   return createNew(std::make_shared<ProjectPages>(), QString(), QString(), startValues, false,
                    LoadMode::WithoutSideEffects);
 }
 
 ProjectSession ProjectSession::load(const ProjectReader& reader,
-                                    const DefaultParams& fallback,
+                                    const ProjectProfile& fallback,
                                     const ProjectSession::LoadMode mode,
                                     const bool createThumbnails) {
   return setUp(reader.pages(), reader.outputDirectory(), QString(), &reader, fallback, mode, createThumbnails);

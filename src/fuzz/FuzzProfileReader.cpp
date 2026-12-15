@@ -9,9 +9,9 @@
 #include <QBuffer>
 #include <QDomDocument>
 
-#include "DefaultParams.h"
 #include "DefaultParamsProfileManager.h"
 #include "FuzzSetup.h"
+#include "ProjectProfile.h"
 
 extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, const size_t size) {
   QByteArray input = fuzz::bytes(data, size);
@@ -19,12 +19,12 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, const size_t size) {
   if (!buffer.open(QIODevice::ReadOnly)) {
     return 0;
   }
-  const std::unique_ptr<DefaultParams> params = DefaultParamsProfileManager::readProfile(buffer);
+  const std::unique_ptr<ProjectProfile> params = DefaultParamsProfileManager::readProfile(buffer);
   if (!params) {
     return 0;
   }
   QDomDocument doc;
   doc.appendChild(params->toXml(doc, "default-params"));
-  (void) DefaultParams(doc.documentElement());
+  (void) ProjectProfile(doc.documentElement());
   return 0;
 }

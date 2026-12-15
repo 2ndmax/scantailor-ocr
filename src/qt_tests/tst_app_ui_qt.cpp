@@ -382,9 +382,9 @@ void TestAppUiQt::testDefaultParamsDialogColorSegmenterSaveReopenAndModeSeparati
       if (auto restored = (prevProfile == QLatin1String("Minimal"))   ? mgr.createMinimalProfile()
                           : (prevProfile == QLatin1String("Default")) ? mgr.createDefaultProfile()
                                                                       : mgr.readProfile(prevProfile)) {
-        DefaultParamsProvider::getInstance().setParams(std::move(restored), prevProfile);
+        DefaultParamsProvider::getInstance().setProfile(std::move(restored), prevProfile);
       } else {
-        DefaultParamsProvider::getInstance().setParams(mgr.createDefaultProfile(), QStringLiteral("Default"));
+        DefaultParamsProvider::getInstance().setProfile(mgr.createDefaultProfile(), QStringLiteral("Default"));
       }
       ApplicationSettings::getInstance().set(ApplicationSettings::CurrentProfile,
                                              prevProfile.isEmpty() ? QStringLiteral("Default") : prevProfile);
@@ -452,7 +452,7 @@ void TestAppUiQt::testDefaultParamsDialogColorSegmenterSaveReopenAndModeSeparati
     saveBtn->click();
     dialog.accept();
 
-    const DefaultParams saved = DefaultParamsProvider::getInstance().getParams();
+    const DefaultParams saved = DefaultParamsProvider::getInstance().getProfile().defaults;
     const auto& seg = saved.outputOptions.colorParams.blackWhiteOptions().segmenter();
     QVERIFY(seg.enabled);
     QCOMPARE(seg.noiseReduction, 13);
@@ -499,7 +499,7 @@ void TestAppUiQt::testDefaultParamsDialogColorSegmenterSaveReopenAndModeSeparati
     saveBtn->click();
     dialog.accept();
 
-    const DefaultParams saved = DefaultParamsProvider::getInstance().getParams();
+    const DefaultParams saved = DefaultParamsProvider::getInstance().getProfile().defaults;
     const auto& seg = saved.outputOptions.colorParams.blackWhiteOptions().segmenter();
     QVERIFY(!seg.enabled);
     QCOMPARE(seg.noiseReduction, 13);
@@ -516,14 +516,14 @@ void TestAppUiQt::testDefaultParamsDialogColorSegmenterSaveReopenAndModeSeparati
   {
     DefaultParamsProfileManager mgr;
     auto params = mgr.createDefaultProfile();
-    output::ColorParams cp = params->outputOptions.colorParams;
+    output::ColorParams cp = params->defaults.outputOptions.colorParams;
     output::BlackWhiteOptions bw = cp.blackWhiteOptions();
     auto& seg = bw.segmenter();
     seg.enabled = true;
     seg.posterize = true;
     seg.kmeans = true;
     cp.setBlackWhiteOptions(bw);
-    params->outputOptions.colorParams = cp;
+    params->defaults.outputOptions.colorParams = cp;
     QVERIFY(mgr.writeProfile(*params, bothFlagsProfile));
 
     DefaultParamsDialog dialog;
@@ -554,9 +554,9 @@ void TestAppUiQt::testDefaultParamsDialogFirstFiveStagesSaveReopenAndCancelRound
       if (auto restored = (prevProfile == QLatin1String("Minimal"))   ? mgr.createMinimalProfile()
                           : (prevProfile == QLatin1String("Default")) ? mgr.createDefaultProfile()
                                                                       : mgr.readProfile(prevProfile)) {
-        DefaultParamsProvider::getInstance().setParams(std::move(restored), prevProfile);
+        DefaultParamsProvider::getInstance().setProfile(std::move(restored), prevProfile);
       } else {
-        DefaultParamsProvider::getInstance().setParams(mgr.createDefaultProfile(), QStringLiteral("Default"));
+        DefaultParamsProvider::getInstance().setProfile(mgr.createDefaultProfile(), QStringLiteral("Default"));
       }
       ApplicationSettings::getInstance().set(ApplicationSettings::CurrentProfile,
                                              prevProfile.isEmpty() ? QStringLiteral("Default") : prevProfile);
@@ -660,7 +660,7 @@ void TestAppUiQt::testDefaultParamsDialogFirstFiveStagesSaveReopenAndCancelRound
     saveBtn->click();
     dialog.accept();
 
-    const DefaultParams saved = DefaultParamsProvider::getInstance().getParams();
+    const DefaultParams saved = DefaultParamsProvider::getInstance().getProfile().defaults;
     QCOMPARE(saved.fixOrientation.imageRotation.toDegrees(), 90);
     QCOMPARE(saved.pageSplit.layoutType, page_split::TWO_PAGES);
     QCOMPARE(saved.pageSplit.pageOrder, Qt::RightToLeft);
@@ -706,7 +706,7 @@ void TestAppUiQt::testDefaultParamsDialogFirstFiveStagesSaveReopenAndCancelRound
     topMarginSB->setValue(33.3);
     dialog.reject();
 
-    const DefaultParams afterReject = DefaultParamsProvider::getInstance().getParams();
+    const DefaultParams afterReject = DefaultParamsProvider::getInstance().getProfile().defaults;
     QCOMPARE(afterReject.fixOrientation.imageRotation.toDegrees(), 90);
     QCOMPARE(afterReject.pageLayout.hardMargins.top(), 6.4);
   }
@@ -715,8 +715,8 @@ void TestAppUiQt::testDefaultParamsDialogFirstFiveStagesSaveReopenAndCancelRound
   {
     DefaultParamsProfileManager mgr;
     auto exact = mgr.createDefaultProfile();
-    exact->selectContent.pageRectSize = QSizeF(148.5678, 210.1234);
-    exact->pageLayout.hardMargins = Margins(12.3456, 7.8901, 14.2345, 9.8765);
+    exact->defaults.selectContent.pageRectSize = QSizeF(148.5678, 210.1234);
+    exact->defaults.pageLayout.hardMargins = Margins(12.3456, 7.8901, 14.2345, 9.8765);
     QVERIFY(mgr.writeProfile(*exact, exactProfile));
 
     DefaultParamsDialog dialog;
@@ -727,9 +727,25 @@ void TestAppUiQt::testDefaultParamsDialogFirstFiveStagesSaveReopenAndCancelRound
     profileCB->setCurrentIndex(idx);
     dialog.accept();
 
-    const DefaultParams accepted = DefaultParamsProvider::getInstance().getParams();
+    const DefaultParams accepted = DefaultParamsProvider::getInstance().getProfile().defaults;
     QVERIFY(qAbs(accepted.selectContent.pageRectSize.width() - 148.5678) < 1e-6);
     QVERIFY(qAbs(accepted.pageLayout.hardMargins.left() - 12.3456) < 1e-6);
+
+    // Editing a processing option must not round the unchanged page defaults either.
+    DefaultParamsDialog optionsDialog;
+    auto* detection = optionsDialog.findChild<QCheckBox*>(QStringLiteral("blackOnWhiteDetectionCB"));
+    QVERIFY(detection);
+    detection->toggle();
+    const bool enabled = detection->isChecked();
+    QTimer::singleShot(0, &optionsDialog, [] {
+      if (auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget())) {
+        box->button(QMessageBox::Yes)->click();
+      }
+    });
+    optionsDialog.accept();
+    const auto changed = DefaultParamsProvider::getInstance().getProfile();
+    QCOMPARE(changed.processingOptions.blackOnWhiteDetection, enabled);
+    QVERIFY(qAbs(changed.defaults.pageLayout.hardMargins.left() - 12.3456) < 1e-6);
   }
 }
 

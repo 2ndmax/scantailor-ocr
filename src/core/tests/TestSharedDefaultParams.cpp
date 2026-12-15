@@ -1,4 +1,3 @@
-#include <DefaultParams.h>
 #include <FileNameDisambiguator.h>
 #include <ImageFileInfo.h>
 #include <ImageMetadata.h>
@@ -6,6 +5,7 @@
 #include <OutputFileNameGenerator.h>
 #include <PageInfo.h>
 #include <ProjectPages.h>
+#include <ProjectProfile.h>
 #include <ProjectReader.h>
 #include <ProjectWriter.h>
 #include <SelectedPage.h>
@@ -39,13 +39,13 @@
 BOOST_AUTO_TEST_SUITE(SharedDefaultParamsSuite)
 
 BOOST_AUTO_TEST_CASE(start_new_project_propagates_deskew_and_select_content_params) {
-  DefaultParams startValues;
-  startValues.deskew.autoOblique = true;
-  startValues.deskew.deskewAngleDeg = 7.0;
-  startValues.deskew.detection = deskew::DETECT_TOP_EDGE;
+  ProjectProfile startValues;
+  startValues.defaults.deskew.autoOblique = true;
+  startValues.defaults.deskew.deskewAngleDeg = 7.0;
+  startValues.defaults.deskew.detection = deskew::DETECT_TOP_EDGE;
 
-  startValues.selectContent.contentDetectEnabled = false;
-  startValues.selectContent.detectionOptions = select_content::DetectionOptions(42, 7, false);
+  startValues.defaults.selectContent.contentDetectEnabled = false;
+  startValues.defaults.selectContent.detectionOptions = select_content::DetectionOptions(42, 7, false);
 
   auto pages = std::make_shared<ProjectPages>();
   StageSequence stages(pages);
@@ -60,7 +60,7 @@ BOOST_AUTO_TEST_CASE(start_new_project_propagates_deskew_and_select_content_para
 }
 
 BOOST_AUTO_TEST_CASE(profile_change_propagates_deskew_and_select_content_params) {
-  DefaultParams startValues;
+  ProjectProfile startValues;
   auto pages = std::make_shared<ProjectPages>();
   StageSequence stages(pages);
   stages.startNewProject(startValues);
@@ -94,11 +94,11 @@ BOOST_AUTO_TEST_CASE(address_stability_across_new_and_load_project_and_load_defa
   BOOST_CHECK_EQUAL(initialDeskewAddr, &stages.defaultParams()->deskew);
   BOOST_CHECK_EQUAL(initialScAddr, &stages.defaultParams()->selectContent);
 
-  DefaultParams profileA;
-  profileA.deskew = DefaultParams::DeskewParams(2.5, MODE_MANUAL, true);
-  profileA.deskew.detection = deskew::DETECT_TOP_EDGE;
-  profileA.selectContent = DefaultParams::SelectContentParams(QSizeF(180.0, 250.0), false, MODE_MANUAL, true);
-  profileA.selectContent.detectionOptions = select_content::DetectionOptions(55, 12, false);
+  ProjectProfile profileA;
+  profileA.defaults.deskew = DefaultParams::DeskewParams(2.5, MODE_MANUAL, true);
+  profileA.defaults.deskew.detection = deskew::DETECT_TOP_EDGE;
+  profileA.defaults.selectContent = DefaultParams::SelectContentParams(QSizeF(180.0, 250.0), false, MODE_MANUAL, true);
+  profileA.defaults.selectContent.detectionOptions = select_content::DetectionOptions(55, 12, false);
   stages.startNewProject(profileA);
   BOOST_CHECK_EQUAL(stages.deskewFilter()->defaultParams().get(), initialDeskewAddr);
   BOOST_CHECK_EQUAL(stages.selectContentFilter()->defaultParams().get(), initialScAddr);
@@ -106,12 +106,12 @@ BOOST_AUTO_TEST_CASE(address_stability_across_new_and_load_project_and_load_defa
   BOOST_CHECK(stages.deskewFilter()->defaultParams()->detection == deskew::DETECT_TOP_EDGE);
   BOOST_CHECK_EQUAL(stages.selectContentFilter()->defaultParams()->detectionOptions.fillFactor(), 55);
 
-  DefaultParams profileB;
-  profileB.deskew = DefaultParams::DeskewParams(-3.25, MODE_AUTO, false);
-  profileB.deskew.detection = deskew::DETECT_CONTENT;
-  profileB.selectContent = DefaultParams::SelectContentParams(QSizeF(195.0, 275.0), true, MODE_AUTO, false);
-  profileB.selectContent.detectionOptions = select_content::DetectionOptions(88, 22, true);
-  profileB.pageLayout = DefaultParams::PageLayoutParams(
+  ProjectProfile profileB;
+  profileB.defaults.deskew = DefaultParams::DeskewParams(-3.25, MODE_AUTO, false);
+  profileB.defaults.deskew.detection = deskew::DETECT_CONTENT;
+  profileB.defaults.selectContent = DefaultParams::SelectContentParams(QSizeF(195.0, 275.0), true, MODE_AUTO, false);
+  profileB.defaults.selectContent.detectionOptions = select_content::DetectionOptions(88, 22, true);
+  profileB.defaults.pageLayout = DefaultParams::PageLayoutParams(
       Margins(14.0, 8.0, 16.0, 12.0), page_layout::Alignment(page_layout::Alignment::TOP, page_layout::Alignment::LEFT),
       true);
   stages.startNewProject(profileB);
@@ -123,8 +123,8 @@ BOOST_AUTO_TEST_CASE(address_stability_across_new_and_load_project_and_load_defa
   // Save project with profileA defaults, then load into the same StageSequence -> addresses stay identical!
   const QString projPath = dir.filePath(QStringLiteral("proj_with_defaults.ScanTailor"));
   const OutputFileNameGenerator outGen(std::make_shared<FileNameDisambiguator>(), dir.path(), Qt::LeftToRight);
-  BOOST_REQUIRE(
-      ProjectWriter(pages, SelectedPage(), outGen, dir.path()).write(projPath, {}, ProcessingOptions(), profileA));
+  BOOST_REQUIRE(ProjectWriter(pages, SelectedPage(), outGen, dir.path())
+                    .write(projPath, {}, ProcessingOptions(), profileA.defaults));
   QDomDocument docWithDefaults;
   {
     QFile f(projPath);

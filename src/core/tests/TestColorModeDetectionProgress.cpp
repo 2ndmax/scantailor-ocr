@@ -1,7 +1,6 @@
 // Copyright (C) 2026  ScanTailor OCR contributors
 // Use of this source code is governed by the GNU GPLv3 license that can be found in the LICENSE file.
 
-#include <DefaultParams.h>
 #include <Dpi.h>
 #include <ImageFileInfo.h>
 #include <NullTaskStatus.h>
@@ -9,6 +8,7 @@
 #include <PageSequence.h>
 #include <PageView.h>
 #include <ProjectPages.h>
+#include <ProjectProfile.h>
 #include <ProjectSession.h>
 #include <StageSequence.h>
 #include <filters/output/ColorModeDetection.h>
@@ -30,9 +30,8 @@ ProjectSession createProject(const QTemporaryDir& dir, const int numPages) {
   }
   const QString outDir = dir.filePath(QStringLiteral("out"));
   QDir().mkpath(outDir);
-  const DefaultParams startValues;
-  return ProjectSession::createNew(ProjectPages::createNew(files, startValues.pageSplit.pageOrder), outDir, QString(),
-                                   startValues);
+  const ProjectProfile startValues;
+  return ProjectSession::fromFiles(files, outDir, QString(), startValues);
 }
 }  // namespace
 

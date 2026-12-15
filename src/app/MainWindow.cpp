@@ -50,6 +50,7 @@
 #include "PageSequence.h"
 #include "ProcessingController.h"
 #include "ProcessingIndicationWidget.h"
+#include "ProfileSettingsXml.h"
 #include "ProjectFiles.h"
 #include "ProjectLifecycleController.h"
 #include "ProjectPages.h"
@@ -1545,23 +1546,11 @@ void MainWindow::openSettingsDialog() {
   dialog->show();
 }
 
-namespace {
-// The start values as they are stored in the project, without the processing options, which the
-// project keeps on its own.
-QString startValuesXml(const DefaultParams& params) {
-  QDomDocument doc;
-  QDomElement el = params.toXml(doc, "default-params");
-  el.removeChild(el.namedItem("processing-options"));
-  doc.appendChild(el);
-  return doc.toString();
-}
-}  // namespace
-
 void MainWindow::openDefaultParamsDialog() {
   auto* dialog = new DefaultParamsDialog(this);
   dialog->setAttribute(Qt::WA_DeleteOnClose);
   dialog->setWindowModality(Qt::WindowModal);
-  const QString startValuesBefore = startValuesXml(DefaultParamsProvider::getInstance().getParams());
+  const QString startValuesBefore = profileSettingsXml(DefaultParamsProvider::getInstance().getProfile().defaults);
   connect(dialog, &QDialog::accepted, this, [this, startValuesBefore]() { defaultParamsChanged(startValuesBefore); });
   dialog->show();
 }
@@ -1570,10 +1559,10 @@ void MainWindow::defaultParamsChanged(const QString& startValuesBefore) {
   if (!isProjectLoaded()) {
     return;
   }
-  const DefaultParams profile = DefaultParamsProvider::getInstance().getParams();
-  const QString startValues = startValuesXml(profile);
+  const DefaultParams defaults = DefaultParamsProvider::getInstance().getProfile().defaults;
+  const QString startValues = profileSettingsXml(defaults);
   // Only asked when the dialog changed them, not each time it's confirmed.
-  if ((startValues == startValuesBefore) || (startValues == startValuesXml(*m_session.stages->defaultParams()))) {
+  if ((startValues == startValuesBefore) || (startValues == profileSettingsXml(*m_session.stages->defaultParams()))) {
     return;
   }
   const QMessageBox::StandardButton answer = QMessageBox::question(
@@ -1582,7 +1571,7 @@ void MainWindow::defaultParamsChanged(const QString& startValuesBefore) {
          "Otherwise, they only apply to new projects."),
       QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes);
   if (answer == QMessageBox::Yes) {
-    *m_session.stages->defaultParams() = profile;
+    *m_session.stages->defaultParams() = defaults;
   }
 }
 

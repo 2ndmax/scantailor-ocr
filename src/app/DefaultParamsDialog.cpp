@@ -36,6 +36,7 @@
 #include "ExportFormatsPanel.h"
 #include "OcrPanel.h"
 #include "PdfCompressionPanel.h"
+#include "ProfileSettingsXml.h"
 #include "TiffCompressionPanel.h"
 #include "UnitsProvider.h"
 #include "WidgetUtils.h"
@@ -110,7 +111,7 @@ DefaultParamsDialog::DefaultParamsDialog(QWidget* parent)
       profileDeleteButton,
       readOnlyProfileHint,
       &m_links,
-      [this](const DefaultParams& params) { loadParams(params); },
+      [this](const ProjectProfile& params) { loadParams(params); },
       [this] { return currentParams(); },
   };
   m_profileController = std::make_unique<DefaultParamsProfileController>(std::move(profileHost), this);
@@ -617,11 +618,11 @@ void DefaultParamsDialog::colorForegroundToggled(bool checked) {
   output::controls::updateSplittingEnabled<Ui::DefaultParamsDialog>(*this, splittingCB->isChecked(), false);
 }
 
-void DefaultParamsDialog::loadParams(const DefaultParams& stored) {
+void DefaultParamsDialog::loadParams(const ProjectProfile& stored) {
   auto block = m_links.block();
 
-  const DefaultParams params
-      = stored.inUnits(DefaultParams::displayUnits(stored.units, UnitsProvider::getInstance().getUnits()));
+  const DefaultParams params = stored.defaults.inUnits(
+      DefaultParams::displayUnits(stored.defaults.units, UnitsProvider::getInstance().getUnits()));
 
   // must be done before updating the displays in order to set the precise of the spin boxes
   updateUnits(params.units);
@@ -632,10 +633,12 @@ void DefaultParamsDialog::loadParams(const DefaultParams& stored) {
   updateSelectContentDisplay(params.selectContent);
   updatePageLayoutDisplay(params.pageLayout);
   updateOutputDisplay(params.outputOptions);
-  updateProcessingDisplay(params.processingOptions);
+  updateProcessingDisplay(stored.processingOptions);
 
-  m_loadedParams = std::make_unique<DefaultParams>(stored);
-  m_shownAfterLoad = DefaultParamsProfileController::paramsAsXml(*buildParams());
+  m_loadedProfile = std::make_unique<ProjectProfile>(stored);
+  const auto shown = buildParams();
+  m_shownDefaults = profileSettingsXml(shown->defaults);
+  m_shownProcessing = profileSettingsXml(shown->processingOptions);
 }
 
 void DefaultParamsDialog::updateProcessingDisplay(const ProcessingOptions& options) {
@@ -717,7 +720,7 @@ void DefaultParamsDialog::setupOutputPanels() {
   tabWidget->insertTab(tabWidget->indexOf(tab_6) + 1, pdfTab, tr("Export"));
 }
 
-std::unique_ptr<DefaultParams> DefaultParamsDialog::buildParams() const {
+std::unique_ptr<ProjectProfile> DefaultParamsDialog::buildParams() const {
   DefaultParams::FixOrientationParams fixOrientationParams(m_orthogonalRotation);
 
   LayoutType layoutType;
@@ -810,11 +813,12 @@ std::unique_ptr<DefaultParams> DefaultParamsDialog::buildParams() const {
                                            dewarpingOptions,
                                            despeckleLevel};
 
-  std::unique_ptr<DefaultParams> defaultParams = std::make_unique<DefaultParams>(
-      fixOrientationParams, deskewParams, pageSplitParams, selectContentParams, pageLayoutParams, outputParams);
-  defaultParams->units = m_currentUnits;
-  defaultParams->processingOptions = buildProcessingOptions();
-  return defaultParams;
+  auto profile = std::make_unique<ProjectProfile>();
+  profile->defaults = DefaultParams(fixOrientationParams, deskewParams, pageSplitParams, selectContentParams,
+                                    pageLayoutParams, outputParams);
+  profile->defaults.units = m_currentUnits;
+  profile->processingOptions = buildProcessingOptions();
+  return profile;
 }
 
 void DefaultParamsDialog::updateUnits(const Units units) {
@@ -870,11 +874,16 @@ void DefaultParamsDialog::accept() {
   }
 }
 
-std::unique_ptr<DefaultParams> DefaultParamsDialog::currentParams() const {
-  std::unique_ptr<DefaultParams> shown = buildParams();
-  // Unchanged since loading: the exact lengths, not those rounded to the decimals of the fields.
-  if (m_loadedParams && (DefaultParamsProfileController::paramsAsXml(*shown) == m_shownAfterLoad)) {
-    return std::make_unique<DefaultParams>(*m_loadedParams);
+std::unique_ptr<ProjectProfile> DefaultParamsDialog::currentParams() const {
+  std::unique_ptr<ProjectProfile> shown = buildParams();
+  // Keep the original precision of each part that the user left alone.
+  if (m_loadedProfile) {
+    if (profileSettingsXml(shown->defaults) == m_shownDefaults) {
+      shown->defaults = m_loadedProfile->defaults;
+    }
+    if (profileSettingsXml(shown->processingOptions) == m_shownProcessing) {
+      shown->processingOptions = m_loadedProfile->processingOptions;
+    }
   }
   return shown;
 }

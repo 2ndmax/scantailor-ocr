@@ -4,11 +4,11 @@
 #ifndef SCANTAILOR_QT_TESTS_TEST_PROJECT_H_
 #define SCANTAILOR_QT_TESTS_TEST_PROJECT_H_
 
-#include <DefaultParams.h>
 #include <Dpm.h>
 #include <ImageFileInfo.h>
 #include <ImageMetadata.h>
 #include <ProjectPages.h>
+#include <ProjectProfile.h>
 #include <ProjectSession.h>
 #include <StageSequence.h>
 
@@ -110,11 +110,8 @@ inline const QString& createdDir(const QString& dir) {
 // A new project set up as the app sets it up, without its window.
 class TestProject : public ProjectSession {
  public:
-  TestProject(const std::vector<ImageFileInfo>& files, const QString& outDir, const DefaultParams& startValues)
-      : ProjectSession(ProjectSession::createNew(ProjectPages::createNew(files, startValues.pageSplit.pageOrder),
-                                                 createdDir(outDir),
-                                                 QString(),
-                                                 startValues)) {}
+  TestProject(const std::vector<ImageFileInfo>& files, const QString& outDir, const ProjectProfile& startValues)
+      : ProjectSession(ProjectSession::fromFiles(files, createdDir(outDir), QString(), startValues)) {}
 
   /**
    * All six steps, as a command line tool would run them. Returns false if a page failed or

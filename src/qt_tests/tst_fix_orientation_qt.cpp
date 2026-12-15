@@ -4,7 +4,6 @@
 #include "tst_fix_orientation_qt.h"
 
 #include <ApplicationSettings.h>
-#include <DefaultParams.h>
 #include <FilterData.h>
 #include <FilterOptionsWidget.h>
 #include <FilterResult.h>
@@ -19,6 +18,7 @@
 #include <PageSelectionAccessor.h>
 #include <PageSequence.h>
 #include <ProjectPages.h>
+#include <ProjectProfile.h>
 #include <ProjectReader.h>
 #include <StageListView.h>
 #include <StageSequence.h>
@@ -501,7 +501,7 @@ void TestFixOrientationQt::testMainWindowStageSwitchPropagatesOrientations() {
     if (spread.imageInfo().empty()) {
       return {};
     }
-    const DefaultParams defaults;
+    const ProjectProfile defaults;
     test_pages::TestProject proj({spread}, outDir.absolutePath(), defaults);
     if (manualUncut) {
       const ImageId imgId(spread.fileInfo().absoluteFilePath());
@@ -682,7 +682,7 @@ void TestFixOrientationQt::testMainWindowStageSwitchPropagatesContentBoxes() {
       files.push_back(page1);
     }
 
-    const DefaultParams defaults;
+    const ProjectProfile defaults;
     test_pages::TestProject proj(files, outDir.absolutePath(), defaults);
     if (extraSpread) {
       page_split::Settings::UpdateAction act;
@@ -718,7 +718,7 @@ void TestFixOrientationQt::testMainWindowStageSwitchPropagatesContentBoxes() {
     if (!fileRes.reader) {
       return {};
     }
-    const ProjectSession session = ProjectSession::load(*fileRes.reader, DefaultParams());
+    const ProjectSession session = ProjectSession::load(*fileRes.reader, ProjectProfile());
     std::vector<std::pair<PageId, QSizeF>> out;
     for (const PageInfo& p : session.pages->toPageSequence(PAGE_VIEW)) {
       const auto params = session.stages->pageLayoutFilter()->settings()->getPageParams(p.id());

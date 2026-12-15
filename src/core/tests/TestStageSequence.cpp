@@ -1,11 +1,11 @@
 // Copyright (C) 2026  ScanTailor OCR contributors
 // Use of this source code is governed by the GNU GPLv3 license that can be found in the LICENSE file.
 
-#include <DefaultParams.h>
 #include <ImageFileInfo.h>
 #include <PageSequence.h>
 #include <PreviewRenderer.h>
 #include <ProjectPages.h>
+#include <ProjectProfile.h>
 #include <ProjectSession.h>
 #include <StageSequence.h>
 #include <filters/fix_orientation/Filter.h>
@@ -42,9 +42,8 @@ ProjectSession createProject(const QTemporaryDir& dir, const int numPages) {
   }
   const QString outDir = dir.filePath(QStringLiteral("out"));
   BOOST_REQUIRE(QDir().mkpath(outDir));
-  const DefaultParams startValues;
-  return ProjectSession::createNew(ProjectPages::createNew(files, startValues.pageSplit.pageOrder), outDir, QString(),
-                                   startValues);
+  const ProjectProfile startValues;
+  return ProjectSession::fromFiles(files, outDir, QString(), startValues);
 }
 
 /** The output files of \p session by name, with their content. */
@@ -149,9 +148,8 @@ BOOST_AUTO_TEST_CASE(test_process_all_without_gui) {
 
   const QString outDir = QDir(dir.path()).absoluteFilePath("out");
   BOOST_REQUIRE(QDir().mkpath(outDir));
-  const DefaultParams startValues;
-  const ProjectSession session = ProjectSession::createNew(
-      ProjectPages::createNew(files, startValues.pageSplit.pageOrder), outDir, QString(), startValues);
+  const ProjectProfile startValues;
+  const ProjectSession session = ProjectSession::fromFiles(files, outDir, QString(), startValues);
 
   // Without thumbnails: they are pixmaps, which also need a GUI.
   const StageSequence::ProcessAllResult result
@@ -300,11 +298,10 @@ BOOST_AUTO_TEST_CASE(test_progress_names_the_page_and_its_result) {
   BOOST_REQUIRE(!files[1].imageInfo().empty());
   const QString outDir = dir.filePath(QStringLiteral("out"));
   BOOST_REQUIRE(QDir().mkpath(outDir));
-  DefaultParams startValues;
+  ProjectProfile startValues;
   // Two pages per image, so the Split pass cuts book.png without depending on the detection.
-  startValues.pageSplit.layoutType = page_split::TWO_PAGES;
-  const ProjectSession session = ProjectSession::createNew(
-      ProjectPages::createNew(files, startValues.pageSplit.pageOrder), outDir, QString(), startValues);
+  startValues.defaults.pageSplit.layoutType = page_split::TWO_PAGES;
+  const ProjectSession session = ProjectSession::fromFiles(files, outDir, QString(), startValues);
   BOOST_REQUIRE(Tests::writeFile(dir.filePath(QStringLiteral("broken.png")), "not an image"));
 
   std::vector<StageSequence::PageProgress> calls;
@@ -407,10 +404,10 @@ BOOST_AUTO_TEST_CASE(test_propagate_orientations) {
       ImageFileInfo(QFileInfo(imgAlreadyMatching.filePath()), {ImageMetadata(landscape, dpi)}),
   };
 
-  const DefaultParams defaults;
-  auto pages = ProjectPages::createNew(files, defaults.pageSplit.pageOrder);
+  const ProjectProfile profile;
+  auto pages = ProjectPages::createNew(files, profile.defaults.pageSplit.pageOrder);
   StageSequence stages(pages);
-  stages.startNewProject(defaults);
+  stages.startNewProject(profile);
 
   auto orientSettings = stages.fixOrientationFilter()->settings();
   auto splitSettings = stages.pageSplitFilter()->settings();

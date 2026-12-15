@@ -12,6 +12,7 @@ set(common_sources
     CommandLineRun.cpp CommandLineRun.h
     ConnectionManager.h
     DefaultParams.cpp DefaultParams.h
+    ProjectProfile.h
     DefaultParamsProfileManager.cpp DefaultParamsProfileManager.h
     DefaultParamsProvider.cpp DefaultParamsProvider.h
     ExportJob.cpp ExportJob.h

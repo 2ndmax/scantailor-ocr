@@ -14,9 +14,9 @@
 #include <utility>
 #include <vector>
 
-#include "DefaultParams.h"
 #include "DefaultParamsProfileManager.h"
 #include "NonCopyable.h"
+#include "ProjectProfile.h"
 
 class ConnectionManager;
 class QComboBox;
@@ -43,8 +43,8 @@ class DefaultParamsProfileController : public QObject {
     QPushButton* profileDeleteButton = nullptr;
     QLabel* readOnlyProfileHint = nullptr;
     ConnectionManager* links = nullptr;
-    std::function<void(const DefaultParams&)> loadParams;
-    std::function<std::unique_ptr<DefaultParams>()> currentParams;
+    std::function<void(const ProjectProfile&)> loadParams;
+    std::function<std::unique_ptr<ProjectProfile>()> currentParams;
   };
 
   explicit DefaultParamsProfileController(Host host, QObject* parent = nullptr);
@@ -55,8 +55,6 @@ class DefaultParamsProfileController : public QObject {
 
   /** Applies the chosen profile; false if the user canceled. */
   bool commitChanges();
-
-  static QString paramsAsXml(const DefaultParams& params);
 
  protected:
   bool eventFilter(QObject* watched, QEvent* event) override;
@@ -72,7 +70,7 @@ class DefaultParamsProfileController : public QObject {
   bool isProfileNameReserved(const QString& name) const;
 
   /** Whether \p params are what the profile file of \p profile holds. */
-  bool isSavedInProfile(const DefaultParams& params, const QString& profile) const;
+  bool isSavedInProfile(const ProjectProfile& params, const QString& profile) const;
 
   // Fixed profiles (Default, Minimal) show a hint in place of Save and Delete. Their settings keep
   // their look but can't be changed; a click on one makes the hint blink.

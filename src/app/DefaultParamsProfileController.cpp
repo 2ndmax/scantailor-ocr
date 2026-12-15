@@ -2,6 +2,7 @@
 // Use of this source code is governed by the GNU GPLv3 license that can be found in the LICENSE file.
 
 #include "DefaultParamsProfileController.h"
+#include "ProfileSettingsXml.h"
 
 #include <ApplicationSettings.h>
 #include <ConnectionManager.h>
@@ -159,12 +160,6 @@ bool DefaultParamsProfileController::eventFilter(QObject* watched, QEvent* event
   return QObject::eventFilter(watched, event);
 }
 
-QString DefaultParamsProfileController::paramsAsXml(const DefaultParams& params) {
-  QDomDocument doc;
-  doc.appendChild(params.toXml(doc, "profile"));
-  return doc.toString();
-}
-
 void DefaultParamsProfileController::profileChanged(const int index) {
   m_host.profileCB->setEditable(index == m_customProfileItemIdx);
   if (index == m_customProfileItemIdx) {
@@ -179,8 +174,8 @@ void DefaultParamsProfileController::profileChanged(const int index) {
 
     // Custom is kept in a profile file of its own; otherwise it starts from the values shown.
     if (DefaultParamsProvider::getInstance().getProfileName() == "Custom") {
-      m_host.loadParams(DefaultParamsProvider::getInstance().getParams());
-    } else if (std::unique_ptr<DefaultParams> custom = m_profileManager.readProfile("Custom")) {
+      m_host.loadParams(DefaultParamsProvider::getInstance().getProfile());
+    } else if (std::unique_ptr<ProjectProfile> custom = m_profileManager.readProfile("Custom")) {
       m_host.loadParams(*custom);
     } else {
       // The dialog is part of the application, which the tests don't reach; the conversion is tested
@@ -190,18 +185,18 @@ void DefaultParamsProfileController::profileChanged(const int index) {
   } else if (m_host.profileCB->currentData().toString() == "Default") {
     setProfileReadOnly(true);
 
-    std::unique_ptr<DefaultParams> defaultProfile = m_profileManager.createDefaultProfile();
+    std::unique_ptr<ProjectProfile> defaultProfile = m_profileManager.createDefaultProfile();
     m_host.loadParams(*defaultProfile);
   } else if (m_host.profileCB->currentData().toString() == "Minimal") {
     setProfileReadOnly(true);
 
-    std::unique_ptr<DefaultParams> minimalProfile = m_profileManager.createMinimalProfile();
+    std::unique_ptr<ProjectProfile> minimalProfile = m_profileManager.createMinimalProfile();
     m_host.loadParams(*minimalProfile);
   } else {
     const QString profileName = m_host.profileCB->currentData().toString();
     DefaultParamsProfileManager::LoadStatus loadStatus;
 
-    std::unique_ptr<DefaultParams> profile = m_profileManager.readProfile(profileName, &loadStatus);
+    std::unique_ptr<ProjectProfile> profile = m_profileManager.readProfile(profileName, &loadStatus);
     if (loadStatus == DefaultParamsProfileManager::SUCCESS) {
       m_host.profileSaveButton->setEnabled(true);
       m_host.profileDeleteButton->setEnabled(true);
@@ -226,7 +221,7 @@ void DefaultParamsProfileController::profileChanged(const int index) {
 
       setProfileReadOnly(true);
 
-      std::unique_ptr<DefaultParams> defaultProfile = m_profileManager.createDefaultProfile();
+      std::unique_ptr<ProjectProfile> defaultProfile = m_profileManager.createDefaultProfile();
       m_host.loadParams(*defaultProfile);
     }
   }
@@ -335,8 +330,8 @@ bool DefaultParamsProfileController::isProfileNameReserved(const QString& name) 
 
 bool DefaultParamsProfileController::commitChanges() {
   const QString profile = m_host.profileCB->currentData().toString();
-  std::unique_ptr<DefaultParams> params;
-  if (std::unique_ptr<DefaultParams> builtin = m_profileManager.createBuiltinProfile(profile)) {
+  std::unique_ptr<ProjectProfile> params;
+  if (std::unique_ptr<ProjectProfile> builtin = m_profileManager.createBuiltinProfile(profile)) {
     params = std::move(builtin);
   } else {
     params = m_host.currentParams();
@@ -358,18 +353,18 @@ bool DefaultParamsProfileController::commitChanges() {
       }
     }
   }
-  DefaultParamsProvider::getInstance().setParams(std::move(params), profile);
+  DefaultParamsProvider::getInstance().setProfile(std::move(params), profile);
   ApplicationSettings::getInstance().set(ApplicationSettings::CurrentProfile, profile);
   return true;
 }
 
-bool DefaultParamsProfileController::isSavedInProfile(const DefaultParams& params, const QString& profile) const {
-  const std::unique_ptr<DefaultParams> saved = m_profileManager.readProfile(profile);
+bool DefaultParamsProfileController::isSavedInProfile(const ProjectProfile& params, const QString& profile) const {
+  const std::unique_ptr<ProjectProfile> saved = m_profileManager.readProfile(profile);
   if (!saved) {
     return false;
   }
   // Compared as they would be written.
-  return paramsAsXml(params) == paramsAsXml(*saved);
+  return profileSettingsXml(params) == profileSettingsXml(*saved);
 }
 
 void DefaultParamsProfileController::setProfileReadOnly(const bool readOnly) {

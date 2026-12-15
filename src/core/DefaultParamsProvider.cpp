@@ -6,8 +6,8 @@
 #include <cassert>
 
 #include "ApplicationSettings.h"
-#include "DefaultParams.h"
 #include "DefaultParamsProfileManager.h"
+#include "ProjectProfile.h"
 
 DefaultParamsProvider::DefaultParamsProvider() {
   ApplicationSettings& settings = ApplicationSettings::getInstance();
@@ -15,7 +15,7 @@ DefaultParamsProvider::DefaultParamsProvider() {
 
   const QString storedName = settings.get(ApplicationSettings::CurrentProfile);
   DefaultParamsProfileManager::StartProfile start = defaultParamsProfileManager.startProfile(storedName);
-  m_params = std::move(start.params);
+  m_profile = std::move(start.params);
   m_profileName = start.name;
   if (start.storedName != storedName) {
     settings.set(ApplicationSettings::CurrentProfile, start.storedName);
@@ -40,18 +40,18 @@ std::optional<QString> DefaultParamsProvider::readableProfileName() const {
   return activeName;
 }
 
-DefaultParams DefaultParamsProvider::getParams() const {
+ProjectProfile DefaultParamsProvider::getProfile() const {
   const QMutexLocker locker(&m_mutex);
-  assert(m_params != nullptr);
-  return *m_params;
+  assert(m_profile != nullptr);
+  return *m_profile;
 }
 
-void DefaultParamsProvider::setParams(std::unique_ptr<DefaultParams> params, const QString& name) {
+void DefaultParamsProvider::setProfile(std::unique_ptr<ProjectProfile> params, const QString& name) {
   if (params == nullptr) {
     return;
   }
 
   const QMutexLocker locker(&m_mutex);
-  m_params = std::move(params);
+  m_profile = std::move(params);
   m_profileName = name;
 }

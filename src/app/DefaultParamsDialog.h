@@ -13,8 +13,8 @@
 #include <QWidget>
 #include <memory>
 
-#include "DefaultParams.h"
 #include "OrthogonalRotation.h"
+#include "ProjectProfile.h"
 #include "ui_DefaultParamsDialog.h"
 
 class DefaultParamsProfileController;
@@ -137,12 +137,12 @@ class DefaultParamsDialog : public QDialog, private Ui::DefaultParamsDialog {
 
   void setRotationPixmap();
 
-  void loadParams(const DefaultParams& stored);
+  void loadParams(const ProjectProfile& stored);
 
-  std::unique_ptr<DefaultParams> buildParams() const;
+  std::unique_ptr<ProjectProfile> buildParams() const;
 
   /** The profile to use or to save: as loaded while nothing was changed, else from the fields. */
-  std::unique_ptr<DefaultParams> currentParams() const;
+  std::unique_ptr<ProjectProfile> currentParams() const;
 
   void setupIcons();
 
@@ -174,8 +174,9 @@ class DefaultParamsDialog : public QDialog, private Ui::DefaultParamsDialog {
   int m_textColorReduction = 0;
   bool m_pagePosterize = false;
   Units m_currentUnits;
-  std::unique_ptr<DefaultParams> m_loadedParams;
-  QString m_shownAfterLoad;
+  std::unique_ptr<ProjectProfile> m_loadedProfile;
+  QString m_shownDefaults;
+  QString m_shownProcessing;
   TiffCompressionPanel* m_tiffCompressionPanel = nullptr;
   ExportFormatsPanel* m_exportFormatsPanel = nullptr;
   PdfCompressionPanel* m_pdfCompressionPanel = nullptr;

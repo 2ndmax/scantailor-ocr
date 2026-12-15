@@ -25,7 +25,6 @@
 #include "BeforeOrAfter.h"
 #include "CliJsonHelpers.h"
 #include "CommandLineInternal.h"
-#include "DefaultParams.h"
 #include "ExportJob.h"
 #include "ImageFileInfo.h"
 #include "PageSequence.h"
@@ -36,6 +35,7 @@
 #include "ProjectFiles.h"
 #include "ProjectLock.h"
 #include "ProjectPages.h"
+#include "ProjectProfile.h"
 #include "ProjectReader.h"
 #include "ProjectSession.h"
 #include "RunReportWriter.h"
@@ -841,7 +841,7 @@ std::optional<ProjectSession> loadExistingProject(const ProjectReader& reader,
     return std::nullopt;
   }
   // The fallback fills in what a project of 1.0.9 to 1.0.12 lacks.
-  return ProjectSession::load(reader, DefaultParams(), mode, false);
+  return ProjectSession::load(reader, ProjectProfile(), mode, false);
 }
 
 bool checkProjectPaths(const ProjectSession& session, QTextStream& err) {

@@ -27,10 +27,10 @@
 #include "Dpi.h"
 #include "Margins.h"
 #include "OrthogonalRotation.h"
-#include "ProcessingOptions.h"
 #include "Units.h"
 #include "filters/fix_orientation/FixOrientationParams.h"
 
+/** Initial settings for pages that have no settings of their own yet. */
 class DefaultParams {
  public:
   using FixOrientationParams = ::fix_orientation::FixOrientationParams;
@@ -53,8 +53,6 @@ class DefaultParams {
   PageLayoutParams pageLayout;
   OutputParams outputOptions;
   Units units = MILLIMETRES;
-  /** The settings that apply to a whole project; new projects start with them. */
-  ProcessingOptions processingOptions;
 
   DefaultParams() = default;
 
@@ -70,13 +68,14 @@ class DefaultParams {
   QDomElement toXml(QDomDocument& doc, const QString& name) const;
 
   /**
-   * The unit in which a profile in \p profileUnits is shown when the program is set to
-   * \p programUnits. Lengths in pixels depend on the resolution of a page, so a profile in pixels
-   * stays in pixels, and with the program set to pixels a profile keeps its own unit.
+   * The unit in which a set of defaults in \p sourceUnits is shown when the program is set to
+   * \p programUnits. Lengths in pixels depend on the resolution of a page, so a set of defaults in pixels
+   * stays in pixels, and with the program set to pixels a set of defaults keeps its own unit.
    */
-  static Units displayUnits(Units profileUnits, Units programUnits);
+  static Units displayUnits(Units sourceUnits, Units programUnits);
 
-  /** This profile with its lengths in \p targetUnits. Neither its units nor \p targetUnits may be pixels, unless equal.
+  /** These defaults with its lengths in \p targetUnits. Neither its units nor \p targetUnits may be pixels, unless
+   * equal.
    */
   DefaultParams inUnits(Units targetUnits) const;
 };

@@ -108,10 +108,7 @@ QByteArray ProjectWriter::serialize(const QString& filePath,
   // The settings for the whole project come first, then the pages and last the settings of each
   // page. ProjectReader finds the elements by name, so the order doesn't matter for reading.
   rootEl.appendChild(processingOptions.toXml(doc, "processing-options"));
-  // The start values of the pages; the processing options of the project are the ones above.
-  QDomElement defaultParamsEl = defaultParams.toXml(doc, "default-params");
-  defaultParamsEl.removeChild(defaultParamsEl.namedItem("processing-options"));
-  rootEl.appendChild(defaultParamsEl);
+  rootEl.appendChild(defaultParams.toXml(doc, "default-params"));
 
   rootEl.appendChild(processDirectories(doc, projectDirPath));
   rootEl.appendChild(processFiles(doc));

@@ -18,7 +18,7 @@ class QString;
  * how the PDF is made and the settings of the white on black detection.
  *
  * Each project stores them; new projects, and projects from before they were stored, take them
- * from the default parameters (DefaultParams). The stages get them from StageSequence, and each
+ * from the selected profile (ProjectProfile). The stages get them from StageSequence, and each
  * task takes a copy when it is created, so a running batch keeps the values it was started with.
  */
 struct ProcessingOptions {

@@ -26,7 +26,7 @@
 #include "filters/page_split/LayoutType.h"
 #include "filters/page_split/SplitDetectionMethod.h"
 
-class DefaultParams;
+struct ProjectProfile;
 class ImageFileInfo;
 struct ProjectSession;
 
@@ -226,7 +226,7 @@ class ProjectEditApplier {
    * Applies \c project and \c defaults to \p startValues (a copy of the profile's defaults; the
    * profile on disk is never modified, D-06). Used in folder mode before creating the session.
    */
-  static void applyToStartValues(const Document& doc, DefaultParams& startValues);
+  static void applyToStartValues(const Document& doc, ProjectProfile& startValues);
 
   /**
    * Applies any \c imageEdits[].dpi overrides in \p doc to \p files before DPI validation in

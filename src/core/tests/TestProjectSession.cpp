@@ -3,7 +3,6 @@
 
 #include <AbstractRelinker.h>
 #include <BeforeOrAfter.h>
-#include <DefaultParams.h>
 #include <ImageFileInfo.h>
 #include <OrthogonalRotation.h>
 #include <PageId.h>
@@ -13,6 +12,7 @@
 #include <ProjectEditApplier.h>
 #include <ProjectFiles.h>
 #include <ProjectPages.h>
+#include <ProjectProfile.h>
 #include <ProjectReader.h>
 #include <ProjectRelinker.h>
 #include <ProjectSession.h>
@@ -43,9 +43,8 @@ QString createProject(const QTemporaryDir& dir) {
   const QString outDir = dir.filePath("out");
   BOOST_REQUIRE(QDir().mkpath(outDir));
 
-  const DefaultParams startValues;
-  const ProjectSession session = ProjectSession::createNew(
-      ProjectPages::createNew(files, startValues.pageSplit.pageOrder), outDir, QString(), startValues);
+  const ProjectProfile startValues;
+  const ProjectSession session = ProjectSession::fromFiles(files, outDir, QString(), startValues);
 
   const QString projectFile = dir.filePath("project.ScanTailor");
   BOOST_REQUIRE(session.write(projectFile));
@@ -60,7 +59,7 @@ BOOST_AUTO_TEST_CASE(edits_resolve_pages_after_rotation_with_an_explicit_auto_la
   BOOST_REQUIRE(dir.isValid());
   const auto read = ProjectReader::readFile(createProject(dir));
   BOOST_REQUIRE(read.reader);
-  auto session = ProjectSession::load(*read.reader, DefaultParams(), ProjectSession::LoadMode::WithoutSideEffects);
+  auto session = ProjectSession::load(*read.reader, ProjectProfile(), ProjectSession::LoadMode::WithoutSideEffects);
   const auto pages = session.pages;
   const ImageId id = pages->toPageSequence(IMAGE_VIEW).pageAt(0).imageId();
   int changes = 0;
@@ -108,7 +107,7 @@ BOOST_AUTO_TEST_CASE(rejected_edits_leave_session_and_report_untouched) {
   const QString path = createProject(dir);
   const auto read = ProjectReader::readFile(path);
   BOOST_REQUIRE(read.reader);
-  auto session = ProjectSession::load(*read.reader, DefaultParams(), ProjectSession::LoadMode::WithoutSideEffects);
+  auto session = ProjectSession::load(*read.reader, ProjectProfile(), ProjectSession::LoadMode::WithoutSideEffects);
   BOOST_REQUIRE(session.write(path));
   int changes = 0;
   QObject::connect(session.pages.get(), &ProjectPages::modified, [&] { ++changes; });
@@ -149,11 +148,11 @@ BOOST_AUTO_TEST_CASE(loading_without_side_effects_leaves_deleted_output_folder_a
   BOOST_REQUIRE(read.reader);
 
   const ProjectSession withoutSideEffects
-      = ProjectSession::load(*read.reader, DefaultParams(), ProjectSession::LoadMode::WithoutSideEffects);
+      = ProjectSession::load(*read.reader, ProjectProfile(), ProjectSession::LoadMode::WithoutSideEffects);
   BOOST_CHECK(!QDir(outDir).exists());
   BOOST_CHECK(!withoutSideEffects.thumbnailCache);
 
-  const ProjectSession normal = ProjectSession::load(*read.reader, DefaultParams(), ProjectSession::LoadMode::Normal);
+  const ProjectSession normal = ProjectSession::load(*read.reader, ProjectProfile(), ProjectSession::LoadMode::Normal);
   BOOST_CHECK(QDir(outDir).exists());
   BOOST_CHECK(normal.thumbnailCache);
   BOOST_CHECK(QDir(outDir + QStringLiteral("/cache")).exists());
@@ -174,11 +173,11 @@ BOOST_AUTO_TEST_CASE(loading_without_side_effects_does_not_create_cache) {
   BOOST_REQUIRE(read.reader);
 
   const ProjectSession withoutSideEffects
-      = ProjectSession::load(*read.reader, DefaultParams(), ProjectSession::LoadMode::WithoutSideEffects);
+      = ProjectSession::load(*read.reader, ProjectProfile(), ProjectSession::LoadMode::WithoutSideEffects);
   BOOST_CHECK(!QDir(outDir + QStringLiteral("/cache")).exists());
   BOOST_CHECK(!withoutSideEffects.thumbnailCache);
 
-  const ProjectSession normal = ProjectSession::load(*read.reader, DefaultParams(), ProjectSession::LoadMode::Normal);
+  const ProjectSession normal = ProjectSession::load(*read.reader, ProjectProfile(), ProjectSession::LoadMode::Normal);
   BOOST_CHECK(QDir(outDir + QStringLiteral("/cache")).exists());
   BOOST_CHECK(normal.thumbnailCache);
 }
@@ -194,8 +193,8 @@ BOOST_AUTO_TEST_CASE(loading_both_modes_has_the_same_content) {
   BOOST_REQUIRE(read.reader);
 
   const ProjectSession withoutSideEffects
-      = ProjectSession::load(*read.reader, DefaultParams(), ProjectSession::LoadMode::WithoutSideEffects);
-  const ProjectSession normal = ProjectSession::load(*read.reader, DefaultParams(), ProjectSession::LoadMode::Normal);
+      = ProjectSession::load(*read.reader, ProjectProfile(), ProjectSession::LoadMode::WithoutSideEffects);
+  const ProjectSession normal = ProjectSession::load(*read.reader, ProjectProfile(), ProjectSession::LoadMode::Normal);
 
   const PageSequence withoutPages = withoutSideEffects.pages->toPageSequence(PAGE_VIEW);
   const PageSequence normalPages = normal.pages->toPageSequence(PAGE_VIEW);
@@ -224,7 +223,7 @@ BOOST_AUTO_TEST_CASE(loading_without_side_effects_leaves_folder_unchanged) {
   const QByteArray beforeProject = Tests::readFile(projectFile);
   const auto before = Tests::snapshotDirectory(dir.path());
 
-  ProjectSession::load(*read.reader, DefaultParams(), ProjectSession::LoadMode::WithoutSideEffects);
+  ProjectSession::load(*read.reader, ProjectProfile(), ProjectSession::LoadMode::WithoutSideEffects);
 
   const QByteArray afterProject = Tests::readFile(projectFile);
   const auto after = Tests::snapshotDirectory(dir.path());
@@ -266,9 +265,8 @@ BOOST_AUTO_TEST_CASE(matches_file_tracks_saved_state_without_modifying_disk) {
   const QString outDir = dir.filePath("out");
   BOOST_REQUIRE(QDir().mkpath(outDir));
 
-  const DefaultParams startValues;
-  ProjectSession session = ProjectSession::createNew(ProjectPages::createNew(files, startValues.pageSplit.pageOrder),
-                                                     outDir, QString(), startValues, false);
+  const ProjectProfile startValues;
+  ProjectSession session = ProjectSession::fromFiles(files, outDir, QString(), startValues, false);
   const QString projectFile = dir.filePath("project.ScanTailor");
 
   BOOST_CHECK(!session.matchesFile(projectFile));
@@ -312,10 +310,9 @@ BOOST_AUTO_TEST_CASE(perform_relinking_updates_all_session_components) {
   BOOST_REQUIRE(QDir().mkpath(oldOutDir));
   BOOST_REQUIRE(QDir().mkpath(newOutDir));
 
-  const DefaultParams startValues;
-  ProjectSession session
-      = ProjectSession::createNew(ProjectPages::createNew(files, startValues.pageSplit.pageOrder), oldOutDir, QString(),
-                                  startValues, false, ProjectSession::LoadMode::WithoutSideEffects);
+  const ProjectProfile startValues;
+  ProjectSession session = ProjectSession::fromFiles(files, oldOutDir, QString(), startValues, false,
+                                                     ProjectSession::LoadMode::WithoutSideEffects);
   const ImageId oldImageId = session.pages->toPageSequence(IMAGE_VIEW).pageAt(0).imageId();
   session.selectedPage.set(PageId(oldImageId, PageId::SINGLE_PAGE), PAGE_VIEW);
   OrthogonalRotation rot;
@@ -341,9 +338,8 @@ BOOST_AUTO_TEST_CASE(perform_relinking_updates_all_session_components) {
       90);
 
   // With createCacheDir = true on a fresh session, the cache directory is ensured.
-  ProjectSession sessionWithCache
-      = ProjectSession::createNew(ProjectPages::createNew(files, startValues.pageSplit.pageOrder), oldOutDir, QString(),
-                                  startValues, false, ProjectSession::LoadMode::WithoutSideEffects);
+  ProjectSession sessionWithCache = ProjectSession::fromFiles(files, oldOutDir, QString(), startValues, false,
+                                                              ProjectSession::LoadMode::WithoutSideEffects);
   sessionWithCache.performRelinking(*relinker.buildRelinker(), true);
   BOOST_CHECK(QDir(newOutDir + QStringLiteral("/cache")).exists());
 }
@@ -357,8 +353,8 @@ BOOST_AUTO_TEST_CASE(set_layout_direction_renames_split_output_files_and_support
   const QString outDir = dir.filePath("out");
   BOOST_REQUIRE(QDir().mkpath(outDir));
 
-  DefaultParams startValues;
-  startValues.pageSplit.pageOrder = Qt::LeftToRight;
+  ProjectProfile startValues;
+  startValues.defaults.pageSplit.pageOrder = Qt::LeftToRight;
   const std::shared_ptr<ProjectPages> pages = ProjectPages::createNew(files, Qt::LeftToRight);
   const ImageId imageId = pages->toPageSequence(IMAGE_VIEW).pageAt(0).imageId();
   pages->setLayoutTypeFor(imageId, ProjectPages::TWO_PAGE_LAYOUT);
@@ -424,9 +420,8 @@ BOOST_AUTO_TEST_CASE(insert_image_files_expands_multipage_registers_disambiguato
   const ImageFileInfo multiPageFile(QFileInfo(dirA + QStringLiteral("/multi.tif")), {meta, meta});
   const ImageFileInfo tailFile(QFileInfo(dirA + QStringLiteral("/tail.png")), {meta});
 
-  const DefaultParams startValues;
-  ProjectSession session = ProjectSession::createNew(
-      ProjectPages::createNew({baseFile}, startValues.pageSplit.pageOrder), outDir, dirA, startValues, false);
+  const ProjectProfile startValues;
+  ProjectSession session = ProjectSession::fromFiles({baseFile}, outDir, dirA, startValues, false);
   const ImageId anchorId = session.pages->toPageSequence(IMAGE_VIEW).pageAt(0).imageId();
 
   // AFTER inserts multi-page images consecutively right after the anchor, and registers disambiguator labels.
@@ -462,9 +457,8 @@ BOOST_AUTO_TEST_CASE(remove_pages_updates_page_layout_aggregate_and_removes_outp
   const std::vector<ImageFileInfo> files{Tests::saveTextPageScan(dir.filePath("p1.png"), 300),
                                          Tests::saveTextPageScan(dir.filePath("p2.png"), 300),
                                          Tests::saveTextPageScan(dir.filePath("p3.png"), 300)};
-  const DefaultParams startValues;
-  ProjectSession session = ProjectSession::createNew(ProjectPages::createNew(files, startValues.pageSplit.pageOrder),
-                                                     outDir, QString(), startValues, false);
+  const ProjectProfile startValues;
+  ProjectSession session = ProjectSession::fromFiles(files, outDir, QString(), startValues, false);
   const PageSequence initial = session.pages->toPageSequence(PAGE_VIEW);
   BOOST_REQUIRE_EQUAL(initial.numPages(), 3);
 
@@ -478,7 +472,7 @@ BOOST_AUTO_TEST_CASE(remove_pages_updates_page_layout_aggregate_and_removes_outp
   plSettings->setContentSizeMM(p1, QSizeF(100.0, 150.0));
   plSettings->setContentSizeMM(p2, QSizeF(220.0, 300.0));
   plSettings->setContentSizeMM(p3, QSizeF(140.0, 200.0));
-  // DefaultParams hard margins are 10 mm on left and right (+20 mm width).
+  // Default hard margins are 10 mm on left and right (+20 mm width).
   BOOST_CHECK_CLOSE(plSettings->getAggregateHardSizeMM().width(), 240.0, 0.5);
 
   auto touchOutput = [](const QString& path) {

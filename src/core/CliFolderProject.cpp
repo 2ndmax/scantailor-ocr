@@ -15,7 +15,6 @@
 
 #include "CliJsonHelpers.h"
 #include "CoreUtils.h"
-#include "DefaultParams.h"
 #include "DefaultParamsProfileManager.h"
 #include "DefaultParamsProvider.h"
 #include "Dpi.h"
@@ -24,7 +23,7 @@
 #include "PathNames.h"
 #include "ProjectEditApplier.h"
 #include "ProjectFiles.h"
-#include "ProjectPages.h"
+#include "ProjectProfile.h"
 #include "ProjectSession.h"
 #include "SmartFilenameOrdering.h"
 
@@ -130,7 +129,7 @@ bool validateNewProjectFile(const QString& projectFile, QTextStream& err) {
 /** Loads a profile passed via --profile (either a .stp file or a built-in/named profile). */
 bool loadNamedOrFileProfile(const CommandLineRun::Options& options,
                             QTextStream& err,
-                            DefaultParams* startValues,
+                            ProjectProfile* startValues,
                             QString* profileName) {
   const std::unique_ptr<DefaultParamsProfileManager> manager = profileManager(options.profileFolder);
   DefaultParamsProfileManager::ResolvedProfile resolved = manager->resolveProfile(options.profile);
@@ -151,7 +150,7 @@ bool loadNamedOrFileProfile(const CommandLineRun::Options& options,
 bool resolveStartValues(const CommandLineRun::Options& options,
                         QTextStream& out,
                         QTextStream& err,
-                        DefaultParams* startValues,
+                        ProjectProfile* startValues,
                         QString* profileName) {
   if (!options.profile.isEmpty()) {
     if (!loadNamedOrFileProfile(options, err, startValues, profileName)) {
@@ -165,7 +164,7 @@ bool resolveStartValues(const CommandLineRun::Options& options,
                     CommandLineRun::tr("The profile of the program isn't readable; pass --profile with the name or the "
                                        "file of one."));
     }
-    *startValues = DefaultParamsProvider::getInstance().getParams();
+    *startValues = DefaultParamsProvider::getInstance().getProfile();
     *profileName = *programProfile;
   }
   out << CommandLineRun::tr("Profile: %1").arg(*profileName) << Qt::endl;
@@ -324,7 +323,7 @@ std::optional<ProjectSession> createFolderProject(const CommandLineRun::Options&
   }
 
   // The profile: --profile or the one of the program.
-  DefaultParams startValues;
+  ProjectProfile startValues;
   QString profileName;
   if (!resolveStartValues(options, out, err, &startValues, &profileName)) {
     return std::nullopt;
@@ -365,12 +364,11 @@ std::optional<ProjectSession> createFolderProject(const CommandLineRun::Options&
   if (fixedFilesOut != nullptr) {
     *fixedFilesOut = fixedFiles;
   }
-  const std::shared_ptr<ProjectPages> pages = ProjectPages::createNew(files, startValues.pageSplit.pageOrder);
   const ProjectSession::LoadMode loadMode
       = (options.saveProject || (options.lastStep >= CommandLineRun::Options::OUTPUT))
             ? ProjectSession::LoadMode::Normal
             : ProjectSession::LoadMode::WithoutSideEffects;
-  return ProjectSession::createNew(pages, *outDir, inputDir, startValues, false, loadMode);
+  return ProjectSession::fromFiles(files, *outDir, inputDir, startValues, false, loadMode);
 }
 
 }  // namespace cli_internal

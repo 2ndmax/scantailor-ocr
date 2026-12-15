@@ -35,7 +35,6 @@
 
 class AbstractFilter;
 class AbstractRelinker;
-class DefaultParams;
 class ThumbnailPixmapCache;
 class ProjectPages;
 class PageSequence;

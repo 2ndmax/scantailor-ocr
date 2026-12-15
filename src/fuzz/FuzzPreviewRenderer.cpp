@@ -21,7 +21,6 @@
 //
 // Seeds: corpus/preview_renderer.
 
-#include <DefaultParams.h>
 #include <Dpi.h>
 #include <ImageId.h>
 #include <ImageInfo.h>
@@ -35,6 +34,7 @@
 #include <PageView.h>
 #include <PreviewRenderer.h>
 #include <ProjectPages.h>
+#include <ProjectProfile.h>
 #include <ProjectSession.h>
 #include <StageSequence.h>
 #include <TiffWriter.h>
@@ -126,7 +126,7 @@ struct Fixture {
 
     // Pre-create one output TIFF for p1 so PreviewRenderer::OUTPUT can succeed.
     auto pages = std::make_shared<ProjectPages>(images, Qt::LeftToRight);
-    ProjectSession s = ProjectSession::createNew(pages, outDir, inputDir, DefaultParams(), false,
+    ProjectSession s = ProjectSession::createNew(pages, outDir, inputDir, ProjectProfile(), false,
                                                  ProjectSession::LoadMode::WithoutSideEffects);
     const PageSequence seq = s.pages->toPageSequence(PAGE_VIEW);
     if (seq.numPages() == 0) {
@@ -231,7 +231,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, const size_t size) {
     const bool withOutputFile = (data[0] & 0x80) != 0;
     auto pages = std::make_shared<ProjectPages>(fx.images, Qt::LeftToRight);
     const ProjectSession session
-        = ProjectSession::createNew(pages, withOutputFile ? fx.outDir : QString(), fx.inputDir, DefaultParams(), false,
+        = ProjectSession::createNew(pages, withOutputFile ? fx.outDir : QString(), fx.inputDir, ProjectProfile(), false,
                                     ProjectSession::LoadMode::WithoutSideEffects);
     const PageSequence seq = session.pages->toPageSequence(PAGE_VIEW);
     if (seq.numPages() < 2) {

@@ -1,7 +1,6 @@
 // Copyright (C) 2026  ScanTailor OCR contributors
 // Use of this source code is governed by the GNU GPLv3 license that can be found in the LICENSE file.
 
-#include <DefaultParams.h>
 #include <Dpi.h>
 #include <FilterData.h>
 #include <ImageFileInfo.h>
@@ -14,6 +13,7 @@
 #include <PageSequence.h>
 #include <PageView.h>
 #include <ProjectPages.h>
+#include <ProjectProfile.h>
 #include <ProjectSession.h>
 #include <StageSequence.h>
 #include <ThumbnailDataBase.h>
@@ -144,9 +144,8 @@ void checkSameXform(const ImageTransformation& a, const ImageTransformation& b) 
 ProjectSession createSession(const QTemporaryDir& dir, const std::vector<ImageFileInfo>& files) {
   const QString outDir = dir.filePath(QStringLiteral("out"));
   BOOST_REQUIRE(QDir().mkpath(outDir));
-  const DefaultParams defaults;
-  return ProjectSession::createNew(ProjectPages::createNew(files, defaults.pageSplit.pageOrder), outDir, QString(),
-                                   defaults);
+  const ProjectProfile profile;
+  return ProjectSession::fromFiles(files, outDir, QString(), profile);
 }
 }  // namespace
 

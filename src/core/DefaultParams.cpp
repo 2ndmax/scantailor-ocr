@@ -27,9 +27,7 @@ DefaultParams::DefaultParams(const QDomElement& el)
       pageLayout(el.namedItem("page-layout-params").toElement()),
       outputOptions(output::OutputOptions::fromXml(el.namedItem("output-params").toElement(),
                                                    output::OutputOptions::Format::Profile)),
-      units(unitsFromString(el.attribute("units"))),
-      // Profiles from before these settings have none: the built-in defaults.
-      processingOptions(el.namedItem("processing-options").toElement(), ProcessingOptions()) {}
+      units(unitsFromString(el.attribute("units"))) {}
 
 QDomElement DefaultParams::toXml(QDomDocument& doc, const QString& name) const {
   QDomElement el(doc.createElement(name));
@@ -41,13 +39,12 @@ QDomElement DefaultParams::toXml(QDomDocument& doc, const QString& name) const {
   QDomElement outputEl(doc.createElement("output-params"));
   outputOptions.writeXml(doc, outputEl, output::OutputOptions::Format::Profile);
   el.appendChild(outputEl);
-  el.appendChild(processingOptions.toXml(doc, "processing-options"));
   el.setAttribute("units", unitsToString(units));
   return el;
 }
 
-Units DefaultParams::displayUnits(const Units profileUnits, const Units programUnits) {
-  return ((profileUnits == PIXELS) || (programUnits == PIXELS)) ? profileUnits : programUnits;
+Units DefaultParams::displayUnits(const Units sourceUnits, const Units programUnits) {
+  return ((sourceUnits == PIXELS) || (programUnits == PIXELS)) ? sourceUnits : programUnits;
 }
 
 DefaultParams DefaultParams::inUnits(const Units targetUnits) const {
