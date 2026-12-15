@@ -161,7 +161,9 @@ bool FilePattern::matches(const ImageId& image) const {
 #endif
 }
 
-bool matchPages(const PageSequence& pages, const QString& file, std::optional<PageId::SubPage> side,
+bool matchPages(const PageSequence& pages,
+                const QString& file,
+                std::optional<PageId::SubPage> side,
                 std::set<PageId>* result) {
   if (file.contains(QChar(0))) {
     return false;

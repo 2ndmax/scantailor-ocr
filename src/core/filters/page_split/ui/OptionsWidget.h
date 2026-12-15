@@ -11,12 +11,12 @@
 #include "../Dependencies.h"
 #include "../LayoutType.h"
 #include "../PageLayout.h"
-#include "../SplitDetectionMethod.h"
 #include "../Params.h"
+#include "../SplitDetectionMethod.h"
 #include "AutoManualMode.h"
-#include "PageOptionsWidget.h"
 #include "ImageId.h"
 #include "PageId.h"
+#include "PageOptionsWidget.h"
 #include "ui_OptionsWidget.h"
 
 class ProjectPages;

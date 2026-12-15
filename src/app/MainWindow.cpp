@@ -1588,11 +1588,12 @@ void MainWindow::orientationDetectionRequested(const std::set<PageId>& pages, bo
   // the window only waits for one page at a time: the progress dialog handles events and the cancel button
   // between pages; a worker thread would change how cancelling and progress work.
   const NullTaskStatus status;
-  const fix_orientation::OrientationDetection::Result result = fix_orientation::OrientationDetection::run(
-      m_session.stages->fixOrientationFilter()->settings(), allPages, pages, bookRule, status, [&progress](const int done) {
-        progress.setValue(done);
-        return !progress.wasCanceled();
-      });
+  const fix_orientation::OrientationDetection::Result result
+      = fix_orientation::OrientationDetection::run(m_session.stages->fixOrientationFilter()->settings(), allPages,
+                                                   pages, bookRule, status, [&progress](const int done) {
+                                                     progress.setValue(done);
+                                                     return !progress.wasCanceled();
+                                                   });
 
   progress.setValue(static_cast<int>(allPages.size()));
 
@@ -1829,9 +1830,9 @@ void MainWindow::newProject() {
 void MainWindow::newProjectCreated(ProjectCreationContext* context) {
   // The profile is read once: the new project takes its start values and page order from it.
   const DefaultParams startValues = DefaultParamsProvider::getInstance().getParams();
-  switchToNewProject(ProjectSession::createNew(
-      ProjectPages::createNew(context->files(), startValues.pageSplit.pageOrder), context->outDir(),
-      context->inputDir(), startValues));
+  switchToNewProject(
+      ProjectSession::createNew(ProjectPages::createNew(context->files(), startValues.pageSplit.pageOrder),
+                                context->outDir(), context->inputDir(), startValues));
   PartlyAddedFilesMessage::showIfNeeded(this, context->files());
   // A new project is saved right away, so it can be opened again even while it is empty.
   if (saveProjectWithFeedback(context->projectFile())) {

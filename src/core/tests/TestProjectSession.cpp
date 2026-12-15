@@ -232,9 +232,9 @@ BOOST_AUTO_TEST_CASE(perform_relinking_updates_all_session_components) {
   BOOST_REQUIRE(QDir().mkpath(newOutDir));
 
   const DefaultParams startValues;
-  ProjectSession session = ProjectSession::createNew(ProjectPages::createNew(files, startValues.pageSplit.pageOrder),
-                                                     oldOutDir, QString(), startValues, false,
-                                                     ProjectSession::LoadMode::WithoutSideEffects);
+  ProjectSession session
+      = ProjectSession::createNew(ProjectPages::createNew(files, startValues.pageSplit.pageOrder), oldOutDir, QString(),
+                                  startValues, false, ProjectSession::LoadMode::WithoutSideEffects);
   const ImageId oldImageId = session.pages->toPageSequence(IMAGE_VIEW).pageAt(0).imageId();
   session.selectedPage.set(PageId(oldImageId, PageId::SINGLE_PAGE), PAGE_VIEW);
   OrthogonalRotation rot;
@@ -260,9 +260,9 @@ BOOST_AUTO_TEST_CASE(perform_relinking_updates_all_session_components) {
       90);
 
   // With createCacheDir = true on a fresh session, the cache directory is ensured.
-  ProjectSession sessionWithCache = ProjectSession::createNew(
-      ProjectPages::createNew(files, startValues.pageSplit.pageOrder), oldOutDir, QString(), startValues, false,
-      ProjectSession::LoadMode::WithoutSideEffects);
+  ProjectSession sessionWithCache
+      = ProjectSession::createNew(ProjectPages::createNew(files, startValues.pageSplit.pageOrder), oldOutDir, QString(),
+                                  startValues, false, ProjectSession::LoadMode::WithoutSideEffects);
   sessionWithCache.performRelinking(*relinker.buildRelinker(), true);
   BOOST_CHECK(QDir(newOutDir + QStringLiteral("/cache")).exists());
 }
@@ -382,8 +382,8 @@ BOOST_AUTO_TEST_CASE(remove_pages_updates_page_layout_aggregate_and_removes_outp
                                          Tests::saveTextPageScan(dir.filePath("p2.png"), 300),
                                          Tests::saveTextPageScan(dir.filePath("p3.png"), 300)};
   const DefaultParams startValues;
-  ProjectSession session = ProjectSession::createNew(
-      ProjectPages::createNew(files, startValues.pageSplit.pageOrder), outDir, QString(), startValues, false);
+  ProjectSession session = ProjectSession::createNew(ProjectPages::createNew(files, startValues.pageSplit.pageOrder),
+                                                     outDir, QString(), startValues, false);
   const PageSequence initial = session.pages->toPageSequence(PAGE_VIEW);
   BOOST_REQUIRE_EQUAL(initial.numPages(), 3);
 

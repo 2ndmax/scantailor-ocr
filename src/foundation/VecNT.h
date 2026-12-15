@@ -30,7 +30,8 @@ class VecNT {
 
   template <typename OT>
   VecNT(const OT* data) {
-    for (size_t i = 0; i < N; ++i) m_data[i] = static_cast<T>(data[i]);
+    for (size_t i = 0; i < N; ++i)
+      m_data[i] = static_cast<T>(data[i]);
   }
 
   template <typename OT>
@@ -38,7 +39,8 @@ class VecNT {
 
   template <typename OT>
   VecNT(const VecNT<N - 1, OT>& lesser, T last) {
-    for (size_t i = 0; i < N - 1; ++i) m_data[i] = static_cast<T>(lesser[i]);
+    for (size_t i = 0; i < N - 1; ++i)
+      m_data[i] = static_cast<T>(lesser[i]);
     m_data[N - 1] = last;
   }
 
@@ -56,7 +58,8 @@ class VecNT {
 
   template <typename OT>
   VecNT& operator=(const VecNT<N, OT>& other) {
-    for (size_t i = 0; i < N; ++i) m_data[i] = static_cast<T>(other[i]);
+    for (size_t i = 0; i < N; ++i)
+      m_data[i] = static_cast<T>(other[i]);
     return *this;
   }
 
@@ -66,40 +69,48 @@ class VecNT {
   T* data() { return m_data.data(); }
 
   VecNT& operator+=(T scalar) {
-    for (T& v : m_data) v += scalar;
+    for (T& v : m_data)
+      v += scalar;
     return *this;
   }
   VecNT& operator+=(const VecNT& other) {
-    for (size_t i = 0; i < N; ++i) m_data[i] += other[i];
+    for (size_t i = 0; i < N; ++i)
+      m_data[i] += other[i];
     return *this;
   }
   VecNT& operator-=(T scalar) {
-    for (T& v : m_data) v -= scalar;
+    for (T& v : m_data)
+      v -= scalar;
     return *this;
   }
   VecNT& operator-=(const VecNT& other) {
-    for (size_t i = 0; i < N; ++i) m_data[i] -= other[i];
+    for (size_t i = 0; i < N; ++i)
+      m_data[i] -= other[i];
     return *this;
   }
   VecNT& operator*=(T scalar) {
-    for (T& v : m_data) v *= scalar;
+    for (T& v : m_data)
+      v *= scalar;
     return *this;
   }
   VecNT& operator/=(T scalar) {
     // Not multiplied by T(1) / scalar, which is 0 for whole numbers.
-    for (T& v : m_data) v /= scalar;
+    for (T& v : m_data)
+      v /= scalar;
     return *this;
   }
 
   T sum() const {
     T acc = T();
-    for (const T& v : m_data) acc += v;
+    for (const T& v : m_data)
+      acc += v;
     return acc;
   }
 
   T dot(const VecNT& other) const {
     T acc = T();
-    for (size_t i = 0; i < N; ++i) acc += m_data[i] * other[i];
+    for (size_t i = 0; i < N; ++i)
+      acc += m_data[i] * other[i];
     return acc;
   }
 
@@ -121,7 +132,8 @@ VecNT<N, T> operator-(VecNT<N, T> lhs, const VecNT<N, T>& rhs) {
 
 template <size_t N, typename T>
 VecNT<N, T> operator-(VecNT<N, T> vec) {
-  for (size_t i = 0; i < N; ++i) vec[i] = -vec[i];
+  for (size_t i = 0; i < N; ++i)
+    vec[i] = -vec[i];
   return vec;
 }
 
@@ -145,7 +157,8 @@ VecNT<N, T> operator/(VecNT<N, T> vec, T scalar) {
 template <size_t N, typename T>
 VecNT<N, T> operator/(T scalar, const VecNT<N, T>& vec) {
   VecNT<N, T> res;
-  for (size_t i = 0; i < N; ++i) res[i] = scalar / vec[i];
+  for (size_t i = 0; i < N; ++i)
+    res[i] = scalar / vec[i];
   return res;
 }
 

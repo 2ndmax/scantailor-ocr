@@ -62,8 +62,7 @@ void Settings::load(const ProjectIdReader& reader, const QDomElement& filterEl) 
   // cast an out-of-range product to int.
   m_pageDetectionTolerance = XmlUnmarshaller::numberInRange(filterEl, "pageDetectionTolerance", 0.0, 1.0, 0.1);
 
-  reader.forEachPageParams(filterEl, [&](const PageId& id, const QDomElement& params) {
-    setPageParamsLocked(id, Params(params));
-  });
+  reader.forEachPageParams(
+      filterEl, [&](const PageId& id, const QDomElement& params) { setPageParamsLocked(id, Params(params)); });
 }  // Settings::load
 }  // namespace select_content

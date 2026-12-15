@@ -31,7 +31,9 @@ class ProjectIdWriter {
   }
 
   template <typename Settings>
-  void writePageParams(QDomDocument& doc, QDomElement& parent, const Settings& settings,
+  void writePageParams(QDomDocument& doc,
+                       QDomElement& parent,
+                       const Settings& settings,
                        const QString& tag = QStringLiteral("params")) const {
     enumPages([&](const PageId& page, int id) {
       if (const auto params = settings.getPageParams(page)) {

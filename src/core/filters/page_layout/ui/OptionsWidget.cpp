@@ -406,10 +406,12 @@ void OptionsWidget::updateMarginsControlsEnabled() {
 }
 
 void OptionsWidget::setupUiConnections() {
-  m_verticalMargins.bind(m_links, this, [this] { marginsChanged(Qt::Vertical); },
-                         [this](bool linked) { emit topBottomLinkToggled(linked); });
-  m_horizontalMargins.bind(m_links, this, [this] { marginsChanged(Qt::Horizontal); },
-                           [this](bool linked) { emit leftRightLinkToggled(linked); });
+  m_verticalMargins.bind(
+      m_links, this, [this] { marginsChanged(Qt::Vertical); },
+      [this](bool linked) { emit topBottomLinkToggled(linked); });
+  m_horizontalMargins.bind(
+      m_links, this, [this] { marginsChanged(Qt::Horizontal); },
+      [this](bool linked) { emit leftRightLinkToggled(linked); });
   m_links.bind(autoMargins, &QAbstractButton::toggled, this, &OptionsWidget::autoMarginsToggled);
   m_links.bind(hAlignmentModeCB, &QComboBox::currentIndexChanged, this, &OptionsWidget::alignmentModeChanged);
   m_links.bind(vAlignmentModeCB, &QComboBox::currentIndexChanged, this, &OptionsWidget::alignmentModeChanged);
@@ -427,7 +429,8 @@ void OptionsWidget::setupUiConnections() {
   m_links.bind(targetHeightSpinBox, &QDoubleSpinBox::valueChanged, this, &OptionsWidget::outputSizeFieldChanged);
   m_links.bind(maxEnlargeSpinBox, &QSpinBox::valueChanged, this, &OptionsWidget::outputSizeFieldChanged);
   m_links.bind(minReduceSpinBox, &QSpinBox::valueChanged, this, &OptionsWidget::outputSizeFieldChanged);
-  m_links.bind(&m_alignmentControls.buttons(), &QButtonGroup::buttonClicked, this, &OptionsWidget::alignmentModeChanged);
+  m_links.bind(&m_alignmentControls.buttons(), &QButtonGroup::buttonClicked, this,
+               &OptionsWidget::alignmentModeChanged);
 }
 
 bool OptionsWidget::leftRightLinked() const {

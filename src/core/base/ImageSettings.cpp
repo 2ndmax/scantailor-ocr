@@ -36,9 +36,9 @@ void ImageSettings::clear() {
 void ImageSettings::load(const ProjectIdReader& reader, const QDomElement& imageSettingsEl) {
   clear();
 
-  reader.forEachPageParams(imageSettingsEl, [&](const PageId& id, const QDomElement& params) {
-    setPageParams(id, PageParams(params));
-  }, QStringLiteral("image-params"));
+  reader.forEachPageParams(
+      imageSettingsEl, [&](const PageId& id, const QDomElement& params) { setPageParams(id, PageParams(params)); },
+      QStringLiteral("image-params"));
 }
 
 void ImageSettings::performRelinking(const AbstractRelinker& relinker) {

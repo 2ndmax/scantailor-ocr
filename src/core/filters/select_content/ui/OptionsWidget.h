@@ -15,8 +15,8 @@
 #include "../Dependencies.h"
 #include "../Params.h"
 #include "../PhysSizeCalc.h"
-#include "PageOptionsWidget.h"
 #include "PageId.h"
+#include "PageOptionsWidget.h"
 #include "ui_OptionsWidget.h"
 
 namespace select_content {

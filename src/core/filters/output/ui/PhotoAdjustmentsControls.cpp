@@ -118,7 +118,8 @@ void PhotoAdjustmentsControls::setupConnections(ConnectionManager& connectionMan
     const RowWidgets& r = m_rows[row];
     connectionManager.bind(r.slider, &QAbstractSlider::valueChanged, this,
                            [this, row, onChanged](int value) { onSliderChanged(row, value, onChanged); });
-    connectionManager.bind(r.slider, &QAbstractSlider::sliderReleased, this, [this, onChanged] { onChanged(currentValues()); });
+    connectionManager.bind(r.slider, &QAbstractSlider::sliderReleased, this,
+                           [this, onChanged] { onChanged(currentValues()); });
     auto edited = [this, row, onChanged] { onFieldChanged(row, onChanged); };
     if (auto* doubleField = qobject_cast<QDoubleSpinBox*>(r.field)) {
       connectionManager.bind(doubleField, &QDoubleSpinBox::valueChanged, this, edited);
@@ -126,7 +127,8 @@ void PhotoAdjustmentsControls::setupConnections(ConnectionManager& connectionMan
       connectionManager.bind(intField, &QSpinBox::valueChanged, this, edited);
     }
   }
-  connectionManager.bind(m_keepWhiteCB, &QAbstractButton::clicked, this, [this, onChanged] { onChanged(currentValues()); });
+  connectionManager.bind(m_keepWhiteCB, &QAbstractButton::clicked, this,
+                         [this, onChanged] { onChanged(currentValues()); });
 }
 
 int PhotoAdjustmentsControls::sliderValueFor(const int row, const PhotoAdjustments& adjustments) const {

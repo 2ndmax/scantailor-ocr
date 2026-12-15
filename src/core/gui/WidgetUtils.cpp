@@ -7,17 +7,17 @@
 #include <QDoubleSpinBox>
 #include <QFontMetrics>
 #include <QGridLayout>
-#include <QLineEdit>
 #include <QLabel>
-#include <QSlider>
-#include <QToolTip>
+#include <QLineEdit>
 #include <QRegularExpression>
 #include <QRegularExpressionValidator>
+#include <QSlider>
 #include <QSpinBox>
 #include <QStyle>
 #include <QStyleOptionComboBox>
 #include <QStyleOptionFrame>
 #include <QStyleOptionSpinBox>
+#include <QToolTip>
 #include <QWidget>
 #include <algorithm>
 

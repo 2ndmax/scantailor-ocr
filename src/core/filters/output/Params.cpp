@@ -12,7 +12,7 @@ Params::Params(const Dpi& dpi,
                const DepthPerception& depthPerception,
                const DewarpingOptions& dewarpingOptions,
                const double despeckleLevel)
-    : m_options{dpi, colorParams, splittingOptions, pictureShapeOptions, depthPerception, dewarpingOptions,
+    : m_options{dpi,           colorParams, splittingOptions, pictureShapeOptions, depthPerception, dewarpingOptions,
                 despeckleLevel},
       m_distortionModel(distortionModel) {}
 

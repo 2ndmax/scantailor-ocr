@@ -25,9 +25,8 @@ void OptionsWidgetBinarization::bindFields(QDoubleSpinBox* delta, QSpinBox* wind
   m_windowSize = windowSize;
   m_coef = coef;
   core::WidgetUtils::setNumberFieldWidth(delta, -100, 0);
-  connect(delta, &QDoubleSpinBox::valueChanged, this, [this](double value) {
-    store(&Values::thresholdAdjustment, static_cast<int>(value));
-  });
+  connect(delta, &QDoubleSpinBox::valueChanged, this,
+          [this](double value) { store(&Values::thresholdAdjustment, static_cast<int>(value)); });
   if (windowSize && coef) {
     coef->setToolTip(binarizationCoefToolTip(m_method));
     core::WidgetUtils::setNumberFieldWidth(windowSize, 999);
@@ -50,7 +49,7 @@ void OptionsWidgetBinarization::updateUi(const PageId& pageId) {
 }
 
 template <typename T>
-void OptionsWidgetBinarization::store(T BlackWhiteOptions::MethodValues::*field, T value) {
+void OptionsWidgetBinarization::store(T BlackWhiteOptions::MethodValues::* field, T value) {
   if (m_loading) {
     return;
   }

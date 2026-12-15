@@ -47,8 +47,8 @@ QString nameOf(const Choice<T> (&choices)[N], T value, const char* fallback) {
 }
 
 using Formats = ProcessingOptions::Formats;
-inline constexpr Choice<bool Formats::*> exportFormats[] = {
-    {"pdf", &Formats::pdf}, {"txt", &Formats::txt}, {"hocr", &Formats::hocr}, {"alto", &Formats::alto}};
+inline constexpr Choice<bool Formats::*> exportFormats[]
+    = {{"pdf", &Formats::pdf}, {"txt", &Formats::txt}, {"hocr", &Formats::hocr}, {"alto", &Formats::alto}};
 
 inline bool enableFormat(Formats& formats, const QString& name) {
   const auto flag = lookup(exportFormats, name);
@@ -60,35 +60,37 @@ inline bool enableFormat(Formats& formats, const QString& name) {
 }
 
 using Alignment = page_layout::Alignment;
-inline constexpr Choice<Alignment::Vertical> vertical[] = {
-    {"top", Alignment::TOP}, {"vcenter", Alignment::VCENTER}, {"bottom", Alignment::BOTTOM},
-    {"auto", Alignment::VAUTO}, {"original", Alignment::VORIGINAL}, {"center", Alignment::VCENTER}};
-inline constexpr Choice<Alignment::Horizontal> horizontal[] = {
-    {"left", Alignment::LEFT}, {"hcenter", Alignment::HCENTER}, {"right", Alignment::RIGHT},
-    {"auto", Alignment::HAUTO}, {"original", Alignment::HORIGINAL}, {"center", Alignment::HCENTER}};
-inline constexpr Choice<page_split::LayoutType> layouts[] = {
-    {"auto", page_split::AUTO_LAYOUT_TYPE}, {"single-uncut", page_split::SINGLE_PAGE_UNCUT},
-    {"page-plus-offcut", page_split::PAGE_PLUS_OFFCUT}, {"two-pages", page_split::TWO_PAGES}};
-inline constexpr Choice<AutoManualMode> modes[] = {
-    {"auto", MODE_AUTO}, {"manual", MODE_MANUAL}, {"disabled", MODE_DISABLED}};
-inline constexpr Choice<output::ColorMode> colors[] = {
-    {"black-and-white", output::BLACK_AND_WHITE}, {"color-grayscale", output::COLOR_GRAYSCALE},
-    {"mixed", output::MIXED}, {"color", output::COLOR_GRAYSCALE}};
-inline constexpr Choice<output::FillingColor> fills[] = {
-    {"background", output::FILL_BACKGROUND}, {"white", output::FILL_WHITE}, {"black", output::FILL_BLACK}};
-inline constexpr Choice<output::PictureShape> shapes[] = {
-    {"off", output::OFF_SHAPE}, {"free", output::FREE_SHAPE}, {"rectangular", output::RECTANGULAR_SHAPE}};
-inline constexpr Choice<output::SplittingMode> splitting[] = {
-    {"bw", output::BLACK_AND_WHITE_FOREGROUND}, {"color", output::COLOR_FOREGROUND}};
-inline constexpr Choice<int> ocrLayouts[] = {
-    {"auto", OcrEngine::AUTOMATIC_LAYOUT}, {"single-column", OcrEngine::SINGLE_COLUMN},
-    {"single-block", OcrEngine::SINGLE_BLOCK}};
+inline constexpr Choice<Alignment::Vertical> vertical[]
+    = {{"top", Alignment::TOP},    {"vcenter", Alignment::VCENTER},    {"bottom", Alignment::BOTTOM},
+       {"auto", Alignment::VAUTO}, {"original", Alignment::VORIGINAL}, {"center", Alignment::VCENTER}};
+inline constexpr Choice<Alignment::Horizontal> horizontal[]
+    = {{"left", Alignment::LEFT},  {"hcenter", Alignment::HCENTER},    {"right", Alignment::RIGHT},
+       {"auto", Alignment::HAUTO}, {"original", Alignment::HORIGINAL}, {"center", Alignment::HCENTER}};
+inline constexpr Choice<page_split::LayoutType> layouts[] = {{"auto", page_split::AUTO_LAYOUT_TYPE},
+                                                             {"single-uncut", page_split::SINGLE_PAGE_UNCUT},
+                                                             {"page-plus-offcut", page_split::PAGE_PLUS_OFFCUT},
+                                                             {"two-pages", page_split::TWO_PAGES}};
+inline constexpr Choice<AutoManualMode> modes[]
+    = {{"auto", MODE_AUTO}, {"manual", MODE_MANUAL}, {"disabled", MODE_DISABLED}};
+inline constexpr Choice<output::ColorMode> colors[] = {{"black-and-white", output::BLACK_AND_WHITE},
+                                                       {"color-grayscale", output::COLOR_GRAYSCALE},
+                                                       {"mixed", output::MIXED},
+                                                       {"color", output::COLOR_GRAYSCALE}};
+inline constexpr Choice<output::FillingColor> fills[]
+    = {{"background", output::FILL_BACKGROUND}, {"white", output::FILL_WHITE}, {"black", output::FILL_BLACK}};
+inline constexpr Choice<output::PictureShape> shapes[]
+    = {{"off", output::OFF_SHAPE}, {"free", output::FREE_SHAPE}, {"rectangular", output::RECTANGULAR_SHAPE}};
+inline constexpr Choice<output::SplittingMode> splitting[]
+    = {{"bw", output::BLACK_AND_WHITE_FOREGROUND}, {"color", output::COLOR_FOREGROUND}};
+inline constexpr Choice<int> ocrLayouts[] = {{"auto", OcrEngine::AUTOMATIC_LAYOUT},
+                                             {"single-column", OcrEngine::SINGLE_COLUMN},
+                                             {"single-block", OcrEngine::SINGLE_BLOCK}};
 inline constexpr Choice<PdfCompression> pdf[] = {
-    {"none", PdfCompression::NONE}, {"deflate", PdfCompression::DEFLATE}, {"jpeg", PdfCompression::JPEG},
+    {"none", PdfCompression::NONE},         {"deflate", PdfCompression::DEFLATE},   {"jpeg", PdfCompression::JPEG},
     {"jpeg2000", PdfCompression::JPEG2000}, {"ccitt-g4", PdfCompression::CCITT_G4}, {"jbig2", PdfCompression::JBIG2}};
-inline constexpr Choice<int> tiff[] = {
-    {"none", COMPRESSION_NONE}, {"lzw", COMPRESSION_LZW}, {"deflate", COMPRESSION_DEFLATE},
-    {"lzma", COMPRESSION_LZMA}, {"ccitt-g4", COMPRESSION_CCITTFAX4}, {"jpeg", COMPRESSION_JPEG}};
+inline constexpr Choice<int> tiff[] = {{"none", COMPRESSION_NONE},          {"lzw", COMPRESSION_LZW},
+                                       {"deflate", COMPRESSION_DEFLATE},    {"lzma", COMPRESSION_LZMA},
+                                       {"ccitt-g4", COMPRESSION_CCITTFAX4}, {"jpeg", COMPRESSION_JPEG}};
 
 template <typename Visit>
 void colorSegmenterFields(Visit&& visit) {

@@ -7,14 +7,14 @@
 #include <ConnectionManager.h>
 #include <filters/output/ui/EnhancementControls.h>
 
+#include <filters/page_layout/ui/AlignmentControls.h>
+#include <filters/page_layout/ui/MarginPair.h>
 #include <QButtonGroup>
 #include <QPointer>
 #include <QTimer>
 #include <QWidget>
 #include <list>
 #include <set>
-#include <filters/page_layout/ui/AlignmentControls.h>
-#include <filters/page_layout/ui/MarginPair.h>
 #include <utility>
 #include <vector>
 

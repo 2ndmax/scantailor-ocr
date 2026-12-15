@@ -6,11 +6,11 @@
 
 #include <memory>
 
-#include "Settings.h"
-#include "SettingsFilter.h"
 #include "FixOrientationParams.h"
 #include "NonCopyable.h"
 #include "PageView.h"
+#include "Settings.h"
+#include "SettingsFilter.h"
 
 class ImageId;
 class QString;

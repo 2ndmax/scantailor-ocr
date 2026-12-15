@@ -42,7 +42,8 @@ void shearFromToImpl(const BinaryImage& src,
   const auto rectFor = [horizontal](int aPos, int bPos, int aLen, int bLen) {
     return horizontal ? QRect(bPos, aPos, bLen, aLen) : QRect(aPos, bPos, aLen, bLen);
   };
-  const auto pointFor = [horizontal](int aPos, int bPos) { return horizontal ? QPoint(bPos, aPos) : QPoint(aPos, bPos); };
+  const auto pointFor
+      = [horizontal](int aPos, int bPos) { return horizontal ? QPoint(bPos, aPos) : QPoint(aPos, bPos); };
 
   const double floorStart = std::floor(0.5 + shear * (0.5 - origin));
   const double floorEnd = std::floor(0.5 + shear * (alongSize - 0.5 - origin));

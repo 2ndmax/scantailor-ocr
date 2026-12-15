@@ -10,32 +10,38 @@ class PageSelectionAccessor;
 
 namespace fix_orientation {
 class Filter;
-std::unique_ptr<AbstractFilterUi> createFilterUi(std::shared_ptr<Filter> filter, const PageSelectionAccessor& selection);
-}
+std::unique_ptr<AbstractFilterUi> createFilterUi(std::shared_ptr<Filter> filter,
+                                                 const PageSelectionAccessor& selection);
+}  // namespace fix_orientation
 
 namespace page_split {
 class Filter;
-std::unique_ptr<AbstractFilterUi> createFilterUi(std::shared_ptr<Filter> filter, const PageSelectionAccessor& selection);
-}
+std::unique_ptr<AbstractFilterUi> createFilterUi(std::shared_ptr<Filter> filter,
+                                                 const PageSelectionAccessor& selection);
+}  // namespace page_split
 
 namespace deskew {
 class Filter;
-std::unique_ptr<AbstractFilterUi> createFilterUi(std::shared_ptr<Filter> filter, const PageSelectionAccessor& selection);
-}
+std::unique_ptr<AbstractFilterUi> createFilterUi(std::shared_ptr<Filter> filter,
+                                                 const PageSelectionAccessor& selection);
+}  // namespace deskew
 
 namespace select_content {
 class Filter;
-std::unique_ptr<AbstractFilterUi> createFilterUi(std::shared_ptr<Filter> filter, const PageSelectionAccessor& selection);
-}
+std::unique_ptr<AbstractFilterUi> createFilterUi(std::shared_ptr<Filter> filter,
+                                                 const PageSelectionAccessor& selection);
+}  // namespace select_content
 
 namespace page_layout {
 class Filter;
-std::unique_ptr<AbstractFilterUi> createFilterUi(std::shared_ptr<Filter> filter, const PageSelectionAccessor& selection);
-}
+std::unique_ptr<AbstractFilterUi> createFilterUi(std::shared_ptr<Filter> filter,
+                                                 const PageSelectionAccessor& selection);
+}  // namespace page_layout
 
 namespace output {
 class Filter;
-std::unique_ptr<AbstractFilterUi> createFilterUi(std::shared_ptr<Filter> filter, const PageSelectionAccessor& selection);
-}
+std::unique_ptr<AbstractFilterUi> createFilterUi(std::shared_ptr<Filter> filter,
+                                                 const PageSelectionAccessor& selection);
+}  // namespace output
 
 #endif  // SCANTAILOR_CORE_FILTERUIFACTORY_H_

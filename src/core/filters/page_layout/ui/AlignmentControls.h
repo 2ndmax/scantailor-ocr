@@ -4,11 +4,11 @@
 #ifndef SCANTAILOR_PAGE_LAYOUT_ALIGNMENTCONTROLS_H_
 #define SCANTAILOR_PAGE_LAYOUT_ALIGNMENTCONTROLS_H_
 
-#include <vector>
+#include <core/gui/IconProvider.h>
 #include <QButtonGroup>
 #include <QComboBox>
 #include <QToolButton>
-#include <core/gui/IconProvider.h>
+#include <vector>
 #include "../Alignment.h"
 
 namespace page_layout {

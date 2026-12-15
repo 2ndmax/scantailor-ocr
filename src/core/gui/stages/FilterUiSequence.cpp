@@ -57,9 +57,8 @@ FilterUiSequence::FilterUiSequence(std::shared_ptr<StageSequence> stages,
   if (!m_stages) {
     return;
   }
-  m_stages->forEachFilter([&](int index, const auto& filter) {
-    m_filterUis[index] = createFilterUi(filter, pageSelectionAccessor);
-  });
+  m_stages->forEachFilter(
+      [&](int index, const auto& filter) { m_filterUis[index] = createFilterUi(filter, pageSelectionAccessor); });
 }
 
 FilterUiSequence::~FilterUiSequence() = default;

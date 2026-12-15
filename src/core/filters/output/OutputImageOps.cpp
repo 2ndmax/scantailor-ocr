@@ -242,8 +242,7 @@ void movePointToMargin(BinaryImage& bwImage, XSpline& spline, const int idx, con
   const int step = top ? 1 : -1;
   const int start = top ? 0 : bwImage.height() - 1;
   const auto inBounds = [&](int j) {
-    return top ? ((j < pos.y()) && (j + checkNum <= bwImage.height()))
-               : ((j > pos.y()) && (j - checkNum + 1 >= 0));
+    return top ? ((j < pos.y()) && (j + checkNum <= bwImage.height())) : ((j > pos.y()) && (j - checkNum + 1 >= 0));
   };
 
   for (int j = start; inBounds(j); j += step) {

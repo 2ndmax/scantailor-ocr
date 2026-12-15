@@ -400,8 +400,8 @@ void TestPageLayoutQt::testAttachContentToNearestGuideWithEdgeAlignment() {
   const ImageTransformation xform(QRectF(0, 0, 2000, 2000), Dpi(254, 254));
   const ContentMask mask(imageproc::GrayImage(img), xform, NullTaskStatus());
 
-  auto view = std::make_unique<ImageView>(settings, pageId, img, img, mask, xform, QRectF(500, 500, 400, 400),
-                                          *optWidget);
+  auto view
+      = std::make_unique<ImageView>(settings, pageId, img, img, mask, xform, QRectF(500, 500, 400, 400), *optWidget);
   view->resize(400, 400);
 
   const QPointF clickPt = view->virtualToWidget().map(QPointF(510.0, 700.0));

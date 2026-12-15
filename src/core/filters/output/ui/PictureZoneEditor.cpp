@@ -173,10 +173,8 @@ void PictureZoneEditor::initiateBuildingScreenPictureMask() {
           return nullptr;
         }
         // Limited to the target size, so the mask is never larger than the image shown.
-        const QRect targetRect(xform.map(QRectF(origMask.rect()))
-                                   .boundingRect()
-                                   .toRect()
-                                   .intersected(QRect(QPoint(0, 0), targetSize)));
+        const QRect targetRect(
+            xform.map(QRectF(origMask.rect())).boundingRect().toRect().intersected(QRect(QPoint(0, 0), targetSize)));
         const QImage grayMask(transformToGray(origMask.toQImage(), xform, targetRect,
                                               OutsidePixels::assumeWeakColor(Qt::black), QSizeF(0.0, 0.0)));
         if (cancelHandle->isCancelled()) {

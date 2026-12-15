@@ -148,9 +148,8 @@ class ModalDialogWatchdog : public QObject {
   constexpr int outputRow = StageSequence::outputFilterIdx();
 
   filterList->selectRow(marginsRow);
-  if (!checkOrFail(
-          QTest::qWaitFor([filterList]() { return filterList->currentIndex().row() == marginsRow; }, 10000),
-          "Timed out selecting Margins stage", __FILE__, __LINE__)) {
+  if (!checkOrFail(QTest::qWaitFor([filterList]() { return filterList->currentIndex().row() == marginsRow; }, 10000),
+                   "Timed out selecting Margins stage", __FILE__, __LINE__)) {
     return false;
   }
   if (!checkOrFail(watchdog.message().isEmpty(), qPrintable(watchdog.message()), __FILE__, __LINE__)) {
@@ -174,9 +173,8 @@ class ModalDialogWatchdog : public QObject {
   }
 
   filterList->selectRow(outputRow);
-  if (!checkOrFail(
-          QTest::qWaitFor([filterList]() { return filterList->currentIndex().row() == outputRow; }, 10000),
-          "Timed out selecting Output stage", __FILE__, __LINE__)) {
+  if (!checkOrFail(QTest::qWaitFor([filterList]() { return filterList->currentIndex().row() == outputRow; }, 10000),
+                   "Timed out selecting Output stage", __FILE__, __LINE__)) {
     return false;
   }
   if (!checkOrFail(watchdog.message().isEmpty(), qPrintable(watchdog.message()), __FILE__, __LINE__)) {

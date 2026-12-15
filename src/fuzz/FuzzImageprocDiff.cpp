@@ -28,8 +28,8 @@
 #include <cstdlib>
 #include <vector>
 
-#include "FuzzSetup.h"
 #include "../imageproc/tests/SeedFillSlow.h"
+#include "FuzzSetup.h"
 
 using namespace imageproc;
 

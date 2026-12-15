@@ -30,7 +30,8 @@ class MatMNT {
 
   template <typename OT>
   explicit MatMNT(const OT* data) {
-    for (size_t i = 0; i < M * N; ++i) m_data[i] = static_cast<T>(data[i]);
+    for (size_t i = 0; i < M * N; ++i)
+      m_data[i] = static_cast<T>(data[i]);
   }
 
   template <typename OT>

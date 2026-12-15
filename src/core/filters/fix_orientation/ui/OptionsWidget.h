@@ -7,10 +7,10 @@
 #include <memory>
 
 #include "../ImageTrim.h"
-#include "PageOptionsWidget.h"
 #include "OrthogonalRotation.h"
 #include "PageId.h"
 #include "PageInfo.h"
+#include "PageOptionsWidget.h"
 #include "Units.h"
 #include "UnitsListener.h"
 #include "ui_OptionsWidget.h"

@@ -140,7 +140,8 @@ void gaussBlurPass1D(const int numLines,
         --vm;
       }
 
-      save(lineLen, valP.get(), valM.get(), OutIt(outBase + static_cast<ptrdiff_t>(l) * outLineStride), outStep, writer);
+      save(lineLen, valP.get(), valM.get(), OutIt(outBase + static_cast<ptrdiff_t>(l) * outLineStride), outStep,
+           writer);
     }
   });
 }
@@ -176,9 +177,8 @@ void gaussBlurGeneric(const QSize size,
       }
     });
   } else {
-    gauss_blur_impl::gaussBlurPass1D(width, height, vSigma, input, 1, inputStride, floatReader,
-                                     intermediateImage.get(), 1, intermediateStride,
-                                     gauss_blur_impl::FloatToFloatWriter());
+    gauss_blur_impl::gaussBlurPass1D(width, height, vSigma, input, 1, inputStride, floatReader, intermediateImage.get(),
+                                     1, intermediateStride, gauss_blur_impl::FloatToFloatWriter());
   }
 
   if (!gauss_blur_impl::blursWith(hSigma)) {
@@ -194,8 +194,9 @@ void gaussBlurGeneric(const QSize size,
     return;
   }
 
-  gauss_blur_impl::gaussBlurPass1D(height, width, hSigma, intermediateImage.get(), intermediateStride, 1,
-                                   [](const float v) { return v; }, output, outputStride, 1, floatWriter);
+  gauss_blur_impl::gaussBlurPass1D(
+      height, width, hSigma, intermediateImage.get(), intermediateStride, 1, [](const float v) { return v; }, output,
+      outputStride, 1, floatWriter);
 }  // gaussBlurGeneric
 }  // namespace imageproc
 #endif  // ifndef SCANTAILOR_IMAGEPROC_GAUSSBLUR_H_

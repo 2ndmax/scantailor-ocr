@@ -27,11 +27,11 @@ void max3x1(const T* src, T* dst, const int width, const int height) {
     return;
   }
   for (int y = 0; y < height; ++y, src += width, dst += width) {
-    dst[0] = (std::max)(src[0], src[1]);
+    dst[0] = (std::max) (src[0], src[1]);
     for (int x = 1; x < width - 1; ++x) {
-      dst[x] = (std::max)(src[x - 1], (std::max)(src[x], src[x + 1]));
+      dst[x] = (std::max) (src[x - 1], (std::max) (src[x], src[x + 1]));
     }
-    dst[width - 1] = (std::max)(src[width - 1], src[width - 2]);
+    dst[width - 1] = (std::max) (src[width - 1], src[width - 2]);
   }
 }
 
@@ -42,17 +42,17 @@ void max1x3(const T* src, T* dst, const int width, const int height) {
     return;
   }
   for (int x = 0; x < width; ++x) {
-    dst[x] = (std::max)(src[x], src[x + width]);
+    dst[x] = (std::max) (src[x], src[x + width]);
   }
   const T* pSrc = src + width;
   T* pDst = dst + width;
   for (int y = 1; y < height - 1; ++y, pSrc += width, pDst += width) {
     for (int x = 0; x < width; ++x) {
-      pDst[x] = (std::max)(pSrc[x - width], (std::max)(pSrc[x], pSrc[x + width]));
+      pDst[x] = (std::max) (pSrc[x - width], (std::max) (pSrc[x], pSrc[x + width]));
     }
   }
   for (int x = 0; x < width; ++x) {
-    pDst[x] = (std::max)(pSrc[x], pSrc[x - width]);
+    pDst[x] = (std::max) (pSrc[x], pSrc[x - width]);
   }
 }
 

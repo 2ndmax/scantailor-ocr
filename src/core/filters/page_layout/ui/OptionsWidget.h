@@ -6,6 +6,8 @@
 
 #include <UnitsListener.h>
 
+#include <filters/page_layout/ui/AlignmentControls.h>
+#include <filters/page_layout/ui/MarginPair.h>
 #include <QIcon>
 #include <QPalette>
 #include <QPointer>
@@ -13,14 +15,12 @@
 #include <QWidget>
 #include <memory>
 #include <set>
-#include <filters/page_layout/ui/AlignmentControls.h>
-#include <filters/page_layout/ui/MarginPair.h>
 
 #include "../Alignment.h"
-#include "PageOptionsWidget.h"
 #include "ImageMetadata.h"
 #include "Margins.h"
 #include "PageId.h"
+#include "PageOptionsWidget.h"
 #include "ui_OptionsWidget.h"
 
 class QComboBox;

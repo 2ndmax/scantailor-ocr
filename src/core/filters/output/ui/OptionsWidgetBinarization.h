@@ -34,7 +34,7 @@ class OptionsWidgetBinarization : public QWidget {
 
  private:
   template <typename T>
-  void store(T BlackWhiteOptions::MethodValues::*field, T value);
+  void store(T BlackWhiteOptions::MethodValues::* field, T value);
 
   std::shared_ptr<Settings> m_settings;
   BinarizationMethod m_method;

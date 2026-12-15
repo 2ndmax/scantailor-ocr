@@ -5,9 +5,9 @@
 
 #include <algorithm>
 #include <cassert>
-#include <string>
 #include <cmath>
 #include <stdexcept>
+#include <string>
 
 #include "BinaryImage.h"
 #include "GrayImage.h"
@@ -335,8 +335,8 @@ void dilateOrErodeBrick(BinaryImage& dst,
                            0, brick.minY(), 1, brick.height(), !spreadingColor, false);
   } else {
     BinaryImage tmp(tmpArea.size());
-    spreadInDirection<Rop>(tmp, tmpCs, tmpImageRect, src, srcCs, tmpImages, tmpCs, tmpImageRect.size(), brick.minX(),
-                           1, brick.minY(), 0, brick.width(), !spreadingColor, true);
+    spreadInDirection<Rop>(tmp, tmpCs, tmpImageRect, src, srcCs, tmpImages, tmpCs, tmpImageRect.size(), brick.minX(), 1,
+                           brick.minY(), 0, brick.width(), !spreadingColor, true);
 
     spreadInDirection<Rop>(dst, dstCs, dstRelevantRect, tmp, tmpCs, tmpImages, tmpCs, tmpImageRect.size(), 0, 0, 0, 1,
                            brick.height(), !spreadingColor, false);
@@ -515,8 +515,8 @@ enum class Operation { Open, Close };
 BinaryImage openOrClose(const BinaryImage& src, const Brick& brick, const QRect& area, BWColor outside, Operation op) {
   const bool opening = op == Operation::Open;
   // Limit the first pass to pixels that can affect the requested output.
-  QRect tmpArea = outside == (opening ? WHITE : BLACK) ? shrinkByBrick(src.rect(), brick)
-                                                      : extendByBrick(src.rect(), brick);
+  QRect tmpArea
+      = outside == (opening ? WHITE : BLACK) ? shrinkByBrick(src.rect(), brick) : extendByBrick(src.rect(), brick);
   if (!tmpArea.isEmpty()) {
     tmpArea = extendByBrick(area, brick).intersected(tmpArea);
   }

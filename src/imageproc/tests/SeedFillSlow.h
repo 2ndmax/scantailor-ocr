@@ -17,16 +17,16 @@ namespace detail_slow {
 
 inline void seedFillGrayHorLine(uint8_t* seed, const uint8_t* mask, const int lineLen) {
   assert(lineLen > 0);
-  *seed = (std::max)(*seed, *mask);
+  *seed = (std::max) (*seed, *mask);
   for (int i = 1; i < lineLen; ++i) {
     ++seed;
     ++mask;
-    *seed = (std::max)(*mask, (std::min)(*seed, seed[-1]));
+    *seed = (std::max) (*mask, (std::min) (*seed, seed[-1]));
   }
   for (int i = 1; i < lineLen; ++i) {
     --seed;
     --mask;
-    *seed = (std::max)(*mask, (std::min)(*seed, seed[1]));
+    *seed = (std::max) (*mask, (std::min) (*seed, seed[1]));
   }
 }
 
@@ -36,16 +36,16 @@ inline void seedFillGrayVertLine(uint8_t* seed,
                                  const int maskStride,
                                  const int lineLen) {
   assert(lineLen > 0);
-  *seed = (std::max)(*seed, *mask);
+  *seed = (std::max) (*seed, *mask);
   for (int i = 1; i < lineLen; ++i) {
     seed += seedStride;
     mask += maskStride;
-    *seed = (std::max)(*mask, (std::min)(*seed, seed[-seedStride]));
+    *seed = (std::max) (*mask, (std::min) (*seed, seed[-seedStride]));
   }
   for (int i = 1; i < lineLen; ++i) {
     seed -= seedStride;
     mask -= maskStride;
-    *seed = (std::max)(*mask, (std::min)(*seed, seed[seedStride]));
+    *seed = (std::max) (*mask, (std::min) (*seed, seed[seedStride]));
   }
 }
 
@@ -62,7 +62,7 @@ inline uint8_t seedFillGray4SlowIteration(GrayImage& seed, const GrayImage& mask
   for (int y = 0; y < h; ++y) {
     uint8_t prevPixel = 0xff;
     for (int x = 0; x < w; ++x) {
-      const uint8_t pixel = (std::max)(maskLine[x], (std::min)(prevPixel, (std::min)(seedLine[x], prevLine[x])));
+      const uint8_t pixel = (std::max) (maskLine[x], (std::min) (prevPixel, (std::min) (seedLine[x], prevLine[x])));
       modified |= seedLine[x] ^ pixel;
       seedLine[x] = pixel;
       prevPixel = pixel;
@@ -79,7 +79,7 @@ inline uint8_t seedFillGray4SlowIteration(GrayImage& seed, const GrayImage& mask
   for (int y = h - 1; y >= 0; --y) {
     uint8_t prevPixel = 0xff;
     for (int x = w - 1; x >= 0; --x) {
-      const uint8_t pixel = (std::max)(maskLine[x], (std::min)(prevPixel, (std::min)(seedLine[x], prevLine[x])));
+      const uint8_t pixel = (std::max) (maskLine[x], (std::min) (prevPixel, (std::min) (seedLine[x], prevLine[x])));
       modified |= seedLine[x] ^ pixel;
       seedLine[x] = pixel;
       prevPixel = pixel;
@@ -110,24 +110,23 @@ inline uint8_t seedFillGray8SlowIteration(GrayImage& seed, const GrayImage& mask
   }
 
   for (int x = 0; x < w; ++x) {
-    seedLine[x] = (std::max)(seedLine[x], maskLine[x]);
+    seedLine[x] = (std::max) (seedLine[x], maskLine[x]);
   }
 
   for (int y = 0; y < h; ++y) {
     int x = 0;
-    uint8_t pixel = (std::max)(maskLine[x], (std::min)(seedLine[x], (std::min)(prevLine[x], prevLine[x + 1])));
+    uint8_t pixel = (std::max) (maskLine[x], (std::min) (seedLine[x], (std::min) (prevLine[x], prevLine[x + 1])));
     modified |= seedLine[x] ^ pixel;
     seedLine[x] = pixel;
     while (++x < w - 1) {
-      pixel = (std::max)(
-          maskLine[x],
-          (std::min)((std::min)((std::min)(seedLine[x], seedLine[x - 1]), (std::min)(prevLine[x], prevLine[x - 1])),
-                     prevLine[x + 1]));
+      pixel = (std::max) (maskLine[x], (std::min) ((std::min) ((std::min) (seedLine[x], seedLine[x - 1]),
+                                                               (std::min) (prevLine[x], prevLine[x - 1])),
+                                                   prevLine[x + 1]));
       modified |= seedLine[x] ^ pixel;
       seedLine[x] = pixel;
     }
-    pixel = (std::max)(maskLine[x],
-                       (std::min)((std::min)(seedLine[x], seedLine[x - 1]), (std::min)(prevLine[x], prevLine[x - 1])));
+    pixel = (std::max) (maskLine[x], (std::min) ((std::min) (seedLine[x], seedLine[x - 1]),
+                                                 (std::min) (prevLine[x], prevLine[x - 1])));
     modified |= seedLine[x] ^ pixel;
     seedLine[x] = pixel;
 
@@ -142,19 +141,18 @@ inline uint8_t seedFillGray8SlowIteration(GrayImage& seed, const GrayImage& mask
 
   for (int y = h - 1; y >= 0; --y) {
     int x = w - 1;
-    uint8_t pixel = (std::max)(maskLine[x], (std::min)(seedLine[x], (std::min)(prevLine[x], prevLine[x - 1])));
+    uint8_t pixel = (std::max) (maskLine[x], (std::min) (seedLine[x], (std::min) (prevLine[x], prevLine[x - 1])));
     modified |= seedLine[x] ^ pixel;
     seedLine[x] = pixel;
     while (--x > 0) {
-      pixel = (std::max)(
-          maskLine[x],
-          (std::min)((std::min)((std::min)(seedLine[x], seedLine[x + 1]), (std::min)(prevLine[x], prevLine[x + 1])),
-                     prevLine[x - 1]));
+      pixel = (std::max) (maskLine[x], (std::min) ((std::min) ((std::min) (seedLine[x], seedLine[x + 1]),
+                                                               (std::min) (prevLine[x], prevLine[x + 1])),
+                                                   prevLine[x - 1]));
       modified |= seedLine[x] ^ pixel;
       seedLine[x] = pixel;
     }
-    pixel = (std::max)(maskLine[x],
-                       (std::min)((std::min)(seedLine[x], seedLine[x + 1]), (std::min)(prevLine[x], prevLine[x + 1])));
+    pixel = (std::max) (maskLine[x], (std::min) ((std::min) (seedLine[x], seedLine[x + 1]),
+                                                 (std::min) (prevLine[x], prevLine[x + 1])));
     modified |= seedLine[x] ^ pixel;
     seedLine[x] = pixel;
 

@@ -18,11 +18,10 @@ class Grid {
 
   Grid(int width, int height, int padding)
       : m_storage(checkedStorageLen(width, height, padding)),
-        m_dataOffset(m_storage.empty()
-                         ? 0
-                         : (static_cast<size_t>(width) + static_cast<size_t>(padding) * 2)
-                                   * static_cast<size_t>(padding)
-                               + static_cast<size_t>(padding)),
+        m_dataOffset(m_storage.empty() ? 0
+                                       : (static_cast<size_t>(width) + static_cast<size_t>(padding) * 2)
+                                                 * static_cast<size_t>(padding)
+                                             + static_cast<size_t>(padding)),
         m_width(width),
         m_height(height),
         m_stride(static_cast<int>(static_cast<size_t>(width) + static_cast<size_t>(padding) * 2)),

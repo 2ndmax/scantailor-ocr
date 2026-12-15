@@ -277,8 +277,8 @@ void OptionsWidget::equalizeIlluminationToggled(const bool checked) {
   } else {
     if (m_options.colorParams.colorMode() == MIXED) {
       // The color setting is kept; it only applies together with this one (see RenderParams).
-      equalizeIlluminationColorCB->setChecked(
-          checked && m_options.colorParams.colorCommonOptions().normalizeIllumination());
+      equalizeIlluminationColorCB->setChecked(checked
+                                              && m_options.colorParams.colorCommonOptions().normalizeIllumination());
       equalizeIlluminationColorCB->setEnabled(checked);
     }
     mutateBlackWhite([checked](BlackWhiteOptions& bw) { bw.setNormalizeIllumination(checked); });
@@ -519,7 +519,8 @@ void OptionsWidget::updateColorsDisplay() {
     const QSignalBlocker shapeBlocker(pictureShapeSelector);
     const QSignalBlocker sensitivityBlocker(pictureShapeSensitivitySB);
     const QSignalBlocker higherBlocker(higherSearchSensitivityCB);
-    pictureShapeSelector->setCurrentIndex(pictureShapeSelector->findData(m_options.pictureShapeOptions.getPictureShape()));
+    pictureShapeSelector->setCurrentIndex(
+        pictureShapeSelector->findData(m_options.pictureShapeOptions.getPictureShape()));
     pictureShapeSensitivitySB->setValue(m_options.pictureShapeOptions.getSensitivity());
     pictureShapeSensitivityOptions->setEnabled(m_options.pictureShapeOptions.getPictureShape() == RECTANGULAR_SHAPE);
     higherSearchSensitivityCB->setChecked(m_options.pictureShapeOptions.isHigherSearchSensitivity());
@@ -549,8 +550,8 @@ void OptionsWidget::updateDewarpingDisplay() {
   // Straight lines have no curvature for the depth perception to work on.
   depthPerceptionPanel->setEnabled((mode != OFF) && (mode != TRAPEZOID));
   evenOutLetterWidthsCB->setEnabled(mode != OFF);
-  dewarpingNotFoundLabel->setVisible(
-      m_options.dewarpingOptions.noModelFound() && ((mode == AUTO) || (mode == TRAPEZOID)));
+  dewarpingNotFoundLabel->setVisible(m_options.dewarpingOptions.noModelFound()
+                                     && ((mode == AUTO) || (mode == TRAPEZOID)));
 
   {
     const QSignalBlocker dewarpingBlocker(dewarpingCB);
@@ -895,11 +896,13 @@ void OptionsWidget::connectDewarpingAndDespeckle() {
     });
   });
   m_links.bind(dewarpingMethodBox, &QComboBox::activated, this, [this, mutateDewarping] {
-    mutateDewarping(
-        [this](DewarpingOptions& opt) { opt.setDewarpingMode(DewarpingMethodBox::selectedMethod(dewarpingMethodBox)); });
+    mutateDewarping([this](DewarpingOptions& opt) {
+      opt.setDewarpingMode(DewarpingMethodBox::selectedMethod(dewarpingMethodBox));
+    });
   });
-  m_links.bind(dewarpingPostDeskewCB, &QAbstractButton::clicked, this,
-               [mutateDewarping](bool checked) { mutateDewarping([checked](DewarpingOptions& o) { o.setPostDeskew(checked); }); });
+  m_links.bind(dewarpingPostDeskewCB, &QAbstractButton::clicked, this, [mutateDewarping](bool checked) {
+    mutateDewarping([checked](DewarpingOptions& o) { o.setPostDeskew(checked); });
+  });
   m_links.bind(evenOutLetterWidthsCB, &QAbstractButton::clicked, this, [mutateDewarping](bool checked) {
     mutateDewarping([checked](DewarpingOptions& o) { o.setEvenOutLetterWidths(checked); });
   });
@@ -943,7 +946,8 @@ void OptionsWidget::connectDewarpingAndDespeckle() {
   });
   m_links.bind(applyDespeckleButton, &QAbstractButton::clicked, this, [this] {
     openApplyDialog(tr("Apply Despeckling"), [this](const std::set<PageId>& pages) {
-      applyToPages(pages, [this](const PageId& pageId) { m_settings->setDespeckleLevel(pageId, m_options.despeckleLevel); });
+      applyToPages(pages,
+                   [this](const PageId& pageId) { m_settings->setDespeckleLevel(pageId, m_options.despeckleLevel); });
     });
   });
 }
@@ -969,7 +973,8 @@ void OptionsWidget::setupUiConnections() {
   m_links.bind(dpiSelector, &QComboBox::activated, this, onDpiEdited);
   m_links.bind(dpiSelector->lineEdit(), &QLineEdit::editingFinished, this, onDpiEdited);
   m_links.bind(applyDpiButton, &QAbstractButton::clicked, this, [this] {
-    openApplyDialog(tr("Apply Output Resolution"), [this](const std::set<PageId>& pages) { dpiChanged(pages, m_options.dpi); });
+    openApplyDialog(tr("Apply Output Resolution"),
+                    [this](const std::set<PageId>& pages) { dpiChanged(pages, m_options.dpi); });
   });
 
   connectColorControls();
@@ -994,8 +999,8 @@ void OptionsWidget::setupUiConnections() {
   });
   m_links.bind(applySplittingButton, &QAbstractButton::clicked, this, [this] {
     openApplyDialog(tr("Apply Splitting"), [this](const std::set<PageId>& pages) {
-      applyToPages(pages,
-                   [this](const PageId& pageId) { m_settings->setSplittingOptions(pageId, m_options.splittingOptions); });
+      applyToPages(
+          pages, [this](const PageId& pageId) { m_settings->setSplittingOptions(pageId, m_options.splittingOptions); });
     });
   });
 

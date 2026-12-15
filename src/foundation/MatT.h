@@ -28,7 +28,8 @@ class MatT {
 
   template <typename OT>
   explicit MatT(size_t rows, size_t cols, const OT* data) : m_rows(rows), m_cols(cols), m_data(rows * cols) {
-    for (size_t i = 0; i < m_data.size(); ++i) m_data[i] = static_cast<T>(data[i]);
+    for (size_t i = 0; i < m_data.size(); ++i)
+      m_data[i] = static_cast<T>(data[i]);
   }
 
   MatT(const MatT& other) = default;
@@ -60,18 +61,21 @@ class MatT {
 
   MatT& operator+=(const MatT& rhs) {
     assert(m_rows == rhs.m_rows && m_cols == rhs.m_cols);
-    for (size_t i = 0; i < m_data.size(); ++i) m_data[i] += rhs.m_data[i];
+    for (size_t i = 0; i < m_data.size(); ++i)
+      m_data[i] += rhs.m_data[i];
     return *this;
   }
 
   MatT& operator-=(const MatT& rhs) {
     assert(m_rows == rhs.m_rows && m_cols == rhs.m_cols);
-    for (size_t i = 0; i < m_data.size(); ++i) m_data[i] -= rhs.m_data[i];
+    for (size_t i = 0; i < m_data.size(); ++i)
+      m_data[i] -= rhs.m_data[i];
     return *this;
   }
 
   MatT& operator*=(T scalar) {
-    for (T& v : m_data) v *= scalar;
+    for (T& v : m_data)
+      v *= scalar;
     return *this;
   }
 

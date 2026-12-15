@@ -62,7 +62,8 @@ class StageUi : public AbstractFilterUi {
 
   struct QObjectDeleteLater {
     void operator()(QObject* obj) const {
-      if (obj) obj->deleteLater();
+      if (obj)
+        obj->deleteLater();
     }
   };
   std::unique_ptr<Widget, QObjectDeleteLater> m_options;

@@ -1464,7 +1464,8 @@ void emitStageProgressJson(const OutputFileNameGenerator& outFileNameGen,
                            const StageSequence::PageProgress& p,
                            int& lastProgressPassFilterIdx,
                            QTextStream& progressJson) {
-  const QString step = CommandLineRun::Options::stepName(static_cast<CommandLineRun::Options::LastStep>(p.lastFilterIdx));
+  const QString step
+      = CommandLineRun::Options::stepName(static_cast<CommandLineRun::Options::LastStep>(p.lastFilterIdx));
   if (p.lastFilterIdx != lastProgressPassFilterIdx) {
     lastProgressPassFilterIdx = p.lastFilterIdx;
     QJsonObject passStart;
@@ -1981,7 +1982,7 @@ QString CommandLineRun::Options::stepName(const LastStep step) {
     return QStringLiteral("export");
   }
   return step >= FIX_ORIENTATION && step <= OUTPUT ? PreviewRenderer::stepName(static_cast<PreviewRenderer::Step>(step))
-                                                  : QString();
+                                                   : QString();
 }
 
 bool CommandLineRun::Options::parseLastStep(const QString& name, LastStep* step) {

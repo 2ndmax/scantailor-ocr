@@ -198,7 +198,8 @@ void horizontalSobel(const int width,
                      DstIt dst,
                      const int dstStride,
                      DstWriter dstWriter) {
-  if ((width <= 0) || (height <= 0)) return;
+  if ((width <= 0) || (height <= 0))
+    return;
   detail::sobelSmooth1D<T>(width, height, src, 1, srcStride, srcReader, tmp, 1, tmpStride, tmpWriter);
   detail::sobelDiff1D<T>(height, width, tmp, tmpStride, 1, tmpReader, dst, dstStride, 1, dstWriter);
 }
@@ -223,7 +224,8 @@ void verticalSobel(const int width,
                    DstIt dst,
                    const int dstStride,
                    DstWriter dstWriter) {
-  if ((width <= 0) || (height <= 0)) return;
+  if ((width <= 0) || (height <= 0))
+    return;
   detail::sobelSmooth1D<T>(height, width, src, srcStride, 1, srcReader, tmp, tmpStride, 1, tmpWriter);
   detail::sobelDiff1D<T>(width, height, tmp, 1, tmpStride, tmpReader, dst, 1, dstStride, dstWriter);
 }

@@ -78,8 +78,10 @@ bool OutputParams::isUpToDate(const OutputImageParams& newOutputImageParams,
     return fileMatches(QFileInfo(QDir(dir).absoluteFilePath(outFileInfo.fileName())), stored);
   };
 
-  if (!m_outputImageParams.matches(newOutputImageParams) || !PictureZoneComparator::equal(m_pictureZones, newPictureZones)
-      || !FillZoneComparator::equal(m_fillZones, newFillZones) || !m_sourceFileParams.matches(OutputFileParams(sourceFileInfo))) {
+  if (!m_outputImageParams.matches(newOutputImageParams)
+      || !PictureZoneComparator::equal(m_pictureZones, newPictureZones)
+      || !FillZoneComparator::equal(m_fillZones, newFillZones)
+      || !m_sourceFileParams.matches(OutputFileParams(sourceFileInfo))) {
     return false;
   }
   if (checkAutomask && !subfileMatches(Utils::automaskDir(outDir), m_automaskFileParams)) {

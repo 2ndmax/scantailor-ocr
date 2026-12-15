@@ -250,9 +250,8 @@ QImage ConnectivityMap::visualized(QColor bgColor) const {
   bgColor.setBlueF(bgColor.blueF() * bgColor.alphaF());
   const uint32_t* const src = m_plainData;
   const int stride = m_stride;
-  return detail::visualizeLabels(m_size, bgColor.rgba(), [src, stride](int x, int y) {
-    return src[static_cast<size_t>(y) * stride + x];
-  });
+  return detail::visualizeLabels(m_size, bgColor.rgba(),
+                                 [src, stride](int x, int y) { return src[static_cast<size_t>(y) * stride + x]; });
 }  // ConnectivityMap::visualized
 
 void ConnectivityMap::copyFromInfluenceMap(const InfluenceMap& imap) {
@@ -339,8 +338,8 @@ void ConnectivityMap::spreadMinImpl() {
       if constexpr (Conn == CONN4) {
         line[x] = std::min(prevLine[x], std::min(line[x - 1], line[x]));
       } else {
-        line[x]
-            = std::min(std::min(std::min(prevLine[x - 1], prevLine[x]), std::min(prevLine[x + 1], line[x - 1])), line[x]);
+        line[x] = std::min(std::min(std::min(prevLine[x - 1], prevLine[x]), std::min(prevLine[x + 1], line[x - 1])),
+                           line[x]);
       }
     }
   }

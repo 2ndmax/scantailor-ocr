@@ -17,9 +17,8 @@ class ApplyDialog : public QDialog, private Ui::ApplyDialog {
   Q_OBJECT
  public:
   ApplyDialog(QWidget* parent, const PageId& page, const PageSelectionAccessor& selection) : QDialog(parent) {
-    core::setupApplyDialog<Ui::ApplyDialog>(this, *this, page, selection, [this] {
-      emit accepted(scopeGroupBox->pagesToApply());
-    });
+    core::setupApplyDialog<Ui::ApplyDialog>(this, *this, page, selection,
+                                            [this] { emit accepted(scopeGroupBox->pagesToApply()); });
   }
 
  signals:

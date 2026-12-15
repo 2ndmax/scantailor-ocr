@@ -35,7 +35,8 @@ OutputImageParams::OutputImageParams(const QDomElement& el)
       m_partialXform(el.namedItem("partial-xform").toElement()),
       // Cache entries describe what was rendered. Keep raw DPI and level instead of
       // substituting the defaults used when loading editable page settings.
-      m_params(Dpi(el.namedItem("dpi").toElement()), ColorParams(el.namedItem("color-params").toElement()),
+      m_params(Dpi(el.namedItem("dpi").toElement()),
+               ColorParams(el.namedItem("color-params").toElement()),
                SplittingOptions(el.namedItem("splitting").toElement()),
                PictureShapeOptions(el.namedItem("picture-shape-options").toElement()),
                dewarping::DistortionModel(el.namedItem("distortion-model").toElement()),

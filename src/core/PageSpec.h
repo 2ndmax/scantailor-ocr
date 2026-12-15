@@ -26,7 +26,9 @@ class FilePattern {
 };
 
 // Append all matches. A repeated target still counts as a match.
-bool matchPages(const PageSequence& pages, const QString& file, std::optional<PageId::SubPage> side,
+bool matchPages(const PageSequence& pages,
+                const QString& file,
+                std::optional<PageId::SubPage> side,
                 std::set<PageId>* result);
 bool matchImages(const PageSequence& images, const QString& file, std::optional<int> page, std::set<ImageId>* result);
 

@@ -563,8 +563,7 @@ void detail::Processor::completeMixedBinarization(QImage& image,
 
   if (!m_renderParams.normalizeIlluminationColor()) {
     m_outsideBackgroundColor = BackgroundColorCalculator::calcDominantBackgroundColor(
-        m_images.colorOriginal ? m_images.inputOrigImage : m_images.inputGrayImage,
-        m_geometry.outCropAreaInOriginalCs);
+        m_images.colorOriginal ? m_images.inputOrigImage : m_images.inputGrayImage, m_geometry.outCropAreaInOriginalCs);
     image = unnormalizedImage();
     applyEnhancementFilters(image);
     m_inputs.status.throwIfCancelled();
@@ -830,11 +829,10 @@ QImage detail::Processor::prepareForBinarization(const QImage& image) const {
   return prepared;
 }
 
-OutputImage detail::Processor::produceBinaryOutput(
-    BinaryImage bwContent,
-    const QImage& colorImage,
-    const ZoneSet& fillZones,
-    const std::function<QPointF(const QPointF&)>& origToOutput) const {
+OutputImage detail::Processor::produceBinaryOutput(BinaryImage bwContent,
+                                                   const QImage& colorImage,
+                                                   const ZoneSet& fillZones,
+                                                   const std::function<QPointF(const QPointF&)>& origToOutput) const {
   if (!m_renderParams.needColorSegmentation()) {
     if (!m_images.blackOnWhite) {
       bwContent.invert();

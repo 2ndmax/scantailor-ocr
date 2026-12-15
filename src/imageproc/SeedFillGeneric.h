@@ -188,12 +188,13 @@ void seedFillImpl(SpreadOp spreadOp,
       int x = 0;
       seedLine[x] = maskOp(maskLine[x], spreadOp(seedLine[x], spreadOp(prevLine[x], prevLine[x + 1])));
       while (++x < w - 1) {
-        seedLine[x] = maskOp(
-            maskLine[x], spreadOp(spreadOp(spreadOp(seedLine[x], seedLine[x - 1]), spreadOp(prevLine[x], prevLine[x - 1])),
-                                  prevLine[x + 1]));
+        seedLine[x]
+            = maskOp(maskLine[x],
+                     spreadOp(spreadOp(spreadOp(seedLine[x], seedLine[x - 1]), spreadOp(prevLine[x], prevLine[x - 1])),
+                              prevLine[x + 1]));
       }
-      seedLine[x]
-          = maskOp(maskLine[x], spreadOp(spreadOp(seedLine[x], seedLine[x - 1]), spreadOp(prevLine[x], prevLine[x - 1])));
+      seedLine[x] = maskOp(maskLine[x],
+                           spreadOp(spreadOp(seedLine[x], seedLine[x - 1]), spreadOp(prevLine[x], prevLine[x - 1])));
       prevLine = seedLine;
     }
   }

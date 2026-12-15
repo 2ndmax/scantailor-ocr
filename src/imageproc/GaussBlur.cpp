@@ -81,7 +81,8 @@ GrayImage gaussBlur(const GrayImage& src, float hSigma, float vSigma) {
   GrayImage dst(src.size());
   gaussBlurGeneric(
       src.size(), hSigma, vSigma, src.data(), src.stride(), [](const uint8_t v) { return static_cast<float>(v); },
-      dst.data(), dst.stride(), [](uint8_t& dstPx, const float value) {
+      dst.data(), dst.stride(),
+      [](uint8_t& dstPx, const float value) {
         const double d = static_cast<double>(value);
         dstPx = !(d >= 0.0) ? 0 : (d > 255.0 ? 255 : static_cast<uint8_t>(std::floor(d + 0.5)));
       });

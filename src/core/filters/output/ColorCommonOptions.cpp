@@ -92,8 +92,8 @@ bool ColorCommonOptions::operator==(const ColorCommonOptions& other) const {
     return std::tie(o.m_normalizeIllumination, o.m_grayscaleOutput, o.m_fillMargins, o.m_fillOffcut,
                     o.m_fillOutsidePageBox, o.m_fillingColor, o.m_posterizationOptions, o.m_wienerCoef,
                     o.m_wienerWindowSize, o.m_subtractBackgroundCoef, o.m_subtractBackgroundRadius,
-                    o.m_subtractBackgroundWhite, o.m_chromaDenoise, o.m_chromaRadius, o.m_chromaGrayLimit,
-                    o.m_knnCoef, o.m_knnRadius, o.m_sharpenCoef, o.m_sharpenRadius);
+                    o.m_subtractBackgroundWhite, o.m_chromaDenoise, o.m_chromaRadius, o.m_chromaGrayLimit, o.m_knnCoef,
+                    o.m_knnRadius, o.m_sharpenCoef, o.m_sharpenRadius);
   };
   return fields(*this) == fields(other);
 }

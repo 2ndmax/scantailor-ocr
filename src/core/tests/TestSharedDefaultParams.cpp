@@ -112,8 +112,8 @@ BOOST_AUTO_TEST_CASE(address_stability_across_new_and_load_project_and_load_defa
   profileB.selectContent = DefaultParams::SelectContentParams(QSizeF(195.0, 275.0), true, MODE_AUTO, false);
   profileB.selectContent.detectionOptions = select_content::DetectionOptions(88, 22, true);
   profileB.pageLayout = DefaultParams::PageLayoutParams(
-      Margins(14.0, 8.0, 16.0, 12.0),
-      page_layout::Alignment(page_layout::Alignment::TOP, page_layout::Alignment::LEFT), true);
+      Margins(14.0, 8.0, 16.0, 12.0), page_layout::Alignment(page_layout::Alignment::TOP, page_layout::Alignment::LEFT),
+      true);
   stages.startNewProject(profileB);
   BOOST_CHECK_EQUAL(stages.deskewFilter()->defaultParams().get(), initialDeskewAddr);
   BOOST_CHECK_EQUAL(stages.selectContentFilter()->defaultParams().get(), initialScAddr);

@@ -353,8 +353,8 @@ BOOST_AUTO_TEST_CASE(frozen_early_and_output_options_vs_live_page_settings) {
       BOOST_REQUIRE(!files.front().imageInfo().empty());
       const QString outDir = dir.filePath(QStringLiteral("out"));
       BOOST_REQUIRE(QDir().mkpath(outDir));
-      return ProjectSession::createNew(ProjectPages::createNew(files, defaults.pageSplit.pageOrder),
-                                       outDir, QString(), defaults);
+      return ProjectSession::createNew(ProjectPages::createNew(files, defaults.pageSplit.pageOrder), outDir, QString(),
+                                       defaults);
     };
 
     const ProjectSession sessA = makeWhiteOnBlack(dirA, true);
@@ -393,8 +393,8 @@ BOOST_AUTO_TEST_CASE(frozen_early_and_output_options_vs_live_page_settings) {
       const std::vector<ImageFileInfo> files{saveTopEdgeSkewScan(dir.filePath(QStringLiteral("top.png")), 300)};
       const QString outDir = dir.filePath(QStringLiteral("out"));
       BOOST_REQUIRE(QDir().mkpath(outDir));
-      return ProjectSession::createNew(ProjectPages::createNew(files, defaults.pageSplit.pageOrder),
-                                       outDir, QString(), defaults);
+      return ProjectSession::createNew(ProjectPages::createNew(files, defaults.pageSplit.pageOrder), outDir, QString(),
+                                       defaults);
     };
 
     const ProjectSession sessA = makeSession(dirA, 25);
@@ -434,8 +434,8 @@ BOOST_AUTO_TEST_CASE(frozen_early_and_output_options_vs_live_page_settings) {
       const std::vector<ImageFileInfo> files{saveTopEdgeSkewScan(dir.filePath(QStringLiteral("top.png")), 300)};
       const QString outDir = dir.filePath(QStringLiteral("out"));
       BOOST_REQUIRE(QDir().mkpath(outDir));
-      return ProjectSession::createNew(ProjectPages::createNew(files, defaults.pageSplit.pageOrder),
-                                       outDir, QString(), defaults);
+      return ProjectSession::createNew(ProjectPages::createNew(files, defaults.pageSplit.pageOrder), outDir, QString(),
+                                       defaults);
     };
     const ProjectSession sessTop = makeDeskewSession(dirTop, deskew::DETECT_TOP_EDGE, true);
     const ProjectSession sessContent = makeDeskewSession(dirContent, deskew::DETECT_CONTENT, false);

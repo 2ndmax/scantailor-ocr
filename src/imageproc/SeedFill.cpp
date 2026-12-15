@@ -51,7 +51,8 @@ void seedFillIteration(BinaryImage& seed, const BinaryImage& mask) {
       if constexpr (Conn == CONN8) {
         word |= (word << 1) | (word >> 1);
         word |= seedLine[i] | (prevWord << 31);
-        if (i < lastWordIdx) word |= prevLine[i + 1] >> 31;
+        if (i < lastWordIdx)
+          word |= prevLine[i + 1] >> 31;
       } else {
         word |= seedLine[i] | (prevWord << 31);
       }
@@ -78,7 +79,8 @@ void seedFillIteration(BinaryImage& seed, const BinaryImage& mask) {
       if constexpr (Conn == CONN8) {
         word |= (word << 1) | (word >> 1);
         word |= seedLine[i] | (prevWord >> 31);
-        if (i > 0) word |= prevLine[i - 1] << 31;
+        if (i > 0)
+          word |= prevLine[i - 1] << 31;
       } else {
         word |= seedLine[i] | (prevWord >> 31);
       }

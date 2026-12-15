@@ -26,7 +26,8 @@ class VecT {
 
   template <typename OT>
   explicit VecT(size_t size, const OT* data) : m_data(size) {
-    for (size_t i = 0; i < size; ++i) m_data[i] = static_cast<T>(data[i]);
+    for (size_t i = 0; i < size; ++i)
+      m_data[i] = static_cast<T>(data[i]);
   }
 
   template <typename OT>
@@ -40,18 +41,21 @@ class VecT {
 
   VecT& operator+=(const VecT& rhs) {
     assert(m_data.size() == rhs.m_data.size());
-    for (size_t i = 0; i < m_data.size(); ++i) m_data[i] += rhs.m_data[i];
+    for (size_t i = 0; i < m_data.size(); ++i)
+      m_data[i] += rhs.m_data[i];
     return *this;
   }
 
   VecT& operator-=(const VecT& rhs) {
     assert(m_data.size() == rhs.m_data.size());
-    for (size_t i = 0; i < m_data.size(); ++i) m_data[i] -= rhs.m_data[i];
+    for (size_t i = 0; i < m_data.size(); ++i)
+      m_data[i] -= rhs.m_data[i];
     return *this;
   }
 
   VecT& operator*=(T scalar) {
-    for (T& v : m_data) v *= scalar;
+    for (T& v : m_data)
+      v *= scalar;
     return *this;
   }
 

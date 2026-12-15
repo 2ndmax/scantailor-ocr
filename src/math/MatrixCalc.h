@@ -52,7 +52,8 @@ class DynamicPool {
     if (numElements > m_remaining) {
       constexpr size_t kFactor = 3;
       constexpr size_t kLimit = 256;
-      const size_t chunkSize = numElements == 0 ? kLimit : numElements * ((std::min)(kLimit / numElements, kFactor) + 1);
+      const size_t chunkSize
+          = numElements == 0 ? kLimit : numElements * ((std::min) (kLimit / numElements, kFactor) + 1);
       m_chunks.push_back(std::make_unique<T[]>(chunkSize));
       m_next = m_chunks.back().get();
       m_remaining = chunkSize;

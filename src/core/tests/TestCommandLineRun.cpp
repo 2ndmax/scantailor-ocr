@@ -3132,9 +3132,8 @@ BOOST_AUTO_TEST_CASE(test_project_info_missing_dpi_and_json_failure_types) {
 
     const std::vector<ImageFileInfo> files{Tests::saveTextPageScan(dir.filePath("page.png"), 300)};
     const DefaultParams startValues;
-    const ProjectSession session
-        = ProjectSession::createNew(ProjectPages::createNew(files, startValues.pageSplit.pageOrder),
-                                    blockerOut, QString(), startValues);
+    const ProjectSession session = ProjectSession::createNew(
+        ProjectPages::createNew(files, startValues.pageSplit.pageOrder), blockerOut, QString(), startValues);
     const QString projectFile = dir.filePath("blocked.ScanTailor");
     BOOST_REQUIRE(session.write(projectFile));
 
@@ -6406,9 +6405,8 @@ BOOST_AUTO_TEST_CASE(test_project_mode_dpi_repair) {
     const QString outDir = dir.filePath("out");
     QDir().mkpath(outDir);
     const DefaultParams startValues;
-    const ProjectSession session
-        = ProjectSession::createNew(ProjectPages::createNew(files, startValues.pageSplit.pageOrder),
-                                    outDir, QString(), startValues);
+    const ProjectSession session = ProjectSession::createNew(
+        ProjectPages::createNew(files, startValues.pageSplit.pageOrder), outDir, QString(), startValues);
     const QString projectFile = dir.filePath("project.ScanTailor");
     return session.write(projectFile) ? projectFile : QString();
   };
@@ -6665,8 +6663,7 @@ BOOST_AUTO_TEST_CASE(test_insert_image_positions_and_empty_project) {
   BOOST_REQUIRE(QDir().mkpath(outDir));
   const DefaultParams startValues;
   const ProjectSession session = ProjectSession::createNew(
-      ProjectPages::createNew(initialFiles, startValues.pageSplit.pageOrder), outDir, QString(),
-      startValues);
+      ProjectPages::createNew(initialFiles, startValues.pageSplit.pageOrder), outDir, QString(), startValues);
   const QString projectFile = dir.filePath(QStringLiteral("project.ScanTailor"));
   BOOST_REQUIRE(session.write(projectFile));
 
@@ -6804,8 +6801,7 @@ BOOST_AUTO_TEST_CASE(test_insert_multipage_tiff_and_duplicate_rejection) {
   BOOST_REQUIRE(QDir().mkpath(outDir));
   const DefaultParams startValues;
   const ProjectSession session = ProjectSession::createNew(
-      ProjectPages::createNew(initialFiles, startValues.pageSplit.pageOrder), outDir, QString(),
-      startValues);
+      ProjectPages::createNew(initialFiles, startValues.pageSplit.pageOrder), outDir, QString(), startValues);
   const QString projectFile = dir.filePath(QStringLiteral("project.ScanTailor"));
   BOOST_REQUIRE(session.write(projectFile));
 
@@ -7221,9 +7217,8 @@ BOOST_AUTO_TEST_CASE(test_relink_moved_project_no_save_then_save_and_run) {
   BOOST_REQUIRE(!files[1].imageInfo().empty());
 
   const DefaultParams startValues;
-  const ProjectSession session
-      = ProjectSession::createNew(ProjectPages::createNew(files, startValues.pageSplit.pageOrder),
-                                  oldOutDir, QString(), startValues);
+  const ProjectSession session = ProjectSession::createNew(
+      ProjectPages::createNew(files, startValues.pageSplit.pageOrder), oldOutDir, QString(), startValues);
   session.stages->processingOptions()->ocr.languages = QStringList();
   session.stages->processingOptions()->pdf.textLayer = false;
   const QString projectFile = dir.filePath(QStringLiteral("book.ScanTailor"));
@@ -7413,9 +7408,8 @@ BOOST_AUTO_TEST_CASE(test_relink_allows_missing_dpi_and_respects_project_lock) {
   ImageFileInfo noDpiFile = Tests::saveTextPageScan(QDir(oldDir).filePath(QStringLiteral("nodpi.png")), 0);
   BOOST_REQUIRE(!noDpiFile.imageInfo().empty());
   const DefaultParams startValues;
-  const ProjectSession session
-      = ProjectSession::createNew(ProjectPages::createNew({noDpiFile}, startValues.pageSplit.pageOrder),
-                                  outDir, QString(), startValues);
+  const ProjectSession session = ProjectSession::createNew(
+      ProjectPages::createNew({noDpiFile}, startValues.pageSplit.pageOrder), outDir, QString(), startValues);
   const QString projectFile = dir.filePath(QStringLiteral("nodpi.ScanTailor"));
   BOOST_REQUIRE(session.write(projectFile));
   BOOST_REQUIRE(QDir().rename(oldDir, newDir));

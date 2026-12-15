@@ -42,8 +42,8 @@ ProjectSession createProject(const QTemporaryDir& dir, const int numPages) {
   const QString outDir = dir.filePath(QStringLiteral("out"));
   BOOST_REQUIRE(QDir().mkpath(outDir));
   const DefaultParams startValues;
-  return ProjectSession::createNew(ProjectPages::createNew(files, startValues.pageSplit.pageOrder),
-                                   outDir, QString(), startValues);
+  return ProjectSession::createNew(ProjectPages::createNew(files, startValues.pageSplit.pageOrder), outDir, QString(),
+                                   startValues);
 }
 
 /** The output files of \p session by name, with their content. */

@@ -80,14 +80,16 @@ constexpr MethodSpec methods[] = {
 };
 
 static_assert(std::size(methods) == BlackWhiteOptions::METHOD_COUNT);
-static_assert([] {
-  for (int i = 0; i < BlackWhiteOptions::METHOD_COUNT; ++i) {
-    if (methods[i].method != i) {
-      return false;
-    }
-  }
-  return true;
-}(), "Method specifications must follow BinarizationMethod order");
+static_assert(
+    [] {
+      for (int i = 0; i < BlackWhiteOptions::METHOD_COUNT; ++i) {
+        if (methods[i].method != i) {
+          return false;
+        }
+      }
+      return true;
+    }(),
+    "Method specifications must follow BinarizationMethod order");
 
 const MethodSpec& methodSpec(const BinarizationMethod method) {
   return methods[static_cast<unsigned>(method) < BlackWhiteOptions::METHOD_COUNT ? method : T_OTSU];

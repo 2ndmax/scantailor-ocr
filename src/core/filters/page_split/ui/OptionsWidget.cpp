@@ -22,9 +22,7 @@ namespace page_split {
 OptionsWidget::OptionsWidget(std::shared_ptr<Settings> settings,
                              std::shared_ptr<ProjectPages> pageSequence,
                              const PageSelectionAccessor& pageSelectionAccessor)
-    : PageOptionsWidget(pageSelectionAccessor),
-      m_settings(std::move(settings)),
-      m_pages(std::move(pageSequence)) {
+    : PageOptionsWidget(pageSelectionAccessor), m_settings(std::move(settings)), m_pages(std::move(pageSequence)) {
   setupUi(this);
   setupIcons();
 

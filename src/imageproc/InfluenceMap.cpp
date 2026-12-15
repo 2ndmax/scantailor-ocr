@@ -191,8 +191,7 @@ void InfluenceMap::init(const ConnectivityMap& cmap, const BinaryImage* mask) {
 QImage InfluenceMap::visualized() const {
   const Cell* const src = m_plainData;
   const int stride = m_stride;
-  return detail::visualizeLabels(m_size, 0x00FFFFFFu, [src, stride](int x, int y) {
-    return src[static_cast<size_t>(y) * stride + x].label;
-  });
+  return detail::visualizeLabels(
+      m_size, 0x00FFFFFFu, [src, stride](int x, int y) { return src[static_cast<size_t>(y) * stride + x].label; });
 }  // InfluenceMap::visualized
 }  // namespace imageproc

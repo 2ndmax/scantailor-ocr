@@ -792,7 +792,8 @@ QStringList ExportPaths::selectedOutputs(const ProcessingOptions::Formats& forma
 ExportPaths::ProjectCollision ExportPaths::checkProjectCollision(const ProcessingOptions::Formats& formats,
                                                                  const QString& projectFile,
                                                                  const ProjectPages* pages) const {
-  const std::vector<ImageFileInfo> images = (pages != nullptr) ? pages->toImageFileInfo() : std::vector<ImageFileInfo>{};
+  const std::vector<ImageFileInfo> images
+      = (pages != nullptr) ? pages->toImageFileInfo() : std::vector<ImageFileInfo>{};
   const auto replaces = [&](const QString& path, const bool asFolderOfTheFile) -> ProjectCollision {
     const QFileInfo target(path);
     const auto hits = [&](const QFileInfo& file) {

@@ -8,11 +8,11 @@
 #include <set>
 
 #include "../Dependencies.h"
-#include "../SkewDetection.h"
 #include "../Params.h"
+#include "../SkewDetection.h"
 #include "AutoManualMode.h"
-#include "PageOptionsWidget.h"
 #include "PageId.h"
+#include "PageOptionsWidget.h"
 #include "ui_OptionsWidget.h"
 
 namespace deskew {

@@ -168,8 +168,7 @@ BOOST_AUTO_TEST_CASE(test_image_path_keys_normalize_and_collect_project_images) 
   BOOST_CHECK(project_files::imagePathKey(QString()).isEmpty());
   BOOST_CHECK(project_files::imagePathKey(direct) == project_files::imagePathKey(dotDot));
 #ifdef Q_OS_WIN
-  BOOST_CHECK(project_files::imagePathKey(direct)
-              == project_files::imagePathKey(root.absoluteFilePath("PAGE1.PNG")));
+  BOOST_CHECK(project_files::imagePathKey(direct) == project_files::imagePathKey(root.absoluteFilePath("PAGE1.PNG")));
 #endif
 
   const ImageMetadata metadata(QSize(1000, 1500), Dpi(300, 300));
@@ -217,8 +216,7 @@ BOOST_AUTO_TEST_CASE(test_dpi_inspection_and_folder_comparison) {
   BOOST_CHECK(!okSummary.hasDoubtful());
 
   // A multi-page file with both a missing DPI and a doubtful DPI appears once in each bucket.
-  const std::vector<ImageFileInfo> mixedFiles{ImageFileInfo(okFile, {okMeta}),
-                                              ImageFileInfo(yellowFile, {yellowMeta}),
+  const std::vector<ImageFileInfo> mixedFiles{ImageFileInfo(okFile, {okMeta}), ImageFileInfo(yellowFile, {yellowMeta}),
                                               ImageFileInfo(mixedMultiFile, {missingMeta, yellowMeta})};
   BOOST_CHECK(!project_files::allDpisOk(mixedFiles));
   const project_files::DpiSummary mixedSummary = project_files::inspectDpis(mixedFiles);

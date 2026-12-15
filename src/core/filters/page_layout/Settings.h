@@ -5,8 +5,8 @@
 #define SCANTAILOR_PAGE_LAYOUT_SETTINGS_H_
 
 #include <DeviationProvider.h>
-#include <QMutex>
 #include <PageId.h>
+#include <QMutex>
 
 #include <memory>
 #include <vector>

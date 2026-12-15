@@ -47,11 +47,11 @@ using namespace imageproc;
 using namespace dewarping;
 namespace output {
 OutputImage detail::Processor::processWithDewarping(ZoneSet& pictureZones,
-                                                     const ZoneSet& fillZones,
-                                                     DistortionModel& distortionModel,
-                                                     const DepthPerception& depthPerception,
-                                                     BinaryImage* autoPictureMask,
-                                                     BinaryImage* specklesImage) {
+                                                    const ZoneSet& fillZones,
+                                                    DistortionModel& distortionModel,
+                                                    const DepthPerception& depthPerception,
+                                                    BinaryImage* autoPictureMask,
+                                                    BinaryImage* specklesImage) {
   // The output we would get if dewarping was turned off, except always grayscale.
   // Used for automatic picture detection and binarization threshold calculation.
   // This image corresponds to the area of workingBoundingRect.
@@ -103,8 +103,8 @@ OutputImage detail::Processor::processWithDewarping(ZoneSet& pictureZones,
   // warpedGrayOutput. Only built for Mixed mode.
   BinaryImage warpedBwMask;
   if (m_renderParams.mixedOutput()) {
-    warpedBwMask = buildWorkingPictureMask(warpedGrayOutput, nullptr, pictureZones, autoPictureMask, false,
-                                           "warpedBwMask");
+    warpedBwMask
+        = buildWorkingPictureMask(warpedGrayOutput, nullptr, pictureZones, autoPictureMask, false, "warpedBwMask");
   }
 
   // REVIEW-NOTE (2026-11): with "Normalize illumination" on, the background is estimated over the working area,
@@ -180,16 +180,15 @@ OutputImage detail::Processor::processWithDewarping(ZoneSet& pictureZones,
 
   if (m_renderParams.binaryOutput()) {
     // Don't destroy dewarped as it's needed for color segmentation.
-    BinaryImage dewarpedBwContent = binarizeAndSmooth(
-        dewarped, nullptr, &dewarpingContentAreaMask, "dewarpedBwContent",
-        m_renderParams.needColorSegmentation() ? nullptr : &dewarped);
+    BinaryImage dewarpedBwContent = binarizeAndSmooth(dewarped, nullptr, &dewarpingContentAreaMask, "dewarpedBwContent",
+                                                      m_renderParams.needColorSegmentation() ? nullptr : &dewarped);
 
     // It's important to keep despeckling the very last operation
     // affecting the binary part of the output. That's because
     // we will be reconstructing the input to this despeckling
     // operation from the final output file.
-    maybeDespeckleInPlace(dewarpedBwContent, m_inputs.outRect, m_inputs.outRect, m_options.despeckleLevel, specklesImage,
-                          m_options.dpi);
+    maybeDespeckleInPlace(dewarpedBwContent, m_inputs.outRect, m_inputs.outRect, m_options.despeckleLevel,
+                          specklesImage, m_options.dpi);
 
     return produceBinaryOutput(dewarpedBwContent, dewarped, fillZones, origToOutput);
   }
@@ -219,8 +218,9 @@ OutputImage detail::Processor::processWithDewarping(ZoneSet& pictureZones,
       dewarpedBwMaskFilled.release();
 
       completeMixedBinarization(dewarped, dewarpedBwContent, dewarpedBwMask, m_inputs.outRect, specklesImage, [&] {
-        QImage out = dewarp(QTransform(), m_images.colorOriginal ? m_images.inputOrigImage : QImage(m_images.inputGrayImage),
-                            m_inputs.xform.transform(), distortionModel, depthPerception, m_outsideBackgroundColor);
+        QImage out
+            = dewarp(QTransform(), m_images.colorOriginal ? m_images.inputOrigImage : QImage(m_images.inputGrayImage),
+                     m_inputs.xform.transform(), distortionModel, depthPerception, m_outsideBackgroundColor);
         detail::applyAffineTransform(out, rotateXform, m_outsideBackgroundColor);
         return out;
       });
@@ -404,8 +404,8 @@ DistortionModel detail::Processor::buildMarginalDistortionModel() const {
   setupTrivialDistortionModel(distortionModel);
 
   constexpr int maxRedPoints = 5;
-  const bool rightAnchor = (m_inputs.pageId.subPage() == PageId::SINGLE_PAGE)
-                           || (m_inputs.pageId.subPage() == PageId::LEFT_PAGE);
+  const bool rightAnchor
+      = (m_inputs.pageId.subPage() == PageId::SINGLE_PAGE) || (m_inputs.pageId.subPage() == PageId::LEFT_PAGE);
   const auto buildEdgeSpline = [&](const std::vector<QPointF>& polyline, const bool top) {
     XSpline spline;
     const QLineF line(transform.map(polyline.front()), transform.map(polyline.back()));

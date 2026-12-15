@@ -78,8 +78,9 @@ std::vector<QLineF> VertLineFinder::findLines(const QImage& image,
     preprocessed = GrayImage();
   }
 
-  rasterOpGeneric(hGradient.data(), hGradient.stride(), hGradient.size(), vGradient.data(), vGradient.stride(),
-                  [](uint8_t& dst, const uint8_t src) { dst = (dst > src) ? static_cast<uint8_t>(dst - src) : uint8_t(0); });
+  rasterOpGeneric(
+      hGradient.data(), hGradient.stride(), hGradient.size(), vGradient.data(), vGradient.stride(),
+      [](uint8_t& dst, const uint8_t src) { dst = (dst > src) ? static_cast<uint8_t>(dst - src) : uint8_t(0); });
   vGradient = GrayImage();
   if (dbg) {
     dbg->add(hGradient, "vert_raster_lines");

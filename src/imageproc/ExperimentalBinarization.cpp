@@ -46,9 +46,8 @@ GrayImage windowMap(const GrayImage& src, int radius, Formula formula) {
   uint8_t* output = map.data();
   const int stride = map.stride();
   const Windows windows(src.data(), src.stride(), src.width(), src.height(), LocalWindow::ofRadius(radius));
-  windows.forEachPixel(
-      [&](int x, auto... stats) { output[x] = thresholdByte(formula(stats...)); },
-      [&] { output += stride; });
+  windows.forEachPixel([&](int x, auto... stats) { output[x] = thresholdByte(formula(stats...)); },
+                       [&] { output += stride; });
   return map;
 }
 
@@ -321,8 +320,8 @@ void grayWienerInPlace(GrayImage& src, int const radius, float const noise_sigma
     unsigned char* gmean_line = gmean.data();
     int const gmean_stride = gmean.stride();
 
-    GrayImage gdeviation = windowMap<GrayWindowDeviations>(
-        src, radius, [](double, double deviation) { return deviation + 0.5; });
+    GrayImage gdeviation
+        = windowMap<GrayWindowDeviations>(src, radius, [](double, double deviation) { return deviation + 0.5; });
     if (gdeviation.isNull()) {
       return;
     }
@@ -524,10 +523,12 @@ BinaryImage binarizeGatos(const GrayImage& src, int windowSize, double k, int de
   const int radius = radiusOf(windowSize);
   GrayImage wiener(src);
   grayWienerInPlace(wiener, 5, 3.0f);
-  const auto niblack = binarizeFromMap(wiener, windowMap<GrayWindowDeviations>(
-      wiener, radius, [strength = static_cast<float>(k)](double mean, double deviation) {
-        return mean - strength * deviation;
-      }), 0);
+  const auto niblack = binarizeFromMap(
+      wiener,
+      windowMap<GrayWindowDeviations>(
+          wiener, radius,
+          [strength = static_cast<float>(k)](double mean, double deviation) { return mean - strength * deviation; }),
+      0);
   GrayImage background = binarizeGatosBG(wiener, niblack, radius);
   constexpr float q = 0.6f;
   grayBGtoMap(wiener, background, q - (1.0f - q) * delta * 0.02f, 0.2f);

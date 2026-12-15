@@ -24,11 +24,11 @@
 #include "ImageInfo.h"
 #include "ImageTransformation.h"
 #include "Margins.h"
-#include "ProjectJsonValues.h"
 #include "OrthogonalRotation.h"
 #include "PageSequence.h"
 #include "PageSpec.h"
 #include "PageView.h"
+#include "ProjectJsonValues.h"
 #include "ProjectPages.h"
 #include "ProjectSession.h"
 #include "StageSequence.h"
@@ -254,8 +254,13 @@ std::optional<int> integerInRange(const QJsonValue& value, int minimum, int maxi
   return rounded;
 }
 
-bool parseOptionalIntInRange(const QJsonObject& obj, const QString& ctx, const QString& key,
-                             int minimum, int maximum, std::optional<int>* out, QString* error) {
+bool parseOptionalIntInRange(const QJsonObject& obj,
+                             const QString& ctx,
+                             const QString& key,
+                             int minimum,
+                             int maximum,
+                             std::optional<int>* out,
+                             QString* error) {
   const auto value = obj[key];
   if (value.isUndefined()) {
     return true;
@@ -268,8 +273,12 @@ bool parseOptionalIntInRange(const QJsonObject& obj, const QString& ctx, const Q
   return false;
 }
 
-bool parseOptionalIntAtLeast(const QJsonObject& obj, const QString& ctx, const QString& key,
-                             int minimum, std::optional<int>* out, QString* error) {
+bool parseOptionalIntAtLeast(const QJsonObject& obj,
+                             const QString& ctx,
+                             const QString& key,
+                             int minimum,
+                             std::optional<int>* out,
+                             QString* error) {
   const auto value = obj[key];
   if (value.isUndefined()) {
     return true;
@@ -402,7 +411,9 @@ class PatchFields {
   }
 
   template <typename T, size_t N>
-  void choice(const QString& key, std::optional<T>& dst, const project_json::Choice<T> (&choices)[N],
+  void choice(const QString& key,
+              std::optional<T>& dst,
+              const project_json::Choice<T> (&choices)[N],
               std::initializer_list<T> allowed = {}) {
     if (take(key)) {
       parseMappedField(m_obj, m_ctx, key, choices, &dst, &m_error, allowed);
@@ -431,8 +442,12 @@ class PatchFields {
 };
 
 template <typename Patch, typename Read>
-bool parseGroup(const QJsonObject& parent, const QString& path, const QString& key, std::optional<Patch>& target,
-                QString* error, Read read) {
+bool parseGroup(const QJsonObject& parent,
+                const QString& path,
+                const QString& key,
+                std::optional<Patch>& target,
+                QString* error,
+                Read read) {
   const auto value = parent[key];
   if (value.isUndefined()) {
     return true;
@@ -513,7 +528,8 @@ bool parseOcrPatch(const QJsonObject& projectObj, ProjectEditApplier::ProjectPat
     }
     out->ocrLanguages = std::move(langs);
   }
-  return parseMappedField(ocrObj, ctx, QStringLiteral("pageLayout"), project_json::ocrLayouts, &out->ocrPageLayout, error);
+  return parseMappedField(ocrObj, ctx, QStringLiteral("pageLayout"), project_json::ocrLayouts, &out->ocrPageLayout,
+                          error);
 }
 
 bool parseExportFormats(const QJsonObject& projectObj, ProjectEditApplier::ProjectPatch* out, QString* error) {
@@ -585,12 +601,13 @@ bool parseProjectPatch(const QJsonObject& obj, ProjectEditApplier::ProjectPatch*
          && parseCompressionOptions(obj, out, error)
          && parseOptionalBool(obj, ctx, QStringLiteral("blackOnWhiteDetection"), &out->blackOnWhiteDetection, error)
          && parseOptionalBool(obj, ctx, QStringLiteral("blackOnWhiteAtOutput"), &out->blackOnWhiteAtOutput, error)
-         && parseGroup(obj, ctx, "outputSizeOptions", out->outputSizeOptions, error, [](PatchFields& f, auto& p) {
-              f.flag("ownTargetSize", p.ownTargetSize);
-              f.sizeMM("targetSizeMM", p.targetSizeMM);
-              f.integer("maxEnlargePercent", p.maxEnlargePercent, 100, 1000);
-              f.integer("minReducePercent", p.minReducePercent, 1, 100);
-            })
+         && parseGroup(obj, ctx, "outputSizeOptions", out->outputSizeOptions, error,
+                       [](PatchFields& f, auto& p) {
+                         f.flag("ownTargetSize", p.ownTargetSize);
+                         f.sizeMM("targetSizeMM", p.targetSizeMM);
+                         f.integer("maxEnlargePercent", p.maxEnlargePercent, 100, 1000);
+                         f.integer("minReducePercent", p.minReducePercent, 1, 100);
+                       })
          && parseGroup(obj, ctx, "pageDetection", out->pageDetection, error, [](PatchFields& f, auto& p) {
               f.sizeMM("boxMM", p.boxMM);
               f.number("tolerance", p.tolerance, 0.0, 1.0);
@@ -1155,8 +1172,10 @@ class OutputGroupSetter {
   explicit OutputGroupSetter(PatchFields& fields) : m_fields(fields) {}
 
   template <typename Value, typename Setter, typename... Args>
-  void bind(const QString& key, void (PatchFields::*reader)(const QString&, std::optional<Value>&, Args...),
-            Setter setter, Args... args) {
+  void bind(const QString& key,
+            void (PatchFields::*reader)(const QString&, std::optional<Value>&, Args...),
+            Setter setter,
+            Args... args) {
     std::optional<Value> v;
     (m_fields.*reader)(key, v, args...);
     if (v) {
@@ -1171,22 +1190,30 @@ class OutputGroupSetter {
   }
 
   template <typename Setter>
-  void flag(const QString& key, Setter setter) { bind<bool>(key, &PatchFields::flag, setter); }
+  void flag(const QString& key, Setter setter) {
+    bind<bool>(key, &PatchFields::flag, setter);
+  }
   template <typename Setter>
-  void integer(const QString& key, Setter setter, int min, int max) { bind<int>(key, &PatchFields::integer, setter, min, max); }
+  void integer(const QString& key, Setter setter, int min, int max) {
+    bind<int>(key, &PatchFields::integer, setter, min, max);
+  }
   template <typename Setter>
-  void number(const QString& key, Setter setter, double min, double max) { bind<double>(key, &PatchFields::number, setter, min, max); }
+  void number(const QString& key, Setter setter, double min, double max) {
+    bind<double>(key, &PatchFields::number, setter, min, max);
+  }
   template <typename Setter>
   void knnCoef(Setter setter) {
     std::optional<double> v;
     m_fields.knnCoef(v);
-    if (v) m_ops.push_back([setter, val = *v](Target& target) { (target.*setter)(val); });
+    if (v)
+      m_ops.push_back([setter, val = *v](Target& target) { (target.*setter)(val); });
   }
   template <typename Setter, typename T, size_t N>
   void choice(const QString& key, Setter setter, const project_json::Choice<T> (&choices)[N]) {
     std::optional<T> v;
     m_fields.choice(key, v, choices);
-    if (v) m_ops.push_back([setter, val = *v](Target& target) { (target.*setter)(val); });
+    if (v)
+      m_ops.push_back([setter, val = *v](Target& target) { (target.*setter)(val); });
   }
 
   std::vector<std::function<void(Target&)>> takeOps() { return std::move(m_ops); }
@@ -1197,11 +1224,16 @@ class OutputGroupSetter {
 };
 
 template <typename Target, typename Access, typename Read>
-bool parseOutputGroup(const QJsonObject& parent, const QString& path, const QString& key,
-                      std::vector<std::function<void(output::OutputOptions&)>>& updates, QString* error,
-                      Access access, Read read) {
+bool parseOutputGroup(const QJsonObject& parent,
+                      const QString& path,
+                      const QString& key,
+                      std::vector<std::function<void(output::OutputOptions&)>>& updates,
+                      QString* error,
+                      Access access,
+                      Read read) {
   const auto value = parent[key];
-  if (value.isUndefined()) return true;
+  if (value.isUndefined())
+    return true;
   const QString ctx = path + QLatin1Char('.') + key;
   if (!value.isObject()) {
     *error = QStringLiteral("%1 must be an object.").arg(ctx);
@@ -1211,11 +1243,13 @@ bool parseOutputGroup(const QJsonObject& parent, const QString& path, const QStr
   PatchFields fields(obj, ctx);
   OutputGroupSetter<Target> setter(fields);
   read(setter);
-  if (!fields.valid(error)) return false;
+  if (!fields.valid(error))
+    return false;
   if (auto ops = setter.takeOps(); !ops.empty()) {
     updates.push_back([ops = std::move(ops), access](output::OutputOptions& options) {
       access(options, [&](Target& target) {
-        for (const auto& fn : ops) fn(target);
+        for (const auto& fn : ops)
+          fn(target);
       });
     });
   }
@@ -1239,12 +1273,15 @@ void editBlackWhite(output::OutputOptions& o, const std::function<void(output::B
   o.colorParams.setBlackWhiteOptions(bw);
 }
 
-bool parseOutputColorAndFilling(const QJsonObject& op, const QString& context,
-                                output::Filter::PageSettingsPatch* patch, QString* error) {
+bool parseOutputColorAndFilling(const QJsonObject& op,
+                                const QString& context,
+                                output::Filter::PageSettingsPatch* patch,
+                                QString* error) {
   const QString outCtx = context + QStringLiteral(".output");
   if (op.contains(QStringLiteral("colorMode"))) {
     output::ColorMode cm = output::BLACK_AND_WHITE;
-    if (!parseColorMode(op["colorMode"], outCtx + QStringLiteral(".colorMode"), &cm, error)) return false;
+    if (!parseColorMode(op["colorMode"], outCtx + QStringLiteral(".colorMode"), &cm, error))
+      return false;
     patch->setsColorMode = true;
     patch->updates.push_back([cm](output::OutputOptions& o) { o.colorParams.setColorMode(cm); });
   }
@@ -1253,7 +1290,8 @@ bool parseOutputColorAndFilling(const QJsonObject& op, const QString& context,
   if (!parseOutputBinarization(op, context, &bm, error) || !parseOutputThreshold(op, context, &delta, error)) {
     return false;
   }
-  if (bm) pushOptionUpdate(patch->updates, editBlackWhite, [m = *bm](auto& bw) { bw.setBinarizationMethod(m); });
+  if (bm)
+    pushOptionUpdate(patch->updates, editBlackWhite, [m = *bm](auto& bw) { bw.setBinarizationMethod(m); });
   if (delta) {
     pushOptionUpdate(patch->updates, editBlackWhite, [d = *delta](auto& bw) {
       auto vals = bw.values();
@@ -1263,8 +1301,10 @@ bool parseOutputColorAndFilling(const QJsonObject& op, const QString& context,
   }
   const auto ccFlag = [&](const QString& key, auto setter) {
     std::optional<bool> v;
-    if (!parseOptionalBool(op, outCtx, key, &v, error)) return false;
-    if (v) pushOptionUpdate(patch->updates, editColorCommon, [val = *v, setter](auto& cc) { (cc.*setter)(val); });
+    if (!parseOptionalBool(op, outCtx, key, &v, error))
+      return false;
+    if (v)
+      pushOptionUpdate(patch->updates, editColorCommon, [val = *v, setter](auto& cc) { (cc.*setter)(val); });
     return true;
   };
   if (!ccFlag(QStringLiteral("fillOffcut"), &output::ColorCommonOptions::setFillOffcut)
@@ -1277,11 +1317,11 @@ bool parseOutputColorAndFilling(const QJsonObject& op, const QString& context,
     return false;
   }
   if (fillingColor) {
-    pushOptionUpdate(patch->updates, editColorCommon,
-                     [c = *fillingColor](auto& cc) { cc.setFillingColor(c); });
+    pushOptionUpdate(patch->updates, editColorCommon, [c = *fillingColor](auto& cc) { cc.setFillingColor(c); });
   }
   std::optional<bool> normBW;
-  if (!parseOptionalBool(op, outCtx, QStringLiteral("normalizeIlluminationBW"), &normBW, error)) return false;
+  if (!parseOptionalBool(op, outCtx, QStringLiteral("normalizeIlluminationBW"), &normBW, error))
+    return false;
   if (normBW) {
     pushOptionUpdate(patch->updates, editBlackWhite, [v = *normBW](auto& bw) { bw.setNormalizeIllumination(v); });
   }
@@ -1289,44 +1329,53 @@ bool parseOutputColorAndFilling(const QJsonObject& op, const QString& context,
          && ccFlag(QStringLiteral("grayscaleOutput"), &output::ColorCommonOptions::setGrayscaleOutput);
 }
 
-bool parseOutputDewarpingAndDepth(const QJsonObject& op, const QString& context,
-                                  output::Filter::PageSettingsPatch* patch, QString* error) {
+bool parseOutputDewarpingAndDepth(const QJsonObject& op,
+                                  const QString& context,
+                                  output::Filter::PageSettingsPatch* patch,
+                                  QString* error) {
   const QString outCtx = context + QStringLiteral(".output");
   const QString dewarpKey
       = op.contains(QStringLiteral("dewarping")) ? QStringLiteral("dewarping") : QStringLiteral("dewarpingMode");
   if (op.contains(dewarpKey)) {
     output::DewarpingMode dm = output::OFF;
-    if (!parseDewarpingMode(op[dewarpKey], outCtx + QLatin1Char('.') + dewarpKey, &dm, error)) return false;
+    if (!parseDewarpingMode(op[dewarpKey], outCtx + QLatin1Char('.') + dewarpKey, &dm, error))
+      return false;
     patch->updates.push_back([dm](output::OutputOptions& o) { o.dewarpingOptions.setDewarpingMode(dm); });
   }
   const auto dewarpFlag = [&](const QString& key, auto setter) {
     std::optional<bool> v;
-    if (!parseOptionalBool(op, outCtx, key, &v, error)) return false;
-    if (v) patch->updates.push_back([val = *v, setter](output::OutputOptions& o) { (o.dewarpingOptions.*setter)(val); });
+    if (!parseOptionalBool(op, outCtx, key, &v, error))
+      return false;
+    if (v)
+      patch->updates.push_back([val = *v, setter](output::OutputOptions& o) { (o.dewarpingOptions.*setter)(val); });
     return true;
   };
   std::optional<double> depth;
   if (!dewarpFlag(QStringLiteral("dewarpingPostDeskew"), &output::DewarpingOptions::setPostDeskew)
       || !dewarpFlag(QStringLiteral("dewarpingEvenOutLetterWidths"), &output::DewarpingOptions::setEvenOutLetterWidths)
-      || !parseOptionalDoubleInRange(op, outCtx, QStringLiteral("depthPerception"),
-                                     output::DepthPerception::minValue(), output::DepthPerception::maxValue(), &depth,
-                                     error)) {
+      || !parseOptionalDoubleInRange(op, outCtx, QStringLiteral("depthPerception"), output::DepthPerception::minValue(),
+                                     output::DepthPerception::maxValue(), &depth, error)) {
     return false;
   }
   if (depth) {
-    patch->updates.push_back([v = *depth](output::OutputOptions& o) { o.depthPerception = output::DepthPerception(v); });
+    patch->updates.push_back(
+        [v = *depth](output::OutputOptions& o) { o.depthPerception = output::DepthPerception(v); });
   }
   return true;
 }
 
-bool parseBlackWhiteDetailFields(const QJsonObject& op, const QString& outCtx,
-                                 output::Filter::PageSettingsPatch* patch, QString* error) {
+bool parseBlackWhiteDetailFields(const QJsonObject& op,
+                                 const QString& outCtx,
+                                 output::Filter::PageSettingsPatch* patch,
+                                 QString* error) {
   const auto pushBW = [&](const auto& v, auto setter) {
-    if (v) pushOptionUpdate(patch->updates, editBlackWhite, [val = *v, setter](auto& bw) { (bw.*setter)(val); });
+    if (v)
+      pushOptionUpdate(patch->updates, editBlackWhite, [val = *v, setter](auto& bw) { (bw.*setter)(val); });
   };
   const auto bwFlag = [&](const QString& key, auto setter) {
     std::optional<bool> v;
-    if (!parseOptionalBool(op, outCtx, key, &v, error)) return false;
+    if (!parseOptionalBool(op, outCtx, key, &v, error))
+      return false;
     pushBW(v, setter);
     return true;
   };
@@ -1400,21 +1449,19 @@ bool parseOutputDetails(const QJsonObject& op,
                                       f.choice("mode", &Split::setSplittingMode, project_json::splitting);
                                       f.flag("originalBackground", &Split::setOriginalBackgroundEnabled);
                                     })
-         && parseOutputGroup<Photo>(op, outCtx, "photoAdjustments", updates, error, editPhoto,
-                                    [](auto& f) {
-                                      f.integer("temperature", &Photo::setTemperature, Photo::MIN_VALUE,
-                                                Photo::MAX_VALUE);
-                                      f.integer("tint", &Photo::setTint, Photo::MIN_VALUE, Photo::MAX_VALUE);
-                                      f.integer("contrast", &Photo::setContrast, Photo::MIN_VALUE, Photo::MAX_VALUE);
-                                      f.integer("highlights", &Photo::setHighlights, Photo::MIN_VALUE,
-                                                Photo::MAX_VALUE);
-                                      f.integer("shadows", &Photo::setShadows, Photo::MIN_VALUE, Photo::MAX_VALUE);
-                                      f.integer("whites", &Photo::setWhites, Photo::MIN_VALUE, Photo::MAX_VALUE);
-                                      f.integer("blacks", &Photo::setBlacks, Photo::MIN_VALUE, Photo::MAX_VALUE);
-                                      f.number("exposure", &Photo::setExposure, Photo::MIN_EXPOSURE,
-                                               Photo::MAX_EXPOSURE);
-                                      f.flag("keepWhite", &Photo::setKeepWhite);
-                                    })
+         && parseOutputGroup<Photo>(
+             op, outCtx, "photoAdjustments", updates, error, editPhoto,
+             [](auto& f) {
+               f.integer("temperature", &Photo::setTemperature, Photo::MIN_VALUE, Photo::MAX_VALUE);
+               f.integer("tint", &Photo::setTint, Photo::MIN_VALUE, Photo::MAX_VALUE);
+               f.integer("contrast", &Photo::setContrast, Photo::MIN_VALUE, Photo::MAX_VALUE);
+               f.integer("highlights", &Photo::setHighlights, Photo::MIN_VALUE, Photo::MAX_VALUE);
+               f.integer("shadows", &Photo::setShadows, Photo::MIN_VALUE, Photo::MAX_VALUE);
+               f.integer("whites", &Photo::setWhites, Photo::MIN_VALUE, Photo::MAX_VALUE);
+               f.integer("blacks", &Photo::setBlacks, Photo::MIN_VALUE, Photo::MAX_VALUE);
+               f.number("exposure", &Photo::setExposure, Photo::MIN_EXPOSURE, Photo::MAX_EXPOSURE);
+               f.flag("keepWhite", &Photo::setKeepWhite);
+             })
          && parseOutputGroup<CC>(op, outCtx, "wiener", updates, error, editColorCommon,
                                  [](auto& f) {
                                    f.number("coef", &CC::setWienerCoef, 0.0, 1.0);
@@ -1708,8 +1755,11 @@ bool parseSelector(const QJsonValue& val, const QString& ctx, Selector* out, QSt
   }
 
   if (!val.isArray()) {
-    *error = images ? QStringLiteral("%1.images must be \"all\", an image spec string, or an array of {file, page?}.").arg(ctx)
-                    : QStringLiteral("%1.pages must be \"all\", a page spec string, or an array of {file, side?}.").arg(ctx);
+    *error
+        = images
+              ? QStringLiteral("%1.images must be \"all\", an image spec string, or an array of {file, page?}.")
+                    .arg(ctx)
+              : QStringLiteral("%1.pages must be \"all\", a page spec string, or an array of {file, side?}.").arg(ctx);
     return false;
   }
   const QString path = ctx + (images ? QStringLiteral(".images") : QStringLiteral(".pages"));
@@ -1787,8 +1837,11 @@ bool resolveImageSpecToken(const QString& part,
   return true;
 }
 
-bool resolveSpecStringSelector(const QString& spec, const PageSequence& images, const QString& ctx,
-                               std::set<ImageId>* matched, QString* error) {
+bool resolveSpecStringSelector(const QString& spec,
+                               const PageSequence& images,
+                               const QString& ctx,
+                               std::set<ImageId>* matched,
+                               QString* error) {
   static const QRegularExpression sep(QStringLiteral("[,;]"));
   for (const QString& part : spec.split(sep)) {
     if (!resolveImageSpecToken(part.trimmed(), images, ctx, matched, error)) {
@@ -1799,8 +1852,11 @@ bool resolveSpecStringSelector(const QString& spec, const PageSequence& images, 
 }
 
 template <typename Selector, typename Id>
-bool resolveSelection(const Selector& selector, const PageSequence& sequence, const QString& ctx,
-                      std::vector<Id>* result, QString* error) {
+bool resolveSelection(const Selector& selector,
+                      const PageSequence& sequence,
+                      const QString& ctx,
+                      std::vector<Id>* result,
+                      QString* error) {
   constexpr bool images = std::is_same_v<Selector, ImageSelector>;
   std::set<Id> matched;
   if (selector.kind == Selector::SPEC_STRING) {
@@ -1973,11 +2029,10 @@ OrthogonalRotation rotationFromDegrees(const int deg) {
 }
 
 Margins mergeMargins(const ProjectEditApplier::MarginsPatch& patch, const Margins& base, Units units) {
-  const auto merge = [units](const std::optional<double>& mm, double current) {
-    return mm ? mmToUnits(*mm, units) : current;
-  };
-  return Margins(merge(patch.left, base.left()), merge(patch.top, base.top()),
-                 merge(patch.right, base.right()), merge(patch.bottom, base.bottom()));
+  const auto merge
+      = [units](const std::optional<double>& mm, double current) { return mm ? mmToUnits(*mm, units) : current; };
+  return Margins(merge(patch.left, base.left()), merge(patch.top, base.top()), merge(patch.right, base.right()),
+                 merge(patch.bottom, base.bottom()));
 }
 
 void applyDefaultMargins(const ProjectEditApplier::MarginsPatch& margins, DefaultParams& target) {
@@ -2171,8 +2226,11 @@ bool parseEditEntry(const QJsonValue& val, int index, ProjectEditApplier::EditEn
 }
 
 template <typename Entry>
-bool parseEditsArray(const QJsonObject& root, const QString& key, std::vector<Entry>* out,
-                     bool (*parseEntry)(const QJsonValue&, int, Entry*, QString*), QString* error) {
+bool parseEditsArray(const QJsonObject& root,
+                     const QString& key,
+                     std::vector<Entry>* out,
+                     bool (*parseEntry)(const QJsonValue&, int, Entry*, QString*),
+                     QString* error) {
   const auto value = root[key];
   if (value.isUndefined()) {
     return true;
@@ -2313,8 +2371,12 @@ bool simulateImageEditLayout(const ResolvedImageEdit& edit,
 }
 
 template <typename Entry, typename Id, typename Patch, typename Select>
-bool resolveEdits(const std::vector<Entry>& edits, const PageSequence& sequence, const QString& key,
-                  std::vector<ResolvedEdit<Id, Patch>>& result, QString* error, Select select) {
+bool resolveEdits(const std::vector<Entry>& edits,
+                  const PageSequence& sequence,
+                  const QString& key,
+                  std::vector<ResolvedEdit<Id, Patch>>& result,
+                  QString* error,
+                  Select select) {
   result.reserve(edits.size());
   for (size_t i = 0; i < edits.size(); ++i) {
     const auto* selector = select(edits[i]);

@@ -22,9 +22,9 @@
 using namespace imageproc;
 namespace output {
 OutputImage detail::Processor::processWithoutDewarping(ZoneSet& pictureZones,
-                                                        const ZoneSet& fillZones,
-                                                        BinaryImage* autoPictureMask,
-                                                        BinaryImage* specklesImage) {
+                                                       const ZoneSet& fillZones,
+                                                       BinaryImage* autoPictureMask,
+                                                       BinaryImage* specklesImage) {
   QImage maybeNormalized;
   BinaryImage bwContent, bwContentMaskOutput, bwContentOutput;
   const std::function<QPointF(const QPointF&)> origToOutput(
@@ -45,7 +45,8 @@ OutputImage detail::Processor::processWithoutDewarping(ZoneSet& pictureZones,
   m_inputs.status.throwIfCancelled();
 
   if (m_renderParams.binaryOutput() || m_renderParams.mixedOutput()) {
-    bwContent = binarizeAndSmooth(maybeNormalized, &m_geometry.contentAreaInWorkingCs, nullptr, "binarized_and_cropped");
+    bwContent
+        = binarizeAndSmooth(maybeNormalized, &m_geometry.contentAreaInWorkingCs, nullptr, "binarized_and_cropped");
   }
 
   // (BW only / Color segment) begin

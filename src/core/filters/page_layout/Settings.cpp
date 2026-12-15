@@ -80,8 +80,12 @@ struct Settings::PageIndex {
                                     composite_key_compare<std::greater<>, std::greater<double>>>>>;
 
   Container items;
-  const Params m_defaults{Margins(10.0, 5.0, 10.0, 5.0), QRectF(), QRectF(), QSizeF(),
-                          Alignment(Alignment::TOP, Alignment::HCENTER), false};
+  const Params m_defaults{Margins(10.0, 5.0, 10.0, 5.0),
+                          QRectF(),
+                          QRectF(),
+                          QSizeF(),
+                          Alignment(Alignment::TOP, Alignment::HCENTER),
+                          false};
 
   const Params* find(const PageId& id) const {
     const auto it = items.find(id);
@@ -295,9 +299,7 @@ Settings::AggregateSizeChanged Settings::setContentSizeMM(const PageId& pageId, 
 
   const QSizeF aggSizeBefore(m_index->aggregate());
   // The page rect stays; the content rect no longer fits the new size.
-  const auto& updated = m_index->modify(pageId, [&](Params& params) {
-    params.setContent(contentSizeMm, QRectF());
-  });
+  const auto& updated = m_index->modify(pageId, [&](Params& params) { params.setContent(contentSizeMm, QRectF()); });
   m_deviationProvider.addOrUpdate(pageId, marginDeviationValue(updated));
   return aggregateSizeChange(aggSizeBefore, m_index->aggregate());
 }
@@ -377,8 +379,7 @@ void Settings::load(const ProjectIdReader& reader, const QDomElement& filterEl) 
     m_guides.emplace_back(guide);
   }
 
-  reader.forEachPageParams(filterEl, [&](const PageId& id, const QDomElement& params) {
-    setPageParamsLocked(id, Params(params));
-  });
+  reader.forEachPageParams(
+      filterEl, [&](const PageId& id, const QDomElement& params) { setPageParamsLocked(id, Params(params)); });
 }  // Settings::load
 }  // namespace page_layout

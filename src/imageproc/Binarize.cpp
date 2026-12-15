@@ -186,9 +186,8 @@ BinaryImage binarizeFox(const QImage& src,
   const uint8_t* line = gray.constBits();
   const int stride = gray.bytesPerLine();
   double maxDeviation = 0.0;
-  windows.forEachPixel(
-      [&](int x, double mean) { maxDeviation = std::max(maxDeviation, contrast(line[x], mean)); },
-      [&] { line += stride; });
+  windows.forEachPixel([&](int x, double mean) { maxDeviation = std::max(maxDeviation, contrast(line[x], mean)); },
+                       [&] { line += stride; });
   if (maxDeviation == 0.0) {
     maxDeviation = 1.0;
   }
@@ -276,9 +275,8 @@ BinaryImage binarizeBradley(const QImage& src, const QSize windowSize, const dou
     return BinaryImage();
   }
   const auto windows = localStats<GrayWindowMeans>(gray, windowSize);
-  return thresholdWindows(gray, windows, [=](uint8_t pixel, double mean) {
-    return pixel < (k < 1.0 ? mean * (1.0 - k) : 0.0) + delta;
-  });
+  return thresholdWindows(
+      gray, windows, [=](uint8_t pixel, double mean) { return pixel < (k < 1.0 ? mean * (1.0 - k) : 0.0) + delta; });
 }  // binarizeBradley
 
 /*

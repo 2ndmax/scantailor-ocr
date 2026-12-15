@@ -21,9 +21,12 @@ double pageDespeckleLevel(const QString& value) {
   if (ok && std::isfinite(level)) {
     return std::clamp(level, 0.0, OutputOptions::MAX_DESPECKLE);
   }
-  if (value == "off") return 0.0;
-  if (value == "cautious") return 1.0;
-  if (value == "aggressive") return 3.0;
+  if (value == "off")
+    return 0.0;
+  if (value == "cautious")
+    return 1.0;
+  if (value == "aggressive")
+    return 3.0;
   return 2.0;  // "normal" and unknown names
 }
 
@@ -47,8 +50,11 @@ OutputOptions OutputOptions::fromXml(const QDomElement& el, Format format) {
   const bool page = format == Format::Page;
   const auto& tags = page ? pageTags : profileTags;
   const auto child = [&](const char* name) { return el.namedItem(name).toElement(); };
-  return {readDpi(child("dpi")), ColorParams(child(tags.colors)), SplittingOptions(child(tags.splitting)),
-          PictureShapeOptions(child(tags.shape)), DepthPerception(el.attribute("depthPerception")),
+  return {readDpi(child("dpi")),
+          ColorParams(child(tags.colors)),
+          SplittingOptions(child(tags.splitting)),
+          PictureShapeOptions(child(tags.shape)),
+          DepthPerception(el.attribute("depthPerception")),
           DewarpingOptions(child(tags.dewarping)),
           page ? pageDespeckleLevel(el.attribute("despeckleLevel"))
                : XmlUnmarshaller::numberInRange(el, "despeckleLevel", 0.0, MAX_DESPECKLE, DEFAULT_DESPECKLE)};
@@ -63,11 +69,13 @@ void OutputOptions::writeXml(QDomDocument& doc, QDomElement& el, Format format) 
     el.appendChild(colorParams.toXml(doc, tags.colors));
     el.appendChild(splittingOptions.toXml(doc, tags.splitting));
   };
-  if (!page) writeColors();
+  if (!page)
+    writeColors();
   el.appendChild(pictureShapeOptions.toXml(doc, tags.shape));
   el.setAttribute("depthPerception", depthPerception.toString());
   el.appendChild(dewarpingOptions.toXml(doc, tags.dewarping, page));
   el.setAttribute("despeckleLevel", foundation::Utils::doubleToString(despeckleLevel));
-  if (page) writeColors();
+  if (page)
+    writeColors();
 }
 }  // namespace output

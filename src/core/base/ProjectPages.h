@@ -13,12 +13,12 @@
 #include <set>
 #include <vector>
 
+#include <functional>
 #include "BeforeOrAfter.h"
 #include "ImageId.h"
 #include "ImageInfo.h"
 #include "ImageMetadata.h"
 #include "NonCopyable.h"
-#include <functional>
 
 #include "PageId.h"
 #include "PageInfo.h"

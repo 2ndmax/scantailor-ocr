@@ -199,7 +199,8 @@ ConnComp ConnCompEraser::eraseConnCompImpl() {
       for (++x; x <= xmax && !getBit(seg.line, x); ++x) {
       }
       xstart = x;
-      if (x > xmax) continue;
+      if (x > xmax)
+        continue;
     }
 
     while (true) {
@@ -213,7 +214,8 @@ ConnComp ConnCompEraser::eraseConnCompImpl() {
       }
       for (++x; x <= xmax && !getBit(seg.line, x); ++x) {
       }
-      if (x > xmax) break;
+      if (x > xmax)
+        break;
       xstart = x;
     }
   }

@@ -44,10 +44,9 @@ GrayImage detectPictures(const GrayImage& input300dpi,
   stretched = GrayImage();  // Save memory.
   status.throwIfCancelled();
 
-  rasterOpGeneric(dilated.data(), dilated.stride(), dilated.size(), eroded.data(), eroded.stride(),
-                  [](uint8_t& dst, const uint8_t src) {
-                    dst = static_cast<uint8_t>(255u - (255u - dst) * src / 255u);
-                  });
+  rasterOpGeneric(
+      dilated.data(), dilated.stride(), dilated.size(), eroded.data(), eroded.stride(),
+      [](uint8_t& dst, const uint8_t src) { dst = static_cast<uint8_t>(255u - (255u - dst) * src / 255u); });
   GrayImage grayGradient(dilated);
   dilated = GrayImage();
   eroded = GrayImage();

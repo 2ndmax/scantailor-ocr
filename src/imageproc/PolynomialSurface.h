@@ -76,7 +76,9 @@ class PolynomialSurface {
   PolynomialSurface(int horDegree, int vertDegree, const GrayImage& src, const BinaryImage* mask);
 
   template <bool Masked>
-  void prepareDataForLeastSquares(const GrayImage& image, const BinaryImage* mask, MatT<double>& AtA,
+  void prepareDataForLeastSquares(const GrayImage& image,
+                                  const BinaryImage* mask,
+                                  MatT<double>& AtA,
                                   VecT<double>& Atb) const;
 
   static void fixSquareMatrixRankDeficiency(MatT<double>& mat);

@@ -15,9 +15,12 @@ template <typename T>
 int countNonZeroBits(T val) {
   using U = std::make_unsigned_t<T>;
   const U u = static_cast<U>(val);
-  if constexpr (sizeof(U) == 1) return static_cast<int>(qPopulationCount(static_cast<quint8>(u)));
-  if constexpr (sizeof(U) == 2) return static_cast<int>(qPopulationCount(static_cast<quint16>(u)));
-  if constexpr (sizeof(U) == 4) return static_cast<int>(qPopulationCount(static_cast<quint32>(u)));
+  if constexpr (sizeof(U) == 1)
+    return static_cast<int>(qPopulationCount(static_cast<quint8>(u)));
+  if constexpr (sizeof(U) == 2)
+    return static_cast<int>(qPopulationCount(static_cast<quint16>(u)));
+  if constexpr (sizeof(U) == 4)
+    return static_cast<int>(qPopulationCount(static_cast<quint32>(u)));
   return static_cast<int>(qPopulationCount(static_cast<quint64>(u)));
 }
 
@@ -28,9 +31,12 @@ T reverseBits(T val) {
   x = ((x >> 1) & static_cast<U>(0x5555555555555555ULL)) | ((x & static_cast<U>(0x5555555555555555ULL)) << 1);
   x = ((x >> 2) & static_cast<U>(0x3333333333333333ULL)) | ((x & static_cast<U>(0x3333333333333333ULL)) << 2);
   x = ((x >> 4) & static_cast<U>(0x0F0F0F0F0F0F0F0FULL)) | ((x & static_cast<U>(0x0F0F0F0F0F0F0F0FULL)) << 4);
-  if constexpr (sizeof(U) == 2) x = static_cast<U>(qbswap(static_cast<quint16>(x)));
-  if constexpr (sizeof(U) == 4) x = static_cast<U>(qbswap(static_cast<quint32>(x)));
-  if constexpr (sizeof(U) == 8) x = static_cast<U>(qbswap(static_cast<quint64>(x)));
+  if constexpr (sizeof(U) == 2)
+    x = static_cast<U>(qbswap(static_cast<quint16>(x)));
+  if constexpr (sizeof(U) == 4)
+    x = static_cast<U>(qbswap(static_cast<quint32>(x)));
+  if constexpr (sizeof(U) == 8)
+    x = static_cast<U>(qbswap(static_cast<quint64>(x)));
   return static_cast<T>(x);
 }
 
@@ -38,9 +44,12 @@ template <typename T>
 int countMostSignificantZeroes(T val) {
   using U = std::make_unsigned_t<T>;
   const U u = static_cast<U>(val);
-  if constexpr (sizeof(U) == 1) return static_cast<int>(qCountLeadingZeroBits(static_cast<quint8>(u)));
-  if constexpr (sizeof(U) == 2) return static_cast<int>(qCountLeadingZeroBits(static_cast<quint16>(u)));
-  if constexpr (sizeof(U) == 4) return static_cast<int>(qCountLeadingZeroBits(static_cast<quint32>(u)));
+  if constexpr (sizeof(U) == 1)
+    return static_cast<int>(qCountLeadingZeroBits(static_cast<quint8>(u)));
+  if constexpr (sizeof(U) == 2)
+    return static_cast<int>(qCountLeadingZeroBits(static_cast<quint16>(u)));
+  if constexpr (sizeof(U) == 4)
+    return static_cast<int>(qCountLeadingZeroBits(static_cast<quint32>(u)));
   return static_cast<int>(qCountLeadingZeroBits(static_cast<quint64>(u)));
 }
 
@@ -48,9 +57,12 @@ template <typename T>
 int countLeastSignificantZeroes(T val) {
   using U = std::make_unsigned_t<T>;
   const U u = static_cast<U>(val);
-  if constexpr (sizeof(U) == 1) return static_cast<int>(qCountTrailingZeroBits(static_cast<quint8>(u)));
-  if constexpr (sizeof(U) == 2) return static_cast<int>(qCountTrailingZeroBits(static_cast<quint16>(u)));
-  if constexpr (sizeof(U) == 4) return static_cast<int>(qCountTrailingZeroBits(static_cast<quint32>(u)));
+  if constexpr (sizeof(U) == 1)
+    return static_cast<int>(qCountTrailingZeroBits(static_cast<quint8>(u)));
+  if constexpr (sizeof(U) == 2)
+    return static_cast<int>(qCountTrailingZeroBits(static_cast<quint16>(u)));
+  if constexpr (sizeof(U) == 4)
+    return static_cast<int>(qCountTrailingZeroBits(static_cast<quint32>(u)));
   return static_cast<int>(qCountTrailingZeroBits(static_cast<quint64>(u)));
 }
 

@@ -24,8 +24,7 @@
 namespace fix_orientation {
 
 OptionsWidget::OptionsWidget(std::shared_ptr<Settings> settings, const PageSelectionAccessor& pageSelectionAccessor)
-    : PageOptionsWidget(pageSelectionAccessor),
-      m_settings(std::move(settings)) {
+    : PageOptionsWidget(pageSelectionAccessor), m_settings(std::move(settings)) {
   setupUi(this);
   applyUnits();
   setupIcons();
@@ -270,7 +269,8 @@ void OptionsWidget::setupUiConnections() {
   m_links.bind(rotateLeftBtn, &QAbstractButton::clicked, this, &OptionsWidget::rotateLeft);
   m_links.bind(rotateRightBtn, &QAbstractButton::clicked, this, &OptionsWidget::rotateRight);
   m_links.bind(applyToBtn, &QAbstractButton::clicked, this, &OptionsWidget::showApplyToDialog);
-  m_links.bind(orientationDetectionBtn, &QAbstractButton::clicked, this, &OptionsWidget::orientationDetectionButtonClicked);
+  m_links.bind(orientationDetectionBtn, &QAbstractButton::clicked, this,
+               &OptionsWidget::orientationDetectionButtonClicked);
   m_links.bind(trimEnabledCheck, &QAbstractButton::toggled, this, &OptionsWidget::trimEnableToggled);
   m_links.bind(trimLeftSpin, &QDoubleSpinBox::valueChanged, this, &OptionsWidget::trimMarginsChanged);
   m_links.bind(trimRightSpin, &QDoubleSpinBox::valueChanged, this, &OptionsWidget::trimMarginsChanged);

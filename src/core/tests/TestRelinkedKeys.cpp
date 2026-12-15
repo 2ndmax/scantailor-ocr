@@ -6,12 +6,12 @@
 #include <ProjectIdReader.h>
 #include <ProjectIdWriter.h>
 #include <ProjectRelinker.h>
-#include <RelinkablePath.h>
-#include <filters/deskew/Filter.h>
-#include <filters/fix_orientation/Filter.h>
 #include <PropertySet.h>
+#include <RelinkablePath.h>
 #include <RelinkedKeys.h>
+#include <filters/deskew/Filter.h>
 #include <filters/deskew/Settings.h>
+#include <filters/fix_orientation/Filter.h>
 #include <filters/fix_orientation/Settings.h>
 #include <filters/output/Settings.h>
 #include <filters/select_content/Settings.h>

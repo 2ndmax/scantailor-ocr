@@ -7,13 +7,13 @@
 #include <QCoreApplication>
 #include <memory>
 
-#include "Settings.h"
-#include "SettingsFilter.h"
 #include "FilterResult.h"
 #include "NonCopyable.h"
 #include "PageLayoutParams.h"
 #include "PageOrderOption.h"
 #include "PageView.h"
+#include "Settings.h"
+#include "SettingsFilter.h"
 #include "Units.h"
 
 class Dpi;

@@ -154,8 +154,9 @@ void TestPageSplitQt::testReloadsWhenSwitchingFromUncutWithMissingCutter() {
 
   const auto manualLayout = [&](const PageLayout& layout, LayoutType type) {
     panel.preUpdateUI(page.id());
-    panel.postUpdateUI(Params(layout, Dependencies(QSize(200, 300), OrthogonalRotation(), QPolygonF(outline), type),
-                              MODE_MANUAL), false);
+    panel.postUpdateUI(
+        Params(layout, Dependencies(QSize(200, 300), OrthogonalRotation(), QPolygonF(outline), type), MODE_MANUAL),
+        false);
   };
   manualLayout(uncutAfterXml, SINGLE_PAGE_UNCUT);
 

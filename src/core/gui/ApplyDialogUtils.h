@@ -15,8 +15,11 @@ class QCheckBox;
 namespace core {
 // The form owns the controls. Deliver the selection before QDialog emits accepted().
 template <typename Form, typename Submit>
-void setupApplyDialog(QDialog* dialog, Form& form, const PageId& page,
-                      const PageSelectionAccessor& selection, Submit submit) {
+void setupApplyDialog(QDialog* dialog,
+                      Form& form,
+                      const PageId& page,
+                      const PageSelectionAccessor& selection,
+                      Submit submit) {
   form.setupUi(dialog);
   CollapsibleGroupBox::styleGroupBoxes(dialog);
   form.scopeGroupBox->setPages(page, selection);
