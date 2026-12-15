@@ -8,8 +8,6 @@
 
 #include <QApplication>
 #include <QDir>
-#include <QFileDialog>
-#include <QFileSystemModel>
 #include <QGraphicsItem>
 #include <QHelpEvent>
 #include <QMenu>
@@ -17,11 +15,8 @@
 #include <QProcess>
 #include <QProgressDialog>
 #include <QResource>
-#include <QScopeGuard>
 #include <QScrollArea>
 #include <QScrollBar>
-#include <QSet>
-#include <QSortFilterProxyModel>
 #include <QStackedLayout>
 #include <QThread>
 #include <QTimer>
@@ -46,29 +41,22 @@
 #include "FixDpiDialog.h"
 #include "ImageLoadErrorNotifier.h"
 #include "ImageViewBase.h"
-#include "LoadFilesStatusDialog.h"
 #include "NewOpenProjectPanel.h"
 #include "NullTaskStatus.h"
 #include "OutOfMemoryDialog.h"
 #include "OutOfMemoryHandler.h"
+#include "PageOperationsController.h"
 #include "PageSelectionAccessor.h"
 #include "PageSequence.h"
-#include "PartlyAddedFilesMessage.h"
 #include "ProcessingController.h"
 #include "ProcessingIndicationWidget.h"
-#include "ProjectCreationContext.h"
-#include "ProjectFileDialogs.h"
 #include "ProjectFiles.h"
-#include "ProjectOpeningContext.h"
+#include "ProjectLifecycleController.h"
 #include "ProjectPages.h"
-#include "ProjectReader.h"
 #include "ProjectSession.h"
-#include "RecentProjects.h"
-#include "RelinkingDialog.h"
 #include "ScopedIncDec.h"
 #include "SettingsDialog.h"
 #include "SkinnedButton.h"
-#include "SmartFilenameOrdering.h"
 #include "StageSequence.h"
 #include "TabbedDebugImages.h"
 #include "ThumbnailFactory.h"
@@ -80,36 +68,11 @@
 #include "filters/output/ui/TabbedImageView.h"
 #include "ui_AboutDialog.h"
 #include "ui_BatchProcessingLowerPanel.h"
-#include "ui_RemovePagesDialog.h"
 #include "version.h"
 
 using namespace core;
 
 namespace {
-
-// Filters out files already in project (issue #88: use normalized paths so
-// dialog and project paths compare correctly when project already has images).
-class InsertFileProxyModel : public QSortFilterProxyModel {
- public:
-  explicit InsertFileProxyModel(QSet<QString> inProjectPaths) : m_inProjectPaths(std::move(inProjectPaths)) {
-    setDynamicSortFilter(true);
-  }
-
- protected:
-  bool filterAcceptsRow(int sourceRow, const QModelIndex& sourceParent) const override {
-    const QModelIndex idx = sourceModel()->index(sourceRow, 0, sourceParent);
-    const QVariant data(idx.data(QFileSystemModel::FilePathRole));
-    if (data.isNull()) {
-      return true;
-    }
-    return !m_inProjectPaths.contains(auto_import_utils::imagePathKey(data.toString()));
-  }
-
-  bool lessThan(const QModelIndex& left, const QModelIndex& right) const override { return left.row() < right.row(); }
-
- private:
-  QSet<QString> m_inProjectPaths;
-};
 
 void playBatchFinishedSound() {
 #if defined(Q_OS_UNIX)
@@ -170,9 +133,6 @@ MainWindow::MainWindow()
                                                    : ThumbnailSequence::MULTI_COLUMN;
   m_thumbSequence = std::make_unique<ThumbnailSequence>(m_maxLogicalThumbSize, viewMode);
 
-  m_autoSaveTimer.setSingleShot(true);
-  connect(&m_autoSaveTimer, &QTimer::timeout, this, &MainWindow::autoSaveProject);
-
   setupUi(this);
   {
     m_exportDockWidget = new QDockWidget(tr("Export", "dock title"), this);
@@ -232,7 +192,9 @@ MainWindow::MainWindow()
   m_imageFrameLayout->setStackingMode(QStackedLayout::StackAll);
 
   m_optionsFrameLayout = new QStackedLayout(filterOptions);
+  setupProjectLifecycle();
   setupAutoImport();
+  setupPageOperations();
 
   m_statusBarPanel = new StatusBarPanel;
   QMainWindow::statusBar()->addPermanentWidget(m_statusBarPanel);
@@ -396,15 +358,15 @@ MainWindow::~MainWindow() {
   // Scene destruction resets the scroll bar after the selected thumbnail has been deleted.
   // Don't let thumbViewScrolled() query that selection during teardown.
   thumbView->verticalScrollBar()->disconnect(this);
-  for (ProjectOpeningContext* ctx : findChildren<ProjectOpeningContext*>()) {
-    ctx->disconnect(this);
-  }
   // Waits for an image still being loaded.
   if (m_autoImport) {
     m_autoImport->shutdown();
   }
   if (m_processing) {
     m_processing->shutdown();
+  }
+  if (m_projectLifecycle) {
+    m_projectLifecycle->shutdown();
   }
 
   removeWidgetsFromLayout(m_imageFrameLayout);
@@ -440,18 +402,7 @@ void MainWindow::switchToNewProject(const ProjectSession& project,
   m_session = project;
   m_session.selectedPage = selectedPage ? *selectedPage : previousSelectedPage;
 
-  m_projectFile = projectFilePath;
-  if (m_projectFile.isEmpty()) {
-    m_projectLock.release();
-  } else if (m_pendingProjectLock.holdsLockFor(m_projectFile)) {
-    m_projectLock.release();
-    m_projectLock = std::move(m_pendingProjectLock);
-  } else if (!m_projectLock.holdsLockFor(m_projectFile)) {
-    ProjectLock::LockInfo holder;
-    if (!m_projectLock.acquire(m_projectFile, &holder)) {
-      QMessageBox::warning(this, tr("Project Locked"), ProjectLock::formatLockedMessage(m_projectFile, holder));
-    }
-  }
+  m_projectLifecycle->applyProjectFileLock(projectFilePath);
   // Changes to the page list (inserting, removing, splitting pages) should
   // trigger the auto-save just like switching pages does. The signal may
   // come from a worker thread, the connection is queued then.
@@ -614,7 +565,7 @@ void MainWindow::timerEvent(QTimerEvent* const event) {
   // We only use the timer event for delayed closing of the window.
   killTimer(event->timerId());
 
-  if (closeProjectInteractive()) {
+  if (m_projectLifecycle->closeProjectInteractive()) {
     m_closing = true;
     QSettings settings;
     settings.setValue("mainWindow/maximized", isMaximized());
@@ -622,21 +573,6 @@ void MainWindow::timerEvent(QTimerEvent* const event) {
       settings.setValue("mainWindow/nonMaximizedGeometry", saveGeometry());
     }
     close();
-  }
-}
-
-MainWindow::SavePromptResult MainWindow::promptProjectSave() {
-  QMessageBox msgBox(QMessageBox::Question, tr("Save Project"), tr("Save the project?"),
-                     QMessageBox::Yes | QMessageBox::No | QMessageBox::Cancel, this);
-  msgBox.setDefaultButton(QMessageBox::Yes);
-
-  switch (msgBox.exec()) {
-    case QMessageBox::Yes:
-      return SAVE;
-    case QMessageBox::No:
-      return DONT_SAVE;
-    default:
-      return CANCEL;
   }
 }
 
@@ -924,20 +860,7 @@ std::shared_ptr<AbstractCommand<void>> MainWindow::relinkingDialogRequester() {
 }
 
 void MainWindow::showRelinkingDialog() {
-  if (!isProjectLoaded()) {
-    return;
-  }
-
-  auto* dialog = new RelinkingDialog(m_projectFile, this);
-  dialog->setAttribute(Qt::WA_DeleteOnClose);
-  dialog->setWindowModality(Qt::WindowModal);
-
-  m_session.pages->listRelinkablePaths(dialog->pathCollector());
-  dialog->pathCollector()(RelinkablePath(m_session.outFileNameGen.outDir(), RelinkablePath::Dir));
-
-  connect(dialog, &QDialog::accepted, this, [this, dialog]() { this->performRelinking(dialog->relinker()); });
-
-  dialog->show();
+  m_projectLifecycle->showRelinkingDialog();
 }
 
 void MainWindow::performRelinking(const std::shared_ptr<AbstractRelinker>& relinker) {
@@ -1069,84 +992,12 @@ void MainWindow::currentPageChanged(const PageInfo& pageInfo,
 }
 
 void MainWindow::autoSaveProject() {
-  if (m_projectFile.isEmpty()) {
-    return;
-  }
-  if (!ApplicationSettings::getInstance().get(ApplicationSettings::AutoSaveProject)) {
-    return;
-  }
-
-  // REVIEW-NOTE (2026-11): a large project -> the auto-save every minute holds up the window while
-  // writing. Not fixed because a background save would need a snapshot of all pages and parameters,
-  // which the GUI thread changes, and would report its errors later.
-  saveProjectWithFeedback(m_projectFile);
+  m_projectLifecycle->autoSaveProject();
 }
 
 void MainWindow::pageContextMenuRequested(const PageInfo& pageInfo_, const QPoint& screenPos, bool selected) {
-  if (isBatchProcessingInProgress()) {
-    return;
-  }
-  // Make a copy to prevent it from being invalidated.
-  const PageInfo pageInfo = pageInfo_;
-
-  if (!selected) {
-    goToPage(pageInfo.id());
-  }
-
-  // Parent widget helps correct multi-monitor placement (issue #75).
-  QMenu menu(thumbView);
-
-  auto& iconProvider = IconProvider::getInstance();
-  QAction* insBefore = menu.addAction(iconProvider.getIcon("insert-before"), tr("Insert Before..."));
-  QAction* insAfter = menu.addAction(iconProvider.getIcon("insert-after"), tr("Insert After..."));
-
-  menu.addSeparator();
-
-  QAction* remove = menu.addAction(iconProvider.getIcon("user-trash"), tr("Remove from Project..."));
-
-  // Selecting by pattern, relative to the page clicked. The pages can then be adjusted with
-  // Ctrl and Shift, and "Apply to ..." offers them as the selected pages.
-  const PageId& pageId = pageInfo.id();
-  const PageSequence pages = allPages();
-  const std::set<PageId> selection = m_thumbSequence->selectedItems();
-  const bool pageSelected = selection.count(pageId) != 0;
-  const bool oddPage = (pages.pageNo(pageId) % 2) == 0;
-
-  auto* selectMenu = new QMenu(tr("Select"), &menu);
-  QAction* selectAll = selectMenu->addAction(tr("All Pages"));
-  QAction* selectFollowers = selectMenu->addAction(tr("This Page and the Following Ones"));
-  QAction* selectEveryOther
-      = selectMenu->addAction(oddPage ? tr("Every Other Page (Odd Pages)") : tr("Every Other Page (Even Pages)"));
-  QAction* selectThisEveryOther = selectMenu->addAction(tr("This Page and Every Other Following Page"));
-  QAction* selectEveryOtherSelected = selectMenu->addAction(tr("Every Other Selected Page"));
-  selectEveryOtherSelected->setEnabled(pageSelected && (selection.size() > 1));
-  selectMenu->addSeparator();
-  QAction* selectThisOnly = selectMenu->addAction(tr("This Page Only"));
-  selectThisOnly->setEnabled(selection.size() > 1);
-  menu.insertMenu(insBefore, selectMenu);
-  menu.insertSeparator(insBefore);
-
-  QAction* action = menu.exec(screenPos);
-  if (action == insBefore) {
-    showInsertFileDialog(BEFORE, pageInfo.imageId());
-  } else if (action == insAfter) {
-    showInsertFileDialog(AFTER, pageInfo.imageId());
-  } else if (action == remove) {
-    showRemovePagesDialog(m_thumbSequence->selectedItems());
-  } else if (action == selectAll) {
-    m_thumbSequence->selectPages(pages.selectAll(), pageId);
-  } else if (action == selectFollowers) {
-    m_thumbSequence->selectPages(pages.selectPagePlusFollowers(pageId), pageId);
-  } else if (action == selectEveryOther) {
-    m_thumbSequence->selectPages(pages.selectEveryOther(pageId), pageId);
-  } else if (action == selectThisEveryOther) {
-    m_thumbSequence->selectPages(pages.selectThisPageAndFollowingEveryOther(pageId), pageId);
-  } else if (action == selectEveryOtherSelected) {
-    m_thumbSequence->selectPages(pages.selectEveryOtherInSubset(pageId, selection), pageId);
-  } else if (action == selectThisOnly) {
-    m_thumbSequence->selectPages({pageId}, pageId);
-  }
-}  // MainWindow::pageContextMenuRequested
+  m_pageOps->showPageContextMenu(pageInfo_, screenPos, selected);
+}
 
 void MainWindow::pageOrderChanged(const Qt::LayoutDirection dir) {
   m_session.setLayoutDirection(dir, true);
@@ -1155,16 +1006,7 @@ void MainWindow::pageOrderChanged(const Qt::LayoutDirection dir) {
 }
 
 void MainWindow::pastLastPageContextMenuRequested(const QPoint& screenPos) {
-  if (!isProjectLoaded()) {
-    return;
-  }
-
-  QMenu menu(thumbView);
-  menu.addAction(IconProvider::getInstance().getIcon("insert-here"), tr("Insert Here..."));
-
-  if (menu.exec(screenPos)) {
-    showInsertFileDialog(BEFORE, ImageId());
-  }
+  m_pageOps->showPastLastPageContextMenu(screenPos);
 }
 
 void MainWindow::thumbViewFocusToggled(const bool checked) {
@@ -1586,8 +1428,9 @@ void MainWindow::enterPdfStage() {
     connect(m_pdfView.get(), &ExportView::outputMissingPagesRequested, this, &MainWindow::outputMissingPages);
   }
   // The output files may have changed since the Export step was last shown.
-  m_pdfView->setDefaultBase(project_files::defaultExportBase(m_projectFile, m_session.outFileNameGen.outDir()));
-  m_pdfView->setProjectContext(m_projectFile, m_session.pages);
+  const QString& projectFile = m_projectLifecycle->projectFile();
+  m_pdfView->setDefaultBase(project_files::defaultExportBase(projectFile, m_session.outFileNameGen.outDir()));
+  m_pdfView->setProjectContext(projectFile, m_session.pages);
   // The files of the pages are analyzed meanwhile.
   QApplication::setOverrideCursor(Qt::WaitCursor);
   std::vector<ExportView::Entry> entries = pdfExportEntries();
@@ -1667,157 +1510,31 @@ void MainWindow::pdfExportRunningChanged(const bool running) {
 }
 
 bool MainWindow::saveProjectTriggered() {
-  if (m_projectFile.isEmpty()) {
-    return saveProjectAsTriggered();
-  }
-
-  if (!saveProjectWithFeedback(m_projectFile)) {
-    return false;
-  }
-  updateWindowTitle();
-  return true;
+  return m_projectLifecycle->saveProject();
 }
 
 bool MainWindow::saveProjectAsTriggered() {
-  const QString projectFile = project_file_dialogs::askForFileToSave(this, m_projectFile);
-  if (projectFile.isEmpty()) {
-    return false;
-  }
-
-  // Fixed without a test: MainWindow is not built into qt_tests; covered by ProjectLock tests in core_tests.
-  ProjectLock targetLock;
-  if (!m_projectLock.holdsLockFor(projectFile)) {
-    ProjectLock::LockInfo holder;
-    if (!targetLock.acquire(projectFile, &holder)) {
-      QMessageBox::warning(this, tr("Project Locked"), ProjectLock::formatLockedMessage(projectFile, holder));
-      return false;
-    }
-  }
-
-  if (!saveProjectWithFeedback(projectFile)) {
-    return false;
-  }
-  if (targetLock.isLocked()) {
-    m_projectLock.release();
-    m_projectLock = std::move(targetLock);
-  }
-  setSavedProjectFile(projectFile);
-  return true;
-}
-
-void MainWindow::setSavedProjectFile(const QString& projectFile) {
-  m_projectFile = projectFile;
-  if (m_projectFile.isEmpty()) {
-    m_projectLock.release();
-  } else if (!m_projectLock.holdsLockFor(m_projectFile)) {
-    ProjectLock::LockInfo holder;
-    if (!m_projectLock.acquire(m_projectFile, &holder)) {
-      QMessageBox::warning(this, tr("Project Locked"), ProjectLock::formatLockedMessage(m_projectFile, holder));
-    }
-  }
-  updateWindowTitle();
-  // Importing scans needs a saved project.
-  m_autoImport->updatePanel();
-
-  project_file_dialogs::rememberSavedProject(m_projectFile);
+  return m_projectLifecycle->saveProjectAs();
 }
 
 void MainWindow::newProject() {
-  m_pendingSelectStep = -1;
-  if (!closeProjectInteractive()) {
-    return;
-  }
-
-  // It will delete itself when it's done.
-  auto* context = new ProjectCreationContext(this);
-  connect(context, &ProjectCreationContext::done, this, &MainWindow::newProjectCreated);
-}
-
-void MainWindow::newProjectCreated(ProjectCreationContext* context) {
-  // The profile is read once: the new project takes its start values and page order from it.
-  const DefaultParams startValues = DefaultParamsProvider::getInstance().getParams();
-  switchToNewProject(
-      ProjectSession::createNew(ProjectPages::createNew(context->files(), startValues.pageSplit.pageOrder),
-                                context->outDir(), context->inputDir(), startValues));
-  PartlyAddedFilesMessage::showIfNeeded(this, context->files());
-  // A new project is saved right away, so it can be opened again even while it is empty.
-  if (saveProjectWithFeedback(context->projectFile())) {
-    setSavedProjectFile(context->projectFile());
-    if (context->isImportingNewScans()) {
-      // The images already there were chosen from in the "Project Files" dialog.
-      const QString dir = QDir(context->inputDir()).absolutePath();
-      m_autoImport->setImportDir(dir);
-      m_autoImport->startAutoImport(dir, false);
-    }
-  }
-  m_autoImport->updatePanel();
+  m_projectLifecycle->newProject();
 }
 
 void MainWindow::openProject() {
-  m_pendingSelectStep = -1;
-  if (!closeProjectInteractive()) {
-    return;
-  }
-
-  const QString projectDir(QSettings().value("project/lastDir").toString());
-  const QString projectFile(
-      QFileDialog::getOpenFileName(this, tr("Open Project"), projectDir,
-                                   tr("ScanTailor OCR Projects") + " (" + project_files::fileNamePattern() + ')'));
-  if (projectFile.isEmpty()) {
-    // Cancelled by user.
-    return;
-  }
-
-  openProject(projectFile);
+  m_projectLifecycle->openProjectDialog();
 }
 
 void MainWindow::openProject(const QString& projectFile) {
-  openProject(projectFile, -1);
+  m_projectLifecycle->openProject(projectFile, -1);
 }
 
 void MainWindow::openProject(const QString& projectFile, const int selectStep) {
-  m_pendingProjectLock.release();
-  if (!projectFile.isEmpty() && !m_projectLock.holdsLockFor(projectFile)) {
-    ProjectLock::LockInfo holder;
-    ProjectLock pendingLock;
-    if (!pendingLock.acquire(projectFile, &holder)) {
-      QMessageBox::warning(this, tr("Project Locked"), ProjectLock::formatLockedMessage(projectFile, holder));
-      return;
-    }
-    m_pendingProjectLock = std::move(pendingLock);
-  }
-  m_pendingSelectStep = selectStep;
-  auto* context = new ProjectOpeningContext(this, projectFile);
-  connect(context, &ProjectOpeningContext::done, this, &MainWindow::projectOpened);
-  connect(context, &QObject::destroyed, this, [this]() {
-    m_pendingProjectLock.release();
-    m_pendingSelectStep = -1;
-  });
-  context->proceed();
-}
-
-void MainWindow::projectOpened(ProjectOpeningContext* context) {
-  RecentProjects rp;
-  rp.read();
-  rp.setMostRecent(context->projectFile());
-  rp.write();
-
-  QSettings().setValue("project/lastDir", QFileInfo(context->projectFile()).absolutePath());
-
-  const ProjectSession project
-      = ProjectSession::load(*context->projectReader(), DefaultParamsProvider::getInstance().getParams());
-  switchToNewProject(project, context->projectFile(), &project.selectedPage);
-
-  const int selectStep = m_pendingSelectStep;
-  m_pendingSelectStep = -1;
-  // The rows of the step list: one per filter, and the Export step last.
-  if ((selectStep >= 0) && (selectStep <= filterList->pdfRow())) {
-    filterList->selectRow(selectStep);
-  }
+  m_projectLifecycle->openProject(projectFile, selectStep);
 }
 
 void MainWindow::closeProject() {
-  closeProjectInteractive();
+  m_projectLifecycle->closeProjectInteractive();
 }
 
 void MainWindow::openSettingsDialog() {
@@ -1930,7 +1647,7 @@ void MainWindow::restartProgram() {
   // The Export step is no filter: while it is shown, m_curFilter still names the step before it.
   // Fixed without a test: a restart from Export reopened the step before it; no test drives the MainWindow.
   const int step = m_pdfStage ? filterList->pdfRow() : m_curFilter;
-  if (!closeProjectInteractive(&projectFile)) {
+  if (!m_projectLifecycle->closeProjectInteractive(&projectFile)) {
     return;
   }
 
@@ -1983,9 +1700,9 @@ void MainWindow::handleOutOfMemorySituation() {
 
   deleteLater();
 
-  m_outOfMemoryDialog->setParams(m_projectFile, m_session);
+  m_outOfMemoryDialog->setParams(m_projectLifecycle->projectFile(), m_session);
 
-  closeProjectWithoutSaving();
+  m_projectLifecycle->closeProjectWithoutSaving();
 
   m_outOfMemoryDialog->setAttribute(Qt::WA_DeleteOnClose);
   m_outOfMemoryDialog.release()->show();
@@ -2169,247 +1886,66 @@ void MainWindow::loadPageInteractive(const PageInfo& page) {
 
 void MainWindow::updateWindowTitle() {
   const QString version(QString::fromUtf8(VERSION));
-  if (m_projectFile.isEmpty()) {
+  const QString& projectFile = m_projectLifecycle->projectFile();
+  if (projectFile.isEmpty()) {
     setWindowTitle(tr("ScanTailor OCR %2 [%1-bit]").arg(sizeof(void*) * 8).arg(version));
   } else {
-    const QString projectName = QFileInfo(m_projectFile).completeBaseName();
+    const QString projectName = QFileInfo(projectFile).completeBaseName();
     setWindowTitle(tr("%2 – ScanTailor OCR %3 [%1-bit]").arg(sizeof(void*) * 8).arg(projectName).arg(version));
   }
 }
 
-bool MainWindow::confirmCancelRunningExport() {
-  if (!m_pdfView || !m_pdfView->isRunning()) {
-    return true;
-  }
-  const QMessageBox::StandardButton answer
-      = QMessageBox::question(this, tr("Export"), tr("An export is running. Do you want to cancel it?"),
-                              QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
-  if (answer != QMessageBox::Yes) {
-    return false;
-  }
-  m_pdfView->cancelAndWait();
-  return true;
-}
-
-bool MainWindow::promptAndSaveBeforeClose() {
-  switch (promptProjectSave()) {
-    case SAVE:
-      return saveProjectTriggered();
-    case DONT_SAVE:
-      return true;
-    case CANCEL:
-      return false;
-  }
-  return false;
-}
-
-bool MainWindow::resolveDirtyProjectBeforeClose() {
-  if (!m_projectFile.isEmpty() && m_session.matchesFile(m_projectFile)) {
-    // The project hasn't really changed.
-    return true;
-  }
-  return promptAndSaveBeforeClose();
-}
-
-/**
- * \brief Closes the currently project, prompting to save it if necessary.
- *
- * \return true if the project was closed, false if the user cancelled the process.
- */
-bool MainWindow::closeProjectInteractive(QString* closedProjectFile) {
-  if (!isProjectLoaded()) {
-    return true;
-  }
-
-  const bool autoSaveWasActive = m_autoSaveTimer.isActive();
-  m_autoSaveTimer.stop();
-  m_closingPrompt = true;
-  bool closed = false;
-  const auto promptGuard = qScopeGuard([this, autoSaveWasActive, &closed]() {
-    m_closingPrompt = false;
-    if (!closed) {
-      if (autoSaveWasActive) {
-        updateAutoSaveTimer();
-      }
-      QTimer::singleShot(0, this, [this]() { m_autoImport->importDeferredScans(); });
+void MainWindow::setupProjectLifecycle() {
+  ProjectLifecycleController::Host host;
+  host.parentWindow = this;
+  host.closingPromptFlag = &m_closingPrompt;
+  host.session = [this]() { return &m_session; };
+  host.isProjectLoaded = [this]() { return isProjectLoaded(); };
+  host.isExportRunning = [this]() { return m_pdfView && m_pdfView->isRunning(); };
+  host.cancelExportAndWait = [this]() {
+    if (m_pdfView) {
+      m_pdfView->cancelAndWait();
     }
-  });
+  };
+  host.switchToNewProject
+      = [this](const ProjectSession& project, const QString& projectFilePath, const SelectedPage* selectedPage) {
+          switchToNewProject(project, projectFilePath, selectedPage);
+        };
+  host.selectFilterRow = [this](const int row) { filterList->selectRow(row); };
+  host.maxFilterRow = [this]() { return filterList->pdfRow(); };
+  host.updateWindowTitle = [this]() { updateWindowTitle(); };
+  host.updateAutoImportPanel = [this]() { m_autoImport->updatePanel(); };
+  host.startAutoImportInDir = [this](const QString& dir) {
+    m_autoImport->setImportDir(dir);
+    m_autoImport->startAutoImport(dir, false);
+  };
+  host.importDeferredScans = [this]() { m_autoImport->importDeferredScans(); };
+  host.performRelinking = [this](const std::shared_ptr<AbstractRelinker>& relinker) { performRelinking(relinker); };
 
-  if (!confirmCancelRunningExport() || !resolveDirtyProjectBeforeClose()) {
-    return false;
-  }
-
-  if (closedProjectFile != nullptr) {
-    *closedProjectFile = m_projectFile;
-  }
-  closed = true;
-  closeProjectWithoutSaving();
-  return true;
-}  // MainWindow::closeProjectInteractive
-
-void MainWindow::closeProjectWithoutSaving() {
-  m_pendingSelectStep = -1;
-  switchToNewProject(ProjectSession::createEmpty(DefaultParamsProvider::getInstance().getParams()));
+  m_projectLifecycle = std::make_unique<ProjectLifecycleController>(std::move(host), this);
 }
 
-bool MainWindow::saveProjectWithFeedback(const QString& projectFile) {
-  if (!m_session.write(projectFile)) {
-    QMessageBox::warning(this, tr("Error"),
-                         tr("Unable to save the project file \"%1\". Check write permissions and available disk space.")
-                             .arg(QDir::toNativeSeparators(projectFile)));
-    return false;
-  }
-  return true;
-}
+void MainWindow::setupPageOperations() {
+  PageOperationsController::Host host;
+  host.parentWindow = this;
+  host.thumbView = thumbView;
+  host.insertingFilesFlag = &m_insertingFiles;
+  host.session = [this]() { return &m_session; };
+  host.thumbSequence = [this]() { return m_thumbSequence.get(); };
+  host.isProjectLoaded = [this]() { return isProjectLoaded(); };
+  host.isBatchProcessingInProgress = [this]() { return isBatchProcessingInProgress(); };
+  host.projectFile = [this]() { return m_projectLifecycle->projectFile(); };
+  host.currentView = [this]() { return getCurrentView(); };
+  host.allPages = [this]() { return allPages(); };
+  host.goToPage = [this](const PageId& pageId) { goToPage(pageId); };
+  host.cancelPages = [this](const std::set<PageId>& pages) { m_processing->cancelPages(pages); };
+  host.ignoreAnchorSelectionCounter = [this]() -> int& { return m_autoImport->ignoreAnchorSelectionCounter(); };
+  host.onPagesRemoved = [this]() { m_autoImport->onPagesRemoved(); };
+  host.updateMainArea = [this]() { updateMainArea(); };
+  host.updateAutoImportPanel = [this]() { m_autoImport->updatePanel(); };
+  host.importDeferredScans = [this]() { m_autoImport->importDeferredScans(); };
 
-QString MainWindow::insertFileDialogDir(const ImageId& existing) const {
-  if (!existing.isNull()) {
-    const QString dir = QFileInfo(existing.filePath()).absolutePath();
-    if (!dir.isEmpty()) {
-      return dir;
-    }
-  }
-  return m_projectFile.isEmpty() ? QDir::homePath() : QFileInfo(m_projectFile).absolutePath();
-}
-
-QStringList MainWindow::selectFilesToInsert(const ImageId& existing) {
-  auto dialog = std::make_unique<QFileDialog>(this, tr("Files to Insert"), insertFileDialogDir(existing));
-  dialog->setFileMode(QFileDialog::ExistingFiles);
-  dialog->setProxyModel(new InsertFileProxyModel(auto_import_utils::projectImagePathKeys(*m_session.pages)));
-  dialog->setNameFilter(tr("Images not in project (%1)")
-                            .arg("*.png *.tiff *.tif *.jpeg *.jpg *.jp2 *.j2k *.j2c *.jpc *.jpf *.jpx *.jph *.jhc"));
-  // XXX: Adding individual pages from a multi-page TIFF where
-  // some of the pages are already in project is not supported right now.
-  if (dialog->exec() != QDialog::Accepted) {
-    return {};
-  }
-
-  QStringList files(dialog->selectedFiles());
-  if (files.empty()) {
-    return {};
-  }
-
-  // The order of items returned by QFileDialog is platform-dependent,
-  // so we enforce our own ordering.
-  std::sort(files.begin(), files.end(), SmartFilenameOrdering());
-
-  // I suspect on some platforms it may be possible to select the same file twice,
-  // so to be safe, remove duplicates.
-  files.removeDuplicates();
-  return files;
-}
-
-bool MainWindow::loadInsertImageFiles(const QStringList& files, std::vector<ImageFileInfo>* newFiles) {
-  std::vector<QString> loadedFiles;
-  std::vector<QString> failedFiles;  // Those we failed to read metadata from.
-  for (const QString& filePath : files) {
-    const QFileInfo fileInfo(filePath);
-    QStringList loadErrors;
-    if (std::optional<ImageFileInfo> imageFileInfo = ImageFileInfo::load(fileInfo, &loadErrors, nullptr)) {
-      newFiles->push_back(std::move(*imageFileInfo));
-      loadedFiles.push_back(fileInfo.absoluteFilePath());
-    } else {
-      QString failedFile = fileInfo.absoluteFilePath();
-      if (!loadErrors.isEmpty()) {
-        failedFile += QLatin1String(" (") + loadErrors.front() + QLatin1Char(')');
-      }
-      failedFiles.push_back(failedFile);
-    }
-  }
-
-  if (!failedFiles.empty()) {
-    auto errDialog = std::make_unique<LoadFilesStatusDialog>(this);
-    errDialog->setLoadedFiles(loadedFiles);
-    errDialog->setFailedFiles(failedFiles);
-    errDialog->setOkButtonName(QString(" %1 ").arg(tr("Skip failed files")));
-    if ((errDialog->exec() != QDialog::Accepted) || loadedFiles.empty()) {
-      return false;
-    }
-  }
-
-  // Check if there is at least one DPI that's not OK.
-  if (!project_files::allDpisOk(*newFiles)) {
-    auto dpiDialog = std::make_unique<FixDpiDialog>(*newFiles, this);
-    dpiDialog->setWindowModality(Qt::WindowModal);
-    if (dpiDialog->exec() != QDialog::Accepted) {
-      return false;
-    }
-
-    *newFiles = dpiDialog->files();
-  }
-  return true;
-}
-
-/**
- * Note: showInsertFileDialog(BEFORE, ImageId()) is legal and means inserting at the end.
- */
-void MainWindow::showInsertFileDialog(BeforeOrAfter beforeOrAfter, const ImageId& existing) {
-  if (isBatchProcessingInProgress() || !isProjectLoaded()) {
-    return;
-  }
-  m_insertingFiles = true;
-  const auto insertGuard = qScopeGuard([this]() {
-    m_insertingFiles = false;
-    m_autoImport->importDeferredScans();
-  });
-
-  const QStringList files = selectFilesToInsert(existing);
-  if (files.isEmpty()) {
-    return;
-  }
-
-  std::vector<ImageFileInfo> newFiles;
-  if (!loadInsertImageFiles(files, &newFiles)) {
-    return;
-  }
-
-  // Actually insert the new pages, in the order of the file names.
-  insertImageFiles(newFiles, beforeOrAfter, existing);
-  if (!newFiles.empty()) {
-    if (m_thumbSequence->selectionLeader().isNull()) {
-      goToPage(m_thumbSequence->firstPage().id());
-    }
-    m_autoImport->updatePanel();
-  }
-  PartlyAddedFilesMessage::showIfNeeded(this, newFiles);
-}  // MainWindow::showInsertFileDialog
-
-std::vector<PageInfo> MainWindow::insertImageFile(const ImageFileInfo& file,
-                                                  const BeforeOrAfter beforeOrAfter,
-                                                  ImageId existing) {
-  return insertImageFiles({file}, beforeOrAfter, existing);
-}
-
-std::vector<PageInfo> MainWindow::insertImageFiles(const std::vector<ImageFileInfo>& files,
-                                                   const BeforeOrAfter beforeOrAfter,
-                                                   ImageId existing) {
-  const std::vector<PageInfo> pages = m_session.insertImageFiles(files, beforeOrAfter, existing, getCurrentView());
-  std::vector<PageInfo> insertionOrder(pages);
-  if (beforeOrAfter == BEFORE) {
-    std::reverse(insertionOrder.begin(), insertionOrder.end());
-  }
-  for (const PageInfo& pageInfo : insertionOrder) {
-    m_thumbSequence->insert(pageInfo, beforeOrAfter, existing);
-    existing = pageInfo.imageId();
-  }
-  return pages;
-}
-
-void MainWindow::showRemovePagesDialog(const std::set<PageId>& pages) {
-  auto dialog = std::make_unique<QDialog>(this);
-  Ui::RemovePagesDialog ui;
-  ui.setupUi(dialog.get());
-  ui.icon->setPixmap(style()->standardIcon(QStyle::SP_MessageBoxQuestion).pixmap(48, 48));
-
-  ui.text->setText(ui.text->text().arg(pages.size()));
-
-  QPushButton* removeBtn = ui.buttonBox->button(QDialogButtonBox::Ok);
-  removeBtn->setText(tr("Remove"));
-
-  dialog->setWindowModality(Qt::WindowModal);
-  if (dialog->exec() == QDialog::Accepted) {
-    removeFromProject(pages);
-  }
+  m_pageOps = std::make_unique<PageOperationsController>(std::move(host), this);
 }
 
 void MainWindow::setupAutoImport() {
@@ -2421,22 +1957,22 @@ void MainWindow::setupAutoImport() {
   };
   host.canImportNow = [this]() { return canImportScansNow(); };
   host.session = [this]() { return &m_session; };
-  host.projectFile = [this]() { return m_projectFile; };
+  host.projectFile = [this]() { return m_projectLifecycle->projectFile(); };
   host.currentView = [this]() { return getCurrentView(); };
   host.selectionLeader = [this]() { return m_thumbSequence->selectionLeader(); };
   host.selectedPages = [this]() { return m_thumbSequence->selectedItems(); };
   host.firstPage = [this]() { return m_thumbSequence->firstPage(); };
   host.insertFiles = [this](const std::vector<ImageFileInfo>& files, BeforeOrAfter beforeOrAfter, ImageId existing) {
-    return insertImageFiles(files, beforeOrAfter, existing);
+    return m_pageOps->insertImageFiles(files, beforeOrAfter, existing);
   };
-  host.removePages = [this](const std::set<PageId>& pages) { removeFromProject(pages); };
+  host.removePages = [this](const std::set<PageId>& pages) { m_pageOps->removeFromProject(pages); };
   host.goToPage = [this](const PageId& pageId, const bool ensureVisible) {
     goToPage(pageId);
     if (ensureVisible) {
       thumbView->ensureVisible(m_thumbSequence->selectionLeaderSceneRect(), 20, 20);
     }
   };
-  host.saveProject = [this](const QString& projectFile) { saveProjectWithFeedback(projectFile); };
+  host.saveProject = [this](const QString& projectFile) { m_projectLifecycle->saveProjectWithFeedback(projectFile); };
 
   m_autoImport
       = std::make_unique<AutoImportController>(scrollAreaWidgetContents, verticalLayout_4, std::move(host), this);
@@ -2456,57 +1992,6 @@ bool MainWindow::canImportScansNow() const {
 QString MainWindow::suggestedImportDirectory() const {
   return auto_import_utils::suggestedImportDirectory(*m_session.pages, m_session.emptyProjectInputDir);
 }
-
-void MainWindow::removeFromProject(const std::set<PageId>& pages) {
-  // The selection moves on from the removed pages without the user choosing a page.
-  const ScopedIncDec<int> anchorGuard(m_autoImport->ignoreAnchorSelectionCounter());
-  m_processing->cancelPages(pages);
-
-  m_session.removePages(pages, true);
-
-
-  const PageSequence itemsInOrder = m_thumbSequence->toPageSequence();
-  std::set<PageId> newSelection;
-
-  bool selectFirstNonDeleted = false;
-  if (itemsInOrder.numPages() > 0) {
-    // if first page was deleted select first not deleted page
-    // otherwise select last not deleted page from beginning
-    selectFirstNonDeleted = pages.find(itemsInOrder.pageAt(0).id()) != pages.end();
-
-    PageId lastNonDeleted;
-    for (const PageInfo& page : itemsInOrder) {
-      const PageId& id = page.id();
-      const bool wasDeleted = (pages.find(id) != pages.end());
-
-      if (!wasDeleted) {
-        if (selectFirstNonDeleted) {
-          m_thumbSequence->setSelection(id);
-          newSelection.insert(id);
-          break;
-        } else {
-          lastNonDeleted = id;
-        }
-      } else if (!selectFirstNonDeleted && !lastNonDeleted.isNull()) {
-        m_thumbSequence->setSelection(lastNonDeleted);
-        newSelection.insert(lastNonDeleted);
-        break;
-      }
-    }
-
-    m_thumbSequence->removePages(pages);
-
-    if (newSelection.empty()) {
-      // fallback to old behaviour
-      if (m_thumbSequence->selectionLeader().isNull()) {
-        m_thumbSequence->setSelection(m_thumbSequence->firstPage().id());
-      }
-    }
-  }
-
-  m_autoImport->onPagesRemoved();
-  updateMainArea();
-}  // MainWindow::removeFromProject
 
 BackgroundTaskPtr MainWindow::createCompositeTask(const PageInfo& page,
                                                   const int lastFilterIdx,
@@ -2617,9 +2102,7 @@ void MainWindow::updateThumbnailButtons() {
 }
 
 void MainWindow::updateAutoSaveTimer() {
-  if (m_autoSaveTimer.remainingTime() <= 0) {
-    m_autoSaveTimer.start(60000);
-  }
+  m_projectLifecycle->updateAutoSaveTimer();
 }
 
 PageSequence MainWindow::currentPageSequence() {

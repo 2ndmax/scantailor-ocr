@@ -28,7 +28,9 @@ set(app_lib_sources
     AutoImportController.cpp AutoImportController.h
     AutoImportPanel.cpp AutoImportPanel.h
     AutoImportUtils.cpp AutoImportUtils.h
+    PageOperationsController.cpp PageOperationsController.h
     ProcessingController.cpp ProcessingController.h
+    ProjectLifecycleController.cpp ProjectLifecycleController.h
     ScanFolderWatcher.cpp ScanFolderWatcher.h
     ScannerPanel.cpp ScannerPanel.h
     ScannerPreviewDialog.cpp ScannerPreviewDialog.h

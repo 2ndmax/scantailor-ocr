@@ -28,7 +28,6 @@
 #include "NonCopyable.h"
 #include "PageId.h"
 #include "PageView.h"
-#include "ProjectLock.h"
 #include "ProjectSession.h"
 #include "StatusBarPanel.h"
 #include "ThumbnailSequence.h"
@@ -50,11 +49,10 @@ class ImageViewBase;
 class PageInfo;
 class QStackedLayout;
 class AutoImportController;
+class PageOperationsController;
 class ProcessingController;
-class ProjectReader;
+class ProjectLifecycleController;
 class DebugImages;
-class ProjectCreationContext;
-class ProjectOpeningContext;
 class TabbedDebugImages;
 class FixDpiDialog;
 class OutOfMemoryDialog;
@@ -174,11 +172,7 @@ class MainWindow : public QMainWindow, private FilterUiInterface, private Ui::Ma
 
   void newProject();
 
-  void newProjectCreated(ProjectCreationContext* context);
-
   void openProject();
-
-  void projectOpened(ProjectOpeningContext* context);
 
   void closeProject();
 
@@ -205,8 +199,6 @@ class MainWindow : public QMainWindow, private FilterUiInterface, private Ui::Ma
   std::array<QAction*, 6> filterSwitchActions() const;
 
   class PageSelectionProviderImpl;
-
-  enum SavePromptResult { SAVE, DONT_SAVE, CANCEL };
 
   using FilterPtr = std::shared_ptr<AbstractFilter>;
 
@@ -250,24 +242,11 @@ class MainWindow : public QMainWindow, private FilterUiInterface, private Ui::Ma
                           const QString& projectFilePath = QString(),
                           const SelectedPage* selectedPage = nullptr);
 
-  /**
-   * Makes \p projectFile, just saved, the file of the open project and the most recent project.
-   */
-  void setSavedProjectFile(const QString& projectFile);
-
   void updateThumbViewMinWidth();
 
   void setupThumbView();
 
   void showNewOpenProjectPanel();
-
-  SavePromptResult promptProjectSave();
-
-  bool confirmCancelRunningExport();
-
-  bool promptAndSaveBeforeClose();
-
-  bool resolveDirtyProjectBeforeClose();
 
   void applyFilterResult(const FilterResultPtr& result);
 
@@ -325,35 +304,15 @@ class MainWindow : public QMainWindow, private FilterUiInterface, private Ui::Ma
 
   void updateWindowTitle();
 
-  bool closeProjectInteractive(QString* closedProjectFile = nullptr);
-
-  void closeProjectWithoutSaving();
-
   /**
-   * Closes the project interactively (as closeProjectInteractive()) and, if that wasn't cancelled, starts a new
-   * instance of the program with the same project and step, then quits this one.
+   * Closes the project interactively (via ProjectLifecycleController) and, if that wasn't cancelled,
+   * starts a new instance of the program with the same project and step, then quits this one.
    */
   void restartProgram();
 
-  bool saveProjectWithFeedback(const QString& projectFile);
+  void setupProjectLifecycle();
 
-  void showInsertFileDialog(BeforeOrAfter beforeOrAfter, const ImageId& existing);
-
-  QString insertFileDialogDir(const ImageId& existing) const;
-
-  QStringList selectFilesToInsert(const ImageId& existing);
-
-  bool loadInsertImageFiles(const QStringList& files, std::vector<ImageFileInfo>* newFiles);
-
-  void showRemovePagesDialog(const std::set<PageId>& pages);
-
-  /** Inserts all images of \p file (more than one for a multi-page TIFF). Returns the pages inserted. */
-  std::vector<PageInfo> insertImageFile(const ImageFileInfo& file, BeforeOrAfter beforeOrAfter, ImageId existing);
-
-  /** Inserts all images of \p files into the project and thumbnail list. Returns the pages inserted. */
-  std::vector<PageInfo> insertImageFiles(const std::vector<ImageFileInfo>& files,
-                                         BeforeOrAfter beforeOrAfter,
-                                         ImageId existing);
+  void setupPageOperations();
 
   void setupAutoImport();
 
@@ -365,8 +324,6 @@ class MainWindow : public QMainWindow, private FilterUiInterface, private Ui::Ma
    * and no open question about canceling a multi-page selection.
    */
   bool canImportScansNow() const;
-
-  void removeFromProject(const std::set<PageId>& pages);
 
   void invalidateThumbnailsOfImage(const ImageId& imageId);
 
@@ -400,11 +357,10 @@ class MainWindow : public QMainWindow, private FilterUiInterface, private Ui::Ma
   // What is shown of the steps in m_session.stages; set up together with them.
   // Shared with the thumbnail factories, which may outlive a change of project.
   std::shared_ptr<FilterUiSequence> m_filterUis;
-  QString m_projectFile;
-  ProjectLock m_projectLock;
-  ProjectLock m_pendingProjectLock;
   std::unique_ptr<ThumbnailSequence> m_thumbSequence;
   std::unique_ptr<ProcessingController> m_processing;
+  std::unique_ptr<ProjectLifecycleController> m_projectLifecycle;
+  std::unique_ptr<PageOperationsController> m_pageOps;
   std::unique_ptr<AutoImportController> m_autoImport;
   QStackedLayout* m_imageFrameLayout;
   QStackedLayout* m_optionsFrameLayout;
@@ -421,13 +377,11 @@ class MainWindow : public QMainWindow, private FilterUiInterface, private Ui::Ma
   bool m_pdfStage = false;
   /** Whether the Export step is shown again when the current batch processing has finished. */
   bool m_returnToPdfAfterBatch = false;
-  /** Whether closeProjectInteractive() is showing a prompt (pauses auto-import / auto-save). */
+  /** Whether ProjectLifecycleController::closeProjectInteractive() is showing a prompt (pauses auto-import). */
   bool m_closingPrompt = false;
-  /** Whether showInsertFileDialog() is running modal dialogs (defers auto-import until done). */
+  /** Whether PageOperationsController::showInsertFileDialog() is running modal dialogs (defers auto-import). */
   bool m_insertingFiles = false;
   std::function<bool()> m_checkBeepWhenFinished;
-  /** The step openProject(const QString&, int) is to select once the project it started opening is open. */
-  int m_pendingSelectStep = -1;
   QObjectCleanupHandler m_optionsWidgetCleanup;
   QObjectCleanupHandler m_imageWidgetCleanup;
   std::unique_ptr<OutOfMemoryDialog> m_outOfMemoryDialog;
@@ -439,7 +393,6 @@ class MainWindow : public QMainWindow, private FilterUiInterface, private Ui::Ma
   bool m_closing;
   bool m_thumbnailsDockInitialWidthApplied = false;
   bool m_exportDockInitialWidthApplied = false;
-  QTimer m_autoSaveTimer;
   StatusBarPanel* m_statusBarPanel;
   QTimer m_maxLogicalThumbSizeUpdater;
   QTimer m_sceneItemsPosUpdater;
