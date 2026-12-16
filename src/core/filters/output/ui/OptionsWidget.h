@@ -11,7 +11,6 @@
 #include "../ImageViewTab.h"
 #include "../LastImageViewTab.h"
 #include "../OutputOptions.h"
-#include "EnhancementControls.h"
 #include "PageId.h"
 #include "PageOptionsWidget.h"
 #include "ui_OptionsWidget.h"
@@ -79,8 +78,6 @@ class OptionsWidget : public PageOptionsWidget, private Ui::OptionsWidget {
 
   void reloadIfNecessary();
 
-  void updateColorReductionControls();
-
   void commitPhotoAdjustments(const PhotoAdjustments& adjustments);
 
   template <typename OnAccepted>
@@ -95,13 +92,11 @@ class OptionsWidget : public PageOptionsWidget, private Ui::OptionsWidget {
   template <typename Mutator>
   void mutateColorCommon(Mutator&& mutator, bool delay = false);
 
+  void commitColorParams(bool delay);
+
   void connectColorControls();
 
   void connectColorToggles();
-
-  void connectEnhancements();
-
-  void connectColorReduction();
 
   void connectDewarpingAndDespeckle();
 
@@ -145,7 +140,6 @@ class OptionsWidget : public PageOptionsWidget, private Ui::OptionsWidget {
   // The TIFF compression and the color mode detection of the project.
   std::shared_ptr<ProcessingOptions> m_processingOptions;
   OutputOptions m_options;
-  output::EnhancementControls m_enhancements;
   // Shared with the Filter, whose tasks prepare what the tab shows.
   std::shared_ptr<LastImageViewTab> m_lastTab;
   // A member, so it stops with the widget: no delayed reload fires after the widget is gone.

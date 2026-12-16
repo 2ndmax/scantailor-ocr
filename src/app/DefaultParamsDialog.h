@@ -5,7 +5,6 @@
 #define SCANTAILOR_APP_DEFAULTPARAMSDIALOG_H_
 
 #include <ConnectionManager.h>
-#include <filters/output/ui/EnhancementControls.h>
 #include <filters/output/ui/OutputControls.h>
 
 #include <filters/page_layout/ui/AlignmentControls.h>
@@ -25,6 +24,8 @@ class TiffCompressionPanel;
 
 class DefaultParamsDialog : public QDialog, private Ui::DefaultParamsDialog {
   Q_OBJECT
+  using Form = ::Ui::DefaultParamsDialog;
+
  public:
   explicit DefaultParamsDialog(QWidget* parent = nullptr);
 
@@ -76,13 +77,7 @@ class DefaultParamsDialog : public QDialog, private Ui::DefaultParamsDialog {
 
   void colorForegroundToggled(bool checked);
 
-  void colorSegmentationToggled(bool checked);
-
-  void updateColorReductionControls();
-
   void showMethodValues();
-
-  void colorReductionChanged(int index);
 
   void dpiSelectionChanged();
 
@@ -158,7 +153,6 @@ class DefaultParamsDialog : public QDialog, private Ui::DefaultParamsDialog {
   page_layout::AlignmentControls m_alignmentControls;
   // The output resolution shown before the current editing, restored after an invalid value.
   int m_outputDpi = 600;
-  output::EnhancementControls m_enhancements;
   bool m_checkingDpi = false;
   bool m_fittedToContents = false;
   // The two stored "Equalize illumination" settings; which check box shows which depends on the
@@ -169,10 +163,6 @@ class DefaultParamsDialog : public QDialog, private Ui::DefaultParamsDialog {
   int m_binarizationMethod = 0;
   // The values of all binarization methods; those of the method shown are current only in the fields.
   output::BlackWhiteOptions m_methodValues;
-  // "Reduce colors" of the text (0 none, 1 posterize, 2 K-means) and of whole color pages, kept
-  // apart, as the list shows the one of the chosen color mode.
-  int m_textColorReduction = 0;
-  bool m_pagePosterize = false;
   Units m_currentUnits;
   std::unique_ptr<ProjectProfile> m_loadedProfile;
   QString m_shownDefaults;
@@ -188,6 +178,5 @@ class DefaultParamsDialog : public QDialog, private Ui::DefaultParamsDialog {
 
   ConnectionManager m_links;
 };
-
 
 #endif  // SCANTAILOR_APP_DEFAULTPARAMSDIALOG_H_

@@ -47,11 +47,6 @@ void setupCommonControls(Form& ui) {
 
   fillBinarizationMethodBox(ui.thresholdMethodBox);
 
-  // The order follows color_reduction::Choice.
-  ui.colorReductionCB->addItem(tr("None", "color reduction"));
-  ui.colorReductionCB->addItem(tr("Posterize"));
-  ui.colorReductionCB->addItem(tr("K-means"));
-
   ui.pictureShapeSelector->addItem(tr("Off"), OFF_SHAPE);
   ui.pictureShapeSelector->addItem(tr("Contour mask"), FREE_SHAPE);
   ui.pictureShapeSelector->addItem(tr("Rectangle"), RECTANGULAR_SHAPE);
@@ -67,26 +62,9 @@ void setupCommonControls(Form& ui) {
   ui.depthPerceptionSlider->setMinimum(qRound(DepthPerception::minValue() * 10));
   ui.depthPerceptionSlider->setMaximum(qRound(DepthPerception::maxValue() * 10));
 
-  // The fields of the enhancement filters start at the same place; column 0 is the indent.
-  core::WidgetUtils::alignLabelColumns({ui.chromaOptionsLayout, ui.subtractBgOptionsLayout, ui.knnOptionsLayout,
-                                        ui.wienerOptionsLayout, ui.sharpenOptionsLayout},
-                                       1);
-  // The settings of the threshold method are indented below the method list, as the settings of
-  // the enhancement filters below their check boxes (a 15 px indent column plus the spacing).
-  const int methodIndent = 15 + ui.chromaOptionsLayout->horizontalSpacing();
-  ui.binarizationOptions->setContentsMargins(methodIndent, 0, 0, 0);
-
+  ui.binarizationOptions->setContentsMargins(ui.denoisingOptions->fieldIndent(), 0, 0, 0);
   core::WidgetUtils::setNumberFieldWidth(ui.pictureShapeSensitivitySB, 100);
-  for (QSpinBox* spinBox :
-       {ui.chromaRadius, ui.subtractBgRadius, ui.knnRadius, ui.wienerWindowSize, ui.sharpenRadius}) {
-    core::WidgetUtils::setNumberFieldWidth(spinBox, 999);
-  }
-  for (QAbstractSpinBox* spinBox : std::initializer_list<QAbstractSpinBox*>{
-           ui.chromaGrayLimit, ui.subtractBgCoef, ui.knnCoef, ui.wienerCoef, ui.sharpenCoef, ui.coloredDimmingSB,
-           ui.redAdjustmentSB, ui.greenAdjustmentSB, ui.blueAdjustmentSB, ui.reduceNoiseSB, ui.kmeansColorsSB,
-           ui.posterizeLevelSB}) {
-    core::WidgetUtils::setNumberFieldWidth(spinBox, -100, 0);
-  }
+  core::WidgetUtils::setNumberFieldWidth(ui.coloredDimmingSB, -100, 0);
 }
 
 template <typename Form>
@@ -131,7 +109,6 @@ void displayColorMode(Form& ui, const ColorMode colorMode) {
   ui.grayscaleOutputCB->setEnabled(colorMode != BLACK_AND_WHITE);
   ui.savitzkyGolaySmoothingCB->setEnabled(thresholdOptionsVisible);
   ui.morphologicalSmoothingCB->setEnabled(thresholdOptionsVisible);
-  ui.colorSegmentationCB->setEnabled(thresholdOptionsVisible);
 }
 
 template <typename Form>

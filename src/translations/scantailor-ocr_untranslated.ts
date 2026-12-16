@@ -2024,40 +2024,6 @@ Scale: the content is enlarged or reduced to fit the output size, within the lim
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3449"/>
-        <source>Adjusts the sensitivity to red: negative values make color segmentation more sensitive to red, positive values less sensitive.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3462"/>
-        <source>Adjusts the sensitivity to green: negative values make color segmentation more sensitive to green, positive values less sensitive.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3475"/>
-        <source>Adjusts the sensitivity to blue: negative values make color segmentation more sensitive to blue, positive values less sensitive.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3499"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="3509"/>
-        <source>Removes small color segments as noise. Higher values remove larger ones. Only with color segmentation.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3571"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="3583"/>
-        <source>Reduces the colors to a few.
-Black and white or mixed pages: the colors of the text (needs &quot;Color segmentation&quot;). Color pages: the whole page (posterizing only).
-None: each letter keeps its own average color. Posterize: fixed color levels. K-means: the colors that fit the page best.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3722"/>
-        <source>Makes dark and light gray gradients black and white respectively.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <location filename="../app/DefaultParamsDialog.ui" line="3817"/>
         <location filename="../app/DefaultParamsDialog.ui" line="3827"/>
         <source>Trims the edges of the picture rectangles inward to the first row or column that the picture fills to at least this share. At 100 %, nothing is trimmed. Only for pictures found as rectangles.</source>
@@ -2117,53 +2083,6 @@ None: each letter keeps its own average color. Posterize: fixed color levels. K-
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3375"/>
-        <source>Splits the image into color segments and colors the black and white mask.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3576"/>
-        <source>Reduce colors:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3644"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="3654"/>
-        <source>The number of colors of the letters, found with K-means, a fixed black included.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3647"/>
-        <source>Colors:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3673"/>
-        <source>One of the colors is pure black, so black text stays black instead of getting a tint.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3676"/>
-        <source>Fixed black</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3686"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="3696"/>
-        <source>Posterizing: how finely each color channel is divided. 4 gives at most 4 × 4 × 4 colors, usually far fewer; lower values give fewer colors.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3712"/>
-        <source>Spreads the colors between black and the paper before posterizing, for pale scans.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3725"/>
-        <source>Force black and white</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <location filename="../app/DefaultParamsDialog.ui" line="2549"/>
         <source>Black and white: text and line art.</source>
         <translation type="unfinished"></translation>
@@ -2201,109 +2120,6 @@ None: each letter keeps its own average color. Posterize: fixed color levels. K-
     <message>
         <location filename="../app/DefaultParamsDialog.ui" line="2713"/>
         <source>Also in picture zones</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2770"/>
-        <source>Enhancement</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2777"/>
-        <source>Removes color noise, such as single red, green and blue pixels on gray paper, before the other filters. The brightness is not changed.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2780"/>
-        <source>Remove color noise</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2829"/>
-        <source>How far the colors are smoothed.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2845"/>
-        <source>Gray limit:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2852"/>
-        <source>Colors weaker than this become neutral gray; strong colors of pictures and colored text stay. 0 only smooths.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2881"/>
-        <source>Evens out the paper background (stains, yellowing, shadows) before the other processing. Pictures are flattened as well.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2884"/>
-        <source>Even out background</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2932"/>
-        <source>How far the background is evened out, from 0.01 to 1.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2821"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="2951"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="3070"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="3288"/>
-        <source>Radius:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2961"/>
-        <source>The size of the area used to estimate the background. It should be clearly larger than the letters.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2974"/>
-        <source>Also takes the paper to white and removes a color cast such as yellowing. Each color channel is evened out on its own, so the colors of pictures shift as well.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2977"/>
-        <source>Make paper white</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3000"/>
-        <source>Reduces the noise of the image while keeping the edges of letters sharp, before the other processing.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3003"/>
-        <source>KNN denoiser</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3080"/>
-        <source>The size of the neighborhood that is averaged.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3218"/>
-        <source>Sharpens blurred edges, after the other filters.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3221"/>
-        <source>Sharpen</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3269"/>
-        <source>How strongly the edges are sharpened, from 0.1 to 3.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3298"/>
-        <source>The size of the details that are sharpened; larger values also sharpen coarser details.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -2382,62 +2198,8 @@ None: each letter keeps its own average color. Posterize: fixed color levels. K-
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3365"/>
-        <source>Color Operations</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3109"/>
-        <source>Reduces the noise of the image before the other processing.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <location filename="../app/DefaultParamsDialog.ui" line="2531"/>
         <source>Color Mode</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3112"/>
-        <source>Wiener denoiser</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2925"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="3044"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="3153"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="3262"/>
-        <source>Strength:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3051"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="3160"/>
-        <source>The strength of the noise reduction, from 0.01 to 1.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3378"/>
-        <source>Color segmentation</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3502"/>
-        <source>Reduce noise:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.cpp" line="156"/>
-        <source>Posterize</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3689"/>
-        <source>Level:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3715"/>
-        <source>Normalize</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -2483,21 +2245,6 @@ None: each letter keeps its own average color. Posterize: fixed color levels. K-
         <location filename="../app/DefaultParamsDialog.ui" line="3179"/>
         <location filename="../app/DefaultParamsDialog.ui" line="4146"/>
         <source>Window size:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3419"/>
-        <source>Red</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3429"/>
-        <source>Green</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3439"/>
-        <source>Blue</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -2751,17 +2498,6 @@ None: each letter keeps its own average color. Posterize: fixed color levels. K-
     <message>
         <location filename="../app/DefaultParamsDialog.cpp" line="153"/>
         <source>Rectangle</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.cpp" line="155"/>
-        <source>None</source>
-        <comment>color reduction</comment>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.cpp" line="157"/>
-        <source>K-means</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -6985,10 +6721,290 @@ Without an internet connection, the installed languages can still be used. Langu
     </message>
 </context>
 <context>
+    <name>output::ColorReductionPanel</name>
+    <message>
+        <location filename="../core/filters/output/ui/ColorReductionPanel.ui" line="21"/>
+        <source>Color Operations</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/ColorReductionPanel.ui" line="59"/>
+        <source>Splits the image into color segments and colors the black and white mask.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/ColorReductionPanel.ui" line="65"/>
+        <source>Color segmentation</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/ColorReductionPanel.ui" line="108"/>
+        <source>Red</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/ColorReductionPanel.ui" line="118"/>
+        <source>Green</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/ColorReductionPanel.ui" line="128"/>
+        <source>Blue</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/ColorReductionPanel.ui" line="138"/>
+        <source>Adjusts the sensitivity to red: negative values make color segmentation more sensitive to red, positive values less sensitive.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/ColorReductionPanel.ui" line="157"/>
+        <source>Adjusts the sensitivity to green: negative values make color segmentation more sensitive to green, positive values less sensitive.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/ColorReductionPanel.ui" line="176"/>
+        <source>Adjusts the sensitivity to blue: negative values make color segmentation more sensitive to blue, positive values less sensitive.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/ColorReductionPanel.ui" line="231"/>
+        <location filename="../core/filters/output/ui/ColorReductionPanel.ui" line="241"/>
+        <source>Removes small color segments as noise. Higher values remove larger ones. Only with color segmentation.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/ColorReductionPanel.ui" line="234"/>
+        <source>Reduce noise:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/ColorReductionPanel.ui" line="296"/>
+        <location filename="../core/filters/output/ui/ColorReductionPanel.ui" line="308"/>
+        <source>Reduces the colors to a few.
+Black and white or mixed pages: the colors of the text (needs &quot;Color segmentation&quot;). Color pages: the whole page (posterizing only).
+None: each letter keeps its own average color. Posterize: fixed color levels. K-means: the colors that fit the page best.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/ColorReductionPanel.ui" line="301"/>
+        <source>Reduce colors:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/ColorReductionPanel.ui" line="369"/>
+        <location filename="../core/filters/output/ui/ColorReductionPanel.ui" line="379"/>
+        <source>The number of colors of the letters, found with K-means, a fixed black included.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/ColorReductionPanel.ui" line="372"/>
+        <source>Colors:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/ColorReductionPanel.ui" line="398"/>
+        <source>One of the colors is pure black, so black text stays black instead of getting a tint.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/ColorReductionPanel.ui" line="401"/>
+        <source>Fixed black</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/ColorReductionPanel.ui" line="411"/>
+        <location filename="../core/filters/output/ui/ColorReductionPanel.ui" line="421"/>
+        <source>Posterizing: how finely each color channel is divided. 4 gives at most 4 × 4 × 4 colors, usually far fewer; lower values give fewer colors.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/ColorReductionPanel.ui" line="414"/>
+        <source>Level:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/ColorReductionPanel.ui" line="437"/>
+        <source>Spreads the colors between black and the paper before posterizing, for pale scans.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/ColorReductionPanel.ui" line="440"/>
+        <source>Normalize</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/ColorReductionPanel.ui" line="447"/>
+        <source>Makes dark and light gray gradients black and white respectively.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/ColorReductionPanel.ui" line="450"/>
+        <source>Force black and white</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/ColorReductionPanel.cpp" line="19"/>
+        <source>None</source>
+        <comment>color reduction</comment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/ColorReductionPanel.cpp" line="20"/>
+        <source>Posterize</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/ColorReductionPanel.cpp" line="21"/>
+        <source>K-means</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>output::DespeckleView</name>
     <message>
         <location filename="../core/filters/output/ui/DespeckleView.cpp" line="173"/>
         <source>Main</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>output::EnhancementPanel</name>
+    <message>
+        <location filename="../core/filters/output/ui/EnhancementPanel.ui" line="21"/>
+        <source>Enhancement</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/EnhancementPanel.ui" line="47"/>
+        <source>Removes color noise, such as single red, green and blue pixels on gray paper, before the other filters. The brightness is not changed.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/EnhancementPanel.ui" line="50"/>
+        <source>Remove color noise</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/EnhancementPanel.ui" line="91"/>
+        <location filename="../core/filters/output/ui/EnhancementPanel.ui" line="221"/>
+        <location filename="../core/filters/output/ui/EnhancementPanel.ui" line="340"/>
+        <location filename="../core/filters/output/ui/EnhancementPanel.ui" line="558"/>
+        <source>Radius:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/EnhancementPanel.ui" line="99"/>
+        <source>How far the colors are smoothed.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/EnhancementPanel.ui" line="115"/>
+        <source>Gray limit:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/EnhancementPanel.ui" line="122"/>
+        <source>Colors weaker than this become neutral gray; strong colors of pictures and colored text stay. 0 only smooths.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/EnhancementPanel.ui" line="151"/>
+        <source>Evens out the paper background (stains, yellowing, shadows) before the other processing. Pictures are flattened as well.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/EnhancementPanel.ui" line="154"/>
+        <source>Even out background</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/EnhancementPanel.ui" line="195"/>
+        <location filename="../core/filters/output/ui/EnhancementPanel.ui" line="314"/>
+        <location filename="../core/filters/output/ui/EnhancementPanel.ui" line="423"/>
+        <location filename="../core/filters/output/ui/EnhancementPanel.ui" line="532"/>
+        <source>Strength:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/EnhancementPanel.ui" line="202"/>
+        <source>How far the background is evened out, from 0.01 to 1.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/EnhancementPanel.ui" line="231"/>
+        <source>The size of the area used to estimate the background. It should be clearly larger than the letters.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/EnhancementPanel.ui" line="244"/>
+        <source>Also takes the paper to white and removes a color cast such as yellowing. Each color channel is evened out on its own, so the colors of pictures shift as well.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/EnhancementPanel.ui" line="247"/>
+        <source>Make paper white</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/EnhancementPanel.ui" line="270"/>
+        <source>Reduces the noise of the image while keeping the edges of letters sharp, before the other processing.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/EnhancementPanel.ui" line="273"/>
+        <source>KNN denoiser</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/EnhancementPanel.ui" line="321"/>
+        <location filename="../core/filters/output/ui/EnhancementPanel.ui" line="430"/>
+        <source>The strength of the noise reduction, from 0.01 to 1.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/EnhancementPanel.ui" line="350"/>
+        <source>The size of the neighborhood that is averaged.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/EnhancementPanel.ui" line="379"/>
+        <source>Reduces the noise of the image before the other processing.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/EnhancementPanel.ui" line="382"/>
+        <source>Wiener denoiser</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/EnhancementPanel.ui" line="449"/>
+        <source>Window size:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/EnhancementPanel.ui" line="459"/>
+        <source>The dimensions of a pixel neighborhood to consider.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/EnhancementPanel.ui" line="488"/>
+        <source>Sharpens blurred edges, after the other filters.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/EnhancementPanel.ui" line="491"/>
+        <source>Sharpen</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/EnhancementPanel.ui" line="539"/>
+        <source>How strongly the edges are sharpened, from 0.1 to 3.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/EnhancementPanel.ui" line="568"/>
+        <source>The size of the details that are sharpened; larger values also sharpen coarser details.</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -7174,16 +7190,6 @@ Without an internet connection, the installed languages can still be used. Langu
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="1609"/>
-        <source>Color Operations</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="1037"/>
-        <source>Reduces the noise of the image before the other processing.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <location filename="../core/filters/output/ui/OptionsWidget.ui" line="50"/>
         <source>Resolution of the output files of this page, from 72 to 1200 DPI. Choose a value or type one in. With dewarping &quot;Auto&quot; or &quot;Trapezoid&quot;, a page whose curves were already found switches to &quot;Manual&quot;, so it keeps these curves.</source>
         <translation type="unfinished"></translation>
@@ -7286,86 +7292,6 @@ Without an internet connection, the installed languages can still be used. Langu
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="705"/>
-        <source>Removes color noise, such as single red, green and blue pixels on gray paper, before the other filters. The brightness is not changed.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="708"/>
-        <source>Remove color noise</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="757"/>
-        <source>How far the colors are smoothed.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="773"/>
-        <source>Gray limit:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="780"/>
-        <source>Colors weaker than this become neutral gray; strong colors of pictures and colored text stay. 0 only smooths.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="902"/>
-        <source>Also takes the paper to white and removes a color cast such as yellowing. Each color channel is evened out on its own, so the colors of pictures shift as well.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="905"/>
-        <source>Make paper white</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="928"/>
-        <source>Reduces the noise of the image while keeping the edges of letters sharp, before the other processing.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="931"/>
-        <source>KNN denoiser</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="1008"/>
-        <source>The size of the neighborhood that is averaged.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="1040"/>
-        <source>Wiener denoiser</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="1117"/>
-        <source>The dimensions of a pixel neighborhood to consider.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="1146"/>
-        <source>Sharpens blurred edges, after the other filters.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="1149"/>
-        <source>Sharpen</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="1197"/>
-        <source>How strongly the edges are sharpened, from 0.1 to 3.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="1226"/>
-        <source>The size of the details that are sharpened; larger values also sharpen coarser details.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <location filename="../core/filters/output/ui/OptionsWidget.ui" line="1308"/>
         <source>Fills what was cut off in Import or by the split line in Split Pages, such as part of the facing page, with the filling color. Otherwise it stays visible where the page reaches into it.</source>
         <translation type="unfinished"></translation>
@@ -7439,63 +7365,6 @@ Without an internet connection, the installed languages can still be used. Langu
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="1653"/>
-        <source>Color segmentation</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="1819"/>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="1829"/>
-        <source>Removes small color segments as noise. Higher values remove larger ones. Only with color segmentation.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="1822"/>
-        <source>Reduce noise:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="1889"/>
-        <source>Reduce colors:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="1957"/>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="1967"/>
-        <source>The number of colors of the letters, found with K-means, a fixed black included.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="1960"/>
-        <source>Colors:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="1986"/>
-        <source>One of the colors is pure black, so black text stays black instead of getting a tint.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="1989"/>
-        <source>Fixed black</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.cpp" line="133"/>
-        <source>Posterize</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="2002"/>
-        <source>Level:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="2028"/>
-        <source>Normalize</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <location filename="../core/filters/output/ui/OptionsWidget.ui" line="2098"/>
         <source>Picture Zones</source>
         <translation type="unfinished"></translation>
@@ -7544,55 +7413,6 @@ Without an internet connection, the installed languages can still be used. Langu
     <message>
         <location filename="../core/filters/output/ui/OptionsWidget.ui" line="375"/>
         <source>Detects the color mode of the chosen pages and sets it. Pages whose earlier steps have not been done yet are skipped.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="1647"/>
-        <source>Splits the image into color segments and colors the black and white mask.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="1726"/>
-        <source>Adjusts the sensitivity to red: negative values make color segmentation more sensitive to red, positive values less sensitive.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="1745"/>
-        <source>Adjusts the sensitivity to green: negative values make color segmentation more sensitive to green, positive values less sensitive.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="1764"/>
-        <source>Adjusts the sensitivity to blue: negative values make color segmentation more sensitive to blue, positive values less sensitive.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="1884"/>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="1896"/>
-        <source>Reduces the colors to a few.
-Black and white or mixed pages: the colors of the text (needs &quot;Color segmentation&quot;). Color pages: the whole page (posterizing only).
-None: each letter keeps its own average color. Posterize: fixed color levels. K-means: the colors that fit the page best.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="1999"/>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="2009"/>
-        <source>Posterizing: how finely each color channel is divided. 4 gives at most 4 × 4 × 4 colors, usually far fewer; lower values give fewer colors.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="2025"/>
-        <source>Spreads the colors between black and the paper before posterizing, for pale scans.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="2035"/>
-        <source>Makes dark and light gray gradients black and white respectively.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="2038"/>
-        <source>Force black and white</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -7718,73 +7538,6 @@ None: each letter keeps its own average color. Posterize: fixed color levels. K-
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="679"/>
-        <source>Enhancement</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="809"/>
-        <source>Evens out the paper background (stains, yellowing, shadows) before the other processing. Pictures are flattened as well.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="812"/>
-        <source>Even out background</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="853"/>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="972"/>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="1081"/>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="1190"/>
-        <source>Strength:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="860"/>
-        <source>How far the background is evened out, from 0.01 to 1.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="749"/>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="879"/>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="998"/>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="1216"/>
-        <source>Radius:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="889"/>
-        <source>The size of the area used to estimate the background. It should be clearly larger than the letters.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="979"/>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="1088"/>
-        <source>The strength of the noise reduction, from 0.01 to 1.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="1107"/>
-        <source>Window size:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="1696"/>
-        <source>Red</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="1706"/>
-        <source>Green</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="1716"/>
-        <source>Blue</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <location filename="../core/filters/output/ui/OptionsWidget.ui" line="2475"/>
         <source>Straightens the lines of text and corrects the distortion of the page. The list below sets the method.</source>
         <translation type="unfinished"></translation>
@@ -7877,17 +7630,6 @@ None: each letter keeps its own average color. Posterize: fixed color levels. K-
     <message>
         <location filename="../core/filters/output/ui/OptionsWidget.cpp" line="103"/>
         <source>Black</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.cpp" line="132"/>
-        <source>None</source>
-        <comment>color reduction</comment>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.cpp" line="134"/>
-        <source>K-means</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

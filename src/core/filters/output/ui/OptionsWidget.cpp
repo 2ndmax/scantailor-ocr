@@ -24,7 +24,6 @@
 #include "ApplyParamsDialog.h"
 #include "BinarizationMethods.h"
 #include "ColorModeDetector.h"
-#include "ColorReductionControls.h"
 #include "CoreUtils.h"
 #include "DewarpingMethodBox.h"
 #include "OptionsWidgetBinarizationLocal.h"
@@ -77,10 +76,6 @@ OptionsWidget::OptionsWidget(std::shared_ptr<Settings> settings,
   QList<QGridLayout*> binarizationGrids = binarizationOptions->findChildren<QGridLayout*>();
   binarizationGrids.append(allMethodsLayout);
   core::WidgetUtils::alignLabelColumns(binarizationGrids);
-  // "Reduce colors" starts where "Reduce noise" starts, its settings one indent further. The list
-  // has its own row, so that its width doesn't move the fields of the settings.
-  colorReductionChoiceLayout->setSpacing(segmenterReductionLayout->horizontalSpacing());
-  colorReductionLayout->setHorizontalSpacing(segmenterReductionLayout->horizontalSpacing());
   updateBinarizationOptionsDisplay(binarizationOptions->currentIndex());
 
   m_photoAdjustmentsControls = new PhotoAdjustmentsControls(photoAdjustmentsPanel, colorBalanceGrid, toneGrid,
@@ -111,12 +106,7 @@ void OptionsWidget::mutateBlackWhite(Mutator&& mutator, const bool delay) {
   BlackWhiteOptions bw(m_options.colorParams.blackWhiteOptions());
   mutator(bw);
   m_options.colorParams.setBlackWhiteOptions(bw);
-  m_settings->setColorParams(m_pageId, m_options.colorParams);
-  if (delay) {
-    m_delayedReloadRequest.start(RELOAD_DELAY_MS);
-  } else {
-    requestReloadNow();
-  }
+  commitColorParams(delay);
 }
 
 template <typename Mutator>
@@ -124,6 +114,10 @@ void OptionsWidget::mutateColorCommon(Mutator&& mutator, const bool delay) {
   ColorCommonOptions cc(m_options.colorParams.colorCommonOptions());
   mutator(cc);
   m_options.colorParams.setColorCommonOptions(cc);
+  commitColorParams(delay);
+}
+
+void OptionsWidget::commitColorParams(bool delay) {
   m_settings->setColorParams(m_pageId, m_options.colorParams);
   if (delay) {
     m_delayedReloadRequest.start(RELOAD_DELAY_MS);
@@ -436,10 +430,8 @@ void OptionsWidget::updateColorsDisplay() {
 
   selectBinarizationPanel(blackWhiteOptions.getBinarizationMethod());
 
-  updateColorReductionControls();
-  m_enhancements.load<Ui::OptionsWidget>(*this, colorCommonOptions, &QWidget::setVisible);
-  color_reduction::loadSegmenter<Ui::OptionsWidget>(*this, blackWhiteOptions.segmenter());
-  color_reduction::loadPosterization<Ui::OptionsWidget>(*this, colorCommonOptions.getPosterizationOptions());
+  denoisingOptions->load(colorCommonOptions, EnhancementPanel::Inactive::Hide);
+  colorOperationsOptions->load(m_options.colorParams);
 
   {
     const QSignalBlocker shapeBlocker(pictureShapeSelector);
@@ -491,13 +483,6 @@ void OptionsWidget::updateOriginalBackgroundEnabled() {
   controls::updateSplittingEnabled<Ui::OptionsWidget>(
       *this, m_options.splittingOptions.isSplitOutput(),
       m_options.splittingOptions.getSplittingMode() == BLACK_AND_WHITE_FOREGROUND);
-}
-
-void OptionsWidget::updateColorReductionControls() {
-  const auto& segmenter = m_options.colorParams.blackWhiteOptions().segmenter();
-  const bool pagePosterize = m_options.colorParams.colorCommonOptions().getPosterizationOptions().isEnabled();
-  color_reduction::displayForMode<Ui::OptionsWidget>(*this, m_options.colorParams.colorMode(), segmenter.enabled,
-                                                     color_reduction::textChoice(segmenter), pagePosterize);
 }
 
 void OptionsWidget::updateBinarizationOptionsDisplay(int idx) {
@@ -681,100 +666,6 @@ void OptionsWidget::connectColorToggles() {
                [this](bool on) { mutateBlackWhite([on](BW& bw) { bw.setMorphologicalSmoothingEnabled(on); }); });
 }
 
-void OptionsWidget::connectEnhancements() {
-  using Options = ColorCommonOptions;
-  const auto bindInt = [this](QSpinBox* box, auto setter) {
-    m_links.bind(box, &QSpinBox::valueChanged, this, [this, setter](int value) {
-      mutateColorCommon([value, setter](Options& o) { (o.*setter)(value); }, true);
-    });
-  };
-  const auto bind = [this](QCheckBox* box, QWidget* panel, QDoubleSpinBox* strength, double& last, auto setter) {
-    m_links.bind(box, &QAbstractButton::clicked, this, [this, panel, &last, setter](bool on) {
-      panel->setVisible(on);
-      mutateColorCommon([on, last, setter](Options& o) { (o.*setter)(on ? last : 0.0); });
-    });
-    m_links.bind(strength, &QDoubleSpinBox::valueChanged, this, [this, box, &last, setter](double value) {
-      if (box->isChecked()) {
-        last = value;
-        mutateColorCommon([value, setter](Options& o) { (o.*setter)(value); }, true);
-      }
-    });
-  };
-
-  m_links.bind(chromaCB, &QAbstractButton::clicked, this, [this](bool on) {
-    chromaOptionsWidget->setVisible(on);
-    mutateColorCommon([on](Options& o) { o.setChromaDenoise(on); });
-  });
-  bindInt(chromaRadius, &Options::setChromaRadius);
-  bindInt(chromaGrayLimit, &Options::setChromaGrayLimit);
-  bind(subtractBgCB, subtractBgOptionsWidget, subtractBgCoef, m_enhancements.subtractBg,
-       &Options::setSubtractBackgroundCoef);
-  bindInt(subtractBgRadius, &Options::setSubtractBackgroundRadius);
-  m_links.bind(subtractBgWhiteCB, &QAbstractButton::clicked, this,
-               [this](bool white) { mutateColorCommon([white](Options& o) { o.setSubtractBackgroundWhite(white); }); });
-  bind(knnCB, knnOptionsWidget, knnCoef, m_enhancements.knn, &Options::setKnnCoef);
-  bindInt(knnRadius, &Options::setKnnRadius);
-  bind(sharpenCB, sharpenOptionsWidget, sharpenCoef, m_enhancements.sharpen, &Options::setSharpenCoef);
-  bindInt(sharpenRadius, &Options::setSharpenRadius);
-  bind(wienerCB, wienerOptionsWidget, wienerCoef, m_enhancements.wiener, &Options::setWienerCoef);
-  bindInt(wienerWindowSize, &Options::setWienerWindowSize);
-}
-
-void OptionsWidget::connectColorReduction() {
-  using Segmenter = BlackWhiteOptions::ColorSegmenterOptions;
-  using Poster = ColorCommonOptions::PosterizationOptions;
-  const auto segment = [this](auto member, auto value, bool delay) {
-    mutateBlackWhite([member, value](BlackWhiteOptions& bw) { bw.segmenter().*member = value; }, delay);
-  };
-  const auto posterize = [this](auto setter, auto value, bool delay) {
-    mutateColorCommon(
-        [setter, value](ColorCommonOptions& cc) {
-          auto options = cc.getPosterizationOptions();
-          (options.*setter)(value);
-          cc.setPosterizationOptions(options);
-        },
-        delay);
-  };
-
-  // Debounce numeric changes. A click immediately commits the pending preview.
-  const auto number = [this](QSpinBox* box, auto update, auto setter) {
-    m_links.bind(box, &QSpinBox::valueChanged, this, [update, setter](int value) { update(setter, value, true); });
-  };
-  const auto toggle = [this](QCheckBox* box, auto update, auto setter) {
-    m_links.bind(box, &QAbstractButton::clicked, this,
-                 [update, setter](bool checked) { update(setter, checked, false); });
-  };
-  m_links.bind(colorSegmentationCB, &QAbstractButton::clicked, this, [this, segment](bool checked) {
-    segment(&Segmenter::enabled, checked, false);
-    updateColorReductionControls();
-  });
-  m_links.bind(colorReductionCB, qOverload<int>(&QComboBox::currentIndexChanged), this, [this](int index) {
-    if (color_reduction::forText(m_options.colorParams.colorMode())) {
-      BlackWhiteOptions bw = m_options.colorParams.blackWhiteOptions();
-      color_reduction::setTextChoice(bw.segmenter(), index);
-      m_options.colorParams.setBlackWhiteOptions(bw);
-    } else {
-      ColorCommonOptions cc = m_options.colorParams.colorCommonOptions();
-      auto post = cc.getPosterizationOptions();
-      post.setEnabled(index == color_reduction::POSTERIZE);
-      cc.setPosterizationOptions(post);
-      m_options.colorParams.setColorCommonOptions(cc);
-    }
-    m_settings->setColorParams(m_pageId, m_options.colorParams);
-    updateColorReductionControls();
-    requestReloadNow();
-  });
-  number(reduceNoiseSB, segment, &Segmenter::noiseReduction);
-  number(kmeansColorsSB, segment, &Segmenter::kmeansColors);
-  toggle(kmeansFixBlackCB, segment, &Segmenter::kmeansBlackFixed);
-  number(redAdjustmentSB, segment, &Segmenter::redThresholdAdjustment);
-  number(greenAdjustmentSB, segment, &Segmenter::greenThresholdAdjustment);
-  number(blueAdjustmentSB, segment, &Segmenter::blueThresholdAdjustment);
-  number(posterizeLevelSB, posterize, &Poster::setLevel);
-  toggle(posterizeNormalizationCB, posterize, &Poster::setNormalizationEnabled);
-  toggle(posterizeForceBwCB, posterize, &Poster::setForceBlackAndWhite);
-}
-
 void OptionsWidget::connectDewarpingAndDespeckle() {
   const auto mutateDewarping = [this](auto mutator) {
     DewarpingOptions opt(m_options.dewarpingOptions);
@@ -858,8 +749,13 @@ void OptionsWidget::setupUiConnections() {
   });
 
   connectColorControls();
-  connectEnhancements();
-  connectColorReduction();
+  m_links.bind(denoisingOptions, &EnhancementPanel::edited, this, [this](bool delay) {
+    mutateColorCommon([this](ColorCommonOptions& options) { denoisingOptions->save(options); }, delay);
+  });
+  m_links.bind(colorOperationsOptions, &ColorReductionPanel::edited, this, [this](bool delay) {
+    colorOperationsOptions->save(m_options.colorParams);
+    commitColorParams(delay);
+  });
   connectColorToggles();
 
   m_links.bind(splittingCB, &QAbstractButton::clicked, this, [this](bool checked) {

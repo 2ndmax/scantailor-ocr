@@ -43,6 +43,7 @@
 #include <filters/page_split/SplitDetectionMethod.h>
 #include <filters/select_content/DetectionOptions.h>
 
+#include "color_reduction_fields.h"
 #include "length_field_checks.h"
 
 #include <QAbstractButton>
@@ -399,19 +400,8 @@ void TestAppUiQt::testDefaultParamsDialogColorSegmenterSaveReopenAndModeSeparati
     auto* bwBtn = dialog.findChild<QAbstractButton*>(QStringLiteral("colorModeBWBtn"));
     auto* colorBtn = dialog.findChild<QAbstractButton*>(QStringLiteral("colorModeColorBtn"));
     auto* mixedBtn = dialog.findChild<QAbstractButton*>(QStringLiteral("colorModeMixedBtn"));
-    auto* segCB = dialog.findChild<QCheckBox*>(QStringLiteral("colorSegmentationCB"));
-    auto* noiseSB = dialog.findChild<QSpinBox*>(QStringLiteral("reduceNoiseSB"));
-    auto* redSB = dialog.findChild<QSpinBox*>(QStringLiteral("redAdjustmentSB"));
-    auto* greenSB = dialog.findChild<QSpinBox*>(QStringLiteral("greenAdjustmentSB"));
-    auto* blueSB = dialog.findChild<QSpinBox*>(QStringLiteral("blueAdjustmentSB"));
-    auto* reductionCB = dialog.findChild<QComboBox*>(QStringLiteral("colorReductionCB"));
-    auto* kmeansSB = dialog.findChild<QSpinBox*>(QStringLiteral("kmeansColorsSB"));
-    auto* fixBlackCB = dialog.findChild<QCheckBox*>(QStringLiteral("kmeansFixBlackCB"));
-    auto* postLevelSB = dialog.findChild<QSpinBox*>(QStringLiteral("posterizeLevelSB"));
-    auto* postNormCB = dialog.findChild<QCheckBox*>(QStringLiteral("posterizeNormalizationCB"));
-    auto* postBwCB = dialog.findChild<QCheckBox*>(QStringLiteral("posterizeForceBwCB"));
-    QVERIFY(profileCB && saveBtn && bwBtn && colorBtn && mixedBtn && segCB && noiseSB && redSB && greenSB && blueSB
-            && reductionCB && kmeansSB && fixBlackCB && postLevelSB && postNormCB && postBwCB);
+    const ColorReductionFields fields{dialog};
+    QVERIFY(profileCB && saveBtn && bwBtn && colorBtn && mixedBtn && fields.complete());
 
     const int defaultIdx = profileCB->findData(QStringLiteral("Default"));
     const int customIdx = profileCB->findData(QStringLiteral("Custom"));
@@ -421,31 +411,31 @@ void TestAppUiQt::testDefaultParamsDialogColorSegmenterSaveReopenAndModeSeparati
     profileCB->setEditText(testProfile);
 
     mixedBtn->click();
-    segCB->click();
-    QVERIFY(segCB->isChecked());
-    noiseSB->setValue(13);
-    redSB->setValue(-14);
-    greenSB->setValue(22);
-    blueSB->setValue(-31);
-    reductionCB->setCurrentIndex(2);  // K-means
-    kmeansSB->setValue(9);
-    fixBlackCB->setChecked(false);
+    fields.segCB->click();
+    QVERIFY(fields.segCB->isChecked());
+    fields.noiseSB->setValue(13);
+    fields.redSB->setValue(-14);
+    fields.greenSB->setValue(22);
+    fields.blueSB->setValue(-31);
+    fields.reductionCB->setCurrentIndex(2);  // K-means
+    fields.kmeansSB->setValue(9);
+    fields.fixBlackCB->setChecked(false);
 
     // Whole-page posterization in Color/Grayscale stays separate from text reduction.
     colorBtn->click();
-    QCOMPARE(reductionCB->currentIndex(), 0);
-    if (auto* model = qobject_cast<QStandardItemModel*>(reductionCB->model())) {
+    QCOMPARE(fields.reductionCB->currentIndex(), 0);
+    if (auto* model = qobject_cast<QStandardItemModel*>(fields.reductionCB->model())) {
       QVERIFY(!model->item(2)->isEnabled());
     }
-    reductionCB->setCurrentIndex(1);  // Posterize
-    postLevelSB->setValue(11);
-    postNormCB->setChecked(true);
-    postBwCB->setChecked(false);
+    fields.reductionCB->setCurrentIndex(1);  // Posterize
+    fields.postLevelSB->setValue(11);
+    fields.postNormCB->setChecked(true);
+    fields.postBwCB->setChecked(false);
 
     // Switching back to BW keeps text K-means selection and values intact.
     bwBtn->click();
-    QCOMPARE(reductionCB->currentIndex(), 2);
-    if (auto* model = qobject_cast<QStandardItemModel*>(reductionCB->model())) {
+    QCOMPARE(fields.reductionCB->currentIndex(), 2);
+    if (auto* model = qobject_cast<QStandardItemModel*>(fields.reductionCB->model())) {
       QVERIFY(model->item(2)->isEnabled());
     }
 
@@ -475,27 +465,20 @@ void TestAppUiQt::testDefaultParamsDialogColorSegmenterSaveReopenAndModeSeparati
   {
     DefaultParamsDialog dialog;
     auto* saveBtn = dialog.findChild<QPushButton*>(QStringLiteral("profileSaveButton"));
-    auto* segCB = dialog.findChild<QCheckBox*>(QStringLiteral("colorSegmentationCB"));
-    auto* noiseSB = dialog.findChild<QSpinBox*>(QStringLiteral("reduceNoiseSB"));
-    auto* redSB = dialog.findChild<QSpinBox*>(QStringLiteral("redAdjustmentSB"));
-    auto* greenSB = dialog.findChild<QSpinBox*>(QStringLiteral("greenAdjustmentSB"));
-    auto* blueSB = dialog.findChild<QSpinBox*>(QStringLiteral("blueAdjustmentSB"));
-    auto* reductionCB = dialog.findChild<QComboBox*>(QStringLiteral("colorReductionCB"));
-    auto* kmeansSB = dialog.findChild<QSpinBox*>(QStringLiteral("kmeansColorsSB"));
-    auto* fixBlackCB = dialog.findChild<QCheckBox*>(QStringLiteral("kmeansFixBlackCB"));
-    QVERIFY(saveBtn && segCB && noiseSB && redSB && greenSB && blueSB && reductionCB && kmeansSB && fixBlackCB);
+    const ColorReductionFields fields{dialog};
+    QVERIFY(saveBtn && fields.complete());
 
-    QVERIFY(segCB->isChecked());
-    QCOMPARE(noiseSB->value(), 13);
-    QCOMPARE(redSB->value(), -14);
-    QCOMPARE(greenSB->value(), 22);
-    QCOMPARE(blueSB->value(), -31);
-    QCOMPARE(reductionCB->currentIndex(), 2);
-    QCOMPARE(kmeansSB->value(), 9);
-    QVERIFY(!fixBlackCB->isChecked());
+    QVERIFY(fields.segCB->isChecked());
+    QCOMPARE(fields.noiseSB->value(), 13);
+    QCOMPARE(fields.redSB->value(), -14);
+    QCOMPARE(fields.greenSB->value(), 22);
+    QCOMPARE(fields.blueSB->value(), -31);
+    QCOMPARE(fields.reductionCB->currentIndex(), 2);
+    QCOMPARE(fields.kmeansSB->value(), 9);
+    QVERIFY(!fields.fixBlackCB->isChecked());
 
-    segCB->click();
-    QVERIFY(!segCB->isChecked());
+    fields.segCB->click();
+    QVERIFY(!fields.segCB->isChecked());
     saveBtn->click();
     dialog.accept();
 
@@ -523,18 +506,32 @@ void TestAppUiQt::testDefaultParamsDialogColorSegmenterSaveReopenAndModeSeparati
     seg.posterize = true;
     seg.kmeans = true;
     cp.setBlackWhiteOptions(bw);
+    auto common = cp.colorCommonOptions();
+    common.setWienerCoef(0.1234);
+    cp.setColorCommonOptions(common);
     params->defaults.outputOptions.colorParams = cp;
     QVERIFY(mgr.writeProfile(*params, bothFlagsProfile));
 
     DefaultParamsDialog dialog;
     auto* profileCB = dialog.findChild<QComboBox*>(QStringLiteral("profileCB"));
-    auto* reductionCB = dialog.findChild<QComboBox*>(QStringLiteral("colorReductionCB"));
-    QVERIFY(profileCB && reductionCB);
+    const ColorReductionFields fields{dialog};
+    QVERIFY(profileCB && fields.complete());
     const int idx = profileCB->findData(bothFlagsProfile);
     QVERIFY(idx >= 0);
     profileCB->setCurrentIndex(idx);
-    QCOMPARE(reductionCB->currentIndex(), 2);
-    dialog.reject();
+    QCOMPARE(fields.reductionCB->currentIndex(), 2);
+
+    // Editing a channel must preserve both legacy flags and the exact filter strength.
+    auto* save = dialog.findChild<QPushButton*>(QStringLiteral("profileSaveButton"));
+    QVERIFY(save);
+    fields.redSB->setValue(-17);
+    save->click();
+    dialog.accept();
+    const auto saved = DefaultParamsProvider::getInstance().getProfile().defaults.outputOptions.colorParams;
+    const auto& edited = saved.blackWhiteOptions().segmenter();
+    QCOMPARE(edited.redThresholdAdjustment, -17);
+    QVERIFY(edited.posterize && edited.kmeans);
+    QCOMPARE(saved.colorCommonOptions().wienerCoef(), 0.1234);
   }
 }
 

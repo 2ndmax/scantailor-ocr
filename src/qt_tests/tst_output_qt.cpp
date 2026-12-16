@@ -49,6 +49,7 @@
 #include <memory>
 #include <typeinfo>
 
+#include "color_reduction_fields.h"
 #include "filter_ui_checks.h"
 
 using namespace output;
@@ -316,31 +317,38 @@ void TestOutputQt::testEnhancementControls() {
   OptionsWidget widget(settings, std::make_shared<ProcessingOptions>(), PageSelectionAccessor(nullptr),
                        std::make_shared<LastImageViewTab>());
   widget.preUpdateUI(page);
+  auto* wienerCB = widget.findChild<QCheckBox*>("wienerCB");
+  auto* wienerOptionsWidget = widget.findChild<QWidget*>("wienerOptionsWidget");
+  auto* wienerCoef = widget.findChild<QDoubleSpinBox*>("wienerCoef");
+  auto* wienerWindowSize = widget.findChild<QSpinBox*>("wienerWindowSize");
+  auto* chromaCB = widget.findChild<QCheckBox*>("chromaCB");
+  auto* chromaGrayLimit = widget.findChild<QSpinBox*>("chromaGrayLimit");
+  QVERIFY(wienerCB && wienerOptionsWidget && wienerCoef && wienerWindowSize && chromaCB && chromaGrayLimit);
   const auto current = [&] { return settings->getParams(page).colorParams().colorCommonOptions(); };
   int reloads = 0;
   connect(&widget, &FilterOptionsWidget::reloadRequested, [&] { ++reloads; });
 
-  widget.wienerCB->click();
+  wienerCB->click();
   QCOMPARE(current().wienerCoef(), 0.1);
-  QVERIFY(!widget.wienerOptionsWidget->isHidden());
-  widget.wienerCoef->setValue(0.4);
-  widget.wienerWindowSize->setValue(9);
+  QVERIFY(!wienerOptionsWidget->isHidden());
+  wienerCoef->setValue(0.4);
+  wienerWindowSize->setValue(9);
   QCOMPARE(current().wienerWindowSize(), 9);
   QVERIFY(widget.m_delayedReloadRequest.isActive());
-  widget.wienerCB->click();
+  wienerCB->click();
   QCOMPARE(current().wienerCoef(), 0.0);
-  QVERIFY(widget.wienerOptionsWidget->isHidden());
+  QVERIFY(wienerOptionsWidget->isHidden());
   QVERIFY(!widget.m_delayedReloadRequest.isActive());
   widget.preUpdateUI(page);
-  widget.wienerCB->click();
+  wienerCB->click();
   QCOMPARE(current().wienerCoef(), 0.4);
   QCOMPARE(reloads, 3);
 
-  widget.chromaCB->click();
+  chromaCB->click();
   QVERIFY(current().chromaDenoise());
-  widget.chromaGrayLimit->setValue(51);
+  chromaGrayLimit->setValue(51);
   QCOMPARE(current().chromaGrayLimit(), 51);
-  widget.chromaCB->click();
+  chromaCB->click();
   QVERIFY(!current().chromaDenoise());
   QCOMPARE(reloads, 5);
 }
@@ -351,32 +359,34 @@ void TestOutputQt::testSeparateTextAndPageColorReduction() {
   OptionsWidget ui(settings, std::make_shared<ProcessingOptions>(), PageSelectionAccessor(nullptr),
                    std::make_shared<LastImageViewTab>());
   ui.preUpdateUI(page);
+  const ColorReductionFields fields{ui};
+  QVERIFY(fields.complete());
   ui.colorModeChanged(MIXED);
-  QVERIFY(!ui.colorReductionCB->isEnabled());
-  ui.colorSegmentationCB->click();
-  QVERIFY(ui.colorReductionCB->isEnabled());
-  ui.colorReductionCB->setCurrentIndex(2);
-  QVERIFY(!ui.kmeansColorsSB->isHidden());
-  QVERIFY(ui.posterizeLevelSB->isHidden());
-  ui.kmeansColorsSB->setValue(8);
-  ui.redAdjustmentSB->setValue(-12);
-  ui.greenAdjustmentSB->setValue(15);
-  ui.blueAdjustmentSB->setValue(21);
-  ui.reduceNoiseSB->setValue(5);
+  QVERIFY(!fields.reductionCB->isEnabled());
+  fields.segCB->click();
+  QVERIFY(fields.reductionCB->isEnabled());
+  fields.reductionCB->setCurrentIndex(2);
+  QVERIFY(!fields.kmeansSB->isHidden());
+  QVERIFY(fields.postLevelSB->isHidden());
+  fields.kmeansSB->setValue(8);
+  fields.redSB->setValue(-12);
+  fields.greenSB->setValue(15);
+  fields.blueSB->setValue(21);
+  fields.noiseSB->setValue(5);
   QVERIFY(ui.m_delayedReloadRequest.isActive());
-  ui.kmeansFixBlackCB->click();
+  fields.fixBlackCB->click();
   QVERIFY(!ui.m_delayedReloadRequest.isActive());
 
   ui.colorModeChanged(COLOR_GRAYSCALE);
-  QCOMPARE(ui.colorReductionCB->currentIndex(), 0);
-  ui.colorReductionCB->setCurrentIndex(1);
-  QVERIFY(ui.kmeansColorsSB->isHidden());
-  QVERIFY(!ui.posterizeLevelSB->isHidden());
-  ui.posterizeLevelSB->setValue(9);
-  ui.posterizeNormalizationCB->click();
-  ui.posterizeForceBwCB->click();
+  QCOMPARE(fields.reductionCB->currentIndex(), 0);
+  fields.reductionCB->setCurrentIndex(1);
+  QVERIFY(fields.kmeansSB->isHidden());
+  QVERIFY(!fields.postLevelSB->isHidden());
+  fields.postLevelSB->setValue(9);
+  fields.postNormCB->click();
+  fields.postBwCB->click();
   ui.colorModeChanged(BLACK_AND_WHITE);
-  QCOMPARE(ui.colorReductionCB->currentIndex(), 2);
+  QCOMPARE(fields.reductionCB->currentIndex(), 2);
   const ColorParams saved = settings->getParams(page).colorParams();
   const auto segmenter = saved.blackWhiteOptions().segmenter();
   QVERIFY(segmenter.kmeans && !segmenter.posterize);
@@ -419,12 +429,14 @@ void TestOutputQt::testColorSegmenterNoDuplicateReloadOrCrossFieldNormalization(
 
   // No-op UI refresh must not emit any reload or start delayed reload.
   ui.preUpdateUI(page);
+  const ColorReductionFields fields{ui};
+  QVERIFY(fields.complete());
   QCOMPARE(reloadSpy.count(), 0);
   QVERIFY(!ui.hasPendingReload());
-  QCOMPARE(ui.colorReductionCB->currentIndex(), 2);
+  QCOMPARE(fields.reductionCB->currentIndex(), 2);
 
   // Editing one numeric field must delay reload and MUST NOT normalize simultaneously-true text flags.
-  ui.redAdjustmentSB->setValue(-19);
+  fields.redSB->setValue(-19);
   QCOMPARE(reloadSpy.count(), 0);
   QVERIFY(ui.hasPendingReload());
   {
@@ -441,27 +453,27 @@ void TestOutputQt::testColorSegmenterNoDuplicateReloadOrCrossFieldNormalization(
   }
 
   // Remaining spinboxes also trigger delayed reload only.
-  ui.reduceNoiseSB->setValue(14);
-  ui.greenAdjustmentSB->setValue(-25);
-  ui.blueAdjustmentSB->setValue(31);
-  ui.kmeansColorsSB->setValue(7);
+  fields.noiseSB->setValue(14);
+  fields.greenSB->setValue(-25);
+  fields.blueSB->setValue(31);
+  fields.kmeansSB->setValue(7);
   QCOMPARE(reloadSpy.count(), 0);
   QVERIFY(ui.hasPendingReload());
 
   // Single clicks and combo changes emit reloadRequested exactly once (no double recomputation).
-  ui.kmeansFixBlackCB->click();
+  fields.fixBlackCB->click();
   QCOMPARE(reloadSpy.count(), 1);
   QVERIFY(!ui.hasPendingReload());
 
-  ui.colorReductionCB->setCurrentIndex(1);  // Posterize
+  fields.reductionCB->setCurrentIndex(1);  // Posterize
   QCOMPARE(reloadSpy.count(), 2);
-  ui.colorReductionCB->setCurrentIndex(0);  // None
+  fields.reductionCB->setCurrentIndex(0);  // None
   QCOMPARE(reloadSpy.count(), 3);
-  ui.colorReductionCB->setCurrentIndex(2);  // K-means
+  fields.reductionCB->setCurrentIndex(2);  // K-means
   QCOMPARE(reloadSpy.count(), 4);
 
   // Disabling color segmentation emits reloadRequested once and preserves all 8 other values across reopen.
-  ui.colorSegmentationCB->click();
+  fields.segCB->click();
   QCOMPARE(reloadSpy.count(), 5);
   QVERIFY(!ui.hasPendingReload());
   {
@@ -479,14 +491,14 @@ void TestOutputQt::testColorSegmenterNoDuplicateReloadOrCrossFieldNormalization(
 
   ui.preUpdateUI(page);
   QCOMPARE(reloadSpy.count(), 5);
-  QVERIFY(!ui.colorSegmentationCB->isChecked());
-  QCOMPARE(ui.reduceNoiseSB->value(), 14);
-  QCOMPARE(ui.redAdjustmentSB->value(), -19);
-  QCOMPARE(ui.greenAdjustmentSB->value(), -25);
-  QCOMPARE(ui.blueAdjustmentSB->value(), 31);
-  QCOMPARE(ui.kmeansColorsSB->value(), 7);
-  QVERIFY(ui.kmeansFixBlackCB->isChecked());
-  QCOMPARE(ui.colorReductionCB->currentIndex(), 2);
+  QVERIFY(!fields.segCB->isChecked());
+  QCOMPARE(fields.noiseSB->value(), 14);
+  QCOMPARE(fields.redSB->value(), -19);
+  QCOMPARE(fields.greenSB->value(), -25);
+  QCOMPARE(fields.blueSB->value(), 31);
+  QCOMPARE(fields.kmeansSB->value(), 7);
+  QVERIFY(fields.fixBlackCB->isChecked());
+  QCOMPARE(fields.reductionCB->currentIndex(), 2);
 }
 
 void TestOutputQt::testOptionsWidgetSignalsNullIndexImmediateSwitchAndPostDeskew() {
