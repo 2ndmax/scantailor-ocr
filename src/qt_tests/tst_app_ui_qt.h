@@ -13,6 +13,8 @@ class TestAppUiQt : public QObject {
   void testFixDpiTreeModelIndexRejectsInvalidIndices();
   void testThumbnailSequenceDuplicateInsertAndSingleColumnCentering();
   void testThumbnailSequenceSurvivesRemovalDuringSelectionQuestion();
+  void testExportPageOrderAndSelection();
+  void testExportViewStatusFollowsFiles();
   void testExportViewClearsStatusOnRowRemoval();
   void testProjectFilesDialogSanitizesPathsStopsTimersAndChecksOutDirFirst();
   void testMainWindowHidesRemovedKeepOwnershipWidgetsAndGuardsAutoImport();

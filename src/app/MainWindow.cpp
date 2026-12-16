@@ -1434,7 +1434,7 @@ void MainWindow::enterPdfStage() {
   m_pdfView->setProjectContext(projectFile, m_session.pages);
   // The files of the pages are analyzed meanwhile.
   QApplication::setOverrideCursor(Qt::WaitCursor);
-  std::vector<ExportView::Entry> entries = pdfExportEntries();
+  auto entries = m_session.stages->pdfExportPages(*m_session.pages, m_session.outFileNameGen);
   QApplication::restoreOverrideCursor();
   m_pdfView->setPages(std::move(entries));
   updateMainArea();
@@ -1455,17 +1455,6 @@ void MainWindow::leavePdfStage() {
   m_exportDockWidget->setVisible(false);
   // Scans that arrived in the step. Not right away: the new step is still being set up.
   QTimer::singleShot(0, this, [this]() { m_autoImport->importDeferredScans(); });
-}
-
-std::vector<ExportView::Entry> MainWindow::pdfExportEntries() const {
-  std::vector<ExportView::Entry> entries;
-  for (ExportPage& page : m_session.stages->pdfExportPages(*m_session.pages, m_session.outFileNameGen)) {
-    ExportView::Entry entry;
-    entry.label = QFileInfo(page.mainFile()).fileName();
-    entry.page = std::move(page);
-    entries.push_back(std::move(entry));
-  }
-  return entries;
 }
 
 void MainWindow::outputMissingPages() {

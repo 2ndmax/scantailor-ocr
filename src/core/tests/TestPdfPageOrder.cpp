@@ -83,4 +83,9 @@ BOOST_AUTO_TEST_CASE(test_duplicates_in_previous_are_ignored) {
   BOOST_CHECK(merged("a b a-", "a b") == "a b");
 }
 
+BOOST_AUTO_TEST_CASE(test_repeated_project_key_still_anchors_new_pages) {
+  BOOST_CHECK(merged("b a-", "a x b a y z") == "b a- y z x");
+  BOOST_CHECK(merged("", "a b a c") == "a c b");
+}
+
 BOOST_AUTO_TEST_SUITE_END()

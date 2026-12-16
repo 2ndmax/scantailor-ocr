@@ -291,9 +291,6 @@ class MainWindow : public QMainWindow, private FilterUiInterface, private Ui::Ma
   /** Removes the Export step from the main area and the options area. */
   void leavePdfStage();
 
-  /** The pages of the project in project order, for the Export step. */
-  std::vector<ExportView::Entry> pdfExportEntries() const;
-
   /** The page navigation shortcuts act on the hidden thumbnails in the Export step. */
   void setPageNavigationEnabled(bool enabled);
 

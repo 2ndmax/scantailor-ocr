@@ -275,7 +275,7 @@ void NativeColorScheme::loadStyleSheet() {
   const QString barColor = offWindowColor(palette, false).name();
   const QString hoverColor = offWindowColor(palette, true).name();
   const QString border = borderColor(palette).name();
-  m_styleSheet.append(QString("QGraphicsView, ImageViewBase, QFrame#imageViewFrame, QListWidget#exportPageList {\n"
+  m_styleSheet.append(QString("QGraphicsView, ImageViewBase, QFrame#imageViewFrame, QListView#exportPageList {\n"
                               "  background-color: %1;\n"
                               "  background-attachment: scroll;\n"
                               "}\n"

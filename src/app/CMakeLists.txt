@@ -39,6 +39,7 @@ set(app_lib_sources
     StatusBarPanel.cpp StatusBarPanel.h
     DefaultParamsDialog.cpp DefaultParamsDialog.h
     DefaultParamsProfileController.cpp DefaultParamsProfileController.h ProfileSettingsXml.h
+    ExportPageModel.cpp ExportPageModel.h
     ExportPageTileDelegate.cpp ExportPageTileDelegate.h
     ExportRunController.cpp ExportRunController.h
     ExportView.cpp ExportView.h

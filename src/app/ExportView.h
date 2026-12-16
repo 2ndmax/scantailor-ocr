@@ -13,16 +13,15 @@
 #include "ExportPage.h"
 #include "ExportQuality.h"
 #include "ProcessingOptions.h"
-#include "ThumbnailPixmapCache.h"
 
+
+class ExportPageModel;
+class ThumbnailPixmapCache;
 class ExportRunController;
 class QFormLayout;
-class QIcon;
 class QLabel;
-class QPixmap;
 class QLineEdit;
-class QListWidget;
-class QListWidgetItem;
+class QListView;
 class QProgressBar;
 class QPushButton;
 class OcrPanel;
@@ -30,7 +29,6 @@ class PdfCompressionPanel;
 class ExportFormatsPanel;
 class ElidedPathLabel;
 class ProjectPages;
-class ThumbnailLoadResult;
 class TestAppUiQt;
 
 /**
@@ -41,7 +39,7 @@ class TestAppUiQt;
  * the options panel (optionsWidget()) into the options area on the left, and the export target and
  * quality panel (rightPanelWidget()) into a dock on the right. Only already existing output files
  * are used. The page selection and order are kept as long as the view exists (while
- * the project is open), but they aren't stored; the options are application settings, saved as
+ * the project is open), but they aren't stored; the options are project settings, saved as
  * soon as they are changed.
  */
 class ExportView : public QWidget {
@@ -49,12 +47,6 @@ class ExportView : public QWidget {
   friend class TestAppUiQt;
 
  public:
-  struct Entry {
-    /** Shown in the page list, e.g. "page_1L.tif". */
-    QString label;
-    ExportPage page;
-  };
-
   /**
    * \param thumbnailCache The cache that holds the thumbnails of the output files.
    * \param processingOptions The settings of the project, which hold those of the PDF.
@@ -77,7 +69,7 @@ class ExportView : public QWidget {
    * and their tick (see PdfPageOrder).
    * Ignored while an export runs or pre-export confirmation dialogs are open.
    */
-  void setPages(std::vector<Entry> entries);
+  void setPages(std::vector<ExportPage> pages);
 
   /**
    * Sets the suggested folder and name, given as one path without extension (see
@@ -110,13 +102,6 @@ class ExportView : public QWidget {
   void outputMissingPagesRequested();
 
  private slots:
-  void moveForward();
-
-  void moveBack();
-
-  /** Numbers the ticked pages in their order in the export. */
-  void updatePositions();
-
   void browse();
 
   void startExport();
@@ -127,7 +112,8 @@ class ExportView : public QWidget {
   void saveSettings();
 
  private:
-  class ThumbnailHandler;
+  void moveSelection(int step);
+  void updateMoveButtons();
 
   QWidget* createOptionsWidget();
   QWidget* createRightPanelWidget();
@@ -136,8 +122,6 @@ class ExportView : public QWidget {
 
   /** Greys out the panels that the chosen formats don't use. */
   void updateFormatDependents();
-
-  std::vector<ExportPage> collectSelectedExportPages(int* outdatedCount) const;
 
   int updateSelectionControls(bool running);
 
@@ -157,53 +141,16 @@ class ExportView : public QWidget {
   /** Sets the preview. */
   void showPreviewText(const QString& text, Qt::TextFormat format = Qt::PlainText);
 
-  /** The ticked pages in their order, as indexes of m_entries. */
-  std::vector<int> checkedEntries() const;
-
-  /** Ticks or unticks all pages that are output. */
-  void setAllChecked(Qt::CheckState state);
-
-  void requestThumbnail(int generation, int entryIndex);
-
-  void thumbnailLoaded(int generation, int entryIndex, const ThumbnailLoadResult& result);
-
-  QListWidgetItem* itemForEntry(int entryIndex) const;
-
-  /** Shows a loaded thumbnail; the first one also sets the proportions of the placeholders. */
-  void showThumbnail(int entryIndex, const QPixmap& thumbnail);
-
-  ProcessingOptions::Pdf currentPdfOptions() const;
-
-  /** Sets the warning signs of the pages for the compression currently chosen. */
-  void updatePageSigns();
-
   /** Shows the compressions of the ticked pages in the Quality panel. */
   void updateQualityPanel();
 
-  ExportQuality::QualitySummary collectQualitySummary() const;
-
   void updateQualityWarnings(const ExportQuality::QualitySummary& summary);
-
-  /** Greys out the quality fields that the chosen compression doesn't use, and updates the pages. */
-  void compressionChanged();
-
-  int checkedCount() const;
 
   void setRunning(bool running);
 
-  std::vector<Entry> m_entries;
-  std::shared_ptr<ThumbnailPixmapCache> m_thumbnailCache;
   std::shared_ptr<ProcessingOptions> m_processingOptions;
-  std::vector<std::shared_ptr<ThumbnailPixmapCache::CompletionHandler>> m_thumbnailHandlers;
-  /** Incremented by setPages(), so that thumbnails of earlier pages are ignored. */
-  int m_generation = 0;
-  /** Which entries show their thumbnail rather than a placeholder. */
-  std::vector<bool> m_thumbnailShown;
-  /** Width / height of the placeholders: A4 portrait until a thumbnail has been loaded. */
-  double m_placeholderAspect = 0.7071;
-  bool m_placeholderAspectKnown = false;
-
-  QListWidget* m_pageList = nullptr;
+  ExportPageModel* m_model = nullptr;
+  QListView* m_pageList = nullptr;
   QLabel* m_selectionLabel = nullptr;
   QPushButton* m_allButton = nullptr;
   QPushButton* m_noneButton = nullptr;
@@ -213,8 +160,6 @@ class ExportView : public QWidget {
   QPushButton* m_outputMissingButton = nullptr;
   QPushButton* m_forwardButton = nullptr;
   QPushButton* m_backButton = nullptr;
-  /** Set while setPages() fills the list, so that the positions are only updated once. */
-  bool m_filling = false;
   ElidedPathLabel* m_folderLabel = nullptr;
   QLineEdit* m_nameEdit = nullptr;
   QPushButton* m_browseButton = nullptr;
@@ -226,7 +171,7 @@ class ExportView : public QWidget {
   QLabel* m_statusLabel = nullptr;
   bool m_showingStatus = false;
   /** The ticked pages when the message was shown. */
-  std::vector<int> m_statusPages;
+  QStringList m_statusPages;
   QPushButton* m_createButton = nullptr;
   QPushButton* m_cancelButton = nullptr;
 

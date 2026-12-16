@@ -3,23 +3,23 @@
 
 #include "ExportPageTileDelegate.h"
 
+#include <QAbstractItemView>
 #include <QApplication>
 #include <QFontMetrics>
 #include <QHelpEvent>
 #include <QKeyEvent>
-#include <QListWidget>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QStyle>
 #include <QStyleOptionButton>
 #include <QToolTip>
 #include <algorithm>
-#include <utility>
 
 #include "AccentFrameButton.h"
 #include "Application.h"
 #include "ColorSchemeManager.h"
 #include "ExportPage.h"
+#include "ExportPageModel.h"
 #include "ExportQuality.h"
 #include "ThumbnailBase.h"
 
@@ -32,9 +32,6 @@ QString ExportPageTileDelegate::informationSign() {
   return QStringLiteral(u"ℹ️");
 }
 
-ExportPageTileDelegate::ExportPageTileDelegate(std::function<QString(int)> toolTipProvider, QObject* parent)
-    : QStyledItemDelegate(parent), m_toolTipProvider(std::move(toolTipProvider)) {}
-
 QSize ExportPageTileDelegate::sizeHint(const QStyleOptionViewItem& option, const QModelIndex& /*index*/) const {
   const int lineHeight = option.fontMetrics.height();
   return QSize(TILE_WIDTH, TILE_MARGIN + headerHeight(option) + TILE_MARGIN + THUMBNAIL_SIZE.height() + TILE_MARGIN
@@ -45,7 +42,7 @@ void ExportPageTileDelegate::paint(QPainter* painter,
                                    const QStyleOptionViewItem& option,
                                    const QModelIndex& index) const {
   const QStyle* style = option.widget ? option.widget->style() : QApplication::style();
-  // QListWidget#exportPageList sets the imageView canvas background in QSS, which replaces Window/Base on
+  // QListView#exportPageList sets the imageView canvas background in QSS, which replaces Window/Base on
   // option.palette; read the application palette so each card keeps the normal Window surface and contrast.
   const QPalette palette = QApplication::palette();
   const bool checkable = index.flags().testFlag(Qt::ItemIsUserCheckable);
@@ -75,7 +72,7 @@ void ExportPageTileDelegate::paint(QPainter* painter,
   }
 
   // Position in the PDF.
-  const int position = index.data(POSITION_ROLE).toInt();
+  const int position = index.data(ExportPageModel::PositionRole).toInt();
   if (position > 0) {
     QFont font = option.font;
     font.setBold(true);
@@ -90,14 +87,14 @@ void ExportPageTileDelegate::paint(QPainter* painter,
   }
 
   // Warning or information sign, in the middle between tick and position.
-  const int sign = index.data(SIGN_ROLE).toInt();
+  const int sign = index.data(ExportPageModel::SignRole).toInt();
   const QRect header(option.rect.left(), option.rect.top() + TILE_MARGIN, option.rect.width(), headerHeight(option));
-  if (sign != NO_SIGN) {
+  if (sign != ExportPageModel::None) {
     QFont font = option.font;
     font.setBold(true);
     painter->setFont(font);
     painter->setPen(palette.color(QPalette::WindowText));
-    painter->drawText(header, Qt::AlignCenter, (sign == WARNING_SIGN) ? warningSign() : informationSign());
+    painter->drawText(header, Qt::AlignCenter, (sign == ExportPageModel::Warning) ? warningSign() : informationSign());
   }
 
   // Pages left out of the PDF are drawn faded; pages not output yet are not, so that their
@@ -110,10 +107,7 @@ void ExportPageTileDelegate::paint(QPainter* painter,
   const int thumbnailTop = option.rect.top() + TILE_MARGIN + headerHeight(option) + TILE_MARGIN;
   const QRect thumbnailRect(option.rect.left() + (option.rect.width() - THUMBNAIL_SIZE.width()) / 2, thumbnailTop,
                             THUMBNAIL_SIZE.width(), THUMBNAIL_SIZE.height());
-  const QIcon icon = index.data(Qt::DecorationRole).value<QIcon>();
-  if (!icon.isNull()) {
-    icon.paint(painter, thumbnailRect, Qt::AlignCenter);
-  }
+  drawThumbnail(*painter, thumbnailRect, index);
 
   // File name.
   const QRect textRect = nameRect(option);
@@ -170,9 +164,8 @@ bool ExportPageTileDelegate::helpEvent(QHelpEvent* event,
     QToolTip::hideText();
     return true;
   }
-  const QString tip = nameRect(option).contains(event->pos())
-                          ? index.data(Qt::DisplayRole).toString()
-                          : (m_toolTipProvider ? m_toolTipProvider(index.data(ENTRY_INDEX_ROLE).toInt()) : QString());
+  const QString tip = nameRect(option).contains(event->pos()) ? index.data(Qt::DisplayRole).toString()
+                                                              : index.data(Qt::ToolTipRole).toString();
   if (tip.isEmpty()) {
     QToolTip::hideText();
   } else {
@@ -201,58 +194,34 @@ QRect ExportPageTileDelegate::checkRect(const QStyleOptionViewItem& option) {
   return QRect(QPoint(option.rect.left() + TILE_MARGIN, top), size);
 }
 
-QIcon ExportPageTileDelegate::makeThumbnailIcon(const QListWidget* pageList,
-                                                const QPixmap& thumbnail,
-                                                const double placeholderAspect,
-                                                const bool missing,
-                                                const bool outdated) {
-  // All icons have the same size, so that the texts line up.
-  const QSize size = pageList->iconSize();
-  // Painted in screen pixels, so that the icons stay sharp on scaled screens.
-  const qreal dpr = pageList->devicePixelRatioF();
-  QPixmap canvas(size * dpr);
-  canvas.setDevicePixelRatio(dpr);
-  canvas.fill(Qt::transparent);
-  QPainter painter(&canvas);
+void ExportPageTileDelegate::drawThumbnail(QPainter& painter, const QRect& area, const QModelIndex& index) {
+  const QPixmap thumbnail = index.data(Qt::DecorationRole).value<QPixmap>();
+  const bool missing = !index.flags().testFlag(Qt::ItemIsUserCheckable);
+  const bool outdated = index.data(ExportPageModel::OutdatedRole).toBool();
+  const QSize original = thumbnail.isNull()
+                             ? QSize(qRound(1000 * index.data(ExportPageModel::AspectRole).toDouble()), 1000)
+                             : thumbnail.size();
+  QRect rect(QPoint(), original.scaled(area.size(), Qt::KeepAspectRatio).expandedTo(QSize(2, 2)));
+  rect.moveCenter(area.center());
+  painter.save();
   if (thumbnail.isNull()) {
-    // Centered like the thumbnails, which keep their proportions.
-    QSize placeholderSize = QSize(qRound(size.height() * placeholderAspect), size.height());
-    if (placeholderSize.width() > size.width()) {
-      placeholderSize = QSize(size.width(), qRound(size.width() / placeholderAspect));
-    }
-    placeholderSize = placeholderSize.expandedTo(QSize(2, 2));
-    const QPoint topLeft((size.width() - placeholderSize.width()) / 2, (size.height() - placeholderSize.height()) / 2);
-    const QRect rect = QRect(topLeft, placeholderSize).adjusted(0, 0, -1, -1);
     painter.fillRect(rect, QColor(220, 220, 220));
-    painter.setPen(QColor(160, 160, 160));
-    painter.drawRect(rect);
     if (missing) {
-      // On the light grey of the placeholder, whatever the color scheme.
-      painter.setFont(pageList->font());
       painter.setPen(QColor(80, 80, 80));
       painter.drawText(rect.adjusted(4, 4, -4, -4), Qt::AlignCenter | Qt::TextWordWrap, tr("Not output yet"));
     }
-    if (missing || outdated) {
-      // A page not output yet waits (hourglass); one changed since the output needs to be output again.
-      const ThumbnailBase::Mark mark = missing ? ThumbnailBase::INCOMPLETE_MARK : ThumbnailBase::OUTDATED_MARK;
-      ThumbnailBase::drawMark(painter, ThumbnailBase::markRect(rect), mark);
-    }
   } else {
-    QPixmap scaled = thumbnail.scaled(size * dpr, Qt::KeepAspectRatio, Qt::SmoothTransformation);
-    scaled.setDevicePixelRatio(dpr);
-    const QSize scaledSize = scaled.deviceIndependentSize().toSize();
-    const QPoint topLeft((size.width() - scaledSize.width()) / 2, (size.height() - scaledSize.height()) / 2);
-    painter.drawPixmap(topLeft, scaled);
-    painter.setPen(QColor(160, 160, 160));
-    const QRect rect = QRect(topLeft, scaledSize).adjusted(0, 0, -1, -1);
-    painter.drawRect(rect);
-    if (outdated) {
-      // The output file shows an older state of the page.
-      ThumbnailBase::drawMark(painter, ThumbnailBase::markRect(rect), ThumbnailBase::OUTDATED_MARK);
-    }
+    painter.setRenderHint(QPainter::SmoothPixmapTransform);
+    painter.drawPixmap(rect, thumbnail);
   }
-  painter.end();
-  return QIcon(canvas);
+  painter.setPen(QColor(160, 160, 160));
+  painter.setBrush(Qt::NoBrush);
+  painter.drawRect(rect.adjusted(0, 0, -1, -1));
+  if (missing || outdated) {
+    ThumbnailBase::drawMark(painter, ThumbnailBase::markRect(rect),
+                            missing ? ThumbnailBase::INCOMPLETE_MARK : ThumbnailBase::OUTDATED_MARK);
+  }
+  painter.restore();
 }
 
 QString ExportPageTileDelegate::formatPageToolTip(const ExportPage& page, const ProcessingOptions::Pdf& pdfOpts) {

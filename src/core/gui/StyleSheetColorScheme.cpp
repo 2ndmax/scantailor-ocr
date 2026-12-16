@@ -183,7 +183,7 @@ QString StyleSheetColorScheme::sharedComponentRules(const QString& tabBackground
                               "  padding: 0px 4px 0px 4px;\n"
                               "  background-color: palette(window);\n"
                               "}\n\n"
-                              "QListWidget#exportPageList {\n"
+                              "QListView#exportPageList {\n"
                               "  border: none;\n"
                               "  padding: 4px;\n"
                               "}\n\n"

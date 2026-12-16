@@ -11,6 +11,7 @@
 #include <DefaultParamsProvider.h>
 #include <Dpi.h>
 #include <EditableZoneSet.h>
+#include <ExportPageModel.h>
 #include <ExportView.h>
 #include <FixDpiDialog.h>
 #include <ImageFileInfo.h>
@@ -59,7 +60,7 @@
 #include <QGraphicsItem>
 #include <QGraphicsView>
 #include <QLineEdit>
-#include <QListWidget>
+#include <QListView>
 #include <QMessageBox>
 #include <QMouseEvent>
 #include <QPushButton>
@@ -201,27 +202,128 @@ void TestAppUiQt::testThumbnailSequenceSurvivesRemovalDuringSelectionQuestion() 
   QCOMPARE(seq.toPageSequence().numPages(), size_t(2));
 }
 
+void TestAppUiQt::testExportPageOrderAndSelection() {
+  QTemporaryDir dir;
+  QVERIFY(dir.isValid());
+  ExportView view(nullptr, std::make_shared<ProcessingOptions>());
+  auto& model = *view.m_model;
+  QAbstractItemModelTester tester(&model, QAbstractItemModelTester::FailureReportingMode::QtTest);
+  std::vector<ExportPage> pages;
+  QImage image(32, 32, QImage::Format_Grayscale8);
+  image.fill(240);
+  for (int i = 0; i < 4; ++i) {
+    const QString file = dir.filePath(QStringLiteral("%1.tif").arg(i));
+    if (i != 2) {
+      QVERIFY(TiffWriter::writeImage(file, image));
+    }
+    auto& page = pages.emplace_back(file, QString(), QString(), false);
+    page.analyze();
+    page.setPageId(PageId(ImageId(file)));
+  }
+  pages[3].setOutdated(true);
+  view.setPages(pages);
+  QCOMPARE(model.missingCount(), 1);
+  QCOMPARE(model.outdatedCount(), 1);
+  QCOMPARE(view.pagesToOutput().size(), size_t(2));
+  QCOMPARE(model.qualitySummary().pages, 3);
+  QVERIFY(!model.setData(model.index(2), Qt::Unchecked, Qt::CheckStateRole));
+  QCOMPARE(model.index(2).data(ExportPageModel::PositionRole).toInt(), 0);
+  QVERIFY(model.setData(model.index(0), Qt::Unchecked, Qt::CheckStateRole));
+  QCOMPARE(model.index(3).data(ExportPageModel::PositionRole).toInt(), 2);
+
+  const QPersistentModelIndex last(model.index(3));
+  auto* selection = view.m_pageList->selectionModel();
+  selection->select(model.index(1), QItemSelectionModel::Select);
+  selection->select(model.index(3), QItemSelectionModel::Select);
+  QVERIFY(!view.m_backButton->isEnabled());
+  view.m_forwardButton->click();
+  QCOMPARE(last.row(), 2);
+  QVERIFY(selection->isSelected(last));
+  QVERIFY(!view.m_forwardButton->isEnabled());
+  view.m_backButton->click();
+  QCOMPARE(last.row(), 3);
+
+  view.showStatus("done");
+  QVERIFY(model.moveRow({}, 3, {}, 0));
+  QVERIFY(!view.m_showingStatus);
+  QCOMPARE(last.row(), 0);
+  int outdated = 0;
+  auto checked = model.checkedPages(&outdated);
+  QCOMPARE(outdated, 1);
+  QCOMPARE(checked.size(), size_t(2));
+  QCOMPARE(checked.front().mainFile(), pages[3].mainFile());
+  QCOMPARE(checked.back().mainFile(), pages[1].mainFile());
+
+  // A refresh preserves order and ticks, including the suspended tick on the missing file.
+  view.m_noneButton->click();
+  QCOMPARE(model.qualitySummary().pages, 0);
+  QVERIFY(TiffWriter::writeImage(pages[2].mainFile(), image));
+  pages[2].analyze();
+  view.setPages(pages);
+  QVERIFY(!last.isValid());
+  QCOMPARE(model.index(0).data().toString(), QStringLiteral("3.tif"));
+  QCOMPARE(model.checkedFiles(), QStringList{pages[2].mainFile()});
+  QCOMPARE(model.qualitySummary().pages, 1);
+  view.m_allButton->click();
+  QCOMPARE(model.qualitySummary().pages, 4);
+}
+
+void TestAppUiQt::testExportViewStatusFollowsFiles() {
+  QTemporaryDir dir;
+  QVERIFY(dir.isValid());
+  auto cache = std::make_shared<ThumbnailPixmapCache>(dir.path(), QSize(64, 64), 4, 2);
+  ExportView view(cache, std::make_shared<ProcessingOptions>());
+  const auto page = [&dir](const QString& name) {
+    const QString file = dir.filePath(name);
+    ExportPage result(file, {}, {}, false);
+    result.analyze();
+    return result;
+  };
+  QImage image(32, 32, QImage::Format_Grayscale8);
+  image.fill(240);
+  QVERIFY(TiffWriter::writeImage(dir.filePath("a.tif"), image));
+  image.fill(20);
+  QVERIFY(TiffWriter::writeImage(dir.filePath("b.tif"), image));
+  const auto a = page("a.tif");
+  const auto b = page("b.tif");
+  view.setPages({a});
+  view.showStatus("done");
+  view.setPages({a});
+  QVERIFY(view.m_showingStatus);
+  view.setPages({b});
+  QVERIFY(!view.m_showingStatus);
+
+  // Move b before the queued thumbnails arrive. Each image should follow its file.
+  view.setPages({b, a});
+  auto& model = *view.m_model;
+  QVERIFY(model.moveRow({}, 0, {}, 2));
+  QCOMPARE(model.index(0).data().toString(), QStringLiteral("a.tif"));
+  view.showStatus("done");
+  const auto preview = [&model](int row) { return model.index(row).data(Qt::DecorationRole).value<QPixmap>(); };
+  QTRY_VERIFY(!preview(0).isNull() && !preview(1).isNull());
+  QVERIFY(preview(0).toImage().pixelColor(0, 0).lightness() > 200);
+  QVERIFY(preview(1).toImage().pixelColor(0, 0).lightness() < 50);
+  QVERIFY(view.m_showingStatus);
+}
+
 void TestAppUiQt::testExportViewClearsStatusOnRowRemoval() {
-  // P9-07: rowsRemoved (as emitted by QListWidget InternalMove drag-and-drop) must invoke updateControls().
   QTemporaryDir tempDir;
   QVERIFY(tempDir.isValid());
   auto thumbCache = std::make_shared<ThumbnailPixmapCache>(tempDir.path(), QSize(64, 64), 4, 2);
   auto procOpts = std::make_shared<ProcessingOptions>();
   ExportView view(thumbCache, procOpts);
 
-  std::vector<ExportView::Entry> entries;
-  for (int i = 0; i < 2; ++i) {
-    ExportView::Entry entry;
-    entry.label = QStringLiteral("page%1.tif").arg(i);
-    entry.page = ExportPage(tempDir.filePath(entry.label), QString(), QString(), false);
-    entries.push_back(std::move(entry));
-  }
-  view.setPages(std::move(entries));
-  view.m_showingStatus = true;
-  view.m_statusPages = {0, 1};
-
-  QVERIFY(view.m_pageList->count() == 2);
-  delete view.m_pageList->takeItem(0);
+  QAbstractItemModelTester tester(view.m_model, QAbstractItemModelTester::FailureReportingMode::QtTest);
+  const QString path = tempDir.filePath("page.tif");
+  QImage image(32, 32, QImage::Format_Grayscale8);
+  image.fill(240);
+  QVERIFY(TiffWriter::writeImage(path, image));
+  ExportPage page(path, {}, {}, false);
+  page.analyze();
+  view.setPages({page});
+  view.showStatus("done");
+  QCOMPARE(view.m_model->checkedFiles().size(), 1);
+  QVERIFY(view.m_model->removeRow(0));
   QCoreApplication::processEvents();
   QVERIFY(!view.m_showingStatus);
 }
@@ -1035,11 +1137,9 @@ void TestAppUiQt::testExportViewOptionsToggleAndPdfExportRun() {
     }
   }
 
-  ExportView::Entry entry;
-  entry.label = QStringLiteral("page_01.tif");
-  entry.page = ExportPage(pagePath, QString(), QString(), false);
-  entry.page.analyze();
-  view.setPages({entry});
+  ExportPage page(pagePath, {}, {}, false);
+  page.analyze();
+  view.setPages({page});
   const QString exportBase = tempDir.filePath(QStringLiteral("book_out"));
   view.setDefaultBase(exportBase);
   QCoreApplication::processEvents();

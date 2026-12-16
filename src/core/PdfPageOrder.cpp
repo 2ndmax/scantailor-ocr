@@ -3,43 +3,31 @@
 
 #include "PdfPageOrder.h"
 
+#include <QHash>
 #include <QSet>
-#include <algorithm>
+#include <iterator>
+#include <list>
 
 std::vector<PdfPageOrder::Item> PdfPageOrder::merge(const std::vector<Item>& previous,
                                                     const std::vector<QString>& projectOrder) {
-  QSet<QString> inProject;
-  for (const QString& key : projectOrder) {
-    inProject.insert(key);
-  }
-
-  // The pages that are still there, in their earlier order.
-  std::vector<Item> result;
-  QSet<QString> known;
+  // Stable iterators let each new page follow its project predecessor in constant time.
+  const QSet<QString> inProject(projectOrder.begin(), projectOrder.end());
+  std::list<Item> order;
+  QHash<QString, std::list<Item>::iterator> positions;
   for (const Item& item : previous) {
-    if (inProject.contains(item.key) && !known.contains(item.key)) {
-      result.push_back(item);
-      known.insert(item.key);
+    if (inProject.contains(item.key) && !positions.contains(item.key)) {
+      positions.insert(item.key, order.insert(order.end(), item));
     }
   }
 
-  // New pages go right after their predecessor in project order. That one is already in
-  // the result, as earlier new pages have been inserted before.
-  for (size_t i = 0; i < projectOrder.size(); ++i) {
-    const QString& key = projectOrder[i];
-    if (known.contains(key)) {
-      continue;
+  auto next = order.begin();
+  for (const QString& key : projectOrder) {
+    auto it = positions.constFind(key);
+    if (it == positions.cend()) {
+      positions.insert(key, order.insert(next, Item{key, true}));
+    } else {
+      next = std::next(it.value());
     }
-    auto pos = result.begin();
-    if (i > 0) {
-      const QString& predecessor = projectOrder[i - 1];
-      pos = std::find_if(result.begin(), result.end(), [&](const Item& item) { return item.key == predecessor; });
-      if (pos != result.end()) {
-        ++pos;
-      }
-    }
-    result.insert(pos, Item{key, true});
-    known.insert(key);
   }
-  return result;
+  return {order.begin(), order.end()};
 }

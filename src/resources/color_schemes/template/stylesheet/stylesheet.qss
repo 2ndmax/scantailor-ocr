@@ -267,7 +267,7 @@ QGroupBox::title {
   margin: 0px 4px 0px 4px
 }
 
-QGraphicsView, ImageViewBase, QFrame#imageViewFrame, QListWidget#exportPageList {
+QGraphicsView, ImageViewBase, QFrame#imageViewFrame, QListView#exportPageList {
   background-color: {{imageView}};
   background-attachment: scroll;
   border: none;

@@ -11,16 +11,12 @@
 #include <QFileInfo>
 #include <QFormLayout>
 #include <QFrame>
-#include <QHash>
-#include <QIcon>
 #include <QLabel>
 #include <QLineEdit>
-#include <QListWidget>
-#include <QPixmap>
+#include <QListView>
 #include <QProgressBar>
 #include <QPushButton>
 #include <QScrollBar>
-#include <QSignalBlocker>
 #include <QTimer>
 #include <QToolTip>
 #include <QUrl>
@@ -33,35 +29,17 @@
 #include "ElidedPathLabel.h"
 #include "ExportFormatsPanel.h"
 #include "ExportJob.h"
+#include "ExportPageModel.h"
 #include "ExportPageTileDelegate.h"
 #include "ExportRunController.h"
-#include "ImageId.h"
 #include "OcrPanel.h"
 #include "PdfCompressionPanel.h"
-#include "PdfPageOrder.h"
 #include "SectionHeading.h"
-#include "ThumbnailLoadResult.h"
-
-class ExportView::ThumbnailHandler : public ThumbnailPixmapCache::CompletionHandler {
- public:
-  ThumbnailHandler(ExportView* view, const int generation, const int entryIndex)
-      : m_view(view), m_generation(generation), m_entryIndex(entryIndex) {}
-
-  void operator()(const ThumbnailLoadResult& result) override {
-    m_view->thumbnailLoaded(m_generation, m_entryIndex, result);
-  }
-
- private:
-  ExportView* m_view;
-  int m_generation;
-  int m_entryIndex;
-};
-
 
 ExportView::ExportView(std::shared_ptr<ThumbnailPixmapCache> thumbnailCache,
                        std::shared_ptr<ProcessingOptions> processingOptions,
                        QWidget* parent)
-    : QWidget(parent), m_thumbnailCache(std::move(thumbnailCache)), m_processingOptions(std::move(processingOptions)) {
+    : QWidget(parent), m_processingOptions(std::move(processingOptions)) {
   setAutoFillBackground(true);
   auto* mainLayout = new QVBoxLayout(this);
   mainLayout->setContentsMargins(0, 0, 0, 0);
@@ -70,7 +48,7 @@ ExportView::ExportView(std::shared_ptr<ThumbnailPixmapCache> thumbnailCache,
   // Page list in the main area, full width over the imageView canvas background, with a footer strip below.
   // Tiles from left to right, then on the next row, like reading. The list mode (rather than
   // the icon mode) keeps drag and drop a change of the order.
-  m_pageList = new QListWidget;
+  m_pageList = new QListView;
   m_pageList->setObjectName(QStringLiteral("exportPageList"));
   m_pageList->setFrameShape(QFrame::NoFrame);
   m_pageList->setViewMode(QListView::ListMode);
@@ -80,14 +58,9 @@ ExportView::ExportView(std::shared_ptr<ThumbnailPixmapCache> thumbnailCache,
   m_pageList->setUniformItemSizes(true);
   m_pageList->setSpacing(4);
   m_pageList->setIconSize(ExportPageTileDelegate::THUMBNAIL_SIZE);
-  m_pageList->setItemDelegate(new ExportPageTileDelegate(
-      [this](const int entryIndex) {
-        if ((entryIndex < 0) || (entryIndex >= static_cast<int>(m_entries.size()))) {
-          return QString();
-        }
-        return ExportPageTileDelegate::formatPageToolTip(m_entries[entryIndex].page, currentPdfOptions());
-      },
-      m_pageList));
+  m_model = new ExportPageModel(std::move(thumbnailCache), m_processingOptions, m_pageList);
+  m_pageList->setModel(m_model);
+  m_pageList->setItemDelegate(new ExportPageTileDelegate(m_pageList));
   m_pageList->setSelectionMode(QAbstractItemView::ExtendedSelection);
   m_pageList->setDragDropMode(QAbstractItemView::InternalMove);
   m_pageList->setDefaultDropAction(Qt::MoveAction);
@@ -135,7 +108,7 @@ ExportView::ExportView(std::shared_ptr<ThumbnailPixmapCache> thumbnailCache,
   runHost.cancelButton = m_cancelButton;
   runHost.folderPath = [this]() { return m_folderLabel->path(); };
   runHost.exportName = [this]() { return m_nameEdit->text(); };
-  runHost.collectSelectedPages = [this](int* outdatedCount) { return collectSelectedExportPages(outdatedCount); };
+  runHost.collectSelectedPages = [this](int* outdatedCount) { return m_model->checkedPages(outdatedCount); };
   runHost.showStatus = [this](const QString& text, const Qt::TextFormat format) { showStatus(text, format); };
   runHost.showPreview = [this]() { showPreview(); };
   runHost.setRunning = [this](const bool running) { setRunning(running); };
@@ -147,22 +120,16 @@ ExportView::ExportView(std::shared_ptr<ThumbnailPixmapCache> thumbnailCache,
     QToolTip::showText(QCursor::pos(), link.isEmpty() ? QString() : QDir::toNativeSeparators(QUrl(link).toLocalFile()));
   });
 
-  connect(m_pageList, &QListWidget::itemChanged, this, &ExportView::updatePositions);
-  connect(m_pageList, &QListWidget::itemChanged, this, &ExportView::updateControls);
-  connect(m_pageList, &QListWidget::itemSelectionChanged, this, &ExportView::updateControls);
-  // Drag and drop as well as the buttons move items.
-  connect(m_pageList->model(), &QAbstractItemModel::rowsMoved, this, &ExportView::updatePositions);
-  // A new order makes the result of the last export outdated (see showStatus()).
-  connect(m_pageList->model(), &QAbstractItemModel::rowsMoved, this, &ExportView::updateControls);
-  connect(m_pageList->model(), &QAbstractItemModel::rowsInserted, this, &ExportView::updatePositions);
-  connect(m_pageList->model(), &QAbstractItemModel::rowsRemoved, this, &ExportView::updatePositions);
-  connect(m_pageList->model(), &QAbstractItemModel::rowsRemoved, this,
-          [this]() { QTimer::singleShot(0, this, &ExportView::updateControls); });
-  connect(m_allButton, &QPushButton::clicked, this, [this]() { setAllChecked(Qt::Checked); });
-  connect(m_noneButton, &QPushButton::clicked, this, [this]() { setAllChecked(Qt::Unchecked); });
+  connect(m_model, &ExportPageModel::exportChanged, this, [this] {
+    updateControls();
+    updateQualityPanel();
+  });
+  connect(m_pageList->selectionModel(), &QItemSelectionModel::selectionChanged, this, &ExportView::updateMoveButtons);
+  connect(m_allButton, &QPushButton::clicked, this, [this] { m_model->setAllChecked(true); });
+  connect(m_noneButton, &QPushButton::clicked, this, [this] { m_model->setAllChecked(false); });
   connect(m_outputMissingButton, &QPushButton::clicked, this, &ExportView::outputMissingPagesRequested);
-  connect(m_forwardButton, &QPushButton::clicked, this, &ExportView::moveForward);
-  connect(m_backButton, &QPushButton::clicked, this, &ExportView::moveBack);
+  connect(m_forwardButton, &QPushButton::clicked, this, [this] { moveSelection(-1); });
+  connect(m_backButton, &QPushButton::clicked, this, [this] { moveSelection(1); });
   connect(m_nameEdit, &QLineEdit::textEdited, this, [this]() {
     m_fileChosen = true;
     showPreview();
@@ -172,6 +139,7 @@ ExportView::ExportView(std::shared_ptr<ThumbnailPixmapCache> thumbnailCache,
   connect(m_cancelButton, &QPushButton::clicked, this, [this]() { m_runController->cancelExport(); });
 
   updateFormatDependents();
+  updateQualityPanel();
 }
 
 ExportView::~ExportView() {
@@ -213,7 +181,7 @@ QWidget* ExportView::createOptionsWidget() {
   compressionLayout->addWidget(m_compressionPanel);
   layout->addWidget(compressionGroup);
   m_compressionGroup = compressionGroup;
-  connect(m_compressionPanel, &PdfCompressionPanel::compressionChanged, this, &ExportView::compressionChanged);
+  connect(m_compressionPanel, &PdfCompressionPanel::compressionChanged, this, &ExportView::saveSettings);
 
   layout->addStretch(1);
   return widget;
@@ -354,77 +322,14 @@ QWidget* ExportView::rightPanelWidget() const {
   return m_rightPanelWidget.get();
 }
 
-void ExportView::setPages(std::vector<Entry> entries) {
-  if (m_runController->isRunning()) {
+void ExportView::setPages(std::vector<ExportPage> pages) {
+  if (isRunning()) {
     return;
   }
-
-  // Thumbnails still being loaded belong to the previous pages.
-  ++m_generation;
-  m_entries = std::move(entries);
-  m_thumbnailHandlers.clear();
-  m_thumbnailHandlers.resize(m_entries.size());
-  m_thumbnailShown.assign(m_entries.size(), false);
-
-  // The order and the ticks shown so far, and the thumbnails, which are shown again until
-  // they have been reloaded. The output file identifies a page.
-  std::vector<PdfPageOrder::Item> previous;
-  QHash<QString, QIcon> previousIcons;
-  for (int row = 0; row < m_pageList->count(); ++row) {
-    const QListWidgetItem* item = m_pageList->item(row);
-    const QString key = item->data(ExportPageTileDelegate::KEY_ROLE).toString();
-    previous.push_back(PdfPageOrder::Item{key, item->checkState() == Qt::Checked});
-    if (item->flags().testFlag(Qt::ItemIsUserCheckable)) {
-      previousIcons.insert(key, item->icon());
-    }
-  }
-  std::vector<QString> projectOrder;
-  QHash<QString, int> entryIndexes;
-  for (int i = 0; i < static_cast<int>(m_entries.size()); ++i) {
-    const QString key = QDir::cleanPath(m_entries[i].page.mainFile());
-    projectOrder.push_back(key);
-    entryIndexes.insert(key, i);
-  }
-  const std::vector<PdfPageOrder::Item> order = PdfPageOrder::merge(previous, projectOrder);
-
   const int scrollPos = m_pageList->verticalScrollBar()->value();
-  m_filling = true;
-  {
-    const QSignalBlocker blocker(m_pageList);
-    m_pageList->clear();
-    for (const PdfPageOrder::Item& orderItem : order) {
-      const int i = entryIndexes.value(orderItem.key);
-      const ExportPage& page = m_entries[i].page;
-      auto* item = new QListWidgetItem(m_pageList);
-      item->setData(ExportPageTileDelegate::ENTRY_INDEX_ROLE, i);
-      item->setData(ExportPageTileDelegate::KEY_ROLE, orderItem.key);
-      item->setText(m_entries[i].label);
-      // Kept for pages that aren't output yet, for when they are.
-      item->setCheckState(orderItem.checked ? Qt::Checked : Qt::Unchecked);
-      if (page.kind() == ExportPage::MISSING) {
-        // Can't be ticked or selected; the placeholder shows the hourglass of pages not processed yet.
-        item->setFlags(Qt::ItemIsEnabled);
-        item->setIcon(ExportPageTileDelegate::makeThumbnailIcon(m_pageList, QPixmap(), m_placeholderAspect, true));
-      } else {
-        item->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable | Qt::ItemIsUserCheckable | Qt::ItemIsDragEnabled);
-        item->setIcon(previousIcons.value(
-            orderItem.key, ExportPageTileDelegate::makeThumbnailIcon(m_pageList, QPixmap(), m_placeholderAspect, false,
-                                                                     page.isOutdated())));
-      }
-    }
-  }
-  m_filling = false;
-  updatePageSigns();
-  updatePositions();
-  QTimer::singleShot(0, this, [this, scrollPos]() { m_pageList->verticalScrollBar()->setValue(scrollPos); });
-
-  for (int i = 0; i < static_cast<int>(m_entries.size()); ++i) {
-    if (m_entries[i].page.kind() != ExportPage::MISSING) {
-      requestThumbnail(m_generation, i);
-    }
-  }
-  updateControls();
-}  // ExportView::setPages
+  m_model->setPages(std::move(pages));
+  QTimer::singleShot(0, this, [this, scrollPos] { m_pageList->verticalScrollBar()->setValue(scrollPos); });
+}
 
 void ExportView::setDefaultBase(const QString& base) {
   if (!m_fileChosen) {
@@ -444,88 +349,37 @@ bool ExportView::isRunning() const {
 }
 
 std::set<PageId> ExportView::pagesToOutput() const {
-  std::vector<ExportPage> pages;
-  pages.reserve(m_entries.size());
-  for (const Entry& entry : m_entries) {
-    pages.push_back(entry.page);
-  }
-  return ExportPage::pagesToOutput(pages);
+  return m_model->pagesToOutput();
 }
 
 void ExportView::cancelAndWait() {
   m_runController->cancelAndWait();
 }
 
-void ExportView::setAllChecked(const Qt::CheckState state) {
-  {
-    // Numbered once at the end rather than for every page.
-    const QSignalBlocker blocker(m_pageList);
-    for (int row = 0; row < m_pageList->count(); ++row) {
-      QListWidgetItem* item = m_pageList->item(row);
-      if (item->flags().testFlag(Qt::ItemIsUserCheckable)) {
-        item->setCheckState(state);
-      }
-    }
-  }
-  updatePositions();
-  updateControls();
+void ExportView::updateMoveButtons() {
+  const auto* selection = m_pageList->selectionModel();
+  const bool movable = selection->hasSelection() && !m_runController->isThreadRunning();
+  m_forwardButton->setEnabled(movable && !selection->isSelected(m_model->index(0)));
+  m_backButton->setEnabled(movable && !selection->isSelected(m_model->index(m_model->rowCount() - 1)));
 }
 
-void ExportView::updatePositions() {
-  if (m_filling) {
+void ExportView::moveSelection(int step) {
+  auto rows = m_pageList->selectionModel()->selectedRows();
+  if (rows.empty()) {
     return;
   }
-  // Setting the positions isn't a change by the user.
-  const QSignalBlocker blocker(m_pageList);
-  int position = 0;
-  for (int row = 0; row < m_pageList->count(); ++row) {
-    QListWidgetItem* item = m_pageList->item(row);
-    const bool included = item->flags().testFlag(Qt::ItemIsUserCheckable) && (item->checkState() == Qt::Checked);
-    const int newPosition = included ? ++position : 0;
-    if (item->data(ExportPageTileDelegate::POSITION_ROLE).toInt() != newPosition) {
-      item->setData(ExportPageTileDelegate::POSITION_ROLE, newPosition);
-    }
-  }
-}
-
-void ExportView::moveForward() {
-  std::vector<int> rows;
-  for (QListWidgetItem* item : m_pageList->selectedItems()) {
-    rows.push_back(m_pageList->row(item));
-  }
-  std::sort(rows.begin(), rows.end());
-  if (rows.empty() || (rows.front() == 0)) {
+  std::sort(rows.begin(), rows.end(), [step](const QModelIndex& a, const QModelIndex& b) {
+    return step < 0 ? a.row() < b.row() : a.row() > b.row();
+  });
+  const int target = rows.front().row() + step;
+  if (!m_model->index(target).isValid()) {
     return;
   }
-  for (const int row : rows) {
-    QListWidgetItem* item = m_pageList->takeItem(row);
-    m_pageList->insertItem(row - 1, item);
+  // Qt's destination is the insertion point before removing the source row.
+  for (const auto& row : rows) {
+    m_model->moveRow({}, row.row(), {}, row.row() + (step < 0 ? -1 : 2));
   }
-  m_pageList->clearSelection();
-  for (const int row : rows) {
-    m_pageList->item(row - 1)->setSelected(true);
-  }
-  m_pageList->scrollToItem(m_pageList->item(rows.front() - 1));
-}
-
-void ExportView::moveBack() {
-  std::vector<int> rows;
-  for (QListWidgetItem* item : m_pageList->selectedItems()) {
-    rows.push_back(m_pageList->row(item));
-  }
-  std::sort(rows.begin(), rows.end(), std::greater<>());
-  if (rows.empty() || (rows.front() == m_pageList->count() - 1)) {
-    return;
-  }
-  for (const int row : rows) {
-    QListWidgetItem* item = m_pageList->takeItem(row);
-    m_pageList->insertItem(row + 1, item);
-  }
-  m_pageList->clearSelection();
-  for (const int row : rows) {
-    m_pageList->item(row + 1)->setSelected(true);
-  }
-  m_pageList->scrollToItem(m_pageList->item(rows.front() + 1));
+  m_pageList->scrollTo(m_model->index(target));
 }
 
 void ExportView::browse() {
@@ -538,23 +392,6 @@ void ExportView::browse() {
   showPreview();
 }
 
-std::vector<ExportPage> ExportView::collectSelectedExportPages(int* outdatedCount) const {
-  std::vector<ExportPage> pages;
-  int outdated = 0;
-  for (int row = 0; row < m_pageList->count(); ++row) {
-    const QListWidgetItem* item = m_pageList->item(row);
-    if (item->flags().testFlag(Qt::ItemIsUserCheckable) && (item->checkState() == Qt::Checked)) {
-      const ExportPage& page = m_entries[item->data(ExportPageTileDelegate::ENTRY_INDEX_ROLE).toInt()].page;
-      pages.push_back(page);
-      if (page.isOutdated()) {
-        ++outdated;
-      }
-    }
-  }
-  *outdatedCount = outdated;
-  return pages;
-}
-
 void ExportView::startExport() {
   m_runController->startExport();
 }
@@ -562,7 +399,7 @@ void ExportView::startExport() {
 void ExportView::showStatus(const QString& text, const Qt::TextFormat format) {
   m_showingStatus = true;
   // The result stands until what it is about changes.
-  m_statusPages = checkedEntries();
+  m_statusPages = m_model->checkedFiles();
   m_statusLabel->setTextFormat(format);
   m_statusLabel->setText(text);
 }
@@ -577,31 +414,12 @@ void ExportView::showPreviewText(const QString& text, const Qt::TextFormat forma
   m_statusLabel->setText(text);
 }
 
-std::vector<int> ExportView::checkedEntries() const {
-  std::vector<int> entries;
-  for (int row = 0; row < m_pageList->count(); ++row) {
-    const QListWidgetItem* item = m_pageList->item(row);
-    if (item->flags().testFlag(Qt::ItemIsUserCheckable) && (item->checkState() == Qt::Checked)) {
-      entries.push_back(item->data(ExportPageTileDelegate::ENTRY_INDEX_ROLE).toInt());
-    }
-  }
-  return entries;
-}
-
 int ExportView::updateSelectionControls(const bool running) {
-  int available = 0;
-  for (int row = 0; row < m_pageList->count(); ++row) {
-    if (m_pageList->item(row)->flags().testFlag(Qt::ItemIsUserCheckable)) {
-      ++available;
-    }
-  }
-  const int checked = checkedCount();
-  m_selectionLabel->setText(tr("%1 of %2 output pages selected.").arg(checked).arg(available));
-
-  const int total = m_pageList->count();
-  const int missing = total - available;
-  const int outdated = static_cast<int>(
-      std::count_if(m_entries.begin(), m_entries.end(), [](const Entry& entry) { return entry.page.isOutdated(); }));
+  const int total = m_model->rowCount();
+  const int missing = m_model->missingCount();
+  const int outdated = m_model->outdatedCount();
+  const int checked = static_cast<int>(m_model->checkedFiles().size());
+  m_selectionLabel->setText(tr("%1 of %2 output pages selected.").arg(checked).arg(total - missing));
   const bool needsOutput = (missing > 0) || (outdated > 0);
 
   m_outputUpToDateLabel->setVisible(!needsOutput);
@@ -621,9 +439,7 @@ int ExportView::updateSelectionControls(const bool running) {
   m_outputMissingButton->setVisible(needsOutput);
   m_outputMissingButton->setEnabled(!running);
 
-  const bool hasSelection = !m_pageList->selectedItems().isEmpty();
-  m_forwardButton->setEnabled(!running && hasSelection);
-  m_backButton->setEnabled(!running && hasSelection);
+  updateMoveButtons();
   return checked;
 }
 
@@ -660,7 +476,7 @@ void ExportView::updateControls() {
 
   // A message or the result of the last export stands until the ticked pages or their order change;
   // the fields and the options switch back themselves (showPreview()).
-  if (m_showingStatus && !running && (checkedEntries() != m_statusPages)) {
+  if (m_showingStatus && !running && (m_model->checkedFiles() != m_statusPages)) {
     m_showingStatus = false;
   }
 
@@ -683,7 +499,6 @@ void ExportView::updateControls() {
   }
   m_createButton->setEnabled(!running && blocked.isEmpty());
   m_createButton->setToolTip(blocked.isEmpty() ? tr("Export the ticked pages in the chosen formats.") : blocked);
-  updateQualityPanel();
 }
 
 void ExportView::updateFormatDependents() {
@@ -710,107 +525,11 @@ void ExportView::saveSettings() {
     // The result of the last export no longer matches what an export would create now.
     m_showingStatus = false;
   }
+  if (m_processingOptions->pdf != pdfBefore) {
+    m_model->compressionChanged();
+    updateQualityPanel();
+  }
   updateFormatDependents();
-}
-
-void ExportView::requestThumbnail(const int generation, const int entryIndex) {
-  if (!m_thumbnailCache || (generation != m_generation) || (entryIndex >= static_cast<int>(m_entries.size()))) {
-    return;
-  }
-  auto handler = std::make_shared<ThumbnailHandler>(this, generation, entryIndex);
-  QPixmap pixmap;
-  const ThumbnailPixmapCache::Status status
-      = m_thumbnailCache->loadRequest(ImageId(m_entries[entryIndex].page.mainFile()), pixmap, handler);
-  if (status == ThumbnailPixmapCache::LOADED) {
-    showThumbnail(entryIndex, pixmap);
-    m_thumbnailHandlers[entryIndex].reset();
-  } else if (status == ThumbnailPixmapCache::QUEUED) {
-    // The cache only keeps a weak reference.
-    m_thumbnailHandlers[entryIndex] = handler;
-  } else {
-    m_thumbnailHandlers[entryIndex].reset();
-  }
-}
-
-void ExportView::thumbnailLoaded(const int generation, const int entryIndex, const ThumbnailLoadResult& result) {
-  if (generation != m_generation) {
-    return;
-  }
-  if (result.status() == ThumbnailLoadResult::LOADED) {
-    showThumbnail(entryIndex, result.pixmap());
-    m_thumbnailHandlers[entryIndex].reset();
-  } else if (result.status() == ThumbnailLoadResult::REQUEST_EXPIRED) {
-    // The cache serves the newest requests first and drops old ones. Ask again.
-    QTimer::singleShot(0, this, [this, generation, entryIndex]() { requestThumbnail(generation, entryIndex); });
-  } else {
-    m_thumbnailHandlers[entryIndex].reset();
-  }
-}
-
-QListWidgetItem* ExportView::itemForEntry(const int entryIndex) const {
-  for (int row = 0; row < m_pageList->count(); ++row) {
-    QListWidgetItem* item = m_pageList->item(row);
-    if (item->data(ExportPageTileDelegate::ENTRY_INDEX_ROLE).toInt() == entryIndex) {
-      return item;
-    }
-  }
-  return nullptr;
-}
-
-void ExportView::showThumbnail(const int entryIndex, const QPixmap& thumbnail) {
-  if (QListWidgetItem* item = itemForEntry(entryIndex)) {
-    item->setIcon(ExportPageTileDelegate::makeThumbnailIcon(m_pageList, thumbnail, m_placeholderAspect, false,
-                                                            m_entries[entryIndex].page.isOutdated()));
-  }
-  m_thumbnailShown[entryIndex] = true;
-
-  if (!m_placeholderAspectKnown && !thumbnail.isNull() && (thumbnail.height() > 0)) {
-    // The pages of a project usually have the same proportions; draw the placeholders like them.
-    m_placeholderAspectKnown = true;
-    m_placeholderAspect = double(thumbnail.width()) / thumbnail.height();
-    for (int i = 0; i < static_cast<int>(m_entries.size()); ++i) {
-      if (!m_thumbnailShown[i]) {
-        if (QListWidgetItem* item = itemForEntry(i)) {
-          const ExportPage& page = m_entries[i].page;
-          item->setIcon(ExportPageTileDelegate::makeThumbnailIcon(
-              m_pageList, QPixmap(), m_placeholderAspect, page.kind() == ExportPage::MISSING, page.isOutdated()));
-        }
-      }
-    }
-  }
-}
-
-ProcessingOptions::Pdf ExportView::currentPdfOptions() const {
-  ProcessingOptions::Pdf pdf = m_processingOptions->pdf;
-  m_compressionPanel->storeOptions(pdf);
-  return pdf;
-}
-
-void ExportView::updatePageSigns() {
-  // Not a change by the user.
-  const QSignalBlocker blocker(m_pageList);
-  const ProcessingOptions::Pdf pdfOpts = currentPdfOptions();
-  for (int row = 0; row < m_pageList->count(); ++row) {
-    QListWidgetItem* item = m_pageList->item(row);
-    const ExportQuality::PageQuality quality = ExportQuality::analyzePage(
-        m_entries[item->data(ExportPageTileDelegate::ENTRY_INDEX_ROLE).toInt()].page, pdfOpts);
-    item->setData(ExportPageTileDelegate::SIGN_ROLE, quality.hasWarnings() ? ExportPageTileDelegate::WARNING_SIGN
-                                                     : quality.hasNotes()  ? ExportPageTileDelegate::INFORMATION_SIGN
-                                                                           : ExportPageTileDelegate::NO_SIGN);
-  }
-  m_pageList->viewport()->update();
-}
-
-ExportQuality::QualitySummary ExportView::collectQualitySummary() const {
-  std::vector<const ExportPage*> selectedPages;
-  selectedPages.reserve(static_cast<size_t>(m_pageList->count()));
-  for (int row = 0; row < m_pageList->count(); ++row) {
-    const QListWidgetItem* item = m_pageList->item(row);
-    if (item->flags().testFlag(Qt::ItemIsUserCheckable) && (item->checkState() == Qt::Checked)) {
-      selectedPages.push_back(&m_entries[item->data(ExportPageTileDelegate::ENTRY_INDEX_ROLE).toInt()].page);
-    }
-  }
-  return ExportQuality::summarize(selectedPages, currentPdfOptions());
 }
 
 void ExportView::updateQualityWarnings(const ExportQuality::QualitySummary& summary) {
@@ -847,8 +566,8 @@ void ExportView::updateQualityPanel() {
     return;
   }
   // Color / grayscale, posterized, black and white: the pages for each TIFF compression, and in the PDF.
-  const ProcessingOptions::Pdf pdfOpts = currentPdfOptions();
-  const ExportQuality::QualitySummary summary = collectQualitySummary();
+  const auto& pdfOpts = m_processingOptions->pdf;
+  const ExportQuality::QualitySummary summary = m_model->qualitySummary();
 
   const PdfCompression compressions[3]
       = {pdfOpts.colorCompression, pdfOpts.paletteCompression, pdfOpts.bitonalCompression};
@@ -878,23 +597,6 @@ void ExportView::updateQualityPanel() {
 
   updateQualityWarnings(summary);
 }  // ExportView::updateQualityPanel
-
-void ExportView::compressionChanged() {
-  saveSettings();
-  updatePageSigns();
-  updateQualityPanel();
-}
-
-int ExportView::checkedCount() const {
-  int count = 0;
-  for (int row = 0; row < m_pageList->count(); ++row) {
-    const QListWidgetItem* item = m_pageList->item(row);
-    if (item->flags().testFlag(Qt::ItemIsUserCheckable) && (item->checkState() == Qt::Checked)) {
-      ++count;
-    }
-  }
-  return count;
-}
 
 void ExportView::setRunning(const bool running) {
   m_pageList->setEnabled(!running);
