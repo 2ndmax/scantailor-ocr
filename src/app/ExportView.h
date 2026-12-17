@@ -24,9 +24,7 @@ class QLineEdit;
 class QListView;
 class QProgressBar;
 class QPushButton;
-class OcrPanel;
-class PdfCompressionPanel;
-class ExportFormatsPanel;
+class ExportOptionsPanel;
 class ElidedPathLabel;
 class ProjectPages;
 class TestAppUiQt;
@@ -115,13 +113,9 @@ class ExportView : public QWidget {
   void moveSelection(int step);
   void updateMoveButtons();
 
-  QWidget* createOptionsWidget();
   QWidget* createRightPanelWidget();
   QWidget* createOutputPagesGroup();
   QWidget* createQualityGroup();
-
-  /** Greys out the panels that the chosen formats don't use. */
-  void updateFormatDependents();
 
   int updateSelectionControls(bool running);
 
@@ -175,14 +169,9 @@ class ExportView : public QWidget {
   QPushButton* m_createButton = nullptr;
   QPushButton* m_cancelButton = nullptr;
 
-  std::unique_ptr<QWidget> m_optionsWidget;
+  std::unique_ptr<ExportOptionsPanel> m_optionsWidget;
   std::unique_ptr<QWidget> m_rightPanelWidget;
-  ExportFormatsPanel* m_formatsPanel = nullptr;
-  // Greyed out while the formats don't use them.
-  QWidget* m_ocrGroup = nullptr;
-  QWidget* m_compressionGroup = nullptr;
   QWidget* m_qualityGroup = nullptr;
-  PdfCompressionPanel* m_compressionPanel = nullptr;
   /** The Quality panel: a row for each kind of picture (color, posterized, black and white), for the TIFF and the PDF.
    */
   QFormLayout* m_qualityLayout = nullptr;
@@ -192,8 +181,6 @@ class ExportView : public QWidget {
   QLabel* m_pdfNoPages = nullptr;
   QLabel* m_tiffWarning = nullptr;
   QLabel* m_pdfWarning = nullptr;
-  /** The OCR options. */
-  OcrPanel* m_ocrPanel = nullptr;
 
   /** Set once the user has typed or chosen the folder or the name; setDefaultBase() doesn't replace them then. */
   bool m_fileChosen = false;

@@ -44,7 +44,7 @@ set(app_lib_sources
     ExportPageTileDelegate.cpp ExportPageTileDelegate.h
     ExportRunController.cpp ExportRunController.h
     ExportView.cpp ExportView.h
-    ExportFormatsPanel.cpp ExportFormatsPanel.h
+    ExportOptionsPanel.cpp ExportOptionsPanel.h
     PdfCompressionPanel.cpp PdfCompressionPanel.h
     OcrPanel.cpp OcrPanel.h
     TessdataDownloadDialog.cpp TessdataDownloadDialog.h)

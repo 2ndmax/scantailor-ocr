@@ -27,13 +27,12 @@
 #include "AccentFrameButton.h"
 #include "CollapsibleGroupBox.h"
 #include "ElidedPathLabel.h"
-#include "ExportFormatsPanel.h"
 #include "ExportJob.h"
+#include "ExportOptionsPanel.h"
 #include "ExportPageModel.h"
 #include "ExportPageTileDelegate.h"
 #include "ExportRunController.h"
 #include "OcrPanel.h"
-#include "PdfCompressionPanel.h"
 #include "SectionHeading.h"
 
 ExportView::ExportView(std::shared_ptr<ThumbnailPixmapCache> thumbnailCache,
@@ -97,13 +96,15 @@ ExportView::ExportView(std::shared_ptr<ThumbnailPixmapCache> thumbnailCache,
   footerLayout->addLayout(listButtons);
   mainLayout->addWidget(footer);
 
-  m_optionsWidget.reset(createOptionsWidget());
+  m_optionsWidget = std::make_unique<ExportOptionsPanel>(ExportOptionsPanel::Context::Project);
+  m_optionsWidget->setOptions(*m_processingOptions);
+  connect(m_optionsWidget.get(), &ExportOptionsPanel::optionsChanged, this, &ExportView::saveSettings);
   m_rightPanelWidget.reset(createRightPanelWidget());
 
   ExportRunController::Host runHost;
   runHost.parentWidget = this;
   runHost.processingOptions = m_processingOptions;
-  runHost.ocrPanel = m_ocrPanel;
+  runHost.ocrPanel = m_optionsWidget->ocrPanel();
   runHost.progressBar = m_progressBar;
   runHost.cancelButton = m_cancelButton;
   runHost.folderPath = [this]() { return m_folderLabel->path(); };
@@ -138,7 +139,7 @@ ExportView::ExportView(std::shared_ptr<ThumbnailPixmapCache> thumbnailCache,
   connect(m_createButton, &QPushButton::clicked, this, &ExportView::startExport);
   connect(m_cancelButton, &QPushButton::clicked, this, [this]() { m_runController->cancelExport(); });
 
-  updateFormatDependents();
+  updateControls();
   updateQualityPanel();
 }
 
@@ -146,46 +147,6 @@ ExportView::~ExportView() {
   // Stop the export thread before child widgets (progress bar, buttons, panels) are destroyed.
   m_runController.reset();
 }
-
-QWidget* ExportView::createOptionsWidget() {
-  auto* widget = new QWidget;
-  // The default margins, as around the options of the other steps.
-  auto* layout = new QVBoxLayout(widget);
-
-  // Collapsible like the panels of the other steps; the object name keeps its collapsed state.
-  // First what is created, then how the text is recognized, then the panels of the PDF alone.
-  auto* formatsGroup = new CollapsibleGroupBox(tr("Formats"));
-  formatsGroup->setObjectName("exportFormatsPanel");
-  auto* formatsLayout = new QVBoxLayout(formatsGroup);
-  m_formatsPanel = new ExportFormatsPanel;
-  m_formatsPanel->setOptions(*m_processingOptions);
-  formatsLayout->addWidget(m_formatsPanel);
-  layout->addWidget(formatsGroup);
-  connect(m_formatsPanel, &ExportFormatsPanel::optionsChanged, this, &ExportView::saveSettings);
-
-  auto* ocrGroup = new CollapsibleGroupBox(tr("Text Recognition (OCR)"));
-  ocrGroup->setObjectName("pdfOcrPanel");
-  auto* ocrGroupLayout = new QVBoxLayout(ocrGroup);
-  m_ocrPanel = new OcrPanel;
-  m_ocrPanel->setOptions(m_processingOptions->ocr);
-  ocrGroupLayout->addWidget(m_ocrPanel);
-  layout->addWidget(ocrGroup);
-  m_ocrGroup = ocrGroup;
-  connect(m_ocrPanel, &OcrPanel::optionsChanged, this, &ExportView::saveSettings);
-
-  auto* compressionGroup = new CollapsibleGroupBox(tr("PDF Compression"));
-  compressionGroup->setObjectName("pdfCompressionPanel");
-  auto* compressionLayout = new QVBoxLayout(compressionGroup);
-  m_compressionPanel = new PdfCompressionPanel;
-  m_compressionPanel->setOptions(m_processingOptions->pdf);
-  compressionLayout->addWidget(m_compressionPanel);
-  layout->addWidget(compressionGroup);
-  m_compressionGroup = compressionGroup;
-  connect(m_compressionPanel, &PdfCompressionPanel::compressionChanged, this, &ExportView::saveSettings);
-
-  layout->addStretch(1);
-  return widget;
-}  // ExportView::createOptionsWidget
 
 QWidget* ExportView::createRightPanelWidget() {
   auto* rightPane = new QWidget;
@@ -482,6 +443,7 @@ void ExportView::updateControls() {
 
   // What the export creates, or what is wrong with the folder or the name, already while typing.
   const ProcessingOptions::Formats& formats = m_processingOptions->formats;
+  m_qualityGroup->setEnabled(formats.pdf);
   QString targetProblem;
   const QString base = m_runController->exportBase(&targetProblem);
   updateTargetPreview(formats, base, targetProblem);
@@ -490,7 +452,7 @@ void ExportView::updateControls() {
   QString blocked;
   if (!formats.any()) {
     blocked = tr("Tick at least one format.");
-  } else if (m_processingOptions->needsTextRecognition() && !m_ocrPanel->hasTickedLanguage()) {
+  } else if (m_processingOptions->needsTextRecognition() && !m_optionsWidget->ocrPanel()->hasTickedLanguage()) {
     blocked = tr("Tick at least one language for the text recognition.");
   } else if (base.isEmpty()) {
     blocked = targetProblem;
@@ -501,23 +463,12 @@ void ExportView::updateControls() {
   m_createButton->setToolTip(blocked.isEmpty() ? tr("Export the ticked pages in the chosen formats.") : blocked);
 }
 
-void ExportView::updateFormatDependents() {
-  const bool needsText = m_processingOptions->needsTextRecognition();
-  m_ocrGroup->setEnabled(needsText);
-  m_ocrPanel->setTextNeeded(needsText);
-  m_compressionGroup->setEnabled(m_processingOptions->formats.pdf);
-  m_qualityGroup->setEnabled(m_processingOptions->formats.pdf);
-  updateControls();
-}
-
 void ExportView::saveSettings() {
   // All of them belong to the project.
   const ProcessingOptions::Formats formatsBefore = m_processingOptions->formats;
   const ProcessingOptions::Pdf pdfBefore = m_processingOptions->pdf;
   const ProcessingOptions::Ocr ocrBefore = m_processingOptions->ocr;
-  m_compressionPanel->storeOptions(m_processingOptions->pdf);
-  m_formatsPanel->storeOptions(*m_processingOptions);
-  m_ocrPanel->storeOptions(m_processingOptions->ocr);
+  m_optionsWidget->storeOptions(*m_processingOptions);
   if ((m_processingOptions->formats != formatsBefore) || (m_processingOptions->pdf != pdfBefore)
       || (m_processingOptions->ocr != ocrBefore)) {
     // The project changed, so it gets saved automatically like other changes.
@@ -529,7 +480,7 @@ void ExportView::saveSettings() {
     m_model->compressionChanged();
     updateQualityPanel();
   }
-  updateFormatDependents();
+  updateControls();
 }
 
 void ExportView::updateQualityWarnings(const ExportQuality::QualitySummary& summary) {

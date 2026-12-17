@@ -29,6 +29,7 @@ class TestAppUiQt : public QObject {
   void testRelinkingModelTreePrefixReplaceAndMergeRejection();
   void testRelinkingDialogShowFilterAndEdit();
   void testSettingsDialogOpenToggleAndCommit();
+  void testExportOptionsInProfileAndProject();
   void testExportViewOptionsToggleAndPdfExportRun();
   void testZoneCreationInteractionPolygonAndCancel();
 };

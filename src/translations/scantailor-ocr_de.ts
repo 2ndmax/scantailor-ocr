@@ -1750,21 +1750,6 @@ ScanTailor OCR läuft weiter. Speichern Sie Ihr Projekt zur Sicherheit unter ein
         <translation>TIFF-Komprimierung</translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.cpp" line="376"/>
-        <source>Formats</source>
-        <translation>Formate</translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.cpp" line="381"/>
-        <source>PDF Compression</source>
-        <translation>PDF-Komprimierung</translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.cpp" line="378"/>
-        <source>Text Recognition (OCR)</source>
-        <translation>Texterkennung (OCR)</translation>
-    </message>
-    <message>
         <location filename="../app/DefaultParamsDialog.cpp" line="386"/>
         <source>Export</source>
         <translation>Exportieren</translation>
@@ -1893,49 +1878,64 @@ ScanTailor OCR läuft weiter. Speichern Sie Ihr Projekt zur Sicherheit unter ein
     </message>
 </context>
 <context>
-    <name>ExportFormatsPanel</name>
+    <name>ExportOptionsPanel</name>
     <message>
-        <location filename="../app/ExportFormatsPanel.cpp" line="15"/>
+        <location filename="../app/ExportOptionsPanel.cpp" line="28"/>
+        <source>Formats</source>
+        <translation>Formate</translation>
+    </message>
+    <message>
+        <location filename="../app/ExportOptionsPanel.cpp" line="29"/>
+        <source>Text Recognition (OCR)</source>
+        <translation>Texterkennung (OCR)</translation>
+    </message>
+    <message>
+        <location filename="../app/ExportOptionsPanel.cpp" line="30"/>
+        <source>PDF Compression</source>
+        <translation>PDF-Komprimierung</translation>
+    </message>
+    <message>
+        <location filename="../app/ExportOptionsPanel.cpp" line="56"/>
         <source>Creates a PDF file with the pages as images, in the order of the export.</source>
         <translation>Erstellt eine PDF-Datei mit den Seiten als Bildern, in der Reihenfolge des Exports.</translation>
     </message>
     <message>
-        <location filename="../app/ExportFormatsPanel.cpp" line="24"/>
+        <location filename="../app/ExportOptionsPanel.cpp" line="65"/>
         <source>Creates the PDF as PDF/A-2b, the ISO standard for long-term archiving. The file then also contains a color profile and metadata, so it will look the same in future PDF programs. Adobe Acrobat opens such files read-only at first; editing has to be enabled there.</source>
         <translation>Erstellt das PDF als PDF/A-2b, den ISO-Standard für die Langzeitarchivierung. Die Datei enthält dann zusätzlich ein Farbprofil und Metadaten, damit sie auch in künftigen PDF-Programmen gleich aussieht. Adobe Acrobat öffnet solche Dateien zunächst schreibgeschützt; die Bearbeitung muss dort erst aktiviert werden.</translation>
     </message>
     <message>
-        <location filename="../app/ExportFormatsPanel.cpp" line="28"/>
+        <location filename="../app/ExportOptionsPanel.cpp" line="69"/>
         <source>Text layer (searchable)</source>
         <translation>Textebene (durchsuchbar)</translation>
     </message>
     <message>
-        <location filename="../app/ExportFormatsPanel.cpp" line="30"/>
+        <location filename="../app/ExportOptionsPanel.cpp" line="71"/>
         <source>Puts the recognized text invisibly over the pages, so it can be searched, selected and copied in the PDF. Text recognition takes a few seconds per page.</source>
         <translation>Legt den erkannten Text unsichtbar über die Seiten, sodass er sich im PDF suchen, markieren und kopieren lässt. Die Texterkennung dauert einige Sekunden je Seite.</translation>
     </message>
     <message>
-        <location filename="../app/ExportFormatsPanel.cpp" line="35"/>
+        <location filename="../app/ExportOptionsPanel.cpp" line="76"/>
         <source>Text (TXT)</source>
         <translation>Text (TXT)</translation>
     </message>
     <message>
-        <location filename="../app/ExportFormatsPanel.cpp" line="37"/>
+        <location filename="../app/ExportOptionsPanel.cpp" line="78"/>
         <source>Creates a text file with the recognized text of all pages, in the order of the export. A page break (form feed) separates the pages.</source>
         <translation>Erstellt eine Textdatei mit dem erkannten Text aller Seiten, in der Reihenfolge des Exports. Ein Seitenvorschub trennt die Seiten.</translation>
     </message>
     <message>
-        <location filename="../app/ExportFormatsPanel.cpp" line="42"/>
+        <location filename="../app/ExportOptionsPanel.cpp" line="83"/>
         <source>Creates an hOCR file (HTML) with the recognized text of all pages and the place of each word on the page, for programs that process recognized text.</source>
         <translation>Erstellt eine hOCR-Datei (HTML) mit dem erkannten Text aller Seiten und der Lage jedes Wortes auf der Seite, für Programme, die erkannten Text weiterverarbeiten.</translation>
     </message>
     <message>
-        <location filename="../app/ExportFormatsPanel.cpp" line="45"/>
+        <location filename="../app/ExportOptionsPanel.cpp" line="86"/>
         <source>ALTO (one file per page)</source>
         <translation>ALTO (eine Datei je Seite)</translation>
     </message>
     <message>
-        <location filename="../app/ExportFormatsPanel.cpp" line="47"/>
+        <location filename="../app/ExportOptionsPanel.cpp" line="88"/>
         <source>Creates a folder with an ALTO file (XML) for each page, with the recognized text and the place of each word on the page. Libraries and archives use this format.</source>
         <translation>Erstellt einen Ordner mit einer ALTO-Datei (XML) je Seite, mit dem erkannten Text und der Lage jedes Wortes auf der Seite. Bibliotheken und Archive verwenden dieses Format.</translation>
     </message>
@@ -2047,16 +2047,6 @@ ScanTailor OCR läuft weiter. Speichern Sie Ihr Projekt zur Sicherheit unter ein
         <translation>Keine</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="428"/>
-        <source>PDF Compression</source>
-        <translation>PDF-Komprimierung</translation>
-    </message>
-    <message>
-        <location filename="../app/ExportView.cpp" line="418"/>
-        <source>Text Recognition (OCR)</source>
-        <translation>Texterkennung (OCR)</translation>
-    </message>
-    <message>
         <location filename="../app/ExportView.cpp" line="457"/>
         <source>Change...</source>
         <translation>Ändern ...</translation>
@@ -2122,11 +2112,6 @@ ScanTailor OCR läuft weiter. Speichern Sie Ihr Projekt zur Sicherheit unter ein
         <location filename="../app/ExportView.cpp" line="1030"/>
         <source>Export</source>
         <translation>Exportieren</translation>
-    </message>
-    <message>
-        <location filename="../app/ExportView.cpp" line="409"/>
-        <source>Formats</source>
-        <translation>Formate</translation>
     </message>
     <message>
         <location filename="../app/ExportView.cpp" line="506"/>

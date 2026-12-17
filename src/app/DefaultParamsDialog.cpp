@@ -31,9 +31,7 @@
 #include "CollapsibleGroupBox.h"
 #include "CoreUtils.h"
 #include "DefaultParamsProfileController.h"
-#include "ExportFormatsPanel.h"
-#include "OcrPanel.h"
-#include "PdfCompressionPanel.h"
+#include "ExportOptionsPanel.h"
 #include "ProfileSettingsXml.h"
 #include "TiffCompressionPanel.h"
 #include "UnitsProvider.h"
@@ -315,19 +313,7 @@ void DefaultParamsDialog::updateProcessingDisplay(const ProcessingOptions& optio
 
   // The TIFF compression (Output tab) and the Export tab.
   m_tiffCompressionPanel->setCompression(options.tiffCompression);
-  m_exportFormatsPanel->setOptions(options);
-  m_pdfCompressionPanel->setOptions(options.pdf);
-  m_ocrPanel->setOptions(options.ocr);
-  updateExportPanels();
-}
-
-void DefaultParamsDialog::updateExportPanels() {
-  ProcessingOptions options;
-  m_exportFormatsPanel->storeOptions(options);
-  const bool needsText = options.needsTextRecognition();
-  m_ocrGroup->setEnabled(needsText);
-  m_ocrPanel->setTextNeeded(needsText);
-  m_pdfCompressionGroup->setEnabled(options.formats.pdf);
+  m_exportPanel->setOptions(options);
 }
 
 ProcessingOptions DefaultParamsDialog::buildProcessingOptions() const {
@@ -335,55 +321,27 @@ ProcessingOptions DefaultParamsDialog::buildProcessingOptions() const {
   options.blackOnWhiteDetection = blackOnWhiteDetectionCB->isChecked();
   options.blackOnWhiteAtOutput = blackOnWhiteDetectionAtOutputCB->isChecked();
   options.tiffCompression = m_tiffCompressionPanel->compression();
-  m_pdfCompressionPanel->storeOptions(options.pdf);
-  m_exportFormatsPanel->storeOptions(options);
-  m_ocrPanel->storeOptions(options.ocr);
+  m_exportPanel->storeOptions(options);
   return options;
 }
 
 void DefaultParamsDialog::setupOutputPanels() {
-  auto newGroup = [](const QString& title, QWidget* panel) {
-    auto* group = new QGroupBox(title);
-    group->setAlignment(Qt::AlignCenter);
-    auto* layout = new QVBoxLayout(group);
-    layout->addWidget(panel);
-    return group;
-  };
-
-  // The TIFF files are made in the Output step, so their compression follows its last panel, as
-  // in the step.
+  auto* tiffGroup = new QGroupBox(tr("TIFF Compression"));
+  tiffGroup->setAlignment(Qt::AlignCenter);
+  auto* layout = new QVBoxLayout(tiffGroup);
   m_tiffCompressionPanel = new TiffCompressionPanel;
-  verticalLayout_17->insertWidget(verticalLayout_17->indexOf(dewarpingPanel) + 1,
-                                  newGroup(tr("TIFF Compression"), m_tiffCompressionPanel));
+  layout->addWidget(m_tiffCompressionPanel);
+  verticalLayout_17->insertWidget(verticalLayout_17->indexOf(dewarpingPanel) + 1, tiffGroup);
 
-  // The Export step gets a tab of its own, built like the other tabs: a scroll area with the panels
-  // centered at the top. Two columns: the formats with the text recognition below them, and the PDF
-  // compression beside them.
-  auto* pdfTab = new QWidget;
-  auto* tabLayout = new QVBoxLayout(pdfTab);
+  auto* exportTab = new QWidget;
+  auto* tabLayout = new QVBoxLayout(exportTab);
   tabLayout->setContentsMargins(0, 9, 0, 3);
-  auto* pdfScrollArea = new QScrollArea;
-  pdfScrollArea->setWidgetResizable(true);
-  tabLayout->addWidget(pdfScrollArea);
-  auto* contents = new QWidget;
-  pdfScrollArea->setWidget(contents);
-  auto* grid = new QGridLayout(contents);
-  grid->setColumnStretch(0, 1);
-  grid->setColumnStretch(3, 1);
-  grid->setRowStretch(2, 1);
-
-  m_exportFormatsPanel = new ExportFormatsPanel;
-  grid->addWidget(newGroup(tr("Formats"), m_exportFormatsPanel), 0, 1, Qt::AlignTop);
-  m_ocrPanel = new OcrPanel;
-  m_ocrGroup = newGroup(tr("Text Recognition (OCR)"), m_ocrPanel);
-  grid->addWidget(m_ocrGroup, 1, 1, Qt::AlignTop);
-  m_pdfCompressionPanel = new PdfCompressionPanel;
-  m_pdfCompressionGroup = newGroup(tr("PDF Compression"), m_pdfCompressionPanel);
-  grid->addWidget(m_pdfCompressionGroup, 0, 2, 2, 1, Qt::AlignTop);
-  connect(m_exportFormatsPanel, &ExportFormatsPanel::optionsChanged, this, &DefaultParamsDialog::updateExportPanels);
-
-  // After the Output tab, as the steps.
-  tabWidget->insertTab(tabWidget->indexOf(tab_6) + 1, pdfTab, tr("Export"));
+  auto* scrollArea = new QScrollArea;
+  scrollArea->setWidgetResizable(true);
+  tabLayout->addWidget(scrollArea);
+  m_exportPanel = new ExportOptionsPanel(ExportOptionsPanel::Context::Profile);
+  scrollArea->setWidget(m_exportPanel);
+  tabWidget->insertTab(tabWidget->indexOf(tab_6) + 1, exportTab, tr("Export"));
 }
 
 std::unique_ptr<ProjectProfile> DefaultParamsDialog::buildParams() const {

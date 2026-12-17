@@ -1742,21 +1742,6 @@ ScanTailor OCR continues to run, but to be safe, save your project under a new n
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.cpp" line="376"/>
-        <source>Formats</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.cpp" line="381"/>
-        <source>PDF Compression</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.cpp" line="378"/>
-        <source>Text Recognition (OCR)</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <location filename="../app/DefaultParamsDialog.cpp" line="386"/>
         <source>Export</source>
         <translation type="unfinished"></translation>
@@ -1880,49 +1865,64 @@ ScanTailor OCR continues to run, but to be safe, save your project under a new n
     </message>
 </context>
 <context>
-    <name>ExportFormatsPanel</name>
+    <name>ExportOptionsPanel</name>
     <message>
-        <location filename="../app/ExportFormatsPanel.cpp" line="15"/>
+        <location filename="../app/ExportOptionsPanel.cpp" line="28"/>
+        <source>Formats</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/ExportOptionsPanel.cpp" line="29"/>
+        <source>Text Recognition (OCR)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/ExportOptionsPanel.cpp" line="30"/>
+        <source>PDF Compression</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/ExportOptionsPanel.cpp" line="56"/>
         <source>Creates a PDF file with the pages as images, in the order of the export.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/ExportFormatsPanel.cpp" line="24"/>
+        <location filename="../app/ExportOptionsPanel.cpp" line="65"/>
         <source>Creates the PDF as PDF/A-2b, the ISO standard for long-term archiving. The file then also contains a color profile and metadata, so it will look the same in future PDF programs. Adobe Acrobat opens such files read-only at first; editing has to be enabled there.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/ExportFormatsPanel.cpp" line="28"/>
+        <location filename="../app/ExportOptionsPanel.cpp" line="69"/>
         <source>Text layer (searchable)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/ExportFormatsPanel.cpp" line="30"/>
+        <location filename="../app/ExportOptionsPanel.cpp" line="71"/>
         <source>Puts the recognized text invisibly over the pages, so it can be searched, selected and copied in the PDF. Text recognition takes a few seconds per page.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/ExportFormatsPanel.cpp" line="35"/>
+        <location filename="../app/ExportOptionsPanel.cpp" line="76"/>
         <source>Text (TXT)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/ExportFormatsPanel.cpp" line="37"/>
+        <location filename="../app/ExportOptionsPanel.cpp" line="78"/>
         <source>Creates a text file with the recognized text of all pages, in the order of the export. A page break (form feed) separates the pages.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/ExportFormatsPanel.cpp" line="42"/>
+        <location filename="../app/ExportOptionsPanel.cpp" line="83"/>
         <source>Creates an hOCR file (HTML) with the recognized text of all pages and the place of each word on the page, for programs that process recognized text.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/ExportFormatsPanel.cpp" line="45"/>
+        <location filename="../app/ExportOptionsPanel.cpp" line="86"/>
         <source>ALTO (one file per page)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/ExportFormatsPanel.cpp" line="47"/>
+        <location filename="../app/ExportOptionsPanel.cpp" line="88"/>
         <source>Creates a folder with an ALTO file (XML) for each page, with the recognized text and the place of each word on the page. Libraries and archives use this format.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2044,25 +2044,10 @@ ScanTailor OCR continues to run, but to be safe, save your project under a new n
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="428"/>
-        <source>PDF Compression</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/ExportView.cpp" line="418"/>
-        <source>Text Recognition (OCR)</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <location filename="../app/ExportView.cpp" line="492"/>
         <location filename="../app/ExportView.cpp" line="939"/>
         <location filename="../app/ExportView.cpp" line="1030"/>
         <source>Export</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/ExportView.cpp" line="409"/>
-        <source>Formats</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

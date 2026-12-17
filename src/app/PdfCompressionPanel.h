@@ -13,8 +13,7 @@ class QSpinBox;
 
 /**
  * The contents of the PDF Compression panel: a method for each kind of page, the qualities and the
- * resolution of the background layer. The Export step and the default parameters put it into
- * their group boxes.
+ * resolution of the background layer.
  */
 class PdfCompressionPanel : public QWidget {
   Q_OBJECT

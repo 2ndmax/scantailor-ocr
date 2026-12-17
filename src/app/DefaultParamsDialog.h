@@ -17,9 +17,7 @@
 #include "ui_DefaultParamsDialog.h"
 
 class DefaultParamsProfileController;
-class ExportFormatsPanel;
-class OcrPanel;
-class PdfCompressionPanel;
+class ExportOptionsPanel;
 class TiffCompressionPanel;
 
 class DefaultParamsDialog : public QDialog, private Ui::DefaultParamsDialog {
@@ -70,9 +68,6 @@ class DefaultParamsDialog : public QDialog, private Ui::DefaultParamsDialog {
   /** The TIFF compression in the Output tab and the tab of the Export step. */
   void setupOutputPanels();
 
-  /** Greys out the panels of the Export tab that the formats don't use, as the step does. */
-  void updateExportPanels();
-
   void updateUnits(Units units);
 
   void setupUiConnections();
@@ -104,12 +99,7 @@ class DefaultParamsDialog : public QDialog, private Ui::DefaultParamsDialog {
   QString m_shownDefaults;
   QString m_shownProcessing;
   TiffCompressionPanel* m_tiffCompressionPanel = nullptr;
-  ExportFormatsPanel* m_exportFormatsPanel = nullptr;
-  PdfCompressionPanel* m_pdfCompressionPanel = nullptr;
-  OcrPanel* m_ocrPanel = nullptr;
-  // Greyed out while the formats of the profile don't use them, as in the Export step.
-  QWidget* m_ocrGroup = nullptr;
-  QWidget* m_pdfCompressionGroup = nullptr;
+  ExportOptionsPanel* m_exportPanel = nullptr;
   std::unique_ptr<DefaultParamsProfileController> m_profileController;
 
   ConnectionManager m_links;

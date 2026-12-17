@@ -11,6 +11,7 @@
 #include <DefaultParamsProvider.h>
 #include <Dpi.h>
 #include <EditableZoneSet.h>
+#include <ExportOptionsPanel.h>
 #include <ExportPageModel.h>
 #include <ExportView.h>
 #include <FixDpiDialog.h>
@@ -1231,6 +1232,53 @@ void TestAppUiQt::testSettingsDialogOpenToggleAndCommit() {
     QCOMPARE(settings.getDeskewHandleDistance(), newHandleDistance);
     QCOMPARE(settings.getProcessingThreads(), newThreads);
     QCOMPARE(ThreadBudget::maxThreads(), newThreads);
+  }
+}
+
+void TestAppUiQt::testExportOptionsInProfileAndProject() {
+  using Context = ExportOptionsPanel::Context;
+  for (auto context : {Context::Profile, Context::Project}) {
+    ExportOptionsPanel panel(context);
+    QSignalSpy changes(&panel, &ExportOptionsPanel::optionsChanged);
+    auto* ocr = panel.findChild<QWidget*>("pdfOcrPanel");
+    auto* compression = panel.findChild<QWidget*>("pdfCompressionPanel");
+    QCheckBox* pdf = nullptr;
+    QCheckBox* hocr = nullptr;
+    for (auto* box : panel.findChildren<QCheckBox*>()) {
+      if (box->text() == "PDF") {
+        pdf = box;
+      } else if (box->text() == "hOCR") {
+        hocr = box;
+      }
+    }
+    QVERIFY(pdf && hocr && ocr && compression);
+    ProcessingOptions source;
+    source.pdf.textLayer = true;
+    source.pdf.colorQuality = 72;
+    source.ocr.languages = {QStringLiteral("eng")};
+    panel.setOptions(source);
+    QCOMPARE(changes.count(), 0);
+    QVERIFY(ocr->isEnabled() && compression->isEnabled());
+    pdf->click();
+    QVERIFY(!ocr->isEnabled() && !compression->isEnabled());
+    hocr->click();
+    QVERIFY(ocr->isEnabled() && !compression->isEnabled());
+    QCOMPARE(changes.count(), 2);
+
+    ProcessingOptions stored;
+    stored.blackOnWhiteDetection = false;
+    panel.storeOptions(stored);
+    QVERIFY(!stored.formats.pdf && stored.formats.hocr);
+    QVERIFY(stored.pdf == source.pdf);
+    QVERIFY(stored.ocr == source.ocr);
+    QVERIFY(!stored.blackOnWhiteDetection);
+    hocr->click();
+    pdf->click();
+    QVERIFY(ocr->isEnabled() && compression->isEnabled());
+    source.pdf.textLayer = false;
+    panel.setOptions(source);
+    QVERIFY(!ocr->isEnabled() && compression->isEnabled());
+    QCOMPARE(changes.count(), 4);
   }
 }
 

@@ -16,8 +16,7 @@ class QListWidgetItem;
 
 /**
  * The contents of the Text Recognition (OCR) panel: the languages and the text layout. Whether
- * the text is recognized at all follows from the formats (see ExportFormatsPanel). The Export
- * step and the default parameters put it into their group boxes.
+ * the text is recognized at all follows from the formats in ExportOptionsPanel.
  */
 class OcrPanel : public QWidget {
   Q_OBJECT
