@@ -435,40 +435,35 @@ class Cli {
     return CommandLineRun::USAGE_ERROR;
   }
 
-  bool checkMode(const QCommandLineOption& mode, const QStringList& allowed, const QString& conflict) {
+  bool checkMode(const QCommandLineOption& mode, const QStringList& allowed) {
     const QString modeName = mode.names().constFirst();
     for (const QString& name : parser.optionNames()) {
-      if (name != modeName && !allowed.contains(name)) {
-        err << conflict.arg(name) << Qt::endl;
+      if ((name != modeName) && !allowed.contains(name)) {
+        err << CommandLineRun::tr("The option --%1 can't be used with --%2.").arg(name, modeName) << Qt::endl;
         return false;
       }
     }
     return true;
   }
 
-  bool readProject(QString& project, const QString& missing, const QString& invalid) {
+  bool readProject(const QCommandLineOption& mode, QString& project) {
+    const QString modeName = mode.names().constFirst();
     const auto args = parser.positionalArguments();
     if (args.size() != 1) {
-      err << missing << Qt::endl;
+      err << CommandLineRun::tr("--%1 needs one project file.").arg(modeName) << Qt::endl;
       return false;
     }
     project = args.constFirst();
     if (!project.endsWith(QStringLiteral(".ScanTailor"), Qt::CaseInsensitive)) {
-      err << invalid.arg(project) << Qt::endl;
+      err << CommandLineRun::tr("--%1 needs a project file (.ScanTailor), not \"%2\".").arg(modeName, project)
+          << Qt::endl;
       return false;
     }
     return true;
   }
 
-  bool readPages(std::optional<QString>& pages) {
-    if (parser.isSet(pagesOption)) {
-      pages = parser.value(pagesOption);
-      if (pages->trimmed().isEmpty()) {
-        err << CommandLineRun::tr("The option --pages needs a value.") << Qt::endl;
-        return false;
-      }
-    }
-    return true;
+  bool readProjectMode(const QCommandLineOption& mode, const QStringList& allowed, QString& project) {
+    return checkMode(mode, allowed) && readProject(mode, project);
   }
 
   int runInfoMode() {
@@ -476,14 +471,10 @@ class Cli {
     if (list && parser.isSet(projectInfoOption)) {
       return usageError(CommandLineRun::tr("--profile-list and --project-info can't be used together."));
     }
-    const auto& mode = list ? profileListOption : projectInfoOption;
-    for (const QString& name : parser.optionNames()) {
-      if (name != mode.names().constFirst() && (list || name != QLatin1String("pages"))) {
-        return usageError(
-            CommandLineRun::tr("The option --%1 can't be used with --%2.").arg(name, mode.names().constFirst()));
-      }
-    }
     if (list) {
+      if (!checkMode(profileListOption, {})) {
+        return CommandLineRun::USAGE_ERROR;
+      }
       if (!parser.positionalArguments().isEmpty()) {
         return usageError(CommandLineRun::tr("--profile-list takes no argument."));
       }
@@ -491,9 +482,7 @@ class Cli {
     }
     QString project;
     std::optional<QString> pages;
-    if (!readProject(project, CommandLineRun::tr("--project-info needs one project file."),
-                     CommandLineRun::tr("--project-info needs a project file (.ScanTailor), not \"%1\"."))
-        || !readPages(pages)) {
+    if (!readProjectMode(projectInfoOption, {QStringLiteral("pages")}, project) || !readString(pagesOption, &pages)) {
       return CommandLineRun::USAGE_ERROR;
     }
     return CommandLineRun::projectInfo(project, out, err, pages);
@@ -501,7 +490,7 @@ class Cli {
 
   template <typename Options>
   bool readPreviewOptions(Options& opts, int& size) {
-    if (!readPages(opts.pages)) {
+    if (!readString(pagesOption, &opts.pages)) {
       return false;
     }
     if (parser.isSet(previewStepOption)) {
@@ -525,33 +514,16 @@ class Cli {
                               QStringLiteral("no-overlay")};
     if (parser.isSet(renderPreviewOption)) {
       CommandLineRun::PreviewOptions opts;
-      if (!checkMode(renderPreviewOption, allowed,
-                     CommandLineRun::tr("The option --%1 can't be used with --render-preview."))
-          || !readProject(opts.projectFile, CommandLineRun::tr("--render-preview needs one project file."),
-                          CommandLineRun::tr("--render-preview needs a project file (.ScanTailor), not \"%1\"."))) {
-        return CommandLineRun::USAGE_ERROR;
-      }
-      opts.previewFolder = parser.value(renderPreviewOption);
-      if (opts.previewFolder.trimmed().isEmpty()) {
-        return usageError(CommandLineRun::tr("The option --render-preview needs a value."));
-      }
-      if (!readPreviewOptions(opts, opts.maxSize)) {
+      if (!readProjectMode(renderPreviewOption, allowed, opts.projectFile)
+          || !readString(renderPreviewOption, &opts.previewFolder) || !readPreviewOptions(opts, opts.maxSize)) {
         return CommandLineRun::USAGE_ERROR;
       }
       return CommandLineRun::renderPreview(opts, out, err);
     }
     CommandLineRun::ContactSheetOptions opts;
-    if (!checkMode(renderContactSheetOption, allowed + QStringList{QStringLiteral("contact-cols")},
-                   CommandLineRun::tr("The option --%1 can't be used with --render-contact-sheet."))
-        || !readProject(opts.projectFile, CommandLineRun::tr("--render-contact-sheet needs one project file."),
-                        CommandLineRun::tr("--render-contact-sheet needs a project file (.ScanTailor), not \"%1\"."))) {
-      return CommandLineRun::USAGE_ERROR;
-    }
-    opts.outputFile = parser.value(renderContactSheetOption);
-    if (opts.outputFile.trimmed().isEmpty()) {
-      return usageError(CommandLineRun::tr("The option --render-contact-sheet needs a value."));
-    }
-    if (!readPreviewOptions(opts, opts.tileSize)
+    if (!readProjectMode(renderContactSheetOption, allowed + QStringList{QStringLiteral("contact-cols")},
+                         opts.projectFile)
+        || !readString(renderContactSheetOption, &opts.outputFile) || !readPreviewOptions(opts, opts.tileSize)
         || !readInteger(
             contactColsOption, opts.columns, 1,
             CommandLineRun::tr("Invalid column count after --contact-cols: %1; must be an integer >= 1."))) {
@@ -590,14 +562,43 @@ class Cli {
     return true;
   }
 
+  bool readStringList(const QCommandLineOption& option, QStringList& target) {
+    if (!parser.isSet(option)) {
+      return true;
+    }
+    const QStringList values = parser.values(option);
+    for (const QString& value : values) {
+      if (value.trimmed().isEmpty()) {
+        err << CommandLineRun::tr("The option --%1 needs a value.").arg(option.names().constFirst()) << Qt::endl;
+        return false;
+      }
+    }
+    target = values;
+    return true;
+  }
+
+  bool readBool(const QCommandLineOption& option, std::optional<bool>& target) {
+    if (!parser.isSet(option)) {
+      return true;
+    }
+    const QString raw = parser.value(option);
+    bool parsed = false;
+    if (!parseBoolValue(raw, &parsed)) {
+      err << CommandLineRun::tr("Invalid value after --%1: %2; pass true or false.")
+                 .arg(option.names().constFirst(), raw)
+          << Qt::endl;
+      return false;
+    }
+    target = parsed;
+    return true;
+  }
+
   int runRelinkMode() {
     CommandLineRun::RelinkOptions opts;
-    if (!checkMode(relinkOption,
-                   {QStringLiteral("relink-prefix"), QStringLiteral("output-folder"), QStringLiteral("save-as"),
-                    QStringLiteral("no-save")},
-                   CommandLineRun::tr("The option --%1 can't be used with --relink."))
-        || !readProject(opts.projectFile, CommandLineRun::tr("--relink needs one project file."),
-                        CommandLineRun::tr("--relink needs a project file (.ScanTailor), not \"%1\"."))) {
+    if (!readProjectMode(relinkOption,
+                         {QStringLiteral("relink-prefix"), QStringLiteral("output-folder"), QStringLiteral("save-as"),
+                          QStringLiteral("no-save")},
+                         opts.projectFile)) {
       return CommandLineRun::USAGE_ERROR;
     }
     if (parser.isSet(relinkPrefixOption)) {
@@ -625,13 +626,16 @@ class Cli {
     return CommandLineRun::relinkProject(opts, out, err);
   }
 
-  bool readDpi(const QCommandLineOption& option, std::optional<Dpi>& dpi, const QString& message) {
+  bool readDpi(const QCommandLineOption& option, std::optional<Dpi>& dpi) {
     if (!parser.isSet(option)) {
       return true;
     }
     const QString text = parser.value(option);
     if (!parseDpiValue(text, &dpi.emplace())) {
-      err << message.arg(text) << Qt::endl;
+      err << CommandLineRun::tr(
+                 "Unknown DPI after --%1: %2; pass a number or horizontal and vertical values like 600x300.")
+                 .arg(option.names().constFirst(), text)
+          << Qt::endl;
       return false;
     }
     return true;
@@ -761,34 +765,15 @@ class Cli {
   }
 
   bool parseColorDetectOptions(CommandLineRun::Options& options) {
-    if (!parseBoundedDoubleOption(colorDetectMinColorOption, 0.0, 1.0, &options.colorDetectMinColor)
-        || !parseBoundedDoubleOption(colorDetectMinPictureOption, 0.01, 0.95, &options.colorDetectMinPicture)) {
-      return false;
-    }
-    if (parser.isSet(colorDetectPictureZonesOption)) {
-      const QString raw = parser.value(colorDetectPictureZonesOption);
-      bool parsed = false;
-      if (!parseBoolValue(raw, &parsed)) {
-        err << CommandLineRun::tr("Invalid value after --%1: %2; pass true or false.")
-                   .arg(colorDetectPictureZonesOption.names().constFirst(), raw)
-            << Qt::endl;
-        return false;
-      }
-      options.colorDetectUsePictureZones = parsed;
-    }
-    return true;
+    return parseBoundedDoubleOption(colorDetectMinColorOption, 0.0, 1.0, &options.colorDetectMinColor)
+           && parseBoundedDoubleOption(colorDetectMinPictureOption, 0.01, 0.95, &options.colorDetectMinPicture)
+           && readBool(colorDetectPictureZonesOption, options.colorDetectUsePictureZones);
   }
 
   bool parseRunOptions(CommandLineRun::Options& options) {
     if (!parseProjectTarget(options) || !readString(saveAsOption, &options.saveAs)
         || !readString(outputFolderOption, &options.outputFolder) || !readString(profileOption, &options.profile)
-        || !readDpi(dpiOption, options.dpi,
-                    CommandLineRun::tr(
-                        "Unknown DPI after --dpi: %1; pass a number or horizontal and vertical values like 600x300."))
-        || !readDpi(
-            dpiFixOption, options.dpiFix,
-            CommandLineRun::tr(
-                "Unknown DPI after --dpi-fix: %1; pass a number or horizontal and vertical values like 600x300."))) {
+        || !readDpi(dpiOption, options.dpi) || !readDpi(dpiFixOption, options.dpiFix)) {
       return false;
     }
     options.colorModeDetect = parser.isSet(colorModeDetectOption);
@@ -799,24 +784,11 @@ class Cli {
       return false;
     }
     options.saveProject = !parser.isSet(noSaveOption);
-    if (parser.isSet(insertImageOption)) {
-      const QStringList images = parser.values(insertImageOption);
-      for (const QString& image : images) {
-        if (image.trimmed().isEmpty()) {
-          err << CommandLineRun::tr("The option --insert-image needs a value.") << Qt::endl;
-          return false;
-        }
-      }
-      options.insertImages = images;
-    }
-    if (!readString(insertBeforeOption, &options.insertBefore) || !readString(insertAfterOption, &options.insertAfter)
-        || !readString(removePagesOption, &options.removePages)) {
-      return false;
-    }
-    if (!parseDeviationOptions(options) || !readString(reportFileOption, &options.reportFile)) {
-      return false;
-    }
-    return parseExportOptions(options);
+    return readStringList(insertImageOption, options.insertImages)
+           && readString(insertBeforeOption, &options.insertBefore)
+           && readString(insertAfterOption, &options.insertAfter)
+           && readString(removePagesOption, &options.removePages) && parseDeviationOptions(options)
+           && readString(reportFileOption, &options.reportFile) && parseExportOptions(options);
   }
 };
 }  // namespace

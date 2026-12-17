@@ -738,7 +738,6 @@ ScanTailor OCR läuft weiter. Speichern Sie Ihr Projekt zur Sicherheit unter ein
     </message>
     <message>
         <location filename="../core/CommandLineRun.cpp" line="1255"/>
-        <location filename="../cli/main.cpp" line="957"/>
         <source>The option --insert-image needs a value.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1293,41 +1292,14 @@ ScanTailor OCR läuft weiter. Speichern Sie Ihr Projekt zur Sicherheit unter ein
         <translation>Der Eingabeordner für ein neues Projekt oder eine vorhandene Projektdatei.</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="440"/>
-        <source>--project-info needs one project file.</source>
-        <translation>--project-info benötigt genau eine Projektdatei.</translation>
+        <location filename="../cli/main.cpp" line="454"/>
+        <source>--%1 needs one project file.</source>
+        <translation>--%1 benötigt genau eine Projektdatei.</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="445"/>
-        <source>--project-info needs a project file (.ScanTailor), not &quot;%1&quot;.</source>
-        <translation>--project-info benötigt eine Projektdatei (.ScanTailor), nicht „%1“.</translation>
-    </message>
-    <message>
-        <location filename="../cli/main.cpp" line="453"/>
-        <location filename="../cli/main.cpp" line="491"/>
-        <location filename="../cli/main.cpp" line="557"/>
-        <source>The option --pages needs a value.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../cli/main.cpp" line="466"/>
-        <source>The option --%1 can&apos;t be used with --render-preview.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../cli/main.cpp" line="471"/>
-        <source>--render-preview needs one project file.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../cli/main.cpp" line="476"/>
-        <source>--render-preview needs a project file (.ScanTailor), not &quot;%1&quot;.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../cli/main.cpp" line="485"/>
-        <source>The option --render-preview needs a value.</source>
-        <translation type="unfinished"></translation>
+        <location filename="../cli/main.cpp" line="459"/>
+        <source>--%1 needs a project file (.ScanTailor), not &quot;%2&quot;.</source>
+        <translation>--%1 benötigt eine Projektdatei (.ScanTailor), nicht „%2“.</translation>
     </message>
     <message>
         <location filename="../cli/main.cpp" line="500"/>
@@ -1342,43 +1314,8 @@ ScanTailor OCR läuft weiter. Speichern Sie Ihr Projekt zur Sicherheit unter ein
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="532"/>
-        <source>The option --%1 can&apos;t be used with --render-contact-sheet.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../cli/main.cpp" line="537"/>
-        <source>--render-contact-sheet needs one project file.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../cli/main.cpp" line="542"/>
-        <source>--render-contact-sheet needs a project file (.ScanTailor), not &quot;%1&quot;.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../cli/main.cpp" line="551"/>
-        <source>The option --render-contact-sheet needs a value.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <location filename="../cli/main.cpp" line="590"/>
         <source>Invalid column count after --contact-cols: %1; must be an integer &gt;= 1.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../cli/main.cpp" line="639"/>
-        <source>The option --%1 can&apos;t be used with --relink.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../cli/main.cpp" line="644"/>
-        <source>--relink needs one project file.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../cli/main.cpp" line="649"/>
-        <source>--relink needs a project file (.ScanTailor), not &quot;%1&quot;.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1467,14 +1404,9 @@ ScanTailor OCR läuft weiter. Speichern Sie Ihr Projekt zur Sicherheit unter ein
         <translation>Die Projektdatei ist das Argument des Aufrufs; --project-file gilt für den Ordnermodus.</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="688"/>
-        <source>Unknown DPI after --dpi: %1; pass a number or horizontal and vertical values like 600x300.</source>
-        <translation>Unbekannter DPI-Wert nach --dpi: %1; übergeben Sie eine Zahl oder horizontale und vertikale Werte wie 600x300.</translation>
-    </message>
-    <message>
-        <location filename="../cli/main.cpp" line="700"/>
-        <source>Unknown DPI after --dpi-fix: %1; pass a number or horizontal and vertical values like 600x300.</source>
-        <translation>Unbekannter DPI-Wert nach --dpi-fix: %1; übergeben Sie eine Zahl oder horizontale und vertikale Werte wie 600x300.</translation>
+        <location filename="../cli/main.cpp" line="624"/>
+        <source>Unknown DPI after --%1: %2; pass a number or horizontal and vertical values like 600x300.</source>
+        <translation>Unbekannter DPI-Wert nach --%1: %2; übergeben Sie eine Zahl oder horizontale und vertikale Werte wie 600x300.</translation>
     </message>
     <message>
         <location filename="../core/CommandLineRun.cpp" line="1144"/>
