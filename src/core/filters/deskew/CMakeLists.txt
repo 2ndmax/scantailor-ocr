@@ -7,6 +7,4 @@ add_processing_filter(deskew
     SkewDetection.h
   UI
     DeskewPanel.cpp DeskewPanel.h DeskewPanel.ui
-    Thumbnail.cpp Thumbnail.h
-    ApplyDialog.h
-    ApplyDialog.ui)
+    Thumbnail.cpp Thumbnail.h)

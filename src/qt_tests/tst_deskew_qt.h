@@ -14,7 +14,6 @@ class TestDeskewQt : public QObject {
   void testApplyAutoObliqueMeasuresOtherPages();
   void testApplyButtonWaitsForPage();
   void testAngleEditsKeepModesIndependent();
-  void testApplyDialogNeedsAnOption();
   void testShowsPanelAndConnectedView();
   void testThumbnailOfPage();
   void testHandlesStayCenteredAtHiDpi();

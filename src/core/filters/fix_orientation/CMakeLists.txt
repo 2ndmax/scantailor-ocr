@@ -5,7 +5,5 @@ add_processing_filter(fix_orientation
     OrientationDetection.cpp OrientationDetection.h
   UI
     RotationPanel.cpp RotationPanel.h RotationPanel.ui
-    ApplyDialog.h
     OrientationDetectionDialog.cpp OrientationDetectionDialog.h
-    ApplyDialog.ui
     OrientationDetectionDialog.ui)

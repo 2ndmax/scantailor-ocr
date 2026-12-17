@@ -10,6 +10,4 @@ add_processing_filter(select_content
     OrderBySizeProvider.cpp OrderBySizeProvider.h
   UI
     DetectionPanel.cpp DetectionPanel.h DetectionPanel.ui
-    ApplyDialog.h
-    Thumbnail.cpp Thumbnail.h
-    ApplyDialog.ui)
+    Thumbnail.cpp Thumbnail.h)

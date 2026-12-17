@@ -43,6 +43,7 @@ class TestUxQt : public QObject {
   void testZoneInteractionsFixes();
   void testZoomHandlerWheelDoubleClickAndPermitter();
   void testPageScopeGroupBoxCountsOddEvenAndSelection();
+  void testApplyScopeDialogOptionsAndPages();
   void testStageListViewBatchAndPdfRowStates();
   void testCollapsibleGroupBoxCheckable();
   void testHiDpiImageViewBaseAndOverlay();

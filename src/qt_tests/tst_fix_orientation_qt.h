@@ -19,7 +19,6 @@ class TestFixOrientationQt : public QObject {
   void testTrimFieldsFollowAUnitChange();
   void testTrimFieldsShowPixelsWithoutResolution();
   void testTrimFieldsSetDecimalsStepAndUnit();
-  void testApplyDialogNeedsAnOption();
   void testOrientationDetectionButtonRequestsDetection();
   void testOrientationDetectionDialogHasBookRuleOptionOff();
   void testOrientationDetectionDialogDeliversBookRuleInSignal();

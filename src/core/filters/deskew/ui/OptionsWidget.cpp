@@ -9,7 +9,6 @@
 
 #include "../Params.h"
 #include "../Settings.h"
-#include "ApplyDialog.h"
 
 namespace deskew {
 OptionsWidget::OptionsWidget(std::shared_ptr<Settings> settings,
@@ -26,7 +25,18 @@ OptionsWidget::OptionsWidget(std::shared_ptr<Settings> settings,
 OptionsWidget::~OptionsWidget() = default;
 
 void OptionsWidget::showDeskewDialog() {
-  showPageDialog(&ApplyDialog::appliedTo, this, &OptionsWidget::appliedTo, tr("Apply Deskew and Oblique"));
+  showApplyScopeDialog(
+      {tr("Apply Deskew and Oblique"),
+       {{tr("Deskew"),
+         tr("The rotation angle, or automatic detection with its detection method if it is set to Auto. Each page is "
+            "then measured on its own."),
+         true, "applyDeskewCheckBox"},
+        {tr("Oblique"), tr("The oblique correction, or automatic detection if it is set to Auto."), true,
+         "applyObliqueCheckBox"}},
+       Qt::Vertical, true},
+      [this](const std::set<PageId>& pages, const ApplyScopeDialog& dialog) {
+        appliedTo(pages, dialog.isOptionChecked(0), dialog.isOptionChecked(1));
+      });
 }
 
 void OptionsWidget::appliedTo(const std::set<PageId>& pages, const bool applyDeskew, const bool applyOblique) {

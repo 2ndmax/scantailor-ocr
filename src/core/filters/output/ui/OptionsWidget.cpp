@@ -15,7 +15,6 @@
 #include "../Params.h"
 #include "../Settings.h"
 #include "ApplicationSettings.h"
-#include "ApplyParamsDialog.h"
 #include "BinarizationPanel.h"
 #include "ColorModeDetector.h"
 #include "OutputPanels.h"
@@ -378,21 +377,16 @@ void OptionsWidget::requestReloadNow() {
 }
 
 template <typename OnAccepted>
-ApplyParamsDialog* OptionsWidget::openApplyDialog(const QString& title, OnAccepted&& onAccepted) {
-  auto* dialog = createPageDialog<ApplyParamsDialog>();
-  if (!title.isEmpty()) {
-    dialog->setWindowTitle(title);
-  }
-  dialog->show();
-  connect(dialog, &ApplyParamsDialog::accepted, this, std::forward<OnAccepted>(onAccepted));
-  return dialog;
+void OptionsWidget::openApplyDialog(const QString& title, OnAccepted&& onAccepted, const bool includeThisPage) {
+  showApplyScopeDialog({title, {}, Qt::Vertical, includeThisPage}, std::forward<OnAccepted>(onAccepted));
 }
 
 void OptionsWidget::connectColorControls() {
   m_links.bind(colorModePanel, &ColorModePanel::modeChanged, this, &OptionsWidget::colorModeChanged);
 
   m_links.bind(colorDetectionBtn, &QAbstractButton::clicked, this, [this] {
-    openApplyDialog(tr("Detect Color Mode"), &OptionsWidget::colorModeDetectionRequested)->setThisPageIncluded(true);
+    showApplyScopeDialog({tr("Detect Color Mode"), {}, Qt::Vertical, true}, this,
+                         &OptionsWidget::colorModeDetectionRequested);
   });
   m_links.bind(colorDetectionMinColorSB, &QSpinBox::valueChanged, this, [](int pct) {
     ApplicationSettings::getInstance().set(ApplicationSettings::ColorDetectionMinColorShare, pct / 100.0);
@@ -428,23 +422,27 @@ void OptionsWidget::connectColorControls() {
   });
 
   m_links.bind(applyColorsButton, &QAbstractButton::clicked, this, [this] {
-    auto* dialog = createPageDialog<ApplyParamsDialog>();
-    dialog->showModeParts();
-    dialog->show();
-    connect(dialog, &ApplyParamsDialog::accepted, this, [this, dialog](const std::set<PageId>& pages) {
-      const bool applyMode = dialog->isColorModeChosen();
-      const bool applyOther = dialog->isOtherSettingsChosen();
-      applyToPages(pages, [this, applyMode, applyOther](const PageId& pageId) {
-        const ColorParams pageColorParams = m_settings->getParams(pageId).colorParams();
-        ColorParams colorParams = applyOther ? m_options.colorParams : pageColorParams;
-        colorParams.setPhotoAdjustments(pageColorParams.photoAdjustments());
-        colorParams.setColorMode(applyMode ? m_options.colorParams.colorMode() : pageColorParams.colorMode());
-        m_settings->setColorParams(pageId, colorParams);
-        if (applyOther) {
-          m_settings->setPictureShapeOptions(pageId, m_options.pictureShapeOptions);
-        }
-      });
-    });
+    showApplyScopeDialog(
+        {tr("Apply Mode"),
+         {{tr("Color mode"), {}, true, "applyColorModeOption"},
+          {tr("Other settings"),
+           tr("All other settings of the Mode panel, such as the threshold, the filters and the shape of the picture "
+              "zones."),
+           true, "applyOtherSettingsOption"}}},
+        [this](const std::set<PageId>& pages, const ApplyScopeDialog& dialog) {
+          const bool applyMode = dialog.isOptionChecked(0);
+          const bool applyOther = dialog.isOptionChecked(1);
+          applyToPages(pages, [this, applyMode, applyOther](const PageId& pageId) {
+            const ColorParams pageColorParams = m_settings->getParams(pageId).colorParams();
+            ColorParams colorParams = applyOther ? m_options.colorParams : pageColorParams;
+            colorParams.setPhotoAdjustments(pageColorParams.photoAdjustments());
+            colorParams.setColorMode(applyMode ? m_options.colorParams.colorMode() : pageColorParams.colorMode());
+            m_settings->setColorParams(pageId, colorParams);
+            if (applyOther) {
+              m_settings->setPictureShapeOptions(pageId, m_options.pictureShapeOptions);
+            }
+          });
+        });
   });
 }
 

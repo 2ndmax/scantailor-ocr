@@ -13,8 +13,6 @@
 #include "../Params.h"
 #include "../Settings.h"
 #include "../Utils.h"
-#include "ApplyDialog.h"
-#include "ApplyMarginsDialog.h"
 #include "CoreUtils.h"
 #include "ProjectPages.h"
 #include "WidgetUtils.h"
@@ -109,11 +107,21 @@ void OptionsWidget::updateScaleFactorDisplay() {
 }
 
 void OptionsWidget::showApplyMarginsDialog() {
-  showPageDialog(&ApplyMarginsDialog::accepted, this, &OptionsWidget::applyMargins, tr("Apply Margins"));
+  showApplyScopeDialog(
+      {tr("Apply Margins"),
+       {{tr("Left"), {}, true, "applyLeftCB"},
+        {tr("Right"), {}, true, "applyRightCB"},
+        {tr("Top"), {}, true, "applyTopCB"},
+        {tr("Bottom"), {}, true, "applyBottomCB"}},
+       Qt::Horizontal},
+      [this](const std::set<PageId>& pages, const ApplyScopeDialog& dialog) {
+        applyMargins(pages, dialog.isOptionChecked(0), dialog.isOptionChecked(1), dialog.isOptionChecked(2),
+                     dialog.isOptionChecked(3));
+      });
 }
 
 void OptionsWidget::showApplyAlignmentDialog() {
-  showPageDialog(&ApplyDialog::accepted, this, &OptionsWidget::applyAlignment, tr("Apply Alignment"));
+  showApplyScopeDialog({tr("Apply Alignment")}, this, &OptionsWidget::applyAlignment);
 }
 
 void OptionsWidget::applyMargins(const std::set<PageId>& pages,
@@ -178,7 +186,7 @@ void OptionsWidget::applyAlignment(const std::set<PageId>& pages) {
 }
 
 void OptionsWidget::showApplyMatchSizeDialog() {
-  showPageDialog(&ApplyDialog::accepted, this, &OptionsWidget::applyMatchSize, tr("Apply Match Size"));
+  showApplyScopeDialog({tr("Apply Match Size")}, this, &OptionsWidget::applyMatchSize);
 }
 
 void OptionsWidget::applyMatchSize(const std::set<PageId>& pages) {

@@ -3,6 +3,9 @@
 
 #pragma once
 
+#include <type_traits>
+
+#include "ApplyScopeDialog.h"
 #include "ConnectionManager.h"
 #include "FilterOptionsWidget.h"
 #include "PageSelectionAccessor.h"
@@ -36,6 +39,29 @@ class PageOptionsWidget : public FilterOptionsWidget {
     }
     connect(dialog, signal, receiver, slot);
     dialog->show();
+  }
+
+  template <typename Receiver, typename Slot>
+  ApplyScopeDialog* showApplyScopeDialog(const ApplyScopeDialog::Config& config, Receiver* receiver, Slot slot) {
+    auto* dialog = createPageDialog<ApplyScopeDialog>(config);
+    connect(dialog, &ApplyScopeDialog::applied, receiver, slot);
+    dialog->show();
+    return dialog;
+  }
+
+  template <typename OnApplied>
+  ApplyScopeDialog* showApplyScopeDialog(const ApplyScopeDialog::Config& config, OnApplied&& onApplied) {
+    auto* dialog = createPageDialog<ApplyScopeDialog>(config);
+    if constexpr (std::is_invocable_v<OnApplied, const std::set<PageId>&, const ApplyScopeDialog&>) {
+      connect(dialog, &ApplyScopeDialog::applied, this,
+              [onApplied = std::forward<OnApplied>(onApplied), dialog](const std::set<PageId>& pages) {
+                onApplied(pages, *dialog);
+              });
+    } else {
+      connect(dialog, &ApplyScopeDialog::applied, this, std::forward<OnApplied>(onApplied));
+    }
+    dialog->show();
+    return dialog;
   }
 
   PageSelectionAccessor m_pageSelectionAccessor;

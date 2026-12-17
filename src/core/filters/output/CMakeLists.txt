@@ -39,7 +39,6 @@ add_processing_filter(output
     OutputProcessingParams.cpp OutputProcessingParams.h
     OutputImage.cpp OutputImage.h
   UI
-    ApplyParamsDialog.h
     TabbedImageView.cpp TabbedImageView.h
     EnhancementPanel.cpp EnhancementPanel.h EnhancementPanel.ui
     OutputPanels.cpp OutputPanels.h ColorModePanel.ui FillingPanel.ui PictureShapePanel.ui
@@ -55,7 +54,6 @@ add_processing_filter(output
     DespeckleView.cpp DespeckleView.h
     DewarpingView.cpp DewarpingView.h
     DewarpingMethodBox.cpp DewarpingMethodBox.h
-    ApplyParamsDialog.ui
     PictureZonePropDialog.ui)
 
 target_link_libraries(output PRIVATE dewarping)

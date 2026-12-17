@@ -15,7 +15,6 @@ class TestSelectContentQt : public QObject {
   void testManualSizeKeepsOtherDimension();
   void testOldPagesDetectAgainOnlyWithOtherOptions();
   void testSizeFieldsSetDecimalsStepAndUnit();
-  void testApplyDialogNeedsAnOption();
   void testShowsPanelAndConnectedView();
   void testThumbnailOfPage();
   void testApplySelectionPreservesManualBoxes();

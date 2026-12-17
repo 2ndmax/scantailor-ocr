@@ -14,7 +14,6 @@
 #include <PageSequence.h>
 #include <filters/deskew/DeskewParams.h>
 #include <filters/deskew/Settings.h>
-#include <filters/deskew/ui/ApplyDialog.h>
 #include <filters/deskew/ui/ImageView.h>
 #include <filters/deskew/ui/OptionsWidget.h>
 #include <filters/deskew/ui/Thumbnail.h>
@@ -164,10 +163,6 @@ void TestDeskewQt::testAngleEditsKeepModesIndependent() {
   QVERIFY(params && !params->autoOblique());
   QCOMPARE(params->deskewAngle(), 2.125);
   QCOMPARE(reloads.count(), 0);
-}
-
-void TestDeskewQt::testApplyDialogNeedsAnOption() {
-  filter_ui_checks::checkApplyDialogNeedsAnOption<ApplyDialog>("applyDeskewCheckBox", "applyObliqueCheckBox");
 }
 
 void TestDeskewQt::testShowsPanelAndConnectedView() {

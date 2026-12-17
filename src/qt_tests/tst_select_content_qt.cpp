@@ -25,7 +25,6 @@
 #include <filters/select_content/SelectContentParams.h>
 #include <filters/select_content/Settings.h>
 #include <filters/select_content/Task.h>
-#include <filters/select_content/ui/ApplyDialog.h>
 #include <filters/select_content/ui/DetectionPanel.h>
 #include <filters/select_content/ui/ImageView.h>
 #include <filters/select_content/ui/OptionsWidget.h>
@@ -226,10 +225,6 @@ void TestSelectContentQt::testOldPagesDetectAgainOnlyWithOtherOptions() {
   QVERIFY(contentBoxDetectedAgain(*panel.settings));
   panel.fillFactor()->setValue(DetectionOptions::DEFAULT_FILL_FACTOR);
   QVERIFY(!contentBoxDetectedAgain(*panel.settings));
-}
-
-void TestSelectContentQt::testApplyDialogNeedsAnOption() {
-  filter_ui_checks::checkApplyDialogNeedsAnOption<ApplyDialog>("applyContentBoxOption", "applyPageBoxOption");
 }
 
 void TestSelectContentQt::testShowsPanelAndConnectedView() {

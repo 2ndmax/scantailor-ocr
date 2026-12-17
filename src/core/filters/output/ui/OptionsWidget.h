@@ -24,7 +24,6 @@ class DistortionModel;
 }
 
 namespace output {
-class ApplyParamsDialog;
 class PhotoAdjustments;
 class PhotoAdjustmentsControls;
 class Settings;
@@ -76,7 +75,7 @@ class OptionsWidget : public PageOptionsWidget, private Ui::OptionsWidget {
   void commitPhotoAdjustments(const PhotoAdjustments& adjustments);
 
   template <typename OnAccepted>
-  ApplyParamsDialog* openApplyDialog(const QString& title, OnAccepted&& onAccepted);
+  void openApplyDialog(const QString& title, OnAccepted&& onAccepted, bool includeThisPage = false);
 
   template <typename PerPage>
   void applyToPages(const std::set<PageId>& pages, PerPage&& perPage);

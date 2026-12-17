@@ -114,6 +114,14 @@ ScanTailor OCR läuft weiter. Speichern Sie Ihr Projekt zur Sicherheit unter ein
     </message>
 </context>
 <context>
+    <name>ApplyScopeDialog</name>
+    <message>
+        <location filename="../core/gui/ApplyScopeDialog.cpp" line="31"/>
+        <source>Apply Parameters</source>
+        <translation>Parameter anwenden</translation>
+    </message>
+</context>
+<context>
     <name>AutoImportPanel</name>
     <message>
         <location filename="../app/AutoImportPanel.cpp" line="25"/>
@@ -5546,34 +5554,6 @@ Ohne Internetverbindung lassen sich die installierten Sprachen weiterhin verwend
     </message>
 </context>
 <context>
-    <name>deskew::ApplyDialog</name>
-    <message>
-        <location filename="../core/filters/deskew/ui/ApplyDialog.ui" line="23"/>
-        <source>Apply Parameters</source>
-        <translation>Parameter anwenden</translation>
-    </message>
-    <message>
-        <location filename="../core/filters/deskew/ui/ApplyDialog.ui" line="29"/>
-        <source>The rotation angle, or automatic detection with its detection method if it is set to Auto. Each page is then measured on its own.</source>
-        <translation>Der Drehwinkel, oder die automatische Erkennung mit ihrem Verfahren, wenn „Automatisch“ gewählt ist. Jede Seite wird dann für sich gemessen.</translation>
-    </message>
-    <message>
-        <location filename="../core/filters/deskew/ui/ApplyDialog.ui" line="32"/>
-        <source>Deskew</source>
-        <translation>Geraderichten</translation>
-    </message>
-    <message>
-        <location filename="../core/filters/deskew/ui/ApplyDialog.ui" line="42"/>
-        <source>The oblique correction, or automatic detection if it is set to Auto.</source>
-        <translation>Die Scherungskorrektur, oder die automatische Erkennung, wenn „Automatisch“ gewählt ist.</translation>
-    </message>
-    <message>
-        <location filename="../core/filters/deskew/ui/ApplyDialog.ui" line="45"/>
-        <source>Oblique</source>
-        <translation>Scherung</translation>
-    </message>
-</context>
-<context>
     <name>deskew::Filter</name>
     <message>
         <location filename="../core/filters/deskew/Filter.cpp" line="29"/>
@@ -5708,9 +5688,29 @@ Ohne Internetverbindung lassen sich die installierten Sprachen weiterhin verwend
 <context>
     <name>deskew::OptionsWidget</name>
     <message>
-        <location filename="../core/filters/deskew/ui/OptionsWidget.cpp" line="63"/>
+        <location filename="../core/filters/deskew/ui/OptionsWidget.cpp" line="30"/>
         <source>Apply Deskew and Oblique</source>
         <translation>Geraderichten und Scherung anwenden</translation>
+    </message>
+    <message>
+        <location filename="../core/filters/deskew/ui/OptionsWidget.cpp" line="31"/>
+        <source>Deskew</source>
+        <translation>Geraderichten</translation>
+    </message>
+    <message>
+        <location filename="../core/filters/deskew/ui/OptionsWidget.cpp" line="32"/>
+        <source>The rotation angle, or automatic detection with its detection method if it is set to Auto. Each page is then measured on its own.</source>
+        <translation>Der Drehwinkel, oder die automatische Erkennung mit ihrem Verfahren, wenn „Automatisch“ gewählt ist. Jede Seite wird dann für sich gemessen.</translation>
+    </message>
+    <message>
+        <location filename="../core/filters/deskew/ui/OptionsWidget.cpp" line="35"/>
+        <source>Oblique</source>
+        <translation>Scherung</translation>
+    </message>
+    <message>
+        <location filename="../core/filters/deskew/ui/OptionsWidget.cpp" line="35"/>
+        <source>The oblique correction, or automatic detection if it is set to Auto.</source>
+        <translation>Die Scherungskorrektur, oder die automatische Erkennung, wenn „Automatisch“ gewählt ist.</translation>
     </message>
     <message>
         <location filename="../core/filters/deskew/ui/OptionsWidget.ui" line="20"/>
@@ -5726,39 +5726,6 @@ Ohne Internetverbindung lassen sich die installierten Sprachen weiterhin verwend
         <location filename="../core/filters/deskew/ui/OptionsWidget.ui" line="259"/>
         <source>Apply to...</source>
         <translation>Anwenden auf ...</translation>
-    </message>
-</context>
-<context>
-    <name>fix_orientation::ApplyDialog</name>
-    <message>
-        <location filename="../core/filters/fix_orientation/ui/ApplyDialog.ui" line="17"/>
-        <source>Apply Rotation and Trim</source>
-        <translation>Drehen und Beschneiden anwenden</translation>
-    </message>
-    <message>
-        <location filename="../core/filters/fix_orientation/ui/ApplyDialog.ui" line="26"/>
-        <source>Apply Parameters</source>
-        <translation>Parameter anwenden</translation>
-    </message>
-    <message>
-        <location filename="../core/filters/fix_orientation/ui/ApplyDialog.ui" line="32"/>
-        <source>The rotation of the page.</source>
-        <translation>Die Drehung der Seite.</translation>
-    </message>
-    <message>
-        <location filename="../core/filters/fix_orientation/ui/ApplyDialog.ui" line="35"/>
-        <source>Rotate</source>
-        <translation>Drehen</translation>
-    </message>
-    <message>
-        <location filename="../core/filters/fix_orientation/ui/ApplyDialog.ui" line="45"/>
-        <source>The trim of the page, or no trim if &quot;Enable manual trim&quot; is turned off.</source>
-        <translation>Der Beschnitt der Seite, oder kein Beschnitt, wenn „Manuellen Beschnitt aktivieren“ ausgeschaltet ist.</translation>
-    </message>
-    <message>
-        <location filename="../core/filters/fix_orientation/ui/ApplyDialog.ui" line="48"/>
-        <source>Trim</source>
-        <translation>Beschneiden</translation>
     </message>
 </context>
 <context>
@@ -5810,6 +5777,21 @@ Ohne Internetverbindung lassen sich die installierten Sprachen weiterhin verwend
 </context>
 <context>
     <name>fix_orientation::OptionsWidget</name>
+    <message>
+        <location filename="../core/filters/fix_orientation/ui/OptionsWidget.cpp" line="69"/>
+        <source>Apply Rotation and Trim</source>
+        <translation>Drehen und Beschneiden anwenden</translation>
+    </message>
+    <message>
+        <location filename="../core/filters/fix_orientation/ui/OptionsWidget.cpp" line="70"/>
+        <source>The rotation of the page.</source>
+        <translation>Die Drehung der Seite.</translation>
+    </message>
+    <message>
+        <location filename="../core/filters/fix_orientation/ui/OptionsWidget.cpp" line="71"/>
+        <source>The trim of the page, or no trim if &quot;Enable manual trim&quot; is turned off.</source>
+        <translation>Der Beschnitt der Seite, oder kein Beschnitt, wenn „Manuellen Beschnitt aktivieren“ ausgeschaltet ist.</translation>
+    </message>
     <message>
         <location filename="../core/filters/fix_orientation/ui/OptionsWidget.ui" line="81"/>
         <source>Rotate and Trim</source>
@@ -5892,34 +5874,6 @@ Ohne Internetverbindung lassen sich die installierten Sprachen weiterhin verwend
         <location filename="../core/filters/fix_orientation/ui/OrientationDetectionDialog.ui" line="29"/>
         <source>Rotate uncertain pages to match their neighbors or the majority</source>
         <translation>Unsichere Seiten wie ihre Nachbarn oder die Mehrheit drehen</translation>
-    </message>
-</context>
-<context>
-    <name>output::ApplyParamsDialog</name>
-    <message>
-        <location filename="../core/filters/output/ui/ApplyParamsDialog.ui" line="17"/>
-        <source>Apply Mode</source>
-        <translation>Modus anwenden</translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/ApplyParamsDialog.ui" line="26"/>
-        <source>Apply Parameters</source>
-        <translation>Parameter anwenden</translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/ApplyParamsDialog.ui" line="32"/>
-        <source>Color mode</source>
-        <translation>Farbmodus</translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/ApplyParamsDialog.ui" line="42"/>
-        <source>All other settings of the Mode panel, such as the threshold, the filters and the shape of the picture zones.</source>
-        <translation>Alle übrigen Einstellungen der Gruppe „Modus“, etwa der Schwellwert, die Filter und die Form der Bildzonen.</translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/ApplyParamsDialog.ui" line="45"/>
-        <source>Other settings</source>
-        <translation>Weitere Einstellungen</translation>
     </message>
 </context>
 <context>
@@ -6659,6 +6613,26 @@ Keine: Jeder Buchstabe behält seine eigene Durchschnittsfarbe. Tontrennung: fes
 <context>
     <name>output::OptionsWidget</name>
     <message>
+        <location filename="../core/filters/output/ui/OptionsWidget.cpp" line="426"/>
+        <source>Apply Mode</source>
+        <translation>Modus anwenden</translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/OptionsWidget.cpp" line="427"/>
+        <source>Color mode</source>
+        <translation>Farbmodus</translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/OptionsWidget.cpp" line="428"/>
+        <source>Other settings</source>
+        <translation>Weitere Einstellungen</translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/OptionsWidget.cpp" line="429"/>
+        <source>All other settings of the Mode panel, such as the threshold, the filters and the shape of the picture zones.</source>
+        <translation>Alle übrigen Einstellungen der Gruppe „Modus“, etwa der Schwellwert, die Filter und die Form der Bildzonen.</translation>
+    </message>
+    <message>
         <location filename="../core/filters/output/ui/OptionsWidget.cpp" line="96"/>
         <source>TIFF Compression</source>
         <translation>TIFF-Komprimierung</translation>
@@ -7223,34 +7197,6 @@ Keine: Jeder Buchstabe behält seine eigene Durchschnittsfarbe. Tontrennung: fes
     </message>
 </context>
 <context>
-    <name>page_layout::ApplyMarginsDialog</name>
-    <message>
-        <location filename="../core/filters/page_layout/ui/ApplyMarginsDialog.ui" line="23"/>
-        <source>Apply Parameters</source>
-        <translation>Parameter anwenden</translation>
-    </message>
-    <message>
-        <location filename="../core/filters/page_layout/ui/ApplyMarginsDialog.ui" line="29"/>
-        <source>Left</source>
-        <translation>Links</translation>
-    </message>
-    <message>
-        <location filename="../core/filters/page_layout/ui/ApplyMarginsDialog.ui" line="39"/>
-        <source>Right</source>
-        <translation>Rechts</translation>
-    </message>
-    <message>
-        <location filename="../core/filters/page_layout/ui/ApplyMarginsDialog.ui" line="49"/>
-        <source>Top</source>
-        <translation>Oben</translation>
-    </message>
-    <message>
-        <location filename="../core/filters/page_layout/ui/ApplyMarginsDialog.ui" line="59"/>
-        <source>Bottom</source>
-        <translation>Unten</translation>
-    </message>
-</context>
-<context>
     <name>page_layout::Filter</name>
     <message>
         <location filename="../core/filters/page_layout/Filter.cpp" line="34"/>
@@ -7426,6 +7372,26 @@ Skalieren: Der Inhalt wird passend zur Ausgabegröße vergrößert oder verklein
         <location filename="../core/filters/page_layout/ui/OptionsWidget.cpp" line="112"/>
         <source>Apply Margins</source>
         <translation>Ränder anwenden</translation>
+    </message>
+    <message>
+        <location filename="../core/filters/page_layout/ui/OptionsWidget.cpp" line="113"/>
+        <source>Left</source>
+        <translation>Links</translation>
+    </message>
+    <message>
+        <location filename="../core/filters/page_layout/ui/OptionsWidget.cpp" line="114"/>
+        <source>Right</source>
+        <translation>Rechts</translation>
+    </message>
+    <message>
+        <location filename="../core/filters/page_layout/ui/OptionsWidget.cpp" line="115"/>
+        <source>Top</source>
+        <translation>Oben</translation>
+    </message>
+    <message>
+        <location filename="../core/filters/page_layout/ui/OptionsWidget.cpp" line="116"/>
+        <source>Bottom</source>
+        <translation>Unten</translation>
     </message>
     <message>
         <location filename="../core/filters/page_layout/ui/OptionsWidget.cpp" line="116"/>
@@ -7844,29 +7810,6 @@ Skalieren: Der Inhalt wird passend zur Ausgabegröße vergrößert oder verklein
     </message>
 </context>
 <context>
-    <name>select_content::ApplyDialog</name>
-    <message>
-        <location filename="../core/filters/select_content/ui/ApplyDialog.ui" line="17"/>
-        <source>Apply Page and Content Box</source>
-        <translation>Seiten- und Inhaltsbereich anwenden</translation>
-    </message>
-    <message>
-        <location filename="../core/filters/select_content/ui/ApplyDialog.ui" line="26"/>
-        <source>Apply Parameters</source>
-        <translation>Parameter anwenden</translation>
-    </message>
-    <message>
-        <location filename="../core/filters/select_content/ui/ApplyDialog.ui" line="32"/>
-        <source>Page box</source>
-        <translation>Seitenbereich</translation>
-    </message>
-    <message>
-        <location filename="../core/filters/select_content/ui/ApplyDialog.ui" line="42"/>
-        <source>Content box</source>
-        <translation>Inhaltsbereich</translation>
-    </message>
-</context>
-<context>
     <name>select_content::DetectionPanel</name>
     <message>
         <location filename="../core/filters/select_content/ui/DetectionPanel.ui" line="36"/>
@@ -8091,6 +8034,21 @@ Skalieren: Der Inhalt wird passend zur Ausgabegröße vergrößert oder verklein
 </context>
 <context>
     <name>select_content::OptionsWidget</name>
+    <message>
+        <location filename="../core/filters/select_content/ui/OptionsWidget.cpp" line="161"/>
+        <source>Apply Page and Content Box</source>
+        <translation>Seiten- und Inhaltsbereich anwenden</translation>
+    </message>
+    <message>
+        <location filename="../core/filters/select_content/ui/OptionsWidget.cpp" line="162"/>
+        <source>Page box</source>
+        <translation>Seitenbereich</translation>
+    </message>
+    <message>
+        <location filename="../core/filters/select_content/ui/OptionsWidget.cpp" line="162"/>
+        <source>Content box</source>
+        <translation>Inhaltsbereich</translation>
+    </message>
     <message>
         <location filename="../core/filters/select_content/ui/OptionsWidget.ui" line="20"/>
         <source>If content is cropped incorrectly, check the Split Pages step: with columns, a split line set by hand and applied to other pages often works better.</source>

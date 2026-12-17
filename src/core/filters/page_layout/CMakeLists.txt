@@ -12,8 +12,4 @@ add_processing_filter(page_layout
     LayoutControls.cpp LayoutControls.h
     MarginsFields.ui AlignmentFields.ui MatchSizeFields.ui OutputSizeFields.ui
     GuideOverlayController.cpp GuideOverlayController.h
-    Thumbnail.cpp Thumbnail.h
-    ApplyDialog.h
-    ApplyMarginsDialog.h
-    ApplyDialog.ui
-    ApplyMarginsDialog.ui)
+    Thumbnail.cpp Thumbnail.h)

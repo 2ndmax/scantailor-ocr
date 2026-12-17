@@ -28,7 +28,6 @@
 #include <filters/fix_orientation/Filter.h>
 #include <filters/fix_orientation/Settings.h>
 #include <filters/fix_orientation/Task.h>
-#include <filters/fix_orientation/ui/ApplyDialog.h>
 #include <filters/fix_orientation/ui/ImageView.h>
 #include <filters/fix_orientation/ui/OptionsWidget.h>
 #include <filters/fix_orientation/ui/OrientationDetectionDialog.h>
@@ -337,10 +336,6 @@ void TestFixOrientationQt::testTrimFieldsShowPixelsWithoutResolution() {
   QVERIFY(left != nullptr);
   QVERIFY(left->suffix().endsWith("px"));
   QCOMPARE(left->value(), 40.0);
-}
-
-void TestFixOrientationQt::testApplyDialogNeedsAnOption() {
-  filter_ui_checks::checkApplyDialogNeedsAnOption<ApplyDialog>("applyRotationCheckBox", "applyTrimCheckBox");
 }
 
 void TestFixOrientationQt::testShowsPanelAndConnectedView() {

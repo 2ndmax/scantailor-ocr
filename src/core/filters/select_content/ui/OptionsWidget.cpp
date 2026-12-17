@@ -11,7 +11,6 @@
 #include "../DetectionOptions.h"
 #include "../Settings.h"
 #include "../Utils.h"
-#include "ApplyDialog.h"
 #include "DetectionPanel.h"
 
 namespace select_content {
@@ -158,7 +157,12 @@ void OptionsWidget::updateDependenciesIfNecessary() {
 }
 
 void OptionsWidget::showApplyToDialog() {
-  showPageDialog(&ApplyDialog::applySelection, this, &OptionsWidget::applySelection);
+  showApplyScopeDialog(
+      {tr("Apply Page and Content Box"),
+       {{tr("Page box"), {}, false, "applyPageBoxOption"}, {tr("Content box"), {}, true, "applyContentBoxOption"}}},
+      [this](const std::set<PageId>& pages, const ApplyScopeDialog& dialog) {
+        applySelection(pages, dialog.isOptionChecked(1), dialog.isOptionChecked(0));
+      });
 }
 
 void OptionsWidget::applySelection(const std::set<PageId>& pages, const bool applyContentBox, const bool applyPageBox) {

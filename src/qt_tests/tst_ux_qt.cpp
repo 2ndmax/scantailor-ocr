@@ -5,6 +5,7 @@
 
 #include <Application.h>
 #include <ApplicationSettings.h>
+#include <ApplyScopeDialog.h>
 #include <AutoRemovingFile.h>
 #include <BasicImageView.h>
 #include <BubbleAnimation.h>
@@ -56,10 +57,12 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDialog>
+#include <QDialogButtonBox>
 #include <QDoubleSpinBox>
 #include <QFile>
 #include <QFocusEvent>
 #include <QGuiApplication>
+#include <QHBoxLayout>
 #include <QIcon>
 #include <QLabel>
 #include <QLineEdit>
@@ -1219,4 +1222,95 @@ void TestUxQt::testHiDpiImageViewBaseAndOverlay() {
   const QPixmap pm = OverlayStyle::handlePixmap(2.0);
   QCOMPARE(pm.devicePixelRatio(), 2.0);
   QCOMPARE(pm.deviceIndependentSize(), QSizeF(16.0, 16.0));
+}
+
+void TestUxQt::testApplyScopeDialogOptionsAndPages() {
+  struct StubProvider : public PageSelectionProvider {
+    PageSequence pages;
+    std::set<PageId> selected;
+    explicit StubProvider(PageSequence seq) : pages(std::move(seq)) {}
+    PageSequence allPages() const override { return pages; }
+    std::set<PageId> selectedPages() const override { return selected; }
+  };
+
+  std::vector<ImageInfo> infos;
+  for (int i = 0; i < 3; ++i) {
+    infos.emplace_back(ImageId(QStringLiteral("scope_dlg_%1.png").arg(i)),
+                       ImageMetadata(QSize(200, 300), Dpi(300, 300)), 1, false, false);
+  }
+  const auto projectPages = std::make_shared<ProjectPages>(infos, Qt::LeftToRight);
+  const PageSequence seq = projectPages->toPageSequence(PAGE_VIEW);
+  const PageSelectionAccessor accessor(std::make_shared<StubProvider>(seq));
+
+  // 0-option dialog: THIS_PAGE emits empty set by default; ALL_PAGES emits all 3 pages.
+  {
+    ApplyScopeDialog dialog(nullptr, seq.pageAt(0).id(), accessor, {QStringLiteral("Apply Test")});
+    QCOMPARE(dialog.windowTitle(), QStringLiteral("Apply Test"));
+    QVERIFY(dialog.findChild<QGroupBox*>(QStringLiteral("optionsBox")) == nullptr);
+    auto* box = dialog.findChild<QDialogButtonBox*>(QStringLiteral("buttonBox"));
+    QVERIFY(box && box->button(QDialogButtonBox::Ok)->isEnabled());
+
+    std::set<PageId> emitted{seq.pageAt(0).id()};
+    QObject::connect(&dialog, &ApplyScopeDialog::applied, [&emitted](const std::set<PageId>& p) { emitted = p; });
+    box->button(QDialogButtonBox::Ok)->click();
+    QVERIFY(emitted.empty());
+
+    const auto radios = dialog.findChildren<QRadioButton*>();
+    QVERIFY(radios.size() >= 2);
+    radios[1]->setChecked(true);  // ALL_PAGES
+    box->button(QDialogButtonBox::Ok)->click();
+    QCOMPARE(emitted.size(), size_t(3));
+  }
+
+  // includeThisPage = true emits {curPage} on THIS_PAGE.
+  {
+    ApplyScopeDialog dialog(nullptr, seq.pageAt(1).id(), accessor,
+                            {QStringLiteral("Include Self"), {}, Qt::Vertical, true});
+    std::set<PageId> emitted;
+    QObject::connect(&dialog, &ApplyScopeDialog::applied, [&emitted](const std::set<PageId>& p) { emitted = p; });
+    dialog.findChild<QDialogButtonBox*>(QStringLiteral("buttonBox"))->button(QDialogButtonBox::Ok)->click();
+    QCOMPARE(emitted, std::set<PageId>{seq.pageAt(1).id()});
+  }
+
+  // Vertical 2-option dialog: OK disabled when all options unchecked; objectName/toolTip applied.
+  {
+    ApplyScopeDialog dialog(nullptr, seq.pageAt(0).id(), accessor,
+                            {QStringLiteral("Two Options"),
+                             {{QStringLiteral("First"), QStringLiteral("First tip"), true, "optFirst"},
+                              {QStringLiteral("Second"), QStringLiteral("Second tip"), false, "optSecond"}}});
+    auto* first = dialog.findChild<QCheckBox*>(QStringLiteral("optFirst"));
+    auto* second = dialog.findChild<QCheckBox*>(QStringLiteral("optSecond"));
+    auto* okButton = dialog.findChild<QDialogButtonBox*>(QStringLiteral("buttonBox"))->button(QDialogButtonBox::Ok);
+    QVERIFY(first && second && okButton);
+    QCOMPARE(first->toolTip(), QStringLiteral("First tip"));
+    QVERIFY(dialog.isOptionChecked(0));
+    QVERIFY(!dialog.isOptionChecked(1));
+    QVERIFY(okButton->isEnabled());
+
+    first->setChecked(false);
+    QVERIFY(!okButton->isEnabled());
+    second->setChecked(true);
+    QVERIFY(okButton->isEnabled());
+    QVERIFY(!dialog.isOptionChecked(0));
+    QVERIFY(dialog.isOptionChecked(1));
+  }
+
+  // Horizontal 4-option dialog uses QHBoxLayout and disables OK when all 4 unchecked.
+  {
+    ApplyScopeDialog dialog(nullptr, seq.pageAt(0).id(), accessor,
+                            {QStringLiteral("Margins"),
+                             {{QStringLiteral("L")},
+                              {QStringLiteral("R")},
+                              {QStringLiteral("T")},
+                              {QStringLiteral("B")}},
+                             Qt::Horizontal});
+    auto* optionsBox = dialog.findChild<QGroupBox*>(QStringLiteral("optionsBox"));
+    QVERIFY(optionsBox != nullptr);
+    QVERIFY(qobject_cast<QHBoxLayout*>(optionsBox->layout()) != nullptr);
+    auto* okButton = dialog.findChild<QDialogButtonBox*>(QStringLiteral("buttonBox"))->button(QDialogButtonBox::Ok);
+    for (QCheckBox* cb : optionsBox->findChildren<QCheckBox*>()) {
+      cb->setChecked(false);
+    }
+    QVERIFY(!okButton->isEnabled());
+  }
 }
