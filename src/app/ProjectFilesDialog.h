@@ -15,6 +15,8 @@
 #include "ui_ProjectFilesDialog.h"
 
 class QDir;
+class ProjectFilesModel;
+class ProjectFilesSortingModel;
 class TestAppUiQt;
 
 class ProjectFilesDialog : public QDialog, private Ui::ProjectFilesDialog {
@@ -68,11 +70,6 @@ class ProjectFilesDialog : public QDialog, private Ui::ProjectFilesDialog {
   void onOK();
 
  private:
-  class Item;
-  class FileList;
-  class SortedFileList;
-  class ItemVisualOrdering;
-
   void setInputDir(const QString& dir, bool autoAddFiles = true);
 
   void setOutputDir(const QString& dir);
@@ -98,10 +95,10 @@ class ProjectFilesDialog : public QDialog, private Ui::ProjectFilesDialog {
 
   void setupIcons();
 
-  std::unique_ptr<FileList> m_offProjectFiles;
-  std::unique_ptr<SortedFileList> m_offProjectFilesSorted;
-  std::unique_ptr<FileList> m_inProjectFiles;
-  std::unique_ptr<SortedFileList> m_inProjectFilesSorted;
+  std::unique_ptr<ProjectFilesModel> m_offProjectFiles;
+  std::unique_ptr<ProjectFilesSortingModel> m_offProjectFilesSorted;
+  std::unique_ptr<ProjectFilesModel> m_inProjectFiles;
+  std::unique_ptr<ProjectFilesSortingModel> m_inProjectFilesSorted;
   int m_loadTimerId;
   // Shows the progress bar only when loading takes long enough to need it.
   QTimer m_showProgressTimer;

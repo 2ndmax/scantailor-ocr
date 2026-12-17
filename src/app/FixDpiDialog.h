@@ -17,6 +17,9 @@
 #include "ImageMetadata.h"
 #include "ui_FixDpiDialog.h"
 
+enum class FixDpiScope;
+class FixDpiTreeModel;
+class FixDpiFilterModel;
 class TestAppUiQt;
 
 class FixDpiDialog : public QDialog, private Ui::FixDpiDialog {
@@ -43,13 +46,8 @@ class FixDpiDialog : public QDialog, private Ui::FixDpiDialog {
   void applyClicked();
 
  private:
-  class TreeModel;
-  class FilterModel;
-
-  enum Scope { ALL, NOT_OK };
-
   /** The images of a selected folder that a resolution goes to: all, or those that need fixing. */
-  Scope scope() const;
+  FixDpiScope scope() const;
 
   void enableDisableOkButton();
 
@@ -67,8 +65,8 @@ class FixDpiDialog : public QDialog, private Ui::FixDpiDialog {
 
   void decorateDpiInputField(QComboBox* field, ImageMetadata::DpiStatus dpiStatus) const;
 
-  std::unique_ptr<TreeModel> m_pages;
-  std::unique_ptr<FilterModel> m_filter;
+  std::unique_ptr<FixDpiTreeModel> m_pages;
+  std::unique_ptr<FixDpiFilterModel> m_filter;
   /** The resolution of the selected images when they were selected; (0, 0) if none. */
   QSize m_initialDpi;
   /** The pixel sizes of all selected images; the entered resolution is checked against each. */

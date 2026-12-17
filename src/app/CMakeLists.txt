@@ -15,6 +15,7 @@ set(app_lib_sources
     RelinkingDialog.cpp RelinkingDialog.h
     SettingsDialog.cpp SettingsDialog.h
     FixDpiDialog.cpp FixDpiDialog.h
+    FixDpiTreeModel.cpp FixDpiTreeModel.h
     StateIcon.cpp StateIcon.h
     LoadFilesStatusDialog.cpp LoadFilesStatusDialog.h
     ImageLoadErrorNotifier.cpp ImageLoadErrorNotifier.h
@@ -25,6 +26,7 @@ set(app_lib_sources
     ProjectFileDialogs.cpp ProjectFileDialogs.h
     ThumbnailSequence.cpp ThumbnailSequence.h
     ProjectFilesDialog.cpp ProjectFilesDialog.h
+    ProjectFilesModel.cpp ProjectFilesModel.h
     AutoImportController.cpp AutoImportController.h
     AutoImportPanel.cpp AutoImportPanel.h
     AutoImportUtils.cpp AutoImportUtils.h

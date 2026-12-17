@@ -4,184 +4,29 @@
 #include "ProjectFilesDialog.h"
 
 #include <core/gui/CollapsibleGroupBox.h>
-#include <core/gui/ColorSchemeManager.h>
 #include <core/gui/IconProvider.h>
 
-#include <QCoreApplication>
 #include <QDir>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QMessageBox>
+#include <QPushButton>
 #include <QSettings>
-#include <QSortFilterProxyModel>
-#include <QVector>
 #include <algorithm>
-#include <deque>
+#include <initializer_list>
+#include <iterator>
 
-#include "NonCopyable.h"
 #include "PathNames.h"
 #include "ProjectFiles.h"
-#include "ScanFolderWatcher.h"
+#include "ProjectFilesModel.h"
 #include "SmartFilenameOrdering.h"
-
-class ProjectFilesDialog::Item {
- public:
-  enum Status { STATUS_DEFAULT, STATUS_LOAD_OK, STATUS_LOAD_FAILED };
-
-  Item(const QFileInfo& fileInfo, Qt::ItemFlags flags)
-      : m_fileInfo(fileInfo), m_flags(flags), m_status(STATUS_DEFAULT) {}
-
-  const QFileInfo& fileInfo() const { return m_fileInfo; }
-
-  Qt::ItemFlags flags() const { return m_flags; }
-
-  Status status() const { return m_status; }
-
-  void setStatus(Status status) { m_status = status; }
-
-  const QString& loadError() const { return m_loadError; }
-
-  void setLoadError(const QString& error) { m_loadError = error; }
-
-  const std::vector<ImageMetadata>& perPageMetadata() const { return m_perPageMetadata; }
-
-  std::vector<ImageMetadata>& perPageMetadata() { return m_perPageMetadata; }
-
-  /** See ImageFileInfo::partialReads(). */
-  const QStringList& partialReads() const { return m_partialReads; }
-
-  void setPartialReads(const QStringList& reasons) { m_partialReads = reasons; }
-
- private:
-  QFileInfo m_fileInfo;
-  Qt::ItemFlags m_flags;
-  std::vector<ImageMetadata> m_perPageMetadata;
-  Status m_status;
-  QString m_loadError;
-  QStringList m_partialReads;
-};
-
-
-class ProjectFilesDialog::FileList : private QAbstractListModel {
-  DECLARE_NON_COPYABLE(FileList)
-
- public:
-  enum LoadStatus { LOAD_OK, LOAD_FAILED, NO_MORE_FILES };
-
-  FileList();
-
-  ~FileList() override;
-
-  QAbstractItemModel* model() { return this; }
-
-  template <typename OutFunc>
-  void files(OutFunc out) const;
-
-  const Item& item(const QModelIndex& index) { return m_items[index.row()]; }
-
-  template <typename OutFunc>
-  void items(OutFunc out) const;
-
-  template <typename OutFunc>
-  void items(const QItemSelection& selection, OutFunc out) const;
-
-  size_t count() const { return m_items.size(); }
-
-  void clear();
-
-  template <typename It>
-  void append(It begin, It end);
-
-  template <typename It>
-  void assign(It begin, It end);
-
-  void remove(const QItemSelection& selection);
-
-  void prepareForLoadingFiles();
-
-  LoadStatus loadNextFile();
-
- private:
-  int rowCount(const QModelIndex& parent) const override;
-
-  QVariant data(const QModelIndex& index, int role) const override;
-
-  Qt::ItemFlags flags(const QModelIndex& index) const override;
-
-  std::vector<Item> m_items;
-  std::deque<int> m_itemsToLoad;
-};
-
-
-class ProjectFilesDialog::SortedFileList : private QSortFilterProxyModel {
-  DECLARE_NON_COPYABLE(SortedFileList)
-
- public:
-  explicit SortedFileList(FileList& delegate);
-
-  QAbstractProxyModel* model() { return this; }
-
- private:
-  bool lessThan(const QModelIndex& lhs, const QModelIndex& rhs) const override;
-
-  FileList& m_delegate;
-};
-
-
-class ProjectFilesDialog::ItemVisualOrdering {
- public:
-  bool operator()(const Item& lhs, const Item& rhs) const;
-};
-
-
-template <typename OutFunc>
-void ProjectFilesDialog::FileList::files(OutFunc out) const {
-  auto it(m_items.begin());
-  const auto end(m_items.end());
-  for (; it != end; ++it) {
-    out(it->fileInfo());
-  }
-}
-
-template <typename OutFunc>
-void ProjectFilesDialog::FileList::items(OutFunc out) const {
-  std::for_each(m_items.begin(), m_items.end(), out);
-}
-
-template <typename OutFunc>
-void ProjectFilesDialog::FileList::items(const QItemSelection& selection, OutFunc out) const {
-  QListIterator<QItemSelectionRange> it(selection);
-  while (it.hasNext()) {
-    const QItemSelectionRange& range = it.next();
-    for (int row = range.top(); row <= range.bottom(); ++row) {
-      out(m_items[row]);
-    }
-  }
-}
-
-template <typename It>
-void ProjectFilesDialog::FileList::append(It begin, It end) {
-  if (begin == end) {
-    return;
-  }
-  const size_t count = std::distance(begin, end);
-  beginInsertRows(QModelIndex(), static_cast<int>(m_items.size()), static_cast<int>(m_items.size() + count - 1));
-  m_items.insert(m_items.end(), begin, end);
-  endInsertRows();
-}
-
-template <typename It>
-void ProjectFilesDialog::FileList::assign(It begin, It end) {
-  clear();
-  append(begin, end);
-}
 
 ProjectFilesDialog::ProjectFilesDialog(QWidget* parent)
     : QDialog(parent),
-      m_offProjectFiles(std::make_unique<FileList>()),
-      m_offProjectFilesSorted(std::make_unique<SortedFileList>(*m_offProjectFiles)),
-      m_inProjectFiles(std::make_unique<FileList>()),
-      m_inProjectFilesSorted(std::make_unique<SortedFileList>(*m_inProjectFiles)),
+      m_offProjectFiles(std::make_unique<ProjectFilesModel>()),
+      m_offProjectFilesSorted(std::make_unique<ProjectFilesSortingModel>(*m_offProjectFiles)),
+      m_inProjectFiles(std::make_unique<ProjectFilesModel>()),
+      m_inProjectFilesSorted(std::make_unique<ProjectFilesSortingModel>(*m_inProjectFiles)),
       m_loadTimerId(0),
       m_metadataLoadFailed(false),
       m_autoOutDir(true),
@@ -193,8 +38,8 @@ ProjectFilesDialog::ProjectFilesDialog(QWidget* parent)
 
   setupIcons();
 
-  offProjectList->setModel(m_offProjectFilesSorted->model());
-  inProjectList->setModel(m_inProjectFilesSorted->model());
+  offProjectList->setModel(m_offProjectFilesSorted.get());
+  inProjectList->setModel(m_inProjectFilesSorted.get());
 
   connect(inpDirBrowseBtn, &QAbstractButton::clicked, this, &ProjectFilesDialog::inpDirBrowse);
   connect(outDirBrowseBtn, &QAbstractButton::clicked, this, &ProjectFilesDialog::outDirBrowse);
@@ -232,13 +77,13 @@ void ProjectFilesDialog::chooseExistingImages(const QString& dir, const std::vec
   inpDirLine->setText(QDir::toNativeSeparators(dir));
 
   // None is chosen at first, so images are only added on purpose.
-  std::vector<Item> items;
+  std::vector<ProjectFilesModel::Item> items;
   items.reserve(images.size());
   for (const QFileInfo& image : images) {
     items.emplace_back(image, Qt::ItemIsSelectable | Qt::ItemIsEnabled);
   }
   m_inProjectFiles->clear();
-  m_offProjectFiles->assign(items.begin(), items.end());
+  m_offProjectFiles->assign(std::move(items));
 }
 
 QString ProjectFilesDialog::inputDirectory() const {
@@ -260,10 +105,11 @@ bool ProjectFilesDialog::isImportingNewScans() const {
 
 std::vector<ImageFileInfo> ProjectFilesDialog::inProjectFiles() const {
   std::vector<ImageFileInfo> files;
-  m_inProjectFiles->items([&](const Item& item) {
+  files.reserve(m_inProjectFiles->count());
+  for (const ProjectFilesModel::Item& item : m_inProjectFiles->items()) {
     files.emplace_back(item.fileInfo(), item.perPageMetadata());
     files.back().setPartialReads(item.partialReads());
-  });
+  }
 
   std::sort(files.begin(), files.end(), [](const ImageFileInfo& lhs, const ImageFileInfo& rhs) {
     return SmartFilenameOrdering()(lhs.fileInfo(), rhs.fileInfo());
@@ -405,8 +251,7 @@ void ProjectFilesDialog::setInputDir(const QString& dir, const bool autoAddFiles
     // Here we use simple ordering, which is OK.
 
     std::vector<QFileInfo> newFiles(files.begin(), files.end());
-    std::vector<QFileInfo> existingFiles;
-    m_inProjectFiles->files([&](const QFileInfo& fileInfo) { existingFiles.push_back(fileInfo); });
+    std::vector<QFileInfo> existingFiles = m_inProjectFiles->files();
     std::sort(newFiles.begin(), newFiles.end(), FileInfoLess());
     std::sort(existingFiles.begin(), existingFiles.end(), FileInfoLess());
 
@@ -415,8 +260,8 @@ void ProjectFilesDialog::setInputDir(const QString& dir, const bool autoAddFiles
                         std::back_inserter(files), FileInfoLess());
   }
 
-  using ItemList = std::vector<Item>;
-  ItemList items;
+  std::vector<ProjectFilesModel::Item> items;
+  items.reserve(files.size());
   for (const QFileInfo& file : files) {
     Qt::ItemFlags flags;
     if (project_files::isImportableImage(file)) {
@@ -425,7 +270,7 @@ void ProjectFilesDialog::setInputDir(const QString& dir, const bool autoAddFiles
     items.emplace_back(file, flags);
   }
 
-  m_offProjectFiles->assign(items.begin(), items.end());
+  m_offProjectFiles->assign(std::move(items));
 
   if (autoAddFiles && (m_inProjectFiles->count() == 0)) {
     offProjectList->selectAll();
@@ -472,14 +317,9 @@ bool ProjectFilesDialog::checkProjectFile() {
 void ProjectFilesDialog::addToProject() {
   const int firstRow = firstSelectedRow(offProjectList);
   const QItemSelection selection(
-      m_offProjectFilesSorted->model()->mapSelectionToSource(offProjectList->selectionModel()->selection()));
+      m_offProjectFilesSorted->mapSelectionToSource(offProjectList->selectionModel()->selection()));
 
-  using ItemList = std::vector<Item>;
-  ItemList items;
-
-  m_offProjectFiles->items(selection, [&](const Item& item) { items.push_back(item); });
-
-  m_inProjectFiles->append(items.begin(), items.end());
+  m_inProjectFiles->append(m_offProjectFiles->itemsForSelection(selection));
   m_offProjectFiles->remove(selection);
   selectRowAfterMove(offProjectList, firstRow);
 }
@@ -490,18 +330,16 @@ void ProjectFilesDialog::removeFromProject() {
 
   const int firstRow = firstSelectedRow(inProjectList);
   const QItemSelection selection(
-      m_inProjectFilesSorted->model()->mapSelectionToSource(inProjectList->selectionModel()->selection()));
+      m_inProjectFilesSorted->mapSelectionToSource(inProjectList->selectionModel()->selection()));
 
-  using ItemList = std::vector<Item>;
-  ItemList items;
-
-  m_inProjectFiles->items(selection, [&](const Item& item) {
+  std::vector<ProjectFilesModel::Item> items;
+  for (ProjectFilesModel::Item& item : m_inProjectFiles->itemsForSelection(selection)) {
     if (item.fileInfo().dir() == inputDir) {
-      items.push_back(item);
+      items.push_back(std::move(item));
     }
-  });
+  }
 
-  m_offProjectFiles->append(items.begin(), items.end());
+  m_offProjectFiles->append(std::move(items));
   m_inProjectFiles->remove(selection);
   selectRowAfterMove(inProjectList, firstRow);
 }
@@ -624,13 +462,13 @@ void ProjectFilesDialog::timerEvent(QTimerEvent* event) {
   }
 
   switch (m_inProjectFiles->loadNextFile()) {
-    case FileList::NO_MORE_FILES:
+    case ProjectFilesModel::NO_MORE_FILES:
       finishLoadingMetadata();
       break;
-    case FileList::LOAD_FAILED:
+    case ProjectFilesModel::LOAD_FAILED:
       m_metadataLoadFailed = true;
       // Fall through.
-    case FileList::LOAD_OK:
+    case ProjectFilesModel::LOAD_OK:
       progressBar->setValue(progressBar->value() + 1);
       break;
   }
@@ -662,9 +500,9 @@ void ProjectFilesDialog::finishLoadingMetadata() {
     const int maxFilesNamed = 3;
     QStringList failures;
     int numFailed = 0;
-    m_inProjectFiles->items([&](const Item& item) {
-      if (item.status() != Item::STATUS_LOAD_FAILED) {
-        return;
+    for (const ProjectFilesModel::Item& item : m_inProjectFiles->items()) {
+      if (item.status() != ProjectFilesModel::Item::STATUS_LOAD_FAILED) {
+        continue;
       }
       if (++numFailed <= maxFilesNamed) {
         QString line = item.fileInfo().fileName();
@@ -673,7 +511,7 @@ void ProjectFilesDialog::finishLoadingMetadata() {
         }
         failures.push_back(line);
       }
-    });
+    }
     if (numFailed > maxFilesNamed) {
       failures.push_back(tr("... and %n more.", "", numFailed - maxFilesNamed));
     }
@@ -693,146 +531,4 @@ void ProjectFilesDialog::setupIcons() {
   auto& iconProvider = IconProvider::getInstance();
   addToProjectBtn->setIcon(iconProvider.getIcon("right-arrow-inscribed"));
   removeFromProjectBtn->setIcon(iconProvider.getIcon("left-arrow-inscribed"));
-}
-
-/*====================== ProjectFilesDialog::FileList ====================*/
-
-ProjectFilesDialog::FileList::FileList() = default;
-
-ProjectFilesDialog::FileList::~FileList() = default;
-
-void ProjectFilesDialog::FileList::clear() {
-  if (m_items.empty()) {
-    return;
-  }
-  beginRemoveRows(QModelIndex(), 0, static_cast<int>(m_items.size() - 1));
-  m_items.clear();
-  endRemoveRows();
-}
-
-void ProjectFilesDialog::FileList::remove(const QItemSelection& selection) {
-  if (selection.isEmpty()) {
-    return;
-  }
-
-  using Range = std::pair<int, int>;
-  QVector<Range> sortedRanges;
-  for (const auto& range : selection) {
-    sortedRanges.push_back(Range(range.top(), range.bottom()));
-  }
-
-  std::sort(sortedRanges.begin(), sortedRanges.end(),
-            [](const Range& lhs, const Range& rhs) { return lhs.first < rhs.first; });
-
-  QVectorIterator<Range> it(sortedRanges);
-  int rowsRemoved = 0;
-  while (it.hasNext()) {
-    const Range& range = it.next();
-    const int first = range.first - rowsRemoved;
-    const int last = range.second - rowsRemoved;
-    beginRemoveRows(QModelIndex(), first, last);
-    m_items.erase(m_items.begin() + first, m_items.begin() + (last + 1));
-    endRemoveRows();
-    rowsRemoved += last - first + 1;
-  }
-}  // ProjectFilesDialog::FileList::remove
-
-int ProjectFilesDialog::FileList::rowCount(const QModelIndex& /*parent*/) const {
-  return static_cast<int>(m_items.size());
-}
-
-QVariant ProjectFilesDialog::FileList::data(const QModelIndex& index, const int role) const {
-  const Item& item = m_items[index.row()];
-  switch (role) {
-    case Qt::DisplayRole:
-      return item.fileInfo().fileName();
-    case Qt::ForegroundRole:
-      // Only the files that failed to load stand out; the others need no attention.
-      if (item.status() == Item::STATUS_LOAD_FAILED) {
-        return QBrush(ColorSchemeManager::instance().getColorParam("ErrorText"));
-      }
-      return QVariant();
-    case Qt::ToolTipRole:
-      if (!item.loadError().isEmpty()) {
-        return item.loadError();
-      }
-      break;
-    default:
-      break;
-  }
-  return QVariant();
-}
-
-Qt::ItemFlags ProjectFilesDialog::FileList::flags(const QModelIndex& index) const {
-  return m_items[index.row()].flags();
-}
-
-void ProjectFilesDialog::FileList::prepareForLoadingFiles() {
-  std::deque<int> itemIndexes;
-  const auto numItems = static_cast<int>(m_items.size());
-  for (int i = 0; i < numItems; ++i) {
-    itemIndexes.push_back(i);
-  }
-
-  std::sort(itemIndexes.begin(), itemIndexes.end(),
-            [&](int lhs, int rhs) { return ItemVisualOrdering()(m_items[lhs], m_items[rhs]); });
-
-  m_itemsToLoad.swap(itemIndexes);
-}
-
-ProjectFilesDialog::FileList::LoadStatus ProjectFilesDialog::FileList::loadNextFile() {
-  if (m_itemsToLoad.empty()) {
-    return NO_MORE_FILES;
-  }
-
-  const int itemIdx = m_itemsToLoad.front();
-  Item& item = m_items[itemIdx];
-  QStringList loadErrors;
-  QStringList partialReads;
-  std::optional<ImageFileInfo> loaded = ImageFileInfo::load(item.fileInfo(), &loadErrors, &partialReads);
-
-  LoadStatus status;
-
-  if (loaded.has_value()) {
-    status = LOAD_OK;
-    item.perPageMetadata().swap(loaded->imageInfo());
-    item.setStatus(Item::STATUS_LOAD_OK);
-    item.setLoadError(QString());
-    item.setPartialReads(partialReads);
-  } else {
-    status = LOAD_FAILED;
-    item.setStatus(Item::STATUS_LOAD_FAILED);
-    item.setLoadError(loadErrors.join(QLatin1Char('\n')));
-  }
-  const QModelIndex idx(index(itemIdx, 0));
-  emit dataChanged(idx, idx);
-
-  m_itemsToLoad.pop_front();
-  return status;
-}  // ProjectFilesDialog::FileList::loadNextFile
-
-/*================= ProjectFilesDialog::SortedFileList ===================*/
-
-ProjectFilesDialog::SortedFileList::SortedFileList(FileList& delegate) : m_delegate(delegate) {
-  setSourceModel(delegate.model());
-  setDynamicSortFilter(true);
-  sort(0);
-}
-
-bool ProjectFilesDialog::SortedFileList::lessThan(const QModelIndex& lhs, const QModelIndex& rhs) const {
-  const Item& lhsItem = m_delegate.item(lhs);
-  const Item& rhsItem = m_delegate.item(rhs);
-  return ItemVisualOrdering()(lhsItem, rhsItem);
-}
-
-/*=============== ProjectFilesDialog::ItemVisualOrdering =================*/
-
-bool ProjectFilesDialog::ItemVisualOrdering::operator()(const Item& lhs, const Item& rhs) const {
-  const bool lhsFailed = (lhs.status() == Item::STATUS_LOAD_FAILED);
-  const bool rhsFailed = (rhs.status() == Item::STATUS_LOAD_FAILED);
-  if (lhsFailed != rhsFailed) {
-    // Failed ones go to the top.
-    return lhsFailed;
-  }
-  return SmartFilenameOrdering()(lhs.fileInfo(), rhs.fileInfo());
 }
