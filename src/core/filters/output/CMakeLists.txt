@@ -48,7 +48,7 @@ add_processing_filter(output
     OutputControls.h
     PhotoAdjustmentsControls.cpp PhotoAdjustmentsControls.h
     Thumbnail.cpp Thumbnail.h
-    BinarizationMethods.cpp BinarizationMethods.h
+    BinarizationPanel.cpp BinarizationPanel.h BinarizationPanel.ui
     PictureZonePropDialog.cpp PictureZonePropDialog.h
     PictureZoneEditor.cpp PictureZoneEditor.h
     FillZoneEditor.cpp FillZoneEditor.h
@@ -56,12 +56,7 @@ add_processing_filter(output
     DespeckleView.cpp DespeckleView.h
     DewarpingView.cpp DewarpingView.h
     DewarpingMethodBox.cpp DewarpingMethodBox.h
-    OptionsWidgetBinarizationOtsu.h
-    OptionsWidgetBinarizationLocal.h
-    OptionsWidgetBinarization.cpp OptionsWidgetBinarization.h
     ApplyParamsDialog.ui
-    OptionsWidgetBinarizationOtsu.ui
-    OptionsWidgetBinarizationLocal.ui
     PictureZonePropDialog.ui)
 
 target_link_libraries(output PRIVATE dewarping)

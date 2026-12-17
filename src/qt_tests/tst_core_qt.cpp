@@ -48,7 +48,6 @@
 #include <QSignalSpy>
 #include <QSpinBox>
 #include <QStack>
-#include <QStackedWidget>
 #include <QString>
 #include <QTemporaryDir>
 #include <QtTest/QtTest>
@@ -202,16 +201,10 @@ void TestCoreQt::testOutputStrengthFieldSetsTheValueItsMethodReads() {
                                  std::make_shared<output::LastImageViewTab>());
     widget.preUpdateUI(page);
 
-    auto* methodPanels = widget.findChild<QStackedWidget*>("binarizationOptions");
-    QVERIFY(methodPanels != nullptr);
-    QCOMPARE(methodPanels->currentIndex(), static_cast<int>(method));
-    QDoubleSpinBox* strengthField = nullptr;
-    for (QDoubleSpinBox* field : methodPanels->currentWidget()->findChildren<QDoubleSpinBox*>()) {
-      if (field->objectName().endsWith("coef", Qt::CaseInsensitive)) {
-        strengthField = field;
-      }
-    }
-    QVERIFY(strengthField != nullptr);
+    auto* methodBox = widget.findChild<QComboBox*>("thresholdMethodBox");
+    auto* strengthField = widget.findChild<QDoubleSpinBox*>("methodCoef");
+    QVERIFY(methodBox && strengthField);
+    QCOMPARE(methodBox->currentData().toInt(), static_cast<int>(method));
 
     strengthField->setValue(0.5);
 
@@ -238,14 +231,12 @@ void TestCoreQt::testOutputMethodKeepsItsValuesWhenAnotherIsChosen() {
   widget.preUpdateUI(page);
 
   auto* methodBox = widget.findChild<QComboBox*>("thresholdMethodBox");
-  auto* methodPanels = widget.findChild<QStackedWidget*>("binarizationOptions");
   auto* lowerBound = widget.findChild<QSpinBox*>("lowerBoundSB");
   QVERIFY(methodBox != nullptr);
-  QVERIFY(methodPanels != nullptr);
   QVERIFY(lowerBound != nullptr);
 
   methodBox->setCurrentIndex(static_cast<int>(output::T_WOLF));
-  auto* wolfWindowSize = methodPanels->widget(static_cast<int>(output::T_WOLF))->findChild<QSpinBox*>("windowSize");
+  auto* wolfWindowSize = widget.findChild<QSpinBox*>("methodWindowSize");
   QVERIFY(wolfWindowSize != nullptr);
   QCOMPARE(wolfWindowSize->value(), output::BlackWhiteOptions::defaultValues(output::T_WOLF).windowSize);
   wolfWindowSize->setValue(77);
@@ -265,8 +256,9 @@ void TestCoreQt::testOutputStrengthToolTipNamesTheDefaultOfItsMethod() {
   auto settings = std::make_shared<output::Settings>();
   output::OptionsWidget widget(settings, std::make_shared<ProcessingOptions>(), PageSelectionAccessor(nullptr),
                                std::make_shared<output::LastImageViewTab>());
-  auto* methodPanels = widget.findChild<QStackedWidget*>("binarizationOptions");
-  QVERIFY(methodPanels != nullptr);
+  auto* methodBox = widget.findChild<QComboBox*>("thresholdMethodBox");
+  auto* strengthField = widget.findChild<QDoubleSpinBox*>("methodCoef");
+  QVERIFY(methodBox && strengthField);
 
   const struct {
     output::BinarizationMethod method;
@@ -277,15 +269,8 @@ void TestCoreQt::testOutputStrengthToolTipNamesTheDefaultOfItsMethod() {
          {output::T_EDGEDIV, 0.34}, {output::T_GATOS, 0.2},     {output::T_NICK, 0.1},      {output::T_SINGH, 0.3},
          {output::T_ROBUST, 0.2},   {output::T_MULTISCALE, 0.2}};
   for (const auto& entry : methods) {
-    QWidget* const panel = methodPanels->widget(static_cast<int>(entry.method));
-    QVERIFY(panel != nullptr);
-    QDoubleSpinBox* strengthField = nullptr;
-    for (QDoubleSpinBox* field : panel->findChildren<QDoubleSpinBox*>()) {
-      if (field->objectName().endsWith("coef", Qt::CaseInsensitive)) {
-        strengthField = field;
-      }
-    }
-    QVERIFY(strengthField != nullptr);
+    methodBox->setCurrentIndex(methodBox->findData(entry.method));
+    QVERIFY(!strengthField->isHidden());
     QCOMPARE(strengthField->toolTip(),
              QString("Strength of the method. Default value is %1.").arg(QLocale().toString(entry.defaultValue)));
   }

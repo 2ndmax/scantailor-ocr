@@ -22,7 +22,6 @@ class EnhancementPanel : public QWidget {
   enum class Inactive { Hide, Disable };
   void load(const ColorCommonOptions& options, Inactive inactive);
   void save(ColorCommonOptions& options) const;
-  int fieldIndent() const;
 
  signals:
   void edited(bool delay);

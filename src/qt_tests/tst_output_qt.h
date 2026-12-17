@@ -14,7 +14,8 @@ class TestOutputQt : public QObject {
   void testThumbnailOfPage();
   void testTabbedImageViewEmptyRectAndZeroScrollBar();
   void testDewarpingViewDeleteKeyEmitsChangeAndNullptrSplineSafe();
-  void testBinarizationUpdateUiStopsDelayedTimer();
+  void testBinarizationPageSwitchStopsDelayedReload();
+  void testBinarizationPreservesUneditedValues();
   void testOutputToggles();
   void testMixedIllumination();
   void testSharedOutputPanels();

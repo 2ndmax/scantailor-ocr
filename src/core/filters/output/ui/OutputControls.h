@@ -20,7 +20,6 @@
 
 #include "../ColorParams.h"
 #include "../OutputOptions.h"
-#include "BinarizationMethods.h"
 #include "CoreUtils.h"
 #include "WidgetUtils.h"
 
@@ -29,25 +28,12 @@ namespace output::controls {
 // Both DefaultParamsDialog and output::OptionsWidget expose identically named UI widgets for Output settings.
 template <typename Form>
 void setupCommonControls(Form& ui) {
-  fillBinarizationMethodBox(ui.thresholdMethodBox);
-
   // Common resolutions; others can be typed in.
   for (const int dpi : {300, 400, 600, 1200}) {
     ui.dpiSelector->addItem(core::CoreUtils::dpiText(dpi));
   }
   ui.dpiSelector->setValidator(core::WidgetUtils::createDpiValidator(ui.dpiSelector));
   core::WidgetUtils::setDpiFieldWidth(ui.dpiSelector);
-
-  ui.binarizationOptions->setContentsMargins(ui.denoisingOptions->fieldIndent(), 0, 0, 0);
-  core::WidgetUtils::setNumberFieldWidth(ui.coloredDimmingSB, -100, 0);
-}
-
-template <typename Form>
-void loadBinarization(Form& ui, const BlackWhiteOptions& blackWhite) {
-  ui.savitzkyGolaySmoothingCB->setChecked(blackWhite.isSavitzkyGolaySmoothingEnabled());
-  ui.morphologicalSmoothingCB->setChecked(blackWhite.isMorphologicalSmoothingEnabled());
-  ui.coloredDimmingSB->setValue(blackWhite.getColoredDimming());
-  ui.thresholdMethodBox->setCurrentIndex(ui.thresholdMethodBox->findData(blackWhite.getBinarizationMethod()));
 }
 
 template <typename Form>
@@ -62,8 +48,6 @@ void displayColorMode(Form& ui, const ColorMode colorMode) {
   ui.splittingOptions->setEnabled(splittingOptionsVisible);
 
   ui.fillingOptions->setColorMode(colorMode);
-  ui.savitzkyGolaySmoothingCB->setEnabled(thresholdOptionsVisible);
-  ui.morphologicalSmoothingCB->setEnabled(thresholdOptionsVisible);
 }
 
 template <typename Form>

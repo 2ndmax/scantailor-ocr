@@ -25,7 +25,6 @@ class DistortionModel;
 
 namespace output {
 class ApplyParamsDialog;
-class OptionsWidgetBinarization;
 class PhotoAdjustments;
 class PhotoAdjustmentsControls;
 class Settings;
@@ -72,8 +71,6 @@ class OptionsWidget : public PageOptionsWidget, private Ui::OptionsWidget {
 
   void reloadAndInvalidateThumbnail();
 
-  void updateBinarizationOptionsDisplay(int idx);
-
   void reloadIfNecessary();
 
   void commitPhotoAdjustments(const PhotoAdjustments& adjustments);
@@ -83,9 +80,6 @@ class OptionsWidget : public PageOptionsWidget, private Ui::OptionsWidget {
 
   template <typename PerPage>
   void applyToPages(const std::set<PageId>& pages, PerPage&& perPage);
-
-  template <typename Mutator>
-  void mutateBlackWhite(Mutator&& mutator, bool delay = false);
 
   template <typename Mutator>
   void mutateColorCommon(Mutator&& mutator, bool delay = false);
@@ -104,8 +98,6 @@ class OptionsWidget : public PageOptionsWidget, private Ui::OptionsWidget {
 
   void handleDespeckleLevelChange(double level, bool delay = false);
 
-  void selectBinarizationPanel(BinarizationMethod method);
-
   void requestReloadNow();
 
   void pagesChanged(const std::set<PageId>& pages);
@@ -117,11 +109,6 @@ class OptionsWidget : public PageOptionsWidget, private Ui::OptionsWidget {
   void updateDewarpingDisplay();
 
   void updateProcessingDisplay();
-
-  void addOptionsWidgetBinarization(OptionsWidgetBinarization* widget);
-
-  /** Shows the stored values in the option widgets of all binarization methods. */
-  void updateBinarizationWidgets();
 
   void setupUiConnections() override;
 
@@ -137,6 +124,7 @@ class OptionsWidget : public PageOptionsWidget, private Ui::OptionsWidget {
   std::shared_ptr<LastImageViewTab> m_lastTab;
   // A member, so it stops with the widget: no delayed reload fires after the widget is gone.
   QTimer m_delayedReloadRequest;
+  bool m_invalidateOnReload = false;
   bool m_checkingDpi = false;
   PhotoAdjustmentsControls* m_photoAdjustmentsControls = nullptr;
 

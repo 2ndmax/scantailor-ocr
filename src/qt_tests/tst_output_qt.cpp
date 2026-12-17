@@ -19,13 +19,12 @@
 #include <filters/output/OutputParams.h>
 #include <filters/output/Settings.h>
 #include <filters/output/ui/ApplyParamsDialog.h>
+#include <filters/output/ui/BinarizationPanel.h>
 #include <filters/output/ui/DespeckleView.h>
 #include <filters/output/ui/DewarpingView.h>
 #include <filters/output/ui/FillZoneEditor.h>
 #include <filters/output/ui/ImageView.h>
 #include <filters/output/ui/OptionsWidget.h>
-#include <filters/output/ui/OptionsWidgetBinarizationLocal.h>
-#include <filters/output/ui/OptionsWidgetBinarizationOtsu.h>
 #include <filters/output/ui/OutputPanels.h>
 #include <filters/output/ui/PictureZoneEditor.h>
 #include <filters/output/ui/TabbedImageView.h>
@@ -44,7 +43,6 @@
 #include <QShortcut>
 #include <QSignalSpy>
 #include <QSpinBox>
-#include <QStackedWidget>
 #include <QtTest/QtTest>
 #include <cmath>
 #include <memory>
@@ -233,51 +231,87 @@ void TestOutputQt::testDewarpingViewDeleteKeyEmitsChangeAndNullptrSplineSafe() {
   QCOMPARE(changedCount, 1);
 }
 
-void TestOutputQt::testBinarizationUpdateUiStopsDelayedTimer() {
-  // P8-13: Switching pages within 750 ms must cancel the delayed state-change timer in binarization subwidgets.
+void TestOutputQt::testBinarizationPageSwitchStopsDelayedReload() {
   auto settings = std::make_shared<Settings>();
-  const PageId page1(ImageId(QStringLiteral("p1.png")));
-  const PageId page2(ImageId(QStringLiteral("p2.png")));
-
-  {
-    OptionsWidgetBinarizationOtsu otsu(settings);
-    int stateChangedCount = 0;
-    QObject::connect(&otsu, &OptionsWidgetBinarization::stateChanged, [&stateChangedCount]() { ++stateChangedCount; });
-    otsu.updateUi(page1);
-    auto* deltaSpin = otsu.findChild<QDoubleSpinBox*>(QStringLiteral("otsuDelta"));
-    QVERIFY(deltaSpin != nullptr);
-    deltaSpin->setValue(12.0);
-    otsu.updateUi(page2);
-    QTest::qWait(850);
-    QCOMPARE(stateChangedCount, 0);
+  const PageId first(ImageId("first.png"));
+  const PageId second(ImageId("second.png"));
+  OptionsWidget widget(settings, std::make_shared<ProcessingOptions>(), PageSelectionAccessor(nullptr),
+                       std::make_shared<LastImageViewTab>());
+  widget.preUpdateUI(first);
+  auto* box = widget.findChild<QComboBox*>("thresholdMethodBox");
+  auto* delta = widget.findChild<QSpinBox*>("methodDelta");
+  auto* window = widget.findChild<QSpinBox*>("methodWindowSize");
+  auto* coef = widget.findChild<QDoubleSpinBox*>("methodCoef");
+  QVERIFY(box && delta && window && coef);
+  QSignalSpy reloads(&widget, &FilterOptionsWidget::reloadRequested);
+  for (auto method : {T_OTSU, T_SAUVOLA}) {
+    box->setCurrentIndex(box->findData(method));
+    reloads.clear();
+    delta->setValue(method == T_OTSU ? 12 : 8);
+    if (method == T_SAUVOLA) {
+      window->setValue(51);
+      coef->setValue(0.42);
+    }
+    QVERIFY(widget.hasPendingReload());
+    widget.preUpdateUI(second);
+    QVERIFY(!widget.hasPendingReload());
+    QVERIFY(settings->isParamsNull(second));
+    widget.preUpdateUI(first);
+    QCOMPARE(delta->value(), method == T_OTSU ? 12 : 8);
+    QTest::qWait(OptionsWidget::RELOAD_DELAY_MS + 100);
+    QCOMPARE(reloads.count(), 0);
   }
+  const auto bw = settings->getParams(first).colorParams().blackWhiteOptions();
+  QCOMPARE(bw.values(T_OTSU).thresholdAdjustment, 12);
+  QCOMPARE(bw.values(T_SAUVOLA).thresholdAdjustment, 8);
+  QCOMPARE(window->value(), 51);
+  QCOMPARE(coef->value(), 0.42);
+  QCOMPARE(bw.values(T_SAUVOLA).windowSize, 51);
+  QCOMPARE(bw.values(T_SAUVOLA).coef, 0.42);
+  QSignalSpy thumbnails(&widget, qOverload<const PageId&>(&FilterOptionsWidget::invalidateThumbnail));
+  delta->stepUp();
+  window->stepUp();
+  QTRY_COMPARE(reloads.count(), 1);
+  QCOMPARE(thumbnails.count(), 1);
+}
 
-  {
-    OptionsWidgetBinarizationLocal local(settings, T_SAUVOLA);
-    int stateChangedCount = 0;
-    QObject::connect(&local, &OptionsWidgetBinarization::stateChanged, [&stateChangedCount]() { ++stateChangedCount; });
-    local.updateUi(page1);
-    auto* deltaSpin = local.findChild<QDoubleSpinBox*>(QStringLiteral("delta"));
-    QVERIFY(deltaSpin != nullptr);
-    auto* window = local.findChild<QSpinBox*>("windowSize");
-    auto* coef = local.findChild<QDoubleSpinBox*>("coef");
-    QVERIFY(window && coef);
-    deltaSpin->setValue(8.0);
-    window->setValue(51);
-    coef->setValue(0.42);
-    const auto bw = settings->getParams(page1).colorParams().blackWhiteOptions();
-    QCOMPARE(bw.values(T_OTSU).thresholdAdjustment, 12);
-    QCOMPARE(bw.values(T_SAUVOLA).thresholdAdjustment, 8);
-    QCOMPARE(bw.values(T_SAUVOLA).windowSize, 51);
-    QCOMPARE(bw.values(T_SAUVOLA).coef, 0.42);
-    local.updateUi(page2);
-    QVERIFY(settings->isParamsNull(page2));
-    local.updateUi(page1);
-    QCOMPARE(window->value(), 51);
-    QCOMPARE(coef->value(), 0.42);
-    QTest::qWait(850);
-    QCOMPARE(stateChangedCount, 0);
-  }
+void TestOutputQt::testBinarizationPreservesUneditedValues() {
+  BinarizationPanel panel;
+  auto* box = panel.findChild<QComboBox*>("thresholdMethodBox");
+  auto* delta = panel.findChild<QSpinBox*>("methodDelta");
+  auto* window = panel.findChild<QSpinBox*>("methodWindowSize");
+  auto* coef = panel.findChild<QDoubleSpinBox*>("methodCoef");
+  QVERIFY(box && delta && window && coef);
+  BlackWhiteOptions original;
+  original.setBinarizationMethod(T_WOLF);
+  original.setValues(T_WOLF, {3, 0.123456, 123});
+  original.setColoredDimming(0.123456);
+  int edits = 0;
+  connect(&panel, &BinarizationPanel::edited, this, [&] { ++edits; });
+  panel.load(original);
+  QCOMPARE(edits, 0);
+  QCOMPARE(delta->value(), 3);
+  delta->stepUp();
+  box->setCurrentIndex(box->findData(T_OTSU));
+  QVERIFY(window->isHidden() && coef->isHidden());
+  delta->setValue(17);
+  box->setCurrentIndex(box->findData(T_WOLF));
+  QVERIFY(!window->isHidden() && !coef->isHidden());
+  QCOMPARE(delta->value(), 4);
+  QCOMPARE(edits, 4);
+
+  BlackWhiteOptions saved;
+  saved.setNormalizeIllumination(!original.normalizeIllumination());
+  saved.segmenter().enabled = true;
+  panel.save(saved);
+  QCOMPARE(saved.values(T_OTSU).thresholdAdjustment, 17);
+  QCOMPARE(saved.values(T_WOLF).coef, 0.123456);
+  QCOMPARE(saved.getColoredDimming(), original.getColoredDimming());
+  QCOMPARE(saved.normalizeIllumination(), !original.normalizeIllumination());
+  QVERIFY(saved.segmenter().enabled);
+  panel.load(original);
+  QCOMPARE(delta->value(), 3);
+  QCOMPARE(edits, 4);
 }
 
 void TestOutputQt::testOutputToggles() {
@@ -302,10 +336,13 @@ void TestOutputQt::testOutputToggles() {
   QVERIFY(!current().colorCommonOptions().fillOutsidePageBox());
   QCOMPARE(reloads, 2);
 
-  widget.coloredDimmingSB->stepUp();
+  auto* dimming = widget.findChild<QDoubleSpinBox*>("coloredDimmingSB");
+  auto* smoothing = widget.findChild<QCheckBox*>("savitzkyGolaySmoothingCB");
+  QVERIFY(dimming && smoothing);
+  dimming->stepUp();
   QVERIFY(widget.hasPendingReload());
   const bool smooth = current().blackWhiteOptions().isSavitzkyGolaySmoothingEnabled();
-  widget.savitzkyGolaySmoothingCB->click();
+  smoothing->click();
   QCOMPARE(current().blackWhiteOptions().isSavitzkyGolaySmoothingEnabled(), !smooth);
   QVERIFY(!widget.hasPendingReload());
   QCOMPARE(reloads, 3);
@@ -577,8 +614,6 @@ void TestOutputQt::testColorSegmenterNoDuplicateReloadOrCrossFieldNormalization(
 }
 
 void TestOutputQt::testOptionsWidgetSignalsNullIndexImmediateSwitchAndPostDeskew() {
-  // P8-14, P8-15, P8-16, P8-17: Dummy cleanup, -1 index safety, immediate method panel switch,
-  // blocked updateColorsDisplay / cancelled delayed reload, and AUTO -> MANUAL post-deskew reload.
   auto settings = std::make_shared<Settings>();
   auto procOpts = std::make_shared<ProcessingOptions>();
   const PageId page(ImageId(QStringLiteral("opts.png")));
@@ -586,19 +621,15 @@ void TestOutputQt::testOptionsWidgetSignalsNullIndexImmediateSwitchAndPostDeskew
   widget.preUpdateUI(page);
 
   auto* methodBox = widget.findChild<QComboBox*>(QStringLiteral("thresholdMethodBox"));
-  auto* methodPanels = widget.findChild<QStackedWidget*>(QStringLiteral("binarizationOptions"));
-  QVERIFY(methodBox != nullptr);
-  QVERIFY(methodPanels != nullptr);
-  QCOMPARE(methodPanels->count(), int(BlackWhiteOptions::METHOD_COUNT));
-
-  // P8-15: updateBinarizationOptionsDisplay(-1) must not crash.
-  widget.updateBinarizationOptionsDisplay(-1);
+  auto* coef = widget.findChild<QDoubleSpinBox*>("methodCoef");
+  QVERIFY(methodBox && coef);
+  QCOMPARE(methodBox->count(), int(BlackWhiteOptions::METHOD_COUNT));
 
   int reloadCount = 0;
   QObject::connect(&widget, &FilterOptionsWidget::reloadRequested, [&reloadCount]() { ++reloadCount; });
 
-  // P8-14 & P8-15: Immediate reload stops any pending delayed reload, and thresholdMethodChanged switches panel right
-  // away.
+  methodBox->setCurrentIndex(-1);
+  QCOMPARE(reloadCount, 0);
   auto* dimming = widget.findChild<QDoubleSpinBox*>(QStringLiteral("coloredDimmingSB"));
   QVERIFY(dimming != nullptr);
   dimming->setValue(0.5);
@@ -607,7 +638,8 @@ void TestOutputQt::testOptionsWidgetSignalsNullIndexImmediateSwitchAndPostDeskew
   const int wolfIdx = methodBox->findData(int(T_WOLF));
   QVERIFY(wolfIdx >= 0);
   methodBox->setCurrentIndex(wolfIdx);
-  QCOMPARE(static_cast<OptionsWidgetBinarization*>(methodPanels->currentWidget())->method(), T_WOLF);
+  QVERIFY(!coef->isHidden());
+  QCOMPARE(settings->getParams(page).colorParams().blackWhiteOptions().getBinarizationMethod(), T_WOLF);
   QCOMPARE(reloadCount, 1);
   QVERIFY(!widget.m_delayedReloadRequest.isActive());
 

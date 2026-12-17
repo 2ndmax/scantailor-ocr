@@ -54,10 +54,6 @@ class DefaultParamsDialog : public QDialog, private Ui::DefaultParamsDialog {
 
   void colorModeChanged(output::ColorMode colorMode);
 
-  void thresholdMethodChanged(int idx);
-
-  void showMethodValues();
-
   void dpiSelectionChanged();
 
   void despeckleToggled(bool checked);
@@ -65,8 +61,6 @@ class DefaultParamsDialog : public QDialog, private Ui::DefaultParamsDialog {
   void despeckleSliderValueChanged(int value);
 
  private:
-  output::BlackWhiteOptions::MethodValues methodValuesInFields() const;
-
   void updateFixOrientationDisplay(const DefaultParams::FixOrientationParams& params);
 
   void updatePageSplitDisplay(const DefaultParams::PageSplitParams& params);
@@ -111,18 +105,12 @@ class DefaultParamsDialog : public QDialog, private Ui::DefaultParamsDialog {
 
   void fitToContents();
 
-  void updateBinarizationPageSizes();
-
   std::unique_ptr<page_layout::LayoutControls> m_layout;
   OrthogonalRotation m_orthogonalRotation;
   // The output resolution shown before the current editing, restored after an invalid value.
   int m_outputDpi = 600;
   bool m_checkingDpi = false;
   bool m_fittedToContents = false;
-  // The binarization method shown, to know which one the selector switches from.
-  int m_binarizationMethod = 0;
-  // The values of all binarization methods; those of the method shown are current only in the fields.
-  output::BlackWhiteOptions m_methodValues;
   Units m_currentUnits;
   std::unique_ptr<ProjectProfile> m_loadedProfile;
   QString m_shownDefaults;

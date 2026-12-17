@@ -231,82 +231,82 @@ ScanTailor OCR läuft weiter. Speichern Sie Ihr Projekt zur Sicherheit unter ein
 <context>
     <name>BinarizationMethods</name>
     <message>
-        <location filename="../core/filters/output/ui/BinarizationMethods.cpp" line="21"/>
+        <location filename="../core/filters/output/ui/BinarizationPanel.cpp" line="24"/>
         <source>One threshold for the whole page. Fast; suited to clean pages with even lighting.</source>
         <translation>Ein Schwellwert für die ganze Seite. Schnell; für saubere, gleichmäßig beleuchtete Seiten.</translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/BinarizationMethods.cpp" line="25"/>
+        <location filename="../core/filters/output/ui/BinarizationPanel.cpp" line="28"/>
         <source>Local threshold from the mean and the contrast around each pixel. A good general choice for printed text.</source>
         <translation>Örtlicher Schwellwert aus Mittelwert und Kontrast um jedes Pixel. Eine gute Wahl für gedruckten Text.</translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/BinarizationMethods.cpp" line="29"/>
+        <location filename="../core/filters/output/ui/BinarizationPanel.cpp" line="32"/>
         <source>A variant of Sauvola for low contrast, with a lower and an upper bound.</source>
         <translation>Eine Variante von Sauvola für geringen Kontrast, mit unterer und oberer Grenze.</translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/BinarizationMethods.cpp" line="31"/>
+        <location filename="../core/filters/output/ui/BinarizationPanel.cpp" line="34"/>
         <source>Wolf combined with the contrast measure of Singh.</source>
         <translation>Wolf, kombiniert mit dem Kontrastmaß von Singh.</translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/BinarizationMethods.cpp" line="33"/>
+        <location filename="../core/filters/output/ui/BinarizationPanel.cpp" line="36"/>
         <source>Local threshold with windows that adapt to the content.</source>
         <translation>Örtlicher Schwellwert mit Fenstern, die sich dem Inhalt anpassen.</translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/BinarizationMethods.cpp" line="35"/>
+        <location filename="../core/filters/output/ui/BinarizationPanel.cpp" line="38"/>
         <source>Compares each pixel with the mean of its surroundings. Simple and fast.</source>
         <translation>Vergleicht jedes Pixel mit dem Mittelwert seiner Umgebung. Einfach und schnell.</translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/BinarizationMethods.cpp" line="38"/>
+        <location filename="../core/filters/output/ui/BinarizationPanel.cpp" line="41"/>
         <source>Threshold from the gradients of the page.</source>
         <translation>Schwellwert aus den Helligkeitsverläufen der Seite.</translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/BinarizationMethods.cpp" line="40"/>
+        <location filename="../core/filters/output/ui/BinarizationPanel.cpp" line="43"/>
         <source>Strengthens the edges of the letters against their surroundings before the threshold.</source>
         <translation>Verstärkt vor dem Schwellwert die Kanten der Buchstaben gegenüber ihrer Umgebung.</translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/BinarizationMethods.cpp" line="44"/>
+        <location filename="../core/filters/output/ui/BinarizationPanel.cpp" line="47"/>
         <source>Divides by a blurred copy of the page before the threshold, which evens out the paper.</source>
         <translation>Teilt vor dem Schwellwert durch eine weichgezeichnete Kopie der Seite, was das Papier ausgleicht.</translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/BinarizationMethods.cpp" line="47"/>
+        <location filename="../core/filters/output/ui/BinarizationPanel.cpp" line="50"/>
         <source>EdgePlus and BlurDiv combined.</source>
         <translation>EdgePlus und BlurDiv zusammen.</translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/BinarizationMethods.cpp" line="49"/>
+        <location filename="../core/filters/output/ui/BinarizationPanel.cpp" line="52"/>
         <source>Estimates the paper first, then thresholds by the distance to it. For yellowed, stained or unevenly lit pages.</source>
         <translation>Schätzt zuerst das Papier und setzt den Schwellwert nach dem Abstand dazu. Für vergilbte, fleckige oder ungleichmäßig beleuchtete Seiten.</translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/BinarizationMethods.cpp" line="53"/>
+        <location filename="../core/filters/output/ui/BinarizationPanel.cpp" line="56"/>
         <source>A variant of Niblack with little noise on empty paper. For faint print on old documents.</source>
         <translation>Eine Variante von Niblack mit wenig Rauschen auf leerem Papier. Für schwachen Druck auf alten Vorlagen.</translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/BinarizationMethods.cpp" line="57"/>
+        <location filename="../core/filters/output/ui/BinarizationPanel.cpp" line="60"/>
         <source>Local threshold from the mean and the local contrast, computed quickly.</source>
         <translation>Örtlicher Schwellwert aus Mittelwert und örtlichem Kontrast, schnell berechnet.</translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/BinarizationMethods.cpp" line="60"/>
+        <location filename="../core/filters/output/ui/BinarizationPanel.cpp" line="63"/>
         <source>Finds dark letters against a brighter surround, hardly affected by shadows, for example near the spine.</source>
         <translation>Findet dunkle Buchstaben vor hellerer Umgebung, kaum gestört durch Schatten, etwa am Bund.</translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/BinarizationMethods.cpp" line="64"/>
+        <location filename="../core/filters/output/ui/BinarizationPanel.cpp" line="67"/>
         <source>Combines thresholds over several window sizes. For pages with text of very different sizes.</source>
         <translation>Verbindet Schwellwerte aus mehreren Fenstergrößen. Für Seiten mit sehr unterschiedlich großer Schrift.</translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/BinarizationMethods.cpp" line="79"/>
+        <location filename="../core/filters/output/ui/BinarizationPanel.cpp" line="81"/>
         <source>Strength of the method. Default value is %1.</source>
         <translation>Stärke des Verfahrens. Standardwert ist %1.</translation>
     </message>
@@ -1664,16 +1664,6 @@ ScanTailor OCR läuft weiter. Speichern Sie Ihr Projekt zur Sicherheit unter ein
         <translation>Seiten- und Inhaltsbereich</translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2165"/>
-        <source>Savitzky-Golay smoothing</source>
-        <translation>Savitzky-Golay-Glättung</translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2175"/>
-        <source>Morphological smoothing</source>
-        <translation>Morphologische Glättung</translation>
-    </message>
-    <message>
         <location filename="../app/DefaultParamsDialog.ui" line="827"/>
         <source>Angle:</source>
         <translation>Winkel:</translation>
@@ -1689,31 +1679,9 @@ ScanTailor OCR läuft weiter. Speichern Sie Ihr Projekt zur Sicherheit unter ein
         <translation>Wie „Automatisch“ den Winkel neuer Seiten findet: aus den Zeilen des Inhalts oder aus der oberen Seitenkante (empfohlen für Buchscans mit dunklem Hintergrund).</translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1821"/>
-        <source>Threshold</source>
-        <translation>Schwellwert</translation>
-    </message>
-    <message>
         <location filename="../app/DefaultParamsDialog.ui" line="570"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="1836"/>
         <source>Method:</source>
         <translation>Verfahren:</translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1886"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="1935"/>
-        <source>Delta:</source>
-        <translation>Delta:</translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1971"/>
-        <source>The dimensions of a pixel neighborhood to consider.</source>
-        <translation>Die Größe der Pixelumgebung, die berücksichtigt werden soll.</translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1961"/>
-        <source>Window size:</source>
-        <translation>Fenstergröße:</translation>
     </message>
     <message>
         <location filename="../app/DefaultParamsDialog.ui" line="206"/>
@@ -1764,12 +1732,6 @@ ScanTailor OCR läuft weiter. Speichern Sie Ihr Projekt zur Sicherheit unter ein
         <location filename="../app/DefaultParamsDialog.ui" line="1409"/>
         <source>Detect the content box automatically.</source>
         <translation>Erkennt den Inhaltsbereich automatisch.</translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1833"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="1843"/>
-        <source>How the page is converted to black and white. Otsu uses one threshold for the whole page; the other methods adapt it to each area of the page, which helps with uneven lighting.</source>
-        <translation>Wie die Seite in Schwarz-Weiß umgewandelt wird. Otsu verwendet einen Schwellwert für die ganze Seite; die anderen Verfahren passen ihn jedem Bereich der Seite an, was bei ungleichmäßiger Beleuchtung hilft.</translation>
     </message>
     <message>
         <location filename="../app/DefaultParamsDialog.ui" line="1448"/>
@@ -1914,95 +1876,37 @@ ScanTailor OCR läuft weiter. Speichern Sie Ihr Projekt zur Sicherheit unter ein
         <translation>Ausgabegröße</translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1883"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="1893"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="1942"/>
-        <source>Shifts the threshold: positive values make the letters thicker and darker, negative values thinner and lighter. 0 keeps the threshold the method computes.</source>
-        <translation>Verschiebt den Schwellwert: Positive Werte machen die Schrift dicker und dunkler, negative dünner und heller. 0 behält den Schwellwert bei, den das Verfahren berechnet.</translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1987"/>
-        <source>Coefficient:</source>
-        <translation>Koeffizient:</translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2046"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="2056"/>
-        <source>Colored pixels before the conversion to black and white: positive values darken them, so colored text becomes black; negative values lighten them, so colored stamps or highlighter marks disappear. The more saturated a color, the stronger the effect. 0 changes nothing.</source>
-        <translation>Farbige Pixel vor der Umwandlung in Schwarz-Weiß: Positive Werte dunkeln sie ab, sodass farbiger Text schwarz wird; negative Werte hellen sie auf, sodass farbige Stempel oder Textmarker verschwinden. Je kräftiger eine Farbe, desto stärker die Wirkung. 0 ändert nichts.</translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2049"/>
-        <source>Colored:</source>
-        <translation>Farbiges:</translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2081"/>
-        <source>Pixels darker than the lower bound always become black, pixels lighter than the upper bound always white, whatever the method computes. 1 and 254 leave the method alone.</source>
-        <translation>Pixel, die dunkler als die untere Grenze sind, werden immer schwarz, Pixel, die heller als die obere Grenze sind, immer weiß, gleich was das Verfahren berechnet. 1 und 254 lassen das Verfahren unverändert.</translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2084"/>
-        <source>Bounds:</source>
-        <translation>Grenzen:</translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2091"/>
-        <source>Pixels darker than this always become black.</source>
-        <translation>Dunklere Pixel werden immer schwarz.</translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2110"/>
-        <source>to</source>
-        <translation>bis</translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2117"/>
-        <source>Pixels lighter than this always become white.</source>
-        <translation>Hellere Pixel werden immer weiß.</translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2162"/>
-        <source>Smooths the grayscale image before the conversion to black and white, for smoother letter edges.</source>
-        <translation>Glättet das Graustufenbild vor der Umwandlung in Schwarz-Weiß, für glattere Buchstabenkanten.</translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2172"/>
-        <source>Smooths the edges of the black and white result: single pixels sticking out or missing at the edges of the letters are removed or filled.</source>
-        <translation>Glättet die Kanten des Schwarz-Weiß-Ergebnisses: Einzelne überstehende oder fehlende Pixel an den Rändern der Buchstaben werden entfernt oder ergänzt.</translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2207"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1829"/>
         <source>Output Resolution</source>
         <translation>Ausgabeauflösung</translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2219"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1841"/>
         <source>Resolution:</source>
         <translation>Auflösung:</translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2226"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1848"/>
         <source>Common resolutions; others between 72 and 1200 DPI can be typed in.</source>
         <translation>Übliche Auflösungen; andere zwischen 72 und 1200 DPI lassen sich eintippen.</translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2255"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1877"/>
         <source>Splitting</source>
         <translation>Aufteilung</translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2283"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1905"/>
         <source>Despeckling</source>
         <translation>Fleckenentfernung</translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2294"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1916"/>
         <source>Removes small specks, such as dust and dirt, from the black and white result. The slider sets how strongly.</source>
         <translation>Entfernt kleine Flecken wie Staub und Schmutz aus dem Schwarz-Weiß-Ergebnis. Der Regler bestimmt, wie stark.</translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2388"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2010"/>
         <source>Dewarping</source>
         <translation>Entzerrung</translation>
     </message>
@@ -2023,12 +1927,12 @@ ScanTailor OCR läuft weiter. Speichern Sie Ihr Projekt zur Sicherheit unter ein
         <translation>Benutzerdefiniert</translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.cpp" line="64"/>
+        <location filename="../app/DefaultParamsDialog.cpp" line="63"/>
         <source>Edges</source>
         <translation>Kanten</translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.cpp" line="65"/>
+        <location filename="../app/DefaultParamsDialog.cpp" line="64"/>
         <source>Spine line</source>
         <translation>Bundlinie</translation>
     </message>
@@ -2038,32 +1942,32 @@ ScanTailor OCR läuft weiter. Speichern Sie Ihr Projekt zur Sicherheit unter ein
         <translation>Standard</translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.cpp" line="547"/>
+        <location filename="../app/DefaultParamsDialog.cpp" line="484"/>
         <source>TIFF Compression</source>
         <translation>TIFF-Komprimierung</translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.cpp" line="566"/>
+        <location filename="../app/DefaultParamsDialog.cpp" line="503"/>
         <source>Formats</source>
         <translation>Formate</translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.cpp" line="571"/>
+        <location filename="../app/DefaultParamsDialog.cpp" line="508"/>
         <source>PDF Compression</source>
         <translation>PDF-Komprimierung</translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.cpp" line="568"/>
+        <location filename="../app/DefaultParamsDialog.cpp" line="505"/>
         <source>Text Recognition (OCR)</source>
         <translation>Texterkennung (OCR)</translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.cpp" line="576"/>
+        <location filename="../app/DefaultParamsDialog.cpp" line="513"/>
         <source>Export</source>
         <translation>Exportieren</translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2297"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1919"/>
         <source>Despeckle</source>
         <translation>Flecken entfernen</translation>
     </message>
@@ -6289,6 +6193,106 @@ Ohne Internetverbindung lassen sich die installierten Sprachen weiterhin verwend
     </message>
 </context>
 <context>
+    <name>output::BinarizationPanel</name>
+    <message>
+        <location filename="../core/filters/output/ui/BinarizationPanel.ui" line="21"/>
+        <source>Threshold</source>
+        <translation>Schwellwert</translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/BinarizationPanel.ui" line="33"/>
+        <location filename="../core/filters/output/ui/BinarizationPanel.ui" line="43"/>
+        <source>How the page is converted to black and white. Otsu uses one threshold for the whole page; the other methods adapt it to each area of the page, which helps with uneven lighting.</source>
+        <translation>Wie die Seite in Schwarz-Weiß umgewandelt wird. Otsu verwendet einen Schwellwert für die ganze Seite; die anderen Verfahren passen ihn jedem Bereich der Seite an, was bei ungleichmäßiger Beleuchtung hilft.</translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/BinarizationPanel.ui" line="36"/>
+        <source>Method:</source>
+        <translation>Verfahren:</translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/BinarizationPanel.ui" line="70"/>
+        <source>Delta:</source>
+        <translation>Delta:</translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/BinarizationPanel.ui" line="77"/>
+        <source>Shifts the threshold: positive values make the letters thicker and darker, negative values thinner and lighter. 0 keeps the threshold the method computes.</source>
+        <translation>Verschiebt den Schwellwert: Positive Werte machen die Schrift dicker und dunkler, negative dünner und heller. 0 behält den Schwellwert bei, den das Verfahren berechnet.</translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/BinarizationPanel.ui" line="93"/>
+        <source>Window size:</source>
+        <translation>Fenstergröße:</translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/BinarizationPanel.ui" line="103"/>
+        <source>The dimensions of a pixel neighborhood to consider.</source>
+        <translation>Die Größe der Pixelumgebung, die berücksichtigt werden soll.</translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/BinarizationPanel.ui" line="119"/>
+        <source>Coefficient:</source>
+        <translation>Koeffizient:</translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/BinarizationPanel.ui" line="142"/>
+        <location filename="../core/filters/output/ui/BinarizationPanel.ui" line="152"/>
+        <source>Colored pixels before the conversion to black and white: positive values darken them, so colored text becomes black; negative values lighten them, so colored stamps or highlighter marks disappear. The more saturated a color, the stronger the effect. 0 changes nothing.</source>
+        <translation>Farbige Pixel vor der Umwandlung in Schwarz-Weiß: Positive Werte dunkeln sie ab, sodass farbiger Text schwarz wird; negative Werte hellen sie auf, sodass farbige Stempel oder Textmarker verschwinden. Je kräftiger eine Farbe, desto stärker die Wirkung. 0 ändert nichts.</translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/BinarizationPanel.ui" line="145"/>
+        <source>Colored:</source>
+        <translation>Farbiges:</translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/BinarizationPanel.ui" line="177"/>
+        <source>Pixels darker than the lower bound always become black, pixels lighter than the upper bound always white, whatever the method computes. 1 and 254 leave the method alone.</source>
+        <translation>Pixel, die dunkler als die untere Grenze sind, werden immer schwarz, Pixel, die heller als die obere Grenze sind, immer weiß, gleich was das Verfahren berechnet. 1 und 254 lassen das Verfahren unverändert.</translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/BinarizationPanel.ui" line="180"/>
+        <source>Bounds:</source>
+        <translation>Grenzen:</translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/BinarizationPanel.ui" line="187"/>
+        <source>Pixels darker than this always become black.</source>
+        <translation>Dunklere Pixel werden immer schwarz.</translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/BinarizationPanel.ui" line="206"/>
+        <source>to</source>
+        <translation>bis</translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/BinarizationPanel.ui" line="213"/>
+        <source>Pixels lighter than this always become white.</source>
+        <translation>Hellere Pixel werden immer weiß.</translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/BinarizationPanel.ui" line="258"/>
+        <source>Smooths the grayscale image before the conversion to black and white, for smoother letter edges.</source>
+        <translation>Glättet das Graustufenbild vor der Umwandlung in Schwarz-Weiß, für glattere Buchstabenkanten.</translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/BinarizationPanel.ui" line="261"/>
+        <source>Savitzky-Golay smoothing</source>
+        <translation>Savitzky-Golay-Glättung</translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/BinarizationPanel.ui" line="268"/>
+        <source>Smooths the edges of the black and white result: single pixels sticking out or missing at the edges of the letters are removed or filled.</source>
+        <translation>Glättet die Kanten des Schwarz-Weiß-Ergebnisses: Einzelne überstehende oder fehlende Pixel an den Rändern der Buchstaben werden entfernt oder ergänzt.</translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/BinarizationPanel.ui" line="271"/>
+        <source>Morphological smoothing</source>
+        <translation>Morphologische Glättung</translation>
+    </message>
+</context>
+<context>
     <name>output::ColorModePanel</name>
     <message>
         <location filename="../core/filters/output/ui/ColorModePanel.ui" line="21"/>
@@ -6884,17 +6888,17 @@ Keine: Jeder Buchstabe behält seine eigene Durchschnittsfarbe. Tontrennung: fes
 <context>
     <name>output::OptionsWidget</name>
     <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.cpp" line="132"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.cpp" line="96"/>
         <source>TIFF Compression</source>
         <translation>TIFF-Komprimierung</translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.cpp" line="135"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.cpp" line="99"/>
         <source>Compression of the TIFF files in the output folder. Applies to the whole project. The PDF is compressed separately, so this doesn&apos;t change it. After a change, the output is created again: the current page right away, the other pages during the next batch processing.</source>
         <translation>Komprimierung der TIFF-Dateien im Ausgabeordner. Gilt für das ganze Projekt. Das PDF wird eigenständig komprimiert und ändert sich dadurch nicht. Nach einer Änderung wird die Ausgabe neu erzeugt: die aktuelle Seite sofort, die übrigen Seiten bei der nächsten Stapelverarbeitung.</translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.cpp" line="501"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.cpp" line="409"/>
         <source>Detect Color Mode</source>
         <translation>Farbmodus erkennen</translation>
     </message>
@@ -6979,43 +6983,43 @@ Keine: Jeder Buchstabe behält seine eigene Durchschnittsfarbe. Tontrennung: fes
         <translation>Positive Werte machen die dunkelsten Töne heller, negative tiefer.</translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.cpp" line="676"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.cpp" line="575"/>
         <source>Apply Photo Adjustments</source>
         <translation>Fotoanpassungen anwenden</translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.cpp" line="693"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.cpp" line="592"/>
         <source>Apply Content</source>
         <translation>Inhalt anwenden</translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/OutputControls.h" line="105"/>
+        <location filename="../core/filters/output/ui/OutputControls.h" line="89"/>
         <source>The resolution must be between 72 and 1200 DPI.</source>
         <translation>Die Auflösung muss zwischen 72 und 1200 DPI liegen.</translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.cpp" line="644"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.cpp" line="537"/>
         <source>Apply Output Resolution</source>
         <translation>Ausgabeauflösung anwenden</translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.cpp" line="664"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.cpp" line="557"/>
         <source>Apply Splitting</source>
         <translation>Aufteilung anwenden</translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.cpp" line="590"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.cpp" line="483"/>
         <source>Apply Dewarping</source>
         <translation>Entzerrung anwenden</translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.cpp" line="626"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.cpp" line="519"/>
         <source>Apply Despeckling</source>
         <translation>Fleckenentfernung anwenden</translation>
     </message>
     <message>
         <location filename="../core/filters/output/ui/OptionsWidget.ui" line="26"/>
-        <location filename="../core/filters/output/ui/OutputControls.h" line="104"/>
+        <location filename="../core/filters/output/ui/OutputControls.h" line="88"/>
         <source>Output Resolution</source>
         <translation>Ausgabeauflösung</translation>
     </message>
@@ -7023,26 +7027,6 @@ Keine: Jeder Buchstabe behält seine eigene Durchschnittsfarbe. Tontrennung: fes
         <location filename="../core/filters/output/ui/OptionsWidget.ui" line="403"/>
         <source>Mode</source>
         <translation>Modus</translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="619"/>
-        <source>Savitzky-Golay smoothing</source>
-        <translation>Savitzky-Golay-Glättung</translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="629"/>
-        <source>Morphological smoothing</source>
-        <translation>Morphologische Glättung</translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="442"/>
-        <source>Threshold</source>
-        <translation>Schwellwert</translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="457"/>
-        <source>Method:</source>
-        <translation>Verfahren:</translation>
     </message>
     <message>
         <location filename="../core/filters/output/ui/OptionsWidget.ui" line="130"/>
@@ -7076,58 +7060,6 @@ Keine: Jeder Buchstabe behält seine eigene Durchschnittsfarbe. Tontrennung: fes
         <translation>Bilder ab:</translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="454"/>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="464"/>
-        <source>How the page is converted to black and white. Otsu uses one threshold for the whole page; the other methods adapt it to each area of the page, which helps with uneven lighting.</source>
-        <translation>Wie die Seite in Schwarz-Weiß umgewandelt wird. Otsu verwendet einen Schwellwert für die ganze Seite; die anderen Verfahren passen ihn jedem Bereich der Seite an, was bei ungleichmäßiger Beleuchtung hilft.</translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="500"/>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="510"/>
-        <source>Colored pixels before the conversion to black and white: positive values darken them, so colored text becomes black; negative values lighten them, so colored stamps or highlighter marks disappear. The more saturated a color, the stronger the effect. 0 changes nothing.</source>
-        <translation>Farbige Pixel vor der Umwandlung in Schwarz-Weiß: Positive Werte dunkeln sie ab, sodass farbiger Text schwarz wird; negative Werte hellen sie auf, sodass farbige Stempel oder Textmarker verschwinden. Je kräftiger eine Farbe, desto stärker die Wirkung. 0 ändert nichts.</translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="503"/>
-        <source>Colored:</source>
-        <translation>Farbiges:</translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="535"/>
-        <source>Pixels darker than the lower bound always become black, pixels lighter than the upper bound always white, whatever the method computes. 1 and 254 leave the method alone.</source>
-        <translation>Pixel, die dunkler als die untere Grenze sind, werden immer schwarz, Pixel, die heller als die obere Grenze sind, immer weiß, gleich was das Verfahren berechnet. 1 und 254 lassen das Verfahren unverändert.</translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="538"/>
-        <source>Bounds:</source>
-        <translation>Grenzen:</translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="545"/>
-        <source>Pixels darker than this always become black.</source>
-        <translation>Dunklere Pixel werden immer schwarz.</translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="564"/>
-        <source>to</source>
-        <translation>bis</translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="571"/>
-        <source>Pixels lighter than this always become white.</source>
-        <translation>Hellere Pixel werden immer weiß.</translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="616"/>
-        <source>Smooths the grayscale image before the conversion to black and white, for smoother letter edges.</source>
-        <translation>Glättet das Graustufenbild vor der Umwandlung in Schwarz-Weiß, für glattere Buchstabenkanten.</translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="626"/>
-        <source>Smooths the edges of the black and white result: single pixels sticking out or missing at the edges of the letters are removed or filled.</source>
-        <translation>Glättet die Kanten des Schwarz-Weiß-Ergebnisses: Einzelne überstehende oder fehlende Pixel an den Rändern der Buchstaben werden entfernt oder ergänzt.</translation>
-    </message>
-    <message>
         <location filename="../core/filters/output/ui/OptionsWidget.ui" line="225"/>
         <source>Color Mode Detection</source>
         <translation>Farbmodus-Erkennung</translation>
@@ -7159,53 +7091,53 @@ Keine: Jeder Buchstabe behält seine eigene Durchschnittsfarbe. Tontrennung: fes
         <translation>Erkennen ...</translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="671"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="460"/>
         <source>Applies the color mode and the other settings of this panel to other pages; either part can be chosen.</source>
         <translation>Überträgt den Farbmodus und die weiteren Einstellungen dieser Gruppe auf andere Seiten; beide Teile lassen sich einzeln wählen.</translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="955"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="744"/>
         <source>Adjusts the pictures after processing, like a photo editor. In mixed mode only the picture zones are changed, the text stays black and white. Not used in black and white mode.</source>
         <translation>Passt die Bilder nach der Verarbeitung an, wie ein Bildbearbeitungsprogramm. Im Farbmodus „Gemischt“ werden nur die Bildzonen verändert, der Text bleibt schwarz-weiß. Im Farbmodus „Schwarz-Weiß“ ohne Wirkung.</translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="958"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="747"/>
         <source>Photo Adjustments</source>
         <translation>Fotoanpassungen</translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="979"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="768"/>
         <source>Color Balance</source>
         <translation>Farbbalance</translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="996"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="785"/>
         <source>Tone</source>
         <translation>Tonwerte</translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="1013"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="802"/>
         <source>Keep white</source>
         <translation>Weiß beibehalten</translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="1044"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="833"/>
         <source>Applies the photo adjustments of this page to other pages.</source>
         <translation>Überträgt die Fotoanpassungen dieser Seite auf andere Seiten.</translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="741"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="530"/>
         <source>Removes small specks, such as dust and dirt, from the black and white result. The slider sets how strongly.</source>
         <translation>Entfernt kleine Flecken wie Staub und Schmutz aus dem Schwarz-Weiß-Ergebnis. Der Regler bestimmt, wie stark.</translation>
     </message>
     <message>
         <location filename="../core/filters/output/ui/OptionsWidget.ui" line="105"/>
         <location filename="../core/filters/output/ui/OptionsWidget.ui" line="197"/>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="674"/>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="863"/>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="930"/>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="1047"/>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="1114"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="463"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="652"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="719"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="836"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="903"/>
         <source>Apply to...</source>
         <translation>Anwenden auf ...</translation>
     </message>
@@ -7235,86 +7167,44 @@ Keine: Jeder Buchstabe behält seine eigene Durchschnittsfarbe. Tontrennung: fes
         <translation>Erkennt den Farbmodus von Seiten. Die Einstellungen werden projektübergreifend gespeichert.</translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="927"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="716"/>
         <source>Applies dewarping on or off, the method, &quot;Post deskew&quot;, &quot;Even out letter widths&quot; and the depth perception of this page to other pages.</source>
         <translation>Überträgt, ob entzerrt wird, das Verfahren, „Nachträglich geraderichten“, „Buchstabenbreiten ausgleichen“ und die Tiefenwahrnehmung dieser Seite auf andere Seiten.</translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="1010"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="799"/>
         <source>Color / grayscale mode only: pure white stays white, such as a background made white. The margins are never changed.</source>
         <translation>Nur im Farbmodus „Farbe / Graustufen“: reines Weiß bleibt weiß, z. B. ein weiß gemachter Hintergrund. Die Ränder werden nie verändert.</translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="1075"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="864"/>
         <source>Splitting</source>
         <translation>Aufteilung</translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="1111"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="900"/>
         <source>Applies the splitting settings of this page to other pages.</source>
         <translation>Überträgt die Einstellungen zur Aufteilung dieser Seite auf andere Seiten.</translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="699"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="488"/>
         <source>Despeckling</source>
         <translation>Fleckenentfernung</translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="744"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="533"/>
         <source>Despeckle</source>
         <translation>Flecken entfernen</translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="860"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="649"/>
         <source>Applies the despeckling of this page to other pages.</source>
         <translation>Überträgt die Fleckenentfernung dieser Seite auf andere Seiten.</translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="888"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="677"/>
         <source>Dewarping</source>
         <translation>Entzerrung</translation>
-    </message>
-</context>
-<context>
-    <name>output::OptionsWidgetBinarizationLocal</name>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidgetBinarizationLocal.ui" line="46"/>
-        <source>Delta:</source>
-        <translation>Delta:</translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidgetBinarizationLocal.ui" line="53"/>
-        <source>Shifts the threshold: positive values make the letters thicker and darker, negative values thinner and lighter. 0 keeps the threshold the method computes.</source>
-        <translation>Verschiebt den Schwellwert: Positive Werte machen die Schrift dicker und dunkler, negative dünner und heller. 0 behält den Schwellwert bei, den das Verfahren berechnet.</translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidgetBinarizationLocal.ui" line="75"/>
-        <source>Window size:</source>
-        <translation>Fenstergröße:</translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidgetBinarizationLocal.ui" line="85"/>
-        <source>The dimensions of a pixel neighborhood to consider.</source>
-        <translation>Die Größe der Pixelumgebung, die berücksichtigt werden soll.</translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidgetBinarizationLocal.ui" line="101"/>
-        <source>Coefficient:</source>
-        <translation>Koeffizient:</translation>
-    </message>
-</context>
-<context>
-    <name>output::OptionsWidgetBinarizationOtsu</name>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidgetBinarizationOtsu.ui" line="46"/>
-        <location filename="../core/filters/output/ui/OptionsWidgetBinarizationOtsu.ui" line="56"/>
-        <source>Shifts the threshold: positive values make the letters thicker and darker, negative values thinner and lighter. 0 keeps the threshold the method computes.</source>
-        <translation>Verschiebt den Schwellwert: Positive Werte machen die Schrift dicker und dunkler, negative dünner und heller. 0 behält den Schwellwert bei, den das Verfahren berechnet.</translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidgetBinarizationOtsu.ui" line="49"/>
-        <source>Delta:</source>
-        <translation>Delta:</translation>
     </message>
 </context>
 <context>

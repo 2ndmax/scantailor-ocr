@@ -5,11 +5,7 @@
 
 #include <tiff.h>
 
-#include <QDoubleSpinBox>
-#include <QGridLayout>
 #include <QLineEdit>
-#include <QLocale>
-#include <QMessageBox>
 #include <QSignalBlocker>
 #include <QSlider>
 #include <QSpinBox>
@@ -22,11 +18,9 @@
 #include "../Settings.h"
 #include "ApplicationSettings.h"
 #include "ApplyParamsDialog.h"
-#include "BinarizationMethods.h"
+#include "BinarizationPanel.h"
 #include "ColorModeDetector.h"
 #include "CoreUtils.h"
-#include "OptionsWidgetBinarizationLocal.h"
-#include "OptionsWidgetBinarizationOtsu.h"
 #include "OutputControls.h"
 #include "OutputPanels.h"
 #include "PhotoAdjustmentsControls.h"
@@ -51,11 +45,6 @@ OptionsWidget::OptionsWidget(std::shared_ptr<Settings> settings,
   for (QSpinBox* spinBox : {colorDetectionMinColorSB, colorDetectionMinPictureSB}) {
     core::WidgetUtils::setNumberFieldWidth(spinBox, 100);
   }
-  // Fields without a unit as "-100".
-  for (QAbstractSpinBox* spinBox : std::initializer_list<QAbstractSpinBox*>{lowerBoundSB, upperBoundSB}) {
-    core::WidgetUtils::setNumberFieldWidth(spinBox, -100, 0);
-  }
-
   m_delayedReloadRequest.setSingleShot(true);
 
   despeckleSlider->setMinimum(qRound(0.5 * 10));
@@ -63,29 +52,12 @@ OptionsWidget::OptionsWidget(std::shared_ptr<Settings> settings,
 
   controls::setupCommonControls<Ui::OptionsWidget>(*this);
 
-  while (binarizationOptions->count() != 0) {
-    QWidget* dummy = binarizationOptions->widget(0);
-    binarizationOptions->removeWidget(dummy);
-    delete dummy;
-  }
-  addOptionsWidgetBinarization(new OptionsWidgetBinarizationOtsu(m_settings));
-  // One panel per method, in the order of BinarizationMethod.
-  for (int i = T_SAUVOLA; i <= T_MULTISCALE; ++i) {
-    addOptionsWidgetBinarization(new OptionsWidgetBinarizationLocal(m_settings, static_cast<BinarizationMethod>(i)));
-  }
-  QList<QGridLayout*> binarizationGrids = binarizationOptions->findChildren<QGridLayout*>();
-  binarizationGrids.append(allMethodsLayout);
-  core::WidgetUtils::alignLabelColumns(binarizationGrids);
-  updateBinarizationOptionsDisplay(binarizationOptions->currentIndex());
-
   m_photoAdjustmentsControls = new PhotoAdjustmentsControls(photoAdjustmentsPanel, colorBalanceGrid, toneGrid,
                                                             colorBalanceHeading, keepWhiteCB, this);
 
   updateDpiDisplay();
   updateColorsDisplay();
   updateDewarpingDisplay();
-
-  connect(binarizationOptions, &QStackedWidget::currentChanged, this, &OptionsWidget::updateBinarizationOptionsDisplay);
 
   setupTiffCompressionPanel();
   OptionsWidget::setupUiConnections();
@@ -99,14 +71,6 @@ void OptionsWidget::applyToPages(const std::set<PageId>& pages, PerPage&& perPag
     perPage(pageId);
   }
   pagesChanged(pages);
-}
-
-template <typename Mutator>
-void OptionsWidget::mutateBlackWhite(Mutator&& mutator, const bool delay) {
-  BlackWhiteOptions bw(m_options.colorParams.blackWhiteOptions());
-  mutator(bw);
-  m_options.colorParams.setBlackWhiteOptions(bw);
-  commitColorParams(delay);
 }
 
 template <typename Mutator>
@@ -177,6 +141,7 @@ void OptionsWidget::preUpdateUI(const PageId& pageId) {
     // A pending reload of the previous page is dropped, and so is its processing if it hasn't
     // finished, which would have updated its thumbnail.
     m_delayedReloadRequest.stop();
+    m_invalidateOnReload = false;
     if (!m_pageId.isNull()) {
       emit invalidateThumbnail(m_pageId);
     }
@@ -382,9 +347,6 @@ void OptionsWidget::updateColorsDisplay() {
   const QSignalBlocker minColorBlocker(colorDetectionMinColorSB);
   const QSignalBlocker zonesBlocker(colorDetectionZonesCB);
   const QSignalBlocker minPictureBlocker(colorDetectionMinPictureSB);
-  const QSignalBlocker coloredDimmingBlocker(coloredDimmingSB);
-  const QSignalBlocker lowerBoundBlocker(lowerBoundSB);
-  const QSignalBlocker upperBoundBlocker(upperBoundSB);
 
   const ColorMode colorMode = m_options.colorParams.colorMode();
   const ColorModeDetector::Options colorDetection = ApplicationSettings::getInstance().getColorDetectionOptions();
@@ -398,20 +360,14 @@ void OptionsWidget::updateColorsDisplay() {
   controls::displayColorMode<Ui::OptionsWidget>(*this, colorMode);
 
   const ColorCommonOptions& colorCommonOptions = m_options.colorParams.colorCommonOptions();
-  const BlackWhiteOptions& blackWhiteOptions = m_options.colorParams.blackWhiteOptions();
-
-  controls::loadBinarization<Ui::OptionsWidget>(*this, blackWhiteOptions);
+  thresholdOptions->load(m_options.colorParams.blackWhiteOptions());
   colorModePanel->load(m_options.colorParams, ColorModePanel::MixedIllumination::KeepColor);
   fillingOptions->load(colorCommonOptions);
-  lowerBoundSB->setValue(blackWhiteOptions.getLowerBound());
-  upperBoundSB->setValue(blackWhiteOptions.getUpperBound());
 
   m_photoAdjustmentsControls->updateDisplay(colorMode, colorCommonOptions.isGrayscaleOutput(),
                                             m_options.colorParams.photoAdjustments());
 
   splittingControls->load(m_options.splittingOptions);
-
-  selectBinarizationPanel(blackWhiteOptions.getBinarizationMethod());
 
   denoisingOptions->load(colorCommonOptions, EnhancementPanel::Inactive::Hide);
   colorOperationsOptions->load(m_options.colorParams);
@@ -423,47 +379,15 @@ void OptionsWidget::updateColorsDisplay() {
     const QSignalBlocker sliderBlocker(despeckleSlider);
     controls::loadDespeckle<Ui::OptionsWidget>(*this, m_options.despeckleLevel);
   }
-
-  updateBinarizationWidgets();
 }
 
 void OptionsWidget::updateDewarpingDisplay() {
   dewarpingControls->load(m_options.dewarpingOptions, m_options.depthPerception, DewarpingPanel::Results::Show);
 }
 
-void OptionsWidget::updateBinarizationOptionsDisplay(int idx) {
-  for (int i = 0; i < binarizationOptions->count(); i++) {
-    QWidget* currentWidget = binarizationOptions->widget(i);
-    currentWidget->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
-    currentWidget->resize(0, 0);
-
-    disconnect(static_cast<OptionsWidgetBinarization*>(currentWidget), &OptionsWidgetBinarization::stateChanged, this,
-               &OptionsWidget::reloadAndInvalidateThumbnail);
-  }
-
-  QWidget* widget = binarizationOptions->widget(idx);
-  if (widget == nullptr) {
-    return;
-  }
-  widget->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
-  widget->adjustSize();
-  binarizationOptions->adjustSize();
-
-  connect(static_cast<OptionsWidgetBinarization*>(widget), &OptionsWidgetBinarization::stateChanged, this,
-          &OptionsWidget::reloadAndInvalidateThumbnail);
-}
-
-void OptionsWidget::selectBinarizationPanel(const BinarizationMethod method) {
-  for (int i = 0; i < binarizationOptions->count(); ++i) {
-    if (static_cast<OptionsWidgetBinarization*>(binarizationOptions->widget(i))->method() == method) {
-      binarizationOptions->setCurrentIndex(i);
-      return;
-    }
-  }
-}
-
 void OptionsWidget::requestReloadNow() {
   m_delayedReloadRequest.stop();
+  m_invalidateOnReload = false;
   emit reloadRequested();
 }
 
@@ -476,22 +400,6 @@ ApplyParamsDialog* OptionsWidget::openApplyDialog(const QString& title, OnAccept
   dialog->show();
   connect(dialog, &ApplyParamsDialog::accepted, this, std::forward<OnAccepted>(onAccepted));
   return dialog;
-}
-
-void OptionsWidget::addOptionsWidgetBinarization(OptionsWidgetBinarization* widget) {
-  widget->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
-  binarizationOptions->addWidget(widget);
-  connect(widget, &OptionsWidgetBinarization::colorParamsChanged, this, [this] {
-    // Binarization subwidgets write settings directly; keep our copy current.
-    m_options.colorParams = m_settings->getParams(m_pageId).colorParams();
-  });
-}
-
-void OptionsWidget::updateBinarizationWidgets() {
-  // Only OptionsWidgetBinarization objects are added, see addOptionsWidgetBinarization().
-  for (int i = 0; i < binarizationOptions->count(); i++) {
-    static_cast<OptionsWidgetBinarization*>(binarizationOptions->widget(i))->updateUi(m_pageId);
-  }
 }
 
 void OptionsWidget::connectColorControls() {
@@ -512,10 +420,14 @@ void OptionsWidget::connectColorControls() {
     ApplicationSettings::getInstance().set(ApplicationSettings::ColorDetectionMinPictureShare, pct / 100.0);
   });
 
-  m_links.bind(thresholdMethodBox, &QComboBox::currentIndexChanged, this, [this](int idx) {
-    const auto method = static_cast<BinarizationMethod>(thresholdMethodBox->itemData(idx).toInt());
-    selectBinarizationPanel(method);
-    mutateBlackWhite([method](BlackWhiteOptions& bw) { bw.setBinarizationMethod(method); });
+  m_links.bind(thresholdOptions, &BinarizationPanel::edited, this, [this](BinarizationPanel::Edit edit) {
+    auto bw = m_options.colorParams.blackWhiteOptions();
+    thresholdOptions->save(bw);
+    m_options.colorParams.setBlackWhiteOptions(bw);
+    if (edit == BinarizationPanel::Edit::MethodParameter) {
+      m_invalidateOnReload = true;
+    }
+    commitColorParams(edit != BinarizationPanel::Edit::Selection);
   });
   m_links.bind(fillingOptions, &FillingPanel::edited, this,
                [this] { mutateColorCommon([this](ColorCommonOptions& cc) { fillingOptions->save(cc); }); });
@@ -528,20 +440,6 @@ void OptionsWidget::connectColorControls() {
       requestReloadNow();
     }
   });
-
-  m_links.bind(coloredDimmingSB, &QDoubleSpinBox::valueChanged, this, [this](double value) {
-    mutateBlackWhite([value](BlackWhiteOptions& bw) { bw.setColoredDimming(value); }, true);
-  });
-  const auto boundChanged = [this] {
-    mutateBlackWhite(
-        [this](BlackWhiteOptions& bw) {
-          bw.setLowerBound(lowerBoundSB->value());
-          bw.setUpperBound(upperBoundSB->value());
-        },
-        true);
-  };
-  m_links.bind(lowerBoundSB, &QSpinBox::valueChanged, this, boundChanged);
-  m_links.bind(upperBoundSB, &QSpinBox::valueChanged, this, boundChanged);
 
   m_links.bind(applyColorsButton, &QAbstractButton::clicked, this, [this] {
     auto* dialog = createPageDialog<ApplyParamsDialog>();
@@ -565,7 +463,6 @@ void OptionsWidget::connectColorControls() {
 }
 
 void OptionsWidget::connectColorToggles() {
-  using BW = BlackWhiteOptions;
   m_links.bind(colorModePanel, &ColorModePanel::illuminationEdited, this, [this] {
     colorModePanel->save(m_options.colorParams);
     commitColorParams(false);
@@ -577,10 +474,6 @@ void OptionsWidget::connectColorToggles() {
     m_settings->setColorParams(m_pageId, m_options.colorParams);
     reloadAndInvalidateThumbnail();
   });
-  m_links.bind(savitzkyGolaySmoothingCB, &QAbstractButton::clicked, this,
-               [this](bool on) { mutateBlackWhite([on](BW& bw) { bw.setSavitzkyGolaySmoothingEnabled(on); }); });
-  m_links.bind(morphologicalSmoothingCB, &QAbstractButton::clicked, this,
-               [this](bool on) { mutateBlackWhite([on](BW& bw) { bw.setMorphologicalSmoothingEnabled(on); }); });
 }
 
 void OptionsWidget::connectDewarpingAndDespeckle() {
@@ -668,7 +561,13 @@ void OptionsWidget::setupUiConnections() {
   });
 
   connectDewarpingAndDespeckle();
-  m_links.bind(&m_delayedReloadRequest, &QTimer::timeout, this, &OptionsWidget::reloadRequested);
+  m_links.bind(&m_delayedReloadRequest, &QTimer::timeout, this, [this] {
+    if (m_invalidateOnReload) {
+      reloadAndInvalidateThumbnail();
+    } else {
+      emit reloadRequested();
+    }
+  });
 
   m_photoAdjustmentsControls->setupConnections(
       m_links, [this](const PhotoAdjustments& adjustments) { commitPhotoAdjustments(adjustments); });

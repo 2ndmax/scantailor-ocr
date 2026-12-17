@@ -8,7 +8,7 @@
 #include <filters/output/ColorParams.h>
 #include <filters/output/DewarpingOptions.h>
 #include <filters/output/PictureShapeOptions.h>
-#include <filters/output/ui/BinarizationMethods.h>
+#include <filters/output/ui/BinarizationPanel.h>
 #include <filters/output/ui/OutputPanels.h>
 #include <filters/page_split/LayoutType.h>
 
@@ -18,7 +18,6 @@
 #include <QScreen>
 #include <QScrollArea>
 #include <QSignalBlocker>
-#include <QStackedWidget>
 #include <QStyle>
 #include <QWindow>
 #include <QtWidgets/QButtonGroup>
@@ -65,18 +64,9 @@ DefaultParamsDialog::DefaultParamsDialog(QWidget* parent)
   detectionMethodBox->addItem(tr("Spine line"), SPINE_LINE_DETECTION);
 
   output::controls::setupCommonControls<Form>(*this);
-  QList<QGridLayout*> binarizationGrids = binarizationOptions->findChildren<QGridLayout*>();
-  binarizationGrids.append(allMethodsLayout);
-  WidgetUtils::alignLabelColumns(binarizationGrids);
   WidgetUtils::alignLabelColumns({pageDetectionGridLayout, gridLayout_6, contentDetectOptionsGrid});
   for (QSpinBox* spinBox : {fillFactorSpinBox, borderToleranceSpinBox, pageDetectionToleranceSB}) {
     WidgetUtils::setNumberFieldWidth(spinBox, 100);
-  }
-  // Pixel fields of the filters are as wide as "999 px", fields without a unit as "-100".
-  WidgetUtils::setNumberFieldWidth(methodWindowSize, 999);
-  for (QAbstractSpinBox* spinBox :
-       std::initializer_list<QAbstractSpinBox*>{otsuDelta, methodDelta, methodCoef, lowerBound, upperBound}) {
-    WidgetUtils::setNumberFieldWidth(spinBox, -100, 0);
   }
 
   m_layout = std::make_unique<page_layout::LayoutControls>(page_layout::LayoutControls::Context::Profile, marginsFields,
@@ -105,26 +95,10 @@ DefaultParamsDialog::DefaultParamsDialog(QWidget* parent)
   m_profileController = std::make_unique<DefaultParamsProfileController>(std::move(profileHost), this);
   m_profileController->initialize();
 
-  connect(binarizationOptions, &QStackedWidget::currentChanged, this,
-          &DefaultParamsDialog::updateBinarizationPageSizes);
-  updateBinarizationPageSizes();
-
   setupUiConnections();
 }
 
 DefaultParamsDialog::~DefaultParamsDialog() = default;
-
-void DefaultParamsDialog::updateBinarizationPageSizes() {
-  // Only the page of the chosen method counts for the height, so the smoothing options follow
-  // right below its settings. The widest page still counts for the width, so the window keeps
-  // its width when the method changes.
-  for (int i = 0; i < binarizationOptions->count(); ++i) {
-    QWidget* methodPage = binarizationOptions->widget(i);
-    const bool current = (i == binarizationOptions->currentIndex());
-    methodPage->setSizePolicy(QSizePolicy::Preferred, current ? QSizePolicy::Preferred : QSizePolicy::Ignored);
-  }
-  binarizationOptions->updateGeometry();
-}
 
 void DefaultParamsDialog::showEvent(QShowEvent* event) {
   QDialog::showEvent(event);
@@ -325,19 +299,12 @@ void DefaultParamsDialog::updateOutputDisplay(const DefaultParams::OutputParams&
   output::controls::displayColorMode<Form>(*this, colorParams.colorMode());
 
   const ColorCommonOptions& colorCommonOptions = colorParams.colorCommonOptions();
-  const BlackWhiteOptions& blackWhiteOptions = colorParams.blackWhiteOptions();
-  output::controls::loadBinarization<Form>(*this, blackWhiteOptions);
+  thresholdOptions->load(colorParams.blackWhiteOptions());
   colorModePanel->load(colorParams, ColorModePanel::MixedIllumination::ClearColor);
   fillingOptions->load(colorCommonOptions);
 
   denoisingOptions->load(colorCommonOptions, EnhancementPanel::Inactive::Disable);
   colorOperationsOptions->load(colorParams);
-
-  m_binarizationMethod = blackWhiteOptions.getBinarizationMethod();
-  m_methodValues = blackWhiteOptions;
-  showMethodValues();
-  lowerBound->setValue(blackWhiteOptions.getLowerBound());
-  upperBound->setValue(blackWhiteOptions.getUpperBound());
 
   pictureShapeOptions->load(params.pictureShapeOptions);
 
@@ -347,9 +314,6 @@ void DefaultParamsDialog::updateOutputDisplay(const DefaultParams::OutputParams&
   splittingControls->load(params.splittingOptions);
   output::controls::loadDespeckle<Form>(*this, params.despeckleLevel);
   dewarpingControls->load(params.dewarpingOptions, params.depthPerception, DewarpingPanel::Results::Hide);
-
-  // update the display
-  thresholdMethodChanged(thresholdMethodBox->currentIndex());
 }
 
 void DefaultParamsDialog::setupUiConnections() {
@@ -364,7 +328,6 @@ void DefaultParamsDialog::setupUiConnections() {
   m_links.bind(blackOnWhiteDetectionCB, &QAbstractButton::toggled, blackOnWhiteDetectionAtOutputCB,
                &QWidget::setEnabled);
   m_links.bind(colorModePanel, &ColorModePanel::modeChanged, this, &DefaultParamsDialog::colorModeChanged);
-  m_links.bind(thresholdMethodBox, &QComboBox::currentIndexChanged, this, &DefaultParamsDialog::thresholdMethodChanged);
   m_links.bind(dpiSelector, &QComboBox::activated, this, &DefaultParamsDialog::dpiSelectionChanged);
   m_links.bind(dpiSelector->lineEdit(), &QLineEdit::editingFinished, this, &DefaultParamsDialog::dpiSelectionChanged);
   m_profileController->bindConnections(m_links);
@@ -446,32 +409,6 @@ void DefaultParamsDialog::pageDetectDisableToggled(const bool checked) {
 void DefaultParamsDialog::colorModeChanged(const ColorMode colorMode) {
   output::controls::displayColorMode<Form>(*this, colorMode);
   colorOperationsOptions->setColorMode(colorMode);
-}
-
-void DefaultParamsDialog::thresholdMethodChanged(const int idx) {
-  const auto method = static_cast<BinarizationMethod>(thresholdMethodBox->itemData(idx).toInt());
-  // The fields show one method at a time; the values of the others wait here.
-  m_methodValues.setValues(static_cast<BinarizationMethod>(m_binarizationMethod), methodValuesInFields());
-  m_binarizationMethod = method;
-  showMethodValues();
-  methodCoef->setToolTip(binarizationCoefToolTip(method));
-
-  // Otsu has no window and no strength, all other methods have the same fields.
-  binarizationOptions->setCurrentWidget((method == T_OTSU) ? page : page_2);
-}
-
-BlackWhiteOptions::MethodValues DefaultParamsDialog::methodValuesInFields() const {
-  const QDoubleSpinBox* const delta = (m_binarizationMethod == T_OTSU) ? otsuDelta : methodDelta;
-  return {static_cast<int>(delta->value()), methodCoef->value(), methodWindowSize->value()};
-}
-
-void DefaultParamsDialog::showMethodValues() {
-  const BlackWhiteOptions::MethodValues values
-      = m_methodValues.values(static_cast<BinarizationMethod>(m_binarizationMethod));
-  otsuDelta->setValue(values.thresholdAdjustment);
-  methodDelta->setValue(values.thresholdAdjustment);
-  methodWindowSize->setValue(values.windowSize);
-  methodCoef->setValue(values.coef);
 }
 
 void DefaultParamsDialog::loadParams(const ProjectProfile& stored) {
@@ -620,18 +557,7 @@ std::unique_ptr<ProjectProfile> DefaultParamsDialog::buildParams() const {
   colorParams.setColorCommonOptions(colorCommonOptions);
 
   BlackWhiteOptions blackWhiteOptions;
-  blackWhiteOptions.setSavitzkyGolaySmoothingEnabled(savitzkyGolaySmoothingCB->isChecked());
-  blackWhiteOptions.setMorphologicalSmoothingEnabled(morphologicalSmoothingCB->isChecked());
-  BinarizationMethod binarizationMethod = static_cast<BinarizationMethod>(thresholdMethodBox->currentData().toInt());
-  blackWhiteOptions.setBinarizationMethod(binarizationMethod);
-  for (int i = 0; i < BlackWhiteOptions::METHOD_COUNT; ++i) {
-    const auto method = static_cast<BinarizationMethod>(i);
-    blackWhiteOptions.setValues(
-        method, (method == binarizationMethod) ? methodValuesInFields() : m_methodValues.values(method));
-  }
-  blackWhiteOptions.setLowerBound(lowerBound->value());
-  blackWhiteOptions.setUpperBound(upperBound->value());
-  blackWhiteOptions.setColoredDimming(coloredDimmingSB->value());
+  thresholdOptions->save(blackWhiteOptions);
   colorParams.setBlackWhiteOptions(blackWhiteOptions);
   colorModePanel->save(colorParams);
   colorOperationsOptions->save(colorParams);

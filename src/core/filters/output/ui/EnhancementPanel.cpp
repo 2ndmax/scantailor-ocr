@@ -48,10 +48,6 @@ EnhancementPanel::EnhancementPanel(QWidget* parent) : QWidget(parent), m_ui(std:
 
 EnhancementPanel::~EnhancementPanel() = default;
 
-int EnhancementPanel::fieldIndent() const {
-  return 15 + m_ui->chromaOptionsLayout->horizontalSpacing();
-}
-
 void EnhancementPanel::display(QWidget* panel, bool enabled) const {
   panel->setVisible(enabled || m_inactive == Inactive::Disable);
   panel->setEnabled(enabled);
