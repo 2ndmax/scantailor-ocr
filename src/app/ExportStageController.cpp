@@ -63,7 +63,7 @@ void ExportStageController::enter() {
   if (!m_host.workspace.enterExport()) {
     return;
   }
-  m_host.setPageNavigationEnabled(false);
+  m_host.updateActionStates();
   if (!m_view) {
     const ProjectSession& session = m_host.workspace.session();
     m_view = std::make_unique<ExportView>(session.thumbnailCache, session.stages->processingOptions());
@@ -90,7 +90,7 @@ void ExportStageController::leave() {
   if (!m_host.workspace.leaveExport()) {
     return;
   }
-  m_host.setPageNavigationEnabled(true);
+  m_host.updateActionStates();
   // The PDF view and its options are kept, just taken out of the window.
   m_host.removeFilterOptionsWidget();
   MainAreaViewHost::removeWidgetsFromLayout(m_panelLayout);

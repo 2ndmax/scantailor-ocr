@@ -246,12 +246,9 @@ class MainWindow : public QMainWindow, private FilterUiInterface, private Ui::Ma
 
   void removeImageWidget();
 
-  void updateProjectActions();
+  void updateActionStates();
 
   void updateMainArea();
-
-  /** The page navigation shortcuts act on the hidden thumbnails in the Export step. */
-  void setPageNavigationEnabled(bool enabled);
 
   /** Starts batch processing of the given pages, or of all pages for nullptr. */
   void startBatchProcessingOf(const std::set<PageId>* pages, WorkspaceState::BatchPurpose purpose);

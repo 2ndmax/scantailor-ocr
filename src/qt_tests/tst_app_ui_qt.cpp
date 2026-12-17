@@ -405,6 +405,14 @@ void TestAppUiQt::testEmptyBatchKeepsFiltersEnabled() {
   window.startBatchProcessingOf(&empty, WorkspaceState::BatchPurpose::ProcessPages);
   QVERIFY(!window.m_workspace.inBatch());
   QVERIFY(window.filterList->isEnabled());
+
+  window.filterList->selectRow(window.filterList->pdfRow());
+  QVERIFY(window.m_workspace.inExport());
+  QVERIFY(!window.actionNextPage->isEnabled());
+  QVERIFY(window.actionSaveProject->isEnabled());
+  window.filterList->selectRow(0);
+  QVERIFY(!window.m_workspace.inExport());
+  QVERIFY(window.actionNextPage->isEnabled());
 }
 
 void TestAppUiQt::testWorkspaceTransitions() {

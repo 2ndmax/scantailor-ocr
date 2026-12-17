@@ -36,7 +36,7 @@ class ExportStageController : public QObject {
     QDockWidget* thumbnailsDock = nullptr;
     QString dockTitle;
     std::function<QString()> projectFile;
-    std::function<void(bool)> setPageNavigationEnabled;
+    std::function<void()> updateActionStates;
     std::function<void()> updateMainArea;
     std::function<void()> removeFilterOptionsWidget;
     std::function<void()> removeImageWidget;

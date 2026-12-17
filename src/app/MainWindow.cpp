@@ -305,7 +305,7 @@ MainWindow::MainWindow()
   connect(actionCloseProject, &QAction::triggered, this, &MainWindow::closeProject);
   connect(actionQuit, &QAction::triggered, this, &MainWindow::close);
 
-  updateProjectActions();
+  updateActionStates();
   updateWindowTitle();
   updateMainArea();
 
@@ -401,7 +401,7 @@ void MainWindow::switchToNewProject(const ProjectSession& project,
   m_autoImport->setImportDir(suggestedImportDirectory());
 
   removeFilterOptionsWidget();
-  updateProjectActions();
+  updateActionStates();
   updateWindowTitle();
   updateMainArea();
 
@@ -977,8 +977,7 @@ void MainWindow::startBatchProcessingOf(const std::set<PageId>* const pages, Wor
   }
   focusButton->setChecked(true);
   removeFilterOptionsWidget();
-  filterList->setBatchProcessingInProgress(true);
-  filterList->setEnabled(false);
+  updateActionStates();
 
   if (!selectedPage.isNull()) {
     m_thumbSequence->setSelection(selectedPage.id());
@@ -997,8 +996,7 @@ void MainWindow::stopBatchProcessing(MainAreaAction mainArea) {
     m_thumbSequence->setSelection(page.id());
   }
 
-  filterList->setBatchProcessingInProgress(false);
-  filterList->setEnabled(true);
+  updateActionStates();
 
   switch (mainArea) {
     case UPDATE_MAIN_AREA:
@@ -1210,26 +1208,9 @@ void MainWindow::sourceDpiChanged() {
   m_autoImport->updatePanel();
 }
 
-void MainWindow::setPageNavigationEnabled(const bool enabled) {
-  for (QAction* action :
-       {actionFirstPage, actionLastPage, actionNextPage, actionPrevPage, actionPrevPageQ, actionNextPageW,
-        actionNextSelectedPage, actionPrevSelectedPage, actionNextSelectedPageW, actionPrevSelectedPageQ,
-        actionGotoPage, actionMagnifyThumbnails, actionDiminishThumbnails, actionReloadPage}) {
-    action->setEnabled(enabled);
-  }
-}
-
 void MainWindow::pdfExportRunningChanged(const bool running) {
-  // The output files and the project must stay as they are while the PDF is being created.
-  filterList->setEnabled(!running);
-  for (QAction* action : {actionNewProject, actionOpenProject, actionCloseProject, actionFixDpi, actionRelinking}) {
-    action->setEnabled(!running);
-  }
-  for (QAction* action : filterSwitchActions()) {
-    action->setEnabled(!running);
-  }
+  updateActionStates();
   if (!running) {
-    updateProjectActions();
     // Once the PDF view has finished, too.
     QTimer::singleShot(0, this, [this]() { m_autoImport->importDeferredScans(); });
   }
@@ -1443,13 +1424,32 @@ void MainWindow::removeFilterOptionsWidget() {
   m_optionsWidget = nullptr;
 }
 
-void MainWindow::updateProjectActions() {
+void MainWindow::updateActionStates() {
   const bool loaded = m_workspace.session().isLoaded();
+  const bool exporting = m_exportStage->isRunning();
+  const bool batch = m_workspace.inBatch();
+  filterList->setBatchProcessingInProgress(batch);
+  filterList->setEnabled(!batch && !exporting);
+  filterList->setPdfRowEnabled(loaded);
+
   actionSaveProject->setEnabled(loaded);
   actionSaveProjectAs->setEnabled(loaded);
-  actionFixDpi->setEnabled(loaded);
-  actionRelinking->setEnabled(loaded);
-  filterList->setPdfRowEnabled(loaded);
+  // Keep the project and its output files stable while the export runs.
+  actionFixDpi->setEnabled(loaded && !exporting);
+  actionRelinking->setEnabled(loaded && !exporting);
+  for (QAction* action : {actionNewProject, actionOpenProject, actionCloseProject}) {
+    action->setEnabled(!exporting);
+  }
+  for (QAction* action : filterSwitchActions()) {
+    action->setEnabled(!exporting);
+  }
+  // Navigation shortcuts would act on hidden thumbnails in the Export step.
+  for (QAction* action :
+       {actionFirstPage, actionLastPage, actionNextPage, actionPrevPage, actionPrevPageQ, actionNextPageW,
+        actionNextSelectedPage, actionPrevSelectedPage, actionNextSelectedPageW, actionPrevSelectedPageQ,
+        actionGotoPage, actionMagnifyThumbnails, actionDiminishThumbnails, actionReloadPage}) {
+    action->setEnabled(!m_workspace.inExport());
+  }
 }
 
 void MainWindow::updateMainArea() {
@@ -1576,7 +1576,7 @@ void MainWindow::setupExportStage() {
   host.thumbnailsDock = thumbnailsDockWidget;
   host.dockTitle = tr("Export", "dock title");
   host.projectFile = [this]() { return m_projectLifecycle->projectFile(); };
-  host.setPageNavigationEnabled = [this](const bool enabled) { setPageNavigationEnabled(enabled); };
+  host.updateActionStates = [this]() { updateActionStates(); };
   host.updateMainArea = [this]() { updateMainArea(); };
   host.removeFilterOptionsWidget = [this]() { removeFilterOptionsWidget(); };
   host.removeImageWidget = [this]() { removeImageWidget(); };
