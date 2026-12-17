@@ -10,6 +10,7 @@
 #include <QSizeF>
 #include <QString>
 #include <QStringList>
+#include <functional>
 #include <optional>
 #include <set>
 #include <vector>
@@ -18,13 +19,14 @@
 #include "Dpi.h"
 #include "ImageId.h"
 #include "PageId.h"
-#include "PdfCompression.h"
 #include "ProcessingOptions.h"
 #include "filters/deskew/SkewDetection.h"
+#include "filters/fix_orientation/ImageTrim.h"
 #include "filters/output/Filter.h"
 #include "filters/page_layout/Alignment.h"
 #include "filters/page_split/LayoutType.h"
 #include "filters/page_split/SplitDetectionMethod.h"
+#include "filters/select_content/DetectionOptions.h"
 
 struct ProjectProfile;
 class ImageFileInfo;
@@ -36,22 +38,15 @@ struct ProjectSession;
  */
 class ProjectEditApplier {
  public:
-  struct PdfPatch {
-    std::optional<PdfCompression> colorCompression;
-    std::optional<int> colorQuality;
-    std::optional<int> backgroundScale;
-    std::optional<PdfCompression> paletteCompression;
-    std::optional<int> paletteQuality;
-    std::optional<PdfCompression> bitonalCompression;
-    std::optional<bool> pdfA;
-    std::optional<bool> textLayer;
-  };
+  template <typename Target>
+  struct FieldPatch {
+    std::vector<std::function<void(Target&)>> updates;
 
-  struct TiffCompressionPatch {
-    std::optional<int> bw;
-    std::optional<int> color;
-    std::optional<int> jpegQuality;
-    std::optional<int> palette;
+    void applyTo(Target& target) const {
+      for (const auto& update : updates) {
+        update(target);
+      }
+    }
   };
 
   struct OutputSizeOptionsPatch {
@@ -71,25 +66,14 @@ class ProjectEditApplier {
     std::optional<QStringList> ocrLanguages;
     std::optional<int> ocrPageLayout;
     std::optional<ProcessingOptions::Formats> exportFormats;
-    std::optional<PdfPatch> pdf;
-    std::optional<TiffCompressionPatch> tiffCompression;
-    std::optional<bool> blackOnWhiteDetection;
-    std::optional<bool> blackOnWhiteAtOutput;
+    FieldPatch<ProcessingOptions> processing;
     std::optional<OutputSizeOptionsPatch> outputSizeOptions;
     std::optional<PageDetectionPatch> pageDetection;
   };
 
-  struct ImageTrimPatch {
-    std::optional<bool> enabled;
-    std::optional<int> left;
-    std::optional<int> top;
-    std::optional<int> right;
-    std::optional<int> bottom;
-  };
-
   struct FixOrientationPatch {
     std::optional<int> rotationDeg;  // 0, 90, 180, 270
-    std::optional<ImageTrimPatch> trim;
+    std::optional<FieldPatch<fix_orientation::ImageTrim>> trim;
   };
 
   struct SplitLineSpec {
@@ -112,12 +96,6 @@ class ProjectEditApplier {
     std::optional<deskew::SkewDetection> detection;
   };
 
-  struct DetectionOptionsPatch {
-    std::optional<int> fillFactor;
-    std::optional<int> borderTolerance;
-    std::optional<bool> ignorePageBox;
-  };
-
   struct SelectContentPatch {
     std::optional<AutoManualMode> mode;
     std::optional<QRectF> contentBoxRel;  // relative 0..1 in step space
@@ -125,7 +103,7 @@ class ProjectEditApplier {
     std::optional<QRectF> pageRectRel;     // relative 0..1 in rotatedPageOutline space
     std::optional<QSizeF> pageRectSizeMM;  // defaults-only: initial page size in mm
     std::optional<bool> fineTuneCorners;
-    std::optional<DetectionOptionsPatch> detectionOptions;
+    std::optional<FieldPatch<select_content::DetectionOptions>> detectionOptions;
   };
 
   struct AlignmentPatch {

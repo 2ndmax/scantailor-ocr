@@ -68,36 +68,11 @@ page_layout::Alignment mergeAlignment(page_layout::Alignment base, const Project
   return base;
 }
 
-void applyPdfPatch(const ProjectEditApplier::PdfPatch& patch, ProcessingOptions::Pdf& pdf) {
-  assignIfSet(patch.colorCompression, pdf.colorCompression);
-  assignIfSet(patch.colorQuality, pdf.colorQuality);
-  assignIfSet(patch.backgroundScale, pdf.backgroundScale);
-  assignIfSet(patch.paletteCompression, pdf.paletteCompression);
-  assignIfSet(patch.paletteQuality, pdf.paletteQuality);
-  assignIfSet(patch.bitonalCompression, pdf.bitonalCompression);
-  assignIfSet(patch.pdfA, pdf.pdfA);
-  assignIfSet(patch.textLayer, pdf.textLayer);
-}
-
-void applyTiffCompressionPatch(const ProjectEditApplier::TiffCompressionPatch& patch, TiffWriter::Compression& tiff) {
-  assignIfSet(patch.bw, tiff.bw);
-  assignIfSet(patch.color, tiff.color);
-  assignIfSet(patch.jpegQuality, tiff.jpegQuality);
-  assignIfSet(patch.palette, tiff.palette);
-}
-
 void applyProjectToProcessingOptions(const ProjectEditApplier::ProjectPatch& patch, ProcessingOptions& opts) {
   assignIfSet(patch.ocrLanguages, opts.ocr.languages);
   assignIfSet(patch.ocrPageLayout, opts.ocr.pageLayout);
   assignIfSet(patch.exportFormats, opts.formats);
-  if (patch.pdf) {
-    applyPdfPatch(*patch.pdf, opts.pdf);
-  }
-  if (patch.tiffCompression) {
-    applyTiffCompressionPatch(*patch.tiffCompression, opts.tiffCompression);
-  }
-  assignIfSet(patch.blackOnWhiteDetection, opts.blackOnWhiteDetection);
-  assignIfSet(patch.blackOnWhiteAtOutput, opts.blackOnWhiteAtOutput);
+  patch.processing.applyTo(opts);
 }
 
 double mmToUnits(const double mm, const Units targetUnits) {
@@ -194,20 +169,6 @@ void applyDefaultMargins(const ProjectEditApplier::MarginsPatch& margins, Defaul
   }
 }
 
-select_content::DetectionOptions mergeDetectionOptions(select_content::DetectionOptions base,
-                                                       const ProjectEditApplier::DetectionOptionsPatch& patch) {
-  if (patch.fillFactor) {
-    base.setFillFactor(*patch.fillFactor);
-  }
-  if (patch.borderTolerance) {
-    base.setBorderTolerance(*patch.borderTolerance);
-  }
-  if (patch.ignorePageBox) {
-    base.setIgnorePageBox(*patch.ignorePageBox);
-  }
-  return base;
-}
-
 void applyDefaultSelectContent(const ProjectEditApplier::SelectContentPatch& patch, DefaultParams& target) {
   auto& sc = target.selectContent;
   if (patch.mode) {
@@ -219,7 +180,7 @@ void applyDefaultSelectContent(const ProjectEditApplier::SelectContentPatch& pat
   }
   assignIfSet(patch.fineTuneCorners, sc.fineTuneCorners);
   if (patch.detectionOptions) {
-    sc.detectionOptions = mergeDetectionOptions(sc.detectionOptions, *patch.detectionOptions);
+    patch.detectionOptions->applyTo(sc.detectionOptions);
   }
 }
 
@@ -345,11 +306,7 @@ void applyFixOrientationPatch(const ProjectEditApplier::FixOrientationPatch& fo,
   }
   if (fo.trim) {
     fix_orientation::ImageTrim trim = stages.fixOrientationFilter()->settings()->getTrim(imageId);
-    assignIfSet(fo.trim->enabled, trim.enabled);
-    assignIfSet(fo.trim->left, trim.left);
-    assignIfSet(fo.trim->top, trim.top);
-    assignIfSet(fo.trim->right, trim.right);
-    assignIfSet(fo.trim->bottom, trim.bottom);
+    fo.trim->applyTo(trim);
     stages.fixOrientationFilter()->settings()->setTrim(imageId, trim);
   }
 }
@@ -454,8 +411,9 @@ void applySelectContentOptions(const ProjectEditApplier::SelectContentPatch& sc,
     updated.setFineTuneCornersEnabled(*sc.fineTuneCorners);
   }
   if (sc.detectionOptions) {
-    const auto base = updated.detectionOptions().value_or(stages.defaultParams()->selectContent.detectionOptions);
-    updated.setDetectionOptions(mergeDetectionOptions(base, *sc.detectionOptions));
+    auto options = updated.detectionOptions().value_or(stages.defaultParams()->selectContent.detectionOptions);
+    sc.detectionOptions->applyTo(options);
+    updated.setDetectionOptions(options);
   }
 }
 

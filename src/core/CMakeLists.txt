@@ -33,7 +33,7 @@ set(common_sources
     PdfWriter.cpp PdfWriter.h
     PreviewRenderer.cpp PreviewRenderer.h
     ProcessingTaskQueue.cpp ProcessingTaskQueue.h
-    ProjectEditApplier.cpp ProjectEditApplier.h ProjectJsonValues.h
+    ProjectEditApplier.cpp ProjectEditApplier.h ProjectJsonFields.h ProjectJsonValues.h
     ProjectEditParser.cpp
     ProjectEditSelectors.cpp ProjectEditSelectors.h
     ProjectFiles.cpp ProjectFiles.h

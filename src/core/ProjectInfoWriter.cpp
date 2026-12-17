@@ -10,7 +10,8 @@
 #include <QRectF>
 #include <QSizeF>
 #include <QTextStream>
-#include <tuple>
+#include <functional>
+#include <initializer_list>
 #include <type_traits>
 
 #include "CliJsonHelpers.h"
@@ -22,7 +23,7 @@
 #include "PageView.h"
 #include "PdfCompression.h"
 #include "ProcessingOptions.h"
-#include "ProjectJsonValues.h"
+#include "ProjectJsonFields.h"
 #include "ProjectPages.h"
 #include "ProjectSession.h"
 #include "StageSequence.h"
@@ -65,27 +66,45 @@ QJsonObject sizeMMObject(const QSizeF& sz) {
   return obj;
 }
 
-QJsonObject serializePdfOptions(const ProcessingOptions::Pdf& pdf) {
-  QJsonObject obj;
-  obj["colorCompression"] = nameOf(project_json::pdf, pdf.colorCompression, "none");
-  obj["colorQuality"] = pdf.colorQuality;
-  obj["backgroundScale"] = pdf.backgroundScale;
-  obj["paletteCompression"] = nameOf(project_json::pdf, pdf.paletteCompression, "none");
-  obj["paletteQuality"] = pdf.paletteQuality;
-  obj["bitonalCompression"] = nameOf(project_json::pdf, pdf.bitonalCompression, "none");
-  obj["pdfA"] = pdf.pdfA;
-  obj["textLayer"] = pdf.textLayer;
-  return obj;
-}
+template <typename Target>
+struct FieldWriter {
+  const Target& source;
+  QJsonObject& json;
 
-QJsonObject serializeTiffCompression(const TiffWriter::Compression& tiff) {
-  QJsonObject obj;
-  obj["bw"] = nameOf(project_json::tiff, tiff.bw, "none");
-  obj["color"] = nameOf(project_json::tiff, tiff.color, "none");
-  obj["jpegQuality"] = tiff.jpegQuality;
-  obj["palette"] = nameOf(project_json::tiff, tiff.palette, "none");
-  return obj;
-}
+  template <typename Access, typename... Rules>
+  void operator()(const char* key, Access access, Rules...) {
+    json[key] = std::invoke(access, source);
+  }
+
+  template <typename Access, typename T, size_t N>
+  void choice(const char* key,
+              Access access,
+              const project_json::Choice<T> (&choices)[N],
+              const char* fallback,
+              std::initializer_list<T> = {}) {
+    json[key] = nameOf(choices, std::invoke(access, source), fallback);
+  }
+
+  template <typename Access, typename Describe>
+  void nested(Access access, Describe describe) {
+    const auto& child = std::invoke(access, source);
+    FieldWriter<std::decay_t<decltype(child)>> writer{child, json};
+    describe(writer);
+  }
+
+  template <typename Describe>
+  void group(const char* key, Describe describe) {
+    QJsonObject child;
+    FieldWriter writer{source, child};
+    describe(writer);
+    json[key] = child;
+  }
+
+  template <typename Access, typename Describe>
+  void group(const char* key, Access access, Describe describe) {
+    group(key, [&](auto& writer) { writer.nested(access, describe); });
+  }
+};
 
 QJsonObject serializeOutputSizeOptions(const page_layout::OutputSizeOptions& oso) {
   QJsonObject obj;
@@ -120,10 +139,8 @@ QJsonObject serializeProjectMetadata(const ProjectSession& session) {
     }
   }
   projectObj["exportFormats"] = exportFormats;
-  projectObj["pdf"] = serializePdfOptions(procOpts.pdf);
-  projectObj["tiffCompression"] = serializeTiffCompression(procOpts.tiffCompression);
-  projectObj["blackOnWhiteDetection"] = procOpts.blackOnWhiteDetection;
-  projectObj["blackOnWhiteAtOutput"] = procOpts.blackOnWhiteAtOutput;
+  FieldWriter<ProcessingOptions> fields{procOpts, projectObj};
+  project_json::processingFields(fields);
   projectObj["outputSizeOptions"]
       = serializeOutputSizeOptions(stages.pageLayoutFilter()->settings()->outputSizeOptions());
   projectObj["pageDetection"] = serializePageDetection(*stages.selectContentFilter()->settings());
@@ -139,71 +156,16 @@ QJsonObject normalizedRectObject(const QRectF& rect, const QRectF& refRect) {
   return obj;
 }
 
-QJsonObject detectionOptionsObject(const select_content::DetectionOptions& opts) {
+template <typename Target, typename Describe>
+QJsonObject serializeGroup(const Target& source, Describe describe) {
   QJsonObject obj;
-  obj["fillFactor"] = opts.fillFactor();
-  obj["borderTolerance"] = opts.borderTolerance();
-  obj["ignorePageBox"] = opts.ignorePageBox();
+  FieldWriter<Target> writer{source, obj};
+  describe(writer);
   return obj;
-}
-
-QJsonObject trimObject(const fix_orientation::ImageTrim& trim) {
-  QJsonObject obj;
-  obj["enabled"] = trim.enabled;
-  obj["left"] = trim.left;
-  obj["top"] = trim.top;
-  obj["right"] = trim.right;
-  obj["bottom"] = trim.bottom;
-  return obj;
-}
-
-template <typename Target, typename FieldsFn>
-QJsonObject serializeFields(const Target& target, const FieldsFn& fields) {
-  QJsonObject obj;
-  fields([&](const char* key, auto getter, auto /*setter*/, const auto&... extra) {
-    if constexpr (sizeof...(extra) == 2) {
-      auto rest = std::forward_as_tuple(extra...);
-      using First = std::decay_t<decltype(std::get<0>(rest))>;
-      if constexpr (!std::is_arithmetic_v<First>) {
-        obj[key] = nameOf(std::get<0>(rest), (target.*getter)(), std::get<1>(rest));
-        return;
-      }
-    }
-    obj[key] = (target.*getter)();
-  });
-  return obj;
-}
-
-QJsonObject colorSegmenterObject(const output::BlackWhiteOptions::ColorSegmenterOptions& cs) {
-  QJsonObject obj;
-  project_json::colorSegmenterFields([&](const char* key, auto member, auto...) { obj[key] = cs.*member; });
-  return obj;
-}
-
-void appendColorCommonDetails(const output::ColorCommonOptions& cc, QJsonObject& op) {
-  op["wiener"] = serializeFields(cc, project_json::wienerFields);
-  op["subtractBackground"] = serializeFields(cc, project_json::subtractBackgroundFields);
-  op["chromaDenoise"] = serializeFields(cc, project_json::chromaDenoiseFields);
-  op["knn"] = QJsonObject{{"coef", cc.knnCoef()}, {"radius", cc.knnRadius()}};
-  op["sharpen"] = serializeFields(cc, project_json::sharpenFields);
-  op["posterization"] = serializeFields(cc.getPosterizationOptions(), project_json::posterizationFields);
-}
-
-void appendBlackWhiteDetails(const output::BlackWhiteOptions& bw, QJsonObject& op) {
-  const output::BlackWhiteOptions::MethodValues vals = bw.values();
-  op["savitzkyGolaySmoothing"] = bw.isSavitzkyGolaySmoothingEnabled();
-  op["morphologicalSmoothing"] = bw.isMorphologicalSmoothingEnabled();
-  op["methodCoef"] = vals.coef;
-  op["methodWindowSize"] = vals.windowSize;
-  op["lowerBound"] = bw.getLowerBound();
-  op["upperBound"] = bw.getUpperBound();
-  op["coloredDimming"] = bw.getColoredDimming();
-  op["colorSegmenter"] = colorSegmenterObject(bw.segmenter());
 }
 
 QJsonObject serializeOutput(const output::OutputOptions& options) {
   const output::BlackWhiteOptions& bw = options.colorParams.blackWhiteOptions();
-  const output::ColorCommonOptions& cc = options.colorParams.colorCommonOptions();
   const output::DewarpingOptions& dw = options.dewarpingOptions;
   QJsonObject op;
   op["dpi"] = options.dpi.horizontal();
@@ -215,22 +177,10 @@ QJsonObject serializeOutput(const output::OutputOptions& options) {
   op["thresholdAdjustment"] = bw.values().thresholdAdjustment;
   op["despeckleLevel"] = options.despeckleLevel;
   op["dewarpingMode"] = nameOf(project_json::dewarpingModes, dw.dewarpingMode(), "off");
-  op["fillOffcut"] = cc.fillOffcut();
-  op["fillOutsidePageBox"] = cc.fillOutsidePageBox();
-  op["fillMargins"] = cc.fillMargins();
-  op["fillingColor"] = nameOf(project_json::fills, cc.getFillingColor(), "background");
-  op["normalizeIlluminationBW"] = bw.normalizeIllumination();
-  op["normalizeIlluminationColor"] = cc.normalizeIllumination();
-  op["grayscaleOutput"] = cc.isGrayscaleOutput();
-  op["dewarpingPostDeskew"] = dw.needPostDeskew();
-  op["dewarpingEvenOutLetterWidths"] = dw.evenOutLetterWidths();
-  op["depthPerception"] = options.depthPerception.value();
-  op["pictureShape"] = serializeFields(options.pictureShapeOptions, project_json::pictureShapeFields);
-  op["splitting"] = serializeFields(options.splittingOptions, project_json::splittingFields);
-  op["photoAdjustments"]
-      = serializeFields(options.colorParams.photoAdjustments(), project_json::photoAdjustmentsFields);
-  appendColorCommonDetails(cc, op);
-  appendBlackWhiteDetails(bw, op);
+  FieldWriter<output::OutputOptions> fields{options, op};
+  project_json::fillingFields(fields);
+  project_json::dewarpingFields(fields);
+  project_json::outputDetailFields(fields);
   return op;
 }
 
@@ -261,7 +211,7 @@ QJsonObject serializeDefaults(const DefaultParams& defParams) {
   sc["pageDetectionMode"] = cli_json::autoManualModeName(scDef.pageDetectMode);
   sc["pageRectSize"] = sizeMMObject(scDef.pageRectSize);
   sc["fineTuneCorners"] = scDef.fineTuneCorners;
-  sc["detectionOptions"] = detectionOptionsObject(scDef.detectionOptions);
+  sc["detectionOptions"] = serializeGroup(scDef.detectionOptions, project_json::detectionFields);
   defaultsObj["selectContent"] = sc;
 
   const DefaultParams::PageLayoutParams& pl = defMm.pageLayout;
@@ -302,7 +252,7 @@ QJsonObject serializePageFixOrientation(const StageSequence& stages, const Image
   const auto foSettings = stages.fixOrientationFilter()->settings();
   QJsonObject fo;
   fo["rotation"] = foSettings->getRotationFor(imageId).toDegrees();
-  fo["trim"] = trimObject(foSettings->getTrim(imageId));
+  fo["trim"] = serializeGroup(foSettings->getTrim(imageId), project_json::trimFields);
   return fo;
 }
 
@@ -363,7 +313,7 @@ void appendPageSelectContent(const StageSequence& stages, const PageId& pageId, 
   }
   sc["fineTuneCorners"] = scParams->isFineTuningEnabled();
   if (scParams->detectionOptions()) {
-    sc["detectionOptions"] = detectionOptionsObject(*scParams->detectionOptions());
+    sc["detectionOptions"] = serializeGroup(*scParams->detectionOptions(), project_json::detectionFields);
   }
   pageObj["selectContent"] = sc;
 }

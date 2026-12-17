@@ -3790,6 +3790,54 @@ BOOST_AUTO_TEST_CASE(apply_json_aliases_and_group_validation_order) {
   reject("{}", R"({"sensitivity":-1,"typo":true})", "Unknown field \"typo\" in defaults.output.pictureShape.");
 }
 
+BOOST_AUTO_TEST_CASE(apply_partial_groups_keep_each_profiles_unspecified_values) {
+  const QByteArray json = R"json({
+    "schemaVersion": 1,
+    "project": {
+      "pdf": {"colorQuality": 10, "textLayer": false},
+      "tiffCompression": {"jpegQuality": 100}
+    },
+    "defaults": {"output": {
+      "knn": {"coef": 0.0},
+      "colorSegmenter": {"enabled": false, "redThresholdAdjustment": -99}
+    }}
+  })json";
+  ProjectEditApplier::Document doc;
+  QString error;
+  BOOST_REQUIRE_MESSAGE(ProjectEditApplier::parse(json, &doc, &error), error.toStdString());
+
+  for (const int radius : {1, 20}) {
+    ProjectProfile profile;
+    auto& options = profile.processingOptions;
+    options.pdf.paletteQuality = 50 + radius;
+    options.pdf.textLayer = true;
+    options.tiffCompression.color = radius == 1 ? COMPRESSION_LZW : COMPRESSION_JPEG;
+    const int compression = options.tiffCompression.color;
+    auto& color = profile.defaults.outputOptions.colorParams;
+    auto common = color.colorCommonOptions();
+    common.setKnnRadius(radius);
+    common.setKnnCoef(0.5);
+    color.setColorCommonOptions(common);
+    auto bw = color.blackWhiteOptions();
+    bw.segmenter().enabled = true;
+    bw.segmenter().noiseReduction = radius;
+    color.setBlackWhiteOptions(bw);
+
+    ProjectEditApplier::applyToStartValues(doc, profile);
+    BOOST_CHECK_EQUAL(options.pdf.colorQuality, 10);
+    BOOST_CHECK(!options.pdf.textLayer);
+    BOOST_CHECK_EQUAL(options.pdf.paletteQuality, 50 + radius);
+    BOOST_CHECK_EQUAL(options.tiffCompression.jpegQuality, 100);
+    BOOST_CHECK_EQUAL(options.tiffCompression.color, compression);
+    BOOST_CHECK_EQUAL(color.colorCommonOptions().knnCoef(), 0.0);
+    BOOST_CHECK_EQUAL(color.colorCommonOptions().knnRadius(), radius);
+    const auto& segmenter = color.blackWhiteOptions().segmenter();
+    BOOST_CHECK(!segmenter.enabled);
+    BOOST_CHECK_EQUAL(segmenter.redThresholdAdjustment, -99);
+    BOOST_CHECK_EQUAL(segmenter.noiseReduction, radius);
+  }
+}
+
 BOOST_AUTO_TEST_CASE(apply_export_formats_replace_only_when_specified) {
   ProjectProfile values;
   auto apply = [&](const QByteArray& project) {
