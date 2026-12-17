@@ -14,6 +14,9 @@
 
 namespace scanner_protocol {
 
+// Consume a complete JSON line, retaining an incomplete final line for the next read.
+bool takeLine(QByteArray& buffer, QByteArray& line);
+
 struct HelperMessage {
   enum class Kind {
     Invalid,

@@ -39,6 +39,20 @@ bool waitForCondition(const std::function<bool()>& condition, int timeoutMs = 50
 
 BOOST_AUTO_TEST_SUITE(ScannerClientTestSuite)
 
+BOOST_AUTO_TEST_CASE(test_partial_scanner_lines) {
+  QByteArray buffer("first\r\nsecond\npart");
+  QByteArray line;
+  BOOST_REQUIRE(scanner_protocol::takeLine(buffer, line));
+  BOOST_CHECK(line == "first");
+  BOOST_REQUIRE(scanner_protocol::takeLine(buffer, line));
+  BOOST_CHECK(line == "second");
+  BOOST_CHECK(!scanner_protocol::takeLine(buffer, line));
+  buffer += "ial\n";
+  BOOST_REQUIRE(scanner_protocol::takeLine(buffer, line));
+  BOOST_CHECK(line == "partial");
+  BOOST_CHECK(buffer.isEmpty());
+}
+
 BOOST_AUTO_TEST_CASE(test_protocol_roundtrip_requests_and_messages) {
   const QByteArray listReq = scanner_protocol::makeListRequest(1);
   BOOST_CHECK(listReq.contains("\"cmd\":\"list\""));
@@ -106,6 +120,29 @@ BOOST_AUTO_TEST_CASE(test_clamp_scan_area_mm) {
   BOOST_CHECK_CLOSE(fallback.left, 0.0, 0.001);
   BOOST_CHECK_CLOSE(fallback.right, 210.0, 0.001);
   BOOST_CHECK_CLOSE(fallback.bottom, 297.0, 0.001);
+}
+
+BOOST_AUTO_TEST_CASE(test_command_guards_preserve_pending_request) {
+  ScannerClient client(QStringLiteral(MOCK_SCANNER_HELPER_X64), QString());
+  QStringList errors;
+  QObject::connect(&client, &ScannerClient::errorOccurred, [&](const QString& msg) { errors.append(msg); });
+  client.preview(QString());
+  client.scan(ScanRequest{});
+  BOOST_REQUIRE_EQUAL(errors.size(), 2);
+  BOOST_CHECK(errors[0] == errors[1]);
+  BOOST_CHECK(!client.isBusy());
+
+  client.openSource({QStringLiteral("Shared Scanner"), QStringLiteral("Mock"), ScannerArch::X64});
+  BOOST_REQUIRE(client.isBusy());
+  client.preview(QString());
+  client.scan(ScanRequest{});
+  client.listSources();
+  client.closeSource();  // A busy close is silently ignored.
+  BOOST_REQUIRE_EQUAL(errors.size(), 5);
+  BOOST_CHECK(errors[2] != errors[0]);
+  BOOST_CHECK(errors[2] == errors[3] && errors[3] == errors[4]);
+  BOOST_REQUIRE(waitForCondition([&]() { return client.isSessionOpen(); }));
+  BOOST_CHECK(!client.isBusy());
 }
 
 BOOST_AUTO_TEST_CASE(test_client_lifecycle_with_mock_helpers) {

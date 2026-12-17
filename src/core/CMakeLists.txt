@@ -51,6 +51,8 @@ set(common_sources
     RunReportWriter.cpp RunReportWriter.h
     ScanInsertion.cpp ScanInsertion.h
     scanner/ScannerClient.cpp scanner/ScannerClient.h
+    scanner/ScannerDiscovery.cpp scanner/ScannerDiscovery.h
+    scanner/ScannerSession.cpp scanner/ScannerSession.h
     scanner/ScannerProtocol.cpp scanner/ScannerProtocol.h
     scanner/ScannerTypes.h
     SelectedPage.cpp SelectedPage.h

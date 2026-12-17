@@ -11,6 +11,18 @@
 #include <cmath>
 
 namespace scanner_protocol {
+bool takeLine(QByteArray& buffer, QByteArray& line) {
+  const qsizetype nl = buffer.indexOf('\n');
+  if (nl < 0) {
+    return false;
+  }
+  line = buffer.left(nl);
+  buffer.remove(0, nl + 1);
+  if (line.endsWith('\r')) {
+    line.chop(1);
+  }
+  return true;
+}
 
 namespace {
 

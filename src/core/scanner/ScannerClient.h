@@ -4,16 +4,12 @@
 #ifndef SCANTAILOR_CORE_SCANNER_SCANNERCLIENT_H_
 #define SCANTAILOR_CORE_SCANNER_SCANNERCLIENT_H_
 
-#include <QByteArray>
 #include <QList>
 #include <QObject>
-#include <QProcess>
 #include <QString>
 #include <memory>
 
 #include "ScannerTypes.h"
-
-class QTimer;
 
 /**
  * \brief Manages out-of-process TWAIN/scanner helpers over a JSON-Lines protocol.
@@ -47,10 +43,10 @@ class ScannerClient : public QObject {
   void setListTimeoutMs(int timeoutMs);
   int listTimeoutMs() const { return m_listTimeoutMs; }
 
-  bool isBusy() const { return m_pendingCommand != PendingCommand::None; }
-  bool isSessionOpen() const { return m_sessionOpen; }
-  const ScannerInfo& currentSource() const { return m_currentSource; }
-  const ScannerCapabilities& currentCapabilities() const { return m_capabilities; }
+  bool isBusy() const;
+  bool isSessionOpen() const;
+  const ScannerInfo& currentSource() const;
+  const ScannerCapabilities& currentCapabilities() const;
 
  public slots:
   void listSources();
@@ -69,60 +65,16 @@ class ScannerClient : public QObject {
   void errorOccurred(const QString& message);
 
  private:
-  enum class PendingCommand {
-    None,
-    Open,
-    Preview,
-    Scan,
-    Close,
-  };
-
-  struct ListProbe {
-    ScannerArch arch = ScannerArch::X64;
-    std::unique_ptr<QProcess> process;
-    QByteArray buffer;
-    QList<ScannerInfo> sources;
-    QString error;
-    bool gotResponse = false;
-    bool settled = false;
-  };
-
-  bool startSessionHelper(ScannerArch arch, QString* errorOut);
-  void stopSessionProcessGracefully();
-  void terminateSessionProcessNow();
-  void sendCommandToSession(const QByteArray& line, PendingCommand cmd, qint64 id);
-
-  void onSessionReadyRead();
-  void onSessionFinished(int exitCode, QProcess::ExitStatus exitStatus);
-  void onSessionProcessError(QProcess::ProcessError error);
-  void onSessionTimeout();
-
-  bool handleListProbeLine(ListProbe& probe, const QByteArray& line);
-  void finishListProbe(ListProbe& probe);
-  void checkListFinished();
-  void cleanupListProbes();
+  class Discovery;
+  class Session;
+  bool readyForCommand(bool requireOpenSession = false);
 
   HelperPaths m_helpers;
   int m_commandTimeoutMs = 120000;
   int m_listTimeoutMs = 15000;
-
-  std::unique_ptr<QProcess> m_sessionProcess;
-  ScannerArch m_sessionArch = ScannerArch::X64;
-  bool m_sessionOpen = false;
-  bool m_shuttingDown = false;
-  ScannerInfo m_currentSource;
-  ScannerInfo m_pendingSource;
-  ScannerCapabilities m_capabilities;
-
-  PendingCommand m_pendingCommand = PendingCommand::None;
-  qint64 m_pendingId = -1;
   qint64 m_nextId = 1;
-  QByteArray m_stdoutBuffer;
-  QTimer* m_commandTimer = nullptr;
-
-  bool m_listingActive = false;
-  std::vector<std::unique_ptr<ListProbe>> m_listProbes;
-  QTimer* m_listTimer = nullptr;
+  std::unique_ptr<Session> m_session;
+  std::unique_ptr<Discovery> m_discovery;
 };
 
 #endif  // SCANTAILOR_CORE_SCANNER_SCANNERCLIENT_H_
