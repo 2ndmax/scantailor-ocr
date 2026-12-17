@@ -54,8 +54,8 @@
 
 #include "FuzzSetup.h"
 #include "filters/output/OutputGenerator.h"
-#include "filters/output/OutputRenderPlan.h"
 #include "filters/output/OutputImage.h"
+#include "filters/output/OutputRenderPlan.h"
 #include "filters/output/Params.h"
 #include "filters/output/RenderParams.h"
 #include "filters/output/Settings.h"

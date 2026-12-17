@@ -229,9 +229,8 @@ OutputImage detail::Processor::buildEmptyImage() const {
 }
 
 void detail::Processor::initFilterData(const FilterData& input) {
-  m_images.blackOnWhite = m_inputs.page.resolveBlackOnWhite
-                              ? m_inputs.page.resolveBlackOnWhite(input.isBlackOnWhite())
-                              : input.isBlackOnWhite();
+  m_images.blackOnWhite = m_inputs.page.resolveBlackOnWhite ? m_inputs.page.resolveBlackOnWhite(input.isBlackOnWhite())
+                                                            : input.isBlackOnWhite();
 
   m_images.inputGrayImage = m_images.blackOnWhite ? input.grayImage() : input.grayImage().inverted();
   m_images.inputOrigImage = input.origImage();
@@ -670,8 +669,7 @@ QImage detail::Processor::colorText(const BinaryImage& text, const QImage& color
 }
 
 void detail::Processor::processPictureZones(BinaryImage& mask, ZoneSet& pictureZones, const GrayImage& image) {
-  if ((m_options.pictureShapeOptions.getPictureShape() != RECTANGULAR_SHAPE)
-      || !m_autoZonesFound) {
+  if ((m_options.pictureShapeOptions.getPictureShape() != RECTANGULAR_SHAPE) || !m_autoZonesFound) {
     if (m_options.pictureShapeOptions.getPictureShape() != OFF_SHAPE) {
       mask = estimateBinarizationMask(image, m_geometry.workingBoundingRect);
     }
@@ -682,8 +680,7 @@ void detail::Processor::processPictureZones(BinaryImage& mask, ZoneSet& pictureZ
       m_inputs.page.onAutoZones(ZoneSet(), m_autoZonesFound);
     }
   }
-  if ((m_options.pictureShapeOptions.getPictureShape() == RECTANGULAR_SHAPE)
-      && !m_autoZonesFound) {
+  if ((m_options.pictureShapeOptions.getPictureShape() == RECTANGULAR_SHAPE) && !m_autoZonesFound) {
     std::vector<QRect> areas = detail::findRectAreas(mask, m_options.pictureShapeOptions.getSensitivity());
 
     const QTransform fromWorkingCs = [this]() {

@@ -1110,15 +1110,15 @@ void MainWindow::colorModeDetectionRequested(const std::set<PageId>& pages) {
   // The geometry of each page comes from the results of the steps before, as for the thumbnails,
   // so only the source images have to be loaded.
   const std::vector<PageInfo> todo = selectedPageInfos(pages);
-  runPageDetection(
-      tr("Detect Color Mode"), tr("Detecting the color mode..."), static_cast<int>(todo.size()),
-      StageSequence::outputFilterIdx(), [&](const auto& onProgress) {
-        const NullTaskStatus status;
-        const output::ColorModeDetection::Result result = output::ColorModeDetection::run(
-            stages->outputFilter(), todo, [stages](const PageInfo& page) { return stages->cachedOutputGeometry(page); },
-            ApplicationSettings::getInstance().getColorDetectionOptions(), status, onProgress);
-        return output::ColorModeDetection::summary(result);
-      });
+  runPageDetection(tr("Detect Color Mode"), tr("Detecting the color mode..."), static_cast<int>(todo.size()),
+                   StageSequence::outputFilterIdx(), [&](const auto& onProgress) {
+                     const NullTaskStatus status;
+                     const output::ColorModeDetection::Result result = output::ColorModeDetection::run(
+                         stages->outputFilter(), todo,
+                         [stages](const PageInfo& page) { return stages->cachedOutputGeometry(page); },
+                         ApplicationSettings::getInstance().getColorDetectionOptions(), status, onProgress);
+                     return output::ColorModeDetection::summary(result);
+                   });
 }
 
 void MainWindow::orientationDetectionRequested(const std::set<PageId>& pages, bool bookRule) {
@@ -1139,18 +1139,18 @@ void MainWindow::orientationDetectionRequested(const std::set<PageId>& pages, bo
   }
 
   const std::shared_ptr<StageSequence> stages = m_workspace.session().stages;
-  runPageDetection(
-      tr("Detect Orientation"), tr("Detecting the orientation..."), static_cast<int>(allPages.size()),
-      StageSequence::fixOrientationFilterIdx(), [&](const auto& onProgress) {
-        const NullTaskStatus status;
-        const fix_orientation::OrientationDetection::Result result = fix_orientation::OrientationDetection::run(
-            stages->fixOrientationFilter()->settings(), allPages, pages, bookRule, status, onProgress);
-        if (result.cancelled) {
-          return tr("The detection was canceled. No pages were rotated.");
-        }
-        return fix_orientation::OrientationDetection::summary(
-            result, pages, bookRule, [](const PageId& pageId) { return pageNameForMessages(pageId); });
-      });
+  runPageDetection(tr("Detect Orientation"), tr("Detecting the orientation..."), static_cast<int>(allPages.size()),
+                   StageSequence::fixOrientationFilterIdx(), [&](const auto& onProgress) {
+                     const NullTaskStatus status;
+                     const fix_orientation::OrientationDetection::Result result
+                         = fix_orientation::OrientationDetection::run(stages->fixOrientationFilter()->settings(),
+                                                                      allPages, pages, bookRule, status, onProgress);
+                     if (result.cancelled) {
+                       return tr("The detection was canceled. No pages were rotated.");
+                     }
+                     return fix_orientation::OrientationDetection::summary(
+                         result, pages, bookRule, [](const PageId& pageId) { return pageNameForMessages(pageId); });
+                   });
 }
 
 QString MainWindow::pageNameForMessages(const PageId& pageId) {

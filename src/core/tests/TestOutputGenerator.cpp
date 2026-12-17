@@ -26,11 +26,11 @@
 #include <filters/output/DewarpingOptions.h>
 #include <filters/output/FillColorProperty.h>
 #include <filters/output/OutputGenerator.h>
-#include <filters/output/OutputRenderPlan.h>
 #include <filters/output/OutputImage.h>
 #include <filters/output/OutputImageOps.h>
 #include <filters/output/OutputParams.h>
 #include <filters/output/OutputRectFinder.h>
+#include <filters/output/OutputRenderPlan.h>
 #include <filters/output/OutputZoneOps.h>
 #include <filters/output/Params.h>
 #include <filters/output/PictureLayerProperty.h>
@@ -280,10 +280,9 @@ OutputImage generate(const Run& run) {
     distortionModel.setBottomCurve(dewarping::Curve(std::vector<QPointF>{QPointF(100, 200), QPointF(100.3, 200)}));
     BOOST_REQUIRE(distortionModel.isValid());
   }
-  OutputImage output
-      = generator.process(NullTaskStatus(), data, pictureZones, run.fillZones, distortionModel, DepthPerception(),
-                          run.autoPictureMask, run.specklesImage, nullptr,
-                          pageForRendering(settings, pageId, run.takeOverBlackOnWhite));
+  OutputImage output = generator.process(NullTaskStatus(), data, pictureZones, run.fillZones, distortionModel,
+                                         DepthPerception(), run.autoPictureMask, run.specklesImage, nullptr,
+                                         pageForRendering(settings, pageId, run.takeOverBlackOnWhite));
   if (run.noModelFound) {
     *run.noModelFound = settings->getParams(pageId).dewarpingOptions().noModelFound();
   }

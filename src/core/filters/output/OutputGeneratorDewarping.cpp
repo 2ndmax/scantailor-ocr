@@ -153,7 +153,8 @@ OutputImage detail::Processor::processWithDewarping(ZoneSet& pictureZones,
   }
   normalizedOriginal = QImage();  // Save memory.
   if (m_inputs.page.onDewarping) {
-    m_inputs.page.onDewarping(m_options.dewarpingOptions.getPostDeskewAngle(), m_options.dewarpingOptions.noModelFound());
+    m_inputs.page.onDewarping(m_options.dewarpingOptions.getPostDeskewAngle(),
+                              m_options.dewarpingOptions.noModelFound());
   }
   detail::applyAffineTransform(dewarped, rotateXform, m_outsideBackgroundColor);
   // As without dewarping, the filters work on the page in output resolution.

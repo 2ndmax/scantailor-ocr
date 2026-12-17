@@ -17,6 +17,7 @@
 #include <ProjectSession.h>
 #include <StageSequence.h>
 #include <ThumbnailDataBase.h>
+#include <TiffWriter.h>
 #include <filters/deskew/Params.h>
 #include <filters/deskew/Settings.h>
 #include <filters/deskew/ThumbnailData.h>
@@ -31,9 +32,8 @@
 #include <filters/output/FillColorProperty.h>
 #include <filters/output/OutputFiles.h>
 #include <filters/output/OutputGeometry.h>
-#include <filters/output/OutputRenderPlan.h>
-#include <TiffWriter.h>
 #include <filters/output/OutputProcessingParams.h>
+#include <filters/output/OutputRenderPlan.h>
 #include <filters/output/Params.h>
 #include <filters/output/PictureLayerProperty.h>
 #include <filters/output/Settings.h>

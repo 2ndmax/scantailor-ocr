@@ -19,9 +19,9 @@
 #include <functional>
 
 #include "ImageTransformation.h"
+#include "OutputGenerator.h"
 #include "OutputImage.h"
 #include "OutputOptions.h"
-#include "OutputGenerator.h"
 #include "RenderParams.h"
 
 class DebugImages;

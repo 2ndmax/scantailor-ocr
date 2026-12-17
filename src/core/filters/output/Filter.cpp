@@ -20,11 +20,11 @@
 #include "OutputGenerator.h"
 #include "OutputGeometry.h"
 #include "OutputParams.h"
+#include "OutputRenderPlan.h"
 #include "PageInfo.h"
 #include "Params.h"
 #include "ProjectIdReader.h"
 #include "ProjectIdWriter.h"
-#include "OutputRenderPlan.h"
 #include "Settings.h"
 #include "ThumbnailPixmapCache.h"
 

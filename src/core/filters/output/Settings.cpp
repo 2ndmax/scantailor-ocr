@@ -271,9 +271,7 @@ void Settings::setDewarpingResult(const PageId& pageId, const double postDeskewA
   });
 }
 
-ZoneSet Settings::replaceAutoPictureZones(const PageId& pageId,
-                                           const ZoneSet& autoZones,
-                                           std::optional<bool> found) {
+ZoneSet Settings::replaceAutoPictureZones(const PageId& pageId, const ZoneSet& autoZones, std::optional<bool> found) {
   const QMutexLocker locker(&m_mutex);
 
   auto& page = m_pages[pageId];
