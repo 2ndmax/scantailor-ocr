@@ -19,8 +19,7 @@ OutputGenerator::Page pageForRendering(const std::shared_ptr<Settings>& settings
                                 : settings->getParams(pageId).isBlackOnWhite();
   };
   page.onAutoZones = [settings, pageId](const ZoneSet& zones, bool found) {
-    settings->replaceAutoPictureZones(pageId, zones);
-    settings->setAutoZonesFound(pageId, found);
+    settings->replaceAutoPictureZones(pageId, zones, found);
   };
   page.onDewarping = [settings, pageId](double angle, bool noModelFound) {
     settings->setDewarpingResult(pageId, angle, noModelFound);

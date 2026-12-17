@@ -9,6 +9,7 @@
 #include <QMutex>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <unordered_map>
 
 #include "ColorParams.h"
@@ -116,15 +117,29 @@ class Settings {
 
   void setDewarpingResult(const PageId& pageId, double postDeskewAngle, bool noModelFound);
 
-  ZoneSet replaceAutoPictureZones(const PageId& pageId, const ZoneSet& autoZones);
+  ZoneSet replaceAutoPictureZones(const PageId& pageId,
+                                  const ZoneSet& autoZones,
+                                  std::optional<bool> found = std::nullopt);
 
   void setAutoZonesFound(const PageId& pageId, bool autoZonesFound);
 
  private:
-  using PerPageParams = std::unordered_map<PageId, Params>;
-  using PerPageOutputParams = std::unordered_map<PageId, OutputParams>;
-  using PerPageZones = std::unordered_map<PageId, ZoneSet>;
-  using PerPageOutputProcessingParams = std::unordered_map<PageId, OutputProcessingParams>;
+  // A page may have zones or cached output before it inherits its initial parameters.
+  struct PageState {
+    std::optional<Params> params;
+    std::optional<ZoneSet> pictureZones;
+    std::optional<ZoneSet> fillZones;
+    std::optional<OutputProcessingParams> processing;
+    // Keep the large, immutable cache record out of unrendered pages.
+    std::shared_ptr<const OutputParams> output;
+
+    bool onlyCache() const { return !params && !pictureZones && !fillZones && !processing; }
+    OutputProcessingParams& ensureProcessing() { return processing ? *processing : processing.emplace(); }
+    Params& ensureParams() { return params ? *params : params.emplace(); }
+  };
+
+  // Caller holds m_mutex. Reading a missing page must never initialize its defaults.
+  const PageState& pageOrEmpty(const PageId& id) const;
 
   template <typename Update>
   void updatePage(const PageId& id, Update update);
@@ -134,13 +149,9 @@ class Settings {
   static PropertySet initialFillZoneProps();
 
   mutable QMutex m_mutex;
-  PerPageParams m_perPageParams;
-  PerPageOutputParams m_perPageOutputParams;
-  PerPageZones m_perPagePictureZones;
-  PerPageZones m_perPageFillZones;
+  std::unordered_map<PageId, PageState> m_pages;
   PropertySet m_defaultPictureZoneProps;
   PropertySet m_defaultFillZoneProps;
-  PerPageOutputProcessingParams m_perPageOutputProcessingParams;
 };
 }  // namespace output
 #endif  // ifndef SCANTAILOR_OUTPUT_SETTINGS_H_

@@ -217,12 +217,71 @@ BOOST_AUTO_TEST_CASE(filter_settings_load_only_known_direct_children_in_document
   BOOST_CHECK(!outputSettings.getOutputProcessingParams(left).isAutoZonesFound());
 }
 
+BOOST_AUTO_TEST_CASE(output_cache_removal_preserves_partial_page_state) {
+  const PageId left(ImageId("/scan.tif"), PageId::LEFT_PAGE);
+  const PageId right(left.imageId(), PageId::RIGHT_PAGE);
+  output::Settings settings;
+  ZoneSet zones;
+  zones.add(Zone(SerializableSpline(QPolygonF(QRectF(1, 2, 30, 40))), PropertySet()));
+  settings.setPictureZones(left, zones);
+  settings.setFillZones(right, zones);
+  settings.setAutoZonesFound(left, true);
+  const output::OutputParams cached(QDomDocument().createElement("output"));
+  settings.setOutputParams(left, cached);
+  settings.setOutputParams(right, cached);
+  BOOST_CHECK(settings.isParamsNull(left));
+  BOOST_CHECK(settings.isParamsNull(right));
+  settings.removeOutputParams(left);
+  BOOST_CHECK(!settings.getOutputParams(left));
+  BOOST_CHECK(settings.getOutputParams(right));
+  settings.setDespeckleLevel(right, 2.5);
+  settings.removeAllOutputParams();
+  BOOST_CHECK(!settings.getOutputParams(right));
+  BOOST_CHECK(settings.isParamsNull(left));
+  BOOST_CHECK(settings.getOutputProcessingParams(left).isAutoZonesFound());
+  BOOST_CHECK(!settings.pictureZonesForPage(left).empty());
+  BOOST_CHECK(!settings.fillZonesForPage(right).empty());
+  BOOST_CHECK_EQUAL(settings.getParams(right).despeckleLevel(), 2.5);
+  settings.clear();
+  BOOST_CHECK(settings.isParamsNull(right));
+  BOOST_CHECK(settings.pictureZonesForPage(left).empty());
+  BOOST_CHECK(settings.fillZonesForPage(right).empty());
+  BOOST_CHECK(!settings.getOutputProcessingParams(left).isAutoZonesFound());
+}
+
+BOOST_AUTO_TEST_CASE(output_relinks_each_page_once_and_forgets_removed_cache_only_pages) {
+  struct CountingRelinker final : AbstractRelinker {
+    mutable int calls = 0;
+    QString substitutionPathFor(const RelinkablePath&) const override {
+      ++calls;
+      return QStringLiteral("/new.tif");
+    }
+  } relinker;
+  const PageId page(ImageId("/original.tif"));
+  const PageId cacheOnly(ImageId("/cached.tif"));
+  output::Settings settings;
+  const output::OutputParams cached(QDomDocument().createElement("output"));
+  settings.setOutputParams(cacheOnly, cached);
+  settings.removeOutputParams(cacheOnly);
+  settings.performRelinking(relinker);
+  BOOST_CHECK_EQUAL(relinker.calls, 0);
+  settings.setOutputParams(cacheOnly, cached);
+  settings.setAutoZonesFound(page, true);
+  settings.setDespeckleLevel(page, 2.5);
+  settings.removeAllOutputParams();
+  settings.performRelinking(relinker);
+  BOOST_CHECK_EQUAL(relinker.calls, 1);
+  const PageId moved(ImageId("/new.tif"));
+  BOOST_CHECK(settings.getOutputProcessingParams(moved).isAutoZonesFound());
+  BOOST_CHECK_EQUAL(settings.getParams(moved).despeckleLevel(), 2.5);
+}
+
 BOOST_AUTO_TEST_CASE(settings_keep_all_tables_on_failed_relink) {
   struct FailingRelinker final : AbstractRelinker {
     mutable int calls = 0;
     QString substitutionPathFor(const RelinkablePath&) const override {
       if (++calls == 2) {
-        throw std::runtime_error("second table failed");
+        throw std::runtime_error("second substitution failed");
       }
       return QStringLiteral("/new.tif");
     }
@@ -231,7 +290,12 @@ BOOST_AUTO_TEST_CASE(settings_keep_all_tables_on_failed_relink) {
   output::Settings settings;
   settings.setDespeckleLevel(page, 2.5);
   settings.setAutoZonesFound(page, true);
+  // Output now substitutes each page once, even if it has several kinds of settings.
+  const PageId other(ImageId("/other.tif"));
+  settings.setManualBlackOnWhite(other, false);
   BOOST_CHECK_THROW(settings.performRelinking(relinker), std::runtime_error);
+  BOOST_CHECK(settings.getOutputProcessingParams(other).isBlackOnWhiteSetManually());
+  BOOST_CHECK(!settings.getParams(other).isBlackOnWhite());
   BOOST_CHECK_EQUAL(settings.getParams(page).despeckleLevel(), 2.5);
   BOOST_CHECK(settings.getOutputProcessingParams(page).isAutoZonesFound());
   BOOST_CHECK(settings.isParamsNull(PageId(ImageId("/new.tif"))));
