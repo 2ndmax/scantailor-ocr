@@ -30,6 +30,7 @@
 #include <filters/page_layout/ui/Thumbnail.h>
 
 #include <imageproc/GrayImage.h>
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QDoubleSpinBox>
@@ -37,6 +38,7 @@
 #include <QMouseEvent>
 #include <QPushButton>
 #include <QRadioButton>
+#include <QSpinBox>
 #include <QToolButton>
 #include <QtTest/QtTest>
 #include <cmath>
@@ -167,6 +169,47 @@ void TestPageLayoutQt::testLinkedMarginsWithUnequalDpi() {
   QCOMPARE(widget.marginsMM().left(), 5.0);
   QCOMPARE(widget.marginsMM().right(), 3.0);
   QCOMPARE(edits, 3);
+  widget.marginsSetExternally(Margins(5.0, 4.0, 3.0123, 4.0));
+  left->setValue(-10);
+  QCOMPARE(widget.marginsMM().left(), -1.0);
+  QCOMPARE(widget.marginsMM().right(), 3.0123);
+  QCOMPARE(edits, 4);
+}
+
+void TestPageLayoutQt::testTargetSizeKeepsUneditedDimensions() {
+  const ScopedUnits units(PIXELS);
+  const PageId page(ImageId("size.png"));
+  const ImageMetadata metadata(QSize(1000, 1500), Dpi(254, 508));
+  auto settings = std::make_shared<Settings>();
+  const QSizeF exact(101.234, 151.234);
+  OutputSizeOptions size;
+  size.setOwnTargetSize(true);
+  size.setTargetSizeMM(exact);
+  settings->setOutputSizeOptions(size);
+  OptionsWidget widget(settings, nullptr, PageSelectionAccessor(nullptr));
+  int edits = 0;
+  connect(&widget, &OptionsWidget::aggregateHardSizeChanged, this, [&] { ++edits; });
+  widget.preUpdateUI(PageInfo(page, metadata, 1, false, false), Margins(), Alignment());
+  widget.postUpdateUI();
+  auto* own = widget.findChild<QCheckBox*>("ownTargetSizeCB");
+  auto* width = widget.findChild<QDoubleSpinBox*>("targetWidthSpinBox");
+  auto* height = widget.findChild<QDoubleSpinBox*>("targetHeightSpinBox");
+  auto* limit = widget.findChild<QSpinBox*>("maxEnlargeSpinBox");
+  QVERIFY(own && width && height && limit);
+  QCOMPARE(edits, 0);
+  QCOMPARE(width->value(), 1012.0);
+  QCOMPARE(height->value(), 3025.0);
+  limit->stepUp();
+  QCOMPARE(settings->outputSizeOptions().targetSizeMM(), exact);
+  width->setValue(1200);
+  QCOMPARE(settings->outputSizeOptions().targetSizeMM(), QSizeF(120, exact.height()));
+  own->click();
+  QVERIFY(!width->isEnabled());
+  limit->stepUp();
+  own->click();
+  QCOMPARE(width->value(), 1200.0);
+  QCOMPARE(settings->outputSizeOptions().targetSizeMM(), QSizeF(120, exact.height()));
+  QCOMPARE(edits, 5);
 }
 
 void TestPageLayoutQt::testOptionsWidgetAlignmentButtonApplyMarginsAndCommonSizeGroup() {

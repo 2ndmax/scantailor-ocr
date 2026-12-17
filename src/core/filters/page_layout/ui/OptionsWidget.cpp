@@ -4,10 +4,8 @@
 #include "OptionsWidget.h"
 
 #include <ColorSchemeManager.h>
-#include <UnitsConverter.h>
 #include <UnitsProvider.h>
 
-#include <QButtonGroup>
 #include <QLineEdit>
 #include <cmath>
 #include <utility>
@@ -32,16 +30,10 @@ OptionsWidget::OptionsWidget(std::shared_ptr<Settings> settings,
       m_pages(std::move(pages)),
       m_sourceDpiFocusWidget(nullptr) {
   setupUi(this);
-  // Both limits are as wide as "1000 %", the highest enlargement; other percent fields as "100 %".
-  for (QSpinBox* spinBox : {maxEnlargeSpinBox, minReduceSpinBox}) {
-    core::WidgetUtils::setNumberFieldWidth(spinBox, 1000);
-  }
   setupSourceDpiControls();
 
-  m_verticalMargins.setup(topMarginSpinBox, bottomMarginSpinBox, topBottomLink);
-  m_horizontalMargins.setup(leftMarginSpinBox, rightMarginSpinBox, leftRightLink);
-  m_alignmentControls.setup<Ui::OptionsWidget>(*this);
-  m_alignmentControls.update(m_alignment);
+  m_layout = std::make_unique<page_layout::LayoutControls>(page_layout::LayoutControls::Context::Page, marginsFields,
+                                                           matchSizeFields, outputSizeFields, alignmentFields);
 
   OptionsWidget::setupUiConnections();
 
@@ -62,25 +54,16 @@ void OptionsWidget::preUpdateUI(const PageInfo& pageInfo, const Margins& margins
   m_pageId = pageInfo.id();
   m_dpi = pageInfo.metadata().dpi();
   m_sourceImagePixelSize = pageInfo.metadata().size();
-  m_marginsMM = marginsMm;
-  m_alignment = alignment;
-
-  m_alignmentControls.load(alignment);
-
-  autoMargins->setChecked(m_settings->isPageAutoMarginsEnabled(m_pageId));
-  updateMarginsControlsEnabled();
-
-  // Not stored: each page starts linked where its two margins are equal, as in the start values dialog.
-  // A click on the chain only applies while this page is shown.
-  m_horizontalMargins.load(marginsMm.left(), marginsMm.right());
-  m_verticalMargins.load(marginsMm.top(), marginsMm.bottom());
+  PageLayoutParams params(marginsMm, alignment, m_settings->isPageAutoMarginsEnabled(m_pageId));
+  params.outputSizeOptions = m_settings->outputSizeOptions();
+  m_layout->load(params, UnitsProvider::getInstance().getUnits(), m_dpi);
 
   // The source resolution stays editable while the page is reloaded.
   marginsGroup->setEnabled(false);
   alignmentGroup->setEnabled(false);
   commonSizeGroup->setEnabled(false);
 
-  onUnitsChanged(UnitsProvider::getInstance().getUnits());
+  updateCommonSizeDisplay();
 }  // OptionsWidget::preUpdateUI
 
 void OptionsWidget::postUpdateUI() {
@@ -90,11 +73,9 @@ void OptionsWidget::postUpdateUI() {
   alignmentGroup->setEnabled(true);
   commonSizeGroup->setEnabled(true);
 
-  m_marginsMM = m_settings->getHardMarginsMM(m_pageId);
-  updateMarginsDisplay();
+  m_layout->setMargins(m_settings->getHardMarginsMM(m_pageId), m_layout->value().autoMargins);
   updateSourceDpiDisplay();
   updateCommonSizeDisplay();
-  updateScaleFactorDisplay();
 
   if (m_sourceDpiFocusWidget) {
     m_sourceDpiFocusWidget->setFocus(Qt::OtherFocusReason);
@@ -103,153 +84,28 @@ void OptionsWidget::postUpdateUI() {
 }
 
 void OptionsWidget::marginsSetExternally(const Margins& marginsMm) {
-  m_marginsMM = marginsMm;
-
-  if (autoMargins->isChecked()) {
-    autoMargins->setChecked(false);
+  if (m_layout->value().autoMargins) {
     m_settings->setPageAutoMarginsEnabled(m_pageId, false);
-    updateMarginsControlsEnabled();
   }
-
-  updateMarginsDisplay();
+  m_layout->setMargins(marginsMm, false);
   updateScaleFactorDisplay();
 }
 
 void OptionsWidget::onUnitsChanged(Units units) {
-  auto block = m_links.block();
-
-  // The values the fields show well: sizes with three digits before the decimal point and one
-  // after, in pixels four digits, as an A4 page at 300 dpi has 3508 pixels; margins up to 99.9 mm
-  // (9.99 cm or in). Larger values still fit.
-  const double widestMargin = (units == PIXELS) ? 999 : (units == MILLIMETRES) ? 99.9 : 9.99;
-  const double widestSize = (units == PIXELS) ? 9999 : (units == MILLIMETRES) ? 999.9 : 99.99;
-  for (QDoubleSpinBox* spinBox : {topMarginSpinBox, bottomMarginSpinBox, leftMarginSpinBox, rightMarginSpinBox}) {
-    core::WidgetUtils::setUpLengthField(spinBox, units, widestMargin);
-  }
-  for (QDoubleSpinBox* spinBox : {targetWidthSpinBox, targetHeightSpinBox}) {
-    core::WidgetUtils::setUpLengthField(spinBox, units, widestSize);
-  }
-  double maxTargetWidth = OutputSizeOptions::MAX_TARGET_SIZE_MM;
-  double maxTargetHeight = OutputSizeOptions::MAX_TARGET_SIZE_MM;
-  UnitsConverter(m_dpi).convert(maxTargetWidth, maxTargetHeight, MILLIMETRES, units);
-  targetWidthSpinBox->setMaximum(maxTargetWidth);
-  targetHeightSpinBox->setMaximum(maxTargetHeight);
-
-  updateMarginsDisplay();
+  m_layout->setUnits(units, m_dpi);
   updateCommonSizeDisplay();
-}
-
-void OptionsWidget::marginsChanged(Qt::Orientation axis) {
-  // Convert only the edited axis. The other fields may contain rounded values.
-  const bool horizontal = axis == Qt::Horizontal;
-  auto millimetres = [&](QDoubleSpinBox* field) {
-    double x = field->value(), y = x;
-    UnitsProvider::getInstance().convertTo(x, y, MILLIMETRES, m_dpi);
-    return horizontal ? x : y;
-  };
-  if (horizontal) {
-    m_marginsMM.setLeft(millimetres(leftMarginSpinBox));
-    m_marginsMM.setRight(millimetres(rightMarginSpinBox));
-  } else {
-    m_marginsMM.setTop(millimetres(topMarginSpinBox));
-    m_marginsMM.setBottom(millimetres(bottomMarginSpinBox));
-  }
-  emit marginsSetLocally(m_marginsMM);
-  updateScaleFactorDisplay();
-}
-
-void OptionsWidget::matchSizeModeChanged(int) {
-  const auto match = m_alignmentControls.value();
-  m_alignment.setNull(match.isNull());
-  m_alignment.setScaleToFit(match.isScaleToFit());
-  m_alignmentControls.update(m_alignment);
-  emit alignmentChanged(m_alignment);
-  updateScaleFactorDisplay();
 }
 
 void OptionsWidget::updateScaleFactorDisplay() {
   double factor = 1.0;
   const std::unique_ptr<Params> params(m_settings->getPageParams(m_pageId));
   if (params) {
-    factor = Utils::calcScaleFactor(m_settings->outputSizeOptions(), *params, params->contentSizeMM(), m_marginsMM,
-                                    m_alignment, m_settings->getAggregateHardSizeMM());
+    factor = Utils::calcScaleFactor(m_settings->outputSizeOptions(), *params, params->contentSizeMM(), marginsMM(),
+                                    this->alignment(), m_settings->getAggregateHardSizeMM());
   }
   scaleFactorValue->setText(QString("%1 %").arg(std::round(factor * 100)));
-  scaleFactorLabel->setEnabled(!m_alignment.isNull());
-  scaleFactorValue->setEnabled(!m_alignment.isNull());
-}
-
-void OptionsWidget::ownTargetSizeToggled(const bool checked) {
-  OutputSizeOptions options(m_settings->outputSizeOptions());
-  options.setOwnTargetSize(checked);
-  if (checked && options.targetSizeMM().isEmpty()) {
-    // Start with the common size.
-    options.setTargetSizeMM(m_settings->getAggregateHardSizeMM());
-  }
-  m_settings->setOutputSizeOptions(options);
-  updateScaleFactorDisplay();
-
-  emit aggregateHardSizeChanged();
-  emit invalidateAllThumbnails();
-}
-
-void OptionsWidget::outputSizeFieldChanged() {
-  OutputSizeOptions options(m_settings->outputSizeOptions());
-  // Without an own target size the fields only show the common size; don't store it as the target.
-  if (options.hasOwnTargetSize()) {
-    double width = targetWidthSpinBox->value();
-    double height = targetHeightSpinBox->value();
-    UnitsProvider::getInstance().convertTo(width, height, MILLIMETRES, m_dpi);
-    options.setTargetSizeMM(QSizeF(width, height));
-  }
-  options.setMaxEnlargePercent(maxEnlargeSpinBox->value());
-  options.setMinReducePercent(minReduceSpinBox->value());
-  if (options == m_settings->outputSizeOptions()) {
-    return;
-  }
-  m_settings->setOutputSizeOptions(options);
-  updateScaleFactorDisplay();
-
-  emit aggregateHardSizeChanged();
-  emit invalidateAllThumbnails();
-}
-
-void OptionsWidget::updateOutputSizeDisplay() {
-  auto block = m_links.block();
-
-  const OutputSizeOptions options(m_settings->outputSizeOptions());
-  ownTargetSizeCB->setChecked(options.hasOwnTargetSize());
-  // Without an own target size, the fields show the common size.
-  const QSizeF sizeMm(options.hasOwnTargetSize() ? options.targetSizeMM() : m_settings->getAggregateHardSizeMM());
-  double width = sizeMm.width();
-  double height = sizeMm.height();
-  UnitsProvider::getInstance().convertFrom(width, height, MILLIMETRES, m_dpi);
-  targetWidthSpinBox->setValue(width);
-  targetHeightSpinBox->setValue(height);
-  targetSizeLabel->setEnabled(options.hasOwnTargetSize());
-  targetWidthSpinBox->setEnabled(options.hasOwnTargetSize());
-  targetSizeTimesLabel->setEnabled(options.hasOwnTargetSize());
-  targetHeightSpinBox->setEnabled(options.hasOwnTargetSize());
-  maxEnlargeSpinBox->setValue(options.maxEnlargePercent());
-  minReduceSpinBox->setValue(options.minReducePercent());
-}
-
-void OptionsWidget::autoMarginsToggled(bool checked) {
-  m_settings->setPageAutoMarginsEnabled(m_pageId, checked);
-  updateMarginsControlsEnabled();
-
-  emit reloadRequested();
-}
-
-void OptionsWidget::alignmentModeChanged() {
-  const Alignment position = m_alignmentControls.value();
-  m_alignment.setHorizontal(position.horizontal());
-  m_alignment.setVertical(position.vertical());
-  {
-    auto block = m_links.block();
-    m_alignmentControls.update(m_alignment);
-  }
-  emit alignmentChanged(m_alignment);
+  scaleFactorLabel->setEnabled(!this->alignment().isNull());
+  scaleFactorValue->setEnabled(!this->alignment().isNull());
 }
 
 void OptionsWidget::showApplyMarginsDialog() {
@@ -281,16 +137,16 @@ void OptionsWidget::applyMargins(const std::set<PageId>& pages,
     } else {
       Margins target = m_settings->getHardMarginsMM(pageId);
       if (applyLeft) {
-        target.setLeft(m_marginsMM.left());
+        target.setLeft(marginsMM().left());
       }
       if (applyRight) {
-        target.setRight(m_marginsMM.right());
+        target.setRight(marginsMM().right());
       }
       if (applyTop) {
-        target.setTop(m_marginsMM.top());
+        target.setTop(marginsMM().top());
       }
       if (applyBottom) {
-        target.setBottom(m_marginsMM.bottom());
+        target.setBottom(marginsMM().bottom());
       }
       m_settings->setHardMarginsMM(pageId, target);
     }
@@ -311,7 +167,7 @@ void OptionsWidget::applyAlignment(const std::set<PageId>& pages) {
     }
 
     // Only the modes and the position; "Match size" has its own "Apply to ...".
-    Alignment alignment(m_alignment);
+    Alignment alignment(this->alignment());
     const Alignment target(m_settings->getPageAlignment(pageId));
     alignment.setNull(target.isNull());
     alignment.setScaleToFit(target.isScaleToFit());
@@ -336,8 +192,8 @@ void OptionsWidget::applyMatchSize(const std::set<PageId>& pages) {
     }
 
     Alignment alignment(m_settings->getPageAlignment(pageId));
-    alignment.setNull(m_alignment.isNull());
-    alignment.setScaleToFit(m_alignment.isScaleToFit());
+    alignment.setNull(this->alignment().isNull());
+    alignment.setScaleToFit(this->alignment().isScaleToFit());
     m_settings->setPageAlignment(pageId, alignment);
   }
 
@@ -346,7 +202,7 @@ void OptionsWidget::applyMatchSize(const std::set<PageId>& pages) {
 }
 
 void OptionsWidget::updateCommonSizeDisplay() {
-  updateOutputSizeDisplay();
+  m_layout->setOutputSize(m_settings->outputSizeOptions(), m_settings->getAggregateHardSizeMM());
   updateScaleFactorDisplay();
 
   const QSizeF sizeMm(m_settings->getAggregateHardSizeMM());
@@ -375,78 +231,53 @@ void OptionsWidget::updateCommonSizeDisplay() {
   commonSizeValue->setText(QStringLiteral(u"%1 Ã— %2 %3").arg(width).arg(height).arg(unitsToLocalizedString(units)));
 }
 
-void OptionsWidget::updateMarginsDisplay() {
-  auto block = m_links.block();
-
-  double topMarginValue = m_marginsMM.top();
-  double bottomMarginValue = m_marginsMM.bottom();
-  double leftMarginValue = m_marginsMM.left();
-  double rightMarginValue = m_marginsMM.right();
-  UnitsProvider::getInstance().convertFrom(leftMarginValue, topMarginValue, MILLIMETRES, m_dpi);
-  UnitsProvider::getInstance().convertFrom(rightMarginValue, bottomMarginValue, MILLIMETRES, m_dpi);
-
-  topMarginSpinBox->setValue(topMarginValue);
-  bottomMarginSpinBox->setValue(bottomMarginValue);
-  leftMarginSpinBox->setValue(leftMarginValue);
-  rightMarginSpinBox->setValue(rightMarginValue);
-
-  m_verticalMargins.refresh();
-  m_horizontalMargins.refresh();
-}
-
-void OptionsWidget::updateMarginsControlsEnabled() {
-  const bool enabled = !m_settings->isPageAutoMarginsEnabled(m_pageId);
-
-  topMarginSpinBox->setEnabled(enabled);
-  bottomMarginSpinBox->setEnabled(enabled);
-  leftMarginSpinBox->setEnabled(enabled);
-  rightMarginSpinBox->setEnabled(enabled);
-  topBottomLink->setEnabled(enabled);
-  leftRightLink->setEnabled(enabled);
-}
-
 void OptionsWidget::setupUiConnections() {
-  m_verticalMargins.bind(
-      m_links, this, [this] { marginsChanged(Qt::Vertical); },
-      [this](bool linked) { emit topBottomLinkToggled(linked); });
-  m_horizontalMargins.bind(
-      m_links, this, [this] { marginsChanged(Qt::Horizontal); },
-      [this](bool linked) { emit leftRightLinkToggled(linked); });
-  m_links.bind(autoMargins, &QAbstractButton::toggled, this, &OptionsWidget::autoMarginsToggled);
-  m_links.bind(hAlignmentModeCB, &QComboBox::currentIndexChanged, this, &OptionsWidget::alignmentModeChanged);
-  m_links.bind(vAlignmentModeCB, &QComboBox::currentIndexChanged, this, &OptionsWidget::alignmentModeChanged);
+  m_links.bind(m_layout.get(), &LayoutControls::leftRightLinkToggled, this, &OptionsWidget::leftRightLinkToggled);
+  m_links.bind(m_layout.get(), &LayoutControls::topBottomLinkToggled, this, &OptionsWidget::topBottomLinkToggled);
+  m_links.bind(m_layout.get(), &LayoutControls::marginsEdited, this, [this] {
+    emit marginsSetLocally(marginsMM());
+    updateScaleFactorDisplay();
+  });
+  m_links.bind(m_layout.get(), &LayoutControls::automaticChanged, this, [this](bool on) {
+    m_settings->setPageAutoMarginsEnabled(m_pageId, on);
+    emit reloadRequested();
+  });
+  m_links.bind(m_layout.get(), &LayoutControls::alignmentEdited, this, [this] {
+    emit alignmentChanged(alignment());
+    updateScaleFactorDisplay();
+  });
+  m_links.bind(m_layout.get(), &LayoutControls::outputSizeEdited, this, [this] {
+    const auto& options = m_layout->value().outputSizeOptions;
+    if (options == m_settings->outputSizeOptions())
+      return;
+    m_settings->setOutputSizeOptions(options);
+    emit aggregateHardSizeChanged();
+    emit invalidateAllThumbnails();
+  });
   m_links.bind(applyMarginsBtn, &QAbstractButton::clicked, this, &OptionsWidget::showApplyMarginsDialog);
   m_links.bind(fixDpiBtn, &QAbstractButton::clicked, this, &OptionsWidget::onFixDpiClicked);
   m_links.bind(sourceXDpi, &QComboBox::activated, this, &OptionsWidget::sourceDpiActivated);
   m_links.bind(sourceYDpi, &QComboBox::activated, this, &OptionsWidget::sourceDpiActivated);
   m_links.bind(sourceXDpi->lineEdit(), &QLineEdit::editingFinished, this, &OptionsWidget::sourceDpiEditingFinished);
   m_links.bind(sourceYDpi->lineEdit(), &QLineEdit::editingFinished, this, &OptionsWidget::sourceDpiEditingFinished);
-  m_links.bind(matchSizeModeCB, &QComboBox::currentIndexChanged, this, &OptionsWidget::matchSizeModeChanged);
   m_links.bind(applyMatchSizeBtn, &QAbstractButton::clicked, this, &OptionsWidget::showApplyMatchSizeDialog);
   m_links.bind(applyAlignmentBtn, &QAbstractButton::clicked, this, &OptionsWidget::showApplyAlignmentDialog);
-  m_links.bind(ownTargetSizeCB, &QAbstractButton::clicked, this, &OptionsWidget::ownTargetSizeToggled);
-  m_links.bind(targetWidthSpinBox, &QDoubleSpinBox::valueChanged, this, &OptionsWidget::outputSizeFieldChanged);
-  m_links.bind(targetHeightSpinBox, &QDoubleSpinBox::valueChanged, this, &OptionsWidget::outputSizeFieldChanged);
-  m_links.bind(maxEnlargeSpinBox, &QSpinBox::valueChanged, this, &OptionsWidget::outputSizeFieldChanged);
-  m_links.bind(minReduceSpinBox, &QSpinBox::valueChanged, this, &OptionsWidget::outputSizeFieldChanged);
-  m_links.bind(&m_alignmentControls.buttons(), &QButtonGroup::buttonClicked, this,
-               &OptionsWidget::alignmentModeChanged);
 }
 
 bool OptionsWidget::leftRightLinked() const {
-  return m_horizontalMargins.linked();
+  return m_layout->leftRightLinked();
 }
 
 bool OptionsWidget::topBottomLinked() const {
-  return m_verticalMargins.linked();
+  return m_layout->topBottomLinked();
 }
 
 const Margins& OptionsWidget::marginsMM() const {
-  return m_marginsMM;
+  return m_layout->value().hardMargins;
 }
 
 const Alignment& OptionsWidget::alignment() const {
-  return m_alignment;
+  return m_layout->value().alignment;
 }
 
 void OptionsWidget::onFixDpiClicked() {
@@ -513,7 +344,7 @@ void OptionsWidget::commitSourceDpiIfValid() {
   m_dpi = dpi;
   // Updates the page list and reloads the page.
   emit sourceDpiChanged();
-  updateMarginsDisplay();
+  onUnitsChanged(UnitsProvider::getInstance().getUnits());
 }
 
 void OptionsWidget::decorateSourceDpiField(QComboBox* field, const ImageMetadata::DpiStatus dpiStatus) {

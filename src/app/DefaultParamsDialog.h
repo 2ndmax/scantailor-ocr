@@ -7,8 +7,7 @@
 #include <ConnectionManager.h>
 #include <filters/output/ui/OutputControls.h>
 
-#include <filters/page_layout/ui/AlignmentControls.h>
-#include <filters/page_layout/ui/MarginPair.h>
+#include <filters/page_layout/ui/LayoutControls.h>
 #include <QWidget>
 #include <memory>
 
@@ -52,14 +51,6 @@ class DefaultParamsDialog : public QDialog, private Ui::DefaultParamsDialog {
   void pageDetectManualToggled(bool checked);
 
   void pageDetectDisableToggled(bool checked);
-
-  void autoMarginsToggled(bool checked);
-
-  void alignmentModeChanged(int);
-
-  void matchSizeModeChanged(int);
-
-  void updateTargetSizeEnabled();
 
   void colorModeChanged(output::ColorMode colorMode);
 
@@ -122,10 +113,8 @@ class DefaultParamsDialog : public QDialog, private Ui::DefaultParamsDialog {
 
   void updateBinarizationPageSizes();
 
-  page_layout::MarginPair m_horizontalMargins;
-  page_layout::MarginPair m_verticalMargins;
+  std::unique_ptr<page_layout::LayoutControls> m_layout;
   OrthogonalRotation m_orthogonalRotation;
-  page_layout::AlignmentControls m_alignmentControls;
   // The output resolution shown before the current editing, restored after an invalid value.
   int m_outputDpi = 600;
   bool m_checkingDpi = false;

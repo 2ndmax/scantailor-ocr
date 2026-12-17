@@ -2,7 +2,6 @@
 
 #include <QDoubleSpinBox>
 #include <QToolButton>
-#include <algorithm>
 #include <cmath>
 
 #include "ConnectionManager.h"
@@ -12,6 +11,8 @@ namespace page_layout {
 // One axis of the margins editor. Link state belongs to the displayed page or profile.
 class MarginPair {
  public:
+  enum class Change { First, Second, Both };
+
   void setup(QDoubleSpinBox* first, QDoubleSpinBox* second, QToolButton* button) {
     m_first = first;
     m_second = second;
@@ -25,21 +26,15 @@ class MarginPair {
 
   void refresh() { setLinked(m_linked && m_first->value() == m_second->value()); }
 
-  void useSmallerMargin() {
-    if (m_linked && m_first->value() != m_second->value()) {
-      setBoth(std::min(m_first->value(), m_second->value()));
-    }
-  }
-
   template <typename Changed, typename Toggled>
-  void bind(ConnectionManager& links, QWidget* owner, Changed changed, Toggled toggled) {
+  void bind(ConnectionManager& links, QObject* owner, Changed changed, Toggled toggled) {
     for (auto* field : {m_first, m_second}) {
-      links.bind(field, &QDoubleSpinBox::valueChanged, owner, [this, &links, changed](double value) {
+      links.bind(field, &QDoubleSpinBox::valueChanged, owner, [this, &links, changed, field](double value) {
         if (m_linked) {
           auto block = links.block();
           setBoth(value);
         }
-        changed();
+        changed(m_linked ? Change::Both : field == m_first ? Change::First : Change::Second, value);
       });
     }
     links.bind(m_button, &QToolButton::clicked, owner, [this, toggled] {

@@ -75,6 +75,7 @@
 #include <QTabWidget>
 #include <QTemporaryDir>
 #include <QTimer>
+#include <QToolButton>
 #include <QTreeView>
 #include <QVBoxLayout>
 #include <QtTest/QtTest>
@@ -506,19 +507,43 @@ void TestAppUiQt::testProfileAlignmentRoundTrip() {
   QDialog dialog;
   Ui::DefaultParamsDialog form;
   form.setupUi(&dialog);
-  page_layout::AlignmentControls controls;
-  controls.setup(form);
+  using page_layout::LayoutControls;
+  LayoutControls controls(LayoutControls::Context::Profile, form.marginsFields, form.matchSizeFields,
+                          form.outputSizeFields, form.alignmentFields);
+  auto* bottomRight = dialog.findChild<QToolButton*>("alignBottomRightBtn");
+  auto* topLeft = dialog.findChild<QToolButton*>("alignTopLeftBtn");
+  QVERIFY(bottomRight && topLeft);
   Alignment scaled(Alignment::BOTTOM, Alignment::RIGHT);
   scaled.setScaleToFit(true);
   Alignment off(Alignment::TOP, Alignment::LEFT);
   off.setNull(true);
-  controls.load(scaled);
-  QVERIFY(form.alignBottomRightBtn->isChecked());
-  QVERIFY(controls.value() == scaled);
-  controls.load(off);
-  QVERIFY(form.alignTopLeftBtn->isChecked());
-  QVERIFY(!form.alignTopLeftBtn->isEnabled());
-  QVERIFY(controls.value() == off);
+  page_layout::PageLayoutParams params;
+  params.alignment = scaled;
+  controls.load(params, MILLIMETRES);
+  QVERIFY(bottomRight->isChecked());
+  QVERIFY(controls.value().alignment == scaled);
+  params.alignment = off;
+  controls.load(params, MILLIMETRES);
+  QVERIFY(topLeft->isChecked());
+  QVERIFY(!topLeft->isEnabled());
+  QVERIFY(controls.value().alignment == off);
+  auto* match = dialog.findChild<QComboBox*>("matchSizeModeCB");
+  QVERIFY(match);
+  match->setCurrentIndex(2);
+  QVERIFY(topLeft->isEnabled());
+  topLeft->click();
+  QVERIFY(controls.value().alignment.isScaleToFit());
+  QCOMPARE(controls.value().alignment.horizontal(), Alignment::LEFT);
+
+  // Both margins display as 1.23 cm, but linking must still use the smaller exact value.
+  params.hardMargins = Margins(1.234, 2, 1.231, 2);
+  controls.load(params, CENTIMETRES);
+  auto* link = dialog.findChild<QToolButton*>("leftRightLink");
+  QVERIFY(link && !controls.leftRightLinked());
+  link->click();
+  QVERIFY(controls.leftRightLinked());
+  QCOMPARE(controls.value().hardMargins.left(), 1.231);
+  QCOMPARE(controls.value().hardMargins.right(), 1.231);
 }
 
 void TestAppUiQt::testDefaultParamsDialogOpenSwitchTabsAndInteract() {

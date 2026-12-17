@@ -1517,7 +1517,7 @@ ScanTailor OCR continues to run, but to be safe, save your project under a new n
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2517"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1760"/>
         <source>Mode</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1782,324 +1782,102 @@ ScanTailor OCR continues to run, but to be safe, save your project under a new n
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1639"/>
-        <source>Auto margins</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1669"/>
-        <source>Link or unlink the top and bottom margins. While they are linked, changing one changes the other.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1672"/>
-        <source>Link top and bottom margins</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1704"/>
-        <source>Top:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1714"/>
-        <source>Right:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1724"/>
-        <source>Left:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1731"/>
-        <source>Link or unlink the left and right margins. While they are linked, changing one changes the other.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1734"/>
-        <source>Link left and right margins</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1799"/>
-        <source>Bottom:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1840"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1643"/>
         <source>Output Size</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1854"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="1866"/>
-        <source>Off: the page keeps its own size and is not part of the common size.
-Fill with margins: the page is brought to the output size with margins, aligned as set under &quot;Alignment&quot;. The content keeps its size; only pages larger than an own target size are reduced.
-Scale: the content is enlarged or reduced to fit the output size, within the limits set in the step &quot;Margins&quot; under &quot;Output Size&quot;. The margins keep their size; the rest is filled with margins.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1859"/>
-        <source>Match size:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1875"/>
-        <source>Off</source>
-        <comment>match size</comment>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1880"/>
-        <source>Fill with margins</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1885"/>
-        <source>Scale</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1908"/>
-        <source>New projects start with this output size instead of the common size. Pages larger than this size are reduced. It applies to the whole project and can be changed in the step &quot;Margins&quot;.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1911"/>
-        <source>Own target size</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1926"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="1936"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="1953"/>
-        <source>Width × height of the output pages, margins included. Pixels refer to the output resolution.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1929"/>
-        <source>Size:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1986"/>
-        <source>Enlarge to at most:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2103"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1702"/>
         <source>Alignment</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2119"/>
-        <source>Horizontal mode:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2129"/>
-        <source>Vertical mode:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2140"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="2162"/>
-        <source>Auto</source>
-        <comment>auto</comment>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2145"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="2167"/>
-        <source>Manual</source>
-        <comment>manual</comment>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2150"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="2172"/>
-        <source>Original</source>
-        <comment>original</comment>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2217"/>
-        <source>Align the content box to the top left of the page.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2220"/>
-        <source>Top left</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2243"/>
-        <source>Align the content box to the top center of the page.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2246"/>
-        <source>Top</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2269"/>
-        <source>Align the content box to the top right of the page.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2272"/>
-        <source>Top right</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2295"/>
-        <source>Align the content box to the left center of the page.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2298"/>
-        <source>Left</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2321"/>
-        <source>Center the content box on the page.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2324"/>
-        <source>Center</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2350"/>
-        <source>Align the content box to the right center of the page.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2353"/>
-        <source>Right</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2376"/>
-        <source>Align the content box to the bottom left of the page.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2379"/>
-        <source>Bottom left</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2402"/>
-        <source>Align the content box to the bottom center of the page.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2405"/>
-        <source>Bottom</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2428"/>
-        <source>Align the content box to the bottom right of the page.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2431"/>
-        <source>Bottom right</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2479"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1722"/>
         <source>Output</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2640"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="2650"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="2699"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1883"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1893"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1942"/>
         <source>Shifts the threshold: positive values make the letters thicker and darker, negative values thinner and lighter. 0 keeps the threshold the method computes.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2744"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1987"/>
         <source>Coefficient:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2803"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="2813"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2046"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2056"/>
         <source>Colored pixels before the conversion to black and white: positive values darken them, so colored text becomes black; negative values lighten them, so colored stamps or highlighter marks disappear. The more saturated a color, the stronger the effect. 0 changes nothing.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2806"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2049"/>
         <source>Colored:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2838"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2081"/>
         <source>Pixels darker than the lower bound always become black, pixels lighter than the upper bound always white, whatever the method computes. 1 and 254 leave the method alone.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2841"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2084"/>
         <source>Bounds:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2848"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2091"/>
         <source>Pixels darker than this always become black.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2867"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2110"/>
         <source>to</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2874"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2117"/>
         <source>Pixels lighter than this always become white.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2922"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2165"/>
         <source>Savitzky-Golay smoothing</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2932"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2175"/>
         <source>Morphological smoothing</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2578"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1821"/>
         <source>Threshold</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../app/DefaultParamsDialog.ui" line="570"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="2593"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1836"/>
         <source>Method:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2643"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="2692"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1886"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1935"/>
         <source>Delta:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2728"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1971"/>
         <source>The dimensions of a pixel neighborhood to consider.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2718"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1961"/>
         <source>Window size:</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2154,30 +1932,18 @@ Scale: the content is enlarged or reduced to fit the output size, within the lim
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2590"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="2600"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1833"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1843"/>
         <source>How the page is converted to black and white. Otsu uses one threshold for the whole page; the other methods adapt it to each area of the page, which helps with uneven lighting.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1983"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="1993"/>
-        <source>Pages set to &quot;Scale&quot; are enlarged to at most this percentage.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2015"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="2025"/>
-        <source>Pages larger than the output size are reduced to no less than this percentage; a page that would need more stays larger.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2919"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2162"/>
         <source>Smooths the grayscale image before the conversion to black and white, for smoother letter edges.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2929"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2172"/>
         <source>Smooths the edges of the black and white result: single pixels sticking out or missing at the edges of the letters are removed or filled.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2193,47 +1959,42 @@ Scale: the content is enlarged or reduced to fit the output size, within the lim
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2018"/>
-        <source>Reduce to at least:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2964"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2207"/>
         <source>Output Resolution</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2976"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2219"/>
         <source>Resolution:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2983"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2226"/>
         <source>Common resolutions; others between 72 and 1200 DPI can be typed in.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3012"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2255"/>
         <source>Splitting</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3040"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2283"/>
         <source>Despeckling</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3051"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2294"/>
         <source>Removes small specks, such as dust and dirt, from the black and white result. The slider sets how strongly.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3054"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2297"/>
         <source>Despeckle</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3145"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2388"/>
         <source>Dewarping</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2269,27 +2030,27 @@ Scale: the content is enlarged or reduced to fit the output size, within the lim
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.cpp" line="601"/>
+        <location filename="../app/DefaultParamsDialog.cpp" line="547"/>
         <source>TIFF Compression</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.cpp" line="620"/>
+        <location filename="../app/DefaultParamsDialog.cpp" line="566"/>
         <source>Formats</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.cpp" line="625"/>
+        <location filename="../app/DefaultParamsDialog.cpp" line="571"/>
         <source>PDF Compression</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.cpp" line="622"/>
+        <location filename="../app/DefaultParamsDialog.cpp" line="568"/>
         <source>Text Recognition (OCR)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.cpp" line="630"/>
+        <location filename="../app/DefaultParamsDialog.cpp" line="576"/>
         <source>Export</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7633,6 +7394,130 @@ None: each letter keeps its own average color. Posterize: fixed color levels. K-
     </message>
 </context>
 <context>
+    <name>page_layout::AlignmentFields</name>
+    <message>
+        <location filename="../core/filters/page_layout/ui/AlignmentFields.ui" line="28"/>
+        <source>Horizontal mode:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/page_layout/ui/AlignmentFields.ui" line="38"/>
+        <source>Vertical mode:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/page_layout/ui/AlignmentFields.ui" line="49"/>
+        <location filename="../core/filters/page_layout/ui/AlignmentFields.ui" line="71"/>
+        <source>Auto</source>
+        <comment>auto</comment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/page_layout/ui/AlignmentFields.ui" line="54"/>
+        <location filename="../core/filters/page_layout/ui/AlignmentFields.ui" line="76"/>
+        <source>Manual</source>
+        <comment>manual</comment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/page_layout/ui/AlignmentFields.ui" line="59"/>
+        <location filename="../core/filters/page_layout/ui/AlignmentFields.ui" line="81"/>
+        <source>Original</source>
+        <comment>original</comment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/page_layout/ui/AlignmentFields.ui" line="126"/>
+        <source>Align the content box to the top left of the page.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/page_layout/ui/AlignmentFields.ui" line="129"/>
+        <source>Top left</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/page_layout/ui/AlignmentFields.ui" line="152"/>
+        <source>Align the content box to the top center of the page.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/page_layout/ui/AlignmentFields.ui" line="155"/>
+        <source>Top</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/page_layout/ui/AlignmentFields.ui" line="178"/>
+        <source>Align the content box to the top right of the page.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/page_layout/ui/AlignmentFields.ui" line="181"/>
+        <source>Top right</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/page_layout/ui/AlignmentFields.ui" line="204"/>
+        <source>Align the content box to the left center of the page.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/page_layout/ui/AlignmentFields.ui" line="207"/>
+        <source>Left</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/page_layout/ui/AlignmentFields.ui" line="230"/>
+        <source>Center the content box on the page.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/page_layout/ui/AlignmentFields.ui" line="233"/>
+        <source>Center</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/page_layout/ui/AlignmentFields.ui" line="259"/>
+        <source>Align the content box to the right center of the page.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/page_layout/ui/AlignmentFields.ui" line="262"/>
+        <source>Right</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/page_layout/ui/AlignmentFields.ui" line="285"/>
+        <source>Align the content box to the bottom left of the page.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/page_layout/ui/AlignmentFields.ui" line="288"/>
+        <source>Bottom left</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/page_layout/ui/AlignmentFields.ui" line="311"/>
+        <source>Align the content box to the bottom center of the page.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/page_layout/ui/AlignmentFields.ui" line="314"/>
+        <source>Bottom</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/page_layout/ui/AlignmentFields.ui" line="337"/>
+        <source>Align the content box to the bottom right of the page.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/page_layout/ui/AlignmentFields.ui" line="340"/>
+        <source>Bottom right</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>page_layout::ApplyMarginsDialog</name>
     <message>
         <location filename="../core/filters/page_layout/ui/ApplyMarginsDialog.ui" line="23"/>
@@ -7737,6 +7622,98 @@ None: each letter keeps its own average color. Posterize: fixed color levels. K-
     </message>
 </context>
 <context>
+    <name>page_layout::LayoutControls</name>
+    <message>
+        <location filename="../core/filters/page_layout/ui/LayoutControls.cpp" line="46"/>
+        <source>New projects start with this output size instead of the common size. Pages larger than this size are reduced. It applies to the whole project and can be changed in the step &quot;Margins&quot;.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/page_layout/ui/LayoutControls.cpp" line="49"/>
+        <source>Width × height of the output pages, margins included. Pixels refer to the output resolution.</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>page_layout::MarginsFields</name>
+    <message>
+        <location filename="../core/filters/page_layout/ui/MarginsFields.ui" line="23"/>
+        <source>Auto margins</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/page_layout/ui/MarginsFields.ui" line="52"/>
+        <source>Link or unlink the top and bottom margins. While they are linked, changing one changes the other.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/page_layout/ui/MarginsFields.ui" line="55"/>
+        <source>Link top and bottom margins</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/page_layout/ui/MarginsFields.ui" line="87"/>
+        <source>Top:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/page_layout/ui/MarginsFields.ui" line="97"/>
+        <source>Right:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/page_layout/ui/MarginsFields.ui" line="107"/>
+        <source>Left:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/page_layout/ui/MarginsFields.ui" line="114"/>
+        <source>Link or unlink the left and right margins. While they are linked, changing one changes the other.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/page_layout/ui/MarginsFields.ui" line="117"/>
+        <source>Link left and right margins</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/page_layout/ui/MarginsFields.ui" line="200"/>
+        <source>Bottom:</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>page_layout::MatchSizeFields</name>
+    <message>
+        <location filename="../core/filters/page_layout/ui/MatchSizeFields.ui" line="26"/>
+        <location filename="../core/filters/page_layout/ui/MatchSizeFields.ui" line="38"/>
+        <source>Off: the page keeps its own size and is not part of the common size.
+Fill with margins: the page is brought to the output size with margins, aligned as set under &quot;Alignment&quot;. The content keeps its size; only pages larger than an own target size are reduced.
+Scale: the content is enlarged or reduced to fit the output size, within the limits below. The margins keep their size; the rest is filled with margins.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/page_layout/ui/MatchSizeFields.ui" line="31"/>
+        <source>Match size:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/page_layout/ui/MatchSizeFields.ui" line="44"/>
+        <source>Off</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/page_layout/ui/MatchSizeFields.ui" line="49"/>
+        <source>Fill with margins</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/page_layout/ui/MatchSizeFields.ui" line="54"/>
+        <source>Scale</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>page_layout::OptionsWidget</name>
     <message>
         <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="144"/>
@@ -7744,58 +7721,18 @@ None: each letter keeps its own average color. Posterize: fixed color levels. K-
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="155"/>
-        <source>Auto margins</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="219"/>
-        <source>Top:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="229"/>
-        <source>Right:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="239"/>
-        <source>Left:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="332"/>
-        <source>Bottom:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="466"/>
-        <source>Off</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="471"/>
-        <source>Fill with margins</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="476"/>
-        <source>Scale</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="501"/>
-        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="511"/>
+        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="232"/>
+        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="242"/>
         <source>How much the content of this page is enlarged or reduced in the output.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="504"/>
+        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="235"/>
         <source>Factor:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="424"/>
+        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="208"/>
         <source>Output Size</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7805,36 +7742,14 @@ None: each letter keeps its own average color. Posterize: fixed color levels. K-
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="548"/>
-        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="558"/>
+        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="279"/>
+        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="289"/>
         <source>The largest width and the largest height of all pages whose size is matched, margins included. Without an own target size, it is the output size.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="551"/>
+        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="282"/>
         <source>Common size:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="583"/>
-        <source>Sets the output size by hand instead of using the common size. Turned on, the fields start with the common size. Pages larger than this size are reduced.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="586"/>
-        <source>Own target size</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="601"/>
-        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="611"/>
-        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="631"/>
-        <source>Width × height of the output pages, margins included.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="667"/>
-        <source>Enlarge to at most:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -7858,215 +7773,44 @@ None: each letter keeps its own average color. Posterize: fixed color levels. K-
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="184"/>
-        <source>Link or unlink the top and bottom margins. While they are linked, changing one changes the other.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="187"/>
-        <source>Link top and bottom margins</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="246"/>
-        <source>Link or unlink the left and right margins. While they are linked, changing one changes the other.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="249"/>
-        <source>Link left and right margins</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="396"/>
+        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="180"/>
         <source>Applies the margins of this page to other pages.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="399"/>
-        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="773"/>
-        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="1199"/>
+        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="183"/>
+        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="344"/>
+        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="414"/>
         <source>Apply to...</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="433"/>
+        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="217"/>
         <source>This Page</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="448"/>
-        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="460"/>
-        <source>Off: the page keeps its own size and is not part of the common size.
-Fill with margins: the page is brought to the output size with margins, aligned as set under &quot;Alignment&quot;. The content keeps its size; only pages larger than an own target size are reduced.
-Scale: the content is enlarged or reduced to fit the output size, within the limits below. The margins keep their size; the rest is filled with margins.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="453"/>
-        <source>Match size:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="536"/>
+        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="267"/>
         <source>These settings apply to the whole project.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="539"/>
+        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="270"/>
         <source>All Pages</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="664"/>
-        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="674"/>
-        <source>Pages set to &quot;Scale&quot; are enlarged to at most this percentage.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="699"/>
-        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="709"/>
-        <source>Pages larger than the output size are reduced to no less than this percentage; a page that would need more stays larger.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="702"/>
-        <source>Reduce to at least:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="770"/>
+        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="341"/>
         <source>Applies &quot;Match size&quot; of this page to other pages. The settings under &quot;All Pages&quot; apply to all pages anyway.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="798"/>
+        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="369"/>
         <source>Alignment</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="820"/>
-        <source>Horizontal mode:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="830"/>
-        <source>Vertical mode:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="841"/>
-        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="863"/>
-        <source>Auto</source>
-        <comment>auto</comment>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="846"/>
-        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="868"/>
-        <source>Manual</source>
-        <comment>manual</comment>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="851"/>
-        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="873"/>
-        <source>Original</source>
-        <comment>original</comment>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="918"/>
-        <source>Align the content box to the top left of the page.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="921"/>
-        <source>Top left</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="944"/>
-        <source>Align the content box to the top center of the page.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="947"/>
-        <source>Top</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="970"/>
-        <source>Align the content box to the top right of the page.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="973"/>
-        <source>Top right</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="996"/>
-        <source>Align the content box to the left center of the page.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="999"/>
-        <source>Left</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="1022"/>
-        <source>Center the content box on the page.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="1025"/>
-        <source>Center</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="1051"/>
-        <source>Align the content box to the right center of the page.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="1054"/>
-        <source>Right</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="1077"/>
-        <source>Align the content box to the bottom left of the page.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="1080"/>
-        <source>Bottom left</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="1103"/>
-        <source>Align the content box to the bottom center of the page.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="1106"/>
-        <source>Bottom</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="1129"/>
-        <source>Align the content box to the bottom right of the page.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="1132"/>
-        <source>Bottom right</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="1224"/>
+        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="439"/>
         <source>‣ Right-click to open the context menu for creating and removing guides.
 ‣ Right-click on a guide to open the context menu for deleting it.
 ‣ Ctrl+Alt+left mouse button – drag the guide under the cursor.
@@ -8076,53 +7820,95 @@ Scale: the content is enlarged or reduced to fit the output size, within the lim
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="1232"/>
+        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="447"/>
         <source>Guides and mouse ⓘ</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="604"/>
-        <source>Size:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="1196"/>
+        <location filename="../core/filters/page_layout/ui/OptionsWidget.ui" line="411"/>
         <source>Applies the alignment of this page to other pages: the modes and the position. Whether the size is matched is applied under &quot;Output Size&quot;.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/page_layout/ui/OptionsWidget.cpp" line="402"/>
+        <location filename="../core/filters/page_layout/ui/OptionsWidget.cpp" line="112"/>
         <source>Apply Margins</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/page_layout/ui/OptionsWidget.cpp" line="410"/>
+        <location filename="../core/filters/page_layout/ui/OptionsWidget.cpp" line="116"/>
         <source>Apply Alignment</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/page_layout/ui/OptionsWidget.cpp" line="479"/>
+        <location filename="../core/filters/page_layout/ui/OptionsWidget.cpp" line="181"/>
         <source>Apply Match Size</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/page_layout/ui/OptionsWidget.cpp" line="510"/>
+        <location filename="../core/filters/page_layout/ui/OptionsWidget.cpp" line="210"/>
         <source>No matched pages</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/page_layout/ui/OptionsWidget.cpp" line="775"/>
+        <location filename="../core/filters/page_layout/ui/OptionsWidget.cpp" line="360"/>
         <source>The DPI value is too large and likely incorrect. Check and correct it if needed.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/page_layout/ui/OptionsWidget.cpp" line="779"/>
+        <location filename="../core/filters/page_layout/ui/OptionsWidget.cpp" line="364"/>
         <source>The DPI value is too small for reliable processing results. Check and correct it if needed.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/page_layout/ui/OptionsWidget.cpp" line="784"/>
+        <location filename="../core/filters/page_layout/ui/OptionsWidget.cpp" line="369"/>
         <source>The DPI value is very low for this pixel size and corresponds to a very large page size. Check and correct it if needed.</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>page_layout::OutputSizeFields</name>
+    <message>
+        <location filename="../core/filters/page_layout/ui/OutputSizeFields.ui" line="21"/>
+        <source>Sets the output size by hand instead of using the common size. Turned on, the fields start with the common size. Pages larger than this size are reduced.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/page_layout/ui/OutputSizeFields.ui" line="24"/>
+        <source>Own target size</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/page_layout/ui/OutputSizeFields.ui" line="39"/>
+        <location filename="../core/filters/page_layout/ui/OutputSizeFields.ui" line="49"/>
+        <location filename="../core/filters/page_layout/ui/OutputSizeFields.ui" line="69"/>
+        <source>Width × height of the output pages, margins included.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/page_layout/ui/OutputSizeFields.ui" line="42"/>
+        <source>Size:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/page_layout/ui/OutputSizeFields.ui" line="102"/>
+        <location filename="../core/filters/page_layout/ui/OutputSizeFields.ui" line="112"/>
+        <source>Pages set to &quot;Scale&quot; are enlarged to at most this percentage.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/page_layout/ui/OutputSizeFields.ui" line="105"/>
+        <source>Enlarge to at most:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/page_layout/ui/OutputSizeFields.ui" line="137"/>
+        <location filename="../core/filters/page_layout/ui/OutputSizeFields.ui" line="147"/>
+        <source>Pages larger than the output size are reduced to no less than this percentage; a page that would need more stays larger.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/page_layout/ui/OutputSizeFields.ui" line="140"/>
+        <source>Reduce to at least:</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

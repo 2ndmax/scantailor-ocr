@@ -9,6 +9,8 @@ add_processing_filter(page_layout
     GuideSnap.h
   UI
     AlignmentControls.h MarginPair.h
+    LayoutControls.cpp LayoutControls.h
+    MarginsFields.ui AlignmentFields.ui MatchSizeFields.ui OutputSizeFields.ui
     GuideOverlayController.cpp GuideOverlayController.h
     Thumbnail.cpp Thumbnail.h
     ApplyDialog.h

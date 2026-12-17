@@ -10,16 +10,16 @@
 #include <QToolButton>
 #include <vector>
 #include "../Alignment.h"
+#include "ui_AlignmentFields.h"
 
 namespace page_layout {
 // Both forms use the same three modes per axis and the same 3 by 3 position grid.
 class AlignmentControls {
  public:
-  template <typename Ui>
-  void setup(Ui& ui) {
+  void setup(Ui::AlignmentFields& ui, QComboBox* match) {
     m_horizontal = ui.hAlignmentModeCB;
     m_vertical = ui.vAlignmentModeCB;
-    m_match = ui.matchSizeModeCB;
+    m_match = match;
     add(ui.alignTopLeftBtn, Alignment::TOP, Alignment::LEFT, "stock-gravity-north-west");
     add(ui.alignTopBtn, Alignment::TOP, Alignment::HCENTER, "stock-gravity-north");
     add(ui.alignTopRightBtn, Alignment::TOP, Alignment::RIGHT, "stock-gravity-north-east");

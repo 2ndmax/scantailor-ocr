@@ -6,9 +6,7 @@
 
 #include <UnitsListener.h>
 
-#include <filters/page_layout/ui/AlignmentControls.h>
-#include <filters/page_layout/ui/MarginPair.h>
-#include <QIcon>
+#include <filters/page_layout/ui/LayoutControls.h>
 #include <QPalette>
 #include <QPointer>
 #include <QSize>
@@ -73,12 +71,6 @@ class OptionsWidget : public PageOptionsWidget, public UnitsListener, private Ui
 
   void updateCommonSizeDisplay();
 
-  void autoMarginsToggled(bool checked);
-
-  void alignmentModeChanged();
-
-  void matchSizeModeChanged(int index);
-
   void showApplyMatchSizeDialog();
 
   void applyMatchSize(const std::set<PageId>& pages);
@@ -86,10 +78,6 @@ class OptionsWidget : public PageOptionsWidget, public UnitsListener, private Ui
   void showApplyMarginsDialog();
 
   void showApplyAlignmentDialog();
-
-  void ownTargetSizeToggled(bool checked);
-
-  void outputSizeFieldChanged();
 
   void onFixDpiClicked();
 
@@ -106,19 +94,10 @@ class OptionsWidget : public PageOptionsWidget, public UnitsListener, private Ui
   void applyAlignment(const std::set<PageId>& pages);
 
  private:
-  void updateMarginsDisplay();
-
-  void updateMarginsControlsEnabled();
-
-  // The output size group: common size, own target size and limits.
-  void updateOutputSizeDisplay();
-
   // The factor this page is scaled with, from its current margins and alignment.
   void updateScaleFactorDisplay();
 
   void setupUiConnections() override;
-
-  void marginsChanged(Qt::Orientation axis);
 
   void setupSourceDpiControls();
 
@@ -132,16 +111,12 @@ class OptionsWidget : public PageOptionsWidget, public UnitsListener, private Ui
 
   std::shared_ptr<Settings> m_settings;
   std::shared_ptr<ProjectPages> m_pages;
-  page_layout::MarginPair m_horizontalMargins;
-  page_layout::MarginPair m_verticalMargins;
-  page_layout::AlignmentControls m_alignmentControls;
+  std::unique_ptr<page_layout::LayoutControls> m_layout;
   Dpi m_dpi;
   QSize m_sourceImagePixelSize;
   QPalette m_sourceDpiNormalPalette;
   QPalette m_sourceDpiErrorPalette;
   QPointer<QWidget> m_sourceDpiFocusWidget;
-  Margins m_marginsMM;
-  Alignment m_alignment;
 };
 }  // namespace page_layout
 #endif  // ifndef SCANTAILOR_PAGE_LAYOUT_OPTIONSWIDGET_H_

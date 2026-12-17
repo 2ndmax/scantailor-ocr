@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>page_layout::MatchSizeFields</class>
+ <widget class="QWidget" name="MatchSizeFields">
+  <layout class="QVBoxLayout" name="fieldsLayout">
+   <property name="leftMargin">
+    <number>0</number>
+   </property>
+   <property name="topMargin">
+    <number>0</number>
+   </property>
+   <property name="rightMargin">
+    <number>0</number>
+   </property>
+   <property name="bottomMargin">
+    <number>0</number>
+   </property>
+   <item>
+    <layout class="QHBoxLayout" name="matchSizeLayout">
+     <item>
+      <widget class="QLabel" name="matchSizeLabel">
+       <property name="buddy">
+        <cstring>matchSizeModeCB</cstring>
+       </property>
+       <property name="toolTip">
+        <string>Off: the page keeps its own size and is not part of the common size.
+Fill with margins: the page is brought to the output size with margins, aligned as set under &quot;Alignment&quot;. The content keeps its size; only pages larger than an own target size are reduced.
+Scale: the content is enlarged or reduced to fit the output size, within the limits below. The margins keep their size; the rest is filled with margins.</string>
+        </property>
+        <property name="text">
+         <string>Match size:</string>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QComboBox" name="matchSizeModeCB">
+        <property name="toolTip">
+         <string>Off: the page keeps its own size and is not part of the common size.
+Fill with margins: the page is brought to the output size with margins, aligned as set under &quot;Alignment&quot;. The content keeps its size; only pages larger than an own target size are reduced.
+Scale: the content is enlarged or reduced to fit the output size, within the limits below. The margins keep their size; the rest is filled with margins.</string>
+         </property>
+         <item>
+          <property name="text">
+           <string>Off</string>
+          </property>
+         </item>
+         <item>
+          <property name="text">
+           <string>Fill with margins</string>
+          </property>
+         </item>
+         <item>
+          <property name="text">
+           <string>Scale</string>
+          </property>
+         </item>
+        </widget>
+       </item>
+       <item>
+        <spacer name="matchSizeSpacerRight">
+         <property name="orientation">
+          <enum>Qt::Horizontal</enum>
+         </property>
+         <property name="sizeHint" stdset="0">
+          <size>
+           <width>1</width>
+           <height>1</height>
+          </size>
+         </property>
+        </spacer>
+       </item>
+      </layout>
+     </item>
+  </layout>
+ </widget>
+ <resources/>
+ <connections/>
+</ui>

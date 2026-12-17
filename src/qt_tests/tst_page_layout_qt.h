@@ -14,6 +14,7 @@ class TestPageLayoutQt : public QObject {
   void testThumbnailUpdateScope();
   void testThumbnailOfPage();
   void testLinkedMarginsWithUnequalDpi();
+  void testTargetSizeKeepsUneditedDimensions();
   void testOptionsWidgetAlignmentButtonApplyMarginsAndCommonSizeGroup();
   void testGuidesRespectScaleAndDoNotShrinkSettings();
   void testNegativeHardMarginsDoNotFlipPositive();

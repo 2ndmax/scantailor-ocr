@@ -69,11 +69,6 @@ DefaultParamsDialog::DefaultParamsDialog(QWidget* parent)
   binarizationGrids.append(allMethodsLayout);
   WidgetUtils::alignLabelColumns(binarizationGrids);
   WidgetUtils::alignLabelColumns({pageDetectionGridLayout, gridLayout_6, contentDetectOptionsGrid});
-  // Percent fields are as wide as "100 %", the limits of the output size as "1000 %", the highest
-  // enlargement.
-  for (QSpinBox* spinBox : {maxEnlargeSpinBox, minReduceSpinBox}) {
-    WidgetUtils::setNumberFieldWidth(spinBox, 1000);
-  }
   for (QSpinBox* spinBox : {fillFactorSpinBox, borderToleranceSpinBox, pageDetectionToleranceSB}) {
     WidgetUtils::setNumberFieldWidth(spinBox, 100);
   }
@@ -84,10 +79,8 @@ DefaultParamsDialog::DefaultParamsDialog(QWidget* parent)
     WidgetUtils::setNumberFieldWidth(spinBox, -100, 0);
   }
 
-  m_verticalMargins.setup(topMarginSpinBox, bottomMarginSpinBox, topBottomLink);
-  m_horizontalMargins.setup(leftMarginSpinBox, rightMarginSpinBox, leftRightLink);
-
-  m_alignmentControls.setup<Form>(*this);
+  m_layout = std::make_unique<page_layout::LayoutControls>(page_layout::LayoutControls::Context::Profile, marginsFields,
+                                                           matchSizeFields, outputSizeFields, alignmentFields);
 
   angleSpinBox->setRange(-deskew::MAX_DESKEW_ANGLE_DEG, deskew::MAX_DESKEW_ANGLE_DEG);
   WidgetUtils::setNumberFieldWidth(angleSpinBox, -deskew::MAX_DESKEW_ANGLE_DEG);
@@ -324,27 +317,7 @@ void DefaultParamsDialog::updateSelectContentDisplay(const DefaultParams::Select
 }
 
 void DefaultParamsDialog::updatePageLayoutDisplay(const DefaultParams::PageLayoutParams& params) {
-  autoMargins->setChecked(params.autoMargins);
-  marginsWidget->setEnabled(!params.autoMargins);
-
-  const page_layout::OutputSizeOptions& outputSizeOptions = params.outputSizeOptions;
-  ownTargetSizeCB->setChecked(outputSizeOptions.hasOwnTargetSize());
-  targetWidthSpinBox->setValue(outputSizeOptions.targetSizeMM().width());
-  targetHeightSpinBox->setValue(outputSizeOptions.targetSizeMM().height());
-  maxEnlargeSpinBox->setValue(outputSizeOptions.maxEnlargePercent());
-  minReduceSpinBox->setValue(outputSizeOptions.minReducePercent());
-  updateTargetSizeEnabled();
-
-  const Margins& margins = params.hardMargins;
-  topMarginSpinBox->setValue(margins.top());
-  rightMarginSpinBox->setValue(margins.right());
-  bottomMarginSpinBox->setValue(margins.bottom());
-  leftMarginSpinBox->setValue(margins.left());
-
-  m_verticalMargins.load(margins.top(), margins.bottom());
-  m_horizontalMargins.load(margins.left(), margins.right());
-
-  m_alignmentControls.load(params.alignment);
+  m_layout->load(params, m_currentUnits);
 }
 
 void DefaultParamsDialog::updateOutputDisplay(const DefaultParams::OutputParams& params) {
@@ -388,13 +361,6 @@ void DefaultParamsDialog::setupUiConnections() {
   m_links.bind(contentDetectAutoBtn, &QAbstractButton::toggled, contentDetectOptions, &QWidget::setEnabled);
   m_links.bind(pageDetectManualBtn, &QAbstractButton::toggled, this, &DefaultParamsDialog::pageDetectManualToggled);
   m_links.bind(pageDetectDisableBtn, &QAbstractButton::toggled, this, &DefaultParamsDialog::pageDetectDisableToggled);
-  m_links.bind(autoMargins, &QAbstractButton::toggled, this, &DefaultParamsDialog::autoMarginsToggled);
-  m_links.bind(hAlignmentModeCB, &QComboBox::currentIndexChanged, this, &DefaultParamsDialog::alignmentModeChanged);
-  m_links.bind(vAlignmentModeCB, &QComboBox::currentIndexChanged, this, &DefaultParamsDialog::alignmentModeChanged);
-  m_links.bind(matchSizeModeCB, &QComboBox::currentIndexChanged, this, &DefaultParamsDialog::matchSizeModeChanged);
-  m_links.bind(ownTargetSizeCB, &QAbstractButton::toggled, this, &DefaultParamsDialog::updateTargetSizeEnabled);
-  m_verticalMargins.bind(m_links, this, [] {}, [this](bool) { m_verticalMargins.useSmallerMargin(); });
-  m_horizontalMargins.bind(m_links, this, [] {}, [this](bool) { m_horizontalMargins.useSmallerMargin(); });
   m_links.bind(blackOnWhiteDetectionCB, &QAbstractButton::toggled, blackOnWhiteDetectionAtOutputCB,
                &QWidget::setEnabled);
   m_links.bind(colorModePanel, &ColorModePanel::modeChanged, this, &DefaultParamsDialog::colorModeChanged);
@@ -475,26 +441,6 @@ void DefaultParamsDialog::pageDetectDisableToggled(const bool checked) {
     return;
   }
   updatePageDetectControls(MODE_DISABLED);
-}
-
-void DefaultParamsDialog::autoMarginsToggled(const bool checked) {
-  marginsWidget->setEnabled(!checked);
-}
-
-void DefaultParamsDialog::alignmentModeChanged(int /*index*/) {
-  m_alignmentControls.update(m_alignmentControls.value());
-}
-
-void DefaultParamsDialog::updateTargetSizeEnabled() {
-  const bool own = ownTargetSizeCB->isChecked();
-  targetSizeLabel->setEnabled(own);
-  targetWidthSpinBox->setEnabled(own);
-  targetSizeTimesLabel->setEnabled(own);
-  targetHeightSpinBox->setEnabled(own);
-}
-
-void DefaultParamsDialog::matchSizeModeChanged(int /*index*/) {
-  m_alignmentControls.update(m_alignmentControls.value());
 }
 
 void DefaultParamsDialog::colorModeChanged(const ColorMode colorMode) {
@@ -663,18 +609,7 @@ std::unique_ptr<ProjectProfile> DefaultParamsDialog::buildParams() const {
   selectContentParams.setPageDetectionBox(QSizeF(pageDetectionBoxWidthSB->value(), pageDetectionBoxHeightSB->value()));
   selectContentParams.setPageDetectionTolerance(pageDetectionToleranceSB->value() / 100.0);
 
-  const Alignment alignment = m_alignmentControls.value();
-
-  DefaultParams::PageLayoutParams pageLayoutParams(Margins(leftMarginSpinBox->value(), topMarginSpinBox->value(),
-                                                           rightMarginSpinBox->value(), bottomMarginSpinBox->value()),
-                                                   alignment, autoMargins->isChecked());
-  page_layout::OutputSizeOptions outputSizeOptions;
-  outputSizeOptions.setOwnTargetSize(ownTargetSizeCB->isChecked());
-  // In the units of the profile, like the margins.
-  outputSizeOptions.setTargetSizeMM(QSizeF(targetWidthSpinBox->value(), targetHeightSpinBox->value()));
-  outputSizeOptions.setMaxEnlargePercent(maxEnlargeSpinBox->value());
-  outputSizeOptions.setMinReducePercent(minReduceSpinBox->value());
-  pageLayoutParams.outputSizeOptions = outputSizeOptions;
+  const auto& pageLayoutParams = m_layout->value();
 
   const int dpi = m_outputDpi;
   ColorParams colorParams;
@@ -723,16 +658,8 @@ void DefaultParamsDialog::updateUnits(const Units units) {
   m_currentUnits = units;
   unitsLabel->setText(unitsToLocalizedString(units));
 
-  // Sizes, margins and target sizes alike; the unit is shown in the fields. As in the side bars:
-  // sizes with three digits before the decimal point, in pixels four; margins up to 99.9 mm
-  // (9.99 cm or in).
-  const double widestMargin = (units == PIXELS) ? 999 : (units == MILLIMETRES) ? 99.9 : 9.99;
   const double widestSize = (units == PIXELS) ? 9999 : (units == MILLIMETRES) ? 999.9 : 99.99;
-  for (QDoubleSpinBox* spinBox : {topMarginSpinBox, bottomMarginSpinBox, leftMarginSpinBox, rightMarginSpinBox}) {
-    WidgetUtils::setUpLengthField(spinBox, units, widestMargin);
-  }
-  for (QDoubleSpinBox* spinBox : {widthSpinBox, heightSpinBox, pageDetectionBoxWidthSB, pageDetectionBoxHeightSB,
-                                  targetWidthSpinBox, targetHeightSpinBox}) {
+  for (QDoubleSpinBox* spinBox : {widthSpinBox, heightSpinBox, pageDetectionBoxWidthSB, pageDetectionBoxHeightSB}) {
     WidgetUtils::setUpLengthField(spinBox, units, widestSize);
   }
 }
