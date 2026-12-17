@@ -28,10 +28,8 @@
 #include "Application.h"
 #include "AutoImportController.h"
 #include "AutoImportUtils.h"
-#include "AutoRemovingFile.h"
 #include "BasicImageView.h"
 #include "CoreUtils.h"
-#include "DebugImageView.h"
 #include "DebugImages.h"
 #include "DefaultParamsDialog.h"
 #include "DefaultParamsProvider.h"
@@ -41,6 +39,7 @@
 #include "FixDpiDialog.h"
 #include "ImageLoadErrorNotifier.h"
 #include "ImageViewBase.h"
+#include "MainAreaViewHost.h"
 #include "NewOpenProjectPanel.h"
 #include "NullTaskStatus.h"
 #include "OutOfMemoryDialog.h"
@@ -59,14 +58,12 @@
 #include "SettingsDialog.h"
 #include "SkinnedButton.h"
 #include "StageSequence.h"
-#include "TabbedDebugImages.h"
 #include "ThumbnailFactory.h"
 #include "WidgetUtils.h"
 #include "config.h"
 #include "filters/fix_orientation/OrientationDetection.h"
 #include "filters/output/ColorModeDetection.h"
 #include "filters/output/Filter.h"
-#include "filters/output/ui/TabbedImageView.h"
 #include "ui_AboutDialog.h"
 #include "ui_BatchProcessingLowerPanel.h"
 #include "version.h"
@@ -118,7 +115,6 @@ MainWindow::MainWindow()
     : m_filterUis(std::make_shared<FilterUiSequence>(m_workspace.session().stages, newPageSelectionAccessor())),
       m_processing(std::make_unique<ProcessingController>(m_workspace, this)),
       m_outOfMemoryDialog(std::make_unique<OutOfMemoryDialog>()),
-      m_savedMainAreaViewState(),
       m_ignoreSelectionChanges(0),
       m_ignorePageOrderingChanges(0),
       m_debug(false),
@@ -183,12 +179,10 @@ MainWindow::MainWindow()
   filterList->selectRow(0);
 
   setupThumbView();  // Expects m_thumbSequence to be initialized.
-  m_tabbedDebugImages = std::make_unique<TabbedDebugImages>();
 
   m_debug = actionDebug->isChecked();
 
-  m_imageFrameLayout = new QStackedLayout(imageViewFrame);
-  m_imageFrameLayout->setStackingMode(QStackedLayout::StackAll);
+  m_mainArea = std::make_unique<MainAreaViewHost>(imageViewFrame);
 
   m_optionsFrameLayout = new QStackedLayout(filterOptions);
   setupProjectLifecycle();
@@ -368,10 +362,11 @@ MainWindow::~MainWindow() {
     m_projectLifecycle->shutdown();
   }
 
-  removeWidgetsFromLayout(m_imageFrameLayout);
+  if (m_mainArea) {
+    m_mainArea->detach();
+  }
   removeWidgetsFromLayout(m_optionsFrameLayout);
   removeWidgetsFromLayout(m_exportPanelLayout);
-  m_tabbedDebugImages->clear();
 }
 
 PageSequence MainWindow::allPages() const {
@@ -692,90 +687,6 @@ void MainWindow::setOptionsWidget(FilterOptionsWidget* widget, const Ownership o
   connect(widget, &FilterOptionsWidget::sourceDpiChanged, this, &MainWindow::sourceDpiChanged, Qt::QueuedConnection);
 }  // MainWindow::setOptionsWidget
 
-ImageViewBase* MainWindow::findPrimaryImageView(QWidget* root) {
-  if (!root) {
-    return nullptr;
-  }
-  if (auto* tabs = qobject_cast<output::TabbedImageView*>(root)) {
-    QWidget* const page = tabs->currentWidget();
-    if (page) {
-      return WidgetUtils::castOrFindChild<ImageViewBase*>(page);
-    }
-    return nullptr;
-  }
-  return WidgetUtils::castOrFindChild<ImageViewBase*>(root);
-}
-
-void MainWindow::applySavedMainAreaViewState(ImageViewBase* view, const SavedMainAreaViewState& state) {
-  if (!view) {
-    return;
-  }
-  view->setZoomLevel(state.zoom);
-  if (!state.hasScrollNorm) {
-    return;
-  }
-  QScrollBar* const h = view->horizontalScrollBar();
-  QScrollBar* const v = view->verticalScrollBar();
-  const int hr = h->maximum() - h->minimum();
-  const int vr = v->maximum() - v->minimum();
-  if (hr <= 0 || vr <= 0) {
-    return;
-  }
-  const double nx = qBound(0.0, state.scrollNormX, 1.0);
-  const double ny = qBound(0.0, state.scrollNormY, 1.0);
-  h->setValue(h->minimum() + qRound(nx * hr));
-  v->setValue(v->minimum() + qRound(ny * vr));
-}
-
-void MainWindow::scheduleSavedMainAreaViewStateRestore(const QPointer<ImageViewBase>& view) {
-  if (view.isNull()) {
-    return;
-  }
-  const SavedMainAreaViewState state = m_savedMainAreaViewState;
-  QTimer::singleShot(0, this, [view, state]() {
-    if (view.isNull()) {
-      return;
-    }
-    MainWindow::applySavedMainAreaViewState(view.data(), state);
-  });
-}
-
-void MainWindow::saveCurrentMainAreaViewState() {
-  if (m_imageFrameLayout->count() <= 0) {
-    return;
-  }
-  QWidget* oldW = m_imageFrameLayout->widget(0);
-  ImageViewBase* const oldView = findPrimaryImageView(oldW);
-  if (!oldView) {
-    return;
-  }
-  m_savedMainAreaViewState.zoom = oldView->zoomLevel();
-  QScrollBar* const h = oldView->horizontalScrollBar();
-  QScrollBar* const v = oldView->verticalScrollBar();
-  const int hr = h->maximum() - h->minimum();
-  const int vr = v->maximum() - v->minimum();
-  if (hr > 0 && vr > 0) {
-    m_savedMainAreaViewState.hasScrollNorm = true;
-    m_savedMainAreaViewState.scrollNormX = double(h->value() - h->minimum()) / hr;
-    m_savedMainAreaViewState.scrollNormY = double(v->value() - v->minimum()) / vr;
-  } else {
-    m_savedMainAreaViewState.hasScrollNorm = false;
-  }
-}
-
-void MainWindow::showDebugImageTabs(QWidget* widget, DebugImages* debugImages) {
-  m_tabbedDebugImages->addTab(widget, "Main");
-  AutoRemovingFile file;
-  QString label;
-  while (!(file = debugImages->retrieveNext(&label)).get().isNull()) {
-    QWidget* view = new DebugImageView(std::move(file));
-    m_imageWidgetCleanup.add(view);
-    m_tabbedDebugImages->addTab(view, label);
-  }
-  m_tabbedDebugImages->show();
-  m_imageFrameLayout->addWidget(m_tabbedDebugImages.get());
-}
-
 void MainWindow::setImageWidget(QWidget* widget, const Ownership ownership, DebugImages* debugImages, bool overlay) {
   if ((m_workspace.inBatch() && (widget != m_batchProcessingWidget.get()))
       || (m_workspace.inExport() && (widget != m_pdfView.get()))) {
@@ -785,38 +696,11 @@ void MainWindow::setImageWidget(QWidget* widget, const Ownership ownership, Debu
     return;
   }
 
-  if (!overlay) {
-    saveCurrentMainAreaViewState();
-    removeImageWidget();
-  }
-
-  if (ownership == TRANSFER_OWNERSHIP) {
-    m_imageWidgetCleanup.add(widget);
-  }
-
-  if (debugImages && !debugImages->empty()) {
-    showDebugImageTabs(widget, debugImages);
-    return;
-  }
-
-  if (widget != m_imageFrameLayout->currentWidget()) {
-    widget->show();
-    m_imageFrameLayout->addWidget(widget);
-    if (overlay) {
-      m_imageFrameLayout->setCurrentWidget(widget);
-    }
-    if (ImageViewBase* newView = findPrimaryImageView(widget)) {
-      scheduleSavedMainAreaViewStateRestore(QPointer<ImageViewBase>(newView));
-    }
-  }
+  m_mainArea->setWidget(widget, ownership == TRANSFER_OWNERSHIP, debugImages, overlay);
 }
 
 void MainWindow::removeImageWidget() {
-  removeWidgetsFromLayout(m_imageFrameLayout);
-
-  m_tabbedDebugImages->clear();
-  // Delete the old widget we were owning, if any.
-  m_imageWidgetCleanup.clear();
+  m_mainArea->clear();
 }
 
 void MainWindow::invalidateThumbnail(const PageId& pageId) {
@@ -1202,8 +1086,46 @@ void MainWindow::debugToggled(const bool enabled) {
   m_debug = enabled;
 }
 
+std::vector<PageInfo> MainWindow::selectedPageInfos(const std::set<PageId>& pages) const {
+  std::vector<PageInfo> todo;
+  for (const PageInfo& page : m_thumbSequence->toPageSequence()) {
+    if (pages.find(page.id()) != pages.end()) {
+      todo.push_back(page);
+    }
+  }
+  return todo;
+}
+
+template <typename RunFn>
+void MainWindow::runPageDetection(const QString& title,
+                                  const QString& label,
+                                  const int total,
+                                  const int filterIdx,
+                                  RunFn&& run) {
+  QProgressDialog progress(label, tr("Cancel"), 0, total, this);
+  progress.setWindowTitle(title);
+  progress.setWindowModality(Qt::WindowModal);
+  progress.setMinimumDuration(0);
+
+  // REVIEW-NOTE (2026-11): many or large pages -> the detection runs on the GUI thread. Not fixed because
+  // the window only waits for one page at a time: the progress dialog handles events and the cancel button
+  // between pages; a worker thread would change how cancelling and progress work.
+  const QString summary = run([&progress](const int done) {
+    progress.setValue(done);
+    return !progress.wasCanceled();
+  });
+  progress.setValue(total);
+
+  invalidateAllThumbnails();
+  if (m_workspace.filterIndex() == filterIdx) {
+    reloadRequested();
+  }
+
+  QMessageBox::information(this, title, summary);
+}
+
 void MainWindow::colorModeDetectionRequested(const std::set<PageId>& pages) {
-  if (pages.empty() || !m_workspace.session().isLoaded()) {
+  if (pages.empty() || !m_workspace.session().isLoaded() || m_workspace.inBatch()) {
     return;
   }
 
@@ -1211,52 +1133,21 @@ void MainWindow::colorModeDetectionRequested(const std::set<PageId>& pages) {
   const std::shared_ptr<StageSequence> stages = m_workspace.session().stages;
   // The geometry of each page comes from the results of the steps before, as for the thumbnails,
   // so only the source images have to be loaded.
-  std::vector<PageInfo> todo;
-  for (const PageInfo& page : m_thumbSequence->toPageSequence()) {
-    if (pages.find(page.id()) != pages.end()) {
-      todo.push_back(page);
-    }
-  }
-
-  QProgressDialog progress(tr("Detecting the color mode..."), tr("Cancel"), 0, static_cast<int>(todo.size()), this);
-  progress.setWindowTitle(tr("Detect Color Mode"));
-  progress.setWindowModality(Qt::WindowModal);
-  progress.setMinimumDuration(0);
-
-  // REVIEW-NOTE (2026-11): many or large pages -> the detection runs on the GUI thread. Not fixed because
-  // the window only waits for one page at a time: the progress dialog handles events and the cancel button
-  // between pages; a worker thread would change how cancelling and progress work.
-  const NullTaskStatus status;
-  const output::ColorModeDetection::Result result = output::ColorModeDetection::run(
-      stages->outputFilter(), todo, [stages](const PageInfo& page) { return stages->cachedOutputGeometry(page); },
-      ApplicationSettings::getInstance().getColorDetectionOptions(), status,
-      [&progress](const int done) {
-        progress.setValue(done);
-        return !progress.wasCanceled();
+  const std::vector<PageInfo> todo = selectedPageInfos(pages);
+  runPageDetection(
+      tr("Detect Color Mode"), tr("Detecting the color mode..."), static_cast<int>(todo.size()),
+      StageSequence::outputFilterIdx(), [&](const auto& onProgress) {
+        const NullTaskStatus status;
+        const output::ColorModeDetection::Result result = output::ColorModeDetection::run(
+            stages->outputFilter(), todo, [stages](const PageInfo& page) { return stages->cachedOutputGeometry(page); },
+            ApplicationSettings::getInstance().getColorDetectionOptions(), status, onProgress);
+        return output::ColorModeDetection::summary(result);
       });
-  progress.setValue(static_cast<int>(todo.size()));
-
-  invalidateAllThumbnails();
-  if (m_workspace.filterIndex() == StageSequence::outputFilterIdx()) {
-    reloadRequested();
-  }
-
-  QMessageBox::information(this, tr("Detect Color Mode"), output::ColorModeDetection::summary(result));
 }
 
 void MainWindow::orientationDetectionRequested(const std::set<PageId>& pages, bool bookRule) {
-  if (pages.empty() || !m_workspace.session().isLoaded()) {
+  if (pages.empty() || !m_workspace.session().isLoaded() || m_workspace.inBatch()) {
     return;
-  }
-  if (m_workspace.inBatch()) {
-    return;
-  }
-
-  std::vector<PageInfo> todo;
-  for (const PageInfo& page : m_thumbSequence->toPageSequence()) {
-    if (pages.find(page.id()) != pages.end()) {
-      todo.push_back(page);
-    }
   }
 
   // With the book rule the detection runs over all images of the project, so the total is the
@@ -1268,41 +1159,22 @@ void MainWindow::orientationDetectionRequested(const std::set<PageId>& pages, bo
       allPages.push_back(sequence.pageAt(i));
     }
   } else {
-    allPages = todo;
+    allPages = selectedPageInfos(pages);
   }
 
-  QProgressDialog progress(tr("Detecting the orientation..."), tr("Cancel"), 0, static_cast<int>(allPages.size()),
-                           this);
-  progress.setWindowTitle(tr("Detect Orientation"));
-  progress.setWindowModality(Qt::WindowModal);
-  progress.setMinimumDuration(0);
-
-  // REVIEW-NOTE (2026-11): many or large pages -> the detection runs on the GUI thread. Not fixed because
-  // the window only waits for one page at a time: the progress dialog handles events and the cancel button
-  // between pages; a worker thread would change how cancelling and progress work.
-  const NullTaskStatus status;
-  const fix_orientation::OrientationDetection::Result result
-      = fix_orientation::OrientationDetection::run(m_workspace.session().stages->fixOrientationFilter()->settings(),
-                                                   allPages, pages, bookRule, status, [&progress](const int done) {
-                                                     progress.setValue(done);
-                                                     return !progress.wasCanceled();
-                                                   });
-
-  progress.setValue(static_cast<int>(allPages.size()));
-
-  invalidateAllThumbnails();
-  if (m_workspace.filterIndex() == StageSequence::fixOrientationFilterIdx()) {
-    reloadRequested();
-  }
-
-  if (result.cancelled) {
-    QMessageBox::information(this, tr("Detect Orientation"), tr("The detection was canceled. No pages were rotated."));
-    return;
-  }
-
-  const QString summary = fix_orientation::OrientationDetection::summary(
-      result, pages, bookRule, [](const PageId& pageId) { return pageNameForMessages(pageId); });
-  QMessageBox::information(this, tr("Detect Orientation"), summary);
+  const std::shared_ptr<StageSequence> stages = m_workspace.session().stages;
+  runPageDetection(
+      tr("Detect Orientation"), tr("Detecting the orientation..."), static_cast<int>(allPages.size()),
+      StageSequence::fixOrientationFilterIdx(), [&](const auto& onProgress) {
+        const NullTaskStatus status;
+        const fix_orientation::OrientationDetection::Result result = fix_orientation::OrientationDetection::run(
+            stages->fixOrientationFilter()->settings(), allPages, pages, bookRule, status, onProgress);
+        if (result.cancelled) {
+          return tr("The detection was canceled. No pages were rotated.");
+        }
+        return fix_orientation::OrientationDetection::summary(
+            result, pages, bookRule, [](const PageId& pageId) { return pageNameForMessages(pageId); });
+      });
 }
 
 QString MainWindow::pageNameForMessages(const PageId& pageId) {
@@ -1633,13 +1505,7 @@ void MainWindow::handleOutOfMemorySituation() {
  * Note: the removed widgets are not deleted.
  */
 void MainWindow::removeWidgetsFromLayout(QLayout* layout) {
-  QLayoutItem* child;
-  while ((child = layout->takeAt(0))) {
-    if (QWidget* widget = child->widget()) {
-      widget->hide();
-    }
-    delete child;
-  }
+  MainAreaViewHost::removeWidgetsFromLayout(layout);
 }
 
 void MainWindow::removeFilterOptionsWidget() {
@@ -1701,7 +1567,7 @@ void MainWindow::updateMainArea() {
         }
       });
     }
-    if (m_imageFrameLayout->indexOf(m_pdfView.get()) == -1) {
+    if (!m_mainArea->contains(m_pdfView.get())) {
       setImageWidget(m_pdfView.get(), KEEP_OWNERSHIP);
     }
   } else {
@@ -1760,10 +1626,10 @@ void MainWindow::loadPageInteractive(const PageInfo& page) {
 
   m_workspace.session().stages->loadDefaultSettings(page);
 
-  if (m_imageFrameLayout->indexOf(m_processingIndicationWidget.get()) != -1) {
+  if (m_mainArea->contains(m_processingIndicationWidget.get())) {
     m_processingIndicationWidget->processingRestartedEffect();
   }
-  bool currentWidgetIsImage = (WidgetUtils::castOrFindChild<ImageViewBase*>(m_imageFrameLayout->widget(0)) != nullptr);
+  const bool currentWidgetIsImage = m_mainArea->hasImageView();
   setImageWidget(m_processingIndicationWidget.get(), KEEP_OWNERSHIP, nullptr, currentWidgetIsImage);
   m_filterUis->preUpdateUI(m_workspace.filterIndex(), this, page);
 

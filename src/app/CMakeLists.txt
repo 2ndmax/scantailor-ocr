@@ -36,6 +36,7 @@ set(app_lib_sources
     ScannerPanel.cpp ScannerPanel.h
     ScannerPreviewDialog.cpp ScannerPreviewDialog.h
     NewOpenProjectPanel.cpp NewOpenProjectPanel.h
+    MainAreaViewHost.cpp MainAreaViewHost.h
     MainWindow.cpp MainWindow.h
     StatusBarPanel.cpp StatusBarPanel.h
     DefaultParamsDialog.cpp DefaultParamsDialog.h

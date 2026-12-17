@@ -20,6 +20,7 @@
 #include <ImageMetadata.h>
 #include <ImagePresentation.h>
 #include <ImageViewBase.h>
+#include <MainAreaViewHost.h>
 #include <MainWindow.h>
 #include <Margins.h>
 #include <PageSequence.h>
@@ -1390,4 +1391,30 @@ void TestAppUiQt::testZoneCreationInteractionPolygonAndCancel() {
   QTest::keyClick(view.viewport(), Qt::Key_Escape);
   QCoreApplication::processEvents();
   QCOMPARE(zoneCount(), 1);
+}
+
+void TestAppUiQt::testMainAreaViewHostOwnershipAndOverlay() {
+  QWidget container;
+  MainAreaViewHost host(&container);
+
+  QWidget kept;
+  host.setWidget(&kept, false);
+  QVERIFY(host.contains(&kept));
+  QVERIFY(!kept.isHidden());
+
+  host.clear();
+  QVERIFY(!host.contains(&kept));
+  QVERIFY(kept.isHidden());
+
+  QPointer<QWidget> owned = new QWidget;
+  host.setWidget(owned, true);
+  QVERIFY(host.contains(owned));
+  QWidget overlay;
+  host.setWidget(&overlay, false, nullptr, true);
+  QVERIFY(host.contains(owned));
+  QVERIFY(host.contains(&overlay));
+
+  host.clear();
+  QVERIFY(owned.isNull());
+  QVERIFY(!host.contains(&overlay));
 }

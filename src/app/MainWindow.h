@@ -51,7 +51,7 @@ class PageOperationsController;
 class ProcessingController;
 class ProjectLifecycleController;
 class DebugImages;
-class TabbedDebugImages;
+class MainAreaViewHost;
 class FixDpiDialog;
 class OutOfMemoryDialog;
 class QLineF;
@@ -205,22 +205,10 @@ class MainWindow : public QMainWindow, private FilterUiInterface, private Ui::Ma
   /** The file name of the page for a message, with the page number for a multi-page file. */
   static QString pageNameForMessages(const PageId& pageId);
 
-  struct SavedMainAreaViewState {
-    double zoom = 1.0;
-    bool hasScrollNorm = false;
-    double scrollNormX = 0.5;
-    double scrollNormY = 0.5;
-  };
+  std::vector<PageInfo> selectedPageInfos(const std::set<PageId>& pages) const;
 
-  static ImageViewBase* findPrimaryImageView(QWidget* root);
-
-  static void applySavedMainAreaViewState(ImageViewBase* view, const SavedMainAreaViewState& state);
-
-  void saveCurrentMainAreaViewState();
-
-  void showDebugImageTabs(QWidget* widget, DebugImages* debugImages);
-
-  void scheduleSavedMainAreaViewStateRestore(const QPointer<ImageViewBase>& view);
+  template <typename RunFn>
+  void runPageDetection(const QString& title, const QString& label, int total, int filterIdx, RunFn&& run);
 
   void setOptionsWidget(FilterOptionsWidget* widget, Ownership ownership) override;
 
@@ -335,22 +323,19 @@ class MainWindow : public QMainWindow, private FilterUiInterface, private Ui::Ma
   std::unique_ptr<ProjectLifecycleController> m_projectLifecycle;
   std::unique_ptr<PageOperationsController> m_pageOps;
   std::unique_ptr<AutoImportController> m_autoImport;
-  QStackedLayout* m_imageFrameLayout;
+  std::unique_ptr<MainAreaViewHost> m_mainArea;
   QStackedLayout* m_optionsFrameLayout;
   QDockWidget* m_exportDockWidget = nullptr;
   QStackedLayout* m_exportPanelLayout = nullptr;
   QPointer<FilterOptionsWidget> m_optionsWidget;
   QPointer<FixDpiDialog> m_fixDpiDialog;
-  std::unique_ptr<TabbedDebugImages> m_tabbedDebugImages;
   std::unique_ptr<QWidget> m_batchProcessingWidget;
   std::unique_ptr<ProcessingIndicationWidget> m_processingIndicationWidget;
   /** The Export step; created when it's first shown, kept while the project is open. */
   std::unique_ptr<ExportView> m_pdfView;
   std::function<bool()> m_checkBeepWhenFinished;
   QObjectCleanupHandler m_optionsWidgetCleanup;
-  QObjectCleanupHandler m_imageWidgetCleanup;
   std::unique_ptr<OutOfMemoryDialog> m_outOfMemoryDialog;
-  SavedMainAreaViewState m_savedMainAreaViewState;
   int m_ignoreSelectionChanges;
   int m_ignorePageOrderingChanges;
   bool m_debug;
