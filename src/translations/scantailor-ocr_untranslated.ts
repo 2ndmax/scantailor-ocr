@@ -2019,231 +2019,87 @@ Scale: the content is enlarged or reduced to fit the output size, within the lim
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2722"/>
-        <source>Output color scans in grayscale: the whole page in color / grayscale mode, pictures and colored text in mixed mode. Grayscale files are much smaller.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3817"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="3827"/>
-        <source>Trims the edges of the picture rectangles inward to the first row or column that the picture fills to at least this share. At 100 %, nothing is trimmed. Only for pictures found as rectangles.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3929"/>
-        <source>Fills the whole output page outside the content with the filling color, instead of filling only the cut-off area.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="4068"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="4078"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="4127"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2640"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2650"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2699"/>
         <source>Shifts the threshold: positive values make the letters thicker and darker, negative values thinner and lighter. 0 keeps the threshold the method computes.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="4172"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2744"/>
         <source>Coefficient:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="4231"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="4241"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2803"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2813"/>
         <source>Colored pixels before the conversion to black and white: positive values darken them, so colored text becomes black; negative values lighten them, so colored stamps or highlighter marks disappear. The more saturated a color, the stronger the effect. 0 changes nothing.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="4234"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2806"/>
         <source>Colored:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="4266"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2838"/>
         <source>Pixels darker than the lower bound always become black, pixels lighter than the upper bound always white, whatever the method computes. 1 and 254 leave the method alone.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="4269"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2841"/>
         <source>Bounds:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="4276"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2848"/>
         <source>Pixels darker than this always become black.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="4295"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2867"/>
         <source>to</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="4302"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2874"/>
         <source>Pixels lighter than this always become white.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2549"/>
-        <source>Black and white: text and line art.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2581"/>
-        <source>Color / grayscale: the whole page as an image.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2613"/>
-        <source>Mixed: pictures in color or grayscale, text in black and white.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2669"/>
-        <source>General</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2695"/>
-        <source>Evens out uneven lighting, such as a shadow near the spine. In black and white and in mixed mode it is done before the conversion to black and white, in color mode on the whole page.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2698"/>
-        <source>Equalize illumination</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2710"/>
-        <source>Mixed mode only: also evens out the lighting in the picture zones. Needs &quot;Equalize illumination&quot;.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2713"/>
-        <source>Also in picture zones</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3919"/>
-        <source>Fills what was cut off in Import or by the split line in Split Pages, such as part of the facing page, with the filling color. Otherwise it stays visible where the page reaches into it.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3922"/>
-        <source>Fill offcut</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3932"/>
-        <source>Fill outside page box</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3939"/>
-        <source>Fills the margins, everything outside the content box, with the filling color, so dirt and edges there disappear.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3942"/>
-        <source>Fill margins</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="4469"/>
-        <source>Black and white foreground</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="4497"/>
-        <source>Saves the original background of the foreground layer.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="4697"/>
-        <source>How strongly the page is taken to curve away from the viewer when it is dewarped; this mostly changes how far the text near the spine is stretched. Only used with dewarping, not with &quot;Trapezoid&quot;.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="4781"/>
-        <source>Measures the width of the letters across the dewarped page and stretches or compresses the page where they came out too narrow or too wide, for example near the spine. Slows down the processing. Only used with dewarping.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="4784"/>
-        <source>Even out letter widths</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2725"/>
-        <source>Grayscale output</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="4350"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2922"/>
         <source>Savitzky-Golay smoothing</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="4360"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2932"/>
         <source>Morphological smoothing</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3901"/>
-        <source>Filling</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3959"/>
-        <source>Color:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2531"/>
-        <source>Color Mode</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="4006"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2578"/>
         <source>Threshold</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../app/DefaultParamsDialog.ui" line="570"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="4021"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="4665"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2593"/>
         <source>Method:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="4071"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="4120"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2643"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2692"/>
         <source>Delta:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="4653"/>
-        <source>Straightens the lines of text and corrects the distortion of the page. The list below sets the method.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="4656"/>
-        <source>Dewarp</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="4715"/>
-        <source>Depth perception:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3189"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="4156"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2728"/>
         <source>The dimensions of a pixel neighborhood to consider.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3179"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="4146"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2718"/>
         <source>Window size:</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2298,14 +2154,8 @@ Scale: the content is enlarged or reduced to fit the output size, within the lim
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3956"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="3966"/>
-        <source>The color of the filled areas: the background color found on the page, white or black. In mixed mode, &quot;Background&quot; gives white.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="4018"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="4028"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2590"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2600"/>
         <source>How the page is converted to black and white. Otsu uses one threshold for the whole page; the other methods adapt it to each area of the page, which helps with uneven lighting.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2322,18 +2172,13 @@ Scale: the content is enlarged or reduced to fit the output size, within the lim
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="4347"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2919"/>
         <source>Smooths the grayscale image before the conversion to black and white, for smoother letter edges.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="4357"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2929"/>
         <source>Smooths the edges of the black and white result: single pixels sticking out or missing at the edges of the letters are removed or filled.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3768"/>
-        <source>Picture Zones</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -2353,200 +2198,99 @@ Scale: the content is enlarged or reduced to fit the output size, within the lim
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3777"/>
-        <source>Mixed mode only: how pictures are found, not at all, as a mask along the picture outlines or as rectangles. Pictures stay in color or grayscale, the rest becomes black and white.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3820"/>
-        <source>Sensitivity:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3858"/>
-        <source>Also finds pictures with weak contrast; text may then be taken for a picture, too.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="3861"/>
-        <source>Higher search sensitivity</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="4392"/>
-        <location filename="../app/DefaultParamsDialog.cpp" line="1302"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2964"/>
         <source>Output Resolution</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="4404"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2976"/>
         <source>Resolution:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="4411"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="2983"/>
         <source>Common resolutions; others between 72 and 1200 DPI can be typed in.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="4440"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="3012"/>
         <source>Splitting</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="4451"/>
-        <source>Mixed mode only: also saves the page as two files, the text in the folder &quot;foreground&quot; and the pictures in the folder &quot;background&quot; next to the output files.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="4454"/>
-        <source>Split output</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="4466"/>
-        <source>The text is saved in black and white.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="4500"/>
-        <source>Original background</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="4509"/>
-        <source>The text keeps its colors.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="4512"/>
-        <source>Color foreground</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="4539"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="3040"/>
         <source>Despeckling</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="4550"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="3051"/>
         <source>Removes small specks, such as dust and dirt, from the black and white result. The slider sets how strongly.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="4553"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="3054"/>
         <source>Despeckle</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="4644"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="3145"/>
         <source>Dewarping</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="4687"/>
-        <source>Straightens the page once more after dewarping. Only used with Manual and Marginal.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="4690"/>
-        <source>Post deskew</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2552"/>
-        <source>Black and White</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2584"/>
-        <source>Color / Grayscale</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2616"/>
-        <source>Mixed</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.cpp" line="143"/>
-        <source>Background</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.cpp" line="144"/>
-        <source>White</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.cpp" line="145"/>
-        <source>Black</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../app/DefaultParamsDialog.ui" line="1077"/>
         <location filename="../app/DefaultParamsDialog.ui" line="1396"/>
-        <location filename="../app/DefaultParamsDialog.cpp" line="151"/>
         <source>Off</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.cpp" line="152"/>
-        <source>Contour mask</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.cpp" line="153"/>
-        <source>Rectangle</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.cpp" line="208"/>
-        <location filename="../app/ProjectOpeningContext.cpp" line="66"/>
+        <location filename="../app/ProjectOpeningContext.cpp" line="67"/>
         <source>Minimal</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.cpp" line="216"/>
-        <location filename="../app/DefaultParamsDialog.cpp" line="1488"/>
-        <location filename="../app/ProjectOpeningContext.cpp" line="69"/>
+        <location filename="../app/ProjectOpeningContext.cpp" line="70"/>
         <source>Custom</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.cpp" line="148"/>
+        <location filename="../app/DefaultParamsDialog.cpp" line="64"/>
         <source>Edges</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.cpp" line="149"/>
+        <location filename="../app/DefaultParamsDialog.cpp" line="65"/>
         <source>Spine line</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.cpp" line="207"/>
-        <location filename="../app/ProjectOpeningContext.cpp" line="63"/>
+        <location filename="../app/ProjectOpeningContext.cpp" line="64"/>
         <source>Default</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.cpp" line="1036"/>
+        <location filename="../app/DefaultParamsDialog.cpp" line="601"/>
         <source>TIFF Compression</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.cpp" line="1055"/>
+        <location filename="../app/DefaultParamsDialog.cpp" line="620"/>
         <source>Formats</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.cpp" line="1060"/>
+        <location filename="../app/DefaultParamsDialog.cpp" line="625"/>
         <source>PDF Compression</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.cpp" line="1057"/>
+        <location filename="../app/DefaultParamsDialog.cpp" line="622"/>
         <source>Text Recognition (OCR)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../app/DefaultParamsDialog.cpp" line="630"/>
+        <source>Export</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -2608,11 +2352,6 @@ Scale: the content is enlarged or reduced to fit the output size, within the lim
         <location filename="../app/DefaultParamsDialog.cpp" line="1494"/>
         <location filename="../app/DefaultParamsDialog.cpp" line="1547"/>
         <source>Error saving the profile.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.cpp" line="1065"/>
-        <source>Export</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -6721,6 +6460,79 @@ Without an internet connection, the installed languages can still be used. Langu
     </message>
 </context>
 <context>
+    <name>output::ColorModePanel</name>
+    <message>
+        <location filename="../core/filters/output/ui/ColorModePanel.ui" line="21"/>
+        <source>Color Mode</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/ColorModePanel.ui" line="52"/>
+        <source>Black and white: text and line art.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/ColorModePanel.ui" line="55"/>
+        <source>Black and White</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/ColorModePanel.ui" line="84"/>
+        <source>Color / grayscale: the whole page as an image.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/ColorModePanel.ui" line="87"/>
+        <source>Color / Grayscale</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/ColorModePanel.ui" line="116"/>
+        <source>Mixed: pictures in color or grayscale, text in black and white.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/ColorModePanel.ui" line="119"/>
+        <source>Mixed</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/ColorModePanel.ui" line="172"/>
+        <source>General</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/ColorModePanel.ui" line="210"/>
+        <source>Evens out uneven lighting, such as a shadow near the spine. In black and white and in mixed mode it is done before the conversion to black and white, in color mode on the whole page.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/ColorModePanel.ui" line="213"/>
+        <source>Equalize illumination</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/ColorModePanel.ui" line="225"/>
+        <source>Mixed mode only: also evens out the lighting in the picture zones. Needs &quot;Equalize illumination&quot;.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/ColorModePanel.ui" line="228"/>
+        <source>Also in picture zones</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/ColorModePanel.ui" line="237"/>
+        <source>Output color scans in grayscale: the whole page in color / grayscale mode, pictures and colored text in mixed mode. Grayscale files are much smaller.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/ColorModePanel.ui" line="240"/>
+        <source>Grayscale output</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>output::ColorReductionPanel</name>
     <message>
         <location filename="../core/filters/output/ui/ColorReductionPanel.ui" line="21"/>
@@ -6865,6 +6677,60 @@ None: each letter keeps its own average color. Posterize: fixed color levels. K-
     <message>
         <location filename="../core/filters/output/ui/DespeckleView.cpp" line="173"/>
         <source>Main</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>output::DewarpingPanel</name>
+    <message>
+        <location filename="../core/filters/output/ui/DewarpingPanel.ui" line="21"/>
+        <source>Straightens the lines of text and corrects the distortion of the page. The list below sets the method.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/DewarpingPanel.ui" line="24"/>
+        <source>Dewarp</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/DewarpingPanel.ui" line="33"/>
+        <source>Method:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/DewarpingPanel.ui" line="55"/>
+        <source>Not dewarped: too few lines of text found.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/DewarpingPanel.ui" line="65"/>
+        <source>Straightens the page once more after dewarping. Only used with Manual and Marginal.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/DewarpingPanel.ui" line="68"/>
+        <location filename="../core/filters/output/ui/OutputPanels.cpp" line="255"/>
+        <source>Post deskew</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/DewarpingPanel.ui" line="75"/>
+        <source>How strongly the page is taken to curve away from the viewer when it is dewarped; this mostly changes how far the text near the spine is stretched. Only used with dewarping, not with &quot;Trapezoid&quot;.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/DewarpingPanel.ui" line="93"/>
+        <source>Depth perception:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/DewarpingPanel.ui" line="159"/>
+        <source>Measures the width of the letters across the dewarped page and stretches or compresses the page where they came out too narrow or too wide, for example near the spine. Slows down the processing. Only used with dewarping.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/DewarpingPanel.ui" line="162"/>
+        <source>Even out letter widths</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -7017,6 +6883,70 @@ None: each letter keeps its own average color. Posterize: fixed color levels. K-
     </message>
 </context>
 <context>
+    <name>output::FillingPanel</name>
+    <message>
+        <location filename="../core/filters/output/ui/FillingPanel.ui" line="21"/>
+        <source>Filling</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/FillingPanel.ui" line="39"/>
+        <source>Fills what was cut off in Import or by the split line in Split Pages, such as part of the facing page, with the filling color. Otherwise it stays visible where the page reaches into it.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/FillingPanel.ui" line="42"/>
+        <source>Fill offcut</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/FillingPanel.ui" line="49"/>
+        <source>Fills the whole output page outside the content with the filling color, instead of filling only the cut-off area.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/FillingPanel.ui" line="52"/>
+        <source>Fill outside page box</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/FillingPanel.ui" line="59"/>
+        <source>Fills the margins, everything outside the content box, with the filling color, so dirt and edges there disappear.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/FillingPanel.ui" line="62"/>
+        <source>Fill margins</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/FillingPanel.ui" line="76"/>
+        <location filename="../core/filters/output/ui/FillingPanel.ui" line="86"/>
+        <source>The color of the filled areas: the background color found on the page, white or black. In mixed mode, &quot;Background&quot; gives white.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/FillingPanel.ui" line="79"/>
+        <source>Color:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/OutputPanels.cpp" line="89"/>
+        <source>Background</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/OutputPanels.cpp" line="90"/>
+        <source>White</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/OutputPanels.cpp" line="91"/>
+        <source>Black</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>output::Filter</name>
     <message>
         <location filename="../core/filters/output/Filter.cpp" line="36"/>
@@ -7124,7 +7054,7 @@ None: each letter keeps its own average color. Posterize: fixed color levels. K-
     <name>output::OptionsWidget</name>
     <message>
         <location filename="../core/filters/output/ui/OptionsWidget.ui" line="26"/>
-        <location filename="../core/filters/output/ui/OptionsWidget.cpp" line="431"/>
+        <location filename="../core/filters/output/ui/OutputControls.h" line="104"/>
         <source>Output Resolution</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7134,58 +7064,22 @@ None: each letter keeps its own average color. Posterize: fixed color levels. K-
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="569"/>
-        <source>General</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="1311"/>
-        <source>Fill offcut</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="1321"/>
-        <source>Fill outside page box</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="1331"/>
-        <source>Fill margins</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="637"/>
-        <source>Grayscale output</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="1572"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="619"/>
         <source>Savitzky-Golay smoothing</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="1582"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="629"/>
         <source>Morphological smoothing</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="1290"/>
-        <source>Filling</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="1348"/>
-        <source>Color:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="1395"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="442"/>
         <source>Threshold</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="1410"/>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="2487"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="457"/>
         <source>Method:</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7197,11 +7091,11 @@ None: each letter keeps its own average color. Posterize: fixed color levels. K-
     <message>
         <location filename="../core/filters/output/ui/OptionsWidget.ui" line="105"/>
         <location filename="../core/filters/output/ui/OptionsWidget.ui" line="197"/>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="2249"/>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="2438"/>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="2650"/>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="2767"/>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="2919"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="674"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="863"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="930"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="1047"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="1114"/>
         <source>Apply to...</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7252,141 +7146,55 @@ None: each letter keeps its own average color. Posterize: fixed color levels. K-
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="449"/>
-        <source>Black and white: text and line art.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="481"/>
-        <source>Color / grayscale: the whole page as an image.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="513"/>
-        <source>Mixed: pictures in color or grayscale, text in black and white.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="607"/>
-        <source>Evens out uneven lighting, such as a shadow near the spine. In black and white and in mixed mode it is done before the conversion to black and white, in color mode on the whole page.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="610"/>
-        <source>Equalize illumination</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="622"/>
-        <source>Mixed mode only: also evens out the lighting in the picture zones. Needs &quot;Equalize illumination&quot;.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="625"/>
-        <source>Also in picture zones</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="634"/>
-        <source>Output color scans in grayscale: the whole page in color / grayscale mode, pictures and colored text in mixed mode. Grayscale files are much smaller.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="1308"/>
-        <source>Fills what was cut off in Import or by the split line in Split Pages, such as part of the facing page, with the filling color. Otherwise it stays visible where the page reaches into it.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="1318"/>
-        <source>Fills the whole output page outside the content with the filling color, instead of filling only the cut-off area.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="1328"/>
-        <source>Fills the margins, everything outside the content box, with the filling color, so dirt and edges there disappear.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="1345"/>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="1355"/>
-        <source>The color of the filled areas: the background color found on the page, white or black. In mixed mode, &quot;Background&quot; gives white.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="1407"/>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="1417"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="454"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="464"/>
         <source>How the page is converted to black and white. Otsu uses one threshold for the whole page; the other methods adapt it to each area of the page, which helps with uneven lighting.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="1453"/>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="1463"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="500"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="510"/>
         <source>Colored pixels before the conversion to black and white: positive values darken them, so colored text becomes black; negative values lighten them, so colored stamps or highlighter marks disappear. The more saturated a color, the stronger the effect. 0 changes nothing.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="1456"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="503"/>
         <source>Colored:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="1488"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="535"/>
         <source>Pixels darker than the lower bound always become black, pixels lighter than the upper bound always white, whatever the method computes. 1 and 254 leave the method alone.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="1491"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="538"/>
         <source>Bounds:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="1498"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="545"/>
         <source>Pixels darker than this always become black.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="1517"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="564"/>
         <source>to</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="1524"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="571"/>
         <source>Pixels lighter than this always become white.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="1569"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="616"/>
         <source>Smooths the grayscale image before the conversion to black and white, for smoother letter edges.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="1579"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="626"/>
         <source>Smooths the edges of the black and white result: single pixels sticking out or missing at the edges of the letters are removed or filled.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="2098"/>
-        <source>Picture Zones</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="2107"/>
-        <source>Mixed mode only: how pictures are found, not at all, as a mask along the picture outlines or as rectangles. Pictures stay in color or grayscale, the rest becomes black and white.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="2150"/>
-        <source>Sensitivity:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="2194"/>
-        <source>Also finds pictures with weak contrast; text may then be taken for a picture, too.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="2197"/>
-        <source>Higher search sensitivity</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -7416,110 +7224,48 @@ None: each letter keeps its own average color. Posterize: fixed color levels. K-
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="2147"/>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="2157"/>
-        <source>Trims the edges of the picture rectangles inward to the first row or column that the picture fills to at least this share. At 100 %, nothing is trimmed. Only for pictures found as rectangles.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="2246"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="671"/>
         <source>Applies the color mode and the other settings of this panel to other pages; either part can be chosen.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="2529"/>
-        <source>How strongly the page is taken to curve away from the viewer when it is dewarped; this mostly changes how far the text near the spine is stretched. Only used with dewarping, not with &quot;Trapezoid&quot;.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="2647"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="927"/>
         <source>Applies dewarping on or off, the method, &quot;Post deskew&quot;, &quot;Even out letter widths&quot; and the depth perception of this page to other pages.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="2675"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="955"/>
         <source>Adjusts the pictures after processing, like a photo editor. In mixed mode only the picture zones are changed, the text stays black and white. Not used in black and white mode.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="2678"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="958"/>
         <source>Photo Adjustments</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="2699"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="979"/>
         <source>Color Balance</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="2716"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="996"/>
         <source>Tone</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="2733"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="1013"/>
         <source>Keep white</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="2764"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="1044"/>
         <source>Applies the photo adjustments of this page to other pages.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="2808"/>
-        <source>Mixed mode only: also saves the page as two files, the text in the folder &quot;foreground&quot; and the pictures in the folder &quot;background&quot; next to the output files.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="2823"/>
-        <source>The text is saved in black and white.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="2826"/>
-        <source>Black and white foreground</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="2851"/>
-        <source>Saves the original background of the foreground layer.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="2863"/>
-        <source>The text keeps its colors.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="2316"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="741"/>
         <source>Removes small specks, such as dust and dirt, from the black and white result. The slider sets how strongly.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="2519"/>
-        <source>Straightens the page once more after dewarping. Only used with Manual and Marginal.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="2522"/>
-        <location filename="../core/filters/output/ui/OptionsWidget.cpp" line="961"/>
-        <source>Post deskew</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="2547"/>
-        <source>Depth perception:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="2613"/>
-        <source>Measures the width of the letters across the dewarped page and stretches or compresses the page where they came out too narrow or too wide, for example near the spine. Slows down the processing. Only used with dewarping.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="2616"/>
-        <source>Even out letter widths</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -7533,147 +7279,67 @@ None: each letter keeps its own average color. Posterize: fixed color levels. K-
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="418"/>
-        <source>Color Mode</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="2475"/>
-        <source>Straightens the lines of text and corrects the distortion of the page. The list below sets the method.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="2478"/>
-        <source>Dewarp</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="2509"/>
-        <source>Not dewarped: too few lines of text found.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="2730"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="1010"/>
         <source>Color / grayscale mode only: pure white stays white, such as a background made white. The margins are never changed.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="2795"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="1075"/>
         <source>Splitting</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="2811"/>
-        <source>Split output</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="2854"/>
-        <source>Original background</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="2866"/>
-        <source>Color foreground</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="2916"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="1111"/>
         <source>Applies the splitting settings of this page to other pages.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="2274"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="699"/>
         <source>Despeckling</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="2319"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="744"/>
         <source>Despeckle</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="2435"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="860"/>
         <source>Applies the despeckling of this page to other pages.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="2463"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="888"/>
         <source>Dewarping</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="452"/>
-        <source>Black and White</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="484"/>
-        <source>Color / Grayscale</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="516"/>
-        <source>Mixed</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.cpp" line="101"/>
-        <source>Background</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.cpp" line="102"/>
-        <source>White</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.cpp" line="103"/>
-        <source>Black</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.cpp" line="170"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.cpp" line="135"/>
         <source>Compression of the TIFF files in the output folder. Applies to the whole project. The PDF is compressed separately, so this doesn&apos;t change it. After a change, the output is created again: the current page right away, the other pages during the next batch processing.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.cpp" line="1511"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.cpp" line="693"/>
         <source>Apply Content</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.cpp" line="136"/>
-        <source>Off</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.cpp" line="137"/>
-        <source>Contour mask</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.cpp" line="138"/>
-        <source>Rectangle</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.cpp" line="167"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.cpp" line="132"/>
         <source>TIFF Compression</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.cpp" line="285"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.cpp" line="501"/>
         <source>Detect Color Mode</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.cpp" line="431"/>
+        <location filename="../core/filters/output/ui/OutputControls.h" line="105"/>
         <source>The resolution must be between 72 and 1200 DPI.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.cpp" line="443"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.cpp" line="644"/>
         <source>Apply Output Resolution</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7758,22 +7424,22 @@ None: each letter keeps its own average color. Posterize: fixed color levels. K-
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.cpp" line="517"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.cpp" line="676"/>
         <source>Apply Photo Adjustments</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.cpp" line="531"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.cpp" line="664"/>
         <source>Apply Splitting</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.cpp" line="594"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.cpp" line="626"/>
         <source>Apply Despeckling</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.cpp" line="632"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.cpp" line="590"/>
         <source>Apply Dewarping</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7821,6 +7487,55 @@ None: each letter keeps its own average color. Posterize: fixed color levels. K-
     </message>
 </context>
 <context>
+    <name>output::PictureShapePanel</name>
+    <message>
+        <location filename="../core/filters/output/ui/PictureShapePanel.ui" line="21"/>
+        <source>Picture Zones</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/PictureShapePanel.ui" line="30"/>
+        <source>Mixed mode only: how pictures are found, not at all, as a mask along the picture outlines or as rectangles. Pictures stay in color or grayscale, the rest becomes black and white.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/PictureShapePanel.ui" line="70"/>
+        <location filename="../core/filters/output/ui/PictureShapePanel.ui" line="80"/>
+        <source>Trims the edges of the picture rectangles inward to the first row or column that the picture fills to at least this share. At 100 %, nothing is trimmed. Only for pictures found as rectangles.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/PictureShapePanel.ui" line="73"/>
+        <source>Sensitivity:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/PictureShapePanel.ui" line="117"/>
+        <source>Also finds pictures with weak contrast; text may then be taken for a picture, too.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/PictureShapePanel.ui" line="120"/>
+        <source>Higher search sensitivity</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/OutputPanels.cpp" line="131"/>
+        <source>Off</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/OutputPanels.cpp" line="132"/>
+        <source>Contour mask</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/OutputPanels.cpp" line="133"/>
+        <source>Rectangle</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>output::PictureZonePropDialog</name>
     <message>
         <location filename="../core/filters/output/ui/PictureZonePropDialog.ui" line="14"/>
@@ -7850,6 +7565,49 @@ None: each letter keeps its own average color. Posterize: fixed color levels. K-
     <message>
         <location filename="../core/filters/output/ui/PictureZonePropDialog.ui" line="48"/>
         <source>Add to background</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>output::SplittingPanel</name>
+    <message>
+        <location filename="../core/filters/output/ui/SplittingPanel.ui" line="25"/>
+        <source>Mixed mode only: also saves the page as two files, the text in the folder &quot;foreground&quot; and the pictures in the folder &quot;background&quot; next to the output files.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/SplittingPanel.ui" line="28"/>
+        <source>Split output</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/SplittingPanel.ui" line="40"/>
+        <source>The text is saved in black and white.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/SplittingPanel.ui" line="43"/>
+        <source>Black and white foreground</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/SplittingPanel.ui" line="68"/>
+        <source>Saves the original background of the foreground layer.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/SplittingPanel.ui" line="71"/>
+        <source>Original background</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/SplittingPanel.ui" line="80"/>
+        <source>The text keeps its colors.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/SplittingPanel.ui" line="83"/>
+        <source>Color foreground</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

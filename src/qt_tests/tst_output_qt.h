@@ -16,6 +16,8 @@ class TestOutputQt : public QObject {
   void testDewarpingViewDeleteKeyEmitsChangeAndNullptrSplineSafe();
   void testBinarizationUpdateUiStopsDelayedTimer();
   void testOutputToggles();
+  void testMixedIllumination();
+  void testSharedOutputPanels();
   void testEnhancementControls();
   void testSeparateTextAndPageColorReduction();
   void testColorSegmenterNoDuplicateReloadOrCrossFieldNormalization();

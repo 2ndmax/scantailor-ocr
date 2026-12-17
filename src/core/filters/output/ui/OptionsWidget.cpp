@@ -25,10 +25,10 @@
 #include "BinarizationMethods.h"
 #include "ColorModeDetector.h"
 #include "CoreUtils.h"
-#include "DewarpingMethodBox.h"
 #include "OptionsWidgetBinarizationLocal.h"
 #include "OptionsWidgetBinarizationOtsu.h"
 #include "OutputControls.h"
+#include "OutputPanels.h"
 #include "PhotoAdjustmentsControls.h"
 #include "ProcessingOptions.h"
 #include "TiffCompressionPanel.h"
@@ -225,23 +225,6 @@ void OptionsWidget::colorModeChanged(const ColorMode mode) {
   requestReloadNow();
 }
 
-void OptionsWidget::equalizeIlluminationToggled(const bool checked) {
-  // One check box for the setting the color mode uses: the color one in color mode, otherwise
-  // the black and white one.
-  if (m_options.colorParams.colorMode() == COLOR_GRAYSCALE) {
-    equalizeIlluminationColorCB->setChecked(checked);
-    mutateColorCommon([checked](ColorCommonOptions& cc) { cc.setNormalizeIllumination(checked); });
-  } else {
-    if (m_options.colorParams.colorMode() == MIXED) {
-      // The color setting is kept; it only applies together with this one (see RenderParams).
-      equalizeIlluminationColorCB->setChecked(checked
-                                              && m_options.colorParams.colorCommonOptions().normalizeIllumination());
-      equalizeIlluminationColorCB->setEnabled(checked);
-    }
-    mutateBlackWhite([checked](BlackWhiteOptions& bw) { bw.setNormalizeIllumination(checked); });
-  }
-}
-
 void OptionsWidget::reloadAndInvalidateThumbnail() {
   requestReloadNow();
   emit invalidateThumbnail(m_pageId);
@@ -417,28 +400,23 @@ void OptionsWidget::updateColorsDisplay() {
   const ColorCommonOptions& colorCommonOptions = m_options.colorParams.colorCommonOptions();
   const BlackWhiteOptions& blackWhiteOptions = m_options.colorParams.blackWhiteOptions();
 
-  controls::loadCommonColorOptions<Ui::OptionsWidget>(*this, colorCommonOptions, blackWhiteOptions);
-  controls::displayEqualizeIllumination<Ui::OptionsWidget>(*this, colorMode, blackWhiteOptions.normalizeIllumination(),
-                                                           colorCommonOptions.normalizeIllumination());
+  controls::loadBinarization<Ui::OptionsWidget>(*this, blackWhiteOptions);
+  colorModePanel->load(m_options.colorParams, ColorModePanel::MixedIllumination::KeepColor);
+  fillingOptions->load(colorCommonOptions);
   lowerBoundSB->setValue(blackWhiteOptions.getLowerBound());
   upperBoundSB->setValue(blackWhiteOptions.getUpperBound());
 
   m_photoAdjustmentsControls->updateDisplay(colorMode, colorCommonOptions.isGrayscaleOutput(),
                                             m_options.colorParams.photoAdjustments());
 
-  controls::loadSplitting<Ui::OptionsWidget>(*this, m_options.splittingOptions);
+  splittingControls->load(m_options.splittingOptions);
 
   selectBinarizationPanel(blackWhiteOptions.getBinarizationMethod());
 
   denoisingOptions->load(colorCommonOptions, EnhancementPanel::Inactive::Hide);
   colorOperationsOptions->load(m_options.colorParams);
 
-  {
-    const QSignalBlocker shapeBlocker(pictureShapeSelector);
-    const QSignalBlocker sensitivityBlocker(pictureShapeSensitivitySB);
-    const QSignalBlocker higherBlocker(higherSearchSensitivityCB);
-    controls::loadPictureShape<Ui::OptionsWidget>(*this, m_options.pictureShapeOptions);
-  }
+  pictureShapeOptions->load(m_options.pictureShapeOptions);
 
   {
     const QSignalBlocker despeckleBlocker(despeckleCB);
@@ -450,39 +428,7 @@ void OptionsWidget::updateColorsDisplay() {
 }
 
 void OptionsWidget::updateDewarpingDisplay() {
-  const DewarpingMode mode = m_options.dewarpingOptions.dewarpingMode();
-  dewarpingNotFoundLabel->setVisible(m_options.dewarpingOptions.noModelFound()
-                                     && ((mode == AUTO) || (mode == TRAPEZOID)));
-  {
-    const QSignalBlocker dewarpingBlocker(dewarpingCB);
-    const QSignalBlocker postDeskewBlocker(dewarpingPostDeskewCB);
-    const QSignalBlocker evenOutBlocker(evenOutLetterWidthsCB);
-    controls::loadDewarping<Ui::OptionsWidget>(*this, m_options.dewarpingOptions, m_options.depthPerception);
-  }
-
-  // The angle found by the post deskew is shown where it is used.
-  QString postDeskewText = tr("Post deskew");
-  if (m_options.dewarpingOptions.needPostDeskew() && ((mode == MANUAL) || (mode == MARGINAL))) {
-    double deskewAngle = -std::round(m_options.dewarpingOptions.getPostDeskewAngle() * 100) / 100;
-    if (deskewAngle == 0.0) {
-      deskewAngle = 0.0;  // Avoid "-0" for a small positive angle.
-    }
-    postDeskewText += " (" + QString::number(deskewAngle) + QChar(0x00B0) + ")";
-  }
-  dewarpingPostDeskewCB->setText(postDeskewText);
-}
-
-void OptionsWidget::setForeground(SplittingMode mode) {
-  m_options.splittingOptions.setSplittingMode(mode);
-  updateOriginalBackgroundEnabled();
-  m_settings->setSplittingOptions(m_pageId, m_options.splittingOptions);
-  requestReloadNow();
-}
-
-void OptionsWidget::updateOriginalBackgroundEnabled() {
-  controls::updateSplittingEnabled<Ui::OptionsWidget>(
-      *this, m_options.splittingOptions.isSplitOutput(),
-      m_options.splittingOptions.getSplittingMode() == BLACK_AND_WHITE_FOREGROUND);
+  dewarpingControls->load(m_options.dewarpingOptions, m_options.depthPerception, DewarpingPanel::Results::Show);
 }
 
 void OptionsWidget::updateBinarizationOptionsDisplay(int idx) {
@@ -549,9 +495,7 @@ void OptionsWidget::updateBinarizationWidgets() {
 }
 
 void OptionsWidget::connectColorControls() {
-  m_links.bind(colorModeBWBtn, &QAbstractButton::clicked, this, [this] { colorModeChanged(BLACK_AND_WHITE); });
-  m_links.bind(colorModeColorBtn, &QAbstractButton::clicked, this, [this] { colorModeChanged(COLOR_GRAYSCALE); });
-  m_links.bind(colorModeMixedBtn, &QAbstractButton::clicked, this, [this] { colorModeChanged(MIXED); });
+  m_links.bind(colorModePanel, &ColorModePanel::modeChanged, this, &OptionsWidget::colorModeChanged);
 
   m_links.bind(colorDetectionBtn, &QAbstractButton::clicked, this, [this] {
     openApplyDialog(tr("Detect Color Mode"), &OptionsWidget::colorModeDetectionRequested)->setThisPageIncluded(true);
@@ -573,27 +517,16 @@ void OptionsWidget::connectColorControls() {
     selectBinarizationPanel(method);
     mutateBlackWhite([method](BlackWhiteOptions& bw) { bw.setBinarizationMethod(method); });
   });
-  m_links.bind(fillingColorBox, &QComboBox::currentIndexChanged, this, [this](int idx) {
-    const auto color = static_cast<FillingColor>(fillingColorBox->itemData(idx).toInt());
-    mutateColorCommon([color](ColorCommonOptions& cc) { cc.setFillingColor(color); });
-  });
-
-  m_links.bind(pictureShapeSelector, &QComboBox::currentIndexChanged, this, [this](int idx) {
-    const auto shapeMode = static_cast<PictureShape>(pictureShapeSelector->itemData(idx).toInt());
-    m_options.pictureShapeOptions.setPictureShape(shapeMode);
+  m_links.bind(fillingOptions, &FillingPanel::edited, this,
+               [this] { mutateColorCommon([this](ColorCommonOptions& cc) { fillingOptions->save(cc); }); });
+  m_links.bind(pictureShapeOptions, &PictureShapePanel::edited, this, [this](bool delay) {
+    m_options.pictureShapeOptions = pictureShapeOptions->value();
     m_settings->setPictureShapeOptions(m_pageId, m_options.pictureShapeOptions);
-    controls::updatePictureShapeEnabled<Ui::OptionsWidget>(*this, shapeMode);
-    requestReloadNow();
-  });
-  m_links.bind(pictureShapeSensitivitySB, &QSpinBox::valueChanged, this, [this](int value) {
-    m_options.pictureShapeOptions.setSensitivity(value);
-    m_settings->setPictureShapeOptions(m_pageId, m_options.pictureShapeOptions);
-    m_delayedReloadRequest.start(RELOAD_DELAY_MS);
-  });
-  m_links.bind(higherSearchSensitivityCB, &QAbstractButton::clicked, this, [this](bool checked) {
-    m_options.pictureShapeOptions.setHigherSearchSensitivity(checked);
-    m_settings->setPictureShapeOptions(m_pageId, m_options.pictureShapeOptions);
-    requestReloadNow();
+    if (delay) {
+      m_delayedReloadRequest.start(RELOAD_DELAY_MS);
+    } else {
+      requestReloadNow();
+    }
   });
 
   m_links.bind(coloredDimmingSB, &QDoubleSpinBox::valueChanged, this, [this](double value) {
@@ -632,28 +565,12 @@ void OptionsWidget::connectColorControls() {
 }
 
 void OptionsWidget::connectColorToggles() {
-  using Color = ColorCommonOptions;
   using BW = BlackWhiteOptions;
-  m_links.bind(fillMarginsCB, &QAbstractButton::clicked, this,
-               [this](bool on) { mutateColorCommon([on](Color& c) { c.setFillMargins(on); }); });
-  // Only clicks are connected, so unchecking the other option won't request a second reload.
-  const auto bindExclusiveFill = [this](QCheckBox* box, auto setter, QCheckBox* other, auto otherSetter) {
-    m_links.bind(box, &QAbstractButton::clicked, this, [this, setter, other, otherSetter](bool on) {
-      mutateColorCommon([&](Color& c) {
-        (c.*setter)(on);
-        if (on) {
-          (c.*otherSetter)(false);
-          other->setChecked(false);
-        }
-      });
-    });
-  };
-  bindExclusiveFill(fillOffcutCB, &Color::setFillOffcut, fillOutsidePageBoxCB, &Color::setFillOutsidePageBox);
-  bindExclusiveFill(fillOutsidePageBoxCB, &Color::setFillOutsidePageBox, fillOffcutCB, &Color::setFillOffcut);
-  m_links.bind(equalizeIlluminationCB, &QAbstractButton::clicked, this, &OptionsWidget::equalizeIlluminationToggled);
-  m_links.bind(equalizeIlluminationColorCB, &QAbstractButton::clicked, this,
-               [this](bool on) { mutateColorCommon([on](Color& c) { c.setNormalizeIllumination(on); }); });
-  m_links.bind(grayscaleOutputCB, &QAbstractButton::clicked, this, [this](bool on) {
+  m_links.bind(colorModePanel, &ColorModePanel::illuminationEdited, this, [this] {
+    colorModePanel->save(m_options.colorParams);
+    commitColorParams(false);
+  });
+  m_links.bind(colorModePanel, &ColorModePanel::grayscaleChanged, this, [this](bool on) {
     ColorCommonOptions cc = m_options.colorParams.colorCommonOptions();
     cc.setGrayscaleOutput(on);
     m_options.colorParams.setColorCommonOptions(cc);
@@ -667,27 +584,8 @@ void OptionsWidget::connectColorToggles() {
 }
 
 void OptionsWidget::connectDewarpingAndDespeckle() {
-  const auto mutateDewarping = [this](auto mutator) {
-    DewarpingOptions opt(m_options.dewarpingOptions);
-    mutator(opt);
-    dewarpingChanged({m_pageId}, opt);
-  };
-  m_links.bind(dewarpingCB, &QAbstractButton::clicked, this, [this, mutateDewarping](bool on) {
-    mutateDewarping([this, on](DewarpingOptions& opt) {
-      opt.setDewarpingMode(on ? DewarpingMethodBox::selectedMethod(dewarpingMethodBox) : OFF);
-    });
-  });
-  m_links.bind(dewarpingMethodBox, &QComboBox::activated, this, [this, mutateDewarping] {
-    mutateDewarping([this](DewarpingOptions& opt) {
-      opt.setDewarpingMode(DewarpingMethodBox::selectedMethod(dewarpingMethodBox));
-    });
-  });
-  m_links.bind(dewarpingPostDeskewCB, &QAbstractButton::clicked, this, [mutateDewarping](bool checked) {
-    mutateDewarping([checked](DewarpingOptions& o) { o.setPostDeskew(checked); });
-  });
-  m_links.bind(evenOutLetterWidthsCB, &QAbstractButton::clicked, this, [mutateDewarping](bool checked) {
-    mutateDewarping([checked](DewarpingOptions& o) { o.setEvenOutLetterWidths(checked); });
-  });
+  m_links.bind(dewarpingControls, &DewarpingPanel::edited, this,
+               [this] { dewarpingChanged({m_pageId}, dewarpingControls->value()); });
   m_links.bind(applyDewarpingButton, &QAbstractButton::clicked, this, [this] {
     openApplyDialog(tr("Apply Dewarping"), [this](const std::set<PageId>& pages) {
       for (const PageId& pageId : pages) {
@@ -697,16 +595,15 @@ void OptionsWidget::connectDewarpingAndDespeckle() {
     });
   });
 
-  m_links.bind(depthPerceptionSlider, &QAbstractSlider::valueChanged, this, [this](int val) {
-    m_options.depthPerception.setValue(0.1 * val);
-    WidgetUtils::showSliderValue(depthPerceptionSlider, depthPerceptionValueLabel, m_options.depthPerception.value());
+  m_links.bind(dewarpingControls, &DewarpingPanel::depthChanged, this, [this](double value, bool dragging) {
+    m_options.depthPerception.setValue(value);
     m_settings->setDepthPerception(m_pageId, m_options.depthPerception);
     emit depthPerceptionChanged(m_options.depthPerception.value());
-    if (!depthPerceptionSlider->isSliderDown() && (m_lastTab->get() != TAB_DEWARPING)) {
+    if (!dragging && (m_lastTab->get() != TAB_DEWARPING)) {
       m_delayedReloadRequest.start(RELOAD_DELAY_MS);
     }
   });
-  m_links.bind(depthPerceptionSlider, &QAbstractSlider::sliderReleased, this, [this] {
+  m_links.bind(dewarpingControls, &DewarpingPanel::depthReleased, this, [this] {
     if (m_lastTab->get() != TAB_DEWARPING) {
       m_delayedReloadRequest.start(RELOAD_DELAY_MS);
     }
@@ -758,16 +655,8 @@ void OptionsWidget::setupUiConnections() {
   });
   connectColorToggles();
 
-  m_links.bind(splittingCB, &QAbstractButton::clicked, this, [this](bool checked) {
-    m_options.splittingOptions.setSplitOutput(checked);
-    updateOriginalBackgroundEnabled();
-    m_settings->setSplittingOptions(m_pageId, m_options.splittingOptions);
-    requestReloadNow();
-  });
-  m_links.bind(bwForegroundRB, &QAbstractButton::clicked, this, [this] { setForeground(BLACK_AND_WHITE_FOREGROUND); });
-  m_links.bind(colorForegroundRB, &QAbstractButton::clicked, this, [this] { setForeground(COLOR_FOREGROUND); });
-  m_links.bind(originalBackgroundCB, &QAbstractButton::clicked, this, [this](bool checked) {
-    m_options.splittingOptions.setOriginalBackgroundEnabled(checked);
+  m_links.bind(splittingControls, &SplittingPanel::edited, this, [this] {
+    m_options.splittingOptions = splittingControls->value();
     m_settings->setSplittingOptions(m_pageId, m_options.splittingOptions);
     requestReloadNow();
   });

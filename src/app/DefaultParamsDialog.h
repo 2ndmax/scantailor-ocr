@@ -65,29 +65,9 @@ class DefaultParamsDialog : public QDialog, private Ui::DefaultParamsDialog {
 
   void thresholdMethodChanged(int idx);
 
-  void pictureShapeChanged(int idx);
-
-  void equalizeIlluminationToggled(bool checked);
-
-  void equalizeIlluminationColorToggled(bool checked);
-
-  void splittingToggled(bool checked);
-
-  void bwForegroundToggled(bool checked);
-
-  void colorForegroundToggled(bool checked);
-
   void showMethodValues();
 
   void dpiSelectionChanged();
-
-  void fillOffcutToggled(bool checked);
-
-  void fillOutsidePageBoxToggled(bool checked);
-
-  void dewarpingModeChanged();
-
-  void depthPerceptionChangedSlot(int val);
 
   void despeckleToggled(bool checked);
 
@@ -95,9 +75,6 @@ class DefaultParamsDialog : public QDialog, private Ui::DefaultParamsDialog {
 
  private:
   output::BlackWhiteOptions::MethodValues methodValuesInFields() const;
-
-  // The color mode of the pressed mode button.
-  output::ColorMode currentColorMode() const;
 
   void updateFixOrientationDisplay(const DefaultParams::FixOrientationParams& params);
 
@@ -145,8 +122,6 @@ class DefaultParamsDialog : public QDialog, private Ui::DefaultParamsDialog {
 
   void updateBinarizationPageSizes();
 
-  void updateEqualizeIlluminationDisplay();
-
   page_layout::MarginPair m_horizontalMargins;
   page_layout::MarginPair m_verticalMargins;
   OrthogonalRotation m_orthogonalRotation;
@@ -155,10 +130,6 @@ class DefaultParamsDialog : public QDialog, private Ui::DefaultParamsDialog {
   int m_outputDpi = 600;
   bool m_checkingDpi = false;
   bool m_fittedToContents = false;
-  // The two stored "Equalize illumination" settings; which check box shows which depends on the
-  // color mode.
-  bool m_bwNormalizeIllumination = false;
-  bool m_colorNormalizeIllumination = false;
   // The binarization method shown, to know which one the selector switches from.
   int m_binarizationMethod = 0;
   // The values of all binarization methods; those of the method shown are current only in the fields.

@@ -9,7 +9,7 @@
 #include <filters/output/DewarpingOptions.h>
 #include <filters/output/PictureShapeOptions.h>
 #include <filters/output/ui/BinarizationMethods.h>
-#include <filters/output/ui/DewarpingMethodBox.h>
+#include <filters/output/ui/OutputPanels.h>
 #include <filters/page_split/LayoutType.h>
 
 #include <QCoreApplication>
@@ -353,9 +353,9 @@ void DefaultParamsDialog::updateOutputDisplay(const DefaultParams::OutputParams&
 
   const ColorCommonOptions& colorCommonOptions = colorParams.colorCommonOptions();
   const BlackWhiteOptions& blackWhiteOptions = colorParams.blackWhiteOptions();
-  output::controls::loadCommonColorOptions<Form>(*this, colorCommonOptions, blackWhiteOptions);
-  m_bwNormalizeIllumination = blackWhiteOptions.normalizeIllumination();
-  m_colorNormalizeIllumination = colorCommonOptions.normalizeIllumination();
+  output::controls::loadBinarization<Form>(*this, blackWhiteOptions);
+  colorModePanel->load(colorParams, ColorModePanel::MixedIllumination::ClearColor);
+  fillingOptions->load(colorCommonOptions);
 
   denoisingOptions->load(colorCommonOptions, EnhancementPanel::Inactive::Disable);
   colorOperationsOptions->load(colorParams);
@@ -366,18 +366,17 @@ void DefaultParamsDialog::updateOutputDisplay(const DefaultParams::OutputParams&
   lowerBound->setValue(blackWhiteOptions.getLowerBound());
   upperBound->setValue(blackWhiteOptions.getUpperBound());
 
-  output::controls::loadPictureShape<Form>(*this, params.pictureShapeOptions);
+  pictureShapeOptions->load(params.pictureShapeOptions);
 
   m_outputDpi = params.dpi.vertical();
   dpiSelector->setEditText(CoreUtils::dpiText(m_outputDpi));
 
-  output::controls::loadSplitting<Form>(*this, params.splittingOptions);
+  splittingControls->load(params.splittingOptions);
   output::controls::loadDespeckle<Form>(*this, params.despeckleLevel);
-  output::controls::loadDewarping<Form>(*this, params.dewarpingOptions, params.depthPerception);
+  dewarpingControls->load(params.dewarpingOptions, params.depthPerception, DewarpingPanel::Results::Hide);
 
   // update the display
   thresholdMethodChanged(thresholdMethodBox->currentIndex());
-  updateEqualizeIlluminationDisplay();
 }
 
 void DefaultParamsDialog::setupUiConnections() {
@@ -398,26 +397,10 @@ void DefaultParamsDialog::setupUiConnections() {
   m_horizontalMargins.bind(m_links, this, [] {}, [this](bool) { m_horizontalMargins.useSmallerMargin(); });
   m_links.bind(blackOnWhiteDetectionCB, &QAbstractButton::toggled, blackOnWhiteDetectionAtOutputCB,
                &QWidget::setEnabled);
-  m_links.bind(colorModeBWBtn, &QAbstractButton::clicked, this, [this] { colorModeChanged(BLACK_AND_WHITE); });
-  m_links.bind(colorModeColorBtn, &QAbstractButton::clicked, this, [this] { colorModeChanged(COLOR_GRAYSCALE); });
-  m_links.bind(colorModeMixedBtn, &QAbstractButton::clicked, this, [this] { colorModeChanged(MIXED); });
+  m_links.bind(colorModePanel, &ColorModePanel::modeChanged, this, &DefaultParamsDialog::colorModeChanged);
   m_links.bind(thresholdMethodBox, &QComboBox::currentIndexChanged, this, &DefaultParamsDialog::thresholdMethodChanged);
-  m_links.bind(pictureShapeSelector, &QComboBox::currentIndexChanged, this, &DefaultParamsDialog::pictureShapeChanged);
-  m_links.bind(equalizeIlluminationCB, &QAbstractButton::clicked, this,
-               &DefaultParamsDialog::equalizeIlluminationToggled);
-  m_links.bind(equalizeIlluminationColorCB, &QAbstractButton::clicked, this,
-               &DefaultParamsDialog::equalizeIlluminationColorToggled);
-  m_links.bind(splittingCB, &QAbstractButton::clicked, this, &DefaultParamsDialog::splittingToggled);
-  m_links.bind(bwForegroundRB, &QAbstractButton::clicked, this, &DefaultParamsDialog::bwForegroundToggled);
-  m_links.bind(colorForegroundRB, &QAbstractButton::clicked, this, &DefaultParamsDialog::colorForegroundToggled);
   m_links.bind(dpiSelector, &QComboBox::activated, this, &DefaultParamsDialog::dpiSelectionChanged);
   m_links.bind(dpiSelector->lineEdit(), &QLineEdit::editingFinished, this, &DefaultParamsDialog::dpiSelectionChanged);
-  m_links.bind(fillOffcutCB, &QAbstractButton::clicked, this, &DefaultParamsDialog::fillOffcutToggled);
-  m_links.bind(fillOutsidePageBoxCB, &QAbstractButton::clicked, this, &DefaultParamsDialog::fillOutsidePageBoxToggled);
-  m_links.bind(dewarpingCB, &QAbstractButton::clicked, this, &DefaultParamsDialog::dewarpingModeChanged);
-  m_links.bind(dewarpingMethodBox, &QComboBox::activated, this, &DefaultParamsDialog::dewarpingModeChanged);
-  m_links.bind(depthPerceptionSlider, &QAbstractSlider::valueChanged, this,
-               &DefaultParamsDialog::depthPerceptionChangedSlot);
   m_profileController->bindConnections(m_links);
   m_links.bind(despeckleCB, &QAbstractButton::clicked, this, &DefaultParamsDialog::despeckleToggled);
   m_links.bind(despeckleSlider, &QAbstractSlider::valueChanged, this,
@@ -514,13 +497,8 @@ void DefaultParamsDialog::matchSizeModeChanged(int /*index*/) {
   m_alignmentControls.update(m_alignmentControls.value());
 }
 
-ColorMode DefaultParamsDialog::currentColorMode() const {
-  return output::controls::currentColorMode<Form>(*this);
-}
-
 void DefaultParamsDialog::colorModeChanged(const ColorMode colorMode) {
   output::controls::displayColorMode<Form>(*this, colorMode);
-  updateEqualizeIlluminationDisplay();
   colorOperationsOptions->setColorMode(colorMode);
 }
 
@@ -548,52 +526,6 @@ void DefaultParamsDialog::showMethodValues() {
   methodDelta->setValue(values.thresholdAdjustment);
   methodWindowSize->setValue(values.windowSize);
   methodCoef->setValue(values.coef);
-}
-
-void DefaultParamsDialog::pictureShapeChanged(const int idx) {
-  const auto shapeMode = static_cast<PictureShape>(pictureShapeSelector->itemData(idx).toInt());
-  output::controls::updatePictureShapeEnabled<Form>(*this, shapeMode);
-}
-
-void DefaultParamsDialog::equalizeIlluminationToggled(const bool checked) {
-  // As in the Output step: the color setting in color mode, otherwise the black and white one.
-  const auto colorMode = currentColorMode();
-  if (colorMode == COLOR_GRAYSCALE) {
-    m_colorNormalizeIllumination = checked;
-  } else {
-    m_bwNormalizeIllumination = checked;
-    if ((colorMode == MIXED) && !checked) {
-      m_colorNormalizeIllumination = false;
-    }
-  }
-  updateEqualizeIlluminationDisplay();
-}
-
-void DefaultParamsDialog::equalizeIlluminationColorToggled(const bool checked) {
-  m_colorNormalizeIllumination = checked;
-}
-
-void DefaultParamsDialog::updateEqualizeIlluminationDisplay() {
-  output::controls::displayEqualizeIllumination<Form>(*this, currentColorMode(), m_bwNormalizeIllumination,
-                                                      m_colorNormalizeIllumination);
-}
-
-void DefaultParamsDialog::splittingToggled(const bool checked) {
-  output::controls::updateSplittingEnabled<Form>(*this, checked, bwForegroundRB->isChecked());
-}
-
-void DefaultParamsDialog::bwForegroundToggled(bool checked) {
-  if (!checked) {
-    return;
-  }
-  output::controls::updateSplittingEnabled<Form>(*this, splittingCB->isChecked(), true);
-}
-
-void DefaultParamsDialog::colorForegroundToggled(bool checked) {
-  if (!checked) {
-    return;
-  }
-  output::controls::updateSplittingEnabled<Form>(*this, splittingCB->isChecked(), false);
 }
 
 void DefaultParamsDialog::loadParams(const ProjectProfile& stored) {
@@ -746,20 +678,13 @@ std::unique_ptr<ProjectProfile> DefaultParamsDialog::buildParams() const {
 
   const int dpi = m_outputDpi;
   ColorParams colorParams;
-  colorParams.setColorMode(currentColorMode());
 
   ColorCommonOptions colorCommonOptions;
-  colorCommonOptions.setFillingColor(static_cast<FillingColor>(fillingColorBox->currentData().toInt()));
-  colorCommonOptions.setFillMargins(fillMarginsCB->isChecked());
-  colorCommonOptions.setFillOffcut(fillOffcutCB->isChecked());
-  colorCommonOptions.setFillOutsidePageBox(fillOutsidePageBoxCB->isChecked());
+  fillingOptions->save(colorCommonOptions);
   denoisingOptions->save(colorCommonOptions);
-  colorCommonOptions.setNormalizeIllumination(m_colorNormalizeIllumination);
-  colorCommonOptions.setGrayscaleOutput(grayscaleOutputCB->isChecked());
   colorParams.setColorCommonOptions(colorCommonOptions);
 
   BlackWhiteOptions blackWhiteOptions;
-  blackWhiteOptions.setNormalizeIllumination(m_bwNormalizeIllumination);
   blackWhiteOptions.setSavitzkyGolaySmoothingEnabled(savitzkyGolaySmoothingCB->isChecked());
   blackWhiteOptions.setMorphologicalSmoothingEnabled(morphologicalSmoothingCB->isChecked());
   BinarizationMethod binarizationMethod = static_cast<BinarizationMethod>(thresholdMethodBox->currentData().toInt());
@@ -773,19 +698,17 @@ std::unique_ptr<ProjectProfile> DefaultParamsDialog::buildParams() const {
   blackWhiteOptions.setUpperBound(upperBound->value());
   blackWhiteOptions.setColoredDimming(coloredDimmingSB->value());
   colorParams.setBlackWhiteOptions(blackWhiteOptions);
+  colorModePanel->save(colorParams);
   colorOperationsOptions->save(colorParams);
 
-  const SplittingOptions splitOptions = output::controls::saveSplitting<Form>(*this);
-  const PictureShapeOptions shapeOptions = output::controls::savePictureShape<Form>(*this);
-  const DewarpingOptions dewarpingOptions = output::controls::saveDewarping<Form>(*this);
   const double despeckleLevel = output::controls::saveDespeckle<Form>(*this);
 
   DefaultParams::OutputParams outputParams{Dpi(dpi, dpi),
                                            colorParams,
-                                           splitOptions,
-                                           shapeOptions,
-                                           DepthPerception(0.1 * depthPerceptionSlider->value()),
-                                           dewarpingOptions,
+                                           splittingControls->value(),
+                                           pictureShapeOptions->value(),
+                                           dewarpingControls->depth(),
+                                           dewarpingControls->value(),
                                            despeckleLevel};
 
   auto profile = std::make_unique<ProjectProfile>();
@@ -819,28 +742,6 @@ void DefaultParamsDialog::dpiSelectionChanged() {
       = output::controls::validateDpiInput(this, dpiSelector, m_checkingDpi, m_outputDpi)) {
     m_outputDpi = *dpi;
   }
-}
-
-void DefaultParamsDialog::fillOffcutToggled(const bool checked) {
-  // Filling the offcut and filling outside the page box exclude each other, as in the Output step.
-  if (checked) {
-    fillOutsidePageBoxCB->setChecked(false);
-  }
-}
-
-void DefaultParamsDialog::fillOutsidePageBoxToggled(const bool checked) {
-  if (checked) {
-    fillOffcutCB->setChecked(false);
-  }
-}
-
-void DefaultParamsDialog::dewarpingModeChanged() {
-  output::controls::updateDewarpingEnabled<Form>(*this, dewarpingCB->isChecked(),
-                                                 DewarpingMethodBox::selectedMethod(dewarpingMethodBox));
-}
-
-void DefaultParamsDialog::depthPerceptionChangedSlot(const int val) {
-  WidgetUtils::showSliderValue(depthPerceptionSlider, depthPerceptionValueLabel, 0.1 * val);
 }
 
 void DefaultParamsDialog::accept() {

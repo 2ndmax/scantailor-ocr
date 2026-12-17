@@ -26,6 +26,7 @@
 #include <filters/output/ui/OptionsWidget.h>
 #include <filters/output/ui/OptionsWidgetBinarizationLocal.h>
 #include <filters/output/ui/OptionsWidgetBinarizationOtsu.h>
+#include <filters/output/ui/OutputPanels.h>
 #include <filters/output/ui/PictureZoneEditor.h>
 #include <filters/output/ui/TabbedImageView.h>
 #include <filters/output/ui/Thumbnail.h>
@@ -289,10 +290,14 @@ void TestOutputQt::testOutputToggles() {
   int reloads = 0;
   connect(&widget, &FilterOptionsWidget::reloadRequested, [&] { ++reloads; });
 
-  widget.fillOutsidePageBoxCB->click();
+  auto* outside = widget.findChild<QCheckBox*>("fillOutsidePageBoxCB");
+  auto* offcut = widget.findChild<QCheckBox*>("fillOffcutCB");
+  auto* fillMargins = widget.findChild<QCheckBox*>("fillMarginsCB");
+  QVERIFY(outside && offcut && fillMargins);
+  outside->click();
   QVERIFY(current().colorCommonOptions().fillOutsidePageBox());
-  QVERIFY(!widget.fillOffcutCB->isChecked());
-  widget.fillOffcutCB->click();
+  QVERIFY(!offcut->isChecked());
+  offcut->click();
   QVERIFY(current().colorCommonOptions().fillOffcut());
   QVERIFY(!current().colorCommonOptions().fillOutsidePageBox());
   QCOMPARE(reloads, 2);
@@ -305,10 +310,80 @@ void TestOutputQt::testOutputToggles() {
   QVERIFY(!widget.hasPendingReload());
   QCOMPARE(reloads, 3);
   const bool margins = current().colorCommonOptions().fillMargins();
-  widget.fillMarginsCB->click();
+  fillMargins->click();
   QCOMPARE(current().colorCommonOptions().fillMargins(), !margins);
   QCOMPARE(current().blackWhiteOptions().isSavitzkyGolaySmoothingEnabled(), !smooth);
   QCOMPARE(reloads, 4);
+}
+
+void TestOutputQt::testMixedIllumination() {
+  ColorParams params;
+  params.setColorMode(MIXED);
+  BlackWhiteOptions bw;
+  bw.setNormalizeIllumination(true);
+  params.setBlackWhiteOptions(bw);
+  ColorCommonOptions color;
+  color.setNormalizeIllumination(true);
+  params.setColorCommonOptions(color);
+
+  ColorModePanel panel;
+  auto* main = panel.findChild<QCheckBox*>("equalizeIlluminationCB");
+  auto* pictures = panel.findChild<QCheckBox*>("equalizeIlluminationColorCB");
+  QVERIFY(main && pictures);
+  using Policy = ColorModePanel::MixedIllumination;
+  for (auto policy : {Policy::KeepColor, Policy::ClearColor}) {
+    QSignalSpy edits(&panel, &ColorModePanel::illuminationEdited);
+    panel.load(params, policy);
+    QCOMPARE(edits.count(), 0);
+    QVERIFY(pictures->isChecked());
+    main->click();
+    QVERIFY(!pictures->isChecked() && !pictures->isEnabled());
+    ColorParams saved;
+    panel.save(saved);
+    QCOMPARE(saved.colorMode(), MIXED);
+    QVERIFY(!saved.blackWhiteOptions().normalizeIllumination());
+    QCOMPARE(saved.colorCommonOptions().normalizeIllumination(), policy == Policy::KeepColor);
+    main->click();
+    QVERIFY(pictures->isEnabled());
+    QCOMPARE(pictures->isChecked(), policy == Policy::KeepColor);
+    QCOMPARE(edits.count(), 2);
+  }
+}
+
+void TestOutputQt::testSharedOutputPanels() {
+  PictureShapePanel pictures;
+  QSignalSpy changes(&pictures, &PictureShapePanel::edited);
+  PictureShapeOptions shape;
+  shape.setPictureShape(RECTANGULAR_SHAPE);
+  shape.setSensitivity(42);
+  pictures.load(shape);
+  QVERIFY(changes.isEmpty());
+  auto* sensitivity = pictures.findChild<QSpinBox*>("pictureShapeSensitivitySB");
+  auto* selector = pictures.findChild<QComboBox*>("pictureShapeSelector");
+  QVERIFY(sensitivity && selector);
+  sensitivity->stepUp();
+  QCOMPARE(pictures.value().getSensitivity(), 42 + sensitivity->singleStep());
+  selector->setCurrentIndex(selector->findData(OFF_SHAPE));
+  QVERIFY(!sensitivity->isEnabled());
+  QCOMPARE(changes.count(), 2);
+  QCOMPARE(changes[0][0].toBool(), true);
+  QCOMPARE(changes[1][0].toBool(), false);
+
+  SplittingPanel splitting;
+  QSignalSpy edits(&splitting, &SplittingPanel::edited);
+  SplittingOptions options;
+  options.setSplitOutput(true);
+  options.setSplittingMode(BLACK_AND_WHITE_FOREGROUND);
+  options.setOriginalBackgroundEnabled(true);
+  splitting.load(options);
+  auto* foreground = splitting.findChild<QRadioButton*>("colorForegroundRB");
+  auto* background = splitting.findChild<QCheckBox*>("originalBackgroundCB");
+  QVERIFY(foreground && background && background->isEnabled());
+  foreground->click();
+  QVERIFY(!background->isEnabled());
+  QCOMPARE(splitting.value().getSplittingMode(), COLOR_FOREGROUND);
+  QVERIFY(splitting.value().isOriginalBackgroundEnabled());
+  QCOMPARE(edits.count(), 1);
 }
 
 void TestOutputQt::testEnhancementControls() {

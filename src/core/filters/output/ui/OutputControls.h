@@ -9,27 +9,19 @@
 #include <QComboBox>
 #include <QCoreApplication>
 #include <QGridLayout>
-#include <QLocale>
 #include <QMessageBox>
-#include <QRadioButton>
 #include <QSignalBlocker>
 #include <QSlider>
 #include <QSpinBox>
-#include <QToolButton>
 #include <QWidget>
 #include <cmath>
 #include <initializer_list>
 #include <optional>
 
 #include "../ColorParams.h"
-#include "../DepthPerception.h"
-#include "../DewarpingOptions.h"
 #include "../OutputOptions.h"
-#include "../PictureShapeOptions.h"
-#include "../SplittingOptions.h"
 #include "BinarizationMethods.h"
 #include "CoreUtils.h"
-#include "DewarpingMethodBox.h"
 #include "WidgetUtils.h"
 
 namespace output::controls {
@@ -37,19 +29,7 @@ namespace output::controls {
 // Both DefaultParamsDialog and output::OptionsWidget expose identically named UI widgets for Output settings.
 template <typename Form>
 void setupCommonControls(Form& ui) {
-  auto tr = [](const char* text, const char* disambiguation = nullptr) {
-    return QCoreApplication::translate("output::OptionsWidget", text, disambiguation);
-  };
-
-  ui.fillingColorBox->addItem(tr("Background"), FILL_BACKGROUND);
-  ui.fillingColorBox->addItem(tr("White"), FILL_WHITE);
-  ui.fillingColorBox->addItem(tr("Black"), FILL_BLACK);
-
   fillBinarizationMethodBox(ui.thresholdMethodBox);
-
-  ui.pictureShapeSelector->addItem(tr("Off"), OFF_SHAPE);
-  ui.pictureShapeSelector->addItem(tr("Contour mask"), FREE_SHAPE);
-  ui.pictureShapeSelector->addItem(tr("Rectangle"), RECTANGULAR_SHAPE);
 
   // Common resolutions; others can be typed in.
   for (const int dpi : {300, 400, 600, 1200}) {
@@ -58,42 +38,20 @@ void setupCommonControls(Form& ui) {
   ui.dpiSelector->setValidator(core::WidgetUtils::createDpiValidator(ui.dpiSelector));
   core::WidgetUtils::setDpiFieldWidth(ui.dpiSelector);
 
-  DewarpingMethodBox::setUp(ui.dewarpingMethodBox, ui.dewarpingMethodLabel);
-  ui.depthPerceptionSlider->setMinimum(qRound(DepthPerception::minValue() * 10));
-  ui.depthPerceptionSlider->setMaximum(qRound(DepthPerception::maxValue() * 10));
-
   ui.binarizationOptions->setContentsMargins(ui.denoisingOptions->fieldIndent(), 0, 0, 0);
-  core::WidgetUtils::setNumberFieldWidth(ui.pictureShapeSensitivitySB, 100);
   core::WidgetUtils::setNumberFieldWidth(ui.coloredDimmingSB, -100, 0);
 }
 
 template <typename Form>
-void loadCommonColorOptions(Form& ui, const ColorCommonOptions& colorCommon, const BlackWhiteOptions& blackWhite) {
-  ui.fillMarginsCB->setChecked(colorCommon.fillMargins());
-  ui.fillOffcutCB->setChecked(colorCommon.fillOffcut());
-  ui.fillOutsidePageBoxCB->setChecked(colorCommon.fillOutsidePageBox());
-  ui.grayscaleOutputCB->setChecked(colorCommon.isGrayscaleOutput());
+void loadBinarization(Form& ui, const BlackWhiteOptions& blackWhite) {
   ui.savitzkyGolaySmoothingCB->setChecked(blackWhite.isSavitzkyGolaySmoothingEnabled());
   ui.morphologicalSmoothingCB->setChecked(blackWhite.isMorphologicalSmoothingEnabled());
   ui.coloredDimmingSB->setValue(blackWhite.getColoredDimming());
-  ui.fillingColorBox->setCurrentIndex(ui.fillingColorBox->findData(colorCommon.getFillingColor()));
   ui.thresholdMethodBox->setCurrentIndex(ui.thresholdMethodBox->findData(blackWhite.getBinarizationMethod()));
 }
 
 template <typename Form>
-ColorMode currentColorMode(const Form& ui) {
-  if (ui.colorModeMixedBtn->isChecked()) {
-    return MIXED;
-  }
-  return ui.colorModeColorBtn->isChecked() ? COLOR_GRAYSCALE : BLACK_AND_WHITE;
-}
-
-template <typename Form>
 void displayColorMode(Form& ui, const ColorMode colorMode) {
-  ui.colorModeBWBtn->setChecked(colorMode == BLACK_AND_WHITE);
-  ui.colorModeColorBtn->setChecked(colorMode == COLOR_GRAYSCALE);
-  ui.colorModeMixedBtn->setChecked(colorMode == MIXED);
-
   const bool thresholdOptionsVisible = (colorMode == MIXED) || (colorMode == BLACK_AND_WHITE);
   const bool pictureShapeVisible = (colorMode == MIXED);
   const bool splittingOptionsVisible = (colorMode == MIXED);
@@ -103,73 +61,9 @@ void displayColorMode(Form& ui, const ColorMode colorMode) {
   ui.pictureShapeOptions->setEnabled(pictureShapeVisible);
   ui.splittingOptions->setEnabled(splittingOptionsVisible);
 
-  // The areas to fill are used in every color mode, the color not in black and white.
-  ui.fillingColorLabel->setEnabled(colorMode != BLACK_AND_WHITE);
-  ui.fillingColorBox->setEnabled(colorMode != BLACK_AND_WHITE);
-  ui.grayscaleOutputCB->setEnabled(colorMode != BLACK_AND_WHITE);
+  ui.fillingOptions->setColorMode(colorMode);
   ui.savitzkyGolaySmoothingCB->setEnabled(thresholdOptionsVisible);
   ui.morphologicalSmoothingCB->setEnabled(thresholdOptionsVisible);
-}
-
-template <typename Form>
-void displayEqualizeIllumination(Form& ui,
-                                 const ColorMode colorMode,
-                                 const bool bwNormalize,
-                                 const bool colorNormalize) {
-  const QSignalBlocker blocker(ui.equalizeIlluminationCB);
-  const QSignalBlocker colorBlocker(ui.equalizeIlluminationColorCB);
-  const bool colorEqualizationUsable = (colorMode != MIXED) || bwNormalize;
-  ui.equalizeIlluminationCB->setChecked((colorMode == COLOR_GRAYSCALE) ? colorNormalize : bwNormalize);
-  ui.equalizeIlluminationColorCB->setChecked(colorNormalize && colorEqualizationUsable);
-  ui.equalizeIlluminationColorCB->setEnabled((colorMode == MIXED) && bwNormalize);
-}
-
-template <typename Form>
-void updateSplittingEnabled(Form& ui, const bool splitEnabled, const bool bwForeground) {
-  ui.bwForegroundRB->setEnabled(splitEnabled);
-  ui.colorForegroundRB->setEnabled(splitEnabled);
-  ui.originalBackgroundCB->setEnabled(splitEnabled && bwForeground);
-}
-
-template <typename Form>
-void loadSplitting(Form& ui, const SplittingOptions& options) {
-  ui.splittingCB->setChecked(options.isSplitOutput());
-  (options.getSplittingMode() == BLACK_AND_WHITE_FOREGROUND ? ui.bwForegroundRB : ui.colorForegroundRB)
-      ->setChecked(true);
-  ui.originalBackgroundCB->setChecked(options.isOriginalBackgroundEnabled());
-  updateSplittingEnabled(ui, options.isSplitOutput(), options.getSplittingMode() == BLACK_AND_WHITE_FOREGROUND);
-}
-
-template <typename Form>
-SplittingOptions saveSplitting(const Form& ui) {
-  SplittingOptions options;
-  options.setSplitOutput(ui.splittingCB->isChecked());
-  options.setSplittingMode(ui.bwForegroundRB->isChecked() ? BLACK_AND_WHITE_FOREGROUND : COLOR_FOREGROUND);
-  options.setOriginalBackgroundEnabled(ui.originalBackgroundCB->isChecked());
-  return options;
-}
-
-template <typename Form>
-void updatePictureShapeEnabled(Form& ui, const PictureShape shape) {
-  ui.pictureShapeSensitivityOptions->setEnabled(shape == RECTANGULAR_SHAPE);
-  ui.higherSearchSensitivityCB->setEnabled(shape != OFF_SHAPE);
-}
-
-template <typename Form>
-void loadPictureShape(Form& ui, const PictureShapeOptions& options) {
-  ui.pictureShapeSelector->setCurrentIndex(ui.pictureShapeSelector->findData(options.getPictureShape()));
-  ui.pictureShapeSensitivitySB->setValue(options.getSensitivity());
-  ui.higherSearchSensitivityCB->setChecked(options.isHigherSearchSensitivity());
-  updatePictureShapeEnabled(ui, options.getPictureShape());
-}
-
-template <typename Form>
-PictureShapeOptions savePictureShape(const Form& ui) {
-  PictureShapeOptions options;
-  options.setPictureShape(static_cast<PictureShape>(ui.pictureShapeSelector->currentData().toInt()));
-  options.setSensitivity(ui.pictureShapeSensitivitySB->value());
-  options.setHigherSearchSensitivity(ui.higherSearchSensitivityCB->isChecked());
-  return options;
 }
 
 template <typename Form>
@@ -192,46 +86,6 @@ void loadDespeckle(Form& ui, const double despeckleLevel) {
 template <typename Form>
 double saveDespeckle(const Form& ui) {
   return ui.despeckleCB->isChecked() ? (0.1 * ui.despeckleSlider->value()) : 0.0;
-}
-
-template <typename Form>
-void updateDewarpingEnabled(Form& ui, const bool dewarpingEnabled, const DewarpingMode mode) {
-  ui.dewarpingMethodBox->setEnabled(dewarpingEnabled);
-  ui.dewarpingMethodLabel->setEnabled(dewarpingEnabled);
-  ui.dewarpingPostDeskewCB->setEnabled(dewarpingEnabled && ((mode == MANUAL) || (mode == MARGINAL)));
-  // Straight lines have no curvature for the depth perception to work on.
-  ui.depthPerceptionPanel->setEnabled(dewarpingEnabled && (mode != TRAPEZOID));
-  ui.evenOutLetterWidthsCB->setEnabled(dewarpingEnabled);
-}
-
-template <typename Form>
-void loadDewarping(Form& ui, const DewarpingOptions& options, const DepthPerception& depthPerception) {
-  const DewarpingMode mode = options.dewarpingMode();
-  const bool enabled = (mode != OFF);
-  ui.dewarpingCB->setChecked(enabled);
-  if (enabled) {
-    // While dewarping is off, the list goes on showing the method used last.
-    const QSignalBlocker methodBlocker(ui.dewarpingMethodBox);
-    DewarpingMethodBox::selectMethod(ui.dewarpingMethodBox, mode);
-  }
-  ui.dewarpingPostDeskewCB->setChecked(options.needPostDeskew());
-  ui.evenOutLetterWidthsCB->setChecked(options.evenOutLetterWidths());
-  updateDewarpingEnabled(ui, enabled, mode);
-  {
-    const QSignalBlocker sliderBlocker(ui.depthPerceptionSlider);
-    ui.depthPerceptionSlider->setValue(qRound(depthPerception.value() * 10));
-  }
-  ui.depthPerceptionValueLabel->setText(QLocale().toString(depthPerception.value(), 'f', 1));
-}
-
-template <typename Form>
-DewarpingOptions saveDewarping(const Form& ui) {
-  DewarpingOptions options;
-  options.setDewarpingMode(ui.dewarpingCB->isChecked() ? DewarpingMethodBox::selectedMethod(ui.dewarpingMethodBox)
-                                                       : OFF);
-  options.setPostDeskew(ui.dewarpingPostDeskewCB->isChecked());
-  options.setEvenOutLetterWidths(ui.evenOutLetterWidthsCB->isChecked());
-  return options;
 }
 
 inline std::optional<int> validateDpiInput(QWidget* parent,

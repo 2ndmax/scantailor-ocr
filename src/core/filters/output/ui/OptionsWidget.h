@@ -70,8 +70,6 @@ class OptionsWidget : public PageOptionsWidget, private Ui::OptionsWidget {
  private:
   void colorModeChanged(ColorMode mode);
 
-  void equalizeIlluminationToggled(bool checked);
-
   void reloadAndInvalidateThumbnail();
 
   void updateBinarizationOptionsDisplay(int idx);
@@ -106,8 +104,6 @@ class OptionsWidget : public PageOptionsWidget, private Ui::OptionsWidget {
 
   void handleDespeckleLevelChange(double level, bool delay = false);
 
-  void setForeground(SplittingMode mode);
-
   void selectBinarizationPanel(BinarizationMethod method);
 
   void requestReloadNow();
@@ -126,9 +122,6 @@ class OptionsWidget : public PageOptionsWidget, private Ui::OptionsWidget {
 
   /** Shows the stored values in the option widgets of all binarization methods. */
   void updateBinarizationWidgets();
-
-  /** The original background is only kept behind a black and white foreground. */
-  void updateOriginalBackgroundEnabled();
 
   void setupUiConnections() override;
 

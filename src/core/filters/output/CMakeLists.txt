@@ -42,6 +42,8 @@ add_processing_filter(output
     ApplyParamsDialog.h
     TabbedImageView.cpp TabbedImageView.h
     EnhancementPanel.cpp EnhancementPanel.h EnhancementPanel.ui
+    OutputPanels.cpp OutputPanels.h ColorModePanel.ui FillingPanel.ui PictureShapePanel.ui
+    SplittingPanel.ui DewarpingPanel.ui
     ColorReductionPanel.cpp ColorReductionPanel.h ColorReductionPanel.ui
     OutputControls.h
     PhotoAdjustmentsControls.cpp PhotoAdjustmentsControls.h
