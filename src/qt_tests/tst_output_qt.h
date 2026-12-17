@@ -19,6 +19,7 @@ class TestOutputQt : public QObject {
   void testOutputToggles();
   void testMixedIllumination();
   void testSharedOutputPanels();
+  void testDpiAndDespecklePanels();
   void testEnhancementControls();
   void testSeparateTextAndPageColorReduction();
   void testColorSegmenterNoDuplicateReloadOrCrossFieldNormalization();

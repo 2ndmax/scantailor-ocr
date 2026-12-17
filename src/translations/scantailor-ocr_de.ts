@@ -1628,16 +1628,6 @@ ScanTailor OCR läuft weiter. Speichern Sie Ihr Projekt zur Sicherheit unter ein
         <translation>Ausgabeauflösung</translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1032"/>
-        <source>Resolution:</source>
-        <translation>Auflösung:</translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1039"/>
-        <source>Common resolutions; others between 72 and 1200 DPI can be typed in.</source>
-        <translation>Übliche Auflösungen; andere zwischen 72 und 1200 DPI lassen sich eintippen.</translation>
-    </message>
-    <message>
         <location filename="../app/DefaultParamsDialog.ui" line="1068"/>
         <source>Splitting</source>
         <translation>Aufteilung</translation>
@@ -1646,11 +1636,6 @@ ScanTailor OCR läuft weiter. Speichern Sie Ihr Projekt zur Sicherheit unter ein
         <location filename="../app/DefaultParamsDialog.ui" line="1096"/>
         <source>Despeckling</source>
         <translation>Fleckenentfernung</translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1107"/>
-        <source>Removes small specks, such as dust and dirt, from the black and white result. The slider sets how strongly.</source>
-        <translation>Entfernt kleine Flecken wie Staub und Schmutz aus dem Schwarz-Weiß-Ergebnis. Der Regler bestimmt, wie stark.</translation>
     </message>
     <message>
         <location filename="../app/DefaultParamsDialog.ui" line="1201"/>
@@ -1681,16 +1666,6 @@ ScanTailor OCR läuft weiter. Speichern Sie Ihr Projekt zur Sicherheit unter ein
         <location filename="../app/DefaultParamsDialog.cpp" line="386"/>
         <source>Export</source>
         <translation>Exportieren</translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1110"/>
-        <source>Despeckle</source>
-        <translation>Flecken entfernen</translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.cpp" line="1302"/>
-        <source>The resolution must be between 72 and 1200 DPI.</source>
-        <translation>Die Auflösung muss zwischen 72 und 1200 DPI liegen.</translation>
     </message>
     <message>
         <location filename="../app/DefaultParamsDialog.cpp" line="1398"/>
@@ -6263,6 +6238,19 @@ Keine: Jeder Buchstabe behält seine eigene Durchschnittsfarbe. Tontrennung: fes
     </message>
 </context>
 <context>
+    <name>output::DespecklePanel</name>
+    <message>
+        <location filename="../core/filters/output/ui/OutputPanels.cpp" line="359"/>
+        <source>Despeckle</source>
+        <translation>Flecken entfernen</translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/OutputPanels.cpp" line="362"/>
+        <source>Removes small specks, such as dust and dirt, from the black and white result. The slider sets how strongly.</source>
+        <translation>Entfernt kleine Flecken wie Staub und Schmutz aus dem Schwarz-Weiß-Ergebnis. Der Regler bestimmt, wie stark.</translation>
+    </message>
+</context>
+<context>
     <name>output::DespeckleView</name>
     <message>
         <location filename="../core/filters/output/ui/DespeckleView.cpp" line="173"/>
@@ -6322,6 +6310,34 @@ Keine: Jeder Buchstabe behält seine eigene Durchschnittsfarbe. Tontrennung: fes
         <location filename="../core/filters/output/ui/DewarpingPanel.ui" line="162"/>
         <source>Even out letter widths</source>
         <translation>Buchstabenbreiten ausgleichen</translation>
+    </message>
+</context>
+<context>
+    <name>output::DpiPanel</name>
+    <message>
+        <location filename="../core/filters/output/ui/OutputPanels.cpp" line="294"/>
+        <source>Resolution:</source>
+        <translation>Auflösung:</translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/OutputPanels.cpp" line="307"/>
+        <source>Resolution of the output files of this page, from 72 to 1200 DPI. Choose a value or type one in. With dewarping &quot;Auto&quot; or &quot;Trapezoid&quot;, a page whose curves were already found switches to &quot;Manual&quot;, so it keeps these curves.</source>
+        <translation>Auflösung der Ausgabedateien dieser Seite, von 72 bis 1200 DPI. Wählen Sie einen Wert oder geben Sie einen ein. Bei Entzerrung „Automatisch“ oder „Trapez“ wechselt eine Seite, deren Kurven schon gefunden wurden, zu „Manuell“ und behält so diese Kurven.</translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/OutputPanels.cpp" line="321"/>
+        <source>Common resolutions; others between 72 and 1200 DPI can be typed in.</source>
+        <translation>Übliche Auflösungen; andere zwischen 72 und 1200 DPI lassen sich eintippen.</translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/OutputPanels.cpp" line="339"/>
+        <source>Output Resolution</source>
+        <translation>Ausgabeauflösung</translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/OutputPanels.cpp" line="339"/>
+        <source>The resolution must be between 72 and 1200 DPI.</source>
+        <translation>Die Auflösung muss zwischen 72 und 1200 DPI liegen.</translation>
     </message>
 </context>
 <context>
@@ -6748,11 +6764,6 @@ Keine: Jeder Buchstabe behält seine eigene Durchschnittsfarbe. Tontrennung: fes
         <translation>Inhalt anwenden</translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/OutputControls.h" line="89"/>
-        <source>The resolution must be between 72 and 1200 DPI.</source>
-        <translation>Die Auflösung muss zwischen 72 und 1200 DPI liegen.</translation>
-    </message>
-    <message>
         <location filename="../core/filters/output/ui/OptionsWidget.cpp" line="537"/>
         <source>Apply Output Resolution</source>
         <translation>Ausgabeauflösung anwenden</translation>
@@ -6774,7 +6785,6 @@ Keine: Jeder Buchstabe behält seine eigene Durchschnittsfarbe. Tontrennung: fes
     </message>
     <message>
         <location filename="../core/filters/output/ui/OptionsWidget.ui" line="26"/>
-        <location filename="../core/filters/output/ui/OutputControls.h" line="88"/>
         <source>Output Resolution</source>
         <translation>Ausgabeauflösung</translation>
     </message>
@@ -6881,11 +6891,6 @@ Keine: Jeder Buchstabe behält seine eigene Durchschnittsfarbe. Tontrennung: fes
         <translation>Überträgt die Fotoanpassungen dieser Seite auf andere Seiten.</translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="530"/>
-        <source>Removes small specks, such as dust and dirt, from the black and white result. The slider sets how strongly.</source>
-        <translation>Entfernt kleine Flecken wie Staub und Schmutz aus dem Schwarz-Weiß-Ergebnis. Der Regler bestimmt, wie stark.</translation>
-    </message>
-    <message>
         <location filename="../core/filters/output/ui/OptionsWidget.ui" line="105"/>
         <location filename="../core/filters/output/ui/OptionsWidget.ui" line="197"/>
         <location filename="../core/filters/output/ui/OptionsWidget.ui" line="463"/>
@@ -6895,16 +6900,6 @@ Keine: Jeder Buchstabe behält seine eigene Durchschnittsfarbe. Tontrennung: fes
         <location filename="../core/filters/output/ui/OptionsWidget.ui" line="903"/>
         <source>Apply to...</source>
         <translation>Anwenden auf ...</translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="43"/>
-        <source>Resolution:</source>
-        <translation>Auflösung:</translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="50"/>
-        <source>Resolution of the output files of this page, from 72 to 1200 DPI. Choose a value or type one in. With dewarping &quot;Auto&quot; or &quot;Trapezoid&quot;, a page whose curves were already found switches to &quot;Manual&quot;, so it keeps these curves.</source>
-        <translation>Auflösung der Ausgabedateien dieser Seite, von 72 bis 1200 DPI. Wählen Sie einen Wert oder geben Sie einen ein. Bei Entzerrung „Automatisch“ oder „Trapez“ wechselt eine Seite, deren Kurven schon gefunden wurden, zu „Manuell“ und behält so diese Kurven.</translation>
     </message>
     <message>
         <location filename="../core/filters/output/ui/OptionsWidget.ui" line="102"/>
@@ -6945,11 +6940,6 @@ Keine: Jeder Buchstabe behält seine eigene Durchschnittsfarbe. Tontrennung: fes
         <location filename="../core/filters/output/ui/OptionsWidget.ui" line="488"/>
         <source>Despeckling</source>
         <translation>Fleckenentfernung</translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="533"/>
-        <source>Despeckle</source>
-        <translation>Flecken entfernen</translation>
     </message>
     <message>
         <location filename="../core/filters/output/ui/OptionsWidget.ui" line="649"/>

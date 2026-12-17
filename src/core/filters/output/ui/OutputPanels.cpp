@@ -3,9 +3,20 @@
 
 #include "OutputPanels.h"
 
+#include <QCheckBox>
+#include <QComboBox>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QLineEdit>
+#include <QMessageBox>
 #include <QSignalBlocker>
+#include <QSlider>
+#include <QVBoxLayout>
+#include <algorithm>
 #include <cmath>
 
+#include "../OutputOptions.h"
+#include "CoreUtils.h"
 #include "DewarpingMethodBox.h"
 #include "WidgetUtils.h"
 #include "ui_ColorModePanel.h"
@@ -274,5 +285,156 @@ DewarpingOptions DewarpingPanel::value() const {
 
 DepthPerception DewarpingPanel::depth() const {
   return DepthPerception(0.1 * m_ui->depthPerceptionSlider->value());
+}
+
+DpiPanel::DpiPanel(QWidget* parent) : QWidget(parent) {
+  auto* layout = new QHBoxLayout(this);
+  layout->setContentsMargins(0, 0, 0, 0);
+
+  auto* label = new QLabel(tr("Resolution:"), this);
+  label->setObjectName(QStringLiteral("dpiLabel"));
+  m_selector = new QComboBox(this);
+  m_selector->setObjectName(QStringLiteral("dpiSelector"));
+  m_selector->setEditable(true);
+  m_selector->setInsertPolicy(QComboBox::NoInsert);
+  // Common resolutions; others can be typed in.
+  for (const int dpi : {300, 400, 600, 1200}) {
+    m_selector->addItem(core::CoreUtils::dpiText(dpi));
+  }
+  m_selector->setValidator(core::WidgetUtils::createDpiValidator(m_selector));
+  core::WidgetUtils::setDpiFieldWidth(m_selector);
+  m_selector->setToolTip(
+      tr("Resolution of the output files of this page, from 72 to 1200 DPI. Choose a value or type one in. With "
+         "dewarping \"Auto\" or \"Trapezoid\", a page whose curves were already found switches to \"Manual\", so it "
+         "keeps these curves."));
+  label->setBuddy(m_selector);
+
+  layout->addWidget(label);
+  layout->addWidget(m_selector);
+  layout->addStretch(1);
+
+  connect(m_selector, &QComboBox::activated, this, [this](int) { onEdited(); });
+  connect(m_selector->lineEdit(), &QLineEdit::editingFinished, this, [this] { onEdited(); });
+}
+
+void DpiPanel::setProfileMode() {
+  m_selector->setToolTip(tr("Common resolutions; others between 72 and 1200 DPI can be typed in."));
+}
+
+void DpiPanel::load(const Dpi& dpi) {
+  m_dpi = dpi;
+  const QSignalBlocker blocker(m_selector);
+  m_selector->setEditText(core::CoreUtils::dpiText(std::max(dpi.horizontal(), dpi.vertical())));
+}
+
+void DpiPanel::onEdited() {
+  // The message box takes the focus, which finishes editing a second time.
+  if (m_checking) {
+    return;
+  }
+  bool ok = false;
+  const int dpi = core::CoreUtils::dpiFromText(m_selector->currentText(), &ok);
+  if (!ok || (dpi < OutputOptions::MIN_DPI) || (dpi > OutputOptions::MAX_UI_DPI)) {
+    m_checking = true;
+    QMessageBox::warning(this, tr("Output Resolution"), tr("The resolution must be between 72 and 1200 DPI."));
+    {
+      const QSignalBlocker blocker(m_selector);
+      m_selector->setEditText(core::CoreUtils::dpiText(std::max(m_dpi.horizontal(), m_dpi.vertical())));
+    }
+    m_checking = false;
+    return;
+  }
+  const Dpi next(dpi, dpi);
+  if (next != m_dpi) {
+    m_dpi = next;
+    emit edited(m_dpi);
+  }
+}
+
+DespecklePanel::DespecklePanel(QWidget* parent) : QWidget(parent) {
+  auto* layout = new QVBoxLayout(this);
+  layout->setContentsMargins(0, 0, 0, 0);
+  layout->setSpacing(4);
+
+  m_checkBox = new QCheckBox(tr("Despeckle"), this);
+  m_checkBox->setObjectName(QStringLiteral("despeckleCB"));
+  m_checkBox->setToolTip(
+      tr("Removes small specks, such as dust and dirt, from the black and white result. The slider sets how "
+         "strongly."));
+  layout->addWidget(m_checkBox);
+
+  auto* sliderLayout = new QVBoxLayout;
+  sliderLayout->setContentsMargins(15, 0, 0, 0);
+  m_valueLabel = new QLabel(QStringLiteral("1.0"), this);
+  m_valueLabel->setObjectName(QStringLiteral("despeckleValueLabel"));
+  m_valueLabel->setAlignment(Qt::AlignHCenter);
+  sliderLayout->addWidget(m_valueLabel);
+
+  m_slider = new QSlider(Qt::Horizontal, this);
+  m_slider->setObjectName(QStringLiteral("despeckleSlider"));
+  m_slider->setMinimum(qRound(0.5 * 10));
+  m_slider->setMaximum(qRound(3.5 * 10));
+  m_slider->setSingleStep(2);
+  m_slider->setPageStep(5);
+  m_slider->setValue(10);
+  sliderLayout->addWidget(m_slider);
+  layout->addLayout(sliderLayout);
+
+  connect(m_checkBox, &QAbstractButton::clicked, this, [this](bool checked) {
+    setSliderEnabled(checked);
+    emit edited(value(), false);
+  });
+  connect(m_slider, &QAbstractSlider::sliderReleased, this, [this] { emit edited(value(), false); });
+  connect(m_slider, &QAbstractSlider::valueChanged, this, [this](int val) {
+    const double newValue = 0.1 * val;
+    core::WidgetUtils::showSliderValue(m_slider, m_valueLabel, newValue);
+    if (!m_slider->isSliderDown()) {
+      emit edited(value(), true);
+    }
+  });
+}
+
+void DespecklePanel::setProfileMode() {
+  m_slider->setMinimum(qRound(1.0 * 10));
+  m_slider->setMaximum(qRound(3.0 * 10));
+}
+
+void DespecklePanel::load(const double level) {
+  const QSignalBlocker checkBlocker(m_checkBox);
+  const QSignalBlocker sliderBlocker(m_slider);
+  const bool enabled = (level != 0.0);
+  m_checkBox->setChecked(enabled);
+  if (enabled) {
+    m_slider->setValue(qRound(10 * level));
+  }
+  setSliderEnabled(enabled);
+  core::WidgetUtils::showSliderValue(m_slider, m_valueLabel, 0.1 * m_slider->value());
+}
+
+double DespecklePanel::value() const {
+  return m_checkBox->isChecked() ? (0.1 * m_slider->value()) : 0.0;
+}
+
+void DespecklePanel::setSliderEnabled(const bool enabled) {
+  m_slider->setEnabled(enabled);
+  m_valueLabel->setEnabled(enabled);
+}
+
+void applyColorModeAvailability(const ColorMode colorMode,
+                                QWidget* thresholdOptions,
+                                QWidget* despecklePanel,
+                                QWidget* pictureShapeOptions,
+                                QWidget* splittingOptions,
+                                FillingPanel* fillingOptions) {
+  const bool thresholdOptionsVisible = (colorMode == MIXED) || (colorMode == BLACK_AND_WHITE);
+  const bool pictureShapeVisible = (colorMode == MIXED);
+  const bool splittingOptionsVisible = (colorMode == MIXED);
+
+  thresholdOptions->setEnabled(thresholdOptionsVisible);
+  despecklePanel->setEnabled(thresholdOptionsVisible);
+  pictureShapeOptions->setEnabled(pictureShapeVisible);
+  splittingOptions->setEnabled(splittingOptionsVisible);
+
+  fillingOptions->setColorMode(colorMode);
 }
 }  // namespace output

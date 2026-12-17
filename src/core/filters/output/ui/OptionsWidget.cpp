@@ -5,9 +5,7 @@
 
 #include <tiff.h>
 
-#include <QLineEdit>
 #include <QSignalBlocker>
-#include <QSlider>
 #include <QSpinBox>
 #include <algorithm>
 #include <utility>
@@ -20,8 +18,6 @@
 #include "ApplyParamsDialog.h"
 #include "BinarizationPanel.h"
 #include "ColorModeDetector.h"
-#include "CoreUtils.h"
-#include "OutputControls.h"
 #include "OutputPanels.h"
 #include "PhotoAdjustmentsControls.h"
 #include "ProcessingOptions.h"
@@ -46,11 +42,6 @@ OptionsWidget::OptionsWidget(std::shared_ptr<Settings> settings,
     core::WidgetUtils::setNumberFieldWidth(spinBox, 100);
   }
   m_delayedReloadRequest.setSingleShot(true);
-
-  despeckleSlider->setMinimum(qRound(0.5 * 10));
-  despeckleSlider->setMaximum(qRound(3.5 * 10));
-
-  controls::setupCommonControls<Ui::OptionsWidget>(*this);
 
   m_photoAdjustmentsControls = new PhotoAdjustmentsControls(photoAdjustmentsPanel, colorBalanceGrid, toneGrid,
                                                             colorBalanceHeading, keepWhiteCB, this);
@@ -337,9 +328,7 @@ void OptionsWidget::reloadIfNecessary() {
 }
 
 void OptionsWidget::updateDpiDisplay() {
-  // Changing the resolution sets the same value for both directions.
-  const QSignalBlocker blocker(dpiSelector);
-  dpiSelector->setEditText(CoreUtils::dpiText(std::max(m_options.dpi.horizontal(), m_options.dpi.vertical())));
+  dpiControls->load(m_options.dpi);
 }
 
 void OptionsWidget::updateColorsDisplay() {
@@ -357,7 +346,8 @@ void OptionsWidget::updateColorsDisplay() {
   colorDetectionMinPictureSB->setEnabled(colorDetectionZonesCB->isChecked());
 
   // All settings stay visible; those that the color mode doesn't use are grayed out.
-  controls::displayColorMode<Ui::OptionsWidget>(*this, colorMode);
+  applyColorModeAvailability(colorMode, thresholdOptions, despecklePanel, pictureShapeOptions, splittingOptions,
+                             fillingOptions);
 
   const ColorCommonOptions& colorCommonOptions = m_options.colorParams.colorCommonOptions();
   thresholdOptions->load(m_options.colorParams.blackWhiteOptions());
@@ -374,11 +364,7 @@ void OptionsWidget::updateColorsDisplay() {
 
   pictureShapeOptions->load(m_options.pictureShapeOptions);
 
-  {
-    const QSignalBlocker despeckleBlocker(despeckleCB);
-    const QSignalBlocker sliderBlocker(despeckleSlider);
-    controls::loadDespeckle<Ui::OptionsWidget>(*this, m_options.despeckleLevel);
-  }
+  despeckleControls->load(m_options.despeckleLevel);
 }
 
 void OptionsWidget::updateDewarpingDisplay() {
@@ -502,19 +488,7 @@ void OptionsWidget::connectDewarpingAndDespeckle() {
     }
   });
 
-  m_links.bind(despeckleCB, &QAbstractButton::clicked, this, [this](bool checked) {
-    handleDespeckleLevelChange(checked ? 0.1 * despeckleSlider->value() : 0.0);
-    controls::updateDespeckleEnabled<Ui::OptionsWidget>(*this, checked);
-  });
-  m_links.bind(despeckleSlider, &QAbstractSlider::sliderReleased, this,
-               [this] { handleDespeckleLevelChange(0.1 * despeckleSlider->value()); });
-  m_links.bind(despeckleSlider, &QAbstractSlider::valueChanged, this, [this](int value) {
-    const double newValue = 0.1 * value;
-    WidgetUtils::showSliderValue(despeckleSlider, despeckleValueLabel, newValue);
-    if (!despeckleSlider->isSliderDown()) {
-      handleDespeckleLevelChange(newValue, true);
-    }
-  });
+  m_links.bind(despeckleControls, &DespecklePanel::edited, this, &OptionsWidget::handleDespeckleLevelChange);
   m_links.bind(applyDespeckleButton, &QAbstractButton::clicked, this, [this] {
     openApplyDialog(tr("Apply Despeckling"), [this](const std::set<PageId>& pages) {
       applyToPages(pages,
@@ -524,15 +498,7 @@ void OptionsWidget::connectDewarpingAndDespeckle() {
 }
 
 void OptionsWidget::setupUiConnections() {
-  const auto onDpiEdited = [this] {
-    const int fallback = std::max(m_options.dpi.horizontal(), m_options.dpi.vertical());
-    const std::optional<int> dpi = controls::validateDpiInput(this, dpiSelector, m_checkingDpi, fallback);
-    if (dpi && (Dpi(*dpi, *dpi) != m_options.dpi)) {
-      dpiChanged({m_pageId}, Dpi(*dpi, *dpi));
-    }
-  };
-  m_links.bind(dpiSelector, &QComboBox::activated, this, onDpiEdited);
-  m_links.bind(dpiSelector->lineEdit(), &QLineEdit::editingFinished, this, onDpiEdited);
+  m_links.bind(dpiControls, &DpiPanel::edited, this, [this](const Dpi& dpi) { dpiChanged({m_pageId}, dpi); });
   m_links.bind(applyDpiButton, &QAbstractButton::clicked, this, [this] {
     openApplyDialog(tr("Apply Output Resolution"),
                     [this](const std::set<PageId>& pages) { dpiChanged(pages, m_options.dpi); });

@@ -125,7 +125,6 @@ class OptionsWidget : public PageOptionsWidget, private Ui::OptionsWidget {
   // A member, so it stops with the widget: no delayed reload fires after the widget is gone.
   QTimer m_delayedReloadRequest;
   bool m_invalidateOnReload = false;
-  bool m_checkingDpi = false;
   PhotoAdjustmentsControls* m_photoAdjustmentsControls = nullptr;
 
   TiffCompressionPanel* m_tiffCompressionPanel = nullptr;

@@ -35,6 +35,8 @@
 #include <QCoreApplication>
 #include <QDialogButtonBox>
 #include <QDoubleSpinBox>
+#include <QLabel>
+#include <QLineEdit>
 #include <QMouseEvent>
 #include <QPixmap>
 #include <QPushButton>
@@ -42,6 +44,7 @@
 #include <QScrollBar>
 #include <QShortcut>
 #include <QSignalSpy>
+#include <QSlider>
 #include <QSpinBox>
 #include <QtTest/QtTest>
 #include <cmath>
@@ -726,4 +729,68 @@ void TestOutputQt::testApplyParamsDialogModePartsAndThisPageIncluded() {
                    [&emitted](const std::set<PageId>& p) { emitted = p; });
   thisIncludedDialog.findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
   QCOMPARE(emitted, std::set<PageId>{seq.pageAt(1).id()});
+}
+
+void TestOutputQt::testDpiAndDespecklePanels() {
+  DpiPanel dpi;
+  QSignalSpy dpiEdits(&dpi, &DpiPanel::edited);
+  dpi.load(Dpi(600, 600));
+  QCOMPARE(dpi.value(), Dpi(600, 600));
+  QVERIFY(dpiEdits.isEmpty());
+
+  auto* selector = dpi.findChild<QComboBox*>(QStringLiteral("dpiSelector"));
+  QVERIFY(selector != nullptr);
+  QCOMPARE(selector->currentText(), QStringLiteral("600 dpi"));
+  selector->setEditText(QStringLiteral("400"));
+  emit selector->lineEdit()->editingFinished();
+  QCOMPARE(dpi.value(), Dpi(400, 400));
+  QCOMPARE(dpiEdits.count(), 1);
+  QCOMPARE(dpiEdits[0][0].value<Dpi>(), Dpi(400, 400));
+
+  // Unchanged edit does not re-emit.
+  emit selector->lineEdit()->editingFinished();
+  QCOMPARE(dpiEdits.count(), 1);
+
+  dpi.setProfileMode();
+  QVERIFY(selector->toolTip().contains(QStringLiteral("72")));
+
+  DespecklePanel despeckle;
+  auto* check = despeckle.findChild<QCheckBox*>(QStringLiteral("despeckleCB"));
+  auto* slider = despeckle.findChild<QSlider*>(QStringLiteral("despeckleSlider"));
+  auto* valueLabel = despeckle.findChild<QLabel*>(QStringLiteral("despeckleValueLabel"));
+  QVERIFY(check && slider && valueLabel);
+  QCOMPARE(slider->minimum(), 5);
+  QCOMPARE(slider->maximum(), 35);
+
+  QSignalSpy despeckleEdits(&despeckle, &DespecklePanel::edited);
+  despeckle.load(0.0);
+  QVERIFY(despeckleEdits.isEmpty());
+  QVERIFY(!check->isChecked());
+  QVERIFY(!slider->isEnabled());
+  QVERIFY(!valueLabel->isEnabled());
+  QCOMPARE(despeckle.value(), 0.0);
+
+  despeckle.load(2.5);
+  QVERIFY(despeckleEdits.isEmpty());
+  QVERIFY(check->isChecked());
+  QVERIFY(slider->isEnabled());
+  QCOMPARE(slider->value(), 25);
+  QCOMPARE(despeckle.value(), 2.5);
+
+  slider->setValue(18);
+  QCOMPARE(despeckleEdits.count(), 1);
+  QCOMPARE(despeckleEdits[0][0].toDouble(), 1.8);
+  QCOMPARE(despeckleEdits[0][1].toBool(), true);
+  QCOMPARE(despeckle.value(), 1.8);
+
+  check->click();
+  QVERIFY(!slider->isEnabled());
+  QCOMPARE(despeckle.value(), 0.0);
+  QCOMPARE(despeckleEdits.count(), 2);
+  QCOMPARE(despeckleEdits[1][0].toDouble(), 0.0);
+  QCOMPARE(despeckleEdits[1][1].toBool(), false);
+
+  despeckle.setProfileMode();
+  QCOMPARE(slider->minimum(), 10);
+  QCOMPARE(slider->maximum(), 30);
 }

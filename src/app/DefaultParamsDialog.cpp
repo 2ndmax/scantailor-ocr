@@ -11,7 +11,6 @@
 #include <filters/select_content/ui/DetectionPanel.h>
 
 #include <QCoreApplication>
-#include <QLineEdit>
 #include <QLocale>
 #include <QScreen>
 #include <QScrollArea>
@@ -48,13 +47,11 @@ DefaultParamsDialog::DefaultParamsDialog(QWidget* parent)
   m_split = std::make_unique<page_split::SplitControls>(page_split::SplitControls::Context::Profile, splitFields,
                                                         pageOrderLayout);
 
-  output::controls::setupCommonControls<Form>(*this);
+  dpiControls->setProfileMode();
+  despeckleControls->setProfileMode();
 
   m_layout = std::make_unique<page_layout::LayoutControls>(page_layout::LayoutControls::Context::Profile, marginsFields,
                                                            matchSizeFields, outputSizeFields, alignmentFields);
-
-  despeckleSlider->setMinimum(qRound(1.0 * 10));
-  despeckleSlider->setMaximum(qRound(3.0 * 10));
 
   DefaultParamsProfileController::Host profileHost{
       this,
@@ -164,7 +161,8 @@ void DefaultParamsDialog::updatePageLayoutDisplay(const DefaultParams::PageLayou
 
 void DefaultParamsDialog::updateOutputDisplay(const DefaultParams::OutputParams& params) {
   const ColorParams& colorParams = params.colorParams;
-  output::controls::displayColorMode<Form>(*this, colorParams.colorMode());
+  output::applyColorModeAvailability(colorParams.colorMode(), thresholdOptions, despecklePanel, pictureShapeOptions,
+                                     splittingOptions, fillingOptions);
 
   const ColorCommonOptions& colorCommonOptions = colorParams.colorCommonOptions();
   thresholdOptions->load(colorParams.blackWhiteOptions());
@@ -176,11 +174,10 @@ void DefaultParamsDialog::updateOutputDisplay(const DefaultParams::OutputParams&
 
   pictureShapeOptions->load(params.pictureShapeOptions);
 
-  m_outputDpi = params.dpi.vertical();
-  dpiSelector->setEditText(CoreUtils::dpiText(m_outputDpi));
+  dpiControls->load(params.dpi);
 
   splittingControls->load(params.splittingOptions);
-  output::controls::loadDespeckle<Form>(*this, params.despeckleLevel);
+  despeckleControls->load(params.despeckleLevel);
   dewarpingControls->load(params.dewarpingOptions, params.depthPerception, DewarpingPanel::Results::Hide);
 }
 
@@ -188,16 +185,12 @@ void DefaultParamsDialog::setupUiConnections() {
   m_links.bind(blackOnWhiteDetectionCB, &QAbstractButton::toggled, blackOnWhiteDetectionAtOutputCB,
                &QWidget::setEnabled);
   m_links.bind(colorModePanel, &ColorModePanel::modeChanged, this, &DefaultParamsDialog::colorModeChanged);
-  m_links.bind(dpiSelector, &QComboBox::activated, this, &DefaultParamsDialog::dpiSelectionChanged);
-  m_links.bind(dpiSelector->lineEdit(), &QLineEdit::editingFinished, this, &DefaultParamsDialog::dpiSelectionChanged);
   m_profileController->bindConnections(m_links);
-  m_links.bind(despeckleCB, &QAbstractButton::clicked, this, &DefaultParamsDialog::despeckleToggled);
-  m_links.bind(despeckleSlider, &QAbstractSlider::valueChanged, this,
-               &DefaultParamsDialog::despeckleSliderValueChanged);
 }
 
 void DefaultParamsDialog::colorModeChanged(const ColorMode colorMode) {
-  output::controls::displayColorMode<Form>(*this, colorMode);
+  output::applyColorModeAvailability(colorMode, thresholdOptions, despecklePanel, pictureShapeOptions, splittingOptions,
+                                     fillingOptions);
   colorOperationsOptions->setColorMode(colorMode);
 }
 
@@ -274,7 +267,6 @@ std::unique_ptr<ProjectProfile> DefaultParamsDialog::buildParams() const {
 
   const auto& pageLayoutParams = m_layout->value();
 
-  const int dpi = m_outputDpi;
   ColorParams colorParams;
 
   ColorCommonOptions colorCommonOptions;
@@ -288,15 +280,13 @@ std::unique_ptr<ProjectProfile> DefaultParamsDialog::buildParams() const {
   colorModePanel->save(colorParams);
   colorOperationsOptions->save(colorParams);
 
-  const double despeckleLevel = output::controls::saveDespeckle<Form>(*this);
-
-  DefaultParams::OutputParams outputParams{Dpi(dpi, dpi),
+  DefaultParams::OutputParams outputParams{dpiControls->value(),
                                            colorParams,
                                            splittingControls->value(),
                                            pictureShapeOptions->value(),
                                            dewarpingControls->depth(),
                                            dewarpingControls->value(),
-                                           despeckleLevel};
+                                           despeckleControls->value()};
 
   auto profile = std::make_unique<ProjectProfile>();
   profile->defaults = DefaultParams(fixOrientationParams, deskewParams, pageSplitParams, selectContentParams,
@@ -309,13 +299,6 @@ std::unique_ptr<ProjectProfile> DefaultParamsDialog::buildParams() const {
 void DefaultParamsDialog::updateUnits(const Units units) {
   m_currentUnits = units;
   unitsLabel->setText(unitsToLocalizedString(units));
-}
-
-void DefaultParamsDialog::dpiSelectionChanged() {
-  if (const std::optional<int> dpi
-      = output::controls::validateDpiInput(this, dpiSelector, m_checkingDpi, m_outputDpi)) {
-    m_outputDpi = *dpi;
-  }
 }
 
 void DefaultParamsDialog::accept() {
@@ -336,12 +319,4 @@ std::unique_ptr<ProjectProfile> DefaultParamsDialog::currentParams() const {
     }
   }
   return shown;
-}
-
-void DefaultParamsDialog::despeckleToggled(bool checked) {
-  output::controls::updateDespeckleEnabled<Form>(*this, checked);
-}
-
-void DefaultParamsDialog::despeckleSliderValueChanged(int value) {
-  WidgetUtils::showSliderValue(despeckleSlider, despeckleValueLabel, 0.1 * value);
 }

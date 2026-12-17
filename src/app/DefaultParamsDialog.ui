@@ -771,42 +771,9 @@
                <property name="alignment">
                 <set>Qt::AlignCenter</set>
                </property>
-               <layout class="QHBoxLayout" name="horizontalLayout_7">
-<item>
-<widget class="QLabel" name="dpiLabel">
-<property name="buddy">
- <cstring>dpiSelector</cstring>
-</property>
-<property name="text">
-<string>Resolution:</string>
-</property>
-</widget>
-</item>
+               <layout class="QVBoxLayout" name="verticalLayout_dpi">
                 <item>
-                 <widget class="QComboBox" name="dpiSelector">
-                  <property name="toolTip">
-                   <string>Common resolutions; others between 72 and 1200 DPI can be typed in.</string>
-                  </property>
-                  <property name="editable">
-                   <bool>true</bool>
-                  </property>
-                  <property name="insertPolicy">
-                   <enum>QComboBox::NoInsert</enum>
-                  </property>
-                 </widget>
-                </item>
-                <item>
-                 <spacer name="horizontalSpacer_29">
-                  <property name="orientation">
-                   <enum>Qt::Horizontal</enum>
-                  </property>
-                  <property name="sizeHint" stdset="0">
-                   <size>
-                    <width>1</width>
-                    <height>1</height>
-                   </size>
-                  </property>
-                 </spacer>
+                 <widget class="output::DpiPanel" name="dpiControls"/>
                 </item>
                </layout>
               </widget>
@@ -849,98 +816,8 @@
                </property>
                <layout class="QVBoxLayout" name="verticalLayout_23">
                 <item>
-                 <layout class="QHBoxLayout" name="horizontalLayout_37">
-                  <item>
-                   <widget class="QCheckBox" name="despeckleCB">
-                    <property name="toolTip">
-                     <string>Removes small specks, such as dust and dirt, from the black and white result. The slider sets how strongly.</string>
-                    </property>
-                    <property name="text">
-                     <string>Despeckle</string>
-                    </property>
-                   </widget>
-                  </item>
-                  <item>
-                   <spacer name="horizontalSpacer_52">
-                    <property name="orientation">
-                     <enum>Qt::Horizontal</enum>
-                    </property>
-                    <property name="sizeHint" stdset="0">
-                     <size>
-                      <width>1</width>
-                      <height>1</height>
-                     </size>
-                    </property>
-                   </spacer>
-                  </item>
-                 </layout>
+                 <widget class="output::DespecklePanel" name="despeckleControls"/>
                 </item>
-<item>
-<layout class="QVBoxLayout" name="despeckleSliderLayout">
-<property name="leftMargin">
-<number>15</number>
-</property>
-                <item>
-                 <layout class="QHBoxLayout" name="despeckleValueLayout">
-                 <item>
-                  <spacer name="despeckleValueLeftSpacer">
-                   <property name="orientation">
-                    <enum>Qt::Horizontal</enum>
-                   </property>
-                   <property name="sizeHint" stdset="0">
-                    <size>
-                     <width>1</width>
-                     <height>1</height>
-                    </size>
-                   </property>
-                  </spacer>
-                 </item>
-                 <item>
-                  <widget class="QLabel" name="despeckleValueLabel">
-                   <property name="text">
-                    <string notr="true">1.0</string>
-                   </property>
-                  </widget>
-                 </item>
-                 <item>
-                  <spacer name="despeckleValueRightSpacer">
-                   <property name="orientation">
-                    <enum>Qt::Horizontal</enum>
-                   </property>
-                   <property name="sizeHint" stdset="0">
-                    <size>
-                     <width>1</width>
-                     <height>1</height>
-                    </size>
-                   </property>
-                  </spacer>
-                 </item>
-                 </layout>
-                </item>
-                <item>
-                 <widget class="QSlider" name="despeckleSlider">
-                  <property name="minimum">
-                   <number>10</number>
-                  </property>
-                  <property name="maximum">
-                   <number>30</number>
-                  </property>
-                  <property name="singleStep">
-                   <number>2</number>
-                  </property>
-                  <property name="pageStep">
-                   <number>5</number>
-                  </property>
-                  <property name="value">
-                   <number>10</number>
-                  </property>
-                  <property name="orientation">
-                   <enum>Qt::Horizontal</enum>
-                  </property>
-                 </widget>
-                </item>
-</layout>
-</item>
                </layout>
               </widget>
              </item>
@@ -1068,6 +945,16 @@
   </customwidget>
   <customwidget>
    <class>output::DewarpingPanel</class>
+   <extends>QWidget</extends>
+   <header location="global">filters/output/ui/OutputPanels.h</header>
+  </customwidget>
+  <customwidget>
+   <class>output::DpiPanel</class>
+   <extends>QWidget</extends>
+   <header location="global">filters/output/ui/OutputPanels.h</header>
+  </customwidget>
+  <customwidget>
+   <class>output::DespecklePanel</class>
    <extends>QWidget</extends>
    <header location="global">filters/output/ui/OutputPanels.h</header>
   </customwidget>

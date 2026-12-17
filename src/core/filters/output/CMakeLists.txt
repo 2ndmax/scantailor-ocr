@@ -45,7 +45,6 @@ add_processing_filter(output
     OutputPanels.cpp OutputPanels.h ColorModePanel.ui FillingPanel.ui PictureShapePanel.ui
     SplittingPanel.ui DewarpingPanel.ui
     ColorReductionPanel.cpp ColorReductionPanel.h ColorReductionPanel.ui
-    OutputControls.h
     PhotoAdjustmentsControls.cpp PhotoAdjustmentsControls.h
     Thumbnail.cpp Thumbnail.h
     BinarizationPanel.cpp BinarizationPanel.h BinarizationPanel.ui

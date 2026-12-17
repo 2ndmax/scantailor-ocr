@@ -1615,16 +1615,6 @@ ScanTailor OCR continues to run, but to be safe, save your project under a new n
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1032"/>
-        <source>Resolution:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1039"/>
-        <source>Common resolutions; others between 72 and 1200 DPI can be typed in.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <location filename="../app/DefaultParamsDialog.ui" line="1068"/>
         <source>Splitting</source>
         <translation type="unfinished"></translation>
@@ -1632,16 +1622,6 @@ ScanTailor OCR continues to run, but to be safe, save your project under a new n
     <message>
         <location filename="../app/DefaultParamsDialog.ui" line="1096"/>
         <source>Despeckling</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1107"/>
-        <source>Removes small specks, such as dust and dirt, from the black and white result. The slider sets how strongly.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1110"/>
-        <source>Despeckle</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1672,11 +1652,6 @@ ScanTailor OCR continues to run, but to be safe, save your project under a new n
     <message>
         <location filename="../app/DefaultParamsDialog.cpp" line="386"/>
         <source>Export</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.cpp" line="1302"/>
-        <source>The resolution must be between 72 and 1200 DPI.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -6193,6 +6168,19 @@ None: each letter keeps its own average color. Posterize: fixed color levels. K-
     </message>
 </context>
 <context>
+    <name>output::DespecklePanel</name>
+    <message>
+        <location filename="../core/filters/output/ui/OutputPanels.cpp" line="359"/>
+        <source>Despeckle</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/OutputPanels.cpp" line="362"/>
+        <source>Removes small specks, such as dust and dirt, from the black and white result. The slider sets how strongly.</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>output::DespeckleView</name>
     <message>
         <location filename="../core/filters/output/ui/DespeckleView.cpp" line="173"/>
@@ -6251,6 +6239,34 @@ None: each letter keeps its own average color. Posterize: fixed color levels. K-
     <message>
         <location filename="../core/filters/output/ui/DewarpingPanel.ui" line="162"/>
         <source>Even out letter widths</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>output::DpiPanel</name>
+    <message>
+        <location filename="../core/filters/output/ui/OutputPanels.cpp" line="294"/>
+        <source>Resolution:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/OutputPanels.cpp" line="307"/>
+        <source>Resolution of the output files of this page, from 72 to 1200 DPI. Choose a value or type one in. With dewarping &quot;Auto&quot; or &quot;Trapezoid&quot;, a page whose curves were already found switches to &quot;Manual&quot;, so it keeps these curves.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/OutputPanels.cpp" line="321"/>
+        <source>Common resolutions; others between 72 and 1200 DPI can be typed in.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/OutputPanels.cpp" line="339"/>
+        <source>Output Resolution</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/output/ui/OutputPanels.cpp" line="339"/>
+        <source>The resolution must be between 72 and 1200 DPI.</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -6574,18 +6590,12 @@ None: each letter keeps its own average color. Posterize: fixed color levels. K-
     <name>output::OptionsWidget</name>
     <message>
         <location filename="../core/filters/output/ui/OptionsWidget.ui" line="26"/>
-        <location filename="../core/filters/output/ui/OutputControls.h" line="88"/>
         <source>Output Resolution</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../core/filters/output/ui/OptionsWidget.ui" line="403"/>
         <source>Mode</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="50"/>
-        <source>Resolution of the output files of this page, from 72 to 1200 DPI. Choose a value or type one in. With dewarping &quot;Auto&quot; or &quot;Trapezoid&quot;, a page whose curves were already found switches to &quot;Manual&quot;, so it keeps these curves.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -6712,16 +6722,6 @@ None: each letter keeps its own average color. Posterize: fixed color levels. K-
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="530"/>
-        <source>Removes small specks, such as dust and dirt, from the black and white result. The slider sets how strongly.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="43"/>
-        <source>Resolution:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <location filename="../core/filters/output/ui/OptionsWidget.ui" line="102"/>
         <source>Applies the output resolution of this page to other pages.</source>
         <translation type="unfinished"></translation>
@@ -6744,11 +6744,6 @@ None: each letter keeps its own average color. Posterize: fixed color levels. K-
     <message>
         <location filename="../core/filters/output/ui/OptionsWidget.ui" line="488"/>
         <source>Despeckling</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.ui" line="533"/>
-        <source>Despeckle</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -6779,11 +6774,6 @@ None: each letter keeps its own average color. Posterize: fixed color levels. K-
     <message>
         <location filename="../core/filters/output/ui/OptionsWidget.cpp" line="409"/>
         <source>Detect Color Mode</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/output/ui/OutputControls.h" line="89"/>
-        <source>The resolution must be between 72 and 1200 DPI.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

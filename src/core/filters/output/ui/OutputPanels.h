@@ -12,6 +12,12 @@
 #include "../DewarpingOptions.h"
 #include "../PictureShapeOptions.h"
 #include "../SplittingOptions.h"
+#include "Dpi.h"
+
+class QCheckBox;
+class QComboBox;
+class QLabel;
+class QSlider;
 
 namespace output {
 namespace Ui {
@@ -118,5 +124,52 @@ class DewarpingPanel : public QWidget {
   DewarpingOptions m_options;
   std::unique_ptr<Ui::DewarpingPanel> m_ui;
 };
+
+class DpiPanel : public QWidget {
+  Q_OBJECT
+ public:
+  explicit DpiPanel(QWidget* parent = nullptr);
+
+  void setProfileMode();
+  void load(const Dpi& dpi);
+  Dpi value() const { return m_dpi; }
+
+ signals:
+  void edited(const Dpi& dpi);
+
+ private:
+  void onEdited();
+
+  QComboBox* m_selector = nullptr;
+  Dpi m_dpi;
+  bool m_checking = false;
+};
+
+class DespecklePanel : public QWidget {
+  Q_OBJECT
+ public:
+  explicit DespecklePanel(QWidget* parent = nullptr);
+
+  void setProfileMode();
+  void load(double level);
+  double value() const;
+
+ signals:
+  void edited(double level, bool delay);
+
+ private:
+  void setSliderEnabled(bool enabled);
+
+  QCheckBox* m_checkBox = nullptr;
+  QLabel* m_valueLabel = nullptr;
+  QSlider* m_slider = nullptr;
+};
+
+void applyColorModeAvailability(ColorMode colorMode,
+                                QWidget* thresholdOptions,
+                                QWidget* despecklePanel,
+                                QWidget* pictureShapeOptions,
+                                QWidget* splittingOptions,
+                                FillingPanel* fillingOptions);
 }  // namespace output
 #endif  // SCANTAILOR_OUTPUT_OUTPUTPANELS_H_
