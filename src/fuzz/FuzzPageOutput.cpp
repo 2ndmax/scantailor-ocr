@@ -54,6 +54,7 @@
 
 #include "FuzzSetup.h"
 #include "filters/output/OutputGenerator.h"
+#include "filters/output/OutputRenderPlan.h"
 #include "filters/output/OutputImage.h"
 #include "filters/output/Params.h"
 #include "filters/output/RenderParams.h"
@@ -223,8 +224,8 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, const size_t size) {
   output::OutputImage outputImage;
   try {
     outputImage = generator.process(NullTaskStatus(), pageData, pictureZones, fillZones, distortionModel,
-                                    params.depthPerception(), &autoPictureMask, &specklesImage, nullptr, pageId,
-                                    settings, true);
+                                    params.depthPerception(), &autoPictureMask, &specklesImage, nullptr,
+                                    output::pageForRendering(settings, pageId, true));
   } catch (const OutputTooLargeError&) {
     // Expected when the page geometry exceeds ImageSizeLimit.
     return 0;

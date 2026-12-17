@@ -7,13 +7,14 @@
 #include <QColor>
 #include <QImage>
 #include <QRect>
-#include <memory>
+#include <functional>
 #include <vector>
 
 #include "BWColor.h"
 
 #include "ImageTransformation.h"
 #include "OutputImage.h"
+#include "OutputOptions.h"
 
 class TaskStatus;
 class DebugImages;
@@ -21,7 +22,6 @@ class FilterData;
 class ZoneSet;
 class QSize;
 class QImage;
-class PageId;
 
 namespace imageproc {
 class BinaryImage;
@@ -35,7 +35,6 @@ class CylindricalSurfaceDewarper;
 }  // namespace dewarping
 
 namespace output {
-class Settings;
 class DepthPerception;
 
 namespace detail {
@@ -44,6 +43,17 @@ class Processor;
 
 class OutputGenerator {
  public:
+  // Snapshot for one render. Report completed stages synchronously so a later cancellation
+  // preserves their results. Blank pages skip polarity resolution entirely.
+  struct Page {
+    OutputOptions options;
+    bool rightPage = false;
+    bool autoZonesFound = false;
+    std::function<bool(bool detected)> resolveBlackOnWhite;
+    std::function<void(const ZoneSet&, bool found)> onAutoZones;
+    std::function<void(double angle, bool noModelFound)> onDewarping;
+  };
+
   OutputGenerator(const ImageTransformation& xform, const QPolygonF& contentRectPhys);
 
   /**
@@ -69,8 +79,7 @@ class OutputGenerator {
    *        to be performed again with different settings, without going
    *        through the whole output generation process again.
    * \param dbg An optional sink for debugging images.
-   * \param takeOverBlackOnWhite Whether the black on white detected in the deskew step is taken
-   *        over into the page's parameters, unless it was set manually.
+   * \param page Rendering options and handlers for page-specific results.
    */
   OutputImage process(const TaskStatus& status,
                       const FilterData& input,
@@ -81,9 +90,7 @@ class OutputGenerator {
                       imageproc::BinaryImage* autoPictureMask,
                       imageproc::BinaryImage* specklesImage,
                       DebugImages* dbg,
-                      const PageId& pageId,
-                      const std::shared_ptr<Settings>& settings,
-                      bool takeOverBlackOnWhite) const;
+                      const Page& page) const;
 
   QSize outputImageSize() const;
 

@@ -6,6 +6,28 @@
 #include "Settings.h"
 
 namespace output {
+OutputGenerator::Page pageForRendering(const std::shared_ptr<Settings>& settings,
+                                       const PageId& pageId,
+                                       bool takeOverBlackOnWhite) {
+  OutputGenerator::Page page;
+  page.options = settings->getParams(pageId).options();
+  page.rightPage = pageId.subPage() == PageId::RIGHT_PAGE;
+  page.autoZonesFound = settings->getOutputProcessingParams(pageId).isAutoZonesFound();
+  // Resolve against the latest manual choice, and merge only the fields produced by each stage.
+  page.resolveBlackOnWhite = [settings, pageId, takeOverBlackOnWhite](bool detected) {
+    return takeOverBlackOnWhite ? settings->applyDetectedBlackOnWhite(pageId, detected)
+                                : settings->getParams(pageId).isBlackOnWhite();
+  };
+  page.onAutoZones = [settings, pageId](const ZoneSet& zones, bool found) {
+    settings->replaceAutoPictureZones(pageId, zones);
+    settings->setAutoZonesFound(pageId, found);
+  };
+  page.onDewarping = [settings, pageId](double angle, bool noModelFound) {
+    settings->setDewarpingResult(pageId, angle, noModelFound);
+  };
+  return page;
+}
+
 OutputRenderPlan::OutputRenderPlan(const Settings& settings,
                                    const PageId& pageId,
                                    const Params& params,

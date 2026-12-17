@@ -38,7 +38,6 @@
 #include "OutputGeneratorProcessor.h"
 #include "OutputImageOps.h"
 #include "OutputZoneOps.h"
-#include "Settings.h"
 #include "TaskStatus.h"
 #include "Utils.h"
 #include "VecNT.h"
@@ -153,8 +152,9 @@ OutputImage detail::Processor::processWithDewarping(ZoneSet& pictureZones,
                       m_outsideBackgroundColor);
   }
   normalizedOriginal = QImage();  // Save memory.
-  m_inputs.settings->setDewarpingResult(m_inputs.pageId, m_options.dewarpingOptions.getPostDeskewAngle(),
-                                        m_options.dewarpingOptions.noModelFound());
+  if (m_inputs.page.onDewarping) {
+    m_inputs.page.onDewarping(m_options.dewarpingOptions.getPostDeskewAngle(), m_options.dewarpingOptions.noModelFound());
+  }
   detail::applyAffineTransform(dewarped, rotateXform, m_outsideBackgroundColor);
   // As without dewarping, the filters work on the page in output resolution.
   applyEnhancementFilters(dewarped);
@@ -404,8 +404,7 @@ DistortionModel detail::Processor::buildMarginalDistortionModel() const {
   setupTrivialDistortionModel(distortionModel);
 
   constexpr int maxRedPoints = 5;
-  const bool rightAnchor
-      = (m_inputs.pageId.subPage() == PageId::SINGLE_PAGE) || (m_inputs.pageId.subPage() == PageId::LEFT_PAGE);
+  const bool rightAnchor = !m_inputs.page.rightPage;
   const auto buildEdgeSpline = [&](const std::vector<QPointF>& polyline, const bool top) {
     XSpline spline;
     const QLineF line(transform.map(polyline.front()), transform.map(polyline.back()));

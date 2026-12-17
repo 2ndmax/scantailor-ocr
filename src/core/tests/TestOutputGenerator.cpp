@@ -26,6 +26,7 @@
 #include <filters/output/DewarpingOptions.h>
 #include <filters/output/FillColorProperty.h>
 #include <filters/output/OutputGenerator.h>
+#include <filters/output/OutputRenderPlan.h>
 #include <filters/output/OutputImage.h>
 #include <filters/output/OutputImageOps.h>
 #include <filters/output/OutputParams.h>
@@ -281,7 +282,8 @@ OutputImage generate(const Run& run) {
   }
   OutputImage output
       = generator.process(NullTaskStatus(), data, pictureZones, run.fillZones, distortionModel, DepthPerception(),
-                          run.autoPictureMask, run.specklesImage, nullptr, pageId, settings, run.takeOverBlackOnWhite);
+                          run.autoPictureMask, run.specklesImage, nullptr,
+                          pageForRendering(settings, pageId, run.takeOverBlackOnWhite));
   if (run.noModelFound) {
     *run.noModelFound = settings->getParams(pageId).dewarpingOptions().noModelFound();
   }
@@ -861,8 +863,6 @@ BOOST_AUTO_TEST_CASE(older_projects_posterize_text_when_posterizing_was_on) {
 BOOST_AUTO_TEST_CASE(kmeans_takes_precedence_over_text_posterize_in_renderer) {
   const QImage page = syntheticPage(false, DARK_RED);
   auto renderWith = [&](const bool posterize, const bool kmeans) {
-    const PageId pageId(ImageId(QStringLiteral("precedence.png")), PageId::SINGLE_PAGE);
-    auto settings = std::make_shared<Settings>();
     Params params;
     params.setOutputDpi(DPI);
     ColorParams colorParams;
@@ -880,7 +880,8 @@ BOOST_AUTO_TEST_CASE(kmeans_takes_precedence_over_text_posterize_in_renderer) {
     seg.kmeansBlackFixed = false;
     colorParams.setBlackWhiteOptions(bw);
     params.setColorParams(colorParams);
-    settings->setParams(pageId, params);
+    OutputGenerator::Page renderPage;
+    renderPage.options = params.options();
 
     const FilterData data(page);
     ImageTransformation xform(data.xform());
@@ -889,7 +890,7 @@ BOOST_AUTO_TEST_CASE(kmeans_takes_precedence_over_text_posterize_in_renderer) {
     ZoneSet pictureZones;
     dewarping::DistortionModel distortionModel;
     const OutputImage out = generator.process(NullTaskStatus(), data, pictureZones, ZoneSet(), distortionModel,
-                                              DepthPerception(), nullptr, nullptr, nullptr, pageId, settings, true);
+                                              DepthPerception(), nullptr, nullptr, nullptr, renderPage);
     return out.toImage().convertToFormat(QImage::Format_RGB32);
   };
 

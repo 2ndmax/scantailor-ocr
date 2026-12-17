@@ -61,8 +61,8 @@ FilterResultPtr process(const TaskStatus& status,
     OutputImage outputImage = plan.generator.process(
         status, data, plan.pictureZones, plan.fillZones, distortionModel, params.depthPerception(),
         plan.render.mixedOutput() ? &files.automask : nullptr, plan.writeSpeckles ? &files.speckles : nullptr,
-        dbg.get(), pageId, settings,
-        options.processingOptions.blackOnWhiteDetection && options.processingOptions.blackOnWhiteAtOutput);
+        dbg.get(), pageForRendering(settings, pageId, options.processingOptions.blackOnWhiteDetection
+                                                       && options.processingOptions.blackOnWhiteAtOutput));
 
     params = settings->getParams(pageId);
     const DewarpingMode dewarpingMode = params.dewarpingOptions().dewarpingMode();

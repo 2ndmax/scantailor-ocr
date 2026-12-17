@@ -50,9 +50,7 @@
 #include "OutputImageOps.h"
 #include "OutputRectFinder.h"
 #include "OutputZoneOps.h"
-#include "Params.h"
 #include "PictureLayerProperty.h"
-#include "Settings.h"
 #include "TaskStatus.h"
 
 using namespace imageproc;
@@ -103,30 +101,21 @@ OutputImage OutputGenerator::process(const TaskStatus& status,
                                      BinaryImage* autoPictureMask,
                                      BinaryImage* specklesImage,
                                      DebugImages* dbg,
-                                     const PageId& pageId,
-                                     const std::shared_ptr<Settings>& settings,
-                                     const bool takeOverBlackOnWhite) const {
-  return detail::Processor(*this, pageId, settings, takeOverBlackOnWhite, input, status, dbg)
+                                     const Page& page) const {
+  return detail::Processor(*this, page, input, status, dbg)
       .process(pictureZones, fillZones, distortionModel, depthPerception, autoPictureMask, specklesImage);
 }
 
 detail::Processor::Processor(const OutputGenerator& generator,
-                             const PageId& pageId,
-                             const std::shared_ptr<Settings>& settings,
-                             const bool takeOverBlackOnWhite,
+                             const OutputGenerator::Page& page,
                              const FilterData& input,
                              const TaskStatus& status,
                              DebugImages* dbg)
-    : m_inputs{generator.m_xform,
-               generator.m_outRect,
-               generator.m_contentRect,
-               pageId,
-               settings,
-               takeOverBlackOnWhite,
-               status,
-               dbg},
+    : m_inputs{generator.m_xform, generator.m_outRect, generator.m_contentRect, page, status, dbg},
+      m_options(page.options),
+      m_autoZonesFound(page.autoZonesFound),
+      m_renderParams(m_options.colorParams, m_options.splittingOptions),
       m_images{false, true, QImage(), GrayImage(QSize()), false} {
-  initParams();
   calcAreas();
   if (!m_images.blank) {
     initFilterData(input);
@@ -143,12 +132,6 @@ OutputImage detail::Processor::process(ZoneSet& pictureZones,
       = processImpl(pictureZones, fillZones, distortionModel, depthPerception, autoPictureMask, specklesImage);
   image.setDpm(m_options.dpi);
   return image;
-}
-
-void detail::Processor::initParams() {
-  m_options = m_inputs.settings->getParams(m_inputs.pageId).options();
-  m_outputProcessingParams = m_inputs.settings->getOutputProcessingParams(m_inputs.pageId);
-  m_renderParams = RenderParams(m_options.colorParams, m_options.splittingOptions);
 }
 
 void detail::Processor::calcAreas() {
@@ -245,14 +228,10 @@ OutputImage detail::Processor::buildEmptyImage() const {
   return OutputImage(whiteImage.toQImage(), emptyImage, getForegroundType());
 }
 
-void detail::Processor::updateBlackOnWhite(const FilterData& input) {
-  m_images.blackOnWhite = m_inputs.takeOverBlackOnWhite
-                              ? m_inputs.settings->applyDetectedBlackOnWhite(m_inputs.pageId, input.isBlackOnWhite())
-                              : m_inputs.settings->getParams(m_inputs.pageId).isBlackOnWhite();
-}
-
 void detail::Processor::initFilterData(const FilterData& input) {
-  updateBlackOnWhite(input);
+  m_images.blackOnWhite = m_inputs.page.resolveBlackOnWhite
+                              ? m_inputs.page.resolveBlackOnWhite(input.isBlackOnWhite())
+                              : input.isBlackOnWhite();
 
   m_images.inputGrayImage = m_images.blackOnWhite ? input.grayImage() : input.grayImage().inverted();
   m_images.inputOrigImage = input.origImage();
@@ -692,18 +671,19 @@ QImage detail::Processor::colorText(const BinaryImage& text, const QImage& color
 
 void detail::Processor::processPictureZones(BinaryImage& mask, ZoneSet& pictureZones, const GrayImage& image) {
   if ((m_options.pictureShapeOptions.getPictureShape() != RECTANGULAR_SHAPE)
-      || !m_outputProcessingParams.isAutoZonesFound()) {
+      || !m_autoZonesFound) {
     if (m_options.pictureShapeOptions.getPictureShape() != OFF_SHAPE) {
       mask = estimateBinarizationMask(image, m_geometry.workingBoundingRect);
     }
 
     detail::removeAutoPictureZones(pictureZones);
-    m_inputs.settings->replaceAutoPictureZones(m_inputs.pageId, ZoneSet());
-    m_outputProcessingParams.setAutoZonesFound(false);
-    m_inputs.settings->setAutoZonesFound(m_inputs.pageId, false);
+    m_autoZonesFound = false;
+    if (m_inputs.page.onAutoZones) {
+      m_inputs.page.onAutoZones(ZoneSet(), m_autoZonesFound);
+    }
   }
   if ((m_options.pictureShapeOptions.getPictureShape() == RECTANGULAR_SHAPE)
-      && !m_outputProcessingParams.isAutoZonesFound()) {
+      && !m_autoZonesFound) {
     std::vector<QRect> areas = detail::findRectAreas(mask, m_options.pictureShapeOptions.getSensitivity());
 
     const QTransform fromWorkingCs = [this]() {
@@ -718,9 +698,10 @@ void detail::Processor::processPictureZones(BinaryImage& mask, ZoneSet& pictureZ
       autoZones.add(zone);
       pictureZones.add(zone);
     }
-    m_inputs.settings->replaceAutoPictureZones(m_inputs.pageId, autoZones);
-    m_outputProcessingParams.setAutoZonesFound(true);
-    m_inputs.settings->setAutoZonesFound(m_inputs.pageId, true);
+    m_autoZonesFound = true;
+    if (m_inputs.page.onAutoZones) {
+      m_inputs.page.onAutoZones(autoZones, m_autoZonesFound);
+    }
 
     mask.fill(BLACK);
   }

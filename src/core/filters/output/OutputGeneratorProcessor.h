@@ -17,18 +17,15 @@
 #include <QSize>
 #include <QTransform>
 #include <functional>
-#include <memory>
 
 #include "ImageTransformation.h"
 #include "OutputImage.h"
 #include "OutputOptions.h"
-#include "OutputProcessingParams.h"
-#include "PageId.h"
+#include "OutputGenerator.h"
 #include "RenderParams.h"
 
 class DebugImages;
 class FilterData;
-class PageId;
 class TaskStatus;
 class ZoneSet;
 
@@ -39,8 +36,6 @@ class DistortionModel;
 
 namespace output {
 class DepthPerception;
-class OutputGenerator;
-class Settings;
 
 namespace detail {
 using dewarping::CylindricalSurfaceDewarper;
@@ -53,9 +48,7 @@ struct ProcessorInputs {
   const ImageTransformation& xform;
   const QRect& outRect;
   const QRect& contentRect;
-  const PageId pageId;
-  const std::shared_ptr<Settings> settings;
-  const bool takeOverBlackOnWhite = false;
+  const OutputGenerator::Page& page;
   const TaskStatus& status;
   DebugImages* const dbg = nullptr;
 };
@@ -88,9 +81,7 @@ struct InputImages {
 class Processor {
  public:
   Processor(const OutputGenerator& generator,
-            const PageId& pageId,
-            const std::shared_ptr<Settings>& settings,
-            bool takeOverBlackOnWhite,
+            const OutputGenerator::Page& page,
             const FilterData& input,
             const TaskStatus& status,
             DebugImages* dbg);
@@ -103,11 +94,7 @@ class Processor {
                       BinaryImage* specklesImage);
 
  private:
-  void initParams();
-
   void calcAreas();
-
-  void updateBlackOnWhite(const FilterData& input);
 
   void initFilterData(const FilterData& input);
 
@@ -259,7 +246,7 @@ class Processor {
   ProcessorInputs m_inputs;
 
   OutputOptions m_options;
-  OutputProcessingParams m_outputProcessingParams;
+  bool m_autoZonesFound;
 
   RenderParams m_renderParams;
 

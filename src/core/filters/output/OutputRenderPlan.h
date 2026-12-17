@@ -5,6 +5,7 @@
 #define SCANTAILOR_OUTPUT_OUTPUTRENDERPLAN_H_
 
 #include <QFileInfo>
+#include <memory>
 
 #include "OutputFileNameGenerator.h"
 #include "OutputGenerator.h"
@@ -12,6 +13,12 @@
 #include "RenderParams.h"
 
 namespace output {
+class Settings;
+
+OutputGenerator::Page pageForRendering(const std::shared_ptr<Settings>& settings,
+                                       const PageId& pageId,
+                                       bool takeOverBlackOnWhite);
+
 // Shared by read-only status queries and rendering. Only rendering updates the zones and image parameters.
 struct OutputRenderPlan {
   OutputRenderPlan(const Settings& settings,
