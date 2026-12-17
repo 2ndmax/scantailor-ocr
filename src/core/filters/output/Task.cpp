@@ -118,9 +118,7 @@ FilterResultPtr process(const TaskStatus& status,
   const std::unique_ptr<OutputParams> storedOutputParams(settings->getOutputParams(pageId));
   if (storedOutputParams
       && storedOutputParams->outputImageParams().params().pictureShapeOptions() != params.pictureShapeOptions()) {
-    OutputProcessingParams outputProcessingParams = settings->getOutputProcessingParams(pageId);
-    outputProcessingParams.setAutoZonesFound(false);
-    settings->setOutputProcessingParams(pageId, outputProcessingParams);
+    settings->setAutoZonesFound(pageId, false);
   }
 
   const OutputGenerator generator(newXform, contentRectPhys);

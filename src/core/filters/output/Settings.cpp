@@ -229,6 +229,23 @@ void Settings::setBlackOnWhite(const PageId& pageId, const bool blackOnWhite) {
   updatePage(pageId, [&](Params& params) { params.setBlackOnWhite(blackOnWhite); });
 }
 
+void Settings::setManualBlackOnWhite(const PageId& pageId, bool blackOnWhite) {
+  const QMutexLocker locker(&m_mutex);
+  m_perPageParams[pageId].setBlackOnWhite(blackOnWhite);
+  m_perPageOutputProcessingParams[pageId].setBlackOnWhiteSetManually(true);
+}
+
+bool Settings::applyDetectedBlackOnWhite(const PageId& pageId, bool detected) {
+  const QMutexLocker locker(&m_mutex);
+  const auto it = m_perPageParams.find(pageId);
+  const bool current = it == m_perPageParams.end() ? Params().isBlackOnWhite() : it->second.isBlackOnWhite();
+  if (current != detected && !CoreUtils::valueOrDefault(m_perPageOutputProcessingParams, pageId).isBlackOnWhiteSetManually()) {
+    m_perPageParams[pageId].setBlackOnWhite(detected);
+    return detected;
+  }
+  return current;
+}
+
 void Settings::setDewarpingResult(const PageId& pageId, const double postDeskewAngle, const bool noModelFound) {
   updatePage(pageId, [&](Params& params) {
     auto& options = params.options().dewarpingOptions;

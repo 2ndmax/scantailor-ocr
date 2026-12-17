@@ -1642,7 +1642,12 @@ BOOST_AUTO_TEST_CASE(fine_grained_output_setters_preserve_concurrent_gui_edits) 
   BOOST_CHECK_EQUAL(count, 2);
 
   settings.setAutoZonesFound(pageId, true);
+  settings.setManualBlackOnWhite(pageId, false);
   BOOST_CHECK(settings.getOutputProcessingParams(pageId).isAutoZonesFound());
+  BOOST_CHECK(!settings.applyDetectedBlackOnWhite(pageId, true));
+  settings.setAutoZonesFound(pageId, false);
+  BOOST_CHECK(settings.getOutputProcessingParams(pageId).isBlackOnWhiteSetManually());
+  BOOST_CHECK(!settings.getParams(pageId).isBlackOnWhite());
 }
 
 BOOST_AUTO_TEST_SUITE_END()

@@ -132,10 +132,7 @@ void Filter::applyPageSettings(const PageId& pageId, const PageSettingsPatch& pa
     m_settings->updateOptions(pageId, [&](OutputOptions& options) { patch.applyTo(options); });
   }
   if (patch.blackOnWhite) {
-    m_settings->setBlackOnWhite(pageId, *patch.blackOnWhite);
-    OutputProcessingParams opp = m_settings->getOutputProcessingParams(pageId);
-    opp.setBlackOnWhiteSetManually(true);
-    m_settings->setOutputProcessingParams(pageId, opp);
+    m_settings->setManualBlackOnWhite(pageId, *patch.blackOnWhite);
   }
 }
 

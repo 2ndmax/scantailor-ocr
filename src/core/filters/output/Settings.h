@@ -110,6 +110,10 @@ class Settings {
 
   void setBlackOnWhite(const PageId& pageId, bool blackOnWhite);
 
+  void setManualBlackOnWhite(const PageId& pageId, bool blackOnWhite);
+
+  bool applyDetectedBlackOnWhite(const PageId& pageId, bool detected);
+
   void setDewarpingResult(const PageId& pageId, double postDeskewAngle, bool noModelFound);
 
   ZoneSet replaceAutoPictureZones(const PageId& pageId, const ZoneSet& autoZones);

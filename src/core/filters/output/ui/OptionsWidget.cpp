@@ -546,20 +546,14 @@ void OptionsWidget::setupUiConnections() {
   });
 
   m_links.bind(blackOnWhiteCB, &QAbstractButton::clicked, this, [this](bool value) {
-    m_settings->setBlackOnWhite(m_pageId, value);
-    OutputProcessingParams processingParams = m_settings->getOutputProcessingParams(m_pageId);
-    processingParams.setBlackOnWhiteSetManually(true);
-    m_settings->setOutputProcessingParams(m_pageId, processingParams);
+    m_settings->setManualBlackOnWhite(m_pageId, value);
     requestReloadNow();
   });
   m_links.bind(applyProcessingOptionsButton, &QAbstractButton::clicked, this, [this] {
     openApplyDialog(tr("Apply Content"), [this](const std::set<PageId>& pages) {
       const bool blackOnWhite = m_settings->getParams(m_pageId).isBlackOnWhite();
       applyToPages(pages, [this, blackOnWhite](const PageId& pageId) {
-        m_settings->setBlackOnWhite(pageId, blackOnWhite);
-        OutputProcessingParams processingParams = m_settings->getOutputProcessingParams(pageId);
-        processingParams.setBlackOnWhiteSetManually(true);
-        m_settings->setOutputProcessingParams(pageId, processingParams);
+        m_settings->setManualBlackOnWhite(pageId, blackOnWhite);
       });
     });
   });

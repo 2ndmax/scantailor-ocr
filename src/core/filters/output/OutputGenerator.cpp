@@ -246,17 +246,9 @@ OutputImage detail::Processor::buildEmptyImage() const {
 }
 
 void detail::Processor::updateBlackOnWhite(const FilterData& input) {
-  bool blackOnWhite = m_inputs.settings->getParams(m_inputs.pageId).isBlackOnWhite();
-  if (m_inputs.takeOverBlackOnWhite
-      && !m_inputs.settings->getOutputProcessingParams(m_inputs.pageId).isBlackOnWhiteSetManually()) {
-    if (blackOnWhite != input.isBlackOnWhite()) {
-      blackOnWhite = input.isBlackOnWhite();
-      // Only this field: writing back all of the params would undo changes the user made to the
-      // page meanwhile in the GUI thread.
-      m_inputs.settings->setBlackOnWhite(m_inputs.pageId, blackOnWhite);
-    }
-  }
-  m_images.blackOnWhite = blackOnWhite;
+  m_images.blackOnWhite = m_inputs.takeOverBlackOnWhite
+                              ? m_inputs.settings->applyDetectedBlackOnWhite(m_inputs.pageId, input.isBlackOnWhite())
+                              : m_inputs.settings->getParams(m_inputs.pageId).isBlackOnWhite();
 }
 
 void detail::Processor::initFilterData(const FilterData& input) {
