@@ -10,7 +10,6 @@
 #include <OrderByCompletenessProvider.h>
 #include <Transform.h>
 
-#include <QFileInfo>
 #include <QPolygonF>
 #include <utility>
 
@@ -20,13 +19,12 @@
 #include "OutputFileNameGenerator.h"
 #include "OutputGenerator.h"
 #include "OutputGeometry.h"
-#include "OutputImageParams.h"
 #include "OutputParams.h"
 #include "PageInfo.h"
 #include "Params.h"
 #include "ProjectIdReader.h"
 #include "ProjectIdWriter.h"
-#include "RenderParams.h"
+#include "OutputRenderPlan.h"
 #include "Settings.h"
 #include "ThumbnailPixmapCache.h"
 
@@ -152,13 +150,8 @@ bool Filter::isOutputUpToDate(const PageId& pageId,
     return false;
   }
 
-  const OutputGenerator generator(xform, contentRectPhys);
-  const OutputImageParams newOutputImageParams(generator.outputImageSize(), generator.outputContentRect(), xform,
-                                               params, m_settings->getOutputProcessingParams(pageId));
-  return storedOutputParams->isUpToDate(newOutputImageParams, m_settings->pictureZonesForPage(pageId),
-                                        m_settings->fillZonesForPage(pageId), QFileInfo(pageId.imageId().filePath()),
-                                        outFileNameGen.pathsFor(pageId),
-                                        RenderParams(params.colorParams(), params.splittingOptions()));
+  const OutputRenderPlan plan(*m_settings, pageId, params, xform, contentRectPhys, outFileNameGen);
+  return plan.isUpToDate(*storedOutputParams);
 }
 
 bool Filter::detectColorMode(const PageInfo& pageInfo,

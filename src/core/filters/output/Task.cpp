@@ -19,7 +19,7 @@
 #include "FilterData.h"
 #include "ImageLoader.h"
 #include "OutputFileNameGenerator.h"
-#include "OutputGenerator.h"
+#include "OutputRenderPlan.h"
 #include "OutputImage.h"
 #include "PageResult.h"
 #include "RenderParams.h"
@@ -104,16 +104,9 @@ FilterResultPtr process(const TaskStatus& status,
 
   const auto& settings = options.settings;
   Params params = settings->getParams(pageId);
-  const RenderParams renderParams(params.colorParams(), params.splittingOptions());
 
   ImageTransformation newXform(data.xform());
   newXform.postScaleToDpi(params.outputDpi());
-
-  const QFileInfo sourceFileInfo(pageId.imageId().filePath());
-  const auto& outDir = options.outFileNameGen.outDir();
-  const auto paths = options.outFileNameGen.pathsFor(pageId);
-  const bool needPictureEditor = renderParams.mixedOutput() && !batch;
-  const bool needSpecklesImage = ((params.despeckleLevel() != .0) && renderParams.needBinarization() && !batch);
 
   const std::unique_ptr<OutputParams> storedOutputParams(settings->getOutputParams(pageId));
   if (storedOutputParams
@@ -121,36 +114,29 @@ FilterResultPtr process(const TaskStatus& status,
     settings->setAutoZonesFound(pageId, false);
   }
 
-  const OutputGenerator generator(newXform, contentRectPhys);
-  OutputImageParams newOutputImageParams(generator.outputImageSize(), generator.outputContentRect(), newXform, params,
-                                         settings->getOutputProcessingParams(pageId));
-  ZoneSet newPictureZones(settings->pictureZonesForPage(pageId));
-  const ZoneSet newFillZones(settings->fillZonesForPage(pageId));
-
+  OutputRenderPlan plan(*settings, pageId, params, newXform, contentRectPhys, options.outFileNameGen);
+  const auto& paths = plan.paths;
+  const auto& renderParams = plan.render;
   QImage outImg;
   BinaryImage automaskImg;
   BinaryImage specklesImg;
-  const bool upToDate
-      = storedOutputParams
-        && storedOutputParams->isUpToDate(newOutputImageParams, newPictureZones, newFillZones, sourceFileInfo, paths,
-                                          renderParams, needPictureEditor, needSpecklesImage);
-  const bool needReprocess = !upToDate
-                             || (!batch
-                                 && !loadCachedOutputs(paths, renderParams, needPictureEditor, needSpecklesImage,
-                                                       outImg, automaskImg, specklesImg));
+  const bool upToDate = storedOutputParams && plan.isUpToDate(*storedOutputParams, !batch);
+  const bool needReprocess = !upToDate || (!batch && !loadCachedOutputs(paths, renderParams, renderParams.mixedOutput(),
+                                                                        plan.writeSpeckles, outImg, automaskImg,
+                                                                        specklesImg));
 
   if (needReprocess) {
-    // Even in batch processing mode we should still write automask/speckles for interactive viewing/redespeckling.
+    const auto& outDir = options.outFileNameGen.outDir();
     const bool writeAutomask = renderParams.mixedOutput();
-    const bool writeSpecklesFile = ((params.despeckleLevel() != .0) && renderParams.needBinarization());
+    const bool writeSpecklesFile = plan.writeSpeckles;
 
     DistortionModel distortionModel;
     if (params.dewarpingOptions().dewarpingMode() == MANUAL) {
       distortionModel = params.distortionModel();
     }
 
-    OutputImage outputImage = generator.process(
-        status, data, newPictureZones, newFillZones, distortionModel, params.depthPerception(),
+    OutputImage outputImage = plan.generator.process(
+        status, data, plan.pictureZones, plan.fillZones, distortionModel, params.depthPerception(),
         writeAutomask ? &automaskImg : nullptr, writeSpecklesFile ? &specklesImg : nullptr, dbg.get(), pageId, settings,
         options.processingOptions.blackOnWhiteDetection && options.processingOptions.blackOnWhiteAtOutput);
 
@@ -163,10 +149,10 @@ FilterResultPtr process(const TaskStatus& status,
       // Only this field: writing back all of params would undo concurrent GUI edits.
       settings->setDistortionModel(pageId, distortionModel);
       params = settings->getParams(pageId);
-      newOutputImageParams.setDistortionModel(distortionModel);
+      plan.imageParams.setDistortionModel(distortionModel);
     }
-    newOutputImageParams.setBlackOnWhite(params.isBlackOnWhite());
-    newOutputImageParams.setOutputProcessingParams(settings->getOutputProcessingParams(pageId));
+    plan.imageParams.setBlackOnWhite(params.isBlackOnWhite());
+    plan.imageParams.setOutputProcessingParams(settings->getOutputProcessingParams(pageId));
 
     const auto& compression = options.processingOptions.tiffCompression;
     bool invalidateParams = false;
@@ -236,13 +222,13 @@ FilterResultPtr process(const TaskStatus& status,
         return enabled ? OutputFileParams(QFileInfo(path)) : OutputFileParams();
       };
       settings->setOutputParams(
-          pageId, OutputParams(newOutputImageParams, OutputFileParams(sourceFileInfo),
+          pageId, OutputParams(plan.imageParams, OutputFileParams(plan.source),
                                OutputFileParams(QFileInfo(paths.mainFile)),
                                optFileParams(renderParams.splitOutput(), paths.foreground),
                                optFileParams(renderParams.splitOutput(), paths.background),
                                optFileParams(renderParams.originalBackground(), paths.originalBackground),
                                optFileParams(writeAutomask, paths.automask),
-                               optFileParams(writeSpecklesFile, paths.speckles), newPictureZones, newFillZones));
+                               optFileParams(writeSpecklesFile, paths.speckles), plan.pictureZones, plan.fillZones));
     }
 
     if (thumbnailCache) {
@@ -261,7 +247,7 @@ FilterResultPtr process(const TaskStatus& status,
     despeckleVisualization = despeckleState.visualize();
   }
   return std::make_shared<TaskResult>(std::move(filter), settings, std::move(dbg), params, newXform,
-                                      generator.outputContentRect(), pageId, data.origImage(), outImg, automaskImg,
+                                      plan.generator.outputContentRect(), pageId, data.origImage(), outImg, automaskImg,
                                       despeckleState, despeckleVisualization, debugActive);
 }
 }  // namespace output
