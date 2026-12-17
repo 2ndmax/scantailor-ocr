@@ -107,17 +107,16 @@ void OptionsWidget::updateScaleFactorDisplay() {
 }
 
 void OptionsWidget::showApplyMarginsDialog() {
-  showApplyScopeDialog(
-      {tr("Apply Margins"),
-       {{tr("Left"), {}, true, "applyLeftCB"},
-        {tr("Right"), {}, true, "applyRightCB"},
-        {tr("Top"), {}, true, "applyTopCB"},
-        {tr("Bottom"), {}, true, "applyBottomCB"}},
-       Qt::Horizontal},
-      [this](const std::set<PageId>& pages, const ApplyScopeDialog& dialog) {
-        applyMargins(pages, dialog.isOptionChecked(0), dialog.isOptionChecked(1), dialog.isOptionChecked(2),
-                     dialog.isOptionChecked(3));
-      });
+  showApplyScopeDialog({tr("Apply Margins"),
+                        {{tr("Left"), {}, true, "applyLeftCB"},
+                         {tr("Right"), {}, true, "applyRightCB"},
+                         {tr("Top"), {}, true, "applyTopCB"},
+                         {tr("Bottom"), {}, true, "applyBottomCB"}},
+                        Qt::Horizontal},
+                       [this](const std::set<PageId>& pages, const ApplyScopeDialog& dialog) {
+                         applyMargins(pages, dialog.isOptionChecked(0), dialog.isOptionChecked(1),
+                                      dialog.isOptionChecked(2), dialog.isOptionChecked(3));
+                       });
 }
 
 void OptionsWidget::showApplyAlignmentDialog() {

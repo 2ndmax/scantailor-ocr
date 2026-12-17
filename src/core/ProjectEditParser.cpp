@@ -302,11 +302,7 @@ class PatchFields {
 };
 
 template <typename Fn>
-bool readPatchSection(const QJsonObject& obj,
-                      const QString& context,
-                      const QString& key,
-                      Fn&& fn,
-                      QString* error) {
+bool readPatchSection(const QJsonObject& obj, const QString& context, const QString& key, Fn&& fn, QString* error) {
   if (!obj.contains(key)) {
     return true;
   }
@@ -745,9 +741,10 @@ bool parsePageSplitPatch(const QJsonObject& obj,
               patch.splitLines.push_back(spec);
             }
           });
-          fields.custom(QStringLiteral("splitLines"), [&](const QJsonValue& val, const QString& fieldCtx, QString* err) {
-            parseSplitLinesArray(val, fieldCtx, &patch.splitLines, err);
-          });
+          fields.custom(QStringLiteral("splitLines"),
+                        [&](const QJsonValue& val, const QString& fieldCtx, QString* err) {
+                          parseSplitLinesArray(val, fieldCtx, &patch.splitLines, err);
+                        });
         }
         if (!fields.checkUnknown(error)) {
           return false;
@@ -796,9 +793,9 @@ bool parseDeskewPatch(const QJsonObject& obj,
           return false;
         }
         if (patch.obliqueMode && (*patch.obliqueMode == MODE_AUTO) && patch.obliqueDeg) {
-          *error = QStringLiteral(
-                       "Contradiction in %1.deskew: obliqueMode \"auto\" cannot be combined with obliqueDeg.")
-                       .arg(context);
+          *error
+              = QStringLiteral("Contradiction in %1.deskew: obliqueMode \"auto\" cannot be combined with obliqueDeg.")
+                    .arg(context);
           return false;
         }
         out->deskew = patch;
@@ -873,24 +870,24 @@ bool parseMarginsPatch(const QJsonObject& obj,
         fields.nonNegative(QStringLiteral("left"), patch.left);
         fields.nonNegative(QStringLiteral("right"), patch.right);
         fields.read(QStringLiteral("autoMargins"), patch.autoMargins);
-        fields.group(QStringLiteral("alignment"), patch.alignment,
-                     [&](PatchFields& sub, ProjectEditApplier::AlignmentPatch& ap) {
-                       sub.custom(QStringLiteral("vertical"), [&](const QJsonValue& v, const QString&, QString* err) {
-                         ap.vertical = project_json::lookup(project_json::vertical, v.toString());
-                         if (!ap.vertical) {
-                           *err = QStringLiteral("Invalid vertical alignment \"%1\" in %2.").arg(v.toString(), context);
-                         }
-                       });
-                       sub.custom(QStringLiteral("horizontal"), [&](const QJsonValue& v, const QString&, QString* err) {
-                         ap.horizontal = project_json::lookup(project_json::horizontal, v.toString());
-                         if (!ap.horizontal) {
-                           *err = QStringLiteral("Invalid horizontal alignment \"%1\" in %2.")
-                                      .arg(v.toString(), context);
-                         }
-                       });
-                       sub.read(QStringLiteral("null"), ap.isNull);
-                       sub.read(QStringLiteral("scaleToFit"), ap.scaleToFit);
-                     });
+        fields.group(
+            QStringLiteral("alignment"), patch.alignment,
+            [&](PatchFields& sub, ProjectEditApplier::AlignmentPatch& ap) {
+              sub.custom(QStringLiteral("vertical"), [&](const QJsonValue& v, const QString&, QString* err) {
+                ap.vertical = project_json::lookup(project_json::vertical, v.toString());
+                if (!ap.vertical) {
+                  *err = QStringLiteral("Invalid vertical alignment \"%1\" in %2.").arg(v.toString(), context);
+                }
+              });
+              sub.custom(QStringLiteral("horizontal"), [&](const QJsonValue& v, const QString&, QString* err) {
+                ap.horizontal = project_json::lookup(project_json::horizontal, v.toString());
+                if (!ap.horizontal) {
+                  *err = QStringLiteral("Invalid horizontal alignment \"%1\" in %2.").arg(v.toString(), context);
+                }
+              });
+              sub.read(QStringLiteral("null"), ap.isNull);
+              sub.read(QStringLiteral("scaleToFit"), ap.scaleToFit);
+            });
         if (!fields.valid(error)) {
           return false;
         }

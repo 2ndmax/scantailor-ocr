@@ -280,12 +280,9 @@ std::unique_ptr<ProjectProfile> DefaultParamsDialog::buildParams() const {
   colorModePanel->save(colorParams);
   colorOperationsOptions->save(colorParams);
 
-  DefaultParams::OutputParams outputParams{dpiControls->value(),
-                                           colorParams,
-                                           splittingControls->value(),
-                                           pictureShapeOptions->value(),
-                                           dewarpingControls->depth(),
-                                           dewarpingControls->value(),
+  DefaultParams::OutputParams outputParams{dpiControls->value(),       colorParams,
+                                           splittingControls->value(), pictureShapeOptions->value(),
+                                           dewarpingControls->depth(), dewarpingControls->value(),
                                            despeckleControls->value()};
 
   auto profile = std::make_unique<ProjectProfile>();

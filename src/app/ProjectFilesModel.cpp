@@ -64,8 +64,7 @@ void ProjectFilesModel::append(std::vector<Item> items) {
   if (items.empty()) {
     return;
   }
-  beginInsertRows(QModelIndex(), static_cast<int>(m_items.size()),
-                  static_cast<int>(m_items.size() + items.size() - 1));
+  beginInsertRows(QModelIndex(), static_cast<int>(m_items.size()), static_cast<int>(m_items.size() + items.size() - 1));
   m_items.insert(m_items.end(), std::make_move_iterator(items.begin()), std::make_move_iterator(items.end()));
   endInsertRows();
 }

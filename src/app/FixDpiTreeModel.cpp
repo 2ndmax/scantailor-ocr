@@ -265,9 +265,7 @@ QVariant FixDpiTreeModel::data(const QModelIndex& index, const int role) const {
     if (m_folders.size() <= 1) {
       return QVariant();
     }
-    return trFixDpi("%1 of %2 need fixing")
-        .arg(notOkImageCount(folder))
-        .arg(static_cast<int>(folder.images.size()));
+    return trFixDpi("%1 of %2 need fixing").arg(notOkImageCount(folder)).arg(static_cast<int>(folder.images.size()));
   }
 
   // Image.

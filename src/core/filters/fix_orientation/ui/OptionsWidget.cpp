@@ -65,14 +65,13 @@ ImageTrim OptionsWidget::trim() const {
 }
 
 void OptionsWidget::showApplyToDialog() {
-  showApplyScopeDialog(
-      {tr("Apply Rotation and Trim"),
-       {{tr("Rotate"), tr("The rotation of the page."), true, "applyRotationCheckBox"},
-        {tr("Trim"), tr("The trim of the page, or no trim if \"Enable manual trim\" is turned off."), true,
-         "applyTrimCheckBox"}}},
-      [this](const std::set<PageId>& pages, const ApplyScopeDialog& dialog) {
-        appliedTo(pages, dialog.isOptionChecked(0), dialog.isOptionChecked(1));
-      });
+  showApplyScopeDialog({tr("Apply Rotation and Trim"),
+                        {{tr("Rotate"), tr("The rotation of the page."), true, "applyRotationCheckBox"},
+                         {tr("Trim"), tr("The trim of the page, or no trim if \"Enable manual trim\" is turned off."),
+                          true, "applyTrimCheckBox"}}},
+                       [this](const std::set<PageId>& pages, const ApplyScopeDialog& dialog) {
+                         appliedTo(pages, dialog.isOptionChecked(0), dialog.isOptionChecked(1));
+                       });
 }
 
 void OptionsWidget::orientationDetectionButtonClicked() {

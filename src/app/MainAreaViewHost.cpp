@@ -114,7 +114,10 @@ void MainAreaViewHost::showDebugImageTabs(QWidget* widget, DebugImages* debugIma
   m_layout->addWidget(m_tabbedDebugImages.get());
 }
 
-void MainAreaViewHost::setWidget(QWidget* widget, const bool takeOwnership, DebugImages* debugImages, const bool overlay) {
+void MainAreaViewHost::setWidget(QWidget* widget,
+                                 const bool takeOwnership,
+                                 DebugImages* debugImages,
+                                 const bool overlay) {
   if (!overlay) {
     saveCurrentViewState();
     clear();

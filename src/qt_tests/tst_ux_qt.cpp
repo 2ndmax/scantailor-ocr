@@ -1297,13 +1297,11 @@ void TestUxQt::testApplyScopeDialogOptionsAndPages() {
 
   // Horizontal 4-option dialog uses QHBoxLayout and disables OK when all 4 unchecked.
   {
-    ApplyScopeDialog dialog(nullptr, seq.pageAt(0).id(), accessor,
-                            {QStringLiteral("Margins"),
-                             {{QStringLiteral("L")},
-                              {QStringLiteral("R")},
-                              {QStringLiteral("T")},
-                              {QStringLiteral("B")}},
-                             Qt::Horizontal});
+    ApplyScopeDialog dialog(
+        nullptr, seq.pageAt(0).id(), accessor,
+        {QStringLiteral("Margins"),
+         {{QStringLiteral("L")}, {QStringLiteral("R")}, {QStringLiteral("T")}, {QStringLiteral("B")}},
+         Qt::Horizontal});
     auto* optionsBox = dialog.findChild<QGroupBox*>(QStringLiteral("optionsBox"));
     QVERIFY(optionsBox != nullptr);
     QVERIFY(qobject_cast<QHBoxLayout*>(optionsBox->layout()) != nullptr);

@@ -33,7 +33,8 @@ void OptionsWidget::showDeskewDialog() {
          true, "applyDeskewCheckBox"},
         {tr("Oblique"), tr("The oblique correction, or automatic detection if it is set to Auto."), true,
          "applyObliqueCheckBox"}},
-       Qt::Vertical, true},
+       Qt::Vertical,
+       true},
       [this](const std::set<PageId>& pages, const ApplyScopeDialog& dialog) {
         appliedTo(pages, dialog.isOptionChecked(0), dialog.isOptionChecked(1));
       });

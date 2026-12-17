@@ -786,9 +786,9 @@ class Cli {
     options.saveProject = !parser.isSet(noSaveOption);
     return readStringList(insertImageOption, options.insertImages)
            && readString(insertBeforeOption, &options.insertBefore)
-           && readString(insertAfterOption, &options.insertAfter)
-           && readString(removePagesOption, &options.removePages) && parseDeviationOptions(options)
-           && readString(reportFileOption, &options.reportFile) && parseExportOptions(options);
+           && readString(insertAfterOption, &options.insertAfter) && readString(removePagesOption, &options.removePages)
+           && parseDeviationOptions(options) && readString(reportFileOption, &options.reportFile)
+           && parseExportOptions(options);
   }
 };
 }  // namespace
