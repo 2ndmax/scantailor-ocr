@@ -9,6 +9,7 @@
 
 #include <QCoreApplication>
 #include <QDir>
+#include <QFileInfo>
 #include <stdexcept>
 #include <utility>
 
@@ -17,6 +18,7 @@
 #include "DespeckleVisualization.h"
 #include "FilterData.h"
 #include "ImageLoader.h"
+#include "OutputFileNameGenerator.h"
 #include "OutputGenerator.h"
 #include "OutputImage.h"
 #include "PageResult.h"
@@ -31,8 +33,8 @@ using namespace dewarping;
 
 namespace output {
 namespace {
-bool ensureOutputSubdir(const QString& baseOutDir, const QString& subdir) {
-  return QDir(baseOutDir).exists() && QDir().mkpath(subdir);
+bool ensureOutputSubdir(const QString& baseOutDir, const QString& filePath) {
+  return QDir(baseOutDir).exists() && QDir().mkpath(QFileInfo(filePath).absolutePath());
 }
 
 QImage loadImageFile(const QString& filePath) {
@@ -46,37 +48,11 @@ bool loadBinaryMask(const QString& filePath, const QSize& expectedSize, BinaryIm
 }
 
 bool writeMaskFile(const QString& outDir,
-                   const QString& maskDir,
                    const QString& filePath,
                    const BinaryImage& maskImg,
                    const TiffCompression& tiffCompression) {
-  return ensureOutputSubdir(outDir, maskDir) && TiffWriter::writeImage(filePath, maskImg.toQImage(), tiffCompression);
+  return ensureOutputSubdir(outDir, filePath) && TiffWriter::writeImage(filePath, maskImg.toQImage(), tiffCompression);
 }
-
-struct OutputPaths {
-  QString outDir;
-  QFileInfo sourceFileInfo;
-  QString outFilePath;
-  QFileInfo outFileInfo;
-  QString foregroundDir;
-  QString backgroundDir;
-  QString originalBackgroundDir;
-  QString automaskDir;
-  QString specklesDir;
-
-  OutputPaths(const PageId& pageId, const OutputFileNameGenerator& gen)
-      : outDir(gen.outDir()),
-        sourceFileInfo(pageId.imageId().filePath()),
-        outFilePath(gen.filePathFor(pageId)),
-        outFileInfo(outFilePath),
-        foregroundDir(Utils::foregroundDir(outDir)),
-        backgroundDir(Utils::backgroundDir(outDir)),
-        originalBackgroundDir(Utils::originalBackgroundDir(outDir)),
-        automaskDir(Utils::automaskDir(outDir)),
-        specklesDir(Utils::specklesDir(outDir)) {}
-
-  QString inDir(const QString& dir) const { return QDir(dir).absoluteFilePath(outFileInfo.fileName()); }
-};
 
 bool loadCachedOutputs(const OutputPaths& paths,
                        const RenderParams& renderParams,
@@ -85,12 +61,11 @@ bool loadCachedOutputs(const OutputPaths& paths,
                        QImage& outImg,
                        BinaryImage& automaskImg,
                        BinaryImage& specklesImg) {
-  outImg = loadImageFile(paths.outFilePath);
+  outImg = loadImageFile(paths.mainFile);
   if (outImg.isNull() && renderParams.splitOutput()) {
-    const QImage fg = loadImageFile(paths.inDir(paths.foregroundDir));
-    const QImage bg = loadImageFile(paths.inDir(paths.backgroundDir));
-    const QImage origBg
-        = renderParams.originalBackground() ? loadImageFile(paths.inDir(paths.originalBackgroundDir)) : QImage();
+    const QImage fg = loadImageFile(paths.foreground);
+    const QImage bg = loadImageFile(paths.background);
+    const QImage origBg = renderParams.originalBackground() ? loadImageFile(paths.originalBackground) : QImage();
     if (!renderParams.originalBackground() || !origBg.isNull()) {
       try {
         outImg = OutputImage::composeSplitLayers(fg, bg, origBg);
@@ -102,11 +77,11 @@ bool loadCachedOutputs(const OutputPaths& paths,
   if (outImg.isNull()) {
     return false;
   }
-  if (needPictureEditor && !loadBinaryMask(paths.inDir(paths.automaskDir), outImg.size(), automaskImg)) {
+  if (needPictureEditor && !loadBinaryMask(paths.automask, outImg.size(), automaskImg)) {
     return false;
   }
   // A file of another size (e.g. copied back from an earlier run) would be read outside.
-  return !needSpecklesImage || loadBinaryMask(paths.inDir(paths.specklesDir), outImg.size(), specklesImg);
+  return !needSpecklesImage || loadBinaryMask(paths.speckles, outImg.size(), specklesImg);
 }
 }  // namespace
 
@@ -134,7 +109,9 @@ FilterResultPtr process(const TaskStatus& status,
   ImageTransformation newXform(data.xform());
   newXform.postScaleToDpi(params.outputDpi());
 
-  const OutputPaths paths(pageId, options.outFileNameGen);
+  const QFileInfo sourceFileInfo(pageId.imageId().filePath());
+  const auto& outDir = options.outFileNameGen.outDir();
+  const auto paths = options.outFileNameGen.pathsFor(pageId);
   const bool needPictureEditor = renderParams.mixedOutput() && !batch;
   const bool needSpecklesImage = ((params.despeckleLevel() != .0) && renderParams.needBinarization() && !batch);
 
@@ -155,10 +132,10 @@ FilterResultPtr process(const TaskStatus& status,
   QImage outImg;
   BinaryImage automaskImg;
   BinaryImage specklesImg;
-  const bool upToDate = storedOutputParams
-                        && storedOutputParams->isUpToDate(newOutputImageParams, newPictureZones, newFillZones,
-                                                          paths.sourceFileInfo, paths.outFileInfo, paths.outDir,
-                                                          renderParams, needPictureEditor, needSpecklesImage);
+  const bool upToDate
+      = storedOutputParams
+        && storedOutputParams->isUpToDate(newOutputImageParams, newPictureZones, newFillZones, sourceFileInfo, paths,
+                                          renderParams, needPictureEditor, needSpecklesImage);
   const bool needReprocess = !upToDate
                              || (!batch
                                  && !loadCachedOutputs(paths, renderParams, needPictureEditor, needSpecklesImage,
@@ -196,28 +173,25 @@ FilterResultPtr process(const TaskStatus& status,
     const auto& compression = options.processingOptions.tiffCompression;
     bool invalidateParams = false;
     if (renderParams.splitOutput()) {
-      const QString fgPath = paths.inDir(paths.foregroundDir);
-      const QString bgPath = paths.inDir(paths.backgroundDir);
-      const QString origBgPath = paths.inDir(paths.originalBackgroundDir);
       if (!outputImage.hasSplitLayers()) {
         ImageLoadErrorReporter::instance().reportWriteFailure(
-            fgPath,
+            paths.foreground,
             QStringList(QCoreApplication::translate("output::Task", "The split output layers could not be created.")));
         invalidateParams = true;
-      } else if (!ensureOutputSubdir(paths.outDir, paths.foregroundDir)
-                 || !ensureOutputSubdir(paths.outDir, paths.backgroundDir)
-                 || !TiffWriter::writeImage(fgPath, outputImage.getForegroundImage(), compression)
-                 || !TiffWriter::writeImage(bgPath, outputImage.getBackgroundImage(), compression)) {
+      } else if (!ensureOutputSubdir(outDir, paths.foreground) || !ensureOutputSubdir(outDir, paths.background)
+                 || !TiffWriter::writeImage(paths.foreground, outputImage.getForegroundImage(), compression)
+                 || !TiffWriter::writeImage(paths.background, outputImage.getBackgroundImage(), compression)) {
         invalidateParams = true;
       }
       if (renderParams.originalBackground()) {
         if (!outputImage.hasOriginalBackground()) {
           ImageLoadErrorReporter::instance().reportWriteFailure(
-              origBgPath, QStringList(QCoreApplication::translate(
-                              "output::Task", "The original background layer could not be created.")));
+              paths.originalBackground, QStringList(QCoreApplication::translate(
+                                            "output::Task", "The original background layer could not be created.")));
           invalidateParams = true;
-        } else if (!ensureOutputSubdir(paths.outDir, paths.originalBackgroundDir)
-                   || !TiffWriter::writeImage(origBgPath, outputImage.getOriginalBackgroundImage(), compression)) {
+        } else if (!ensureOutputSubdir(outDir, paths.originalBackground)
+                   || !TiffWriter::writeImage(paths.originalBackground, outputImage.getOriginalBackgroundImage(),
+                                              compression)) {
           invalidateParams = true;
         }
       }
@@ -227,20 +201,20 @@ FilterResultPtr process(const TaskStatus& status,
     outputImage = OutputImage();
 
     if (!renderParams.originalBackground()) {
-      QFile::remove(paths.inDir(paths.originalBackgroundDir));
+      QFile::remove(paths.originalBackground);
     }
     if (!renderParams.splitOutput()) {
-      QFile::remove(paths.inDir(paths.foregroundDir));
-      QFile::remove(paths.inDir(paths.backgroundDir));
+      QFile::remove(paths.foreground);
+      QFile::remove(paths.background);
     }
 
-    if (!TiffWriter::writeImage(paths.outFilePath, outImg, compression)) {
+    if (!TiffWriter::writeImage(paths.mainFile, outImg, compression)) {
       invalidateParams = true;
     } else {
       Utils::removePageFiles(options.outFileNameGen, {pageId}, thumbnailCache.get(), true);
       if (!batch || thumbnailCache) {
         // Show the stored file rather than the computed image (e.g. with lossy JPEG compression).
-        const QImage storedImg = loadImageFile(paths.outFilePath);
+        const QImage storedImg = loadImageFile(paths.mainFile);
         if (!storedImg.isNull() && (storedImg.size() == outImg.size())) {
           outImg = storedImg;
         }
@@ -250,12 +224,10 @@ FilterResultPtr process(const TaskStatus& status,
     if (writeSpecklesFile && specklesImg.isNull()) {
       BinaryImage(outImg.size(), WHITE).swap(specklesImg);
     }
-    if (writeAutomask
-        && !writeMaskFile(paths.outDir, paths.automaskDir, paths.inDir(paths.automaskDir), automaskImg, compression)) {
+    if (writeAutomask && !writeMaskFile(outDir, paths.automask, automaskImg, compression)) {
       invalidateParams = true;
     }
-    if (writeSpecklesFile
-        && !writeMaskFile(paths.outDir, paths.specklesDir, paths.inDir(paths.specklesDir), specklesImg, compression)) {
+    if (writeSpecklesFile && !writeMaskFile(outDir, paths.speckles, specklesImg, compression)) {
       invalidateParams = true;
     }
 
@@ -266,18 +238,17 @@ FilterResultPtr process(const TaskStatus& status,
         return enabled ? OutputFileParams(QFileInfo(path)) : OutputFileParams();
       };
       settings->setOutputParams(
-          pageId, OutputParams(
-                      newOutputImageParams, OutputFileParams(paths.sourceFileInfo),
-                      OutputFileParams(QFileInfo(paths.outFilePath)),
-                      optFileParams(renderParams.splitOutput(), paths.inDir(paths.foregroundDir)),
-                      optFileParams(renderParams.splitOutput(), paths.inDir(paths.backgroundDir)),
-                      optFileParams(renderParams.originalBackground(), paths.inDir(paths.originalBackgroundDir)),
-                      optFileParams(writeAutomask, paths.inDir(paths.automaskDir)),
-                      optFileParams(writeSpecklesFile, paths.inDir(paths.specklesDir)), newPictureZones, newFillZones));
+          pageId, OutputParams(newOutputImageParams, OutputFileParams(sourceFileInfo),
+                               OutputFileParams(QFileInfo(paths.mainFile)),
+                               optFileParams(renderParams.splitOutput(), paths.foreground),
+                               optFileParams(renderParams.splitOutput(), paths.background),
+                               optFileParams(renderParams.originalBackground(), paths.originalBackground),
+                               optFileParams(writeAutomask, paths.automask),
+                               optFileParams(writeSpecklesFile, paths.speckles), newPictureZones, newFillZones));
     }
 
     if (thumbnailCache) {
-      thumbnailCache->recreateThumbnail(ImageId(paths.outFilePath), outImg);
+      thumbnailCache->recreateThumbnail(ImageId(paths.mainFile), outImg);
     }
   }
 

@@ -17,7 +17,6 @@
 #include <vector>
 
 #include <QCoreApplication>
-#include <QDir>
 #include <QMutex>
 #include <QRunnable>
 #include <QThreadPool>
@@ -33,7 +32,6 @@
 #include "filters/fix_orientation/Settings.h"
 #include "filters/output/LastImageViewTab.h"
 #include "filters/output/Task.h"
-#include "filters/output/Utils.h"
 #include "filters/page_layout/Params.h"
 #include "filters/page_layout/Settings.h"
 
@@ -524,15 +522,11 @@ StageSequence::ProcessAllResult StageSequence::processAll(const std::shared_ptr<
 std::vector<ExportPage> StageSequence::pdfExportPages(const ProjectPages& pages,
                                                       const OutputFileNameGenerator& outFileNameGen) const {
   // The pages in project order, independent of how the thumbnails are sorted.
-  const QString& outDir = outFileNameGen.outDir();
-  const QDir foregroundDir(output::Utils::foregroundDir(outDir));
-  const QDir backgroundDir(output::Utils::backgroundDir(outDir));
   std::vector<ExportPage> result;
   for (const PageInfo& pageInfo : pages.toPageSequence(PAGE_VIEW)) {
     const PageId& pageId = pageInfo.id();
-    const QString fileName = outFileNameGen.fileNameFor(pageId);
-    result.emplace_back(outFileNameGen.filePathFor(pageId), foregroundDir.absoluteFilePath(fileName),
-                        backgroundDir.absoluteFilePath(fileName), m_outputFilter->isMixedMode(pageId));
+    const auto paths = outFileNameGen.pathsFor(pageId);
+    result.emplace_back(paths.mainFile, paths.foreground, paths.background, m_outputFilter->isMixedMode(pageId));
     result.back().setPageId(pageId);
     // Only the file headers are read, so this is quick even for many pages.
     result.back().analyze();

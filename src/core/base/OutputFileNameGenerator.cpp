@@ -6,7 +6,6 @@
 #include <QDebug>
 #include <QDir>
 #include <QFile>
-#include <QFileInfo>
 #include <utility>
 
 #include "AbstractRelinker.h"
@@ -54,39 +53,29 @@ QString OutputFileNameGenerator::filePathFor(const PageId& page) const {
   return QDir(m_outDir).absoluteFilePath(fileName);
 }
 
-void OutputFileNameGenerator::removeFiles(const PageId& page, const QStringList& dirs) const {
-  const QString fileName(fileNameFor(page));
-  for (const QString& dirPath : dirs) {
-    QFile::remove(QDir(dirPath).absoluteFilePath(fileName));
+OutputPaths OutputFileNameGenerator::pathsFor(const PageId& page) const {
+  const QDir root(m_outDir);
+  const QString name = fileNameFor(page);
+  return {root.absoluteFilePath(name),
+          root.absoluteFilePath("foreground/" + name),
+          root.absoluteFilePath("background/" + name),
+          root.absoluteFilePath("original_background/" + name),
+          root.absoluteFilePath("cache/automask/" + name),
+          root.absoluteFilePath("cache/speckles/" + name)};
+}
+
+void OutputPaths::remove() const {
+  for (const QString& path : all()) {
+    QFile::remove(path);
   }
 }
 
-void OutputFileNameGenerator::setLayoutDirectionRenamingFiles(const Qt::LayoutDirection dir,
-                                                              const std::vector<ImageId>& images,
-                                                              const QStringList& dirs) {
-  if (dir == m_layoutDirection) {
-    return;
-  }
-  const OutputFileNameGenerator oldGenerator(*this);
-  m_layoutDirection = dir;
-
-  // Old and new names never collide, as the letter of each half stays the same.
-  for (const ImageId& imageId : images) {
-    for (const PageId::SubPage subPage : {PageId::LEFT_PAGE, PageId::RIGHT_PAGE}) {
-      const PageId pageId(imageId, subPage);
-      const QString oldName(oldGenerator.fileNameFor(pageId));
-      const QString newName(fileNameFor(pageId));
-      for (const QString& dirPath : dirs) {
-        const QDir fileDir(dirPath);
-        const QString oldPath(fileDir.absoluteFilePath(oldName));
-        if (!QFile::exists(oldPath)) {
-          continue;
-        }
-        const QString newPath(fileDir.absoluteFilePath(newName));
-        if (!core::CoreUtils::overwritingRename(oldPath, newPath)) {
-          qWarning().noquote() << "Failed to rename" << oldPath << "to" << newPath;
-        }
-      }
+void OutputPaths::renameTo(const OutputPaths& destination) const {
+  const auto from = all();
+  const auto to = destination.all();
+  for (qsizetype i = 0; i < from.size(); ++i) {
+    if (from[i] != to[i] && QFile::exists(from[i]) && !core::CoreUtils::overwritingRename(from[i], to[i])) {
+      qWarning().noquote() << "Failed to rename" << from[i] << "to" << to[i];
     }
   }
 }

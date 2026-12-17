@@ -3,15 +3,14 @@
 
 #include "OutputParams.h"
 
-#include <QDir>
 #include <QDomDocument>
 #include <QFileInfo>
 
 #include "FillZonePropFactory.h"
+#include "OutputFileNameGenerator.h"
 #include "OutputZoneOps.h"
 #include "PictureZonePropFactory.h"
 #include "RenderParams.h"
-#include "Utils.h"
 
 namespace output {
 OutputParams::OutputParams(const OutputImageParams& outputImageParams,
@@ -66,16 +65,13 @@ bool OutputParams::isUpToDate(const OutputImageParams& newOutputImageParams,
                               const ZoneSet& newPictureZones,
                               const ZoneSet& newFillZones,
                               const QFileInfo& sourceFileInfo,
-                              const QFileInfo& outFileInfo,
-                              const QString& outDir,
+                              const OutputPaths& paths,
                               const RenderParams& renderParams,
                               const bool checkAutomask,
                               const bool checkSpeckles) const {
-  const auto fileMatches = [](const QFileInfo& info, const OutputFileParams& stored) {
+  const auto fileMatches = [](const QString& path, const OutputFileParams& stored) {
+    const QFileInfo info(path);
     return info.exists() && stored.matches(OutputFileParams(info));
-  };
-  const auto subfileMatches = [&](const QString& dir, const OutputFileParams& stored) {
-    return fileMatches(QFileInfo(QDir(dir).absoluteFilePath(outFileInfo.fileName())), stored);
   };
 
   if (!m_outputImageParams.matches(newOutputImageParams)
@@ -84,18 +80,17 @@ bool OutputParams::isUpToDate(const OutputImageParams& newOutputImageParams,
       || !m_sourceFileParams.matches(OutputFileParams(sourceFileInfo))) {
     return false;
   }
-  if (checkAutomask && !subfileMatches(Utils::automaskDir(outDir), m_automaskFileParams)) {
+  if (checkAutomask && !fileMatches(paths.automask, m_automaskFileParams)) {
     return false;
   }
-  if (checkSpeckles && !subfileMatches(Utils::specklesDir(outDir), m_specklesFileParams)) {
+  if (checkSpeckles && !fileMatches(paths.speckles, m_specklesFileParams)) {
     return false;
   }
   if (!renderParams.splitOutput()) {
-    return fileMatches(outFileInfo, m_outputFileParams);
+    return fileMatches(paths.mainFile, m_outputFileParams);
   }
-  return subfileMatches(Utils::foregroundDir(outDir), m_foregroundFileParams)
-         && subfileMatches(Utils::backgroundDir(outDir), m_backgroundFileParams)
+  return fileMatches(paths.foreground, m_foregroundFileParams) && fileMatches(paths.background, m_backgroundFileParams)
          && (!renderParams.originalBackground()
-             || subfileMatches(Utils::originalBackgroundDir(outDir), m_originalBackgroundFileParams));
+             || fileMatches(paths.originalBackground, m_originalBackgroundFileParams));
 }
 }  // namespace output

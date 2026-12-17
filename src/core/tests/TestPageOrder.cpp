@@ -12,6 +12,8 @@
 #include <PageInfo.h>
 #include <PageSequence.h>
 #include <ProjectPages.h>
+#include <ProjectProfile.h>
+#include <ProjectSession.h>
 
 #include <QDateTime>
 #include <QDir>
@@ -30,6 +32,13 @@
 namespace Tests {
 
 namespace {
+ProjectSession spreadProject(const QDir& root) {
+  const ImageInfo image(ImageId(root.filePath("scan.png")), ImageMetadata(QSize(2000, 1000), Dpi(300, 300)), 2, false,
+                        false);
+  auto pages = std::make_shared<ProjectPages>(std::vector<ImageInfo>{image}, Qt::LeftToRight);
+  return ProjectSession::createNew(pages, root.path(), QString(), ProjectProfile(), false);
+}
+
 std::vector<PageId::SubPage> subPagesInOrder(const ProjectPages& pages) {
   std::vector<PageId::SubPage> subPages;
   for (const PageInfo& page : pages.toPageSequence(PAGE_VIEW)) {
@@ -108,12 +117,10 @@ BOOST_AUTO_TEST_CASE(switching_renames_the_output_files) {
   }
   BOOST_REQUIRE(QFileInfo(outDir.filePath("scan_1L.tif")).lastModified() == leftModified);
 
-  OutputFileNameGenerator generator(std::make_shared<FileNameDisambiguator>(), outDir.path(), Qt::LeftToRight);
-  const std::vector<ImageId> images{ImageId(outDir.filePath("scan.png"))};
-  const QStringList dirs{outDir.path(), foregroundDir.path()};
+  auto session = spreadProject(outDir);
 
-  generator.setLayoutDirectionRenamingFiles(Qt::RightToLeft, images, dirs);
-  BOOST_CHECK(generator.layoutDirection() == Qt::RightToLeft);
+  session.setLayoutDirection(Qt::RightToLeft);
+  BOOST_CHECK(session.outFileNameGen.layoutDirection() == Qt::RightToLeft);
   BOOST_CHECK(Tests::readFile(outDir.filePath("scan_2L.tif")) == "left");
   BOOST_CHECK(Tests::readFile(outDir.filePath("scan_1R.tif")) == "right");
   BOOST_CHECK(Tests::readFile(foregroundDir.filePath("scan_2L.tif")) == "left foreground");
@@ -122,33 +129,48 @@ BOOST_AUTO_TEST_CASE(switching_renames_the_output_files) {
   BOOST_CHECK(!QFile::exists(foregroundDir.filePath("scan_1L.tif")));
   BOOST_CHECK(QFileInfo(outDir.filePath("scan_2L.tif")).lastModified() == leftModified);
 
-  generator.setLayoutDirectionRenamingFiles(Qt::LeftToRight, images, dirs);
+  session.setLayoutDirection(Qt::LeftToRight);
   BOOST_CHECK(Tests::readFile(outDir.filePath("scan_1L.tif")) == "left");
   BOOST_CHECK(Tests::readFile(outDir.filePath("scan_2R.tif")) == "right");
   BOOST_CHECK(Tests::readFile(foregroundDir.filePath("scan_1L.tif")) == "left foreground");
   BOOST_CHECK_EQUAL(outDir.entryList(QDir::Files).size(), 2);
 }
 
-BOOST_AUTO_TEST_CASE(removing_deletes_the_files_in_all_folders) {
+BOOST_AUTO_TEST_CASE(renaming_and_removing_cover_all_page_files) {
   QTemporaryDir tmp;
   BOOST_REQUIRE(tmp.isValid());
-  const QDir outDir(tmp.path());
-  BOOST_REQUIRE(outDir.mkpath("foreground"));
-  const QDir foregroundDir(outDir.filePath("foreground"));
+  const QDir root(tmp.path());
+  auto session = spreadProject(root);
+  const auto& generator = session.outFileNameGen;
+  const ImageId image(root.filePath("scan.png"));
+  const PageId left(image, PageId::LEFT_PAGE);
+  const auto paths = generator.pathsFor(left);
+  BOOST_CHECK(paths.mainFile == generator.filePathFor(left));
+  BOOST_CHECK(paths.foreground == root.filePath("foreground/scan_1L.tif"));
+  BOOST_CHECK(paths.background == root.filePath("background/scan_1L.tif"));
+  BOOST_CHECK(paths.originalBackground == root.filePath("original_background/scan_1L.tif"));
+  BOOST_CHECK(paths.automask == root.filePath("cache/automask/scan_1L.tif"));
+  BOOST_CHECK(paths.speckles == root.filePath("cache/speckles/scan_1L.tif"));
 
-  BOOST_REQUIRE(Tests::writeFile(outDir.filePath("scan_1L.tif"), "left"));
-  BOOST_REQUIRE(Tests::writeFile(outDir.filePath("scan_2R.tif"), "right"));
-  BOOST_REQUIRE(Tests::writeFile(foregroundDir.filePath("scan_1L.tif"), "left foreground"));
-  BOOST_REQUIRE(Tests::writeFile(foregroundDir.filePath("scan_2R.tif"), "right foreground"));
-
-  const OutputFileNameGenerator generator(std::make_shared<FileNameDisambiguator>(), outDir.path(), Qt::LeftToRight);
-  const ImageId imageId(outDir.filePath("scan.png"));
-  generator.removeFiles(PageId(imageId, PageId::LEFT_PAGE), {outDir.path(), foregroundDir.path()});
-
-  BOOST_CHECK(!QFile::exists(outDir.filePath("scan_1L.tif")));
-  BOOST_CHECK(!QFile::exists(foregroundDir.filePath("scan_1L.tif")));
-  BOOST_CHECK(QFile::exists(outDir.filePath("scan_2R.tif")));
-  BOOST_CHECK(QFile::exists(foregroundDir.filePath("scan_2R.tif")));
+  const QStringList folders{".", "foreground", "background", "original_background", "cache/automask", "cache/speckles"};
+  for (const auto& folder : folders) {
+    BOOST_REQUIRE(root.mkpath(folder));
+    const QDir dir(root.filePath(folder));
+    BOOST_REQUIRE(Tests::writeFile(dir.filePath("scan_1L.tif"), "left"));
+    BOOST_REQUIRE(Tests::writeFile(dir.filePath("scan_2R.tif"), "right"));
+  }
+  session.setLayoutDirection(Qt::RightToLeft);
+  for (const auto& folder : folders) {
+    const QDir dir(root.filePath(folder));
+    BOOST_CHECK(!QFile::exists(dir.filePath("scan_1L.tif")));
+    BOOST_CHECK(Tests::readFile(dir.filePath("scan_2L.tif")) == "left");
+  }
+  generator.pathsFor(left).remove();
+  for (const auto& folder : folders) {
+    const QDir dir(root.filePath(folder));
+    BOOST_CHECK(!QFile::exists(dir.filePath("scan_2L.tif")));
+    BOOST_CHECK(Tests::readFile(dir.filePath("scan_1R.tif")) == "right");
+  }
 }
 
 BOOST_AUTO_TEST_CASE(default_page_order_roundtrip_xml) {

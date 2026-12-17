@@ -37,7 +37,6 @@
 #include <filters/output/Settings.h>
 #include <filters/output/SplittingOptions.h>
 #include <filters/output/Task.h>
-#include <filters/output/Utils.h>
 #include <zones/SerializableSpline.h>
 #include <zones/Zone.h>
 #include <zones/ZoneSet.h>
@@ -1591,8 +1590,7 @@ BOOST_AUTO_TEST_CASE(output_task_creates_cache_subdirs_in_mixed_mode) {
   const OutputFileNameGenerator outFileNameGen(std::make_shared<FileNameDisambiguator>(), outDir.path(),
                                                Qt::LeftToRight);
   // Precondition: cache/ directory does not exist under outDir yet.
-  const QString automaskPath
-      = QFileInfo(QDir(output::Utils::automaskDir(outDir.path())), outFileNameGen.fileNameFor(pageId)).filePath();
+  const QString automaskPath = outFileNameGen.pathsFor(pageId).automask;
   BOOST_REQUIRE(!QFileInfo::exists(automaskPath));
 
   const FilterData data(srcImage);

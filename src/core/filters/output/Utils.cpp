@@ -3,8 +3,6 @@
 
 #include "Utils.h"
 
-#include <QDir>
-#include <QString>
 #include <QTransform>
 
 #include "Dpi.h"
@@ -13,19 +11,10 @@
 #include "ThumbnailPixmapCache.h"
 
 namespace output {
-QString Utils::automaskDir(const QString& outDir) {
-  return QDir(outDir).absoluteFilePath("cache/automask");
-}
-
-QString Utils::specklesDir(const QString& outDir) {
-  return QDir(outDir).absoluteFilePath("cache/speckles");
-}
-
 void Utils::removePageFiles(const OutputFileNameGenerator& names,
                             const std::set<PageId>& pages,
                             ThumbnailPixmapCache* thumbnails,
                             const bool keepCurrentPage) {
-  const QStringList dirs = outputFileDirs(names.outDir());
   for (const PageId& page : pages) {
     for (const auto side : {PageId::SINGLE_PAGE, PageId::LEFT_PAGE, PageId::RIGHT_PAGE}) {
       if (keepCurrentPage && (side == page.subPage())) {
@@ -34,10 +23,10 @@ void Utils::removePageFiles(const OutputFileNameGenerator& names,
       if (page.subPage() != PageId::SINGLE_PAGE && side != PageId::SINGLE_PAGE && side != page.subPage()) {
         continue;
       }
-      const PageId variant(page.imageId(), side);
-      names.removeFiles(variant, dirs);
+      const auto paths = names.pathsFor(PageId(page.imageId(), side));
+      paths.remove();
       if (thumbnails) {
-        thumbnails->removeThumbnails(ImageId(names.filePathFor(variant)));
+        thumbnails->removeThumbnails(ImageId(paths.mainFile));
       }
     }
   }
@@ -47,27 +36,6 @@ QTransform Utils::scaleFromToDpi(const Dpi& from, const Dpi& to) {
   QTransform xform;
   xform.scale((double) to.horizontal() / from.horizontal(), (double) to.vertical() / from.vertical());
   return xform;
-}
-
-QString Utils::foregroundDir(const QString& outDir) {
-  return QDir(outDir).absoluteFilePath("foreground");
-}
-
-QString Utils::backgroundDir(const QString& outDir) {
-  return QDir(outDir).absoluteFilePath("background");
-}
-
-QString Utils::originalBackgroundDir(const QString& outDir) {
-  return QDir(outDir).absoluteFilePath("original_background");
-}
-
-QStringList Utils::outputFileDirs(const QString& outDir) {
-  return {outDir,
-          foregroundDir(outDir),
-          backgroundDir(outDir),
-          originalBackgroundDir(outDir),
-          automaskDir(outDir),
-          specklesDir(outDir)};
 }
 
 QTransform Utils::rotate(double degrees, const QRect& imageRect) {

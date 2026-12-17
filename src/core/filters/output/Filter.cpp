@@ -160,7 +160,7 @@ bool Filter::isOutputUpToDate(const PageId& pageId,
                                                params, m_settings->getOutputProcessingParams(pageId));
   return storedOutputParams->isUpToDate(newOutputImageParams, m_settings->pictureZonesForPage(pageId),
                                         m_settings->fillZonesForPage(pageId), QFileInfo(pageId.imageId().filePath()),
-                                        QFileInfo(outFileNameGen.filePathFor(pageId)), outFileNameGen.outDir(),
+                                        outFileNameGen.pathsFor(pageId),
                                         RenderParams(params.colorParams(), params.splittingOptions()));
 }
 

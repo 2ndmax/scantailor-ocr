@@ -4,7 +4,6 @@
 #ifndef SCANTAILOR_OUTPUT_UTILS_H_
 #define SCANTAILOR_OUTPUT_UTILS_H_
 
-#include <QStringList>
 #include <set>
 
 class OutputFileNameGenerator;
@@ -12,7 +11,6 @@ class PageId;
 class ThumbnailPixmapCache;
 
 class Dpi;
-class QString;
 class QTransform;
 class QRect;
 
@@ -20,21 +18,6 @@ namespace output {
 class Utils {
  public:
   Utils() = default;
-
-  static QString automaskDir(const QString& outDir);
-
-  static QString specklesDir(const QString& outDir);
-
-  static QString foregroundDir(const QString& outDir);
-
-  static QString backgroundDir(const QString& outDir);
-
-  static QString originalBackgroundDir(const QString& outDir);
-
-  /**
-   * \brief The output directory and its subdirectories, all holding files named after the page.
-   */
-  static QStringList outputFileDirs(const QString& outDir);
 
   /** Remove output variants of deleted pages, preserving any surviving half of a spread. */
   static void removePageFiles(const OutputFileNameGenerator& names,

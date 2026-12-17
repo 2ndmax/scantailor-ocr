@@ -163,43 +163,28 @@ void ProjectSession::setLayoutDirection(const Qt::LayoutDirection dir, const boo
   if (pages) {
     pages->setLayoutDirection(dir);
   }
-  if (!renameOutputFiles) {
-    outFileNameGen.setLayoutDirection(dir);
-    return;
-  }
-  const Qt::LayoutDirection previousDir = outFileNameGen.layoutDirection();
-  if (dir == previousDir) {
-    return;
-  }
+  const auto previousDir = outFileNameGen.layoutDirection();
   outFileNameGen.setLayoutDirection(dir);
-  renameOutputFilesForLayoutDirection(previousDir);
+  if (renameOutputFiles) {
+    renameOutputFilesForLayoutDirection(previousDir);
+  }
 }
 
 void ProjectSession::renameOutputFilesForLayoutDirection(const Qt::LayoutDirection previousDir) {
-  const Qt::LayoutDirection targetDir = outFileNameGen.layoutDirection();
-  if (previousDir == targetDir) {
+  if (previousDir == outFileNameGen.layoutDirection() || outFileNameGen.outDir().isEmpty() || !pages) {
     return;
-  }
-  const QString outDir = outFileNameGen.outDir();
-  if (outDir.isEmpty()) {
-    return;
-  }
-  std::vector<ImageId> images;
-  if (pages) {
-    for (const PageInfo& pageInfo : pages->toPageSequence(IMAGE_VIEW)) {
-      images.push_back(pageInfo.imageId());
-    }
   }
   OutputFileNameGenerator oldGenerator(outFileNameGen);
   oldGenerator.setLayoutDirection(previousDir);
-  outFileNameGen.setLayoutDirection(previousDir);
-  outFileNameGen.setLayoutDirectionRenamingFiles(targetDir, images, output::Utils::outputFileDirs(outDir));
-  if (thumbnailCache) {
-    for (const ImageId& imageId : images) {
-      for (const PageId::SubPage subPage : {PageId::LEFT_PAGE, PageId::RIGHT_PAGE}) {
-        const PageId pageId(imageId, subPage);
-        thumbnailCache->renameThumbnails(ImageId(oldGenerator.filePathFor(pageId)),
-                                         ImageId(outFileNameGen.filePathFor(pageId)));
+  // Only the number changes (_1L becomes _2L). The letter keeps the halves distinct during the rename.
+  for (const PageInfo& page : pages->toPageSequence(IMAGE_VIEW)) {
+    for (const auto side : {PageId::LEFT_PAGE, PageId::RIGHT_PAGE}) {
+      const PageId id(page.imageId(), side);
+      const auto from = oldGenerator.pathsFor(id);
+      const auto to = outFileNameGen.pathsFor(id);
+      from.renameTo(to);
+      if (thumbnailCache) {
+        thumbnailCache->renameThumbnails(ImageId(from.mainFile), ImageId(to.mainFile));
       }
     }
   }

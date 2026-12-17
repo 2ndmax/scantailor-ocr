@@ -11,6 +11,7 @@
 class QDomDocument;
 class QDomElement;
 class QFileInfo;
+struct OutputPaths;
 class QString;
 
 namespace output {
@@ -57,15 +58,13 @@ class OutputParams {
    * Whether this stored output still matches the current settings of the page and its
    * source and output files are unchanged. Which output files are checked depends on
    * \p renderParams: the single output file, or the foreground, background and, if
-   * requested, original background files in their folders below \p outDir.
-   * The automask and speckles files are not checked.
+   * requested, original background files. Masks are checked only on request.
    */
   bool isUpToDate(const OutputImageParams& newOutputImageParams,
                   const ZoneSet& newPictureZones,
                   const ZoneSet& newFillZones,
                   const QFileInfo& sourceFileInfo,
-                  const QFileInfo& outFileInfo,
-                  const QString& outDir,
+                  const OutputPaths& paths,
                   const RenderParams& renderParams,
                   bool checkAutomask = false,
                   bool checkSpeckles = false) const;
