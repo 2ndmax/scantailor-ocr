@@ -29,7 +29,10 @@
 #include <filters/output/ColorModeDetection.h>
 #include <filters/output/ColorParams.h>
 #include <filters/output/FillColorProperty.h>
+#include <filters/output/OutputFiles.h>
 #include <filters/output/OutputGeometry.h>
+#include <filters/output/OutputRenderPlan.h>
+#include <TiffWriter.h>
 #include <filters/output/OutputProcessingParams.h>
 #include <filters/output/Params.h>
 #include <filters/output/PictureLayerProperty.h>
@@ -599,6 +602,29 @@ BOOST_AUTO_TEST_CASE(export_status_matches_output_thumbnail_and_split_files) {
   };
 
   checkStatusAndThumbMatch(true);
+
+  // Interactive loading prefers the main TIFF and falls back to the layers if it is missing.
+  {
+    auto geometry = stages.cachedOutputGeometry(page0);
+    BOOST_REQUIRE(geometry.has_value());
+    const auto& settings = *stages.outputFilter()->settings();
+    const auto params = settings.getParams(page0.id());
+    geometry->xform.postScaleToDpi(params.outputDpi());
+    const output::OutputRenderPlan plan(settings, page0.id(), params, geometry->xform, geometry->contentRectPhys,
+                                        session.outFileNameGen);
+    const QString backup = dir.filePath("main-backup.tif");
+    BOOST_REQUIRE(QFile::rename(plan.paths.mainFile, backup));
+    output::OutputFiles layers;
+    BOOST_REQUIRE(layers.load(plan));
+    QImage marker(layers.image.size(), QImage::Format_RGB32);
+    marker.fill(Qt::magenta);
+    BOOST_REQUIRE(TiffWriter::writeImage(plan.paths.mainFile, marker));
+    output::OutputFiles main;
+    BOOST_REQUIRE(main.load(plan));
+    BOOST_CHECK(main.image.pixelColor(0, 0) == QColor(Qt::magenta));
+    BOOST_REQUIRE(QFile::remove(plan.paths.mainFile));
+    BOOST_REQUIRE(QFile::rename(backup, plan.paths.mainFile));
+  }
 
   // 1. Mutate fill zones -> outdated.
   {
