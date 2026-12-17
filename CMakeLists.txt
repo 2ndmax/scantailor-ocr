@@ -127,6 +127,13 @@ if (BUILD_FUZZERS)
   endif()
   set(BUILD_TESTS OFF CACHE BOOL "" FORCE)
   set(BUILD_DEV_TOOLS OFF CACHE BOOL "" FORCE)
+  # Ninja adds /FS for parallel MSVC builds. With /Zi this requires the shared PDB
+  # server, which can be inaccessible in a sandbox (C1902). Embed symbols in each
+  # object instead. The linker still produces a PDB for each RelWithDebInfo fuzzer.
+  foreach(lang C CXX)
+    string(REGEX REPLACE "(^| )[-/]Zi( |$)" "\\1/Z7\\2"
+           CMAKE_${lang}_FLAGS_RELWITHDEBINFO "${CMAKE_${lang}_FLAGS_RELWITHDEBINFO}")
+  endforeach()
   add_compile_options(/fsanitize=address /fsanitize-coverage=inline-8bit-counters /fsanitize-coverage=edge
                       /fsanitize-coverage=trace-cmp /fsanitize-coverage=trace-div)
   # ASan doesn't work with incremental linking.
