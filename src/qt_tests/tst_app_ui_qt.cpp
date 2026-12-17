@@ -23,8 +23,10 @@
 #include <Margins.h>
 #include <PageSequence.h>
 #include <ProcessingOptions.h>
+#include <ProcessingStep.h>
 #include <ProjectFilesDialog.h>
 #include <ProjectPages.h>
+#include <ProjectProfile.h>
 #include <RelinkablePath.h>
 #include <RelinkingDialog.h>
 #include <RelinkingModel.h>
@@ -36,6 +38,7 @@
 #include <TiffWriter.h>
 #include <Units.h>
 #include <UnitsProvider.h>
+#include <WorkspaceState.h>
 #include <ZoneDefaultInteraction.h>
 #include <ZoneInteractionContext.h>
 #include <filters/deskew/Params.h>
@@ -344,9 +347,65 @@ void TestAppUiQt::testProjectFilesDialogSanitizesPathsStopsTimersAndChecksOutDir
   QCOMPARE(dialog.m_loadTimerId, 0);
 }
 
+void TestAppUiQt::testEmptyBatchKeepsFiltersEnabled() {
+  QTemporaryDir dir;
+  QVERIFY(dir.isValid());
+  const QString path = dir.filePath("scan.png");
+  QImage image(100, 140, QImage::Format_Grayscale8);
+  image.fill(240);
+  QVERIFY(image.save(path));
+  const QString out = dir.filePath("out");
+  QVERIFY(QDir().mkpath(out));
+  const std::vector<ImageFileInfo> files{ImageFileInfo(QFileInfo(path), {ImageMetadata(image.size(), Dpi(300, 300))})};
+  MainWindow window;
+  window.switchToNewProject(ProjectSession::fromFiles(files, out, dir.path(), ProjectProfile()));
+  QCOMPARE(window.m_thumbSequence->toPageSequence().numPages(), 1);
+  QVERIFY(window.filterList->isEnabled());
+  const std::set<PageId> empty;
+  window.startBatchProcessingOf(&empty, WorkspaceState::BatchPurpose::ProcessPages);
+  QVERIFY(!window.m_workspace.inBatch());
+  QVERIFY(window.filterList->isEnabled());
+}
+
+void TestAppUiQt::testWorkspaceTransitions() {
+  using Purpose = WorkspaceState::BatchPurpose;
+  WorkspaceState state;
+  QVERIFY(!state.canEdit());
+  QVERIFY(!state.enterExport());
+  QVERIFY(!state.beginBatch(Purpose::ProcessPages));
+  QTemporaryDir dir;
+  QVERIFY(dir.isValid());
+  const auto project = ProjectSession::fromFiles({}, dir.path(), {}, ProjectProfile(), false);
+  state.replaceProject(project);
+  QVERIFY(state.canImport());
+  QVERIFY(state.showImportPanel());
+  state.selectFilter(processing::OUTPUT);
+  QVERIFY(!state.showImportPanel());
+  QVERIFY(state.canImport());
+  QVERIFY(state.enterExport());
+  QVERIFY(!state.canImport());
+  QVERIFY(!state.beginBatch(Purpose::PrepareExport));
+  QVERIFY(state.leaveExport());
+  QCOMPARE(state.filterIndex(), int(processing::OUTPUT));
+  QVERIFY(state.beginBatch(Purpose::PrepareExport));
+  QVERIFY(state.preparingExport());
+  QVERIFY(!state.scanAnchorFollowsSelection());
+  QVERIFY(!state.enterExport());
+  QVERIFY(!state.canImport());
+  QVERIFY(!state.beginBatch(Purpose::ProcessPages));
+  state.endBatch();
+  QVERIFY(state.beginBatch(Purpose::ProcessPages));
+  QVERIFY(!state.preparingExport());
+  state.endBatch();
+  state.replaceProject(project);
+  QVERIFY(state.showImportPanel());
+  state.replaceProject(ProjectSession::createEmpty());
+  QVERIFY(!state.canImport());
+}
+
 void TestAppUiQt::testMainWindowHidesRemovedKeepOwnershipWidgetsAndGuardsAutoImport() {
-  // P9-03, P9-04, P9-05, P9-06, P9-15: removeWidgetsFromLayout hides widgets; closing/inserting flags block
-  // auto-import; countImagesWithoutDpi reflects fixed DPI.
+  // P9-03, P9-04, P9-05, P9-06, P9-15: removeWidgetsFromLayout hides widgets; nested dialogs defer\n  // auto-import,
+  // countImagesWithoutDpi reflects fixed DPI.
   QWidget container;
   auto* layout = new QVBoxLayout(&container);
   QWidget keepWidget;
@@ -356,15 +415,27 @@ void TestAppUiQt::testMainWindowHidesRemovedKeepOwnershipWidgetsAndGuardsAutoImp
   MainWindow::removeWidgetsFromLayout(layout);
   QVERIFY(keepWidget.isHidden());
 
+  QTemporaryDir dir;
+  QVERIFY(dir.isValid());
   MainWindow window;
-  QVERIFY(!window.m_closingPrompt);
-  QVERIFY(!window.m_insertingFiles);
-  window.m_closingPrompt = true;
-  QVERIFY(!window.canImportScansNow());
-  window.m_closingPrompt = false;
-  window.m_insertingFiles = true;
-  QVERIFY(!window.canImportScansNow());
-  window.m_insertingFiles = false;
+  window.switchToNewProject(ProjectSession::fromFiles({}, dir.path(), {}, ProjectProfile()));
+  auto& state = window.m_workspace;
+  {
+    const auto removing = state.keepScanAnchor();
+    QVERIFY(!state.scanAnchorFollowsSelection());
+  }
+  QVERIFY(state.scanAnchorFollowsSelection());
+  QVERIFY(state.canImport());
+  {
+    const auto closing = state.pauseImports();
+    QVERIFY(!state.canImport());
+    {
+      const auto inserting = state.pauseImports();
+      QVERIFY(!state.canImport());
+    }
+    QVERIFY(!state.canImport());
+  }
+  QVERIFY(state.canImport());
 
   std::vector<ImageFileInfo> files{
       ImageFileInfo(QFileInfo(QStringLiteral("/tmp/no_dpi.png")), {ImageMetadata(QSize(100, 100), Dpi(0, 0))}),

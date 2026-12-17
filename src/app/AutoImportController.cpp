@@ -7,7 +7,6 @@
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QMessageBox>
-#include <QScopeGuard>
 #include <QSet>
 #include <QShortcut>
 #include <QVBoxLayout>
@@ -19,10 +18,11 @@
 #include "PartlyAddedFilesMessage.h"
 #include "ProjectFilesDialog.h"
 #include "ProjectPages.h"
-#include "ProjectSession.h"
 #include "ScanFolderWatcher.h"
 #include "ScannerPanel.h"
 #include "ScannerPreviewDialog.h"
+#include "ThumbnailSequence.h"
+#include "WorkspaceState.h"
 #include "scanner/ScannerClient.h"
 
 AutoImportController::AutoImportController(QWidget* panelContainer,
@@ -132,15 +132,15 @@ void AutoImportController::updatePanel() {
   if (!m_autoImportPanel) {
     return;
   }
-  const ProjectSession* session = m_host.session();
+  const auto& session = m_host.workspace.session();
   const QString projectFile = m_host.projectFile();
-  const bool visible = m_host.isPanelVisible();
+  const bool visible = m_host.workspace.showImportPanel();
   m_autoImportPanel->setVisible(visible);
   m_autoImportPanel->setImportPossible(!projectFile.isEmpty());
   m_autoImportPanel->setImporting(m_scanWatcher && m_scanWatcher->isWatching());
   m_autoImportPanel->setDirectory(m_importDir);
-  m_autoImportPanel->setScansWithoutDpi(auto_import_utils::countImagesWithoutDpi(*session->pages));
-  m_autoImportPanel->setInsertingPossible(session->pages->numImages() > 0);
+  m_autoImportPanel->setScansWithoutDpi(auto_import_utils::countImagesWithoutDpi(*session.pages));
+  m_autoImportPanel->setInsertingPossible(session.pages->numImages() > 0);
   m_autoImportPanel->setMode(m_importMode);
   updateReplaceSelection();
 
@@ -148,8 +148,7 @@ void AutoImportController::updatePanel() {
     m_scannerPanel->setVisible(visible);
     const bool busy = m_scannerClient && m_scannerClient->isBusy();
     m_scannerPanel->setBusy(busy);
-    const bool canDirectScan
-        = visible && m_host.canImportNow() && !projectFile.isEmpty() && !m_importDir.isEmpty() && !busy;
+    const bool canDirectScan = visible && canImportNow() && !projectFile.isEmpty() && !m_importDir.isEmpty() && !busy;
     m_scannerPanel->setScanEnabled(canDirectScan);
     if (m_scanShortcut) {
       m_scanShortcut->setEnabled(canDirectScan && m_scannerClient->isSessionOpen());
@@ -167,7 +166,7 @@ void AutoImportController::updateReplaceSelection() {
 }
 
 void AutoImportController::onPageSelected(const QString& imageFilePath) {
-  if (!m_ignoreAnchorSelection) {
+  if (m_host.workspace.scanAnchorFollowsSelection()) {
     m_insertAnchor.pageSelected(imageFilePath);
   }
   updateReplaceSelection();
@@ -185,7 +184,7 @@ void AutoImportController::onPagesRemoved() {
 void AutoImportController::importModeChanged(const AutoImportPanel::Mode mode) {
   m_insertAnchor.clear();
   if (mode == AutoImportPanel::INSERT_AFTER) {
-    const PageInfo selected(m_host.selectionLeader());
+    const PageInfo selected(m_host.thumbnails.selectionLeader());
     if (selected.isNull()) {
       resetImportMode();
       return;
@@ -207,7 +206,7 @@ void AutoImportController::resetImportMode() {
 std::vector<ImageId> AutoImportController::imagesToReplace(bool* contiguous) const {
   // Images, not files: a page of a multi-page file is an image of its own.
   std::set<ImageId> selectedImages;
-  for (const PageId& page : m_host.selectedPages()) {
+  for (const PageId& page : m_host.thumbnails.selectedItems()) {
     selectedImages.insert(page.imageId());
   }
 
@@ -216,7 +215,7 @@ std::vector<ImageId> AutoImportController::imagesToReplace(bool* contiguous) con
   std::vector<ImageId> images;
   int first = -1;
   int last = -1;
-  for (const PageInfo& page : m_host.session()->pages->toPageSequence(IMAGE_VIEW)) {
+  for (const PageInfo& page : m_host.workspace.session().pages->toPageSequence(IMAGE_VIEW)) {
     if (selectedImages.count(page.imageId()) != 0) {
       if (first < 0) {
         first = static_cast<int>(images.size());
@@ -236,7 +235,7 @@ std::vector<ImageId> AutoImportController::imagesToReplace(bool* contiguous) con
 }
 
 bool AutoImportController::isImageInProject(const QString& filePath) const {
-  const QSet<QString> keys = auto_import_utils::projectImagePathKeys(*m_host.session()->pages);
+  const QSet<QString> keys = auto_import_utils::projectImagePathKeys(*m_host.workspace.session().pages);
   return keys.contains(auto_import_utils::imagePathKey(filePath));
 }
 
@@ -288,7 +287,7 @@ bool AutoImportController::startAutoImport(const QString& dir, const bool choose
   }
 
   if (chooseExistingImages) {
-    const QSet<QString> inProject(auto_import_utils::projectImagePathKeys(*m_host.session()->pages));
+    const QSet<QString> inProject(auto_import_utils::projectImagePathKeys(*m_host.workspace.session().pages));
     std::vector<QFileInfo> others;
     const QSet<QString> dirImages = ScanFolderWatcher::imagesIn(dir);
     for (const QString& image : dirImages) {
@@ -306,8 +305,8 @@ bool AutoImportController::startAutoImport(const QString& dir, const bool choose
       const std::vector<ImageFileInfo> chosen = dialog.inProjectFiles();
       m_host.insertFiles(chosen, BEFORE, ImageId());
       if (!chosen.empty()) {
-        if (m_host.selectionLeader().isNull()) {
-          m_host.goToPage(m_host.firstPage().id(), false);
+        if (m_host.thumbnails.selectionLeader().isNull()) {
+          m_host.goToPage(m_host.thumbnails.firstPage().id(), false);
         }
         m_host.saveProject(m_host.projectFile());
       }
@@ -337,10 +336,10 @@ void AutoImportController::changeAutoImportDirectory() {
     return;
   }
   m_importDir = QDir(dir).absolutePath();
-  ProjectSession* session = m_host.session();
-  if (session->pages->numImages() == 0) {
+  auto& session = m_host.workspace.session();
+  if (session.pages->numImages() == 0) {
     // An empty project keeps the folder in its project file.
-    session->emptyProjectInputDir = m_importDir;
+    session.emptyProjectInputDir = m_importDir;
   }
   if (m_scanWatcher->isWatching()) {
     m_scanWatcher->stop();
@@ -399,7 +398,7 @@ void AutoImportController::removeReplacedScanImages(const std::vector<ImageId>& 
                                                     const std::vector<PageInfo>& insertedPages) {
   const std::set<ImageId> replaced(replacedImages.begin(), replacedImages.end());
   std::set<PageId> replacedPages;
-  for (const PageInfo& page : m_host.session()->pages->toPageSequence(m_host.currentView())) {
+  for (const PageInfo& page : m_host.workspace.session().pages->toPageSequence(m_host.workspace.currentView())) {
     if (replaced.count(page.imageId()) != 0) {
       replacedPages.insert(page.id());
     }
@@ -431,8 +430,7 @@ void AutoImportController::importScan(const ImageFileInfo& scan) {
   if (isImageInProject(scan.fileInfo().absoluteFilePath())) {
     return;
   }
-  m_importingScan = true;
-  const auto importFinished = qScopeGuard([this]() { m_importingScan = false; });
+  const auto pause = m_host.workspace.pauseImports();
 
   ImageFileInfo file(scan);
   BeforeOrAfter beforeOrAfter = BEFORE;
@@ -449,7 +447,7 @@ void AutoImportController::importScan(const ImageFileInfo& scan) {
   if (!replacedImages.empty()) {
     removeReplacedScanImages(replacedImages, pages);
   }
-  if (!pages.empty() && m_host.isPanelVisible()) {
+  if (!pages.empty() && m_host.workspace.showImportPanel()) {
     m_host.goToPage(pages.front().id(), true);
   }
   m_host.saveProject(m_host.projectFile());
@@ -458,10 +456,14 @@ void AutoImportController::importScan(const ImageFileInfo& scan) {
   PartlyAddedFilesMessage::showIfNeeded(m_host.parentWindow, {file});
 }
 
+bool AutoImportController::canImportNow() const {
+  return m_host.workspace.canImport() && !m_host.thumbnails.isSelectionQuestionOpen();
+}
+
 void AutoImportController::importDeferredScans() {
   // One at a time: a scan arriving during an import waits behind the others, and if importing
   // becomes impossible in between, the rest waits.
-  while (!m_deferredScans.empty() && m_host.canImportNow()) {
+  while (!m_deferredScans.empty() && canImportNow()) {
     const ImageFileInfo file = m_deferredScans.front();
     m_deferredScans.erase(m_deferredScans.begin());
     importScan(file);
@@ -498,7 +500,7 @@ void AutoImportController::openScannerPreview() {
 
 QString AutoImportController::nextScanFilePath() const {
   const QDir dir(m_importDir);
-  const QSet<QString> inProject(auto_import_utils::projectImagePathKeys(*m_host.session()->pages));
+  const QSet<QString> inProject(auto_import_utils::projectImagePathKeys(*m_host.workspace.session().pages));
   for (int idx = 1;; ++idx) {
     const QString candidate = dir.filePath(QStringLiteral("scan_%1.tif").arg(idx, 4, 10, QLatin1Char('0')));
     if (!QFileInfo::exists(candidate) && !inProject.contains(auto_import_utils::imagePathKey(candidate))) {
@@ -509,7 +511,7 @@ QString AutoImportController::nextScanFilePath() const {
 
 void AutoImportController::startDirectScan() {
   const QString projectFile = m_host.projectFile();
-  if (!m_host.canImportNow() || projectFile.isEmpty() || m_importDir.isEmpty() || !m_scannerPanel || !m_scannerClient
+  if (!canImportNow() || projectFile.isEmpty() || m_importDir.isEmpty() || !m_scannerPanel || !m_scannerClient
       || !m_scannerClient->isSessionOpen() || m_scannerClient->isBusy()) {
     return;
   }

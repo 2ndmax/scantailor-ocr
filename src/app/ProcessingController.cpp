@@ -8,8 +8,9 @@
 #include "ProcessingTaskQueue.h"
 #include "WorkerThreadPool.h"
 
-ProcessingController::ProcessingController(QObject* parent)
+ProcessingController::ProcessingController(WorkspaceState& workspace, QObject* parent)
     : QObject(parent),
+      m_workspace(workspace),
       m_workerThreadPool(std::make_unique<WorkerThreadPool>()),
       m_interactiveQueue(std::make_unique<ProcessingTaskQueue>()) {
   connect(m_workerThreadPool.get(), &WorkerThreadPool::taskResult, this, &ProcessingController::onTaskResult);
@@ -41,7 +42,7 @@ void ProcessingController::cancelPages(const std::set<PageId>& pages) {
 }
 
 void ProcessingController::submitInteractive(const PageInfo& page, const BackgroundTaskPtr& task) {
-  assert(!isBatchInProgress());
+  assert(!m_workspace.inBatch());
   m_interactiveQueue->cancelAndClear();
   m_interactiveQueue->addProcessingTask(page, task);
   const BackgroundTaskPtr taken(m_interactiveQueue->takeForProcessing());
@@ -50,8 +51,9 @@ void ProcessingController::submitInteractive(const PageInfo& page, const Backgro
 }
 
 bool ProcessingController::startBatch(const std::vector<std::pair<PageInfo, BackgroundTaskPtr>>& tasks,
+                                      WorkspaceState::BatchPurpose purpose,
                                       PageInfo* firstSelectedPage) {
-  if (isBatchInProgress() || tasks.empty()) {
+  if (!m_workspace.canEdit() || tasks.empty()) {
     return false;
   }
 
@@ -62,7 +64,7 @@ bool ProcessingController::startBatch(const std::vector<std::pair<PageInfo, Back
   }
 
   BackgroundTaskPtr nextTask(m_batchQueue->takeForProcessing());
-  if (!nextTask) {
+  if (!nextTask || !m_workspace.beginBatch(purpose)) {
     m_batchQueue.reset();
     return false;
   }
@@ -87,6 +89,7 @@ PageInfo ProcessingController::stopBatch() {
   const PageInfo page(m_batchQueue->selectedPage());
   m_batchQueue->cancelAndClear();
   m_batchQueue.reset();
+  m_workspace.endBatch();
   return page;
 }
 
@@ -114,7 +117,7 @@ void ProcessingController::onTaskResult(const BackgroundTaskPtr& task, const Fil
     m_interactiveTasks.erase(interactiveIt);
   }
 
-  if (task->isCancelled() || m_suppressResults) {
+  if (task->isCancelled() || m_workspace.inExport()) {
     if (!interactiveImage.isNull()) {
       emit cancelledInteractiveTask(interactiveImage);
     }
@@ -123,7 +126,7 @@ void ProcessingController::onTaskResult(const BackgroundTaskPtr& task, const Fil
 
   // Refill the worker pool before GUI updates so worker threads stay busy while thumbnails and
   // widgets refresh (and a UI error cannot stall the pool).
-  if (isBatchInProgress() && !m_batchQueue->allProcessed()) {
+  if (m_workspace.inBatch() && !m_batchQueue->allProcessed()) {
     refillBatchWorkerPool();
   }
 
@@ -133,7 +136,7 @@ void ProcessingController::onTaskResult(const BackgroundTaskPtr& task, const Fil
     emit resultReady(result);
   }
 
-  if (isBatchInProgress()) {
+  if (m_workspace.inBatch()) {
     if (m_batchQueue->allProcessed()) {
       emit batchFinished();
       return;

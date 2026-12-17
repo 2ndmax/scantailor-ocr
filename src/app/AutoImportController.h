@@ -19,7 +19,6 @@
 #include "NonCopyable.h"
 #include "PageId.h"
 #include "PageInfo.h"
-#include "PageView.h"
 #include "ScanInsertion.h"
 
 class QShortcut;
@@ -28,7 +27,8 @@ class QWidget;
 class ScanFolderWatcher;
 class ScannerClient;
 class ScannerPanel;
-struct ProjectSession;
+class ThumbnailSequence;
+class WorkspaceState;
 
 /**
  * Coordinates watched-folder auto-import, scanner integration, scan insertion/replacement modes,
@@ -40,15 +40,10 @@ class AutoImportController : public QObject {
 
  public:
   struct Host {
+    WorkspaceState& workspace;
+    ThumbnailSequence& thumbnails;
     QWidget* parentWindow = nullptr;
-    std::function<bool()> isPanelVisible;
-    std::function<bool()> canImportNow;
-    std::function<ProjectSession*()> session;
     std::function<QString()> projectFile;
-    std::function<PageView()> currentView;
-    std::function<PageInfo()> selectionLeader;
-    std::function<std::set<PageId>()> selectedPages;
-    std::function<PageInfo()> firstPage;
     std::function<std::vector<PageInfo>(const std::vector<ImageFileInfo>&, BeforeOrAfter, ImageId)> insertFiles;
     std::function<void(const std::set<PageId>&)> removePages;
     std::function<void(const PageId&, bool ensureVisible)> goToPage;
@@ -76,10 +71,6 @@ class AutoImportController : public QObject {
   void onPagesRemoved();
 
   void importDeferredScans();
-
-  bool isImportingScan() const { return m_importingScan; }
-
-  int& ignoreAnchorSelectionCounter() { return m_ignoreAnchorSelection; }
 
  private slots:
   void autoImportToggled(bool importing);
@@ -119,6 +110,8 @@ class AutoImportController : public QObject {
 
   void removeReplacedScanImages(const std::vector<ImageId>& replacedImages, const std::vector<PageInfo>& insertedPages);
 
+  bool canImportNow() const;
+
   void importScan(const ImageFileInfo& scan);
 
   QString nextScanFilePath() const;
@@ -137,12 +130,8 @@ class AutoImportController : public QObject {
   QString m_importDir;
   /** Scans that arrived while they couldn't be imported (see canImportNow), in their order. */
   std::vector<ImageFileInfo> m_deferredScans;
-  /** Whether importScan() is running; its questions run a nested event loop in which more scans may arrive. */
-  bool m_importingScan = false;
   AutoImportPanel::Mode m_importMode = AutoImportPanel::APPEND;
   ScanInsertionAnchor m_insertAnchor;
-  /** While non-zero, page selections don't move the anchor, e.g. while removing pages. */
-  int m_ignoreAnchorSelection = 0;
 };
 
 #endif  // SCANTAILOR_APP_AUTOIMPORTCONTROLLER_H_

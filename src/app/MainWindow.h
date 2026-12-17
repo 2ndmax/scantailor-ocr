@@ -27,10 +27,9 @@
 #include "ImageId.h"
 #include "NonCopyable.h"
 #include "PageId.h"
-#include "PageView.h"
-#include "ProjectSession.h"
 #include "StatusBarPanel.h"
 #include "ThumbnailSequence.h"
+#include "WorkspaceState.h"
 #include "ui_MainWindow.h"
 
 class AbstractFilter;
@@ -264,29 +263,13 @@ class MainWindow : public QMainWindow, private FilterUiInterface, private Ui::Ma
 
   void updateProjectActions();
 
-  bool isBatchProcessingInProgress() const;
-
-  bool isProjectLoaded() const;
-
-  bool isBelowSelectContent() const;
-
-  bool isBelowSelectContent(int filterIdx) const;
-
-  bool isBelowFixOrientation(int filterIdx) const;
-
-  bool isOutputFilter() const;
-
-  bool isOutputFilter(int filterIdx) const;
-
-  PageView getCurrentView() const;
-
   void updateMainArea();
 
   /** Shows the Export step instead of the current filter. */
   void enterPdfStage();
 
   /** Starts batch processing of the given pages, or of all pages for nullptr. */
-  void startBatchProcessingOf(const std::set<PageId>* pages);
+  void startBatchProcessingOf(const std::set<PageId>* pages, WorkspaceState::BatchPurpose purpose);
 
   /** Removes the Export step from the main area and the options area. */
   void leavePdfStage();
@@ -314,12 +297,6 @@ class MainWindow : public QMainWindow, private FilterUiInterface, private Ui::Ma
 
   /** The folder suggested for importing: the input folder of an empty project, else the one with the most images. */
   QString suggestedImportDirectory() const;
-
-  /**
-   * Whether scans can be added right now: no batch processing, no Export step, no other scan being imported
-   * and no open question about canceling a multi-page selection.
-   */
-  bool canImportScansNow() const;
 
   void invalidateThumbnailsOfImage(const ImageId& imageId);
 
@@ -349,8 +326,8 @@ class MainWindow : public QMainWindow, private FilterUiInterface, private Ui::Ma
 
   QSizeF m_maxLogicalThumbSize;
   int m_deskewHandleDistance = 0;  // As last applied to the image views, in percent.
-  ProjectSession m_session;
-  // What is shown of the steps in m_session.stages; set up together with them.
+  WorkspaceState m_workspace;
+  // Filter widgets are set up with the session.
   // Shared with the thumbnail factories, which may outlive a change of project.
   std::shared_ptr<FilterUiSequence> m_filterUis;
   std::unique_ptr<ThumbnailSequence> m_thumbSequence;
@@ -369,19 +346,10 @@ class MainWindow : public QMainWindow, private FilterUiInterface, private Ui::Ma
   std::unique_ptr<ProcessingIndicationWidget> m_processingIndicationWidget;
   /** The Export step; created when it's first shown, kept while the project is open. */
   std::unique_ptr<ExportView> m_pdfView;
-  /** Whether the Export step is shown. m_curFilter then still refers to the last filter. */
-  bool m_pdfStage = false;
-  /** Whether the Export step is shown again when the current batch processing has finished. */
-  bool m_returnToPdfAfterBatch = false;
-  /** Whether ProjectLifecycleController::closeProjectInteractive() is showing a prompt (pauses auto-import). */
-  bool m_closingPrompt = false;
-  /** Whether PageOperationsController::showInsertFileDialog() is running modal dialogs (defers auto-import). */
-  bool m_insertingFiles = false;
   std::function<bool()> m_checkBeepWhenFinished;
   QObjectCleanupHandler m_optionsWidgetCleanup;
   QObjectCleanupHandler m_imageWidgetCleanup;
   std::unique_ptr<OutOfMemoryDialog> m_outOfMemoryDialog;
-  int m_curFilter;
   SavedMainAreaViewState m_savedMainAreaViewState;
   int m_ignoreSelectionChanges;
   int m_ignorePageOrderingChanges;

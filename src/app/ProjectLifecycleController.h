@@ -18,6 +18,7 @@ class ProjectCreationContext;
 class ProjectOpeningContext;
 class SelectedPage;
 class QWidget;
+class WorkspaceState;
 struct ProjectSession;
 
 /**
@@ -30,10 +31,8 @@ class ProjectLifecycleController : public QObject {
 
  public:
   struct Host {
+    WorkspaceState& workspace;
     QWidget* parentWindow = nullptr;
-    bool* closingPromptFlag = nullptr;
-    std::function<ProjectSession*()> session;
-    std::function<bool()> isProjectLoaded;
     std::function<bool()> isExportRunning;
     std::function<void()> cancelExportAndWait;
     std::function<void(const ProjectSession&, const QString&, const SelectedPage*)> switchToNewProject;

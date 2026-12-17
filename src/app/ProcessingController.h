@@ -17,6 +17,7 @@
 #include "NonCopyable.h"
 #include "PageId.h"
 #include "PageInfo.h"
+#include "WorkspaceState.h"
 
 class ProcessingTaskQueue;
 class WorkerThreadPool;
@@ -30,15 +31,11 @@ class ProcessingController : public QObject {
   Q_OBJECT
 
  public:
-  explicit ProcessingController(QObject* parent = nullptr);
+  explicit ProcessingController(WorkspaceState& workspace, QObject* parent = nullptr);
 
   ~ProcessingController() override;
 
   void shutdown();
-
-  bool isBatchInProgress() const { return m_batchQueue != nullptr; }
-
-  void setSuppressResults(bool suppress) { m_suppressResults = suppress; }
 
   void cancelInteractive();
 
@@ -49,6 +46,7 @@ class ProcessingController : public QObject {
   void submitInteractive(const PageInfo& page, const BackgroundTaskPtr& task);
 
   bool startBatch(const std::vector<std::pair<PageInfo, BackgroundTaskPtr>>& tasks,
+                  WorkspaceState::BatchPurpose purpose,
                   PageInfo* firstSelectedPage = nullptr);
 
   PageInfo stopBatch();
@@ -68,12 +66,12 @@ class ProcessingController : public QObject {
  private:
   void refillBatchWorkerPool();
 
+  WorkspaceState& m_workspace;
   std::unique_ptr<WorkerThreadPool> m_workerThreadPool;
   std::unique_ptr<ProcessingTaskQueue> m_batchQueue;
   std::unique_ptr<ProcessingTaskQueue> m_interactiveQueue;
   // Interactive tasks until their result arrives, with the image they process.
   std::map<BackgroundTaskPtr, ImageId> m_interactiveTasks;
-  bool m_suppressResults = false;
 };
 
 #endif  // SCANTAILOR_APP_PROCESSINGCONTROLLER_H_

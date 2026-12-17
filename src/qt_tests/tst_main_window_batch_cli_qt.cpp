@@ -161,8 +161,8 @@ class ModalDialogWatchdog : public QObject {
                    "Failed to invoke startBatchProcessing for Margins", __FILE__, __LINE__)) {
     return false;
   }
-  // MainWindow::startBatchProcessingOf() disables the filter list before it hands out the
-  // tasks. The results arrive in the GUI thread, and MainWindow::filterResult() enables the
+  // MainWindow::startBatchProcessingOf() disables the filter list once the batch starts.
+  // The results arrive in the GUI thread, and MainWindow::filterResult() enables the
   // list again through stopBatchProcessing() only once all pages are processed, however many
   // run at the same time.
   if (!checkOrFail(!filterList->isEnabled(), "Batch processing did not start", __FILE__, __LINE__)) {

@@ -27,10 +27,9 @@
 #include "PartlyAddedFilesMessage.h"
 #include "ProjectFiles.h"
 #include "ProjectPages.h"
-#include "ProjectSession.h"
-#include "ScopedIncDec.h"
 #include "SmartFilenameOrdering.h"
 #include "ThumbnailSequence.h"
+#include "WorkspaceState.h"
 #include "ui_RemovePagesDialog.h"
 
 namespace {
@@ -69,7 +68,7 @@ PageOperationsController::~PageOperationsController() = default;
 void PageOperationsController::showPageContextMenu(const PageInfo& pageInfo_,
                                                    const QPoint& screenPos,
                                                    const bool selected) {
-  if (m_host.isBatchProcessingInProgress()) {
+  if (!m_host.workspace.canEdit()) {
     return;
   }
   // Make a copy to prevent it from being invalidated.
@@ -93,9 +92,8 @@ void PageOperationsController::showPageContextMenu(const PageInfo& pageInfo_,
   // Selecting by pattern, relative to the page clicked. The pages can then be adjusted with
   // Ctrl and Shift, and "Apply to ..." offers them as the selected pages.
   const PageId& pageId = pageInfo.id();
-  const PageSequence pages = m_host.allPages();
-  ThumbnailSequence* thumbSeq = m_host.thumbSequence();
-  const std::set<PageId> selection = thumbSeq->selectedItems();
+  const PageSequence pages = m_host.thumbnails.toPageSequence();
+  const std::set<PageId> selection = m_host.thumbnails.selectedItems();
   const bool pageSelected = selection.count(pageId) != 0;
   const bool oddPage = (pages.pageNo(pageId) % 2) == 0;
 
@@ -119,24 +117,24 @@ void PageOperationsController::showPageContextMenu(const PageInfo& pageInfo_,
   } else if (action == insAfter) {
     showInsertFileDialog(AFTER, pageInfo.imageId());
   } else if (action == remove) {
-    showRemovePagesDialog(thumbSeq->selectedItems());
+    showRemovePagesDialog(m_host.thumbnails.selectedItems());
   } else if (action == selectAll) {
-    thumbSeq->selectPages(pages.selectAll(), pageId);
+    m_host.thumbnails.selectPages(pages.selectAll(), pageId);
   } else if (action == selectFollowers) {
-    thumbSeq->selectPages(pages.selectPagePlusFollowers(pageId), pageId);
+    m_host.thumbnails.selectPages(pages.selectPagePlusFollowers(pageId), pageId);
   } else if (action == selectEveryOther) {
-    thumbSeq->selectPages(pages.selectEveryOther(pageId), pageId);
+    m_host.thumbnails.selectPages(pages.selectEveryOther(pageId), pageId);
   } else if (action == selectThisEveryOther) {
-    thumbSeq->selectPages(pages.selectThisPageAndFollowingEveryOther(pageId), pageId);
+    m_host.thumbnails.selectPages(pages.selectThisPageAndFollowingEveryOther(pageId), pageId);
   } else if (action == selectEveryOtherSelected) {
-    thumbSeq->selectPages(pages.selectEveryOtherInSubset(pageId, selection), pageId);
+    m_host.thumbnails.selectPages(pages.selectEveryOtherInSubset(pageId, selection), pageId);
   } else if (action == selectThisOnly) {
-    thumbSeq->selectPages({pageId}, pageId);
+    m_host.thumbnails.selectPages({pageId}, pageId);
   }
 }
 
 void PageOperationsController::showPastLastPageContextMenu(const QPoint& screenPos) {
-  if (!m_host.isProjectLoaded()) {
+  if (!m_host.workspace.canEdit()) {
     return;
   }
 
@@ -163,7 +161,8 @@ QStringList PageOperationsController::selectFilesToInsert(const ImageId& existin
   auto dialog
       = std::make_unique<QFileDialog>(m_host.parentWindow, tr("Files to Insert"), insertFileDialogDir(existing));
   dialog->setFileMode(QFileDialog::ExistingFiles);
-  dialog->setProxyModel(new InsertFileProxyModel(auto_import_utils::projectImagePathKeys(*m_host.session()->pages)));
+  dialog->setProxyModel(
+      new InsertFileProxyModel(auto_import_utils::projectImagePathKeys(*m_host.workspace.session().pages)));
   dialog->setNameFilter(tr("Images not in project (%1)")
                             .arg("*.png *.tiff *.tif *.jpeg *.jpg *.jp2 *.j2k *.j2c *.jpc *.jpf *.jpx *.jph *.jhc"));
   // XXX: Adding individual pages from a multi-page TIFF where
@@ -229,14 +228,12 @@ bool PageOperationsController::loadInsertImageFiles(const QStringList& files, st
 }
 
 void PageOperationsController::showInsertFileDialog(BeforeOrAfter beforeOrAfter, const ImageId& existing) {
-  if (m_host.isBatchProcessingInProgress() || !m_host.isProjectLoaded()) {
+  if (!m_host.workspace.canEdit()) {
     return;
   }
-  *m_host.insertingFilesFlag = true;
-  const auto insertGuard = qScopeGuard([this]() {
-    *m_host.insertingFilesFlag = false;
-    m_host.importDeferredScans();
-  });
+  // Release the pause before draining scans, including on early returns.
+  const auto insertGuard = qScopeGuard([this] { m_host.importDeferredScans(); });
+  const auto pause = m_host.workspace.pauseImports();
 
   const QStringList files = selectFilesToInsert(existing);
   if (files.isEmpty()) {
@@ -251,9 +248,8 @@ void PageOperationsController::showInsertFileDialog(BeforeOrAfter beforeOrAfter,
   // Actually insert the new pages, in the order of the file names.
   insertImageFiles(newFiles, beforeOrAfter, existing);
   if (!newFiles.empty()) {
-    ThumbnailSequence* thumbSeq = m_host.thumbSequence();
-    if (thumbSeq->selectionLeader().isNull()) {
-      m_host.goToPage(thumbSeq->firstPage().id());
+    if (m_host.thumbnails.selectionLeader().isNull()) {
+      m_host.goToPage(m_host.thumbnails.firstPage().id());
     }
     m_host.updateAutoImportPanel();
   }
@@ -264,14 +260,13 @@ std::vector<PageInfo> PageOperationsController::insertImageFiles(const std::vect
                                                                  const BeforeOrAfter beforeOrAfter,
                                                                  ImageId existing) {
   const std::vector<PageInfo> pages
-      = m_host.session()->insertImageFiles(files, beforeOrAfter, existing, m_host.currentView());
+      = m_host.workspace.session().insertImageFiles(files, beforeOrAfter, existing, m_host.workspace.currentView());
   std::vector<PageInfo> insertionOrder(pages);
   if (beforeOrAfter == BEFORE) {
     std::reverse(insertionOrder.begin(), insertionOrder.end());
   }
-  ThumbnailSequence* thumbSeq = m_host.thumbSequence();
   for (const PageInfo& pageInfo : insertionOrder) {
-    thumbSeq->insert(pageInfo, beforeOrAfter, existing);
+    m_host.thumbnails.insert(pageInfo, beforeOrAfter, existing);
     existing = pageInfo.imageId();
   }
   return pages;
@@ -296,13 +291,12 @@ void PageOperationsController::showRemovePagesDialog(const std::set<PageId>& pag
 
 void PageOperationsController::removeFromProject(const std::set<PageId>& pages) {
   // The selection moves on from the removed pages without the user choosing a page.
-  const ScopedIncDec<int> anchorGuard(m_host.ignoreAnchorSelectionCounter());
+  const auto anchorGuard = m_host.workspace.keepScanAnchor();
   m_host.cancelPages(pages);
 
-  m_host.session()->removePages(pages, true);
+  m_host.workspace.session().removePages(pages, true);
 
-  ThumbnailSequence* thumbSeq = m_host.thumbSequence();
-  const PageSequence itemsInOrder = thumbSeq->toPageSequence();
+  const PageSequence itemsInOrder = m_host.thumbnails.toPageSequence();
   std::set<PageId> newSelection;
 
   if (itemsInOrder.numPages() > 0) {
@@ -317,24 +311,24 @@ void PageOperationsController::removeFromProject(const std::set<PageId>& pages) 
 
       if (!wasDeleted) {
         if (selectFirstNonDeleted) {
-          thumbSeq->setSelection(id);
+          m_host.thumbnails.setSelection(id);
           newSelection.insert(id);
           break;
         }
         lastNonDeleted = id;
       } else if (!selectFirstNonDeleted && !lastNonDeleted.isNull()) {
-        thumbSeq->setSelection(lastNonDeleted);
+        m_host.thumbnails.setSelection(lastNonDeleted);
         newSelection.insert(lastNonDeleted);
         break;
       }
     }
 
-    thumbSeq->removePages(pages);
+    m_host.thumbnails.removePages(pages);
 
     if (newSelection.empty()) {
       // fallback to old behaviour
-      if (thumbSeq->selectionLeader().isNull()) {
-        thumbSeq->setSelection(thumbSeq->firstPage().id());
+      if (m_host.thumbnails.selectionLeader().isNull()) {
+        m_host.thumbnails.setSelection(m_host.thumbnails.firstPage().id());
       }
     }
   }

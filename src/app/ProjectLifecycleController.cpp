@@ -22,9 +22,9 @@
 #include "ProjectOpeningContext.h"
 #include "ProjectPages.h"
 #include "ProjectProfile.h"
-#include "ProjectSession.h"
 #include "RecentProjects.h"
 #include "RelinkingDialog.h"
+#include "WorkspaceState.h"
 
 ProjectLifecycleController::ProjectLifecycleController(Host host, QObject* parent)
     : QObject(parent), m_host(std::move(host)) {
@@ -146,7 +146,7 @@ bool ProjectLifecycleController::saveProjectAs() {
 }
 
 bool ProjectLifecycleController::saveProjectWithFeedback(const QString& projectFile) {
-  if (!m_host.session()->write(projectFile)) {
+  if (!m_host.workspace.session().write(projectFile)) {
     QMessageBox::warning(m_host.parentWindow, tr("Error"),
                          tr("Unable to save the project file \"%1\". Check write permissions and available disk space.")
                              .arg(QDir::toNativeSeparators(projectFile)));
@@ -286,7 +286,7 @@ bool ProjectLifecycleController::promptAndSaveBeforeClose() {
 }
 
 bool ProjectLifecycleController::resolveDirtyProjectBeforeClose() {
-  if (!m_projectFile.isEmpty() && m_host.session()->matchesFile(m_projectFile)) {
+  if (!m_projectFile.isEmpty() && m_host.workspace.session().matchesFile(m_projectFile)) {
     // The project hasn't really changed.
     return true;
   }
@@ -294,16 +294,15 @@ bool ProjectLifecycleController::resolveDirtyProjectBeforeClose() {
 }
 
 bool ProjectLifecycleController::closeProjectInteractive(QString* closedProjectFile) {
-  if (!m_host.isProjectLoaded()) {
+  if (!m_host.workspace.session().isLoaded()) {
     return true;
   }
 
   const bool autoSaveWasActive = m_autoSaveTimer.isActive();
   m_autoSaveTimer.stop();
-  *m_host.closingPromptFlag = true;
+  const auto pause = m_host.workspace.pauseImports();
   bool closed = false;
   const auto promptGuard = qScopeGuard([this, autoSaveWasActive, &closed]() {
-    *m_host.closingPromptFlag = false;
     if (!closed) {
       if (autoSaveWasActive) {
         updateAutoSaveTimer();
@@ -331,7 +330,7 @@ void ProjectLifecycleController::closeProjectWithoutSaving() {
 }
 
 void ProjectLifecycleController::showRelinkingDialog() {
-  if (!m_host.isProjectLoaded()) {
+  if (!m_host.workspace.session().isLoaded()) {
     return;
   }
 
@@ -339,9 +338,9 @@ void ProjectLifecycleController::showRelinkingDialog() {
   dialog->setAttribute(Qt::WA_DeleteOnClose);
   dialog->setWindowModality(Qt::WindowModal);
 
-  const ProjectSession* session = m_host.session();
-  session->pages->listRelinkablePaths(dialog->pathCollector());
-  dialog->pathCollector()(RelinkablePath(session->outFileNameGen.outDir(), RelinkablePath::Dir));
+  const auto& session = m_host.workspace.session();
+  session.pages->listRelinkablePaths(dialog->pathCollector());
+  dialog->pathCollector()(RelinkablePath(session.outFileNameGen.outDir(), RelinkablePath::Dir));
 
   connect(dialog, &QDialog::accepted, this, [this, dialog]() { m_host.performRelinking(dialog->relinker()); });
 

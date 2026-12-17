@@ -29,6 +29,7 @@ set(app_lib_sources
     AutoImportPanel.cpp AutoImportPanel.h
     AutoImportUtils.cpp AutoImportUtils.h
     PageOperationsController.cpp PageOperationsController.h
+    WorkspaceState.cpp WorkspaceState.h
     ProcessingController.cpp ProcessingController.h
     ProjectLifecycleController.cpp ProjectLifecycleController.h
     ScanFolderWatcher.cpp ScanFolderWatcher.h

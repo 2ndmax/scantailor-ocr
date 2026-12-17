@@ -19,11 +19,10 @@
 #include "PageId.h"
 #include "PageInfo.h"
 #include "PageSequence.h"
-#include "PageView.h"
 
 class QWidget;
 class ThumbnailSequence;
-struct ProjectSession;
+class WorkspaceState;
 
 /**
  * Coordinates interactive page insertion, removal, and thumbnail context menus
@@ -35,19 +34,13 @@ class PageOperationsController : public QObject {
 
  public:
   struct Host {
+    WorkspaceState& workspace;
+    ThumbnailSequence& thumbnails;
     QWidget* parentWindow = nullptr;
     QWidget* thumbView = nullptr;
-    bool* insertingFilesFlag = nullptr;
-    std::function<ProjectSession*()> session;
-    std::function<ThumbnailSequence*()> thumbSequence;
-    std::function<bool()> isProjectLoaded;
-    std::function<bool()> isBatchProcessingInProgress;
     std::function<QString()> projectFile;
-    std::function<PageView()> currentView;
-    std::function<PageSequence()> allPages;
     std::function<void(const PageId&)> goToPage;
     std::function<void(const std::set<PageId>&)> cancelPages;
-    std::function<int&()> ignoreAnchorSelectionCounter;
     std::function<void()> onPagesRemoved;
     std::function<void()> updateMainArea;
     std::function<void()> updateAutoImportPanel;
