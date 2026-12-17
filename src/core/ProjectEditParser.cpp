@@ -121,6 +121,12 @@ class PatchFields {
 
   void allow(const QString& key) { m_unknown.removeOne(key); }
 
+  void allowAll(std::initializer_list<const char*> keys) {
+    for (const char* key : keys) {
+      allow(QLatin1String(key));
+    }
+  }
+
   void read(const QString& key, std::optional<bool>& dst) {
     if (!take(key)) {
       return;
@@ -203,12 +209,37 @@ class PatchFields {
   void choice(const QString& key,
               std::optional<T>& dst,
               const project_json::Choice<T> (&choices)[N],
-              std::initializer_list<T> allowed = {}) {
+              std::initializer_list<T> allowed = {},
+              const QString& invalidLabel = QStringLiteral("value")) {
     custom(key, [&](const QJsonValue& value, const QString& ctx, QString* error) {
       T result{};
-      if (parseChoiceValue(value, ctx, choices, QStringLiteral("value"), &result, error, allowed)) {
+      if (parseChoiceValue(value, ctx, choices, invalidLabel, &result, error, allowed)) {
         dst = result;
       }
+    });
+  }
+
+  void autoManual(const QString& key, std::optional<AutoManualMode>& dst) {
+    custom(key, [&](const QJsonValue& value, const QString& ctx, QString* error) {
+      AutoManualMode mode = MODE_AUTO;
+      if (parseAutoManualMode(value, ctx, &mode, error)) {
+        dst = mode;
+      }
+    });
+  }
+
+  void symmetricRange(const QString& key, std::optional<double>& dst, const double maxAbs) {
+    custom(key, [&](const QJsonValue& val, const QString& fieldCtx, QString* error) {
+      if (!val.isDouble()) {
+        *error = QStringLiteral("%1 must be a number.").arg(fieldCtx);
+        return;
+      }
+      const double value = val.toDouble();
+      if (!std::isfinite(value) || (value < -maxAbs) || (value > maxAbs)) {
+        *error = QStringLiteral("%1 must be within [-%2, %2].").arg(fieldCtx).arg(maxAbs);
+        return;
+      }
+      dst = value;
     });
   }
 
@@ -270,6 +301,35 @@ class PatchFields {
   QString m_error;
 };
 
+template <typename Fn>
+bool readPatchSection(const QJsonObject& obj,
+                      const QString& context,
+                      const QString& key,
+                      Fn&& fn,
+                      QString* error) {
+  if (!obj.contains(key)) {
+    return true;
+  }
+  const QString subCtx = context.isEmpty() ? key : (context + QLatin1Char('.') + key);
+  if (!obj[key].isObject()) {
+    *error = QStringLiteral("%1 must be an object.").arg(subCtx);
+    return false;
+  }
+  return fn(obj[key].toObject(), subCtx);
+}
+
+bool rejectBothKeys(const QJsonObject& obj,
+                    const QString& keyA,
+                    const QString& keyB,
+                    const QString& errorMessage,
+                    QString* error) {
+  if (obj.contains(keyA) && obj.contains(keyB)) {
+    *error = errorMessage;
+    return false;
+  }
+  return true;
+}
+
 bool parseOptionalSizeMM(const QJsonObject& obj,
                          const QString& ctx,
                          const QString& key,
@@ -286,8 +346,7 @@ bool parseOptionalSizeMM(const QJsonObject& obj,
   }
   const QJsonObject sz = obj[key].toObject();
   PatchFields fields(sz, fieldCtx);
-  fields.allow(QStringLiteral("width"));
-  fields.allow(QStringLiteral("height"));
+  fields.allowAll({"width", "height"});
   if (!fields.checkUnknown(error)) {
     return false;
   }
@@ -565,33 +624,29 @@ bool parseFixOrientationPatch(const QJsonObject& obj,
                               const bool isDefaults,
                               std::optional<ProjectEditApplier::FixOrientationPatch>* out,
                               QString* error) {
-  if (!obj.contains(QStringLiteral("fixOrientation"))) {
-    return true;
-  }
-  const QString foCtx = context + QStringLiteral(".fixOrientation");
-  if (!obj["fixOrientation"].isObject()) {
-    *error = QStringLiteral("%1 must be an object.").arg(foCtx);
-    return false;
-  }
-  const QJsonObject fo = obj["fixOrientation"].toObject();
-  ProjectEditApplier::FixOrientationPatch patch;
-  PatchFields fields(fo, foCtx);
-  fields.custom(QStringLiteral("rotation"), [&](const QJsonValue& val, const QString& fieldCtx, QString* err) {
-    const auto deg = integerInRange(val, 0, 270);
-    if (!deg || (*deg % 90 != 0)) {
-      *err = QStringLiteral("%1 must be 0, 90, 180 or 270.").arg(fieldCtx);
-      return;
-    }
-    patch.rotationDeg = deg;
-  });
-  if (!isDefaults) {
-    readGroup(fields, "trim", patch.trim, project_json::trimFields);
-  }
-  if (!fields.valid(error)) {
-    return false;
-  }
-  *out = patch;
-  return true;
+  return readPatchSection(
+      obj, context, QStringLiteral("fixOrientation"),
+      [&](const QJsonObject& fo, const QString& foCtx) {
+        ProjectEditApplier::FixOrientationPatch patch;
+        PatchFields fields(fo, foCtx);
+        fields.custom(QStringLiteral("rotation"), [&](const QJsonValue& val, const QString& fieldCtx, QString* err) {
+          const auto deg = integerInRange(val, 0, 270);
+          if (!deg || (*deg % 90 != 0)) {
+            *err = QStringLiteral("%1 must be 0, 90, 180 or 270.").arg(fieldCtx);
+            return;
+          }
+          patch.rotationDeg = deg;
+        });
+        if (!isDefaults) {
+          readGroup(fields, "trim", patch.trim, project_json::trimFields);
+        }
+        if (!fields.valid(error)) {
+          return false;
+        }
+        *out = patch;
+        return true;
+      },
+      error);
 }
 
 bool parseSplitLineSpec(const QJsonValue& sl,
@@ -611,8 +666,7 @@ bool parseSplitLineSpec(const QJsonValue& sl,
   if (sl.isObject()) {
     const QJsonObject slObj = sl.toObject();
     PatchFields fields(slObj, context);
-    fields.allow(QStringLiteral("p1"));
-    fields.allow(QStringLiteral("p2"));
+    fields.allowAll({"p1", "p2"});
     if (!fields.checkUnknown(error)) {
       return false;
     }
@@ -675,72 +729,44 @@ bool parsePageSplitPatch(const QJsonObject& obj,
                          const bool isDefaults,
                          std::optional<ProjectEditApplier::PageSplitPatch>* out,
                          QString* error) {
-  if (!obj.contains(QStringLiteral("pageSplit"))) {
-    return true;
-  }
-  const QString psCtx = context + QStringLiteral(".pageSplit");
-  if (!obj["pageSplit"].isObject()) {
-    *error = QStringLiteral("%1 must be an object.").arg(psCtx);
-    return false;
-  }
-  const QJsonObject ps = obj["pageSplit"].toObject();
-  ProjectEditApplier::PageSplitPatch patch;
-  PatchFields fields(ps, psCtx);
-  fields.custom(QStringLiteral("layoutType"), [&](const QJsonValue& val, const QString& fieldCtx, QString* err) {
-    page_split::LayoutType lt = page_split::AUTO_LAYOUT_TYPE;
-    if (parseChoiceValue(val, fieldCtx, project_json::layouts, QStringLiteral("layoutType"), &lt, err)) {
-      patch.layoutType = lt;
-    }
-  });
-  fields.choice(QStringLiteral("detectionMethod"), patch.detectionMethod, project_json::splitDetection);
-  if (!isDefaults) {
-    fields.custom(QStringLiteral("mode"), [&](const QJsonValue& val, const QString& fieldCtx, QString* err) {
-      AutoManualMode m = MODE_AUTO;
-      if (parseAutoManualMode(val, fieldCtx, &m, err)) {
-        patch.mode = m;
-      }
-    });
-    fields.custom(QStringLiteral("splitLine"), [&](const QJsonValue& val, const QString& fieldCtx, QString* err) {
-      ProjectEditApplier::SplitLineSpec spec;
-      if (parseSplitLineSpec(val, fieldCtx, &spec, err)) {
-        patch.splitLines.push_back(spec);
-      }
-    });
-    fields.custom(QStringLiteral("splitLines"), [&](const QJsonValue& val, const QString& fieldCtx, QString* err) {
-      parseSplitLinesArray(val, fieldCtx, &patch.splitLines, err);
-    });
-  }
-  if (!fields.checkUnknown(error)) {
-    return false;
-  }
-  if (!isDefaults && ps.contains(QStringLiteral("splitLine")) && ps.contains(QStringLiteral("splitLines"))) {
-    *error
-        = QStringLiteral("Contradiction in %1.pageSplit: use either splitLine or splitLines, not both.").arg(context);
-    return false;
-  }
-  if (!fields.valid(error) || !validatePageSplitPatch(patch, context, error)) {
-    return false;
-  }
-  *out = std::move(patch);
-  return true;
-}
-
-bool parseDeskewAngle(const QJsonValue& val,
-                      const QString& fieldCtx,
-                      const double maxAbs,
-                      std::optional<double>* out,
-                      QString* error) {
-  if (!val.isDouble()) {
-    *error = QStringLiteral("%1 must be a number.").arg(fieldCtx);
-    return false;
-  }
-  const double angle = val.toDouble();
-  if (!std::isfinite(angle) || (angle < -maxAbs) || (angle > maxAbs)) {
-    *error = QStringLiteral("%1 must be within [-%2, %2].").arg(fieldCtx).arg(maxAbs);
-    return false;
-  }
-  *out = angle;
-  return true;
+  return readPatchSection(
+      obj, context, QStringLiteral("pageSplit"),
+      [&](const QJsonObject& ps, const QString& psCtx) {
+        ProjectEditApplier::PageSplitPatch patch;
+        PatchFields fields(ps, psCtx);
+        fields.choice(QStringLiteral("layoutType"), patch.layoutType, project_json::layouts, {},
+                      QStringLiteral("layoutType"));
+        fields.choice(QStringLiteral("detectionMethod"), patch.detectionMethod, project_json::splitDetection);
+        if (!isDefaults) {
+          fields.autoManual(QStringLiteral("mode"), patch.mode);
+          fields.custom(QStringLiteral("splitLine"), [&](const QJsonValue& val, const QString& fieldCtx, QString* err) {
+            ProjectEditApplier::SplitLineSpec spec;
+            if (parseSplitLineSpec(val, fieldCtx, &spec, err)) {
+              patch.splitLines.push_back(spec);
+            }
+          });
+          fields.custom(QStringLiteral("splitLines"), [&](const QJsonValue& val, const QString& fieldCtx, QString* err) {
+            parseSplitLinesArray(val, fieldCtx, &patch.splitLines, err);
+          });
+        }
+        if (!fields.checkUnknown(error)) {
+          return false;
+        }
+        if (!isDefaults
+            && !rejectBothKeys(
+                ps, QStringLiteral("splitLine"), QStringLiteral("splitLines"),
+                QStringLiteral("Contradiction in %1.pageSplit: use either splitLine or splitLines, not both.")
+                    .arg(context),
+                error)) {
+          return false;
+        }
+        if (!fields.valid(error) || !validatePageSplitPatch(patch, context, error)) {
+          return false;
+        }
+        *out = std::move(patch);
+        return true;
+      },
+      error);
 }
 
 bool parseDeskewPatch(const QJsonObject& obj,
@@ -748,53 +774,37 @@ bool parseDeskewPatch(const QJsonObject& obj,
                       const bool isDefaults,
                       ProjectEditApplier::StepPatches* out,
                       QString* error) {
-  if (!obj.contains(QStringLiteral("deskew"))) {
-    return true;
-  }
-  const QString dkCtx = context + QStringLiteral(".deskew");
-  if (!obj["deskew"].isObject()) {
-    *error = QStringLiteral("%1 must be an object.").arg(dkCtx);
-    return false;
-  }
-  const QJsonObject dk = obj["deskew"].toObject();
-  ProjectEditApplier::DeskewPatch patch;
-  PatchFields fields(dk, dkCtx);
-  fields.custom(QStringLiteral("mode"), [&](const QJsonValue& val, const QString& fieldCtx, QString* err) {
-    AutoManualMode m = MODE_AUTO;
-    if (parseAutoManualMode(val, fieldCtx, &m, err)) {
-      patch.mode = m;
-    }
-  });
-  fields.custom(QStringLiteral("angleDeg"), [&](const QJsonValue& val, const QString& fieldCtx, QString* err) {
-    parseDeskewAngle(val, fieldCtx, deskew::MAX_DESKEW_ANGLE_DEG, &patch.angleDegGui, err);
-  });
-  fields.custom(QStringLiteral("obliqueMode"), [&](const QJsonValue& val, const QString& fieldCtx, QString* err) {
-    AutoManualMode om = MODE_AUTO;
-    if (parseAutoManualMode(val, fieldCtx, &om, err)) {
-      patch.obliqueMode = om;
-    }
-  });
-  if (!isDefaults) {
-    fields.custom(QStringLiteral("obliqueDeg"), [&](const QJsonValue& val, const QString& fieldCtx, QString* err) {
-      parseDeskewAngle(val, fieldCtx, deskew::MAX_OBLIQUE_ANGLE_DEG, &patch.obliqueDeg, err);
-    });
-  }
-  fields.choice(QStringLiteral("detection"), patch.detection, project_json::deskewDetection);
-  if (!fields.valid(error)) {
-    return false;
-  }
-  // Intra-entry contradiction checks (D-18)
-  if (patch.mode && (*patch.mode == MODE_AUTO) && patch.angleDegGui) {
-    *error = QStringLiteral("Contradiction in %1.deskew: mode \"auto\" cannot be combined with angleDeg.").arg(context);
-    return false;
-  }
-  if (patch.obliqueMode && (*patch.obliqueMode == MODE_AUTO) && patch.obliqueDeg) {
-    *error = QStringLiteral("Contradiction in %1.deskew: obliqueMode \"auto\" cannot be combined with obliqueDeg.")
-                 .arg(context);
-    return false;
-  }
-  out->deskew = patch;
-  return true;
+  return readPatchSection(
+      obj, context, QStringLiteral("deskew"),
+      [&](const QJsonObject& dk, const QString& dkCtx) {
+        ProjectEditApplier::DeskewPatch patch;
+        PatchFields fields(dk, dkCtx);
+        fields.autoManual(QStringLiteral("mode"), patch.mode);
+        fields.symmetricRange(QStringLiteral("angleDeg"), patch.angleDegGui, deskew::MAX_DESKEW_ANGLE_DEG);
+        fields.autoManual(QStringLiteral("obliqueMode"), patch.obliqueMode);
+        if (!isDefaults) {
+          fields.symmetricRange(QStringLiteral("obliqueDeg"), patch.obliqueDeg, deskew::MAX_OBLIQUE_ANGLE_DEG);
+        }
+        fields.choice(QStringLiteral("detection"), patch.detection, project_json::deskewDetection);
+        if (!fields.valid(error)) {
+          return false;
+        }
+        // Intra-entry contradiction checks (D-18)
+        if (patch.mode && (*patch.mode == MODE_AUTO) && patch.angleDegGui) {
+          *error = QStringLiteral("Contradiction in %1.deskew: mode \"auto\" cannot be combined with angleDeg.")
+                       .arg(context);
+          return false;
+        }
+        if (patch.obliqueMode && (*patch.obliqueMode == MODE_AUTO) && patch.obliqueDeg) {
+          *error = QStringLiteral(
+                       "Contradiction in %1.deskew: obliqueMode \"auto\" cannot be combined with obliqueDeg.")
+                       .arg(context);
+          return false;
+        }
+        out->deskew = patch;
+        return true;
+      },
+      error);
 }
 
 bool validateSelectContentPatch(const ProjectEditApplier::SelectContentPatch& patch,
@@ -819,108 +829,75 @@ bool parseSelectContentPatch(const QJsonObject& obj,
                              const bool isDefaults,
                              ProjectEditApplier::StepPatches* out,
                              QString* error) {
-  if (!obj.contains(QStringLiteral("selectContent"))) {
-    return true;
-  }
-  const QString scCtx = context + QStringLiteral(".selectContent");
-  if (!obj["selectContent"].isObject()) {
-    *error = QStringLiteral("%1 must be an object.").arg(scCtx);
-    return false;
-  }
-  const QJsonObject sc = obj["selectContent"].toObject();
-  if (!isDefaults && sc.contains(QStringLiteral("pageRectSize"))) {
-    *error
-        = QStringLiteral("%1.pageRectSize is only valid in defaults.selectContent; use pageRect for pages.").arg(scCtx);
-    return false;
-  }
-  ProjectEditApplier::SelectContentPatch patch;
-  PatchFields fields(sc, scCtx);
-  if (isDefaults) {
-    fields.custom(QStringLiteral("mode"), [&](const QJsonValue& val, const QString& fieldCtx, QString* err) {
-      AutoManualMode m = MODE_AUTO;
-      if (parseAutoManualMode(val, fieldCtx, &m, err)) {
-        patch.mode = m;
-      }
-    });
-    fields.sizeMM(QStringLiteral("pageRectSize"), patch.pageRectSizeMM, false);
-  } else {
-    fields.choice(QStringLiteral("mode"), patch.mode, project_json::modes);
-    fields.rect01(QStringLiteral("contentBox"), patch.contentBoxRel);
-    fields.rect01(QStringLiteral("pageRect"), patch.pageRectRel);
-  }
-  fields.choice(QStringLiteral("pageDetectionMode"), patch.pageDetectionMode, project_json::modes);
-  fields.read(QStringLiteral("fineTuneCorners"), patch.fineTuneCorners);
-  readGroup(fields, "detectionOptions", patch.detectionOptions, project_json::detectionFields);
-  if (!fields.valid(error) || !validateSelectContentPatch(patch, context, error)) {
-    return false;
-  }
-  out->selectContent = patch;
-  return true;
-}
-
-bool parseAlignmentPatch(const QJsonValue& val,
-                         const QString& context,
-                         ProjectEditApplier::AlignmentPatch* out,
-                         QString* error) {
-  if (!val.isObject()) {
-    *error = QStringLiteral("%1.margins.alignment must be an object.").arg(context);
-    return false;
-  }
-  const QJsonObject al = val.toObject();
-  const QString ctx = context + QStringLiteral(".margins.alignment");
-  ProjectEditApplier::AlignmentPatch ap;
-  PatchFields fields(al, ctx);
-  fields.custom(QStringLiteral("vertical"), [&](const QJsonValue& v, const QString&, QString* err) {
-    ap.vertical = project_json::lookup(project_json::vertical, v.toString());
-    if (!ap.vertical) {
-      *err = QStringLiteral("Invalid vertical alignment \"%1\" in %2.").arg(v.toString(), context);
-    }
-  });
-  fields.custom(QStringLiteral("horizontal"), [&](const QJsonValue& v, const QString&, QString* err) {
-    ap.horizontal = project_json::lookup(project_json::horizontal, v.toString());
-    if (!ap.horizontal) {
-      *err = QStringLiteral("Invalid horizontal alignment \"%1\" in %2.").arg(v.toString(), context);
-    }
-  });
-  fields.read(QStringLiteral("null"), ap.isNull);
-  fields.read(QStringLiteral("scaleToFit"), ap.scaleToFit);
-  if (!fields.valid(error)) {
-    return false;
-  }
-  *out = ap;
-  return true;
+  return readPatchSection(
+      obj, context, QStringLiteral("selectContent"),
+      [&](const QJsonObject& sc, const QString& scCtx) {
+        if (!isDefaults && sc.contains(QStringLiteral("pageRectSize"))) {
+          *error = QStringLiteral("%1.pageRectSize is only valid in defaults.selectContent; use pageRect for pages.")
+                       .arg(scCtx);
+          return false;
+        }
+        ProjectEditApplier::SelectContentPatch patch;
+        PatchFields fields(sc, scCtx);
+        if (isDefaults) {
+          fields.autoManual(QStringLiteral("mode"), patch.mode);
+          fields.sizeMM(QStringLiteral("pageRectSize"), patch.pageRectSizeMM, false);
+        } else {
+          fields.choice(QStringLiteral("mode"), patch.mode, project_json::modes);
+          fields.rect01(QStringLiteral("contentBox"), patch.contentBoxRel);
+          fields.rect01(QStringLiteral("pageRect"), patch.pageRectRel);
+        }
+        fields.choice(QStringLiteral("pageDetectionMode"), patch.pageDetectionMode, project_json::modes);
+        fields.read(QStringLiteral("fineTuneCorners"), patch.fineTuneCorners);
+        readGroup(fields, "detectionOptions", patch.detectionOptions, project_json::detectionFields);
+        if (!fields.valid(error) || !validateSelectContentPatch(patch, context, error)) {
+          return false;
+        }
+        out->selectContent = patch;
+        return true;
+      },
+      error);
 }
 
 bool parseMarginsPatch(const QJsonObject& obj,
                        const QString& context,
                        ProjectEditApplier::StepPatches* out,
                        QString* error) {
-  if (!obj.contains(QStringLiteral("margins"))) {
-    return true;
-  }
-  const QString mgCtx = context + QStringLiteral(".margins");
-  if (!obj["margins"].isObject()) {
-    *error = QStringLiteral("%1 must be an object.").arg(mgCtx);
-    return false;
-  }
-  ProjectEditApplier::MarginsPatch patch;
-  PatchFields fields(obj["margins"].toObject(), mgCtx);
-  fields.nonNegative(QStringLiteral("top"), patch.top);
-  fields.nonNegative(QStringLiteral("bottom"), patch.bottom);
-  fields.nonNegative(QStringLiteral("left"), patch.left);
-  fields.nonNegative(QStringLiteral("right"), patch.right);
-  fields.read(QStringLiteral("autoMargins"), patch.autoMargins);
-  fields.custom(QStringLiteral("alignment"), [&](const QJsonValue& v, const QString&, QString* err) {
-    ProjectEditApplier::AlignmentPatch ap;
-    if (parseAlignmentPatch(v, context, &ap, err)) {
-      patch.alignment = ap;
-    }
-  });
-  if (!fields.valid(error)) {
-    return false;
-  }
-  out->margins = patch;
-  return true;
+  return readPatchSection(
+      obj, context, QStringLiteral("margins"),
+      [&](const QJsonObject& mg, const QString& mgCtx) {
+        ProjectEditApplier::MarginsPatch patch;
+        PatchFields fields(mg, mgCtx);
+        fields.nonNegative(QStringLiteral("top"), patch.top);
+        fields.nonNegative(QStringLiteral("bottom"), patch.bottom);
+        fields.nonNegative(QStringLiteral("left"), patch.left);
+        fields.nonNegative(QStringLiteral("right"), patch.right);
+        fields.read(QStringLiteral("autoMargins"), patch.autoMargins);
+        fields.group(QStringLiteral("alignment"), patch.alignment,
+                     [&](PatchFields& sub, ProjectEditApplier::AlignmentPatch& ap) {
+                       sub.custom(QStringLiteral("vertical"), [&](const QJsonValue& v, const QString&, QString* err) {
+                         ap.vertical = project_json::lookup(project_json::vertical, v.toString());
+                         if (!ap.vertical) {
+                           *err = QStringLiteral("Invalid vertical alignment \"%1\" in %2.").arg(v.toString(), context);
+                         }
+                       });
+                       sub.custom(QStringLiteral("horizontal"), [&](const QJsonValue& v, const QString&, QString* err) {
+                         ap.horizontal = project_json::lookup(project_json::horizontal, v.toString());
+                         if (!ap.horizontal) {
+                           *err = QStringLiteral("Invalid horizontal alignment \"%1\" in %2.")
+                                      .arg(v.toString(), context);
+                         }
+                       });
+                       sub.read(QStringLiteral("null"), ap.isNull);
+                       sub.read(QStringLiteral("scaleToFit"), ap.scaleToFit);
+                     });
+        if (!fields.valid(error)) {
+          return false;
+        }
+        out->margins = patch;
+        return true;
+      },
+      error);
 }
 
 void editBlackWhite(output::OutputOptions& o, const std::function<void(output::BlackWhiteOptions&)>& fn) {
@@ -984,62 +961,57 @@ bool parseOutputPatch(const QJsonObject& obj,
                       const bool isDefaults,
                       ProjectEditApplier::StepPatches* out,
                       QString* error) {
-  if (!obj.contains(QStringLiteral("output"))) {
-    return true;
-  }
-  const QString outCtx = context + QStringLiteral(".output");
-  if (!obj["output"].isObject()) {
-    *error = QStringLiteral("%1 must be an object.").arg(outCtx);
-    return false;
-  }
-  const QJsonObject op = obj["output"].toObject();
-  output::Filter::PageSettingsPatch patch;
-  PatchFields fields(op, outCtx);
+  return readPatchSection(
+      obj, context, QStringLiteral("output"),
+      [&](const QJsonObject& op, const QString& outCtx) {
+        output::Filter::PageSettingsPatch patch;
+        PatchFields fields(op, outCtx);
 
-  std::optional<int> dpi, dpiY;
-  fields.read(QStringLiteral("dpi"), dpi, output::OutputOptions::MIN_DPI);
-  fields.read(QStringLiteral("dpiY"), dpiY, output::OutputOptions::MIN_DPI);
-  if (dpi || dpiY) {
-    patch.updates.push_back([dpi, dpiY](output::OutputOptions& o) {
-      o.dpi = Dpi(dpi.value_or(o.dpi.horizontal()), dpiY.value_or(dpi.value_or(o.dpi.vertical())));
-    });
-  }
+        std::optional<int> dpi, dpiY;
+        fields.read(QStringLiteral("dpi"), dpi, output::OutputOptions::MIN_DPI);
+        fields.read(QStringLiteral("dpiY"), dpiY, output::OutputOptions::MIN_DPI);
+        if (dpi || dpiY) {
+          patch.updates.push_back([dpi, dpiY](output::OutputOptions& o) {
+            o.dpi = Dpi(dpi.value_or(o.dpi.horizontal()), dpiY.value_or(dpi.value_or(o.dpi.vertical())));
+          });
+        }
 
-  const auto readDespeckle = [&](const QJsonValue& val, const QString&, QString* err) {
-    double level = 0.0;
-    if (parseDespeckle(val, outCtx, &level, err)) {
-      patch.updates.push_back([level](output::OutputOptions& o) { o.despeckleLevel = level; });
-    }
-  };
-  fields.custom(QStringLiteral("despeckle"), readDespeckle);
-  fields.custom(QStringLiteral("despeckleLevel"), readDespeckle);
+        const auto readDespeckle = [&](const QJsonValue& val, const QString&, QString* err) {
+          double level = 0.0;
+          if (parseDespeckle(val, outCtx, &level, err)) {
+            patch.updates.push_back([level](output::OutputOptions& o) { o.despeckleLevel = level; });
+          }
+        };
+        fields.custom(QStringLiteral("despeckle"), readDespeckle);
+        fields.custom(QStringLiteral("despeckleLevel"), readDespeckle);
 
-  registerColorAndBinarization(fields, &patch);
-  FieldReader<output::OutputOptions> details{fields, patch.updates};
-  project_json::fillingFields(details);
-  registerDewarpingMode(fields, &patch);
-  project_json::dewarpingFields(details);
-  if (!isDefaults) {
-    fields.read(QStringLiteral("blackOnWhite"), patch.blackOnWhite);
-  }
-  project_json::outputDetailFields(details);
+        registerColorAndBinarization(fields, &patch);
+        FieldReader<output::OutputOptions> details{fields, patch.updates};
+        project_json::fillingFields(details);
+        registerDewarpingMode(fields, &patch);
+        project_json::dewarpingFields(details);
+        if (!isDefaults) {
+          fields.read(QStringLiteral("blackOnWhite"), patch.blackOnWhite);
+        }
+        project_json::outputDetailFields(details);
 
-  if (!fields.checkUnknown(error)) {
-    return false;
-  }
-  if (op.contains(QStringLiteral("despeckle")) && op.contains(QStringLiteral("despeckleLevel"))) {
-    *error = QStringLiteral("%1: use either despeckle or despeckleLevel, not both.").arg(outCtx);
-    return false;
-  }
-  if (op.contains(QStringLiteral("dewarping")) && op.contains(QStringLiteral("dewarpingMode"))) {
-    *error = QStringLiteral("%1: use either dewarping or dewarpingMode, not both.").arg(outCtx);
-    return false;
-  }
-  if (!fields.valid(error)) {
-    return false;
-  }
-  out->output = std::move(patch);
-  return true;
+        if (!fields.checkUnknown(error)) {
+          return false;
+        }
+        if (!rejectBothKeys(op, QStringLiteral("despeckle"), QStringLiteral("despeckleLevel"),
+                            QStringLiteral("%1: use either despeckle or despeckleLevel, not both.").arg(outCtx), error)
+            || !rejectBothKeys(op, QStringLiteral("dewarping"), QStringLiteral("dewarpingMode"),
+                               QStringLiteral("%1: use either dewarping or dewarpingMode, not both.").arg(outCtx),
+                               error)) {
+          return false;
+        }
+        if (!fields.valid(error)) {
+          return false;
+        }
+        out->output = std::move(patch);
+        return true;
+      },
+      error);
 }
 
 bool parseStepPatches(const QJsonObject& obj,
@@ -1060,15 +1032,11 @@ bool parseStepPatches(const QJsonObject& obj,
   }
   PatchFields fields(obj, context);
   if (isDefaults) {
-    fields.allow(QStringLiteral("fixOrientation"));
-    fields.allow(QStringLiteral("pageSplit"));
+    fields.allowAll({"fixOrientation", "pageSplit"});
   } else {
     fields.allow(QStringLiteral("pages"));
   }
-  fields.allow(QStringLiteral("deskew"));
-  fields.allow(QStringLiteral("selectContent"));
-  fields.allow(QStringLiteral("margins"));
-  fields.allow(QStringLiteral("output"));
+  fields.allowAll({"deskew", "selectContent", "margins", "output"});
   if (!fields.checkUnknown(error)) {
     return false;
   }
@@ -1229,11 +1197,7 @@ bool ProjectEditApplier::parse(const QByteArray& jsonBytes, Document* doc, QStri
   }
   const QJsonObject root = jdoc.object();
   PatchFields rootFields(root, QStringLiteral("root"));
-  rootFields.allow(QStringLiteral("schemaVersion"));
-  rootFields.allow(QStringLiteral("project"));
-  rootFields.allow(QStringLiteral("defaults"));
-  rootFields.allow(QStringLiteral("imageEdits"));
-  rootFields.allow(QStringLiteral("edits"));
+  rootFields.allowAll({"schemaVersion", "project", "defaults", "imageEdits", "edits"});
   if (!rootFields.checkUnknown(error)) {
     return false;
   }
@@ -1246,31 +1210,19 @@ bool ProjectEditApplier::parse(const QByteArray& jsonBytes, Document* doc, QStri
   Document parsed;
   parsed.schemaVersion = 1;
 
-  if (root.contains(QStringLiteral("project"))) {
-    if (!root["project"].isObject()) {
-      *error = QStringLiteral("project must be an object.");
-      return false;
-    }
-    ProjectPatch pp;
-    if (!parseProjectPatch(root["project"].toObject(), &pp, error)) {
-      return false;
-    }
-    parsed.project = std::move(pp);
-  }
-
-  if (root.contains(QStringLiteral("defaults"))) {
-    if (!root["defaults"].isObject()) {
-      *error = QStringLiteral("defaults must be an object.");
-      return false;
-    }
-    StepPatches def;
-    if (!parseStepPatches(root["defaults"].toObject(), QStringLiteral("defaults"), true, &def, error)) {
-      return false;
-    }
-    parsed.defaults = def;
-  }
-
-  if (!parseEditsArray(root, QStringLiteral("imageEdits"), &parsed.imageEdits, parseImageEditEntry, error)
+  if (!readPatchSection(
+          root, QString(), QStringLiteral("project"),
+          [&](const QJsonObject& obj, const QString&) {
+            return parseProjectPatch(obj, &parsed.project.emplace(), error);
+          },
+          error)
+      || !readPatchSection(
+          root, QString(), QStringLiteral("defaults"),
+          [&](const QJsonObject& obj, const QString& ctx) {
+            return parseStepPatches(obj, ctx, true, &parsed.defaults.emplace(), error);
+          },
+          error)
+      || !parseEditsArray(root, QStringLiteral("imageEdits"), &parsed.imageEdits, parseImageEditEntry, error)
       || !parseEditsArray(root, QStringLiteral("edits"), &parsed.edits, parseEditEntry, error)) {
     return false;
   }

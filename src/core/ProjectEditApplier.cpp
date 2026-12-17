@@ -52,6 +52,20 @@ void assignIfSet(const std::optional<T>& src, T& dst) {
   }
 }
 
+template <typename Transform>
+void applyModeAndValue(const std::optional<double>& value,
+                       const std::optional<AutoManualMode>& patchMode,
+                       double& targetValue,
+                       AutoManualMode& targetMode,
+                       Transform&& transform) {
+  if (value) {
+    targetValue = transform(*value);
+    targetMode = patchMode.value_or(MODE_MANUAL);
+  } else if (patchMode) {
+    targetMode = *patchMode;
+  }
+}
+
 page_layout::Alignment mergeAlignment(page_layout::Alignment base, const ProjectEditApplier::AlignmentPatch& patch) {
   if (patch.vertical) {
     base.setVertical(*patch.vertical);
@@ -194,12 +208,8 @@ void applyDefaultsToDefaultParams(const ProjectEditApplier::StepPatches& default
   }
   if (defaults.deskew) {
     auto& dk = target.deskew;
-    if (defaults.deskew->angleDegGui) {
-      dk.deskewAngleDeg = deskew::spinBoxToDegrees(*defaults.deskew->angleDegGui);
-      dk.mode = defaults.deskew->mode.value_or(MODE_MANUAL);
-    } else if (defaults.deskew->mode) {
-      dk.mode = *defaults.deskew->mode;
-    }
+    applyModeAndValue(defaults.deskew->angleDegGui, defaults.deskew->mode, dk.deskewAngleDeg, dk.mode,
+                      deskew::spinBoxToDegrees);
     if (defaults.deskew->obliqueMode) {
       dk.autoOblique = (*defaults.deskew->obliqueMode == MODE_AUTO);
     }
@@ -382,21 +392,11 @@ void applyDeskewPatch(const ProjectEditApplier::DeskewPatch& dk, const PageId& p
 
   double internalDeg = existing ? existing->deskewAngle() : 0.0;
   AutoManualMode mode = existing ? existing->mode() : MODE_AUTO;
-  if (dk.angleDegGui) {
-    internalDeg = deskew::spinBoxToDegrees(*dk.angleDegGui);
-    mode = dk.mode.value_or(MODE_MANUAL);
-  } else if (dk.mode) {
-    mode = *dk.mode;
-  }
+  applyModeAndValue(dk.angleDegGui, dk.mode, internalDeg, mode, deskew::spinBoxToDegrees);
 
   double oblique = existing ? existing->obliqueAngle() : 0.0;
   AutoManualMode obliqueMode = existing ? existing->obliqueMode() : MODE_AUTO;
-  if (dk.obliqueDeg) {
-    oblique = *dk.obliqueDeg;
-    obliqueMode = dk.obliqueMode.value_or(MODE_MANUAL);
-  } else if (dk.obliqueMode) {
-    obliqueMode = *dk.obliqueMode;
-  }
+  applyModeAndValue(dk.obliqueDeg, dk.obliqueMode, oblique, obliqueMode, [](double v) { return v; });
 
   dkSettings->setPageParams(pid, deskew::Params(internalDeg, oblique, deps, mode, obliqueMode, det));
 }
@@ -636,6 +636,15 @@ void applyEditToPages(const ResolvedPageEdit& edit, StageSequence& stages, Proje
   }
 }
 
+void applyDocumentDefaults(const ProjectEditApplier::Document& doc, DefaultParams& target) {
+  if (doc.project) {
+    applyProjectDefaults(*doc.project, target);
+  }
+  if (doc.defaults) {
+    applyDefaultsToDefaultParams(*doc.defaults, target);
+  }
+}
+
 }  // namespace
 
 void ProjectEditApplier::applyToStartValues(const Document& doc, ProjectProfile& startValues) {
@@ -644,11 +653,8 @@ void ProjectEditApplier::applyToStartValues(const Document& doc, ProjectProfile&
     if (doc.project->layoutDirection) {
       startValues.defaults.pageSplit.pageOrder = *doc.project->layoutDirection;
     }
-    applyProjectDefaults(*doc.project, startValues.defaults);
   }
-  if (doc.defaults) {
-    applyDefaultsToDefaultParams(*doc.defaults, startValues.defaults);
-  }
+  applyDocumentDefaults(doc, startValues.defaults);
 }
 
 bool ProjectEditApplier::applyImageDpisToFiles(const Document& doc,
@@ -706,12 +712,7 @@ bool ProjectEditApplier::applyToSession(const Document& doc,
                                         const bool renameOutputFiles) {
   StageSequence& stages = *session.stages;
   DefaultParams defaults = *stages.defaultParams();
-  if (doc.project) {
-    applyProjectDefaults(*doc.project, defaults);
-  }
-  if (doc.defaults) {
-    applyDefaultsToDefaultParams(*doc.defaults, defaults);
-  }
+  applyDocumentDefaults(doc, defaults);
 
   auto pages = session.pages;
   const auto direction = doc.project ? doc.project->layoutDirection : std::nullopt;
