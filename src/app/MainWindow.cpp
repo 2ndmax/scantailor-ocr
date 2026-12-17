@@ -15,7 +15,6 @@
 #include <QProcess>
 #include <QProgressDialog>
 #include <QResource>
-#include <QScrollArea>
 #include <QScrollBar>
 #include <QStackedLayout>
 #include <QThread>
@@ -34,6 +33,8 @@
 #include "DefaultParamsDialog.h"
 #include "DefaultParamsProvider.h"
 #include "ErrorWidget.h"
+#include "ExportStageController.h"
+#include "ExportView.h"
 #include "FilterOptionsWidget.h"
 #include "FilterUiSequence.h"
 #include "FixDpiDialog.h"
@@ -129,42 +130,6 @@ MainWindow::MainWindow()
   m_thumbSequence = std::make_unique<ThumbnailSequence>(m_maxLogicalThumbSize, viewMode);
 
   setupUi(this);
-  {
-    m_exportDockWidget = new QDockWidget(tr("Export", "dock title"), this);
-    m_exportDockWidget->setObjectName(QStringLiteral("exportDockWidget"));
-    m_exportDockWidget->setMinimumWidth(260);
-    m_exportDockWidget->setFeatures(QDockWidget::DockWidgetFloatable | QDockWidget::DockWidgetMovable);
-    m_exportDockWidget->setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea);
-
-    auto* exportDockContents = new QWidget(m_exportDockWidget);
-    auto* exportDockLayout = new QVBoxLayout(exportDockContents);
-    exportDockLayout->setContentsMargins(0, 0, 0, 0);
-    exportDockLayout->setSpacing(0);
-
-    auto* exportScrollArea = new QScrollArea(exportDockContents);
-    exportScrollArea->setFrameShape(QFrame::NoFrame);
-    exportScrollArea->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    exportScrollArea->setWidgetResizable(true);
-
-    auto* exportPanelHost = new QWidget;
-    m_exportPanelLayout = new QStackedLayout(exportPanelHost);
-    exportScrollArea->setWidget(exportPanelHost);
-    exportDockLayout->addWidget(exportScrollArea);
-    m_exportDockWidget->setWidget(exportDockContents);
-
-    addDockWidget(Qt::RightDockWidgetArea, m_exportDockWidget);
-    m_exportDockWidget->setVisible(false);
-
-    const QFont normalFont = font();
-    QFont boldDockFont = normalFont;
-    boldDockFont.setBold(true);
-    for (QDockWidget* dock : {filterDockWidget, thumbnailsDockWidget, m_exportDockWidget}) {
-      dock->setFont(boldDockFont);
-      if (QWidget* content = dock->widget()) {
-        content->setFont(normalFont);
-      }
-    }
-  }
   setupIcons();
 
   // Owned by this window.
@@ -185,6 +150,18 @@ MainWindow::MainWindow()
   m_mainArea = std::make_unique<MainAreaViewHost>(imageViewFrame);
 
   m_optionsFrameLayout = new QStackedLayout(filterOptions);
+  setupExportStage();
+  {
+    const QFont normalFont = font();
+    QFont boldDockFont = normalFont;
+    boldDockFont.setBold(true);
+    for (QDockWidget* dock : {filterDockWidget, thumbnailsDockWidget, m_exportStage->dockWidget()}) {
+      dock->setFont(boldDockFont);
+      if (QWidget* content = dock->widget()) {
+        content->setFont(normalFont);
+      }
+    }
+  }
   setupProjectLifecycle();
   setupAutoImport();
   setupPageOperations();
@@ -366,7 +343,9 @@ MainWindow::~MainWindow() {
     m_mainArea->detach();
   }
   removeWidgetsFromLayout(m_optionsFrameLayout);
-  removeWidgetsFromLayout(m_exportPanelLayout);
+  if (m_exportStage) {
+    m_exportStage->detach();
+  }
 }
 
 PageSequence MainWindow::allPages() const {
@@ -383,8 +362,7 @@ void MainWindow::switchToNewProject(const ProjectSession& project,
   stopBatchProcessing(CLEAR_MAIN_AREA);
   m_processing->cancelInteractive();
   // The PDF page selection belongs to the project.
-  leavePdfStage();
-  m_pdfView.reset();
+  m_exportStage->reset();
 
   // Importing new scans is always off in a project just opened.
   m_autoImport->stopWatchingAndClear();
@@ -689,7 +667,7 @@ void MainWindow::setOptionsWidget(FilterOptionsWidget* widget, const Ownership o
 
 void MainWindow::setImageWidget(QWidget* widget, const Ownership ownership, DebugImages* debugImages, bool overlay) {
   if ((m_workspace.inBatch() && (widget != m_batchProcessingWidget.get()))
-      || (m_workspace.inExport() && (widget != m_pdfView.get()))) {
+      || (m_workspace.inExport() && (widget != m_exportStage->view()))) {
     if (ownership == TRANSFER_OWNERSHIP) {
       delete widget;
     }
@@ -895,11 +873,11 @@ void MainWindow::filterSelectionChanged(const QItemSelection& selected) {
   m_processing->cancelAll();
 
   if (selected.front().top() == filterList->pdfRow()) {
-    enterPdfStage();
+    m_exportStage->enter();
     return;
   }
   // Coming back from the PDF, m_workspace.filterIndex() is still the filter shown before it.
-  leavePdfStage();
+  m_exportStage->leave();
 
   const int previous = m_workspace.filterIndex();
   const int next = selected.front().top();
@@ -1232,62 +1210,6 @@ void MainWindow::sourceDpiChanged() {
   m_autoImport->updatePanel();
 }
 
-void MainWindow::enterPdfStage() {
-  if (!m_workspace.enterExport()) {
-    return;
-  }
-  setPageNavigationEnabled(false);
-  if (!m_pdfView) {
-    m_pdfView = std::make_unique<ExportView>(m_workspace.session().thumbnailCache,
-                                             m_workspace.session().stages->processingOptions());
-    connect(m_pdfView.get(), &ExportView::runningChanged, this, &MainWindow::pdfExportRunningChanged);
-    connect(m_pdfView.get(), &ExportView::projectOptionsChanged, this, &MainWindow::updateAutoSaveTimer);
-    connect(m_pdfView.get(), &ExportView::outputMissingPagesRequested, this, &MainWindow::outputMissingPages);
-  }
-  // The output files may have changed since the Export step was last shown.
-  const QString& projectFile = m_projectLifecycle->projectFile();
-  m_pdfView->setDefaultBase(
-      project_files::defaultExportBase(projectFile, m_workspace.session().outFileNameGen.outDir()));
-  m_pdfView->setProjectContext(projectFile, m_workspace.session().pages);
-  // The files of the pages are analyzed meanwhile.
-  QApplication::setOverrideCursor(Qt::WaitCursor);
-  auto entries = m_workspace.session().stages->pdfExportPages(*m_workspace.session().pages,
-                                                              m_workspace.session().outFileNameGen);
-  QApplication::restoreOverrideCursor();
-  m_pdfView->setPages(std::move(entries));
-  updateMainArea();
-}
-
-void MainWindow::leavePdfStage() {
-  if (!m_workspace.leaveExport()) {
-    return;
-  }
-  setPageNavigationEnabled(true);
-  // The PDF view and its options are kept, just taken out of the window.
-  removeFilterOptionsWidget();
-  removeWidgetsFromLayout(m_exportPanelLayout);
-  removeImageWidget();
-  m_exportDockWidget->setVisible(false);
-  // Scans that arrived in the step. Not right away: the new step is still being set up.
-  QTimer::singleShot(0, this, [this]() { m_autoImport->importDeferredScans(); });
-}
-
-void MainWindow::outputMissingPages() {
-  if (!m_workspace.inExport() || !m_pdfView || m_pdfView->isRunning()) {
-    return;
-  }
-  // The pages shown as missing or outdated; their files were inspected when the step was shown.
-  std::set<PageId> missing = m_pdfView->pagesToOutput();
-  if (missing.empty()) {
-    return;
-  }
-
-  // Shows the Output step, then processes the missing pages there.
-  filterList->selectRow(StageSequence::outputFilterIdx());
-  startBatchProcessingOf(&missing, WorkspaceState::BatchPurpose::PrepareExport);
-}
-
-
 void MainWindow::setPageNavigationEnabled(const bool enabled) {
   for (QAction* action :
        {actionFirstPage, actionLastPage, actionNextPage, actionPrevPage, actionPrevPageQ, actionNextPageW,
@@ -1541,35 +1463,9 @@ void MainWindow::updateMainArea() {
     filterList->setBatchProcessingPossible(false);
     setImageWidget(m_batchProcessingWidget.get(), KEEP_OWNERSHIP);
   } else if (m_workspace.inExport()) {
-    // The PDF view has its own page list, so the thumbnails dock is replaced by the export dock.
-    filterDockWidget->setVisible(true);
-    thumbnailsDockWidget->setVisible(false);
-    m_exportDockWidget->setVisible(true);
     filterList->setBatchProcessingPossible(false);
     m_statusBarPanel->clear();
-    if (m_optionsFrameLayout->indexOf(m_pdfView->optionsWidget()) == -1) {
-      removeFilterOptionsWidget();
-      m_optionsFrameLayout->addWidget(m_pdfView->optionsWidget());
-    }
-    if (m_exportPanelLayout->indexOf(m_pdfView->rightPanelWidget()) == -1) {
-      removeWidgetsFromLayout(m_exportPanelLayout);
-      m_exportPanelLayout->addWidget(m_pdfView->rightPanelWidget());
-    }
-    if (!m_exportDockInitialWidthApplied && !m_exportDockWidget->isFloating()) {
-      QTimer::singleShot(0, this, [this]() {
-        if (!m_exportDockInitialWidthApplied && m_exportDockWidget->isVisible() && !m_exportDockWidget->isFloating()) {
-          m_exportDockInitialWidthApplied = true;
-          const int referenceWidth = (m_thumbnailsDockInitialWidthApplied && (thumbnailsDockWidget->width() > 0))
-                                         ? thumbnailsDockWidget->width()
-                                         : filterDockWidget->minimumWidth();
-          const int targetWidth = std::max(m_exportDockWidget->minimumWidth(), referenceWidth);
-          resizeDocks({m_exportDockWidget}, {targetWidth}, Qt::Horizontal);
-        }
-      });
-    }
-    if (!m_mainArea->contains(m_pdfView.get())) {
-      setImageWidget(m_pdfView.get(), KEEP_OWNERSHIP);
-    }
+    m_exportStage->showInWindow();
   } else {
     setDockWidgetsVisible(true);
     if (!m_thumbnailsDockInitialWidthApplied && !thumbnailsDockWidget->isFloating()) {
@@ -1653,12 +1549,8 @@ void MainWindow::updateWindowTitle() {
 void MainWindow::setupProjectLifecycle() {
   ProjectLifecycleController::Host host{m_workspace};
   host.parentWindow = this;
-  host.isExportRunning = [this]() { return m_pdfView && m_pdfView->isRunning(); };
-  host.cancelExportAndWait = [this]() {
-    if (m_pdfView) {
-      m_pdfView->cancelAndWait();
-    }
-  };
+  host.isExportRunning = [this]() { return m_exportStage->isRunning(); };
+  host.cancelExportAndWait = [this]() { m_exportStage->cancelAndWait(); };
   host.switchToNewProject
       = [this](const ProjectSession& project, const QString& projectFilePath, const SelectedPage* selectedPage) {
           switchToNewProject(project, projectFilePath, selectedPage);
@@ -1675,6 +1567,32 @@ void MainWindow::setupProjectLifecycle() {
   host.performRelinking = [this](const std::shared_ptr<AbstractRelinker>& relinker) { performRelinking(relinker); };
 
   m_projectLifecycle = std::make_unique<ProjectLifecycleController>(std::move(host), this);
+}
+
+void MainWindow::setupExportStage() {
+  ExportStageController::Host host{this, m_workspace};
+  host.optionsFrameLayout = m_optionsFrameLayout;
+  host.filterDock = filterDockWidget;
+  host.thumbnailsDock = thumbnailsDockWidget;
+  host.dockTitle = tr("Export", "dock title");
+  host.projectFile = [this]() { return m_projectLifecycle->projectFile(); };
+  host.setPageNavigationEnabled = [this](const bool enabled) { setPageNavigationEnabled(enabled); };
+  host.updateMainArea = [this]() { updateMainArea(); };
+  host.removeFilterOptionsWidget = [this]() { removeFilterOptionsWidget(); };
+  host.removeImageWidget = [this]() { removeImageWidget(); };
+  host.mainAreaContains = [this](const QWidget* widget) { return m_mainArea->contains(widget); };
+  host.showInMainArea = [this](QWidget* widget) { setImageWidget(widget, KEEP_OWNERSHIP); };
+  host.onRunningChanged = [this](const bool running) { pdfExportRunningChanged(running); };
+  host.onProjectOptionsChanged = [this]() { updateAutoSaveTimer(); };
+  host.outputMissingPages = [this](const std::set<PageId>& missing) {
+    // Shows the Output step, then processes the missing pages there.
+    filterList->selectRow(StageSequence::outputFilterIdx());
+    startBatchProcessingOf(&missing, WorkspaceState::BatchPurpose::PrepareExport);
+  };
+  host.importDeferredScans = [this]() { m_autoImport->importDeferredScans(); };
+  host.thumbnailsDockInitialWidthApplied = [this]() { return m_thumbnailsDockInitialWidthApplied; };
+
+  m_exportStage = std::make_unique<ExportStageController>(std::move(host), this);
 }
 
 void MainWindow::setupPageOperations() {
@@ -1737,12 +1655,8 @@ void MainWindow::changeEvent(QEvent* event) {
     QMainWindow::changeEvent(event);
     if (event->type() == QEvent::LanguageChange) {
       retranslateUi(this);
-      m_exportDockWidget->setWindowTitle(tr("Export", "dock title"));
+      m_exportStage->retranslate(tr("Export", "dock title"));
       updateWindowTitle();
-      if (m_pdfView && !m_workspace.inExport() && !m_pdfView->isRunning()) {
-        // Its texts are set when it's created; it's created again when it's next shown.
-        m_pdfView.reset();
-      }
     }
   }
 }
@@ -1750,7 +1664,7 @@ void MainWindow::changeEvent(QEvent* event) {
 void MainWindow::setDockWidgetsVisible(bool state) {
   filterDockWidget->setVisible(state);
   thumbnailsDockWidget->setVisible(state);
-  m_exportDockWidget->setVisible(false);
+  m_exportStage->hideDock();
 }
 
 void MainWindow::scaleThumbnails(int scaleFactor) {

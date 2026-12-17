@@ -44,6 +44,7 @@ set(app_lib_sources
     ExportPageModel.cpp ExportPageModel.h
     ExportPageTileDelegate.cpp ExportPageTileDelegate.h
     ExportRunController.cpp ExportRunController.h
+    ExportStageController.cpp ExportStageController.h
     ExportView.cpp ExportView.h
     ExportOptionsPanel.cpp ExportOptionsPanel.h
     PdfCompressionPanel.cpp PdfCompressionPanel.h

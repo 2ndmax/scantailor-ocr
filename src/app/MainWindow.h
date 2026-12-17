@@ -20,7 +20,6 @@
 #include "AbstractCommand.h"
 #include "BackgroundTask.h"
 #include "BeforeOrAfter.h"
-#include "ExportView.h"
 #include "FilterResult.h"
 #include "FilterUiInterface.h"
 #include "ImageFileInfo.h"
@@ -47,6 +46,7 @@ class ImageViewBase;
 class PageInfo;
 class QStackedLayout;
 class AutoImportController;
+class ExportStageController;
 class PageOperationsController;
 class ProcessingController;
 class ProjectLifecycleController;
@@ -160,9 +160,6 @@ class MainWindow : public QMainWindow, private FilterUiInterface, private Ui::Ma
 
   void pdfExportRunningChanged(bool running);
 
-  /** Processes the pages not output yet in the Output step and comes back to the Export step. */
-  void outputMissingPages();
-
   // Both return true if the project was saved.
   bool saveProjectTriggered();
 
@@ -253,17 +250,11 @@ class MainWindow : public QMainWindow, private FilterUiInterface, private Ui::Ma
 
   void updateMainArea();
 
-  /** Shows the Export step instead of the current filter. */
-  void enterPdfStage();
+  /** The page navigation shortcuts act on the hidden thumbnails in the Export step. */
+  void setPageNavigationEnabled(bool enabled);
 
   /** Starts batch processing of the given pages, or of all pages for nullptr. */
   void startBatchProcessingOf(const std::set<PageId>* pages, WorkspaceState::BatchPurpose purpose);
-
-  /** Removes the Export step from the main area and the options area. */
-  void leavePdfStage();
-
-  /** The page navigation shortcuts act on the hidden thumbnails in the Export step. */
-  void setPageNavigationEnabled(bool enabled);
 
   bool checkReadyForOutput(const PageId* ignore = nullptr) const;
 
@@ -278,6 +269,8 @@ class MainWindow : public QMainWindow, private FilterUiInterface, private Ui::Ma
   void restartProgram();
 
   void setupProjectLifecycle();
+
+  void setupExportStage();
 
   void setupPageOperations();
 
@@ -325,14 +318,11 @@ class MainWindow : public QMainWindow, private FilterUiInterface, private Ui::Ma
   std::unique_ptr<AutoImportController> m_autoImport;
   std::unique_ptr<MainAreaViewHost> m_mainArea;
   QStackedLayout* m_optionsFrameLayout;
-  QDockWidget* m_exportDockWidget = nullptr;
-  QStackedLayout* m_exportPanelLayout = nullptr;
   QPointer<FilterOptionsWidget> m_optionsWidget;
   QPointer<FixDpiDialog> m_fixDpiDialog;
   std::unique_ptr<QWidget> m_batchProcessingWidget;
   std::unique_ptr<ProcessingIndicationWidget> m_processingIndicationWidget;
-  /** The Export step; created when it's first shown, kept while the project is open. */
-  std::unique_ptr<ExportView> m_pdfView;
+  std::unique_ptr<ExportStageController> m_exportStage;
   std::function<bool()> m_checkBeepWhenFinished;
   QObjectCleanupHandler m_optionsWidgetCleanup;
   std::unique_ptr<OutOfMemoryDialog> m_outOfMemoryDialog;
@@ -341,7 +331,6 @@ class MainWindow : public QMainWindow, private FilterUiInterface, private Ui::Ma
   bool m_debug;
   bool m_closing;
   bool m_thumbnailsDockInitialWidthApplied = false;
-  bool m_exportDockInitialWidthApplied = false;
   StatusBarPanel* m_statusBarPanel;
   QTimer m_maxLogicalThumbSizeUpdater;
   QTimer m_sceneItemsPosUpdater;
