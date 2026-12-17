@@ -33,10 +33,7 @@ class ApplyScopeDialog : public QDialog {
     bool includeThisPage = false;
   };
 
-  ApplyScopeDialog(QWidget* parent,
-                   const PageId& page,
-                   const PageSelectionAccessor& selection,
-                   const Config& config = {});
+  ApplyScopeDialog(QWidget* parent, const PageId& page, const PageSelectionAccessor& selection, const Config& config);
 
   bool isOptionChecked(size_t index) const;
 
