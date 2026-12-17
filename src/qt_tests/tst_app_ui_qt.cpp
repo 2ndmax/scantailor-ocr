@@ -63,6 +63,7 @@
 #include <QFile>
 #include <QGraphicsItem>
 #include <QGraphicsView>
+#include <QLabel>
 #include <QLineEdit>
 #include <QListView>
 #include <QMessageBox>
@@ -850,7 +851,12 @@ void TestAppUiQt::testDefaultParamsDialogFirstFiveStagesSaveReopenAndCancelRound
     profileCB->setCurrentIndex(customIdx);
     profileCB->setEditText(testProfile);
 
-    rotateRightBtn->click();
+    auto* rotation = dialog.findChild<QLabel*>("rotationAngleLabel");
+    QVERIFY(rotation);
+    for (int degrees : {90, 180, 270, 0, 90}) {
+      rotateRightBtn->click();
+      QCOMPARE(rotation->text(), QStringLiteral("%1\u00B0").arg(degrees));
+    }
     layoutManualBtn->click();
     twoPagesBtn->click();
     rightFirstBtn->click();
@@ -858,7 +864,9 @@ void TestAppUiQt::testDefaultParamsDialogFirstFiveStagesSaveReopenAndCancelRound
     QVERIFY(edgesIdx >= 0);
     detectionMethodBox->setCurrentIndex(edgesIdx);
 
+    QVERIFY(!angleSpinBox->isEnabled() && deskewDetectionCB->isEnabled());
     deskewManualBtn->click();
+    QVERIFY(angleSpinBox->isEnabled() && !deskewDetectionCB->isEnabled());
     angleSpinBox->setValue(3.5);
     deskewObliqueAutoBtn->click();
     deskewDetectionCB->setCurrentIndex(deskew::DETECT_TOP_EDGE);

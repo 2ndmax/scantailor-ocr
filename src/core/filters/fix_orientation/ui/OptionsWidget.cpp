@@ -3,12 +3,9 @@
 
 #include "OptionsWidget.h"
 
-#include <core/gui/IconProvider.h>
-
 #include <QSize>
 
 #include <algorithm>
-#include <cassert>
 #include <cmath>
 #include <map>
 #include <utility>
@@ -27,7 +24,6 @@ OptionsWidget::OptionsWidget(std::shared_ptr<Settings> settings, const PageSelec
     : PageOptionsWidget(pageSelectionAccessor), m_settings(std::move(settings)) {
   setupUi(this);
   applyUnits();
-  setupIcons();
 
   OptionsWidget::setupUiConnections();
 }
@@ -40,8 +36,7 @@ void OptionsWidget::preUpdateUI(const PageInfo& pageInfo, const OrthogonalRotati
   m_pageId = pageInfo.id();
   m_imagePixelSize = pageInfo.metadata().size();
   m_imageDpi = pageInfo.metadata().dpi();
-  m_rotation = rotation;
-  setRotationPixmap();
+  rotationPanel->setRotation(rotation);
   // An image without a resolution shows pixels, so the format may change with the page.
   applyUnits();
 }
@@ -63,23 +58,11 @@ void OptionsWidget::applyUnits() {
 }
 
 OrthogonalRotation OptionsWidget::rotation() const {
-  return m_rotation;
+  return rotationPanel->rotation();
 }
 
 ImageTrim OptionsWidget::trim() const {
   return m_settings->getTrim(m_pageId.imageId());
-}
-
-void OptionsWidget::rotateLeft() {
-  OrthogonalRotation rotation(m_rotation);
-  rotation.prevClockwiseDirection();
-  setRotation(rotation);
-}
-
-void OptionsWidget::rotateRight() {
-  OrthogonalRotation rotation(m_rotation);
-  rotation.nextClockwiseDirection();
-  setRotation(rotation);
 }
 
 void OptionsWidget::showApplyToDialog() {
@@ -96,7 +79,7 @@ void OptionsWidget::appliedTo(const std::set<PageId>& pages, const bool applyRot
   }
 
   if (applyRotation) {
-    m_settings->applyRotation(pages, m_rotation);
+    m_settings->applyRotation(pages, rotation());
   }
   if (applyTrim) {
     // The fields refer to the view, so each page gets them turned back by its own rotation.
@@ -125,14 +108,7 @@ void OptionsWidget::appliedTo(const std::set<PageId>& pages, const bool applyRot
   invalidateThumbnails(pages);
 }
 
-void OptionsWidget::setRotation(const OrthogonalRotation& rotation) {
-  if (rotation == m_rotation) {
-    return;
-  }
-
-  m_rotation = rotation;
-  setRotationPixmap();
-
+void OptionsWidget::rotationEdited(OrthogonalRotation rotation) {
   m_settings->applyRotation(m_pageId.imageId(), rotation);
   {
     // The trim fields follow the view.
@@ -155,7 +131,7 @@ void OptionsWidget::trimMarginsChanged(const double value) {
   }
   // Only the changed edge is converted back. Converting all four fields would move the others by
   // a pixel when the shown value is rounded, e.g. 30 px at 600 dpi are shown as 1.3 mm.
-  const QSize viewSize(m_rotation.rotate(m_imagePixelSize));
+  const QSize viewSize(rotation().rotate(m_imagePixelSize));
   const int maxHorizontal = std::max(0, viewSize.width() - kMinTrimInnerSide);
   const int maxVertical = std::max(0, viewSize.height() - kMinTrimInnerSide);
   const QObject* const field = sender();
@@ -178,7 +154,7 @@ void OptionsWidget::trimMarginsChanged(const double value) {
 }
 
 Dpi OptionsWidget::viewDpi() const {
-  return Dpi(m_rotation.rotate(m_imageDpi.toSize()));
+  return Dpi(rotation().rotate(m_imageDpi.toSize()));
 }
 
 Units OptionsWidget::fieldUnits() const {
@@ -204,7 +180,7 @@ void OptionsWidget::setTrimFieldMaximum(QDoubleSpinBox* spinBox, const int pixel
 }
 
 void OptionsWidget::updateTrimMaximums() {
-  const QSize viewSize(m_rotation.rotate(m_imagePixelSize));
+  const QSize viewSize(rotation().rotate(m_imagePixelSize));
   const int maxHorizontal = std::max(0, viewSize.width() - kMinTrimInnerSide);
   const int maxVertical = std::max(0, viewSize.height() - kMinTrimInnerSide);
 
@@ -215,8 +191,8 @@ void OptionsWidget::updateTrimMaximums() {
 }
 
 void OptionsWidget::pullTrimToControls() {
-  ImageTrim trim(m_settings->getTrim(m_pageId.imageId()).rotated(m_rotation));
-  const QSize viewSize(m_rotation.rotate(m_imagePixelSize));
+  ImageTrim trim(m_settings->getTrim(m_pageId.imageId()).rotated(rotation()));
+  const QSize viewSize(rotation().rotate(m_imagePixelSize));
   if (trim.enabled && viewSize.isValid()) {
     // Show the values that are used. A trim that does not fit the image (e.g. after the image was replaced by
     // a smaller one) is redistributed by toInnerRect(); cutting it to the field maximums would show other values.
@@ -238,9 +214,9 @@ void OptionsWidget::pullTrimToControls() {
 }
 
 void OptionsWidget::pushTrimFromControls() {
-  const ImageTrim trim(currentTrimFromControls().unrotated(m_rotation));
+  const ImageTrim trim(currentTrimFromControls().unrotated(rotation()));
   m_settings->setTrim(m_pageId.imageId(), trim);
-  emit rotationOrTrimChanged(m_rotation, trim);
+  emit rotationOrTrimChanged(rotation(), trim);
   emit invalidateThumbnail(m_pageId);
 }
 
@@ -257,17 +233,8 @@ ImageTrim OptionsWidget::currentTrimFromControls() const {
   return trim;
 }
 
-void OptionsWidget::setRotationPixmap() {
-  const int degrees = m_rotation.toDegrees();
-  assert((degrees == 0) || (degrees == 90) || (degrees == 180) || (degrees == 270));
-  const QIcon icon = IconProvider::getInstance().getIcon(QStringLiteral("orientation-%1").arg(degrees));
-  rotationIndicator->setPixmap(icon.pixmap(32, 32));
-  rotationAngleLabel->setText(QStringLiteral("%1\u00B0").arg(degrees));
-}
-
 void OptionsWidget::setupUiConnections() {
-  m_links.bind(rotateLeftBtn, &QAbstractButton::clicked, this, &OptionsWidget::rotateLeft);
-  m_links.bind(rotateRightBtn, &QAbstractButton::clicked, this, &OptionsWidget::rotateRight);
+  m_links.bind(rotationPanel, &RotationPanel::rotationEdited, this, &OptionsWidget::rotationEdited);
   m_links.bind(applyToBtn, &QAbstractButton::clicked, this, &OptionsWidget::showApplyToDialog);
   m_links.bind(orientationDetectionBtn, &QAbstractButton::clicked, this,
                &OptionsWidget::orientationDetectionButtonClicked);
@@ -278,9 +245,4 @@ void OptionsWidget::setupUiConnections() {
   m_links.bind(trimBottomSpin, &QDoubleSpinBox::valueChanged, this, &OptionsWidget::trimMarginsChanged);
 }
 
-void OptionsWidget::setupIcons() {
-  auto& iconProvider = IconProvider::getInstance();
-  rotateLeftBtn->setIcon(iconProvider.getIcon("object-rotate-left"));
-  rotateRightBtn->setIcon(iconProvider.getIcon("object-rotate-right"));
-}
 }  // namespace fix_orientation

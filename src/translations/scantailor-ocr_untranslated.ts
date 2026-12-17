@@ -1533,28 +1533,6 @@ ScanTailor OCR continues to run, but to be safe, save your project under a new n
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="482"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="596"/>
-        <source>Auto</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="209"/>
-        <source>Rotate left</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="229"/>
-        <source>Rotate right</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="498"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="609"/>
-        <source>Manual</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <location filename="../app/DefaultParamsDialog.ui" line="391"/>
         <source>Page Order</source>
         <translation type="unfinished"></translation>
@@ -1562,36 +1540,6 @@ ScanTailor OCR continues to run, but to be safe, save your project under a new n
     <message>
         <location filename="../app/DefaultParamsDialog.ui" line="458"/>
         <source>Deskew and Oblique</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="515"/>
-        <source>Angle:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="555"/>
-        <source>Detection:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="562"/>
-        <source>How Auto finds the angle of new pages: from the lines of the content, or from the top edge of the page (recommended for book scans with a dark background).</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="584"/>
-        <source>Oblique</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="593"/>
-        <source>Run automatic oblique (shear) correction on new pages.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="606"/>
-        <source>Leave the oblique (shear) angle alone on new pages.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1648,26 +1596,6 @@ ScanTailor OCR continues to run, but to be safe, save your project under a new n
     <message>
         <location filename="../app/DefaultParamsDialog.ui" line="913"/>
         <source>Output</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="206"/>
-        <source>Rotate new pages a quarter turn counterclockwise.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="226"/>
-        <source>Rotate new pages a quarter turn clockwise.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="479"/>
-        <source>Detect the rotation angle of new pages automatically, with the method chosen under &quot;Detection&quot;.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="495"/>
-        <source>Use the angle set below for new pages.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -5639,63 +5567,106 @@ Without an internet connection, the installed languages can still be used. Langu
     </message>
 </context>
 <context>
-    <name>deskew::OptionsWidget</name>
+    <name>deskew::DeskewPanel</name>
     <message>
-        <location filename="../core/filters/deskew/ui/OptionsWidget.ui" line="20"/>
-        <source>Deskew and Oblique</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/deskew/ui/OptionsWidget.ui" line="29"/>
+        <location filename="../core/filters/deskew/ui/DeskewPanel.ui" line="13"/>
         <source>Deskew</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/deskew/ui/OptionsWidget.ui" line="41"/>
+        <location filename="../core/filters/deskew/ui/DeskewPanel.ui" line="25"/>
         <source>Detect the rotation angle automatically, with the method chosen under &quot;Detection&quot;.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/deskew/ui/OptionsWidget.ui" line="44"/>
-        <location filename="../core/filters/deskew/ui/OptionsWidget.ui" line="155"/>
+        <location filename="../core/filters/deskew/ui/DeskewPanel.ui" line="28"/>
+        <location filename="../core/filters/deskew/ui/DeskewPanel.ui" line="139"/>
         <source>Auto</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/deskew/ui/OptionsWidget.ui" line="57"/>
+        <location filename="../core/filters/deskew/ui/DeskewPanel.ui" line="41"/>
         <source>Keep the angle set below.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/deskew/ui/OptionsWidget.ui" line="60"/>
-        <location filename="../core/filters/deskew/ui/OptionsWidget.ui" line="171"/>
+        <location filename="../core/filters/deskew/ui/DeskewPanel.ui" line="44"/>
+        <location filename="../core/filters/deskew/ui/DeskewPanel.ui" line="155"/>
         <source>Manual</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/deskew/ui/OptionsWidget.ui" line="77"/>
-        <location filename="../core/filters/deskew/ui/OptionsWidget.ui" line="191"/>
+        <location filename="../core/filters/deskew/ui/DeskewPanel.ui" line="61"/>
+        <location filename="../core/filters/deskew/ui/DeskewPanel.ui" line="175"/>
         <source>Angle:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/deskew/ui/OptionsWidget.ui" line="117"/>
+        <location filename="../core/filters/deskew/ui/DeskewPanel.ui" line="101"/>
         <source>Detection:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/deskew/ui/OptionsWidget.ui" line="124"/>
+        <location filename="../core/filters/deskew/ui/DeskewPanel.ui" line="108"/>
         <source>How Auto finds the angle of this page: from the lines of the content, or from the top edge of the page (recommended for book scans with a dark background).</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/deskew/ui/OptionsWidget.ui" line="158"/>
+        <location filename="../core/filters/deskew/ui/DeskewPanel.ui" line="130"/>
+        <source>Oblique</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/deskew/ui/DeskewPanel.ui" line="142"/>
         <source>Detect the oblique angle automatically.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/deskew/ui/OptionsWidget.ui" line="174"/>
+        <location filename="../core/filters/deskew/ui/DeskewPanel.ui" line="158"/>
         <source>Keep the oblique angle set below.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/deskew/ui/DeskewPanel.cpp" line="20"/>
+        <source>Content</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/deskew/ui/DeskewPanel.cpp" line="21"/>
+        <source>Top page edge</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/deskew/ui/DeskewPanel.cpp" line="52"/>
+        <source>Detect the rotation angle of new pages automatically, with the method chosen under &quot;Detection&quot;.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/deskew/ui/DeskewPanel.cpp" line="54"/>
+        <source>Use the angle set below for new pages.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/deskew/ui/DeskewPanel.cpp" line="57"/>
+        <source>How Auto finds the angle of new pages: from the lines of the content, or from the top edge of the page (recommended for book scans with a dark background).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/deskew/ui/DeskewPanel.cpp" line="60"/>
+        <source>Run automatic oblique (shear) correction on new pages.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/deskew/ui/DeskewPanel.cpp" line="62"/>
+        <source>Leave the oblique (shear) angle alone on new pages.</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>deskew::OptionsWidget</name>
+    <message>
+        <location filename="../core/filters/deskew/ui/OptionsWidget.ui" line="20"/>
+        <source>Deskew and Oblique</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -5706,23 +5677,6 @@ Without an internet connection, the installed languages can still be used. Langu
     <message>
         <location filename="../core/filters/deskew/ui/OptionsWidget.ui" line="259"/>
         <source>Apply to...</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/deskew/ui/OptionsWidget.cpp" line="37"/>
-        <location filename="../app/DefaultParamsDialog.cpp" line="245"/>
-        <source>Content</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/deskew/ui/OptionsWidget.cpp" line="38"/>
-        <location filename="../app/DefaultParamsDialog.cpp" line="246"/>
-        <source>Top page edge</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/deskew/ui/OptionsWidget.ui" line="146"/>
-        <source>Oblique</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -5773,6 +5727,45 @@ Without an internet connection, the installed languages can still be used. Langu
     </message>
 </context>
 <context>
+    <name>fix_orientation::RotationPanel</name>
+    <message>
+        <location filename="../core/filters/fix_orientation/ui/RotationPanel.ui" line="28"/>
+        <source>Rotate the page a quarter turn counterclockwise.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/fix_orientation/ui/RotationPanel.ui" line="31"/>
+        <source>Rotate left</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/fix_orientation/ui/RotationPanel.ui" line="48"/>
+        <source>Rotate the page a quarter turn clockwise.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/fix_orientation/ui/RotationPanel.ui" line="51"/>
+        <source>Rotate right</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/fix_orientation/ui/RotationPanel.ui" line="88"/>
+        <location filename="../core/filters/fix_orientation/ui/RotationPanel.ui" line="104"/>
+        <source>Shows where the top edge of the original image points after the rotation.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/fix_orientation/ui/RotationPanel.cpp" line="20"/>
+        <source>Rotate new pages a quarter turn counterclockwise.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/fix_orientation/ui/RotationPanel.cpp" line="21"/>
+        <source>Rotate new pages a quarter turn clockwise.</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>fix_orientation::OptionsWidget</name>
     <message>
         <location filename="../core/filters/fix_orientation/ui/OptionsWidget.ui" line="56"/>
@@ -5787,27 +5780,6 @@ Without an internet connection, the installed languages can still be used. Langu
     <message>
         <location filename="../core/filters/fix_orientation/ui/OptionsWidget.ui" line="90"/>
         <source>Rotate</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/fix_orientation/ui/OptionsWidget.ui" line="115"/>
-        <source>Rotate the page a quarter turn counterclockwise.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/fix_orientation/ui/OptionsWidget.ui" line="135"/>
-        <source>Rotate the page a quarter turn clockwise.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/fix_orientation/ui/OptionsWidget.ui" line="138"/>
-        <source>Rotate right</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/fix_orientation/ui/OptionsWidget.ui" line="175"/>
-        <location filename="../core/filters/fix_orientation/ui/OptionsWidget.ui" line="191"/>
-        <source>Shows where the top edge of the original image points after the rotation.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -5858,11 +5830,6 @@ Without an internet connection, the installed languages can still be used. Langu
     <message>
         <location filename="../core/filters/fix_orientation/ui/OptionsWidget.ui" line="213"/>
         <source>Enable manual trim</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/fix_orientation/ui/OptionsWidget.ui" line="118"/>
-        <source>Rotate left</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

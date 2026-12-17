@@ -41,10 +41,6 @@ class OptionsWidget : public PageOptionsWidget, public UnitsListener, private Ui
 
  private slots:
 
-  void rotateLeft();
-
-  void rotateRight();
-
   void showApplyToDialog();
 
   void orientationDetectionButtonClicked();
@@ -58,13 +54,9 @@ class OptionsWidget : public PageOptionsWidget, public UnitsListener, private Ui
  private:
   void applyUnits();
 
-  void setRotation(const OrthogonalRotation& rotation);
-
-  void setRotationPixmap();
+  void rotationEdited(OrthogonalRotation rotation);
 
   void setupUiConnections() override;
-
-  void setupIcons();
 
   void updateTrimMaximums();
 
@@ -90,7 +82,6 @@ class OptionsWidget : public PageOptionsWidget, public UnitsListener, private Ui
   std::shared_ptr<Settings> m_settings;
   QSize m_imagePixelSize;
   Dpi m_imageDpi;
-  OrthogonalRotation m_rotation;
   // The trim in the fields, in pixels of the view. The fields may show rounded values.
   ImageTrim m_viewTrim;
 };

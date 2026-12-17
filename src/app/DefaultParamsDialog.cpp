@@ -3,8 +3,6 @@
 
 #include "DefaultParamsDialog.h"
 
-#include <core/gui/IconProvider.h>
-#include <filters/deskew/Params.h>
 #include <filters/output/ColorParams.h>
 #include <filters/output/DewarpingOptions.h>
 #include <filters/output/PictureShapeOptions.h>
@@ -20,9 +18,7 @@
 #include <QSignalBlocker>
 #include <QStyle>
 #include <QWindow>
-#include <QtWidgets/QButtonGroup>
 #include <algorithm>
-#include <cassert>
 #include <cmath>
 #include <functional>
 #include <memory>
@@ -46,16 +42,8 @@ DefaultParamsDialog::DefaultParamsDialog(QWidget* parent)
   setupUi(this);
   setupOutputPanels();
   CollapsibleGroupBox::styleGroupBoxes(this);
-  setupIcons();
-
-  // The deskew mode buttons and the oblique mode buttons share a parent widget, so autoExclusive
-  // would treat all four as one group. Explicit groups keep the two pairs apart.
-  auto* deskewModeGroup = new QButtonGroup(this);
-  deskewModeGroup->addButton(deskewAutoBtn);
-  deskewModeGroup->addButton(deskewManualBtn);
-  auto* deskewObliqueModeGroup = new QButtonGroup(this);
-  deskewObliqueModeGroup->addButton(deskewObliqueAutoBtn);
-  deskewObliqueModeGroup->addButton(deskewObliqueManualBtn);
+  rotationPanel->setProfileMode();
+  deskewPanel->setProfileMode();
 
   m_split = std::make_unique<page_split::SplitControls>(page_split::SplitControls::Context::Profile, splitFields,
                                                         pageOrderLayout);
@@ -64,12 +52,6 @@ DefaultParamsDialog::DefaultParamsDialog(QWidget* parent)
 
   m_layout = std::make_unique<page_layout::LayoutControls>(page_layout::LayoutControls::Context::Profile, marginsFields,
                                                            matchSizeFields, outputSizeFields, alignmentFields);
-
-  angleSpinBox->setRange(-deskew::MAX_DESKEW_ANGLE_DEG, deskew::MAX_DESKEW_ANGLE_DEG);
-  WidgetUtils::setNumberFieldWidth(angleSpinBox, -deskew::MAX_DESKEW_ANGLE_DEG);
-  // The items follow the order of deskew::SkewDetection, as in the Deskew step.
-  deskewDetectionCB->addItem(QCoreApplication::translate("deskew::OptionsWidget", "Content"));
-  deskewDetectionCB->addItem(QCoreApplication::translate("deskew::OptionsWidget", "Top page edge"));
 
   despeckleSlider->setMinimum(qRound(1.0 * 10));
   despeckleSlider->setMaximum(qRound(3.0 * 10));
@@ -176,31 +158,6 @@ void DefaultParamsDialog::fitToContents() {
   }
 }
 
-void DefaultParamsDialog::updateFixOrientationDisplay(const DefaultParams::FixOrientationParams& params) {
-  m_orthogonalRotation = params.imageRotation;
-  setRotationPixmap();
-}
-
-void DefaultParamsDialog::updateDeskewDisplay(const DefaultParams::DeskewParams& params) {
-  AutoManualMode mode = params.mode;
-  if (mode == MODE_AUTO) {
-    deskewAutoBtn->setChecked(true);
-  } else {
-    deskewManualBtn->setChecked(true);
-  }
-  angleSpinBox->setEnabled(mode == MODE_MANUAL);
-  // With the sign the Deskew step shows, so that an angle reads the same in both.
-  angleSpinBox->setValue(deskew::degreesToSpinBox(params.deskewAngleDeg));
-  deskewDetectionLabel->setEnabled(mode == MODE_AUTO);
-  deskewDetectionCB->setEnabled(mode == MODE_AUTO);
-  deskewDetectionCB->setCurrentIndex(params.detection);
-  if (params.autoOblique) {
-    deskewObliqueAutoBtn->setChecked(true);
-  } else {
-    deskewObliqueManualBtn->setChecked(true);
-  }
-}
-
 void DefaultParamsDialog::updatePageLayoutDisplay(const DefaultParams::PageLayoutParams& params) {
   m_layout->load(params, m_currentUnits);
 }
@@ -228,9 +185,6 @@ void DefaultParamsDialog::updateOutputDisplay(const DefaultParams::OutputParams&
 }
 
 void DefaultParamsDialog::setupUiConnections() {
-  m_links.bind(rotateLeftBtn, &QAbstractButton::clicked, this, &DefaultParamsDialog::rotateLeft);
-  m_links.bind(rotateRightBtn, &QAbstractButton::clicked, this, &DefaultParamsDialog::rotateRight);
-  m_links.bind(deskewAutoBtn, &QAbstractButton::toggled, this, &DefaultParamsDialog::deskewModeChanged);
   m_links.bind(blackOnWhiteDetectionCB, &QAbstractButton::toggled, blackOnWhiteDetectionAtOutputCB,
                &QWidget::setEnabled);
   m_links.bind(colorModePanel, &ColorModePanel::modeChanged, this, &DefaultParamsDialog::colorModeChanged);
@@ -240,41 +194,6 @@ void DefaultParamsDialog::setupUiConnections() {
   m_links.bind(despeckleCB, &QAbstractButton::clicked, this, &DefaultParamsDialog::despeckleToggled);
   m_links.bind(despeckleSlider, &QAbstractSlider::valueChanged, this,
                &DefaultParamsDialog::despeckleSliderValueChanged);
-}
-
-void DefaultParamsDialog::rotateLeft() {
-  OrthogonalRotation rotation(m_orthogonalRotation);
-  rotation.prevClockwiseDirection();
-  setRotation(rotation);
-}
-
-void DefaultParamsDialog::rotateRight() {
-  OrthogonalRotation rotation(m_orthogonalRotation);
-  rotation.nextClockwiseDirection();
-  setRotation(rotation);
-}
-
-void DefaultParamsDialog::setRotation(const OrthogonalRotation& rotation) {
-  if (rotation == m_orthogonalRotation) {
-    return;
-  }
-
-  m_orthogonalRotation = rotation;
-  setRotationPixmap();
-}
-
-void DefaultParamsDialog::setRotationPixmap() {
-  const int degrees = m_orthogonalRotation.toDegrees();
-  assert((degrees == 0) || (degrees == 90) || (degrees == 180) || (degrees == 270));
-  const QIcon icon = IconProvider::getInstance().getIcon(QStringLiteral("orientation-%1").arg(degrees));
-  rotationIndicator->setPixmap(icon.pixmap(QSize(32, 32)));
-  rotationAngleLabel->setText(QStringLiteral("%1\u00B0").arg(degrees));
-}
-
-void DefaultParamsDialog::deskewModeChanged(const bool autoMode) {
-  angleSpinBox->setEnabled(!autoMode);
-  deskewDetectionLabel->setEnabled(autoMode);
-  deskewDetectionCB->setEnabled(autoMode);
 }
 
 void DefaultParamsDialog::colorModeChanged(const ColorMode colorMode) {
@@ -291,9 +210,9 @@ void DefaultParamsDialog::loadParams(const ProjectProfile& stored) {
   // must be done before updating the displays in order to set the precise of the spin boxes
   updateUnits(params.units);
 
-  updateFixOrientationDisplay(params.fixOrientation);
+  rotationPanel->setRotation(params.fixOrientation.imageRotation);
   m_split->load(params.pageSplit);
-  updateDeskewDisplay(params.deskew);
+  deskewPanel->loadProfile(params.deskew);
   detectionPanel->loadProfile(params.selectContent, params.units);
   updatePageLayoutDisplay(params.pageLayout);
   updateOutputDisplay(params.outputOptions);
@@ -345,14 +264,11 @@ void DefaultParamsDialog::setupOutputPanels() {
 }
 
 std::unique_ptr<ProjectProfile> DefaultParamsDialog::buildParams() const {
-  DefaultParams::FixOrientationParams fixOrientationParams(m_orthogonalRotation);
+  DefaultParams::FixOrientationParams fixOrientationParams(rotationPanel->rotation());
 
   const auto pageSplitParams = m_split->value();
 
-  DefaultParams::DeskewParams deskewParams(deskew::spinBoxToDegrees(angleSpinBox->value()),
-                                           deskewAutoBtn->isChecked() ? MODE_AUTO : MODE_MANUAL,
-                                           deskewObliqueAutoBtn->isChecked());
-  deskewParams.detection = static_cast<deskew::SkewDetection>(deskewDetectionCB->currentIndex());
+  const auto deskewParams = deskewPanel->profile();
 
   const auto selectContentParams = detectionPanel->profile();
 
@@ -428,10 +344,4 @@ void DefaultParamsDialog::despeckleToggled(bool checked) {
 
 void DefaultParamsDialog::despeckleSliderValueChanged(int value) {
   WidgetUtils::showSliderValue(despeckleSlider, despeckleValueLabel, 0.1 * value);
-}
-
-void DefaultParamsDialog::setupIcons() {
-  auto& iconProvider = IconProvider::getInstance();
-  rotateLeftBtn->setIcon(iconProvider.getIcon("object-rotate-left"));
-  rotateRightBtn->setIcon(iconProvider.getIcon("object-rotate-right"));
 }

@@ -12,7 +12,6 @@
 #include <QWidget>
 #include <memory>
 
-#include "OrthogonalRotation.h"
 #include "ProjectProfile.h"
 #include "ui_DefaultParamsDialog.h"
 
@@ -37,12 +36,6 @@ class DefaultParamsDialog : public QDialog, private Ui::DefaultParamsDialog {
 
  private slots:
 
-  void rotateLeft();
-
-  void rotateRight();
-
-  void deskewModeChanged(bool autoMode);
-
   void colorModeChanged(output::ColorMode colorMode);
 
   void dpiSelectionChanged();
@@ -52,10 +45,6 @@ class DefaultParamsDialog : public QDialog, private Ui::DefaultParamsDialog {
   void despeckleSliderValueChanged(int value);
 
  private:
-  void updateFixOrientationDisplay(const DefaultParams::FixOrientationParams& params);
-
-  void updateDeskewDisplay(const DefaultParams::DeskewParams& params);
-
   void updatePageLayoutDisplay(const DefaultParams::PageLayoutParams& params);
 
   void updateOutputDisplay(const DefaultParams::OutputParams& params);
@@ -72,10 +61,6 @@ class DefaultParamsDialog : public QDialog, private Ui::DefaultParamsDialog {
 
   void setupUiConnections();
 
-  void setRotation(const OrthogonalRotation& rotation);
-
-  void setRotationPixmap();
-
   void loadParams(const ProjectProfile& stored);
 
   std::unique_ptr<ProjectProfile> buildParams() const;
@@ -83,13 +68,10 @@ class DefaultParamsDialog : public QDialog, private Ui::DefaultParamsDialog {
   /** The profile to use or to save: as loaded while nothing was changed, else from the fields. */
   std::unique_ptr<ProjectProfile> currentParams() const;
 
-  void setupIcons();
-
   void fitToContents();
 
   std::unique_ptr<page_split::SplitControls> m_split;
   std::unique_ptr<page_layout::LayoutControls> m_layout;
-  OrthogonalRotation m_orthogonalRotation;
   // The output resolution shown before the current editing, restored after an invalid value.
   int m_outputDpi = 600;
   bool m_checkingDpi = false;

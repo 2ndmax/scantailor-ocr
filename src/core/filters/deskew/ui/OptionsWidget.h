@@ -50,30 +50,18 @@ class OptionsWidget : public PageOptionsWidget, private Ui::OptionsWidget {
 
  private slots:
 
-  void spinBoxValueChanged(double skewDegrees);
-
-  void obliqueSpinBoxValueChanged(double obliqueDegrees);
-
   void modeChanged(bool autoMode);
 
   void obliqueModeChanged(bool autoMode);
 
-  void detectionChanged(int index);
+  void detectionChanged(SkewDetection detection);
 
   void showDeskewDialog();
 
   void appliedTo(const std::set<PageId>& pages, bool applyDeskew, bool applyOblique);
 
  private:
-  void updateDetectionIndication();
-
-  void setSpinBoxUnknownState();
-
-  void setSpinBoxKnownState(double angle);
-
   void setupUiConnections() override;
-
-  static const double MAX_ANGLE;
 
   std::shared_ptr<Settings> m_settings;
   std::shared_ptr<const deskew::DeskewParams> m_defaultParams;

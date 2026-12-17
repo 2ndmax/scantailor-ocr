@@ -186,104 +186,7 @@
              </property>
              <layout class="QVBoxLayout" name="_2">
               <item>
-               <layout class="QHBoxLayout" name="_3">
-                <item>
-                 <spacer>
-                  <property name="orientation">
-                   <enum>Qt::Horizontal</enum>
-                  </property>
-                  <property name="sizeHint" stdset="0">
-                   <size>
-                    <width>1</width>
-                    <height>1</height>
-                   </size>
-                  </property>
-                 </spacer>
-                </item>
-                <item>
-                 <widget class="QToolButton" name="rotateLeftBtn">
-                  <property name="toolTip">
-                   <string>Rotate new pages a quarter turn counterclockwise.</string>
-                  </property>
-                  <property name="accessibleName">
-                   <string>Rotate left</string>
-                  </property>
-                  <property name="icon">
-                   <iconset resource="../resources/resources.qrc">
-                    <normaloff>:/icons/object-rotate-left.svg</normaloff>:/icons/object-rotate-left.svg</iconset>
-                  </property>
-                  <property name="iconSize">
-                   <size>
-                    <width>24</width>
-                    <height>24</height>
-                   </size>
-                  </property>
-                 </widget>
-                </item>
-                <item>
-                 <widget class="QToolButton" name="rotateRightBtn">
-                  <property name="toolTip">
-                   <string>Rotate new pages a quarter turn clockwise.</string>
-                  </property>
-                  <property name="accessibleName">
-                   <string>Rotate right</string>
-                  </property>
-                  <property name="icon">
-                   <iconset resource="../resources/resources.qrc">
-                    <normaloff>:/icons/object-rotate-right.svg</normaloff>:/icons/object-rotate-right.svg</iconset>
-                  </property>
-                  <property name="iconSize">
-                   <size>
-                    <width>24</width>
-                    <height>24</height>
-                   </size>
-                  </property>
-                 </widget>
-                </item>
-                <item>
-                 <spacer>
-                  <property name="orientation">
-                   <enum>Qt::Horizontal</enum>
-                  </property>
-                  <property name="sizeHint" stdset="0">
-                   <size>
-                    <width>1</width>
-                    <height>1</height>
-                   </size>
-                  </property>
-                 </spacer>
-                </item>
-               </layout>
-              </item>
-              <item>
-               <layout class="QVBoxLayout" name="_4">
-                <property name="spacing">
-                 <number>2</number>
-                </property>
-                <item alignment="Qt::AlignHCenter">
-                 <widget class="QLabel" name="rotationIndicator">
-                  <property name="text">
-                   <string notr="true"/>
-                  </property>
-                  <property name="pixmap">
-                   <pixmap resource="../resources/resources.qrc">:/icons/orientation-0.svg</pixmap>
-                  </property>
-                  <property name="alignment">
-                   <set>Qt::AlignCenter</set>
-                  </property>
-                 </widget>
-                </item>
-                <item alignment="Qt::AlignHCenter">
-                 <widget class="QLabel" name="rotationAngleLabel">
-                  <property name="text">
-                   <string notr="true">0°</string>
-                  </property>
-                  <property name="alignment">
-                   <set>Qt::AlignCenter</set>
-                  </property>
-                 </widget>
-                </item>
-               </layout>
+               <widget class="fix_orientation::RotationPanel" name="rotationPanel"/>
               </item>
              </layout>
             </widget>
@@ -462,161 +365,7 @@
              </property>
              <layout class="QVBoxLayout" name="verticalLayout_10">
               <item>
-               <widget class="SectionHeading" name="deskewHeading">
-                <property name="text">
-                 <string>Deskew</string>
-                </property>
-                <property name="first">
-                 <bool>true</bool>
-                </property>
-               </widget>
-              </item>
-              <item>
-               <layout class="QHBoxLayout" name="_6">
-                <item>
-                 <widget class="QPushButton" name="deskewAutoBtn">
-                  <property name="toolTip">
-                   <string>Detect the rotation angle of new pages automatically, with the method chosen under &quot;Detection&quot;.</string>
-                  </property>
-                  <property name="text">
-                   <string>Auto</string>
-                  </property>
-                  <property name="checkable">
-                   <bool>true</bool>
-                  </property>
-                  <property name="checked">
-                   <bool>true</bool>
-                  </property>
-                 </widget>
-                </item>
-                <item>
-                 <widget class="QPushButton" name="deskewManualBtn">
-                  <property name="toolTip">
-                   <string>Use the angle set below for new pages.</string>
-                  </property>
-                  <property name="text">
-                   <string>Manual</string>
-                  </property>
-                  <property name="checkable">
-                   <bool>true</bool>
-                  </property>
-                 </widget>
-                </item>
-               </layout>
-              </item>
-              <item>
-               <layout class="QHBoxLayout" name="_7">
-<item>
-<widget class="QLabel" name="angleLabel">
-<property name="buddy">
- <cstring>angleSpinBox</cstring>
-</property>
-<property name="text">
-<string>Angle:</string>
-</property>
-</widget>
-</item>
-                <item>
-                 <widget class="QDoubleSpinBox" name="angleSpinBox">
-<property name="suffix">
-<string notr="true">°</string>
-</property>
-                  <property name="alignment">
-                   <set>Qt::AlignLeft|Qt::AlignVCenter</set>
-                  </property>
-                  <property name="singleStep">
-                   <double>0.010000000000000</double>
-                  </property>
-                 </widget>
-                </item>
-                <item>
-                 <spacer>
-                  <property name="orientation">
-                   <enum>Qt::Horizontal</enum>
-                  </property>
-                  <property name="sizeHint" stdset="0">
-                   <size>
-                    <width>1</width>
-                    <height>1</height>
-                   </size>
-                  </property>
-                 </spacer>
-                </item>
-               </layout>
-              </item>
-              <item>
-               <layout class="QHBoxLayout" name="deskewDetectionLayout">
-                <item>
-                 <widget class="QLabel" name="deskewDetectionLabel">
-                  <property name="buddy">
-                   <cstring>deskewDetectionCB</cstring>
-                  </property>
-                  <property name="text">
-                   <string>Detection:</string>
-                  </property>
-                 </widget>
-                </item>
-                <item>
-                 <widget class="QComboBox" name="deskewDetectionCB">
-                  <property name="toolTip">
-                   <string>How Auto finds the angle of new pages: from the lines of the content, or from the top edge of the page (recommended for book scans with a dark background).</string>
-                  </property>
-                 </widget>
-                </item>
-                <item>
-                 <spacer>
-                  <property name="orientation">
-                   <enum>Qt::Horizontal</enum>
-                  </property>
-                  <property name="sizeHint" stdset="0">
-                   <size>
-                    <width>1</width>
-                    <height>1</height>
-                   </size>
-                  </property>
-                 </spacer>
-                </item>
-               </layout>
-              </item>
-              <item>
-               <widget class="SectionHeading" name="obliqueHeading">
-                <property name="text">
-                 <string>Oblique</string>
-                </property>
-               </widget>
-              </item>
-              <item>
-               <layout class="QHBoxLayout" name="_8">
-                <item>
-                 <widget class="QPushButton" name="deskewObliqueAutoBtn">
-                  <property name="toolTip">
-                   <string>Run automatic oblique (shear) correction on new pages.</string>
-                  </property>
-                  <property name="text">
-                   <string>Auto</string>
-                  </property>
-                  <property name="checkable">
-                   <bool>true</bool>
-                  </property>
-                 </widget>
-                </item>
-                <item>
-                 <widget class="QPushButton" name="deskewObliqueManualBtn">
-                  <property name="toolTip">
-                   <string>Leave the oblique (shear) angle alone on new pages.</string>
-                  </property>
-                  <property name="text">
-                   <string>Manual</string>
-                  </property>
-                  <property name="checkable">
-                   <bool>true</bool>
-                  </property>
-                  <property name="checked">
-                   <bool>true</bool>
-                  </property>
-                 </widget>
-                </item>
-               </layout>
+               <widget class="deskew::DeskewPanel" name="deskewPanel"/>
               </item>
              </layout>
             </widget>
@@ -1272,6 +1021,16 @@
   </layout>
  </widget>
  <customwidgets>
+  <customwidget>
+   <class>deskew::DeskewPanel</class>
+   <extends>QWidget</extends>
+   <header location="global">filters/deskew/ui/DeskewPanel.h</header>
+  </customwidget>
+  <customwidget>
+   <class>fix_orientation::RotationPanel</class>
+   <extends>QWidget</extends>
+   <header location="global">filters/fix_orientation/ui/RotationPanel.h</header>
+  </customwidget>
   <customwidget>
    <class>SectionHeading</class>
    <extends>QLabel</extends>

@@ -1541,18 +1541,6 @@ ScanTailor OCR läuft weiter. Speichern Sie Ihr Projekt zur Sicherheit unter ein
         <translation>Geraderichten</translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="482"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="596"/>
-        <source>Auto</source>
-        <translation>Automatisch</translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="498"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="609"/>
-        <source>Manual</source>
-        <translation>Manuell</translation>
-    </message>
-    <message>
         <location filename="../app/DefaultParamsDialog.ui" line="690"/>
         <source>Select Content</source>
         <translation>Inhalt auswählen</translation>
@@ -1584,59 +1572,9 @@ ScanTailor OCR läuft weiter. Speichern Sie Ihr Projekt zur Sicherheit unter ein
         <translation>Geraderichten und Scherung</translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="584"/>
-        <source>Oblique</source>
-        <translation>Scherung</translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="593"/>
-        <source>Run automatic oblique (shear) correction on new pages.</source>
-        <translation>Korrigiert die Scherung neuer Seiten automatisch.</translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="606"/>
-        <source>Leave the oblique (shear) angle alone on new pages.</source>
-        <translation>Lässt den Scherungswinkel neuer Seiten unverändert.</translation>
-    </message>
-    <message>
         <location filename="../app/DefaultParamsDialog.ui" line="728"/>
         <source>Page and Content Box</source>
         <translation>Seiten- und Inhaltsbereich</translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="515"/>
-        <source>Angle:</source>
-        <translation>Winkel:</translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="555"/>
-        <source>Detection:</source>
-        <translation>Erkennung:</translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="562"/>
-        <source>How Auto finds the angle of new pages: from the lines of the content, or from the top edge of the page (recommended for book scans with a dark background).</source>
-        <translation>Wie „Automatisch“ den Winkel neuer Seiten findet: aus den Zeilen des Inhalts oder aus der oberen Seitenkante (empfohlen für Buchscans mit dunklem Hintergrund).</translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="206"/>
-        <source>Rotate new pages a quarter turn counterclockwise.</source>
-        <translation>Dreht neue Seiten um eine Vierteldrehung gegen den Uhrzeigersinn.</translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="226"/>
-        <source>Rotate new pages a quarter turn clockwise.</source>
-        <translation>Dreht neue Seiten um eine Vierteldrehung im Uhrzeigersinn.</translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="479"/>
-        <source>Detect the rotation angle of new pages automatically, with the method chosen under &quot;Detection&quot;.</source>
-        <translation>Erkennt den Drehwinkel neuer Seiten automatisch, mit dem unter „Erkennung“ gewählten Verfahren.</translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="495"/>
-        <source>Use the angle set below for new pages.</source>
-        <translation>Verwendet für neue Seiten den darunter eingestellten Winkel.</translation>
     </message>
     <message>
         <location filename="../app/DefaultParamsDialog.ui" line="74"/>
@@ -1648,16 +1586,6 @@ ScanTailor OCR läuft weiter. Speichern Sie Ihr Projekt zur Sicherheit unter ein
         <location filename="../app/DefaultParamsDialog.ui" line="107"/>
         <source>The unit of the length fields. It follows the Program Settings, on the General tab. With pixels set there, a profile keeps its own unit, as the size of a pixel depends on the page. A profile saved in pixels stays in pixels.</source>
         <translation>Die Einheit der Längenfelder. Sie folgt den Programmeinstellungen auf dem Reiter „Allgemein“. Sind dort Pixel eingestellt, behält ein Profil seine eigene Einheit, weil die Größe eines Pixels von der Seite abhängt. Ein in Pixeln gespeichertes Profil bleibt in Pixeln.</translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="209"/>
-        <source>Rotate left</source>
-        <translation>Nach links drehen</translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="229"/>
-        <source>Rotate right</source>
-        <translation>Nach rechts drehen</translation>
     </message>
     <message>
         <location filename="../app/DefaultParamsDialog.ui" line="391"/>
@@ -5707,13 +5635,103 @@ Ohne Internetverbindung lassen sich die installierten Sprachen weiterhin verwend
     </message>
 </context>
 <context>
-    <name>deskew::OptionsWidget</name>
+    <name>deskew::DeskewPanel</name>
     <message>
-        <location filename="../core/filters/deskew/ui/OptionsWidget.cpp" line="37"/>
-        <location filename="../app/DefaultParamsDialog.cpp" line="245"/>
+        <location filename="../core/filters/deskew/ui/DeskewPanel.ui" line="13"/>
+        <source>Deskew</source>
+        <translation>Geraderichten</translation>
+    </message>
+    <message>
+        <location filename="../core/filters/deskew/ui/DeskewPanel.ui" line="25"/>
+        <source>Detect the rotation angle automatically, with the method chosen under &quot;Detection&quot;.</source>
+        <translation>Erkennt den Drehwinkel automatisch, mit dem unter „Erkennung“ gewählten Verfahren.</translation>
+    </message>
+    <message>
+        <location filename="../core/filters/deskew/ui/DeskewPanel.ui" line="28"/>
+        <location filename="../core/filters/deskew/ui/DeskewPanel.ui" line="139"/>
+        <source>Auto</source>
+        <translation>Automatisch</translation>
+    </message>
+    <message>
+        <location filename="../core/filters/deskew/ui/DeskewPanel.ui" line="41"/>
+        <source>Keep the angle set below.</source>
+        <translation>Behält den darunter eingestellten Winkel bei.</translation>
+    </message>
+    <message>
+        <location filename="../core/filters/deskew/ui/DeskewPanel.ui" line="44"/>
+        <location filename="../core/filters/deskew/ui/DeskewPanel.ui" line="155"/>
+        <source>Manual</source>
+        <translation>Manuell</translation>
+    </message>
+    <message>
+        <location filename="../core/filters/deskew/ui/DeskewPanel.ui" line="61"/>
+        <location filename="../core/filters/deskew/ui/DeskewPanel.ui" line="175"/>
+        <source>Angle:</source>
+        <translation>Winkel:</translation>
+    </message>
+    <message>
+        <location filename="../core/filters/deskew/ui/DeskewPanel.ui" line="101"/>
+        <source>Detection:</source>
+        <translation>Erkennung:</translation>
+    </message>
+    <message>
+        <location filename="../core/filters/deskew/ui/DeskewPanel.ui" line="108"/>
+        <source>How Auto finds the angle of this page: from the lines of the content, or from the top edge of the page (recommended for book scans with a dark background).</source>
+        <translation>Wie „Automatisch“ den Winkel dieser Seite findet: aus den Zeilen des Inhalts oder aus der oberen Seitenkante (empfohlen für Buchscans mit dunklem Hintergrund).</translation>
+    </message>
+    <message>
+        <location filename="../core/filters/deskew/ui/DeskewPanel.ui" line="130"/>
+        <source>Oblique</source>
+        <translation>Scherung</translation>
+    </message>
+    <message>
+        <location filename="../core/filters/deskew/ui/DeskewPanel.ui" line="142"/>
+        <source>Detect the oblique angle automatically.</source>
+        <translation>Erkennt den Scherungswinkel automatisch.</translation>
+    </message>
+    <message>
+        <location filename="../core/filters/deskew/ui/DeskewPanel.ui" line="158"/>
+        <source>Keep the oblique angle set below.</source>
+        <translation>Behält den darunter eingestellten Scherungswinkel bei.</translation>
+    </message>
+    <message>
+        <location filename="../core/filters/deskew/ui/DeskewPanel.cpp" line="20"/>
         <source>Content</source>
         <translation>Inhalt</translation>
     </message>
+    <message>
+        <location filename="../core/filters/deskew/ui/DeskewPanel.cpp" line="21"/>
+        <source>Top page edge</source>
+        <translation>Obere Seitenkante</translation>
+    </message>
+    <message>
+        <location filename="../core/filters/deskew/ui/DeskewPanel.cpp" line="52"/>
+        <source>Detect the rotation angle of new pages automatically, with the method chosen under &quot;Detection&quot;.</source>
+        <translation>Erkennt den Drehwinkel neuer Seiten automatisch, mit dem unter „Erkennung“ gewählten Verfahren.</translation>
+    </message>
+    <message>
+        <location filename="../core/filters/deskew/ui/DeskewPanel.cpp" line="54"/>
+        <source>Use the angle set below for new pages.</source>
+        <translation>Verwendet für neue Seiten den darunter eingestellten Winkel.</translation>
+    </message>
+    <message>
+        <location filename="../core/filters/deskew/ui/DeskewPanel.cpp" line="57"/>
+        <source>How Auto finds the angle of new pages: from the lines of the content, or from the top edge of the page (recommended for book scans with a dark background).</source>
+        <translation>Wie „Automatisch“ den Winkel neuer Seiten findet: aus den Zeilen des Inhalts oder aus der oberen Seitenkante (empfohlen für Buchscans mit dunklem Hintergrund).</translation>
+    </message>
+    <message>
+        <location filename="../core/filters/deskew/ui/DeskewPanel.cpp" line="60"/>
+        <source>Run automatic oblique (shear) correction on new pages.</source>
+        <translation>Korrigiert die Scherung neuer Seiten automatisch.</translation>
+    </message>
+    <message>
+        <location filename="../core/filters/deskew/ui/DeskewPanel.cpp" line="62"/>
+        <source>Leave the oblique (shear) angle alone on new pages.</source>
+        <translation>Lässt den Scherungswinkel neuer Seiten unverändert.</translation>
+    </message>
+</context>
+<context>
+    <name>deskew::OptionsWidget</name>
     <message>
         <location filename="../core/filters/deskew/ui/OptionsWidget.cpp" line="63"/>
         <source>Apply Deskew and Oblique</source>
@@ -5725,73 +5743,9 @@ Ohne Internetverbindung lassen sich die installierten Sprachen weiterhin verwend
         <translation>Geraderichten und Scherung</translation>
     </message>
     <message>
-        <location filename="../core/filters/deskew/ui/OptionsWidget.ui" line="29"/>
-        <source>Deskew</source>
-        <translation>Geraderichten</translation>
-    </message>
-    <message>
-        <location filename="../core/filters/deskew/ui/OptionsWidget.ui" line="41"/>
-        <source>Detect the rotation angle automatically, with the method chosen under &quot;Detection&quot;.</source>
-        <translation>Erkennt den Drehwinkel automatisch, mit dem unter „Erkennung“ gewählten Verfahren.</translation>
-    </message>
-    <message>
-        <location filename="../core/filters/deskew/ui/OptionsWidget.ui" line="44"/>
-        <location filename="../core/filters/deskew/ui/OptionsWidget.ui" line="155"/>
-        <source>Auto</source>
-        <translation>Automatisch</translation>
-    </message>
-    <message>
-        <location filename="../core/filters/deskew/ui/OptionsWidget.ui" line="57"/>
-        <source>Keep the angle set below.</source>
-        <translation>Behält den darunter eingestellten Winkel bei.</translation>
-    </message>
-    <message>
-        <location filename="../core/filters/deskew/ui/OptionsWidget.ui" line="60"/>
-        <location filename="../core/filters/deskew/ui/OptionsWidget.ui" line="171"/>
-        <source>Manual</source>
-        <translation>Manuell</translation>
-    </message>
-    <message>
-        <location filename="../core/filters/deskew/ui/OptionsWidget.ui" line="77"/>
-        <location filename="../core/filters/deskew/ui/OptionsWidget.ui" line="191"/>
-        <source>Angle:</source>
-        <translation>Winkel:</translation>
-    </message>
-    <message>
-        <location filename="../core/filters/deskew/ui/OptionsWidget.ui" line="117"/>
-        <source>Detection:</source>
-        <translation>Erkennung:</translation>
-    </message>
-    <message>
-        <location filename="../core/filters/deskew/ui/OptionsWidget.ui" line="124"/>
-        <source>How Auto finds the angle of this page: from the lines of the content, or from the top edge of the page (recommended for book scans with a dark background).</source>
-        <translation>Wie „Automatisch“ den Winkel dieser Seite findet: aus den Zeilen des Inhalts oder aus der oberen Seitenkante (empfohlen für Buchscans mit dunklem Hintergrund).</translation>
-    </message>
-    <message>
-        <location filename="../core/filters/deskew/ui/OptionsWidget.ui" line="158"/>
-        <source>Detect the oblique angle automatically.</source>
-        <translation>Erkennt den Scherungswinkel automatisch.</translation>
-    </message>
-    <message>
-        <location filename="../core/filters/deskew/ui/OptionsWidget.ui" line="174"/>
-        <source>Keep the oblique angle set below.</source>
-        <translation>Behält den darunter eingestellten Scherungswinkel bei.</translation>
-    </message>
-    <message>
         <location filename="../core/filters/deskew/ui/OptionsWidget.ui" line="256"/>
         <source>Applies the rotation angle (with Auto: the detection method) and the oblique correction of this page to other pages.</source>
         <translation>Überträgt den Drehwinkel (bei „Automatisch“: das Erkennungsverfahren) und die Scherungskorrektur dieser Seite auf andere Seiten.</translation>
-    </message>
-    <message>
-        <location filename="../core/filters/deskew/ui/OptionsWidget.cpp" line="38"/>
-        <location filename="../app/DefaultParamsDialog.cpp" line="246"/>
-        <source>Top page edge</source>
-        <translation>Obere Seitenkante</translation>
-    </message>
-    <message>
-        <location filename="../core/filters/deskew/ui/OptionsWidget.ui" line="146"/>
-        <source>Oblique</source>
-        <translation>Scherung</translation>
     </message>
     <message>
         <location filename="../core/filters/deskew/ui/OptionsWidget.ui" line="259"/>
@@ -5841,6 +5795,45 @@ Ohne Internetverbindung lassen sich die installierten Sprachen weiterhin verwend
     </message>
 </context>
 <context>
+    <name>fix_orientation::RotationPanel</name>
+    <message>
+        <location filename="../core/filters/fix_orientation/ui/RotationPanel.ui" line="28"/>
+        <source>Rotate the page a quarter turn counterclockwise.</source>
+        <translation>Dreht die Seite um eine Vierteldrehung gegen den Uhrzeigersinn.</translation>
+    </message>
+    <message>
+        <location filename="../core/filters/fix_orientation/ui/RotationPanel.ui" line="31"/>
+        <source>Rotate left</source>
+        <translation>Nach links drehen</translation>
+    </message>
+    <message>
+        <location filename="../core/filters/fix_orientation/ui/RotationPanel.ui" line="48"/>
+        <source>Rotate the page a quarter turn clockwise.</source>
+        <translation>Dreht die Seite um eine Vierteldrehung im Uhrzeigersinn.</translation>
+    </message>
+    <message>
+        <location filename="../core/filters/fix_orientation/ui/RotationPanel.ui" line="51"/>
+        <source>Rotate right</source>
+        <translation>Nach rechts drehen</translation>
+    </message>
+    <message>
+        <location filename="../core/filters/fix_orientation/ui/RotationPanel.ui" line="88"/>
+        <location filename="../core/filters/fix_orientation/ui/RotationPanel.ui" line="104"/>
+        <source>Shows where the top edge of the original image points after the rotation.</source>
+        <translation>Zeigt, in welche Richtung die Oberkante des Originalbilds nach der Drehung weist.</translation>
+    </message>
+    <message>
+        <location filename="../core/filters/fix_orientation/ui/RotationPanel.cpp" line="20"/>
+        <source>Rotate new pages a quarter turn counterclockwise.</source>
+        <translation>Dreht neue Seiten um eine Vierteldrehung gegen den Uhrzeigersinn.</translation>
+    </message>
+    <message>
+        <location filename="../core/filters/fix_orientation/ui/RotationPanel.cpp" line="21"/>
+        <source>Rotate new pages a quarter turn clockwise.</source>
+        <translation>Dreht neue Seiten um eine Vierteldrehung im Uhrzeigersinn.</translation>
+    </message>
+</context>
+<context>
     <name>fix_orientation::OptionsWidget</name>
     <message>
         <location filename="../core/filters/fix_orientation/ui/OptionsWidget.ui" line="81"/>
@@ -5851,27 +5844,6 @@ Ohne Internetverbindung lassen sich die installierten Sprachen weiterhin verwend
         <location filename="../core/filters/fix_orientation/ui/OptionsWidget.ui" line="90"/>
         <source>Rotate</source>
         <translation>Drehen</translation>
-    </message>
-    <message>
-        <location filename="../core/filters/fix_orientation/ui/OptionsWidget.ui" line="115"/>
-        <source>Rotate the page a quarter turn counterclockwise.</source>
-        <translation>Dreht die Seite um eine Vierteldrehung gegen den Uhrzeigersinn.</translation>
-    </message>
-    <message>
-        <location filename="../core/filters/fix_orientation/ui/OptionsWidget.ui" line="135"/>
-        <source>Rotate the page a quarter turn clockwise.</source>
-        <translation>Dreht die Seite um eine Vierteldrehung im Uhrzeigersinn.</translation>
-    </message>
-    <message>
-        <location filename="../core/filters/fix_orientation/ui/OptionsWidget.ui" line="138"/>
-        <source>Rotate right</source>
-        <translation>Nach rechts drehen</translation>
-    </message>
-    <message>
-        <location filename="../core/filters/fix_orientation/ui/OptionsWidget.ui" line="175"/>
-        <location filename="../core/filters/fix_orientation/ui/OptionsWidget.ui" line="191"/>
-        <source>Shows where the top edge of the original image points after the rotation.</source>
-        <translation>Zeigt, in welche Richtung die Oberkante des Originalbilds nach der Drehung weist.</translation>
     </message>
     <message>
         <location filename="../core/filters/fix_orientation/ui/OptionsWidget.ui" line="206"/>
@@ -5922,11 +5894,6 @@ Ohne Internetverbindung lassen sich die installierten Sprachen weiterhin verwend
         <location filename="../core/filters/fix_orientation/ui/OptionsWidget.ui" line="213"/>
         <source>Enable manual trim</source>
         <translation>Manuellen Beschnitt aktivieren</translation>
-    </message>
-    <message>
-        <location filename="../core/filters/fix_orientation/ui/OptionsWidget.ui" line="118"/>
-        <source>Rotate left</source>
-        <translation>Nach links drehen</translation>
     </message>
     <message>
         <location filename="../core/filters/fix_orientation/ui/OptionsWidget.ui" line="346"/>

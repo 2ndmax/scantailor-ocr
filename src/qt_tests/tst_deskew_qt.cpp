@@ -20,6 +20,8 @@
 #include <filters/deskew/ui/Thumbnail.h>
 
 #include <QAbstractButton>
+#include <QComboBox>
+#include <QDoubleSpinBox>
 #include <QFrame>
 #include <QImage>
 #include <QMouseEvent>
@@ -129,6 +131,39 @@ void TestDeskewQt::testApplyButtonWaitsForPage() {
   QVERIFY(!applyBtn->isEnabled());
   widget.postUpdateUI(uiData(MODE_AUTO, MODE_AUTO));
   QVERIFY(applyBtn->isEnabled());
+}
+
+void TestDeskewQt::testAngleEditsKeepModesIndependent() {
+  auto settings = std::make_shared<Settings>();
+  const PageId page(ImageId("page.png"));
+  OptionsWidget widget(settings, std::make_shared<DeskewParams>(), PageSelectionAccessor(nullptr));
+  auto* angle = widget.findChild<QDoubleSpinBox*>("angleSpinBox");
+  auto* oblique = widget.findChild<QDoubleSpinBox*>("obliqueSpinBox");
+  auto* detection = widget.findChild<QComboBox*>("detectionComboBox");
+  QVERIFY(angle && oblique && detection);
+  QSignalSpy rotationEdits(&widget, &OptionsWidget::manualDeskewAngleSet);
+  QSignalSpy obliqueEdits(&widget, &OptionsWidget::manualObliqueAngleSet);
+  QSignalSpy reloads(&widget, &OptionsWidget::reloadRequested);
+  widget.preUpdateUI(page);
+  QVERIFY(!angle->isEnabled() && !oblique->isEnabled() && !detection->isEnabled());
+  widget.postUpdateUI(uiData(MODE_AUTO, MODE_AUTO));
+  QVERIFY(angle->isEnabled() && oblique->isEnabled() && detection->isEnabled());
+  QCOMPARE(angle->value(), -0.5);
+  QCOMPARE(oblique->value(), 1.5);
+  angle->setValue(3.25);
+  QCOMPARE(rotationEdits.count(), 1);
+  QCOMPARE(rotationEdits.first().first().toDouble(), -3.25);
+  QVERIFY(!detection->isEnabled());
+  auto params = settings->getPageParams(page);
+  QVERIFY(params && params->mode() == MODE_MANUAL && params->autoOblique());
+  widget.manualDeskewAngleSetExternally(2.125);
+  QCOMPARE(rotationEdits.count(), 1);
+  oblique->setValue(0);
+  QCOMPARE(obliqueEdits.count(), 1);
+  params = settings->getPageParams(page);
+  QVERIFY(params && !params->autoOblique());
+  QCOMPARE(params->deskewAngle(), 2.125);
+  QCOMPARE(reloads.count(), 0);
 }
 
 void TestDeskewQt::testApplyDialogNeedsAnOption() {
