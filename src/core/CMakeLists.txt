@@ -7,6 +7,8 @@ set(common_sources
     CliJsonHelpers.cpp CliJsonHelpers.h
     CliOptionValidation.cpp
     CliProgressJson.cpp
+    CliProjectMutations.cpp
+    CliProjectSession.cpp
     CliSubcommands.cpp
     CommandLineInternal.h
     CommandLineRun.cpp CommandLineRun.h

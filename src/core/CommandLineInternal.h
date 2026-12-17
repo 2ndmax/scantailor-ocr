@@ -48,11 +48,40 @@ std::optional<ProjectSession> loadExistingProject(const ProjectReader& reader,
 
 bool checkProjectPaths(const ProjectSession& session, QTextStream& err);
 
+std::optional<ProjectSession> openRunSession(const CommandLineRun::Options& options,
+                                             const QString& sourceProjectFile,
+                                             const QString& targetProjectFile,
+                                             const ProjectEditApplier::Document* editDoc,
+                                             QTextStream& out,
+                                             QTextStream& err,
+                                             QString* usedProfile,
+                                             QStringList* passedOver,
+                                             QStringList* fixedFiles,
+                                             CommandLineRun::ExitCode* errorExit);
+
 std::optional<ProjectSession> openReadOnlySession(const QString& projectFile,
                                                   const std::optional<QString>& pagesSpec,
                                                   QTextStream& err,
                                                   std::set<PageId>* selectedPagesOut,
                                                   CommandLineRun::ExitCode* earlyExit);
+
+bool parseApplyEditDocument(const CommandLineRun::Options& options,
+                            std::optional<ProjectEditApplier::Document>* editDoc,
+                            QTextStream& err);
+
+bool applyEditDocumentToSession(const ProjectEditApplier::Document& editDoc,
+                                bool existingProject,
+                                bool renameOutputFiles,
+                                ProjectSession& session,
+                                ProjectEditApplier::ApplyReport* applyReport,
+                                QTextStream& err);
+
+std::optional<CommandLineRun::ExitCode> applyStructuralMutations(const CommandLineRun::Options& options,
+                                                                 ProjectSession& session,
+                                                                 QTextStream& out,
+                                                                 QTextStream& err,
+                                                                 QStringList* fixedFiles,
+                                                                 std::set<PageId>* removedPagesOut);
 
 bool validateSaveAsTarget(const std::optional<QString>& saveAs, bool saveProject, QTextStream& err);
 bool validateRunOptions(const CommandLineRun::Options& options, QTextStream& err);
