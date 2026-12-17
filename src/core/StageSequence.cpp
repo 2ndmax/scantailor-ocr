@@ -5,11 +5,9 @@
 #include "ProjectProfile.h"
 
 #include <algorithm>
-#include <atomic>
 #include <cassert>
 #include <exception>
 #include <map>
-#include <new>
 #include <optional>
 #include <queue>
 #include <set>
@@ -18,8 +16,6 @@
 
 #include <QCoreApplication>
 #include <QMutex>
-#include <QRunnable>
-#include <QThreadPool>
 #include <QWaitCondition>
 
 #include "LoadFileTask.h"
@@ -28,7 +24,7 @@
 #include "PageSequence.h"
 #include "ProjectPages.h"
 #include "ProjectReader.h"
-#include "ThreadBudget.h"
+#include "WorkerThreadPool.h"
 #include "filters/fix_orientation/Settings.h"
 #include "filters/output/LastImageViewTab.h"
 #include "filters/output/Task.h"
@@ -162,10 +158,8 @@ StageSequence::PageFailure::Kind toPageFailureKind(const LoadFileTask::Failure f
 
 /** What the task of one page gave back, in a thread of the pool. */
 struct PageOutcome {
-  int pageIndex = 0;
-  FilterResultPtr result;
-  bool outOfMemory = false;
-  std::exception_ptr exception;
+  int pageIndex;
+  WorkerThreadPool::Outcome task;
 };
 
 /** Hands the outcomes from the threads of the pool to the thread that runs the pass. */
@@ -191,43 +185,6 @@ class OutcomeQueue {
   QMutex m_mutex;
   QWaitCondition m_ready;
   std::queue<PageOutcome> m_outcomes;
-};
-
-/** Runs the task of one page and always reports back, also when it was stopped or threw. */
-class PageRunnable : public QRunnable {
- public:
-  PageRunnable(const int pageIndex, BackgroundTaskPtr task, OutcomeQueue& outcomes, const std::atomic<bool>& stopping)
-      : m_pageIndex(pageIndex), m_task(std::move(task)), m_outcomes(outcomes), m_stopping(stopping) {}
-
-  void run() override {
-    // The pages processed side by side share the threads of the image filters and decoders.
-    const ThreadBudget::TaskScope taskScope;
-    PageOutcome outcome;
-    outcome.pageIndex = m_pageIndex;
-    // A task still waiting in the pool when the pass stops doesn't start.
-    if (!m_stopping) {
-      try {
-        outcome.result = (*m_task)();
-      } catch (const std::bad_alloc&) {
-        // LoadFileTask leaves it to the out-of-memory handler of the app's thread pool, which
-        // isn't used here.
-        // REVIEW-NOTE (2026-11): a page task runs out of memory -> the pass stops and the page fails with
-        // "Out of memory.". No test reaches this path, because a test can't make a page task throw bad_alloc
-        // without running the machine out of memory.
-        outcome.outOfMemory = true;
-      } catch (...) {
-        // An exception leaving a thread of the pool would end the program; the pass throws it again.
-        outcome.exception = std::current_exception();
-      }
-    }
-    m_outcomes.push(std::move(outcome));
-  }
-
- private:
-  const int m_pageIndex;
-  const BackgroundTaskPtr m_task;
-  OutcomeQueue& m_outcomes;
-  const std::atomic<bool>& m_stopping;
 };
 
 /**
@@ -300,11 +257,10 @@ struct PassState {
   bool cancelled = false;
   int outOfMemoryPage = -1;
   std::exception_ptr exception;
-  // Set by this thread only. Once set, no page starts any more and the outcomes of those still
-  // running are only waited for: so no output file is left half-written.
-  std::atomic<bool> stopping{false};
   OutcomeQueue outcomes;
   PassFailures failures;
+  // Join workers before destroying the queue, even when a progress callback throws.
+  WorkerThreadPool executor;
 };
 
 /** Records one completed or skipped page and returns false if processing is to be cancelled. */
@@ -331,17 +287,18 @@ bool reportPageProgress(PassState& state,
 }
 
 /** Starts page tasks up to the pool's thread limit, skipping pages of already-failed images. */
-void startAvailableTasks(PassState& state, QThreadPool& pool) {
+void startAvailableTasks(PassState& state) {
   // Start pages while there are free threads. Not all at once: the default settings of a page
   // are loaded right before it starts, and a stop leaves the others untouched.
-  while (!state.stopping && (state.nextPage < state.total) && (state.running < pool.maxThreadCount())) {
+  while (!state.executor.stopping() && (state.nextPage < state.total)
+         && (state.running < state.executor.threadLimit())) {
     const int pageIndex = state.nextPage++;
     const PageInfo& page = state.pages[pageIndex];
     if (state.failedImages.count(page.imageId()) != 0) {
       // The image failed in an earlier pass or with its other page.
       if (!reportPageProgress(state, page, StageSequence::PageProgress::SKIPPED)) {
         state.cancelled = true;
-        state.stopping = true;
+        state.executor.stop();
       }
       continue;
     }
@@ -350,35 +307,36 @@ void startAvailableTasks(PassState& state, QThreadPool& pool) {
     if (state.lastFilterIdx != state.stages.outputFilterIdx()) {
       state.stages.loadDefaultSettings(page);
     }
-    pool.start(new PageRunnable(pageIndex,
-                                state.stages.createTask(page, state.lastFilterIdx, state.thumbnailCache,
-                                                        state.outFileNameGen, state.projectPages, true, false),
-                                state.outcomes, state.stopping));
+    auto task = state.stages.createTask(page, state.lastFilterIdx, state.thumbnailCache, state.outFileNameGen,
+                                        state.projectPages, true, false);
+    state.executor.submit(std::move(task), [pageIndex, &queue = state.outcomes](WorkerThreadPool::Outcome outcome) {
+      queue.push({pageIndex, std::move(outcome)});
+    });
     ++state.running;
   }
 }
 
 /** Processes one completed page outcome from the worker pool and updates pass state. */
 void handlePageOutcome(PassState& state, const PageOutcome& outcome) {
-  if (state.stopping) {
+  if (state.executor.stopping()) {
     return;
   }
-  if (outcome.exception) {
-    state.exception = outcome.exception;
-    state.stopping = true;
+  if (outcome.task.exception) {
+    state.exception = outcome.task.exception;
+    state.executor.stop();
     return;
   }
-  if (outcome.outOfMemory) {
+  if (outcome.task.outOfMemory) {
     // Further pages would most likely fail the same way.
     state.outOfMemoryPage = outcome.pageIndex;
-    state.stopping = true;
+    state.executor.stop();
     return;
   }
   const PageInfo& page = state.pages[outcome.pageIndex];
   QStringList reasons;
   LoadFileTask::Failure failure = LoadFileTask::Failure::LOAD;
   std::optional<StageSequence::PageFailure> pageFailure;
-  if (LoadFileTask::isFailure(outcome.result, &reasons, &failure)) {
+  if (LoadFileTask::isFailure(outcome.task.result, &reasons, &failure)) {
     state.failedImages.insert(page.imageId());
     pageFailure = StageSequence::PageFailure{page.id(), toPageFailureKind(failure), reasons};
     state.failures.addImageFailure(outcome.pageIndex, page, *pageFailure);
@@ -392,7 +350,7 @@ void handlePageOutcome(PassState& state, const PageOutcome& outcome) {
   const StageSequence::PageFailure* failurePtr = pageFailure ? &*pageFailure : nullptr;
   if (!reportPageProgress(state, page, status, failurePtr)) {
     state.cancelled = true;
-    state.stopping = true;
+    state.executor.stop();
   }
 }
 bool isPageSelected(const PageInfo& page, const PageView view, const std::set<PageId>* selectedPages) {
@@ -428,16 +386,13 @@ bool StageSequence::processPass(const PageView view,
   }
   PassState state(*this, m_pages, lastFilterIdx, thumbnailCache, outFileNameGen, failedImages, progress,
                   std::move(pages));
-  // After what its tasks use, so that leaving early waits for them first.
-  QThreadPool pool;
   // REVIEW-NOTE (2026-11): large scans processed several at once -> memory grows with the number of
   // pages at once (about 5 times at 8 threads in the measurement), up to "Out of memory.". Not fixed
   // because that is the price of the speedup, and the number follows the processing threads of the
   // settings, which the user can lower.
-  pool.setMaxThreadCount(ThreadBudget::maxThreads());
 
   while (true) {
-    startAvailableTasks(state, pool);
+    startAvailableTasks(state);
     if (state.running == 0) {
       break;
     }
@@ -460,7 +415,7 @@ bool StageSequence::processPass(const PageView view,
   if (state.exception) {
     std::rethrow_exception(state.exception);
   }
-  return !state.stopping;
+  return !state.executor.stopping();
 }
 
 StageSequence::ProcessAllResult StageSequence::processAll(const std::shared_ptr<ThumbnailPixmapCache>& thumbnailCache,

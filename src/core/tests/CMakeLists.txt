@@ -15,6 +15,7 @@ set(sources
     TestImageReaders.cpp
     TestImageSizeLimit.cpp
     TestLoadFileTask.cpp
+    TestWorkerThreadPool.cpp
     TestMargins.cpp
     TestGuideSnap.cpp
     TestPageId.cpp

@@ -5,7 +5,6 @@
 #define SCANTAILOR_APP_PROCESSINGCONTROLLER_H_
 
 #include <QObject>
-#include <map>
 #include <memory>
 #include <set>
 #include <utility>
@@ -17,10 +16,10 @@
 #include "NonCopyable.h"
 #include "PageId.h"
 #include "PageInfo.h"
+#include "WorkerThreadPool.h"
 #include "WorkspaceState.h"
 
 class ProcessingTaskQueue;
-class WorkerThreadPool;
 
 /**
  * Coordinates interactive and batch background processing queues and worker pool execution
@@ -60,18 +59,16 @@ class ProcessingController : public QObject {
 
   void batchFinished();
 
- private slots:
-  void onTaskResult(const BackgroundTaskPtr& task, const FilterResultPtr& result);
-
  private:
+  void submitTask(const BackgroundTaskPtr& task, const ImageId& interactiveImage = {});
+  void onTaskResult(const BackgroundTaskPtr& task, const FilterResultPtr& result, const ImageId& interactiveImage);
   void refillBatchWorkerPool();
 
   WorkspaceState& m_workspace;
-  std::unique_ptr<WorkerThreadPool> m_workerThreadPool;
   std::unique_ptr<ProcessingTaskQueue> m_batchQueue;
-  std::unique_ptr<ProcessingTaskQueue> m_interactiveQueue;
-  // Interactive tasks until their result arrives, with the image they process.
-  std::map<BackgroundTaskPtr, ImageId> m_interactiveTasks;
+  PageId m_interactivePage;
+  BackgroundTaskPtr m_interactiveTask;
+  WorkerThreadPool m_pool;
 };
 
 #endif  // SCANTAILOR_APP_PROCESSINGCONTROLLER_H_

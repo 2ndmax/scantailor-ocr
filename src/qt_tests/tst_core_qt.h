@@ -25,6 +25,7 @@ class TestCoreQt : public QObject {
   void testOutputDewarpingCheckBoxAndMethodList();
   void testOutputPageSwitchDropsDelayedReload();
   void testOutputPageSwitchRedoesPreviousThumbnail();
+  void testCancelledTaskReportsBack();
   void testFailedTaskReportsBack();
   void testImplausibleSettingsFallBackToDefaults();
   void testPageSplitThumbnailSkipsLineOutsideThePage();

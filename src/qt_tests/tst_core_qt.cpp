@@ -20,11 +20,11 @@
 #include <ImageViewInfoListener.h>
 #include <OutOfMemoryHandler.h>
 #include <PageSelectionAccessor.h>
+#include <ProcessingController.h>
 #include <ProjectReader.h>
 #include <SmartFilenameOrdering.h>
 #include <ThumbnailPixmapCache.h>
 #include <Units.h>
-#include <WorkerThreadPool.h>
 #include <dewarping/Curve.h>
 #include <dewarping/DistortionModel.h>
 #include <filters/output/LastImageViewTab.h>
@@ -444,6 +444,12 @@ void TestCoreQt::testOutputPageSwitchRedoesPreviousThumbnail() {
 }
 
 namespace {
+class InteractiveTask : public BackgroundTask {
+ public:
+  InteractiveTask() : BackgroundTask(INTERACTIVE) {}
+  FilterResultPtr operator()() override { return {}; }
+};
+
 class ThrowingTask : public BackgroundTask {
  public:
   ThrowingTask() : BackgroundTask(BATCH) {}
@@ -452,15 +458,37 @@ class ThrowingTask : public BackgroundTask {
 };
 }  // namespace
 
+void TestCoreQt::testCancelledTaskReportsBack() {
+  WorkspaceState workspace;
+  ProcessingController controller(workspace);
+  QSignalSpy spy(&controller, &ProcessingController::cancelledInteractiveTask);
+  const PageInfo page(PageId(ImageId("first.png")), ImageMetadata(), 1, false, false);
+  const PageInfo next(PageId(ImageId("second.png")), ImageMetadata(), 1, false, false);
+  controller.submitInteractive(page, std::make_shared<InteractiveTask>());
+  controller.submitInteractive(next, std::make_shared<InteractiveTask>());
+  controller.shutdown();
+  // Finishing the workers doesn't deliver results until the GUI processes events.
+  QCOMPARE(spy.count(), 0);
+  QTRY_COMPARE_WITH_TIMEOUT(spy.count(), 2, 5000);
+  const std::set<ImageId> cancelled{spy.at(0).at(0).value<ImageId>(), spy.at(1).at(0).value<ImageId>()};
+  QVERIFY(cancelled.count(page.imageId()));
+  QVERIFY(cancelled.count(next.imageId()));
+}
+
 void TestCoreQt::testFailedTaskReportsBack() {
-  // A task that fails with an exception has no result. It must report back anyway, or the batch
-  // processing waits for it forever.
-  WorkerThreadPool pool;
-  QSignalSpy spy(&pool, &WorkerThreadPool::taskResult);
-  pool.submitTask(std::make_shared<ThrowingTask>());
-  QTRY_COMPARE_WITH_TIMEOUT(spy.count(), 1, 5000);
-  QVERIFY(!spy.at(0).at(1).value<FilterResultPtr>());
-  pool.shutdown();
+  // A failed task has no result to display, but the batch must still finish.
+  filter_ui_checks::OnePageProject one;
+  QVERIFY(one.isValid());
+  WorkspaceState workspace;
+  workspace.replaceProject(one.project);
+  ProcessingController controller(workspace);
+  QSignalSpy finished(&controller, &ProcessingController::batchFinished);
+  QSignalSpy results(&controller, &ProcessingController::resultReady);
+  QVERIFY(controller.startBatch({{one.page(IMAGE_VIEW), std::make_shared<ThrowingTask>()}},
+                                WorkspaceState::BatchPurpose::ProcessPages));
+  QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 1, 5000);
+  QCOMPARE(results.count(), 0);
+  controller.stopBatch();
 }
 
 void TestCoreQt::testImplausibleSettingsFallBackToDefaults() {

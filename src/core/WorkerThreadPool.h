@@ -4,49 +4,37 @@
 #ifndef SCANTAILOR_CORE_WORKERTHREADPOOL_H_
 #define SCANTAILOR_CORE_WORKERTHREADPOOL_H_
 
-#include <QObject>
-#include <memory>
+#include <QThreadPool>
+#include <atomic>
+#include <exception>
+#include <functional>
 
 #include "BackgroundTask.h"
-#include "FilterResult.h"
 
-class QThreadPool;
-
-class WorkerThreadPool : public QObject {
-  Q_OBJECT
+/** Runs page tasks without depending on an event loop or a particular error reporting policy. */
+class WorkerThreadPool {
  public:
-  explicit WorkerThreadPool(QObject* parent = nullptr);
+  struct Outcome {
+    FilterResultPtr result;
+    std::exception_ptr exception;
+    bool outOfMemory = false;
+  };
 
-  ~WorkerThreadPool() override;
+  WorkerThreadPool();
+  void refreshThreadLimit();
+  int threadLimit() const { return m_pool.maxThreadCount(); }
+  bool hasSpareCapacity() const { return m_pool.activeThreadCount() < threadLimit(); }
 
-  /**
-   * \brief Waits for pending jobs to finish and stop the thread.
-   *
-   * The destructor also performs these tasks, so this method is only
-   * useful to prematuraly stop task processing.
-   */
-  void shutdown();
-
-  bool hasSpareCapacity() const;
-
-  void submitTask(const BackgroundTaskPtr& task);
-
- signals:
-  /**
-   * \brief Emitted for every task when it is done. The result is null if the task failed
-   *        with an exception (reported already), and may be null if it was cancelled.
-   */
-  void taskResult(const BackgroundTaskPtr& task, const FilterResultPtr& result);
+  /** Called once on the worker thread, even for skipped tasks. Captured references must outlive the pool. */
+  void submit(BackgroundTaskPtr task, std::function<void(Outcome)> completed);
+  /** Skip queued tasks but allow running tasks to finish writing their files. */
+  void stop() { m_stopping = true; }
+  bool stopping() const { return m_stopping; }
+  void wait() { m_pool.waitForDone(); }
 
  private:
-  class TaskResultEvent;
-
-  void customEvent(QEvent* event) override;
-
-  void updateNumberOfThreads();
-
-  QThreadPool* m_pool;
+  std::atomic<bool> m_stopping{false};
+  QThreadPool m_pool;  // Destroyed first, joining workers before the stop flag goes away.
 };
 
-
-#endif  // ifndef SCANTAILOR_CORE_WORKERTHREADPOOL_H_
+#endif  // SCANTAILOR_CORE_WORKERTHREADPOOL_H_
