@@ -10,6 +10,9 @@ class TestSelectContentQt : public QObject {
   Q_OBJECT
  private slots:
   void testChangedDetectionOptionsDetectAgain();
+  void testDetectionModesAndManualBoxes();
+  void testProfileDetectionModes();
+  void testManualSizeKeepsOtherDimension();
   void testOldPagesDetectAgainOnlyWithOtherOptions();
   void testSizeFieldsSetDecimalsStepAndUnit();
   void testApplyDialogNeedsAnOption();

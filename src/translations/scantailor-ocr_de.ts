@@ -1525,7 +1525,7 @@ ScanTailor OCR läuft weiter. Speichern Sie Ihr Projekt zur Sicherheit unter ein
         <translation>Seiten teilen</translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1760"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1263"/>
         <source>Mode</source>
         <translation>Modus</translation>
     </message>
@@ -1544,8 +1544,6 @@ ScanTailor OCR läuft weiter. Speichern Sie Ihr Projekt zur Sicherheit unter ein
         <location filename="../app/DefaultParamsDialog.ui" line="387"/>
         <location filename="../app/DefaultParamsDialog.ui" line="794"/>
         <location filename="../app/DefaultParamsDialog.ui" line="908"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="1096"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="1412"/>
         <source>Auto</source>
         <translation>Automatisch</translation>
     </message>
@@ -1553,7 +1551,6 @@ ScanTailor OCR läuft weiter. Speichern Sie Ihr Projekt zur Sicherheit unter ein
         <location filename="../app/DefaultParamsDialog.ui" line="406"/>
         <location filename="../app/DefaultParamsDialog.ui" line="810"/>
         <location filename="../app/DefaultParamsDialog.ui" line="921"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="1112"/>
         <source>Manual</source>
         <translation>Manuell</translation>
     </message>
@@ -1563,43 +1560,18 @@ ScanTailor OCR läuft weiter. Speichern Sie Ihr Projekt zur Sicherheit unter ein
         <translation>Inhalt auswählen</translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1064"/>
-        <source>Page Box</source>
-        <translation>Seitenbereich</translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1146"/>
-        <source>Fine-tune page corners</source>
-        <translation>Feinabstimmung der Seitenecken</translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1304"/>
-        <source>Width:</source>
-        <translation>Breite:</translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1327"/>
-        <source>Height:</source>
-        <translation>Höhe:</translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1386"/>
-        <source>Content Box</source>
-        <translation>Inhaltsbereich</translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1583"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="1628"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1086"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1131"/>
         <source>Margins</source>
         <translation>Ränder</translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1702"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1205"/>
         <source>Alignment</source>
         <translation>Ausrichtung</translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1722"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1225"/>
         <source>Output</source>
         <translation>Ausgabe</translation>
     </message>
@@ -1704,58 +1676,6 @@ ScanTailor OCR läuft weiter. Speichern Sie Ihr Projekt zur Sicherheit unter ein
         <translation>Verwendet für neue Seiten den darunter eingestellten Winkel.</translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1074"/>
-        <source>Use the whole image as the page box.</source>
-        <translation>Verwendet das ganze Bild als Seitenbereich.</translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1093"/>
-        <source>Detect the page box automatically.</source>
-        <translation>Erkennt den Seitenbereich automatisch.</translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1109"/>
-        <source>Use a page box of the size set below for new pages.</source>
-        <translation>Verwendet für neue Seiten einen Seitenbereich der darunter eingestellten Größe.</translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1143"/>
-        <source>Shrinks the detected page box from each corner as long as the corner lies on a dark area, such as the scanner background showing in the corners of a page placed askew.</source>
-        <translation>Verkleinert den erkannten Seitenbereich von jeder Ecke aus, solange die Ecke auf dunklem Grund liegt, etwa auf dem Scannerhintergrund, der bei einer schief aufgelegten Seite in den Ecken zu sehen ist.</translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1393"/>
-        <source>Use the whole page box as the content box.</source>
-        <translation>Verwendet den ganzen Seitenbereich als Inhaltsbereich.</translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1409"/>
-        <source>Detect the content box automatically.</source>
-        <translation>Erkennt den Inhaltsbereich automatisch.</translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1448"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="1458"/>
-        <source>The highest share of black pixels a line may have to count as text. Raise it for art books and photo pages: above 85 %, shadows are kept and pictures count as content; from 95 % on, the whole page box is the content box.</source>
-        <translation>Der höchste Anteil schwarzer Pixel, den eine Zeile haben darf, um als Text zu gelten. Für Bildbände und Fotoseiten erhöhen: Über 85 % bleiben Schatten erhalten und Bilder zählen als Inhalt; ab 95 % ist der ganze Seitenbereich der Inhaltsbereich.</translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1451"/>
-        <source>Fill factor:</source>
-        <translation>Füllgrad:</translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1486"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="1496"/>
-        <source>How much of the content touching the image border is kept. At 0 %, it is removed as before (scanner edges, shadows); raise it for pictures that reach the edge of the page.</source>
-        <translation>Wie viel vom Inhalt, der den Bildrand berührt, erhalten bleibt. Bei 0 % wird er wie bisher entfernt (Scannerkanten, Schatten); für Bilder, die bis an den Seitenrand reichen, erhöhen.</translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1489"/>
-        <source>Border tolerance:</source>
-        <translation>Randtoleranz:</translation>
-    </message>
-    <message>
         <location filename="../app/DefaultParamsDialog.ui" line="74"/>
         <source>Read-only profile. Select &quot;Custom&quot; to change values.</source>
         <translation>Profil schreibgeschützt. Zum Ändern wählen Sie „Benutzerdefiniert“.</translation>
@@ -1828,93 +1748,44 @@ ScanTailor OCR läuft weiter. Speichern Sie Ihr Projekt zur Sicherheit unter ein
         <translation>Automatische Erkennung im Schritt „Ausgabe“ verwenden</translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1173"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="1183"/>
-        <source>Expected width of the page for automatic detection (0 = auto, any width).</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1176"/>
-        <source>Expected width:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1202"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="1212"/>
-        <source>Expected height of the page for automatic detection (0 = auto, any height).</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1205"/>
-        <source>Expected height:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1231"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="1241"/>
-        <source>Allowed deviation from the expected page size during automatic detection.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1234"/>
-        <source>Size tolerance:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1518"/>
-        <source>Search for content in the whole image, not only inside the page box. Helps when text close to the edge of the page box is not detected. The content box still stays inside the page box.</source>
-        <translation>Sucht den Inhalt im ganzen Bild, nicht nur im Seitenbereich. Hilft, wenn Text nahe am Rand des Seitenbereichs nicht erkannt wird. Der Inhaltsbereich bleibt trotzdem innerhalb des Seitenbereichs.</translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1521"/>
-        <source>Ignore page box during detection</source>
-        <translation>Seitenbereich bei der Erkennung ignorieren</translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1643"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1146"/>
         <source>Output Size</source>
         <translation>Ausgabegröße</translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1829"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1332"/>
         <source>Output Resolution</source>
         <translation>Ausgabeauflösung</translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1841"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1344"/>
         <source>Resolution:</source>
         <translation>Auflösung:</translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1848"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1351"/>
         <source>Common resolutions; others between 72 and 1200 DPI can be typed in.</source>
         <translation>Übliche Auflösungen; andere zwischen 72 und 1200 DPI lassen sich eintippen.</translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1877"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1380"/>
         <source>Splitting</source>
         <translation>Aufteilung</translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1905"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1408"/>
         <source>Despeckling</source>
         <translation>Fleckenentfernung</translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1916"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1419"/>
         <source>Removes small specks, such as dust and dirt, from the black and white result. The slider sets how strongly.</source>
         <translation>Entfernt kleine Flecken wie Staub und Schmutz aus dem Schwarz-Weiß-Ergebnis. Der Regler bestimmt, wie stark.</translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="2010"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1513"/>
         <source>Dewarping</source>
         <translation>Entzerrung</translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1077"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="1396"/>
-        <source>Off</source>
-        <translation>Aus</translation>
     </message>
     <message>
         <location filename="../app/ProjectOpeningContext.cpp" line="67"/>
@@ -1927,12 +1798,12 @@ ScanTailor OCR läuft weiter. Speichern Sie Ihr Projekt zur Sicherheit unter ein
         <translation>Benutzerdefiniert</translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.cpp" line="63"/>
+        <location filename="../app/DefaultParamsDialog.cpp" line="64"/>
         <source>Edges</source>
         <translation>Kanten</translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.cpp" line="64"/>
+        <location filename="../app/DefaultParamsDialog.cpp" line="65"/>
         <source>Spine line</source>
         <translation>Bundlinie</translation>
     </message>
@@ -1942,32 +1813,32 @@ ScanTailor OCR läuft weiter. Speichern Sie Ihr Projekt zur Sicherheit unter ein
         <translation>Standard</translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.cpp" line="484"/>
+        <location filename="../app/DefaultParamsDialog.cpp" line="412"/>
         <source>TIFF Compression</source>
         <translation>TIFF-Komprimierung</translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.cpp" line="503"/>
+        <location filename="../app/DefaultParamsDialog.cpp" line="431"/>
         <source>Formats</source>
         <translation>Formate</translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.cpp" line="508"/>
+        <location filename="../app/DefaultParamsDialog.cpp" line="436"/>
         <source>PDF Compression</source>
         <translation>PDF-Komprimierung</translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.cpp" line="505"/>
+        <location filename="../app/DefaultParamsDialog.cpp" line="433"/>
         <source>Text Recognition (OCR)</source>
         <translation>Texterkennung (OCR)</translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.cpp" line="513"/>
+        <location filename="../app/DefaultParamsDialog.cpp" line="441"/>
         <source>Export</source>
         <translation>Exportieren</translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1919"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1422"/>
         <source>Despeckle</source>
         <translation>Flecken entfernen</translation>
     </message>
@@ -8096,6 +7967,157 @@ Skalieren: Der Inhalt wird passend zur Ausgabegröße vergrößert oder verklein
     </message>
 </context>
 <context>
+    <name>select_content::DetectionPanel</name>
+    <message>
+        <location filename="../core/filters/select_content/ui/DetectionPanel.ui" line="36"/>
+        <source>Page Box</source>
+        <translation>Seitenbereich</translation>
+    </message>
+    <message>
+        <location filename="../core/filters/select_content/ui/DetectionPanel.ui" line="46"/>
+        <source>Use the whole image as the page box.</source>
+        <translation>Verwendet das ganze Bild als Seitenbereich.</translation>
+    </message>
+    <message>
+        <location filename="../core/filters/select_content/ui/DetectionPanel.ui" line="49"/>
+        <location filename="../core/filters/select_content/ui/DetectionPanel.ui" line="362"/>
+        <source>Off</source>
+        <translation>Aus</translation>
+    </message>
+    <message>
+        <location filename="../core/filters/select_content/ui/DetectionPanel.ui" line="59"/>
+        <source>Detect the page box automatically.</source>
+        <translation>Erkennt den Seitenbereich automatisch.</translation>
+    </message>
+    <message>
+        <location filename="../core/filters/select_content/ui/DetectionPanel.ui" line="62"/>
+        <location filename="../core/filters/select_content/ui/DetectionPanel.ui" line="377"/>
+        <source>Auto</source>
+        <translation>Automatisch</translation>
+    </message>
+    <message>
+        <location filename="../core/filters/select_content/ui/DetectionPanel.ui" line="72"/>
+        <source>Keep the page box set by hand, in the image or with the size below.</source>
+        <translation>Behält den von Hand gesetzten Seitenbereich bei, im Bild oder mit der Größe darunter.</translation>
+    </message>
+    <message>
+        <location filename="../core/filters/select_content/ui/DetectionPanel.ui" line="75"/>
+        <location filename="../core/filters/select_content/ui/DetectionPanel.ui" line="390"/>
+        <source>Manual</source>
+        <translation>Manuell</translation>
+    </message>
+    <message>
+        <location filename="../core/filters/select_content/ui/DetectionPanel.ui" line="103"/>
+        <source>Shrinks the detected page box from each corner as long as the corner lies on a dark area, such as the scanner background showing in the corners of a page placed askew.</source>
+        <translation>Verkleinert den erkannten Seitenbereich von jeder Ecke aus, solange die Ecke auf dunklem Grund liegt, etwa auf dem Scannerhintergrund, der bei einer schief aufgelegten Seite in den Ecken zu sehen ist.</translation>
+    </message>
+    <message>
+        <location filename="../core/filters/select_content/ui/DetectionPanel.ui" line="106"/>
+        <source>Fine-tune page corners</source>
+        <translation>Feinabstimmung der Seitenecken</translation>
+    </message>
+    <message>
+        <location filename="../core/filters/select_content/ui/DetectionPanel.ui" line="133"/>
+        <location filename="../core/filters/select_content/ui/DetectionPanel.ui" line="143"/>
+        <source>Expected width of the page for automatic detection (0 = auto, any width).</source>
+        <translation>Erwartete Seitenbreite für die automatische Erkennung. Bei 0 ist jede Breite zulässig.</translation>
+    </message>
+    <message>
+        <location filename="../core/filters/select_content/ui/DetectionPanel.ui" line="136"/>
+        <source>Expected width:</source>
+        <translation>Erwartete Breite:</translation>
+    </message>
+    <message>
+        <location filename="../core/filters/select_content/ui/DetectionPanel.ui" line="162"/>
+        <location filename="../core/filters/select_content/ui/DetectionPanel.ui" line="172"/>
+        <source>Expected height of the page for automatic detection (0 = auto, any height).</source>
+        <translation>Erwartete Seitenhöhe für die automatische Erkennung. Bei 0 ist jede Höhe zulässig.</translation>
+    </message>
+    <message>
+        <location filename="../core/filters/select_content/ui/DetectionPanel.ui" line="165"/>
+        <source>Expected height:</source>
+        <translation>Erwartete Höhe:</translation>
+    </message>
+    <message>
+        <location filename="../core/filters/select_content/ui/DetectionPanel.ui" line="191"/>
+        <location filename="../core/filters/select_content/ui/DetectionPanel.ui" line="201"/>
+        <source>Allowed deviation from the expected page size during automatic detection.</source>
+        <translation>Zulässige Abweichung von der erwarteten Seitengröße bei der automatischen Erkennung.</translation>
+    </message>
+    <message>
+        <location filename="../core/filters/select_content/ui/DetectionPanel.ui" line="194"/>
+        <source>Size tolerance:</source>
+        <translation>Größentoleranz:</translation>
+    </message>
+    <message>
+        <location filename="../core/filters/select_content/ui/DetectionPanel.ui" line="264"/>
+        <source>Width:</source>
+        <translation>Breite:</translation>
+    </message>
+    <message>
+        <location filename="../core/filters/select_content/ui/DetectionPanel.ui" line="274"/>
+        <source>Height:</source>
+        <translation>Höhe:</translation>
+    </message>
+    <message>
+        <location filename="../core/filters/select_content/ui/DetectionPanel.ui" line="352"/>
+        <source>Content Box</source>
+        <translation>Inhaltsbereich</translation>
+    </message>
+    <message>
+        <location filename="../core/filters/select_content/ui/DetectionPanel.ui" line="359"/>
+        <source>Use the whole page box as the content box.</source>
+        <translation>Verwendet den ganzen Seitenbereich als Inhaltsbereich.</translation>
+    </message>
+    <message>
+        <location filename="../core/filters/select_content/ui/DetectionPanel.ui" line="374"/>
+        <source>Detect the content box automatically.</source>
+        <translation>Erkennt den Inhaltsbereich automatisch.</translation>
+    </message>
+    <message>
+        <location filename="../core/filters/select_content/ui/DetectionPanel.ui" line="387"/>
+        <source>Keep the content box set by hand in the image.</source>
+        <translation>Behält den von Hand im Bild gesetzten Inhaltsbereich bei.</translation>
+    </message>
+    <message>
+        <location filename="../core/filters/select_content/ui/DetectionPanel.ui" line="422"/>
+        <location filename="../core/filters/select_content/ui/DetectionPanel.ui" line="432"/>
+        <source>The highest share of black pixels a line may have to count as text. Raise it for art books and photo pages: above 85 %, shadows are kept and pictures count as content; from 95 % on, the whole page box is the content box.</source>
+        <translation>Der höchste Anteil schwarzer Pixel, den eine Zeile haben darf, um als Text zu gelten. Für Bildbände und Fotoseiten erhöhen: Über 85 % bleiben Schatten erhalten und Bilder zählen als Inhalt; ab 95 % ist der ganze Seitenbereich der Inhaltsbereich.</translation>
+    </message>
+    <message>
+        <location filename="../core/filters/select_content/ui/DetectionPanel.ui" line="425"/>
+        <source>Fill factor:</source>
+        <translation>Füllgrad:</translation>
+    </message>
+    <message>
+        <location filename="../core/filters/select_content/ui/DetectionPanel.ui" line="460"/>
+        <location filename="../core/filters/select_content/ui/DetectionPanel.ui" line="470"/>
+        <source>How much of the content touching the image border is kept. At 0 %, it is removed as before (scanner edges, shadows); raise it for pictures that reach the edge of the page.</source>
+        <translation>Wie viel vom Inhalt, der den Bildrand berührt, erhalten bleibt. Bei 0 % wird er wie bisher entfernt (Scannerkanten, Schatten); für Bilder, die bis an den Seitenrand reichen, erhöhen.</translation>
+    </message>
+    <message>
+        <location filename="../core/filters/select_content/ui/DetectionPanel.ui" line="463"/>
+        <source>Border tolerance:</source>
+        <translation>Randtoleranz:</translation>
+    </message>
+    <message>
+        <location filename="../core/filters/select_content/ui/DetectionPanel.ui" line="492"/>
+        <source>Search for content in the whole image, not only inside the page box. Helps when text close to the edge of the page box is not detected. The content box still stays inside the page box.</source>
+        <translation>Sucht den Inhalt im ganzen Bild, nicht nur im Seitenbereich. Hilft, wenn Text nahe am Rand des Seitenbereichs nicht erkannt wird. Der Inhaltsbereich bleibt trotzdem innerhalb des Seitenbereichs.</translation>
+    </message>
+    <message>
+        <location filename="../core/filters/select_content/ui/DetectionPanel.ui" line="495"/>
+        <source>Ignore page box during detection</source>
+        <translation>Seitenbereich bei der Erkennung ignorieren</translation>
+    </message>
+    <message>
+        <location filename="../core/filters/select_content/ui/DetectionPanel.cpp" line="61"/>
+        <source>Use a page box of the size set below for new pages.</source>
+        <translation>Verwendet für neue Seiten einen Seitenbereich der darunter eingestellten Größe.</translation>
+    </message>
+</context>
+<context>
     <name>select_content::Filter</name>
     <message>
         <location filename="../core/filters/select_content/Filter.cpp" line="34"/>
@@ -8170,23 +8192,6 @@ Skalieren: Der Inhalt wird passend zur Ausgabegröße vergrößert oder verklein
 <context>
     <name>select_content::OptionsWidget</name>
     <message>
-        <location filename="../core/filters/select_content/ui/OptionsWidget.ui" line="47"/>
-        <source>Page Box</source>
-        <translation>Seitenbereich</translation>
-    </message>
-    <message>
-        <location filename="../core/filters/select_content/ui/OptionsWidget.ui" line="79"/>
-        <location filename="../core/filters/select_content/ui/OptionsWidget.ui" line="273"/>
-        <source>Auto</source>
-        <translation>Automatisch</translation>
-    </message>
-    <message>
-        <location filename="../core/filters/select_content/ui/OptionsWidget.ui" line="95"/>
-        <location filename="../core/filters/select_content/ui/OptionsWidget.ui" line="292"/>
-        <source>Manual</source>
-        <translation>Manuell</translation>
-    </message>
-    <message>
         <location filename="../core/filters/select_content/ui/OptionsWidget.ui" line="20"/>
         <source>If content is cropped incorrectly, check the Split Pages step: with columns, a split line set by hand and applied to other pages often works better.</source>
         <translation>Wird der Inhalt falsch zugeschnitten, prüfen Sie den Schritt „Seiten teilen“: Bei Spalten funktioniert eine von Hand gesetzte und auf andere Seiten übertragene Trennlinie oft besser.</translation>
@@ -8197,105 +8202,12 @@ Skalieren: Der Inhalt wird passend zur Ausgabegröße vergrößert oder verklein
         <translation>Seiten- und Inhaltsbereich</translation>
     </message>
     <message>
-        <location filename="../core/filters/select_content/ui/OptionsWidget.ui" line="57"/>
-        <source>Use the whole image as the page box.</source>
-        <translation>Verwendet das ganze Bild als Seitenbereich.</translation>
-    </message>
-    <message>
-        <location filename="../core/filters/select_content/ui/OptionsWidget.ui" line="60"/>
-        <location filename="../core/filters/select_content/ui/OptionsWidget.ui" line="257"/>
-        <source>Off</source>
-        <translation>Aus</translation>
-    </message>
-    <message>
-        <location filename="../core/filters/select_content/ui/OptionsWidget.ui" line="76"/>
-        <source>Detect the page box automatically.</source>
-        <translation>Erkennt den Seitenbereich automatisch.</translation>
-    </message>
-    <message>
-        <location filename="../core/filters/select_content/ui/OptionsWidget.ui" line="92"/>
-        <source>Keep the page box set by hand, in the image or with the size below.</source>
-        <translation>Behält den von Hand gesetzten Seitenbereich bei, im Bild oder mit der Größe darunter.</translation>
-    </message>
-    <message>
-        <location filename="../core/filters/select_content/ui/OptionsWidget.ui" line="129"/>
-        <source>Shrinks the detected page box from each corner as long as the corner lies on a dark area, such as the scanner background showing in the corners of a page placed askew.</source>
-        <translation>Verkleinert den erkannten Seitenbereich von jeder Ecke aus, solange die Ecke auf dunklem Grund liegt, etwa auf dem Scannerhintergrund, der bei einer schief aufgelegten Seite in den Ecken zu sehen ist.</translation>
-    </message>
-    <message>
-        <location filename="../core/filters/select_content/ui/OptionsWidget.ui" line="132"/>
-        <source>Fine-tune page corners</source>
-        <translation>Feinabstimmung der Seitenecken</translation>
-    </message>
-    <message>
-        <location filename="../core/filters/select_content/ui/OptionsWidget.ui" line="159"/>
-        <source>Width:</source>
-        <translation>Breite:</translation>
-    </message>
-    <message>
-        <location filename="../core/filters/select_content/ui/OptionsWidget.ui" line="169"/>
-        <source>Height:</source>
-        <translation>Höhe:</translation>
-    </message>
-    <message>
-        <location filename="../core/filters/select_content/ui/OptionsWidget.ui" line="247"/>
-        <source>Content Box</source>
-        <translation>Inhaltsbereich</translation>
-    </message>
-    <message>
-        <location filename="../core/filters/select_content/ui/OptionsWidget.ui" line="254"/>
-        <source>Use the whole page box as the content box.</source>
-        <translation>Verwendet den ganzen Seitenbereich als Inhaltsbereich.</translation>
-    </message>
-    <message>
-        <location filename="../core/filters/select_content/ui/OptionsWidget.ui" line="270"/>
-        <source>Detect the content box automatically.</source>
-        <translation>Erkennt den Inhaltsbereich automatisch.</translation>
-    </message>
-    <message>
-        <location filename="../core/filters/select_content/ui/OptionsWidget.ui" line="289"/>
-        <source>Keep the content box set by hand in the image.</source>
-        <translation>Behält den von Hand im Bild gesetzten Inhaltsbereich bei.</translation>
-    </message>
-    <message>
-        <location filename="../core/filters/select_content/ui/OptionsWidget.ui" line="325"/>
-        <location filename="../core/filters/select_content/ui/OptionsWidget.ui" line="335"/>
-        <source>The highest share of black pixels a line may have to count as text. Raise it for art books and photo pages: above 85 %, shadows are kept and pictures count as content; from 95 % on, the whole page box is the content box.</source>
-        <translation>Der höchste Anteil schwarzer Pixel, den eine Zeile haben darf, um als Text zu gelten. Für Bildbände und Fotoseiten erhöhen: Über 85 % bleiben Schatten erhalten und Bilder zählen als Inhalt; ab 95 % ist der ganze Seitenbereich der Inhaltsbereich.</translation>
-    </message>
-    <message>
-        <location filename="../core/filters/select_content/ui/OptionsWidget.ui" line="328"/>
-        <source>Fill factor:</source>
-        <translation>Füllgrad:</translation>
-    </message>
-    <message>
-        <location filename="../core/filters/select_content/ui/OptionsWidget.ui" line="363"/>
-        <location filename="../core/filters/select_content/ui/OptionsWidget.ui" line="373"/>
-        <source>How much of the content touching the image border is kept. At 0 %, it is removed as before (scanner edges, shadows); raise it for pictures that reach the edge of the page.</source>
-        <translation>Wie viel vom Inhalt, der den Bildrand berührt, erhalten bleibt. Bei 0 % wird er wie bisher entfernt (Scannerkanten, Schatten); für Bilder, die bis an den Seitenrand reichen, erhöhen.</translation>
-    </message>
-    <message>
-        <location filename="../core/filters/select_content/ui/OptionsWidget.ui" line="366"/>
-        <source>Border tolerance:</source>
-        <translation>Randtoleranz:</translation>
-    </message>
-    <message>
-        <location filename="../core/filters/select_content/ui/OptionsWidget.ui" line="395"/>
-        <source>Search for content in the whole image, not only inside the page box. Helps when text close to the edge of the page box is not detected. The content box still stays inside the page box.</source>
-        <translation>Sucht den Inhalt im ganzen Bild, nicht nur im Seitenbereich. Hilft, wenn Text nahe am Rand des Seitenbereichs nicht erkannt wird. Der Inhaltsbereich bleibt trotzdem innerhalb des Seitenbereichs.</translation>
-    </message>
-    <message>
-        <location filename="../core/filters/select_content/ui/OptionsWidget.ui" line="398"/>
-        <source>Ignore page box during detection</source>
-        <translation>Seitenbereich bei der Erkennung ignorieren</translation>
-    </message>
-    <message>
-        <location filename="../core/filters/select_content/ui/OptionsWidget.ui" line="450"/>
+        <location filename="../core/filters/select_content/ui/OptionsWidget.ui" line="59"/>
         <source>Applies the page box and the content box of this page, with the settings of the content detection, to other pages.</source>
         <translation>Überträgt den Seiten- und den Inhaltsbereich dieser Seite samt den Einstellungen der Inhaltserkennung auf andere Seiten.</translation>
     </message>
     <message>
-        <location filename="../core/filters/select_content/ui/OptionsWidget.ui" line="453"/>
+        <location filename="../core/filters/select_content/ui/OptionsWidget.ui" line="62"/>
         <source>Apply to...</source>
         <translation>Anwenden auf ...</translation>
     </message>

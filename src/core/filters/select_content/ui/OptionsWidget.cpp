@@ -6,14 +6,13 @@
 #include <UnitsProvider.h>
 #include "../SelectContentParams.h"
 
-#include <functional>
 #include <utility>
 
 #include "../DetectionOptions.h"
 #include "../Settings.h"
 #include "../Utils.h"
 #include "ApplyDialog.h"
-#include "WidgetUtils.h"
+#include "DetectionPanel.h"
 
 namespace select_content {
 OptionsWidget::OptionsWidget(std::shared_ptr<Settings> settings,
@@ -23,44 +22,28 @@ OptionsWidget::OptionsWidget(std::shared_ptr<Settings> settings,
       m_settings(std::move(settings)),
       m_defaultParams(std::move(defaultParams)) {
   setupUi(this);
-  // Percent fields are as wide as "100 %", their highest value.
-  for (QSpinBox* spinBox : {fillFactorSpinBox, borderToleranceSpinBox}) {
-    core::WidgetUtils::setNumberFieldWidth(spinBox, 100);
-  }
-
   OptionsWidget::setupUiConnections();
 }
 
 OptionsWidget::~OptionsWidget() = default;
 
 void OptionsWidget::preUpdateUI(const PageInfo& pageInfo) {
-  auto block = m_links.block();
-
   m_pageId = pageInfo.id();
   // The page box is in virtual pixels, which have the equalized resolution.
   m_dpi = Utils::virtualDpi(pageInfo.metadata().dpi());
 
-  contentBoxGroup->setEnabled(false);
-  pageBoxGroup->setEnabled(false);
+  detectionPanel->setEnabled(false);
 
   onUnitsChanged(UnitsProvider::getInstance().getUnits());
 }
 
 void OptionsWidget::postUpdateUI(const Params& params, const PhysSizeCalc& sizeCalc) {
-  auto block = m_links.block();
-
   m_params = params;
   m_sizeCalc = sizeCalc;
   m_params.setContentSizeMM(m_sizeCalc.sizeMM(params.contentRect()));
 
-  updateContentModeIndication(params.contentDetectionMode());
-  updatePageModeIndication(params.pageDetectionMode());
-
-  contentBoxGroup->setEnabled(true);
-  pageBoxGroup->setEnabled(true);
-
-  updateContentDetectOptionsDisplay();
-  updatePageDetectOptionsDisplay();
+  detectionPanel->loadPage(params, m_defaultParams->detectionOptions);
+  detectionPanel->setEnabled(true);
   updatePageRectSize(m_params.pageRect().size());
 }
 
@@ -68,12 +51,7 @@ void OptionsWidget::manualContentRectSet(const QRectF& contentRect) {
   m_params.setContentRect(contentRect);
   m_params.setContentSizeMM(m_sizeCalc.sizeMM(contentRect));
   m_params.setContentDetectionMode(MODE_MANUAL);
-  {
-    // The mode is set here already; checking the button mustn't set it again.
-    auto block = m_links.block();
-    updateContentModeIndication(MODE_MANUAL);
-  }
-  updateContentDetectOptionsDisplay();
+  detectionPanel->setContentMode(MODE_MANUAL);
 
   commitCurrentParams();
 
@@ -83,11 +61,7 @@ void OptionsWidget::manualContentRectSet(const QRectF& contentRect) {
 void OptionsWidget::manualPageRectSet(const QRectF& pageRect) {
   m_params.setPageRect(pageRect);
   m_params.setPageDetectionMode(MODE_MANUAL);
-  {
-    auto block = m_links.block();
-    updatePageModeIndication(MODE_MANUAL);
-  }
-  updatePageDetectOptionsDisplay();
+  detectionPanel->setPageMode(MODE_MANUAL);
   updatePageRectSize(pageRect.size());
 
   commitCurrentParams();
@@ -96,19 +70,13 @@ void OptionsWidget::manualPageRectSet(const QRectF& pageRect) {
 }
 
 void OptionsWidget::updatePageRectSize(const QSizeF& size) {
-  auto block = m_links.block();
-
-  double width = size.width();
-  double height = size.height();
-  UnitsProvider::getInstance().convertFrom(width, height, PIXELS, m_dpi);
-
-  widthSpinBox->setValue(width);
-  heightSpinBox->setValue(height);
+  QSizeF shown(size);
+  UnitsProvider::getInstance().convertFrom(shown.rwidth(), shown.rheight(), PIXELS, m_dpi);
+  detectionPanel->setPageSize(shown);
 }
 
 void OptionsWidget::contentDetectToggled(const AutoManualMode mode) {
   m_params.setContentDetectionMode(mode);
-  updateContentDetectOptionsDisplay();
   commitCurrentParams();
 
   if (mode != MODE_MANUAL) {
@@ -120,7 +88,6 @@ void OptionsWidget::pageDetectToggled(const AutoManualMode mode) {
   const bool needUpdateState = ((mode == MODE_MANUAL) && (m_params.pageDetectionMode() == MODE_DISABLED));
 
   m_params.setPageDetectionMode(mode);
-  updatePageDetectOptionsDisplay();
   commitCurrentParams();
 
   if (mode != MODE_MANUAL) {
@@ -139,78 +106,32 @@ void OptionsWidget::fineTuningChanged(bool checked) {
   }
 }
 
-void OptionsWidget::detectionOptionsChanged() {
-  // Settings of the page: other pages get them with "Apply to ..." (Content box).
-  m_params.setDetectionOptions(
-      DetectionOptions(fillFactorSpinBox->value(), borderToleranceSpinBox->value(), ignorePageBoxCB->isChecked()));
-  if (m_params.contentDetectionMode() != MODE_AUTO) {
-    // Kept for when the page is switched to Auto.
-    commitCurrentParams();
-  } else {
-    // The task compares the new settings with those the box was detected with.
+void OptionsWidget::detectionOptionsChanged(const DetectionOptions& options) {
+  m_params.setDetectionOptions(options);
+  const bool automatic = m_params.contentDetectionMode() == MODE_AUTO;
+  if (automatic) {
+    // Compare against the settings used for the last detection, even for older projects.
     Dependencies deps = m_params.dependencies();
     deps.assumeDefaultDetectionOptionsIfUnknown();
     m_params.setDependencies(deps);
-    commitCurrentParams();
+  }
+  commitCurrentParams();
+  if (automatic) {
     emit reloadRequested();
   }
 }
 
-void OptionsWidget::updateContentModeIndication(const AutoManualMode mode) {
-  switch (mode) {
-    case MODE_AUTO:
-      contentDetectAutoBtn->setChecked(true);
-      break;
-    case MODE_MANUAL:
-      contentDetectManualBtn->setChecked(true);
-      break;
-    case MODE_DISABLED:
-      contentDetectDisableBtn->setChecked(true);
-      break;
+void OptionsWidget::dimensionsChangedLocally(Qt::Orientation axis, double value) {
+  // Only convert the edited dimension. The other field may show a rounded value.
+  double x = value, y = value;
+  UnitsProvider::getInstance().convertTo(x, y, PIXELS, m_dpi);
+  QRectF rect = m_params.pageRect();
+  if (axis == Qt::Horizontal) {
+    rect.setWidth(x);
+  } else {
+    rect.setHeight(y);
   }
-}
-
-void OptionsWidget::updatePageModeIndication(const AutoManualMode mode) {
-  switch (mode) {
-    case MODE_AUTO:
-      pageDetectAutoBtn->setChecked(true);
-      break;
-    case MODE_MANUAL:
-      pageDetectManualBtn->setChecked(true);
-      break;
-    case MODE_DISABLED:
-      pageDetectDisableBtn->setChecked(true);
-      break;
-  }
-}
-
-void OptionsWidget::updatePageDetectOptionsDisplay() {
-  fineTuneBtn->setChecked(m_params.isFineTuningEnabled());
-  // Always shown, grayed out where the page box mode doesn't use them.
-  fineTuneBtn->setEnabled(m_params.pageDetectionMode() == MODE_AUTO);
-  dimensionsWidget->setEnabled(m_params.pageDetectionMode() == MODE_MANUAL);
-}
-
-void OptionsWidget::updateContentDetectOptionsDisplay() {
-  auto block = m_links.block();
-
-  const DetectionOptions options = m_params.detectionOptions().value_or(m_defaultParams->detectionOptions);
-  fillFactorSpinBox->setValue(options.fillFactor());
-  borderToleranceSpinBox->setValue(options.borderTolerance());
-  ignorePageBoxCB->setChecked(options.ignorePageBox());
-  // Always shown, grayed out where the content box mode doesn't use them.
-  contentDetectOptions->setEnabled(m_params.contentDetectionMode() == MODE_AUTO);
-}
-
-void OptionsWidget::dimensionsChangedLocally(double /*value*/) {
-  double widthSpinBoxValue = widthSpinBox->value();
-  double heightSpinBoxValue = heightSpinBox->value();
-  UnitsProvider::getInstance().convertTo(widthSpinBoxValue, heightSpinBoxValue, PIXELS, m_dpi);
-
-  QRectF newPageRect = m_params.pageRect();
-  newPageRect.setSize(QSizeF(widthSpinBoxValue, heightSpinBoxValue));
-
-  emit pageRectChangedLocally(newPageRect);
+  emit pageRectChangedLocally(rect);
 }
 
 void OptionsWidget::commitCurrentParams() {
@@ -334,39 +255,16 @@ void OptionsWidget::applySelection(const std::set<PageId>& pages, const bool app
 
 
 void OptionsWidget::onUnitsChanged(Units units) {
-  auto block = m_links.block();
-
-  // As the size fields in the step "Margins": three digits before the decimal point, in pixels four.
-  const double widestSize = (units == PIXELS) ? 9999 : (units == MILLIMETRES) ? 999.9 : 99.99;
-  for (QDoubleSpinBox* spinBox : {widthSpinBox, heightSpinBox}) {
-    core::WidgetUtils::setUpLengthField(spinBox, units, widestSize);
-  }
-
+  detectionPanel->setUnits(units);
   updatePageRectSize(m_params.pageRect().size());
 }
 
 void OptionsWidget::setupUiConnections() {
-  m_links.bind(widthSpinBox, &QDoubleSpinBox::valueChanged, this, &OptionsWidget::dimensionsChangedLocally);
-  m_links.bind(heightSpinBox, &QDoubleSpinBox::valueChanged, this, &OptionsWidget::dimensionsChangedLocally);
-  // Only the button that gets checked acts. Not on "pressed": the user may still move off the button.
-  const auto connectMode
-      = [this](QAbstractButton* button, void (OptionsWidget::*handler)(AutoManualMode), const AutoManualMode mode) {
-          m_links.bind(button, &QAbstractButton::toggled, this, [this, handler, mode](const bool checked) {
-            if (checked) {
-              (this->*handler)(mode);
-            }
-          });
-        };
-  connectMode(contentDetectAutoBtn, &OptionsWidget::contentDetectToggled, MODE_AUTO);
-  connectMode(contentDetectManualBtn, &OptionsWidget::contentDetectToggled, MODE_MANUAL);
-  connectMode(contentDetectDisableBtn, &OptionsWidget::contentDetectToggled, MODE_DISABLED);
-  connectMode(pageDetectAutoBtn, &OptionsWidget::pageDetectToggled, MODE_AUTO);
-  connectMode(pageDetectManualBtn, &OptionsWidget::pageDetectToggled, MODE_MANUAL);
-  connectMode(pageDetectDisableBtn, &OptionsWidget::pageDetectToggled, MODE_DISABLED);
-  m_links.bind(fineTuneBtn, &QAbstractButton::toggled, this, &OptionsWidget::fineTuningChanged);
-  m_links.bind(fillFactorSpinBox, &QSpinBox::valueChanged, this, &OptionsWidget::detectionOptionsChanged);
-  m_links.bind(borderToleranceSpinBox, &QSpinBox::valueChanged, this, &OptionsWidget::detectionOptionsChanged);
-  m_links.bind(ignorePageBoxCB, &QAbstractButton::toggled, this, &OptionsWidget::detectionOptionsChanged);
+  m_links.bind(detectionPanel, &DetectionPanel::dimensionChanged, this, &OptionsWidget::dimensionsChangedLocally);
+  m_links.bind(detectionPanel, &DetectionPanel::pageModeChanged, this, &OptionsWidget::pageDetectToggled);
+  m_links.bind(detectionPanel, &DetectionPanel::contentModeChanged, this, &OptionsWidget::contentDetectToggled);
+  m_links.bind(detectionPanel, &DetectionPanel::fineTuningChanged, this, &OptionsWidget::fineTuningChanged);
+  m_links.bind(detectionPanel, &DetectionPanel::detectionOptionsChanged, this, &OptionsWidget::detectionOptionsChanged);
   m_links.bind(applyToBtn, &QAbstractButton::clicked, this, &OptionsWidget::showApplyToDialog);
 }
 

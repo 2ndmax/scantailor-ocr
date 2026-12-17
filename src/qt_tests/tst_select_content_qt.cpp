@@ -26,10 +26,12 @@
 #include <filters/select_content/Settings.h>
 #include <filters/select_content/Task.h>
 #include <filters/select_content/ui/ApplyDialog.h>
+#include <filters/select_content/ui/DetectionPanel.h>
 #include <filters/select_content/ui/ImageView.h>
 #include <filters/select_content/ui/OptionsWidget.h>
 #include <filters/select_content/ui/Thumbnail.h>
 
+#include <QAbstractButton>
 #include <QMetaObject>
 #include <QMouseEvent>
 #include <QPolygonF>
@@ -103,6 +105,97 @@ void TestSelectContentQt::testChangedDetectionOptionsDetectAgain() {
   QVERIFY(contentBoxDetectedAgain(*panel.settings));
   panel.fillFactor()->setValue(70);
   QVERIFY(!contentBoxDetectedAgain(*panel.settings));
+}
+
+void TestSelectContentQt::testDetectionModesAndManualBoxes() {
+  Panel panel(detectedPage(std::nullopt));
+  auto& widget = panel.widget;
+  auto* pageManual = widget.findChild<QAbstractButton*>("pageDetectManualBtn");
+  auto* pageAuto = widget.findChild<QAbstractButton*>("pageDetectAutoBtn");
+  auto* fineTune = widget.findChild<QAbstractButton*>("fineTuneBtn");
+  auto* contentManual = widget.findChild<QAbstractButton*>("contentDetectManualBtn");
+  auto* contentAuto = widget.findChild<QAbstractButton*>("contentDetectAutoBtn");
+  auto* dimensions = widget.findChild<QWidget*>("dimensionsWidget");
+  auto* expected = widget.findChild<QWidget*>("pageDetectionWidget");
+  QVERIFY(pageManual && pageAuto && fineTune && contentManual && contentAuto && dimensions && expected
+          && panel.fillFactor());
+  QVERIFY(expected->isHidden() && !contentManual->isHidden());
+  QVERIFY(!dimensions->isEnabled() && !fineTune->isEnabled());
+  QVERIFY(panel.fillFactor()->isEnabled());
+  QSignalSpy reloads(&widget, &OptionsWidget::reloadRequested);
+  QSignalSpy states(&widget, &OptionsWidget::pageRectStateChanged);
+  pageManual->click();
+  QCOMPARE(states.count(), 1);
+  QVERIFY(dimensions->isEnabled() && !fineTune->isEnabled());
+  widget.manualContentRectSet(QRectF(25, 30, 200, 300));
+  QVERIFY(contentManual->isChecked() && !panel.fillFactor()->isEnabled());
+  QCOMPARE(reloads.count(), 0);
+  contentAuto->click();
+  QCOMPARE(reloads.count(), 1);
+  pageAuto->click();
+  QVERIFY(!dimensions->isEnabled() && fineTune->isEnabled());
+  QCOMPARE(reloads.count(), 2);
+  widget.manualPageRectSet(QRectF(0, 0, 500, 700));
+  QVERIFY(pageManual->isChecked() && dimensions->isEnabled());
+  widget.postUpdateUI(detectedPage(DetectionOptions(73, 4, true)), PhysSizeCalc());
+  QCOMPARE(panel.fillFactor()->value(), 73);
+  QCOMPARE(reloads.count(), 2);
+  QCOMPARE(states.count(), 1);
+}
+
+void TestSelectContentQt::testProfileDetectionModes() {
+  DetectionPanel panel;
+  auto* contentManual = panel.findChild<QAbstractButton*>("contentDetectManualBtn");
+  auto* pageManual = panel.findChild<QAbstractButton*>("pageDetectManualBtn");
+  auto* expected = panel.findChild<QDoubleSpinBox*>("pageDetectionBoxWidthSB");
+  auto* width = panel.findChild<QDoubleSpinBox*>("widthSpinBox");
+  auto* fill = panel.findChild<QSpinBox*>("fillFactorSpinBox");
+  auto* constraints = panel.findChild<QWidget*>("pageDetectionWidget");
+  QVERIFY(contentManual && pageManual && expected && width && fill && constraints);
+  int edits = 0;
+  connect(&panel, &DetectionPanel::pageModeChanged, this, [&] { ++edits; });
+  connect(&panel, &DetectionPanel::detectionOptionsChanged, this, [&] { ++edits; });
+  connect(&panel, &DetectionPanel::dimensionChanged, this, [&] { ++edits; });
+  SelectContentParams profile(QSizeF(21, 29.7), false, MODE_AUTO, true);
+  profile.setPageDetectionBox(QSizeF(20, 28));
+  profile.setPageDetectionTolerance(0.25);
+  profile.detectionOptions = DetectionOptions(74, 16, true);
+  panel.loadProfile(profile, CENTIMETRES);
+  QVERIFY(contentManual->isHidden() && !constraints->isHidden());
+  QVERIFY(expected->isEnabled() && !width->isEnabled() && !fill->isEnabled());
+  QCOMPARE(edits, 0);
+  QVERIFY(panel.profile() == profile);
+  pageManual->click();
+  QVERIFY(!expected->isEnabled() && width->isEnabled());
+  profile.pageDetectMode = MODE_MANUAL;
+  QVERIFY(panel.profile() == profile);
+  panel.loadProfile(SelectContentParams(), MILLIMETRES);
+  QCOMPARE(edits, 1);
+  QVERIFY(panel.profile() == SelectContentParams());
+}
+
+void TestSelectContentQt::testManualSizeKeepsOtherDimension() {
+  const ScopedUnits units(PIXELS);
+  Panel panel(detectedPage(std::nullopt));
+  const QRectF original(10, 20, 512.375, 713.625);
+  panel.widget.manualPageRectSet(original);
+  auto* width = panel.widget.findChild<QDoubleSpinBox*>("widthSpinBox");
+  auto* height = panel.widget.findChild<QDoubleSpinBox*>("heightSpinBox");
+  QVERIFY(width && height);
+  QSignalSpy changes(&panel.widget, &OptionsWidget::pageRectChangedLocally);
+  width->setValue(520);
+  QCOMPARE(changes.count(), 1);
+  const QRectF edited(10, 20, 520, original.height());
+  QCOMPARE(changes.takeFirst().at(0).toRectF(), edited);
+  panel.widget.manualPageRectSet(edited);
+  {
+    const ScopedUnits mm(MILLIMETRES);
+    QVERIFY(changes.isEmpty());
+    height->setValue(50.8);
+    QCOMPARE(changes.count(), 1);
+    QCOMPARE(changes.takeFirst().at(0).toRectF(), QRectF(10, 20, 520, 600));
+  }
+  QVERIFY(changes.isEmpty());
 }
 
 void TestSelectContentQt::testSizeFieldsSetDecimalsStepAndUnit() {

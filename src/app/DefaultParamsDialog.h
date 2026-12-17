@@ -46,12 +46,6 @@ class DefaultParamsDialog : public QDialog, private Ui::DefaultParamsDialog {
 
   void deskewModeChanged(bool autoMode);
 
-  void pageDetectAutoToggled(bool checked);
-
-  void pageDetectManualToggled(bool checked);
-
-  void pageDetectDisableToggled(bool checked);
-
   void colorModeChanged(output::ColorMode colorMode);
 
   void dpiSelectionChanged();
@@ -66,10 +60,6 @@ class DefaultParamsDialog : public QDialog, private Ui::DefaultParamsDialog {
   void updatePageSplitDisplay(const DefaultParams::PageSplitParams& params);
 
   void updateDeskewDisplay(const DefaultParams::DeskewParams& params);
-
-  void updateSelectContentDisplay(const DefaultParams::SelectContentParams& params);
-
-  void updatePageDetectControls(AutoManualMode mode);
 
   void updatePageLayoutDisplay(const DefaultParams::PageLayoutParams& params);
 

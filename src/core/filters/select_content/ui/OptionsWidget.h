@@ -67,19 +67,10 @@ class OptionsWidget : public PageOptionsWidget, public UnitsListener, private Ui
 
   void fineTuningChanged(bool checked);
 
-  void detectionOptionsChanged();
-
-  void dimensionsChangedLocally(double);
+  void detectionOptionsChanged(const DetectionOptions& options);
+  void dimensionsChangedLocally(Qt::Orientation axis, double value);
 
  private:
-  void updateContentModeIndication(AutoManualMode mode);
-
-  void updatePageModeIndication(AutoManualMode mode);
-
-  void updatePageDetectOptionsDisplay();
-
-  void updateContentDetectOptionsDisplay();
-
   void commitCurrentParams();
 
   void updateDependenciesIfNecessary();

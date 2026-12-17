@@ -11,6 +11,7 @@
 #include <filters/output/ui/BinarizationPanel.h>
 #include <filters/output/ui/OutputPanels.h>
 #include <filters/page_split/LayoutType.h>
+#include <filters/select_content/ui/DetectionPanel.h>
 
 #include <QCoreApplication>
 #include <QLineEdit>
@@ -64,10 +65,6 @@ DefaultParamsDialog::DefaultParamsDialog(QWidget* parent)
   detectionMethodBox->addItem(tr("Spine line"), SPINE_LINE_DETECTION);
 
   output::controls::setupCommonControls<Form>(*this);
-  WidgetUtils::alignLabelColumns({pageDetectionGridLayout, gridLayout_6, contentDetectOptionsGrid});
-  for (QSpinBox* spinBox : {fillFactorSpinBox, borderToleranceSpinBox, pageDetectionToleranceSB}) {
-    WidgetUtils::setNumberFieldWidth(spinBox, 100);
-  }
 
   m_layout = std::make_unique<page_layout::LayoutControls>(page_layout::LayoutControls::Context::Profile, marginsFields,
                                                            matchSizeFields, outputSizeFields, alignmentFields);
@@ -246,50 +243,6 @@ void DefaultParamsDialog::updateDeskewDisplay(const DefaultParams::DeskewParams&
   }
 }
 
-void DefaultParamsDialog::updatePageDetectControls(const AutoManualMode mode) {
-  pageDetectOptions->setEnabled(mode != MODE_DISABLED);
-  fineTuneBtn->setEnabled(mode == MODE_AUTO);
-  pageDetectionWidget->setEnabled(mode == MODE_AUTO);
-  dimensionsWidget->setEnabled(mode == MODE_MANUAL);
-}
-
-void DefaultParamsDialog::updateSelectContentDisplay(const DefaultParams::SelectContentParams& params) {
-  const AutoManualMode pageDetectMode = params.pageDetectMode;
-  updatePageDetectControls(pageDetectMode);
-  switch (pageDetectMode) {
-    case MODE_AUTO:
-      pageDetectAutoBtn->setChecked(true);
-      break;
-    case MODE_MANUAL:
-      pageDetectManualBtn->setChecked(true);
-      break;
-    case MODE_DISABLED:
-      pageDetectDisableBtn->setChecked(true);
-      break;
-  }
-
-  if (params.contentDetectEnabled) {
-    contentDetectAutoBtn->setChecked(true);
-  } else {
-    contentDetectDisableBtn->setChecked(true);
-  }
-  const select_content::DetectionOptions& detection = params.detectionOptions;
-  fillFactorSpinBox->setValue(detection.fillFactor());
-  borderToleranceSpinBox->setValue(detection.borderTolerance());
-  ignorePageBoxCB->setChecked(detection.ignorePageBox());
-  contentDetectOptions->setEnabled(params.contentDetectEnabled);
-
-  const QSizeF& pageDetectionBox = params.getPageDetectionBox();
-  pageDetectionBoxWidthSB->setValue(pageDetectionBox.width());
-  pageDetectionBoxHeightSB->setValue(pageDetectionBox.height());
-  pageDetectionToleranceSB->setValue(qRound(params.getPageDetectionTolerance() * 100));
-
-  const QSizeF& pageRectSize = params.pageRectSize;
-  widthSpinBox->setValue(pageRectSize.width());
-  heightSpinBox->setValue(pageRectSize.height());
-  fineTuneBtn->setChecked(params.fineTuneCorners);
-}
-
 void DefaultParamsDialog::updatePageLayoutDisplay(const DefaultParams::PageLayoutParams& params) {
   m_layout->load(params, m_currentUnits);
 }
@@ -321,10 +274,6 @@ void DefaultParamsDialog::setupUiConnections() {
   m_links.bind(rotateRightBtn, &QAbstractButton::clicked, this, &DefaultParamsDialog::rotateRight);
   m_links.bind(layoutManualBtn, &QAbstractButton::toggled, this, &DefaultParamsDialog::layoutModeToggled);
   m_links.bind(deskewAutoBtn, &QAbstractButton::toggled, this, &DefaultParamsDialog::deskewModeChanged);
-  m_links.bind(pageDetectAutoBtn, &QAbstractButton::toggled, this, &DefaultParamsDialog::pageDetectAutoToggled);
-  m_links.bind(contentDetectAutoBtn, &QAbstractButton::toggled, contentDetectOptions, &QWidget::setEnabled);
-  m_links.bind(pageDetectManualBtn, &QAbstractButton::toggled, this, &DefaultParamsDialog::pageDetectManualToggled);
-  m_links.bind(pageDetectDisableBtn, &QAbstractButton::toggled, this, &DefaultParamsDialog::pageDetectDisableToggled);
   m_links.bind(blackOnWhiteDetectionCB, &QAbstractButton::toggled, blackOnWhiteDetectionAtOutputCB,
                &QWidget::setEnabled);
   m_links.bind(colorModePanel, &ColorModePanel::modeChanged, this, &DefaultParamsDialog::colorModeChanged);
@@ -385,27 +334,6 @@ void DefaultParamsDialog::deskewModeChanged(const bool autoMode) {
   deskewDetectionCB->setEnabled(autoMode);
 }
 
-void DefaultParamsDialog::pageDetectAutoToggled(const bool checked) {
-  if (!checked) {
-    return;  // The button checked instead does the work.
-  }
-  updatePageDetectControls(MODE_AUTO);
-}
-
-void DefaultParamsDialog::pageDetectManualToggled(const bool checked) {
-  if (!checked) {
-    return;
-  }
-  updatePageDetectControls(MODE_MANUAL);
-}
-
-void DefaultParamsDialog::pageDetectDisableToggled(const bool checked) {
-  if (!checked) {
-    return;
-  }
-  updatePageDetectControls(MODE_DISABLED);
-}
-
 void DefaultParamsDialog::colorModeChanged(const ColorMode colorMode) {
   output::controls::displayColorMode<Form>(*this, colorMode);
   colorOperationsOptions->setColorMode(colorMode);
@@ -423,7 +351,7 @@ void DefaultParamsDialog::loadParams(const ProjectProfile& stored) {
   updateFixOrientationDisplay(params.fixOrientation);
   updatePageSplitDisplay(params.pageSplit);
   updateDeskewDisplay(params.deskew);
-  updateSelectContentDisplay(params.selectContent);
+  detectionPanel->loadProfile(params.selectContent, params.units);
   updatePageLayoutDisplay(params.pageLayout);
   updateOutputDisplay(params.outputOptions);
   updateProcessingDisplay(stored.processingOptions);
@@ -535,16 +463,7 @@ std::unique_ptr<ProjectProfile> DefaultParamsDialog::buildParams() const {
                                            deskewObliqueAutoBtn->isChecked());
   deskewParams.detection = static_cast<deskew::SkewDetection>(deskewDetectionCB->currentIndex());
 
-  const AutoManualMode pageBoxMode = pageDetectDisableBtn->isChecked()  ? MODE_DISABLED
-                                     : pageDetectManualBtn->isChecked() ? MODE_MANUAL
-                                                                        : MODE_AUTO;
-  DefaultParams::SelectContentParams selectContentParams(QSizeF(widthSpinBox->value(), heightSpinBox->value()),
-                                                         !contentDetectDisableBtn->isChecked(), pageBoxMode,
-                                                         fineTuneBtn->isChecked());
-  selectContentParams.detectionOptions = select_content::DetectionOptions(
-      fillFactorSpinBox->value(), borderToleranceSpinBox->value(), ignorePageBoxCB->isChecked());
-  selectContentParams.setPageDetectionBox(QSizeF(pageDetectionBoxWidthSB->value(), pageDetectionBoxHeightSB->value()));
-  selectContentParams.setPageDetectionTolerance(pageDetectionToleranceSB->value() / 100.0);
+  const auto selectContentParams = detectionPanel->profile();
 
   const auto& pageLayoutParams = m_layout->value();
 
@@ -583,11 +502,6 @@ std::unique_ptr<ProjectProfile> DefaultParamsDialog::buildParams() const {
 void DefaultParamsDialog::updateUnits(const Units units) {
   m_currentUnits = units;
   unitsLabel->setText(unitsToLocalizedString(units));
-
-  const double widestSize = (units == PIXELS) ? 9999 : (units == MILLIMETRES) ? 999.9 : 99.99;
-  for (QDoubleSpinBox* spinBox : {widthSpinBox, heightSpinBox, pageDetectionBoxWidthSB, pageDetectionBoxHeightSB}) {
-    WidgetUtils::setUpLengthField(spinBox, units, widestSize);
-  }
 }
 
 void DefaultParamsDialog::dpiSelectionChanged() {
