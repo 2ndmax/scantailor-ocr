@@ -26,6 +26,7 @@ set(common_sources
     OcrTextOutputs.cpp OcrTextOutputs.h
     PageGeometry.h
     PageProcessor.cpp PageProcessor.h
+    PageSelectionModel.cpp PageSelectionModel.h
     PageSpec.cpp PageSpec.h
     PathNames.cpp PathNames.h
     PdfImageEncoder.cpp PdfImageEncoder.h

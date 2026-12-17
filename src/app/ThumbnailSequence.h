@@ -264,7 +264,6 @@ class ThumbnailSequence : public QObject {
   void selectionQuestionClosed();
 
  private:
-  class Item;
   class Impl;
   class GraphicsScene;
   class PlaceholderThumb;

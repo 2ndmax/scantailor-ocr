@@ -11,6 +11,7 @@ class TestAppUiQt : public QObject {
  private slots:
   void testStateIconCreatesAllColors();
   void testFixDpiTreeModelIndexRejectsInvalidIndices();
+  void testThumbnailSelectionAfterRebuild();
   void testThumbnailSequenceDuplicateInsertAndSingleColumnCentering();
   void testThumbnailSequenceSurvivesRemovalDuringSelectionQuestion();
   void testExportPageOrderAndSelection();

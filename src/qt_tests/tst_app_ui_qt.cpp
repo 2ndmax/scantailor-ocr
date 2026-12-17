@@ -111,6 +111,42 @@ void TestAppUiQt::testFixDpiTreeModelIndexRejectsInvalidIndices() {
   QVERIFY(!model->index(99, 0, folder).isValid());
 }
 
+void TestAppUiQt::testThumbnailSelectionAfterRebuild() {
+  using Seq = ThumbnailSequence;
+  QGraphicsView view;
+  view.resize(400, 700);
+  view.show();
+  Seq seq(QSizeF(100, 120), Seq::SINGLE_COLUMN);
+  seq.attachView(&view);
+  PageSequence pages;
+  for (int i = 1; i <= 3; ++i) {
+    pages.append(PageInfo(PageId(ImageId("scan", i)), ImageMetadata(), 1, false, false));
+  }
+  seq.reset(pages, Seq::RESET_SELECTION);
+  const auto first = pages.pageAt(0).id();
+  const auto last = pages.pageAt(2).id();
+  QVERIFY(seq.setSelection(last));
+  const QPointF lastCenter = seq.selectionLeaderSceneRect().center();
+  QVERIFY(seq.setSelection(first));
+  seq.invalidateAllThumbnails();
+  QCoreApplication::processEvents();
+
+  Seq::SelectionFlags flags = Seq::DEFAULT_SELECTION_FLAGS;
+  connect(&seq, &Seq::newSelectionLeader, &view,
+          [&](const PageInfo&, const QRectF&, Seq::SelectionFlags f) { flags = f; });
+  QTest::mouseClick(view.viewport(), Qt::LeftButton, Qt::ShiftModifier, view.mapFromScene(lastCenter));
+  QVERIFY(seq.selectedItems() == pages.selectAll());
+  QVERIFY(seq.selectionLeader().id() == last);
+  QVERIFY(flags == Seq::SELECTED_BY_USER);
+  QTest::mouseClick(view.viewport(), Qt::LeftButton, Qt::ControlModifier, view.mapFromScene(lastCenter));
+  QVERIFY(seq.selectionLeader().id() == pages.pageAt(1).id());
+  QVERIFY(flags == (Seq::SELECTED_BY_USER | Seq::AVOID_SCROLLING_TO));
+  seq.reset(pages, Seq::KEEP_SELECTION);
+  QVERIFY(seq.selectionLeader().id() == pages.pageAt(1).id());
+  QCOMPARE(seq.selectedItems().size(), size_t(2));
+  QVERIFY(!seq.selectionLeaderSceneRect().isEmpty());
+}
+
 void TestAppUiQt::testThumbnailSequenceDuplicateInsertAndSingleColumnCentering() {
   // P9-10: insert() must not mutate sceneRect on duplicate PageId, and SINGLE_COLUMN insert() must center items.
   QGraphicsView view;

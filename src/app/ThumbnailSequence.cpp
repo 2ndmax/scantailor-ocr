@@ -20,47 +20,16 @@
 #include <QtWidgets/QCheckBox>
 #include <QtWidgets/QMessageBox>
 #include <algorithm>
-#include <boost/multi_index/hashed_index.hpp>
-#include <boost/multi_index/mem_fun.hpp>
-#include <boost/multi_index/sequenced_index.hpp>
-#include <boost/multi_index_container.hpp>
 #include <functional>
-#include <iterator>
 #include <memory>
-#include <optional>
+#include <unordered_map>
 #include <utility>
 
 #include "ColorSchemeManager.h"
 #include "IncompleteThumbnail.h"
+#include "PageSelectionModel.h"
 #include "PageSequence.h"
 #include "ThumbnailFactory.h"
-
-using namespace ::boost::multi_index;
-
-
-class ThumbnailSequence::Item {
- public:
-  Item(const PageInfo& pageInfo, CompositeItem* compItem);
-
-  const PageId& pageId() const { return pageInfo.id(); }
-
-  bool isSelected() const { return m_isSelected; }
-
-  bool isSelectionLeader() const { return m_isSelectionLeader; }
-
-  void setSelected(bool selected) const;
-
-  void setSelectionLeader(bool selectionLeader) const;
-
-  PageInfo pageInfo;
-  mutable CompositeItem* composite;
-  mutable bool incompleteThumbnail;
-
- private:
-  mutable bool m_isSelected;
-  mutable bool m_isSelectionLeader;
-};
-
 
 class ThumbnailSequence::GraphicsScene : public QGraphicsScene {
  public:
@@ -98,10 +67,6 @@ class ThumbnailSequence::Impl {
              SelectionAction selectionAction,
              std::shared_ptr<const PageOrderProvider> provider);
 
-  std::shared_ptr<const PageOrderProvider> pageOrderProvider() const;
-
-  PageSequence toPageSequence() const;
-
   void updateSceneItemsPos();
 
   void invalidateThumbnail(const PageId& pageId);
@@ -114,30 +79,20 @@ class ThumbnailSequence::Impl {
 
   void selectPages(const std::set<PageId>& pages, const PageId& leader);
 
-  PageInfo selectionLeader() const;
-
-  PageInfo prevPage(const PageId& referencePage) const;
-
-  PageInfo nextPage(const PageId& referencePage) const;
-
-  PageInfo prevSelectedPage(const PageId& referencePage) const;
-
-  PageInfo nextSelectedPage(const PageId& referencePage) const;
-
-  PageInfo firstPage() const;
-
-  PageInfo lastPage() const;
-
   void insert(const PageInfo& newPage, BeforeOrAfter beforeOrAfter, const ImageId& image);
 
   void removePages(const std::set<PageId>& pagesToRemove);
 
   QRectF selectionLeaderSceneRect() const;
 
-  std::set<PageId> selectedItems() const;
+  using Change = PageSelectionModel::Change;
+  void applyChange(const Change& change, SelectionFlags flags, bool reportRedundant = true);
+  void notifyLeader(SelectionFlags flags);
+  void refreshAppearance(const PageId& id);
 
-  void contextMenuRequested(const PageInfo& pageInfo, const QPoint& screenPos, bool selected);
-
+  void contextMenuRequested(const PageId& id, const QPoint& pos) {
+    emit m_owner.pageContextMenuRequested(m_model.page(id), pos, m_model.isSelected(id));
+  }
   void itemSelectedByUser(CompositeItem* compositeItem, Qt::KeyboardModifiers modifiers);
 
   const QSizeF& getMaxLogicalThumbSize() const;
@@ -156,74 +111,15 @@ class ThumbnailSequence::Impl {
 
   class ViewportRubberBandFilter;
 
-  class ItemsByIdTag;
-  class ItemsInOrderTag;
-  class SelectedThenUnselectedTag;
-
-  using Container = multi_index_container<
-      Item,
-      indexed_by<hashed_unique<tag<ItemsByIdTag>, const_mem_fun<Item, const PageId&, &Item::pageId>, std::hash<PageId>>,
-                 sequenced<tag<ItemsInOrderTag>>,
-                 sequenced<tag<SelectedThenUnselectedTag>>>>;
-
-  using ItemsById = Container::index<ItemsByIdTag>::type;
-  using ItemsInOrder = Container::index<ItemsInOrderTag>::type;
-  using SelectedThenUnselected = Container::index<SelectedThenUnselectedTag>::type;
-
-  void invalidateThumbnailImpl(ItemsById::iterator idIt);
-
+  using Iterator = std::vector<PageSelectionModel::Entry>::const_iterator;
   void sceneContextMenuEvent(QGraphicsSceneContextMenuEvent* evt);
-
-  void selectItemNoModifiers(const ItemsById::iterator& it);
-
-  void selectItemWithControl(const ItemsById::iterator& it);
-
-  void selectItemWithShift(const ItemsById::iterator& it);
-
-  bool multipleItemsSelected() const;
-
-  void moveToSelected(const Item* item);
-
-  void moveToUnselected(const Item* item);
-
-  void clear();
-
-  void clearSelection();
-
-  /**
-   * Calculates the insertion position for an item with the given PageId
-   * based on m_orderProvider.
-   *
-   * \param begin Beginning of the interval to consider.
-   * \param end End of the interval to consider.
-   * \param pageId The item to find insertion position for.
-   * \param pageIncomplete Whether the page is represented by IncompleteThumbnail.
-   * \param hint The place to start the search. Must be within [begin, end].
-   * \param distFromHint If provided, the distance from \p hint
-   *        to the calculated insertion position will be written there.
-   *        For example, \p distFromHint == -2 would indicate that the
-   *        insertion position is two elements to the left of \p hint.
-   */
-  ItemsInOrder::iterator itemInsertPosition(ItemsInOrder::iterator begin,
-                                            ItemsInOrder::iterator end,
-                                            const PageId& pageId,
-                                            bool pageIncomplete,
-                                            ItemsInOrder::iterator hint,
-                                            int* distFromHint = nullptr);
+  CompositeItem* recreate(const PageInfo& page);
 
   std::unique_ptr<QGraphicsItem> getThumbnail(const PageInfo& pageInfo);
 
   std::unique_ptr<LabelGroup> getLabelGroup(const PageInfo& pageInfo);
 
-  std::unique_ptr<CompositeItem> getCompositeItem(const Item* item, const PageInfo& info);
-
   void commitSceneRect();
-
-  /**
-   * Called after pages were inserted or removed, when the items after them were shifted by the height of one item.
-   * That is only right in one column. With several items in a row, everything is laid out again.
-   */
-  void commitSceneRectAfterShift();
 
   int getGraphicsViewWidth() const;
 
@@ -232,58 +128,26 @@ class ThumbnailSequence::Impl {
     double sumItemWidths = 0;
   };
 
-  RowMetrics measureRow(ItemsInOrder::iterator rowBegin, ItemsInOrder::iterator rowEnd, int viewWidth) const;
+  RowMetrics measureRow(Iterator rowBegin, Iterator rowEnd, int viewWidth) const;
 
-  double layoutRow(ItemsInOrder::iterator& ordIt, int itemsInRow, double sumItemWidths, int viewWidth, double yOffset);
+  double layoutRow(Iterator& ordIt, int itemsInRow, double sumItemWidths, int viewWidth, double yOffset);
 
   void alignThumbnailMarks(bool severalInRow);
 
-  void orderItems();
-
   bool cancelingSelectionAccepted();
-
-  /**
-   * Remembers where a page used to be, right before re-sorting moved it. This happens when
-   * the user edits a page in a way the current page order depends on (e.g. resizing the content
-   * box while sorting by content size).
-   */
-  struct PreReorderNeighbours {
-    PageId page;
-    PageId prev;
-    PageId next;
-    bool hasPrev = false;
-    bool hasNext = false;
-  };
-
-  /**
-   * \return The neighbour the reference page had before it was moved by re-sorting, or
-   *         std::nullopt if the current order should be used instead. A null PageInfo means
-   *         the page used to be the first (or the last) one.
-   */
-  std::optional<PageInfo> preReorderNeighbour(const PageId& referencePage, bool forward) const;
 
   static const int SPACING = 3;
   ThumbnailSequence& m_owner;
   QSizeF m_maxLogicalThumbSize;
   ViewMode m_viewMode;
-  Container m_items;
-  ItemsById& m_itemsById;
-  ItemsInOrder& m_itemsInOrder;
-
-  /**
-   * As the name implies, selected items go first here (in no particular order),
-   * then go unselected items (also in no particular order).
-   */
-  SelectedThenUnselected& m_selectedThenUnselected;
-
-  const Item* m_selectionLeader;
+  PageSelectionModel m_model;
   std::shared_ptr<ThumbnailFactory> m_factory;
-  std::shared_ptr<const PageOrderProvider> m_orderProvider;
+  // The scene owns the graphics items. They are never used as page identities.
+  std::unordered_map<PageId, CompositeItem*> m_composites;
   GraphicsScene m_graphicsScene;
   QRectF m_sceneRect;
   bool m_selectionMode;
   bool m_selectionQuestionOpen = false;
-  std::optional<PreReorderNeighbours> m_preReorderNeighbours;
 
   std::unique_ptr<ViewportRubberBandFilter> m_rubberBandFilter;
 };
@@ -328,7 +192,7 @@ class ThumbnailSequence::LabelGroup : public QGraphicsItemGroup {
              std::unique_ptr<QGraphicsPixmapItem> pixmap = nullptr,
              std::unique_ptr<QGraphicsPixmapItem> pixmapSelected = nullptr);
 
-  void updateAppearence(bool selected, bool selectionLeader);
+  void updateAppearance(bool selected, bool selectionLeader);
 
  private:
   QGraphicsSimpleTextItem* m_normalLabel;
@@ -341,12 +205,11 @@ class ThumbnailSequence::LabelGroup : public QGraphicsItemGroup {
 class ThumbnailSequence::CompositeItem : public QGraphicsItemGroup {
  public:
   CompositeItem(ThumbnailSequence::Impl& owner,
+                const PageId& id,
                 std::unique_ptr<QGraphicsItem> thumbnail,
                 std::unique_ptr<LabelGroup> labelGroup);
 
-  void setItem(const Item* item) { m_item = item; }
-
-  const Item* item() { return m_item; }
+  const PageId& pageId() const { return m_id; }
 
   bool incompleteThumbnail() const;
 
@@ -356,7 +219,7 @@ class ThumbnailSequence::CompositeItem : public QGraphicsItemGroup {
 
   void updateSceneRect(QRectF& sceneRect);
 
-  void updateAppearence(bool selected, bool selectionLeader);
+  void updateAppearance(bool selected, bool selectionLeader);
 
   QRectF boundingRect() const override;
 
@@ -376,7 +239,7 @@ class ThumbnailSequence::CompositeItem : public QGraphicsItemGroup {
   void setSelected(bool selected);
 
   ThumbnailSequence::Impl& m_owner;
-  const ThumbnailSequence::Item* m_item;
+  PageId m_id;
   QGraphicsItem* m_thumb;
   LabelGroup* m_labelGroup;
 };
@@ -404,11 +267,11 @@ void ThumbnailSequence::reset(const PageSequence& pages,
 }
 
 std::shared_ptr<const PageOrderProvider> ThumbnailSequence::pageOrderProvider() const {
-  return m_impl->pageOrderProvider();
+  return m_impl->m_model.orderProvider();
 }
 
 PageSequence ThumbnailSequence::toPageSequence() const {
-  return m_impl->toPageSequence();
+  return m_impl->m_model.toPageSequence();
 }
 
 void ThumbnailSequence::invalidateThumbnail(const PageId& pageId) {
@@ -432,31 +295,33 @@ void ThumbnailSequence::selectPages(const std::set<PageId>& pages, const PageId&
 }
 
 PageInfo ThumbnailSequence::selectionLeader() const {
-  return m_impl->selectionLeader();
+  return m_impl->m_model.page(m_impl->m_model.leader());
 }
 
 PageInfo ThumbnailSequence::prevPage(const PageId& referencePage) const {
-  return m_impl->prevPage(referencePage);
+  return m_impl->m_model.neighbour(referencePage, PageSelectionModel::Direction::Previous);
 }
 
 PageInfo ThumbnailSequence::nextPage(const PageId& referencePage) const {
-  return m_impl->nextPage(referencePage);
+  return m_impl->m_model.neighbour(referencePage, PageSelectionModel::Direction::Next);
 }
 
 PageInfo ThumbnailSequence::prevSelectedPage(const PageId& referencePage) const {
-  return m_impl->prevSelectedPage(referencePage);
+  return m_impl->m_model.neighbour(referencePage, PageSelectionModel::Direction::Previous, true);
 }
 
 PageInfo ThumbnailSequence::nextSelectedPage(const PageId& referencePage) const {
-  return m_impl->nextSelectedPage(referencePage);
+  return m_impl->m_model.neighbour(referencePage, PageSelectionModel::Direction::Next, true);
 }
 
 PageInfo ThumbnailSequence::firstPage() const {
-  return m_impl->firstPage();
+  const auto& pages = m_impl->m_model.entries();
+  return pages.empty() ? PageInfo() : pages.front().info;
 }
 
 PageInfo ThumbnailSequence::lastPage() const {
-  return m_impl->lastPage();
+  const auto& pages = m_impl->m_model.entries();
+  return pages.empty() ? PageInfo() : pages.back().info;
 }
 
 void ThumbnailSequence::insert(const PageInfo& newPage, BeforeOrAfter beforeOrAfter, const ImageId& image) {
@@ -472,7 +337,7 @@ QRectF ThumbnailSequence::selectionLeaderSceneRect() const {
 }
 
 std::set<PageId> ThumbnailSequence::selectedItems() const {
-  return m_impl->selectedItems();
+  return m_impl->m_model.selected();
 }
 
 void ThumbnailSequence::emitNewSelectionLeader(const PageInfo& pageInfo,
@@ -513,15 +378,7 @@ void ThumbnailSequence::setSelectionModeEnabled(bool enabled) {
 /*======================== ThumbnailSequence::Impl ==========================*/
 
 ThumbnailSequence::Impl::Impl(ThumbnailSequence& owner, const QSizeF& maxLogicalThumbSize, const ViewMode viewMode)
-    : m_owner(owner),
-      m_maxLogicalThumbSize(maxLogicalThumbSize),
-      m_viewMode(viewMode),
-      m_items(),
-      m_itemsById(m_items.get<ItemsByIdTag>()),
-      m_itemsInOrder(m_items.get<ItemsInOrderTag>()),
-      m_selectedThenUnselected(m_items.get<SelectedThenUnselectedTag>()),
-      m_selectionLeader(nullptr),
-      m_selectionMode(false) {
+    : m_owner(owner), m_maxLogicalThumbSize(maxLogicalThumbSize), m_viewMode(viewMode), m_selectionMode(false) {
   m_graphicsScene.setContextMenuEventCallback(
       [&](QGraphicsSceneContextMenuEvent* evt) { this->sceneContextMenuEvent(evt); });
 }
@@ -543,100 +400,31 @@ void ThumbnailSequence::Impl::attachView(QGraphicsView* const view) {
 void ThumbnailSequence::Impl::reset(const PageSequence& pages,
                                     const SelectionAction selectionAction,
                                     std::shared_ptr<const PageOrderProvider> orderProvider) {
-  m_orderProvider = std::move(orderProvider);
-
-  std::set<PageId> selected;
-  PageInfo selectionLeader;
-
-  if (selectionAction == KEEP_SELECTION) {
-    selectedItems().swap(selected);
-    if (m_selectionLeader) {
-      selectionLeader = m_selectionLeader->pageInfo;
-    }
-  }
-
-  clear();  // Also clears the selection.
-
-  if (pages.numPages() == 0) {
-    return;
-  }
-
-  const Item* someSelectedItem = nullptr;
-  for (const PageInfo& pageInfo : pages) {
-    std::unique_ptr<CompositeItem> composite(getCompositeItem(0, pageInfo));
-    m_itemsInOrder.push_back(Item(pageInfo, composite.release()));
-    const Item* item = &m_itemsInOrder.back();
-    item->composite->setItem(item);
-
-    const ImageId& imageId = pageInfo.id().imageId();
-
-    bool itemFound = (selected.find(pageInfo.id()) != selected.end());
-    if (!itemFound) {
-      switch (pageInfo.id().subPage()) {
-        case PageId::LEFT_PAGE:
-        case PageId::RIGHT_PAGE:
-          itemFound = (selected.find(PageId(imageId, PageId::SINGLE_PAGE)) != selected.end());
-          break;
-        case PageId::SINGLE_PAGE:
-          itemFound = (selected.find(PageId(imageId, PageId::LEFT_PAGE)) != selected.end())
-                      || (selected.find(PageId(imageId, PageId::RIGHT_PAGE)) != selected.end());
-          break;
-      }
-    }
-    // A single selected scan stays a single selection: only its first half is selected after splitting.
-    if (itemFound && (selected.size() == 1) && someSelectedItem) {
-      itemFound = false;
-    }
-    if (itemFound) {
-      item->setSelected(true);
-      moveToSelected(item);
-      someSelectedItem = item;
-
-      if ((pageInfo.id() == selectionLeader.id())
-          || (!m_selectionLeader && (imageId == selectionLeader.id().imageId()))) {
-        m_selectionLeader = item;
-      }
-    }
-  }
-
+  m_graphicsScene.clear();
+  m_composites.clear();
+  m_composites.reserve(pages.numPages());
+  m_model.reset(pages, selectionAction == KEEP_SELECTION, std::move(orderProvider));
   invalidateAllThumbnails();
-
-  if (!m_selectionLeader) {
-    if (someSelectedItem) {
-      m_selectionLeader = someSelectedItem;
-    }
-  }
-  if (m_selectionLeader) {
-    m_selectionLeader->setSelectionLeader(true);
-    m_owner.emitNewSelectionLeader(m_selectionLeader->pageInfo, m_selectionLeader->composite, DEFAULT_SELECTION_FLAGS);
-  }
-}  // ThumbnailSequence::Impl::reset
-
-std::shared_ptr<const PageOrderProvider> ThumbnailSequence::Impl::pageOrderProvider() const {
-  return m_orderProvider;
-}
-
-PageSequence ThumbnailSequence::Impl::toPageSequence() const {
-  PageSequence pages;
-
-  for (const Item& item : m_itemsInOrder) {
-    pages.append(item.pageInfo);
-  }
-  return pages;
+  notifyLeader(DEFAULT_SELECTION_FLAGS);
 }
 
 void ThumbnailSequence::Impl::invalidateThumbnail(const PageId& pageId) {
-  const ItemsById::iterator idIt(m_itemsById.find(pageId));
-  if (idIt != m_itemsById.end()) {
-    invalidateThumbnailImpl(idIt);
-  }
+  invalidateThumbnail(m_model.page(pageId));
 }
 
 void ThumbnailSequence::Impl::invalidateThumbnail(const PageInfo& pageInfo) {
-  const ItemsById::iterator idIt(m_itemsById.find(pageInfo.id()));
-  if (idIt != m_itemsById.end()) {
-    m_itemsById.modify(idIt, [&pageInfo](Item& item) { item.pageInfo = pageInfo; });
-    invalidateThumbnailImpl(idIt);
+  const auto it = m_composites.find(pageInfo.id());
+  if (it == m_composites.end()) {
+    return;
+  }
+  const auto oldSize = it->second->boundingRect().size();
+  const auto oldPos = it->second->pos();
+  auto* item = recreate(pageInfo);
+  m_model.update(pageInfo, item->incompleteThumbnail());
+  updateSceneItemsPos();
+  if (m_model.leader() == pageInfo.id() && (oldSize != item->boundingRect().size() || oldPos != item->pos())) {
+    // Re-sorting should not pull the viewport away from the area being edited.
+    notifyLeader(REDUNDANT_SELECTION | AVOID_SCROLLING_TO);
   }
 }
 
@@ -654,36 +442,19 @@ int ThumbnailSequence::Impl::getGraphicsViewWidth() const {
   return viewWidth;
 }
 
-void ThumbnailSequence::Impl::orderItems() {
-  // Sort pages in m_itemsInOrder using m_orderProvider.
-  if (m_orderProvider) {
-    // Compared against values read once before: processing threads may change the settings
-    // while sorting, and an order that changes meanwhile is undefined behavior.
-    std::vector<PageId> pages;
-    pages.reserve(m_itemsInOrder.size());
-    for (const Item& item : m_itemsInOrder) {
-      pages.push_back(item.pageId());
-    }
-    const PageOrderProvider::Comparator precedes = m_orderProvider->snapshot(pages);
-    m_itemsInOrder.sort([&precedes](const Item& lhs, const Item& rhs) {
-      return precedes(lhs.pageId(), lhs.incompleteThumbnail, rhs.pageId(), rhs.incompleteThumbnail);
-    });
-  }
-}
-
-ThumbnailSequence::Impl::RowMetrics ThumbnailSequence::Impl::measureRow(const ItemsInOrder::iterator rowBegin,
-                                                                        const ItemsInOrder::iterator rowEnd,
+ThumbnailSequence::Impl::RowMetrics ThumbnailSequence::Impl::measureRow(const Iterator rowBegin,
+                                                                        const Iterator rowEnd,
                                                                         const int viewWidth) const {
   if (m_viewMode != MULTI_COLUMN) {
-    return {1, rowBegin->composite->boundingRect().width()};
+    return {1, m_composites.at(rowBegin->id())->boundingRect().width()};
   }
 
   // Determine how many items can fit into the current row.
   int itemsInRow = 0;
   double sumItemWidths = 0;
   double xOffset = SPACING;
-  for (ItemsInOrder::iterator rowIt = rowBegin; rowIt != rowEnd; ++rowIt) {
-    const double itemWidth = rowIt->composite->boundingRect().width();
+  for (Iterator rowIt = rowBegin; rowIt != rowEnd; ++rowIt) {
+    const double itemWidth = m_composites.at(rowIt->id())->boundingRect().width();
     xOffset += itemWidth + SPACING;
     if (xOffset > viewWidth) {
       if (itemsInRow == 0) {
@@ -698,7 +469,7 @@ ThumbnailSequence::Impl::RowMetrics ThumbnailSequence::Impl::measureRow(const It
   return {itemsInRow, sumItemWidths};
 }
 
-double ThumbnailSequence::Impl::layoutRow(ItemsInOrder::iterator& ordIt,
+double ThumbnailSequence::Impl::layoutRow(Iterator& ordIt,
                                           int itemsInRow,
                                           const double sumItemWidths,
                                           const int viewWidth,
@@ -708,7 +479,7 @@ double ThumbnailSequence::Impl::layoutRow(ItemsInOrder::iterator& ordIt,
   double xOffset = adjSpacing;
   double nextYOffset = 0;
   for (; itemsInRow > 0; --itemsInRow, ++ordIt) {
-    CompositeItem* composite = ordIt->composite;
+    CompositeItem* composite = m_composites.at(ordIt->id());
     composite->setPos(xOffset, yOffset);
     composite->updateSceneRect(m_sceneRect);
     xOffset += composite->boundingRect().width() + adjSpacing;
@@ -724,15 +495,16 @@ void ThumbnailSequence::Impl::alignThumbnailMarks(const bool severalInRow) {
   // own thumbnail. Placeholders, as wide as the maximum, don't count.
   double marksRight = 0;
   if (!severalInRow) {
-    for (const Item& item : m_itemsInOrder) {
-      if (dynamic_cast<const ThumbnailBase*>(item.composite->thumbnail())) {
-        marksRight = std::max({marksRight, item.composite->thumbnail()->sceneBoundingRect().right(),
-                               item.composite->labelGroup()->sceneBoundingRect().right()});
+    for (const auto& entry : m_composites) {
+      const auto* item = entry.second;
+      if (dynamic_cast<const ThumbnailBase*>(item->thumbnail())) {
+        marksRight = std::max({marksRight, item->thumbnail()->sceneBoundingRect().right(),
+                               item->labelGroup()->sceneBoundingRect().right()});
       }
     }
   }
-  for (const Item& item : m_itemsInOrder) {
-    ThumbnailBase::alignMarks(item.composite->thumbnail(), marksRight);
+  for (const auto& entry : m_composites) {
+    ThumbnailBase::alignMarks(entry.second->thumbnail(), marksRight);
   }
 }
 
@@ -750,8 +522,8 @@ void ThumbnailSequence::Impl::updateSceneItemsPos() {
 
   double yOffset = SPACING;
 
-  ItemsInOrder::iterator ordIt = m_itemsInOrder.begin();
-  const ItemsInOrder::iterator ordEnd(m_itemsInOrder.end());
+  Iterator ordIt = m_model.entries().begin();
+  const Iterator ordEnd(m_model.entries().end());
   bool severalInRow = false;
 
   while (ordIt != ordEnd) {
@@ -767,96 +539,30 @@ void ThumbnailSequence::Impl::updateSceneItemsPos() {
   commitSceneRect();
 }
 
-void ThumbnailSequence::Impl::invalidateThumbnailImpl(const ItemsById::iterator idIt) {
-  CompositeItem* const newComposite = getCompositeItem(&*idIt, idIt->pageInfo).release();
-  CompositeItem* const oldComposite = idIt->composite;
-  const QSizeF oldSize(oldComposite->boundingRect().size());
-  const QSizeF newSize(newComposite->boundingRect().size());
-  const QPointF oldPos(oldComposite->pos());
-
-  idIt->composite = newComposite;
-  idIt->incompleteThumbnail = newComposite->incompleteThumbnail();
-  delete oldComposite;
-
-  newComposite->updateAppearence(idIt->isSelected(), idIt->isSelectionLeader());
-  m_graphicsScene.addItem(newComposite);
-
-  ItemsInOrder::iterator afterOld(m_items.project<ItemsInOrderTag>(idIt));
-
-  // Remember the neighbours the page has right now, so that keyboard navigation can still
-  // follow the old order if re-sorting moves the page away (see preReorderNeighbour()).
-  const Item* const oldPrevItem = (afterOld != m_itemsInOrder.begin()) ? &*std::prev(afterOld) : nullptr;
-  const Item* const oldNextItem = (std::next(afterOld) != m_itemsInOrder.end()) ? &*std::next(afterOld) : nullptr;
-
-  // Notice afterOld++ below.
-  // Move our item to the beginning of m_itemsInOrder, to make it out of range
-  // we are going to pass to itemInsertPosition().
-  m_itemsInOrder.relocate(m_itemsInOrder.begin(), afterOld++);
-  const ItemsInOrder::iterator afterNew(itemInsertPosition(++m_itemsInOrder.begin(), m_itemsInOrder.end(),
-                                                           idIt->pageInfo.id(), idIt->incompleteThumbnail, afterOld));
-  // Move our item to its intended position.
-  m_itemsInOrder.relocate(afterNew, m_itemsInOrder.begin());
-
-  const ItemsInOrder::iterator newOrdIt(m_items.project<ItemsInOrderTag>(idIt));
-  const Item* const newPrevItem = (newOrdIt != m_itemsInOrder.begin()) ? &*std::prev(newOrdIt) : nullptr;
-  const bool reordered = (newPrevItem != oldPrevItem);
-  if (reordered && (!m_preReorderNeighbours || !(m_preReorderNeighbours->page == idIt->pageId()))) {
-    // Keep the neighbours of the first move, so that repeated adjustments of the same page
-    // still refer to the position it had before the user started editing it.
-    PreReorderNeighbours neighbours;
-    neighbours.page = idIt->pageId();
-    if (oldPrevItem) {
-      neighbours.prev = oldPrevItem->pageId();
-      neighbours.hasPrev = true;
-    }
-    if (oldNextItem) {
-      neighbours.next = oldNextItem->pageId();
-      neighbours.hasNext = true;
-    }
-    m_preReorderNeighbours = neighbours;
-  }
-
-  updateSceneItemsPos();
-
-  // Possibly emit the newSelectionLeader() signal.
-  if (m_selectionLeader == &*idIt) {
-    if ((oldSize != newSize) || (oldPos != idIt->composite->pos())) {
-      // The page moved because we re-sorted it, not because the user asked to go there.
-      // Scrolling to it would tear the user away from the part of the sequence they are
-      // working on, so we deliberately leave the viewport alone.
-      m_owner.emitNewSelectionLeader(idIt->pageInfo, idIt->composite, REDUNDANT_SELECTION | AVOID_SCROLLING_TO);
-    }
-  }
-}  // ThumbnailSequence::Impl::invalidateThumbnailImpl
+ThumbnailSequence::CompositeItem* ThumbnailSequence::Impl::recreate(const PageInfo& page) {
+  auto item = std::make_unique<CompositeItem>(*this, page.id(), getThumbnail(page), getLabelGroup(page));
+  auto& slot = m_composites[page.id()];
+  delete slot;
+  slot = item.release();
+  refreshAppearance(page.id());
+  m_graphicsScene.addItem(slot);
+  return slot;
+}
 
 void ThumbnailSequence::Impl::invalidateAllThumbnails() {
-  // Recreate thumbnails now, whether a thumbnail is incomplete
-  // is taken into account when sorting.
-  ItemsInOrder::iterator ordIt(m_itemsInOrder.begin());
-  const ItemsInOrder::iterator ordEnd(m_itemsInOrder.end());
-  for (; ordIt != ordEnd; ++ordIt) {
-    CompositeItem* const oldComposite = ordIt->composite;
-    CompositeItem* const newComposite = getCompositeItem(&*ordIt, ordIt->pageInfo).release();
-
-    ordIt->composite = newComposite;
-    ordIt->incompleteThumbnail = newComposite->incompleteThumbnail();
-    delete oldComposite;
-
-    newComposite->updateAppearence(ordIt->isSelected(), ordIt->isSelectionLeader());
-    m_graphicsScene.addItem(newComposite);
+  // Completeness affects the sort order, so build every thumbnail before sorting.
+  for (const auto& entry : m_model.entries()) {
+    const auto* item = recreate(entry.info);
+    m_model.setIncomplete(entry.id(), item->incompleteThumbnail());
   }
-
-  // Everything is re-sorted here, so remembered neighbours of a single page are meaningless now.
-  m_preReorderNeighbours.reset();
-
-  orderItems();
+  m_model.sort();
   updateSceneItemsPos();
-}  // ThumbnailSequence::Impl::invalidateAllThumbnails
+}
 
 bool ThumbnailSequence::Impl::cancelingSelectionAccepted() {
   auto& appSettings = ApplicationSettings::getInstance();
   if (appSettings.get(ApplicationSettings::CancelingSelectionQuestion)) {
-    std::set<PageId> selectedPages = selectedItems();
+    const auto& selectedPages = m_model.selected();
     // Any two pages are a multi-page selection, also both halves of a split scan.
     if (selectedPages.size() < 2) {
       return true;
@@ -891,393 +597,85 @@ bool ThumbnailSequence::Impl::cancelingSelectionAccepted() {
   return true;
 }
 
-bool ThumbnailSequence::Impl::setSelection(const PageId& pageId, const SelectionAction selectionAction) {
-  if ((selectionAction == RESET_SELECTION) && !cancelingSelectionAccepted()) {
-    return false;
+void ThumbnailSequence::Impl::refreshAppearance(const PageId& id) {
+  auto* item = m_composites.at(id);
+  item->updateAppearance(m_model.isSelected(id), id == m_model.leader());
+  item->update();
+}
+
+void ThumbnailSequence::Impl::notifyLeader(SelectionFlags flags) {
+  const PageId& leader = m_model.leader();
+  if (!leader.isNull()) {
+    m_owner.emitNewSelectionLeader(m_model.page(leader), m_composites.at(leader), flags);
   }
+}
 
-  const ItemsById::iterator idIt(m_itemsById.find(pageId));
-  if (idIt == m_itemsById.end()) {
-    return false;
+void ThumbnailSequence::Impl::applyChange(const Change& change, SelectionFlags flags, bool reportRedundant) {
+  for (const auto& id : change.changed) {
+    refreshAppearance(id);
   }
-
-  const bool wasSelectionLeader = (&*idIt == m_selectionLeader);
-
-  if (m_preReorderNeighbours && !(m_preReorderNeighbours->page == pageId)) {
-    // We are leaving the page that was moved by re-sorting - its old neighbours
-    // are of no interest any more.
-    m_preReorderNeighbours.reset();
+  if (change.notify == Change::None) {
+    return;
   }
-
-  if (selectionAction != KEEP_SELECTION) {
-    // Clear selection from all items except the one for which
-    // selection is requested.
-    SelectedThenUnselected::iterator it(m_selectedThenUnselected.begin());
-    while (it != m_selectedThenUnselected.end()) {
-      const Item& item = *it;
-      if (!item.isSelected()) {
-        break;
-      }
-
-      ++it;
-
-      if (&*idIt != &item) {
-        item.setSelected(false);
-        moveToUnselected(&item);
-        if (m_selectionLeader == &item) {
-          m_selectionLeader = nullptr;
-        }
-      }
-    }
-  } else {
-    // Only reset selection leader.
-    if (m_selectionLeader && !wasSelectionLeader) {
-      m_selectionLeader->setSelectionLeader(false);
-      m_selectionLeader = nullptr;
-    }
-  }
-
-  if (!wasSelectionLeader) {
-    m_selectionLeader = &*idIt;
-    m_selectionLeader->setSelectionLeader(true);
-    moveToSelected(m_selectionLeader);
-  }
-
-  SelectionFlags flags = DEFAULT_SELECTION_FLAGS;
-  if (wasSelectionLeader) {
+  if (change.notify == Change::SameLeader && reportRedundant) {
     flags |= REDUNDANT_SELECTION;
   }
-  if (selectionAction != KEEP_SELECTION) {
-    flags |= SELECTION_CLEARED;
+  if (change.notify == Change::Promoted) {
+    flags |= AVOID_SCROLLING_TO;
   }
+  notifyLeader(flags);
+}
 
-  m_owner.emitNewSelectionLeader(idIt->pageInfo, idIt->composite, flags);
-  return true;
-}  // ThumbnailSequence::Impl::setSelection
+bool ThumbnailSequence::Impl::setSelection(const PageId& pageId, SelectionAction action) {
+  // The confirmation dialog can run a nested event loop that removes the requested page.
+  const PageId target = pageId;
+  if (action == RESET_SELECTION && !cancelingSelectionAccepted()) {
+    return false;
+  }
+  const auto change = m_model.select(target, action == KEEP_SELECTION);
+  applyChange(change, action == KEEP_SELECTION ? DEFAULT_SELECTION_FLAGS : SELECTION_CLEARED);
+  return change.notify != Change::None;
+}
 
 void ThumbnailSequence::Impl::selectPages(const std::set<PageId>& pages, const PageId& leader) {
-  const Item* newLeader = m_selectionLeader;
-  if (!newLeader || (pages.count(newLeader->pageInfo.id()) == 0)) {
-    const ItemsById::iterator idIt(m_itemsById.find(leader));
-    if ((idIt == m_itemsById.end()) || (pages.count(leader) == 0)) {
-      return;
-    }
-    newLeader = &*idIt;
-  }
-
-  // Unselect the pages that aren't wanted any more.
-  SelectedThenUnselected::iterator it(m_selectedThenUnselected.begin());
-  while (it != m_selectedThenUnselected.end()) {
-    const Item& item = *it;
-    if (!item.isSelected()) {
-      break;
-    }
-    ++it;
-    if (pages.count(item.pageInfo.id()) == 0) {
-      item.setSelected(false);
-      moveToUnselected(&item);
-    }
-  }
-
-  for (const PageId& pageId : pages) {
-    const ItemsById::iterator idIt(m_itemsById.find(pageId));
-    if ((idIt != m_itemsById.end()) && !idIt->isSelected()) {
-      idIt->setSelected(true);
-      moveToSelected(&*idIt);
-    }
-  }
-
+  const auto change = m_model.selectPages(pages, leader);
   SelectionFlags flags = SELECTED_BY_USER;
-  if (newLeader == m_selectionLeader) {
-    flags |= REDUNDANT_SELECTION;
-  } else {
-    if (m_preReorderNeighbours && !(m_preReorderNeighbours->page == newLeader->pageInfo.id())) {
-      m_preReorderNeighbours.reset();
-    }
-    if (m_selectionLeader && m_selectionLeader->isSelected()) {
-      m_selectionLeader->setSelectionLeader(false);
-    }
-    m_selectionLeader = newLeader;
-    m_selectionLeader->setSelectionLeader(true);
-  }
-  if (!multipleItemsSelected()) {
+  if (m_model.selected().size() < 2) {
     flags |= SELECTION_CLEARED;
   }
+  applyChange(change, flags);
+}
 
-  m_owner.emitNewSelectionLeader(m_selectionLeader->pageInfo, m_selectionLeader->composite, flags);
-}  // ThumbnailSequence::Impl::selectPages
-
-PageInfo ThumbnailSequence::Impl::selectionLeader() const {
-  if (m_selectionLeader) {
-    return m_selectionLeader->pageInfo;
-  } else {
-    return PageInfo();
+void ThumbnailSequence::Impl::insert(const PageInfo& newPage, BeforeOrAfter side, const ImageId& image) {
+  if (m_model.insert(newPage, side, image)) {
+    auto* item = recreate(newPage);
+    m_model.setIncomplete(newPage.id(), item->incompleteThumbnail());
+    updateSceneItemsPos();
   }
 }
 
-std::optional<PageInfo> ThumbnailSequence::Impl::preReorderNeighbour(const PageId& referencePage,
-                                                                     const bool forward) const {
-  if (!m_preReorderNeighbours || !(m_preReorderNeighbours->page == referencePage)) {
-    return std::nullopt;
-  }
-  if (!(forward ? m_preReorderNeighbours->hasNext : m_preReorderNeighbours->hasPrev)) {
-    // The page used to be the first / the last one of the sequence.
-    return PageInfo();
-  }
-
-  const ItemsById::iterator idIt(
-      m_itemsById.find(forward ? m_preReorderNeighbours->next : m_preReorderNeighbours->prev));
-  if (idIt == m_itemsById.end()) {
-    // That page is gone - fall back to the current order.
-    return std::nullopt;
-  }
-  return idIt->pageInfo;
-}
-
-PageInfo ThumbnailSequence::Impl::prevPage(const PageId& referencePage) const {
-  if (const std::optional<PageInfo> neighbour = preReorderNeighbour(referencePage, false)) {
-    return *neighbour;
-  }
-
-  ItemsInOrder::iterator ordIt;
-
-  if (m_selectionLeader && (m_selectionLeader->pageInfo.id() == referencePage)) {
-    // Common case optimization.
-    ordIt = m_itemsInOrder.iterator_to(*m_selectionLeader);
-  } else {
-    ordIt = m_items.project<ItemsInOrderTag>(m_itemsById.find(referencePage));
-  }
-
-  if (ordIt != m_itemsInOrder.end()) {
-    if (ordIt != m_itemsInOrder.begin()) {
-      --ordIt;
-      return ordIt->pageInfo;
+void ThumbnailSequence::Impl::removePages(const std::set<PageId>& pages) {
+  for (const auto& id : pages) {
+    const auto it = m_composites.find(id);
+    if (it != m_composites.end()) {
+      delete it->second;
+      m_composites.erase(it);
     }
   }
-  return PageInfo();
-}
-
-PageInfo ThumbnailSequence::Impl::nextPage(const PageId& referencePage) const {
-  if (const std::optional<PageInfo> neighbour = preReorderNeighbour(referencePage, true)) {
-    return *neighbour;
-  }
-
-  ItemsInOrder::iterator ordIt;
-
-  if (m_selectionLeader && (m_selectionLeader->pageInfo.id() == referencePage)) {
-    // Common case optimization.
-    ordIt = m_itemsInOrder.iterator_to(*m_selectionLeader);
-  } else {
-    ordIt = m_items.project<ItemsInOrderTag>(m_itemsById.find(referencePage));
-  }
-
-  if (ordIt != m_itemsInOrder.end()) {
-    ++ordIt;
-    if (ordIt != m_itemsInOrder.end()) {
-      return ordIt->pageInfo;
-    }
-  }
-  return PageInfo();
-}
-
-PageInfo ThumbnailSequence::Impl::prevSelectedPage(const PageId& referencePage) const {
-  ItemsInOrder::iterator ordIt;
-
-  if (m_selectionLeader && (m_selectionLeader->pageInfo.id() == referencePage)) {
-    // Common case optimization.
-    ordIt = m_itemsInOrder.iterator_to(*m_selectionLeader);
-  } else {
-    ordIt = m_items.project<ItemsInOrderTag>(m_itemsById.find(referencePage));
-  }
-
-  if (ordIt != m_itemsInOrder.end()) {
-    while (ordIt != m_itemsInOrder.begin()) {
-      --ordIt;
-      if (ordIt->isSelected()) {
-        return ordIt->pageInfo;
-      }
-    }
-  }
-  return PageInfo();
-}
-
-PageInfo ThumbnailSequence::Impl::nextSelectedPage(const PageId& referencePage) const {
-  ItemsInOrder::iterator ordIt;
-
-  if (m_selectionLeader && (m_selectionLeader->pageInfo.id() == referencePage)) {
-    // Common case optimization.
-    ordIt = m_itemsInOrder.iterator_to(*m_selectionLeader);
-  } else {
-    ordIt = m_items.project<ItemsInOrderTag>(m_itemsById.find(referencePage));
-  }
-
-  if (ordIt != m_itemsInOrder.end()) {
-    ++ordIt;
-    while (ordIt != m_itemsInOrder.end()) {
-      if (ordIt->isSelected()) {
-        return ordIt->pageInfo;
-      }
-      ++ordIt;
-    }
-  }
-  return PageInfo();
-}
-
-PageInfo ThumbnailSequence::Impl::firstPage() const {
-  if (m_items.empty()) {
-    return PageInfo();
-  }
-  return m_itemsInOrder.front().pageInfo;
-}
-
-PageInfo ThumbnailSequence::Impl::lastPage() const {
-  if (m_items.empty()) {
-    return PageInfo();
-  }
-  return m_itemsInOrder.back().pageInfo;
-}
-
-void ThumbnailSequence::Impl::insert(const PageInfo& newPage, BeforeOrAfter beforeOrAfter, const ImageId& image) {
-  if (m_itemsById.find(newPage.id()) != m_itemsById.end()) {
-    return;
-  }
-
-  ItemsInOrder::iterator ordIt;
-
-  if ((beforeOrAfter == BEFORE) && image.isNull()) {
-    ordIt = m_itemsInOrder.end();
-  } else {
-    // We search for the first page of the image in any configuration (single, left or right half),
-    // so the lookup by PageId, which includes the half, doesn't do.
-    ordIt = std::find_if(m_itemsInOrder.begin(), m_itemsInOrder.end(),
-                         [&image](const Item& item) { return item.pageInfo.imageId() == image; });
-    if (ordIt == m_itemsInOrder.end()) {
-      // Reference page not found.
-      return;
-    }
-
-    if (beforeOrAfter == AFTER) {
-      ++ordIt;
-      if (!m_orderProvider) {
-        // Advance past not only the target page, but also its other half, if it follows.
-        while (ordIt != m_itemsInOrder.end() && ordIt->pageInfo.imageId() == image) {
-          ++ordIt;
-        }
-      }
-    }
-  }
-
-  // If m_orderProvider is not set, ordIt won't change.
-  ordIt = itemInsertPosition(m_itemsInOrder.begin(), m_itemsInOrder.end(), newPage.id(),
-                             /*pageIncomplete=*/true, ordIt);
-
-  double offset = 0.0;
-  if (!m_items.empty()) {
-    if (ordIt != m_itemsInOrder.end()) {
-      offset = ordIt->composite->pos().y();
-    } else {
-      ItemsInOrder::iterator it(ordIt);
-      --it;
-      offset = it->composite->y() + it->composite->boundingRect().height() + SPACING;
-    }
-  }
-  std::unique_ptr<CompositeItem> composite(getCompositeItem(0, newPage));
-  composite->setPos(0.0, offset);
-  composite->updateSceneRect(m_sceneRect);
-
-  const QPointF posDelta(0.0, composite->boundingRect().height() + SPACING);
-
-  const Item item(newPage, composite.get());
-  const std::pair<ItemsInOrder::iterator, bool> ins(m_itemsInOrder.insert(ordIt, item));
-  if (!ins.second) {
-    return;
-  }
-  composite->setItem(&*ins.first);
-  m_graphicsScene.addItem(composite.release());
-
-  const ItemsInOrder::iterator ordEnd(m_itemsInOrder.end());
-  for (; ordIt != ordEnd; ++ordIt) {
-    ordIt->composite->setPos(ordIt->composite->pos() + posDelta);
-    ordIt->composite->updateSceneRect(m_sceneRect);
-  }
-
-  commitSceneRectAfterShift();
-}  // ThumbnailSequence::Impl::insert
-
-void ThumbnailSequence::Impl::removePages(const std::set<PageId>& pagesToRemove) {
-  m_sceneRect = QRectF(0, 0, 0, 0);
-
-  const std::set<PageId>::const_iterator toRemoveEnd(pagesToRemove.end());
-  QPointF posDelta(0, 0);
-
-  ItemsInOrder::iterator ordIt(m_itemsInOrder.begin());
-  const ItemsInOrder::iterator ordEnd(m_itemsInOrder.end());
-  while (ordIt != ordEnd) {
-    if (pagesToRemove.find(ordIt->pageInfo.id()) == toRemoveEnd) {
-      // Keeping this page.
-      if (posDelta != QPointF(0, 0)) {
-        ordIt->composite->setPos(ordIt->composite->pos() + posDelta);
-      }
-      ordIt->composite->updateSceneRect(m_sceneRect);
-      ++ordIt;
-    } else {
-      // Removing this page.
-      if (m_selectionLeader == &*ordIt) {
-        m_selectionLeader = nullptr;
-      }
-      posDelta.ry() -= ordIt->composite->boundingRect().height() + SPACING;
-      delete ordIt->composite;
-      m_itemsInOrder.erase(ordIt++);
-    }
-  }
-
-  commitSceneRectAfterShift();
-}
-
-bool ThumbnailSequence::Impl::multipleItemsSelected() const {
-  SelectedThenUnselected::iterator it(m_selectedThenUnselected.begin());
-  const SelectedThenUnselected::iterator end(m_selectedThenUnselected.end());
-  for (int i = 0; i < 2; ++i, ++it) {
-    if ((it == end) || !it->isSelected()) {
-      return false;
-    }
-  }
-  return true;
-}
-
-void ThumbnailSequence::Impl::moveToSelected(const Item* item) {
-  m_selectedThenUnselected.relocate(m_selectedThenUnselected.begin(), m_selectedThenUnselected.iterator_to(*item));
-}
-
-void ThumbnailSequence::Impl::moveToUnselected(const Item* item) {
-  m_selectedThenUnselected.relocate(m_selectedThenUnselected.end(), m_selectedThenUnselected.iterator_to(*item));
+  m_model.remove(pages);
+  updateSceneItemsPos();
 }
 
 QRectF ThumbnailSequence::Impl::selectionLeaderSceneRect() const {
-  if (!m_selectionLeader) {
-    return QRectF();
+  if (m_model.leader().isNull()) {
+    return {};
   }
-  return m_selectionLeader->composite->mapToScene(m_selectionLeader->composite->boundingRect()).boundingRect();
-}
-
-std::set<PageId> ThumbnailSequence::Impl::selectedItems() const {
-  std::set<PageId> selection;
-  for (const Item& item : m_selectedThenUnselected) {
-    if (!item.isSelected()) {
-      break;
-    }
-    selection.insert(item.pageInfo.id());
-  }
-  return selection;
-}
-
-void ThumbnailSequence::Impl::contextMenuRequested(const PageInfo& pageInfo, const QPoint& screenPos, bool selected) {
-  emit m_owner.pageContextMenuRequested(pageInfo, screenPos, selected);
+  return m_composites.at(m_model.leader())->sceneBoundingRect();
 }
 
 void ThumbnailSequence::Impl::sceneContextMenuEvent(QGraphicsSceneContextMenuEvent* evt) {
-  if (!m_itemsInOrder.empty()) {
-    CompositeItem* composite = m_itemsInOrder.back().composite;
+  if (!m_model.entries().empty()) {
+    CompositeItem* composite = m_composites.at(m_model.entries().back().id());
     const QRectF lastThumbRect(composite->mapToScene(composite->boundingRect()).boundingRect());
     if (evt->scenePos().y() <= lastThumbRect.bottom()) {
       return;
@@ -1287,187 +685,14 @@ void ThumbnailSequence::Impl::sceneContextMenuEvent(QGraphicsSceneContextMenuEve
   emit m_owner.pastLastPageContextMenuRequested(evt->screenPos());
 }
 
-void ThumbnailSequence::Impl::itemSelectedByUser(CompositeItem* compositeItem, const Qt::KeyboardModifiers modifiers) {
-  const ItemsById::iterator idIt(m_itemsById.iterator_to(*compositeItem->item()));
-
+void ThumbnailSequence::Impl::itemSelectedByUser(CompositeItem* item, Qt::KeyboardModifiers modifiers) {
+  const PageId target = item->pageId();
   if ((modifiers & Qt::ControlModifier) || m_selectionMode) {
-    selectItemWithControl(idIt);
-  } else if (modifiers & Qt::ShiftModifier) {
-    selectItemWithShift(idIt);
-  } else {
-    selectItemNoModifiers(idIt);
-  }
-}
-
-void ThumbnailSequence::Impl::selectItemWithControl(const ItemsById::iterator& idIt) {
-  SelectionFlags flags = SELECTED_BY_USER;
-
-  if (!idIt->isSelected()) {
-    if (m_selectionLeader) {
-      m_selectionLeader->setSelectionLeader(false);
-    }
-    m_selectionLeader = &*idIt;
-    m_selectionLeader->setSelectionLeader(true);
-    moveToSelected(m_selectionLeader);
-
-    m_owner.emitNewSelectionLeader(m_selectionLeader->pageInfo, m_selectionLeader->composite, flags);
-    return;
-  }
-
-  if (!multipleItemsSelected()) {
-    // Clicked on the only selected item.
-    flags |= REDUNDANT_SELECTION;
-    m_owner.emitNewSelectionLeader(m_selectionLeader->pageInfo, m_selectionLeader->composite, flags);
-    return;
-  }
-
-  // Unselect it.
-  idIt->setSelected(false);
-  moveToUnselected(&*idIt);
-
-  if (m_selectionLeader != &*idIt) {
-    // The selection leader remains the same - we are done.
-    return;
-  }
-  // Select the new selection leader among other selected items.
-  m_selectionLeader = nullptr;
-  flags |= AVOID_SCROLLING_TO;
-  ItemsInOrder::iterator ordIt1(m_items.project<ItemsInOrderTag>(idIt));
-  ItemsInOrder::iterator ordIt2(ordIt1);
-  while (true) {
-    if (ordIt1 != m_itemsInOrder.begin()) {
-      --ordIt1;
-      if (ordIt1->isSelected()) {
-        m_selectionLeader = &*ordIt1;
-        break;
-      }
-    }
-    if (ordIt2 != m_itemsInOrder.end()) {
-      ++ordIt2;
-      if (ordIt2 != m_itemsInOrder.end()) {
-        if (ordIt2->isSelected()) {
-          m_selectionLeader = &*ordIt2;
-          break;
-        }
-      }
-    }
-  }
-  assert(m_selectionLeader);  // We had multiple selected items.
-
-  m_selectionLeader->setSelectionLeader(true);
-  // No need to moveToSelected() as it was and remains selected.
-
-  m_owner.emitNewSelectionLeader(m_selectionLeader->pageInfo, m_selectionLeader->composite, flags);
-}  // ThumbnailSequence::Impl::selectItemWithControl
-
-void ThumbnailSequence::Impl::selectItemWithShift(const ItemsById::iterator& idIt) {
-  if (!m_selectionLeader) {
-    selectItemNoModifiers(idIt);
-    return;
-  }
-
-  SelectionFlags flags = SELECTED_BY_USER;
-  if (m_selectionLeader == &*idIt) {
-    flags |= REDUNDANT_SELECTION;
-  }
-
-  // Select all the items between the selection leader and the item that was clicked.
-  ItemsInOrder::iterator endpoint1(m_itemsInOrder.iterator_to(*m_selectionLeader));
-  ItemsInOrder::iterator endpoint2(m_items.project<ItemsInOrderTag>(idIt));
-
-  if (endpoint1 == endpoint2) {
-    // One-element sequence, already selected.
-    return;
-  }
-  // The problem is that we don't know which endpoint precedes the other.
-  // Let's find out.
-  ItemsInOrder::iterator ordIt1(endpoint1);
-  ItemsInOrder::iterator ordIt2(endpoint1);
-  while (true) {
-    if (ordIt1 != m_itemsInOrder.begin()) {
-      --ordIt1;
-      if (ordIt1 == endpoint2) {
-        // endpoint2 was found before endpoint1.
-        std::swap(endpoint1, endpoint2);
-        break;
-      }
-    }
-    if (ordIt2 != m_itemsInOrder.end()) {
-      ++ordIt2;
-      if (ordIt2 != m_itemsInOrder.end()) {
-        if (ordIt2 == endpoint2) {
-          // endpoint2 was found after endpoint1.
-          break;
-        }
-      }
-    }
-  }
-
-  ++endpoint2;  // Make the interval inclusive.
-  for (; endpoint1 != endpoint2; ++endpoint1) {
-    endpoint1->setSelected(true);
-    moveToSelected(&*endpoint1);
-  }
-  // Switch the selection leader.
-  assert(m_selectionLeader);
-  m_selectionLeader->setSelectionLeader(false);
-  m_selectionLeader = &*idIt;
-  m_selectionLeader->setSelectionLeader(true);
-
-  m_owner.emitNewSelectionLeader(idIt->pageInfo, idIt->composite, flags);
-}  // ThumbnailSequence::Impl::selectItemWithShift
-
-void ThumbnailSequence::Impl::selectItemNoModifiers(const ItemsById::iterator& idIt) {
-  const PageId targetId = idIt->pageId();
-  if (!cancelingSelectionAccepted()) {
-    return;
-  }
-
-  const ItemsById::iterator refreshedIt = m_itemsById.find(targetId);
-  if (refreshedIt == m_itemsById.end()) {
-    return;
-  }
-
-  SelectionFlags flags = SELECTED_BY_USER;
-  if (m_selectionLeader == &*refreshedIt) {
-    flags |= REDUNDANT_SELECTION;
-  }
-  flags |= SELECTION_CLEARED;
-
-  clearSelection();
-
-  m_selectionLeader = &*refreshedIt;
-  m_selectionLeader->setSelectionLeader(true);
-  moveToSelected(m_selectionLeader);
-
-  m_owner.emitNewSelectionLeader(refreshedIt->pageInfo, refreshedIt->composite, flags);
-}
-
-void ThumbnailSequence::Impl::clear() {
-  m_selectionLeader = nullptr;
-  m_preReorderNeighbours.reset();
-
-  ItemsInOrder::iterator it(m_itemsInOrder.begin());
-  const ItemsInOrder::iterator end(m_itemsInOrder.end());
-  while (it != end) {
-    delete it->composite;
-    m_itemsInOrder.erase(it++);
-  }
-
-  assert(m_graphicsScene.items().empty());
-
-  m_sceneRect = QRectF(0.0, 0.0, 0.0, 0.0);
-  commitSceneRect();
-}
-
-void ThumbnailSequence::Impl::clearSelection() {
-  m_selectionLeader = nullptr;
-
-  for (const Item& item : m_selectedThenUnselected) {
-    if (!item.isSelected()) {
-      break;
-    }
-    item.setSelected(false);
+    applyChange(m_model.toggle(target), SELECTED_BY_USER);
+  } else if ((modifiers & Qt::ShiftModifier) && !m_model.leader().isNull()) {
+    applyChange(m_model.extendTo(target), SELECTED_BY_USER);
+  } else if (cancelingSelectionAccepted()) {
+    applyChange(m_model.select(target, false), SELECTED_BY_USER | SELECTION_CLEARED);
   }
 }
 
@@ -1484,95 +709,14 @@ void ThumbnailSequence::Impl::extendSelectionBySceneRect(const QRectF& sceneRect
   if (!sceneRect.isValid()) {
     return;
   }
-
-  const Item* firstHit = nullptr;
-
-  for (const Item& item : m_itemsInOrder) {
-    const QRectF br(item.composite->mapToScene(item.composite->boundingRect()).boundingRect());
-    if (!br.intersects(sceneRect)) {
-      continue;
-    }
-    if (!firstHit) {
-      firstHit = &item;
-    }
-    if (!item.isSelected()) {
-      item.setSelected(true);
-      moveToSelected(&item);
+  std::vector<PageId> hits;
+  for (const auto& entry : m_model.entries()) {
+    if (m_composites.at(entry.id())->sceneBoundingRect().intersects(sceneRect)) {
+      hits.push_back(entry.id());
     }
   }
-
-  if (!firstHit) {
-    return;
-  }
-
-  const bool leaderStillValid
-      = m_selectionLeader && m_selectionLeader->isSelected()
-        && m_selectionLeader->composite->mapToScene(m_selectionLeader->composite->boundingRect())
-               .boundingRect()
-               .intersects(sceneRect);
-
-  if (!leaderStillValid) {
-    if (m_selectionLeader) {
-      m_selectionLeader->setSelectionLeader(false);
-    }
-    firstHit->setSelectionLeader(true);
-    m_selectionLeader = firstHit;
-  }
-
-  m_owner.emitNewSelectionLeader(m_selectionLeader->pageInfo, m_selectionLeader->composite, SELECTED_BY_USER);
+  applyChange(m_model.extendBy(hits), SELECTED_BY_USER, false);
 }
-
-ThumbnailSequence::Impl::ItemsInOrder::iterator ThumbnailSequence::Impl::itemInsertPosition(
-    const ItemsInOrder::iterator begin,
-    const ItemsInOrder::iterator end,
-    const PageId& pageId,
-    const bool pageIncomplete,
-    const ItemsInOrder::iterator hint,
-    int* distFromHint) {
-  // Note that to preserve stable ordering, this function *must* return hint,
-  // as long as it's an acceptable position.
-
-  if (!m_orderProvider) {
-    if (distFromHint) {
-      *distFromHint = 0;
-    }
-    return hint;
-  }
-
-  ItemsInOrder::iterator insPos(hint);
-  int dist = 0;
-  // While the element immediately preceeding insPos is supposed to
-  // follow the page we are inserting, move insPos one element back.
-  while (insPos != begin) {
-    ItemsInOrder::iterator prev(insPos);
-    --prev;
-    const bool precedes = m_orderProvider->precedes(pageId, pageIncomplete, prev->pageId(), prev->incompleteThumbnail);
-    if (precedes) {
-      insPos = prev;
-      --dist;
-    } else {
-      break;
-    }
-  }
-
-  // While the element pointed to by insPos is supposed to precede
-  // the page we are inserting, advance insPos.
-  while (insPos != end) {
-    const bool precedes
-        = m_orderProvider->precedes(insPos->pageId(), insPos->incompleteThumbnail, pageId, pageIncomplete);
-    if (precedes) {
-      ++insPos;
-      ++dist;
-    } else {
-      break;
-    }
-  }
-
-  if (distFromHint) {
-    *distFromHint = dist;
-  }
-  return insPos;
-}  // ThumbnailSequence::Impl::itemInsertPosition
 
 std::unique_ptr<QGraphicsItem> ThumbnailSequence::Impl::getThumbnail(const PageInfo& pageInfo) {
   std::unique_ptr<QGraphicsItem> thumb;
@@ -1648,24 +792,6 @@ std::unique_ptr<ThumbnailSequence::LabelGroup> ThumbnailSequence::Impl::getLabel
                                       std::move(pixmapItemSelected));
 }  // ThumbnailSequence::Impl::getLabelGroup
 
-std::unique_ptr<ThumbnailSequence::CompositeItem> ThumbnailSequence::Impl::getCompositeItem(const Item* item,
-                                                                                            const PageInfo& pageInfo) {
-  std::unique_ptr<QGraphicsItem> thumb(getThumbnail(pageInfo));
-  std::unique_ptr<LabelGroup> labelGroup(getLabelGroup(pageInfo));
-
-  auto composite = std::make_unique<CompositeItem>(*this, std::move(thumb), std::move(labelGroup));
-  composite->setItem(item);
-  return composite;
-}
-
-void ThumbnailSequence::Impl::commitSceneRectAfterShift() {
-  if (getGraphicsViewWidth() > 0) {
-    updateSceneItemsPos();
-  } else {
-    commitSceneRect();
-  }
-}
-
 void ThumbnailSequence::Impl::commitSceneRect() {
   if (m_sceneRect.isNull()) {
     m_graphicsScene.setSceneRect(QRectF(0.0, 0.0, 1.0, 1.0));
@@ -1692,39 +818,6 @@ void ThumbnailSequence::Impl::setViewMode(ThumbnailSequence::ViewMode mode) {
 
 void ThumbnailSequence::Impl::setSelectionModeEnabled(bool enabled) {
   m_selectionMode = enabled;
-}
-
-/*==================== ThumbnailSequence::Item ======================*/
-
-ThumbnailSequence::Item::Item(const PageInfo& pageInfo, CompositeItem* compItem)
-    : pageInfo(pageInfo),
-      composite(compItem),
-      incompleteThumbnail(compItem->incompleteThumbnail()),
-      m_isSelected(false),
-      m_isSelectionLeader(false) {}
-
-void ThumbnailSequence::Item::setSelected(bool selected) const {
-  const bool wasSelected = m_isSelected;
-  const bool wasSelectionLeader = m_isSelectionLeader;
-  m_isSelected = selected;
-  m_isSelectionLeader = m_isSelectionLeader && selected;
-
-  if ((wasSelected != m_isSelected) || (wasSelectionLeader != m_isSelectionLeader)) {
-    composite->updateAppearence(m_isSelected, m_isSelectionLeader);
-    composite->update();
-  }
-}
-
-void ThumbnailSequence::Item::setSelectionLeader(bool selectionLeader) const {
-  const bool wasSelected = m_isSelected;
-  const bool wasSelectionLeader = m_isSelectionLeader;
-  m_isSelected = m_isSelected || selectionLeader;
-  m_isSelectionLeader = selectionLeader;
-
-  if ((wasSelected != m_isSelected) || (wasSelectionLeader != m_isSelectionLeader)) {
-    composite->updateAppearence(m_isSelected, m_isSelectionLeader);
-    composite->update();
-  }
 }
 
 /*================== ThumbnailSequence::PlaceholderThumb ====================*/
@@ -1770,7 +863,7 @@ ThumbnailSequence::LabelGroup::LabelGroup(std::unique_ptr<QGraphicsSimpleTextIte
   }
 }
 
-void ThumbnailSequence::LabelGroup::updateAppearence([[maybe_unused]] bool selected, bool selectionLeader) {
+void ThumbnailSequence::LabelGroup::updateAppearance([[maybe_unused]] bool selected, bool selectionLeader) {
   m_normalLabel->setVisible(!selectionLeader);
   m_boldLabel->setVisible(selectionLeader);
 
@@ -1793,9 +886,10 @@ void ThumbnailSequence::LabelGroup::updateAppearence([[maybe_unused]] bool selec
 /*==================== ThumbnailSequence::CompositeItem =====================*/
 
 ThumbnailSequence::CompositeItem::CompositeItem(ThumbnailSequence::Impl& owner,
+                                                const PageId& id,
                                                 std::unique_ptr<QGraphicsItem> thumbnail,
                                                 std::unique_ptr<LabelGroup> labelGroup)
-    : m_owner(owner), m_item(0), m_thumb(thumbnail.get()), m_labelGroup(labelGroup.get()) {
+    : m_owner(owner), m_id(id), m_thumb(thumbnail.get()), m_labelGroup(labelGroup.get()) {
   const QSizeF thumbSize(thumbnail->boundingRect().size());
   const QSizeF labelSize(labelGroup->boundingRect().size());
 
@@ -1829,8 +923,8 @@ void ThumbnailSequence::CompositeItem::updateSceneRect(QRectF& sceneRect) {
   sceneRect |= rect;
 }
 
-void ThumbnailSequence::CompositeItem::updateAppearence(bool selected, bool selectionLeader) {
-  m_labelGroup->updateAppearence(selected, selectionLeader);
+void ThumbnailSequence::CompositeItem::updateAppearance(bool selected, bool selectionLeader) {
+  m_labelGroup->updateAppearance(selected, selectionLeader);
 }
 
 QRectF ThumbnailSequence::CompositeItem::boundingRect() const {
@@ -1847,14 +941,14 @@ void ThumbnailSequence::CompositeItem::paint(QPainter* painter,
   const QColor selectedItemBorderColor
       = ColorSchemeManager::instance().getColorParam("ThumbnailSequenceSelectedItemBorder");
 
-  if (!m_item->isSelected()) {
+  if (!m_owner.m_model.isSelected(m_id)) {
     return;
   }
 
   // Every selected page gets a border in the selection color; only the selection leader,
   // the page shown, is filled, so it stands out among the other selected pages.
   const QRectF rect = boundingRect();
-  if (m_item->isSelectionLeader()) {
+  if (m_owner.m_model.leader() == m_id) {
     painter->fillRect(rect, selectionLeaderBackgroundColor);
   }
 
@@ -1882,7 +976,7 @@ void ThumbnailSequence::CompositeItem::mousePressEvent(QGraphicsSceneMouseEvent*
 
 void ThumbnailSequence::CompositeItem::contextMenuEvent(QGraphicsSceneContextMenuEvent* const event) {
   event->accept();  // Prevent it from propagating further.
-  m_owner.contextMenuRequested(m_item->pageInfo, event->screenPos(), m_item->isSelected());
+  m_owner.contextMenuRequested(m_id, event->screenPos());
 }
 
 ThumbnailSequence::Impl::ViewportRubberBandFilter::ViewportRubberBandFilter(Impl* impl, QGraphicsView* view)

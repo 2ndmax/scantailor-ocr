@@ -4,9 +4,12 @@
 #include <ImageId.h>
 #include <PageId.h>
 #include <PageInfo.h>
+#include <PageSelectionModel.h>
 #include <PageSequence.h>
 
 #include <boost/test/unit_test.hpp>
+#include <map>
+#include <memory>
 #include <set>
 #include <vector>
 
@@ -120,6 +123,108 @@ BOOST_AUTO_TEST_CASE(select_every_other_in_subset_goes_both_ways_and_over_gaps) 
 
   // A base outside the subset selects nothing.
   BOOST_CHECK(seq.selectEveryOtherInSubset(pages[5].id(), subset).empty());
+}
+
+BOOST_AUTO_TEST_CASE(selection_range_toggle_and_leader_follow_display_order) {
+  using Change = PageSelectionModel::Change;
+  using Direction = PageSelectionModel::Direction;
+  PageSequence pages;
+  for (int i = 1; i <= 5; ++i) {
+    pages.append(makePage("scan", i));
+  }
+  const auto id = [&](size_t i) { return pages.pageAt(i).id(); };
+  PageSelectionModel model;
+  model.reset(pages, false);
+  BOOST_CHECK(model.select(id(3), false).notify == Change::NewLeader);
+  model.extendTo(id(1));
+  BOOST_CHECK(model.selected() == (std::set<PageId>{id(1), id(2), id(3)}));
+  BOOST_CHECK(model.leader() == id(1));
+  model.select(id(2), true);
+  BOOST_CHECK(model.toggle(id(2)).notify == Change::Promoted);
+  BOOST_CHECK(model.leader() == id(1));
+  BOOST_CHECK(model.neighbour(id(1), Direction::Next, true).id() == id(3));
+  BOOST_CHECK(model.neighbour(id(3), Direction::Previous, true).id() == id(1));
+  BOOST_CHECK(model.toggle(id(3)).notify == Change::None);
+  BOOST_CHECK(model.toggle(id(1)).notify == Change::SameLeader);
+  BOOST_CHECK_EQUAL(model.selected().size(), 1u);
+
+  model.extendBy({id(0), id(1)});
+  BOOST_CHECK(model.leader() == id(1));
+  model.extendBy({id(3), id(4)});
+  BOOST_CHECK(model.leader() == id(3));
+  model.selectPages({id(0), id(3)}, id(0));
+  BOOST_CHECK(model.leader() == id(3));
+  BOOST_CHECK(model.selected() == (std::set<PageId>{id(0), id(3)}));
+  model.remove({id(3)});
+  BOOST_CHECK(model.leader().isNull());
+  BOOST_CHECK(model.select(id(3), false).notify == Change::None);
+  BOOST_CHECK(model.selected() == std::set<PageId>{id(0)});
+}
+
+BOOST_AUTO_TEST_CASE(selection_survives_splitting_and_merging_in_reading_order) {
+  const auto scan = makePage("scan", 1);
+  const auto other = makePage("scan", 2);
+  PageInfo right = scan, left = scan;
+  right.setId(PageId(scan.imageId(), PageId::RIGHT_PAGE));
+  left.setId(PageId(scan.imageId(), PageId::LEFT_PAGE));
+  PageSequence whole, split;
+  whole.append(scan);
+  whole.append(other);
+  split.append(right);
+  split.append(left);
+  split.append(other);
+
+  PageSelectionModel model;
+  model.reset(whole, false);
+  model.select(scan.id(), false);
+  model.reset(split, true);
+  BOOST_CHECK(model.selected() == std::set<PageId>{right.id()});
+  BOOST_CHECK(model.leader() == right.id());
+  model.reset(whole, true);
+  BOOST_CHECK(model.leader() == scan.id());
+  model.select(other.id(), true);
+  model.reset(split, true);
+  BOOST_CHECK(model.selected() == split.selectAll());
+  BOOST_CHECK(model.leader() == other.id());
+  const auto inserted = makePage("scan", 3);
+  BOOST_REQUIRE(model.insert(inserted, AFTER, scan.imageId()));
+  BOOST_CHECK(model.entries()[2].id() == inserted.id());
+  BOOST_CHECK(!model.insert(inserted, BEFORE, ImageId()));
+  model.reset(whole, false);
+  BOOST_CHECK(model.selected().empty());
+  BOOST_CHECK(model.leader().isNull());
+}
+
+BOOST_AUTO_TEST_CASE(navigation_remembers_neighbours_from_before_the_first_reorder) {
+  struct Order : PageOrderProvider {
+    std::map<PageId, int> rank;
+    bool precedes(const PageId& a, bool, const PageId& b, bool) const override { return rank.at(a) < rank.at(b); }
+  };
+  using Direction = PageSelectionModel::Direction;
+  const auto a = makePage("a", 0), b = makePage("b", 0), c = makePage("c", 0);
+  auto order = std::make_shared<Order>();
+  order->rank = {{a.id(), 1}, {b.id(), 2}, {c.id(), 3}};
+  PageSequence pages;
+  pages.append(c);
+  pages.append(a);
+  pages.append(b);
+  PageSelectionModel model;
+  model.reset(pages, false, order);
+  model.sort();
+  model.selectPages(pages.selectAll(), b.id());
+  order->rank[b.id()] = 4;
+  model.update(b, false);
+  BOOST_CHECK(model.entries().back().id() == b.id());
+  order->rank[b.id()] = 0;
+  model.update(b, false);
+  BOOST_CHECK(model.entries().front().id() == b.id());
+  BOOST_CHECK(model.neighbour(b.id(), Direction::Previous).id() == a.id());
+  BOOST_CHECK(model.neighbour(b.id(), Direction::Next).id() == c.id());
+  BOOST_CHECK(model.neighbour(b.id(), Direction::Next, true).id() == a.id());
+  model.remove({c.id()});
+  BOOST_CHECK(model.neighbour(b.id(), Direction::Next).id() == a.id());
+  model.select(a.id(), false);
+  BOOST_CHECK(model.neighbour(b.id(), Direction::Previous).isNull());
 }
 
 BOOST_AUTO_TEST_SUITE_END()
