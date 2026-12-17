@@ -10,7 +10,6 @@
 #include <filters/output/PictureShapeOptions.h>
 #include <filters/output/ui/BinarizationPanel.h>
 #include <filters/output/ui/OutputPanels.h>
-#include <filters/page_split/LayoutType.h>
 #include <filters/select_content/ui/DetectionPanel.h>
 
 #include <QCoreApplication>
@@ -41,7 +40,6 @@
 #include "WidgetUtils.h"
 
 using namespace core;
-using namespace page_split;
 using namespace output;
 using namespace page_layout;
 
@@ -61,8 +59,8 @@ DefaultParamsDialog::DefaultParamsDialog(QWidget* parent)
   deskewObliqueModeGroup->addButton(deskewObliqueAutoBtn);
   deskewObliqueModeGroup->addButton(deskewObliqueManualBtn);
 
-  detectionMethodBox->addItem(tr("Edges"), EDGES_DETECTION);
-  detectionMethodBox->addItem(tr("Spine line"), SPINE_LINE_DETECTION);
+  m_split = std::make_unique<page_split::SplitControls>(page_split::SplitControls::Context::Profile, splitFields,
+                                                        pageOrderLayout);
 
   output::controls::setupCommonControls<Form>(*this);
 
@@ -185,44 +183,6 @@ void DefaultParamsDialog::updateFixOrientationDisplay(const DefaultParams::FixOr
   setRotationPixmap();
 }
 
-void DefaultParamsDialog::updatePageSplitDisplay(const DefaultParams::PageSplitParams& params) {
-  LayoutType layoutType = params.layoutType;
-  if (layoutType == AUTO_LAYOUT_TYPE) {
-    layoutAutoBtn->setChecked(true);
-    pageLayoutGroup->setEnabled(false);
-  } else {
-    layoutManualBtn->setChecked(true);
-    pageLayoutGroup->setEnabled(true);
-  }
-
-  switch (layoutType) {
-    case AUTO_LAYOUT_TYPE:
-      // Uncheck all buttons. Can only be done
-      // by playing with exclusiveness.
-      twoPagesBtn->setChecked(true);
-      twoPagesBtn->setAutoExclusive(false);
-      twoPagesBtn->setChecked(false);
-      twoPagesBtn->setAutoExclusive(true);
-      break;
-    case SINGLE_PAGE_UNCUT:
-      singlePageUncutBtn->setChecked(true);
-      break;
-    case PAGE_PLUS_OFFCUT:
-      pagePlusOffcutBtn->setChecked(true);
-      break;
-    case TWO_PAGES:
-      twoPagesBtn->setChecked(true);
-      break;
-  }
-
-  if (params.pageOrder == Qt::RightToLeft) {
-    rightFirstBtn->setChecked(true);
-  } else {
-    leftFirstBtn->setChecked(true);
-  }
-  detectionMethodBox->setCurrentIndex(detectionMethodBox->findData(params.detectionMethod));
-}
-
 void DefaultParamsDialog::updateDeskewDisplay(const DefaultParams::DeskewParams& params) {
   AutoManualMode mode = params.mode;
   if (mode == MODE_AUTO) {
@@ -272,7 +232,6 @@ void DefaultParamsDialog::updateOutputDisplay(const DefaultParams::OutputParams&
 void DefaultParamsDialog::setupUiConnections() {
   m_links.bind(rotateLeftBtn, &QAbstractButton::clicked, this, &DefaultParamsDialog::rotateLeft);
   m_links.bind(rotateRightBtn, &QAbstractButton::clicked, this, &DefaultParamsDialog::rotateRight);
-  m_links.bind(layoutManualBtn, &QAbstractButton::toggled, this, &DefaultParamsDialog::layoutModeToggled);
   m_links.bind(deskewAutoBtn, &QAbstractButton::toggled, this, &DefaultParamsDialog::deskewModeChanged);
   m_links.bind(blackOnWhiteDetectionCB, &QAbstractButton::toggled, blackOnWhiteDetectionAtOutputCB,
                &QWidget::setEnabled);
@@ -314,20 +273,6 @@ void DefaultParamsDialog::setRotationPixmap() {
   rotationAngleLabel->setText(QStringLiteral("%1\u00B0").arg(degrees));
 }
 
-void DefaultParamsDialog::layoutModeToggled(const bool manual) {
-  if (!manual) {
-    // Uncheck all buttons. Can only be done
-    // by playing with exclusiveness.
-    twoPagesBtn->setChecked(true);
-    twoPagesBtn->setAutoExclusive(false);
-    twoPagesBtn->setChecked(false);
-    twoPagesBtn->setAutoExclusive(true);
-  } else {
-    singlePageUncutBtn->setChecked(true);
-  }
-  pageLayoutGroup->setEnabled(manual);
-}
-
 void DefaultParamsDialog::deskewModeChanged(const bool autoMode) {
   angleSpinBox->setEnabled(!autoMode);
   deskewDetectionLabel->setEnabled(autoMode);
@@ -349,7 +294,7 @@ void DefaultParamsDialog::loadParams(const ProjectProfile& stored) {
   updateUnits(params.units);
 
   updateFixOrientationDisplay(params.fixOrientation);
-  updatePageSplitDisplay(params.pageSplit);
+  m_split->load(params.pageSplit);
   updateDeskewDisplay(params.deskew);
   detectionPanel->loadProfile(params.selectContent, params.units);
   updatePageLayoutDisplay(params.pageLayout);
@@ -444,19 +389,7 @@ void DefaultParamsDialog::setupOutputPanels() {
 std::unique_ptr<ProjectProfile> DefaultParamsDialog::buildParams() const {
   DefaultParams::FixOrientationParams fixOrientationParams(m_orthogonalRotation);
 
-  LayoutType layoutType;
-  if (layoutAutoBtn->isChecked()) {
-    layoutType = AUTO_LAYOUT_TYPE;
-  } else if (singlePageUncutBtn->isChecked()) {
-    layoutType = SINGLE_PAGE_UNCUT;
-  } else if (pagePlusOffcutBtn->isChecked()) {
-    layoutType = PAGE_PLUS_OFFCUT;
-  } else {
-    layoutType = TWO_PAGES;
-  }
-  DefaultParams::PageSplitParams pageSplitParams(layoutType);
-  pageSplitParams.pageOrder = rightFirstBtn->isChecked() ? Qt::RightToLeft : Qt::LeftToRight;
-  pageSplitParams.detectionMethod = static_cast<SplitDetectionMethod>(detectionMethodBox->currentData().toInt());
+  const auto pageSplitParams = m_split->value();
 
   DefaultParams::DeskewParams deskewParams(deskew::spinBoxToDegrees(angleSpinBox->value()),
                                            deskewAutoBtn->isChecked() ? MODE_AUTO : MODE_MANUAL,
@@ -543,9 +476,4 @@ void DefaultParamsDialog::setupIcons() {
   auto& iconProvider = IconProvider::getInstance();
   rotateLeftBtn->setIcon(iconProvider.getIcon("object-rotate-left"));
   rotateRightBtn->setIcon(iconProvider.getIcon("object-rotate-right"));
-  singlePageUncutBtn->setIcon(iconProvider.getIcon("single_page_uncut"));
-  pagePlusOffcutBtn->setIcon(iconProvider.getIcon("right_page_plus_offcut"));
-  twoPagesBtn->setIcon(iconProvider.getIcon("two_pages"));
-  leftFirstBtn->setIcon(iconProvider.getIcon("page_order_left_first"));
-  rightFirstBtn->setIcon(iconProvider.getIcon("page_order_right_first"));
 }

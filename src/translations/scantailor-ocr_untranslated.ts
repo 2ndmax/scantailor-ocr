@@ -1517,7 +1517,7 @@ ScanTailor OCR continues to run, but to be safe, save your project under a new n
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1263"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="951"/>
         <source>Mode</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1527,15 +1527,14 @@ ScanTailor OCR continues to run, but to be safe, save your project under a new n
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="732"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="779"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="420"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="467"/>
         <source>Deskew</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="387"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="794"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="908"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="482"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="596"/>
         <source>Auto</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1550,162 +1549,105 @@ ScanTailor OCR continues to run, but to be safe, save your project under a new n
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="372"/>
-        <source>Page Type</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="384"/>
-        <source>Detect the page type automatically.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="403"/>
-        <source>Use the page type chosen below.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="406"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="810"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="921"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="498"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="609"/>
         <source>Manual</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="455"/>
-        <source>One page, not split.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="487"/>
-        <source>One page and a strip to cut off, such as the edge of the opposite page.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="516"/>
-        <source>Two pages, split into two.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="555"/>
-        <source>Split Line</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="567"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="577"/>
-        <source>How the split line is detected automatically on new pages. &quot;Edges&quot; takes the vertical line closest to the center, which can be the edge of a photo. &quot;Spine line&quot; looks for the spine as a thin line that is darker than both sides of it over the whole height of the page; if it finds none, &quot;Edges&quot; is used.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="615"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="391"/>
         <source>Page Order</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="643"/>
-        <source>The left half of a split page comes first, as in most books. Applies to new projects.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="675"/>
-        <source>The right half of a split page comes first, as in Hebrew, Arabic or Japanese books. Applies to new projects.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="770"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="458"/>
         <source>Deskew and Oblique</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="827"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="515"/>
         <source>Angle:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="867"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="555"/>
         <source>Detection:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="874"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="562"/>
         <source>How Auto finds the angle of new pages: from the lines of the content, or from the top edge of the page (recommended for book scans with a dark background).</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="896"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="584"/>
         <source>Oblique</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="905"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="593"/>
         <source>Run automatic oblique (shear) correction on new pages.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="918"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="606"/>
         <source>Leave the oblique (shear) angle alone on new pages.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="952"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="640"/>
         <source>White on Black Detection</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="961"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="649"/>
         <source>Detects pages with light content on a dark background, such as white text on black, and inverts them internally so that deskewing, content detection and the output work correctly. Turned off, all pages count as dark content on a light background. The detection runs once per page during deskewing, so changing this setting doesn&apos;t affect pages that are deskewed already.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="964"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="652"/>
         <source>Auto detect light content on dark background</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="971"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="659"/>
         <source>Also sets &quot;Dark content on a light background&quot; in the Output step according to the detection. Turned off, the detection only helps deskewing and content detection, and the Output step treats all pages as dark content on a light background. A change made by hand in the Output step always takes precedence.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="974"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="662"/>
         <source>Use auto detection in the Output step</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1002"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="690"/>
         <source>Select Content</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1040"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="728"/>
         <source>Page and Content Box</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1086"/>
-        <location filename="../app/DefaultParamsDialog.ui" line="1131"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="774"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="819"/>
         <source>Margins</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1146"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="834"/>
         <source>Output Size</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1205"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="893"/>
         <source>Alignment</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1225"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="913"/>
         <source>Output</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="570"/>
-        <source>Method:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1719,12 +1661,12 @@ ScanTailor OCR continues to run, but to be safe, save your project under a new n
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="791"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="479"/>
         <source>Detect the rotation angle of new pages automatically, with the method chosen under &quot;Detection&quot;.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="807"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="495"/>
         <source>Use the angle set below for new pages.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1740,42 +1682,42 @@ ScanTailor OCR continues to run, but to be safe, save your project under a new n
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1332"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1020"/>
         <source>Output Resolution</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1344"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1032"/>
         <source>Resolution:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1351"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1039"/>
         <source>Common resolutions; others between 72 and 1200 DPI can be typed in.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1380"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1068"/>
         <source>Splitting</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1408"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1096"/>
         <source>Despeckling</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1419"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1107"/>
         <source>Removes small specks, such as dust and dirt, from the black and white result. The slider sets how strongly.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1422"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1110"/>
         <source>Despeckle</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.ui" line="1513"/>
+        <location filename="../app/DefaultParamsDialog.ui" line="1201"/>
         <source>Dewarping</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1790,42 +1732,32 @@ ScanTailor OCR continues to run, but to be safe, save your project under a new n
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.cpp" line="64"/>
-        <source>Edges</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../app/DefaultParamsDialog.cpp" line="65"/>
-        <source>Spine line</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <location filename="../app/ProjectOpeningContext.cpp" line="64"/>
         <source>Default</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.cpp" line="412"/>
+        <location filename="../app/DefaultParamsDialog.cpp" line="357"/>
         <source>TIFF Compression</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.cpp" line="431"/>
+        <location filename="../app/DefaultParamsDialog.cpp" line="376"/>
         <source>Formats</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.cpp" line="436"/>
+        <location filename="../app/DefaultParamsDialog.cpp" line="381"/>
         <source>PDF Compression</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.cpp" line="433"/>
+        <location filename="../app/DefaultParamsDialog.cpp" line="378"/>
         <source>Text Recognition (OCR)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.cpp" line="441"/>
+        <location filename="../app/DefaultParamsDialog.cpp" line="386"/>
         <source>Export</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7712,106 +7644,132 @@ Scale: the content is enlarged or reduced to fit the output size, within the lim
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/page_split/ui/OptionsWidget.ui" line="231"/>
-        <source>Split Line</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/page_split/ui/OptionsWidget.ui" line="50"/>
-        <location filename="../core/filters/page_split/ui/OptionsWidget.ui" line="243"/>
-        <source>Auto</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/page_split/ui/OptionsWidget.ui" line="35"/>
-        <source>Page Type</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/page_split/ui/OptionsWidget.ui" line="47"/>
-        <source>Detect the page type automatically.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/page_split/ui/OptionsWidget.ui" line="63"/>
-        <source>Keep the page type chosen below.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/page_split/ui/OptionsWidget.ui" line="66"/>
-        <location filename="../core/filters/page_split/ui/OptionsWidget.ui" line="262"/>
-        <source>Manual</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/page_split/ui/OptionsWidget.ui" line="108"/>
-        <source>One page, not split.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/page_split/ui/OptionsWidget.ui" line="143"/>
-        <source>One page and a strip to cut off, such as the edge of the opposite page.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/page_split/ui/OptionsWidget.ui" line="178"/>
-        <source>Two pages, split into two.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/page_split/ui/OptionsWidget.ui" line="240"/>
-        <source>Detect the split line automatically.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/page_split/ui/OptionsWidget.ui" line="259"/>
-        <source>Keep the split line set by hand in the image.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/page_split/ui/OptionsWidget.ui" line="282"/>
-        <location filename="../core/filters/page_split/ui/OptionsWidget.ui" line="292"/>
-        <source>How the split line is detected automatically. &quot;Edges&quot; takes the vertical line closest to the center, which can be the edge of a photo. &quot;Spine line&quot; looks for the spine as a thin line that is darker than both sides of it over the whole height of the page; if it finds none, &quot;Edges&quot; is used.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/page_split/ui/OptionsWidget.ui" line="285"/>
-        <source>Method:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/page_split/ui/OptionsWidget.ui" line="341"/>
+        <location filename="../core/filters/page_split/ui/OptionsWidget.ui" line="62"/>
         <source>Applies the page type of this page to other pages, and on request its split line.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/page_split/ui/OptionsWidget.ui" line="344"/>
+        <location filename="../core/filters/page_split/ui/OptionsWidget.ui" line="65"/>
         <source>Apply to...</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/page_split/ui/OptionsWidget.ui" line="369"/>
+        <location filename="../core/filters/page_split/ui/OptionsWidget.ui" line="90"/>
         <source>Page Order</source>
         <translation type="unfinished"></translation>
     </message>
+</context>
+<context>
+    <name>page_split::SplitControls</name>
     <message>
-        <location filename="../core/filters/page_split/ui/OptionsWidget.ui" line="400"/>
-        <source>The left half of a split page comes first, as in most books. Applies to the whole project. Switching renames the existing output files, whose names contain the order.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/page_split/ui/OptionsWidget.ui" line="435"/>
-        <source>The right half of a split page comes first, as in Hebrew, Arabic or Japanese books. Applies to the whole project. Switching renames the existing output files, whose names contain the order.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../core/filters/page_split/ui/OptionsWidget.cpp" line="43"/>
+        <location filename="../core/filters/page_split/ui/SplitControls.cpp" line="42"/>
         <source>Edges</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/filters/page_split/ui/OptionsWidget.cpp" line="44"/>
+        <location filename="../core/filters/page_split/ui/SplitControls.cpp" line="43"/>
         <source>Spine line</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/page_split/ui/SplitControls.cpp" line="47"/>
+        <source>One page, not split.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/page_split/ui/SplitControls.cpp" line="49"/>
+        <source>One page and a strip to cut off, such as the edge of the opposite page.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/page_split/ui/SplitControls.cpp" line="50"/>
+        <source>Two pages, split into two.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/page_split/ui/SplitControls.cpp" line="56"/>
+        <source>The left half of a split page comes first, as in most books. Applies to new projects.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/page_split/ui/SplitControls.cpp" line="57"/>
+        <source>The left half of a split page comes first, as in most books. Applies to the whole project. Switching renames the existing output files, whose names contain the order.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/page_split/ui/SplitControls.cpp" line="61"/>
+        <source>The right half of a split page comes first, as in Hebrew, Arabic or Japanese books. Applies to new projects.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/page_split/ui/SplitControls.cpp" line="63"/>
+        <source>The right half of a split page comes first, as in Hebrew, Arabic or Japanese books. Applies to the whole project. Switching renames the existing output files, whose names contain the order.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/page_split/ui/SplitControls.cpp" line="70"/>
+        <source>Use the page type chosen below.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/page_split/ui/SplitControls.cpp" line="71"/>
+        <source>How the split line is detected automatically on new pages. &quot;Edges&quot; takes the vertical line closest to the center, which can be the edge of a photo. &quot;Spine line&quot; looks for the spine as a thin line that is darker than both sides of it over the whole height of the page; if it finds none, &quot;Edges&quot; is used.</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>page_split::SplitFields</name>
+    <message>
+        <location filename="../core/filters/page_split/ui/SplitFields.ui" line="21"/>
+        <source>Page Type</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/page_split/ui/SplitFields.ui" line="33"/>
+        <source>Detect the page type automatically.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/page_split/ui/SplitFields.ui" line="36"/>
+        <location filename="../core/filters/page_split/ui/SplitFields.ui" line="91"/>
+        <source>Auto</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/page_split/ui/SplitFields.ui" line="46"/>
+        <source>Keep the page type chosen below.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/page_split/ui/SplitFields.ui" line="49"/>
+        <location filename="../core/filters/page_split/ui/SplitFields.ui" line="104"/>
+        <source>Manual</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/page_split/ui/SplitFields.ui" line="79"/>
+        <source>Split Line</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/page_split/ui/SplitFields.ui" line="88"/>
+        <source>Detect the split line automatically.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/page_split/ui/SplitFields.ui" line="101"/>
+        <source>Keep the split line set by hand in the image.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/page_split/ui/SplitFields.ui" line="121"/>
+        <location filename="../core/filters/page_split/ui/SplitFields.ui" line="131"/>
+        <source>How the split line is detected automatically. &quot;Edges&quot; takes the vertical line closest to the center, which can be the edge of a photo. &quot;Spine line&quot; looks for the spine as a thin line that is darker than both sides of it over the whole height of the page; if it finds none, &quot;Edges&quot; is used.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/filters/page_split/ui/SplitFields.ui" line="124"/>
+        <source>Method:</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

@@ -8,6 +8,7 @@
 #include <filters/output/ui/OutputControls.h>
 
 #include <filters/page_layout/ui/LayoutControls.h>
+#include <filters/page_split/ui/SplitControls.h>
 #include <QWidget>
 #include <memory>
 
@@ -42,8 +43,6 @@ class DefaultParamsDialog : public QDialog, private Ui::DefaultParamsDialog {
 
   void rotateRight();
 
-  void layoutModeToggled(bool manual);
-
   void deskewModeChanged(bool autoMode);
 
   void colorModeChanged(output::ColorMode colorMode);
@@ -56,8 +55,6 @@ class DefaultParamsDialog : public QDialog, private Ui::DefaultParamsDialog {
 
  private:
   void updateFixOrientationDisplay(const DefaultParams::FixOrientationParams& params);
-
-  void updatePageSplitDisplay(const DefaultParams::PageSplitParams& params);
 
   void updateDeskewDisplay(const DefaultParams::DeskewParams& params);
 
@@ -95,6 +92,7 @@ class DefaultParamsDialog : public QDialog, private Ui::DefaultParamsDialog {
 
   void fitToContents();
 
+  std::unique_ptr<page_split::SplitControls> m_split;
   std::unique_ptr<page_layout::LayoutControls> m_layout;
   OrthogonalRotation m_orthogonalRotation;
   // The output resolution shown before the current editing, restored after an invalid value.

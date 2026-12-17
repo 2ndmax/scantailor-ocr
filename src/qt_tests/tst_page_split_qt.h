@@ -9,6 +9,8 @@
 class TestPageSplitQt : public QObject {
   Q_OBJECT
  private slots:
+  void testSplitProfileChoices();
+  void testDetectedLayoutAndPendingPage();
   void testShowsPanelAndConnectedView();
   void testThumbnailOfPage();
   void testHandlesStayCenteredAtHiDpi();

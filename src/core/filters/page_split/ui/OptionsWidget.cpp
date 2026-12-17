@@ -3,19 +3,14 @@
 
 #include "OptionsWidget.h"
 
-#include <core/gui/IconProvider.h>
-
-#include <QButtonGroup>
-#include <QSignalBlocker>
 #include <algorithm>
 #include <cassert>
 #include <utility>
 
-#include "../Filter.h"
 #include "../PageLayoutAdapter.h"
 #include "../Settings.h"
 #include "ProjectPages.h"
-#include "ScopedIncDec.h"
+#include "SplitControls.h"
 #include "SplitModeDialog.h"
 
 namespace page_split {
@@ -24,211 +19,77 @@ OptionsWidget::OptionsWidget(std::shared_ptr<Settings> settings,
                              const PageSelectionAccessor& pageSelectionAccessor)
     : PageOptionsWidget(pageSelectionAccessor), m_settings(std::move(settings)), m_pages(std::move(pageSequence)) {
   setupUi(this);
-  setupIcons();
-
-  // Workaround for QTBUG-182
-  auto* grp = new QButtonGroup(this);
-  grp->addButton(autoBtn);
-  grp->addButton(manualBtn);
-  auto* layoutModeGroup = new QButtonGroup(this);
-  layoutModeGroup->addButton(layoutAutoBtn);
-  layoutModeGroup->addButton(layoutManualBtn);
-  auto* pageOrderButtons = new QButtonGroup(this);
-  pageOrderButtons->addButton(leftFirstBtn);
-  pageOrderButtons->addButton(rightFirstBtn);
-
-  detectionMethodBox->addItem(tr("Edges"), EDGES_DETECTION);
-  detectionMethodBox->addItem(tr("Spine line"), SPINE_LINE_DETECTION);
-
+  m_split = std::make_unique<SplitControls>(SplitControls::Context::Page, splitFields, pageOrderLayout);
   OptionsWidget::setupUiConnections();
 }
 
 OptionsWidget::~OptionsWidget() = default;
 
 void OptionsWidget::preUpdateUI(const PageId& pageId) {
-  auto block = m_links.block();
-
   m_pageId = pageId;
-  m_paramsValid = false;
-  const Settings::Record record(m_settings->getPageRecord(pageId.imageId()));
-  const LayoutType layoutType(record.combinedLayoutType());
-
-  switch (layoutType) {
-    case AUTO_LAYOUT_TYPE:
-      // Uncheck all buttons. Can only be done
-      // by playing with exclusiveness.
-      twoPagesBtn->setChecked(true);
-      twoPagesBtn->setAutoExclusive(false);
-      twoPagesBtn->setChecked(false);
-      twoPagesBtn->setAutoExclusive(true);
-      break;
-    case SINGLE_PAGE_UNCUT:
-      singlePageUncutBtn->setChecked(true);
-      break;
-    case PAGE_PLUS_OFFCUT:
-      pagePlusOffcutBtn->setChecked(true);
-      break;
-    case TWO_PAGES:
-      twoPagesBtn->setChecked(true);
-      break;
-  }
-
-  splitLineGroup->setEnabled(layoutType != SINGLE_PAGE_UNCUT);
-
-  // Until the page is processed, the detected page type isn't known.
-  setLayoutModeButtons(layoutType == AUTO_LAYOUT_TYPE);
-  layoutAutoBtn->setEnabled(false);
-  layoutManualBtn->setEnabled(false);
-  applyToBtn->setEnabled(layoutType != AUTO_LAYOUT_TYPE);
-
-  // Uncheck both the Auto and Manual buttons.
-  autoBtn->setChecked(true);
-  autoBtn->setAutoExclusive(false);
-  autoBtn->setChecked(false);
-  autoBtn->setAutoExclusive(true);
-  // And disable both of them.
-  autoBtn->setEnabled(false);
-  manualBtn->setEnabled(false);
-
-  detectionMethodBox->setCurrentIndex(detectionMethodBox->findData(m_settings->detectionMethod(pageId.imageId())));
-
-  const bool rightFirst = (m_pages->layoutDirection() == Qt::RightToLeft);
-  rightFirstBtn->setChecked(rightFirst);
-  leftFirstBtn->setChecked(!rightFirst);
-}  // OptionsWidget::preUpdateUI
+  m_params.reset();
+  const ImageId& image = pageId.imageId();
+  PageSplitParams settings(m_settings->getPageRecord(image).combinedLayoutType());
+  settings.pageOrder = m_pages->layoutDirection();
+  settings.detectionMethod = m_settings->detectionMethod(image);
+  m_split->load(settings);
+  applyToBtn->setEnabled(settings.layoutType != AUTO_LAYOUT_TYPE);
+}
 
 void OptionsWidget::postUpdateUI(const Params& params, bool autoLayout) {
-  auto block = m_links.block();
-
   m_params = params;
-  m_paramsValid = true;
-
+  m_split->showResult(params.pageLayout().toLayoutType(), autoLayout, params.splitLineMode());
   applyToBtn->setEnabled(true);
-  layoutAutoBtn->setEnabled(true);
-  layoutManualBtn->setEnabled(true);
-  autoBtn->setEnabled(true);
-  manualBtn->setEnabled(true);
-
-  if (params.splitLineMode() == MODE_AUTO) {
-    autoBtn->setChecked(true);
-  } else {
-    manualBtn->setChecked(true);
-  }
-
-  const PageLayout::Type layoutType = params.pageLayout().type();
-
-  switch (layoutType) {
-    case PageLayout::SINGLE_PAGE_UNCUT:
-      singlePageUncutBtn->setChecked(true);
-      break;
-    case PageLayout::SINGLE_PAGE_CUT:
-      pagePlusOffcutBtn->setChecked(true);
-      break;
-    case PageLayout::TWO_PAGES:
-      twoPagesBtn->setChecked(true);
-      break;
-  }
-
-  splitLineGroup->setEnabled(layoutType != PageLayout::SINGLE_PAGE_UNCUT);
-
-  setLayoutModeButtons(autoLayout);
-}  // OptionsWidget::postUpdateUI
-
-void OptionsWidget::setLayoutModeButtons(const bool autoMode) {
-  const QSignalBlocker autoBlocker(layoutAutoBtn);
-  const QSignalBlocker manualBlocker(layoutManualBtn);
-  if (autoMode) {
-    layoutAutoBtn->setChecked(true);
-  } else {
-    layoutManualBtn->setChecked(true);
-  }
-}
-
-void OptionsWidget::layoutAutoToggled(const bool checked) {
-  if (checked) {
-    layoutTypeSet(m_pageId, {m_pageId}, AUTO_LAYOUT_TYPE, false);
-  }
-}
-
-void OptionsWidget::layoutManualToggled(const bool checked) {
-  if (checked) {
-    // Keeps the page type shown, which was detected automatically.
-    layoutTypeSet(m_pageId, {m_pageId}, m_params.pageLayout().toLayoutType(), false);
-  }
 }
 
 void OptionsWidget::pageLayoutSetExternally(const PageLayout& pageLayout) {
-  auto block = m_links.block();
+  if (!m_params) {
+    return;
+  }
 
-  m_params.setPageLayout(pageLayout);
-  m_params.setSplitLineMode(MODE_MANUAL);
+  m_params->setPageLayout(pageLayout);
+  m_params->setSplitLineMode(MODE_MANUAL);
   commitCurrentParams();
 
-  manualBtn->setChecked(true);
+  m_split->setLineMode(MODE_MANUAL);
 
   emit invalidateThumbnail(m_pageId);
 }
 
-void OptionsWidget::layoutTypeButtonToggled(const bool checked) {
-  if (!checked) {
-    return;
-  }
-
-  LayoutType lt;
-  ProjectPages::LayoutType plt = ProjectPages::ONE_PAGE_LAYOUT;
-
-  QObject* button = sender();
-  if (button == singlePageUncutBtn) {
-    lt = SINGLE_PAGE_UNCUT;
-  } else if (button == pagePlusOffcutBtn) {
-    lt = PAGE_PLUS_OFFCUT;
-  } else {
-    assert(button == twoPagesBtn);
-    lt = TWO_PAGES;
-    plt = ProjectPages::TWO_PAGE_LAYOUT;
-  }
-
+void OptionsWidget::layoutTypeChosen(const LayoutType lt) {
   Settings::UpdateAction update;
   update.setLayoutType(lt);
 
-  splitLineGroup->setEnabled(lt != SINGLE_PAGE_UNCUT);
-  setLayoutModeButtons(false);
-
-  m_pages->setLayoutTypeFor(m_pageId.imageId(), plt);
+  m_pages->setLayoutTypeFor(m_pageId.imageId(),
+                            lt == TWO_PAGES ? ProjectPages::TWO_PAGE_LAYOUT : ProjectPages::ONE_PAGE_LAYOUT);
 
   // While the page is still being processed, its split line isn't known yet,
   // so only the page type is stored and the page is processed again.
   // The same from "page plus offcut" to "two pages": neither cut of that layout is a
   // split line (one may be the image edge), so the split line is detected anew.
-  const bool fromPagePlusOffcut = m_paramsValid && (m_params.pageLayout().type() == PageLayout::SINGLE_PAGE_CUT);
-  const bool missingCutterLine = !m_paramsValid || m_params.pageLayout().cutterLine(0).isNull()
-                                 || (m_params.pageLayout().cutterLine(0).length() <= 1e-9);
-  if (!m_paramsValid || (lt == PAGE_PLUS_OFFCUT) || ((lt == TWO_PAGES) && (fromPagePlusOffcut || missingCutterLine))
-      || ((lt != SINGLE_PAGE_UNCUT) && (m_params.splitLineMode() == MODE_AUTO))) {
+  const bool needsDetection
+      = !m_params || lt == PAGE_PLUS_OFFCUT
+        || (lt == TWO_PAGES
+            && (m_params->pageLayout().type() == PageLayout::SINGLE_PAGE_CUT
+                || m_params->pageLayout().cutterLine(0).length() <= 1e-9 || m_params->splitLineMode() == MODE_AUTO));
+  if (needsDetection) {
     m_settings->updatePage(m_pageId.imageId(), update);
     emit reloadRequested();
   } else {
-    PageLayout::Type newLayoutType;
-    if (lt == SINGLE_PAGE_UNCUT) {
-      newLayoutType = PageLayout::SINGLE_PAGE_UNCUT;
-    } else {
-      assert(lt == TWO_PAGES);
-      newLayoutType = PageLayout::TWO_PAGES;
-    }
-
-    PageLayout newLayout(m_params.pageLayout());
-    newLayout.setType(newLayoutType);
-    Dependencies newDeps(m_params.dependencies());
+    assert(lt == SINGLE_PAGE_UNCUT || lt == TWO_PAGES);
+    PageLayout newLayout(m_params->pageLayout());
+    newLayout.setType(lt == TWO_PAGES ? PageLayout::TWO_PAGES : PageLayout::SINGLE_PAGE_UNCUT);
+    Dependencies newDeps(m_params->dependencies());
     newDeps.setLayoutType(lt);
-    m_params.setPageLayout(newLayout);
-    m_params.setDependencies(newDeps);
-    update.setParams(m_params);
+    m_params->setPageLayout(newLayout);
+    m_params->setDependencies(newDeps);
+    update.setParams(*m_params);
     m_settings->updatePage(m_pageId.imageId(), update);
 
     emit pageLayoutSetLocally(newLayout);
     emit invalidateThumbnail(m_pageId);
   }
-}  // OptionsWidget::layoutTypeButtonToggled
+}
 
 void OptionsWidget::showApplyDialog() {
   const Settings::Record record(m_settings->getPageRecord(m_pageId.imageId()));
@@ -261,41 +122,34 @@ void OptionsWidget::layoutTypeSet(const PageId& sourcePage,
 
   const Settings::Record sourceRecord(m_settings->getPageRecord(sourcePage.imageId()));
   const Params* const params = sourceRecord.params();
-  if (applyCut && (layoutType != AUTO_LAYOUT_TYPE) && (layoutType != SINGLE_PAGE_UNCUT) && !params) {
+  const bool copyLine = applyCut && layoutType != AUTO_LAYOUT_TYPE && layoutType != SINGLE_PAGE_UNCUT;
+  if (copyLine && !params) {
     // There is no split line to apply.
     return;
   }
 
-  if (layoutType != AUTO_LAYOUT_TYPE) {
-    for (const PageId& pageId : pages) {
-      Settings::UpdateAction updateAction;
-      updateAction.setLayoutType(layoutType);
-      if (applyCut && (layoutType != SINGLE_PAGE_UNCUT)) {
-        Params newPageParams(*params);
-        const Settings::Record oldPageRecord(m_settings->getPageRecord(pageId.imageId()));
-        const Params* oldPageParams = oldPageRecord.params();
-        if (oldPageParams) {
-          PageLayout newPageLayout = PageLayoutAdapter::adaptPageLayout(
-              params->pageLayout(), oldPageParams->pageLayout().uncutOutline().boundingRect());
+  for (const PageId& pageId : pages) {
+    Settings::UpdateAction updateAction;
+    updateAction.setLayoutType(layoutType);
+    if (copyLine) {
+      Params newPageParams(*params);
+      const Settings::Record oldPageRecord(m_settings->getPageRecord(pageId.imageId()));
+      const Params* oldPageParams = oldPageRecord.params();
+      if (oldPageParams) {
+        PageLayout newPageLayout = PageLayoutAdapter::adaptPageLayout(
+            params->pageLayout(), oldPageParams->pageLayout().uncutOutline().boundingRect());
 
-          updateAction.setLayoutType(newPageLayout.toLayoutType());
-          newPageParams.setPageLayout(newPageLayout);
+        updateAction.setLayoutType(newPageLayout.toLayoutType());
+        newPageParams.setPageLayout(newPageLayout);
 
-          Dependencies deps = oldPageParams->dependencies();
-          deps.setLayoutType(newPageLayout.toLayoutType());
-          newPageParams.setDependencies(deps);
-        }
-        newPageParams.setSplitLineMode(MODE_MANUAL);
-        updateAction.setParams(newPageParams);
+        Dependencies deps = oldPageParams->dependencies();
+        deps.setLayoutType(newPageLayout.toLayoutType());
+        newPageParams.setDependencies(deps);
       }
-      m_settings->updatePage(pageId.imageId(), updateAction);
+      newPageParams.setSplitLineMode(MODE_MANUAL);
+      updateAction.setParams(newPageParams);
     }
-  } else {
-    for (const PageId& pageId : pages) {
-      Settings::UpdateAction updateParams;
-      updateParams.setLayoutType(layoutType);
-      m_settings->updatePage(pageId.imageId(), updateParams);
-    }
+    m_settings->updatePage(pageId.imageId(), updateAction);
   }
 
   invalidateThumbnails(pages);
@@ -303,7 +157,7 @@ void OptionsWidget::layoutTypeSet(const PageId& sourcePage,
   const bool currentPageChanged = std::any_of(
       pages.begin(), pages.end(), [this](const PageId& pageId) { return pageId.imageId() == m_pageId.imageId(); });
   if (currentPageChanged) {
-    setLayoutModeButtons(layoutType == AUTO_LAYOUT_TYPE);
+    m_split->setAutomatic(layoutType == AUTO_LAYOUT_TYPE);
   }
 
   if (layoutType == AUTO_LAYOUT_TYPE) {
@@ -311,21 +165,19 @@ void OptionsWidget::layoutTypeSet(const PageId& sourcePage,
   }
 }  // OptionsWidget::layoutTypeSet
 
-void OptionsWidget::splitLineModeChanged(const bool autoMode) {
-  if (autoMode) {
+void OptionsWidget::splitLineModeChanged(AutoManualMode mode) {
+  if (!m_params) {
+    return;
+  }
+  m_params->setSplitLineMode(mode);
+  if (mode == MODE_AUTO) {
     Settings::UpdateAction update;
     update.clearParams();
     m_settings->updatePage(m_pageId.imageId(), update);
-    m_params.setSplitLineMode(MODE_AUTO);
     emit reloadRequested();
   } else {
-    m_params.setSplitLineMode(MODE_MANUAL);
     commitCurrentParams();
   }
-}
-
-void OptionsWidget::detectionMethodChanged(const int index) {
-  detectionMethodSet({m_pageId}, (SplitDetectionMethod) detectionMethodBox->itemData(index).toInt());
 }
 
 void OptionsWidget::detectionMethodSet(const std::set<PageId>& pages,
@@ -372,35 +224,21 @@ void OptionsWidget::detectionMethodSet(const std::set<PageId>& pages,
   }
 }
 
-void OptionsWidget::pageOrderToggled(const bool rightFirst) {
-  m_pages->setLayoutDirection(rightFirst ? Qt::RightToLeft : Qt::LeftToRight);
-}
-
 void OptionsWidget::commitCurrentParams() {
   Settings::UpdateAction update;
-  update.setParams(m_params);
+  update.setParams(*m_params);
   m_settings->updatePage(m_pageId.imageId(), update);
 }
 
 void OptionsWidget::setupUiConnections() {
-  // Clicked rather than toggled: clicking the type that was detected also sets it by hand.
-  m_links.bind(singlePageUncutBtn, &QAbstractButton::clicked, this, &OptionsWidget::layoutTypeButtonToggled);
-  m_links.bind(pagePlusOffcutBtn, &QAbstractButton::clicked, this, &OptionsWidget::layoutTypeButtonToggled);
-  m_links.bind(twoPagesBtn, &QAbstractButton::clicked, this, &OptionsWidget::layoutTypeButtonToggled);
-  m_links.bind(layoutAutoBtn, &QAbstractButton::toggled, this, &OptionsWidget::layoutAutoToggled);
-  m_links.bind(layoutManualBtn, &QAbstractButton::toggled, this, &OptionsWidget::layoutManualToggled);
+  m_links.bind(m_split.get(), &SplitControls::typeChosen, this, &OptionsWidget::layoutTypeChosen);
+  m_links.bind(m_split.get(), &SplitControls::layoutModeChanged, this,
+               [this](LayoutType type) { layoutTypeSet(m_pageId, {m_pageId}, type, false); });
+  m_links.bind(m_split.get(), &SplitControls::lineModeChanged, this, &OptionsWidget::splitLineModeChanged);
+  m_links.bind(m_split.get(), &SplitControls::methodChanged, this,
+               [this](SplitDetectionMethod method) { detectionMethodSet({m_pageId}, method); });
+  m_links.bind(m_split.get(), &SplitControls::orderChanged, this,
+               [this](Qt::LayoutDirection direction) { m_pages->setLayoutDirection(direction); });
   m_links.bind(applyToBtn, &QAbstractButton::clicked, this, &OptionsWidget::showApplyDialog);
-  m_links.bind(autoBtn, &QAbstractButton::toggled, this, &OptionsWidget::splitLineModeChanged);
-  m_links.bind(detectionMethodBox, &QComboBox::currentIndexChanged, this, &OptionsWidget::detectionMethodChanged);
-  m_links.bind(rightFirstBtn, &QAbstractButton::toggled, this, &OptionsWidget::pageOrderToggled);
-}
-
-void OptionsWidget::setupIcons() {
-  auto& iconProvider = IconProvider::getInstance();
-  singlePageUncutBtn->setIcon(iconProvider.getIcon("single_page_uncut"));
-  pagePlusOffcutBtn->setIcon(iconProvider.getIcon("right_page_plus_offcut"));
-  twoPagesBtn->setIcon(iconProvider.getIcon("two_pages"));
-  leftFirstBtn->setIcon(iconProvider.getIcon("page_order_left_first"));
-  rightFirstBtn->setIcon(iconProvider.getIcon("page_order_right_first"));
 }
 }  // namespace page_split

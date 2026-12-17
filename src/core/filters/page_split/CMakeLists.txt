@@ -13,6 +13,7 @@ add_processing_filter(page_split
     OrderBySplitTypeProvider.cpp OrderBySplitTypeProvider.h
     PageLayoutAdapter.cpp PageLayoutAdapter.h
   UI
+    SplitControls.cpp SplitControls.h SplitFields.ui
     UnremoveButton.cpp UnremoveButton.h
     Thumbnail.cpp Thumbnail.h
     SplitModeDialog.cpp SplitModeDialog.h

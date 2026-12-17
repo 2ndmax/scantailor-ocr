@@ -4,8 +4,8 @@
 #ifndef SCANTAILOR_PAGE_SPLIT_OPTIONSWIDGET_H_
 #define SCANTAILOR_PAGE_SPLIT_OPTIONSWIDGET_H_
 
-#include <list>
 #include <memory>
+#include <optional>
 #include <set>
 
 #include "../Dependencies.h"
@@ -23,6 +23,7 @@ class ProjectPages;
 
 namespace page_split {
 class Settings;
+class SplitControls;
 
 class OptionsWidget : public PageOptionsWidget, private Ui::OptionsWidget {
   Q_OBJECT
@@ -47,20 +48,11 @@ class OptionsWidget : public PageOptionsWidget, private Ui::OptionsWidget {
 
  private slots:
 
-  void layoutTypeButtonToggled(bool checked);
-
-  void layoutAutoToggled(bool checked);
-
-  void layoutManualToggled(bool checked);
+  void layoutTypeChosen(LayoutType type);
 
   void showApplyDialog();
 
-  void splitLineModeChanged(bool autoMode);
-
-  void detectionMethodChanged(int index);
-
-  /** Sets which half of a split page comes first, for the whole project. */
-  void pageOrderToggled(bool rightFirst);
+  void splitLineModeChanged(AutoManualMode mode);
 
  private:
   /**
@@ -75,20 +67,15 @@ class OptionsWidget : public PageOptionsWidget, private Ui::OptionsWidget {
    */
   void detectionMethodSet(const std::set<PageId>& pages, SplitDetectionMethod method, bool redetect = true);
 
-  /** Shows whether the page type is detected automatically or set by hand. */
-  void setLayoutModeButtons(bool autoMode);
-
   void commitCurrentParams();
 
   void setupUiConnections() override;
 
-  void setupIcons();
-
   std::shared_ptr<Settings> m_settings;
   std::shared_ptr<ProjectPages> m_pages;
-  Params m_params{PageLayout(), Dependencies(), MODE_AUTO};
-  // False between preUpdateUI() and postUpdateUI(): m_params still belongs to the previous page.
-  bool m_paramsValid = false;
+  std::unique_ptr<SplitControls> m_split;
+  // Empty while the new page is loading. Never reuse the previous page's cutter.
+  std::optional<Params> m_params;
 };
 
 }  // namespace page_split

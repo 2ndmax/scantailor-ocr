@@ -17,8 +17,11 @@
 #include <filters/page_split/ui/OptionsWidget.h>
 #include <filters/page_split/ui/Thumbnail.h>
 
+#include <filters/page_split/ui/SplitControls.h>
+#include <QComboBox>
 #include <QDomDocument>
 #include <QFrame>
+#include <QHBoxLayout>
 #include <QImage>
 #include <QMouseEvent>
 #include <QSignalSpy>
@@ -129,6 +132,77 @@ void TestPageSplitQt::testHandlesStayCenteredAtHiDpi() {
   const qreal handleAvgX = handleSumX / handleCount;
   QVERIFY2(qAbs(handleAvgX - lineAvgX) <= 1.5,
            qPrintable(QString("handleAvgX=%1, lineAvgX=%2, dpr=%3").arg(handleAvgX).arg(lineAvgX).arg(dpr)));
+}
+
+void TestPageSplitQt::testSplitProfileChoices() {
+  QWidget fields, orderHost;
+  QHBoxLayout order(&orderHost);
+  SplitControls controls(SplitControls::Context::Profile, &fields, &order);
+  QSignalSpy changes(&controls, &SplitControls::orderChanged);
+  PageSplitParams defaults(TWO_PAGES);
+  defaults.pageOrder = Qt::RightToLeft;
+  defaults.detectionMethod = EDGES_DETECTION;
+  controls.load(defaults);
+  QCOMPARE(changes.count(), 0);
+  QCOMPARE(controls.value().pageOrder, Qt::RightToLeft);
+  QCOMPARE(controls.value().layoutType, TWO_PAGES);
+  QCOMPARE(controls.value().detectionMethod, EDGES_DETECTION);
+
+  auto* automatic = fields.findChild<QAbstractButton*>("layoutAutoBtn");
+  auto* manual = fields.findChild<QAbstractButton*>("layoutManualBtn");
+  auto* two = fields.findChild<QToolButton*>("twoPagesBtn");
+  auto* method = fields.findChild<QComboBox*>("detectionMethodBox");
+  QVERIFY(automatic && manual && two && method);
+  automatic->click();
+  QCOMPARE(controls.value().layoutType, AUTO_LAYOUT_TYPE);
+  QVERIFY(!two->isChecked() && !two->isEnabled());
+  QVERIFY(method->isEnabled());
+  manual->click();
+  QCOMPARE(controls.value().layoutType, SINGLE_PAGE_UNCUT);
+  two->click();
+  QCOMPARE(controls.value().layoutType, TWO_PAGES);
+}
+
+void TestPageSplitQt::testDetectedLayoutAndPendingPage() {
+  filter_ui_checks::OnePageProject one;
+  QVERIFY(one.isValid());
+  const PageId id = one.page(IMAGE_VIEW).id();
+  auto settings = std::make_shared<Settings>();
+  OptionsWidget panel(settings, one.project.pages, PageSelectionAccessor(nullptr));
+  QSignalSpy reloads(&panel, &OptionsWidget::reloadRequested);
+  int localChanges = 0;
+  connect(&panel, &OptionsWidget::pageLayoutSetLocally, this, [&] { ++localChanges; });
+  auto* automatic = panel.findChild<QAbstractButton*>("layoutAutoBtn");
+  auto* two = panel.findChild<QToolButton*>("twoPagesBtn");
+  auto* manualLine = panel.findChild<QAbstractButton*>("manualBtn");
+  QVERIFY(automatic && two && manualLine);
+  panel.preUpdateUI(id);
+  const QRectF outline(0, 0, 200, 300);
+  const PageLayout layout(outline, QLineF(100, 0, 100, 300));
+  const Dependencies deps(QSize(200, 300), OrthogonalRotation(), QPolygonF(outline), AUTO_LAYOUT_TYPE);
+  panel.postUpdateUI(Params(layout, deps, MODE_MANUAL), true);
+  QVERIFY(automatic->isChecked() && two->isChecked() && manualLine->isChecked());
+  two->click();
+  QVERIFY(!automatic->isChecked());
+  QCOMPARE(settings->getPageRecord(id.imageId()).combinedLayoutType(), TWO_PAGES);
+  QCOMPARE(localChanges, 1);
+  auto* method = panel.findChild<QComboBox*>("detectionMethodBox");
+  QVERIFY(method);
+  QCOMPARE(settings->detectionMethod(id.imageId()), EDGES_DETECTION);
+  method->setCurrentIndex(method->findData(SPINE_LINE_DETECTION));
+  QCOMPARE(settings->detectionMethod(id.imageId()), SPINE_LINE_DETECTION);
+  const auto record = settings->getPageRecord(id.imageId());
+  QVERIFY(record.params());
+  QCOMPARE(record.params()->pageLayout().cutterLine(0), layout.cutterLine(0));
+  QCOMPARE(reloads.count(), 0);
+  automatic->click();
+  QCOMPARE(reloads.count(), 1);
+  panel.preUpdateUI(id);
+  QVERIFY(!two->isChecked());
+  QVERIFY(!manualLine->isEnabled() && !manualLine->isChecked());
+  two->click();
+  QCOMPARE(localChanges, 1);
+  QCOMPARE(reloads.count(), 2);
 }
 
 void TestPageSplitQt::testReloadsWhenSwitchingFromUncutWithMissingCutter() {
