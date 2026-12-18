@@ -82,9 +82,7 @@ if (-not (Test-Path "$Vs\VC\Tools\MSVC\*\lib\x64\clang_rt.fuzzer_MD-x86_64.lib")
     throw "clang_rt.fuzzer_MD-x86_64.lib not found: scripts\setup\tasks\analysis.ps1 (step 1) adds the " +
           "Visual Studio component 'C++ AddressSanitizer'."
 }
-. "$PSScriptRoot\..\support\result-paths.ps1"
-# Keep existing corpora and unresolved findings together across the renumbering.
-$fuzzDir = Resolve-AnalysisResult $OutDir '09-fuzz'
+$fuzzDir = Join-Path $OutDir '09-fuzz'
 $log = "$OutDir\09-fuzz.log"
 $seeds = "$Root\src\fuzz\corpus"
 

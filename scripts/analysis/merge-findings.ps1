@@ -39,7 +39,6 @@ param(
 
 # Only for the questions and $Root; Visual Studio is not needed here.
 . "$PSScriptRoot\..\support\common.ps1"
-. "$PSScriptRoot\support\result-paths.ps1"
 $Unattended = [bool]$Yes
 $AssumeYes = [bool]$Yes
 if (-not $AnalysisDir) { $AnalysisDir = Join-Path $PSScriptRoot 'results' }
@@ -90,7 +89,7 @@ Write-Host ''
 # failed, so "# NOT RUN:" doesn't catch it, and it leaves no verifier stop either.
 # Failed tests are expected in the log of -LowResource, so there only a timeout counts.
 function Get-AbnormalEnds([string] $path) {
-  $exitCodeCounts = (Split-Path -Leaf $path) -notlike '*-appverif-lowres.log'
+  $exitCodeCounts = (Split-Path -Leaf $path) -ne '10-appverif-lowres.log'
   $exe = '?'
   foreach ($l in Get-Content -LiteralPath $path) {
     if ($l -match '^# ===== (?<exe>\S+)') { $exe = $Matches.exe }
@@ -103,7 +102,7 @@ function Get-AbnormalEnds([string] $path) {
 
 $found = 0
 foreach ($in in $inputs) {
-  $path = Resolve-AnalysisResult $AnalysisDir $in.File
+  $path = Join-Path $AnalysisDir $in.File
   if (-not (Test-Path -LiteralPath $path)) {
     $state = 'missing, skipped'
     $color = 'Yellow'
@@ -181,7 +180,7 @@ function Add-Finding($tool, $run, $check, $file, $line, $msg) {
 
 # A missing log was shown above and is skipped.
 function Read-Lines([string] $name) {
-  $path = Resolve-AnalysisResult $AnalysisDir $name
+  $path = Join-Path $AnalysisDir $name
   if (-not (Test-Path $path)) { return @() }
   Write-Host "Reading $name"
   return [IO.File]::ReadAllLines($path, $Utf8)
@@ -429,7 +428,7 @@ $ext = @($all | Where-Object { $_.File -notlike 'src/*' })
 [void]$md.AppendLine()
 # A test program that ran no tests has no findings either: that must not pass for a clean result.
 $notRunLines = @(foreach ($in in $inputs) {
-    $path = Resolve-AnalysisResult $AnalysisDir $in.File
+    $path = Join-Path $AnalysisDir $in.File
     if (Test-Path -LiteralPath $path) {
       Select-String -LiteralPath $path -Pattern '^# NOT RUN: (\S+)' | ForEach-Object { "Run $($in.Run): ``$($_.Matches[0].Groups[1].Value)``" }
     }
@@ -440,9 +439,9 @@ if ($notRunLines.Count) {
 }
 # A stopped run leaves no "# End:" line, and the programs it never started are named nowhere else.
 $notFinishedLines = @(foreach ($in in ($inputs | Where-Object { $_.File -like '*.log' })) {
-    $path = Resolve-AnalysisResult $AnalysisDir $in.File
+    $path = Join-Path $AnalysisDir $in.File
     if ((Test-Path -LiteralPath $path) -and -not (Select-String -LiteralPath $path -Pattern '^# End:' -Quiet)) {
-      "Run $($in.Run): ``$([IO.Path]::GetFileName($path))``"
+      "Run $($in.Run): ``$($in.File)``"
     }
   })
 if ($notFinishedLines.Count) {
@@ -450,7 +449,7 @@ if ($notFinishedLines.Count) {
   [void]$md.AppendLine()
 }
 $abnormalLines = @(foreach ($in in ($inputs | Where-Object { $_.Run -eq '10' })) {
-    $path = Resolve-AnalysisResult $AnalysisDir $in.File
+    $path = Join-Path $AnalysisDir $in.File
     if (Test-Path -LiteralPath $path) { Get-AbnormalEnds $path | ForEach-Object { "Run 10: ``$_``" } }
   })
 if ($abnormalLines.Count) {

@@ -41,7 +41,6 @@ param(
     [switch]$Yes
 )
 . "$PSScriptRoot\..\support\common.ps1"
-. "$PSScriptRoot\support\result-paths.ps1"
 if (-not $OutDir) { $OutDir = Join-Path $PSScriptRoot 'results' }
 
 function Test-ClangClReady { return [bool]($Vs -and (Test-Path "$LlvmBin\clang-cl.exe")) }
@@ -148,8 +147,8 @@ $groups = @{
 }
 
 function Get-LastRunText($Entry) {
-    $mainPath = Resolve-AnalysisResult $OutDir $Entry.Log
-    $buildPath = if ($Entry.BuildLog) { Resolve-AnalysisResult $OutDir $Entry.BuildLog } else { $null }
+    $mainPath = Join-Path $OutDir $Entry.Log
+    $buildPath = if ($Entry.BuildLog) { Join-Path $OutDir $Entry.BuildLog } else { $null }
     $hasMain = Test-Path -LiteralPath $mainPath
     $hasBuild = $buildPath -and (Test-Path -LiteralPath $buildPath)
     if (-not $hasMain -and -not $hasBuild) { return 'never' }

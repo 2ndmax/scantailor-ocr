@@ -244,7 +244,6 @@ each):
 Each run adds to the corpus of the ones before, so several short runs find about as much as one
 long one; once the coverage (`ft` in the summary) hardly grows any more, longer runs rarely pay.
 
-Existing `10-fuzz` directories remain in use to preserve their corpora and findings.
 Per target, `results\09-fuzz\<target>\` holds `corpus\` (the inputs found so far; the next run
 continues from them), `findings\` (the inputs that made the target fail: `crash-*`, `oom-*`,
 `timeout-*`) and `fuzz.log` (the output of the last run). `09-fuzz.log` has a summary per
