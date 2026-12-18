@@ -1,23 +1,24 @@
 # ScanTailor OCR MCP server
 
-A [Model Context Protocol](https://modelcontextprotocol.io) server that drives
-`scantailor-ocr-cli` from an agent (Claude Code, Claude Desktop). The server
-does not process pages itself: it starts the CLI as a subprocess for every run
-and reports what the CLI reports. It never reads or writes a project file
-(`.ScanTailor`) itself; everything it knows about a project comes from the
-CLI's `--project-info`.
+This [Model Context Protocol](https://modelcontextprotocol.io) server exposes
+11 tools over stdio. Clients such as Claude Code, Claude Desktop and Antigravity can
+inspect, edit, process and export projects through `scantailor-ocr-cli`.
+The server reads project XML to check paths. The CLI handles image processing,
+project edits and saves. See [the CLI reference](../../manual/docs/reference/command-line.md)
+for the underlying operations.
 
 ## Prerequisites
 
 - A built or installed `scantailor-ocr-cli` from this repository's state, one
   that understands `--profile-list` and `--project-info`.
-- `uv` (0.13.9 or newer). `uv` fetches Python 3.11 or newer and the package
-  dependencies on its own; no separate Python installation is needed.
+- [uv](https://docs.astral.sh/uv/) and Python 3.11 or newer. uv can install the
+  interpreter. [pyproject.toml](pyproject.toml) defines the dependencies and
+  [uv.lock](uv.lock) pins the resolved versions.
 
-On Windows, `scripts\setup\tasks\mcp.ps1` installs uv and the server and
-enters the server in Claude Code, Claude Desktop and Antigravity (see
-[scripts/README.md](../../scripts/README.md)). The sections below describe the
-same by hand.
+On Windows, run `.\scripts\setup\setup.ps1 -Target mcp` from the repository root.
+Steps 1–4 check the CLI, set up uv and install the server. Steps 5–7 register the
+clients you choose. Step 9 shows the current status. For manual registration use
+the examples below with absolute paths appropriate to your machine.
 
 ## Finding the CLI
 
@@ -39,7 +40,7 @@ with schema version 1), every tool reports "too old" instead.
 ## Starting the server
 
 ```
-uv run --directory <repo>/tools/mcp scantailor-ocr-mcp [options]
+uv run --locked --directory <repo>/tools/mcp scantailor-ocr-mcp [options]
 ```
 
 Options (from `--help`):
@@ -48,16 +49,21 @@ Options (from `--help`):
 - `--max-runs N` -- maximum concurrent runs; default 1.
 - `--log-level {DEBUG,INFO,WARNING,ERROR}` -- default `INFO`.
 
-Without at least one allowed folder the server still starts, but tools that
-take paths (`project_info`, `project_diff`, `run_start`, `project_apply_edits`,
-`project_modify_pages`, `project_relink`, `page_preview`,
-`contact_sheet_preview`) refuse every path: there is no folder they are allowed
-to touch.
+### Allowed folders
 
-**Allowed folders.** A path is allowed when it lies inside an allowed folder. When one or more `--allow-root` folders are given, they are authoritative and client-supplied MCP `roots` do not expand them; client `roots` are used only when no `--allow-root` is set. Every path an agent passes (input folder, project file, output folder, export folder, inserted images, a profile file) as well as internal paths referenced inside `.ScanTailor` project files (`outputDirectory`, `<directory path>`, `<file name>`, except in `project_relink`, which repairs moved projects) is checked against the allowed folders. Disallowed Windows UNC and device paths are rejected before OS path resolution, and local paths are resolved with symbolic links followed before the check; a path that escapes an allowed folder is refused. Without any allowed folder nothing that takes a path works. When client roots are used, the server logs the roots it gets from the client, or that the client provides none.
+* One or more `--allow-root` arguments define the complete list of allowed folders.
+  Client roots cannot extend it. If you omit the arguments, the server asks the
+  client for MCP roots. Without either source, tools that need paths refuse them.
+* Include the scan, project, output and export locations you intend to use. Local
+  paths are resolved through symbolic links. The server rejects disallowed Windows
+  UNC and device paths before resolution.
+* [roots.py](src/scantailor_ocr_mcp/roots.py) checks directories and filenames in
+  the project XML and, when applicable, the stored output directory. This check
+  rejects files larger than 50 MiB. `project_relink` can repair old paths that
+  no longer exist under an allowed root. Replacement destinations must be allowed.
 
-The report of a run is written to a temporary folder, never to a folder of the
-user, and removed as soon as the server has read it.
+The server requests a CLI report in a temporary directory and removes that directory
+after reading the report.
 
 All server logging goes to standard error. Standard output carries only the MCP
 protocol.
@@ -65,7 +71,7 @@ protocol.
 ## Registering in Claude Code
 
 ```
-claude mcp add --env SCANTAILOR_OCR_CLI=/path/to/scantailor-ocr-cli --transport stdio scantailor-ocr -- uv run --directory /path/to/repo/tools/mcp scantailor-ocr-mcp --allow-root /path/to/books
+claude mcp add --env SCANTAILOR_OCR_CLI=/path/to/scantailor-ocr-cli --transport stdio scantailor-ocr -- uv run --locked --directory /path/to/repo/tools/mcp scantailor-ocr-mcp --allow-root /path/to/books
 ```
 
 Claude Code's own options come before the server name; `--` separates them from
@@ -78,7 +84,7 @@ version.
 On Windows, with absolute paths:
 
 ```
-claude mcp add --env SCANTAILOR_OCR_CLI=C:\path\to\scantailor-ocr-cli.exe --transport stdio scantailor-ocr -- uv run --directory C:\path\to\repo\tools\mcp scantailor-ocr-mcp --allow-root C:\path\to\books
+claude mcp add --env SCANTAILOR_OCR_CLI=C:\path\to\scantailor-ocr-cli.exe --transport stdio scantailor-ocr -- uv run --locked --directory C:\path\to\repo\tools\mcp scantailor-ocr-mcp --allow-root C:\path\to\books
 ```
 
 ## Registering in Claude Desktop
@@ -101,6 +107,7 @@ Edit Config, which creates it if missing):
       "command": "C:\\path\\to\\uv.exe",
       "args": [
         "run",
+        "--locked",
         "--directory",
         "C:\\path\\to\\repo\\tools\\mcp",
         "scantailor-ocr-mcp",
@@ -174,7 +181,7 @@ project) or `project` (an existing `.ScanTailor`), never both.
   `deskew`, `select-content`, `margins`, `output`), `last_step` (same plus
   `export`; default `output`), `pages` (string or list of indices/filenames),
   `save_project` (default `true`; `false` passes `--no-save` for a
-  non-destructive dry run), `save_as` (`project` only; saves to a new
+  trial run without saving the project), `save_as` (`project` only; saves to a new
   `.ScanTailor` path in an allowed folder while leaving the source project
   untouched; cannot be combined with `save_project=false`), `threads`.
 - *Pre-processing edits (`--apply`):* `project_settings`, `defaults` (`folder`
@@ -185,6 +192,10 @@ project) or `project` (an existing `.ScanTailor`), never both.
   (`pdf`, `txt`, `hocr`, `alto`; require `last_step="export"` or omitted
   `last_step`; `export_formats` cannot be combined with
   `project_settings.exportFormats`).
+
+For a trial run on an existing project, use `save_project=false` with
+`last_step="margins"` or supply a separate `output_folder` for `last_step="output"`.
+Export requires saving. Pick a folder inside an allowed root.
 
 A second run of a project that is still running, or more runs than `--max-runs`,
 is refused with `isError`.
@@ -261,8 +272,10 @@ The CLI's JSON (camelCase keys) is returned unchanged under `profiles` /
 `page_preview` / `contact_sheet_preview` return JSON metadata alongside an
 `ImageContent` (PNG) block. The server's own keys are snake_case.
 
-The field definitions live in `src/core/CommandLineRun.h` and
-`src/core/ProjectEditApplier.h`; this README does not repeat every enum detail.
+See [the tool declarations](src/scantailor_ocr_mcp/server.py) for the MCP arguments.
+The CLI parses edit documents in [ProjectEditParser.cpp](../../src/core/ProjectEditParser.cpp)
+and shares [field definitions](../../src/core/ProjectJsonFields.h) and
+[enum names](../../src/core/ProjectJsonValues.h) with project reporting.
 
 ## Edit and settings schema (`schemaVersion: 1`)
 
@@ -307,16 +320,14 @@ for `--apply` from `project_settings` (`project`), `defaults`, `image_edits`
 5. If the run used `orientation_detect`, inspect the pages whose `rotationDetection`
    is `undecided` before reporting a result.
 
-## What the server deliberately does not do
+## Concurrent use
 
-- No network access.
-- No paths outside the allowed folders.
-- No queue: at most `--max-runs` runs at once (default 1), because each run
-  already uses all cores.
-- No project that is open in the ScanTailor OCR app: the app does not notice the
-  changes and would overwrite them when it saves. Reopen the project in the app
-  after a run.
-- The CLI's messages (`message`) come in the language configured in the app.
+The server runs up to `--max-runs` jobs at once (default 1). Additional jobs are
+refused while all slots are occupied. A single CLI job can use several threads.
+
+Close a project in the GUI before asking the server to save changes to it. Read-only
+inspection and previews can still run against the saved project. Reopen it after
+a change to see the new settings. CLI messages use the application language.
 
 ## Canceling and shutting down
 
@@ -339,6 +350,18 @@ for `--apply` from `project_settings` (`project`), `defaults`, `image_edits`
 
 ## Development and tests
 
-See [TESTING.md](../../TESTING.md) (section on the server tests) for
-`uv run pytest` in `tools/mcp/` and the CI that runs them.
-</content>
+From `tools/mcp` set `SCANTAILOR_OCR_CLI` to the matching executable for integration
+tests. The following commands use the checked-in dependency lock.
+
+```sh
+uv sync --locked
+uv run --locked pytest -rs
+uv run --locked ruff format --check .
+uv run --locked ruff check .
+```
+
+[CI](../../.github/workflows/ci.yml) runs pytest on Windows and Linux.
+[Lint](../../.github/workflows/lint.yml) runs the Ruff checks. Windows
+[analysis run 11](../../scripts/analysis/README.md#11--mcp-server) also runs mypy
+and collects pytest coverage when the corresponding packages are installed.
+See [TESTING.md](../../TESTING.md) for the CLI and test environment.
