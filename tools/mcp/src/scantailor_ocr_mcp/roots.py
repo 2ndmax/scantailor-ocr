@@ -5,9 +5,12 @@ from __future__ import annotations
 import logging
 import os
 import sys
+import warnings
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from urllib.parse import unquote, urlparse
+
+from mcp import MCPDeprecationWarning, types
 
 logger = logging.getLogger(__name__)
 
@@ -144,8 +147,21 @@ def file_uri_to_path(uri: str) -> Path | None:
 async def client_roots(ctx) -> list[Path]:
     """Best-effort roots from the client session."""
     result: list[Path] = []
+    session = getattr(ctx, "session", None)
+    if session is None:
+        logger.info("The client provides no roots: no session")
+        return result
+    check_capability = getattr(session, "check_client_capability", None)
+    if callable(check_capability) and not check_capability(
+        types.ClientCapabilities(roots=types.RootsCapability())
+    ):
+        logger.info("The client does not declare the roots capability.")
+        return result
     try:
-        lr = await ctx.session.list_roots()
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", MCPDeprecationWarning)
+            list_roots_coro = session.list_roots()
+        lr = await list_roots_coro
     except Exception as exc:
         # A client without roots is fine; the log says so, as it decides what is allowed.
         logger.info("The client provides no roots: %s", exc)

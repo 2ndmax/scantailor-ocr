@@ -4,8 +4,11 @@ from __future__ import annotations
 
 import asyncio
 import sys
+import warnings
 from pathlib import Path
 from types import SimpleNamespace
+
+from mcp import MCPDeprecationWarning
 
 from scantailor_ocr_mcp import roots as roots_mod
 from scantailor_ocr_mcp.roots import (
@@ -73,6 +76,54 @@ def test_allowed_roots_prefers_configured_over_client_roots(tmp_path: Path):
     ctx = SimpleNamespace(session=SimpleNamespace(list_roots=_list_roots))
     assert asyncio.run(allowed_roots(ctx, [restricted])) == [restricted]
     assert asyncio.run(allowed_roots(ctx, [])) == [broad]
+
+
+def test_client_roots_skips_list_roots_without_capability():
+    called = False
+
+    def _list_roots():
+        nonlocal called
+        called = True
+        raise AssertionError("list_roots must not be called when capability is absent")
+
+    ctx = SimpleNamespace(
+        session=SimpleNamespace(
+            check_client_capability=lambda _cap: False,
+            list_roots=_list_roots,
+        )
+    )
+    assert asyncio.run(client_roots(ctx)) == []
+    assert called is False
+
+
+def test_client_roots_suppresses_mcp_deprecation_warning(tmp_path: Path):
+    allowed_dir = tmp_path / "books"
+    allowed_dir.mkdir()
+
+    def _list_roots():
+        warnings.warn(
+            "The roots capability is deprecated as of 2026-07-28 (SEP-2577).",
+            MCPDeprecationWarning,
+            stacklevel=2,
+        )
+
+        async def _coro():
+            return SimpleNamespace(roots=[SimpleNamespace(uri=allowed_dir.as_uri())])
+
+        return _coro()
+
+    ctx = SimpleNamespace(
+        session=SimpleNamespace(
+            check_client_capability=lambda _cap: True,
+            list_roots=_list_roots,
+        )
+    )
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        roots = asyncio.run(client_roots(ctx))
+
+    assert roots == [allowed_dir.resolve()]
+    assert not any(issubclass(w.category, MCPDeprecationWarning) for w in caught)
 
 
 def test_unc_and_device_paths_rejected_before_resolve(tmp_path: Path, monkeypatch):
