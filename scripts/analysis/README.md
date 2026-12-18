@@ -1,24 +1,35 @@
 # Analysis runs
 
-Scripts that run compilers and analysis tools over the code and store their **raw** output, for
-later evaluation. Start **`scripts\analysis\run.ps1`** for the grouped menu and status overview
-across all Windows and WSL runs (or run any script under `windows\` / `wsl\` directly).
-`merge-findings.ps1` merges the findings of all runs into one table.
+Start the Windows menu from the repository root with `.\scripts\analysis\run.ps1`.
+It shows each tool's readiness, the last log time and the options for individual runs.
+Runs 12–16 start in PowerShell and build inside Ubuntu 24.04 on WSL.
 
-The output goes to `results\` in this folder (ignored by git). How the scripts are started,
-their common parameters and their logs are described in [the README of the scripts](../README.md).
-Windows host; the scripts in `wsl\` build and run in WSL (Ubuntu 24.04), started from Windows like
-the others.
+* Choose a number or a list such as `01,02,03`. Multiple selections use the defaults.
+* `W` runs ready Windows static checks (01–07), `L` runs ready WSL checks (12–16).
+  Both merge the results afterwards. `M` merges existing results and `Q` quits.
+* For automation use script names without the extension with `-Run`. The `-Group` values
+  are `windows-static`, `windows-runtime` (08–11), `windows`, `wsl` and `all`. A named
+  group selects all its entries, including ones whose prerequisites are missing.
+
+```powershell
+.\scripts\analysis\run.ps1 -Run msvc-analyze,clang-tidy -Merge -Yes
+.\scripts\analysis\run.ps1 -Group wsl -Merge -Yes
+.\scripts\analysis\run.ps1 -Merge -OutDir D:\analysis-results -Yes
+```
+
+Logs and reports go to `results\` unless you pass `-OutDir`. See the [scripts guide](../README.md)
+for setup and the separate [output regression check](../../TESTING.md). The latter takes
+a project and a fresh run directory and is independent of the menu.
 
 ## Overview
 
 | Run | Script | What it does | Build folder | Output in `results\` |
 |---|---|---|---|---|
-| – | `run.ps1` | central menu & group runner (`-Group windows-static\|wsl\|all`, `-Run ...`, `-Merge`) | – | – |
+| – | `run.ps1` | menu, groups and individual runs | – | – |
 | 01 | `windows\msvc-analyze.ps1` | MSVC, C++17, `/W4 /analyze`, full build incl. tests and tools | `build-analysis` | `01-msvc-analyze.log`, `01-msvc-analyze-sarif\` |
 | 02 | `windows\clang-tidy.ps1` | clang-tidy with `.clang-tidy` | uses `build-analysis` | `02-clang-tidy.log`, `02-clang-tidy-fixes\*.yaml` |
 | 03 | `windows\cppcheck.ps1` | cppcheck: error, warning, performance, portability | uses `build-analysis` | `03-cppcheck.xml`, `03-cppcheck.log` |
-| 04 | `windows\edg.ps1` | the EDG C++ front end (`setup\tasks\edg.ps1`) | uses `build-analysis` | `04-edg.log` |
+| 04 | `windows\edg.ps1` | the EDG C++ front end (`scripts\setup\tasks\edg.ps1`) | uses `build-analysis` | `04-edg.log` |
 | 05 | `windows\msvc-cxx20.ps1` | MSVC, `/W4`, **C++20** instead of C++17 | `build-cxx20` | `05-msvc-cxx20.log` |
 | 06 | `windows\msvc-zc-preprocessor.ps1` | MSVC, `/W4`, **`/Zc:preprocessor`** | `build-zc-preprocessor` | `06-msvc-zc-preprocessor.log` |
 | 07 | `windows\clang-cl.ps1` | **clang-cl** instead of cl.exe, `/W4` | `build-clang-cl` | `07-clang-cl.log` |
@@ -26,23 +37,21 @@ the others.
 | 09 | `windows\fuzz.ps1` | MSVC with **libFuzzer + ASan**; runs the fuzz targets of `src/fuzz` | `build-fuzz` | `09-fuzz.log`, `09-fuzz-build.log`, `09-fuzz\<target>\` |
 | 10 | `windows\appverifier.ps1` | the tests under **Application Verifier** (administrator) | `build-appverif` | `10-appverif-tests.log`, `10-appverif\<program>.xml` |
 | 11 | `windows\mcp.ps1` | Python MCP server checks | – | `11-mcp.log` |
-| 12 | `wsl\gcc.ps1` | **GCC** in WSL: strict warnings, **`-fanalyzer`**, **UBSan + ASan** + `_GLIBCXX_ASSERTIONS`; runs tests | `~/scantailor-ocr-build/gcc-*` | `12-gcc-warnings.log`, `12-gcc-analyzer.log`, `12-gcc-sanitizers-build.log`, `12-gcc-tests.log` |
+| 12 | `wsl\gcc.ps1` | **GCC** in WSL: strict warnings, optional `-fanalyzer`, **UBSan + ASan** + `_GLIBCXX_ASSERTIONS`; runs tests | `~/scantailor-ocr-build/gcc-*` | `12-gcc-warnings.log`, `12-gcc-analyzer.log`, `12-gcc-sanitizers-build.log`, `12-gcc-tests.log` |
 | 13 | `wsl\tsan.ps1` | **ThreadSanitizer (TSan)** in WSL: data races & deadlocks across all tests | `~/scantailor-ocr-build/gcc-tsan` | `13-tsan-build.log`, `13-tsan-tests.log` |
 | 14 | `wsl\clazy.ps1` | **Clazy** in WSL: Qt 6 static checks (`level0,level1`, optional `-Level2`) | `~/scantailor-ocr-build/clazy` | `14-clazy.log` |
 | 15 | `wsl\valgrind.ps1` | **Valgrind Memcheck** in WSL: uninitialized reads & memory leaks on headless tests | `~/scantailor-ocr-build/gcc-valgrind` | `15-valgrind-build.log`, `15-valgrind-tests.log`, `15-valgrind\*.xml` |
-| 16 | `wsl\coverage.ps1` | Clang/LLVM coverage in WSL | WSL | `16-coverage.log`, `16-coverage-html\` |
+| 16 | `wsl\coverage.ps1` | Clang/LLVM coverage in WSL | `~/scantailor-ocr-build/clang-coverage` | `16-coverage-build.log`, `16-coverage-tests.log`, `16-coverage.log`, `16-coverage-html\index.html` |
 | M | `merge-findings.ps1` | merges the findings of all runs | – | `findings.csv`, `findings.md` |
 
 Order: 02, 03 and 04 need the build folder of 01. 05 to 16 are independent of each other
-and of 01. M reads whatever output exists, so it is best run last.
+and of 01. Use `M` after the checks to merge available results.
 
 ## Requirements
 
-Every run needs Visual Studio with the C++ tools (found through `vswhere`; CMake, Ninja,
-clang-tidy and clang-format come with it) and vcpkg with the project's dependencies for
-`x64-windows`, both set up by `scripts\setup\tasks\windows.ps1`. What the runs need beyond
-that is set up by `scripts\setup\tasks\analysis.ps1`; its step 9 shows for every run whether
-its tools are there.
+For Windows C++ runs (01–10), use `.\scripts\setup\setup.ps1 -Target windows`
+for Visual Studio, its C++ tools and vcpkg, then `-Target analysis` for additional
+tools. The launcher checks readiness. The merge script only reads existing results.
 
 | Run | Needs in addition | Set up by `analysis.ps1` |
 |---|---|---|
@@ -52,12 +61,10 @@ its tools are there.
 | 08 | the Visual Studio components "C++ Clang Compiler for Windows" and "C++ AddressSanitizer" (it brings `stl_asan.lib`, which the MSVC standard library links under ASan) | step 1 |
 | 09 | the Visual Studio component "C++ AddressSanitizer" (it brings libFuzzer and ASan of MSVC); no Clang compiler | step 1 |
 | 10 | Application Verifier (comes with Windows 11), the debugger `cdb.exe` of the "Debugging Tools for Windows", administrator rights | step 5 opens the setup of the Windows SDK, where "Debugging Tools for Windows" is ticked by hand (the Visual Studio Installer cannot add it) |
-| 12 | WSL with Ubuntu 24.04, GCC and the project's packages | step 4 starts `tasks\wsl.ps1` |
-
-Runs 01, 02, 05 and 06 need nothing beyond that; M needs neither Visual Studio nor any of the
-tools.
-
-    powershell -ExecutionPolicy Bypass -File scripts\setup\tasks\analysis.ps1
+| 11 | CLI executable and the Python environment in `tools\mcp\.venv` | `setup.ps1 -Target mcp` |
+| 12–13 | Ubuntu 24.04, GCC and build dependencies | step 4 opens WSL setup |
+| 14–15 | Clazy and Valgrind | WSL setup step 4 |
+| 16 | Clang, llvm-profdata and llvm-cov | WSL setup step 5 |
 
 ## Running and build folders
 
@@ -65,14 +72,17 @@ Each run first says what it does and asks before it starts. While it runs, the w
 progress in one line (step, warnings and errors so far, time) and every error in full; the
 complete output goes to the log.
 
-The builds go into fresh folders next to `build`. If its build folder is left from an
-earlier run, a script offers to delete it, but only a CMake build folder; with `-Yes` it
-deletes only a `build-*` folder in the project folder and stops otherwise. Runs 08, 09, 10 and
-12 take `-SkipBuild`, which reuses the existing build and only runs the programs; run 09 never
-deletes its build folder (see there).
+Windows builds normally use their own `build-*` directories. For runs that request
+a fresh build, `-Yes` only permits removal of an existing CMake build directory named
+`build-*` directly under the repository root. WSL builds use subdirectories of
+`~/scantailor-ocr-build` in Linux. Rebuilding can replace these directories.
+
+The launcher forwards `-SkipBuild` to 08, 10, 12, 13, 15 and 16. To reuse a fuzz
+build, pass `-SkipBuild` directly to `windows\fuzz.ps1`. Run 09 otherwise builds
+incrementally and uses embedded MSVC debug information for RelWithDebInfo.
 
 Keep build folders on a short path: with MSVC, the generated Qt files exceed the Windows
-limit of 260 characters in deep folders (errors C1083, C1258). Run 12 builds in the Linux file
+limit of 260 characters in deep folders (errors C1083, C1258). Runs 12–16 build in the Linux file
 system of WSL instead, which is much faster there than a folder on the Windows drives.
 
 ## The runs
@@ -241,20 +251,18 @@ each):
 
     powershell -ExecutionPolicy Bypass -File scripts\analysis\windows\fuzz.ps1 -Only fuzz_image_loader -Minutes 5 -SkipBuild
 
-Each run adds to the corpus of the ones before, so several short runs find about as much as one
-long one; once the coverage (`ft` in the summary) hardly grows any more, longer runs rarely pay.
+The next run reuses inputs from the previous corpus. Compare `ft` (libFuzzer features)
+and the number of new findings in the summaries to decide which targets to run longer.
 
 Per target, `results\09-fuzz\<target>\` holds `corpus\` (the inputs found so far; the next run
 continues from them), `findings\` (the inputs that made the target fail: `crash-*`, `oom-*`,
 `timeout-*`) and `fuzz.log` (the output of the last run). `09-fuzz.log` has a summary per
-target and runs every input in `findings\` once more, so its report is there for merge-findings.ps1; an
-input that no longer fails shows that it was fixed. Delete `findings\` once its inputs are dealt
-with. Unlike the other runs, an existing `build-fuzz` is built again instead of deleted, so a
-run after a fix starts within minutes.
+target. The script replays saved findings so that `merge-findings.ps1` can include the
+reports. A timeout or memory limit can depend on the machine. Check a finding before
+removing its input. To reproduce one from the repository root, replace the example
+filename with the actual saved name.
 
-A single input is reproduced by running the target on it, e.g.
-
-    build-fuzz\fuzz_image_loader.exe -rss_limit_mb=2048 results\09-fuzz\fuzz_image_loader\findings\oom-...
+    build-fuzz\fuzz_image_loader.exe -rss_limit_mb=2048 scripts\analysis\results\09-fuzz\fuzz_image_loader\findings\oom-...
 
 Limits: an input that takes longer than 20 seconds or more memory than `-RssLimitMb` (default
 2048 MB) counts as a finding. The image targets skip pages over 16 megapixels: a few bytes can
@@ -293,9 +301,16 @@ with an exit code other than 0 is named by merge-findings.ps1 under "Timed out o
 as it may hold a finding without a verifier stop. The `# End:` line is written once, when the
 whole run has finished; without it, merge-findings.ps1 shows the log as not finished.
 
+### 11 – MCP server
+
+Checks the Python server with Ruff, mypy when installed and pytest against the CLI.
+With pytest-cov installed the log also includes missing lines. Use
+`.\scripts\analysis\windows\mcp.ps1 -Cli D:\build\scantailor-ocr-cli.exe` to select
+a particular executable. See the [server guide](../../tools/mcp/README.md).
+
 ### 12 – GCC in WSL
 
-Builds the project twice with GCC in WSL (Ubuntu 24.04), from the sources in this repository:
+By default, builds the project twice with GCC in WSL (Ubuntu 24.04), from the sources in this repository:
 
 - with strict warnings: `ENABLE_CODE_ANALYSIS=ON` (`-Wall -Wextra -Wshadow=local -Wconversion`) and
   the warnings only GCC has (`-Wnull-dereference`, `-Wduplicated-cond`,
@@ -311,13 +326,37 @@ then reports the abort with a stack trace.
 
     powershell -ExecutionPolicy Bypass -File scripts\analysis\wsl\gcc.ps1
 
+Add `-WithAnalyzer` directly to `wsl\gcc.ps1` for a separate, single-job `-fanalyzer`
+build without tests in `gcc-analyzer`. It writes `12-gcc-analyzer.log`.
+
 The builds go to `~/scantailor-ocr-build/gcc-warnings` and `gcc-sanitizers` in WSL and are
 deleted first when left from an earlier run; `-SkipBuild` reuses the second one and only runs
-the tests. The number of compile jobs at once follows the memory WSL has (one per 1.5 GB, by
-default WSL gets half of the memory of Windows): too many at once make Linux stop the build.
+the tests. The script limits parallel compilation according to the memory available to WSL.
 Set up with `scripts\setup\tasks\wsl.ps1` (WSL, Ubuntu, the packages of
 `scripts\setup\support\ubuntu-packages.txt`). If Windows itself runs in a virtual machine, its
 host must allow nested virtualization for WSL 2.
+
+### 13 – ThreadSanitizer
+
+Runs the GCC ThreadSanitizer build through CTest to find data races and lock-order
+problems. Inspect `13-tsan-tests.log` for the thread stacks.
+
+### 14 – Clazy
+
+Checks Qt usage with `level0,level1`. Choose `-Level2` for additional diagnostics or
+pass a custom list with `-Checks` to `wsl\clazy.ps1`.
+
+### 15 – Valgrind Memcheck
+
+Checks memory accesses and leaks. Run `wsl\valgrind.ps1` with `-TrackOrigins` to
+trace uninitialized values or `-IncludeQtTests` to include the offscreen Qt tests.
+The merge script reads the XML reports under `15-valgrind\`.
+
+### 16 – LLVM coverage
+
+Collects profiles from CTest and combines them with `llvm-profdata`. Open
+`16-coverage-html\index.html` for annotated sources or read `16-coverage.log` for
+the text report. The merged Markdown report includes a coverage summary.
 
 ### M – Merging the results
 
@@ -327,7 +366,7 @@ by file and line). A finding is one combination of tool, check, file and line; r
 merged (a diagnostic in a header appears once per source file that includes it) and the runs
 that reported them are listed. Frequent, mostly harmless checks
 (unreferenced parameters, `size_t` conversions, GCC's `-Wconversion` and `-Wfloat-conversion`,
-hidden names; see `-BulkChecks`) are only counted in `findings.md`. `-AnalysisDir` reads the
+see `-BulkChecks`) are only counted in `findings.md`. `-AnalysisDir` reads the
 output from another folder than `results\`. Needs neither Visual Studio nor any of the tools.
 
     powershell -ExecutionPolicy Bypass -File scripts\analysis\merge-findings.ps1
