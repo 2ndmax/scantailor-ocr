@@ -67,7 +67,7 @@ function Invoke-OverviewRuns($Selection, [int]$Option = 1) {
         Write-Host ''
         Write-Host "== $($entry.Number)  $($entry.Title)" -ForegroundColor Cyan
         try {
-            & "$PSScriptRoot\$($entry.Base).ps1" @params | Out-Host
+            & "$PSScriptRoot\tasks\$($entry.Id).ps1" @params | Out-Host
             if ($LASTEXITCODE -ne 0) { $rc = $LASTEXITCODE }
         } catch {
             Write-Host $_.Exception.Message -ForegroundColor Red

@@ -27,9 +27,9 @@ or `all`. Each run asks for confirmation unless you pass `-Yes`. You can also pa
 
 | Run | Script | What it does | Build folder | Output |
 |---|---|---|---|---|
-| 01 | `01-graphify.ps1` | graphify: the code as a graph, to browse and to query | – | `graphify-out\` in the repository, `results\01-graphify.log` |
-| 02 | `02-clang-uml.ps1` | clang-uml: the class and sequence diagrams of `clang-uml.yml` | `build-overview` | `results\clang-uml\diagrams.html` (and `.md`, `*.mmd`), `results\02-clang-uml.log` |
-| 03 | `03-cmake-graphviz.ps1` | `cmake --graphviz`: which targets of the build use which others | `build-overview` if configured, else `build-graphviz` (configured only) | `results\cmake-graphviz\graphs.html` (and `*.dot`, `*.svg`), `results\03-cmake-graphviz.log` |
+| 01 | `tasks\graphify.ps1` | graphify: the code as a graph, to browse and to query | – | `graphify-out\` in the repository, `results\01-graphify.log` |
+| 02 | `tasks\clang-uml.ps1` | clang-uml: the class and sequence diagrams of `clang-uml.yml` | `build-overview` | `results\clang-uml\diagrams.html` (and `.md`, `*.mmd`), `results\02-clang-uml.log` |
+| 03 | `tasks\cmake-graphviz.ps1` | `cmake --graphviz`: which targets of the build use which others | `build-overview` if configured, else `build-graphviz` (configured only) | `results\cmake-graphviz\graphs.html` (and `*.dot`, `*.svg`), `results\03-cmake-graphviz.log` |
 
 ## Requirements
 
@@ -61,7 +61,7 @@ Folders ignored by git are left out. Each community is named after the folder mo
 is in and its most connected node, e.g. `core/filters/deskew/ui · OptionsWidget`
 (`support\graphify-labels.py`); a community spread over several folders names its two biggest.
 
-    powershell -ExecutionPolicy Bypass -File scripts\overview\01-graphify.ps1
+    powershell -ExecutionPolicy Bypass -File scripts\overview\tasks\graphify.ps1
 
 - `graphify-out\graph.html` shows the graph in the browser, `GRAPH_REPORT.md` lists the most
   connected nodes and the communities, `COMMUNITIES_BY_FOLDER.md` for each folder the
@@ -92,7 +92,7 @@ draws the diagrams defined in [clang-uml.yml](clang-uml.yml), in Mermaid: each t
 - `diagrams.md` holds them as `mermaid` blocks, which GitHub shows as diagrams, and VS Code
   with the extension "Markdown Preview Mermaid Support".
 
-    powershell -ExecutionPolicy Bypass -File scripts\overview\02-clang-uml.ps1
+    powershell -ExecutionPolicy Bypass -File scripts\overview\tasks\clang-uml.ps1
 
 clang-uml needs the compile database and the files the build generates (Qt's moc and uic).
 Without them the run first configures and builds `build-overview` (a full build, once);
@@ -134,7 +134,7 @@ default all three:
 | `Targets` | all targets of the project, with the tests (`*_tests`) and the developer tools |
 | `All` | all targets and the libraries they link from outside (Qt, Boost, Tesseract, Windows) |
 
-    powershell -ExecutionPolicy Bypass -File scripts\overview\03-cmake-graphviz.ps1 -Graph Program
+    powershell -ExecutionPolicy Bypass -File scripts\overview\tasks\cmake-graphviz.ps1 -Graph Program
 
 Each graph goes to `results\cmake-graphviz\<graph>.dot`, all of them to `graphs.html` there,
 which draws them like the page of run 02 (it loads viz.js, Graphviz for the browser, version

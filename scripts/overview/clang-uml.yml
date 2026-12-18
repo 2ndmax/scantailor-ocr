@@ -1,4 +1,4 @@
-# The diagrams of overview run 02 (02-clang-uml.ps1). Paths are relative to the repository;
+# The diagrams of overview run 02 (tasks/clang-uml.ps1). Paths are relative to the repository;
 # the compile database and the output folder are given by the run script (-d, -o).
 compilation_database_dir: ../../build-overview
 output_directory: results/clang-uml

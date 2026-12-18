@@ -7,18 +7,18 @@
   headers the build generates (Qt's moc and uic). Without them in the build directory, the run
   first configures and builds it, like the analysis runs (a full build, the first time only).
 
-  The diagrams are defined in clang-uml.yml in this folder. They are written as Mermaid to
+  The diagrams are defined in scripts\overview\clang-uml.yml. They are written as Mermaid to
   <OutDir>\clang-uml\<diagram>.mmd, and all of them together to <OutDir>\clang-uml\diagrams.html,
   which shows them in a browser (it loads Mermaid from the internet), and to diagrams.md, which
   GitHub and editors that draw Mermaid show. The log goes to <OutDir>\02-clang-uml.log.
 
-    powershell -ExecutionPolicy Bypass -File scripts\overview\02-clang-uml.ps1
+    powershell -ExecutionPolicy Bypass -File scripts\overview\tasks\clang-uml.ps1
 
 .PARAMETER Diagram
   Draw only these diagrams (names from clang-uml.yml). Default: all.
 
 .PARAMETER OutDir
-  Where the log and the diagrams go. Default: results in this folder.
+  Where the log and the diagrams go. Default: scripts\overview\results.
 
 .PARAMETER BuildDir
   The build directory with compile_commands.json. Default: build-overview in the repository; the
@@ -37,14 +37,14 @@ param(
     [string]$VcpkgRoot = '',
     [switch]$Yes
 )
-. "$PSScriptRoot\support\common.ps1"
+. "$PSScriptRoot\..\support\common.ps1"
 if (-not $OutDir) { $OutDir = $ResultsDir }
 if (-not $BuildDir) { $BuildDir = "$Root\build-overview" }
 $clangUml = Find-ClangUml
 if (-not $clangUml) { throw 'clang-uml not found: scripts\setup\tasks\overview.ps1 installs it (step 5).' }
 # "-Diagram a,b" arrives as one string when the script is started with -File.
 $Diagram = @($Diagram | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
-$config = "$PSScriptRoot\clang-uml.yml"
+$config = "$OverviewDir\clang-uml.yml"
 # The version of Mermaid that diagrams.html loads; tested with the output of clang-uml 0.6.3.
 $MermaidVersion = '12.3.0'
 $log = "$OutDir\02-clang-uml.log"

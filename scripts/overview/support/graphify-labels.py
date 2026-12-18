@@ -1,6 +1,6 @@
 """Names the communities of the graphify graph after the folders their code is in.
 
-Run with graphify's own Python by 01-graphify.ps1, after "graphify cluster-only":
+Run with graphify's own Python by tasks/graphify.ps1, after "graphify cluster-only":
 
     python graphify-labels.py <graphify-out folder>
 

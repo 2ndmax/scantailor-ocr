@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Helpers for the overview runs in this folder. Dot-sourced by the run scripts.
+  Helpers for the overview runs in tasks/. Dot-sourced by the run scripts.
 
 .DESCRIPTION
   Loads the shared helpers of ..\..\support\common.ps1 (Visual Studio, vcpkg, logging, configure
@@ -9,7 +9,8 @@
 
 . "$PSScriptRoot\..\..\support\common.ps1"
 # Logs and diagrams go here unless a script is given -OutDir (ignored by git).
-$ResultsDir = "$(Split-Path $PSScriptRoot)\results"
+$OverviewDir = Split-Path $PSScriptRoot
+$ResultsDir = "$OverviewDir\results"
 # The -Yes of the run scripts: start without asking.
 $Unattended = [bool]$Yes
 $AssumeYes = [bool]$Yes

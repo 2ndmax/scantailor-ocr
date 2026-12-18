@@ -17,13 +17,13 @@
   CMake only needs a configured build directory, not a built one: the run uses build-overview of
   run 02 if it is there, else it only configures build-graphviz.
 
-    powershell -ExecutionPolicy Bypass -File scripts\overview\03-cmake-graphviz.ps1
+    powershell -ExecutionPolicy Bypass -File scripts\overview\tasks\cmake-graphviz.ps1
 
 .PARAMETER Graph
   Draw only these graphs: Program, Targets, All. Default: all three.
 
 .PARAMETER OutDir
-  Where the log and the graphs go. Default: results in this folder.
+  Where the log and the graphs go. Default: scripts\overview\results.
 
 .PARAMETER BuildDir
   A configured build directory. Default: build-overview in the repository if it is configured,
@@ -42,7 +42,7 @@ param(
     [string]$VcpkgRoot = '',
     [switch]$Yes
 )
-. "$PSScriptRoot\support\common.ps1"
+. "$PSScriptRoot\..\support\common.ps1"
 if (-not $OutDir) { $OutDir = $ResultsDir }
 if (-not $Vs) { throw 'No Visual Studio installation with the C++ tools found: scripts\setup\tasks\windows.ps1 installs it.' }
 # The version of viz.js (Graphviz for the browser) that graphs.html loads.

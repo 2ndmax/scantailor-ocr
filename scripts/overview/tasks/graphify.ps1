@@ -23,13 +23,13 @@
   of its communities are deleted first; the cache of parsed files and the answers saved by the
   /graphify skill (graphify-out\memory) are kept. The log goes to <OutDir>\01-graphify.log.
 
-    powershell -ExecutionPolicy Bypass -File scripts\overview\01-graphify.ps1
+    powershell -ExecutionPolicy Bypass -File scripts\overview\tasks\graphify.ps1
 
 .PARAMETER Update
   Read only the files changed since the last run and update the graph (much quicker).
 
 .PARAMETER OutDir
-  Where the log goes. Default: results in this folder.
+  Where the log goes. Default: scripts\overview\results.
 
 .PARAMETER Yes
   Start without asking.
@@ -39,7 +39,7 @@ param(
     [string]$OutDir = '',
     [switch]$Yes
 )
-. "$PSScriptRoot\support\common.ps1"
+. "$PSScriptRoot\..\support\common.ps1"
 if (-not $OutDir) { $OutDir = $ResultsDir }
 $graphify = Find-Graphify
 if (-not $graphify) { throw 'graphify not found: scripts\setup\tasks\overview.ps1 installs it (step 3).' }
@@ -87,7 +87,7 @@ Add-LogLine $log "# Command: $extract`r`n"
 $rc = Invoke-Streamed $extract $log 'Reading the code'
 # --no-label: no names from a language model. --no-viz: graph.html follows with the names below.
 $cluster = "`"$graphify`" cluster-only `"$Root`" --no-label --no-viz"
-$name = "`"$python`" `"$PSScriptRoot\support\graphify-labels.py`" `"$graphDir`""
+$name = "`"$python`" `"$OverviewDir\support\graphify-labels.py`" `"$graphDir`""
 # The same clustering again (it is the same on every run), now with the names of the step before:
 # graphify keeps saved names for communities whose members are unchanged and writes them into
 # graph.json, GRAPH_REPORT.md and graph.html.
