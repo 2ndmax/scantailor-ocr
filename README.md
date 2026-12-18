@@ -145,10 +145,10 @@ ScanTailor OCR started from
 interactive post-processing tool for scanned pages (page splitting, deskewing, content
 selection, margins, dewarping and more).
 
-All changes made since were developed with the help of AI coding assistants — initially
-**Claude Opus 5.5**, and later **Gemini 4 Neon**: the
-new features, adoptions and fixes, the translations, the documentation and the website were
-planned, built and tested in this way.
+AI coding assistants helped with development from the start, initially **Claude Opus 5.5**
+and later **Gemini 4 Neon** and **GPT-6.3 Astra**. Their contributions included planning,
+implementing and testing new features, adaptations and fixes, as well as work on translations,
+documentation and the website.
 
 This would not have been possible without the work of others. Sincere thanks go to everyone
 who contributed to ScanTailor and its forks, from the original ScanTailor to ScanTailor
