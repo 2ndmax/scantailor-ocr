@@ -3,12 +3,33 @@
 `jbig2arith.h` and `jbig2arith.cpp` are taken from
 [jbig2enc](https://github.com/agl/jbig2enc) by Adam Langley / Google Inc.,
 commit `d0dfca46216c98f11312a9c9f15615ed490cd7b3`, files `src/jbig2arith.h` and
-`src/jbig2arith.cc`. They are licensed under the Apache License 2.0; see `LICENSE`
-in this folder.
+`src/jbig2arith.cc`. They are licensed under the Apache License 2.0; see [LICENSE](LICENSE).
 
-The PDF export uses them to compress black and white images losslessly as JBIG2
-generic regions (`PdfImageEncoder::encodeJbig2`). The JBIG2 segments around the
-coded data are written by ScanTailor OCR's own code.
+## How the PDF exporter uses the coder
+
+[ExportPagePreparer](../ExportPagePreparer.cpp) calls
+[`PdfImageEncoder::encodeJbig2`](../PdfImageEncoder.cpp) for JBIG2 output.
+The encoder converts the image to one bit per pixel, with black represented by 1.
+It packs each row into native-endian 32-bit words, with the leftmost pixel in the
+most significant bit and zero padding at the end of the row.
+
+The arithmetic coder encodes a lossless generic region using template 0 and
+duplicate line removal. ScanTailor OCR writes the page information and generic
+region segments around the coded bytes. There is no symbol matching or character
+substitution in this path. Losslessness applies to the prepared bitonal image.
+
+## Verification
+
+[`Jbig2TestSuite`](../tests/TestJbig2.cpp) checks the segment headers, decodes
+the data for round trips and exercises PDF embedding. It also tests rendering
+with Poppler when `pdftoppm` is available. From a Windows build with tests enabled,
+run the suite from the repository root with
+
+```powershell
+.\build\core_tests.exe --run_test=Jbig2TestSuite
+```
+
+## Adaptations
 
 Changes made for ScanTailor OCR (2026):
 
