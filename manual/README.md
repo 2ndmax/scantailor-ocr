@@ -10,22 +10,41 @@ website serves it under https://www.scantailorocr.eu/manual/.
 | Path | Content |
 |---|---|
 | `mkdocs.yml` | Site configuration and navigation |
-| `requirements.txt` | Pinned versions of MkDocs and Material |
+| `requirements.txt` | Direct pins for MkDocs and Material |
+| `requirements.lock` | Full dependency set with hashes used by Pages |
 | `docs/` | The pages (Markdown), `docs/images/` the screenshots, `docs/assets/` logo and CSS |
 | `includes/abbreviations.md` | Tooltips for abbreviations, appended to every page |
 
 ## Build and preview
 
-With [uv](https://docs.astral.sh/uv/), no separate Python installation is needed. In this
-folder:
+From the repository root, use [uv](https://docs.astral.sh/uv/) and Python 3.12 as in
+[the Pages workflow](../.github/workflows/pages.yml). On Linux or macOS run
 
-```
-uvx --from mkdocs --with-requirements requirements.txt mkdocs serve
-uvx --from mkdocs --with-requirements requirements.txt mkdocs build --strict
+```sh
+uv venv --python 3.12 .manual-venv
+uv pip install --python .manual-venv/bin/python --require-hashes --no-deps -r manual/requirements.lock
+.manual-venv/bin/mkdocs build --strict -f manual/mkdocs.yml
+.manual-venv/bin/mkdocs serve -f manual/mkdocs.yml
 ```
 
-`serve` shows the manual at http://127.0.0.1:8000/manual/ and rebuilds on
-every change. `build --strict` writes `site/` (not committed) and fails on broken links.
+In Windows PowerShell use the corresponding executables under `Scripts`.
+
+```powershell
+uv venv --python 3.12 .manual-venv
+uv pip install --python .manual-venv\Scripts\python.exe --require-hashes --no-deps -r manual\requirements.lock
+.\.manual-venv\Scripts\mkdocs.exe build --strict -f manual\mkdocs.yml
+.\.manual-venv\Scripts\mkdocs.exe serve -f manual\mkdocs.yml
+```
+
+Preview at [localhost](http://127.0.0.1:8000/manual/). A local build writes to `manual/site/`.
+Pages passes `-d ../website/manual` relative to the configuration file and publishes the
+combined website. Strict mode fails on warnings, including unresolved documentation links.
+
+When changing the pins, regenerate the lock from the repository root and check the strict build.
+
+```sh
+uv pip compile manual/requirements.txt --generate-hashes --universal --python-version 3.12 -o manual/requirements.lock
+```
 
 ## Screenshots
 
@@ -38,6 +57,3 @@ every change. `build --strict` writes `site/` (not committed) and fails on broke
   *Equalize illumination* off and default values, then cropped to the same region.
 
 When a visible text of the program changes, check the pages and screenshots that show it.
-
-Note: Material for MkDocs is in maintenance mode until 2027; its successor
-[Zensical](https://zensical.org) reads the same `mkdocs.yml`.
