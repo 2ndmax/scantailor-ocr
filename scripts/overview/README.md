@@ -1,24 +1,35 @@
 # Overview runs
 
-Scripts that draw overviews of the code: a graph of how files, classes and functions use each
-other, class and sequence diagrams, and the targets of the build. Unlike the [analysis runs](../analysis/README.md) they
-look for no faults. The three runs are independent.
+Generate an interactive code graph, UML diagrams or a graph of CMake targets.
+Each run works independently. For compiler diagnostics and test results, see the
+[analysis runs](../analysis/README.md).
 
-The logs and diagrams go to `results\` in this folder, the graph of run 01 to `graphify-out\` in
-the repository (both ignored by git). How the scripts are started, their common parameters and
-their logs are described in [the README of the scripts](../README.md). Windows only.
+The [launcher](run.ps1) runs the Windows scripts in [tasks/](tasks/). It reads the
+diagram names from [clang-uml.yml](clang-uml.yml) through clang-uml and shares the
+CMake graph definitions in [support/common.ps1](support/common.ps1) with run 03.
+The task filenames have no numeric prefix. Each log keeps its two-digit menu number.
 
 ## Start the menu
 
     powershell -ExecutionPolicy Bypass -File scripts\overview\run.ps1
 
-Choose one run for its options, several numbers separated by commas for their defaults,
-`A` for all ready runs or `Q` to quit. The menu shows tool availability and the time of
-each last log. Graphviz is optional for 03.
+The menu shows which tools are ready and when each log was last written. Enter one
+number to choose an option. Enter accepts option 1, and `Q` returns to the main menu.
+
+| Run | Default | Other choices |
+|---|---|---|
+| 01 | Rebuild the graph | Update changed files (`-Update`) |
+| 02 | Draw all configured diagrams | Select a diagram by name (`-Diagram`) |
+| 03 | Generate every graph | Select `Program`, `Targets` or `All` (`-Graph`). The last includes external libraries. |
+
+Enter `02,03` for both runs with defaults, `A` for all ready runs or `Q` to quit.
+A subset run replaces the previous diagrams for that tool. Use a separate `-OutDir`
+to keep different sets. It changes the log location for 01, but graphify always writes
+the graph to `graphify-out\` at the repository root.
 
 For direct use, `-Run` accepts numbers, names (`graphify`, `clang-uml`, `cmake-graphviz`)
 or `all`. Each run asks for confirmation unless you pass `-Yes`. You can also pass
-`-OutDir`, `-BuildDir` and `-VcpkgRoot` as described below.
+`-OutDir` for all runs and `-BuildDir` and `-VcpkgRoot` for 02 and 03.
 
     .\scripts\overview\run.ps1 -Run 01 -Update -Yes
     .\scripts\overview\run.ps1 -Run 02,03 -Diagram filters_classes -Graph Program -Yes
@@ -33,8 +44,8 @@ or `all`. Each run asks for confirmation unless you pass `-Yes`. You can also pa
 
 ## Requirements
 
-The tools are set up by `scripts\setup\tasks\overview.ps1`; its step 9 shows which are there,
-in which version. Steps 3, 5 and 6 offer the version this setup was tested with or the newest one.
+Run `.\scripts\setup\setup.ps1 -Target overview`. Step 9 shows the installed tools,
+including their versions. Steps 3, 5 and 6 offer the version this setup was tested with or the newest one.
 
 | Run | Needs | Set up by `tasks\overview.ps1` |
 |---|---|---|
@@ -95,9 +106,10 @@ draws the diagrams defined in [clang-uml.yml](clang-uml.yml), in Mermaid: each t
     powershell -ExecutionPolicy Bypass -File scripts\overview\tasks\clang-uml.ps1
 
 clang-uml needs the compile database and the files the build generates (Qt's moc and uic).
-Without them the run first configures and builds `build-overview` (a full build, once);
-`-BuildDir build-analysis` uses the build of analysis run 01 instead. `-Diagram <names>` draws
-only some of the diagrams.
+If `build-overview` does not exist, run 02 configures it and performs a full build.
+If the directory already exists without `compile_commands.json`, the script stops.
+Pass `-BuildDir` with another build directory, such as `build-analysis` from analysis
+run 01. Use `-Diagram` to select a subset of the configured diagrams.
 
 | Diagram | Shows |
 |---|---|
