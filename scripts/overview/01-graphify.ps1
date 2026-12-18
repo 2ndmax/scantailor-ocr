@@ -14,7 +14,7 @@
   several steps share ("OptionsWidget").
 
   The graph goes to graphify-out in the repository (ignored by git), where the /graphify skill of
-  Claude Code finds it (setup\05-setup-overview.ps1, step 4):
+  Claude Code finds it (setup\tasks\overview.ps1, step 4):
     graph.json                the graph; graphify query/explain/path read it
     graph.html                the graph in the browser
     GRAPH_REPORT.md           the most connected nodes and the communities
@@ -42,12 +42,12 @@ param(
 . "$PSScriptRoot\support\common.ps1"
 if (-not $OutDir) { $OutDir = $ResultsDir }
 $graphify = Find-Graphify
-if (-not $graphify) { throw 'graphify not found: scripts\setup\05-setup-overview.ps1 installs it (step 3).' }
+if (-not $graphify) { throw 'graphify not found: scripts\setup\tasks\overview.ps1 installs it (step 3).' }
 # graphify's own Python: it runs support\graphify-labels.py, and the /graphify skill reads its path
 # from graphify-out\.graphify_python.
 $python = "$env:UV_TOOL_DIR\graphifyy\Scripts\python.exe"
 if (-not ($env:UV_TOOL_DIR -and (Test-Path $python))) {
-    throw "graphify's Python not found in UV_TOOL_DIR: scripts\setup\05-setup-overview.ps1 installs it (steps 2 and 3)."
+    throw "graphify's Python not found in UV_TOOL_DIR: scripts\setup\tasks\overview.ps1 installs it (steps 2 and 3)."
 }
 $log = "$OutDir\01-graphify.log"
 $graphDir = "$Root\graphify-out"

@@ -66,3 +66,21 @@ function Write-DiagramPage([string]$Path, [string]$Title, [string]$Intro, [objec
     ) + $Scripts + @('</body></html>')
     [IO.File]::WriteAllLines($Path, $html, $Utf8)
 }
+
+function Get-OverviewDiagrams([string]$ClangUml, [string]$Config) {
+    cmd /c "`"$clangUml`" -c `"$config`" -l 2>nul" | Where-Object { $_ -match '^\s+- (\S+) \[' } | ForEach-Object { $Matches[1] }
+}
+
+# The graphs and the settings of CMake for each (see the CMake documentation of --graphviz).
+function Get-OverviewGraphs {
+    return [ordered]@{
+        Program = @{ Title = 'the program and the command line tool with the libraries of the project they use'
+                     ExternalLibs = 'FALSE'
+                     # Tests end in _tests, _test or _link_check; the developer tools (BUILD_DEV_TOOLS) are *_compare and color_detect.
+                     Ignore = '_tests$;_compare$;^color_detect$;_link_check$;_test$' }
+        Targets = @{ Title = 'all targets of the project, with the tests and the developer tools'
+                     ExternalLibs = 'FALSE'; Ignore = '' }
+        All = @{ Title = 'all targets and the libraries they link from outside'
+                 ExternalLibs = 'TRUE'; Ignore = '' }
+    }
+}

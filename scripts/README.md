@@ -10,7 +10,7 @@ They run in Windows PowerShell 5.1 or PowerShell 7, from any folder:
 |---|---|
 | `setup\` | Sets up the machine, in numbered steps (see below). Logs go to `setup\logs\`. |
 | `analysis\` | The analysis runs: compilers, analysis tools, sanitizers, fuzzing, Application Verifier. See [analysis/README.md](analysis/README.md). |
-| `overview\` | The overview runs: the code as a graph (graphify), class and sequence diagrams (clang-uml) and the targets of the build (`cmake --graphviz`). See [overview/README.md](overview/README.md). |
+| `overview\run.ps1` | Menu for the overview runs: the code as a graph (graphify), class and sequence diagrams (clang-uml) and the targets of the build (`cmake --graphviz`). See [overview/README.md](overview/README.md). |
 | `release\` | `package-windows.ps1` builds the portable Windows ZIP from a finished Release build (see [BUILDING.md](../BUILDING.md)). |
 | `support\` | Helpers the scripts share (finding Visual Studio and vcpkg, the logs); not run on their own. |
 

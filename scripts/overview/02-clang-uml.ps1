@@ -41,7 +41,7 @@ param(
 if (-not $OutDir) { $OutDir = $ResultsDir }
 if (-not $BuildDir) { $BuildDir = "$Root\build-overview" }
 $clangUml = Find-ClangUml
-if (-not $clangUml) { throw 'clang-uml not found: scripts\setup\05-setup-overview.ps1 installs it (step 5).' }
+if (-not $clangUml) { throw 'clang-uml not found: scripts\setup\tasks\overview.ps1 installs it (step 5).' }
 # "-Diagram a,b" arrives as one string when the script is started with -File.
 $Diagram = @($Diagram | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 $config = "$PSScriptRoot\clang-uml.yml"
@@ -56,7 +56,7 @@ if ($needsBuild -and (Test-Path $BuildDir)) {
     throw "$BuildDir has no compile_commands.json: remove it, or pass another -BuildDir."
 }
 if ($needsBuild) {
-    if (-not $Vs) { throw 'No Visual Studio installation with the C++ tools found: scripts\setup\01-setup-windows.ps1 installs it.' }
+    if (-not $Vs) { throw 'No Visual Studio installation with the C++ tools found: scripts\setup\tasks\windows.ps1 installs it.' }
     $VcpkgRoot = Get-VcpkgRoot $VcpkgRoot
 }
 $buildLine = if ($needsBuild) { "First configures and builds $BuildDir (a full build)." } else { "Uses the build in $BuildDir." }
@@ -91,7 +91,7 @@ if ($rc -eq 0) {
     # clang-uml ends with exit code 0 also when it could not draw a diagram (or knows no diagram of
     # that name), so each one is checked here. "-l" lists them as "  - <name> [<type>]".
     $wanted = if ($Diagram.Count) { $Diagram } else {
-        @(cmd /c "`"$clangUml`" -c `"$config`" -l 2>nul" | Where-Object { $_ -match '^\s+- (\S+) \[' } | ForEach-Object { $Matches[1] })
+        @(Get-OverviewDiagrams $clangUml $config)
     }
     $missing = @($wanted | Where-Object { -not (Test-Path "$diagramDir\$_.mmd") })
     if (-not $wanted.Count) {

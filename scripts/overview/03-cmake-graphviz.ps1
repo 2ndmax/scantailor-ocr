@@ -11,7 +11,7 @@
 
   They go to <OutDir>\cmake-graphviz\<graph>.dot and, all of them, to graphs.html there, which
   draws them in any browser (it loads Graphviz as viz.js from the internet). With Graphviz
-  installed (setup\05-setup-overview.ps1, step 6) each is also drawn to <graph>.svg. The log goes
+  installed (setup\tasks\overview.ps1, step 6) each is also drawn to <graph>.svg. The log goes
   to <OutDir>\03-cmake-graphviz.log.
 
   CMake only needs a configured build directory, not a built one: the run uses build-overview of
@@ -44,23 +44,13 @@ param(
 )
 . "$PSScriptRoot\support\common.ps1"
 if (-not $OutDir) { $OutDir = $ResultsDir }
-if (-not $Vs) { throw 'No Visual Studio installation with the C++ tools found: scripts\setup\01-setup-windows.ps1 installs it.' }
+if (-not $Vs) { throw 'No Visual Studio installation with the C++ tools found: scripts\setup\tasks\windows.ps1 installs it.' }
 # The version of viz.js (Graphviz for the browser) that graphs.html loads.
 $VizVersion = '3.31.0'
 $log = "$OutDir\03-cmake-graphviz.log"
 $graphDir = "$OutDir\cmake-graphviz"
 
-# The graphs and the settings of CMake for each (see the CMake documentation of --graphviz).
-$graphs = [ordered]@{
-    Program = @{ Title = 'the program and the command line tool with the libraries of the project they use'
-                 ExternalLibs = 'FALSE'
-                 # Tests end in _tests, _test or _link_check; the developer tools (BUILD_DEV_TOOLS) are *_compare and color_detect.
-                 Ignore = '_tests$;_compare$;^color_detect$;_link_check$;_test$' }
-    Targets = @{ Title = 'all targets of the project, with the tests and the developer tools'
-                 ExternalLibs = 'FALSE'; Ignore = '' }
-    All = @{ Title = 'all targets and the libraries they link from outside'
-             ExternalLibs = 'TRUE'; Ignore = '' }
-}
+$graphs = Get-OverviewGraphs
 # "-Graph a,b" arrives as one string when the script is started with -File.
 $Graph = @($Graph | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 if (-not $Graph.Count) { $Graph = @($graphs.Keys) }

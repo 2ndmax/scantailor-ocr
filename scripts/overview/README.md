@@ -2,11 +2,26 @@
 
 Scripts that draw overviews of the code: a graph of how files, classes and functions use each
 other, class and sequence diagrams, and the targets of the build. Unlike the [analysis runs](../analysis/README.md) they
-look for no faults. Every script is one run; they are independent of each other.
+look for no faults. The three runs are independent.
 
 The logs and diagrams go to `results\` in this folder, the graph of run 01 to `graphify-out\` in
 the repository (both ignored by git). How the scripts are started, their common parameters and
 their logs are described in [the README of the scripts](../README.md). Windows only.
+
+## Start the menu
+
+    powershell -ExecutionPolicy Bypass -File scripts\overview\run.ps1
+
+Choose one run for its options, several numbers separated by commas for their defaults,
+`A` for all ready runs or `Q` to quit. The menu shows tool availability and the time of
+each last log. Graphviz is optional for 03.
+
+For direct use, `-Run` accepts numbers, names (`graphify`, `clang-uml`, `cmake-graphviz`)
+or `all`. Each run asks for confirmation unless you pass `-Yes`. You can also pass
+`-OutDir`, `-BuildDir` and `-VcpkgRoot` as described below.
+
+    .\scripts\overview\run.ps1 -Run 01 -Update -Yes
+    .\scripts\overview\run.ps1 -Run 02,03 -Diagram filters_classes -Graph Program -Yes
 
 ## Overview
 
@@ -18,16 +33,16 @@ their logs are described in [the README of the scripts](../README.md). Windows o
 
 ## Requirements
 
-The tools are set up by `scripts\setup\05-setup-overview.ps1`; its step 9 shows which are there,
+The tools are set up by `scripts\setup\tasks\overview.ps1`; its step 9 shows which are there,
 in which version. Steps 3, 5 and 6 offer the version this setup was tested with or the newest one.
 
-| Run | Needs | Set up by `05-setup-overview.ps1` |
+| Run | Needs | Set up by `tasks\overview.ps1` |
 |---|---|---|
 | 01 | graphify, a Python program, as a tool of uv (`%USERPROFILE%\.local\bin\graphify.exe`) | step 1 (uv, with winget), step 2 (its folders), step 3 |
 | 02 | clang-uml (`C:\Program Files\clang-uml`); for its first build Visual Studio and vcpkg as for the analysis runs | step 5, with the installer from GitHub (administrator rights) |
 | 03 | Visual Studio (its CMake) and vcpkg; optionally Graphviz (`C:\Program Files\Graphviz`) for SVG files | step 6, Graphviz with winget (administrator rights) |
 
-    powershell -ExecutionPolicy Bypass -File scripts\setup\05-setup-overview.ps1
+    powershell -ExecutionPolicy Bypass -File scripts\setup\tasks\overview.ps1
 
 uv keeps its Pythons and tools in `%USERPROFILE%\.local\share\uv` (step 2 sets
 `UV_PYTHON_INSTALL_DIR` and `UV_TOOL_DIR`), not in `AppData`: a program installed as an app
