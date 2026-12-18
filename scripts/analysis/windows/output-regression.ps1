@@ -9,7 +9,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $source = Get-Item -LiteralPath $Project
-if (!$Cli) { $Cli = "$PSScriptRoot\..\build\scantailor-ocr-cli.exe" }
+if (!$Cli) { $Cli = "$PSScriptRoot\..\..\..\build\scantailor-ocr-cli.exe" }
 $exe = (Get-Item -LiteralPath $Cli).FullName
 [xml]$xml = [IO.File]::ReadAllText($source.FullName)
 $root = $xml.project

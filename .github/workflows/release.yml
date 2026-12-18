@@ -57,13 +57,13 @@ jobs:
       - name: Download DTWAIN scanner library
         shell: pwsh
         run: |
-          powershell -NoProfile -ExecutionPolicy Bypass -File scripts\fetch-dtwain.ps1 -OutDir build\dtwain
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts\release\fetch-dtwain.ps1 -OutDir build\dtwain
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
       - name: Download nlohmann/json header
         shell: pwsh
         run: |
-          powershell -NoProfile -ExecutionPolicy Bypass -File scripts\fetch-nlohmann-json.ps1 -OutDir build\nlohmann_json
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts\release\fetch-nlohmann-json.ps1 -OutDir build\nlohmann_json
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
       # The tests already run in the CI workflow for the same commit.

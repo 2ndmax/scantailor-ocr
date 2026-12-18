@@ -38,7 +38,7 @@ set(_dtwain_res_de "${DTWAIN_DIR}/resources/twainresourcestrings_german.txt")
 foreach (_required "${_dtwain_include}/dtwain.h" "${_dtwain_lib}" "${_dtwain_dll}" "${_dtwain_res_en}" "${_dtwain_res_de}")
   if (NOT EXISTS "${_required}")
     message(FATAL_ERROR
-        "Missing DTWAIN file '${_required}'. Run scripts/fetch-dtwain.ps1 first or disable ENABLE_TWAIN_SCANNING.")
+        "Missing DTWAIN file '${_required}'. Run scripts/release/fetch-dtwain.ps1 first or disable ENABLE_TWAIN_SCANNING.")
   endif()
 endforeach()
 
@@ -49,7 +49,7 @@ elseif (EXISTS "${NLOHMANN_JSON_DIR}/single_include/nlohmann/json.hpp")
   set(_nlohmann_json_include "${NLOHMANN_JSON_DIR}/single_include")
 else()
   message(FATAL_ERROR
-      "Missing nlohmann/json header under '${NLOHMANN_JSON_DIR}'. Run scripts/fetch-nlohmann-json.ps1 first, pass -DNLOHMANN_JSON_DIR=<path>, or disable ENABLE_TWAIN_SCANNING.")
+      "Missing nlohmann/json header under '${NLOHMANN_JSON_DIR}'. Run scripts/release/fetch-nlohmann-json.ps1 first, pass -DNLOHMANN_JSON_DIR=<path>, or disable ENABLE_TWAIN_SCANNING.")
 endif()
 
 add_library(twain_nlohmann_json INTERFACE)

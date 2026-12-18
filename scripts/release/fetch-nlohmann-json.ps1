@@ -23,7 +23,7 @@ param(
 $ErrorActionPreference = "Stop"
 Set-StrictMode -Version 2.0
 
-$repoRoot = (Resolve-Path "$PSScriptRoot\..").Path
+$repoRoot = (Resolve-Path "$PSScriptRoot\..\..").Path
 if (-not $OutDir) {
   $OutDir = Join-Path $repoRoot "build\nlohmann_json"
 }

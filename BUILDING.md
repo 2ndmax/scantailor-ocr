@@ -87,8 +87,8 @@ sees the variable. `echo %VCPKG_ROOT%` should now show `D:\vcpkg`.
 To enable it, fetch both pinned dependencies before running CMake:
 
 ```
-powershell -ExecutionPolicy Bypass -File scripts\fetch-dtwain.ps1
-powershell -ExecutionPolicy Bypass -File scripts\fetch-nlohmann-json.ps1
+powershell -ExecutionPolicy Bypass -File scripts\release\fetch-dtwain.ps1
+powershell -ExecutionPolicy Bypass -File scripts\release\fetch-nlohmann-json.ps1
 ```
 
 That puts the files under `build\dtwain` and `build\nlohmann_json`, so CMake enables

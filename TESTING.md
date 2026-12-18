@@ -309,7 +309,7 @@ Run a trusted project with all inputs next to the project file (directory ".")
 and output directory "out". Choose a new run directory outside the source folder.
 The script copies the project and its inputs, leaving old outputs and caches behind.
 
-    powershell -ExecutionPolicy Bypass -File scripts/output-regression.ps1 -Project C:\scans\book.ScanTailor -Run C:\runs\baseline
+    powershell -ExecutionPolicy Bypass -File scripts/analysis/windows/output-regression.ps1 -Project C:\scans\book.ScanTailor -Run C:\runs\baseline
 
 The default is the Release CLI in build with four threads. Override with -Cli
 and -Threads. Keep the saved project (including output dimensions and DPI),
@@ -320,7 +320,7 @@ idle machine for timing comparisons. Keep these local artifacts out of Git.
 For a quick check, choose a fresh run directory and pass a full reference run.
 Page numbers are one-based and project-specific. Omit -Pages for a full check.
 
-    powershell -ExecutionPolicy Bypass -File scripts/output-regression.ps1 -Project C:\scans\book.ScanTailor -Run C:\runs\quick -Pages 1,2,4,31,41 -Reference C:\runs\baseline
+    powershell -ExecutionPolicy Bypass -File scripts/analysis/windows/output-regression.ps1 -Project C:\scans\book.ScanTailor -Run C:\runs\quick -Pages 1,2,4,31,41 -Reference C:\runs\baseline
 
 The check matches each selected page to its reference output filename and compares
 the TIFF SHA-256 and the page's output settings from --project-info.
