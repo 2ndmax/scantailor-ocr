@@ -58,19 +58,19 @@
 
     <section class="section section--features" id="features">
       <header class="section__header">
-        <h2 class="section__title">Everything a scan needs</h2>
-        <p class="section__lead">From a skewed book page to the finished PDF in one program – no subscription, no cloud.</p>
+        <h2 class="section__title">Clean up scans and recognize text</h2>
+        <p class="section__lead">Process pages on your computer, from the first scan to the finished PDF.</p>
       </header>
       <ul class="cards">
         <li class="card glass">
           <span class="orb"><img src="images/icons/pdf.svg" alt="" width="28" height="28"></span>
           <h3 class="card__title">Built-in PDF export</h3>
-          <p class="card__text">Lossless JBIG2 for black and white pages, text over a small JPEG picture for mixed pages. The result stays compact and is saved as PDF/A-2b for archiving.</p>
+          <p class="card__text">Use lossless JBIG2 for black and white text and compress pictures separately on mixed pages. Choose PDF/A-2b for archiving.</p>
         </li>
         <li class="card glass">
           <span class="orb"><img src="images/icons/ocr.svg" alt="" width="28" height="28"></span>
           <h3 class="card__title">Text recognition with Tesseract</h3>
-          <p class="card__text">An invisible text layer makes the PDF searchable. More languages can be downloaded right in the program.</p>
+          <p class="card__text">Add a searchable text layer to your PDF or export TXT, hOCR and ALTO files. Download OCR languages from the Export step.</p>
         </li>
         <li class="card glass">
           <span class="orb"><img src="images/icons/book.svg" alt="" width="28" height="28"></span>
@@ -80,7 +80,7 @@
         <li class="card glass">
           <span class="orb"><img src="images/icons/folder.svg" alt="" width="28" height="28"></span>
           <h3 class="card__title">Direct scanning &amp; watched folder</h3>
-          <p class="card__text">Scan straight from TWAIN scanners on Windows with area preview, or pick up new scans automatically as soon as they land in a folder.</p>
+          <p class="card__text">Preview the scan area with a 32-bit or 64-bit TWAIN driver on Windows. On either platform, watch a folder for new scans.</p>
         </li>
         <li class="card glass">
           <span class="orb"><img src="images/icons/sun.svg" alt="" width="28" height="28"></span>
@@ -89,16 +89,16 @@
         </li>
         <li class="card glass">
           <span class="orb"><img src="images/icons/filter.svg" alt="" width="28" height="28"></span>
-          <h3 class="card__title">More filters and methods</h3>
-          <p class="card__text">Even out the background, denoise, sharpen, a despeckling that keeps punctuation next to letters, and five more binarization methods for difficult originals.</p>
+          <h3 class="card__title">Restore faded text</h3>
+          <p class="card__text">Even out shadows, reduce speckles and sharpen letters. Compare 15 ways to turn a grayscale scan into black and white.</p>
         </li>
       </ul>
     </section>
 
     <section class="section section--steps" id="how-it-works">
       <header class="section__header">
-        <h2 class="section__title">From scan to PDF in four steps</h2>
-        <p class="section__lead">Every step shows a preview right away. Where the automatic detection misses, you correct it with the mouse.</p>
+        <h2 class="section__title">From the first scan to a searchable PDF</h2>
+        <p class="section__lead">The first six steps prepare your pages. In the seventh, choose which pages to export and how to save them.</p>
       </header>
       <ol class="steps">
         <li class="step glass">
@@ -107,23 +107,24 @@
         </li>
         <li class="step glass">
           <h3 class="card__title">Crop and align</h3>
-          <p class="card__text">Rotate, split and deskew pages, and set the content area.</p>
+          <p class="card__text">Rotate and trim scans, split facing pages, straighten the text and check the content area.</p>
         </li>
         <li class="step glass">
           <h3 class="card__title">Set up the output</h3>
-          <p class="card__text">Choose black and white, grayscale or color, add filters, even out the margins.</p>
+          <p class="card__text">Set margins and a common page size. Choose a color mode and generate the cleaned TIFF files.</p>
         </li>
         <li class="step glass">
           <h3 class="card__title">Export</h3>
-          <p class="card__text">Recognize the text and save everything as a searchable PDF, or as TXT, hOCR or ALTO.</p>
+          <p class="card__text">Select the pages and recognition languages, then save a searchable PDF, text files or both.</p>
         </li>
       </ol>
+      <p class="section__more"><a href="manual/getting-started/quick-start/">Follow the illustrated quick start</a></p>
     </section>
 
     <section class="section section--cli" id="command-line">
       <header class="section__header">
-        <h2 class="section__title">Also from the command line</h2>
-        <p class="section__lead">Set up a project once in the app, then let the command line tool do the work – in a script, overnight, without a window.</p>
+        <h2 class="section__title">Automate a book or a whole collection</h2>
+        <p class="section__lead">The included command line tool can start from a folder of scans or open a saved project. This command processes and exports a prepared book.</p>
       </header>
       <div class="console">
         <div class="console__bar" aria-hidden="true"><span></span><span></span><span></span></div>
@@ -131,46 +132,47 @@
       </div>
       <ul class="cards cards--cli">
         <li class="card glass">
-          <h3 class="card__title">All steps, then the export</h3>
-          <p class="card__text">Processes every page through all six steps like the batch processing, saves the project and, with <code>--last-step export</code>, exports the pages in the formats of the project, next to the project file or into <code>--export-folder</code>.</p>
+          <h3 class="card__title">Process selected pages</h3>
+          <p class="card__text">Run all six processing steps or choose a range. Use <code>--pages</code> to work on individual pages and <code>--report-file</code> to record the results.</p>
         </li>
         <li class="card glass">
-          <h3 class="card__title">Asks nothing, risks nothing</h3>
-          <p class="card__text">Refuses what the app would ask about: older projects, images without DPI, moved projects, missing OCR languages. It downloads nothing and never lets the export replace the project or one of its images.</p>
+          <h3 class="card__title">Check before saving</h3>
+          <p class="card__text">Inspect project settings as JSON or render a contact sheet. Preview split lines, content boxes and margins without changing the saved project.</p>
         </li>
         <li class="card glass">
-          <h3 class="card__title">Stop at any time</h3>
-          <p class="card__text">Ctrl+C stops before the next page. Finished pages keep their output, and the project is saved with them.</p>
+          <h3 class="card__title">Connect an MCP client</h3>
+          <p class="card__text">The optional MCP server lets an assistant compare projects, adjust settings and monitor jobs through the CLI. You choose which folders it can use.</p>
         </li>
       </ul>
+      <p class="section__more"><a href="manual/reference/command-line/">CLI examples</a> &middot; <a href="manual/reference/mcp/">Set up the MCP server</a></p>
     </section>
 
     <section class="section section--download" id="download">
       <header class="section__header">
         <h2 class="section__title">Download now</h2>
-        <p class="section__lead">Ready to run, no installation needed on Windows. The command line tool is included in all three packages.</p>
+        <p class="section__lead">Choose your platform, then select the matching file under Assets on GitHub. All three packages include the command line tool.</p>
       </header>
       <ul class="downloads">
         <li class="download glass">
           <img class="download__icon" src="images/icons/windows.svg" alt="" width="40" height="40">
           <h3 class="card__title">Windows</h3>
-          <p class="card__text">Portable ZIP, 64-bit</p>
-          <a class="button button--green" href="https://github.com/2ndmax/scantailor-ocr/releases">Download ZIP</a>
+          <p class="card__text">Portable 64-bit ZIP with English and German OCR data</p>
+          <a class="button button--green" href="https://github.com/2ndmax/scantailor-ocr/releases/latest">Find the ZIP</a>
         </li>
         <li class="download glass">
           <img class="download__icon" src="images/icons/package.svg" alt="" width="40" height="40">
-          <h3 class="card__title">Linux · Debian/Ubuntu</h3>
-          <p class="card__text">.deb package</p>
-          <a class="button button--blue" href="https://github.com/2ndmax/scantailor-ocr/releases">Download .deb</a>
+          <h3 class="card__title">Debian / Ubuntu</h3>
+          <p class="card__text">64-bit .deb package with system dependencies</p>
+          <a class="button button--blue" href="https://github.com/2ndmax/scantailor-ocr/releases/latest">Find the .deb</a>
         </li>
         <li class="download glass">
           <img class="download__icon" src="images/icons/appimage.svg" alt="" width="40" height="40">
           <h3 class="card__title">Linux · AppImage</h3>
-          <p class="card__text">Runs on most distributions</p>
-          <a class="button button--blue" href="https://github.com/2ndmax/scantailor-ocr/releases">Download AppImage</a>
+          <p class="card__text">Standalone x86-64 application for Linux</p>
+          <a class="button button--blue" href="https://github.com/2ndmax/scantailor-ocr/releases/latest">Find the AppImage</a>
         </li>
       </ul>
-      <p class="section__more"><a href="https://github.com/2ndmax/scantailor-ocr/releases">All versions and release notes</a></p>
+      <p class="section__more"><a href="https://github.com/2ndmax/scantailor-ocr/releases">All versions and release notes</a> &middot; <a href="manual/getting-started/installation/">Installation and OCR languages</a></p>
     </section>
 
     <section class="section section--open">
