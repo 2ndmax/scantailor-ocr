@@ -1,8 +1,8 @@
 # 7 Export
 
-The last step writes the output files of the project into a PDF and, if you like, into
-text formats. It doesn't process pages itself: it uses the files the *Output* step has
-written. Pages not output yet are grayed out.
+Export reads the TIFF files written by [6 Output](output.md). Choose PDF, one or
+more text formats, or both. Pages without output appear gray. Use **Output missing
+and changed pages** to bring the files up to date before exporting.
 
 ![The Export step](../images/export.png){ .shot }
 
@@ -36,8 +36,13 @@ Any combination, also without a PDF:
 | **hOCR** | One HTML file with the text and the position of each word. |
 | **ALTO (one file per page)** | A folder with one XML file per page, with the text and the position of each word. Libraries and archives use this format. |
 
-The text of each page is recognized once, however many formats need it, and not at all
-if none does.
+The built-in PDF defaults enable both **PDF/A-2b** and **Text layer (searchable)**.
+They are independent. PDF/A controls the archival format. The text layer makes words
+searchable. A profile or a saved project may have different settings.
+
+OCR runs once per page if any selected format needs text. For an image-only PDF,
+clear **Text layer (searchable)** and all three text formats. For text alone,
+clear **PDF** and choose TXT, hOCR or ALTO.
 
 ## Text Recognition (OCR)
 
@@ -75,9 +80,9 @@ apply to the whole project.
 
 | Kind of page | Methods | Default and recommendation |
 |---|---|---|
-| **Color / Grayscale** (and the pictures of split pages) | JPEG, JPEG 2000, Deflate, None | JPEG. *Quality* sets the trade-off between size and quality. *Background layer* sets the resolution of the pictures of split pages (full, half, one third). |
-| **Posterized Pages** | Deflate, JPEG, JPEG 2000, None | Deflate: lossless and small for few colors. |
-| **Black and White** (and the text of split pages) | JBIG2, CCITT G4, Deflate, None | JBIG2: lossless and the smallest. |
+| **Color / Grayscale** (including non-palette picture layers) | JPEG, JPEG 2000, Deflate, None | JPEG. *Quality* sets the trade-off between size and quality. *Background layer* sets the resolution of the pictures of split pages (full, half, one third). |
+| **Posterized Pages** (including palette picture layers) | Deflate, JPEG, JPEG 2000, None | Deflate: lossless and small for few colors. |
+| **Black and White** (and the text of split pages) | JBIG2, CCITT G4, Deflate, None | JBIG2 uses lossless generic region coding. |
 
 [Compression](../methods/compression.md) explains the methods and their trade-offs.
 

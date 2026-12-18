@@ -22,10 +22,10 @@
     watched folder instead.
 
 ??? question "Can I scan and process at the same time?"
-    Yes. On Windows you can scan directly from the **Scanner** panel in step *1 Import*, or
-    turn on **Watch folder** (**Watch folder for new scans**) and let your scanning program
-    save into that folder. See
-    [Automatic import](getting-started/projects.md#automatic-import-of-new-scans).
+    Use the scanner's own software and turn on [folder watching](getting-started/projects.md#automatic-import-of-new-scans)
+    before starting a batch. Files that arrive during batch processing or export wait
+    until you can edit the project again. To scan directly in the Windows app,
+    return to **1 Import** after the run finishes.
 
 ## Results
 
@@ -73,8 +73,19 @@
 ??? question "My PDF is very large."
     Check the [Quality](steps/export.md#quality) panel of the export. Typical causes:
     mixed pages without **Split output**, color pages that could be black and white, and
-    Deflate or None as PDF compression for color pages. For color pages, JPEG with
-    *Background layer* at half resolution keeps files small.
+    Deflate or None as PDF compression for photos. For mixed pages, try a black and
+    white foreground and set *Background layer* to half resolution. This setting
+    applies only to [split images](methods/compression.md#mixed-pages).
+
+??? question "Why can I see the text but cannot search for it?"
+    The black and white foreground contains pixels. Select **PDF** and **Text layer
+    (searchable)** in [Export](steps/export.md#formats), choose the book's languages
+    and export again. PDF/A-2b alone does not add searchable text.
+
+??? question "My OCR language is missing."
+    In [Export](steps/export.md#text-recognition-ocr), choose **More languages ...**.
+    For an offline installation, copy the [language files](methods/ocr.md) to a
+    supported folder. The command line tool does not download them.
 
 ??? question "The text I copy from the PDF comes out in the wrong order."
     Set **Text layout** to **Single column** in the export and export again.

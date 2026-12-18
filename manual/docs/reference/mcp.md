@@ -7,8 +7,10 @@ follow and cancel processing runs. You can then ask the agent things like *"Proc
 scans in my folder Book and make a searchable PDF"* or *"Check pages 1 to 10 and fix the
 skew on page 4"*.
 
-The server doesn't process pages itself. It starts `scantailor-ocr-cli` for each action
-and reports what the tool reports.
+The optional server provides 11 tools over stdio. It checks paths, reads project XML
+for that check and calls `scantailor-ocr-cli` for project operations. Image processing
+and OCR run on the machine that hosts the CLI. The connected client receives the
+requested results, which can include filenames, settings and page images.
 
 ## What the agent can do
 
@@ -40,30 +42,63 @@ and reports what the tool reports.
 | Tool | Does |
 |---|---|
 | `run_start` | Starts a background run on a folder or an existing `.ScanTailor` project with the options of the command line tool, returning a `job_id`. |
-| `run_status` | Reports the progress of a running job or, when finished, its exit code and full report. |
-| `run_cancel` | Cancels a running job like ++ctrl+c++; completed pages keep their output and are saved. |
-
-## Safety
-
-- The server only touches folders you allow, given with `--allow-root` or by the
-  client. Every other path is refused.
-- It has no network access.
-- At most one run at a time by default (`--max-runs`), since each run already uses all
-  processor cores.
-- **Project locking:** Writing runs and saving relinks share the app's cross-process
-  lockfile (`<project>.ScanTailor.lock`). If a project is open in ScanTailor OCR (or
-  locked by another writing CLI process), the action is refused with exit code `6`.
-- **Non-destructive runs:** `run_start`, `project_apply_edits`, `project_modify_pages`,
-  and `project_relink` support `save_project=false` (a dry run via `--no-save` that
-  leaves the project file and regular output files untouched) and `save_as` (writing the
-  result to a new `.ScanTailor` file while leaving the source project untouched).
+| `run_status` | Returns progress, then the final state and exit code. Check the report when available or the error message if the run was refused. |
+| `run_cancel` | Requests cancellation. Poll `run_status` until the job finishes. Completed output files remain on disk. |
 
 ## Setting it up
 
-The server is in the folder `tools/mcp` of the source code and needs
-[uv](https://docs.astral.sh/uv/).
+Use the `tools/mcp` directory from the source repository and a matching
+[command line tool](command-line.md). The server is installed separately from
+the desktop application.
 
-- **Windows:** `scripts/setup/tasks/mcp.ps1` installs `uv` and the server if needed
-  and registers it in Claude Code, Claude Desktop, and Antigravity.
-- **Manual setup and full details:** see the server's
-  [README](https://github.com/2ndmax/scantailor-ocr/blob/master/tools/mcp/README.md).
+=== "Windows setup"
+
+    From the repository root in PowerShell, run
+
+    ```powershell
+    .\scripts\setup\setup.ps1 -Target mcp
+    ```
+
+    Steps 1–4 check the CLI, set up uv and install the server. Choose steps 5–7
+    for Claude Code, Claude Desktop or Antigravity. Step 9 shows the current status.
+
+=== "Other clients"
+
+    Configure a stdio server with [uv](https://docs.astral.sh/uv/) as the command.
+    Replace both example paths with absolute paths on your computer.
+
+    ```text
+    uv run --locked --directory /path/to/repo/tools/mcp scantailor-ocr-mcp --allow-root /path/to/books
+    ```
+
+    Set `SCANTAILOR_OCR_CLI` in the client's environment to the executable's full
+    path or make it available on `PATH`.
+
+## Allowed folders
+
+Repeat `--allow-root` for each location the server needs, including separate scan,
+output or export folders. Explicit roots take priority over client roots. If you omit
+them, the client must provide MCP roots before tools can work with files.
+
+When a project moves, `project_relink` can replace an old path with a destination
+inside an allowed folder. Try `save_project=false` first to check the replacements.
+
+## Check changes before saving
+
+1. Ask the assistant to inspect the saved project with `project_info` and show
+   a contact sheet for the pages of interest.
+2. To try an edit without saving the project, use `project_apply_edits` with
+   `save_project=false` and `last_step="margins"`. To produce trial TIFFs, use
+   `last_step="output"` with a separate `output_folder` inside an allowed root.
+3. Follow the returned `job_id` with `run_status`. Check the report and any failed
+   pages. A trial run leaves the saved project unchanged, so a new preview of that
+   project will still show its saved settings.
+4. To keep the edit, run it again with saving enabled. Use `save_as` to write
+   a separate project file. Compare the saved versions with `project_diff`.
+
+Close the project in the app before saving to the same file. A writing run or
+relink can return exit code `6` if another process holds the project lock.
+The server accepts one processing job at a time by default (`--max-runs`).
+
+See the [server README](https://github.com/2ndmax/scantailor-ocr/blob/master/tools/mcp/README.md)
+for client configuration examples and the full tool arguments.

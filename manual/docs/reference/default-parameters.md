@@ -47,9 +47,15 @@ in both places:
 
 ## Profiles and open projects
 
-Each project keeps its own copy of the start values. Changing the profile therefore
-doesn't change an open project. After **OK**, ScanTailor OCR asks whether the new values
-should also be used for the open project; pages added to it later then start with them.
+A project keeps its own start values. After you confirm changes with **OK**, the
+app asks whether to use the new defaults for the open project.
+
+- Choose **Yes** for pages added to the open project from now on.
+- Choose **No** to keep that project's start values and use the new defaults for
+  future projects only.
+
+Neither choice changes settings on existing pages. To update those, choose a page,
+adjust its settings in the relevant step and use **Apply to ...**.
 
 The settings of the whole project (compression, export formats, OCR languages, white on
 black detection) are taken from the profile when a project is created, and are stored in

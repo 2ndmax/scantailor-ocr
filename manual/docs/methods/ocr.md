@@ -32,22 +32,23 @@ The language model matters: German needs `deu` to read ä, ö, ü and ß correct
 in Fraktur needs a Fraktur model. Tick all languages that occur on the pages, but no
 more than necessary.
 
-The languages come from the
-[tessdata_best](https://github.com/tesseract-ocr/tessdata_best) collection, the most
-accurate models of the Tesseract project. English and German come with the program;
-**More languages ...** in the Export step downloads others. The collection also has
-**script** models, which cover all languages written in one script (for example
-Latin, Cyrillic or Fraktur).
+The Windows ZIP includes English and German data from
+[tessdata_best](https://github.com/tesseract-ocr/tessdata_best). On Linux the program
+also finds language packs installed by your distribution. See
+[Installation](../getting-started/installation.md) for package details.
 
-Language files are looked for:
+In **7 Export**, choose **More languages ...** to download additional models. Script
+models cover a writing system, such as Latin, Cyrillic or Fraktur. Select the models
+you need for this book under **Languages**.
 
-- next to the program,
-- in the user's application data folder (downloads go here),
-- in the folder named by the environment variable `TESSDATA_PREFIX`,
-- on Linux, in the folders of the system packages.
+For offline use, copy the `*.traineddata` files to one of the locations below.
+ScanTailor OCR checks these folders in order.
 
-You can also copy `*.traineddata` files there by hand, for example on a computer without
-internet.
+1. The `tessdata` folder next to the executable.
+2. The user's application data folder for downloaded languages.
+3. The folder specified by `TESSDATA_PREFIX`. Set it to the directory that directly
+   contains the files.
+4. On Linux, system locations including `/usr/share/tesseract-ocr/5/tessdata`.
 
 ## Getting good recognition
 
@@ -55,7 +56,8 @@ internet.
   text.
 - **Resolution:** letters should be at least about 20 pixels high. 300 DPI is enough for
   normal print, small print needs more. An output resolution of 600 DPI is a good choice.
-- Pages with **split output** are recognized on their black and white text layer.
+- For [mixed pages with a usable black and white foreground](compression.md#mixed-pages),
+  OCR reads that foreground separately from the pictures.
 - Straight lines help: use [Deskew](../steps/deskew.md) and, for curved pages,
   [Dewarping](dewarping.md).
 

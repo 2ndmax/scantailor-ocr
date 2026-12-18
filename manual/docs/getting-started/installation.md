@@ -1,28 +1,54 @@
 # Installation
 
-Ready-to-run versions are on the
-[releases page](https://github.com/2ndmax/scantailor-ocr/releases). All of them include
-text recognition (Tesseract) and the languages English and German.
+Open the [releases page](https://github.com/2ndmax/scantailor-ocr/releases) and
+expand **Assets** for the version you want. Choose the package for your system.
+The source archives contain the code and require a build.
 
 === "Windows"
 
-    1. Download the **ZIP file** for Windows.
-    2. Unpack it into a folder of your choice, for example `C:\Programs\ScanTailor OCR`.
-    3. Start `scantailor-ocr.exe`.
+    1. Download the 64-bit Windows ZIP.
+    2. Extract the entire archive, for example to `C:\Programs\ScanTailor OCR`.
+    3. Start `scantailor-ocr.exe`. The command line tool is `scantailor-ocr-cli.exe`
+       in the same folder.
 
-    The program is portable: it needs no installation. The command line tool
-    `scantailor-ocr-cli.exe` is in the same folder.
+    Keep the `tessdata` and `twain` folders with the program. They contain English
+    and German OCR data and the helpers for 32-bit and 64-bit TWAIN drivers.
+    Install the scanner manufacturer's driver before using
+    [direct scanning](../steps/import.md#scanner-windows).
 
-=== "Linux"
+=== "Debian / Ubuntu"
 
-    Two packages are available:
+    Download the `.deb` matching your system. In the download directory, substitute
+    the exact filename from the release for the example below.
 
-    - **.deb** for Debian, Ubuntu and their relatives. Install it with your package
-      manager or with `sudo apt install ./scantailor-ocr-<version>.deb`.
-    - **AppImage** for most other distributions. Make it executable
-      (`chmod +x scantailor-ocr-<version>-x86_64.AppImage`) and start it.
+    ```sh
+    sudo apt install ./scantailor-ocr_1.2.4_amd64.deb
+    ```
 
-    The command line tool is called `scantailor-ocr-cli`.
+    The package recommends `tesseract-ocr-eng` and `tesseract-ocr-deu`. If your
+    package manager skips recommended packages, install the ones you need separately.
+    Start `scantailor-ocr` from the application menu or use `scantailor-ocr-cli`
+    in a terminal.
+
+=== "Linux AppImage"
+
+    Download the x86-64 AppImage. Substitute the downloaded filename in these commands.
+
+    ```sh
+    chmod +x scantailor-ocr-1.2.4-x86_64.AppImage
+    ./scantailor-ocr-1.2.4-x86_64.AppImage
+    ```
+
+    This starts the graphical application. For command line use, extract the AppImage
+    in an empty directory and run the included CLI.
+
+    ```sh
+    ./scantailor-ocr-1.2.4-x86_64.AppImage --appimage-extract
+    ./squashfs-root/usr/bin/scantailor-ocr-cli --help
+    ```
+
+    The AppImage uses available OCR language files on your system. If a language is
+    missing, download it in the application before processing from the command line.
 
 ## First start
 
@@ -35,9 +61,10 @@ profiles and OCR languages once. The old files are kept.
 
 ## More OCR languages
 
-English and German come with the program. More languages can be downloaded inside the
-program, in the [Export](../steps/export.md#text-recognition-ocr) step with
-**More languages ...**.
+In [Export](../steps/export.md#text-recognition-ocr), select a format that needs
+text recognition. Tick the languages printed in the book. Use **More languages ...**
+to download missing models. Changing the interface language does not select an OCR
+language. For offline installation, see [OCR language files](../methods/ocr.md).
 
 ## Using it next to ScanTailor Advanced
 

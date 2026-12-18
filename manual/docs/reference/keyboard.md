@@ -20,7 +20,7 @@
 | ++v++ | 4 Select Content |
 | ++k++ | 5 Margins |
 | ++p++ | 6 Output |
-| ++f5++ | Scan a page (Windows, with a connected scanner), or reload the current page |
+| ++f5++ | Scan in [Import](../steps/import.md#scanner-windows) when a Windows scanner session is open and ready, or reload the current page |
 
 ## Pages
 

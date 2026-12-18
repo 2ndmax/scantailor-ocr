@@ -6,18 +6,18 @@ hide:
 
 # ScanTailor OCR Manual
 
-ScanTailor OCR turns raw scans of books and documents into clean pages and a
-**compact, searchable PDF**. You give it the images from your scanner; it straightens
-them, crops them, removes dirt and shadows, converts them to crisp black and white
-where that fits, recognizes the text and writes the PDF.
+Start with a folder of images or [scan directly on Windows](steps/import.md#scanner-windows).
+ScanTailor OCR can split facing pages, straighten text and remove shadows. Keep the
+cleaned pages as TIFF files, create a searchable PDF or export the recognized text
+as TXT, hOCR or ALTO.
 
 ![The main window of ScanTailor OCR with a page of Riemann's collected works](images/main-window.png){ .shot }
 
-## How it works in one sentence
+## From scans to a finished book
 
-A project goes through **seven steps**, one after the other. Each step does one job
-and shows you its result, so you can check and correct it before the next step
-builds on it.
+The first **six steps** prepare pages. Step 6 writes TIFF files to the output folder.
+In **7 Export**, choose which completed pages to include, set their order and select
+the file formats. You can return to an earlier step to correct a page at any time.
 
 <div class="steps" markdown>
 [**1 Import** <span>Scan, rotate, trim, import new scans</span>](steps/import.md)
@@ -31,7 +31,7 @@ builds on it.
 
 ## Where to start
 
-- **New to ScanTailor?** Read the [Quick Start](getting-started/quick-start.md). It takes
+- **New to ScanTailor?** Start with [Installation](getting-started/installation.md), then read the [Quick Start](getting-started/quick-start.md). It takes
   you from a folder of scans to a PDF in a few minutes, with the default settings.
 - **Want to understand a setting?** Every step has its own page under
   [The Steps](steps/index.md).

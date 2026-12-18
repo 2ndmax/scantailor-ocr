@@ -1,6 +1,7 @@
 # The Steps
 
-A project goes through seven steps. Each step works on the result of the one before.
+Steps 1–6 turn the original images into cleaned TIFF files. Stop at Output if
+those are all you need. Step 7 uses the processed pages for PDF and text export.
 
 | Step | Job | Typical work for you |
 |---|---|---|
@@ -10,7 +11,7 @@ A project goes through seven steps. Each step works on the result of the one bef
 | [4 Select Content](select-content.md) | Find the page and the text on it | Fix boxes that miss text or catch dirt |
 | [5 Margins](margins.md) | Margins, common page size, alignment | Set margins once |
 | [6 Output](output.md) | Black and white, cleanup, dewarping, pictures | Choose the color mode, check the result |
-| [7 Export](export.md) | PDF with text layer, TXT, hOCR, ALTO | Tick languages, click Export |
+| [7 Export](export.md) | PDF with optional text layer, TXT, hOCR, ALTO | Select pages, formats and OCR languages |
 
 ## Image steps and page steps
 

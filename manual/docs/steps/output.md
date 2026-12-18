@@ -237,8 +237,9 @@ files.
   crisp black text.
 - **Color foreground**: the text keeps its colors.
 
-The PDF export uses these layers to store mixed pages far more compactly: the text as a
-sharp black and white mask over a small picture. See
+For a compact PDF, choose **Black and white foreground** and process the page.
+The exporter can keep this mask sharp while compressing pictures at a lower resolution.
+With **Color foreground**, it uses the combined page image. See
 [Compression](../methods/compression.md#mixed-pages).
 
 ## TIFF Compression

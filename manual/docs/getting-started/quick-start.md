@@ -62,10 +62,13 @@ find in a long book.
 
 ## 3. Export the PDF
 
-Select step **7 Export**.
+Select step **7 Export**. Check the ticks and page order. If a page is gray or
+you changed it after processing, choose **Output missing and changed pages** first.
 
 1. Under **Formats**, keep **PDF** and **Text layer (searchable)** ticked.
-2. Under **Text Recognition (OCR)**, tick the language(s) of the book.
+2. Under **Text Recognition (OCR)**, tick the languages used in the book. If one
+   is missing, choose **More languages ...** to download it. For an image-only PDF,
+   clear **Text layer (searchable)** and leave the text formats unticked.
 3. Check the **Folder** and **File name** at the bottom.
 4. Click **Export**.
 

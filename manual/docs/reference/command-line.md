@@ -9,7 +9,12 @@ the same results.
 scantailor-ocr-cli [options] <folder or project file>
 ```
 
-The tool's messages use the language set in the app. `--help` lists all options.
+The tool's messages use the language set in the app. `--help` lists the application
+options, `--help-all` includes Qt options and `--version` prints the version.
+
+The examples assume the executable is on `PATH`. In PowerShell, from the extracted
+Windows ZIP folder, use `.\scantailor-ocr-cli.exe`. For the Linux AppImage, see
+[Installation](../getting-started/installation.md). Quote paths containing spaces.
 
 ## Modes
 
@@ -158,7 +163,31 @@ the same with the settings of the project alone.
 
 ## Examples
 
-Process a folder of scans at 400 DPI and export a PDF with text layer:
+### Check a project without changing it
+
+Inspect the first two pages, then draw a contact sheet with the margin overlays.
+The first command prints JSON. The second writes `sheet.png` and prints a JSON
+description of its tiles.
+
+```text
+scantailor-ocr-cli --project-info --pages 1-2 Book.ScanTailor
+scantailor-ocr-cli --render-contact-sheet sheet.png --preview-step margins --pages 1-2 Book.ScanTailor
+```
+
+To test processing without saving the project, stop at Margins and read the report.
+To examine the actual TIFFs, direct Output to a separate folder.
+
+```text
+scantailor-ocr-cli --no-save --last-step margins --report-file trial.json Book.ScanTailor
+scantailor-ocr-cli --no-save --last-step output --output-folder trial-output Book.ScanTailor
+```
+
+The report and trial files remain on disk. Use a fresh directory for each comparison.
+`--save-as` changes the project filename. It does not by itself isolate the output files.
+
+### Process and export
+
+Process a folder of scans at 400 DPI and export a PDF using the active profile:
 
 ```text
 scantailor-ocr-cli --dpi 400 --export-formats pdf C:\Scans\Book
@@ -194,20 +223,21 @@ scantailor-ocr-cli --relink --relink-prefix D:\Scans=E:\Scans --output-folder E:
 
 ## Checks before the run
 
-Everything that can be checked is checked **before** processing starts, so a long run
-isn't lost at its end: the project file and the report must be writable, the output and
-export folders writable or possible to create, and the OCR languages installed.
+The CLI checks the inputs and requested operations before processing. A missing
+language matters when the export needs OCR. Pages can still fail while being
+decoded or written, so check the exit code and the JSON report.
 
-The tool refuses what the app would ask about, instead of guessing:
+If the CLI refuses a run, check the following.
 
-- projects saved by ScanTailor Advanced or an older version (open and save them once in
-  the app),
-- images without a usable resolution (set it in the app, pass `--dpi` in folder mode,
-  pass `--dpi-fix`, or supply `imageEdits[].dpi` via `--apply`),
-- projects whose images or output folder are missing (relink them in the app or with
-  `--relink`),
-- OCR languages that aren't installed (the tool downloads nothing),
-- an export that would replace the project file or one of its images.
+- **Older project format.** Open a version 3 or 4 project in the app and
+  [save a converted copy](../getting-started/projects.md#projects-from-scantailor-advanced).
+- **Missing resolution.** Set the DPI in the app, pass `--dpi` in folder mode,
+  pass `--dpi-fix` or supply `imageEdits[].dpi` via `--apply`.
+- **Moved files.** Relink missing images or output paths in the app or with `--relink`.
+- **Missing OCR languages.** [Install the required models](../methods/ocr.md)
+  before starting the CLI. It does not download them.
+- **Conflicting filenames.** Choose an export name and folder that preserve the
+  project file and its source images.
 
 !!! warning "Concurrent access and project locking"
     ScanTailor OCR and `scantailor-ocr-cli` share an advisory cross-process lockfile
@@ -221,9 +251,9 @@ The tool refuses what the app would ask about, instead of guessing:
 
 ## Canceling
 
-++ctrl+c++ starts no further page and lets the pages already running finish. The pages
-done keep their output, and the project is saved with them. On Windows, ++ctrl+break++
-cancels the same way.
+Press ++ctrl+c++ to stop scheduling new pages. Work already in progress can finish.
+Completed output files remain on disk. A processing run saves the project unless
+you requested `--no-save`. On Windows, ++ctrl+break++ cancels the same way.
 
 ## Exit codes
 

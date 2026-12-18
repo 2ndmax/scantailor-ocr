@@ -9,7 +9,10 @@ A **project** is one book or document. It is saved as a single file ending in
 - the **start values** that new pages get.
 
 The images themselves are not copied into the project. They stay where they are; the
-project only refers to them.
+project only refers to them. When moving a book to another machine, take the
+source images with it. Copy the output folder too if you want to reuse the
+processed pages. Install any missing [OCR languages](installation.md#more-ocr-languages)
+on the destination machine.
 
 ## Creating a project
 
@@ -64,8 +67,8 @@ auto-saved only after you saved it once.
 
 ScanTailor OCR can scan directly from TWAIN scanners on Windows
 ([Scanner](../steps/import.md#scanner-windows)) or watch a folder and add each new scan
-to the project as soon as the scanning program has finished writing it. You can scan and
-process at the same time.
+after the scanning program has finished writing it. Scans that arrive in the watched
+folder during batch processing or export wait until you can edit the project again.
 
 Turn on folder watching in step **1 Import**, panel **Automatic Import** (**New Scans** on
 Windows), with **Watch folder** (**Watch folder for new scans**). **Change ...** chooses
@@ -78,7 +81,7 @@ go:
 | **Insert after selected page** | New scans follow the selected page, one after the other. They are renamed after it (`<page name>_<scan name>.tif`), so they also sort after it in the folder. Selecting another page continues there. |
 | **Replace selected page** | The next scan takes the place of the selected page(s). The old image is moved to a folder `replaced` next to it, and its output files are deleted. Useful to re-scan a bad page. |
 
-The project is saved after each scan. The import is off whenever a project is opened,
+The project is saved after each scan. Folder watching is off whenever a project is opened,
 so it never adds files by surprise. When you turn it on, images that are already in the
 folder but not in the project can be chosen once.
 
@@ -89,14 +92,19 @@ to **relink** the project when you open it. See [Relink](../reference/tools.md#r
 
 ## Projects from ScanTailor Advanced
 
-ScanTailor OCR opens projects of ScanTailor Advanced 1.1 and 1.2 and of older versions of
-ScanTailor OCR. Before it opens such a project, it tells you:
+ScanTailor OCR writes project file version **10**. It can also read versions **3**
+and **4**, used by ScanTailor Advanced 1.1 and 1.2. The graphical application asks
+before opening a project in either older format.
 
-- some settings are processed differently, so results can differ;
-- settings the old project doesn't have come from the active profile of the
-  [Default Parameters](../reference/default-parameters.md);
-- once the project is saved (also automatically), ScanTailor Advanced can no longer
+- Some settings are processed differently, so results can differ.
+- Settings the old project doesn't have come from the active profile of the
+  [Default Parameters](../reference/default-parameters.md).
+- Once the project is saved (also automatically), ScanTailor Advanced can no longer
   open it.
 
-It offers to make a **backup copy** first (`Book_BACKUP.ScanTailor` next to
+ScanTailor OCR offers to make a **backup copy** first (`Book_BACKUP.ScanTailor` next to
 `Book.ScanTailor`). The backup stays usable in ScanTailor Advanced.
+
+For command line processing, open the older project in the app first and save
+a converted copy under a new name. Use that copy with the
+[command line tool](../reference/command-line.md) or [MCP server](../reference/mcp.md).

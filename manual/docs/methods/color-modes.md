@@ -36,11 +36,10 @@ can be corrected on the *Picture Zones* tab. See
 [Picture Zones](../steps/output.md#picture-zones).
 
 !!! tip "Turn on split output for mixed pages"
-    With **Split output** (in *Output > Splitting*), the PDF stores a mixed page as two
-    layers: the text as a lossless black and white mask, the pictures as a small JPEG
-    underneath. Without it, the whole page is stored as one color image, which makes the
-    PDF much larger and the text less sharp. The [Export](../steps/export.md#quality)
-    step warns about mixed pages without split output.
+    Choose **Split output** and **Black and white foreground** in *Output > Splitting*.
+    The PDF can keep the text at full resolution while reducing the picture resolution.
+    Check [Quality](../steps/export.md#quality) before exporting and compare the
+    [compression settings](compression.md#mixed-pages) if the file is larger than expected.
 
 ## Detecting the color mode automatically
 

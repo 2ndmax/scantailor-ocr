@@ -26,10 +26,10 @@ PDF. Both settings apply to the whole project and have one part for each kind of
 | **LZW**, **Deflate**, **LZMA** | TIFF | Larger | Lossless general-purpose methods. |
 | **Deflate**, **None** | PDF | Much larger | Lossless. |
 
-!!! info "JBIG2 without the risk"
+!!! info "How ScanTailor OCR uses JBIG2"
     JBIG2 has a "symbol mode" that reuses similar-looking letters and can, in rare cases,
     swap one character for another (e.g. a 6 for an 8). ScanTailor OCR never uses it:
-    it only uses the lossless generic coding, so every pixel stays exactly as it is.
+    generic region coding preserves every pixel of the prepared black and white image.
 
 ## Color and grayscale pages
 
@@ -50,21 +50,30 @@ JPEG 2000 value is meant to look like the same JPEG value; 100 is lossless.
 Pages whose colors were reduced to a few (see
 [Reducing colors](color-modes.md#reducing-colors)) are stored best with **Deflate**: it
 is lossless and keeps the few colors exactly, which makes small, sharp files. JPEG and
-JPEG 2000 would convert the page to full color first, which blurs the color areas and
-often makes the file larger.
+JPEG 2000 convert the palette to full color first. This can increase file size,
+and lossy compression can soften the edges between colors.
 
 ## Mixed pages
 
 Without split output, a mixed page is one color image, and the PDF stores it as one:
 with JPEG the text gets blurred, with a lossless method the file gets very large.
 
-With **Split output** (in *Output > Splitting*), the PDF stores two layers:
+For a page with text and pictures, choose **Split output** and **Black and white
+foreground** in [Output](../steps/output.md). Process the page again. The PDF exporter
+can then compress the two parts independently.
 
-- the **text** as a lossless JBIG2 black and white mask, at full resolution, on top;
-- only the **picture area** of the background as JPEG underneath, at full, half or one
-  third of the output resolution (*Background layer*).
+- A full-resolution black and white mask holds the text. The default is lossless JBIG2.
+- The background stores the picture area. **Background layer** sets its resolution
+  to full, half or one third. The defaults are half resolution and JPEG quality 85
+  for ordinary color images. Palette images use the posterized-page settings.
 
-The text stays perfectly sharp, and the page is usually much smaller.
+The black and white mask is part of the page image. To search or copy words, also
+enable **Text layer (searchable)** in [Export](../steps/export.md#formats).
+
+If the foreground is in color or the layers are missing, stale or the wrong size,
+the exporter uses the main page image. Regenerate the page in Output after changing
+the splitting settings. See [PDF Compression](../steps/export.md#pdf-compression)
+for the available codecs.
 
 ## TIFF files in the output folder
 
@@ -83,5 +92,5 @@ the safe choice: the export can then decide about losses once, in the PDF.
 |---|---|---|
 | **Small PDF for reading** (the defaults) | lossless | JBIG2, JPEG at 85, background layer half |
 | **High quality** | lossless | JBIG2, JPEG 2000 at 90 or more |
-| **Archive, lossless** | lossless | JBIG2, JPEG 2000 at 100 or Deflate, PDF/A-2b |
+| **Archive, lossless** | lossless | JBIG2, JPEG 2000 at 100 or Deflate, full-resolution background, PDF/A-2b |
 | **Very old PDF readers** | lossless | CCITT G4, JPEG |
