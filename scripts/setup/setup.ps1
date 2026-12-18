@@ -82,35 +82,46 @@ $status = {
         (& $fmt 'WSL & Linux tools'      (Test-WslReady)         'Ubuntu / GCC / Clazy / Valgrind')
         (& $fmt 'Overview tools'         (Test-OverviewReady)    'graphify / clang-uml')
         (& $fmt 'MCP server'             (Test-McpReady)         'uv / tools\mcp\.venv')
+        ''
+        'Indented choices are available after opening a setup area.'
     )
 }
 
 $menu = @(
     @{ Group = 'Core build'
-       Title = 'Windows build environment (Visual Studio, Git, vcpkg, first build)'
+       Title = 'Windows build environment'
        Done  = { Test-BuildReady }
+       Preview = @('Visual Studio', 'Git + GitHub CLI', 'vcpkg + libraries', 'VCPKG_ROOT', 'Build ScanTailor OCR')
        Run   = { Invoke-SubSetup $targets.windows } }
 
     @{ Group = 'Code analysis'
-       Title = 'Windows analysis tools (Clang, ASan/Fuzzer, cppcheck, cdb)'
+       Title = 'Windows analysis tools'
        Done  = { Test-WinAnalysisReady }
+       Preview = @('Clang, ASan, Fuzzer + .NET SDK', 'cppcheck', 'EDG setup', 'WSL setup', 'cdb debugger')
+       PreviewExtra = '9) Run readiness'
        Run   = { Invoke-SubSetup $targets.analysis } }
     @{ Group = 'Code analysis'
        Title = 'EDG C++ front end (needs .NET SDK from step 2)'
        Done  = { Test-EdgReady }
+       Preview = @('Requirements', 'Get EDG + SoftFloat', 'Build both', 'EDG_ROOT', 'Verify compiler')
        Run   = { Invoke-SubSetup $targets.edg } }
     @{ Group = 'Code analysis'
-       Title = "WSL ($WslDistro), GCC, Clazy & Valgrind"
+       Title = "WSL and Linux analysis tools"
        Done  = { Test-WslReady }
+       Preview = @('Enable WSL', $WslDistro, 'Build packages', 'Clazy + Valgrind', 'Clang + LLVM', 'Verify tools')
        Run   = { Invoke-SubSetup $targets.wsl } }
 
     @{ Group = 'Additional tools'
-       Title = 'Overview diagrams (uv, graphify, clang-uml, Graphviz)'
+       Title = 'Overview diagrams'
        Done  = { Test-OverviewReady }
+       Preview = @('uv', 'uv directories', 'graphify', 'Claude Code skill', 'clang-uml', 'Graphviz')
+       PreviewExtra = '9) Tool versions'
        Run   = { Invoke-SubSetup $targets.overview } }
     @{ Group = 'Additional tools'
-       Title = 'MCP server (uv, tools\mcp, Claude / Antigravity config)'
+       Title = 'MCP server'
        Done  = { Test-McpReady }
+       Preview = @('Check CLI', 'uv', 'uv directories', 'Server packages', 'Claude Code', 'Claude Desktop', 'Antigravity')
+       PreviewExtra = '9) Server status'
        Run   = { Invoke-SubSetup $targets.mcp } }
 )
 

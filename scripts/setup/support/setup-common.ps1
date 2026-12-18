@@ -221,6 +221,7 @@ function Invoke-StepMenu([string]$Title, [object]$Info, [object[]]$Steps, [int[]
             $pad = if ($step.Indent) { '  ' * [int]$step.Indent } else { '' }
             $mark = if (-not $step.Done) { '' } elseif (& $step.Done) { '  [done]' } else { '  [missing]' }
             Write-Host ("  {0}{1,2}  {2}{3}" -f $pad, ($i + 1), $step.Title, $mark)
+            if ($step.Preview) { Write-MenuPreview $step.Preview -Extra $step.PreviewExtra }
         }
         if ($Extra.Count) { Write-Host '' }
         foreach ($item in $Extra) { Write-Host ("  {0,2}  {1}" -f $item.Key, $item.Title) }

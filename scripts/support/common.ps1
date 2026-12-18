@@ -22,6 +22,26 @@ if (-not $env:VCPKG_ROOT) {
     $env:VCPKG_ROOT = [Environment]::GetEnvironmentVariable('VCPKG_ROOT', 'User')
 }
 
+# Keep short choices together when a preview wraps onto another line.
+function Write-MenuPreview([string[]]$Items, [int]$First = 1, [string]$Extra = '') {
+    if (-not $Items) { return }
+    $width = $Host.UI.RawUI.WindowSize.Width
+    if ($width -le 0) { $width = 90 }
+    $indent = '        '
+    $line = $indent
+    $choices = for ($i = 0; $i -lt $Items.Count; $i++) { '{0}) {1}' -f ($First + $i), $Items[$i] }
+    foreach ($choice in (@($choices) + $Extra)) {
+        if (-not $choice) { continue }
+        if ($line.Length -gt $indent.Length -and $line.Length + 3 + $choice.Length -ge $width) {
+            Write-Host $line -ForegroundColor DarkGray
+            $line = $indent
+        }
+        if ($line.Length -gt $indent.Length) { $line += '   ' }
+        $line += $choice
+    }
+    Write-Host $line -ForegroundColor DarkGray
+}
+
 # Sets $Vs to the newest Visual Studio (or Build Tools) with the C++ tools, and the folders of its
 # CMake, Ninja and LLVM tools. Called again by the setup after installing Visual Studio.
 function Find-VisualStudio {

@@ -69,6 +69,7 @@ $entries = @(
        Script = "$PSScriptRoot\windows\msvc-analyze.ps1"; Log = '01-msvc-analyze.log'
        Ready = { [bool]$Vs }; SupportsSkipBuild = $false }
     @{ Id = 'clang-tidy'; Group = 'Static analysis (Windows)'; Indent = 0
+       Preview = @('Standard (.clang-tidy)', 'Extended (extra bug and clarity checks)')
        Title = 'clang-tidy (uses MSVC analyze build)'
        Script = "$PSScriptRoot\windows\clang-tidy.ps1"; Log = '02-clang-tidy.log'
        Ready = { [bool]($Vs -and (Test-Path "$LlvmBin\clang-tidy.exe")) }; SupportsSkipBuild = $false }
@@ -119,10 +120,12 @@ $entries = @(
        Script = "$PSScriptRoot\wsl\tsan.ps1"; Log = '13-tsan-tests.log'; BuildLog = '13-tsan-build.log'
        Ready = { Test-UbuntuPackages }; SupportsSkipBuild = $true }
     @{ Id = 'clazy'; Group = 'Linux / WSL analysis'; Indent = 0
+       Preview = @('Standard (levels 0 + 1)', 'Extended (adds level 2)')
        Title = 'Clazy (Qt 6 static analyzer)'
        Script = "$PSScriptRoot\wsl\clazy.ps1"; Log = '14-clazy.log'
        Ready = { (Test-UbuntuPackages) -and (Test-UbuntuAnalysisPackages) }; SupportsSkipBuild = $false }
     @{ Id = 'valgrind'; Group = 'Linux / WSL analysis'; Indent = 0
+       Preview = @('Standard', 'Detailed (track origins of uninitialized values)')
        Title = 'Valgrind Memcheck (uninit reads & leaks)'
        Script = "$PSScriptRoot\wsl\valgrind.ps1"; Log = '15-valgrind-tests.log'; BuildLog = '15-valgrind-build.log'
        Ready = { (Test-UbuntuPackages) -and (Test-UbuntuAnalysisPackages) }; SupportsSkipBuild = $true }
@@ -198,11 +201,15 @@ if ($Run.Count -gt 0 -or $Group -or $Merge) {
     exit $rc
 }
 
-# Interactive menu.
+# Interactive menu. Read the same target order and durations as the fuzz submenu.
+. "$PSScriptRoot\support\fuzz-options.ps1"
+$fuzzChoices = @('All targets') + @($targets | ForEach-Object { $_.Name -replace '^fuzz_', '' -replace '_', ' ' })
+$durations = @($minuteChoices | ForEach-Object { "$_ min" }) + 'Other (1-1440 min)'
 while ($true) {
     Write-Host ''
     Write-Host 'ScanTailor OCR - Code Analysis' -ForegroundColor Cyan
     Write-Host "Results folder: $OutDir"
+    Write-Host 'Indented choices open for individual runs. Multiple runs use defaults.'
     $lastGroup = $null
     for ($i = 0; $i -lt $entries.Count; $i++) {
         $e = $entries[$i]
@@ -217,6 +224,11 @@ while ($true) {
         $label = ("{0}{1}" -f $pad, $e.Title).PadRight(52)
         $color = if ($state -eq 'ready') { 'Gray' } else { 'DarkYellow' }
         Write-Host ("  {0,2}  {1} [{2,-7}]  {3}" -f ($i + 1), $label, $state, $last) -ForegroundColor $color
+        if ($e.Preview) { Write-MenuPreview $e.Preview }
+        if ($e.Id -eq 'fuzz') {
+            Write-MenuPreview $fuzzChoices -First 0
+            Write-MenuPreview $durations -Extra "(per target, default $defaultMinutes min)"
+        }
     }
     Write-Host ''
     Write-Host '  Groups & actions' -ForegroundColor DarkCyan
