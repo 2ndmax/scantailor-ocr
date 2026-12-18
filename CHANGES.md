@@ -1,7 +1,8 @@
 # Changes compared to ScanTailor Advanced 1.2.1
 
 This list also serves as the notice of modifications required by the GPL. It is ordered by
-topic, not by version.
+topic and covers the current source tree, including changes since the v1.2.4 tag.
+The application version and project file versions are defined in [version.h.in](version.h.in).
 
 ## Name, version and project files
 
@@ -181,6 +182,9 @@ topic, not by version.
   **Resolution**, **Color**, **Area** presets and millimeter `X`/`Y`/`W`/`H` fields, an
   interactive **Preview ...** dialog, optional **Show scanner dialog**, **Scan** (`F5`), and
   lossless LZW-compressed TIFF output inserted according to the placement mode in **New Scans**.
+* Scanner discovery and scan sessions have separate handlers. The GUI checks whether a
+  scanner command is available before starting it. The helpers use nlohmann/json for
+  requests. Windows tests cover request decoding and the helper protocol.
 * **Insert after selected page:** each new scan is inserted after the previous one and renamed
   `<anchor name>_<scan name>.tif`. **Replace selected page:** the next scan takes
   the place of the selected page(s), its settings and output files are dropped, and the old
@@ -223,6 +227,8 @@ topic, not by version.
   existing projects keep their own.
 * Switching from an image step to a page step selects only the first half of a single selected
   scan.
+* Page splitting and previews use the same geometry calculations. A trim set in Import
+  is preserved when a scan is split into pages.
 
 ## Deskew and Import options
 
@@ -420,6 +426,12 @@ topic, not by version.
   converts the values instead of reinterpreting them.
 * Lists, number fields and sliders change by the mouse wheel only after they were clicked;
   otherwise the wheel scrolls the panel, so scrolling no longer changes settings by accident.
+* Profile and page editors share controls for rotation, splitting, deskew, content
+  detection, margins, binarization and output filters. Profile alignment is restored
+  when switching between scaling and disabled alignment. Editing one layout dimension
+  preserves the others. The filter dialogs share the page selection controls used to
+  apply settings to multiple pages.
+* Thumbnail scrolling callbacks are disconnected before the scene is destroyed.
 
 ## Error reporting and fixes
 
@@ -677,34 +689,61 @@ ScanTailor Advanced.
   and a wrong row stride in the 8-connected fill is fixed.
 * **Faster grayscale conversion and histograms** of 32-bit color images with identical output.
 
+## Processing and project architecture
+
+* `ProjectSession` handles project lifecycle, relinking and page changes for the GUI
+  and CLI. `WorkspaceState` tracks the open project and its processing and import state.
+  Separate controllers handle automatic import, page operations, processing and export.
+* `StageSequence` coordinates the six filters and their cache queries. `PageProcessor`
+  runs the processing steps in order. These replace the old chains of processing and
+  cache tasks. Tests compare page geometry from regular processing and cache queries.
+* Project reports and JSON edits share field definitions and enum spellings.
+  The CLI resolves selectors and validates edits against the prepared page layout
+  before committing the changes.
+* The Output filter keeps settings and cached results in a single record per page.
+  `OutputRenderPlan` supplies the rendering and cache checks. `OutputGenerator` receives
+  the values it needs independently of the project settings store and page identity.
+  Loading existing output, writing layers and recording cache metadata are separate
+  from image generation.
+* Export uses a shared page model for order, selection and thumbnails. Page preparation,
+  output paths and export coordination are separate, with common checks for output
+  collisions. The GUI and CLI share page processing and export code.
+
 ## Build and tests
 
 How to build, test and check the code is described in [BUILDING.md](BUILDING.md),
 [TESTING.md](TESTING.md) and [scripts/README.md](scripts/README.md); this section only lists
 what changed.
 
-* Qt 5 is no longer supported; the program needs Qt 6.4 or later. Windows is built with MSVC
-  and vcpkg using the Ninja generator. CMake checks which compression schemes libtiff supports.
+* The project requires CMake 3.24 or newer, C++17 and Qt 6.4 or later. Windows builds
+  use MSVC and vcpkg using the Ninja generator. CMake checks which compression schemes libtiff supports.
   The `update_translations` target works with Qt 6 again. Tesseract is required; there is no
   build without text recognition.
 * Packages: a portable Windows ZIP (made by `scripts\release\package-windows.ps1`), a .deb and
   an AppImage, all with OCR. The AppImage is named after the version like the other two, without
-  the "v" of the tag (`scantailor-ocr-1.2.0-x86_64.AppImage`). The Flatpak, the MXE cross-build
+  the "v" of the tag (`scantailor-ocr-<version>-x86_64.AppImage`). The Flatpak, the MXE cross-build
   script, RPM packaging and upstream's second workflow were removed.
 * All packages include the license texts of the parts under the Apache License 2.0 and of the
   bundled libraries, and say where the source code of Qt is; the About window names these parts.
-* Workflows: the release workflow builds the packages and attaches them to the release, the
-  shipped OCR languages checked against SHA-256. CI builds and tests on Linux and Windows and
-  checks the formatting with clang-format and ruff. CodeQL analyzes both C++ (Linux/Windows) and
-  Python (`tools/mcp` and scripts), and a manual macOS analysis build checks Apple Clang warnings
-  and ASan/UBSan on Apple Silicon.
-* Scripts in `scripts\setup` set up a Windows machine, from Visual Studio to the finished build
-  and the tools of the analysis. Scripts in `scripts\analysis` check the code with several
-  compilers, static analysis (including `-DENABLE_CODE_ANALYSIS=ON`, Clazy and GCC `-fanalyzer`),
-  sanitizers (ASan/UBSan/TSan/LSan/Valgrind), LLVM/pytest coverage, and Application Verifier and
-  Verifier and merge their findings. Scripts in `scripts\overview` draw overviews of the code: a
-  graph with graphify, class and sequence diagrams with clang-uml and the targets of the build
-  with `cmake --graphviz`.
+* The release workflow packages Windows and Linux builds and verifies the shipped OCR
+  languages against SHA-256 hashes. The Windows build uses `scripts\release\fetch-dtwain.ps1`
+  and `fetch-nlohmann-json.ps1`. The DTWAIN script checks the extracted headers individually
+  so changes to the archive container do not invalidate identical files.
+* CI builds and tests the application and MCP server on Ubuntu and Windows. The lint
+  workflow checks changed C++ files with clang-format 22.1.3 and the MCP server with
+  Ruff. CodeQL covers C++ and Python. The manual macOS workflow uses the `xcode-27`
+  Apple Silicon runner for a Release build with extra warnings and a separate
+  RelWithDebInfo build with ASan and UBSan.
+* [Setup](scripts/README.md), [analysis](scripts/analysis/README.md) and
+  [overview](scripts/overview/README.md) have separate PowerShell menus. Their entries
+  show available options and use the same numbers as their logs. Analysis combines
+  Windows checks (01–11) and WSL checks (12–16) and can merge findings into CSV and
+  Markdown. The overview menu runs graphify, clang-uml and CMake dependency graphs.
+* `scripts\analysis\windows\output-regression.ps1` renders a project or a page subset
+  in a fresh directory and compares TIFF hashes and output settings with a reference.
+* MSVC fuzz builds embed debug information in RelWithDebInfo to avoid the C1902
+  program database error. GCC compatibility fixes cover settings descriptors and
+  the shared dialog for applying filter settings.
 * **Fuzzing:** `-DBUILD_FUZZERS=ON` builds libFuzzer targets for the image readers, project and
   profile files, image encoders, CLI/page-spec parsers, the edit applier, the preview renderer,
   differential `imageproc` checks, the processing of a page, the Output step and the PDF export. The
@@ -717,8 +756,7 @@ what changed.
   Output step, the command line tool, the MCP server (`pytest` + `mypy`), headless Qt dialogs/UI
   interaction (`qt_tests`), and an **end-to-end test** that runs all six steps and the PDF export
   on scans drawn in the test.
-* For the end-to-end test and the command line tool, the chain of the steps, creating and
-  opening a project and the page list of the export moved from the main window into the core
-  of the program, without a change in behavior. The steps read their settings from the project
-  file without their options panels, which are created on first use, so the core runs without a
-  window. A new project reads the profile only once.
+* The core loads project settings and profiles without constructing GUI panels.
+  The GUI creates the panels on first use. Tests cover profile and project XML
+  compatibility, selectors and JSON edits, image processing, cache behavior and
+  the GUI's response to project changes.
