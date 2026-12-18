@@ -69,14 +69,14 @@ function Find-Cppcheck {
     return $null
 }
 
-# cdb.exe of the "Debugging Tools for Windows" of the Windows SDK (run 12), or $null.
+# cdb.exe of the "Debugging Tools for Windows" of the Windows SDK (run 10), or $null.
 function Find-Cdb {
     $cdb = "${env:ProgramFiles(x86)}\Windows Kits\10\Debuggers\x64\cdb.exe"
     if (Test-Path $cdb) { return $cdb }
     return $null
 }
 
-# Application Verifier (run 12): part of Windows 11, otherwise of the Windows SDK. $null if missing.
+# Application Verifier (run 10): part of Windows 11, otherwise of the Windows SDK. $null if missing.
 function Find-AppVerif {
     $appverif = "$env:SystemRoot\System32\appverif.exe"
     if (Test-Path $appverif) { return $appverif }

@@ -6,21 +6,21 @@
   Offers the tools in a menu; each step can be run on its own, 0 runs all of them in order, 9
   shows for every analysis run whether its tools are there:
     1. Visual Studio components, added with the Visual Studio Installer: "C++ Clang Compiler for
-       Windows" (clang-cl and the sanitizer runtime, runs 07 and 09), "C++ AddressSanitizer"
-       (stl_asan.lib, which the MSVC standard library asks for under ASan, run 09; libFuzzer and
-       ASan of MSVC, run 10) and the .NET
+       Windows" (clang-cl and the sanitizer runtime, runs 07 and 08), "C++ AddressSanitizer"
+       (stl_asan.lib, which the MSVC standard library asks for under ASan, run 08; libFuzzer and
+       ASan of MSVC, run 09) and the .NET
        Framework 4.8.1 SDK (run 04).
     2. cppcheck (run 03), installed with winget into its standard folder C:\Program Files\Cppcheck.
     3. EDG (run 04): installs nothing itself, but starts the separate script tasks\edg.ps1
        with its own menu.
-    4. WSL with Ubuntu and Linux analysis tools (runs 08, 13, 14, 15): installs nothing itself,
+    4. WSL with Ubuntu and Linux analysis tools (runs 12, 13, 14, 15, 16): installs nothing itself,
        but starts the separate script tasks\wsl.ps1 with its own menu.
-    5. The debugger cdb (run 12), from the "Debugging Tools for Windows" of the Windows SDK. The
+    5. The debugger cdb (run 10), from the "Debugging Tools for Windows" of the Windows SDK. The
        Visual Studio Installer installs the SDK without them and cannot add them; the SDK's own
        setup, kept in the Package Cache, can: this step opens it to change the installation.
        Application Verifier itself comes with Windows 11.
   clang-tidy (run 02) comes with Visual Studio itself; the build itself is set up by
-  windows.ps1. The output also goes to logs\analysis.log.
+  windows.ps1. The output also goes to logs\02-setup-analysis.log.
 
     powershell -ExecutionPolicy Bypass -File scripts\setup\tasks\analysis.ps1
 
@@ -38,8 +38,8 @@ param(
 . "$PSScriptRoot\..\support\setup-common.ps1"
 $Unattended = $Steps.Count -gt 0
 $AssumeYes = [bool]$Yes
-$log = "$LogDir\analysis.log"
-New-Log $log 'setup: analysis tools' -KeepPrevious
+$log = "$LogDir\02-setup-analysis.log"
+New-Log $log 'setup 2: analysis tools' -KeepPrevious
 
 $ClangComponent = 'Microsoft.VisualStudio.Component.VC.Llvm.Clang'
 $AsanComponent = 'Microsoft.VisualStudio.Component.VC.ASAN'
@@ -54,7 +54,7 @@ function Test-ClangRuntime {
 # The MSVC standard library links stl_asan.lib when built with ASan; it comes with the
 # component "C++ AddressSanitizer", not with the Clang compiler.
 function Test-StlAsan { return [bool]($Vs -and (Test-Path "$Vs\VC\Tools\MSVC\*\lib\x64\stl_asan.lib")) }
-# libFuzzer of MSVC (run 10), from the same component.
+# libFuzzer of MSVC (run 09), from the same component.
 function Test-MsvcFuzzer {
     return [bool]($Vs -and (Test-Path "$Vs\VC\Tools\MSVC\*\lib\x64\clang_rt.fuzzer_MD-x86_64.lib"))
 }

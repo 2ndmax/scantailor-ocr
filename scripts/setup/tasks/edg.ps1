@@ -53,7 +53,7 @@ param(
 . "$PSScriptRoot\..\support\setup-common.ps1"
 $Unattended = $Steps.Count -gt 0
 $AssumeYes = [bool]$Yes
-$log = "$LogDir\edg.log"
+$log = "$LogDir\03-setup-edg.log"
 
 # The versions this setup was made and tested with (2026-10-27).
 $EdgUrl = 'https://github.com/edgcpp/compiler.git'

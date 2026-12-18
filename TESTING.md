@@ -292,7 +292,7 @@ Besides the tests, the scripts in `scripts\analysis` check the code on Windows w
 compilers, analysis tools, sanitizers and Application Verifier, and merge their findings into one
 table; [scripts/analysis/README.md](scripts/analysis/README.md) describes each run.
 
-Fuzzing (run 10) builds the fuzz targets of `src/fuzz` with `-DBUILD_FUZZERS=ON` in a build
+Fuzzing (run 09) builds the fuzz targets of `src/fuzz` with `-DBUILD_FUZZERS=ON` in a build
 folder of its own (`build-fuzz`; the option leaves out the program, the tests and the dev
 tools) and runs them for a chosen time, e.g. one target for one minute:
 
@@ -300,7 +300,7 @@ tools) and runs them for a chosen time, e.g. one target for one minute:
 powershell -ExecutionPolicy Bypass -File scripts\analysis\windows\fuzz.ps1 -Only fuzz_page_output -Minutes 1
 ```
 
-Inputs that make a target fail go to `scripts\analysis\results\10-fuzz\<target>\findings`.
+Inputs that make a target fail go to `scripts\analysis\results\09-fuzz\<target>\findings`.
 Fuzzing is not part of the CI: it needs minutes to hours per target.
 
 ## Output regression on Windows

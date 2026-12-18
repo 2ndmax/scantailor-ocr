@@ -1,12 +1,12 @@
 <#
 .SYNOPSIS
-  Run 09: UndefinedBehaviorSanitizer (UBSan) together with AddressSanitizer (ASan).
+  Run 08: UndefinedBehaviorSanitizer (UBSan) together with AddressSanitizer (ASan).
 
 .DESCRIPTION
   Builds with clang-cl and -fsanitize=address,undefined (RelWithDebInfo, so the stack traces have
   function names), then
-    a) runs all test programs                                    -> 09-ubsan-tests.log
-    b) lets the two command-line dev tools process real scans    -> 09-ubsan-tools.log
+    a) runs all test programs                                    -> 08-ubsan-tests.log
+    b) lets the two command-line dev tools process real scans    -> 08-ubsan-tools.log
   The sanitizer reports are in the stderr sections of the logs: UBSan as "runtime error: ..."
   with file:line, ASan as "ERROR: AddressSanitizer: ...", both with stack traces. The programs
   keep running after a report, so all findings of a program are collected.
@@ -109,20 +109,20 @@ if ($Images) { $intro += "Afterwards the dev tools process the scans in $Images.
 else { $intro += 'The dev tools on real scans are skipped: pass -Images <folder> for them.' }
 $intro += "Build directory: $BuildDir"
 $freshDir = if ($SkipBuild) { '' } else { $BuildDir }
-if (-not (Confirm-Run 'Analysis: sanitizers ASan and UBSan' $intro "$OutDir\09-ubsan-*.log" $freshDir)) {
+if (-not (Confirm-Run 'Analysis: sanitizers ASan and UBSan' $intro "$OutDir\08-ubsan-*.log" $freshDir)) {
     Write-Host 'Not started.'
     exit 1
 }
 
 # --- Build ---------------------------------------------------------------------------------------
 if (-not $SkipBuild) {
-    $log = "$OutDir\09-ubsan-build.log"
+    $log = "$OutDir\08-ubsan-build.log"
     $savedBuildEnv = Save-EnvVars @('CFLAGS', 'CXXFLAGS', 'LDFLAGS')
     try {
         $env:CFLAGS = $flags
         $env:CXXFLAGS = $flags
         $env:LDFLAGS = $ldflags
-        New-Log $log '09: UBSan + ASan build with clang-cl (RelWithDebInfo)' ($header + @(
+        New-Log $log '08: UBSan + ASan build with clang-cl (RelWithDebInfo)' ($header + @(
             "# Build directory: $BuildDir"
             "# LDFLAGS env: $ldflags"
         ) + (Get-ToolVersions))
@@ -231,7 +231,7 @@ function Invoke-Logged([string]$Log, [string]$Exe, [string]$ArgLine, [int]$Timeo
     Add-LogLine $Log "# Exit code: $($res.ExitCode)"
     $ran = (-not $IsTest) -or (Test-TestSummary "$stdout`n$stderr")
     if (-not $ran) { Add-LogLine $Log "# NOT RUN: $Exe printed no test summary; it stopped before or during its tests." }
-    # Not "# End:": that line is written once, at the end of the run (run 90 checks it).
+    # Not "# End:": that line is written once, at the end of the run (merge-findings.ps1 checks it).
     Add-LogLine $Log "# Program end: $(Get-Stamp)"
     $reports = ([regex]::Matches($stderr, 'runtime error:|ERROR: AddressSanitizer')).Count
     Write-Host ("Running {0} ... exit code {1}, {2} sanitizer reports, {3:hh\:mm\:ss}" -f $Exe, $res.ExitCode, $reports, $clock.Elapsed)
@@ -239,8 +239,8 @@ function Invoke-Logged([string]$Log, [string]$Exe, [string]$ArgLine, [int]$Timeo
 }
 
 # --- a) Tests ------------------------------------------------------------------------------------
-$log = "$OutDir\09-ubsan-tests.log"
-New-Log $log '09: UBSan + ASan, all test programs (QT_QPA_PLATFORM=offscreen)' $header
+$log = "$OutDir\08-ubsan-tests.log"
+New-Log $log '08: UBSan + ASan, all test programs (QT_QPA_PLATFORM=offscreen)' $header
 foreach ($t in $BoostTestPrograms) {
     Invoke-Logged $log $t '--log_level=test_suite' 60 -IsTest
 }
@@ -255,9 +255,9 @@ Invoke-Logged $log 'qt_tests.exe' "-o `"$qtResults\qt_tests.txt,txt`"" 60 -IsTes
         Write-RunEnd 0 @("Log: $log")
     } else {
         $testLog = $log
-        $log = "$OutDir\09-ubsan-tools.log"
+        $log = "$OutDir\08-ubsan-tools.log"
         $tools = New-DevToolInput $Images $BuildDir
-        New-Log $log '09: UBSan + ASan, dev tools binarization_compare and color_detect on real scans' ($header + $tools.Header)
+        New-Log $log '08: UBSan + ASan, dev tools binarization_compare and color_detect on real scans' ($header + $tools.Header)
         foreach ($c in $tools.Calls) { Invoke-Logged $log $c.Exe $c.Args 120 }
         Add-LogLine $log "# End: $(Get-Stamp)"
         Write-RunEnd 0 @("Logs: $testLog", "      $log")

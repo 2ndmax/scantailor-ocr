@@ -24,7 +24,7 @@ function Assert-Run01([string]$BuildDir) {
     }
 }
 
-# clang-cl.exe of Visual Studio, for the runs 07 and 09.
+# clang-cl.exe of Visual Studio, for the runs 07 and 08.
 function Get-ClangCl {
     $clang = "$LlvmBin\clang-cl.exe"
     if (-not (Test-Path $clang)) {
@@ -61,7 +61,7 @@ function Get-StdSwitches([string]$BuildDir) {
         Group-Object | ForEach-Object { "$($_.Name) x$($_.Count)" }) -join ', '
 }
 
-# --- Shared by the runs that start the test programs and dev tools (09, 12) -----------------------
+# --- Shared by the runs that start the test programs and dev tools (08, 10) -----------------------
 
 # The Boost.Test programs; qt_tests is started on its own, as it writes its results into files.
 $BoostTestPrograms = 'foundation_tests.exe', 'math_tests.exe', 'imageproc_tests.exe', 'core_tests.exe'

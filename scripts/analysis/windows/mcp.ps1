@@ -1,12 +1,12 @@
 <#
 .SYNOPSIS
-  Run 17: Python MCP server (tools\mcp) - runs ruff lint, ruff format check, optional mypy, and
+  Run 11: Python MCP server (tools\mcp) - runs ruff lint, ruff format check, optional mypy, and
   pytest (unit + CLI integration tests) against scantailor-ocr-cli.exe.
 
 .DESCRIPTION
   Uses the virtual environment created by scripts\setup\tasks\mcp.ps1 (tools\mcp\.venv) and
   scantailor-ocr-cli.exe (from -Cli, SCANTAILOR_OCR_CLI, or build\scantailor-ocr-cli.exe).
-  Writes all output to 17-mcp.log (picked up by merge-findings.ps1).
+  Writes all output to 11-mcp.log (picked up by merge-findings.ps1).
 
     powershell -ExecutionPolicy Bypass -File scripts\analysis\windows\mcp.ps1
 
@@ -47,7 +47,7 @@ if (-not $cliExe -or -not (Test-Path -LiteralPath $cliExe -PathType Leaf)) {
     throw 'scantailor-ocr-cli.exe not found: build the project first or pass -Cli.'
 }
 
-$log = Join-Path $OutDir '17-mcp.log'
+$log = Join-Path $OutDir '11-mcp.log'
 $intro = @(
     'Runs ruff (lint + format check), optional mypy, and pytest (unit + CLI integration tests)'
     'for the Python MCP server in tools\mcp.'
@@ -62,7 +62,7 @@ New-Item -ItemType Directory -Force $OutDir | Out-Null
 $pyVer = (& $python --version 2>&1 | Select-Object -First 1)
 $ruffVer = (& $ruff --version 2>&1 | Select-Object -First 1)
 $pytestVer = (& $pytest --version 2>&1 | Select-Object -First 1)
-New-Log $log '17: Python MCP server (ruff + pytest)' @(
+New-Log $log '11: Python MCP server (ruff + pytest)' @(
     "# Directory: $mcpDir"
     "# Python: $pyVer"
     "# Ruff: $ruffVer"

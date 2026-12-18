@@ -20,7 +20,7 @@
     5. Coverage tools: Clang and LLVM (llvm-profdata, llvm-cov), as listed in
        support\ubuntu-coverage-packages.txt (needed for the WSL code coverage run).
     6. Check: verifies GCC with UBSan/ASan, GCC with TSan, Clazy, Valgrind and Clang/LLVM.
-  The output also goes to logs\wsl.log.
+  The output also goes to logs\04-setup-wsl.log.
 
     powershell -ExecutionPolicy Bypass -File scripts\setup\tasks\wsl.ps1
 
@@ -44,8 +44,8 @@ param(
 . "$PSScriptRoot\..\support\setup-common.ps1"
 $Unattended = $Steps.Count -gt 0
 $AssumeYes = [bool]$Yes
-$log = "$LogDir\wsl.log"
-$checkDir = "$LogDir\wsl-check"
+$log = "$LogDir\04-setup-wsl.log"
+$checkDir = "$LogDir\04-setup-wsl-check"
 
 Write-Intro "ScanTailor OCR - set up WSL ($WslDistro) and Linux analysis tools" @(
     'This script installs the Windows Subsystem for Linux (WSL), Ubuntu in it, the build'
@@ -57,7 +57,7 @@ Write-Intro "ScanTailor OCR - set up WSL ($WslDistro) and Linux analysis tools" 
 )
 $DistroDir = if ($DistroDir) { [IO.Path]::GetFullPath($DistroDir).TrimEnd('\') }
              else { Join-Path (Get-DefaultBase) "WSL\$WslDistro" }
-New-Log $log 'setup WSL: Ubuntu, build packages and analysis tools' -KeepPrevious
+New-Log $log 'setup 4: WSL, Ubuntu, build packages and analysis tools' -KeepPrevious
 
 # Set by step 1 after installing WSL: the Linux can only be installed after a restart of Windows.
 $RestartNeeded = $false

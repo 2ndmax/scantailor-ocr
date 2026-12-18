@@ -1,14 +1,14 @@
 <#
 .SYNOPSIS
-  Run 08: GCC in WSL (Ubuntu 24.04) - strict warnings, -fanalyzer, and UBSan + ASan +
+  Run 12: GCC in WSL (Ubuntu 24.04) - strict warnings, -fanalyzer, and UBSan + ASan +
   _GLIBCXX_ASSERTIONS while all tests run.
 
 .DESCRIPTION
   Builds the project with GCC in WSL in ~/scantailor-ocr-build from the sources in this repository:
-    a) strict warnings: -DENABLE_CODE_ANALYSIS=ON plus GCC-only warnings -> 08-gcc-warnings.log
-    b) static analyzer: -fanalyzer (unless -SkipAnalyzer)                -> 08-gcc-analyzer.log
-    c) sanitizers: -fsanitize=address,undefined -D_GLIBCXX_ASSERTIONS    -> 08-gcc-sanitizers-build.log
-       and runs all tests with ctest -V                                  -> 08-gcc-tests.log
+    a) strict warnings: -DENABLE_CODE_ANALYSIS=ON plus GCC-only warnings -> 12-gcc-warnings.log
+    b) static analyzer: -fanalyzer (unless -SkipAnalyzer)                -> 12-gcc-analyzer.log
+    c) sanitizers: -fsanitize=address,undefined -D_GLIBCXX_ASSERTIONS    -> 12-gcc-sanitizers-build.log
+       and runs all tests with ctest -V                                  -> 12-gcc-tests.log
   merge-findings.ps1 reads all logs.
 
     powershell -ExecutionPolicy Bypass -File scripts\analysis\wsl\gcc.ps1
@@ -61,7 +61,7 @@ if ($SkipBuild) {
     $intro += "$($ctx.Jobs) compile jobs at once ($($ctx.Cores) cores, $($ctx.MemGb) GB memory in WSL)."
     $intro += "Build directories (in WSL, deleted first): $($ctx.BuildBase)/gcc-*"
 }
-if (-not (Confirm-Run 'Analysis: GCC in WSL' $intro "$OutDir\08-gcc-*.log")) {
+if (-not (Confirm-Run 'Analysis: GCC in WSL' $intro "$OutDir\12-gcc-*.log")) {
     Write-Host 'Not started.'
     exit 1
 }
@@ -72,9 +72,9 @@ $stepNo = 0
 $logs = @()
 if (-not $SkipBuild) {
     $stepNo++
-    $log = "$OutDir\08-gcc-warnings.log"
+    $log = "$OutDir\12-gcc-warnings.log"
     $logs += $log
-    New-Log $log '08: GCC, strict warnings (RelWithDebInfo, ENABLE_CODE_ANALYSIS)' ($header + @(
+    New-Log $log '12: GCC, strict warnings (RelWithDebInfo, ENABLE_CODE_ANALYSIS)' ($header + @(
         "# Build directory: $warningsDir"
         "# CFLAGS/CXXFLAGS: $warningFlags"
     ))
@@ -85,9 +85,9 @@ if (-not $SkipBuild) {
 
     if ($WithAnalyzer) {
         $stepNo++
-        $log = "$OutDir\08-gcc-analyzer.log"
+        $log = "$OutDir\12-gcc-analyzer.log"
         $logs += $log
-        New-Log $log '08: GCC, static analyzer (-fanalyzer, without tests)' ($header + @(
+        New-Log $log '12: GCC, static analyzer (-fanalyzer, without tests)' ($header + @(
             "# Build directory: $analyzerDir"
             "# CFLAGS/CXXFLAGS: $analyzerFlags"
         ))
@@ -98,9 +98,9 @@ if (-not $SkipBuild) {
     }
 
     $stepNo++
-    $log = "$OutDir\08-gcc-sanitizers-build.log"
+    $log = "$OutDir\12-gcc-sanitizers-build.log"
     $logs += $log
-    New-Log $log '08: GCC with UBSan, ASan and _GLIBCXX_ASSERTIONS (RelWithDebInfo)' ($header + @(
+    New-Log $log '12: GCC with UBSan, ASan and _GLIBCXX_ASSERTIONS (RelWithDebInfo)' ($header + @(
         "# Build directory: $sanitizersDir"
         "# CFLAGS/CXXFLAGS: $sanitizerFlags"
     ))
@@ -111,9 +111,9 @@ if (-not $SkipBuild) {
 }
 
 $stepNo++
-$log = "$OutDir\08-gcc-tests.log"
+$log = "$OutDir\12-gcc-tests.log"
 $logs += $log
-New-Log $log '08: GCC with UBSan, ASan, LSan and _GLIBCXX_ASSERTIONS, all tests (ctest -V)' ($header + @(
+New-Log $log '12: GCC with UBSan, ASan, LSan and _GLIBCXX_ASSERTIONS, all tests (ctest -V)' ($header + @(
     "# Build directory: $sanitizersDir"
     "# UBSAN_OPTIONS: $ubsanOptions"
     "# ASAN_OPTIONS: $asanOptions"

@@ -41,6 +41,7 @@ param(
     [switch]$Yes
 )
 . "$PSScriptRoot\..\support\common.ps1"
+. "$PSScriptRoot\support\result-paths.ps1"
 if (-not $OutDir) { $OutDir = Join-Path $PSScriptRoot 'results' }
 
 function Test-ClangClReady { return [bool]($Vs -and (Test-Path "$LlvmBin\clang-cl.exe")) }
@@ -96,24 +97,24 @@ $entries = @(
 
     @{ Id = 'sanitizers'; Group = 'Runtime & fuzzing (Windows)'; Indent = 0
        Title = 'clang-cl UBSan + ASan (tests)'
-       Script = "$PSScriptRoot\windows\sanitizers.ps1"; Log = '09-ubsan-tests.log'; BuildLog = '09-ubsan-build.log'
+       Script = "$PSScriptRoot\windows\sanitizers.ps1"; Log = '08-ubsan-tests.log'; BuildLog = '08-ubsan-build.log'
        Ready = { Test-SanitizersReady }; SupportsSkipBuild = $true }
     @{ Id = 'fuzz'; Group = 'Runtime & fuzzing (Windows)'; Indent = 0
        Title = 'MSVC libFuzzer + ASan'
-       Script = "$PSScriptRoot\windows\fuzz.ps1"; Log = '10-fuzz.log'; BuildLog = '10-fuzz-build.log'
+       Script = "$PSScriptRoot\windows\fuzz.ps1"; Log = '09-fuzz.log'; BuildLog = '09-fuzz-build.log'
        Ready = { Test-FuzzerReady }; SupportsSkipBuild = $false }
     @{ Id = 'appverifier'; Group = 'Runtime & fuzzing (Windows)'; Indent = 0
        Title = 'Application Verifier (admin)'
-       Script = "$PSScriptRoot\windows\appverifier.ps1"; Log = '12-appverif-tests.log'; BuildLog = '12-appverif-build.log'
+       Script = "$PSScriptRoot\windows\appverifier.ps1"; Log = '10-appverif-tests.log'; BuildLog = '10-appverif-build.log'
        Ready = { [bool]((Find-AppVerif) -and (Find-Cdb)) }; SupportsSkipBuild = $true }
     @{ Id = 'mcp'; Group = 'Runtime & fuzzing (Windows)'; Indent = 0
        Title = 'Python MCP server (ruff + pytest against CLI)'
-       Script = "$PSScriptRoot\windows\mcp.ps1"; Log = '17-mcp.log'
+       Script = "$PSScriptRoot\windows\mcp.ps1"; Log = '11-mcp.log'
        Ready = { Test-McpAnalysisReady }; SupportsSkipBuild = $false }
 
     @{ Id = 'gcc'; Group = 'Linux / WSL analysis'; Indent = 0
        Title = 'GCC warnings, UBSan + ASan + LSan + _GLIBCXX_ASSERTIONS'
-       Script = "$PSScriptRoot\wsl\gcc.ps1"; Log = '08-gcc-tests.log'; BuildLog = '08-gcc-warnings.log'
+       Script = "$PSScriptRoot\wsl\gcc.ps1"; Log = '12-gcc-tests.log'; BuildLog = '12-gcc-warnings.log'
        Ready = { Test-UbuntuPackages }; SupportsSkipBuild = $true }
     @{ Id = 'tsan'; Group = 'Linux / WSL analysis'; Indent = 0
        Title = 'ThreadSanitizer (data races & deadlocks)'
@@ -147,8 +148,8 @@ $groups = @{
 }
 
 function Get-LastRunText($Entry) {
-    $mainPath = Join-Path $OutDir $Entry.Log
-    $buildPath = if ($Entry.BuildLog) { Join-Path $OutDir $Entry.BuildLog } else { $null }
+    $mainPath = Resolve-AnalysisResult $OutDir $Entry.Log
+    $buildPath = if ($Entry.BuildLog) { Resolve-AnalysisResult $OutDir $Entry.BuildLog } else { $null }
     $hasMain = Test-Path -LiteralPath $mainPath
     $hasBuild = $buildPath -and (Test-Path -LiteralPath $buildPath)
     if (-not $hasMain -and -not $hasBuild) { return 'never' }
@@ -223,7 +224,7 @@ while ($true) {
         $last = Get-LastRunText $e
         $label = ("{0}{1}" -f $pad, $e.Title).PadRight(52)
         $color = if ($state -eq 'ready') { 'Gray' } else { 'DarkYellow' }
-        Write-Host ("  {0,2}  {1} [{2,-7}]  {3}" -f ($i + 1), $label, $state, $last) -ForegroundColor $color
+        Write-Host ("  {0:00}  {1} [{2,-7}]  {3}" -f ($i + 1), $label, $state, $last) -ForegroundColor $color
         if ($e.Preview) { Write-MenuPreview $e.Preview }
         if ($e.Id -eq 'fuzz') {
             Write-MenuPreview $fuzzChoices -First 0
@@ -232,8 +233,8 @@ while ($true) {
     }
     Write-Host ''
     Write-Host '  Groups & actions' -ForegroundColor DarkCyan
-    Write-Host '   W  Run all ready Windows static checks (1-7) + merge'
-    Write-Host '   L  Run all ready WSL checks (11-14) + merge'
+    Write-Host '   W  Run all ready Windows static checks (01-07) + merge'
+    Write-Host '   L  Run all ready WSL checks (12-16) + merge'
     Write-Host '   M  Merge findings into findings.md & findings.csv'
     Write-Host '   Q  Quit'
     Write-Host ''

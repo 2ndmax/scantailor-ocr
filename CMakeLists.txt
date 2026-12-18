@@ -115,7 +115,7 @@ if (WIN32)
          ${_dtwain_default})
 endif()
 
-# Fuzz targets in src/fuzz, for a build directory of their own (see TESTING.md and run 10 in
+# Fuzz targets in src/fuzz, for a build directory of their own (see TESTING.md and run 09 in
 # scripts/analysis/README.md). All of the project's code is built with AddressSanitizer and the
 # coverage instrumentation libFuzzer needs. MSVC can't link such code with uninstrumented code (LNK2038 annotate_vector ...), and
 # the instrumented code needs the libFuzzer runtime, so the program, the tests and the dev

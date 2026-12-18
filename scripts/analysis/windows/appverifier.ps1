@@ -6,17 +6,17 @@
   Builds everything with MSVC (RelWithDebInfo, so the stack traces have file names and lines) and
   runs every program with the "Basics" checks of Application Verifier switched on (heaps with full
   page heap, handles, locks, SRW locks, memory, TLS, exceptions, thread pool, leaks at DLL unload).
-  Unlike the sanitizers of run 09 they also check the DLLs that are not built here (Qt, Tesseract,
+  Unlike the sanitizers of run 08 they also check the DLLs that are not built here (Qt, Tesseract,
   Leptonica, libtiff ...), and they find misused handles and locks, which ASan does not.
 
   Each program runs under the debugger cdb: a verifier stop is written to the log with its stack
   and the program goes on; any other stop of the debugger (a crash) is written with its stack and
   ends the program. The binary log of Application Verifier is exported as XML next to the logs.
-    a) all test programs                                 -> 12-appverif-tests.log
-    b) with -Images: the dev tools on real scans         -> 12-appverif-tools.log
+    a) all test programs                                 -> 10-appverif-tests.log
+    b) with -Images: the dev tools on real scans         -> 10-appverif-tools.log
     c) with -LowResource: core_tests (only the command line tool) with fault injection: memory
-       allocations and file operations fail at random    -> 12-appverif-lowres.log
-  12-appverif\<program>.xml: the exported logs of Application Verifier.
+       allocations and file operations fail at random    -> 10-appverif-lowres.log
+  10-appverif\<program>.xml: the exported logs of Application Verifier.
 
   Needs administrator rights: Application Verifier keeps its settings per program name in the
   registry (Image File Execution Options). The script deletes them again for every program it
@@ -141,15 +141,15 @@ if ($LowResource) { $intro += 'Then core_tests runs the command line tool tests 
 else { $intro += 'Fault injection is skipped: pass -LowResource for it.' }
 $intro += "Build directory: $BuildDir"
 $freshDir = if ($SkipBuild) { '' } else { $BuildDir }
-if (-not (Confirm-Run 'Analysis: Application Verifier' $intro "$OutDir\12-appverif-*.log" $freshDir)) {
+if (-not (Confirm-Run 'Analysis: Application Verifier' $intro "$OutDir\10-appverif-*.log" $freshDir)) {
     Write-Host 'Not started.'
     exit 1
 }
 
 # --- Build ---------------------------------------------------------------------------------------
 if (-not $SkipBuild) {
-    $log = "$OutDir\12-appverif-build.log"
-    New-Log $log '12: MSVC build for Application Verifier (RelWithDebInfo)' (@(
+    $log = "$OutDir\10-appverif-build.log"
+    New-Log $log '10: MSVC build for Application Verifier (RelWithDebInfo)' (@(
         "# Compiler: $(Get-ClVersion)"
         "# Build directory: $BuildDir"
     ) + (Get-ToolVersions))
@@ -162,7 +162,7 @@ if (-not $SkipBuild) {
 $savedEnv = Save-EnvVars @('QT_QPA_PLATFORM')
 try {
     Enable-OffscreenQt $BuildDir $VcpkgRoot
-$xmlDir = "$OutDir\12-appverif"
+$xmlDir = "$OutDir\10-appverif"
 New-Item -ItemType Directory -Force $xmlDir | Out-Null
 
 # The debugger's commands. At the start: a verifier stop (a breakpoint) writes its stack and the
@@ -264,7 +264,7 @@ function Invoke-Verified([string]$Log, [string]$Exe, [string]$ArgLine, [string]$
     # Boost.Test writes its summary to stderr.
     $ran = (-not $IsTest) -or (Test-TestSummary "$stdout`n$stderr")
     if (-not $ran) { Add-LogLine $Log "# NOT RUN: $Exe printed no test summary; it stopped before or during its tests." }
-    # Not "# End:": that line is written once, at the end of the run (run 90 checks it).
+    # Not "# End:": that line is written once, at the end of the run (merge-findings.ps1 checks it).
     Add-LogLine $Log "# Program end: $(Get-Stamp)"
     $stops = ([regex]::Matches($stdout, '(?m)^# VERIFIER BREAK$')).Count
     $crashes = ([regex]::Matches($stdout, '(?m)^# DEBUGGER STOP$')).Count
@@ -273,9 +273,9 @@ function Invoke-Verified([string]$Log, [string]$Exe, [string]$ArgLine, [string]$
 }
 
 # --- a) Tests ------------------------------------------------------------------------------------
-$log = "$OutDir\12-appverif-tests.log"
+$log = "$OutDir\10-appverif-tests.log"
 $logs = @($log)
-New-Log $log '12: Application Verifier (Basics), all test programs under cdb (QT_QPA_PLATFORM=offscreen)' $header
+New-Log $log '10: Application Verifier (Basics), all test programs under cdb (QT_QPA_PLATFORM=offscreen)' $header
 foreach ($t in $BoostTestPrograms) {
     Invoke-Verified $log $t '--log_level=test_suite' "-verify $t" 120 -IsTest
 }
@@ -286,21 +286,21 @@ Invoke-Verified $log 'qt_tests.exe' "-o `"$qtResults\qt_tests.txt,txt`"" '-verif
 
 # --- b) Dev tools on real scans ------------------------------------------------------------------
 if ($Images) {
-    $log = "$OutDir\12-appverif-tools.log"
+    $log = "$OutDir\10-appverif-tools.log"
     $logs += $log
     $tools = New-DevToolInput $Images $BuildDir
-    New-Log $log '12: Application Verifier (Basics), dev tools binarization_compare and color_detect on real scans' ($header + $tools.Header)
+    New-Log $log '10: Application Verifier (Basics), dev tools binarization_compare and color_detect on real scans' ($header + $tools.Header)
     foreach ($c in $tools.Calls) { Invoke-Verified $log $c.Exe $c.Args "-verify $($c.Exe)" 240 }
 }
 
 # --- c) Fault injection --------------------------------------------------------------------------
 if ($LowResource) {
-    $log = "$OutDir\12-appverif-lowres.log"
+    $log = "$OutDir\10-appverif-lowres.log"
     $logs += $log
     # 2 % of the heap allocations and file operations fail, from 2 seconds after the start on.
     # Application Verifier draws them at random: two runs fail at different places.
     $lowres = '-enable lowres -for core_tests.exe -with HEAP_ALLOC=20000 FILE=20000 TimeOut=2000'
-    New-Log $log '12: Application Verifier, fault injection (Low Resource Simulation), core_tests CommandLineRun' ($header + @(
+    New-Log $log '10: Application Verifier, fault injection (Low Resource Simulation), core_tests CommandLineRun' ($header + @(
         "# Checks: appverif $lowres"
     ))
     Invoke-Verified $log 'core_tests.exe' '--run_test=CommandLineRunTestSuite' $lowres 120 -IsTest
