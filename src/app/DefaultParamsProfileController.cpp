@@ -247,8 +247,7 @@ void DefaultParamsProfileController::profileSavePressed() {
 
   const QString currentData = m_host.profileCB->currentData().toString();
   if ((!isCustomItem && DefaultParamsProfileManager::isBuiltinProfileName(currentData))
-      || (name.compare(QLatin1String("Default"), Qt::CaseInsensitive) == 0)
-      || (name.compare(QLatin1String("Minimal"), Qt::CaseInsensitive) == 0) || isProfileNameReserved(name)) {
+      || isProfileNameReserved(name)) {
     QMessageBox::information(m_host.parentDialog, tr("Error"),
                              tr("The name conflicts with a default profile name. Please enter a different name."));
     return;
