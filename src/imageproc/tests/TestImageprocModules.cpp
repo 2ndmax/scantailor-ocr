@@ -16,6 +16,7 @@
 #include <Grayscale.h>
 #include <InfluenceMap.h>
 #include <MorphGradientDetect.h>
+#include <ThreadBudget.h>
 #include <UpscaleIntegerTimes.h>
 
 #include <QColor>
@@ -25,12 +26,131 @@
 #include <QSize>
 #include <boost/test/unit_test.hpp>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <limits>
+#include <random>
 #include <stdexcept>
+#include <vector>
 
 namespace imageproc {
 namespace tests {
+namespace {
+class ScopedThreadLimit {
+ public:
+  explicit ScopedThreadLimit(const int maxThreads) : m_saved(ThreadBudget::maxThreads()) {
+    ThreadBudget::setMaxThreads(maxThreads);
+  }
+
+  ~ScopedThreadLimit() { ThreadBudget::setMaxThreads(m_saved); }
+
+  ScopedThreadLimit(const ScopedThreadLimit&) = delete;
+  ScopedThreadLimit& operator=(const ScopedThreadLimit&) = delete;
+
+ private:
+  int m_saved;
+};
+
+QImage makeDeterministicColorImage(const int width, const int height, const bool withAlpha, const uint32_t seed) {
+  QImage img(width, height, withAlpha ? QImage::Format_ARGB32 : QImage::Format_RGB32);
+  std::mt19937 rng(seed);
+  for (int y = 0; y < height; ++y) {
+    auto* line = reinterpret_cast<uint32_t*>(img.scanLine(y));
+    for (int x = 0; x < width; ++x) {
+      int r = static_cast<int>(rng() & 0xFFu);
+      int g = static_cast<int>(rng() & 0xFFu);
+      int b = static_cast<int>(rng() & 0xFFu);
+      // Mix in extreme saturated values to exercise clamping to 0 and 255.
+      if (((x + y) % 19) == 0) {
+        r = 255;
+        g = 0;
+        b = 0;
+      } else if (((x + y) % 23) == 0) {
+        r = 0;
+        g = 255;
+        b = 255;
+      }
+      int a = 0xFF;
+      if (withAlpha) {
+        const int sel = (x + y * 5) % 7;
+        a = (sel == 0) ? 0 : ((sel == 1) ? 0xFF : static_cast<int>(1u + (rng() % 254u)));
+      }
+      line[x] = qRgba(r, g, b, a);
+    }
+  }
+  return img;
+}
+
+QImage makeDeterministicBrightnessImage(const int width, const int height, const uint32_t seed) {
+  QImage img(width, height, QImage::Format_Indexed8);
+  img.setColorTable(createGrayscalePalette());
+  std::mt19937 rng(seed);
+  for (int y = 0; y < height; ++y) {
+    uchar* line = img.scanLine(y);
+    for (int x = 0; x < width; ++x) {
+      if (((x + y) % 17) == 0) {
+        line[x] = 0;
+      } else if (((x + y) % 29) == 0) {
+        line[x] = 255;
+      } else {
+        line[x] = static_cast<uchar>(rng() & 0xFFu);
+      }
+    }
+  }
+  return img;
+}
+
+void referenceAdjustBrightnessSerial(QImage& rgbImage, const QImage& brightness, const double wr, const double wb) {
+  auto* rgbLine = reinterpret_cast<uint32_t*>(rgbImage.bits());
+  const int rgbWpl = rgbImage.bytesPerLine() / 4;
+  const uint8_t* brLine = brightness.constBits();
+  const int brBpl = brightness.bytesPerLine();
+  const int width = rgbImage.width();
+  const int height = rgbImage.height();
+  const double wg = 1.0 - wr - wb;
+  const double wu = 1.0 - wb;
+  const double wv = 1.0 - wr;
+  const double rWg = 1.0 / wg;
+  const double rWu = 1.0 / wu;
+  const double rWv = 1.0 / wv;
+
+  for (int y = 0; y < height; ++y) {
+    for (int x = 0; x < width; ++x) {
+      uint32_t RGB = rgbLine[x];
+      const double R = (RGB >> 16) & 0xFF;
+      const double G = (RGB >> 8) & 0xFF;
+      const double B = RGB & 0xFF;
+
+      const double Y = wr * R + wg * G + wb * B;
+      const double U = (B - Y) * rWu;
+      const double V = (R - Y) * rWv;
+
+      const double new_Y = brLine[x];
+      const double new_R = new_Y + V * wv;
+      const double new_B = new_Y + U * wu;
+      const double new_G = (new_Y - new_R * wr - new_B * wb) * rWg;
+
+      RGB &= 0xFF000000;
+      RGB |= uint32_t(qBound(0, int(new_R + 0.5), 255)) << 16;
+      RGB |= uint32_t(qBound(0, int(new_G + 0.5), 255)) << 8;
+      RGB |= uint32_t(qBound(0, int(new_B + 0.5), 255));
+      rgbLine[x] = RGB;
+    }
+    rgbLine += rgbWpl;
+    brLine += brBpl;
+  }
+}
+
+void requireImageActiveBytesIdentical(const QImage& a, const QImage& b) {
+  BOOST_REQUIRE_EQUAL(a.format(), b.format());
+  BOOST_REQUIRE(a.size() == b.size());
+  const int rowBytes = (a.width() * a.depth() + 7) / 8;
+  for (int y = 0; y < a.height(); ++y) {
+    BOOST_REQUIRE_EQUAL(std::memcmp(a.constScanLine(y), b.constScanLine(y), static_cast<std::size_t>(rowBytes)), 0);
+  }
+}
+}  // namespace
 
 BOOST_AUTO_TEST_SUITE(ImageprocModulesTestSuite)
 
@@ -192,6 +312,196 @@ BOOST_AUTO_TEST_CASE(test_adjust_brightness_and_color_interpolation) {
   BOOST_CHECK_EQUAL(mid.red(), 50);
   BOOST_CHECK_EQUAL(mid.green(), 150);
   BOOST_CHECK_EQUAL(mid.blue(), 100);
+}
+
+BOOST_AUTO_TEST_CASE(test_adjust_brightness_multithread_and_edge_cases) {
+  // Odd width triggers row padding in Indexed8 brightness; height >= 4 * 32 ensures 4 slices with 4 threads.
+  const int width = 131;
+  const int height = 193;
+  BOOST_REQUIRE_GE(height / 32, 4);
+
+  const QImage brightness = makeDeterministicBrightnessImage(width, height, 0xB8170001u);
+  BOOST_REQUIRE_GT(brightness.bytesPerLine(), brightness.width());
+
+  for (const bool withAlpha : {false, true}) {
+    const QImage base = makeDeterministicColorImage(width, height, withAlpha, withAlpha ? 0xA1FA0002u : 0xC0100003u);
+
+    for (const bool useYuv : {false, true}) {
+      const double wr = useYuv ? 0.299 : (11.0 / 32.0);
+      const double wb = useYuv ? 0.114 : (5.0 / 32.0);
+      const auto runAdjust = [useYuv](QImage& img, const QImage& br) {
+        if (useYuv) {
+          adjustBrightnessYUV(img, br);
+        } else {
+          adjustBrightnessGrayscale(img, br);
+        }
+      };
+
+      QImage ref = base.copy();
+      referenceAdjustBrightnessSerial(ref, brightness, wr, wb);
+
+      QImage out1 = base.copy();
+      {
+        ScopedThreadLimit limit1(1);
+        runAdjust(out1, brightness);
+      }
+      requireImageActiveBytesIdentical(ref, out1);
+
+      QImage out4 = base.copy();
+      {
+        ScopedThreadLimit limit4(4);
+        runAdjust(out4, brightness);
+      }
+      requireImageActiveBytesIdentical(ref, out4);
+
+      QImage out4Scoped = base.copy();
+      {
+        ScopedThreadLimit limit4(4);
+        ThreadBudget::TaskScope scope;
+        runAdjust(out4Scoped, brightness);
+      }
+      requireImageActiveBytesIdentical(ref, out4Scoped);
+
+      if (withAlpha) {
+        for (int y = 0; y < height; ++y) {
+          const auto* srcLine = reinterpret_cast<const uint32_t*>(base.constScanLine(y));
+          const auto* dstLine = reinterpret_cast<const uint32_t*>(out4.constScanLine(y));
+          for (int x = 0; x < width; ++x) {
+            BOOST_REQUIRE_EQUAL(qAlpha(dstLine[x]), qAlpha(srcLine[x]));
+          }
+        }
+      }
+    }
+  }
+
+  // Small and odd dimensions across the minPerSlice=32 boundary (1 vs 2 slices).
+  for (const int w : {1, 3, 17}) {
+    for (const int h : {1, 31, 32, 63, 64, 65}) {
+      const QImage br = makeDeterministicBrightnessImage(w, h, static_cast<uint32_t>(w * 1000 + h));
+      for (const bool withAlpha : {false, true}) {
+        const QImage src = makeDeterministicColorImage(w, h, withAlpha, static_cast<uint32_t>(w * 2000 + h));
+        QImage ref = src.copy();
+        referenceAdjustBrightnessSerial(ref, br, 11.0 / 32.0, 5.0 / 32.0);
+        QImage out1 = src.copy();
+        QImage out4 = src.copy();
+        {
+          ScopedThreadLimit limit1(1);
+          adjustBrightnessGrayscale(out1, br);
+        }
+        {
+          ScopedThreadLimit limit4(4);
+          adjustBrightnessGrayscale(out4, br);
+        }
+        requireImageActiveBytesIdentical(ref, out1);
+        requireImageActiveBytesIdentical(ref, out4);
+      }
+    }
+  }
+
+  // Shared QImage data must detach before workers so the original copy remains untouched.
+  {
+    ScopedThreadLimit limit4(4);
+    const QImage original = makeDeterministicColorImage(width, height, true, 0x54A8ED01u);
+    const QImage snapshot = original.copy();
+    QImage sharedCopy = original;
+    QImage ref = original.copy();
+    referenceAdjustBrightnessSerial(ref, brightness, 11.0 / 32.0, 5.0 / 32.0);
+
+    adjustBrightnessGrayscale(sharedCopy, brightness);
+    requireImageActiveBytesIdentical(snapshot, original);
+    requireImageActiveBytesIdentical(ref, sharedCopy);
+  }
+
+  // Disjoint externally backed QImages with custom extra row strides.
+  {
+    ScopedThreadLimit limit4(4);
+    const int extW = 73;
+    const int extH = 140;
+    const int rgbStride = extW * 4 + 16;
+    const int brStride = extW + 19;
+    std::vector<uint8_t> rgbBuf(static_cast<std::size_t>(rgbStride) * extH, 0xCCu);
+    std::vector<uint8_t> brBuf(static_cast<std::size_t>(brStride) * extH, 0xAAu);
+    const QImage srcRgb = makeDeterministicColorImage(extW, extH, true, 0xE7100001u);
+    const QImage srcBr = makeDeterministicBrightnessImage(extW, extH, 0xE7100002u);
+    for (int y = 0; y < extH; ++y) {
+      std::memcpy(rgbBuf.data() + static_cast<std::size_t>(y) * rgbStride, srcRgb.constScanLine(y),
+                  static_cast<std::size_t>(extW) * 4u);
+      std::memcpy(brBuf.data() + static_cast<std::size_t>(y) * brStride, srcBr.constScanLine(y),
+                  static_cast<std::size_t>(extW));
+    }
+    QImage extRgb(rgbBuf.data(), extW, extH, rgbStride, QImage::Format_ARGB32);
+    QImage extBr(brBuf.data(), extW, extH, brStride, QImage::Format_Indexed8);
+    extBr.setColorTable(createGrayscalePalette());
+
+    QImage ref = srcRgb.copy();
+    referenceAdjustBrightnessSerial(ref, srcBr, 0.299, 0.114);
+    adjustBrightnessYUV(extRgb, extBr);
+    requireImageActiveBytesIdentical(ref, extRgb);
+  }
+
+  // Overlapping externally backed QImages must fall back to serial and preserve exact row-by-row output.
+  {
+    ScopedThreadLimit limit4(4);
+    const int ovW = 64;
+    const int ovH = 140;
+    const int rgbStride = ovW * 4;
+    const int brStride = ovW;
+    std::vector<uint8_t> sharedBuf(static_cast<std::size_t>(rgbStride) * ovH, 0u);
+    std::mt19937 rng(0x0A1A9001u);
+    for (uint8_t& byte : sharedBuf) {
+      byte = static_cast<uint8_t>(rng() & 0xFFu);
+    }
+    std::vector<uint8_t> refBuf = sharedBuf;
+
+    QImage ovRgb(sharedBuf.data(), ovW, ovH, rgbStride, QImage::Format_RGB32);
+    QImage ovBr(sharedBuf.data() + static_cast<std::size_t>(rgbStride) * 16u, ovW, ovH, brStride,
+                QImage::Format_Indexed8);
+    ovBr.setColorTable(createGrayscalePalette());
+
+    QImage refRgb(refBuf.data(), ovW, ovH, rgbStride, QImage::Format_RGB32);
+    QImage refBr(refBuf.data() + static_cast<std::size_t>(rgbStride) * 16u, ovW, ovH, brStride,
+                 QImage::Format_Indexed8);
+    refBr.setColorTable(createGrayscalePalette());
+
+    referenceAdjustBrightnessSerial(refRgb, refBr, 11.0 / 32.0, 5.0 / 32.0);
+    adjustBrightnessGrayscale(ovRgb, ovBr);
+    requireImageActiveBytesIdentical(refRgb, ovRgb);
+  }
+
+  // Invalid inputs must throw std::invalid_argument even with 4 threads.
+  {
+    ScopedThreadLimit limit4(4);
+    QImage validRgb(8, 8, QImage::Format_RGB32);
+    validRgb.fill(qRgb(10, 20, 30));
+    QImage validBr(8, 8, QImage::Format_Indexed8);
+    validBr.setColorTable(createGrayscalePalette());
+    validBr.fill(100);
+
+    QImage nullImg;
+    BOOST_CHECK_THROW(adjustBrightnessGrayscale(nullImg, validBr), std::invalid_argument);
+    QImage wrongRgbFmt(8, 8, QImage::Format_Indexed8);
+    wrongRgbFmt.setColorTable(createGrayscalePalette());
+    BOOST_CHECK_THROW(adjustBrightnessGrayscale(wrongRgbFmt, validBr), std::invalid_argument);
+
+    QImage wrongBrFmt(8, 8, QImage::Format_RGB32);
+    BOOST_CHECK_THROW(adjustBrightnessGrayscale(validRgb, wrongBrFmt), std::invalid_argument);
+
+    QImage nonGrayBr(8, 8, QImage::Format_Indexed8);
+    nonGrayBr.setColorTable({qRgb(255, 0, 0), qRgb(0, 255, 0)});
+    BOOST_CHECK_THROW(adjustBrightnessGrayscale(validRgb, nonGrayBr), std::invalid_argument);
+
+    QImage wrongSizeBr(8, 9, QImage::Format_Indexed8);
+    wrongSizeBr.setColorTable(createGrayscalePalette());
+    BOOST_CHECK_THROW(adjustBrightnessGrayscale(validRgb, wrongSizeBr), std::invalid_argument);
+
+    const double qnan = std::numeric_limits<double>::quiet_NaN();
+    const double inf = std::numeric_limits<double>::infinity();
+    BOOST_CHECK_THROW(adjustBrightness(validRgb, validBr, qnan, 0.1), std::invalid_argument);
+    BOOST_CHECK_THROW(adjustBrightness(validRgb, validBr, 0.3, inf), std::invalid_argument);
+    BOOST_CHECK_THROW(adjustBrightness(validRgb, validBr, 0.5, 0.5), std::invalid_argument);  // wg == 0
+    BOOST_CHECK_THROW(adjustBrightness(validRgb, validBr, 0.2, 1.0), std::invalid_argument);  // wu == 0
+    BOOST_CHECK_THROW(adjustBrightness(validRgb, validBr, 1.0, 0.2), std::invalid_argument);  // wv == 0
+  }
 }
 
 BOOST_AUTO_TEST_CASE(test_binary_threshold_otsu_and_peak) {
