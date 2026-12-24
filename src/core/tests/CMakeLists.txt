@@ -36,6 +36,7 @@ set(sources
     TestPathNames.cpp
     TestExportFormats.cpp
     TestExportQuality.cpp
+    TestExportStatus.cpp
     TestRecentProjects.cpp
     TestRectHandleGeometry.cpp
     TestRelinkedKeys.cpp

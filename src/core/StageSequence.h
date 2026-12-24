@@ -181,6 +181,14 @@ class StageSequence {
 
   bool isOutputUpToDate(const PageInfo& page, const OutputFileNameGenerator& outFileNameGen) const;
 
+  /**
+   * Like isOutputUpToDate(), but does not mutate ProjectPages in memory and distinguishes
+   * missing intermediate/output parameters (UNVERIFIABLE) from changed parameters (OUTDATED).
+   */
+  ExportPage::Status outputStatus(const PageInfo& page,
+                                  const OutputFileNameGenerator& outFileNameGen,
+                                  QString* reason = nullptr) const;
+
   void propagateContentBoxes() const;
 
   /**

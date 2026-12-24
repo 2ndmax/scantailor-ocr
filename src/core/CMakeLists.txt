@@ -22,6 +22,8 @@ set(common_sources
     ExportPagePreparer.cpp
     ExportPaths.cpp
     ExportQuality.cpp ExportQuality.h
+    ExportStatus.cpp ExportStatus.h
+    ExportStatusWriter.cpp ExportStatusWriter.h
     GlyphLessFont.cpp GlyphLessFont.h
     LoadFileTask.cpp LoadFileTask.h
     NewScanTracker.cpp NewScanTracker.h

@@ -69,6 +69,7 @@ def test_list_tools(cli: Path, allowed: Path):
             assert names == [
                 "profile_list",
                 "project_info",
+                "export_status",
                 "run_start",
                 "run_status",
                 "run_cancel",
@@ -81,6 +82,73 @@ def test_list_tools(cli: Path, allowed: Path):
             ]
             for t in tools.tools:
                 assert t.input_schema is not None
+
+    run_async(main())
+
+
+def test_export_status_basic_and_bounds(cli: Path, tmp_path: Path):
+    project, allowed = make_project(tmp_path, cli)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+
+    async def main():
+        server, _ = build_server([allowed])
+        async with Client(server, raise_exceptions=False) as client:
+            r = await client.call_tool(
+                "export_status",
+                {
+                    "project": str(project),
+                    "export_folder": str(allowed / "exports"),
+                    "export_name": "book_check",
+                    "export_formats": ["pdf"],
+                },
+            )
+            assert r.is_error is False
+            sc = r.structured_content
+            assert sc["state"] == "succeeded"
+            assert sc["exit_code"] == 0
+            st = sc["status"]
+            assert st["schemaVersion"] == 1
+            assert st["mode"] == "export-status"
+            assert st["summary"]["selectedPages"] == 2
+            assert st["summary"]["missing"] == 2
+
+            # Reject export_folder outside allowed root.
+            r_out = await client.call_tool(
+                "export_status",
+                {"project": str(project), "export_folder": str(outside)},
+            )
+            assert r_out.is_error is True
+
+            # Reject export_name with path separator.
+            r_name = await client.call_tool(
+                "export_status",
+                {"project": str(project), "export_name": "../escape"},
+            )
+            assert r_name.is_error is True
+
+            # Reject invalid export_formats.
+            r_fmt = await client.call_tool(
+                "export_status",
+                {"project": str(project), "export_formats": ["docx"]},
+            )
+            assert r_fmt.is_error is True
+
+            # Reject project outside allowed root.
+            r_proj = await client.call_tool(
+                "export_status",
+                {"project": str(outside / "x.ScanTailor")},
+            )
+            assert r_proj.is_error is True
+
+            # Missing project inside allowed root returns refused (exit 2).
+            r_miss = await client.call_tool(
+                "export_status",
+                {"project": str(allowed / "does_not_exist.ScanTailor")},
+            )
+            assert r_miss.is_error is False
+            assert r_miss.structured_content["state"] == "refused"
+            assert r_miss.structured_content["exit_code"] == 2
 
     run_async(main())
 

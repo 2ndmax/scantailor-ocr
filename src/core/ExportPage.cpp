@@ -23,6 +23,8 @@ ExportPage::ExportPage(const QString& mainFile,
 
 void ExportPage::analyze() {
   m_kind = MISSING;
+  m_status = Status::MISSING;
+  m_statusReason.clear();
   m_palettePicture = false;
   m_pictureCompression = 0;
   m_textCompression = 0;
@@ -34,10 +36,15 @@ void ExportPage::analyze() {
   int mainBits = 0;
   bool mainPalette = false;
   int mainCompression = 0;
-  if (!mainInfo.isFile()
-      || !PdfImageEncoder::readTiffInfo(m_mainFile, &mainSize, &mainBits, &mainPalette, &mainCompression)) {
+  if (!mainInfo.isFile()) {
+    m_statusReason = QStringLiteral("file-missing");
     return;
   }
+  if (!PdfImageEncoder::readTiffInfo(m_mainFile, &mainSize, &mainBits, &mainPalette, &mainCompression)) {
+    m_statusReason = QStringLiteral("unreadable-tiff");
+    return;
+  }
+  m_status = Status::UNVERIFIABLE;
   m_pictureCompression = mainCompression;
   if (mainBits == 1) {
     m_kind = BITONAL;

@@ -196,7 +196,7 @@ class Cli {
       out << QCoreApplication::applicationName() << ' ' << QCoreApplication::applicationVersion() << Qt::endl;
       return CommandLineRun::SUCCESS;
     }
-    if (parser.isSet(profileListOption) || parser.isSet(projectInfoOption)) {
+    if (parser.isSet(profileListOption) || parser.isSet(projectInfoOption) || parser.isSet(exportStatusOption)) {
       return runInfoMode();
     }
     if (parser.isSet(renderPreviewOption) || parser.isSet(renderContactSheetOption)) {
@@ -393,6 +393,10 @@ class Cli {
       QStringLiteral("project-info"),
       CommandLineRun::tr("The pages of the project file, with their file, DPI, color mode and output file, as JSON "
                          "on the standard output. Needs a project file."));
+  const QCommandLineOption exportStatusOption = add(
+      QStringLiteral("export-status"),
+      CommandLineRun::tr("Report the read-only export status of an existing project as JSON on the standard output "
+                         "without processing, exporting, creating folders, or copying OCR language files."));
   const QCommandLineOption renderPreviewOption
       = add(QStringLiteral("render-preview"),
             CommandLineRun::tr("Render scaled PNG previews of an existing project into the given folder and print a "
@@ -468,8 +472,11 @@ class Cli {
 
   int runInfoMode() {
     const bool list = parser.isSet(profileListOption);
-    if (list && parser.isSet(projectInfoOption)) {
-      return usageError(CommandLineRun::tr("--profile-list and --project-info can't be used together."));
+    const bool info = parser.isSet(projectInfoOption);
+    const bool expStatus = parser.isSet(exportStatusOption);
+    if ((list ? 1 : 0) + (info ? 1 : 0) + (expStatus ? 1 : 0) > 1) {
+      return usageError(
+          CommandLineRun::tr("--profile-list, --project-info and --export-status can't be used together."));
     }
     if (list) {
       if (!checkMode(profileListOption, {})) {
@@ -479,6 +486,18 @@ class Cli {
         return usageError(CommandLineRun::tr("--profile-list takes no argument."));
       }
       return CommandLineRun::profileList(out, err);
+    }
+    if (expStatus) {
+      CommandLineRun::ExportStatusOptions opts;
+      if (!readProjectMode(exportStatusOption,
+                           {QStringLiteral("pages"), QStringLiteral("export-folder"), QStringLiteral("export-name"),
+                            QStringLiteral("export-formats")},
+                           opts.projectFile)
+          || !readString(pagesOption, &opts.pages) || !readString(folderOption, &opts.exportDir)
+          || !readString(nameOption, &opts.exportName) || !readString(formatsOption, &opts.formats)) {
+        return CommandLineRun::USAGE_ERROR;
+      }
+      return CommandLineRun::exportStatus(opts, out, err);
     }
     QString project;
     std::optional<QString> pages;

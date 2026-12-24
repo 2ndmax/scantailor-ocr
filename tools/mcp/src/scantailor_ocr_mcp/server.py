@@ -29,7 +29,7 @@ from .cli import (
     is_capable,
     run_cli,
 )
-from .jobs import JobManager
+from .jobs import EXPORT_FORMATS, JobManager, _normalize_pages_spec
 from .roots import allowed_roots, resolve_allowed_path, resolve_path, validate_project_paths
 from .validation import validate_cli_json
 
@@ -318,6 +318,104 @@ def build_server(
         except ValueError as exc:
             _tool_error(str(exc))
         return {"state": "succeeded", "exit_code": 0, "project": data}
+
+    @server.tool(
+        description=(
+            "Inspect the read-only export status of a .ScanTailor project without processing, "
+            "exporting, creating folders, writing probe files, or copying OCR language files. "
+            "Reports per-page status (up-to-date, missing, outdated, unverifiable), summary counts, "
+            "quality warnings, target paths, existing overwrite conflicts, project/image "
+            "collisions, OCR prerequisites, and export readiness. The project path and any "
+            "export_folder must lie inside an allowed folder."
+        )
+    )
+    async def export_status(
+        project: str,
+        pages: str | list[str | int] | None = None,
+        export_folder: str | None = None,
+        export_name: str | None = None,
+        export_formats: str | list[str] | None = None,
+        ctx: Context = None,  # type: ignore[assignment]
+    ) -> dict[str, Any]:
+        await _ensure_capable()
+        if not isinstance(project, str) or not project.lower().endswith(".scantailor"):
+            _tool_error("Project path must end with .ScanTailor.")
+        pages_spec = _normalize_pages_spec(pages, "pages") if pages is not None else None
+
+        if export_name is not None:
+            if not isinstance(export_name, str) or not export_name.strip():
+                _tool_error("The export_name parameter must not be empty.")
+            if any(ch in export_name for ch in ("/", "\\", "\x00")) or export_name.strip() in (
+                ".",
+                "..",
+            ):
+                _tool_error("The export_name parameter must be a filename without path separators.")
+
+        formats_arg: str | None = None
+        if export_formats is not None:
+            if isinstance(export_formats, str):
+                raw_formats = [p.strip().lower() for p in export_formats.replace("+", ",").split(",")]
+            elif isinstance(export_formats, list):
+                if len(export_formats) == 0:
+                    _tool_error("export_formats must not be empty.")
+                if any(not isinstance(f, str) for f in export_formats):
+                    _tool_error(
+                        "The export_formats parameter must be a list of: pdf, txt, hocr, alto."
+                    )
+                raw_formats = [f.strip().lower() for f in export_formats]
+            else:
+                _tool_error(
+                    "The export_formats parameter must be a string or list of: pdf, txt, hocr, alto."
+                )
+            if not raw_formats or any(f not in EXPORT_FORMATS for f in raw_formats):
+                _tool_error(
+                    "The export_formats parameter must only contain: pdf, txt, hocr, alto."
+                )
+            formats_arg = ",".join(raw_formats)
+
+        roots = await allowed_roots(ctx, state["configured_roots"])
+        if not roots:
+            _tool_error(
+                "No allowed folders. Pass --allow-root <folder> when starting the server, "
+                "or let the client provide roots."
+            )
+        try:
+            resolved = resolve_allowed_path(project, roots)
+            validate_project_paths(resolved, roots)
+            export_folder_resolved: Path | None = None
+            if export_folder is not None:
+                if not isinstance(export_folder, str) or not export_folder.strip():
+                    _tool_error("The export_folder parameter must not be empty.")
+                export_folder_resolved = resolve_allowed_path(export_folder, roots)
+            else:
+                # Default export folder is the project file's parent directory.
+                resolve_allowed_path(resolved.parent, roots)
+        except ValueError as exc:
+            _tool_error(str(exc))
+
+        args = ["--export-status"]
+        if pages_spec is not None:
+            args.append(f"--pages={pages_spec}")
+        if export_folder_resolved is not None:
+            args.append(f"--export-folder={export_folder_resolved}")
+        if export_name is not None:
+            args.append(f"--export-name={export_name}")
+        if formats_arg is not None:
+            args.append(f"--export-formats={formats_arg}")
+        args.append(str(resolved))
+
+        rc, out, err = await _run_cli(args)
+        if rc == 1:
+            _tool_error(_format_cli_error("CLI usage error", err))
+        if rc == 2:
+            return {"state": "refused", "exit_code": 2, "message": err.strip()}
+        if rc != 0:
+            _tool_error(_format_cli_error(f"CLI failed (exit {rc})", err))
+        try:
+            data = validate_cli_json(out)
+        except ValueError as exc:
+            _tool_error(str(exc))
+        return {"state": "succeeded", "exit_code": 0, "status": data}
 
     @server.tool(
         description=(

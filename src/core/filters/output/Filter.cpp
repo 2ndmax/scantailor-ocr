@@ -139,6 +139,16 @@ bool Filter::isOutputUpToDate(const PageId& pageId,
                               const QPolygonF& contentRectPhys,
                               const OutputFileNameGenerator& outFileNameGen,
                               Dpi* outputDpi) const {
+  return checkOutputStatus(pageId, xform, contentRectPhys, outFileNameGen, nullptr, outputDpi)
+         == OutputCheckStatus::UP_TO_DATE;
+}
+
+Filter::OutputCheckStatus Filter::checkOutputStatus(const PageId& pageId,
+                                                    ImageTransformation& xform,
+                                                    const QPolygonF& contentRectPhys,
+                                                    const OutputFileNameGenerator& outFileNameGen,
+                                                    QString* reason,
+                                                    Dpi* outputDpi) const {
   const Params params(m_settings->getParams(pageId));
   if (outputDpi) {
     *outputDpi = params.outputDpi();
@@ -147,11 +157,23 @@ bool Filter::isOutputUpToDate(const PageId& pageId,
 
   const std::unique_ptr<OutputParams> storedOutputParams(m_settings->getOutputParams(pageId));
   if (!storedOutputParams) {
-    return false;
+    if (reason) {
+      *reason = QStringLiteral("missing-output-params");
+    }
+    return OutputCheckStatus::UNVERIFIABLE;
   }
 
   const OutputRenderPlan plan(*m_settings, pageId, params, xform, contentRectPhys, outFileNameGen);
-  return plan.isUpToDate(*storedOutputParams);
+  if (plan.isUpToDate(*storedOutputParams)) {
+    if (reason) {
+      reason->clear();
+    }
+    return OutputCheckStatus::UP_TO_DATE;
+  }
+  if (reason) {
+    *reason = QStringLiteral("output-params-changed");
+  }
+  return OutputCheckStatus::OUTDATED;
 }
 
 bool Filter::detectColorMode(const PageInfo& pageInfo,

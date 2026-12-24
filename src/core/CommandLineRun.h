@@ -238,6 +238,22 @@ class CommandLineRun {
                               QTextStream& err,
                               const std::optional<QString>& pagesSpec = std::nullopt);
 
+  struct ExportStatusOptions {
+    QString projectFile;
+    std::optional<QString> pages;
+    std::optional<QString> exportDir;
+    std::optional<QString> exportName;
+    std::optional<QString> formats;
+  };
+
+  /**
+   * Evaluates the export status of an existing project without running processing, writing probe
+   * files, creating folders, acquiring write locks, or copying OCR language files.
+   * Prints schemaVersion 1 JSON ("mode": "export-status") on \p out.
+   * Exit codes: 0 on success (even when export is blocked), 1 on usage error, 2 on unusable project.
+   */
+  static ExitCode exportStatus(const ExportStatusOptions& options, QTextStream& out, QTextStream& err);
+
   struct PreviewOptions {
     QString projectFile;
     QString previewFolder;

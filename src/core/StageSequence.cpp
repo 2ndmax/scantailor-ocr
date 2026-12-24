@@ -486,7 +486,11 @@ std::vector<ExportPage> StageSequence::pdfExportPages(const ProjectPages& pages,
     // Only the file headers are read, so this is quick even for many pages.
     result.back().analyze();
     if (result.back().kind() != ExportPage::MISSING) {
-      result.back().setOutdated(!isOutputUpToDate(pageInfo, outFileNameGen));
+      QString reason;
+      const ExportPage::Status status = outputStatus(pageInfo, outFileNameGen, &reason);
+      result.back().setStatus(status);
+      result.back().setStatusReason(reason);
+      result.back().setOutdated(status != ExportPage::Status::UP_TO_DATE);
     }
   }
   return result;

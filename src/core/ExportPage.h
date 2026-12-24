@@ -28,6 +28,20 @@ class ExportPage {
     PALETTE
   };
 
+  /**
+   * \brief Whether the output files are current, missing, outdated, or cannot be verified.
+   */
+  enum class Status {
+    /** Output files exist and match the stored settings and source file metadata. */
+    UP_TO_DATE,
+    /** No readable output file exists yet. */
+    MISSING,
+    /** Output files exist, but stored parameters or dependencies differ. */
+    OUTDATED,
+    /** Output files exist, but required parameters for checking are missing. */
+    UNVERIFIABLE
+  };
+
   ExportPage() = default;
 
   /**
@@ -63,11 +77,21 @@ class ExportPage {
 
   /**
    * Whether the output files exist, but no longer match the settings of the page (the hourglass of
-   * the Output step), so the PDF would show an older state.
+   * the Output step), so the PDF would show an older state. Also true when status() is UNVERIFIABLE.
    */
   bool isOutdated() const { return m_outdated; }
 
   void setOutdated(const bool outdated) { m_outdated = outdated; }
+
+  /** Detailed freshness status of this page's output. */
+  Status status() const { return m_status; }
+
+  void setStatus(const Status status) { m_status = status; }
+
+  /** Machine-readable reason code for status() (empty for UP_TO_DATE). */
+  const QString& statusReason() const { return m_statusReason; }
+
+  void setStatusReason(const QString& reason) { m_statusReason = reason; }
 
   /** MRC only: whether the background picture is posterized (a palette image). */
   bool hasPalettePicture() const { return m_palettePicture; }
@@ -106,6 +130,8 @@ class ExportPage {
   PageId m_pageId;
   bool m_mixedMode = false;
   Kind m_kind = MISSING;
+  Status m_status = Status::MISSING;
+  QString m_statusReason;
   bool m_outdated = false;
   bool m_palettePicture = false;
   int m_pictureCompression = 0;

@@ -40,12 +40,19 @@ struct LayoutState {
  */
 class CachedPage {
  public:
-  CachedPage(const StageSequence& stages, const PageInfo& page)
-      : m_stages(stages), m_page(page), m_xform(page_geometry::orientedImage(stages, page, page.metadata().size())) {}
+  CachedPage(const StageSequence& stages, const PageInfo& page, const bool syncProjectPages = true)
+      : m_stages(stages),
+        m_page(page),
+        m_xform(page_geometry::orientedImage(stages, page, page.metadata().size())),
+        m_syncProjectPages(syncProjectPages) {}
 
   ImageTransformation& xform() { return m_xform; }
 
   const ImageTransformation& xform() const { return m_xform; }
+
+  ExportPage::Status failureStatus() const { return m_failureStatus; }
+
+  const QString& failureReason() const { return m_failureReason; }
 
   std::unique_ptr<ThumbnailDataBase> incompleteThumbnail() const {
     return std::make_unique<IncompleteThumbnailData>(m_page.imageId(), m_xform);
@@ -57,14 +64,21 @@ class CachedPage {
     const page_split::Dependencies deps(m_page.metadata().size(), m_xform.preRotation(), m_xform.origPreCropArea(),
                                         record.combinedLayoutType());
     const page_split::Params* params = record.params();
-    if (!params || !deps.compatibleWith(*params)) {
+    if (!params) {
+      setFailure(ExportPage::Status::UNVERIFIABLE, QStringLiteral("missing-split-params"));
+      return std::nullopt;
+    }
+    if (!deps.compatibleWith(*params)) {
+      setFailure(ExportPage::Status::OUTDATED, QStringLiteral("split-deps-changed"));
       return std::nullopt;
     }
 
     page_split::PageLayout layout(params->pageLayout());
     page_split::PageLayoutAdapter::correctPageLayoutType(&layout);
-    // Keep project page splits in sync when layout changes via "Apply To..." before jumping stages.
-    filter->pages()->setLayoutTypeFor(m_page.id().imageId(), page_split::Utils::toPageLayoutType(layout));
+    if (m_syncProjectPages) {
+      // Keep project page splits in sync when layout changes via "Apply To..." before jumping stages.
+      filter->pages()->setLayoutTypeFor(m_page.id().imageId(), page_split::Utils::toPageLayoutType(layout));
+    }
     return layout;
   }
 
@@ -77,7 +91,12 @@ class CachedPage {
 
     const deskew::Dependencies deps(m_xform.preCropArea(), m_xform.preRotation());
     const std::unique_ptr<deskew::Params> params(m_stages.deskewFilter()->settings()->getPageParams(m_page.id()));
-    if (!params || params->needsRemeasure(deps)) {
+    if (!params) {
+      setFailure(ExportPage::Status::UNVERIFIABLE, QStringLiteral("missing-deskew-params"));
+      return false;
+    }
+    if (params->needsRemeasure(deps)) {
+      setFailure(ExportPage::Status::OUTDATED, QStringLiteral("deskew-deps-changed"));
       return false;
     }
 
@@ -92,12 +111,14 @@ class CachedPage {
     const std::unique_ptr<select_content::Params> params(
         m_stages.selectContentFilter()->settings()->getPageParams(m_page.id()));
     if (!params) {
+      setFailure(ExportPage::Status::UNVERIFIABLE, QStringLiteral("missing-content-params"));
       return std::nullopt;
     }
     const select_content::Dependencies deps(m_xform.resultingPreCropArea(), params->contentDetectionMode(),
                                             params->pageDetectionMode(), params->isFineTuningEnabled(),
                                             params->detectionOptions());
     if (!deps.compatibleWith(params->dependencies())) {
+      setFailure(ExportPage::Status::OUTDATED, QStringLiteral("content-deps-changed"));
       return std::nullopt;
     }
     return *params;
@@ -110,7 +131,12 @@ class CachedPage {
     }
     const auto& settings = m_stages.pageLayoutFilter()->settings();
     const std::unique_ptr<page_layout::Params> params(settings->getPageParams(m_page.id()));
-    if (!params || (params->contentSizeMM().isEmpty() && !content->contentRect().isEmpty())) {
+    if (!params) {
+      setFailure(ExportPage::Status::UNVERIFIABLE, QStringLiteral("missing-layout-params"));
+      return std::nullopt;
+    }
+    if (params->contentSizeMM().isEmpty() && !content->contentRect().isEmpty()) {
+      setFailure(ExportPage::Status::OUTDATED, QStringLiteral("layout-content-size-missing"));
       return std::nullopt;
     }
 
@@ -122,9 +148,17 @@ class CachedPage {
   }
 
  private:
+  void setFailure(const ExportPage::Status status, const QString& reason) {
+    m_failureStatus = status;
+    m_failureReason = reason;
+  }
+
   const StageSequence& m_stages;
   const PageInfo& m_page;
   ImageTransformation m_xform;
+  bool m_syncProjectPages = true;
+  ExportPage::Status m_failureStatus = ExportPage::Status::UNVERIFIABLE;
+  QString m_failureReason;
 };
 
 template <typename Settings, typename CoefSetting, typename ThresholdSetting>
@@ -228,6 +262,30 @@ bool StageSequence::isOutputUpToDate(const PageInfo& page, const OutputFileNameG
     return false;
   }
   return m_outputFilter->isOutputUpToDate(page.id(), cached.xform(), layout->contentRectPhys, outFileNameGen);
+}
+
+ExportPage::Status StageSequence::outputStatus(const PageInfo& page,
+                                               const OutputFileNameGenerator& outFileNameGen,
+                                               QString* reason) const {
+  CachedPage cached(*this, page, /*syncProjectPages=*/false);
+  const std::optional<LayoutState> layout = cached.advanceToPageLayout();
+  if (!layout) {
+    if (reason) {
+      *reason = cached.failureReason();
+    }
+    return cached.failureStatus();
+  }
+  const output::Filter::OutputCheckStatus check
+      = m_outputFilter->checkOutputStatus(page.id(), cached.xform(), layout->contentRectPhys, outFileNameGen, reason);
+  switch (check) {
+    case output::Filter::OutputCheckStatus::UP_TO_DATE:
+      return ExportPage::Status::UP_TO_DATE;
+    case output::Filter::OutputCheckStatus::OUTDATED:
+      return ExportPage::Status::OUTDATED;
+    case output::Filter::OutputCheckStatus::UNVERIFIABLE:
+      return ExportPage::Status::UNVERIFIABLE;
+  }
+  return ExportPage::Status::UNVERIFIABLE;
 }
 
 void StageSequence::propagateContentBoxes() const {

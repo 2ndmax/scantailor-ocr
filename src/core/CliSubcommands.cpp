@@ -15,10 +15,14 @@
 #include "CommandLineInternal.h"
 #include "DefaultParamsProfileManager.h"
 #include "DefaultParamsProvider.h"
+#include "ExportJob.h"
+#include "ExportStatus.h"
+#include "ExportStatusWriter.h"
 #include "PageSequence.h"
 #include "PageSpec.h"
 #include "PageView.h"
 #include "PathNames.h"
+#include "ProjectFiles.h"
 #include "ProjectInfoWriter.h"
 #include "ProjectLock.h"
 #include "ProjectPages.h"
@@ -199,6 +203,66 @@ CommandLineRun::ExitCode CommandLineRun::projectInfo(const QString& projectFile,
     return earlyExit;
   }
   project_info::writeProjectInfo(projectFile, *session, pagesSpec ? &selectedPages : nullptr, out);
+  return SUCCESS;
+}
+
+CommandLineRun::ExitCode CommandLineRun::exportStatus(const ExportStatusOptions& options,
+                                                      QTextStream& out,
+                                                      QTextStream& err) {
+  if (options.projectFile.trimmed().isEmpty()) {
+    err << tr("The project file path is empty.") << Qt::endl;
+    return USAGE_ERROR;
+  }
+  if (!options.projectFile.endsWith(QStringLiteral(".ScanTailor"), Qt::CaseInsensitive)) {
+    err << tr("The project file must end with .ScanTailor: %1").arg(options.projectFile) << Qt::endl;
+    return USAGE_ERROR;
+  }
+  if (options.exportDir && options.exportDir->trimmed().isEmpty()) {
+    err << tr("The folder after --export-folder is empty.") << Qt::endl;
+    return USAGE_ERROR;
+  }
+  if (options.exportName && options.exportName->trimmed().isEmpty()) {
+    err << tr("The name after --export-name is empty.") << Qt::endl;
+    return USAGE_ERROR;
+  }
+  std::optional<ProcessingOptions::Formats> overrideFormats;
+  if (options.formats) {
+    ProcessingOptions::Formats parsed;
+    if (!parseFormats(*options.formats, &parsed)) {
+      err << tr("The list after --export-formats may only hold pdf, txt, hocr and alto: %1").arg(*options.formats)
+          << Qt::endl;
+      return USAGE_ERROR;
+    }
+    overrideFormats = parsed;
+  }
+
+  const QString absProjectFile = QFileInfo(options.projectFile).absoluteFilePath();
+  const QFileInfo defaultBase(project_files::defaultExportBase(absProjectFile, QString()));
+  const QString name = ExportPaths::nameFromInput(options.exportName ? *options.exportName : defaultBase.fileName());
+  const QString folder = options.exportDir ? QFileInfo(*options.exportDir).absoluteFilePath() : defaultBase.path();
+  QString pathReason = path_names::invalidNameReason(name);
+  if (pathReason.isEmpty()) {
+    pathReason = path_names::invalidNewPathReason(folder);
+  }
+  if (!pathReason.isEmpty()) {
+    err << pathReason << Qt::endl;
+    return USAGE_ERROR;
+  }
+
+  std::set<PageId> selectedPages;
+  ExitCode earlyExit = SUCCESS;
+  const std::optional<ProjectSession> session
+      = openReadOnlySession(absProjectFile, options.pages, err, &selectedPages, &earlyExit);
+  if (!session) {
+    return earlyExit;
+  }
+
+  const ProcessingOptions::Formats formats
+      = overrideFormats ? *overrideFormats : session->stages->processingOptions()->formats;
+  const QString exportBase = QDir(folder).filePath(name);
+  const ExportStatus status
+      = ExportStatus::evaluate(absProjectFile, *session, options.pages ? &selectedPages : nullptr, exportBase, formats);
+  export_status::writeExportStatus(status, out);
   return SUCCESS;
 }
 

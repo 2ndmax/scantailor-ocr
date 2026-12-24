@@ -55,6 +55,8 @@ class Filter : public SettingsFilter<Settings> {
   /** Whether the page is set to the "Mixed" colour mode. Used by the PDF export. */
   bool isMixedMode(const PageId& pageId) const;
 
+  enum class OutputCheckStatus { UP_TO_DATE, OUTDATED, UNVERIFIABLE };
+
   /**
    * Scales \p xform to the page's output DPI and checks whether the existing output files still
    * match the page settings, zones, processing params, and source file.
@@ -64,6 +66,17 @@ class Filter : public SettingsFilter<Settings> {
                         const QPolygonF& contentRectPhys,
                         const OutputFileNameGenerator& outFileNameGen,
                         Dpi* outputDpi = nullptr) const;
+
+  /**
+   * Like isOutputUpToDate(), but distinguishes missing OutputParams (UNVERIFIABLE) from
+   * parameter/dependency mismatches (OUTDATED).
+   */
+  OutputCheckStatus checkOutputStatus(const PageId& pageId,
+                                      ImageTransformation& xform,
+                                      const QPolygonF& contentRectPhys,
+                                      const OutputFileNameGenerator& outFileNameGen,
+                                      QString* reason = nullptr,
+                                      Dpi* outputDpi = nullptr) const;
 
   /** The color mode the page has in the project, whether set by the user or detected. */
   ColorMode colorMode(const PageId& pageId) const;
