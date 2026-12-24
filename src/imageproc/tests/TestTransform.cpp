@@ -2,21 +2,120 @@
 // Use of this source code is governed by the GNU GPLv3 license that can be found in the LICENSE file.
 
 #include <Grayscale.h>
+#include <ThreadBudget.h>
 #include <Transform.h>
 
 #include <QImage>
 #include <QSize>
+#include <algorithm>
 #include <boost/test/unit_test.hpp>
 #include <cmath>
 #include <cstdint>
+#include <cstring>
+#include <limits>
 #include <random>
 #include <stdexcept>
+#include <vector>
 
 #include "Utils.h"
 
 namespace imageproc {
 namespace tests {
 using namespace utils;
+
+namespace {
+class ScopedThreadLimit {
+ public:
+  explicit ScopedThreadLimit(const int maxThreads) : m_saved(ThreadBudget::maxThreads()) {
+    ThreadBudget::setMaxThreads(maxThreads);
+  }
+
+  ~ScopedThreadLimit() { ThreadBudget::setMaxThreads(m_saved); }
+
+  ScopedThreadLimit(const ScopedThreadLimit&) = delete;
+  ScopedThreadLimit& operator=(const ScopedThreadLimit&) = delete;
+
+ private:
+  int m_saved;
+};
+
+GrayImage makeDeterministicGray(const int width, const int height) {
+  GrayImage img(QSize(width, height));
+  std::mt19937 rng(0x5A0F1234u);
+  for (int y = 0; y < height; ++y) {
+    uint8_t* line = img.data() + static_cast<std::ptrdiff_t>(y) * img.stride();
+    for (int x = 0; x < width; ++x) {
+      line[x] = static_cast<uint8_t>((rng() + x * 3u + y * 5u) & 0xFFu);
+    }
+  }
+  img.setDotsPerMeterX(11811);
+  img.setDotsPerMeterY(11811);
+  return img;
+}
+
+QImage makeDeterministicIndexedGray(const int width, const int height) {
+  QImage img(width, height, QImage::Format_Indexed8);
+  QList<QRgb> table(256);
+  for (int i = 0; i < 256; ++i) {
+    table[i] = qRgb(i, i, i);
+  }
+  img.setColorTable(table);
+  img.setDotsPerMeterX(11811);
+  img.setDotsPerMeterY(11811);
+  std::mt19937 rng(0x5A0F5678u);
+  for (int y = 0; y < height; ++y) {
+    auto* line = img.scanLine(y);
+    for (int x = 0; x < width; ++x) {
+      line[x] = static_cast<uchar>((rng() + x * 7u + y * 3u) & 0xFFu);
+    }
+  }
+  return img;
+}
+
+QImage makeDeterministicColor(const int width, const int height, const bool withAlpha) {
+  QImage img(width, height, withAlpha ? QImage::Format_ARGB32 : QImage::Format_RGB32);
+  img.setDotsPerMeterX(11811);
+  img.setDotsPerMeterY(11811);
+  std::mt19937 rng(withAlpha ? 0xA1FA1234u : 0xC0105678u);
+  for (int y = 0; y < height; ++y) {
+    auto* line = reinterpret_cast<uint32_t*>(img.scanLine(y));
+    for (int x = 0; x < width; ++x) {
+      const int r = static_cast<int>((rng() + x) & 0xFFu);
+      const int g = static_cast<int>((rng() + y) & 0xFFu);
+      const int b = static_cast<int>(rng() & 0xFFu);
+      int a = 0xFF;
+      if (withAlpha) {
+        const int selector = (x + y * 3) % 7;
+        a = (selector == 0) ? 0 : ((selector == 1) ? 0xFF : static_cast<int>(1u + (rng() % 254u)));
+      }
+      line[x] = qRgba(r, g, b, a);
+    }
+  }
+  return img;
+}
+
+void requireImagesIdentical(const QImage& a, const QImage& b) {
+  BOOST_REQUIRE_EQUAL(a.format(), b.format());
+  BOOST_REQUIRE(a.size() == b.size());
+  BOOST_REQUIRE_EQUAL(a.dotsPerMeterX(), b.dotsPerMeterX());
+  BOOST_REQUIRE_EQUAL(a.dotsPerMeterY(), b.dotsPerMeterY());
+  const int rowBytes = (a.width() * a.depth() + 7) / 8;
+  for (int y = 0; y < a.height(); ++y) {
+    BOOST_REQUIRE_EQUAL(std::memcmp(a.constScanLine(y), b.constScanLine(y), static_cast<std::size_t>(rowBytes)), 0);
+  }
+}
+
+void requireGrayIdentical(const GrayImage& a, const GrayImage& b) {
+  BOOST_REQUIRE(a.size() == b.size());
+  BOOST_REQUIRE_EQUAL(a.dotsPerMeterX(), b.dotsPerMeterX());
+  BOOST_REQUIRE_EQUAL(a.dotsPerMeterY(), b.dotsPerMeterY());
+  for (int y = 0; y < a.height(); ++y) {
+    const uint8_t* lineA = a.data() + static_cast<std::ptrdiff_t>(y) * a.stride();
+    const uint8_t* lineB = b.data() + static_cast<std::ptrdiff_t>(y) * b.stride();
+    BOOST_REQUIRE_EQUAL(std::memcmp(lineA, lineB, static_cast<std::size_t>(a.width())), 0);
+  }
+}
+}  // namespace
 
 BOOST_AUTO_TEST_SUITE(TransformTestSuite)
 
@@ -148,6 +247,141 @@ BOOST_AUTO_TEST_CASE(test_geometric_translation_rotation_and_scale) {
   BOOST_CHECK_EQUAL(int(upscaled.data()[0 * upscaled.stride() + 2]), 220);
   BOOST_CHECK_EQUAL(int(upscaled.data()[1 * upscaled.stride() + 3]), 220);
   BOOST_CHECK_EQUAL(int(upscaled.data()[4 * upscaled.stride() + 4]), 50);
+}
+
+BOOST_AUTO_TEST_CASE(test_multithread_identity_gray_rgb_alpha) {
+  const int expectedSlices = std::min(std::min(4, ThreadBudget::availableThreads()), 161 / 32);
+  BOOST_REQUIRE_GE(expectedSlices, ThreadBudget::availableThreads() >= 2 ? 2 : 1);
+
+  const GrayImage graySrc = makeDeterministicGray(259, 317);
+  BOOST_REQUIRE_GT(graySrc.stride(), graySrc.width());
+  const QImage indexedSrc = makeDeterministicIndexedGray(259, 317);
+  BOOST_REQUIRE_GT(indexedSrc.bytesPerLine(), indexedSrc.width());
+  const QImage rgbSrc = makeDeterministicColor(257, 313, false);
+  const QImage argbSrc = makeDeterministicColor(257, 313, true);
+
+  const std::vector<QTransform> xforms{
+      QTransform().translate(17.3, -11.7).rotate(7.25),
+      QTransform().scale(0.41, 0.37).rotate(-3.5).translate(5.2, 8.4),
+  };
+  const std::vector<QRect> dstRects{
+      QRect(-13, -19, 131, 193),
+      QRect(-7, -9, 133, 161),
+  };
+  const std::vector<OutsidePixels> opaqueOutside{
+      OutsidePixels::assumeColor(QColor(210, 210, 210)),
+      OutsidePixels::assumeWeakColor(QColor(30, 30, 30)),
+      OutsidePixels::assumeWeakNearest(),
+  };
+  const std::vector<OutsidePixels> alphaOutside{
+      OutsidePixels::assumeColor(QColor(180, 90, 40, 128)),
+      OutsidePixels::assumeWeakColor(QColor(20, 60, 200, 96)),
+      OutsidePixels::assumeWeakNearest(),
+  };
+
+  for (size_t i = 0; i < xforms.size(); ++i) {
+    const QTransform& xform = xforms[i];
+    const QRect& dstRect = dstRects[i];
+    // Confirm the height is large enough for parallelFor(..., minPerSlice = 32) to split into multiple slices.
+    BOOST_REQUIRE_GE(dstRect.height() / 32, 4);
+
+    for (const OutsidePixels& outside : opaqueOutside) {
+      GrayImage gray1, gray4, gray4InScope;
+      QImage idx1, idx4, rgb1, rgb4, rgb4InScope;
+      {
+        const ScopedThreadLimit one(1);
+        gray1 = transformToGray(graySrc, xform, dstRect, outside);
+        idx1 = transform(indexedSrc, xform, dstRect, outside);
+        rgb1 = transform(rgbSrc, xform, dstRect, outside);
+      }
+      {
+        const ScopedThreadLimit four(4);
+        gray4 = transformToGray(graySrc, xform, dstRect, outside);
+        idx4 = transform(indexedSrc, xform, dstRect, outside);
+        rgb4 = transform(rgbSrc, xform, dstRect, outside);
+        const ThreadBudget::TaskScope scope;
+        gray4InScope = transformToGray(graySrc, xform, dstRect, outside);
+        rgb4InScope = transform(rgbSrc, xform, dstRect, outside);
+      }
+
+      BOOST_REQUIRE_GT(gray1.stride(), gray1.width());
+      BOOST_REQUIRE_GT(idx1.bytesPerLine(), idx1.width());
+      requireGrayIdentical(gray1, gray4);
+      requireGrayIdentical(gray1, gray4InScope);
+      requireImagesIdentical(idx1, idx4);
+      requireImagesIdentical(rgb1, rgb4);
+      requireImagesIdentical(rgb1, rgb4InScope);
+    }
+
+    for (const OutsidePixels& outside : alphaOutside) {
+      QImage argb1, argb4, argb4InScope;
+      {
+        const ScopedThreadLimit one(1);
+        argb1 = transform(argbSrc, xform, dstRect, outside);
+      }
+      {
+        const ScopedThreadLimit four(4);
+        argb4 = transform(argbSrc, xform, dstRect, outside);
+        const ThreadBudget::TaskScope scope;
+        argb4InScope = transform(argbSrc, xform, dstRect, outside);
+      }
+      requireImagesIdentical(argb1, argb4);
+      requireImagesIdentical(argb1, argb4InScope);
+    }
+  }
+}
+
+BOOST_AUTO_TEST_CASE(test_small_heights_and_non_finite_matrix_with_four_threads) {
+  const GrayImage graySrc = makeDeterministicGray(97, 83);
+  const QImage rgbSrc = makeDeterministicColor(97, 83, false);
+  const QImage argbSrc = makeDeterministicColor(97, 83, true);
+  const QTransform xform = QTransform().translate(3.25, -2.75).rotate(4.5);
+  const OutsidePixels outside = OutsidePixels::assumeColor(QColor(255, 255, 255));
+  const OutsidePixels alphaOut = OutsidePixels::assumeColor(QColor(120, 40, 200, 140));
+
+  for (const int dh : {1, 31, 32, 63, 64, 65}) {
+    const QRect dstRect(-5, -3, 73, dh);
+    GrayImage gray1, gray4;
+    QImage rgb1, rgb4, argb1, argb4;
+    {
+      const ScopedThreadLimit one(1);
+      gray1 = transformToGray(graySrc, xform, dstRect, outside);
+      rgb1 = transform(rgbSrc, xform, dstRect, outside);
+      argb1 = transform(argbSrc, xform, dstRect, alphaOut);
+    }
+    {
+      const ScopedThreadLimit four(4);
+      gray4 = transformToGray(graySrc, xform, dstRect, outside);
+      rgb4 = transform(rgbSrc, xform, dstRect, outside);
+      argb4 = transform(argbSrc, xform, dstRect, alphaOut);
+    }
+    requireGrayIdentical(gray1, gray4);
+    requireImagesIdentical(rgb1, rgb4);
+    requireImagesIdentical(argb1, argb4);
+  }
+
+  const ScopedThreadLimit four(4);
+  const QTransform singular(0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
+  BOOST_CHECK_THROW(transformToGray(graySrc, singular, QRect(0, 0, 73, 193), outside), std::invalid_argument);
+  BOOST_CHECK_THROW(transform(rgbSrc, singular, QRect(0, 0, 73, 193), outside), std::invalid_argument);
+
+  // Non-finite linear scale after inversion/32x scaling throws; NaN translation fills outsideColor safely.
+  const QTransform overflowScale(1e-308, 0.0, 0.0, 1.0, 0.0, 0.0);
+  BOOST_CHECK_THROW(transformToGray(graySrc, overflowScale, QRect(0, 0, 73, 193), outside), std::invalid_argument);
+  BOOST_CHECK_THROW(transform(rgbSrc, overflowScale, QRect(0, 0, 73, 193), outside), std::invalid_argument);
+
+  const double nan = std::numeric_limits<double>::quiet_NaN();
+  const QTransform nanTranslation(1.0, 0.0, 0.0, 1.0, nan, 0.0);
+  const GrayImage nanGray = transformToGray(graySrc, nanTranslation, QRect(0, 0, 73, 193), outside);
+  const QImage nanRgb = transform(rgbSrc, nanTranslation, QRect(0, 0, 73, 193), outside);
+  for (int y = 0; y < nanGray.height(); ++y) {
+    const uint8_t* gLine = nanGray.data() + static_cast<std::ptrdiff_t>(y) * nanGray.stride();
+    const auto* cLine = reinterpret_cast<const uint32_t*>(nanRgb.constScanLine(y));
+    for (int x = 0; x < nanGray.width(); ++x) {
+      BOOST_REQUIRE_EQUAL(gLine[x], outside.grayLevel());
+      BOOST_REQUIRE_EQUAL(cLine[x], outside.rgb());
+    }
+  }
 }
 
 BOOST_AUTO_TEST_SUITE_END()

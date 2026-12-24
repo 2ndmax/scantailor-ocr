@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cassert>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <stdexcept>
 
@@ -13,6 +14,7 @@
 #include "BadAllocIfNull.h"
 #include "ColorMixer.h"
 #include "Grayscale.h"
+#include "ParallelFor.h"
 
 namespace imageproc {
 namespace {
@@ -41,8 +43,6 @@ static void transformGeneric(const StorageUnit* const srcData,
   const int dw = dstRect.width();
   const int dh = dstRect.height();
 
-  StorageUnit* dstLine = dstData;
-
   QTransform invXform;
   invXform.translate(dstRect.x(), dstRect.y());
   bool invertible = false;
@@ -66,46 +66,51 @@ static void transformGeneric(const StorageUnit* const srcData,
   const int src32UnitW = static_cast<int>(std::clamp(unitW, 1.0, kMaxSubpixelCoord));
   const int src32UnitH = static_cast<int>(std::clamp(unitH, 1.0, kMaxSubpixelCoord));
 
-  for (int dy = 0; dy < dh; ++dy, dstLine += dstStride) {
-    const double fDyCenter = dy + 0.5;
-    const double fSx32Base = fDyCenter * invXform.m21() + invXform.dx();
-    const double fSy32Base = fDyCenter * invXform.m22() + invXform.dy();
+  // Each slice writes disjoint rows with global dy and read-only source/matrix parameters;
+  // callers detach/allocate both buffers before entering transformGeneric().
+  parallelFor(dh, [&](const int yBegin, const int yEnd) {
+    StorageUnit* dstLine = dstData + static_cast<std::ptrdiff_t>(yBegin) * dstStride;
+    for (int dy = yBegin; dy < yEnd; ++dy, dstLine += dstStride) {
+      const double fDyCenter = dy + 0.5;
+      const double fSx32Base = fDyCenter * invXform.m21() + invXform.dx();
+      const double fSy32Base = fDyCenter * invXform.m22() + invXform.dy();
 
-    for (int dx = 0; dx < dw; ++dx) {
-      const double fDxCenter = dx + 0.5;
-      const double fSx32Center = fSx32Base + fDxCenter * invXform.m11();
-      const double fSy32Center = fSy32Base + fDxCenter * invXform.m12();
-      const double fSrc32Left = fSx32Center - 0.5 * unitW;
-      const double fSrc32Top = fSy32Center - 0.5 * unitH;
-      const double fSrc32Right = fSrc32Left + unitW;
-      const double fSrc32Bottom = fSrc32Top + unitH;
+      for (int dx = 0; dx < dw; ++dx) {
+        const double fDxCenter = dx + 0.5;
+        const double fSx32Center = fSx32Base + fDxCenter * invXform.m11();
+        const double fSy32Center = fSy32Base + fDxCenter * invXform.m12();
+        const double fSrc32Left = fSx32Center - 0.5 * unitW;
+        const double fSrc32Top = fSy32Center - 0.5 * unitH;
+        const double fSrc32Right = fSrc32Left + unitW;
+        const double fSrc32Bottom = fSrc32Top + unitH;
 
-      if (!std::isfinite(fSx32Center) || !std::isfinite(fSy32Center) || (fSrc32Right <= 0.0)
-          || (fSrc32Left >= static_cast<double>(sw) * 32.0) || (fSrc32Bottom <= 0.0)
-          || (fSrc32Top >= static_cast<double>(sh) * 32.0)) {
-        // Completely outside of src image.
-        if ((outsideFlags & OutsidePixels::COLOR) || !std::isfinite(fSx32Center) || !std::isfinite(fSy32Center)) {
-          dstLine[dx] = outsideColor;
-        } else {
-          const double fSrcX = std::floor(fSx32Center / 32.0);
-          const double fSrcY = std::floor(fSy32Center / 32.0);
-          const int srcX = (fSrcX <= 0.0) ? 0 : ((fSrcX >= sw - 1) ? (sw - 1) : static_cast<int>(fSrcX));
-          const int srcY = (fSrcY <= 0.0) ? 0 : ((fSrcY >= sh - 1) ? (sh - 1) : static_cast<int>(fSrcY));
-          dstLine[dx] = srcData[srcY * srcStride + srcX];
+        if (!std::isfinite(fSx32Center) || !std::isfinite(fSy32Center) || (fSrc32Right <= 0.0)
+            || (fSrc32Left >= static_cast<double>(sw) * 32.0) || (fSrc32Bottom <= 0.0)
+            || (fSrc32Top >= static_cast<double>(sh) * 32.0)) {
+          // Completely outside of src image.
+          if ((outsideFlags & OutsidePixels::COLOR) || !std::isfinite(fSx32Center) || !std::isfinite(fSy32Center)) {
+            dstLine[dx] = outsideColor;
+          } else {
+            const double fSrcX = std::floor(fSx32Center / 32.0);
+            const double fSrcY = std::floor(fSy32Center / 32.0);
+            const int srcX = (fSrcX <= 0.0) ? 0 : ((fSrcX >= sw - 1) ? (sw - 1) : static_cast<int>(fSrcX));
+            const int srcY = (fSrcY <= 0.0) ? 0 : ((fSrcY >= sh - 1) ? (sh - 1) : static_cast<int>(fSrcY));
+            dstLine[dx] = srcData[static_cast<std::ptrdiff_t>(srcY) * srcStride + srcX];
+          }
+          continue;
         }
-        continue;
-      }
 
-      const double clampedCenterX = std::clamp(fSx32Center, -kMaxSubpixelCoord, kMaxSubpixelCoord);
-      const double clampedCenterY = std::clamp(fSy32Center, -kMaxSubpixelCoord, kMaxSubpixelCoord);
-      int src32Left = static_cast<int>(clampedCenterX) - (src32UnitW >> 1);
-      int src32Top = static_cast<int>(clampedCenterY) - (src32UnitH >> 1);
-      int src32Right = src32Left + src32UnitW;
-      int src32Bottom = src32Top + src32UnitH;
-      dstLine[dx] = sampleArea<Mixer>(srcData, srcStride, sw, sh, src32Left, src32Top, src32Right, src32Bottom,
-                                      outsideColor, outsideFlags);
+        const double clampedCenterX = std::clamp(fSx32Center, -kMaxSubpixelCoord, kMaxSubpixelCoord);
+        const double clampedCenterY = std::clamp(fSy32Center, -kMaxSubpixelCoord, kMaxSubpixelCoord);
+        int src32Left = static_cast<int>(clampedCenterX) - (src32UnitW >> 1);
+        int src32Top = static_cast<int>(clampedCenterY) - (src32UnitH >> 1);
+        int src32Right = src32Left + src32UnitW;
+        int src32Bottom = src32Top + src32UnitH;
+        dstLine[dx] = sampleArea<Mixer>(srcData, srcStride, sw, sh, src32Left, src32Top, src32Right, src32Bottom,
+                                        outsideColor, outsideFlags);
+      }
     }
-  }
+  });
 }  // transformGeneric
 
 template <typename ImageT>
