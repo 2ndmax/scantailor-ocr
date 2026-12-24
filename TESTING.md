@@ -144,7 +144,7 @@ compares the output. The two process pages in different ways: the app runs batch
 ## Writing tests
 
 - When a bug fix needs a regression test, and what happens with a bug found by fuzzing: see
-  "Tests" in [CLAUDE.md](CLAUDE.md).
+  [Tests in AGENTS.md](AGENTS.md#tests).
 - Tests must not depend on the machine: no user settings, no files outside the test's own
   temporary folder, no image files in the repository (draw the pages in the test, as the
   end-to-end test does). A page the orientation detection decides on is drawn by
