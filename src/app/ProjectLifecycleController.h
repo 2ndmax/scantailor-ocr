@@ -90,6 +90,8 @@ class ProjectLifecycleController : public QObject {
  private:
   enum SavePromptResult { SAVE, DONT_SAVE, CANCEL };
 
+  bool acquireLockWithWarning(ProjectLock& target, const QString& projectFile);
+
   SavePromptResult promptProjectSave();
 
   bool confirmCancelRunningExport();

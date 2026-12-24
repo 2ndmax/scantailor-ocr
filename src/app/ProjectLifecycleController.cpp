@@ -45,6 +45,16 @@ void ProjectLifecycleController::shutdown() {
   }
 }
 
+bool ProjectLifecycleController::acquireLockWithWarning(ProjectLock& target, const QString& projectFile) {
+  ProjectLock::LockInfo holder;
+  if (!target.acquire(projectFile, &holder)) {
+    QMessageBox::warning(m_host.parentWindow, tr("Project Locked"),
+                         ProjectLock::formatLockedMessage(projectFile, holder));
+    return false;
+  }
+  return true;
+}
+
 void ProjectLifecycleController::applyProjectFileLock(const QString& projectFilePath) {
   m_projectFile = projectFilePath;
   if (m_projectFile.isEmpty()) {
@@ -55,11 +65,7 @@ void ProjectLifecycleController::applyProjectFileLock(const QString& projectFile
     m_projectLock.release();
     m_projectLock = std::move(m_pendingProjectLock);
   } else if (!m_projectLock.holdsLockFor(m_projectFile)) {
-    ProjectLock::LockInfo holder;
-    if (!m_projectLock.acquire(m_projectFile, &holder)) {
-      QMessageBox::warning(m_host.parentWindow, tr("Project Locked"),
-                           ProjectLock::formatLockedMessage(m_projectFile, holder));
-    }
+    acquireLockWithWarning(m_projectLock, m_projectFile);
   }
 }
 
@@ -68,11 +74,7 @@ void ProjectLifecycleController::setSavedProjectFile(const QString& projectFile)
   if (m_projectFile.isEmpty()) {
     m_projectLock.release();
   } else if (!m_projectLock.holdsLockFor(m_projectFile)) {
-    ProjectLock::LockInfo holder;
-    if (!m_projectLock.acquire(m_projectFile, &holder)) {
-      QMessageBox::warning(m_host.parentWindow, tr("Project Locked"),
-                           ProjectLock::formatLockedMessage(m_projectFile, holder));
-    }
+    acquireLockWithWarning(m_projectLock, m_projectFile);
   }
   m_host.updateWindowTitle();
   // Importing scans needs a saved project.
@@ -125,13 +127,8 @@ bool ProjectLifecycleController::saveProjectAs() {
 
   // Fixed without a test: MainWindow is not built into qt_tests; covered by ProjectLock tests in core_tests.
   ProjectLock targetLock;
-  if (!m_projectLock.holdsLockFor(projectFile)) {
-    ProjectLock::LockInfo holder;
-    if (!targetLock.acquire(projectFile, &holder)) {
-      QMessageBox::warning(m_host.parentWindow, tr("Project Locked"),
-                           ProjectLock::formatLockedMessage(projectFile, holder));
-      return false;
-    }
+  if (!m_projectLock.holdsLockFor(projectFile) && !acquireLockWithWarning(targetLock, projectFile)) {
+    return false;
   }
 
   if (!saveProjectWithFeedback(projectFile)) {
@@ -205,11 +202,8 @@ void ProjectLifecycleController::openProjectDialog() {
 void ProjectLifecycleController::openProject(const QString& projectFile, const int selectStep) {
   m_pendingProjectLock.release();
   if (!projectFile.isEmpty() && !m_projectLock.holdsLockFor(projectFile)) {
-    ProjectLock::LockInfo holder;
     ProjectLock pendingLock;
-    if (!pendingLock.acquire(projectFile, &holder)) {
-      QMessageBox::warning(m_host.parentWindow, tr("Project Locked"),
-                           ProjectLock::formatLockedMessage(projectFile, holder));
+    if (!acquireLockWithWarning(pendingLock, projectFile)) {
       return;
     }
     m_pendingProjectLock = std::move(pendingLock);
