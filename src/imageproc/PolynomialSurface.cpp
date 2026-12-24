@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cassert>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <stdexcept>
 #include <vector>
@@ -16,6 +17,7 @@
 #include "Grayscale.h"
 #include "MatT.h"
 #include "MatrixCalc.h"
+#include "ParallelFor.h"
 #include "VecT.h"
 
 namespace imageproc {
@@ -86,7 +88,7 @@ GrayImage PolynomialSurface::render(const QSize& size) const {
   GrayImage image(size);
   const int width = size.width();
   const int height = size.height();
-  unsigned char* line = image.data();
+  unsigned char* const data = image.data();
   const int bpl = image.stride();
   const auto numCoeffs = static_cast<int>(m_coeffs.size());
 
@@ -122,18 +124,25 @@ GrayImage PolynomialSurface::render(const QSize& size) const {
     }
   }
 
-  const float* vertLine = &vertMatrix[0];
-  for (int y = 0; y < height; ++y, line += bpl, vertLine += numCoeffs) {
-    const float* horLine = &horMatrix[0];
-    for (int x = 0; x < width; ++x, horLine += numCoeffs) {
-      float sum = 0.5f / 255.0f;  // for rounding purposes.
-      for (int i = 0; i < numCoeffs; ++i) {
-        sum += horLine[i] * vertLine[i];
+  // Each slice writes disjoint rows using read-only precomputed basis matrices;
+  // image is freshly allocated and its data pointer is obtained before parallelFor().
+  const float* const vertData = vertMatrix.data();
+  const float* const horData = horMatrix.data();
+  parallelFor(height, [&](const int yBegin, const int yEnd) {
+    unsigned char* line = data + static_cast<std::ptrdiff_t>(yBegin) * bpl;
+    const float* vertLine = vertData + static_cast<std::ptrdiff_t>(yBegin) * numCoeffs;
+    for (int y = yBegin; y < yEnd; ++y, line += bpl, vertLine += numCoeffs) {
+      const float* horLine = horData;
+      for (int x = 0; x < width; ++x, horLine += numCoeffs) {
+        float sum = 0.5f / 255.0f;  // for rounding purposes.
+        for (int i = 0; i < numCoeffs; ++i) {
+          sum += horLine[i] * vertLine[i];
+        }
+        const double scaled = std::isfinite(sum) ? (static_cast<double>(sum) * 255.0) : 0.0;
+        line[x] = static_cast<unsigned char>(std::clamp(scaled, 0.0, 255.0));
       }
-      const double scaled = std::isfinite(sum) ? (static_cast<double>(sum) * 255.0) : 0.0;
-      line[x] = static_cast<unsigned char>(std::clamp(scaled, 0.0, 255.0));
     }
-  }
+  });
   return image;
 }  // PolynomialSurface::render
 
