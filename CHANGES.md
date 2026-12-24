@@ -1,7 +1,7 @@
 # Changes compared to ScanTailor Advanced 1.2.1
 
 This list also serves as the notice of modifications required by the GPL. It is ordered by
-topic and covers the current source tree, including changes since the v1.2.4 tag.
+topic and covers changes through ScanTailor OCR 1.2.5.
 The application version and project file versions are defined in [version.h.in](version.h.in).
 
 ## Name, version and project files

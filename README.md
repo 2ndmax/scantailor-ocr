@@ -112,6 +112,17 @@ Both commands print JSON. You can open projects created by the CLI in the GUI.
     `.\scripts\setup\setup.ps1 -Target mcp` to install the server and choose which clients
     to configure. The server requires a working CLI.
 
+## What's changed in 1.2.5
+
+The familiar workflow now runs on a substantially reorganized codebase. The desktop
+application and command line tool share more of the code that opens projects,
+processes pages and exports results. The changes span more than 700 files, from
+image processing and caching to the controls used for profiles and individual pages.
+
+Version 1.2.5 preserves the trim set during import when splitting and previewing
+pages. It also fixes alignment settings in profiles and a possible crash when
+closing the window. The project file format is unchanged from 1.2.4.
+
 ## Download
 
 The [releases page](https://github.com/2ndmax/scantailor-ocr/releases) lists available
@@ -175,4 +186,6 @@ Some parts are licensed under the Apache License 2.0: the JBIG2 coder taken from
 support), and Tesseract's GlyphLessFont and the head and the end of the hOCR and ALTO files.
 The release packages include these license texts and those of the libraries they bundle, such as
 Qt (GNU LGPL v3) and Tesseract: the Windows ZIP in its `licenses` folder (including
-`licenses/dtwain.txt`), the .deb and the AppImage under `share/doc`.
+`licenses/dtwain.txt` and `licenses/nlohmann-json.txt` for the TWAIN helper's
+MIT-licensed [JSON parser](https://github.com/nlohmann/json)), the .deb and the
+AppImage under `share/doc`.
