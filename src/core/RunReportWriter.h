@@ -7,11 +7,13 @@
 #include <QJsonObject>
 #include <QString>
 #include <QStringList>
+#include <map>
 #include <set>
 #include <utility>
 #include <vector>
 
 #include "CommandLineRun.h"
+#include "ExportStatus.h"
 #include "ImageId.h"
 #include "PageId.h"
 #include "StageSequence.h"
@@ -28,6 +30,15 @@ struct EffectiveDeviationThresholds {
   CommandLineRun::Options::DeviationThreshold deskew;
   CommandLineRun::Options::DeviationThreshold content;
   CommandLineRun::Options::DeviationThreshold margins;
+};
+
+struct ExportOnlyMeta {
+  bool allowOutdated = false;
+  bool overwrite = false;
+  bool sourcesChangedDuringExport = false;
+  ExportStatus::Summary summary;
+  std::map<PageId, ExportPage::Status> pageStatuses;
+  std::map<PageId, QString> pageStatusReasons;
 };
 
 struct ReportData {
@@ -47,6 +58,7 @@ struct ReportData {
   const std::vector<StageSequence::PageFailure>& pageFailures;
   const QStringList& fixedFiles;
   const std::set<ImageId>& applyDpiImages;
+  const ExportOnlyMeta* exportOnly = nullptr;
 };
 
 EffectiveDeviationThresholds resolveDeviationThresholds(const CommandLineRun::Options& options);
@@ -58,9 +70,11 @@ QJsonObject buildPageMetrics(const PageInfo& page,
 
 /**
  * Writes the report of the run to \p reportFile: the schema is the one in the doc of
- * CommandLineRun::Options::reportFile. Returns false after telling \p err why it couldn't be written.
+ * CommandLineRun::Options::reportFile. When \p allowOverwrite is false, an existing file at
+ * \p reportFile is atomically refused and left untouched. Returns false after telling \p err why
+ * it couldn't be written.
  */
-bool writeReportFile(const QString& reportFile, const ReportData& data, QTextStream& err);
+bool writeReportFile(const QString& reportFile, const ReportData& data, QTextStream& err, bool allowOverwrite = true);
 
 }  // namespace run_report
 

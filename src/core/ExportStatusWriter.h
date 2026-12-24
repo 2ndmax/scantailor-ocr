@@ -4,11 +4,18 @@
 #ifndef SCANTAILOR_CORE_EXPORTSTATUSWRITER_H_
 #define SCANTAILOR_CORE_EXPORTSTATUSWRITER_H_
 
+#include <QString>
+
+#include "ExportPage.h"
+
 class QJsonObject;
 class QTextStream;
 struct ExportStatus;
 
 namespace export_status {
+
+/** Machine-readable name for an ExportPage::Status ("up-to-date", "missing", "outdated", "unverifiable"). */
+QString statusName(ExportPage::Status status);
 
 /** Serializes \p status into a schemaVersion 1 JSON object. */
 QJsonObject toJson(const ExportStatus& status);

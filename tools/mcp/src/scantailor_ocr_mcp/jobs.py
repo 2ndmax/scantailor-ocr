@@ -85,6 +85,61 @@ def _normalize_pages_spec(value: Any, name: str) -> str:
     return spec
 
 
+def _normalize_export_name(value: Any) -> str:
+    if not isinstance(value, str) or not value.strip():
+        _tool_error("The export_name parameter must not be empty.")
+    stripped = value.strip()
+    if any(ch in value for ch in ("/", "\\", "\x00")) or stripped in (".", ".."):
+        _tool_error("The export_name parameter must be a filename without path separators.")
+    return value
+
+
+def _export_base_name(export_name: str | None, project_path: Path) -> str:
+    raw = export_name.strip() if export_name is not None else project_path.stem
+    lower = raw.lower()
+    for ext in (".pdf", ".txt", ".hocr", ".xml"):
+        if lower.endswith(ext):
+            raw = raw[: -len(ext)]
+            break
+    if not raw or raw in (".", "..") or any(ch in raw for ch in ("/", "\\", "\x00")):
+        _tool_error("The export_name parameter must produce a valid filename without extension.")
+    return raw
+
+
+def _normalize_export_formats(value: Any) -> list[str]:
+    if isinstance(value, str):
+        raw_formats = [p.strip().lower() for p in value.replace("+", ",").split(",")]
+    elif isinstance(value, list):
+        if len(value) == 0:
+            _tool_error("export_formats must not be empty.")
+        if any(not isinstance(f, str) for f in value):
+            _tool_error("The export_formats parameter must be a list of: pdf, txt, hocr, alto.")
+        raw_formats = [f.strip().lower() for f in value]
+    else:
+        _tool_error(
+            "The export_formats parameter must be a string or list of: pdf, txt, hocr, alto."
+        )
+    if not raw_formats or any(f not in EXPORT_FORMATS for f in raw_formats):
+        _tool_error("The export_formats parameter must only contain: pdf, txt, hocr, alto.")
+    return raw_formats
+
+
+def _validate_derived_export_targets(
+    export_folder: Path,
+    base_name: str,
+    formats: list[str] | None,
+    roots: list[Path],
+) -> None:
+    check_formats = formats if formats is not None else list(EXPORT_FORMATS)
+    for fmt in check_formats:
+        target = (
+            export_folder / f"{base_name}_alto"
+            if fmt == "alto"
+            else export_folder / f"{base_name}.{fmt}"
+        )
+        _resolve_allowed(target, roots)
+
+
 def _validate_float_range(value: Any, name: str, min_val: float, max_val: float) -> float:
     if (
         isinstance(value, bool)
@@ -153,12 +208,14 @@ class Job:
         report_dir: Path,
         report_path: Path,
         *,
+        export_key: str | None = None,
         cancel_grace: float = CANCEL_GRACE_SECONDS,
         run_timeout: float = DEFAULT_JOB_TIMEOUT_SECONDS,
     ):
         self.id = job_id
         self.cli = cli
         self.project_key = project_key
+        self.export_key = export_key
         self.report_dir = report_dir
         self.report_path = report_path
         self.cancel_grace = cancel_grace
@@ -739,7 +796,18 @@ class JobManager:
             project_path = default_project_file(folder_resolved)
         project_key = normalize_path_key(project_path)
 
-        # max runs / per-project
+        # max runs / per-project / export target
+        export_key: str | None = None
+        if export_folder_resolved is not None or last_step == "export":
+            eff_folder = (
+                export_folder_resolved
+                if export_folder_resolved is not None
+                else _resolve_allowed(project_path.parent, roots)
+            )
+            eff_name = _export_base_name(export_name, project_path)
+            _validate_derived_export_targets(eff_folder, eff_name, export_formats, roots)
+            export_key = normalize_path_key(eff_folder / eff_name)
+
         running = [j for j in self.jobs.values() if j.state == "running"]
         if len(running) >= self.max_runs:
             ids = ", ".join(j.id for j in running)
@@ -747,6 +815,8 @@ class JobManager:
         for j in running:
             if j.project_key == project_key:
                 _tool_error(f"A run is already in progress for this project: {j.id}.")
+            if export_key is not None and j.export_key == export_key:
+                _tool_error(f"An export is already in progress for this target: {j.id}.")
 
         # build args
         job_id = uuid.uuid4().hex
@@ -844,6 +914,7 @@ class JobManager:
             project_key,
             report_dir,
             report_path,
+            export_key=export_key,
             cancel_grace=self.cancel_grace,
             run_timeout=self.job_timeout,
         )
@@ -883,6 +954,153 @@ class JobManager:
         job.wait_task = asyncio.create_task(job._wait())
 
         logger.info("started run %s for %s", job_id, project_key)
+        return job
+
+    async def start_export_only(
+        self,
+        ctx: Any,
+        project: str,
+        pages: str | list[str | int] | None = None,
+        export_folder: str | None = None,
+        export_name: str | None = None,
+        export_formats: str | list[str] | None = None,
+        allow_outdated: bool = False,
+        overwrite: bool = False,
+        threads: int | None = None,
+    ) -> Job:
+        self._ensure_capable()
+        if self._shutting_down:
+            _tool_error("Server is shutting down.")
+        self._prune_finished_jobs()
+
+        if not isinstance(project, str) or not project.lower().endswith(".scantailor"):
+            _tool_error("Project path must end with .ScanTailor.")
+        if not isinstance(allow_outdated, bool):
+            _tool_error("allow_outdated must be a boolean.")
+        if not isinstance(overwrite, bool):
+            _tool_error("overwrite must be a boolean.")
+        if threads is not None and (not _is_int(threads) or threads < 1):
+            _tool_error("The threads parameter must be an integer >= 1.")
+        pages_spec = _normalize_pages_spec(pages, "pages") if pages is not None else None
+        normalized_name = _normalize_export_name(export_name) if export_name is not None else None
+        formats_list = (
+            _normalize_export_formats(export_formats) if export_formats is not None else None
+        )
+
+        roots = await allowed_roots(ctx, self.configured_roots)
+        if not roots:
+            _tool_error(
+                "No allowed folders. Pass --allow-root <folder> when starting the server, "
+                "or let the client provide roots."
+            )
+        project_resolved = _resolve_allowed(project, roots)
+        try:
+            validate_project_paths(project_resolved, roots)
+        except ValueError as exc:
+            _tool_error(str(exc))
+
+        if export_folder is not None:
+            if not isinstance(export_folder, str) or not export_folder.strip():
+                _tool_error("The export_folder parameter must not be empty.")
+            export_folder_resolved = _resolve_allowed(export_folder, roots)
+        else:
+            export_folder_resolved = _resolve_allowed(project_resolved.parent, roots)
+
+        base_name = _export_base_name(normalized_name, project_resolved)
+        _validate_derived_export_targets(export_folder_resolved, base_name, formats_list, roots)
+
+        project_key = normalize_path_key(project_resolved)
+        export_key = normalize_path_key(export_folder_resolved / base_name)
+
+        running = [j for j in self.jobs.values() if j.state == "running"]
+        if len(running) >= self.max_runs:
+            ids = ", ".join(j.id for j in running)
+            _tool_error(f"Maximum number of concurrent runs reached ({self.max_runs}): {ids}.")
+        for j in running:
+            if j.project_key == project_key:
+                _tool_error(f"A run is already in progress for this project: {j.id}.")
+            if j.export_key == export_key:
+                _tool_error(f"An export is already in progress for this target: {j.id}.")
+
+        job_id = uuid.uuid4().hex
+        report_dir = Path(tempfile.mkdtemp(prefix=f"scantailor-ocr-mcp-{job_id}-"))
+        report_path = report_dir / f"{job_id}.json"
+
+        args: list[str] = ["--export-only"]
+        if pages_spec is not None:
+            args.append(f"--pages={pages_spec}")
+        if export_folder is not None:
+            args.append(f"--export-folder={export_folder_resolved}")
+        if normalized_name is not None:
+            args.append(f"--export-name={normalized_name}")
+        if formats_list is not None:
+            args.append("--export-formats=" + ",".join(formats_list))
+        if allow_outdated:
+            args.append("--allow-outdated")
+        if overwrite:
+            args.append("--overwrite")
+        if threads is not None:
+            args.append(f"--threads={threads}")
+        args.append("--progress-json")
+        args.append(f"--report-file={report_path}")
+        args.append(str(project_resolved))
+
+        if not self._console_ready:
+            self._console_ready = ensure_console()
+
+        creationflags = 0
+        if sys.platform == "win32":
+            creationflags = subprocess.CREATE_NEW_PROCESS_GROUP
+
+        cli_path = self.cli
+        if cli_path is None:
+            shutil.rmtree(report_dir, ignore_errors=True)
+            _tool_error("scantailor-ocr-cli is not available.")
+
+        job = Job(
+            job_id,
+            cli_path,
+            project_key,
+            report_dir,
+            report_path,
+            export_key=export_key,
+            cancel_grace=self.cancel_grace,
+            run_timeout=self.job_timeout,
+        )
+        job.args = args
+        self.jobs[job_id] = job
+        try:
+            job.process = await anyio.open_process(
+                [str(cli_path), *args],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                creationflags=creationflags,
+            )
+        except OSError as exc:
+            del self.jobs[job_id]
+            shutil.rmtree(report_dir, ignore_errors=True)
+            _tool_error(f"Could not start CLI process: {exc}.")
+        except BaseException:
+            del self.jobs[job_id]
+            shutil.rmtree(report_dir, ignore_errors=True)
+            raise
+        if self._shutting_down:
+            with contextlib.suppress(Exception):
+                job.process.kill()
+            with contextlib.suppress(Exception):
+                await job.process.wait()
+            with contextlib.suppress(Exception):
+                await job.process.aclose()
+            del self.jobs[job_id]
+            shutil.rmtree(report_dir, ignore_errors=True)
+            _tool_error("Server is shutting down.")
+
+        job.stdout_task = asyncio.create_task(job._read_stdout())
+        job.stderr_task = asyncio.create_task(job._read_stderr())
+        job.wait_task = asyncio.create_task(job._wait())
+
+        logger.info("started export_only %s for %s", job_id, project_key)
         return job
 
     def get_job(self, job_id: str) -> Job:

@@ -47,6 +47,7 @@ using cli_internal::parseApplyEditDocument;
 using cli_internal::prepareRunExport;
 using cli_internal::reject;
 using cli_internal::selectedOutputs;
+using cli_internal::ThreadBudgetGuard;
 using cli_json::nativePath;
 using cli_json::nativePaths;
 using cli_json::pageName;
@@ -389,27 +390,6 @@ int filterIndexForLastStep(CommandLineRun::Options::LastStep step) {
              ? static_cast<int>(step)
              : StageSequence::outputFilterIdx();
 }
-
-/** Temporarily overrides ThreadBudget::maxThreads() for the lifetime of one CLI run. */
-class ThreadBudgetGuard {
- public:
-  explicit ThreadBudgetGuard(const std::optional<int> threads) {
-    if (threads) {
-      m_previous = ThreadBudget::maxThreads();
-      ThreadBudget::setMaxThreads(*threads);
-    }
-  }
-  ~ThreadBudgetGuard() {
-    if (m_previous) {
-      ThreadBudget::setMaxThreads(*m_previous);
-    }
-  }
-  ThreadBudgetGuard(const ThreadBudgetGuard&) = delete;
-  ThreadBudgetGuard& operator=(const ThreadBudgetGuard&) = delete;
-
- private:
-  std::optional<int> m_previous;
-};
 
 }  // namespace
 

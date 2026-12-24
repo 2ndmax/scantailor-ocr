@@ -70,6 +70,7 @@ def test_list_tools(cli: Path, allowed: Path):
                 "profile_list",
                 "project_info",
                 "export_status",
+                "export_only",
                 "run_start",
                 "run_status",
                 "run_cancel",

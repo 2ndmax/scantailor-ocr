@@ -237,15 +237,10 @@ CommandLineRun::ExitCode CommandLineRun::exportStatus(const ExportStatusOptions&
   }
 
   const QString absProjectFile = QFileInfo(options.projectFile).absoluteFilePath();
-  const QFileInfo defaultBase(project_files::defaultExportBase(absProjectFile, QString()));
-  const QString name = ExportPaths::nameFromInput(options.exportName ? *options.exportName : defaultBase.fileName());
-  const QString folder = options.exportDir ? QFileInfo(*options.exportDir).absoluteFilePath() : defaultBase.path();
-  QString pathReason = path_names::invalidNameReason(name);
-  if (pathReason.isEmpty()) {
-    pathReason = path_names::invalidNewPathReason(folder);
-  }
-  if (!pathReason.isEmpty()) {
-    err << pathReason << Qt::endl;
+  QString folder;
+  QString exportBase;
+  if (!cli_internal::resolveExportTarget(absProjectFile, options.exportDir, options.exportName, &folder, nullptr,
+                                         &exportBase, err)) {
     return USAGE_ERROR;
   }
 
@@ -259,7 +254,6 @@ CommandLineRun::ExitCode CommandLineRun::exportStatus(const ExportStatusOptions&
 
   const ProcessingOptions::Formats formats
       = overrideFormats ? *overrideFormats : session->stages->processingOptions()->formats;
-  const QString exportBase = QDir(folder).filePath(name);
   const ExportStatus status
       = ExportStatus::evaluate(absProjectFile, *session, options.pages ? &selectedPages : nullptr, exportBase, formats);
   export_status::writeExportStatus(status, out);

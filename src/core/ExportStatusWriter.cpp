@@ -34,20 +34,6 @@ QString kindName(const ExportPage::Kind kind) {
   return QStringLiteral("missing");
 }
 
-QString statusName(const ExportPage::Status status) {
-  switch (status) {
-    case ExportPage::Status::UP_TO_DATE:
-      return QStringLiteral("up-to-date");
-    case ExportPage::Status::MISSING:
-      return QStringLiteral("missing");
-    case ExportPage::Status::OUTDATED:
-      return QStringLiteral("outdated");
-    case ExportPage::Status::UNVERIFIABLE:
-      return QStringLiteral("unverifiable");
-  }
-  return QStringLiteral("unverifiable");
-}
-
 QString collisionKindName(const ExportPaths::ProjectCollision::Kind kind) {
   switch (kind) {
     case ExportPaths::ProjectCollision::Kind::NONE:
@@ -206,6 +192,20 @@ QJsonArray serializePages(const std::vector<ExportStatus::PageEntry>& pages) {
 }
 
 }  // namespace
+
+QString statusName(const ExportPage::Status status) {
+  switch (status) {
+    case ExportPage::Status::UP_TO_DATE:
+      return QStringLiteral("up-to-date");
+    case ExportPage::Status::MISSING:
+      return QStringLiteral("missing");
+    case ExportPage::Status::OUTDATED:
+      return QStringLiteral("outdated");
+    case ExportPage::Status::UNVERIFIABLE:
+      return QStringLiteral("unverifiable");
+  }
+  return QStringLiteral("unverifiable");
+}
 
 QJsonObject toJson(const ExportStatus& status) {
   QJsonObject root;

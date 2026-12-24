@@ -8,12 +8,13 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QRegularExpression>
-#include <QSaveFile>
 #include <QTemporaryDir>
 #include <algorithm>
 #ifndef Q_OS_WIN
 #include <sys/stat.h>
 #endif
+
+#include "AtomicFilePublish.h"
 
 namespace {
 QString nativePath(const QString& path) {
@@ -29,10 +30,7 @@ QString couldNotWrite(const QString& path, const QString& reason) {
 }
 
 QString foreignFilesInFolder(const QString& dir) {
-  return QCoreApplication::translate("OcrTextOutputs",
-                                     "The folder %1 holds other files than ALTO files of an export, so it was not "
-                                     "replaced. Move these files or choose another name.")
-      .arg(nativePath(dir));
+  return OcrTextOutputs::foreignFilesInFolderMessage(dir);
 }
 
 QString couldNotReplaceFolder(const QString& dir) {
@@ -102,21 +100,6 @@ QByteArray altoHead(const QString& imageFile, const QString& tesseractVersion) {
 
 const char ALTO_END[] = "\t</Layout>\n</alto>\n";
 
-/** Whether the folder holds nothing but files named like the ALTO files of an export, so nothing else gets lost. */
-bool holdsOnlyAltoFiles(const QString& dir) {
-  if (QFileInfo(dir).isSymLink()) {
-    return false;
-  }
-  // A name of an image can hold a line break outside Windows, and "." doesn't match one by default.
-  static const QRegularExpression altoFileName(QStringLiteral("^[0-9]{4,}_.*\\.xml$"),
-                                               QRegularExpression::DotMatchesEverythingOption);
-  const QFileInfoList entries
-      = QDir(dir).entryInfoList(QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot);
-  return std::all_of(entries.cbegin(), entries.cend(), [](const QFileInfo& entry) {
-    return !entry.isSymLink() && entry.isFile() && altoFileName.match(entry.fileName()).hasMatch();
-  });
-}
-
 /** A name for moving \p dir aside that isn't taken yet, next to it, so a remainder can be told apart. */
 QString freeOldDirName(const QString& dir) {
   for (int number = 1;; ++number) {
@@ -146,7 +129,7 @@ bool replaceDir(const QString& newDir, const QString& targetDir, QString* error)
   }
 
   // Checked at the start as well, but the export may have taken hours.
-  if (!holdsOnlyAltoFiles(targetDir)) {
+  if (!OcrTextOutputs::holdsOnlyAltoFiles(targetDir)) {
     *error = foreignFilesInFolder(targetDir);
     return false;
   }
@@ -182,8 +165,8 @@ QString normalizeDirPath(const QString& path) {
 }  // namespace
 
 struct OcrTextOutputs::Files {
-  std::unique_ptr<QSaveFile> txt;
-  std::unique_ptr<QSaveFile> hocr;
+  std::unique_ptr<atomic_publish::StagedFile> txt;
+  std::unique_ptr<atomic_publish::StagedFile> hocr;
   std::unique_ptr<QTemporaryDir> altoDir;
 };
 
@@ -195,27 +178,48 @@ OcrTextOutputs::~OcrTextOutputs() = default;
 
 bool OcrTextOutputs::begin(QString* error) {
   if (!m_settings.txtFile.isEmpty()) {
-    m_files->txt = std::make_unique<QSaveFile>(m_settings.txtFile);
-    if (!m_files->txt->open(QIODevice::WriteOnly)) {
+    if (!m_settings.allowOverwrite) {
+      const QFileInfo existing(m_settings.txtFile);
+      if (existing.exists() || existing.isSymLink()) {
+        *error = QCoreApplication::translate("OcrTextOutputs", "The target already exists: %1")
+                     .arg(nativePath(m_settings.txtFile));
+        return false;
+      }
+    }
+    m_files->txt = std::make_unique<atomic_publish::StagedFile>(m_settings.txtFile, m_settings.allowOverwrite);
+    if (!m_files->txt->open()) {
       *error = couldNotCreate(m_settings.txtFile, m_files->txt->errorString());
       return false;
     }
   }
 
   if (!m_settings.hocrFile.isEmpty()) {
-    m_files->hocr = std::make_unique<QSaveFile>(m_settings.hocrFile);
-    if (!m_files->hocr->open(QIODevice::WriteOnly)) {
+    if (!m_settings.allowOverwrite) {
+      const QFileInfo existing(m_settings.hocrFile);
+      if (existing.exists() || existing.isSymLink()) {
+        *error = QCoreApplication::translate("OcrTextOutputs", "The target already exists: %1")
+                     .arg(nativePath(m_settings.hocrFile));
+        return false;
+      }
+    }
+    m_files->hocr = std::make_unique<atomic_publish::StagedFile>(m_settings.hocrFile, m_settings.allowOverwrite);
+    if (!m_files->hocr->open()) {
       *error = couldNotCreate(m_settings.hocrFile, m_files->hocr->errorString());
       return false;
     }
     const QString title = QFileInfo(m_settings.hocrFile).completeBaseName();
-    if (!writeAll(*m_files->hocr, hocrHead(title, m_settings.tesseractVersion), m_settings.hocrFile, error)) {
+    if (!writeAll(*m_files->hocr->device(), hocrHead(title, m_settings.tesseractVersion), m_settings.hocrFile, error)) {
       return false;
     }
   }
 
   if (!m_settings.altoDir.isEmpty()) {
     const QFileInfo existing(m_settings.altoDir);
+    if (!m_settings.allowOverwrite && (existing.exists() || existing.isSymLink())) {
+      *error = QCoreApplication::translate("OcrTextOutputs", "The target folder already exists: %1")
+                   .arg(nativePath(m_settings.altoDir));
+      return false;
+    }
     if (existing.isSymLink()) {
       *error = couldNotReplaceFolder(m_settings.altoDir);
       return false;
@@ -227,7 +231,7 @@ bool OcrTextOutputs::begin(QString* error) {
                    .arg(nativePath(m_settings.altoDir));
       return false;
     }
-    if (existing.isDir() && !holdsOnlyAltoFiles(m_settings.altoDir)) {
+    if (existing.isDir() && !OcrTextOutputs::holdsOnlyAltoFiles(m_settings.altoDir)) {
       *error = foreignFilesInFolder(m_settings.altoDir);
       return false;
     }
@@ -252,15 +256,15 @@ bool OcrTextOutputs::addPage(const QString& imageFile, const OcrPageTexts& texts
 
   if (m_files->txt) {
     // The one place that joins the pages. No separator before the first page, like Tesseract's own TXT files.
-    if ((position > 1) && !writeAll(*m_files->txt, QByteArrayLiteral("\f"), m_settings.txtFile, error)) {
+    if ((position > 1) && !writeAll(*m_files->txt->device(), QByteArrayLiteral("\f"), m_settings.txtFile, error)) {
       return false;
     }
-    if (!writeAll(*m_files->txt, texts.text, m_settings.txtFile, error)) {
+    if (!writeAll(*m_files->txt->device(), texts.text, m_settings.txtFile, error)) {
       return false;
     }
   }
 
-  if (m_files->hocr && !writeAll(*m_files->hocr, texts.hocr, m_settings.hocrFile, error)) {
+  if (m_files->hocr && !writeAll(*m_files->hocr->device(), texts.hocr, m_settings.hocrFile, error)) {
     return false;
   }
 
@@ -281,29 +285,50 @@ bool OcrTextOutputs::addPage(const QString& imageFile, const OcrPageTexts& texts
 }
 
 bool OcrTextOutputs::finish(QString* error) {
-  return !m_files->hocr || writeAll(*m_files->hocr, HOCR_END, m_settings.hocrFile, error);
+  return !m_files->hocr || writeAll(*m_files->hocr->device(), HOCR_END, m_settings.hocrFile, error);
 }
 
 bool OcrTextOutputs::commit(QStringList* replaced, QString* error) {
   if (m_files->txt) {
-    if (!m_files->txt->commit()) {
-      *error = couldNotWrite(m_settings.txtFile, m_files->txt->errorString());
+    QString commitError;
+    if (!m_files->txt->commit(&commitError)) {
+      *error = commitError.isEmpty() ? couldNotWrite(m_settings.txtFile, m_files->txt->errorString()) : commitError;
       return false;
     }
     replaced->push_back(nativePath(m_settings.txtFile));
   }
 
   if (m_files->hocr) {
-    if (!m_files->hocr->commit()) {
-      *error = couldNotWrite(m_settings.hocrFile, m_files->hocr->errorString());
+    QString commitError;
+    if (!m_files->hocr->commit(&commitError)) {
+      *error = commitError.isEmpty() ? couldNotWrite(m_settings.hocrFile, m_files->hocr->errorString()) : commitError;
       return false;
     }
     replaced->push_back(nativePath(m_settings.hocrFile));
   }
 
   if (m_files->altoDir) {
-    if (!replaceDir(m_files->altoDir->path(), m_settings.altoDir, error)) {
-      return false;
+    if (m_settings.allowOverwrite) {
+      if (!replaceDir(m_files->altoDir->path(), m_settings.altoDir, error)) {
+        return false;
+      }
+    } else {
+      const atomic_publish::PublishResult res
+          = atomic_publish::publishDirNoOverwrite(m_files->altoDir->path(), m_settings.altoDir);
+      if (res.status != atomic_publish::PublishStatus::OK) {
+        if (res.status == atomic_publish::PublishStatus::ALREADY_EXISTS) {
+          *error = QCoreApplication::translate("OcrTextOutputs", "The target folder already exists: %1")
+                       .arg(nativePath(m_settings.altoDir));
+        } else if (res.status == atomic_publish::PublishStatus::UNSUPPORTED) {
+          *error
+              = QCoreApplication::translate(
+                    "OcrTextOutputs", "The filesystem does not support atomic non-overwriting folder creation for %1.")
+                    .arg(nativePath(m_settings.altoDir));
+        } else {
+          *error = couldNotCreate(m_settings.altoDir, res.detail);
+        }
+        return false;
+      }
     }
     m_files->altoDir->setAutoRemove(false);
     replaced->push_back(nativePath(m_settings.altoDir));
@@ -313,10 +338,10 @@ bool OcrTextOutputs::commit(QStringList* replaced, QString* error) {
 
 void OcrTextOutputs::cancel() {
   if (m_files->txt) {
-    m_files->txt->cancelWriting();
+    m_files->txt->cancel();
   }
   if (m_files->hocr) {
-    m_files->hocr->cancelWriting();
+    m_files->hocr->cancel();
   }
   m_files->altoDir.reset();
 }
@@ -354,4 +379,25 @@ QString OcrTextOutputs::altoFileName(const int position, const int pageCount, co
   return QStringLiteral("%1_%2.xml")
       .arg(position, width, 10, QLatin1Char('0'))
       .arg(QFileInfo(imageFile).completeBaseName());
+}
+
+bool OcrTextOutputs::holdsOnlyAltoFiles(const QString& dir) {
+  if (QFileInfo(dir).isSymLink()) {
+    return false;
+  }
+  // A name of an image can hold a line break outside Windows, and "." doesn't match one by default.
+  static const QRegularExpression altoFileName(QStringLiteral("^[0-9]{4,}_.*\\.xml$"),
+                                               QRegularExpression::DotMatchesEverythingOption);
+  const QFileInfoList entries
+      = QDir(dir).entryInfoList(QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot);
+  return std::all_of(entries.cbegin(), entries.cend(), [](const QFileInfo& entry) {
+    return !entry.isSymLink() && entry.isFile() && altoFileName.match(entry.fileName()).hasMatch();
+  });
+}
+
+QString OcrTextOutputs::foreignFilesInFolderMessage(const QString& dir) {
+  return QCoreApplication::translate("OcrTextOutputs",
+                                     "The folder %1 holds other files than ALTO files of an export, so it was not "
+                                     "replaced. Move these files or choose another name.")
+      .arg(nativePath(dir));
 }

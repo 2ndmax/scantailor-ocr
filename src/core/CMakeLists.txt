@@ -1,4 +1,5 @@
 set(common_sources
+    AtomicFilePublish.cpp AtomicFilePublish.h
     BackgroundExecutor.cpp BackgroundExecutor.h
     BackgroundTask.cpp BackgroundTask.h
     CachedPage.cpp

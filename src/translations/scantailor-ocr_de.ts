@@ -122,6 +122,24 @@ ScanTailor OCR läuft weiter. Speichern Sie Ihr Projekt zur Sicherheit unter ein
     </message>
 </context>
 <context>
+    <name>AtomicFilePublish</name>
+    <message>
+        <location filename="../core/AtomicFilePublish.cpp" line="155"/>
+        <source>The target already exists: %1</source>
+        <translation>Das Ziel existiert bereits: %1</translation>
+    </message>
+    <message>
+        <location filename="../core/AtomicFilePublish.cpp" line="158"/>
+        <source>The filesystem does not support atomic non-overwriting writes for %1.</source>
+        <translation>Das Dateisystem unterstützt kein atomares Schreiben ohne Überschreiben für %1.</translation>
+    </message>
+    <message>
+        <location filename="../core/AtomicFilePublish.cpp" line="162"/>
+        <source>Could not write %1.</source>
+        <translation>%1 konnte nicht geschrieben werden.</translation>
+    </message>
+</context>
+<context>
     <name>AutoImportController</name>
     <message>
         <location filename="../app/AutoImportController.cpp" line="52"/>
@@ -469,72 +487,184 @@ ScanTailor OCR läuft weiter. Speichern Sie Ihr Projekt zur Sicherheit unter ein
         <translation>%1, rechte Seite</translation>
     </message>
     <message>
-        <location filename="../core/CommandLineRun.cpp" line="60"/>
+        <location filename="../core/CommandLineRun.cpp" line="61"/>
         <source>The image could not be loaded.</source>
         <translation>Das Bild konnte nicht geladen werden.</translation>
     </message>
     <message>
-        <location filename="../core/CommandLineRun.cpp" line="63"/>
+        <location filename="../core/CommandLineRun.cpp" line="64"/>
         <source>The page could not be processed.</source>
         <translation>Die Seite konnte nicht verarbeitet werden.</translation>
     </message>
     <message>
-        <location filename="../core/CommandLineRun.cpp" line="66"/>
+        <location filename="../core/CommandLineRun.cpp" line="67"/>
         <source>The output page would be too large with the current settings.</source>
         <translation>Die Ausgabeseite wäre mit den aktuellen Einstellungen zu groß.</translation>
     </message>
     <message>
-        <location filename="../core/CommandLineRun.cpp" line="69"/>
+        <location filename="../core/CommandLineRun.cpp" line="70"/>
         <source>The output file could not be written.</source>
         <translation>Die Ausgabedatei konnte nicht geschrieben werden.</translation>
     </message>
     <message>
-        <location filename="../core/CliOptionValidation.cpp" line="290"/>
+        <location filename="../core/CliOptionValidation.cpp" line="289"/>
         <location filename="../core/CliSubcommands.cpp" line="221"/>
         <source>The folder after --export-folder is empty.</source>
         <translation>Der Ordnerpfad nach --export-folder ist leer.</translation>
     </message>
     <message>
-        <location filename="../core/CliOptionValidation.cpp" line="293"/>
+        <location filename="../core/CliExport.cpp" line="640"/>
+        <location filename="../core/CliOptionValidation.cpp" line="325"/>
         <location filename="../core/CliSubcommands.cpp" line="232"/>
         <source>The list after --export-formats may only hold pdf, txt, hocr and alto: %1</source>
         <translation>Die Liste nach --export-formats darf nur pdf, txt, hocr und alto enthalten: %1</translation>
     </message>
     <message>
-        <location filename="../core/CliExport.cpp" line="183"/>
+        <location filename="../core/CliExport.cpp" line="595"/>
         <source>%1: The output file is missing or outdated.</source>
         <translation>%1: Die Ausgabedatei fehlt oder ist veraltet.</translation>
     </message>
     <message>
-        <location filename="../core/CliExport.cpp" line="72"/>
+        <location filename="../core/CliExport.cpp" line="85"/>
         <source>The languages %1 of the project aren&apos;t installed on this computer. Download them in ScanTailor OCR, in the Export step with &quot;More languages&quot;, or turn them off there.</source>
         <translation>Die Sprachen %1 des Projekts sind auf diesem Computer nicht installiert. Laden Sie sie in ScanTailor OCR im Schritt „Exportieren“ über „Weitere Sprachen“ herunter, oder schalten Sie sie dort ab.</translation>
     </message>
     <message>
-        <location filename="../core/CliExport.cpp" line="54"/>
+        <location filename="../core/CliExport.cpp" line="67"/>
         <source>The export needs text recognition, but the project has no language ticked. Tick one in ScanTailor OCR, in the Export step.</source>
         <translation>Der Export braucht die Texterkennung, im Projekt ist aber keine Sprache angehakt. Haken Sie in ScanTailor OCR im Schritt „Exportieren“ eine an.</translation>
     </message>
     <message>
-        <location filename="../core/CliExport.cpp" line="167"/>
-        <location filename="../core/CliExport.cpp" line="221"/>
+        <location filename="../core/CliExport.cpp" line="512"/>
+        <location filename="../core/CliExport.cpp" line="579"/>
+        <location filename="../core/CliExport.cpp" line="750"/>
+        <location filename="../core/CliExport.cpp" line="786"/>
         <source>Canceled. Nothing was exported.</source>
         <translation>Abgebrochen. Es wurde nichts exportiert.</translation>
     </message>
     <message>
-        <location filename="../core/CliExport.cpp" line="203"/>
+        <location filename="../core/CliExport.cpp" line="491"/>
         <source>Export: %1 of %2</source>
         <translation>Export: %1 von %2</translation>
     </message>
     <message>
-        <location filename="../core/CliExport.cpp" line="217"/>
+        <location filename="../core/CliExport.cpp" line="173"/>
+        <location filename="../core/RunReportWriter.cpp" line="368"/>
+        <source>The report file already exists: %1</source>
+        <translation>Die Berichtsdatei existiert bereits: %1</translation>
+    </message>
+    <message>
+        <location filename="../core/CliExport.cpp" line="284"/>
+        <location filename="../core/CliExport.cpp" line="289"/>
+        <source>Export targets overlap: %1 and %2.</source>
+        <translation>Exportziele überschneiden sich: %1 und %2.</translation>
+    </message>
+    <message>
+        <location filename="../core/CliExport.cpp" line="299"/>
+        <source>The export target conflicts with a protected project or output file: %1</source>
+        <translation>Das Exportziel kollidiert mit einer geschützten Projekt- oder Ausgabedatei: %1</translation>
+    </message>
+    <message>
+        <location filename="../core/CliExport.cpp" line="306"/>
+        <location filename="../core/CliExport.cpp" line="313"/>
+        <source>The export target conflicts with a protected project or output folder: %1</source>
+        <translation>Das Exportziel kollidiert mit einem geschützten Projekt- oder Ausgabeordner: %1</translation>
+    </message>
+    <message>
+        <location filename="../core/CliExport.cpp" line="324"/>
+        <source>The ALTO export folder conflicts with a protected project or output file: %1</source>
+        <translation>Der ALTO-Exportordner kollidiert mit einer geschützten Projekt- oder Ausgabedatei: %1</translation>
+    </message>
+    <message>
+        <location filename="../core/CliExport.cpp" line="331"/>
+        <location filename="../core/CliExport.cpp" line="338"/>
+        <source>The ALTO export folder conflicts with a protected project or output folder: %1</source>
+        <translation>Der ALTO-Exportordner kollidiert mit einem geschützten Projekt- oder Ausgabeordner: %1</translation>
+    </message>
+    <message>
+        <location filename="../core/CliExport.cpp" line="350"/>
+        <source>The report file conflicts with a protected project or output file: %1</source>
+        <translation>Die Berichtsdatei kollidiert mit einer geschützten Projekt- oder Ausgabedatei: %1</translation>
+    </message>
+    <message>
+        <location filename="../core/CliExport.cpp" line="356"/>
+        <source>The report file conflicts with a protected project or output folder: %1</source>
+        <translation>Die Berichtsdatei kollidiert mit einem geschützten Projekt- oder Ausgabeordner: %1</translation>
+    </message>
+    <message>
+        <location filename="../core/CliExport.cpp" line="362"/>
+        <source>The report file conflicts with an export target: %1</source>
+        <translation>Die Berichtsdatei kollidiert mit einem Exportziel: %1</translation>
+    </message>
+    <message>
+        <location filename="../core/CliExport.cpp" line="367"/>
+        <source>The report file conflicts with the ALTO export folder: %1</source>
+        <translation>Die Berichtsdatei kollidiert mit dem ALTO-Exportordner: %1</translation>
+    </message>
+    <message>
+        <location filename="../core/CliExport.cpp" line="390"/>
+        <source>Cannot overwrite a folder or symbolic link as an export file: %1</source>
+        <translation>Ein Ordner oder symbolischer Link kann nicht als Exportdatei überschrieben werden: %1</translation>
+    </message>
+    <message>
+        <location filename="../core/CliExport.cpp" line="395"/>
+        <source>Cannot overwrite read-only export file: %1</source>
+        <translation>Schreibgeschützte Exportdatei kann nicht überschrieben werden: %1</translation>
+    </message>
+    <message>
+        <location filename="../core/CliExport.cpp" line="404"/>
+        <source>Cannot overwrite a file or symbolic link as an ALTO folder: %1</source>
+        <translation>Eine Datei oder ein symbolischer Link kann nicht als ALTO-Ordner überschrieben werden: %1</translation>
+    </message>
+    <message>
+        <location filename="../core/CliExport.cpp" line="412"/>
+        <source>Export targets already exist (pass --overwrite to replace them): %1</source>
+        <translation>Exportziele existieren bereits (zum Ersetzen --overwrite angeben): %1</translation>
+    </message>
+    <message>
+        <location filename="../core/CliExport.cpp" line="508"/>
         <source>Created: %1</source>
         <translation>Erstellt: %1</translation>
     </message>
     <message>
-        <location filename="../core/CliExport.cpp" line="224"/>
+        <location filename="../core/CliExport.cpp" line="515"/>
         <source>The export failed.</source>
         <translation>Der Export ist fehlgeschlagen.</translation>
+    </message>
+    <message>
+        <location filename="../core/CliExport.cpp" line="696"/>
+        <source>No pages are selected for export.</source>
+        <translation>Es sind keine Seiten für den Export ausgewählt.</translation>
+    </message>
+    <message>
+        <location filename="../core/CliExport.cpp" line="705"/>
+        <source>%1: Output file is missing or unreadable (%2).</source>
+        <translation>%1: Ausgabedatei fehlt oder ist unlesbar (%2).</translation>
+    </message>
+    <message>
+        <location filename="../core/CliExport.cpp" line="718"/>
+        <source>%1: Output file is %2 (%3). Pass --allow-outdated to export existing files anyway.</source>
+        <translation>%1: Ausgabedatei ist %2 (%3). Geben Sie --allow-outdated an, um vorhandene Dateien trotzdem zu exportieren.</translation>
+    </message>
+    <message>
+        <location filename="../core/CliExport.cpp" line="756"/>
+        <source>Warning: exporting existing output files with --allow-outdated (%1 outdated, %2 unverifiable).</source>
+        <translation>Warnung: Vorhandene Ausgabedateien werden mit --allow-outdated exportiert (%1 veraltet, %2 nicht verifizierbar).</translation>
+    </message>
+    <message>
+        <location filename="../core/CliExport.cpp" line="774"/>
+        <source>Note: copying OCR language files into the user tessdata directory because they are spread across multiple folders.</source>
+        <translation>Hinweis: OCR-Sprachdateien werden in das Benutzer-tessdata-Verzeichnis kopiert, da sie auf mehrere Ordner verteilt sind.</translation>
+    </message>
+    <message>
+        <location filename="../core/CliExport.cpp" line="793"/>
+        <source>The project file or one of its output files changed before the export started. Please retry.</source>
+        <translation>Die Projektdatei oder eine ihrer Ausgabedateien wurde vor dem Exportstart geändert. Bitte versuchen Sie es erneut.</translation>
+    </message>
+    <message>
+        <location filename="../core/CliExport.cpp" line="813"/>
+        <source>Warning: the project file or one of its output files changed while the export was running.</source>
+        <translation>Warnung: Die Projektdatei oder eine ihrer Ausgabedateien wurde während des Exports geändert.</translation>
     </message>
     <message>
         <location filename="../core/CliProjectSession.cpp" line="160"/>
@@ -655,24 +785,31 @@ ScanTailor OCR läuft weiter. Speichern Sie Ihr Projekt zur Sicherheit unter ein
         <translation>Bei diesen Bildern fehlt die Auflösung (DPI) oder sie ist unplausibel. Legen Sie sie einmal in ScanTailor OCR fest, dann kann das Projekt hier verarbeitet werden:</translation>
     </message>
     <message>
-        <location filename="../core/CliOptionValidation.cpp" line="314"/>
+        <location filename="../core/CliExport.cpp" line="741"/>
+        <location filename="../core/CliOptionValidation.cpp" line="340"/>
         <source>The export folder can&apos;t be written to: %1</source>
         <translation>In den Exportordner kann nicht geschrieben werden: %1</translation>
     </message>
     <message>
-        <location filename="../core/CliOptionValidation.cpp" line="316"/>
-        <location filename="../core/CommandLineRun.cpp" line="259"/>
+        <location filename="../core/CliExport.cpp" line="743"/>
+        <location filename="../core/CliExport.cpp" line="801"/>
+        <location filename="../core/CliOptionValidation.cpp" line="342"/>
+        <location filename="../core/CommandLineRun.cpp" line="260"/>
         <source>Unable to create the export folder: %1</source>
         <translation>Der Exportordner konnte nicht erstellt werden: %1</translation>
     </message>
     <message>
+        <location filename="../core/CliExport.cpp" line="157"/>
+        <location filename="../core/CliExport.cpp" line="170"/>
         <location filename="../core/CliOptionValidation.cpp" line="36"/>
         <location filename="../core/CliOptionValidation.cpp" line="50"/>
-        <location filename="../core/RunReportWriter.cpp" line="327"/>
+        <location filename="../core/RunReportWriter.cpp" line="359"/>
+        <location filename="../core/RunReportWriter.cpp" line="374"/>
         <source>The report file could not be written: %1</source>
         <translation>Die Berichtsdatei konnte nicht geschrieben werden: %1</translation>
     </message>
     <message>
+        <location filename="../core/CliExport.cpp" line="165"/>
         <location filename="../core/CliOptionValidation.cpp" line="46"/>
         <source>The folder of the report file doesn&apos;t exist: %1</source>
         <translation>Der Ordner der Berichtsdatei existiert nicht: %1</translation>
@@ -703,6 +840,7 @@ ScanTailor OCR läuft weiter. Speichern Sie Ihr Projekt zur Sicherheit unter ein
         <translation>Die Option --color-mode-detect erfordert --last-step margins oder später.</translation>
     </message>
     <message>
+        <location filename="../core/CliExport.cpp" line="630"/>
         <location filename="../core/CliOptionValidation.cpp" line="270"/>
         <source>The number of threads after --threads is too small; it must be at least 1.</source>
         <translation>Die Anzahl der Threads nach --threads ist zu klein; sie muss mindestens 1 sein.</translation>
@@ -727,12 +865,14 @@ ScanTailor OCR läuft weiter. Speichern Sie Ihr Projekt zur Sicherheit unter ein
         </translation>
     </message>
     <message>
-        <location filename="../core/CliExport.cpp" line="134"/>
+        <location filename="../core/CliExport.cpp" line="546"/>
+        <location filename="../core/CliExport.cpp" line="668"/>
         <source>The project has no format ticked. Tick one in ScanTailor OCR, in the Export step, or name them with --export-formats.</source>
         <translation>Im Projekt ist kein Format angehakt. Haken Sie in ScanTailor OCR im Schritt „Exportieren“ eines an, oder nennen Sie die Formate mit --export-formats.</translation>
     </message>
     <message>
-        <location filename="../core/CliExport.cpp" line="152"/>
+        <location filename="../core/CliExport.cpp" line="564"/>
+        <location filename="../core/CliExport.cpp" line="806"/>
         <source>The export will create: %1</source>
         <translation>Der Export erstellt: %1</translation>
     </message>
@@ -925,7 +1065,7 @@ ScanTailor OCR läuft weiter. Speichern Sie Ihr Projekt zur Sicherheit unter ein
         <translation>%1: %2 von %3</translation>
     </message>
     <message>
-        <location filename="../core/CommandLineRun.cpp" line="234"/>
+        <location filename="../core/CommandLineRun.cpp" line="235"/>
         <source>Warning: the aggregate page size changed; other aligned pages may need reprocessing.</source>
         <translation>Warnung: Die gemeinsame Seitengröße hat sich geändert; andere ausgerichtete Seiten müssen möglicherweise neu verarbeitet werden.</translation>
     </message>
@@ -960,12 +1100,14 @@ ScanTailor OCR läuft weiter. Speichern Sie Ihr Projekt zur Sicherheit unter ein
         <translation>Die Kachelgröße nach --preview-size muss mindestens 64 Pixel betragen.</translation>
     </message>
     <message>
+        <location filename="../core/CliExport.cpp" line="622"/>
         <location filename="../core/CliSubcommands.cpp" line="133"/>
         <location filename="../core/CliSubcommands.cpp" line="213"/>
         <source>The project file path is empty.</source>
         <translation>Der Pfad zur Projektdatei ist leer.</translation>
     </message>
     <message>
+        <location filename="../core/CliExport.cpp" line="626"/>
         <location filename="../core/CliSubcommands.cpp" line="136"/>
         <location filename="../core/CliSubcommands.cpp" line="217"/>
         <source>The project file must end with .ScanTailor: %1</source>
@@ -987,32 +1129,33 @@ ScanTailor OCR läuft weiter. Speichern Sie Ihr Projekt zur Sicherheit unter ein
         <translation>Ungültiger Pfad in der Zuordnung --relink-prefix: %1=%2</translation>
     </message>
     <message>
+        <location filename="../core/CliOptionValidation.cpp" line="292"/>
         <location filename="../core/CliSubcommands.cpp" line="225"/>
         <source>The name after --export-name is empty.</source>
         <translation>Der Name nach --export-name ist leer.</translation>
     </message>
     <message>
-        <location filename="../core/CommandLineRun.cpp" line="548"/>
+        <location filename="../core/CommandLineRun.cpp" line="528"/>
         <source>The project file could not be saved: %1</source>
         <translation>Die Projektdatei konnte nicht gespeichert werden: %1</translation>
     </message>
     <message>
-        <location filename="../core/CliSubcommands.cpp" line="284"/>
+        <location filename="../core/CliSubcommands.cpp" line="278"/>
         <source>Unable to create the preview folder: %1</source>
         <translation>Der Vorschauordner konnte nicht erstellt werden: %1</translation>
     </message>
     <message>
-        <location filename="../core/CliSubcommands.cpp" line="354"/>
+        <location filename="../core/CliSubcommands.cpp" line="348"/>
         <source>Unable to write contact sheet image: %1</source>
         <translation>Kontaktbogenbild konnte nicht geschrieben werden: %1</translation>
     </message>
     <message>
-        <location filename="../core/CliSubcommands.cpp" line="427"/>
+        <location filename="../core/CliSubcommands.cpp" line="421"/>
         <source>Cannot relink %1 to %2 because multiple images would map to the same file: %3 and %4 -&gt; %5.</source>
         <translation>%1 kann nicht mit %2 neu verknüpft werden, da mehrere Bilder auf dieselbe Datei verweisen würden: %3 und %4 -&gt; %5.</translation>
     </message>
     <message numerus="yes">
-        <location filename="../core/CliSubcommands.cpp" line="431"/>
+        <location filename="../core/CliSubcommands.cpp" line="425"/>
         <source>%n file(s) would collide in total.</source>
         <translation>
             <numerusform>Insgesamt würde %n Datei kollidieren.</numerusform>
@@ -1020,81 +1163,81 @@ ScanTailor OCR läuft weiter. Speichern Sie Ihr Projekt zur Sicherheit unter ein
         </translation>
     </message>
     <message>
-        <location filename="../core/CliSubcommands.cpp" line="435"/>
+        <location filename="../core/CliSubcommands.cpp" line="429"/>
         <source>Cannot relink %1 to %2.</source>
         <translation>%1 kann nicht mit %2 neu verknüpft werden.</translation>
     </message>
     <message>
-        <location filename="../core/CommandLineRun.cpp" line="289"/>
+        <location filename="../core/CommandLineRun.cpp" line="290"/>
         <source>Canceled. The pages output so far keep their output files.</source>
         <translation>Abgebrochen. Die bisher ausgegebenen Seiten behalten ihre Ausgabedateien.</translation>
     </message>
     <message>
-        <location filename="../core/CommandLineRun.cpp" line="293"/>
+        <location filename="../core/CommandLineRun.cpp" line="294"/>
         <source>Pages that failed: %1</source>
         <translation>Fehlgeschlagene Seiten: %1</translation>
     </message>
     <message>
-        <location filename="../core/CommandLineRun.cpp" line="295"/>
-        <location filename="../core/CommandLineRun.cpp" line="308"/>
+        <location filename="../core/CommandLineRun.cpp" line="296"/>
+        <location filename="../core/CommandLineRun.cpp" line="309"/>
         <source>Nothing was exported, as not all pages were output.</source>
         <translation>Es wurde nichts exportiert, weil nicht alle Seiten ausgegeben wurden.</translation>
     </message>
     <message>
-        <location filename="../core/CommandLineRun.cpp" line="306"/>
+        <location filename="../core/CommandLineRun.cpp" line="307"/>
         <source>No page was output.</source>
         <translation>Es wurde keine Seite ausgegeben.</translation>
     </message>
     <message>
-        <location filename="../core/CommandLineRun.cpp" line="316"/>
+        <location filename="../core/CommandLineRun.cpp" line="317"/>
         <source>Done. The output is in %1</source>
         <translation>Fertig. Die Ausgabe liegt in %1</translation>
     </message>
     <message>
-        <location filename="../core/CommandLineRun.cpp" line="318"/>
+        <location filename="../core/CommandLineRun.cpp" line="319"/>
         <source>Done.</source>
         <translation>Fertig.</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="289"/>
+        <location filename="../cli/main.cpp" line="296"/>
         <source>The last step of the run: fix-orientation, split-pages, deskew, select-content, margins, output or export. The export runs after output. Default: output.</source>
         <translation>Der letzte Schritt des Laufs: fix-orientation, split-pages, deskew, select-content, margins, output oder export. Der Export läuft nach dem Schritt „Ausgabe“. Standard: output.</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="286"/>
-        <location filename="../cli/main.cpp" line="291"/>
-        <location filename="../cli/main.cpp" line="418"/>
+        <location filename="../cli/main.cpp" line="293"/>
+        <location filename="../cli/main.cpp" line="298"/>
+        <location filename="../cli/main.cpp" line="435"/>
         <source>step</source>
         <translation>Schritt</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="269"/>
+        <location filename="../cli/main.cpp" line="276"/>
         <source>The file of the new project instead of the default of the input folder; its folder must exist.</source>
         <translation>Die Datei des neuen Projekts statt des Standards im Eingabeordner; ihr Ordner muss existieren.</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="271"/>
-        <location filename="../cli/main.cpp" line="276"/>
-        <location filename="../cli/main.cpp" line="349"/>
-        <location filename="../cli/main.cpp" line="383"/>
-        <location filename="../cli/main.cpp" line="409"/>
+        <location filename="../cli/main.cpp" line="278"/>
+        <location filename="../cli/main.cpp" line="283"/>
+        <location filename="../cli/main.cpp" line="356"/>
+        <location filename="../cli/main.cpp" line="390"/>
+        <location filename="../cli/main.cpp" line="426"/>
         <source>file</source>
         <translation>Datei</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="279"/>
+        <location filename="../cli/main.cpp" line="286"/>
         <source>The folder the output of the new project goes to instead of &lt;input&gt;/out; it is created when it doesn&apos;t exist.</source>
         <translation>Der Ordner, in den die Ausgabe des neuen Projekts geht, statt &lt;input&gt;/out; er wird erstellt, wenn er nicht existiert.</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="281"/>
-        <location filename="../cli/main.cpp" line="318"/>
-        <location filename="../cli/main.cpp" line="404"/>
+        <location filename="../cli/main.cpp" line="288"/>
+        <location filename="../cli/main.cpp" line="325"/>
+        <location filename="../cli/main.cpp" line="421"/>
         <source>folder</source>
         <translation>Ordner</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="254"/>
+        <location filename="../cli/main.cpp" line="261"/>
         <source>The profile of the new project: its name, or the file of one (a .stp file); without it, the profile of the program is used.</source>
         <translation>Das Profil des neuen Projekts: sein Name oder die Datei eines solchen (eine .stp-Datei); ohne es wird das Profil des Programms verwendet.</translation>
     </message>
@@ -1104,258 +1247,278 @@ ScanTailor OCR läuft weiter. Speichern Sie Ihr Projekt zur Sicherheit unter ein
         <translation>Verarbeitet die Seiten eines ScanTailor-OCR-Projekts bis zum von --last-step benannten Schritt, höchstens bis Output, und speichert das Projekt. Mit einem Ordner als Argument legt das Programm das Projekt zuerst an.</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="256"/>
+        <location filename="../cli/main.cpp" line="212"/>
+        <source>The options --allow-outdated and --overwrite require --export-only.</source>
+        <translation>Die Optionen --allow-outdated und --overwrite erfordern --export-only.</translation>
+    </message>
+    <message>
+        <location filename="../cli/main.cpp" line="263"/>
         <source>name or file</source>
         <translation>Name oder Datei</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="259"/>
+        <location filename="../cli/main.cpp" line="266"/>
         <source>The DPI of all images of the new project: a number, or horizontal and vertical values like 600x300.</source>
         <translation>DPI für alle Bilder des neuen Projekts: eine Zahl oder horizontale und vertikale Werte wie 600x300.</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="261"/>
-        <location filename="../cli/main.cpp" line="266"/>
+        <location filename="../cli/main.cpp" line="268"/>
+        <location filename="../cli/main.cpp" line="273"/>
         <source>n or HxV</source>
         <translation>n oder HxV</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="264"/>
+        <location filename="../cli/main.cpp" line="271"/>
         <source>The DPI of the images that need fixing (red and yellow): a number, or horizontal and vertical values like 600x300.</source>
         <translation>DPI der zu korrigierenden Bilder (rot und gelb): eine Zahl oder horizontale und vertikale Werte wie 600x300.</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="274"/>
+        <location filename="../cli/main.cpp" line="281"/>
         <source>Save the processed project under a new .ScanTailor path instead of overwriting the source project file (project mode only; its folder must exist).</source>
         <translation>Speichert das verarbeitete Projekt unter einem neuen .ScanTailor-Pfad, statt die Quellprojektdatei zu überschreiben (nur im Projektmodus; der Zielordner muss existieren).</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="284"/>
+        <location filename="../cli/main.cpp" line="291"/>
         <source>The first step of the run on an existing project (skips earlier passes): fix-orientation, split-pages, deskew, select-content, margins or output.</source>
         <translation>Der erste Schritt des Laufs für ein bestehendes Projekt (überspringt frühere Durchläufe): fix-orientation, split-pages, deskew, select-content, margins oder output.</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="298"/>
+        <location filename="../cli/main.cpp" line="305"/>
         <source>Override minimum colored share in [0.0, 1.0] for --color-mode-detect.</source>
         <translation>Überschreibt den minimalen Farbanteil in [0.0, 1.0] für --color-mode-detect.</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="299"/>
+        <location filename="../cli/main.cpp" line="306"/>
         <source>0..1</source>
         <translation>0..1</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="302"/>
+        <location filename="../cli/main.cpp" line="309"/>
         <source>Override picture zone second opinion for --color-mode-detect (true or false).</source>
         <translation>Überschreibt die Bildzonen-Zweitprüfung für --color-mode-detect (true oder false).</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="303"/>
+        <location filename="../cli/main.cpp" line="310"/>
         <source>true|false</source>
         <translation>true|false</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="306"/>
+        <location filename="../cli/main.cpp" line="313"/>
         <source>Override minimum picture zone share in [0.01, 0.95] for --color-mode-detect.</source>
         <translation>Überschreibt den minimalen Bildzonenanteil in [0.01, 0.95] für --color-mode-detect.</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="307"/>
+        <location filename="../cli/main.cpp" line="314"/>
         <source>0.01..0.95</source>
         <translation>0.01..0.95</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="310"/>
+        <location filename="../cli/main.cpp" line="317"/>
         <source>Detect the orientation of the pages before the first step: pages rotates the pages whose orientation is certain; book also rotates uncertain pages like their neighbors or the majority.</source>
         <translation>Erkennt die Orientierung der Seiten vor dem ersten Schritt: pages dreht die Seiten, deren Orientierung sicher ist; book dreht auch unsichere Seiten wie ihre Nachbarn oder die Mehrheit.</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="313"/>
+        <location filename="../cli/main.cpp" line="320"/>
         <source>method</source>
         <translation>Methode</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="316"/>
+        <location filename="../cli/main.cpp" line="323"/>
         <source>The folder for the exported files instead of the folder of the project file; it is created when it doesn&apos;t exist.</source>
         <translation>Der Ordner für die exportierten Dateien statt des Ordners der Projektdatei; er wird erstellt, wenn er nicht existiert.</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="321"/>
+        <location filename="../cli/main.cpp" line="328"/>
         <source>The name of the exported files, without extension, instead of the name of the project file.</source>
         <translation>Der Name der exportierten Dateien ohne Endung, statt des Namens der Projektdatei.</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="322"/>
+        <location filename="../cli/main.cpp" line="329"/>
         <source>name</source>
         <translation>Name</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="325"/>
+        <location filename="../cli/main.cpp" line="332"/>
         <source>The formats to export instead of those ticked in the project: pdf, txt, hocr and alto, separated by commas or plus signs.</source>
         <translation>Die Formate, die statt der im Projekt angehakten exportiert werden: pdf, txt, hocr und alto, getrennt durch Kommas oder Pluszeichen.</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="327"/>
+        <location filename="../cli/main.cpp" line="334"/>
         <source>list</source>
         <translation>Liste</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="330"/>
+        <location filename="../cli/main.cpp" line="337"/>
         <source>The number of threads of the run, instead of the setting of the program; at least 1.</source>
         <translation>Die Anzahl der Threads des Laufs statt der Einstellung des Programms; mindestens 1.</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="331"/>
-        <location filename="../cli/main.cpp" line="413"/>
+        <location filename="../cli/main.cpp" line="338"/>
+        <location filename="../cli/main.cpp" line="430"/>
         <source>n</source>
         <translation>n</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="334"/>
+        <location filename="../cli/main.cpp" line="341"/>
         <source>Process or export only the selected pages: 1-based indices/ranges (e.g. 1,3-5) and/or filenames (e.g. IMG_0012.jpg, IMG_0012.jpg:L).</source>
         <translation>Verarbeitet oder exportiert nur die ausgewählten Seiten: 1-basierte Indizes/Bereiche (z. B. 1,3-5) und/oder Dateinamen (z. B. IMG_0012.jpg, IMG_0012.jpg:L).</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="336"/>
-        <location filename="../cli/main.cpp" line="364"/>
+        <location filename="../cli/main.cpp" line="343"/>
+        <location filename="../cli/main.cpp" line="371"/>
         <source>spec</source>
         <translation>Auswahl</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="339"/>
+        <location filename="../cli/main.cpp" line="346"/>
         <source>Apply settings from a versioned JSON edit file (or &apos;-&apos; to read JSON from stdin) before processing.</source>
         <translation>Wendet vor der Verarbeitung Einstellungen aus einer versionierten JSON-Änderungsdatei an (oder „-“, um JSON von der Standardeingabe zu lesen).</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="341"/>
+        <location filename="../cli/main.cpp" line="348"/>
         <source>file|-</source>
         <translation>Datei|-</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="344"/>
+        <location filename="../cli/main.cpp" line="351"/>
         <source>Dry run: do not save the project file and do not modify regular output files. With --last-step output, pass --output-folder to write probe outputs elsewhere.</source>
         <translation>Probelauf: Speichert die Projektdatei nicht und verändert keine regulären Ausgabedateien. Übergeben Sie bei --last-step output zusätzlich --output-folder, um Testausgaben an anderer Stelle zu speichern.</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="348"/>
+        <location filename="../cli/main.cpp" line="355"/>
         <source>Insert an image file into an existing project (repeatable; project mode only).</source>
         <translation>Fügt eine Bilddatei in ein bestehendes Projekt ein (wiederholbar; nur im Projektmodus).</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="352"/>
+        <location filename="../cli/main.cpp" line="359"/>
         <source>Insert images before this existing image (1-based index or filename/path; requires --insert-image).</source>
         <translation>Fügt Bilder vor diesem bestehenden Bild ein (1-basierter Index oder Dateiname/Pfad; erfordert --insert-image).</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="354"/>
-        <location filename="../cli/main.cpp" line="359"/>
+        <location filename="../cli/main.cpp" line="361"/>
+        <location filename="../cli/main.cpp" line="366"/>
         <source>image</source>
         <translation>Bild</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="357"/>
+        <location filename="../cli/main.cpp" line="364"/>
         <source>Insert images after this existing image (1-based index or filename/path; requires --insert-image).</source>
         <translation>Fügt Bilder nach diesem bestehenden Bild ein (1-basierter Index oder Dateiname/Pfad; erfordert --insert-image).</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="362"/>
+        <location filename="../cli/main.cpp" line="369"/>
         <source>Remove pages from an existing project (PageSpec syntax, e.g. 1,3-5 or img.png:L; project mode only).</source>
         <translation>Entfernt Seiten aus einem bestehenden Projekt (PageSpec-Syntax, z. B. 1,3-5 oder img.png:L; nur im Projektmodus).</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="367"/>
+        <location filename="../cli/main.cpp" line="374"/>
         <source>Override deskew deviation thresholds for report triage as coef,threshold (e.g. 1.5,1.0).</source>
         <translation>Legt für die Berichtsauswertung die Schwellenwerte für Abweichungen beim Geraderichten als coef,threshold fest (z. B. 1.5,1.0).</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="368"/>
-        <location filename="../cli/main.cpp" line="373"/>
-        <location filename="../cli/main.cpp" line="377"/>
+        <location filename="../cli/main.cpp" line="375"/>
+        <location filename="../cli/main.cpp" line="380"/>
+        <location filename="../cli/main.cpp" line="384"/>
         <source>coef,threshold</source>
         <translation>coef,threshold</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="371"/>
+        <location filename="../cli/main.cpp" line="378"/>
         <source>Override select-content deviation thresholds for report triage as coef,threshold (e.g. 0.35,0.0).</source>
         <translation>Überschreibt die Schwellenwerte für Abweichungen bei der Inhaltsauswahl für die Berichtsauswertung als coef,threshold (z. B. 0.35,0.0).</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="376"/>
+        <location filename="../cli/main.cpp" line="383"/>
         <source>Override margins deviation thresholds for report triage as coef,threshold (e.g. 0.35,0.0).</source>
         <translation>Überschreibt die Schwellenwerte für Abweichungen bei den Rändern für die Berichtsauswertung als coef,threshold (z. B. 0.35,0.0).</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="380"/>
+        <location filename="../cli/main.cpp" line="387"/>
         <source>The JSON report of the run, written at the end: the mode, the project file, the profile and the last step, the exit code and canceled, the pages with their DPI, color mode, output file and status, and the exports and the files passed over.</source>
         <translation>Der JSON-Bericht des Laufs, der am Ende geschrieben wird: Modus, Projektdatei, Profil und letzter Schritt, Exitcode und Abbruchstatus, die Seiten mit DPI, Farbmodus, Ausgabedatei und Status sowie die Exporte und übersprungenen Dateien.</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="386"/>
+        <location filename="../cli/main.cpp" line="393"/>
         <source>The progress as JSON lines on the standard output, one per event; all other text then goes to the standard error.</source>
         <translation>Der Fortschritt als JSON-Zeilen auf der Standardausgabe, eine je Ereignis; alle übrigen Texte gehen dann auf die Standardfehlerausgabe.</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="390"/>
+        <location filename="../cli/main.cpp" line="397"/>
         <source>The profiles --profile takes, as JSON on the standard output; also names the profile a run without --profile uses.</source>
         <translation>Die Profile, die --profile annimmt, als JSON auf der Standardausgabe; nennt auch das Profil, das ein Lauf ohne --profile verwendet.</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="394"/>
+        <location filename="../cli/main.cpp" line="401"/>
         <source>The pages of the project file, with their file, DPI, color mode and output file, as JSON on the standard output. Needs a project file.</source>
         <translation>Die Seiten der Projektdatei mit Datei, DPI, Farbmodus und Ausgabedatei, als JSON auf der Standardausgabe. Benötigt eine Projektdatei.</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="398"/>
+        <location filename="../cli/main.cpp" line="405"/>
         <source>Report the read-only export status of an existing project as JSON on the standard output without processing, exporting, creating folders, or copying OCR language files.</source>
         <translation>Gibt den lesenden Exportstatus eines bestehenden Projekts als JSON auf der Standardausgabe aus, ohne zu verarbeiten, zu exportieren, Ordner anzulegen oder OCR-Sprachdateien zu kopieren.</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="402"/>
+        <location filename="../cli/main.cpp" line="409"/>
+        <source>Export existing output files of a project without running processing, modifying or saving the project, or updating caches.</source>
+        <translation>Vorhandene Ausgabedateien eines Projekts exportieren, ohne die Verarbeitung auszuführen, das Projekt zu ändern oder zu speichern oder Caches zu aktualisieren.</translation>
+    </message>
+    <message>
+        <location filename="../cli/main.cpp" line="413"/>
+        <source>Allow --export-only to export existing outdated or unverifiable output files.</source>
+        <translation>Erlaubt --export-only, vorhandene veraltete oder nicht verifizierbare Ausgabedateien zu exportieren.</translation>
+    </message>
+    <message>
+        <location filename="../cli/main.cpp" line="416"/>
+        <source>Allow --export-only to overwrite existing selected export targets.</source>
+        <translation>Erlaubt --export-only, vorhandene ausgewählte Exportziele zu überschreiben.</translation>
+    </message>
+    <message>
+        <location filename="../cli/main.cpp" line="419"/>
         <source>Render scaled PNG previews of an existing project into the given folder and print a JSON manifest on the standard output. Does not modify the project.</source>
         <translation>Rendert skalierte PNG-Vorschauen eines bestehenden Projekts in den angegebenen Ordner und gibt ein JSON-Manifest auf der Standardausgabe aus. Verändert das Projekt nicht.</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="407"/>
+        <location filename="../cli/main.cpp" line="424"/>
         <source>Render a multi-page contact sheet PNG of an existing project to the given file and print a JSON grid manifest on the standard output. Does not modify the project.</source>
         <translation>Rendert einen mehrseitigen Kontaktbogen als PNG eines bestehenden Projekts in die angegebene Datei und gibt ein JSON-Rastermanifest auf der Standardausgabe aus. Verändert das Projekt nicht.</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="412"/>
+        <location filename="../cli/main.cpp" line="429"/>
         <source>Number of columns for --render-contact-sheet (at least 1, default 4).</source>
         <translation>Anzahl der Spalten für --render-contact-sheet (mindestens 1, Standard 4).</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="416"/>
+        <location filename="../cli/main.cpp" line="433"/>
         <source>The step to render with --render-preview: fix-orientation, split-pages, deskew, select-content, margins or output. Default: output if present, else latest step.</source>
         <translation>Der mit --render-preview zu rendernde Schritt: fix-orientation, split-pages, deskew, select-content, margins oder output. Standard: output, falls vorhanden, sonst der letzte Schritt.</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="421"/>
+        <location filename="../cli/main.cpp" line="438"/>
         <source>Maximum edge length in pixels for --render-preview (at least 64, default 1200).</source>
         <translation>Maximale Kantenlänge in Pixeln für --render-preview (mindestens 64, Standard 1200).</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="422"/>
+        <location filename="../cli/main.cpp" line="439"/>
         <source>px</source>
         <translation>px</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="425"/>
+        <location filename="../cli/main.cpp" line="442"/>
         <source>Disable GUI-analog overlays (split lines, grid, content box, margins) in --render-preview.</source>
         <translation>Deaktiviert die der GUI entsprechenden Überlagerungen (Trennlinien, Raster, Inhaltsrahmen, Ränder) in --render-preview.</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="429"/>
+        <location filename="../cli/main.cpp" line="446"/>
         <source>Relink moved image files and/or change the project&apos;s output folder, printing a JSON summary on the standard output.</source>
         <translation>Verknüpft verschobene Bilddateien neu und/oder ändert den Ausgabeordner des Projekts und gibt eine JSON-Zusammenfassung auf der Standardausgabe aus.</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="433"/>
+        <location filename="../cli/main.cpp" line="450"/>
         <source>Replace a file or folder path prefix when relinking, as old=new (repeatable; requires --relink).</source>
         <translation>Ersetzt beim Neuverknüpfen ein Datei- oder Ordnerpfadpräfix als old=new (wiederholbar; erfordert --relink).</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="435"/>
+        <location filename="../cli/main.cpp" line="452"/>
         <source>old=new</source>
         <translation>old=new</translation>
     </message>
@@ -1370,118 +1533,118 @@ ScanTailor OCR läuft weiter. Speichern Sie Ihr Projekt zur Sicherheit unter ein
         <translation>Der Eingabeordner für ein neues Projekt oder eine vorhandene Projektdatei.</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="457"/>
+        <location filename="../cli/main.cpp" line="474"/>
         <source>--%1 needs one project file.</source>
         <translation>--%1 benötigt genau eine Projektdatei.</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="462"/>
+        <location filename="../cli/main.cpp" line="479"/>
         <source>--%1 needs a project file (.ScanTailor), not &quot;%2&quot;.</source>
         <translation>--%1 benötigt eine Projektdatei (.ScanTailor), nicht „%2“.</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="479"/>
+        <location filename="../cli/main.cpp" line="496"/>
         <source>--profile-list, --project-info and --export-status can&apos;t be used together.</source>
         <translation>--profile-list, --project-info und --export-status können nicht zusammen verwendet werden.</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="518"/>
+        <location filename="../cli/main.cpp" line="535"/>
         <source>Unknown step after --preview-step: %1. The steps are: fix-orientation, split-pages, deskew, select-content, margins and output.</source>
         <translation>Unbekannter Schritt nach --preview-step: %1. Die Schritte sind: fix-orientation, split-pages, deskew, select-content, margins und output.</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="528"/>
+        <location filename="../cli/main.cpp" line="545"/>
         <source>Invalid size after --preview-size: %1; must be an integer &gt;= 64.</source>
         <translation>Ungültige Größe nach --preview-size: %1; muss eine ganze Zahl &gt;= 64 sein.</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="548"/>
+        <location filename="../cli/main.cpp" line="565"/>
         <source>Invalid column count after --contact-cols: %1; must be an integer &gt;= 1.</source>
         <translation>Ungültige Spaltenanzahl nach --contact-cols: %1; muss eine ganze Zahl &gt;= 1 sein.</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="627"/>
+        <location filename="../cli/main.cpp" line="644"/>
         <source>Invalid --relink-prefix value &quot;%1&quot;: expected old=new.</source>
         <translation>Ungültiger Wert für --relink-prefix „%1“: old=new erwartet.</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="633"/>
+        <location filename="../cli/main.cpp" line="650"/>
         <source>Invalid --relink-prefix value &quot;%1&quot;: both old and new must be non-empty.</source>
         <translation>Ungültiger Wert für --relink-prefix „%1“: Sowohl old als auch new müssen nicht-leer sein.</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="668"/>
+        <location filename="../cli/main.cpp" line="709"/>
         <source>Unknown step after --first-step: %1. The steps are: fix-orientation, split-pages, deskew, select-content, margins and output.</source>
         <translation>Unbekannter Schritt nach --first-step: %1. Die Schritte sind: fix-orientation, split-pages, deskew, select-content, margins und output.</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="729"/>
+        <location filename="../cli/main.cpp" line="770"/>
         <source>Could not read JSON from standard input for --apply -.</source>
         <translation>JSON konnte für --apply - nicht von der Standardeingabe gelesen werden.</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="736"/>
+        <location filename="../cli/main.cpp" line="777"/>
         <source>Could not read --apply file: %1</source>
         <translation>Datei für --apply konnte nicht gelesen werden: %1</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="749"/>
+        <location filename="../cli/main.cpp" line="790"/>
         <source>Invalid value after --%1: %2; pass coef,threshold (e.g. 1.5,1.0).</source>
         <translation>Ungültiger Wert nach --%1: %2; übergeben Sie coef,threshold (z. B. 1.5,1.0).</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="775"/>
+        <location filename="../cli/main.cpp" line="816"/>
         <source>Invalid value after --%1: %2; must be a finite number in [%3, %4].</source>
         <translation>Ungültiger Wert nach --%1: %2; muss eine endliche Zahl in [%3, %4] sein.</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="606"/>
+        <location filename="../cli/main.cpp" line="623"/>
         <source>Invalid value after --%1: %2; pass true or false.</source>
         <translation>Ungültiger Wert nach --%1: %2; übergeben Sie true oder false.</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="209"/>
+        <location filename="../cli/main.cpp" line="216"/>
         <source>The option --relink-prefix requires --relink.</source>
         <translation>Die Option --relink-prefix erfordert --relink.</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="214"/>
+        <location filename="../cli/main.cpp" line="221"/>
         <source>The options --preview-step, --preview-size, --contact-cols and --no-overlay need --render-preview or --render-contact-sheet.</source>
         <translation>Die Optionen --preview-step, --preview-size, --contact-cols und --no-overlay erfordern --render-preview oder --render-contact-sheet.</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="222"/>
+        <location filename="../cli/main.cpp" line="229"/>
         <source>Pass one project file or one image folder.</source>
         <translation>Geben Sie eine Projektdatei oder einen Bildordner an.</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="294"/>
+        <location filename="../cli/main.cpp" line="301"/>
         <source>Detect the color mode of the pages after the Margins step, as the app&apos;s Detect Color Mode does, and report it per page.</source>
         <translation>Erkennt den Farbmodus der Seiten nach dem Schritt „Ränder“, wie das Programm mit „Farbmodus-Erkennung“, und gibt ihn je Seite aus.</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="446"/>
+        <location filename="../cli/main.cpp" line="463"/>
         <source>The option --%1 can&apos;t be used with --%2.</source>
         <translation>Die Option --%1 kann nicht mit --%2 verwendet werden.</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="486"/>
+        <location filename="../cli/main.cpp" line="503"/>
         <source>--profile-list takes no argument.</source>
         <translation>--profile-list nimmt kein Argument.</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="577"/>
-        <location filename="../cli/main.cpp" line="591"/>
+        <location filename="../cli/main.cpp" line="594"/>
+        <location filename="../cli/main.cpp" line="608"/>
         <source>The option --%1 needs a value.</source>
         <translation>Die Option --%1 benötigt einen Wert.</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="708"/>
+        <location filename="../cli/main.cpp" line="749"/>
         <source>The project file is the argument of the call; --project-file is for the folder mode.</source>
         <translation>Die Projektdatei ist das Argument des Aufrufs; --project-file gilt für den Ordnermodus.</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="654"/>
+        <location filename="../cli/main.cpp" line="695"/>
         <source>Unknown DPI after --%1: %2; pass a number or horizontal and vertical values like 600x300.</source>
         <translation>Unbekannter DPI-Wert nach --%1: %2; übergeben Sie eine Zahl oder horizontale und vertikale Werte wie 600x300.</translation>
     </message>
@@ -1491,12 +1654,13 @@ ScanTailor OCR läuft weiter. Speichern Sie Ihr Projekt zur Sicherheit unter ein
         <translation>Unbekannte Methode nach --orientation-detect: %1. Die Methoden sind: pages und book.</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="801"/>
+        <location filename="../cli/main.cpp" line="676"/>
+        <location filename="../cli/main.cpp" line="842"/>
         <source>Unknown thread number after --threads: %1; it must be at least 1.</source>
         <translation>Unbekannte Threadanzahl nach --threads: %1; sie muss mindestens 1 sein.</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="679"/>
+        <location filename="../cli/main.cpp" line="720"/>
         <source>Unknown step after --last-step: %1. The steps are: fix-orientation, split-pages, deskew, select-content, margins, output and export.</source>
         <translation>Unbekannter Schritt nach --last-step: %1. Die Schritte sind: fix-orientation, split-pages, deskew, select-content, margins, output und export.</translation>
     </message>
@@ -1860,9 +2024,19 @@ ScanTailor OCR läuft weiter. Speichern Sie Ihr Projekt zur Sicherheit unter ein
         <translation>Es ist kein Format ausgewählt.</translation>
     </message>
     <message>
-        <location filename="../core/ExportJob.cpp" line="238"/>
+        <location filename="../core/ExportJob.cpp" line="239"/>
+        <source>The target already exists: %1</source>
+        <translation>Das Ziel existiert bereits: %1</translation>
+    </message>
+    <message>
+        <location filename="../core/ExportJob.cpp" line="245"/>
         <source>Could not create %1.</source>
         <translation>%1 konnte nicht erstellt werden.</translation>
+    </message>
+    <message>
+        <location filename="../core/ExportJob.cpp" line="338"/>
+        <source>These were already created: %1</source>
+        <translation>Diese wurden bereits erstellt: %1</translation>
     </message>
     <message>
         <location filename="../core/ExportJob.cpp" line="167"/>
@@ -1870,7 +2044,7 @@ ScanTailor OCR läuft weiter. Speichern Sie Ihr Projekt zur Sicherheit unter ein
         <translation>Die Texterkennung konnte nicht gestartet werden.</translation>
     </message>
     <message>
-        <location filename="../core/ExportJob.cpp" line="320"/>
+        <location filename="../core/ExportJob.cpp" line="337"/>
         <source>These were already replaced: %1</source>
         <translation>Diese wurden bereits ersetzt: %1</translation>
     </message>
@@ -1885,8 +2059,8 @@ ScanTailor OCR läuft weiter. Speichern Sie Ihr Projekt zur Sicherheit unter ein
         <translation>Unbekannter Fehler.</translation>
     </message>
     <message>
-        <location filename="../core/ExportJob.cpp" line="308"/>
-        <location filename="../core/ExportJob.cpp" line="335"/>
+        <location filename="../core/ExportJob.cpp" line="323"/>
+        <location filename="../core/ExportJob.cpp" line="353"/>
         <source>Could not write %1.</source>
         <translation>%1 konnte nicht geschrieben werden.</translation>
     </message>
@@ -3284,27 +3458,44 @@ Um sie zu ermitteln, führen Sie die Stapelverarbeitung im Schritt „Inhalt aus
 <context>
     <name>OcrTextOutputs</name>
     <message>
-        <location filename="../core/OcrTextOutputs.cpp" line="24"/>
+        <location filename="../core/OcrTextOutputs.cpp" line="25"/>
         <source>Could not create %1.</source>
         <translation>%1 konnte nicht erstellt werden.</translation>
     </message>
     <message>
-        <location filename="../core/OcrTextOutputs.cpp" line="28"/>
+        <location filename="../core/OcrTextOutputs.cpp" line="29"/>
         <source>Could not write %1.</source>
         <translation>%1 konnte nicht geschrieben werden.</translation>
     </message>
     <message>
-        <location filename="../core/OcrTextOutputs.cpp" line="32"/>
+        <location filename="../core/OcrTextOutputs.cpp" line="184"/>
+        <location filename="../core/OcrTextOutputs.cpp" line="200"/>
+        <source>The target already exists: %1</source>
+        <translation>Das Ziel existiert bereits: %1</translation>
+    </message>
+    <message>
+        <location filename="../core/OcrTextOutputs.cpp" line="219"/>
+        <location filename="../core/OcrTextOutputs.cpp" line="320"/>
+        <source>The target folder already exists: %1</source>
+        <translation>Der Zielordner existiert bereits: %1</translation>
+    </message>
+    <message>
+        <location filename="../core/OcrTextOutputs.cpp" line="324"/>
+        <source>The filesystem does not support atomic non-overwriting folder creation for %1.</source>
+        <translation>Das Dateisystem unterstützt kein atomares Erstellen von Ordnern ohne Überschreiben für %1.</translation>
+    </message>
+    <message>
+        <location filename="../core/OcrTextOutputs.cpp" line="399"/>
         <source>The folder %1 holds other files than ALTO files of an export, so it was not replaced. Move these files or choose another name.</source>
         <translation>Der Ordner %1 enthält andere Dateien als ALTO-Dateien eines Exports und wurde deshalb nicht ersetzt. Verschieben Sie diese Dateien, oder wählen Sie einen anderen Namen.</translation>
     </message>
     <message>
-        <location filename="../core/OcrTextOutputs.cpp" line="39"/>
+        <location filename="../core/OcrTextOutputs.cpp" line="37"/>
         <source>Could not replace the folder %1. It may be in use.</source>
         <translation>Der Ordner %1 konnte nicht ersetzt werden. Möglicherweise wird er gerade verwendet.</translation>
     </message>
     <message>
-        <location filename="../core/OcrTextOutputs.cpp" line="224"/>
+        <location filename="../core/OcrTextOutputs.cpp" line="228"/>
         <source>There is a file named like the folder %1, so the folder could not be created. Move the file or choose another name.</source>
         <translation>Es gibt eine Datei mit dem Namen des Ordners %1, deshalb konnte der Ordner nicht erstellt werden. Verschieben Sie die Datei, oder wählen Sie einen anderen Namen.</translation>
     </message>

@@ -5,7 +5,6 @@
 
 #include <QDir>
 #include <QFileInfo>
-#include <QSaveFile>
 #include <algorithm>
 #include <chrono>
 #include <condition_variable>
@@ -16,6 +15,7 @@
 #include <stdexcept>
 #include <thread>
 
+#include "AtomicFilePublish.h"
 #include "OcrEngine.h"
 #include "OcrTextOutputs.h"
 #include "ProcessingOptions.h"
@@ -226,19 +226,26 @@ bool validateRunInputs(const std::vector<ExportPage>& pages, const ExportOptions
 
 bool openPdfWriter(const ExportPaths& paths,
                    const ExportOptions& options,
-                   std::unique_ptr<QSaveFile>* file,
+                   std::unique_ptr<atomic_publish::StagedFile>* file,
                    std::unique_ptr<PdfWriter>* writer,
                    QStringList* errors,
                    bool* writerOk) {
   if (!options.formats.pdf) {
     return true;
   }
-  *file = std::make_unique<QSaveFile>(paths.pdf);
-  if (!(*file)->open(QIODevice::WriteOnly)) {
+  if (!options.allowOverwrite) {
+    const QFileInfo existing(paths.pdf);
+    if (existing.exists() || existing.isSymLink()) {
+      errors->push_back(ExportJob::tr("The target already exists: %1").arg(QDir::toNativeSeparators(paths.pdf)));
+      return false;
+    }
+  }
+  *file = std::make_unique<atomic_publish::StagedFile>(paths.pdf, options.allowOverwrite);
+  if (!(*file)->open()) {
     errors->push_back(describeFileFailure(ExportJob::tr("Could not create %1."), paths.pdf, (*file)->errorString()));
     return false;
   }
-  *writer = std::make_unique<PdfWriter>(**file);
+  *writer = std::make_unique<PdfWriter>(*(*file)->device());
   (*writer)->setProducer(QStringLiteral("ScanTailor OCR"));
   (*writer)->setPdfA(options.pdf.pdfA);
   *writerOk = (*writer)->begin();
@@ -246,14 +253,15 @@ bool openPdfWriter(const ExportPaths& paths,
 }
 
 OcrTextOutputs::Settings makeTextOutputSettings(const ExportPaths& paths,
-                                                const ProcessingOptions::Formats& formats,
+                                                const ExportOptions& options,
                                                 const int pageCount) {
   OcrTextOutputs::Settings textSettings;
-  textSettings.txtFile = formats.txt ? paths.txt : QString();
-  textSettings.hocrFile = formats.hocr ? paths.hocr : QString();
-  textSettings.altoDir = formats.alto ? paths.altoDir : QString();
+  textSettings.txtFile = options.formats.txt ? paths.txt : QString();
+  textSettings.hocrFile = options.formats.hocr ? paths.hocr : QString();
+  textSettings.altoDir = options.formats.alto ? paths.altoDir : QString();
   textSettings.pageCount = pageCount;
   textSettings.tesseractVersion = OcrEngine::tesseractVersion();
+  textSettings.allowOverwrite = options.allowOverwrite;
   return textSettings;
 }
 
@@ -301,36 +309,46 @@ bool finishOutputs(PdfWriter* writer, OcrTextOutputs* textOutputs, QStringList* 
   }
 }
 
-bool commitOutputs(QSaveFile* file, const QString& pdfPath, OcrTextOutputs* textOutputs, QStringList* errors) {
-  QStringList replaced;
+bool commitOutputs(atomic_publish::StagedFile* file,
+                   const QString& pdfPath,
+                   const bool allowOverwrite,
+                   OcrTextOutputs* textOutputs,
+                   QStringList* publishedOutputs,
+                   QStringList* errors) {
+  publishedOutputs->clear();
   if (file) {
-    if (!file->commit()) {
-      errors->push_back(describeFileFailure(ExportJob::tr("Could not write %1."), pdfPath, file->errorString()));
+    QString commitError;
+    if (!file->commit(&commitError)) {
+      errors->push_back(commitError.isEmpty()
+                            ? describeFileFailure(ExportJob::tr("Could not write %1."), pdfPath, file->errorString())
+                            : commitError);
       textOutputs->cancel();
       return false;
     }
-    replaced.push_back(QDir::toNativeSeparators(pdfPath));
+    publishedOutputs->push_back(QDir::toNativeSeparators(pdfPath));
   }
   QString textError;
-  if (textOutputs->commit(&replaced, &textError)) {
+  if (textOutputs->commit(publishedOutputs, &textError)) {
     return true;
   }
   errors->push_back(textError);
-  if (!replaced.isEmpty()) {
-    errors->push_back(ExportJob::tr("These were already replaced: %1").arg(replaced.join(QStringLiteral(", "))));
+  if (!publishedOutputs->isEmpty()) {
+    const QString list = publishedOutputs->join(QStringLiteral(", "));
+    errors->push_back(allowOverwrite ? ExportJob::tr("These were already replaced: %1").arg(list)
+                                     : ExportJob::tr("These were already created: %1").arg(list));
   }
   textOutputs->cancel();
   return false;
 }
 
-void cancelOutputs(QSaveFile* file,
+void cancelOutputs(atomic_publish::StagedFile* file,
                    const QString& pdfPath,
                    OcrTextOutputs* textOutputs,
                    const bool cancelled,
                    QStringList* errors) {
   textOutputs->cancel();
   if (file) {
-    file->cancelWriting();
+    file->cancel();
     if (!cancelled && errors->isEmpty()) {
       errors->push_back(describeFileFailure(ExportJob::tr("Could not write %1."), pdfPath, file->errorString()));
     }
@@ -338,14 +356,16 @@ void cancelOutputs(QSaveFile* file,
 }
 
 void finalizeOutputs(PdfWriter* writer,
-                     QSaveFile* file,
+                     atomic_publish::StagedFile* file,
                      const QString& pdfPath,
+                     const bool allowOverwrite,
                      OcrTextOutputs* textOutputs,
                      const std::atomic<bool>& internalCancel,
                      const std::atomic<bool>* externalCancel,
                      bool ok,
                      bool* cancelled,
                      bool* succeeded,
+                     QStringList* publishedOutputs,
                      QStringList* errors) {
   // A cancel request can arrive after the last page left the queue: while that page is written, from its
   // progress signal (the command line tool passes Ctrl+C on there), or during finish(). No file has been
@@ -362,7 +382,7 @@ void finalizeOutputs(PdfWriter* writer,
     *cancelled = true;
   }
   if (ok && !*cancelled) {
-    *succeeded = commitOutputs(file, pdfPath, textOutputs, errors);
+    *succeeded = commitOutputs(file, pdfPath, allowOverwrite, textOutputs, publishedOutputs, errors);
     return;
   }
 
@@ -381,20 +401,21 @@ void ExportJob::run() {
   m_succeeded = false;
   m_cancelled = false;
   m_errors.clear();
+  m_publishedOutputs.clear();
 
   if (!validateRunInputs(m_pages, m_options, &m_errors)) {
     return;
   }
 
   const int pageCount = static_cast<int>(m_pages.size());
-  std::unique_ptr<QSaveFile> file;
+  std::unique_ptr<atomic_publish::StagedFile> file;
   std::unique_ptr<PdfWriter> writer;
   bool ok = true;
   if (!openPdfWriter(m_paths, m_options, &file, &writer, &m_errors, &ok)) {
     return;
   }
 
-  OcrTextOutputs textOutputs(makeTextOutputSettings(m_paths, m_options.formats, pageCount));
+  OcrTextOutputs textOutputs(makeTextOutputSettings(m_paths, m_options, pageCount));
   QString textError;
   if (!textOutputs.begin(&textError)) {
     m_errors.push_back(textError);
@@ -431,6 +452,6 @@ void ExportJob::run() {
   }
 
   stopAndJoinWorkers(&pipeline, &threads);
-  finalizeOutputs(writer.get(), file.get(), m_paths.pdf, &textOutputs, m_cancelRequested, m_externalCancel, ok,
-                  &m_cancelled, &m_succeeded, &m_errors);
+  finalizeOutputs(writer.get(), file.get(), m_paths.pdf, m_options.allowOverwrite, &textOutputs, m_cancelRequested,
+                  m_externalCancel, ok, &m_cancelled, &m_succeeded, &m_publishedOutputs, &m_errors);
 }  // ExportJob::run

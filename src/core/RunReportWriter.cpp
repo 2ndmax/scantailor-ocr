@@ -7,12 +7,13 @@
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
-#include <QSaveFile>
 #include <QTextStream>
 #include <cmath>
 #include <map>
 
+#include "AtomicFilePublish.h"
 #include "CliJsonHelpers.h"
+#include "ExportStatusWriter.h"
 #include "PageSequence.h"
 #include "PageSpec.h"
 #include "PageView.h"
@@ -226,6 +227,16 @@ QJsonObject buildReportPageObject(const PageInfo& page,
     }
   }
   appendPageStatus(page.id(), data, lookups, pageObject);
+  if (data.exportOnly != nullptr) {
+    const auto stIt = data.exportOnly->pageStatuses.find(page.id());
+    if (stIt != data.exportOnly->pageStatuses.end()) {
+      pageObject["outputStatus"] = export_status::statusName(stIt->second);
+    }
+    const auto reasonIt = data.exportOnly->pageStatusReasons.find(page.id());
+    if (reasonIt != data.exportOnly->pageStatusReasons.end() && !reasonIt->second.isEmpty()) {
+      pageObject["outputStatusReason"] = reasonIt->second;
+    }
+  }
   pageObject["metrics"] = buildPageMetrics(page, data.session, data.options, thresholds);
   return pageObject;
 }
@@ -242,13 +253,33 @@ QJsonArray buildReportPagesArray(const ReportData& data,
 
 QJsonObject buildReportRunObject(const ReportData& data, const EffectiveDeviationThresholds& thresholds) {
   QJsonObject run;
-  run["mode"] = data.options.inputFolder.isEmpty() ? QStringLiteral("project") : QStringLiteral("folder");
+  if (data.exportOnly != nullptr) {
+    run["mode"] = QStringLiteral("export-only");
+  } else {
+    run["mode"] = data.options.inputFolder.isEmpty() ? QStringLiteral("project") : QStringLiteral("folder");
+  }
   run["projectFile"] = cli_json::nativePath(data.projectFile);
   run["profile"] = data.usedProfile;
   run["lastStep"] = CommandLineRun::Options::stepName(data.options.lastStep);
   run["exitCode"] = static_cast<int>(data.exitCode);
   run["canceled"] = data.cancelled;
   run["saved"] = data.options.saveProject;
+  if (data.exportOnly != nullptr) {
+    const ExportOnlyMeta& meta = *data.exportOnly;
+    run["allowOutdated"] = meta.allowOutdated;
+    run["overwrite"] = meta.overwrite;
+    run["sourcesChangedDuringExport"] = meta.sourcesChangedDuringExport;
+    QJsonObject statusObj;
+    statusObj["selectedPages"] = meta.summary.selectedPages;
+    statusObj["upToDate"] = meta.summary.upToDate;
+    statusObj["missing"] = meta.summary.missing;
+    statusObj["outdated"] = meta.summary.outdated;
+    statusObj["unverifiable"] = meta.summary.unverifiable;
+    run["exportStatus"] = statusObj;
+    const bool exported = (data.exitCode == CommandLineRun::SUCCESS);
+    run["exportedOutdatedPages"] = exported ? meta.summary.outdated : 0;
+    run["exportedUnverifiablePages"] = exported ? meta.summary.unverifiable : 0;
+  }
   if (data.aggregateSizeChanged) {
     run["aggregateSizeChanged"] = true;
   }
@@ -310,7 +341,7 @@ QJsonObject buildPageMetrics(const PageInfo& page,
   return metrics;
 }
 
-bool writeReportFile(const QString& reportFile, const ReportData& data, QTextStream& err) {
+bool writeReportFile(const QString& reportFile, const ReportData& data, QTextStream& err, const bool allowOverwrite) {
   const ReportLookups lookups = buildReportLookups(data);
   const EffectiveDeviationThresholds deviationThresholds = resolveDeviationThresholds(data.options);
 
@@ -321,12 +352,29 @@ bool writeReportFile(const QString& reportFile, const ReportData& data, QTextStr
   report["exports"] = QJsonArray::fromStringList(data.exportedFiles);
   report["passedOver"] = cli_json::nativePaths(data.passedOver);
 
-  QSaveFile file(reportFile);
+  atomic_publish::StagedFile file(reportFile, allowOverwrite);
   const QByteArray payload = QJsonDocument(report).toJson(QJsonDocument::Indented);
-  if (!file.open(QIODevice::WriteOnly) || (file.write(payload) != payload.size()) || !file.commit()) {
+  if (!file.open() || (file.device()->write(payload) != payload.size())) {
+    file.cancel();
     err << QCoreApplication::translate("CommandLineRun", "The report file could not be written: %1")
                .arg(cli_json::nativePath(reportFile))
         << Qt::endl;
+    return false;
+  }
+  QString commitError;
+  atomic_publish::PublishStatus status = atomic_publish::PublishStatus::OK;
+  if (!file.commit(&commitError, &status)) {
+    if (status == atomic_publish::PublishStatus::ALREADY_EXISTS) {
+      err << QCoreApplication::translate("CommandLineRun", "The report file already exists: %1")
+                 .arg(cli_json::nativePath(reportFile))
+          << Qt::endl;
+    } else if ((status == atomic_publish::PublishStatus::UNSUPPORTED) && !commitError.isEmpty()) {
+      err << commitError << Qt::endl;
+    } else {
+      err << QCoreApplication::translate("CommandLineRun", "The report file could not be written: %1")
+                 .arg(cli_json::nativePath(reportFile))
+          << Qt::endl;
+    }
     return false;
   }
   return true;

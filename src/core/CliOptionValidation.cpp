@@ -278,6 +278,41 @@ bool validateRunOptions(const CommandLineRun::Options& options, QTextStream& err
   return validateStepAndSaveOptions(options, folderMode, err);
 }
 
+bool resolveExportTarget(const QString& projectFile,
+                         const std::optional<QString>& exportDir,
+                         const std::optional<QString>& exportName,
+                         QString* folderOut,
+                         QString* nameOut,
+                         QString* exportBaseOut,
+                         QTextStream& err) {
+  if (exportDir && exportDir->trimmed().isEmpty()) {
+    return reject(err, CommandLineRun::tr("The folder after --export-folder is empty."));
+  }
+  if (exportName && exportName->trimmed().isEmpty()) {
+    return reject(err, CommandLineRun::tr("The name after --export-name is empty."));
+  }
+  const QFileInfo defaultBase(project_files::defaultExportBase(QFileInfo(projectFile).absoluteFilePath(), QString()));
+  const QString name = ExportPaths::nameFromInput(exportName ? *exportName : defaultBase.fileName());
+  const QString folder = exportDir ? QFileInfo(*exportDir).absoluteFilePath() : defaultBase.path();
+  QString reason = path_names::invalidNameReason(name);
+  if (reason.isEmpty()) {
+    reason = path_names::invalidNewPathReason(folder);
+  }
+  if (!reason.isEmpty()) {
+    return reject(err, reason);
+  }
+  if (folderOut) {
+    *folderOut = folder;
+  }
+  if (nameOut) {
+    *nameOut = name;
+  }
+  if (exportBaseOut) {
+    *exportBaseOut = QDir(folder).filePath(name);
+  }
+  return true;
+}
+
 bool checkExportOptions(const CommandLineRun::Options& options,
                         const QString& projectFile,
                         QString* exportBase,
@@ -286,24 +321,15 @@ bool checkExportOptions(const CommandLineRun::Options& options,
   if (!options.exports()) {
     return true;
   }
-  if (options.exportDir && options.exportDir->isEmpty()) {
-    return reject(err, CommandLineRun::tr("The folder after --export-folder is empty."));
-  }
   if (options.formats && !CommandLineRun::parseFormats(*options.formats, formats)) {
     return reject(err, CommandLineRun::tr("The list after --export-formats may only hold pdf, txt, hocr and alto: %1")
                            .arg(*options.formats));
   }
 
   // As in the app: next to the project file and named like it.
-  const QFileInfo defaultBase(project_files::defaultExportBase(QFileInfo(projectFile).absoluteFilePath(), QString()));
-  const QString name = ExportPaths::nameFromInput(options.exportName ? *options.exportName : defaultBase.fileName());
-  const QString folder = options.exportDir ? QFileInfo(*options.exportDir).absoluteFilePath() : defaultBase.path();
-  QString reason = path_names::invalidNameReason(name);
-  if (reason.isEmpty()) {
-    reason = path_names::invalidNewPathReason(folder);
-  }
-  if (!reason.isEmpty()) {
-    return reject(err, reason);
+  QString folder;
+  if (!resolveExportTarget(projectFile, options.exportDir, options.exportName, &folder, nullptr, exportBase, err)) {
+    return false;
   }
   // Without --export-folder it is the folder of the project file. If that is missing, reading the
   // project fails, which is told with the right exit code. A folder named on the command line must
@@ -317,7 +343,6 @@ bool checkExportOptions(const CommandLineRun::Options& options,
     }
     return false;
   }
-  *exportBase = QDir(folder).filePath(name);
   return true;
 }
 

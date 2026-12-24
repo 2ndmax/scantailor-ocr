@@ -35,6 +35,7 @@ set(sources
     TestProjectSession.cpp
     TestPathNames.cpp
     TestExportFormats.cpp
+    TestExportOnly.cpp
     TestExportQuality.cpp
     TestExportStatus.cpp
     TestRecentProjects.cpp

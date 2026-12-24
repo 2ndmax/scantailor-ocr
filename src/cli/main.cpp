@@ -205,6 +205,13 @@ class Cli {
     if (parser.isSet(relinkOption)) {
       return runRelinkMode();
     }
+    if (parser.isSet(exportOnlyOption)) {
+      return runExportOnlyMode();
+    }
+    if (parser.isSet(allowOutdatedOption) || parser.isSet(overwriteOption)) {
+      err << CommandLineRun::tr("The options --allow-outdated and --overwrite require --export-only.") << Qt::endl;
+      return CommandLineRun::USAGE_ERROR;
+    }
     if (parser.isSet(relinkPrefixOption)) {
       err << CommandLineRun::tr("The option --relink-prefix requires --relink.") << Qt::endl;
       return CommandLineRun::USAGE_ERROR;
@@ -397,6 +404,16 @@ class Cli {
       QStringLiteral("export-status"),
       CommandLineRun::tr("Report the read-only export status of an existing project as JSON on the standard output "
                          "without processing, exporting, creating folders, or copying OCR language files."));
+  const QCommandLineOption exportOnlyOption = add(
+      QStringLiteral("export-only"),
+      CommandLineRun::tr("Export existing output files of a project without running processing, modifying or saving "
+                         "the project, or updating caches."));
+  const QCommandLineOption allowOutdatedOption
+      = add(QStringLiteral("allow-outdated"),
+            CommandLineRun::tr("Allow --export-only to export existing outdated or unverifiable output files."));
+  const QCommandLineOption overwriteOption
+      = add(QStringLiteral("overwrite"),
+            CommandLineRun::tr("Allow --export-only to overwrite existing selected export targets."));
   const QCommandLineOption renderPreviewOption
       = add(QStringLiteral("render-preview"),
             CommandLineRun::tr("Render scaled PNG previews of an existing project into the given folder and print a "
@@ -643,6 +660,30 @@ class Cli {
     }
     opts.saveProject = !parser.isSet(noSaveOption);
     return CommandLineRun::relinkProject(opts, out, err);
+  }
+
+  int runExportOnlyMode() {
+    CommandLineRun::ExportOnlyOptions opts;
+    if (!readProjectMode(
+            exportOnlyOption,
+            {QStringLiteral("pages"), QStringLiteral("export-folder"), QStringLiteral("export-name"),
+             QStringLiteral("export-formats"), QStringLiteral("allow-outdated"), QStringLiteral("overwrite"),
+             QStringLiteral("threads"), QStringLiteral("progress-json"), QStringLiteral("report-file")},
+            opts.projectFile)
+        || !readString(pagesOption, &opts.pages) || !readString(folderOption, &opts.exportDir)
+        || !readString(nameOption, &opts.exportName) || !readString(formatsOption, &opts.formats)
+        || !readInteger(threadsOption, opts.threads, 1,
+                        CommandLineRun::tr("Unknown thread number after --threads: %1; it must be at least 1."))
+        || !readString(reportFileOption, &opts.reportFile)) {
+      return CommandLineRun::USAGE_ERROR;
+    }
+    opts.allowOutdated = parser.isSet(allowOutdatedOption);
+    opts.overwrite = parser.isSet(overwriteOption);
+    installCancelHandlers();
+    if (parser.isSet(progressJsonOption)) {
+      return CommandLineRun::exportOnly(opts, err, err, cancelRequested, &out);
+    }
+    return CommandLineRun::exportOnly(opts, out, err, cancelRequested);
   }
 
   bool readDpi(const QCommandLineOption& option, std::optional<Dpi>& dpi) {

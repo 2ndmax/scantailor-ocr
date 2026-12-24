@@ -80,6 +80,8 @@ struct ExportOptions {
   QString ocrLanguages;
   /** One of OcrEngine::PageLayout. */
   int ocrPageLayout = 0;
+  /** Whether existing export targets may be replaced. */
+  bool allowOverwrite = true;
 
   /**
    * The formats and the compression of the project. The number of threads and setting up the
@@ -148,6 +150,9 @@ class ExportJob : public QObject {
 
   const QStringList& errors() const { return m_errors; }
 
+  /** Outputs that were published to their final paths (may be non-empty even after a partial failure). */
+  const QStringList& publishedOutputs() const { return m_publishedOutputs; }
+
   /** The thread limit from the settings (see ThreadBudget). */
   static int defaultThreadCount();
 
@@ -189,6 +194,7 @@ class ExportJob : public QObject {
   bool m_succeeded = false;
   bool m_cancelled = false;
   QStringList m_errors;
+  QStringList m_publishedOutputs;
 };
 
 

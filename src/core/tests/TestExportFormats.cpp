@@ -339,6 +339,130 @@ BOOST_AUTO_TEST_CASE(test_cancel_leaves_everything_as_it_was) {
   BOOST_CHECK(namesIn(other.path()).isEmpty());
 }
 
+BOOST_AUTO_TEST_CASE(test_no_overwrite_rejects_existing_and_late_txt_hocr_alto_collisions) {
+  // 1) Late TXT collision between finish() and commit(): TXT untouched, nothing reported as published, temp cleaned.
+  {
+    const QTemporaryDir dir;
+    BOOST_REQUIRE(dir.isValid());
+    OcrTextOutputs::Settings settings;
+    settings.txtFile = dir.filePath("book.txt");
+    settings.hocrFile = dir.filePath("book.hocr");
+    settings.altoDir = dir.filePath("book_alto");
+    settings.pageCount = 1;
+    settings.allowOverwrite = false;
+
+    OcrTextOutputs outputs(settings);
+    QString error;
+    BOOST_REQUIRE(outputs.begin(&error));
+    BOOST_REQUIRE(outputs.addPage("p1.tif", textsOfPage("p1"), &error));
+    BOOST_REQUIRE(outputs.finish(&error));
+
+    const QByteArray foreignTxt("foreign txt marker");
+    BOOST_REQUIRE(writeFile(settings.txtFile, foreignTxt));
+
+    QStringList published;
+    BOOST_CHECK(!outputs.commit(&published, &error));
+    outputs.cancel();
+    BOOST_CHECK(published.isEmpty());
+    BOOST_CHECK(readFile(settings.txtFile) == foreignTxt);
+    BOOST_CHECK(namesIn(dir.path()) == QStringList{"book.txt"});
+  }
+
+  // 2) Late hOCR collision after TXT succeeds: TXT reported in published, foreign hOCR untouched, no temp leftovers.
+  {
+    const QTemporaryDir dir;
+    BOOST_REQUIRE(dir.isValid());
+    OcrTextOutputs::Settings settings;
+    settings.txtFile = dir.filePath("book.txt");
+    settings.hocrFile = dir.filePath("book.hocr");
+    settings.altoDir = dir.filePath("book_alto");
+    settings.pageCount = 1;
+    settings.allowOverwrite = false;
+
+    OcrTextOutputs outputs(settings);
+    QString error;
+    BOOST_REQUIRE(outputs.begin(&error));
+    BOOST_REQUIRE(outputs.addPage("p1.tif", textsOfPage("p1"), &error));
+    BOOST_REQUIRE(outputs.finish(&error));
+
+    const QByteArray foreignHocr("foreign hocr marker");
+    BOOST_REQUIRE(writeFile(settings.hocrFile, foreignHocr));
+
+    QStringList published;
+    BOOST_CHECK(!outputs.commit(&published, &error));
+    outputs.cancel();
+    BOOST_CHECK(published == QStringList{QDir::toNativeSeparators(settings.txtFile)});
+    BOOST_CHECK(readFile(settings.txtFile) == QByteArray("text of p1\n"));
+    BOOST_CHECK(readFile(settings.hocrFile) == foreignHocr);
+    BOOST_CHECK(namesIn(dir.path()) == (QStringList{"book.hocr", "book.txt"}));
+  }
+
+  // 3) Late ALTO collision (empty dir, ALTO-only dir, and file) after TXT & hOCR succeed:
+  // foreign ALTO target untouched (never renamed/removed), partial TXT & hOCR reported, no temp leftovers.
+  for (int kind = 0; kind < 3; ++kind) {
+    const QTemporaryDir dir;
+    BOOST_REQUIRE(dir.isValid());
+    OcrTextOutputs::Settings settings;
+    settings.txtFile = dir.filePath("book.txt");
+    settings.hocrFile = dir.filePath("book.hocr");
+    settings.altoDir = dir.filePath("book_alto");
+    settings.pageCount = 1;
+    settings.allowOverwrite = false;
+
+    OcrTextOutputs outputs(settings);
+    QString error;
+    BOOST_REQUIRE(outputs.begin(&error));
+    BOOST_REQUIRE(outputs.addPage("p1.tif", textsOfPage("p1"), &error));
+    BOOST_REQUIRE(outputs.finish(&error));
+
+    if (kind == 0) {
+      // Empty directory at ALTO target (POSIX rename() would overwrite an empty dir without RENAME_NOREPLACE!).
+      BOOST_REQUIRE(QDir().mkpath(settings.altoDir));
+    } else if (kind == 1) {
+      // Directory holding an existing ALTO-named file (replaceDir would delete it if overwrite were enabled!).
+      BOOST_REQUIRE(QDir().mkpath(settings.altoDir));
+      BOOST_REQUIRE(writeFile(QDir(settings.altoDir).filePath("0001_foreign.xml"), "foreign alto"));
+    } else {
+      // Regular file at ALTO target path.
+      BOOST_REQUIRE(writeFile(settings.altoDir, "foreign file at alto path"));
+    }
+
+    QStringList published;
+    BOOST_CHECK(!outputs.commit(&published, &error));
+    outputs.cancel();
+    BOOST_CHECK(
+        published
+        == (QStringList{QDir::toNativeSeparators(settings.txtFile), QDir::toNativeSeparators(settings.hocrFile)}));
+    BOOST_CHECK(namesIn(dir.path()) == (QStringList{"book.hocr", "book.txt", "book_alto"}));
+    if (kind == 0) {
+      BOOST_CHECK(QFileInfo(settings.altoDir).isDir());
+      BOOST_CHECK(namesIn(settings.altoDir).isEmpty());
+    } else if (kind == 1) {
+      BOOST_CHECK(namesIn(settings.altoDir) == QStringList{"0001_foreign.xml"});
+      BOOST_CHECK(readFile(QDir(settings.altoDir).filePath("0001_foreign.xml")) == QByteArray("foreign alto"));
+    } else {
+      BOOST_CHECK(readFile(settings.altoDir) == QByteArray("foreign file at alto path"));
+    }
+  }
+
+  // 4) begin() with allowOverwrite=false rejects pre-existing targets without leaving temp objects.
+  {
+    const QTemporaryDir dir;
+    BOOST_REQUIRE(dir.isValid());
+    const QString existingTxt = dir.filePath("book.txt");
+    BOOST_REQUIRE(writeFile(existingTxt, "keep"));
+    OcrTextOutputs::Settings settings;
+    settings.txtFile = existingTxt;
+    settings.pageCount = 1;
+    settings.allowOverwrite = false;
+    OcrTextOutputs outputs(settings);
+    QString error;
+    BOOST_CHECK(!outputs.begin(&error));
+    BOOST_CHECK(readFile(existingTxt) == QByteArray("keep"));
+    BOOST_CHECK(namesIn(dir.path()) == QStringList{"book.txt"});
+  }
+}
+
 BOOST_AUTO_TEST_CASE(test_paths_follow_one_rule) {
   const ExportPaths paths = ExportPaths::fromBase("D:/Books/Book");
   BOOST_CHECK(paths.pdf == "D:/Books/Book.pdf");

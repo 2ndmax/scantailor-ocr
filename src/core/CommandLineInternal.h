@@ -12,10 +12,13 @@
 #include <set>
 
 #include "CommandLineRun.h"
+#include "ExportPage.h"
+#include "ExportStatus.h"
 #include "ProcessingOptions.h"
 #include "ProjectEditApplier.h"
 #include "ProjectSession.h"
 #include "StageSequence.h"
+#include "ThreadBudget.h"
 #include "filters/fix_orientation/OrientationDetection.h"
 #include "filters/output/ColorModeDetection.h"
 
@@ -109,7 +112,47 @@ std::optional<ProjectSession> createFolderProject(const CommandLineRun::Options&
                                                   QStringList* fixedFilesOut,
                                                   CommandLineRun::ExitCode* errorExit);
 
+/** Temporarily overrides ThreadBudget::maxThreads() for the lifetime of one CLI run. */
+class ThreadBudgetGuard {
+ public:
+  explicit ThreadBudgetGuard(const std::optional<int> threads) {
+    if (threads) {
+      m_previous = ThreadBudget::maxThreads();
+      ThreadBudget::setMaxThreads(*threads);
+    }
+  }
+  ~ThreadBudgetGuard() {
+    if (m_previous) {
+      ThreadBudget::setMaxThreads(*m_previous);
+    }
+  }
+  ThreadBudgetGuard(const ThreadBudgetGuard&) = delete;
+  ThreadBudgetGuard& operator=(const ThreadBudgetGuard&) = delete;
+
+ private:
+  std::optional<int> m_previous;
+};
+
+bool resolveExportTarget(const QString& projectFile,
+                         const std::optional<QString>& exportDir,
+                         const std::optional<QString>& exportName,
+                         QString* folderOut,
+                         QString* nameOut,
+                         QString* exportBaseOut,
+                         QTextStream& err);
+
 QStringList selectedOutputs(const ExportPaths& paths, const ProcessingOptions::Formats& formats);
+
+bool setUpOcrForExport(const ProcessingOptions& project, ExportOptions* options, QTextStream& err);
+
+CommandLineRun::ExitCode runExportJob(std::vector<ExportPage> pages,
+                                      const ExportPaths& paths,
+                                      const ExportOptions& options,
+                                      QTextStream& out,
+                                      QTextStream& err,
+                                      const std::atomic<bool>& cancel,
+                                      QTextStream* progressJson,
+                                      QStringList* publishedOutputsOut = nullptr);
 
 std::optional<CommandLineRun::ExitCode> prepareRunExport(const CommandLineRun::Options& options,
                                                          const QString& projectFile,

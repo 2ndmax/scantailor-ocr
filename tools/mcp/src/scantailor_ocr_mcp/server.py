@@ -29,7 +29,12 @@ from .cli import (
     is_capable,
     run_cli,
 )
-from .jobs import EXPORT_FORMATS, JobManager, _normalize_pages_spec
+from .jobs import (
+    JobManager,
+    _normalize_export_formats,
+    _normalize_export_name,
+    _normalize_pages_spec,
+)
 from .roots import allowed_roots, resolve_allowed_path, resolve_path, validate_project_paths
 from .validation import validate_cli_json
 
@@ -49,6 +54,12 @@ def _tool_error(message: str) -> NoReturn:
 def _reject_bool(value: Any) -> Any:
     if isinstance(value, bool):
         raise ValueError("Boolean is not a valid numeric value.")
+    return value
+
+
+def _require_bool(value: Any) -> Any:
+    if not isinstance(value, bool):
+        raise ValueError("Expected a boolean value.")
     return value
 
 
@@ -343,35 +354,11 @@ def build_server(
         pages_spec = _normalize_pages_spec(pages, "pages") if pages is not None else None
 
         if export_name is not None:
-            if not isinstance(export_name, str) or not export_name.strip():
-                _tool_error("The export_name parameter must not be empty.")
-            if any(ch in export_name for ch in ("/", "\\", "\x00")) or export_name.strip() in (
-                ".",
-                "..",
-            ):
-                _tool_error("The export_name parameter must be a filename without path separators.")
+            _normalize_export_name(export_name)
 
         formats_arg: str | None = None
         if export_formats is not None:
-            if isinstance(export_formats, str):
-                raw_formats = [p.strip().lower() for p in export_formats.replace("+", ",").split(",")]
-            elif isinstance(export_formats, list):
-                if len(export_formats) == 0:
-                    _tool_error("export_formats must not be empty.")
-                if any(not isinstance(f, str) for f in export_formats):
-                    _tool_error(
-                        "The export_formats parameter must be a list of: pdf, txt, hocr, alto."
-                    )
-                raw_formats = [f.strip().lower() for f in export_formats]
-            else:
-                _tool_error(
-                    "The export_formats parameter must be a string or list of: pdf, txt, hocr, alto."
-                )
-            if not raw_formats or any(f not in EXPORT_FORMATS for f in raw_formats):
-                _tool_error(
-                    "The export_formats parameter must only contain: pdf, txt, hocr, alto."
-                )
-            formats_arg = ",".join(raw_formats)
+            formats_arg = ",".join(_normalize_export_formats(export_formats))
 
         roots = await allowed_roots(ctx, state["configured_roots"])
         if not roots:
@@ -416,6 +403,44 @@ def build_server(
         except ValueError as exc:
             _tool_error(str(exc))
         return {"state": "succeeded", "exit_code": 0, "status": data}
+
+    @server.tool(
+        description=(
+            "Export existing output files of a .ScanTailor project as a background job without "
+            "running the processing pipeline, modifying or saving the project, creating output "
+            "TIFFs, or updating caches. Returns immediately with a job_id (poll with run_status; "
+            "cancel with run_cancel). Refuses missing or unreadable pages unconditionally. "
+            "Outdated or unverifiable pages are refused unless allow_outdated=True. Existing "
+            "export targets are refused unless overwrite=True (independent of allow_outdated). "
+            "Note: if OCR is required and installed languages are spread across multiple folders, "
+            "they may be copied into the user tessdata folder. The project path, referenced "
+            "project paths, export_folder, and derived target paths must lie inside an allowed "
+            "folder."
+        )
+    )
+    async def export_only(
+        project: str,
+        pages: str | list[str | int] | None = None,
+        export_folder: str | None = None,
+        export_name: str | None = None,
+        export_formats: str | list[str] | None = None,
+        allow_outdated: Annotated[bool, BeforeValidator(_require_bool)] = False,
+        overwrite: Annotated[bool, BeforeValidator(_require_bool)] = False,
+        threads: Annotated[int | None, BeforeValidator(_reject_bool)] = None,
+        ctx: Context = None,  # type: ignore[assignment]
+    ) -> dict[str, Any]:
+        job = await job_manager.start_export_only(
+            ctx,
+            project=project,
+            pages=pages,
+            export_folder=export_folder,
+            export_name=export_name,
+            export_formats=export_formats,
+            allow_outdated=allow_outdated,
+            overwrite=overwrite,
+            threads=threads,
+        )
+        return {"job_id": job.id, "state": "running"}
 
     @server.tool(
         description=(

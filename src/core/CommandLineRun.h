@@ -254,6 +254,32 @@ class CommandLineRun {
    */
   static ExitCode exportStatus(const ExportStatusOptions& options, QTextStream& out, QTextStream& err);
 
+  struct ExportOnlyOptions {
+    QString projectFile;
+    std::optional<QString> pages;
+    std::optional<QString> exportDir;
+    std::optional<QString> exportName;
+    std::optional<QString> formats;
+    bool allowOutdated = false;
+    bool overwrite = false;
+    std::optional<int> threads;
+    std::optional<QString> reportFile;
+  };
+
+  /**
+   * Exports already generated output files of an existing project without running the processing
+   * pipeline, modifying or saving the project, creating output TIFFs, or updating caches.
+   * Refuses missing/unreadable pages unconditionally. Refuses outdated or unverifiable pages
+   * unless allowOutdated is true, and refuses existing targets unless overwrite is true.
+   * Exit codes: 0 on success, 1 on usage error or collision, 2 on unusable project or missing
+   * prerequisites, 4 on export or report failure, 5 on cancel.
+   */
+  static ExitCode exportOnly(const ExportOnlyOptions& options,
+                             QTextStream& out,
+                             QTextStream& err,
+                             const std::atomic<bool>& cancel,
+                             QTextStream* progressJson = nullptr);
+
   struct PreviewOptions {
     QString projectFile;
     QString previewFolder;

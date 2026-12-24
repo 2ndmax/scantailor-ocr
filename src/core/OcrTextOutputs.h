@@ -44,6 +44,8 @@ class OcrTextOutputs {
     QString tesseractVersion;
     /** The number of pages of the export, which sets the width of the numbers of the ALTO files. */
     int pageCount = 0;
+    /** Whether existing output files or an existing ALTO folder may be replaced. */
+    bool allowOverwrite = true;
   };
 
   explicit OcrTextOutputs(const Settings& settings);
@@ -70,6 +72,12 @@ class OcrTextOutputs {
 
   /** The name of the ALTO file of a page, e.g. "0001_scan_017.xml". \p position counts from 1. */
   static QString altoFileName(int position, int pageCount, const QString& imageFile);
+
+  /** Whether \p dir holds nothing but files named like exported ALTO files (and is not a symlink). */
+  static bool holdsOnlyAltoFiles(const QString& dir);
+
+  /** Human-readable error explaining that \p dir holds non-ALTO files and was not replaced. */
+  static QString foreignFilesInFolderMessage(const QString& dir);
 
   /** \p text for the content of an XML element or attribute, in UTF-8. */
   static QByteArray xmlText(const QString& text);
