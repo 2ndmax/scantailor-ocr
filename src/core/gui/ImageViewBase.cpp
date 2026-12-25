@@ -121,7 +121,9 @@ ImageViewBase::ImageViewBase(const QImage& image,
   setFrameShape(QFrame::NoFrame);
   viewport()->setFocusPolicy(Qt::WheelFocus);
 
-  if (downscaledVersion.isNull()) {
+  if (downscaledVersion.isDeferred()) {
+    // Caller supplies the downscaled pixmap asynchronously via setDownscaledPixmap().
+  } else if (downscaledVersion.isNull()) {
     if (!image.isNull()) {
       m_pixmap = QPixmap::fromImage(createDownscaledImage(image));
     }
@@ -166,6 +168,12 @@ ImageViewBase::ImageViewBase(const QImage& image,
 }
 
 ImageViewBase::~ImageViewBase() = default;
+
+void ImageViewBase::setDownscaledPixmap(const QPixmap& pixmap) {
+  m_pixmap = pixmap;
+  m_coordMapper.setPixmapScale(m_hqCache.image().size(), m_pixmap.size());
+  updateViewport();
+}
 
 QRectF ImageViewBase::maxViewportRect() const {
   return m_coordMapper.maxViewportRect(maximumViewportSize());
@@ -336,14 +344,16 @@ void ImageViewBase::paintEvent(QPaintEvent* /*event*/) {
   } else {
     m_hqCache.scheduleRebuild(renderRequest);
 
-    const QTransform pixmapToVirtual(m_coordMapper.pixmapToImage() * m_coordMapper.imageToVirtual());
-    painter.setWorldTransform(pixmapToVirtual * virtualToWidget);
+    if (!m_pixmap.isNull()) {
+      const QTransform pixmapToVirtual(m_coordMapper.pixmapToImage() * m_coordMapper.imageToVirtual());
+      painter.setWorldTransform(pixmapToVirtual * virtualToWidget);
 
-    QPainterPath clipPath;
-    clipPath.addPolygon(pixmapToVirtual.inverted().map(m_coordMapper.virtualImageCropArea()));
-    painter.setClipPath(clipPath);
+      QPainterPath clipPath;
+      clipPath.addPolygon(pixmapToVirtual.inverted().map(m_coordMapper.virtualImageCropArea()));
+      painter.setClipPath(clipPath);
 
-    PixmapRenderer::drawPixmap(painter, m_pixmap);
+      PixmapRenderer::drawPixmap(painter, m_pixmap);
+    }
   }
 
   painter.restore();

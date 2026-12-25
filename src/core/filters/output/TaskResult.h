@@ -32,8 +32,10 @@ class TaskResult : public PageViewResult {
              const QImage& origImage,
              const QImage& outputImage,
              const imageproc::BinaryImage& pictureMask,
+             const imageproc::BinaryImage& specklesImage,
              const DespeckleState& despeckleState,
              const DespeckleVisualization& despeckleVisualization,
+             bool buildDownscaledOrig,
              bool debug);
 
   const std::shared_ptr<Settings>& settings() const { return m_settings; }
@@ -44,6 +46,7 @@ class TaskResult : public PageViewResult {
   const QImage& outputImage() const { return m_outputImage; }
   const QImage& downscaledOutputImage() const { return m_downscaledOutputImage; }
   const imageproc::BinaryImage& pictureMask() const { return m_pictureMask; }
+  const imageproc::BinaryImage& specklesImage() const { return m_specklesImage; }
   const DespeckleState& despeckleState() const { return m_despeckleState; }
   const DespeckleVisualization& despeckleVisualization() const { return m_despeckleVisualization; }
   bool debug() const { return m_debug; }
@@ -55,6 +58,7 @@ class TaskResult : public PageViewResult {
   QImage m_outputImage;
   QImage m_downscaledOutputImage;
   imageproc::BinaryImage m_pictureMask;
+  imageproc::BinaryImage m_specklesImage;
   DespeckleState m_despeckleState;
   DespeckleVisualization m_despeckleVisualization;
   bool m_debug;

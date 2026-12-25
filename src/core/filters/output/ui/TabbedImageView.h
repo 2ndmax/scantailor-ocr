@@ -4,14 +4,18 @@
 #ifndef SCANTAILOR_OUTPUT_TABBEDIMAGEVIEW_H_
 #define SCANTAILOR_OUTPUT_TABBEDIMAGEVIEW_H_
 
+#include <QImage>
+#include <QPointer>
 #include <QScrollBar>
 #include <QTabWidget>
 #include <QWidget>
 #include <memory>
 #include <unordered_map>
+#include <vector>
 
 #include "../ImageViewTab.h"
 
+class CancelToken;
 class ImageViewBase;
 class QShortcut;
 class TestOutputQt;
@@ -27,9 +31,18 @@ class TabbedImageView : public QTabWidget {
  public:
   explicit TabbedImageView(QWidget* parent = nullptr);
 
+  ~TabbedImageView() override;
+
   void addTab(QWidget* widget, const QString& label, ImageViewTab tab, const QString& toolTip);
 
   void setImageRectMap(std::unique_ptr<TabImageRectMap> tabImageRectMap);
+
+  /**
+   * Registers views (Dewarping / Picture Zones) whose downscaled original preview
+   * was deferred while another tab is active. The first switch to either tab runs
+   * createDownscaledImage() once in the background and shares the resulting QPixmap.
+   */
+  void setDeferredOrigDownscale(const QImage& origImage, std::vector<QPointer<ImageViewBase>> targets);
 
  public slots:
 
@@ -44,6 +57,8 @@ class TabbedImageView : public QTabWidget {
   void tabChangedSlot(int idx);
 
  private:
+  void maybeStartOrigDownscale(ImageViewTab tab);
+
   void copyViewZoomAndPos(int oldIdx, int newIdx) const;
 
   QPointF getFocus(const QRectF& rect, const QScrollBar& horBar, const QScrollBar& verBar) const;
@@ -53,6 +68,11 @@ class TabbedImageView : public QTabWidget {
   std::unordered_map<QWidget*, ImageViewTab> m_registry;
   std::unique_ptr<TabImageRectMap> m_tabImageRectMap;
   int m_prevImageViewTabIndex;
+
+  QImage m_deferredOrigImage;
+  std::vector<QPointer<ImageViewBase>> m_deferredOrigTargets;
+  std::shared_ptr<CancelToken> m_origDownscaleCancel;
+  bool m_origDownscaleStarted = false;
 
   QShortcut* m_tabShortcuts[5];
 };

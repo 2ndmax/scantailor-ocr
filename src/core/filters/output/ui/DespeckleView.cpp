@@ -29,6 +29,7 @@ DespeckleView::DespeckleView(const DespeckleState& despeckleState,
                              const DespeckleVisualization& visualization,
                              bool debug)
     : m_despeckleState(despeckleState),
+      m_hasDespeckleState(!despeckleState.isNull()),
       m_processingIndicator(new ProcessingIndicationWidget(this)),
       m_despeckleLevel(despeckleState.level()),
       m_debug(debug) {
@@ -39,6 +40,22 @@ DespeckleView::DespeckleView(const DespeckleState& despeckleState,
     auto* const imageView = new BasicImageView(visualization.image(), visualization.downscaledImage(), OutputMargins());
     setCurrentIndex(addWidget(imageView));
   }
+}
+
+DespeckleView::DespeckleView(const QImage& outputImage,
+                             const imageproc::BinaryImage& specklesImage,
+                             const double level,
+                             const Dpi& dpi,
+                             const bool debug)
+    : m_deferredOutputImage(outputImage),
+      m_deferredSpecklesImage(specklesImage),
+      m_deferredDpi(dpi),
+      m_deferredInitialLevel(level),
+      m_hasDespeckleState(false),
+      m_processingIndicator(new ProcessingIndicationWidget(this)),
+      m_despeckleLevel(level),
+      m_debug(debug) {
+  addWidget(m_processingIndicator);
 }
 
 DespeckleView::~DespeckleView() {
@@ -92,14 +109,24 @@ void DespeckleView::initiateDespeckling(const AnimationAction animAction) {
 
   QPointer<DespeckleView> owner(this);
   auto cancelHandle = m_cancelHandle;
+  const bool hasState = m_hasDespeckleState;
   DespeckleState state = m_despeckleState;
+  const QImage deferredOutput = m_deferredOutputImage;
+  const imageproc::BinaryImage deferredSpeckles = m_deferredSpecklesImage;
+  const Dpi deferredDpi = m_deferredDpi;
+  const double deferredInitialLevel = m_deferredInitialLevel;
   const double level = m_despeckleLevel;
   const bool debug = m_debug;
   ImageViewBase::backgroundExecutor().enqueueTask(makeCommand<BackgroundExecutor::TaskResultPtr>(
-      [owner, cancelHandle, state, level, debug]() mutable -> BackgroundExecutor::TaskResultPtr {
+      [owner, cancelHandle, hasState, state, deferredOutput, deferredSpeckles, deferredDpi, deferredInitialLevel, level,
+       debug]() mutable -> BackgroundExecutor::TaskResultPtr {
         try {
           std::unique_ptr<DebugImages> dbg = debug ? std::make_unique<DebugImagesImpl>() : nullptr;
           cancelHandle->throwIfCancelled();
+          if (!hasState) {
+            state = DespeckleState(deferredOutput, deferredSpeckles, deferredInitialLevel, deferredDpi);
+            cancelHandle->throwIfCancelled();
+          }
           state = state.redespeckle(level, *cancelHandle, dbg.get());
           cancelHandle->throwIfCancelled();
           DespeckleVisualization visualization(state.visualize());
@@ -122,6 +149,9 @@ void DespeckleView::despeckleDone(const DespeckleState& despeckleState,
   assert(!visualization.isNull());
 
   m_despeckleState = despeckleState;
+  m_hasDespeckleState = true;
+  m_deferredOutputImage = QImage();
+  m_deferredSpecklesImage = BinaryImage();
 
   removeImageViewWidget();
 

@@ -34,6 +34,16 @@ class DespeckleView : public QStackedWidget {
    */
   DespeckleView(const DespeckleState& despeckleState, const DespeckleVisualization& visualization, bool debug);
 
+  /**
+   * Deferred constructor: avoids building DespeckleState until the despeckling
+   * tab actually becomes visible, constructing it in the background executor.
+   */
+  DespeckleView(const QImage& outputImage,
+                const imageproc::BinaryImage& specklesImage,
+                double level,
+                const Dpi& dpi,
+                bool debug);
+
   ~DespeckleView() override;
 
  public slots:
@@ -63,6 +73,11 @@ class DespeckleView : public QStackedWidget {
   void removeImageViewWidget();
 
   DespeckleState m_despeckleState;
+  QImage m_deferredOutputImage;
+  imageproc::BinaryImage m_deferredSpecklesImage;
+  Dpi m_deferredDpi;
+  double m_deferredInitialLevel = 0.0;
+  bool m_hasDespeckleState = true;
   std::shared_ptr<CancelToken> m_cancelHandle;
   ProcessingIndicationWidget* m_processingIndicator;
   double m_despeckleLevel;

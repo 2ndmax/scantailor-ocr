@@ -24,7 +24,11 @@ class DespeckleVisualization;
 class DespeckleState {
   // Member-wise copying is OK.
  public:
+  DespeckleState() = default;
+
   DespeckleState(const QImage& output, const imageproc::BinaryImage& speckles, double level, const Dpi& dpi);
+
+  bool isNull() const { return m_everythingMixed.isNull(); }
 
   double level() const;
 
@@ -65,7 +69,7 @@ class DespeckleState {
    * Despeckling level at which m_speckles was produced from
    * m_everythingBW.
    */
-  double m_despeckleLevel;
+  double m_despeckleLevel = 0.0;
 };
 
 

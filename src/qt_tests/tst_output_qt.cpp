@@ -15,6 +15,8 @@
 #include <ProjectProfile.h>
 #include <filters/output/ColorParams.h>
 #include <filters/output/DewarpingOptions.h>
+#include <filters/output/Filter.h>
+#include <filters/output/LastImageViewTab.h>
 #include <filters/output/OutputImageParams.h>
 #include <filters/output/OutputParams.h>
 #include <filters/output/Settings.h>
@@ -745,4 +747,87 @@ void TestOutputQt::testDpiAndDespecklePanels() {
   despeckle.setProfileMode();
   QCOMPARE(slider->minimum(), 10);
   QCOMPARE(slider->maximum(), 30);
+}
+
+void TestOutputQt::testDeferredOrigPreviewAndDespeckleState() {
+  filter_ui_checks::OnePageProject one(mixedModeStartValues());
+  QVERIFY(one.isValid());
+  const PageInfo page = one.page(PAGE_VIEW);
+  const int filterIdx = one.project.stages->outputFilterIdx();
+
+  // 1. On TAB_OUTPUT (default), DewarpingView and PictureZoneEditor defer their orig preview
+  //    and DespeckleView defers building DespeckleState until their tabs are opened.
+  {
+    filter_ui_checks::RecordingUi ui;
+    QVERIFY(filter_ui_checks::showPage(one, page, filterIdx, ui));
+    auto* const tabs = dynamic_cast<TabbedImageView*>(ui.imageWidget.get());
+    QVERIFY(tabs != nullptr);
+    auto* const outputView = dynamic_cast<ImageView*>(tabs->widget(OUTPUT_TAB));
+    auto* const pictureZones = dynamic_cast<PictureZoneEditor*>(tabs->widget(PICTURE_ZONES_TAB));
+    auto* const fillZones = dynamic_cast<FillZoneEditor*>(tabs->widget(FILL_ZONES_TAB));
+    auto* const dewarping = dynamic_cast<DewarpingView*>(tabs->widget(DEWARPING_TAB));
+    auto* const despeckling = dynamic_cast<DespeckleView*>(tabs->widget(DESPECKLING_TAB));
+    QVERIFY(outputView && pictureZones && fillZones && dewarping && despeckling);
+
+    QVERIFY(!outputView->downscaledPixmap().isNull());
+    QVERIFY(!fillZones->downscaledPixmap().isNull());
+    QVERIFY(pictureZones->downscaledPixmap().isNull());
+    QVERIFY(dewarping->downscaledPixmap().isNull());
+    QCOMPARE(despeckling->currentIndex(), 0);
+
+    // Switching to Picture Zones builds the downscaled orig preview once in the background
+    // and shares the resulting QPixmap with DewarpingView.
+    tabs->setCurrentIndex(PICTURE_ZONES_TAB);
+    QTRY_VERIFY_WITH_TIMEOUT(!pictureZones->downscaledPixmap().isNull(), 5000);
+    QVERIFY(!dewarping->downscaledPixmap().isNull());
+    QCOMPARE(pictureZones->downscaledPixmap().cacheKey(), dewarping->downscaledPixmap().cacheKey());
+
+    // Switching to Despeckling builds DespeckleState + visualization asynchronously,
+    // and slider changes continue to work afterwards.
+    tabs->show();
+    tabs->setCurrentIndex(DESPECKLING_TAB);
+    QTRY_VERIFY_WITH_TIMEOUT(despeckling->currentIndex() > 0, 5000);
+    bool handled = false;
+    despeckling->despeckleLevelChanged(2.0, &handled);
+    QVERIFY(handled);
+    QTRY_VERIFY_WITH_TIMEOUT(despeckling->currentIndex() > 0, 5000);
+  }
+
+  // 2. When TAB_DEWARPING or TAB_DESPECKLING was the last active tab, its data is prepared eagerly.
+  {
+    one.project.stages->outputFilter()->lastTab()->set(TAB_DEWARPING);
+    filter_ui_checks::RecordingUi ui;
+    QVERIFY(filter_ui_checks::showPage(one, page, filterIdx, ui));
+    auto* const tabs = dynamic_cast<TabbedImageView*>(ui.imageWidget.get());
+    QVERIFY(tabs != nullptr);
+    auto* const dewarping = dynamic_cast<DewarpingView*>(tabs->widget(DEWARPING_TAB));
+    auto* const pictureZones = dynamic_cast<PictureZoneEditor*>(tabs->widget(PICTURE_ZONES_TAB));
+    QVERIFY(dewarping && pictureZones);
+    QVERIFY(!dewarping->downscaledPixmap().isNull());
+    QVERIFY(!pictureZones->downscaledPixmap().isNull());
+  }
+
+  {
+    one.project.stages->outputFilter()->lastTab()->set(TAB_DESPECKLING);
+    filter_ui_checks::RecordingUi ui;
+    QVERIFY(filter_ui_checks::showPage(one, page, filterIdx, ui));
+    auto* const tabs = dynamic_cast<TabbedImageView*>(ui.imageWidget.get());
+    QVERIFY(tabs != nullptr);
+    auto* const despeckling = dynamic_cast<DespeckleView*>(tabs->widget(DESPECKLING_TAB));
+    QVERIFY(despeckling != nullptr);
+    QVERIFY(despeckling->currentIndex() > 0);
+  }
+
+  // 3. Destroying TabbedImageView immediately after triggering deferred work must cancel cleanly.
+  {
+    one.project.stages->outputFilter()->lastTab()->set(TAB_OUTPUT);
+    filter_ui_checks::RecordingUi ui;
+    QVERIFY(filter_ui_checks::showPage(one, page, filterIdx, ui));
+    auto* const tabs = dynamic_cast<TabbedImageView*>(ui.imageWidget.get());
+    QVERIFY(tabs != nullptr);
+    tabs->setCurrentIndex(DEWARPING_TAB);
+    tabs->setCurrentIndex(DESPECKLING_TAB);
+    ui.imageWidget.reset();
+    QCoreApplication::processEvents();
+  }
 }

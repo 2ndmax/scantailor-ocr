@@ -24,6 +24,7 @@ class TestOutputQt : public QObject {
   void testSeparateTextAndPageColorReduction();
   void testColorSegmenterNoDuplicateReloadOrCrossFieldNormalization();
   void testOptionsWidgetSignalsNullIndexImmediateSwitchAndPostDeskew();
+  void testDeferredOrigPreviewAndDespeckleState();
 };
 
 #endif  // TST_OUTPUT_QT_H

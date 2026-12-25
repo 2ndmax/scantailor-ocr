@@ -22,11 +22,12 @@ class PageViewResult : public PageResult {
                  std::unique_ptr<DebugImages> dbg,
                  const QImage& image,
                  const ImageTransformation& xform,
-                 Thumbnails thumbnails = PAGE_THUMBNAIL)
+                 Thumbnails thumbnails = PAGE_THUMBNAIL,
+                 const bool createDownscaled = true)
       : PageResult(std::move(filter), pageId, thumbnails),
         m_dbg(std::move(dbg)),
         m_image(image),
-        m_downscaledImage(createDownscaledImage(image)),
+        m_downscaledImage(createDownscaled ? createDownscaledImage(image) : QImage()),
         m_xform(xform) {}
 
  private:

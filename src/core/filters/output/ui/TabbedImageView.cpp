@@ -4,12 +4,18 @@
 #include "TabbedImageView.h"
 #include <ImageViewBase.h>
 
+#include <QPixmap>
 #include <QShortcut>
 #include <algorithm>
 #include <cmath>
 #include <functional>
+#include <utility>
 
+#include "AbstractCommand.h"
+#include "BackgroundExecutor.h"
 #include "DespeckleView.h"
+#include "DownscaledImage.h"
+#include "TaskStatus.h"
 #include "WidgetUtils.h"
 
 using namespace core;
@@ -28,6 +34,13 @@ TabbedImageView::TabbedImageView(QWidget* parent) : QTabWidget(parent), m_prevIm
   for (int i = 0; i < 5; ++i) {
     m_tabShortcuts[i]->setAutoRepeat(false);
     connect(m_tabShortcuts[i], &QShortcut::activated, std::bind(&QTabWidget::setCurrentIndex, this, i));
+  }
+}
+
+TabbedImageView::~TabbedImageView() {
+  if (m_origDownscaleCancel) {
+    m_origDownscaleCancel->cancel();
+    m_origDownscaleCancel.reset();
   }
 }
 
@@ -60,6 +73,7 @@ void TabbedImageView::tabChangedSlot(const int idx) {
   QWidget* wgt = widget(idx);
   auto it = m_registry.find(wgt);
   if (it != m_registry.end()) {
+    maybeStartOrigDownscale(it->second);
     emit tabChanged(it->second);
   }
 
@@ -68,6 +82,53 @@ void TabbedImageView::tabChangedSlot(const int idx) {
   if (WidgetUtils::castOrFindChild<ImageViewBase*>(widget(idx)) != nullptr) {
     m_prevImageViewTabIndex = idx;
   }
+}
+
+void TabbedImageView::setDeferredOrigDownscale(const QImage& origImage, std::vector<QPointer<ImageViewBase>> targets) {
+  m_deferredOrigImage = origImage;
+  m_deferredOrigTargets = std::move(targets);
+  m_origDownscaleStarted = false;
+
+  const auto it = m_registry.find(currentWidget());
+  if (it != m_registry.end()) {
+    maybeStartOrigDownscale(it->second);
+  }
+}
+
+void TabbedImageView::maybeStartOrigDownscale(const ImageViewTab tab) {
+  if (((tab != TAB_DEWARPING) && (tab != TAB_PICTURE_ZONES)) || m_origDownscaleStarted
+      || m_deferredOrigImage.isNull()) {
+    return;
+  }
+
+  m_origDownscaleStarted = true;
+  m_origDownscaleCancel = std::make_shared<CancelToken>();
+
+  QPointer<TabbedImageView> owner(this);
+  auto cancel = m_origDownscaleCancel;
+  const QImage origImage = m_deferredOrigImage;
+  ImageViewBase::backgroundExecutor().enqueueTask(
+      makeCommand<BackgroundExecutor::TaskResultPtr>([owner, cancel, origImage]() -> BackgroundExecutor::TaskResultPtr {
+        if (cancel->isCancelled()) {
+          return nullptr;
+        }
+        const QImage downscaled = createDownscaledImage(origImage);
+        if (cancel->isCancelled()) {
+          return nullptr;
+        }
+        return makeCommand<void>([owner, cancel, downscaled]() {
+          if (cancel->isCancelled() || !owner) {
+            return;
+          }
+          const QPixmap pixmap = QPixmap::fromImage(downscaled);
+          for (const QPointer<ImageViewBase>& target : owner->m_deferredOrigTargets) {
+            if (target) {
+              target->setDownscaledPixmap(pixmap);
+            }
+          }
+          owner->m_deferredOrigImage = QImage();
+        });
+      }));
 }
 
 void TabbedImageView::setImageRectMap(std::unique_ptr<TabImageRectMap> tabImageRectMap) {

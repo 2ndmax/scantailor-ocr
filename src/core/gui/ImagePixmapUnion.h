@@ -16,15 +16,24 @@ class ImagePixmapUnion {
 
   ImagePixmapUnion(const QPixmap& pixmap) : m_pixmap(pixmap) {}
 
+  static ImagePixmapUnion deferred() {
+    ImagePixmapUnion result;
+    result.m_deferred = true;
+    return result;
+  }
+
   const QImage& image() const { return m_image; }
 
   const QPixmap& pixmap() const { return m_pixmap; }
 
   bool isNull() const { return m_image.isNull() && m_pixmap.isNull(); }
 
+  bool isDeferred() const { return m_deferred; }
+
  private:
   QImage m_image;
   QPixmap m_pixmap;
+  bool m_deferred = false;
 };
 
 

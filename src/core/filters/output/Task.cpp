@@ -96,14 +96,18 @@ FilterResultPtr process(const TaskStatus& status,
     return std::make_shared<PageResult>(std::move(filter), pageId);
   }
 
-  const DespeckleState despeckleState(files.image, files.speckles, params.despeckleLevel(), params.outputDpi());
+  DespeckleState despeckleState;
   DespeckleVisualization despeckleVisualization;
   if (options.lastTab == TAB_DESPECKLING) {
-    // Constructing DespeckleVisualization takes noticeable time, so only build it eagerly if shown.
+    // Constructing DespeckleState and DespeckleVisualization takes noticeable time,
+    // so only build them eagerly when the despeckling tab is the active view.
+    despeckleState = DespeckleState(files.image, files.speckles, params.despeckleLevel(), params.outputDpi());
     despeckleVisualization = despeckleState.visualize();
   }
+  const bool buildDownscaledOrig = (options.lastTab == TAB_DEWARPING) || (options.lastTab == TAB_PICTURE_ZONES);
   return std::make_shared<TaskResult>(std::move(filter), settings, std::move(dbg), params, newXform,
                                       plan.generator.outputContentRect(), pageId, data.origImage(), files.image,
-                                      files.automask, despeckleState, despeckleVisualization, debugActive);
+                                      files.automask, files.speckles, despeckleState, despeckleVisualization,
+                                      buildDownscaledOrig, debugActive);
 }
 }  // namespace output

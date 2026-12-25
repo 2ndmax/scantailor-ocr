@@ -86,6 +86,12 @@ class ImageViewBase : public QAbstractScrollArea {
    */
   const QPixmap& downscaledPixmap() const { return m_pixmap; }
 
+  /**
+   * Supplies a downscaled preview pixmap prepared asynchronously when the view
+   * was constructed with ImagePixmapUnion::deferred().
+   */
+  void setDownscaledPixmap(const QPixmap& pixmap);
+
   InteractionHandler& rootInteractionHandler() { return m_rootInteractionHandler; }
 
   InteractionState& interactionState() { return m_interactionState; }

@@ -2,10 +2,12 @@
 // Use of this source code is governed by the GNU GPLv3 license that can be found in the LICENSE file.
 
 #include <QCoreApplication>
+#include <QPointer>
 #include "FilterUiFactory.h"
 #include "StageUi.h"
 
 #include <utility>
+#include <vector>
 
 #include <DewarpingPointMapper.h>
 #include <PolygonUtils.h>
@@ -51,13 +53,17 @@ class FilterUi final : public StageUi<Filter, OptionsWidget, TaskResult, Thumbna
     auto imageView = std::make_unique<ImageView>(pageResult->outputImage(), pageResult->downscaledOutputImage());
     const QPixmap downscaledOutputPixmap(imageView->downscaledPixmap());
     tabImageRectMap->insert(std::pair<ImageViewTab, QRectF>(TAB_OUTPUT, pageResult->xform().resultingRect()));
+    const bool deferOrigPreview = pageResult->downscaledOrigImage().isNull() && !pageResult->origImage().isNull();
+    const ImagePixmapUnion dewarpingPreview
+        = deferOrigPreview ? ImagePixmapUnion::deferred() : ImagePixmapUnion(pageResult->downscaledOrigImage());
     auto dewarpingView = std::make_unique<DewarpingView>(
-        pageResult->origImage(), pageResult->downscaledOrigImage(), pageResult->xform().transform(),
+        pageResult->origImage(), dewarpingPreview, pageResult->xform().transform(),
         PolygonUtils::convexHull(std::vector<QPointF>(pageResult->xform().resultingPreCropArea().begin(),
                                                       pageResult->xform().resultingPreCropArea().end())),
         pageResult->virtContentRect(), pageResult->pageId(), pageResult->params().dewarpingOptions(),
         pageResult->params().distortionModel(), optWidget->depthPerception());
-    const QPixmap downscaledOrigPixmap(dewarpingView->downscaledPixmap());
+    const ImagePixmapUnion pictureZonesPreview
+        = deferOrigPreview ? ImagePixmapUnion::deferred() : ImagePixmapUnion(dewarpingView->downscaledPixmap());
     QObject::connect(optWidget, &OptionsWidget::depthPerceptionChanged, dewarpingView.get(),
                      &DewarpingView::depthPerceptionChanged);
     QObject::connect(dewarpingView.get(), &DewarpingView::distortionModelChanged, optWidget,
@@ -65,16 +71,24 @@ class FilterUi final : public StageUi<Filter, OptionsWidget, TaskResult, Thumbna
     tabImageRectMap->insert(
         std::pair<ImageViewTab, QRectF>(TAB_DEWARPING, pageResult->xform().resultingPreCropArea().boundingRect()));
 
+    std::vector<QPointer<ImageViewBase>> deferredOrigTargets;
+    if (deferOrigPreview) {
+      deferredOrigTargets.emplace_back(dewarpingView.get());
+    }
+
     std::unique_ptr<QWidget> pictureZoneEditor;
     if (pageResult->pictureMask().isNull()) {
       pictureZoneEditor = std::make_unique<ErrorWidget>(tr("Picture zones are only available in Mixed mode."));
     } else {
-      pictureZoneEditor = std::make_unique<output::PictureZoneEditor>(
-          pageResult->origImage(), downscaledOrigPixmap, pageResult->pictureMask(), pageResult->xform().transform(),
+      auto editor = std::make_unique<output::PictureZoneEditor>(
+          pageResult->origImage(), pictureZonesPreview, pageResult->pictureMask(), pageResult->xform().transform(),
           pageResult->xform().resultingPreCropArea(), pageResult->pageId(), pageResult->settings());
-      QObject::connect(static_cast<PictureZoneEditor*>(pictureZoneEditor.get()),
-                       &PictureZoneEditor::invalidateThumbnail, optWidget,
+      if (deferOrigPreview) {
+        deferredOrigTargets.emplace_back(editor.get());
+      }
+      QObject::connect(editor.get(), &PictureZoneEditor::invalidateThumbnail, optWidget,
                        qOverload<const PageId&>(&OptionsWidget::invalidateThumbnail));
+      pictureZoneEditor = std::move(editor);
       tabImageRectMap->insert(std::pair<ImageViewTab, QRectF>(
           TAB_PICTURE_ZONES, pageResult->xform().resultingPreCropArea().boundingRect()));
     }
@@ -114,8 +128,14 @@ class FilterUi final : public StageUi<Filter, OptionsWidget, TaskResult, Thumbna
     if (pageResult->params().colorParams().colorMode() == COLOR_GRAYSCALE) {
       despeckleView = std::make_unique<ErrorWidget>(tr("Despeckling can't be done in Color / Grayscale mode."));
     } else {
-      despeckleView = std::make_unique<output::DespeckleView>(
-          pageResult->despeckleState(), pageResult->despeckleVisualization(), pageResult->debug());
+      if (pageResult->despeckleState().isNull()) {
+        despeckleView = std::make_unique<output::DespeckleView>(pageResult->outputImage(), pageResult->specklesImage(),
+                                                                pageResult->params().despeckleLevel(),
+                                                                pageResult->params().outputDpi(), pageResult->debug());
+      } else {
+        despeckleView = std::make_unique<output::DespeckleView>(
+            pageResult->despeckleState(), pageResult->despeckleVisualization(), pageResult->debug());
+      }
       QObject::connect(optWidget, &OptionsWidget::despeckleLevelChanged,
                        static_cast<DespeckleView*>(despeckleView.get()), &DespeckleView::despeckleLevelChanged);
       tabImageRectMap->insert(std::pair<ImageViewTab, QRectF>(TAB_DESPECKLING, pageResult->xform().resultingRect()));
@@ -138,6 +158,9 @@ class FilterUi final : public StageUi<Filter, OptionsWidget, TaskResult, Thumbna
                       tr("Previews the removal of specks. (Ctrl+5)"));
     tabWidget->setCurrentTab(optWidget->lastTab());
     tabWidget->setImageRectMap(std::move(tabImageRectMap));
+    if (deferOrigPreview) {
+      tabWidget->setDeferredOrigDownscale(pageResult->origImage(), std::move(deferredOrigTargets));
+    }
 
     QObject::connect(tabWidget.get(), &TabbedImageView::tabChanged, optWidget, &OptionsWidget::tabChanged);
 
