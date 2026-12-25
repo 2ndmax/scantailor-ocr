@@ -5,9 +5,11 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <stdexcept>
 
 #include "Grayscale.h"
+#include "ParallelFor.h"
 #include "SavGolKernel.h"
 
 namespace imageproc {
@@ -26,13 +28,13 @@ class Kernel : public SavGolKernel {
 
 
 inline void Kernel::convolve(uint8_t* dst, const uint8_t* srcTopLeft, int srcBpl) const {
-  const uint8_t* pSrc = srcTopLeft;
   const float* pKernel = data();
   float sum = 0.5;  // For rounding purposes.
   const int w = width();
   const int h = height();
 
-  for (int y = 0; y < h; ++y, pSrc += srcBpl) {
+  for (int y = 0; y < h; ++y) {
+    const uint8_t* const pSrc = srcTopLeft + static_cast<ptrdiff_t>(y) * srcBpl;
     for (int x = 0; x < w; ++x) {
       sum += pSrc[x] * *pKernel;
       ++pKernel;
@@ -138,43 +140,57 @@ QImage savGolFilterGrayToGray(const QImage& src, const QSize& windowSize, const 
     const SavGolKernel vertKernel(QSize(1, windowSize.height()), QPoint(0, kCenter.y()), 0, vertDegree);
 
     const int shift = kw - 1;
+    const int centralWidth = width - shift;
+    const int centralHeight = height - kTop - kBottom;
 
-    const int tempStride = (width - shift + 3) & ~3;
-    std::vector<float> tempArray(static_cast<size_t>(tempStride) * static_cast<size_t>(height));
-    // Horizontal pass.
-    srcLine = srcData;
-    float* tempLine = tempArray.data();
-    for (int y = 0; y < height; ++y) {
-      for (int x = 0; x < width - shift; ++x) {
-        float sum = 0.0f;
+    const int tempStride = (centralWidth + 3) & ~3;
+    // Uninitialized allocation avoids serially zeroing the buffer before the parallel horizontal pass
+    // unconditionally writes every element read by the vertical pass (matches GaussBlur.h).
+    std::unique_ptr<float[]> tempArray(new float[static_cast<size_t>(tempStride) * static_cast<size_t>(height)]);
+    float* const tempData = tempArray.get();
+    const float* const horData = horKernel.data();
+    const float* const vertData = vertKernel.data();
 
-        const uint8_t* srcPixels = srcLine + x;
-        for (int j = 0; j < kw; ++j) {
-          sum += srcPixels[j] * horKernel[j];
+    // Horizontal pass. Each worker computes disjoint rows from read-only srcData/horData.
+    parallelFor(height, [&](const int yBegin, const int yEnd) {
+      const uint8_t* rowSrc = srcData + static_cast<ptrdiff_t>(yBegin) * srcBpl;
+      float* rowTemp = tempData + static_cast<ptrdiff_t>(yBegin) * tempStride;
+      for (int y = yBegin; y < yEnd; ++y) {
+        for (int x = 0; x < centralWidth; ++x) {
+          float sum = 0.0f;
+
+          const uint8_t* srcPixels = rowSrc + x;
+          for (int j = 0; j < kw; ++j) {
+            sum += srcPixels[j] * horData[j];
+          }
+          rowTemp[x] = sum;
         }
-        tempLine[x] = sum;
+        rowTemp += tempStride;
+        rowSrc += srcBpl;
       }
-      tempLine += tempStride;
-      srcLine += srcBpl;
-    }
-    // Vertical pass.
-    dstLine = dstData + static_cast<ptrdiff_t>(kTop) * dstBpl + kLeft;
-    tempLine = tempArray.data();
-    for (int y = kTop; y < height - kBottom; ++y) {
-      for (int x = 0; x < width - shift; ++x) {
-        float sum = 0.5f;  // For rounding purposes, as in Kernel::convolve().
+    });
 
-        float* tmp = tempLine + x;
-        for (int j = 0; j < kh; ++j, tmp += tempStride) {
-          sum += *tmp * vertKernel[j];
+    // parallelFor joins all workers above before the vertical pass reads tempData.
+    const float* const tempConstData = tempData;
+    parallelFor(centralHeight, [&](const int rowBegin, const int rowEnd) {
+      const float* rowTemp = tempConstData + static_cast<ptrdiff_t>(rowBegin) * tempStride;
+      uint8_t* rowDst = dstData + static_cast<ptrdiff_t>(kTop + rowBegin) * dstBpl;
+      for (int r = rowBegin; r < rowEnd; ++r) {
+        for (int x = 0; x < centralWidth; ++x) {
+          float sum = 0.5f;  // For rounding purposes, as in Kernel::convolve().
+
+          // Index from this column. Advancing once more after the last row would go past one-past-end for x > 0.
+          const float* tmp = rowTemp + x;
+          for (int j = 0; j < kh; ++j) {
+            sum += tmp[static_cast<ptrdiff_t>(j) * tempStride] * vertData[j];
+          }
+          const auto val = static_cast<int>(sum);
+          rowDst[kLeft + x] = static_cast<uint8_t>(qBound(0, val, 255));
         }
-        const auto val = static_cast<int>(sum);
-        dstLine[x] = static_cast<uint8_t>(qBound(0, val, 255));
+        rowTemp += tempStride;
+        rowDst += dstBpl;
       }
-
-      tempLine += tempStride;
-      dstLine += dstBpl;
-    }
+    });
   }
 
   // Left area between two corners.
@@ -196,12 +212,12 @@ QImage savGolFilterGrayToGray(const QImage& src, const QSize& windowSize, const 
   kOrigin.setX(kCenter.x() + 1);
   kOrigin.setY(kCenter.y());
   for (int x = width - kRight; x < width; ++x) {
-    srcLine = srcData + width - kw;
+    srcLine = srcData;
     dstLine = dstData + static_cast<ptrdiff_t>(dstBpl) * kTop;
 
     kernel.recalcForOrigin(kOrigin);
     for (int y = kTop; y < height - kBottom; ++y) {
-      kernel.convolve(dstLine + x, srcLine, srcBpl);
+      kernel.convolve(dstLine + x, srcLine + (width - kw), srcBpl);
       srcLine += srcBpl;
       dstLine += dstBpl;
     }
