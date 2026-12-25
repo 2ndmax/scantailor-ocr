@@ -5,6 +5,7 @@
 #define SCANTAILOR_IMAGEPROC_POLYNOMIALLINE_H_
 
 #include <cmath>
+#include <cstddef>
 #include <limits>
 
 #include "VecT.h"
@@ -143,9 +144,13 @@ PolynomialLine::PolynomialLine(int degree, const T* values, const int numValues,
 
   const int numTerms = degree + 1;
 
+  const auto stride = static_cast<std::ptrdiff_t>(step);
   VecT<double> dataPoints(numValues);
-  for (int i = 0; i < numValues; ++i, values += step) {
-    dataPoints[i] = *values;
+  // Fixed without a test: trailing values += step stepped past one-past-the-end for strided offset or negative
+  // steps (e.g. bgData + x with x > 0 in maskOutliersAlongColumns) — formal [expr.add] UB on raw pointers is not
+  // observable in normal runtime tests.
+  for (int i = 0; i < numValues; ++i) {
+    dataPoints[i] = values[static_cast<std::ptrdiff_t>(i) * stride];
   }
 
   VecT<double>(numTerms).swap(m_coeffs);
@@ -164,9 +169,12 @@ void PolynomialLine::output(T* values, int numValues, int step, PostProcessor pp
     return;
   }
 
+  const auto stride = static_cast<std::ptrdiff_t>(step);
   // Pretend that data points are positioned in range of [0, 1].
   const double scale = calcScale(numValues);
-  for (int i = 0; i < numValues; ++i, values += step) {
+  // Fixed without a test: trailing values += step stepped past one-past-the-end for strided offset or negative
+  // steps — formal [expr.add] UB on raw pointers is not observable in normal runtime tests.
+  for (int i = 0; i < numValues; ++i) {
     const double position = i * scale;
     double sum = 0.0;
     double pow = 1.0;
@@ -177,7 +185,7 @@ void PolynomialLine::output(T* values, int numValues, int step, PostProcessor pp
       sum += *pCoeffs * pow;
     }
 
-    *values = pp(sum);
+    values[static_cast<std::ptrdiff_t>(i) * stride] = pp(sum);
   }
 }
 }  // namespace imageproc

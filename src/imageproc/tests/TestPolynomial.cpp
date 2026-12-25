@@ -298,6 +298,156 @@ BOOST_AUTO_TEST_CASE(test_polynomial_surface_render_small_and_odd_sizes) {
   BOOST_CHECK(surf32.render(QSize(100, 0)).isNull());
 }
 
+BOOST_AUTO_TEST_CASE(test_polynomial_line_strided_and_offset_access) {
+  struct CustomPostProcessor {
+    int16_t operator()(const double val) const { return static_cast<int16_t>(std::lround(val * 3.0 - 11.0)); }
+  };
+
+  auto checkAllSentinels = [](const auto& buf, const int width, const int height, const int stride, const int activeCol,
+                              const auto sentinel) {
+    for (int y = 0; y < height; ++y) {
+      for (int x = 0; x < stride; ++x) {
+        if (x != activeCol) {
+          BOOST_REQUIRE_MESSAGE(buf[static_cast<std::size_t>(y) * stride + x] == sentinel,
+                                "sentinel modified at (" << x << ", " << y << ") for activeCol " << activeCol
+                                                         << ", width " << width << ", stride " << stride);
+        }
+      }
+    }
+  };
+
+  const int sizes[] = {1, 2, 5, 13};
+  const int degrees[] = {0, 1, 2, 4};
+  constexpr int kCols = 4;
+  constexpr uint8_t kByteSentinel = 0xA5;
+  constexpr double kDblSentinel = -999.25;
+  constexpr int16_t kCustomSentinel = -12345;
+  const CustomPostProcessor customPp{};
+
+  for (const int n : sizes) {
+    std::vector<uint8_t> packedBytes(static_cast<std::size_t>(n));
+    std::vector<double> packedDbls(static_cast<std::size_t>(n));
+    for (int i = 0; i < n; ++i) {
+      packedBytes[static_cast<std::size_t>(i)] = static_cast<uint8_t>((i * 41 + i * i * 7 + 19) & 0xff);
+      packedDbls[static_cast<std::size_t>(i)] = 12.25 + i * 7.5 - (i % 3) * 19.125;
+    }
+
+    for (const int degree : degrees) {
+      const PolynomialLine refBytePoly(degree, packedBytes.data(), n, 1);
+      std::vector<uint8_t> refByteOut(static_cast<std::size_t>(n), kByteSentinel);
+      refBytePoly.output(refByteOut.data(), n, 1);
+
+      std::vector<int16_t> refCustomOut(static_cast<std::size_t>(n), kCustomSentinel);
+      refBytePoly.output(refCustomOut.data(), n, 1, customPp);
+
+      const PolynomialLine refDblPoly(degree, packedDbls.data(), n, 1);
+      std::vector<double> refDblOut(static_cast<std::size_t>(n), kDblSentinel);
+      refDblPoly.output(refDblOut.data(), n, 1);
+
+      // Minimal (stride == kCols) and padded (stride == kCols + 5) column buffers.
+      for (const int extraPad : {0, 5}) {
+        const int stride = kCols + extraPad;
+        const auto total = static_cast<std::size_t>(n) * static_cast<std::size_t>(stride);
+        for (int col = 0; col < kCols; ++col) {
+          std::vector<uint8_t> byteSrc(total, kByteSentinel);
+          std::vector<double> dblSrc(total, kDblSentinel);
+          for (int y = 0; y < n; ++y) {
+            const auto idx = static_cast<std::size_t>(y) * stride + col;
+            byteSrc[idx] = packedBytes[static_cast<std::size_t>(y)];
+            dblSrc[idx] = packedDbls[static_cast<std::size_t>(y)];
+          }
+
+          const PolynomialLine colBytePoly(degree, byteSrc.data() + col, n, stride);
+          std::vector<uint8_t> outByteRow(static_cast<std::size_t>(n), kByteSentinel);
+          colBytePoly.output(outByteRow.data(), n, 1);
+          BOOST_CHECK(std::memcmp(outByteRow.data(), refByteOut.data(), outByteRow.size()) == 0);
+
+          std::vector<uint8_t> byteDst(total, kByteSentinel);
+          colBytePoly.output(byteDst.data() + col, n, stride);
+          checkAllSentinels(byteDst, kCols, n, stride, col, kByteSentinel);
+          for (int y = 0; y < n; ++y) {
+            BOOST_CHECK_EQUAL(byteDst[static_cast<std::size_t>(y) * stride + col],
+                              refByteOut[static_cast<std::size_t>(y)]);
+          }
+
+          std::vector<int16_t> customDst(total, kCustomSentinel);
+          colBytePoly.output(customDst.data() + col, n, stride, customPp);
+          checkAllSentinels(customDst, kCols, n, stride, col, kCustomSentinel);
+          for (int y = 0; y < n; ++y) {
+            BOOST_CHECK_EQUAL(customDst[static_cast<std::size_t>(y) * stride + col],
+                              refCustomOut[static_cast<std::size_t>(y)]);
+          }
+
+          const PolynomialLine colDblPoly(degree, dblSrc.data() + col, n, stride);
+          std::vector<double> dblDst(total, kDblSentinel);
+          colDblPoly.output(dblDst.data() + col, n, stride);
+          checkAllSentinels(dblDst, kCols, n, stride, col, kDblSentinel);
+          for (int y = 0; y < n; ++y) {
+            const double got = dblDst[static_cast<std::size_t>(y) * stride + col];
+            const double expected = refDblOut[static_cast<std::size_t>(y)];
+            BOOST_CHECK(std::memcmp(&got, &expected, sizeof(double)) == 0);
+          }
+        }
+      }
+
+      // Reverse traversal (step == -1) on minimal buffer.
+      std::vector<uint8_t> revByteSrc(static_cast<std::size_t>(n));
+      std::vector<double> revDblSrc(static_cast<std::size_t>(n));
+      for (int i = 0; i < n; ++i) {
+        revByteSrc[static_cast<std::size_t>(n - 1 - i)] = packedBytes[static_cast<std::size_t>(i)];
+        revDblSrc[static_cast<std::size_t>(n - 1 - i)] = packedDbls[static_cast<std::size_t>(i)];
+      }
+      const PolynomialLine revBytePoly(degree, revByteSrc.data() + (n - 1), n, -1);
+      std::vector<uint8_t> revByteDst(static_cast<std::size_t>(n), kByteSentinel);
+      revBytePoly.output(revByteDst.data() + (n - 1), n, -1);
+      for (int i = 0; i < n; ++i) {
+        BOOST_CHECK_EQUAL(revByteDst[static_cast<std::size_t>(n - 1 - i)], refByteOut[static_cast<std::size_t>(i)]);
+      }
+      const PolynomialLine revDblPoly(degree, revDblSrc.data() + (n - 1), n, -1);
+      std::vector<double> revDblDst(static_cast<std::size_t>(n), kDblSentinel);
+      revDblPoly.output(revDblDst.data() + (n - 1), n, -1);
+      for (int i = 0; i < n; ++i) {
+        const double got = revDblDst[static_cast<std::size_t>(n - 1 - i)];
+        const double expected = refDblOut[static_cast<std::size_t>(i)];
+        BOOST_CHECK(std::memcmp(&got, &expected, sizeof(double)) == 0);
+      }
+
+      // Rescaled output into minimal and padded offset columns.
+      for (const int outLen : {1, 9}) {
+        std::vector<uint8_t> refScaled(static_cast<std::size_t>(outLen), kByteSentinel);
+        refBytePoly.output(refScaled.data(), outLen, 1);
+        for (const int extraPad : {0, 5}) {
+          const int stride = 3 + extraPad;
+          const int col = 2;
+          std::vector<uint8_t> scaledDst(static_cast<std::size_t>(outLen) * stride, kByteSentinel);
+          refBytePoly.output(scaledDst.data() + col, outLen, stride);
+          checkAllSentinels(scaledDst, 3, outLen, stride, col, kByteSentinel);
+          for (int y = 0; y < outLen; ++y) {
+            BOOST_CHECK_EQUAL(scaledDst[static_cast<std::size_t>(y) * stride + col],
+                              refScaled[static_cast<std::size_t>(y)]);
+          }
+        }
+      }
+    }
+  }
+
+  // Single-element steps (0 and 4) at an offset inside a 2-element buffer, plus numValues == 0 in output().
+  {
+    const std::vector<uint8_t> twoBytes{kByteSentinel, 73};
+    for (const int step : {0, 4}) {
+      const PolynomialLine singlePoly(0, twoBytes.data() + 1, 1, step);
+      std::vector<uint8_t> out(2, kByteSentinel);
+      singlePoly.output(out.data() + 1, 1, step);
+      BOOST_CHECK_EQUAL(out[0], kByteSentinel);
+      BOOST_CHECK_EQUAL(out[1], 73);
+      out[1] = kByteSentinel;
+      singlePoly.output(out.data() + 1, 0, step);
+      BOOST_CHECK_EQUAL(out[0], kByteSentinel);
+      BOOST_CHECK_EQUAL(out[1], kByteSentinel);
+    }
+  }
+}
+
 BOOST_AUTO_TEST_SUITE_END()
 }  // namespace tests
 }  // namespace imageproc
