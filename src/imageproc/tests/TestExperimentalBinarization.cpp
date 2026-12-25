@@ -4,9 +4,11 @@
 #include <BinaryImage.h>
 #include <ExperimentalBinarization.h>
 #include <GrayImage.h>
+#include <LocalWindow.h>
 
 #include <algorithm>
 #include <boost/test/unit_test.hpp>
+#include <cmath>
 #include <cstdint>
 #include <functional>
 #include <string>
@@ -155,6 +157,133 @@ BOOST_AUTO_TEST_CASE(test_robust_keeps_light_strokes_on_dark_ground_white) {
     BOOST_TEST_CONTEXT("x = " << x) {
       BOOST_CHECK(result.getPixel(x, 25) == BLACK);
       BOOST_CHECK(result.getPixel(x, 75) == WHITE);
+    }
+  }
+}
+
+BOOST_AUTO_TEST_CASE(test_nick_uniform_inputs_with_delta_above_50) {
+  constexpr int side = 128;
+  constexpr int windowSize = 31;
+  constexpr double k = 0.1;
+
+  for (const uint8_t gray : {uint8_t(240), uint8_t(0), uint8_t(255)}) {
+    GrayImage uniform(QSize(side, side));
+    uniform.fill(gray);
+    for (const int delta : {-50, 49, 50, 51, 80, 100}) {
+      BOOST_TEST_CONTEXT("gray = " << int(gray) << ", delta = " << delta) {
+        const BinaryImage result = binarizeNick(uniform, windowSize, k, delta);
+        BOOST_REQUIRE_EQUAL(result.width(), side);
+        BOOST_REQUIRE_EQUAL(result.height(), side);
+        // For uniform input, deviation is 0 and the clamped threshold never exceeds the pixel value,
+        // so the strict comparison (pixel < threshold) keeps every pixel white.
+        BOOST_CHECK_EQUAL(result.countBlackPixels(), 0);
+      }
+    }
+  }
+}
+
+BOOST_AUTO_TEST_CASE(test_nick_mixed_contrast_clamps_only_negative_radicand) {
+  constexpr int width = 160;
+  constexpr int height = 128;
+  constexpr int windowSize = 31;
+  constexpr double k = 0.5;
+  constexpr int probeX = 120;
+  constexpr int probeY = 64;
+
+  // Quadrant layout:
+  // - top-left: uniform light paper (240), negative radicand for delta > 50
+  // - bottom-left: low-contrast strokes (200 on 230), negative radicand for delta = 80
+  // - right half: high-contrast vertical bars (0 and 240), positive radicand for delta = 80,
+  //   with a single mid-gray probe pixel (65) at (probeX, probeY).
+  GrayImage page(QSize(width, height));
+  for (int y = 0; y < height; ++y) {
+    uint8_t* line = page.data() + y * page.stride();
+    for (int x = 0; x < width; ++x) {
+      if (x < 80) {
+        if (y < 64) {
+          line[x] = 240;
+        } else {
+          line[x] = ((x % 12) < 4) ? 200 : 230;
+        }
+      } else {
+        line[x] = ((x % 4) < 2) ? 0 : 240;
+      }
+    }
+  }
+  page.data()[probeY * page.stride() + probeX] = 65;
+
+  const auto toThresholdByte = [](double value) -> uint8_t {
+    return static_cast<uint8_t>(value < 0.0 ? 0.0 : value < 255.0 ? value : 255.0);
+  };
+
+  const GrayWindowDeviations windows(page.data(), page.stride(), width, height,
+                                     LocalWindow::ofRadius(std::max(1, windowSize / 2)));
+  const float strength = static_cast<float>(k);
+
+  const BinaryImage at50 = binarizeNick(page, windowSize, k, 50);
+  const BinaryImage at80 = binarizeNick(page, windowSize, k, 80);
+
+  // If delta or factor were wrongly clamped to 50/0, the high-contrast probe pixel would match delta = 50 (white).
+  BOOST_CHECK(at50.getPixel(probeX, probeY) == WHITE);
+  BOOST_CHECK(at80.getPixel(probeX, probeY) == BLACK);
+
+  // Check uniform paper area well away from quadrant edges stays white for delta = 80.
+  int uniformPaperBlack = 0;
+  for (int y = 16; y < 48; ++y) {
+    for (int x = 16; x < 64; ++x) {
+      if (at80.getPixel(x, y) == BLACK) {
+        ++uniformPaperBlack;
+      }
+    }
+  }
+  BOOST_CHECK_EQUAL(uniformPaperBlack, 0);
+
+  // Verify every pixel against the exact formula for negative and valid non-negative parameters.
+  for (const int delta : {-50, -20, 0, 49, 50, 51, 80, 100}) {
+    BOOST_TEST_CONTEXT("delta = " << delta) {
+      const double factor = (50.0 - delta) * 0.01;
+      const BinaryImage actual = binarizeNick(page, windowSize, k, delta);
+      int negativeRadicandPixels = 0;
+      int positiveRadicandPixels = 0;
+      int positiveRadicandDiffVs50 = 0;
+      int mismatches = 0;
+
+      int y = 0;
+      windows.forEachPixel(
+          [&](int x, double mean, double deviation) {
+            const uint8_t pixel = page.data()[y * page.stride() + x];
+            const double radicand = deviation * deviation + factor * mean * mean;
+            if (radicand < 0.0) {
+              ++negativeRadicandPixels;
+            } else if (radicand > 0.0) {
+              ++positiveRadicandPixels;
+            }
+            const double clamped = radicand < 0.0 ? 0.0 : radicand;
+            const uint8_t expectedThr = toThresholdByte(mean - strength * std::sqrt(clamped));
+            const bool expectedBlack = pixel < expectedThr;
+            const bool actualBlack = actual.getPixel(x, y) == BLACK;
+            if (actualBlack != expectedBlack) {
+              ++mismatches;
+            }
+            if ((delta > 50) && (radicand > 0.0)) {
+              const bool at50Black = at50.getPixel(x, y) == BLACK;
+              if (actualBlack != at50Black) {
+                ++positiveRadicandDiffVs50;
+              }
+            }
+          },
+          [&] { ++y; });
+
+      BOOST_CHECK_EQUAL(mismatches, 0);
+      if (delta <= 50) {
+        BOOST_CHECK_EQUAL(negativeRadicandPixels, 0);
+      } else {
+        BOOST_CHECK_GT(negativeRadicandPixels, 0);
+        BOOST_CHECK_GT(positiveRadicandPixels, 0);
+      }
+      if (delta == 80) {
+        BOOST_CHECK_GT(positiveRadicandDiffVs50, 0);
+      }
     }
   }
 }

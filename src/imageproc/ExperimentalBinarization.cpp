@@ -539,7 +539,10 @@ BinaryImage binarizeNick(const GrayImage& src, int windowSize, double k, int del
   const float strength = static_cast<float>(k);
   const double factor = (50.0 - delta) * 0.01;
   const auto map = windowMap<GrayWindowDeviations>(src, radiusOf(windowSize), [=](double mean, double deviation) {
-    return mean - strength * std::sqrt(deviation * deviation + factor * mean * mean);
+    // Delta above 50 makes factor negative; flat or low-contrast windows then yield a negative
+    // radicand, whose NaN square root thresholdByte would map to 255 (turning paper black).
+    const double radicand = deviation * deviation + factor * mean * mean;
+    return mean - strength * std::sqrt(std::max(0.0, radicand));
   });
   return binarizeFromMap(src, map, 0);
 }
