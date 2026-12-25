@@ -137,7 +137,7 @@ BackgroundTaskPtr StageSequence::createTask(const PageInfo& page,
   }
   if (lastFilterIdx >= outputFilterIdx()) {
     job.output = output::Options{m_outputFilter->settings(), outFileNameGen, m_outputFilter->lastTab()->get(),
-                                 *m_processingOptions};
+                                 *m_processingOptions, batch ? nullptr : m_outputFilter->imageCache()};
   }
 
   return std::make_shared<LoadFileTask>(batch ? BackgroundTask::BATCH : BackgroundTask::INTERACTIVE, std::move(job));

@@ -11,6 +11,7 @@
 #include "DespeckleVisualization.h"
 #include "FilterData.h"
 #include "OutputFiles.h"
+#include "OutputImageCache.h"
 #include "OutputRenderPlan.h"
 #include "PageResult.h"
 #include "Settings.h"
@@ -52,7 +53,31 @@ FilterResultPtr process(const TaskStatus& status,
   OutputRenderPlan plan(*settings, pageId, params, newXform, contentRectPhys, options.outFileNameGen);
   OutputFiles files;
   const bool upToDate = storedOutputParams && plan.isUpToDate(*storedOutputParams, !batch);
-  if (!upToDate || (!batch && !files.load(plan))) {
+  bool loadedFromCache = false;
+  bool fromRamCache = false;
+  QImage cachedDownscaledOutput;
+  if (upToDate && !batch) {
+    if (options.imageCache) {
+      const OutputImageCache::Key ramKey = OutputImageCache::Key::build(plan);
+      OutputImageCache::Value cached;
+      if (options.imageCache->find(pageId, ramKey, cached)) {
+        files.image = std::move(cached.outputImage);
+        files.automask = std::move(cached.automask);
+        files.speckles = std::move(cached.speckles);
+        cachedDownscaledOutput = std::move(cached.downscaledOutputImage);
+        loadedFromCache = true;
+        fromRamCache = true;
+      }
+    }
+    if (!loadedFromCache) {
+      loadedFromCache = files.load(plan);
+      if (!loadedFromCache && options.imageCache) {
+        options.imageCache->invalidate(pageId);
+      }
+    }
+  }
+
+  if (!upToDate || (!batch && !loadedFromCache)) {
     DistortionModel distortionModel;
     if (params.dewarpingOptions().dewarpingMode() == MANUAL) {
       distortionModel = params.distortionModel();
@@ -85,6 +110,9 @@ FilterResultPtr process(const TaskStatus& status,
       settings->setOutputParams(pageId, OutputFiles::fileParams(plan));
     } else {
       settings->removeOutputParams(pageId);
+      if (options.imageCache) {
+        options.imageCache->invalidate(pageId);
+      }
     }
 
     if (thumbnailCache) {
@@ -105,9 +133,16 @@ FilterResultPtr process(const TaskStatus& status,
     despeckleVisualization = despeckleState.visualize();
   }
   const bool buildDownscaledOrig = (options.lastTab == TAB_DEWARPING) || (options.lastTab == TAB_PICTURE_ZONES);
-  return std::make_shared<TaskResult>(std::move(filter), settings, std::move(dbg), params, newXform,
-                                      plan.generator.outputContentRect(), pageId, data.origImage(), files.image,
-                                      files.automask, files.speckles, despeckleState, despeckleVisualization,
-                                      buildDownscaledOrig, debugActive);
+  auto taskResult = std::make_shared<TaskResult>(
+      std::move(filter), settings, std::move(dbg), params, newXform, plan.generator.outputContentRect(), pageId,
+      data.origImage(), files.image, files.automask, files.speckles, despeckleState, despeckleVisualization,
+      buildDownscaledOrig, debugActive, cachedDownscaledOutput);
+  if (options.imageCache && !fromRamCache && !files.image.isNull() && !taskResult->downscaledOutputImage().isNull()) {
+    const OutputImageCache::Key ramKey = OutputImageCache::Key::build(plan);
+    options.imageCache->store(
+        pageId, ramKey,
+        OutputImageCache::Value{files.image, taskResult->downscaledOutputImage(), files.automask, files.speckles});
+  }
+  return taskResult;
 }
 }  // namespace output

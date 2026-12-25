@@ -19,6 +19,7 @@
 #include "OutputFileNameGenerator.h"
 #include "OutputGenerator.h"
 #include "OutputGeometry.h"
+#include "OutputImageCache.h"
 #include "OutputParams.h"
 #include "OutputRenderPlan.h"
 #include "PageInfo.h"
@@ -34,7 +35,8 @@ namespace output {
 Filter::Filter(std::shared_ptr<ProcessingOptions> processingOptions)
     : SettingsFilter("output", PAGE_VIEW),
       m_processingOptions(std::move(processingOptions)),
-      m_lastTab(std::make_shared<LastImageViewTab>()) {
+      m_lastTab(std::make_shared<LastImageViewTab>()),
+      m_imageCache(std::make_shared<OutputImageCache>()) {
   const PageOrderOption::ProviderPtr defaultOrder;
   const auto orderByCompleteness = std::make_shared<OrderByCompletenessProvider>();
   addPageOrderOption({tr("Natural order"), defaultOrder});

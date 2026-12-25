@@ -19,6 +19,7 @@ class TaskStatus;
 class ThumbnailPixmapCache;
 
 namespace output {
+class OutputImageCache;
 class Settings;
 
 struct Options {
@@ -26,6 +27,7 @@ struct Options {
   OutputFileNameGenerator outFileNameGen;
   ImageViewTab lastTab = TAB_OUTPUT;
   ProcessingOptions processingOptions;
+  std::shared_ptr<OutputImageCache> imageCache;
 };
 
 FilterResultPtr process(const TaskStatus& status,

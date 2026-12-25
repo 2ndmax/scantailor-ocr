@@ -36,7 +36,8 @@ class TaskResult : public PageViewResult {
              const DespeckleState& despeckleState,
              const DespeckleVisualization& despeckleVisualization,
              bool buildDownscaledOrig,
-             bool debug);
+             bool debug,
+             const QImage& downscaledOutputImage = QImage());
 
   const std::shared_ptr<Settings>& settings() const { return m_settings; }
   const Params& params() const { return m_params; }

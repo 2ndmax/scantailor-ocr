@@ -37,6 +37,7 @@ class QString;
 
 namespace output {
 class LastImageViewTab;
+class OutputImageCache;
 struct OutputGeometry;
 
 class Filter : public SettingsFilter<Settings> {
@@ -138,12 +139,16 @@ class Filter : public SettingsFilter<Settings> {
 
   const std::shared_ptr<LastImageViewTab>& lastTab() const { return m_lastTab; }
 
+  const std::shared_ptr<OutputImageCache>& imageCache() const { return m_imageCache; }
+
  private:
   void writePageSettings(QDomDocument& doc, QDomElement& filterEl, const PageId& pageId, int numericId) const;
 
   std::shared_ptr<ProcessingOptions> m_processingOptions;
   // The tab the options panel shows; tasks prepare what it needs.
   std::shared_ptr<LastImageViewTab> m_lastTab;
+  // Project-scoped RAM cache for interactive Output stage views.
+  std::shared_ptr<OutputImageCache> m_imageCache;
 };
 }  // namespace output
 #endif  // ifndef SCANTAILOR_OUTPUT_FILTER_H_

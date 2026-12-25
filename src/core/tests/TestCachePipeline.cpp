@@ -32,12 +32,14 @@
 #include <filters/output/FillColorProperty.h>
 #include <filters/output/OutputFiles.h>
 #include <filters/output/OutputGeometry.h>
+#include <filters/output/OutputImageCache.h>
 #include <filters/output/OutputProcessingParams.h>
 #include <filters/output/OutputRenderPlan.h>
 #include <filters/output/Params.h>
 #include <filters/output/PictureLayerProperty.h>
 #include <filters/output/Settings.h>
 #include <filters/output/SplittingOptions.h>
+#include <filters/output/TaskResult.h>
 #include <filters/output/ThumbnailData.h>
 #include <filters/page_layout/Alignment.h>
 #include <filters/page_layout/Filter.h>
@@ -874,6 +876,238 @@ BOOST_AUTO_TEST_CASE(regular_continue_and_cache_produce_identical_layout_geometr
       BOOST_CHECK_CLOSE(poly.boundingRect().height(), 0.02, 1e-6);
     }
   }
+}
+
+BOOST_AUTO_TEST_CASE(output_image_cache_budget_lru_invalidation_and_project_scope) {
+  QTemporaryDir tmp;
+  BOOST_REQUIRE(tmp.isValid());
+
+  auto writeDummyFile = [&](const QString& name, const QByteArray& content) {
+    const QString path = tmp.filePath(name);
+    QFile f(path);
+    BOOST_REQUIRE(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    BOOST_REQUIRE_EQUAL(f.write(content), content.size());
+    f.close();
+    return path;
+  };
+
+  const QString srcPath = writeDummyFile("src.tif", QByteArray(128, 'A'));
+  const QString outPath = writeDummyFile("out.tif", QByteArray(128, 'B'));
+
+  auto makeKey = [&](const QString& src, const QString& out, const int dpi, const ZoneSet& fillZones) {
+    output::Params p;
+    p.setOutputDpi(Dpi(dpi, dpi));
+    const ImageTransformation xform(QRectF(0, 0, 100, 100), Dpi(300, 300));
+    output::OutputImageCache::Key k{
+        output::OutputImageParams(QSize(100, 100), QRect(0, 0, 100, 100), xform, p, output::OutputProcessingParams()),
+        ZoneSet(),
+        fillZones,
+        {},
+        false};
+    const auto s1 = output::OutputImageCache::FileStamp::fromPath(src);
+    const auto s2 = output::OutputImageCache::FileStamp::fromPath(out);
+    if (s1 && s2) {
+      k.files = {*s1, *s2};
+      k.valid = true;
+    }
+    return k;
+  };
+
+  auto makeValue = [](const int side, const QRgb color) {
+    output::OutputImageCache::Value v;
+    v.outputImage = QImage(side, side, QImage::Format_RGB32);
+    v.outputImage.fill(color);
+    v.downscaledOutputImage = QImage(side / 2, side / 2, QImage::Format_RGB32);
+    v.downscaledOutputImage.fill(color);
+    return v;
+  };
+
+  // Single 32x32 RGB32 (4096 B) + 16x16 RGB32 (1024 B) = 5120 bytes.
+  const auto val1 = makeValue(32, qRgb(10, 20, 30));
+  const std::size_t oneEntryBytes = val1.byteSize();
+  BOOST_REQUIRE_EQUAL(oneEntryBytes, std::size_t{5120});
+
+  // Budget fits exactly 2 entries: storing a 3rd evicts the least-recently-used one.
+  output::OutputImageCache cache(oneEntryBytes * 2);
+  const PageId p1(ImageId(srcPath, 0), PageId::SINGLE_PAGE);
+  const PageId p2(ImageId(srcPath, 1), PageId::SINGLE_PAGE);
+  const PageId p3(ImageId(srcPath, 2), PageId::SINGLE_PAGE);
+  const auto key300 = makeKey(srcPath, outPath, 300, ZoneSet());
+
+  cache.store(p1, key300, val1);
+  cache.store(p2, key300, makeValue(32, qRgb(40, 50, 60)));
+  BOOST_CHECK_EQUAL(cache.entryCount(), std::size_t{2});
+  BOOST_CHECK_EQUAL(cache.currentBytes(), oneEntryBytes * 2);
+
+  // Touch p1 so p2 becomes LRU, then insert p3 -> p2 must be evicted, p1 kept.
+  output::OutputImageCache::Value hit;
+  BOOST_REQUIRE(cache.find(p1, key300, hit));
+  BOOST_CHECK_EQUAL(hit.outputImage.pixel(0, 0), qRgb(10, 20, 30));
+
+  cache.store(p3, key300, makeValue(32, qRgb(70, 80, 90)));
+  BOOST_CHECK_LE(cache.currentBytes(), cache.maxBytes());
+  BOOST_CHECK_EQUAL(cache.entryCount(), std::size_t{2});
+  BOOST_CHECK(cache.find(p1, key300, hit));
+  BOOST_CHECK(!cache.find(p2, key300, hit));
+  BOOST_CHECK(cache.find(p3, key300, hit));
+
+  // Oversized entry exceeding maxBytes must be rejected without exceeding budget.
+  const auto hugeVal = makeValue(128, qRgb(1, 2, 3));
+  BOOST_REQUIRE_GT(hugeVal.byteSize(), cache.maxBytes());
+  cache.store(p2, key300, hugeVal);
+  BOOST_CHECK(!cache.find(p2, key300, hit));
+  BOOST_CHECK_LE(cache.currentBytes(), cache.maxBytes());
+
+  // Parameter change invalidates and evicts stale entry.
+  const auto key600 = makeKey(srcPath, outPath, 600, ZoneSet());
+  BOOST_CHECK(!cache.find(p1, key600, hit));
+  BOOST_CHECK_EQUAL(cache.entryCount(), std::size_t{1});
+
+  // Same-size file replacement with updated timestamp invalidates entry.
+  cache.store(p1, key300, val1);
+  BOOST_REQUIRE(cache.find(p1, key300, hit));
+  {
+    QFile f(outPath);
+    BOOST_REQUIRE(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    BOOST_REQUIRE_EQUAL(f.write(QByteArray(128, 'Z')), 128);
+    BOOST_REQUIRE(f.setFileTime(QDateTime::currentDateTimeUtc().addSecs(10), QFileDevice::FileModificationTime));
+    f.close();
+  }
+  const auto keyAfterOverwrite = makeKey(srcPath, outPath, 300, ZoneSet());
+  BOOST_CHECK(!cache.find(p1, keyAfterOverwrite, hit));
+
+  // Missing file produces invalid key and evicts any cached entry.
+  cache.store(p1, keyAfterOverwrite, val1);
+  BOOST_REQUIRE(QFile::remove(outPath));
+  const auto keyMissing = makeKey(srcPath, outPath, 300, ZoneSet());
+  BOOST_CHECK(!keyMissing.valid);
+  BOOST_CHECK(!cache.find(p1, keyMissing, hit));
+  BOOST_CHECK_EQUAL(cache.entryCount(), std::size_t{1});  // only p3 remains
+
+  // Separate projects (StageSequence / output::Filter) have isolated caches.
+  auto opts = std::make_shared<ProcessingOptions>();
+  output::Filter filterA(opts);
+  output::Filter filterB(opts);
+  BOOST_CHECK(filterA.imageCache() != filterB.imageCache());
+  BOOST_CHECK_EQUAL(filterA.imageCache()->maxBytes(), output::OutputImageCache::kDefaultMaxBytes);
+}
+
+BOOST_AUTO_TEST_CASE(output_image_cache_tracks_main_tiff_in_split_output) {
+  QTemporaryDir dir;
+  BOOST_REQUIRE(dir.isValid());
+  const ImageFileInfo file = Tests::saveTextPageScan(dir.filePath(QStringLiteral("page.png")), 300);
+  BOOST_REQUIRE(!file.imageInfo().empty());
+
+  const ProjectSession session = createSession(dir, {file});
+  StageSequence& stages = *session.stages;
+  const PageInfo page0 = session.pages->toPageSequence(PAGE_VIEW).pageAt(0);
+
+  // Enable Mixed + split output (foreground/background + main TIFF).
+  {
+    output::ColorParams cp;
+    cp.setColorMode(output::MIXED);
+    stages.outputFilter()->settings()->setColorParams(page0.id(), cp);
+    output::SplittingOptions sp;
+    sp.setSplitOutput(true);
+    stages.outputFilter()->settings()->setSplittingOptions(page0.id(), sp);
+  }
+
+  BOOST_REQUIRE(stages.processAll(nullptr, session.outFileNameGen, stages.outputFilterIdx()).output);
+
+  auto makePlan = [&]() {
+    auto geometry = stages.cachedOutputGeometry(page0);
+    BOOST_REQUIRE(geometry.has_value());
+    const auto& settings = *stages.outputFilter()->settings();
+    const auto params = settings.getParams(page0.id());
+    geometry->xform.postScaleToDpi(params.outputDpi());
+    return output::OutputRenderPlan(settings, page0.id(), params, geometry->xform, geometry->contentRectPhys,
+                                    session.outFileNameGen);
+  };
+
+  auto runInteractiveOutput = [&]() -> std::shared_ptr<output::TaskResult> {
+    const BackgroundTaskPtr task
+        = stages.createTask(page0, StageSequence::outputFilterIdx(), nullptr, session.outFileNameGen, session.pages,
+                            /*batch=*/false, /*debug=*/false);
+    BOOST_REQUIRE(task != nullptr);
+    const FilterResultPtr res = (*task)();
+    auto typed = std::dynamic_pointer_cast<output::TaskResult>(res);
+    BOOST_REQUIRE(typed != nullptr);
+    return typed;
+  };
+
+  auto writeMainTiff = [](const QString& path, const QSize& size, const QColor& color, const int addSeconds) {
+    QImage marker(size, QImage::Format_RGB32);
+    marker.fill(color);
+    BOOST_REQUIRE(TiffWriter::writeImage(path, marker));
+    QFile f(path);
+    BOOST_REQUIRE(f.open(QIODevice::ReadWrite));
+    BOOST_REQUIRE(
+        f.setFileTime(QDateTime::currentDateTimeUtc().addSecs(addSeconds), QFileDevice::FileModificationTime));
+    f.close();
+  };
+
+  const auto cache = stages.outputFilter()->imageCache();
+  BOOST_REQUIRE(cache != nullptr);
+
+  // 1. Initial interactive load populates the RAM cache; unchanged split output hits the cache.
+  const output::OutputRenderPlan plan = makePlan();
+  const auto initialResult = runInteractiveOutput();
+  const QSize outSize = initialResult->outputImage().size();
+  BOOST_REQUIRE(!outSize.isEmpty());
+
+  const output::OutputImageCache::Key initialKey = output::OutputImageCache::Key::build(plan);
+  BOOST_REQUIRE(initialKey.valid);
+  output::OutputImageCache::Value cached;
+  BOOST_REQUIRE(cache->find(page0.id(), initialKey, cached));
+  BOOST_CHECK(cached.outputImage == initialResult->outputImage());
+
+  // 2. Replace ONLY the main TIFF (same dimensions, distinct pixels & timestamp) while leaving
+  //    split layers, masks, and settings untouched: old RAM entry must NOT be returned.
+  writeMainTiff(plan.paths.mainFile, outSize, Qt::magenta, 10);
+  const output::OutputImageCache::Key replacedKey = output::OutputImageCache::Key::build(plan);
+  BOOST_REQUIRE(replacedKey.valid);
+  BOOST_CHECK(!cache->find(page0.id(), replacedKey, cached));
+
+  output::OutputFiles regularAfterReplace;
+  BOOST_REQUIRE(regularAfterReplace.load(plan));
+  BOOST_REQUIRE(regularAfterReplace.image.pixelColor(0, 0) == QColor(Qt::magenta));
+
+  const auto replacedResult = runInteractiveOutput();
+  BOOST_CHECK(replacedResult->outputImage().pixelColor(0, 0) == QColor(Qt::magenta));
+  BOOST_CHECK(replacedResult->outputImage() == regularAfterReplace.image);
+  BOOST_CHECK(cache->find(page0.id(), replacedKey, cached));
+  BOOST_CHECK(cached.outputImage.pixelColor(0, 0) == QColor(Qt::magenta));
+
+  // 3. Delete main TIFF: RAM key must become invalid (no stale magenta pixels), and interactive
+  //    loading must fall back to composing from the split layers just like OutputFiles::load().
+  BOOST_REQUIRE(QFile::remove(plan.paths.mainFile));
+  const output::OutputImageCache::Key deletedKey = output::OutputImageCache::Key::build(plan);
+  BOOST_CHECK(!deletedKey.valid);
+  BOOST_CHECK(!cache->find(page0.id(), deletedKey, cached));
+
+  output::OutputFiles regularFromLayers;
+  BOOST_REQUIRE(regularFromLayers.load(plan));
+  BOOST_REQUIRE(regularFromLayers.image.pixelColor(0, 0) != QColor(Qt::magenta));
+
+  const auto layersResult = runInteractiveOutput();
+  BOOST_CHECK(layersResult->outputImage().pixelColor(0, 0) != QColor(Qt::magenta));
+  BOOST_CHECK(layersResult->outputImage() == regularFromLayers.image);
+
+  // 4. Re-create main TIFF: main TIFF must regain priority over composed layers and cache cleanly.
+  writeMainTiff(plan.paths.mainFile, outSize, Qt::cyan, 20);
+  const output::OutputImageCache::Key recreatedKey = output::OutputImageCache::Key::build(plan);
+  BOOST_REQUIRE(recreatedKey.valid);
+  BOOST_CHECK(!cache->find(page0.id(), recreatedKey, cached));
+
+  output::OutputFiles regularAfterRecreate;
+  BOOST_REQUIRE(regularAfterRecreate.load(plan));
+  BOOST_REQUIRE(regularAfterRecreate.image.pixelColor(0, 0) == QColor(Qt::cyan));
+
+  const auto recreatedResult = runInteractiveOutput();
+  BOOST_CHECK(recreatedResult->outputImage().pixelColor(0, 0) == QColor(Qt::cyan));
+  BOOST_CHECK(recreatedResult->outputImage() == regularAfterRecreate.image);
+  BOOST_CHECK(cache->find(page0.id(), recreatedKey, cached));
+  BOOST_CHECK(cached.outputImage.pixelColor(0, 0) == QColor(Qt::cyan));
 }
 
 BOOST_AUTO_TEST_SUITE_END()
