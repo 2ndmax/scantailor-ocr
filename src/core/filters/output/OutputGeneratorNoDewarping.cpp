@@ -59,6 +59,10 @@ OutputImage detail::Processor::processWithoutDewarping(ZoneSet& pictureZones,
 
   // (BW only / Color segment) begin
   if (m_renderParams.binaryOutput()) {
+    if (!m_renderParams.needColorSegmentation()) {
+      // Save memory before allocating dst and despeckling; color segmentation still reads maybeNormalized below.
+      maybeNormalized = QImage();
+    }
     BinaryImage dst(m_geometry.targetSize, WHITE);
     rasterOp<RopSrc>(dst, m_geometry.croppedContentRect, bwContent, m_geometry.contentRectInWorkingCs.topLeft());
     bwContent.release();  // Save memory.
