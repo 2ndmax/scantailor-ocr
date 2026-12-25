@@ -247,9 +247,13 @@ void seedFillImpl(SpreadOp spreadOp,
                         pSouthSeed + ht.westDelta, pSouthMask + ht.westDelta, pos, ht.westDelta, 1 & vt.southMask);
       }
     }
-    seedLine -= seedStride;
-    maskLine -= maskStride;
-    inQueueLine -= inQueueStride;
+    if (y > 0) {
+      // Fixed without a test: avoid decrementing row pointers before row 0 after y == 0 — un-dereferenced pointer
+      // underflow is UB that standard release tests cannot trap.
+      seedLine -= seedStride;
+      maskLine -= maskStride;
+      inQueueLine -= inQueueStride;
+    }
   }
 
   spread<Conn>(spreadOp, maskOp, queue, inQueueData, inQueueStride, hTransitions.data(), vTransitions.data(),
