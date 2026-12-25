@@ -92,13 +92,13 @@ void seedFillIteration(BinaryImage& seed, const BinaryImage& mask) {
   }
 }
 
-inline uint8_t lightest(uint8_t lhs, uint8_t rhs) {
-  return lhs > rhs ? lhs : rhs;
-}
+struct DarkestOp {
+  uint8_t operator()(const uint8_t lhs, const uint8_t rhs) const noexcept { return lhs < rhs ? lhs : rhs; }
+};
 
-inline uint8_t darkest(uint8_t lhs, uint8_t rhs) {
-  return lhs < rhs ? lhs : rhs;
-}
+struct LightestOp {
+  uint8_t operator()(const uint8_t lhs, const uint8_t rhs) const noexcept { return lhs > rhs ? lhs : rhs; }
+};
 }  // namespace
 
 BinaryImage seedFill(const BinaryImage& seed, const BinaryImage& mask, const Connectivity connectivity) {
@@ -135,7 +135,7 @@ void seedFillGrayInPlace(GrayImage& seed, const GrayImage& mask, const Connectiv
     return;
   }
 
-  seedFillGenericInPlace(&darkest, &lightest, connectivity, seed.data(), seed.stride(), seed.size(), mask.data(),
+  seedFillGenericInPlace(DarkestOp{}, LightestOp{}, connectivity, seed.data(), seed.stride(), seed.size(), mask.data(),
                          mask.stride());
 }
 }  // namespace imageproc

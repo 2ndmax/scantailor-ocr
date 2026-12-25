@@ -217,6 +217,351 @@ BOOST_AUTO_TEST_CASE(test_generic_mask_stride) {
   }
 }
 
+namespace {
+template <typename T, typename SpreadOp, typename MaskOp>
+std::vector<T> seedFillGenericSlowOracle(SpreadOp spreadOp,
+                                         MaskOp maskOp,
+                                         const Connectivity conn,
+                                         std::vector<T> seed,
+                                         const QSize size,
+                                         const std::vector<T>& mask) {
+  const int w = size.width();
+  const int h = size.height();
+  if (w == 0 || h == 0) {
+    return seed;
+  }
+  for (int i = 0; i < w * h; ++i) {
+    seed[i] = maskOp(seed[i], mask[i]);
+  }
+  bool changed = true;
+  while (changed) {
+    changed = false;
+    for (int y = 0; y < h; ++y) {
+      for (int x = 0; x < w; ++x) {
+        T best = seed[y * w + x];
+        for (int dy = -1; dy <= 1; ++dy) {
+          const int ny = y + dy;
+          if (ny < 0 || ny >= h) {
+            continue;
+          }
+          for (int dx = -1; dx <= 1; ++dx) {
+            if (dx == 0 && dy == 0) {
+              continue;
+            }
+            if (conn == CONN4 && dx != 0 && dy != 0) {
+              continue;
+            }
+            const int nx = x + dx;
+            if (nx < 0 || nx >= w) {
+              continue;
+            }
+            best = spreadOp(best, seed[ny * w + nx]);
+          }
+        }
+        const T next = maskOp(mask[y * w + x], best);
+        if (next != seed[y * w + x]) {
+          seed[y * w + x] = next;
+          changed = true;
+        }
+      }
+    }
+  }
+  return seed;
+}
+
+GrayImage makeGrayImageFromBytes(const int w, const int h, const std::vector<uint8_t>& pixels) {
+  GrayImage img(QSize(w, h));
+  for (int y = 0; y < h; ++y) {
+    std::copy_n(pixels.data() + y * w, w, img.data() + y * img.stride());
+  }
+  return img;
+}
+}  // namespace
+
+BOOST_AUTO_TEST_CASE(test_gray_edge_sizes_and_word_boundaries) {
+  std::mt19937 rng(0x050E11A1u);
+  std::uniform_int_distribution<int> dist(0, 255);
+
+  const QSize sizes[] = {
+      QSize(1, 1),  QSize(1, 17), QSize(1, 65), QSize(17, 1), QSize(65, 1), QSize(2, 2),  QSize(3, 3),
+      QSize(31, 1), QSize(32, 1), QSize(33, 1), QSize(63, 1), QSize(64, 1), QSize(65, 1), QSize(31, 2),
+      QSize(32, 2), QSize(33, 2), QSize(63, 2), QSize(64, 2), QSize(65, 2), QSize(31, 5), QSize(32, 5),
+      QSize(33, 5), QSize(63, 9), QSize(64, 9), QSize(65, 9),
+  };
+
+  for (const Connectivity conn : {CONN4, CONN8}) {
+    for (const QSize size : sizes) {
+      const int w = size.width();
+      const int h = size.height();
+      std::vector<uint8_t> seedBytes(w * h);
+      std::vector<uint8_t> maskBytes(w * h);
+      for (int i = 0; i < w * h; ++i) {
+        seedBytes[i] = static_cast<uint8_t>(dist(rng));
+        maskBytes[i] = static_cast<uint8_t>(dist(rng));
+      }
+      const GrayImage seed = makeGrayImageFromBytes(w, h, seedBytes);
+      const GrayImage mask = makeGrayImageFromBytes(w, h, maskBytes);
+      const GrayImage maskCopy = mask;
+      GrayImage result = seed;
+      seedFillGrayInPlace(result, mask, conn);
+      const GrayImage expected = seedFillGraySlow(seed, mask, conn);
+      BOOST_REQUIRE(result == expected);
+      BOOST_REQUIRE(mask == maskCopy);
+    }
+  }
+}
+
+BOOST_AUTO_TEST_CASE(test_gray_border_diagonal_plateau_and_holes) {
+  constexpr int w = 65;
+  constexpr int h = 65;
+
+  // 1) Border snake + diagonal bridge distinguishing CONN4 and CONN8.
+  {
+    std::vector<uint8_t> seed(w * h, 255);
+    std::vector<uint8_t> mask(w * h, 240);
+    // Border track around all four edges with corners.
+    for (int x = 0; x < w; ++x) {
+      mask[x] = 20;
+      mask[(h - 1) * w + x] = 20;
+    }
+    for (int y = 0; y < h; ++y) {
+      mask[y * w] = 20;
+      mask[y * w + (w - 1)] = 20;
+    }
+    // Diagonal stepping path from corner (1, 1) to (60, 60).
+    for (int i = 1; i <= 60; ++i) {
+      mask[i * w + i] = static_cast<uint8_t>(30 + i);
+    }
+    // Seed only at top-left corner (0, 0).
+    seed[0] = 0;
+    const GrayImage seedImg = makeGrayImageFromBytes(w, h, seed);
+    const GrayImage maskImg = makeGrayImageFromBytes(w, h, mask);
+    for (const Connectivity conn : {CONN4, CONN8}) {
+      BOOST_REQUIRE(seedFillGray(seedImg, maskImg, conn) == seedFillGraySlow(seedImg, maskImg, conn));
+    }
+  }
+
+  // 2) Multi-level plateaus and terraces.
+  {
+    std::vector<uint8_t> seed(w * h, 250);
+    std::vector<uint8_t> mask(w * h, 220);
+    for (int y = 5; y < h - 5; ++y) {
+      for (int x = 5; x < w - 5; ++x) {
+        const int ring = std::min({x - 5, y - 5, (w - 6) - x, (h - 6) - y});
+        mask[y * w + x] = static_cast<uint8_t>(40 + (ring / 4) * 20);
+      }
+    }
+    seed[32 * w + 32] = 10;
+    seed[10 * w + 50] = 150;
+    const GrayImage seedImg = makeGrayImageFromBytes(w, h, seed);
+    const GrayImage maskImg = makeGrayImageFromBytes(w, h, mask);
+    for (const Connectivity conn : {CONN4, CONN8}) {
+      BOOST_REQUIRE(seedFillGray(seedImg, maskImg, conn) == seedFillGraySlow(seedImg, maskImg, conn));
+    }
+  }
+
+  // 3) Framed hole-filling pattern matching detectPictures call 2.
+  {
+    std::vector<uint8_t> seed(w * h, 255);
+    std::vector<uint8_t> mask(w * h, 200);
+    for (int x = 0; x < w; ++x) {
+      seed[x] = 0;
+      seed[(h - 1) * w + x] = 0;
+    }
+    for (int y = 0; y < h; ++y) {
+      seed[y * w] = 0;
+      seed[y * w + (w - 1)] = 0;
+    }
+    // Outer wall leaving an enclosed bright hole and a narrow dark channel on one side.
+    for (int y = 10; y < 55; ++y) {
+      for (int x = 10; x < 55; ++x) {
+        const bool isWall = (x == 10 || x == 54 || y == 10 || y == 54);
+        mask[y * w + x] = isWall ? 180 : 20;
+      }
+    }
+    mask[32 * w + 10] = 40;
+    for (int x = 0; x < 10; ++x) {
+      mask[32 * w + x] = 40;
+    }
+    const GrayImage seedImg = makeGrayImageFromBytes(w, h, seed);
+    const GrayImage maskImg = makeGrayImageFromBytes(w, h, mask);
+    for (const Connectivity conn : {CONN4, CONN8}) {
+      BOOST_REQUIRE(seedFillGray(seedImg, maskImg, conn) == seedFillGraySlow(seedImg, maskImg, conn));
+    }
+  }
+}
+
+BOOST_AUTO_TEST_CASE(test_gray_long_serpentine_propagation_and_reenqueue) {
+  // Construct a large 97x97 multi-level serpentine comb that forces > 4000 queue pushes
+  // (spanning multiple FastQueue chunks) and repeated wave re-enqueues.
+  constexpr int w = 97;
+  constexpr int h = 97;
+  std::vector<uint8_t> seed(w * h, 255);
+  std::vector<uint8_t> mask(w * h, 255);
+
+  int step = 0;
+  for (int y = 1; y < h - 1; y += 2) {
+    const bool leftToRight = ((y / 2) % 2) == 0;
+    for (int k = 1; k < w - 1; ++k) {
+      const int x = leftToRight ? k : (w - 1 - k);
+      mask[y * w + x] = static_cast<uint8_t>(20 + (step % 17));
+      ++step;
+    }
+    if (y + 2 < h - 1) {
+      const int turnX = leftToRight ? (w - 2) : 1;
+      mask[(y + 1) * w + turnX] = static_cast<uint8_t>(20 + (step % 17));
+      ++step;
+    }
+  }
+  // Place a dark seed at the very end of the serpentine so propagation sweeps backwards through
+  // the entire comb during spread().
+  seed[(h - 2) * w + (w - 2)] = 10;
+  // Add a competing slightly lighter seed halfway to trigger plateau/re-enqueue updates.
+  seed[(h / 2) * w + (w / 2)] = 25;
+
+  const GrayImage seedImg = makeGrayImageFromBytes(w, h, seed);
+  const GrayImage maskImg = makeGrayImageFromBytes(w, h, mask);
+  for (const Connectivity conn : {CONN4, CONN8}) {
+    BOOST_REQUIRE(seedFillGray(seedImg, maskImg, conn) == seedFillGraySlow(seedImg, maskImg, conn));
+  }
+}
+
+BOOST_AUTO_TEST_CASE(test_generic_directions_types_strides_and_coord32) {
+  std::mt19937 rng(0xC00D32u);
+  std::uniform_int_distribution<int> dist8(0, 255);
+  std::uniform_int_distribution<int> dist16(0, 65535);
+
+  const auto minOp = [](const auto a, const auto b) { return a < b ? a : b; };
+  const auto maxOp = [](const auto a, const auto b) { return a > b ? a : b; };
+
+  // Test both (min, max) and (max, min), separate strides with sentinels, and Coord32 fallback.
+  const QSize sizes[] = {QSize(1, 1), QSize(1, 33), QSize(33, 1), QSize(32, 7), QSize(33, 9), QSize(65, 5)};
+  for (const Connectivity conn : {CONN4, CONN8}) {
+    for (const QSize size : sizes) {
+      const int w = size.width();
+      const int h = size.height();
+      const int seedStride = w + 5;
+      const int maskStride = w + 11;
+      constexpr uint8_t kSeedSentinel = 0x5A;
+      constexpr uint8_t kMaskSentinel = 0xA5;
+
+      std::vector<uint8_t> seedTight(w * h);
+      std::vector<uint8_t> maskTight(w * h);
+      for (int i = 0; i < w * h; ++i) {
+        seedTight[i] = static_cast<uint8_t>(dist8(rng));
+        maskTight[i] = static_cast<uint8_t>(dist8(rng));
+      }
+
+      for (const bool invert : {false, true}) {
+        const auto runAndCheck = [&](const bool forceCoord32) {
+          std::vector<uint8_t> seedPadded(seedStride * h, kSeedSentinel);
+          std::vector<uint8_t> maskPadded(maskStride * h, kMaskSentinel);
+          for (int y = 0; y < h; ++y) {
+            std::copy_n(seedTight.data() + y * w, w, seedPadded.data() + y * seedStride);
+            std::copy_n(maskTight.data() + y * w, w, maskPadded.data() + y * maskStride);
+          }
+          const std::vector<uint8_t> maskRef = maskPadded;
+
+          std::vector<uint8_t> expected;
+          if (!invert) {
+            expected = seedFillGenericSlowOracle(minOp, maxOp, conn, seedTight, size, maskTight);
+            if (forceCoord32) {
+              if (conn == CONN4) {
+                detail::seed_fill_generic::seedFillImplWithCoord<CONN4, uint8_t, detail::seed_fill_generic::Coord32>(
+                    minOp, maxOp, seedPadded.data(), seedStride, size, maskPadded.data(), maskStride);
+              } else {
+                detail::seed_fill_generic::seedFillImplWithCoord<CONN8, uint8_t, detail::seed_fill_generic::Coord32>(
+                    minOp, maxOp, seedPadded.data(), seedStride, size, maskPadded.data(), maskStride);
+              }
+            } else {
+              seedFillGenericInPlace(minOp, maxOp, conn, seedPadded.data(), seedStride, size, maskPadded.data(),
+                                     maskStride);
+            }
+          } else {
+            expected = seedFillGenericSlowOracle(maxOp, minOp, conn, seedTight, size, maskTight);
+            if (forceCoord32) {
+              if (conn == CONN4) {
+                detail::seed_fill_generic::seedFillImplWithCoord<CONN4, uint8_t, detail::seed_fill_generic::Coord32>(
+                    maxOp, minOp, seedPadded.data(), seedStride, size, maskPadded.data(), maskStride);
+              } else {
+                detail::seed_fill_generic::seedFillImplWithCoord<CONN8, uint8_t, detail::seed_fill_generic::Coord32>(
+                    maxOp, minOp, seedPadded.data(), seedStride, size, maskPadded.data(), maskStride);
+              }
+            } else {
+              seedFillGenericInPlace(maxOp, minOp, conn, seedPadded.data(), seedStride, size, maskPadded.data(),
+                                     maskStride);
+            }
+          }
+
+          BOOST_REQUIRE(maskPadded == maskRef);
+          for (int y = 0; y < h; ++y) {
+            for (int x = 0; x < w; ++x) {
+              BOOST_REQUIRE_EQUAL(seedPadded[y * seedStride + x], expected[y * w + x]);
+            }
+            for (int x = w; x < seedStride; ++x) {
+              BOOST_REQUIRE_EQUAL(seedPadded[y * seedStride + x], kSeedSentinel);
+            }
+          }
+        };
+        runAndCheck(false);
+        runAndCheck(true);
+      }
+    }
+
+    // Non-uint8_t generic type (uint16_t) with separate strides.
+    constexpr int w16 = 35;
+    constexpr int h16 = 13;
+    constexpr int sStride16 = w16 + 3;
+    constexpr int mStride16 = w16 + 7;
+    std::vector<uint16_t> seed16Tight(w16 * h16);
+    std::vector<uint16_t> mask16Tight(w16 * h16);
+    for (int i = 0; i < w16 * h16; ++i) {
+      seed16Tight[i] = static_cast<uint16_t>(dist16(rng));
+      mask16Tight[i] = static_cast<uint16_t>(dist16(rng));
+    }
+    std::vector<uint16_t> seed16(sStride16 * h16, 0xBEEFu);
+    std::vector<uint16_t> mask16(mStride16 * h16, 0xCAFEu);
+    for (int y = 0; y < h16; ++y) {
+      std::copy_n(seed16Tight.data() + y * w16, w16, seed16.data() + y * sStride16);
+      std::copy_n(mask16Tight.data() + y * w16, w16, mask16.data() + y * mStride16);
+    }
+    const auto mask16Ref = mask16;
+    const auto expected16 = seedFillGenericSlowOracle(maxOp, minOp, conn, seed16Tight, QSize(w16, h16), mask16Tight);
+    seedFillGenericInPlace(maxOp, minOp, conn, seed16.data(), sStride16, QSize(w16, h16), mask16.data(), mStride16);
+    BOOST_REQUIRE(mask16 == mask16Ref);
+    for (int y = 0; y < h16; ++y) {
+      for (int x = 0; x < w16; ++x) {
+        BOOST_REQUIRE_EQUAL(seed16[y * sStride16 + x], expected16[y * w16 + x]);
+      }
+      for (int x = w16; x < sStride16; ++x) {
+        BOOST_REQUIRE_EQUAL(seed16[y * sStride16 + x], uint16_t(0xBEEFu));
+      }
+    }
+  }
+}
+
+BOOST_AUTO_TEST_CASE(test_gray_shared_buffer) {
+  std::mt19937 rng(0x54A2EDu);
+  std::uniform_int_distribution<int> dist(0, 255);
+  for (const Connectivity conn : {CONN4, CONN8}) {
+    for (const QSize size : {QSize(1, 1), QSize(33, 1), QSize(1, 33), QSize(33, 17)}) {
+      const int w = size.width();
+      const int h = size.height();
+      std::vector<uint8_t> bytes(w * h);
+      for (int i = 0; i < w * h; ++i) {
+        bytes[i] = static_cast<uint8_t>(dist(rng));
+      }
+      GrayImage shared = makeGrayImageFromBytes(w, h, bytes);
+      const GrayImage expected = seedFillGraySlow(shared, shared, conn);
+      // Shared buffer: seed and mask alias the exact same pixel memory.
+      seedFillGenericInPlace([](const uint8_t a, const uint8_t b) { return a < b ? a : b; },
+                             [](const uint8_t a, const uint8_t b) { return a > b ? a : b; }, conn, shared.data(),
+                             shared.stride(), shared.size(), shared.data(), shared.stride());
+      BOOST_REQUIRE(shared == expected);
+    }
+  }
+}
+
 BOOST_AUTO_TEST_SUITE_END()
 }  // namespace tests
 }  // namespace imageproc
