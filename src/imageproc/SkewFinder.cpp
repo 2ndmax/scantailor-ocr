@@ -15,6 +15,164 @@
 #include "Shear.h"
 
 namespace imageproc {
+namespace {
+// Evaluates spatial coherence between alternating vertical strips of the sheared image.
+// Strip width scales with the horizontal/vertical resolution ratio so strips cover comparable
+// physical width across anisotropic scans. Real text lines span multiple strips and move
+// together row-to-row (coherence near 1); random noise and localized fragments stay near 0.
+double calcSpatialCoherence(const BinaryImage& image, const double resolutionRatio) {
+  const int width = image.width();
+  const int height = image.height();
+  if ((width <= 0) || (height <= 1)) {
+    return 0.0;
+  }
+  int stripWidth = (resolutionRatio >= 1.5) ? 32 : ((resolutionRatio <= (2.0 / 3.0)) ? 8 : 16);
+  if ((stripWidth == 32) && (width <= 32)) {
+    stripWidth = 16;
+  }
+  const uint32_t* line = image.data();
+  const int wpl = image.wordsPerLine();
+  const int lastWordIdx = (width - 1) >> 5;
+  const uint32_t lastWordMask = ~uint32_t(0) << (31 - ((width - 1) & 31));
+
+  double sumEvenSq = 0.0;
+  double sumOddSq = 0.0;
+  double cross = 0.0;
+  int lastEvenBlack = 0;
+  int lastOddBlack = 0;
+  for (int y = 0; y < height; ++y, line += wpl) {
+    int evenBlack = 0;
+    int oddBlack = 0;
+    if (stripWidth == 32) {
+      int i = 0;
+      for (; i != lastWordIdx; ++i) {
+        if ((i & 1) == 0) {
+          evenBlack += countNonZeroBits(line[i]);
+        } else {
+          oddBlack += countNonZeroBits(line[i]);
+        }
+      }
+      const uint32_t lastWord = line[i] & lastWordMask;
+      if ((i & 1) == 0) {
+        evenBlack += countNonZeroBits(lastWord);
+      } else {
+        oddBlack += countNonZeroBits(lastWord);
+      }
+    } else {
+      const uint32_t evenMask = (stripWidth == 8) ? 0xFF00FF00u : 0xFFFF0000u;
+      const uint32_t oddMask = (stripWidth == 8) ? 0x00FF00FFu : 0x0000FFFFu;
+      int i = 0;
+      for (; i != lastWordIdx; ++i) {
+        const uint32_t word = line[i];
+        evenBlack += countNonZeroBits(word & evenMask);
+        oddBlack += countNonZeroBits(word & oddMask);
+      }
+      const uint32_t lastWord = line[i] & lastWordMask;
+      evenBlack += countNonZeroBits(lastWord & evenMask);
+      oddBlack += countNonZeroBits(lastWord & oddMask);
+    }
+
+    if (y != 0) {
+      const double dE = evenBlack - lastEvenBlack;
+      const double dO = oddBlack - lastOddBlack;
+      sumEvenSq += dE * dE;
+      sumOddSq += dO * dO;
+      cross += dE * dO;
+    }
+    lastEvenBlack = evenBlack;
+    lastOddBlack = oddBlack;
+  }
+
+  const double denom = sumEvenSq + sumOddSq;
+  return (denom > 0.0) ? std::max(0.0, 2.0 * cross / denom) : 0.0;
+}
+
+double calcProjectionScore(const BinaryImage& image) {
+  const int width = image.width();
+  const int height = image.height();
+  if ((width <= 0) || (height <= 1)) {
+    return 0.0;
+  }
+  const uint32_t* line = image.data();
+  const int wpl = image.wordsPerLine();
+  const int lastWordIdx = (width - 1) >> 5;
+  const uint32_t lastWordMask = ~uint32_t(0) << (31 - ((width - 1) & 31));
+
+  double score = 0.0;
+  int lastLineBlackPixels = 0;
+  for (int y = 0; y < height; ++y, line += wpl) {
+    int numBlackPixels = 0;
+    int i = 0;
+    for (; i != lastWordIdx; ++i) {
+      numBlackPixels += countNonZeroBits(line[i]);
+    }
+    numBlackPixels += countNonZeroBits(line[i] & lastWordMask);
+
+    if (y != 0) {
+      const double diff = numBlackPixels - lastLineBlackPixels;
+      score += diff * diff;
+    }
+    lastLineBlackPixels = numBlackPixels;
+  }
+  return score;
+}
+
+// Evaluates off-peak confidence strictly on a single image resolution so scores from different
+// reduction levels are never mixed and narrow text-block peaks do not inflate their own baseline.
+double evalOffPeakConfidence(const BinaryImage& src,
+                             BinaryImage& dst,
+                             const double bestAngle,
+                             const double bestScore,
+                             const double bestCoherence,
+                             const int bestCoarseStep,
+                             const double maxAngle,
+                             const int numSteps,
+                             const double coarseStep,
+                             const double resolutionRatio) {
+  // Keep the peak-exclusion window invariant in pixel-shear space (atan(r * tan(2 deg))),
+  // floored at half a coarse step so tiny ratios never pull the peak bin into the baseline.
+  const double offPeakRadius = std::max(
+      0.5 * coarseStep, std::atan(resolutionRatio * std::tan(2.0 * constants::DEG2RAD)) / constants::DEG2RAD);
+  const double xCenter = 0.5 * dst.width();
+  double sumOffPeak = 0.0;
+  double maxOffPeak = 0.0;
+  int numOffPeak = 0;
+  for (int step = 0; step < numSteps; ++step) {
+    const double angle = -maxAngle + step * coarseStep;
+    if (std::abs(angle - bestAngle) > offPeakRadius) {
+      vShearFromTo(src, dst, std::tan(angle * constants::DEG2RAD) / resolutionRatio, xCenter, WHITE);
+      const double score = calcProjectionScore(dst);
+      sumOffPeak += score;
+      maxOffPeak = std::max(maxOffPeak, score);
+      ++numOffPeak;
+    }
+  }
+  if (numOffPeak == 0) {
+    // Fallback when m_maxAngle <= offPeakRadius leaves no grid angle outside the exclusion window.
+    for (int step = 0; step < numSteps; ++step) {
+      if (step != bestCoarseStep) {
+        const double angle = -maxAngle + step * coarseStep;
+        vShearFromTo(src, dst, std::tan(angle * constants::DEG2RAD) / resolutionRatio, xCenter, WHITE);
+        const double score = calcProjectionScore(dst);
+        sumOffPeak += score;
+        maxOffPeak = std::max(maxOffPeak, score);
+        ++numOffPeak;
+      }
+    }
+  }
+  // Drop the single highest off-peak sample so an isolated harmonic beat peak from regular
+  // line spacing does not inflate the background baseline.
+  if ((numOffPeak > 1) && (sumOffPeak > maxOffPeak)) {
+    sumOffPeak -= maxOffPeak;
+    --numOffPeak;
+  }
+  if ((numOffPeak > 0) && (sumOffPeak > 0.0)) {
+    return std::max(0.0, bestScore / (sumOffPeak / numOffPeak) - 1.0) * bestCoherence;
+  }
+  return 0.0;
+}
+}  // namespace
+
 const double Skew::GOOD_CONFIDENCE = 2.0;
 
 const double SkewFinder::DEFAULT_MAX_ANGLE = 7.0;
@@ -104,6 +262,7 @@ Skew SkewFinder::findSkew(const BinaryImage& image) const {
   double sumCoarseScores = 0.0;
   double bestCoarseScore = 0.0;
   double bestCoarseAngle = -m_maxAngle;
+  int bestCoarseStep = 0;
   const int numSteps = static_cast<int>(std::floor((2.0 * m_maxAngle) / coarseStep)) + 1;
   for (int step = 0; step < numSteps; ++step) {
     const double angle = -m_maxAngle + step * coarseStep;
@@ -113,6 +272,7 @@ Skew SkewFinder::findSkew(const BinaryImage& image) const {
     if (score > bestCoarseScore) {
       bestCoarseAngle = angle;
       bestCoarseScore = score;
+      bestCoarseStep = step;
     }
   }
 
@@ -138,34 +298,32 @@ Skew SkewFinder::findSkew(const BinaryImage& image) const {
     skewed = BinaryImage(fineReduced.image().size());
   }
   // Fine binary search.
+  const bool useFineConfidence = (m_coarseReduction != m_fineReduction);
   double anglePlus = std::min(m_maxAngle, bestCoarseAngle + 0.5 * coarseStep);
   double angleMinus = std::max(-m_maxAngle, bestCoarseAngle - 0.5 * coarseStep);
   double scorePlus = process(fineReduced, skewed, anglePlus);
   double scoreMinus = process(fineReduced, skewed, angleMinus);
+  bool lastEvaluatedPlus = false;
   const double fineScore1 = scorePlus;
   const double fineScore2 = scoreMinus;
   while (anglePlus - angleMinus > m_accuracy) {
     if (scorePlus > scoreMinus) {
       angleMinus = 0.5 * (anglePlus + angleMinus);
       scoreMinus = process(fineReduced, skewed, angleMinus);
+      lastEvaluatedPlus = false;
     } else if (scorePlus < scoreMinus) {
       anglePlus = 0.5 * (anglePlus + angleMinus);
       scorePlus = process(fineReduced, skewed, anglePlus);
+      lastEvaluatedPlus = true;
     } else {
       // This protects us from unreasonably low m_accuracy.
       break;
     }
   }
 
-  double bestAngle;
-  double bestScore;
-  if (scorePlus > scoreMinus) {
-    bestAngle = anglePlus;
-    bestScore = scorePlus;
-  } else {
-    bestAngle = angleMinus;
-    bestScore = scoreMinus;
-  }
+  const bool bestIsPlus = (scorePlus > scoreMinus);
+  const double bestAngle = bestIsPlus ? anglePlus : angleMinus;
+  const double bestScore = bestIsPlus ? scorePlus : scoreMinus;
 
   if (std::abs(bestAngle) < m_minAngle) {
     return Skew(0.0, Skew::GOOD_CONFIDENCE);
@@ -175,15 +333,54 @@ Skew SkewFinder::findSkew(const BinaryImage& image) const {
   }
 
   double confidence = 0.0;
-  if (numCoarseScores > 1) {
-    if (sumCoarseScores > 0.0) {
-      confidence = std::max(0.0, bestScore / sumCoarseScores * numCoarseScores - 1.0);
+  if (!useFineConfidence) {
+    if (numCoarseScores > 1) {
+      if (sumCoarseScores > 0.0) {
+        confidence = std::max(0.0, bestScore / sumCoarseScores * numCoarseScores - 1.0);
+      }
+    } else {
+      const int numScores = numCoarseScores + 2;
+      const double sumScores = sumCoarseScores + fineScore1 + fineScore2;
+      if (sumScores > 0.0) {
+        confidence = std::max(0.0, bestScore / sumScores * numScores - 1.0);
+      }
     }
   } else {
-    const int numScores = numCoarseScores + 2;
-    const double sumScores = sumCoarseScores + fineScore1 + fineScore2;
-    if (sumScores > 0.0) {
-      confidence = std::max(0.0, bestScore / sumScores * numScores - 1.0);
+    if (bestIsPlus != lastEvaluatedPlus) {
+      const double tg = std::tan(bestAngle * constants::DEG2RAD);
+      vShearFromTo(fineReduced, skewed, tg / m_resolutionRatio, 0.5 * skewed.width(), WHITE);
+    }
+    const double fineCoherence = calcSpatialCoherence(skewed, m_resolutionRatio);
+    if (numCoarseScores > 1) {
+      confidence = evalOffPeakConfidence(fineReduced.image(), skewed, bestAngle, bestScore, fineCoherence,
+                                         bestCoarseStep, m_maxAngle, numSteps, coarseStep, m_resolutionRatio);
+      // Confirm on a majority-denoised reduction (first threshold 3 suppresses isolated pixel noise
+      // that ReduceThreshold(1) amplifies as 2x2 blocks) strictly on that single resolution level.
+      if ((confidence < Skew::GOOD_CONFIDENCE) && (m_coarseReduction > 0)) {
+        ReduceThreshold denoised(image);
+        for (int i = 0; i < m_coarseReduction; ++i) {
+          denoised.reduce(i == 0 ? 3 : 2);
+        }
+        BinaryImage denoisedSkewed(denoised.image().size());
+        const double tg = std::tan(bestAngle * constants::DEG2RAD);
+        vShearFromTo(denoised.image(), denoisedSkewed, tg / m_resolutionRatio, 0.5 * denoisedSkewed.width(), WHITE);
+        const double denoisedScore = calcProjectionScore(denoisedSkewed);
+        if (denoisedScore > LOW_SCORE) {
+          const double denoisedCoherence = calcSpatialCoherence(denoisedSkewed, m_resolutionRatio);
+          const double denoisedConfidence
+              = evalOffPeakConfidence(denoised.image(), denoisedSkewed, bestAngle, denoisedScore, denoisedCoherence,
+                                      bestCoarseStep, m_maxAngle, numSteps, coarseStep, m_resolutionRatio);
+          confidence = std::max(confidence, denoisedConfidence);
+        }
+      }
+    } else {
+      // For a single coarse step (bestCoarseAngle == -m_maxAngle == initial angleMinus),
+      // keep all terms on fineReduced so coarse and fine scores are never mixed.
+      const int numScores = 3;
+      const double sumScores = fineScore2 + fineScore1 + fineScore2;
+      if (sumScores > 0.0) {
+        confidence = std::max(0.0, bestScore / sumScores * numScores - 1.0) * fineCoherence;
+      }
     }
   }
   return Skew(-bestAngle, confidence);
@@ -197,30 +394,7 @@ double SkewFinder::process(const BinaryImage& src, BinaryImage& dst, const doubl
 }
 
 double SkewFinder::calcScore(const BinaryImage& image) {
-  const int width = image.width();
-  const int height = image.height();
-  const uint32_t* line = image.data();
-  const int wpl = image.wordsPerLine();
-  const int lastWordIdx = (width - 1) >> 5;
-  const uint32_t lastWordMask = ~uint32_t(0) << (31 - ((width - 1) & 31));
-
-  double score = 0.0;
-  int lastLineBlackPixels = 0;
-  for (int y = 0; y < height; ++y, line += wpl) {
-    int numBlackPixels = 0;
-    int i = 0;
-    for (; i != lastWordIdx; ++i) {
-      numBlackPixels += countNonZeroBits(line[i]);
-    }
-    numBlackPixels += countNonZeroBits(line[i] & lastWordMask);
-
-    if (y != 0) {
-      const double diff = numBlackPixels - lastLineBlackPixels;
-      score += diff * diff;
-    }
-    lastLineBlackPixels = numBlackPixels;
-  }
-  return score;
+  return calcProjectionScore(image);
 }
 
 Skew SkewFinder::findSkewFromTopEdge(const BinaryImage& image) const {
