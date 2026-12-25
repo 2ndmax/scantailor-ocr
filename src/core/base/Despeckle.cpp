@@ -9,10 +9,11 @@
 #include <QImage>
 #include <QRect>
 #include <algorithm>
-#include <array>
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <memory>
+#include <type_traits>
 #include <unordered_map>
 #include <vector>
 
@@ -149,66 +150,186 @@ class NearestSeedMap {
 
  public:
   // 8 bytes, as there is one per pixel of the page: the squared distance is computed when needed.
+  // Trivially default-constructible so allocating the reusable buffer does not zero the interior
+  // before build() overwrites every cell.
   struct Cell {
-    uint32_t label = 0;  // 0: no seed found
-    int16_t dx = 0;      // seed minus pixel
-    int16_t dy = 0;
+    uint32_t label;  // 0: no seed found
+    int16_t dx;      // seed minus pixel
+    int16_t dy;
+
+    static constexpr Cell empty() { return Cell{0, 0, 0}; }
 
     uint32_t distSq() const { return uint32_t(dx * dx) + uint32_t(dy * dy); }
 
     // Without a seed, farther than any.
     uint32_t distSqOrMax() const { return (label == 0) ? std::numeric_limits<uint32_t>::max() : distSq(); }
   };
+  static_assert(sizeof(Cell) == 8, "Cell must stay compact (8 bytes per pixel)");
+  static_assert(std::is_trivially_default_constructible_v<Cell>, "Cell must stay trivially default-constructible");
+
+  NearestSeedMap() = default;
 
   // The pixels of 'labels' whose label passes 'isSeed' are the seeds; taking them from the map
   // directly saves a copy of it. A padding of one pixel around the image, without seeds, saves
-  // checks for the image borders.
+  // checks for the image borders. Every border and interior cell is overwritten on each build().
   template <typename IsSeed>
-  NearestSeedMap(const ConnectivityMap& labels, const IsSeed& isSeed)
-      : m_width(labels.size().width()),
-        m_height(labels.size().height()),
-        m_stride(m_width + 2),
-        m_cells(size_t(m_stride) * (m_height + 2)) {
-    const uint32_t* line = labels.data();
-    for (int y = 0; y < m_height; ++y, line += labels.stride()) {
-      Cell* cells = origin() + size_t(y) * m_stride;
-      for (int x = 0; x < m_width; ++x) {
-        if ((line[x] != 0) && isSeed(line[x])) {
-          cells[x] = Cell{line[x], 0, 0};
-        }
-      }
+  void build(const ConnectivityMap& labels, const IsSeed& isSeed) {
+    m_width = labels.size().width();
+    m_height = labels.size().height();
+    m_stride = m_width + 2;
+    if ((m_width <= 0) || (m_height <= 0)) {
+      return;
     }
+    const size_t total = size_t(m_stride) * size_t(m_height + 2);
+    if (!m_cells || (m_capacity < total)) {
+      m_cells.reset();
+      m_capacity = 0;
+      m_cells.reset(new Cell[total]);
+      m_capacity = total;
+    }
+
+    // Explicitly initialize the top and bottom 1-pixel borders on every build so no stale seed
+    // can survive buffer reuse. Left and right borders are initialized per row inside the sweep.
     const int s = m_stride;
-    for (int y = 0; y < m_height; ++y) {
-      Cell* cells = origin() + size_t(y) * s;
+    std::fill_n(m_cells.get(), size_t(s), Cell::empty());
+    std::fill_n(m_cells.get() + size_t(m_height + 1) * size_t(s), size_t(s), Cell::empty());
+
+    constexpr uint32_t kNoSeed = std::numeric_limits<uint32_t>::max();
+    const uint32_t* labelLine = labels.data();
+    const int labelStride = labels.stride();
+
+    // Forward pass (top to bottom): seed insertion is fused into L->R so every interior cell is
+    // written fresh from the current round without reading stale data from a previous build().
+    // Scalar registers avoid MSVC x64 struct-by-value packing and store-to-load forwarding stalls.
+    // Tie-breaking matches the original offer order: left > upLeft > upMid > upRight.
+    for (int y = 0; y < m_height; ++y, labelLine += labelStride) {
+      Cell* cells = origin() + size_t(y) * size_t(s);
+      const Cell* prevRow = cells - s;
+      cells[-1] = Cell::empty();
+      cells[m_width] = Cell::empty();
+
+      uint32_t curLabel = 0;
+      int32_t curDx = 0;
+      int32_t curDy = 0;
+      uint32_t curSq = kNoSeed;
       for (int x = 0; x < m_width; ++x) {
-        Cell* cell = cells + x;
-        uint32_t best = cell->distSqOrMax();
-        offer(cell, best, -1, -1, 0);
-        offer(cell, best, -s - 1, -1, -1);
-        offer(cell, best, -s, 0, -1);
-        offer(cell, best, -s + 1, 1, -1);
+        const uint32_t label = labelLine[x];
+        if ((label != 0) && isSeed(label)) {
+          curLabel = label;
+          curDx = 0;
+          curDy = 0;
+          curSq = 0;
+          cells[x] = Cell{label, 0, 0};
+          continue;
+        }
+        if (curLabel != 0) {
+          curSq += uint32_t(1 - 2 * curDx);
+          --curDx;
+        } else {
+          curSq = kNoSeed;
+        }
+        offerScalar(curLabel, curDx, curDy, curSq, prevRow[x - 1], -1, -1);
+        offerScalar(curLabel, curDx, curDy, curSq, prevRow[x], 0, -1);
+        offerScalar(curLabel, curDx, curDy, curSq, prevRow[x + 1], 1, -1);
+        cells[x] = Cell{curLabel, int16_t(curDx), int16_t(curDy)};
       }
+
+      uint32_t rLabel = 0;
+      int32_t rDx = 0;
+      int32_t rDy = 0;
+      uint32_t rSq = kNoSeed;
       for (int x = m_width - 1; x >= 0; --x) {
-        uint32_t best = cells[x].distSqOrMax();
-        offer(cells + x, best, 1, 1, 0);
+        const uint32_t cLabel = cells[x].label;
+        const int32_t cDx = cells[x].dx;
+        const int32_t cDy = cells[x].dy;
+        const uint32_t cSq = (cLabel != 0) ? (uint32_t(cDx * cDx) + uint32_t(cDy * cDy)) : kNoSeed;
+        if (rLabel != 0) {
+          const uint32_t offerSq = rSq + uint32_t(2 * rDx + 1);
+          if (offerSq < cSq) {
+            ++rDx;
+            rSq = offerSq;
+            cells[x] = Cell{rLabel, int16_t(rDx), int16_t(rDy)};
+            continue;
+          }
+        }
+        rLabel = cLabel;
+        rDx = cDx;
+        rDy = cDy;
+        rSq = cSq;
       }
     }
+
+    // Backward pass (bottom to top).
+    // Tie-breaking matches the original offer order: cur > right > downRight > downMid > downLeft.
     for (int y = m_height - 1; y >= 0; --y) {
-      Cell* cells = origin() + size_t(y) * s;
+      Cell* cells = origin() + size_t(y) * size_t(s);
+      const Cell* nextRow = cells + s;
+
+      uint32_t rLabel = 0;
+      int32_t rDx = 0;
+      int32_t rDy = 0;
+      uint32_t rSq = kNoSeed;
       for (int x = m_width - 1; x >= 0; --x) {
-        Cell* cell = cells + x;
-        uint32_t best = cell->distSqOrMax();
-        offer(cell, best, 1, 1, 0);
-        offer(cell, best, s + 1, 1, 1);
-        offer(cell, best, s, 0, 1);
-        offer(cell, best, s - 1, -1, 1);
+        uint32_t bestLabel = cells[x].label;
+        int32_t bestDx = cells[x].dx;
+        int32_t bestDy = cells[x].dy;
+        const uint32_t origSq = (bestLabel != 0) ? (uint32_t(bestDx * bestDx) + uint32_t(bestDy * bestDy)) : kNoSeed;
+        uint32_t bestSq = origSq;
+        if (bestSq != 0) {
+          if (rLabel != 0) {
+            const uint32_t offerSq = rSq + uint32_t(2 * rDx + 1);
+            if (offerSq < bestSq) {
+              bestLabel = rLabel;
+              bestDx = rDx + 1;
+              bestDy = rDy;
+              bestSq = offerSq;
+            }
+          }
+          offerScalar(bestLabel, bestDx, bestDy, bestSq, nextRow[x + 1], 1, 1);
+          offerScalar(bestLabel, bestDx, bestDy, bestSq, nextRow[x], 0, 1);
+          offerScalar(bestLabel, bestDx, bestDy, bestSq, nextRow[x - 1], -1, 1);
+          if (bestSq < origSq) {
+            cells[x] = Cell{bestLabel, int16_t(bestDx), int16_t(bestDy)};
+          }
+        }
+        rLabel = bestLabel;
+        rDx = bestDx;
+        rDy = bestDy;
+        rSq = bestSq;
       }
+
+      uint32_t lLabel = 0;
+      int32_t lDx = 0;
+      int32_t lDy = 0;
+      uint32_t lSq = kNoSeed;
       for (int x = 0; x < m_width; ++x) {
-        uint32_t best = cells[x].distSqOrMax();
-        offer(cells + x, best, -1, -1, 0);
+        const uint32_t cLabel = cells[x].label;
+        const int32_t cDx = cells[x].dx;
+        const int32_t cDy = cells[x].dy;
+        const uint32_t cSq = (cLabel != 0) ? (uint32_t(cDx * cDx) + uint32_t(cDy * cDy)) : kNoSeed;
+        if (lLabel != 0) {
+          const uint32_t offerSq = lSq + uint32_t(1 - 2 * lDx);
+          if (offerSq < cSq) {
+            --lDx;
+            lSq = offerSq;
+            cells[x] = Cell{lLabel, int16_t(lDx), int16_t(lDy)};
+            continue;
+          }
+        }
+        lLabel = cLabel;
+        lDx = cDx;
+        lDy = cDy;
+        lSq = cSq;
       }
     }
+  }
+
+  void clear() {
+    m_cells.reset();
+    m_capacity = 0;
+    m_width = 0;
+    m_height = 0;
+    m_stride = 0;
   }
 
   int width() const { return m_width; }
@@ -216,6 +337,8 @@ class NearestSeedMap {
   int height() const { return m_height; }
 
   const Cell& at(const int x, const int y) const { return m_cells[size_t(y + 1) * m_stride + x + 1]; }
+
+  const Cell* row(const int y) const { return m_cells.get() + size_t(y + 1) * size_t(m_stride) + 1; }
 
   QImage visualized() const {
     QImage image(m_width, m_height, QImage::Format_RGB32);
@@ -229,29 +352,35 @@ class NearestSeedMap {
   }
 
  private:
-  Cell* origin() { return m_cells.data() + m_stride + 1; }
+  Cell* origin() { return m_cells.get() + m_stride + 1; }
 
-  // A cell takes the seed of its neighbour at 'offset' (ox, oy pixels away) if that one is nearer.
-  // 'best' is the cell's squared distance, kept by the caller over the offers of one pixel, so that
-  // it isn't computed again for each.
-  static void offer(Cell* cell, uint32_t& best, const int offset, const int ox, const int oy) {
-    const Cell& from = cell[offset];
-    if (from.label == 0) {
+  static void offerScalar(uint32_t& bestLabel,
+                          int32_t& bestDx,
+                          int32_t& bestDy,
+                          uint32_t& bestSq,
+                          const Cell& from,
+                          const int32_t ox,
+                          const int32_t oy) {
+    const uint32_t lbl = from.label;
+    if (lbl == 0) {
       return;
     }
-    const int dx = from.dx + ox;
-    const int dy = from.dy + oy;
-    const auto sq = uint32_t(dx * dx) + uint32_t(dy * dy);
-    if (sq < best) {
-      *cell = Cell{from.label, int16_t(dx), int16_t(dy)};
-      best = sq;
+    const int32_t dx = int32_t(from.dx) + ox;
+    const int32_t dy = int32_t(from.dy) + oy;
+    const uint32_t sq = uint32_t(dx * dx) + uint32_t(dy * dy);
+    if (sq < bestSq) {
+      bestLabel = lbl;
+      bestDx = dx;
+      bestDy = dy;
+      bestSq = sq;
     }
   }
 
-  int m_width;
-  int m_height;
-  int m_stride;
-  std::vector<Cell> m_cells;
+  int m_width = 0;
+  int m_height = 0;
+  int m_stride = 0;
+  size_t m_capacity = 0;
+  std::unique_ptr<Cell[]> m_cells;
 };
 
 class Despeckler {
@@ -279,7 +408,7 @@ class Despeckler {
                         int dy,
                         std::unordered_map<uint64_t, uint32_t>& gaps) const;
 
-  std::unordered_map<uint64_t, uint32_t> collectVoronoiGaps() const;
+  std::unordered_map<uint64_t, uint32_t> collectVoronoiGaps();
 
   void buildAdjacencyList(const std::unordered_map<uint64_t, uint32_t>& gaps);
 
@@ -319,6 +448,7 @@ class Despeckler {
   const TaskStatus& m_status;
   DebugImages* m_dbg;
   ConnectivityMap m_cmap;
+  NearestSeedMap m_seedMap;
   std::vector<Component> m_components;
   // The neighbours of each component: those of label l are m_edges[m_firstEdge[l] .. m_firstEdge[l + 1]).
   std::vector<size_t> m_firstEdge;
@@ -361,6 +491,7 @@ void Despeckler::run(BinaryImage& image) {
     m_status.throwIfCancelled();
     spread();
   }
+  m_seedMap.clear();
   m_status.throwIfCancelled();
 
   removeUnkept(image);
@@ -429,23 +560,39 @@ void Despeckler::recordVoronoiGap(const NearestSeedMap::Cell& cell,
   }
 }
 
-std::unordered_map<uint64_t, uint32_t> Despeckler::collectVoronoiGaps() const {
+std::unordered_map<uint64_t, uint32_t> Despeckler::collectVoronoiGaps() {
   std::unordered_map<uint64_t, uint32_t> gaps;  // (lesser label, greater label) -> squared gap
-  const NearestSeedMap seeds(m_cmap, [](uint32_t) { return true; });
+  m_seedMap.build(m_cmap, [](uint32_t) { return true; });
   if (m_dbg) {
-    m_dbg->add(seeds.visualized(), "voronoi");
+    m_dbg->add(m_seedMap.visualized(), "voronoi");
   }
-  const int width = seeds.width();
-  const int height = seeds.height();
-  const std::array<std::pair<int, int>, 2> offsets{{{1, 0}, {0, 1}}};
+  const int width = m_seedMap.width();
+  const int height = m_seedMap.height();
   for (int y = 0; y < height; ++y) {
-    for (int x = 0; x < width; ++x) {
-      const NearestSeedMap::Cell& cell = seeds.at(x, y);
-      // The right and the lower neighbour; the other two see this cell as theirs.
-      for (const auto& [dx, dy] : offsets) {
-        if ((x + dx < width) && (y + dy < height)) {
-          recordVoronoiGap(cell, seeds.at(x + dx, y + dy), dx, dy, gaps);
+    const NearestSeedMap::Cell* curRow = m_seedMap.row(y);
+    const bool hasNextRow = (y + 1 < height);
+    const NearestSeedMap::Cell* nextRow = hasNextRow ? m_seedMap.row(y + 1) : nullptr;
+    const int rightLimit = width - 1;
+    // The right and the lower neighbour; the other two see this cell as theirs.
+    for (int x = 0; x < rightLimit; ++x) {
+      const NearestSeedMap::Cell& cell = curRow[x];
+      const NearestSeedMap::Cell& right = curRow[x + 1];
+      if ((cell.label != right.label) && (cell.label != 0) && (right.label != 0)) {
+        recordVoronoiGap(cell, right, 1, 0, gaps);
+      }
+      if (hasNextRow) {
+        const NearestSeedMap::Cell& down = nextRow[x];
+        if ((cell.label != down.label) && (cell.label != 0) && (down.label != 0)) {
+          recordVoronoiGap(cell, down, 0, 1, gaps);
         }
+      }
+    }
+    if (hasNextRow && (width > 0)) {
+      const int lastX = width - 1;
+      const NearestSeedMap::Cell& cell = curRow[lastX];
+      const NearestSeedMap::Cell& down = nextRow[lastX];
+      if ((cell.label != down.label) && (cell.label != 0) && (down.label != 0)) {
+        recordVoronoiGap(cell, down, 0, 1, gaps);
       }
     }
   }
@@ -748,26 +895,77 @@ bool Despeckler::keepNearestToKept(const bool onlyBig) {
     return false;
   }
 
+  // Compact 1-byte lookup table for the seed predicate so build() stays in L1 cache.
+  std::vector<uint8_t> isSeedLabel(m_components.size(), 0);
+  bool anySeed = false;
+  for (uint32_t label = 1; label < m_components.size(); ++label) {
+    const Component& component = m_components[label];
+    if ((component.state == Component::KEPT) && (!onlyBig || component.isBig(m_settings.bigSize))) {
+      isSeedLabel[label] = 1;
+      anySeed = true;
+    }
+  }
+  if (!anySeed) {
+    return false;
+  }
+
   struct Nearest {
     uint32_t label = 0;
     uint32_t distSq = std::numeric_limits<uint32_t>::max();
   };
   std::vector<Nearest> nearest(m_components.size());
   {
-    const NearestSeedMap seeds(m_cmap, [this, onlyBig](const uint32_t label) {
-      const Component& component = m_components[label];
-      return (component.state == Component::KEPT) && (!onlyBig || component.isBig(m_settings.bigSize));
-    });
-    const uint32_t* labels = m_cmap.data();
-    for (int y = 0; y < seeds.height(); ++y, labels += m_cmap.stride()) {
-      for (int x = 0; x < seeds.width(); ++x) {
-        const uint32_t label = labels[x];
-        const NearestSeedMap::Cell& cell = seeds.at(x, y);
-        if ((label == 0) || (m_components[label].state != Component::CANDIDATE) || (cell.label == 0)) {
+    m_seedMap.build(m_cmap, [&isSeedLabel](const uint32_t label) { return isSeedLabel[label] != 0; });
+    const int width = m_seedMap.width();
+    const int height = m_seedMap.height();
+    const size_t imageArea = size_t(width) * size_t(height);
+    size_t candidateBoxArea = 0;
+    for (uint32_t label = 1; label < m_components.size(); ++label) {
+      const Component& c = m_components[label];
+      if (c.state == Component::CANDIDATE) {
+        candidateBoxArea += size_t(c.width()) * size_t(c.height());
+        if (candidateBoxArea >= imageArea / 4) {
+          break;
+        }
+      }
+    }
+    const int labelStride = m_cmap.stride();
+    if (candidateBoxArea < imageArea / 4) {
+      // Visit each candidate's bounding box in ascending (y, x) order (same tie-breaking as a full scan).
+      for (uint32_t label = 1; label < m_components.size(); ++label) {
+        const Component& c = m_components[label];
+        if (c.state != Component::CANDIDATE) {
           continue;
         }
-        if (cell.distSq() < nearest[label].distSq) {
-          nearest[label] = {cell.label, cell.distSq()};
+        Nearest best = nearest[label];
+        for (int y = c.top; y <= c.bottom; ++y) {
+          const uint32_t* labels = m_cmap.data() + size_t(y) * size_t(labelStride);
+          const NearestSeedMap::Cell* cells = m_seedMap.row(y);
+          for (int x = c.left; x <= c.right; ++x) {
+            if ((labels[x] == label) && (cells[x].label != 0)) {
+              const uint32_t d = cells[x].distSq();
+              if (d < best.distSq) {
+                best = {cells[x].label, d};
+              }
+            }
+          }
+        }
+        nearest[label] = best;
+      }
+    } else {
+      const uint32_t* labels = m_cmap.data();
+      for (int y = 0; y < height; ++y, labels += labelStride) {
+        const NearestSeedMap::Cell* cells = m_seedMap.row(y);
+        for (int x = 0; x < width; ++x) {
+          const uint32_t label = labels[x];
+          const NearestSeedMap::Cell& cell = cells[x];
+          if ((label == 0) || (m_components[label].state != Component::CANDIDATE) || (cell.label == 0)) {
+            continue;
+          }
+          const uint32_t d = cell.distSq();
+          if (d < nearest[label].distSq) {
+            nearest[label] = {cell.label, d};
+          }
         }
       }
     }

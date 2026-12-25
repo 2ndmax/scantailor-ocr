@@ -7,6 +7,7 @@
 #include <Despeckle.h>
 #include <Dpi.h>
 #include <NullTaskStatus.h>
+#include <TaskStatus.h>
 #include <filters/output/DespeckleState.h>
 #include <filters/output/DespeckleVisualization.h>
 
@@ -15,6 +16,9 @@
 #include <QStringList>
 #include <boost/test/unit_test.hpp>
 #include <cstdint>
+#include <exception>
+#include <thread>
+#include <vector>
 
 namespace Tests {
 using namespace imageproc;
@@ -426,6 +430,210 @@ BOOST_AUTO_TEST_CASE(extreme_dpi_and_despeckle_level_do_not_overflow_or_oom) {
   image.fill(QRect(4, 4, 8, 8), BLACK);
   const BinaryImage result = Despeckle::despeckle(image, Dpi(200000000, 200000000), 54000000.0, NullTaskStatus());
   BOOST_CHECK(result.size() == QSize(32, 32));
+}
+
+// Reusing NearestSeedMap across Voronoi, keepNearestToKept(true) and multiple keepNearestToKept(false)
+// rounds must not leak stale seeds or distances from earlier rounds.
+BOOST_AUTO_TEST_CASE(consecutive_seed_map_rounds_do_not_leak_stale_seeds) {
+  // Build a chain of leader dots separated by tall thin walls that force Voronoi -> big -> multiple all rounds.
+  BinaryImage image(260, 25, WHITE);
+  image.fill(QRect(0, 6, 14, 14), BLACK);  // big seed on the left
+  for (int x = 26; x <= 230; x += 14) {
+    image.fill(QRect(x, 11, 3, 3), BLACK);  // leader dot (area 9 >= minArea at 300 dpi)
+  }
+  // Three separating bars positioned between dots so Voronoi, onlyBig and all rounds execute.
+  image.fill(QRect(62, 1, 2, 23), BLACK);
+  image.fill(QRect(118, 1, 2, 23), BLACK);
+  image.fill(QRect(174, 1, 2, 23), BLACK);
+  // Also add isolated specks far away on top and bottom edges so they stay CANDIDATE after every round.
+  image.fill(QRect(245, 0, 2, 2), BLACK);
+  image.fill(QRect(245, 23, 2, 2), BLACK);
+
+  const BinaryImage res = despeckled(image);
+  BOOST_CHECK(res.getPixel(245, 0) == WHITE);
+  BOOST_CHECK(res.getPixel(245, 23) == WHITE);
+
+  // Now shrink seed set drastically: page with NO big components at all, right after a big-seed run.
+  BinaryImage noBig(120, 40, WHITE);
+  noBig.fill(QRect(10, 10, 4, 4), BLACK);
+  noBig.fill(QRect(60, 20, 3, 3), BLACK);
+  noBig.fill(QRect(110, 35, 2, 2), BLACK);
+  const BinaryImage noBigRes = despeckled(noBig);
+  BOOST_CHECK(noBigRes == BinaryImage(120, 40, WHITE));
+
+  // Verify repeated identical calls on the same image produce identical pixels and speckle masks.
+  const BinaryImage second = despeckled(image);
+  BOOST_CHECK(second == res);
+}
+
+// Narrow images, border pixels, empty/full pages and widths straddling 32-bit word boundaries.
+BOOST_AUTO_TEST_CASE(borders_narrow_images_and_word_boundaries) {
+  const int narrowSizes[][2] = {{1, 1}, {1, 40}, {40, 1}, {2, 2}, {3, 5}};
+  for (const auto& sz : narrowSizes) {
+    const BinaryImage white(sz[0], sz[1], WHITE);
+    const BinaryImage black(sz[0], sz[1], BLACK);
+    BOOST_CHECK(despeckled(white) == white);
+    // At NORMAL/300 dpi, bigSize is 12 px: narrow images with a side >= 12 px stay black; smaller ones are removed.
+    const bool isBig = (sz[0] >= 12) || (sz[1] >= 12);
+    BOOST_CHECK(despeckled(black) == (isBig ? black : white));
+
+    // Single pixel at each corner of narrow/tiny images.
+    BinaryImage dot(sz[0], sz[1], WHITE);
+    dot.setPixel(0, 0, BLACK);
+    const BinaryImage dotRes = despeckled(dot);
+    BOOST_CHECK(dotRes == white);
+  }
+
+  // Test widths straddling 32-bit word boundaries with specks directly on all four borders.
+  const int widths[] = {31, 32, 33, 63, 64, 65, 127, 128, 129};
+  const int height = 37;
+  for (const int w : widths) {
+    const BinaryImage white(w, height, WHITE);
+    const BinaryImage black(w, height, BLACK);
+    BOOST_CHECK(despeckled(white) == white);
+    BOOST_CHECK(despeckled(black) == black);
+
+    BinaryImage borders(w, height, WHITE);
+    // Keep a big block in the middle so Voronoi/nearest rounds actually execute.
+    borders.fill(QRect(w / 2 - 6, height / 2 - 6, 12, 12), BLACK);
+    // 1-pixel specks on all four borders and corners (always < minArea at 300 dpi).
+    borders.setPixel(0, 0, BLACK);
+    borders.setPixel(w - 1, 0, BLACK);
+    borders.setPixel(0, height - 1, BLACK);
+    borders.setPixel(w - 1, height - 1, BLACK);
+    borders.setPixel(0, height / 2, BLACK);
+    borders.setPixel(w - 1, height / 2, BLACK);
+    borders.setPixel(w / 2, 0, BLACK);
+    borders.setPixel(w / 2, height - 1, BLACK);
+    // Word-boundary-straddling 2x2 kept speck right next to big block (leave right border pixel clear).
+    if (w >= 63) {
+      borders.fill(QRect(31, height / 2 - 1, 2, 2), BLACK);
+    }
+
+    const BinaryImage res = despeckled(borders);
+    BOOST_CHECK(res.getPixel(0, 0) == WHITE);
+    BOOST_CHECK(res.getPixel(w - 1, 0) == WHITE);
+    BOOST_CHECK(res.getPixel(0, height - 1) == WHITE);
+    BOOST_CHECK(res.getPixel(w - 1, height - 1) == WHITE);
+    BOOST_CHECK(res.getPixel(0, height / 2) == WHITE);
+    BOOST_CHECK(res.getPixel(w - 1, height / 2) == WHITE);
+    BOOST_CHECK(res.getPixel(w / 2, 0) == WHITE);
+    BOOST_CHECK(res.getPixel(w / 2, height - 1) == WHITE);
+    BOOST_CHECK(res.getPixel(w / 2, height / 2) == BLACK);
+  }
+}
+
+// Equidistant ties between a big parent and a non-big small parent (behind a wall of specks)
+// must preserve exact deterministic tie-breaking across all pixels of the candidate.
+BOOST_AUTO_TEST_CASE(equidistant_seed_ties_and_multiple_dpis_and_levels) {
+  // Symmetric two-seed configuration with candidate exactly midway in both X and Y.
+  BinaryImage sym(81, 81, WHITE);
+  // Left big block and right big block at exact same distance (20 px) from center 3x3 candidate.
+  sym.fill(QRect(5, 34, 14, 14), BLACK);
+  sym.fill(QRect(62, 34, 14, 14), BLACK);
+  sym.fill(QRect(39, 39, 3, 3), BLACK);
+  // Also place a small text-like line of blocks to exercise sitsLikeAMark and Voronoi tie-breaking.
+  sym.fill(QRect(39, 10, 3, 3), BLACK);
+  sym.fill(QRect(39, 68, 3, 3), BLACK);
+
+  const uint64_t expectedSymHash = pixelHash(despeckled(sym));
+  // Repeat across multiple DPIs and all discrete + slider levels to ensure determinism and no UB/overflow.
+  const double levels[] = {0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5};
+  const int dpis[] = {150, 300, 600};
+  const BinaryImage page = speckledPage(129, 97, 7);
+  for (const int dpiVal : dpis) {
+    const Dpi dpi(dpiVal, dpiVal);
+    for (const double lvl : levels) {
+      const BinaryImage r1 = Despeckle::despeckle(page, dpi, lvl, NullTaskStatus());
+      const BinaryImage r2 = Despeckle::despeckle(page, dpi, lvl, NullTaskStatus());
+      BOOST_CHECK(r1 == r2);
+    }
+    const BinaryImage e1 = Despeckle::despeckle(sym, dpi, Despeckle::CAUTIOUS, NullTaskStatus());
+    const BinaryImage e2 = Despeckle::despeckle(sym, dpi, Despeckle::NORMAL, NullTaskStatus());
+    const BinaryImage e3 = Despeckle::despeckle(sym, dpi, Despeckle::AGGRESSIVE, NullTaskStatus());
+    BOOST_CHECK(e1 == Despeckle::despeckle(sym, dpi, 1.0, NullTaskStatus()));
+    BOOST_CHECK(e2 == Despeckle::despeckle(sym, dpi, 2.0, NullTaskStatus()));
+    BOOST_CHECK(e3 == Despeckle::despeckle(sym, dpi, 3.0, NullTaskStatus()));
+  }
+  BOOST_CHECK_EQUAL(pixelHash(despeckled(sym)), expectedSymHash);
+}
+
+// Cancellation during despeckling must throw cleanly and leave no shared state corrupted.
+BOOST_AUTO_TEST_CASE(cancellation_unwinds_cleanly) {
+  struct CancelAfterCalls : public TaskStatus {
+    explicit CancelAfterCalls(int limit) : remaining(limit) {}
+    mutable int remaining;
+    void cancel() override {}
+    bool isCancelled() const override { return remaining <= 0; }
+    void throwIfCancelled() const override {
+      if (remaining-- <= 0) {
+        throw std::runtime_error("cancelled");
+      }
+    }
+  };
+
+  const BinaryImage page = speckledPage(160, 120, 11);
+  for (int limit = 0; limit < 5; ++limit) {
+    BinaryImage copy(page);
+    CancelAfterCalls status(limit);
+    BOOST_CHECK_THROW(Despeckle::despeckleInPlace(copy, Dpi(300, 300), Despeckle::NORMAL, status), std::runtime_error);
+  }
+  // Subsequent uncancelled call must produce the exact same result as a fresh call.
+  BOOST_CHECK(despeckled(page) == Despeckle::despeckle(page, Dpi(300, 300), Despeckle::NORMAL, NullTaskStatus()));
+}
+
+// Multiple threads despeckling distinct pages concurrently must produce bit-exact results
+// and speckle masks identical to serial execution (no shared/global/thread-local state races).
+BOOST_AUTO_TEST_CASE(parallel_pages_match_serial_bit_exactly) {
+  constexpr int kNumPages = 4;
+  std::vector<BinaryImage> inputs;
+  std::vector<uint64_t> expectedOutputHashes;
+  std::vector<uint64_t> expectedSpeckleHashes;
+  const Dpi dpi(600, 600);
+  for (int i = 0; i < kNumPages; ++i) {
+    BinaryImage src = speckledPage(257 + i * 31, 193 + i * 17, uint32_t(100 + i));
+    const BinaryImage out = Despeckle::despeckle(src, dpi, Despeckle::NORMAL, NullTaskStatus());
+    BinaryImage speckles(src.size(), WHITE);
+    for (int y = 0; y < src.height(); ++y) {
+      for (int x = 0; x < src.width(); ++x) {
+        if ((src.getPixel(x, y) == BLACK) && (out.getPixel(x, y) == WHITE)) {
+          speckles.setPixel(x, y, BLACK);
+        }
+      }
+    }
+    inputs.push_back(src);
+    expectedOutputHashes.push_back(pixelHash(out));
+    expectedSpeckleHashes.push_back(pixelHash(speckles));
+  }
+
+  std::vector<uint64_t> actualOutputHashes(kNumPages, 0);
+  std::vector<uint64_t> actualSpeckleHashes(kNumPages, 0);
+  std::vector<std::thread> threads;
+  threads.reserve(kNumPages);
+  for (int i = 0; i < kNumPages; ++i) {
+    threads.emplace_back([&, i]() {
+      for (int rep = 0; rep < 3; ++rep) {
+        const BinaryImage out = Despeckle::despeckle(inputs[i], dpi, Despeckle::NORMAL, NullTaskStatus());
+        BinaryImage speckles(inputs[i].size(), WHITE);
+        for (int y = 0; y < inputs[i].height(); ++y) {
+          for (int x = 0; x < inputs[i].width(); ++x) {
+            if ((inputs[i].getPixel(x, y) == BLACK) && (out.getPixel(x, y) == WHITE)) {
+              speckles.setPixel(x, y, BLACK);
+            }
+          }
+        }
+        actualOutputHashes[i] = pixelHash(out);
+        actualSpeckleHashes[i] = pixelHash(speckles);
+      }
+    });
+  }
+  for (std::thread& t : threads) {
+    t.join();
+  }
+  for (int i = 0; i < kNumPages; ++i) {
+    BOOST_CHECK_EQUAL(actualOutputHashes[i], expectedOutputHashes[i]);
+    BOOST_CHECK_EQUAL(actualSpeckleHashes[i], expectedSpeckleHashes[i]);
+  }
 }
 
 BOOST_AUTO_TEST_SUITE_END()
