@@ -37,7 +37,15 @@ OutputImage detail::Processor::processWithoutDewarping(ZoneSet& pictureZones,
 
   applyEnhancementFilters(maybeNormalized);
 
-  if (m_renderParams.normalizeIllumination()) {
+  // Skip the normalized background estimate when nothing after this point can read it:
+  // - binary output only reads it for posterized color segmentation (colorText -> posterizeImage);
+  // - mixed output with binarization and without color normalization restores
+  //   m_initialOutsideBackgroundColor in completeMixedBinarization() before reading it.
+  const bool normalizedBackgroundUnused
+      = (m_renderParams.binaryOutput() && !(m_renderParams.needColorSegmentation() && m_renderParams.posterize()))
+        || (m_renderParams.mixedOutput() && m_renderParams.needBinarization()
+            && !m_renderParams.normalizeIlluminationColor());
+  if (m_renderParams.normalizeIllumination() && !normalizedBackgroundUnused) {
     m_outsideBackgroundColor
         = BackgroundColorCalculator::calcDominantBackgroundColor(maybeNormalized, m_geometry.outCropAreaInWorkingCs);
   }

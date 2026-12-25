@@ -1972,5 +1972,378 @@ BOOST_AUTO_TEST_CASE(detect_pictures_and_mixed_output_match_across_threads) {
   }
 }
 
+BOOST_AUTO_TEST_CASE(no_dewarping_background_color_paths_match_expected_colors) {
+  // Exercises every consumer/overwrite path of the normalized outside background color in
+  // processWithoutDewarping() on tinted pages whose original and normalized background colors
+  // differ strongly (170/140/110 or 170 vs. near-white ~250+).
+  const QRectF cornerZoneRect(-200, -200, 280, 280);
+  const QRectF wideContent(-200, -200, WIDTH + 400, HEIGHT + 400);
+
+  const auto makePage = [](const QRgb bgColor, const bool colorSource) {
+    QImage page(WIDTH, HEIGHT, QImage::Format_RGB32);
+    page.fill(bgColor);
+    for (int y = TEXT_RECT.top(); y <= TEXT_RECT.bottom(); ++y) {
+      if ((y / 6) % 3 != 0) {
+        continue;
+      }
+      for (int x = TEXT_RECT.left(); x <= TEXT_RECT.right(); ++x) {
+        if ((x / 5) % 2 == 0) {
+          page.setPixel(x, y, qRgb(0, 0, 0));
+        }
+      }
+    }
+    for (int y = COLORED_RECT.top(); y <= COLORED_RECT.bottom(); ++y) {
+      if ((y / 6) % 3 != 0) {
+        continue;
+      }
+      for (int x = COLORED_RECT.left(); x <= COLORED_RECT.right(); ++x) {
+        if ((x / 5) % 2 == 0) {
+          page.setPixel(x, y, colorSource ? qRgb(190, 20, 20) : qRgb(50, 50, 50));
+        }
+      }
+    }
+    for (int y = PICTURE_RECT.top(); y <= PICTURE_RECT.bottom(); ++y) {
+      for (int x = PICTURE_RECT.left(); x <= PICTURE_RECT.right(); ++x) {
+        const int v = 60 + (x - PICTURE_RECT.left()) * 140 / PICTURE_RECT.width();
+        page.setPixel(x, y, colorSource ? qRgb(v, 255 - v, 128) : qRgb(v, v, v));
+      }
+    }
+    // Isolated speckle inside the page for despeckle coverage.
+    for (int y = 320; y < 323; ++y) {
+      for (int x = 350; x < 353; ++x) {
+        page.setPixel(x, y, qRgb(0, 0, 0));
+      }
+    }
+    const Dpm dpm(DPI);
+    page.setDotsPerMeterX(dpm.horizontal());
+    page.setDotsPerMeterY(dpm.vertical());
+    return page;
+  };
+
+  struct BgCase {
+    const char* name;
+    ColorMode mode;
+    bool colorSource;
+    bool normBW;
+    bool normColor;
+    bool blackOnWhite;
+    FillingColor fillingColor;
+    bool segEnabled;
+    bool segPosterize;
+    bool segKmeans;
+    bool pagePosterize;
+    bool splitOutput;
+    SplittingMode splittingMode;
+    bool originalBackground;
+    double despeckleLevel;
+  };
+
+  const auto runCase = [&](const BgCase& c, imageproc::BinaryImage* autoMask, imageproc::BinaryImage* speckles) {
+    const QRgb rawBg = c.colorSource ? qRgb(170, 140, 110) : qRgb(170, 170, 170);
+    QImage page = makePage(rawBg, c.colorSource);
+    if (!c.blackOnWhite) {
+      // Simulate a real white-on-black scan so that after initFilterData() inverts it,
+      // the working page still has the tinted paper background and dark text.
+      page.invertPixels();
+    }
+    const PageId pageId(ImageId(QStringLiteral("bgpath.png")), PageId::SINGLE_PAGE);
+    auto settings = std::make_shared<Settings>();
+    Params params;
+    params.setOutputDpi(DPI);
+    params.setDespeckleLevel(c.despeckleLevel);
+    params.setBlackOnWhite(c.blackOnWhite);
+
+    ColorParams colorParams;
+    colorParams.setColorMode(c.mode);
+    BlackWhiteOptions bw = colorParams.blackWhiteOptions();
+    bw.setNormalizeIllumination(c.normBW);
+    auto& seg = bw.segmenter();
+    seg.enabled = c.segEnabled;
+    seg.posterize = c.segPosterize;
+    seg.kmeans = c.segKmeans;
+    seg.kmeansColors = 4;
+    seg.kmeansBlackFixed = true;
+    colorParams.setBlackWhiteOptions(bw);
+
+    const bool testMarginFill = (c.fillingColor != FILL_BACKGROUND)
+                                || (c.mode == MIXED && c.normBW && c.normColor && !c.originalBackground
+                                    && !(c.splitOutput && c.splittingMode == COLOR_FOREGROUND));
+
+    ColorCommonOptions common = colorParams.colorCommonOptions();
+    common.setNormalizeIllumination(c.normColor);
+    common.setFillingColor(c.fillingColor);
+    common.setFillMargins(testMarginFill);
+    common.setFillOffcut(true);
+    common.setFillOutsidePageBox(true);
+    ColorCommonOptions::PosterizationOptions post = common.getPosterizationOptions();
+    post.setEnabled(c.pagePosterize);
+    post.setLevel(4);
+    post.setNormalizationEnabled(true);
+    post.setForceBlackAndWhite(false);
+    common.setPosterizationOptions(post);
+    colorParams.setColorCommonOptions(common);
+    params.setColorParams(colorParams);
+
+    SplittingOptions split;
+    split.setSplitOutput(c.splitOutput);
+    split.setSplittingMode(c.splittingMode);
+    split.setOriginalBackgroundEnabled(c.originalBackground);
+    params.setSplittingOptions(split);
+
+    PictureShapeOptions shape;
+    shape.setPictureShape(OFF_SHAPE);
+    params.setPictureShapeOptions(shape);
+    settings->setParams(pageId, params);
+
+    const FilterData data(page);
+    ImageTransformation xform(data.xform());
+    xform.setPostRotation(15.0);
+    xform.postScaleToDpi(DPI);
+    const QRectF contentBox = testMarginFill ? QRectF(40, 40, WIDTH - 80, HEIGHT - 80) : wideContent;
+    const OutputGenerator generator(xform, QPolygonF(contentBox));
+
+    ZoneSet pictureZones;
+    if (c.mode == MIXED) {
+      PropertySet props;
+      props.locateOrCreate<PictureLayerProperty>()->setLayer(PictureLayerProperty::ZONEPAINTER2);
+      pictureZones.add(Zone(SerializableSpline(QPolygonF(cornerZoneRect)), props));
+    }
+
+    dewarping::DistortionModel model;
+    return generator.process(NullTaskStatus(), data, pictureZones, ZoneSet(), model, DepthPerception(), autoMask,
+                             speckles, nullptr, pageForRendering(settings, pageId, false));
+  };
+
+  const auto checkNearColor = [](const QRgb actual, const QRgb expected, const int tol) {
+    BOOST_CHECK_LE(std::abs(qRed(actual) - qRed(expected)), tol);
+    BOOST_CHECK_LE(std::abs(qGreen(actual) - qGreen(expected)), tol);
+    BOOST_CHECK_LE(std::abs(qBlue(actual) - qBlue(expected)), tol);
+  };
+
+  const BgCase cases[] = {
+      // BW without color segmentation (exercises A skip + B early release before despeckle)
+      {"bw_plain_norm_color", BLACK_AND_WHITE, true, true, false, true, FILL_BACKGROUND, false, false, false, false,
+       false, BLACK_AND_WHITE_FOREGROUND, false, 2.0},
+      {"bw_plain_norm_gray", BLACK_AND_WHITE, false, true, false, true, FILL_BACKGROUND, false, false, false, false,
+       false, BLACK_AND_WHITE_FOREGROUND, false, 2.0},
+      {"bw_plain_norm_inv", BLACK_AND_WHITE, true, true, false, false, FILL_WHITE, false, false, false, false, false,
+       BLACK_AND_WHITE_FOREGROUND, false, 2.0},
+      {"bw_plain_nonorm", BLACK_AND_WHITE, true, false, false, true, FILL_BLACK, false, false, false, false, false,
+       BLACK_AND_WHITE_FOREGROUND, false, 2.0},
+      // BW with color segmentation (B must NOT release maybeNormalized early)
+      {"bw_seg_norm_color", BLACK_AND_WHITE, true, true, false, true, FILL_BACKGROUND, true, false, false, false, false,
+       BLACK_AND_WHITE_FOREGROUND, false, 2.0},
+      {"bw_seg_norm_gray", BLACK_AND_WHITE, false, true, false, true, FILL_BACKGROUND, true, false, false, false, false,
+       BLACK_AND_WHITE_FOREGROUND, false, 2.0},
+      // BW with posterized color segmentation (A MUST keep normalized bg calculation)
+      {"bw_seg_post_norm_color", BLACK_AND_WHITE, true, true, false, true, FILL_BACKGROUND, true, true, false, true,
+       false, BLACK_AND_WHITE_FOREGROUND, false, 2.0},
+      {"bw_seg_post_norm_gray", BLACK_AND_WHITE, false, true, false, true, FILL_BACKGROUND, true, true, false, true,
+       false, BLACK_AND_WHITE_FOREGROUND, false, 2.0},
+      {"bw_seg_post_norm_inv", BLACK_AND_WHITE, true, true, false, false, FILL_BACKGROUND, true, true, false, true,
+       false, BLACK_AND_WHITE_FOREGROUND, false, 2.0},
+      // BW with K-means (posterize ignored in RenderParams -> A skips, B keeps maybeNormalized)
+      {"bw_seg_kmeans_norm_color", BLACK_AND_WHITE, true, true, false, true, FILL_BACKGROUND, true, true, true, true,
+       false, BLACK_AND_WHITE_FOREGROUND, false, 2.0},
+      {"bw_seg_kmeans_norm_gray", BLACK_AND_WHITE, false, true, false, true, FILL_BACKGROUND, true, true, true, true,
+       false, BLACK_AND_WHITE_FOREGROUND, false, 2.0},
+      // Mixed without original background (normColor=false skips A; normColor=true keeps normalized bg)
+      {"mixed_normbw_only_color", MIXED, true, true, false, true, FILL_BACKGROUND, false, false, false, false, false,
+       BLACK_AND_WHITE_FOREGROUND, false, 2.0},
+      {"mixed_normbw_only_gray", MIXED, false, true, false, true, FILL_BACKGROUND, false, false, false, false, false,
+       BLACK_AND_WHITE_FOREGROUND, false, 2.0},
+      {"mixed_normbw_only_inv", MIXED, true, true, false, false, FILL_BACKGROUND, false, false, false, false, false,
+       BLACK_AND_WHITE_FOREGROUND, false, 2.0},
+      {"mixed_normboth_bg_color", MIXED, true, true, true, true, FILL_BACKGROUND, false, false, false, false, false,
+       BLACK_AND_WHITE_FOREGROUND, false, 2.0},
+      {"mixed_normboth_white", MIXED, true, true, true, true, FILL_WHITE, false, false, false, false, false,
+       BLACK_AND_WHITE_FOREGROUND, false, 2.0},
+      {"mixed_normboth_black", MIXED, true, true, true, true, FILL_BLACK, false, false, false, false, false,
+       BLACK_AND_WHITE_FOREGROUND, false, 2.0},
+      {"mixed_normboth_seg_post", MIXED, true, true, true, true, FILL_BACKGROUND, true, true, false, true, false,
+       BLACK_AND_WHITE_FOREGROUND, false, 2.0},
+      {"mixed_normbw_only_seg_post", MIXED, true, true, false, true, FILL_BACKGROUND, true, true, false, true, false,
+       BLACK_AND_WHITE_FOREGROUND, false, 2.0},
+      // Mixed with original background (split output)
+      {"mixed_origbg_normbw_only", MIXED, true, true, false, true, FILL_BACKGROUND, false, false, false, false, true,
+       BLACK_AND_WHITE_FOREGROUND, true, 2.0},
+      {"mixed_origbg_normboth_bg", MIXED, true, true, true, true, FILL_BACKGROUND, false, false, false, false, true,
+       BLACK_AND_WHITE_FOREGROUND, true, 2.0},
+      {"mixed_origbg_normboth_bg_gray", MIXED, false, true, true, true, FILL_BACKGROUND, false, false, false, false,
+       true, BLACK_AND_WHITE_FOREGROUND, true, 2.0},
+      {"mixed_origbg_normboth_white", MIXED, true, true, true, true, FILL_WHITE, false, false, false, false, true,
+       BLACK_AND_WHITE_FOREGROUND, true, 2.0},
+      {"mixed_origbg_normboth_black", MIXED, true, true, true, true, FILL_BLACK, false, false, false, false, true,
+       BLACK_AND_WHITE_FOREGROUND, true, 2.0},
+      {"mixed_origbg_normboth_inv", MIXED, true, true, true, false, FILL_BACKGROUND, false, false, false, false, true,
+       BLACK_AND_WHITE_FOREGROUND, true, 2.0},
+      // Mixed COLOR_FOREGROUND split output (!needBinarization())
+      // RenderParams enables normalizeIlluminationColor in MIXED mode only when normBW is also true.
+      {"mixed_colorfg_norm_bg", MIXED, true, true, true, true, FILL_BACKGROUND, false, false, false, false, true,
+       COLOR_FOREGROUND, false, 0.0},
+      {"mixed_colorfg_nonorm_bg", MIXED, true, false, false, true, FILL_BACKGROUND, false, false, false, false, true,
+       COLOR_FOREGROUND, false, 0.0},
+      {"mixed_colorfg_norm_white", MIXED, true, true, true, true, FILL_WHITE, false, false, false, false, true,
+       COLOR_FOREGROUND, false, 0.0},
+      // Color mode (COLOR_GRAYSCALE)
+      {"color_norm_bg_color", COLOR_GRAYSCALE, true, false, true, true, FILL_BACKGROUND, false, false, false, false,
+       false, BLACK_AND_WHITE_FOREGROUND, false, 0.0},
+      {"color_norm_bg_gray", COLOR_GRAYSCALE, false, false, true, true, FILL_BACKGROUND, false, false, false, false,
+       false, BLACK_AND_WHITE_FOREGROUND, false, 0.0},
+      {"color_nonorm_bg_color", COLOR_GRAYSCALE, true, false, false, true, FILL_BACKGROUND, false, false, false, false,
+       false, BLACK_AND_WHITE_FOREGROUND, false, 0.0},
+      {"color_norm_white", COLOR_GRAYSCALE, true, false, true, true, FILL_WHITE, false, false, false, false, false,
+       BLACK_AND_WHITE_FOREGROUND, false, 0.0},
+      {"color_norm_black", COLOR_GRAYSCALE, true, false, true, true, FILL_BLACK, false, false, false, false, false,
+       BLACK_AND_WHITE_FOREGROUND, false, 0.0},
+      {"color_norm_inv_bg", COLOR_GRAYSCALE, true, false, true, false, FILL_BACKGROUND, false, false, false, false,
+       false, BLACK_AND_WHITE_FOREGROUND, false, 0.0},
+      {"color_norm_post_bg", COLOR_GRAYSCALE, true, false, true, true, FILL_BACKGROUND, false, false, false, true,
+       false, BLACK_AND_WHITE_FOREGROUND, false, 0.0},
+  };
+
+  for (const BgCase& c : cases) {
+    BOOST_TEST_CONTEXT(c.name) {
+      imageproc::BinaryImage autoMask;
+      imageproc::BinaryImage speckles;
+      const OutputImage out
+          = runCase(c, c.mode == MIXED ? &autoMask : nullptr, c.despeckleLevel > 0.0 ? &speckles : nullptr);
+      BOOST_REQUIRE(!out.isNull());
+      const QImage img = out.toImage().convertToFormat(QImage::Format_RGB32);
+      const QRgb origBg = c.colorSource ? qRgb(170, 140, 110) : qRgb(170, 170, 170);
+      const QRgb corner = img.pixel(10, 10);
+
+      if (c.mode == BLACK_AND_WHITE) {
+        BOOST_CHECK_EQUAL(qGray(corner), c.blackOnWhite ? 255 : 0);
+        if (c.despeckleLevel > 0.0) {
+          BOOST_CHECK(!speckles.isNull());
+        }
+      } else if (c.mode == COLOR_GRAYSCALE) {
+        if (c.fillingColor == FILL_WHITE) {
+          BOOST_CHECK_EQUAL(qGray(corner), 255);
+        } else if (c.fillingColor == FILL_BLACK) {
+          BOOST_CHECK_EQUAL(qGray(corner), 0);
+        } else if (c.normColor) {
+          if (c.blackOnWhite) {
+            BOOST_CHECK_GE(qGray(corner), 220);
+          } else {
+            BOOST_CHECK_LE(qGray(corner), 35);
+          }
+        } else {
+          checkNearColor(corner, origBg, 15);
+        }
+      } else {
+        // MIXED
+        BOOST_CHECK(!autoMask.isNull());
+        if (c.splitOutput) {
+          BOOST_REQUIRE(out.hasSplitLayers());
+          BOOST_CHECK(!out.getForegroundImage().isNull());
+          BOOST_CHECK(!out.getBackgroundImage().isNull());
+        }
+        const bool needBinarization = !(c.splitOutput && c.splittingMode == COLOR_FOREGROUND);
+        if (c.fillingColor == FILL_WHITE) {
+          BOOST_CHECK_EQUAL(qGray(corner), 255);
+        } else if (c.fillingColor == FILL_BLACK) {
+          BOOST_CHECK_EQUAL(qGray(corner), 0);
+        } else if (!needBinarization) {
+          if (c.normColor) {
+            BOOST_CHECK_GE(qGray(corner), 220);
+          } else {
+            checkNearColor(corner, origBg, 15);
+          }
+        } else if (!c.normColor) {
+          // Restored original background color from m_initialOutsideBackgroundColor (05m).
+          const QRgb expected
+              = c.blackOnWhite ? origBg : qRgb(255 - qRed(origBg), 255 - qGreen(origBg), 255 - qBlue(origBg));
+          checkNearColor(corner, expected, 15);
+        } else if (c.originalBackground) {
+          if (c.blackOnWhite) {
+            BOOST_CHECK_GE(qGray(corner), 220);
+          } else {
+            BOOST_CHECK_LE(qGray(corner), 35);
+          }
+        } else {
+          // Without original background, decideOutsideBackgroundColor() forces white (inverted back if !bow).
+          BOOST_CHECK_EQUAL(qGray(corner), c.blackOnWhite ? 255 : 0);
+        }
+      }
+    }
+  }
+
+  // K-means must override seg.posterize in BW mode (producing identical output to posterize=false).
+  {
+    const BgCase withPost = {"km_post",
+                             BLACK_AND_WHITE,
+                             true,
+                             true,
+                             false,
+                             true,
+                             FILL_BACKGROUND,
+                             true,
+                             true,
+                             true,
+                             true,
+                             false,
+                             BLACK_AND_WHITE_FOREGROUND,
+                             false,
+                             2.0};
+    const BgCase withoutPost = {"km_nopost",
+                                BLACK_AND_WHITE,
+                                true,
+                                true,
+                                false,
+                                true,
+                                FILL_BACKGROUND,
+                                true,
+                                false,
+                                true,
+                                true,
+                                false,
+                                BLACK_AND_WHITE_FOREGROUND,
+                                false,
+                                2.0};
+    const QImage a = runCase(withPost, nullptr, nullptr).toImage();
+    const QImage b = runCase(withoutPost, nullptr, nullptr).toImage();
+    requireActivePixelsEqual(a, b, "bw_seg_kmeans_overrides_posterize");
+  }
+  // Posterized BW color segmentation must actually depend on the normalized background color:
+  // with normBW=true (near-white bg) the posterized output differs from normBW=false (dark tinted bg).
+  {
+    const BgCase normCase = {"post_norm",
+                             BLACK_AND_WHITE,
+                             true,
+                             true,
+                             false,
+                             true,
+                             FILL_BACKGROUND,
+                             true,
+                             true,
+                             false,
+                             true,
+                             false,
+                             BLACK_AND_WHITE_FOREGROUND,
+                             false,
+                             0.0};
+    const BgCase noNormCase = {"post_nonorm",
+                               BLACK_AND_WHITE,
+                               true,
+                               false,
+                               false,
+                               true,
+                               FILL_BACKGROUND,
+                               true,
+                               true,
+                               false,
+                               true,
+                               false,
+                               BLACK_AND_WHITE_FOREGROUND,
+                               false,
+                               0.0};
+    const QImage normImg = runCase(normCase, nullptr, nullptr).toImage();
+    const QImage noNormImg = runCase(noNormCase, nullptr, nullptr).toImage();
+    BOOST_CHECK(normImg != noNormImg);
+  }
+}
+
 BOOST_AUTO_TEST_SUITE_END()
 }  // namespace Tests
