@@ -7,18 +7,22 @@
 
 #include <BinaryImage.h>
 #include <Constants.h>
+#include <DebugImages.h>
 #include <DefaultParams.h>
 #include <DistortionModel.h>
 #include <Dpi.h>
 #include <Dpm.h>
 #include <FileNameDisambiguator.h>
 #include <FilterData.h>
+#include <GrayImage.h>
 #include <ImageSizeLimit.h>
 #include <ImageTransformation.h>
 #include <NullTaskStatus.h>
 #include <OutputFileNameGenerator.h>
 #include <PageId.h>
+#include <PictureDetection.h>
 #include <PropertySet.h>
+#include <ThreadBudget.h>
 #include <filters/output/BlackWhiteOptions.h>
 #include <filters/output/ColorCommonOptions.h>
 #include <filters/output/ColorParams.h>
@@ -51,10 +55,13 @@
 #include <QTemporaryDir>
 #include <boost/test/unit_test.hpp>
 #include <cmath>
+#include <cstdint>
+#include <cstring>
 #include <memory>
 #include <optional>
 #include <set>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 
 namespace Tests {
@@ -170,6 +177,7 @@ struct Run {
   bool splitOutput = false;
   double despeckleLevel = 0.0;
   PictureShape pictureShape = OFF_SHAPE;
+  bool higherSearchSensitivity = false;
   // Only set when a test asks, so BlackWhiteOptions and ColorCommonOptions keep their own defaults.
   std::optional<bool> normalizeIlluminationBW;
   std::optional<bool> normalizeIlluminationColor;
@@ -179,6 +187,7 @@ struct Run {
   // Receives the images the generator writes as a side effect, if set.
   imageproc::BinaryImage* autoPictureMask = nullptr;
   imageproc::BinaryImage* specklesImage = nullptr;
+  ZoneSet* resultingPictureZones = nullptr;
   std::shared_ptr<Settings>* settingsOut = nullptr;
 };
 
@@ -225,6 +234,7 @@ OutputImage generate(const Run& run) {
   // detection. Individual tests opt into the automatic shapes.
   PictureShapeOptions shapeOptions;
   shapeOptions.setPictureShape(run.pictureShape);
+  shapeOptions.setHigherSearchSensitivity(run.higherSearchSensitivity);
   params.setPictureShapeOptions(shapeOptions);
   SplittingOptions splittingOptions;
   splittingOptions.setSplitOutput(run.splitOutput);
@@ -288,6 +298,9 @@ OutputImage generate(const Run& run) {
   }
   if (run.resultingModel) {
     *run.resultingModel = distortionModel;
+  }
+  if (run.resultingPictureZones) {
+    *run.resultingPictureZones = pictureZones;
   }
   if (run.settingsOut) {
     *run.settingsOut = settings;
@@ -1755,6 +1768,205 @@ BOOST_AUTO_TEST_CASE(mixed_mode_restores_initial_background_color_for_unnormaliz
             BOOST_CHECK_GE(qGray(corner), 220);
           }
         }
+      }
+    }
+  }
+}
+
+namespace {
+class ScopedThreadLimit {
+ public:
+  explicit ScopedThreadLimit(const int maxThreads) : m_saved(ThreadBudget::maxThreads()) {
+    ThreadBudget::setMaxThreads(maxThreads);
+  }
+
+  ~ScopedThreadLimit() { ThreadBudget::setMaxThreads(m_saved); }
+
+  ScopedThreadLimit(const ScopedThreadLimit&) = delete;
+  ScopedThreadLimit& operator=(const ScopedThreadLimit&) = delete;
+
+ private:
+  int m_saved;
+};
+
+class RecordingDebugImages : public DebugImages {
+ public:
+  void add(const QImage& image,
+           const QString& label,
+           const std::function<QWidget*(const QImage&)>& /*imageViewFactory*/ = {}) override {
+    images.emplace_back(label, image.copy());
+  }
+
+  void add(const imageproc::BinaryImage& image,
+           const QString& label,
+           const std::function<QWidget*(const QImage&)>& /*imageViewFactory*/ = {}) override {
+    images.emplace_back(label, image.toQImage().copy());
+  }
+
+  bool empty() const override { return images.empty(); }
+
+  AutoRemovingFile retrieveNext(QString* /*label*/ = nullptr,
+                                std::function<QWidget*(const QImage&)>* /*imageViewFactory*/ = nullptr) override {
+    return AutoRemovingFile();
+  }
+
+  std::vector<std::pair<QString, QImage>> images;
+};
+
+void requireActivePixelsEqual(const QImage& expected, const QImage& actual, const char* context) {
+  BOOST_REQUIRE_MESSAGE(expected.size() == actual.size(), context << ": size mismatch");
+  BOOST_REQUIRE_MESSAGE(expected.format() == actual.format(), context << ": format mismatch");
+  if (expected.isNull()) {
+    return;
+  }
+  const int rowBytes
+      = (expected.format() == QImage::Format_Indexed8)
+            ? expected.width()
+            : (expected.format() == QImage::Format_Mono ? (expected.width() + 7) / 8 : expected.width() * 4);
+  for (int y = 0; y < expected.height(); ++y) {
+    const uchar* const expLine = expected.constScanLine(y);
+    const uchar* const actLine = actual.constScanLine(y);
+    if (expected.format() == QImage::Format_Mono) {
+      const int fullBytes = expected.width() / 8;
+      BOOST_REQUIRE_MESSAGE(std::memcmp(expLine, actLine, static_cast<size_t>(fullBytes)) == 0,
+                            context << ": mono row mismatch at y=" << y);
+      const int remBits = expected.width() & 7;
+      if (remBits > 0) {
+        const uint8_t mask = static_cast<uint8_t>(0xffu << (8 - remBits));
+        BOOST_REQUIRE_MESSAGE((expLine[fullBytes] & mask) == (actLine[fullBytes] & mask),
+                              context << ": mono tail mismatch at y=" << y);
+      }
+    } else if (std::memcmp(expLine, actLine, static_cast<size_t>(rowBytes)) != 0) {
+      BOOST_FAIL(context << ": pixel mismatch at y=" << y);
+    }
+  }
+}
+
+QImage makePictureAndTextPage(const int width, const int height) {
+  QImage page(width, height, QImage::Format_RGB32);
+  page.fill(qRgb(248, 248, 245));
+  uint32_t state = 0x9e3779b9u;
+  auto next = [&state](int range) {
+    state = state * 1664525u + 1013904223u;
+    return static_cast<int>((state >> 8) % static_cast<uint32_t>(range));
+  };
+
+  // Text-like dark strokes across the upper portion.
+  QPainter painter(&page);
+  for (int y = 30; y + 20 < 230; y += 36) {
+    for (int x = 40; x < width - 50;) {
+      const int lw = 7 + next(11);
+      painter.fillRect(x, y + next(3), lw, 16 + next(5), QColor(20, 20, 20));
+      x += lw + 4 + ((next(6) == 0) ? 14 : 0);
+    }
+  }
+  painter.end();
+
+  // Textured continuous-tone photo region in the middle so detectPictures finds real content.
+  const QRect photoRect(50, 260, width - 100, height - 340);
+  for (int y = photoRect.top(); y <= photoRect.bottom(); ++y) {
+    auto* const line = reinterpret_cast<QRgb*>(page.scanLine(y));
+    for (int x = photoRect.left(); x <= photoRect.right(); ++x) {
+      const double base = 110.0 + 65.0 * std::sin(x / 31.0) * std::cos(y / 23.0) + 28.0 * std::sin((x + y) / 73.0);
+      const int v = qBound(0, static_cast<int>(base) + next(41) - 20, 255);
+      line[x] = qRgb(v, qBound(0, v - 10, 255), qBound(0, v + 5, 255));
+    }
+  }
+
+  const Dpm dpm(DPI);
+  page.setDotsPerMeterX(dpm.horizontal());
+  page.setDotsPerMeterY(dpm.vertical());
+  return page;
+}
+
+std::vector<QPolygonF> zonePolygons(const ZoneSet& zones) {
+  std::vector<QPolygonF> polys;
+  for (const Zone& zone : zones) {
+    polys.push_back(zone.spline().toPolygon());
+  }
+  return polys;
+}
+}  // namespace
+
+BOOST_AUTO_TEST_CASE(detect_pictures_and_mixed_output_match_across_threads) {
+  const QImage page = makePictureAndTextPage(600, 800);
+  const imageproc::GrayImage gray300(page);
+
+  for (const bool higherSens : {false, true}) {
+    RecordingDebugImages dbg1;
+    RecordingDebugImages dbg4;
+    imageproc::GrayImage out1;
+    imageproc::GrayImage out4;
+    {
+      const ScopedThreadLimit limit1(1);
+      out1 = detectPictures(gray300, higherSens, NullTaskStatus(), &dbg1);
+    }
+    {
+      const ScopedThreadLimit limit4(4);
+      out4 = detectPictures(gray300, higherSens, NullTaskStatus(), &dbg4);
+    }
+
+    int picturePixels = 0;
+    for (int y = 0; y < out1.height(); ++y) {
+      const uint8_t* const line = out1.data() + static_cast<ptrdiff_t>(y) * out1.stride();
+      for (int x = 0; x < out1.width(); ++x) {
+        if (line[x] >= 48) {
+          ++picturePixels;
+        }
+      }
+    }
+    BOOST_CHECK_GT(picturePixels, 10000);
+
+    const size_t expectedDebugCount = higherSens ? 9u : 8u;
+    BOOST_REQUIRE_EQUAL(dbg1.images.size(), expectedDebugCount);
+    BOOST_REQUIRE_EQUAL(dbg4.images.size(), expectedDebugCount);
+    for (size_t i = 0; i < dbg1.images.size(); ++i) {
+      BOOST_CHECK_EQUAL(dbg1.images[i].first.toStdString(), dbg4.images[i].first.toStdString());
+      requireActivePixelsEqual(dbg1.images[i].second, dbg4.images[i].second, dbg1.images[i].first.toUtf8().constData());
+    }
+    requireActivePixelsEqual(out1.toQImage(), out4.toQImage(), "detectPictures_final");
+  }
+
+  for (const PictureShape shape : {FREE_SHAPE, RECTANGULAR_SHAPE}) {
+    for (const bool higherSens : {false, true}) {
+      imageproc::BinaryImage mask1;
+      imageproc::BinaryImage mask4;
+      ZoneSet zones1;
+      ZoneSet zones4;
+      Run run;
+      run.mode = MIXED;
+      run.page = page;
+      run.content = QRectF(0, 0, page.width(), page.height());
+      run.pictureShape = shape;
+      run.higherSearchSensitivity = higherSens;
+
+      OutputImage out1;
+      OutputImage out4;
+      {
+        const ScopedThreadLimit limit1(1);
+        run.autoPictureMask = &mask1;
+        run.resultingPictureZones = &zones1;
+        out1 = generate(run);
+      }
+      {
+        const ScopedThreadLimit limit4(4);
+        run.autoPictureMask = &mask4;
+        run.resultingPictureZones = &zones4;
+        out4 = generate(run);
+      }
+
+      BOOST_REQUIRE(mask1 == mask4);
+      requireActivePixelsEqual(out1.toImage(), out4.toImage(), "mixed_output");
+      const auto polys1 = zonePolygons(zones1);
+      const auto polys4 = zonePolygons(zones4);
+      BOOST_REQUIRE_EQUAL(polys1.size(), polys4.size());
+      for (size_t i = 0; i < polys1.size(); ++i) {
+        BOOST_CHECK(polys1[i] == polys4[i]);
+      }
+      if (shape == FREE_SHAPE) {
+        BOOST_CHECK_GT(mask1.countWhitePixels(), 10000);
+      } else {
+        BOOST_CHECK(!polys1.empty());
       }
     }
   }

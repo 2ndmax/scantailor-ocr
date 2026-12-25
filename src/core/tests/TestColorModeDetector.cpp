@@ -3,6 +3,7 @@
 
 #include <ColorModeDetector.h>
 #include <NullTaskStatus.h>
+#include <ThreadBudget.h>
 
 #include <QImage>
 #include <QPainter>
@@ -226,6 +227,81 @@ BOOST_AUTO_TEST_CASE(grayscale_photo_with_caption_triggers_text_outside_branch) 
   BOOST_CHECK(mode == ColorModeDetector::Mode::Mixed);
   BOOST_CHECK(ev.reason.contains(QStringLiteral("text_beside_picture")));
   BOOST_CHECK_GT(ev.textOutside, 0.0f);
+}
+
+BOOST_AUTO_TEST_CASE(color_mode_detection_matches_across_thread_counts) {
+  struct ScopedThreadLimit {
+    explicit ScopedThreadLimit(const int maxThreads) : saved(ThreadBudget::maxThreads()) {
+      ThreadBudget::setMaxThreads(maxThreads);
+    }
+    ~ScopedThreadLimit() { ThreadBudget::setMaxThreads(saved); }
+    int saved;
+  };
+
+  struct Case {
+    QImage page;
+    bool useZones;
+    ColorModeDetector::Mode expectedMode;
+  };
+
+  QImage textOnly = blankPage();
+  drawText(textOnly, 120, PAGE_HEIGHT - 120, QColor(20, 20, 20), 1);
+
+  QImage grayPhoto = blankPage();
+  drawText(grayPhoto, 120, 700, QColor(20, 20, 20), 2);
+  drawPicture(grayPhoto, QRect(160, 760, 900, 640), false, 3);
+  drawText(grayPhoto, 1450, PAGE_HEIGHT - 120, QColor(20, 20, 20), 4);
+
+  QImage colorPhoto = blankPage();
+  drawText(colorPhoto, 120, 700, QColor(20, 20, 20), 5);
+  drawPicture(colorPhoto, QRect(160, 760, 900, 640), true, 6);
+  drawText(colorPhoto, 1450, PAGE_HEIGHT - 120, QColor(20, 20, 20), 7);
+
+  QImage lightPhoto = blankPage();
+  drawText(lightPhoto, 120, 700, QColor(20, 20, 20), 9);
+  QImage photo = blankPage();
+  drawPicture(photo, photo.rect(), false, 10);
+  QPainter painter(&lightPhoto);
+  painter.setOpacity(0.6);
+  painter.drawImage(QRect(160, 760, 900, 640), photo, QRect(0, 0, 900, 640));
+  painter.end();
+  drawText(lightPhoto, 1450, PAGE_HEIGHT - 120, QColor(20, 20, 20), 11);
+
+  const Case cases[] = {
+      {textOnly, true, ColorModeDetector::Mode::BlackWhite},
+      {grayPhoto, true, ColorModeDetector::Mode::Mixed},
+      {colorPhoto, false, ColorModeDetector::Mode::Mixed},
+      {lightPhoto, true, ColorModeDetector::Mode::Mixed},
+  };
+
+  for (const Case& c : cases) {
+    ColorModeDetector::Options options;
+    options.usePictureZones = c.useZones;
+    ColorModeDetector::Evidence ev1;
+    ColorModeDetector::Evidence ev4;
+    ColorModeDetector::Mode m1;
+    ColorModeDetector::Mode m4;
+    {
+      const ScopedThreadLimit limit1(1);
+      m1 = ColorModeDetector::detect(c.page, options, NullTaskStatus(), &ev1);
+    }
+    {
+      const ScopedThreadLimit limit4(4);
+      m4 = ColorModeDetector::detect(c.page, options, NullTaskStatus(), &ev4);
+    }
+    BOOST_CHECK(m1 == c.expectedMode);
+    BOOST_CHECK(m1 == m4);
+    BOOST_CHECK_EQUAL(ev1.reason.toStdString(), ev4.reason.toStdString());
+    BOOST_CHECK_EQUAL(ev1.picturesMeasured, ev4.picturesMeasured);
+    BOOST_CHECK_EQUAL(ev1.pictureShare, ev4.pictureShare);
+    BOOST_CHECK_EQUAL(ev1.largestPicture, ev4.largestPicture);
+    BOOST_CHECK_EQUAL(ev1.largestPictureMean, ev4.largestPictureMean);
+    BOOST_CHECK_EQUAL(ev1.largestPictureStdDev, ev4.largestPictureStdDev);
+    BOOST_CHECK_EQUAL(ev1.largestPictureDark, ev4.largestPictureDark);
+    BOOST_CHECK_EQUAL(ev1.textOutside, ev4.textOutside);
+    BOOST_CHECK_EQUAL(ev1.colorInPictures, ev4.colorInPictures);
+    BOOST_CHECK_EQUAL(ev1.colorOutside, ev4.colorOutside);
+  }
 }
 
 BOOST_AUTO_TEST_SUITE_END()

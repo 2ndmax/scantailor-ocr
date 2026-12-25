@@ -6,12 +6,14 @@
 #include <algorithm>
 #include <cassert>
 #include <cmath>
+#include <cstddef>
 #include <stdexcept>
 #include <string>
 
 #include "BinaryImage.h"
 #include "GrayImage.h"
 #include "Grayscale.h"
+#include "ParallelFor.h"
 #include "RasterOp.h"
 
 namespace imageproc {
@@ -368,45 +370,51 @@ void spreadGray(GrayImage& dst, const GrayImage& src, QPoint start, int window) 
   constexpr bool horizontal = Direction == Axis::Horizontal;
   const int length = horizontal ? dst.width() : dst.height();
   const int lines = horizontal ? dst.height() : dst.width();
-  const int srcStep = horizontal ? 1 : src.stride();
-  const int dstStep = horizontal ? 1 : dst.stride();
-  const int srcPitch = horizontal ? src.stride() : 1;
-  const int dstPitch = horizontal ? dst.stride() : 1;
-  const uint8_t* input = src.data() + start.y() * src.stride() + start.x();
-  uint8_t* output = dst.data();
-  std::vector<uint8_t> extrema(2 * window - 1);
+  const ptrdiff_t srcStride = src.stride();
+  const ptrdiff_t dstStride = dst.stride();
+  const uint8_t* const input = src.data() + static_cast<ptrdiff_t>(start.y()) * srcStride + start.x();
+  uint8_t* const output = dst.data();
 
-  for (int line = 0; line < lines; ++line) {
-    const uint8_t* srcLine = input + line * srcPitch;
-    uint8_t* dstLine = output + line * dstPitch;
-    for (int first = 0; first < length; first += window) {
-      const int count = std::min(window, length - first);
-      const uint8_t* segment = srcLine + first * srcStep;
-      // All windows in this segment share pixel window - 1. Accumulate extrema
-      // outward from it, then combine the two ends of each window.
-      const int center = window - 1;
-      const uint8_t* middle = segment + center * srcStep;
-      const uint8_t* pixel = middle;
-      uint8_t value = *middle;
-      extrema[center] = value;
-      for (int i = center - 1; i >= 0; --i) {
-        pixel -= srcStep;
-        value = MinOrMax::select(value, *pixel);
-        extrema[i] = value;
-      }
-      pixel = middle;
-      value = extrema[center];
-      for (int i = 1; i < count; ++i) {
-        pixel += srcStep;
-        value = MinOrMax::select(value, *pixel);
-        extrema[center + i] = value;
-      }
-      uint8_t* target = dstLine + first * dstStep;
-      for (int i = 0; i < count; ++i) {
-        target[i * dstStep] = MinOrMax::select(extrema[i], extrema[center + i]);
+  parallelFor(lines, [=](const int lineBegin, const int lineEnd) {
+    const ptrdiff_t srcStep = horizontal ? 1 : srcStride;
+    const ptrdiff_t dstStep = horizontal ? 1 : dstStride;
+    const ptrdiff_t srcPitch = horizontal ? srcStride : 1;
+    const ptrdiff_t dstPitch = horizontal ? dstStride : 1;
+    // Each slice reuses its own scratch buffer across all assigned lines.
+    std::vector<uint8_t> extrema(static_cast<size_t>(window) * 2 - 1);
+
+    for (int line = lineBegin; line < lineEnd; ++line) {
+      const uint8_t* const srcLine = input + static_cast<ptrdiff_t>(line) * srcPitch;
+      uint8_t* const dstLine = output + static_cast<ptrdiff_t>(line) * dstPitch;
+      for (int first = 0; first < length; first += window) {
+        const int count = std::min(window, length - first);
+        const uint8_t* const segment = srcLine + static_cast<ptrdiff_t>(first) * srcStep;
+        // All windows in this segment share pixel window - 1. Accumulate extrema
+        // outward from it, then combine the two ends of each window.
+        const int center = window - 1;
+        const uint8_t* const middle = segment + static_cast<ptrdiff_t>(center) * srcStep;
+        const uint8_t* pixel = middle;
+        uint8_t value = *middle;
+        extrema[center] = value;
+        for (int i = center - 1; i >= 0; --i) {
+          pixel -= srcStep;
+          value = MinOrMax::select(value, *pixel);
+          extrema[i] = value;
+        }
+        pixel = middle;
+        value = extrema[center];
+        for (int i = 1; i < count; ++i) {
+          pixel += srcStep;
+          value = MinOrMax::select(value, *pixel);
+          extrema[center + i] = value;
+        }
+        uint8_t* const target = dstLine + static_cast<ptrdiff_t>(first) * dstStep;
+        for (int i = 0; i < count; ++i) {
+          target[static_cast<ptrdiff_t>(i) * dstStep] = MinOrMax::select(extrema[i], extrema[center + i]);
+        }
       }
     }
-  }
+  });
 }
 
 GrayImage extendGrayImage(const GrayImage& src, const QRect& dstArea, const uint8_t background) {
