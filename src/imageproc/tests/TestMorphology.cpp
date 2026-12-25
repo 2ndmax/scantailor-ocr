@@ -18,6 +18,7 @@
 #include <cstring>
 #include <random>
 #include <stdexcept>
+#include <string>
 #include <thread>
 #include <vector>
 
@@ -1162,6 +1163,501 @@ BOOST_AUTO_TEST_CASE(test_gray_morphology_parallel_path_uses_helper_threads,
   BOOST_CHECK_LT(minThreadsSeen.load(std::memory_order_relaxed), maxThreads);
   requireGrayImagesIdentical(serialErode, parallelErode);
   requireGrayImagesIdentical(serialDilate, parallelDilate);
+}
+
+namespace {
+struct SmoothingPatternDef {
+  const char* data;
+  int w;
+  int h;
+};
+
+constexpr SmoothingPatternDef kSmoothingPatterns[] = {
+    {"XXX -    ", 3, 3},
+    {"X ?X  X- X- X  X ?", 3, 6},
+    {"X ?X ?X  X- X- X- X  X ?X ?", 3, 9},
+    {"XX?XX?XX X+ X+ X+ XX XX?XX?", 3, 9},
+    {"XX?XX X+ X+ XX XX?", 3, 6},
+    {"   X+XXXX", 3, 3},
+};
+
+struct RotatedPattern {
+  std::vector<char> chars;
+  int w = 0;
+  int h = 0;
+};
+
+std::vector<RotatedPattern> buildAll24SmoothingPatterns() {
+  std::vector<RotatedPattern> out;
+  out.reserve(24);
+  for (const SmoothingPatternDef& p : kSmoothingPatterns) {
+    std::vector<char> cur(p.data, p.data + static_cast<size_t>(p.w) * p.h);
+    int curW = p.w;
+    int curH = p.h;
+    out.push_back({cur, curW, curH});
+    std::vector<char> next(cur.size());
+    for (int rot = 0; rot < 3; ++rot) {
+      const int nextW = curH;
+      const int nextH = curW;
+      for (int y = 0; y < curH; ++y) {
+        for (int x = 0; x < curW; ++x) {
+          next[static_cast<size_t>(x) * nextW + (curH - 1 - y)] = cur[static_cast<size_t>(y) * curW + x];
+        }
+      }
+      out.push_back({next, nextW, nextH});
+      cur.swap(next);
+      curW = nextW;
+      curH = nextH;
+    }
+  }
+  return out;
+}
+
+BinaryImage referenceHitMissMatch(const BinaryImage& src,
+                                  const BWColor srcSurroundings,
+                                  const std::vector<QPoint>& hits,
+                                  const std::vector<QPoint>& misses) {
+  if (src.isNull()) {
+    return BinaryImage();
+  }
+  const int w = src.width();
+  const int h = src.height();
+  BinaryImage dst(w, h, WHITE);
+  if (hits.empty() && misses.empty()) {
+    return dst;
+  }
+  const auto readPx = [&](const int sx, const int sy) {
+    if ((sx < 0) || (sx >= w) || (sy < 0) || (sy >= h)) {
+      return srcSurroundings;
+    }
+    return src.getPixel(sx, sy);
+  };
+  for (int y = 0; y < h; ++y) {
+    for (int x = 0; x < w; ++x) {
+      bool ok = true;
+      for (const QPoint& pt : hits) {
+        if (readPx(x + pt.x(), y + pt.y()) != BLACK) {
+          ok = false;
+          break;
+        }
+      }
+      if (ok) {
+        for (const QPoint& pt : misses) {
+          if (readPx(x + pt.x(), y + pt.y()) != WHITE) {
+            ok = false;
+            break;
+          }
+        }
+      }
+      if (ok) {
+        dst.setPixel(x, y, BLACK);
+      }
+    }
+  }
+  return dst;
+}
+
+BinaryImage referenceHitMissReplace(const BinaryImage& src,
+                                    const BWColor srcSurroundings,
+                                    const char* const pattern,
+                                    const int patternWidth,
+                                    const int patternHeight,
+                                    BinaryImage* outMatches = nullptr) {
+  if ((pattern == nullptr) || (patternWidth <= 0) || (patternHeight <= 0)) {
+    throw std::invalid_argument("referenceHitMissReplace: invalid pattern");
+  }
+  const size_t patternLen = static_cast<size_t>(patternWidth) * static_cast<size_t>(patternHeight);
+  const auto* const minusPos = static_cast<const char*>(std::memchr(pattern, '-', patternLen));
+  const auto* const plusPos = static_cast<const char*>(std::memchr(pattern, '+', patternLen));
+  const char* originPos = nullptr;
+  if (minusPos && plusPos) {
+    originPos = std::min(minusPos, plusPos);
+  } else if (minusPos) {
+    originPos = minusPos;
+  } else if (plusPos) {
+    originPos = plusPos;
+  } else {
+    if (outMatches) {
+      *outMatches = BinaryImage();
+    }
+    return src;
+  }
+
+  const QPoint origin(static_cast<int>((originPos - pattern) % patternWidth),
+                      static_cast<int>((originPos - pattern) / patternWidth));
+  std::vector<QPoint> hits;
+  std::vector<QPoint> misses;
+  std::vector<QPoint> w2b;
+  std::vector<QPoint> b2w;
+  const char* p = pattern;
+  for (int y = 0; y < patternHeight; ++y) {
+    for (int x = 0; x < patternWidth; ++x, ++p) {
+      switch (*p) {
+        case '-':
+          b2w.push_back(QPoint(x, y) - origin);
+          hits.push_back(QPoint(x, y) - origin);
+          break;
+        case 'X':
+          hits.push_back(QPoint(x, y) - origin);
+          break;
+        case '+':
+          w2b.push_back(QPoint(x, y) - origin);
+          misses.push_back(QPoint(x, y) - origin);
+          break;
+        case ' ':
+          misses.push_back(QPoint(x, y) - origin);
+          break;
+        case '?':
+          break;
+        default:
+          throw std::invalid_argument("referenceHitMissReplace: invalid char");
+      }
+    }
+  }
+
+  const BinaryImage matches = referenceHitMissMatch(src, srcSurroundings, hits, misses);
+  if (outMatches) {
+    *outMatches = matches;
+  }
+  if (src.isNull()) {
+    return src;
+  }
+  BinaryImage dst(src);
+  const int w = src.width();
+  const int h = src.height();
+  for (int y = 0; y < h; ++y) {
+    for (int x = 0; x < w; ++x) {
+      if (matches.getPixel(x, y) != BLACK) {
+        continue;
+      }
+      for (const QPoint& off : w2b) {
+        const int dx = x + off.x();
+        const int dy = y + off.y();
+        if ((dx >= 0) && (dx < w) && (dy >= 0) && (dy < h)) {
+          dst.setPixel(dx, dy, BLACK);
+        }
+      }
+    }
+  }
+  for (int y = 0; y < h; ++y) {
+    for (int x = 0; x < w; ++x) {
+      if (matches.getPixel(x, y) != BLACK) {
+        continue;
+      }
+      for (const QPoint& off : b2w) {
+        const int dx = x + off.x();
+        const int dy = y + off.y();
+        if ((dx >= 0) && (dx < w) && (dy >= 0) && (dy < h)) {
+          dst.setPixel(dx, dy, WHITE);
+        }
+      }
+    }
+  }
+  return dst;
+}
+
+void parsePatternToHitsMisses(const char* const pattern,
+                              const int w,
+                              const int h,
+                              const QPoint& origin,
+                              std::vector<QPoint>& hits,
+                              std::vector<QPoint>& misses) {
+  hits.clear();
+  misses.clear();
+  for (int y = 0; y < h; ++y) {
+    for (int x = 0; x < w; ++x) {
+      const char ch = pattern[static_cast<size_t>(y) * w + x];
+      if ((ch == 'X') || (ch == '-')) {
+        hits.push_back(QPoint(x, y) - origin);
+      } else if ((ch == ' ') || (ch == '+')) {
+        misses.push_back(QPoint(x, y) - origin);
+      }
+    }
+  }
+}
+
+void requireBinaryImagesEqual(const BinaryImage& expected, const BinaryImage& actual, const char* const label) {
+  BOOST_REQUIRE_MESSAGE(expected.isNull() == actual.isNull(), label << ": null mismatch");
+  if (expected.isNull()) {
+    return;
+  }
+  BOOST_REQUIRE_MESSAGE(expected.size() == actual.size(), label << ": size mismatch");
+  BOOST_REQUIRE_MESSAGE(expected == actual,
+                        label << ": pixel mismatch (w=" << expected.width() << " h=" << expected.height() << ")");
+}
+
+BinaryImage makeRandomBinary(const int width, const int height, const uint32_t seed, const double blackProb) {
+  BinaryImage img(width, height, WHITE);
+  std::mt19937 rng(seed);
+  std::uniform_real_distribution<double> dist(0.0, 1.0);
+  for (int y = 0; y < height; ++y) {
+    for (int x = 0; x < width; ++x) {
+      if (dist(rng) < blackProb) {
+        img.setPixel(x, y, BLACK);
+      }
+    }
+  }
+  return img;
+}
+
+BinaryImage makeFillBitsDirty(const BinaryImage& src, const bool setFillBits) {
+  BinaryImage img(src.size(), setFillBits ? BLACK : WHITE);
+  for (int y = 0; y < src.height(); ++y) {
+    for (int x = 0; x < src.width(); ++x) {
+      img.setPixel(x, y, src.getPixel(x, y));
+    }
+  }
+  return img;
+}
+
+BinaryImage makeSyntheticTextAndLines(const int width, const int height) {
+  BinaryImage img(width, height, WHITE);
+  // Thin diagonal, horizontal, vertical lines, plus isolated text dots and stepped edges.
+  for (int i = 0; i < std::min(width, height); ++i) {
+    img.setPixel(i, i, BLACK);
+    if (i + 1 < width) {
+      img.setPixel(i + 1, i, BLACK);
+    }
+    img.setPixel(width - 1 - i, i, BLACK);
+  }
+  for (int y = 0; y < height; y += 7) {
+    for (int x = 0; x < width; ++x) {
+      if (((x / 3) + y) % 5 != 0) {
+        img.setPixel(x, y, BLACK);
+      }
+      if ((y + 1 < height) && (x % 4 == 1)) {
+        img.setPixel(x, y + 1, BLACK);
+      }
+    }
+  }
+  for (int y = 2; y < height; y += 9) {
+    for (int x = 2; x < width; x += 11) {
+      img.setPixel(x, y, BLACK);
+      if ((x + 1 < width) && (y + 1 < height)) {
+        img.setPixel(x + 1, y, BLACK);
+        img.setPixel(x, y + 1, BLACK);
+      }
+    }
+  }
+  // Corners and border pixels.
+  img.setPixel(0, 0, BLACK);
+  img.setPixel(width - 1, 0, BLACK);
+  img.setPixel(0, height - 1, BLACK);
+  img.setPixel(width - 1, height - 1, BLACK);
+  return img;
+}
+}  // anonymous namespace
+
+BOOST_AUTO_TEST_CASE(test_hit_miss_24_steps_all_widths_heights_and_fill_bits) {
+  const std::vector<RotatedPattern> patterns = buildAll24SmoothingPatterns();
+  BOOST_REQUIRE_EQUAL(patterns.size(), 24u);
+
+  const int widths[] = {1, 2, 31, 32, 33, 63, 64, 65, 97, 173};
+  const int heights[] = {1, 2, 5, 8, 9, 13, 37};
+
+  auto checkSequence = [&](const BinaryImage& initial, const BWColor surroundings, const char* const label) {
+    BinaryImage ref = initial;
+    BinaryImage got = initial;
+    for (size_t step = 0; step < patterns.size(); ++step) {
+      const RotatedPattern& rp = patterns[step];
+      const size_t patLen = static_cast<size_t>(rp.w) * rp.h;
+      const auto* const minusPos = static_cast<const char*>(std::memchr(rp.chars.data(), '-', patLen));
+      const auto* const plusPos = static_cast<const char*>(std::memchr(rp.chars.data(), '+', patLen));
+      const char* const originPos = minusPos ? minusPos : plusPos;
+      const QPoint origin(static_cast<int>((originPos - rp.chars.data()) % rp.w),
+                          static_cast<int>((originPos - rp.chars.data()) / rp.w));
+
+      std::vector<QPoint> hits;
+      std::vector<QPoint> misses;
+      parsePatternToHitsMisses(rp.chars.data(), rp.w, rp.h, origin, hits, misses);
+
+      // Compare match maps on the exact unmodified input of this step.
+      const BinaryImage refMatch = referenceHitMissMatch(ref, surroundings, hits, misses);
+      const BinaryImage gotMatch = hitMissMatch(got, surroundings, hits, misses);
+      requireBinaryImagesEqual(refMatch, gotMatch, label);
+
+      // Compare replaced image after this step.
+      ref = referenceHitMissReplace(ref, surroundings, rp.chars.data(), rp.w, rp.h);
+      hitMissReplaceInPlace(got, surroundings, rp.chars.data(), rp.w, rp.h);
+      requireBinaryImagesEqual(ref, got, label);
+    }
+    requireBinaryImagesEqual(ref, got, label);
+  };
+
+  for (const int w : widths) {
+    for (const int h : heights) {
+      const uint32_t seed = static_cast<uint32_t>(w * 1009 + h * 97 + 17);
+      const BinaryImage rnd = makeRandomBinary(w, h, seed, 0.5);
+      checkSequence(rnd, WHITE, "random_50_white_bg");
+      checkSequence(makeFillBitsDirty(rnd, true), BLACK, "random_50_black_bg_dirty_fill");
+    }
+  }
+
+  // Empty, full, corners/borders, sparse/dense, synthetic text & lines.
+  for (const int w : {1, 31, 32, 33, 64, 65, 131}) {
+    const int h = (w == 1) ? 1 : 43;
+    checkSequence(BinaryImage(w, h, WHITE), WHITE, "all_white_white_bg");
+    checkSequence(BinaryImage(w, h, WHITE), BLACK, "all_white_black_bg");
+    checkSequence(BinaryImage(w, h, BLACK), WHITE, "all_black_white_bg");
+    checkSequence(BinaryImage(w, h, BLACK), BLACK, "all_black_black_bg");
+    checkSequence(makeFillBitsDirty(makeSyntheticTextAndLines(w, h), true), WHITE, "text_lines_dirty_fill");
+    checkSequence(makeRandomBinary(w, h, static_cast<uint32_t>(w * 37 + 5), 0.1), WHITE, "sparse_10");
+    checkSequence(makeRandomBinary(w, h, static_cast<uint32_t>(w * 37 + 9), 0.9), BLACK, "dense_90");
+  }
+}
+
+BOOST_AUTO_TEST_CASE(test_hit_miss_general_edge_cases_and_shared_input) {
+  const BinaryImage base = makeFillBitsDirty(makeRandomBinary(67, 45, 0xC0FFEE11u, 0.45), true);
+
+  // Overlapping replacements with both '+' and '-', multiple replacements, and both surroundings.
+  const char mixedPattern[]
+      = "X+? X"
+        "-+X -"
+        "? X+ ";
+  for (const BWColor bg : {WHITE, BLACK}) {
+    const BinaryImage ref = referenceHitMissReplace(base, bg, mixedPattern, 5, 3);
+    BinaryImage sharedCopy(base);
+    BinaryImage target(base);
+    hitMissReplaceInPlace(target, bg, mixedPattern, 5, 3);
+    requireBinaryImagesEqual(ref, target, "mixed_plus_minus");
+    requireBinaryImagesEqual(base, sharedCopy, "shared_input_untouched");
+  }
+
+  // Non-replacing pattern (no '+' or '-') must leave image untouched.
+  {
+    BinaryImage target(base);
+    hitMissReplaceInPlace(target, WHITE, "X ? X ", 3, 2);
+    requireBinaryImagesEqual(base, target, "non_replacing_pattern");
+  }
+
+  // Null image must remain null without throwing on valid pattern.
+  {
+    BinaryImage nullImg;
+    BOOST_CHECK(hitMissMatch(nullImg, WHITE, std::vector<QPoint>{QPoint(0, 0)}, std::vector<QPoint>{}).isNull());
+    hitMissReplaceInPlace(nullImg, WHITE, "X- ", 3, 1);
+    BOOST_CHECK(nullImg.isNull());
+  }
+
+  // Empty hits and misses returns all-white image.
+  {
+    const BinaryImage out = hitMissMatch(base, BLACK, std::vector<QPoint>{}, std::vector<QPoint>{});
+    requireBinaryImagesEqual(BinaryImage(base.size(), WHITE), out, "empty_hits_misses");
+  }
+
+  // Contradictory offset (same point in hits and misses) returns all-white.
+  {
+    const std::vector<QPoint> pts = {QPoint(1, 0)};
+    const BinaryImage out = hitMissMatch(base, WHITE, pts, pts);
+    requireBinaryImagesEqual(BinaryImage(base.size(), WHITE), out, "contradictory_hit_miss");
+  }
+
+  // Arbitrary origins (including outside pattern) and large horizontal offsets crossing multiple 32-bit words.
+  const char widePattern[]
+      = "X?  X"
+        "?X ? ";
+  for (const QPoint& origin : {QPoint(0, 0), QPoint(2, 1), QPoint(-5, 3), QPoint(40, -10)}) {
+    for (const BWColor bg : {WHITE, BLACK}) {
+      std::vector<QPoint> hits;
+      std::vector<QPoint> misses;
+      parsePatternToHitsMisses(widePattern, 5, 2, origin, hits, misses);
+      const BinaryImage ref = referenceHitMissMatch(base, bg, hits, misses);
+      const BinaryImage got = hitMissMatch(base, bg, widePattern, 5, 2, origin);
+      requireBinaryImagesEqual(ref, got, "arbitrary_origin");
+    }
+  }
+
+  // Large horizontal shift (> 32 pixels) and large vertical shift triggering ring fallback (> 32 rows).
+  {
+    const std::vector<QPoint> hits = {QPoint(-35, 0), QPoint(33, 0), QPoint(0, -1)};
+    const std::vector<QPoint> misses = {QPoint(32, 0), QPoint(-32, 0), QPoint(0, 1)};
+    for (const BWColor bg : {WHITE, BLACK}) {
+      const BinaryImage ref = referenceHitMissMatch(base, bg, hits, misses);
+      const BinaryImage got = hitMissMatch(base, bg, hits, misses);
+      requireBinaryImagesEqual(ref, got, "large_horizontal_shift");
+    }
+
+    std::string tallPattern(3 * 40, '?');
+    tallPattern[1] = 'X';
+    tallPattern[3 * 39 + 1] = '-';
+    for (const BWColor bg : {WHITE, BLACK}) {
+      const BinaryImage ref = referenceHitMissReplace(base, bg, tallPattern.data(), 3, 40);
+      BinaryImage got(base);
+      hitMissReplaceInPlace(got, bg, tallPattern.data(), 3, 40);
+      requireBinaryImagesEqual(ref, got, "tall_ring_fallback");
+    }
+  }
+
+  // Invalid characters still throw.
+  {
+    BinaryImage target(base);
+    BOOST_CHECK_THROW(hitMissMatch(base, WHITE, "X@ ", 3, 1, QPoint(0, 0)), std::invalid_argument);
+    BOOST_CHECK_THROW(hitMissReplaceInPlace(target, WHITE, "X-@ ", 4, 1), std::invalid_argument);
+  }
+}
+
+BOOST_AUTO_TEST_CASE(test_hit_miss_threads_and_concurrent_pages) {
+  const std::vector<RotatedPattern> patterns = buildAll24SmoothingPatterns();
+  const auto runAll24 = [&](BinaryImage& img) {
+    for (const RotatedPattern& rp : patterns) {
+      hitMissReplaceInPlace(img, WHITE, rp.chars.data(), rp.w, rp.h);
+    }
+  };
+
+  struct Job {
+    BinaryImage input;
+    BinaryImage ref;
+    BinaryImage out1;
+    BinaryImage out4;
+  };
+  std::vector<Job> jobs = {
+      {makeFillBitsDirty(makeRandomBinary(257, 193, 0x101u, 0.4), true), BinaryImage(), BinaryImage(), BinaryImage()},
+      {makeFillBitsDirty(makeSyntheticTextAndLines(319, 211), false), BinaryImage(), BinaryImage(), BinaryImage()},
+      {makeRandomBinary(65, 130, 0x303u, 0.5), BinaryImage(), BinaryImage(), BinaryImage()},
+      {makeRandomBinary(129, 7, 0x404u, 0.6), BinaryImage(), BinaryImage(), BinaryImage()},
+  };
+
+  for (Job& job : jobs) {
+    job.ref = job.input;
+    for (const RotatedPattern& rp : patterns) {
+      job.ref = referenceHitMissReplace(job.ref, WHITE, rp.chars.data(), rp.w, rp.h);
+    }
+  }
+
+  {
+    const ScopedThreadLimit limit1(1);
+    for (Job& job : jobs) {
+      job.out1 = job.input;
+      runAll24(job.out1);
+      requireBinaryImagesEqual(job.ref, job.out1, "1_thread_all24");
+    }
+  }
+
+  {
+    const ScopedThreadLimit limit4(4);
+    for (Job& job : jobs) {
+      job.out4 = job.input;
+      runAll24(job.out4);
+      requireBinaryImagesEqual(job.ref, job.out4, "4_threads_all24");
+    }
+
+    // Concurrent pages sharing the same ThreadBudget.
+    std::vector<BinaryImage> concurrent(jobs.size());
+    std::vector<std::thread> workers;
+    workers.reserve(jobs.size());
+    for (size_t i = 0; i < jobs.size(); ++i) {
+      workers.emplace_back([&, i] {
+        const ThreadBudget::TaskScope scope;
+        concurrent[i] = jobs[i].input;
+        runAll24(concurrent[i]);
+      });
+    }
+    for (std::thread& worker : workers) {
+      worker.join();
+    }
+    for (size_t i = 0; i < jobs.size(); ++i) {
+      requireBinaryImagesEqual(jobs[i].ref, concurrent[i], "concurrent_pages_all24");
+    }
+  }
 }
 
 BOOST_AUTO_TEST_SUITE_END()

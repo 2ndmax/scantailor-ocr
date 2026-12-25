@@ -181,12 +181,14 @@ struct Run {
   // Only set when a test asks, so BlackWhiteOptions and ColorCommonOptions keep their own defaults.
   std::optional<bool> normalizeIlluminationBW;
   std::optional<bool> normalizeIlluminationColor;
+  std::optional<bool> morphologicalSmoothing;
   std::optional<FillingColor> fillingColor;
   bool blackOnWhite = true;
   bool takeOverBlackOnWhite = true;
   // Receives the images the generator writes as a side effect, if set.
   imageproc::BinaryImage* autoPictureMask = nullptr;
   imageproc::BinaryImage* specklesImage = nullptr;
+  DebugImages* dbg = nullptr;
   ZoneSet* resultingPictureZones = nullptr;
   std::shared_ptr<Settings>* settingsOut = nullptr;
 };
@@ -214,6 +216,9 @@ OutputImage generate(const Run& run) {
   blackWhiteOptions.setUpperBound(run.upperBound);
   if (run.normalizeIlluminationBW) {
     blackWhiteOptions.setNormalizeIllumination(*run.normalizeIlluminationBW);
+  }
+  if (run.morphologicalSmoothing) {
+    blackWhiteOptions.setMorphologicalSmoothingEnabled(*run.morphologicalSmoothing);
   }
   if (run.kmeansColors > 0) {
     auto& segmenterOptions = blackWhiteOptions.segmenter();
@@ -291,7 +296,7 @@ OutputImage generate(const Run& run) {
     BOOST_REQUIRE(distortionModel.isValid());
   }
   OutputImage output = generator.process(NullTaskStatus(), data, pictureZones, run.fillZones, distortionModel,
-                                         DepthPerception(), run.autoPictureMask, run.specklesImage, nullptr,
+                                         DepthPerception(), run.autoPictureMask, run.specklesImage, run.dbg,
                                          pageForRendering(settings, pageId, run.takeOverBlackOnWhite));
   if (run.noModelFound) {
     *run.noModelFound = settings->getParams(pageId).dewarpingOptions().noModelFound();
@@ -2342,6 +2347,73 @@ BOOST_AUTO_TEST_CASE(no_dewarping_background_color_paths_match_expected_colors) 
     const QImage normImg = runCase(normCase, nullptr, nullptr).toImage();
     const QImage noNormImg = runCase(noNormCase, nullptr, nullptr).toImage();
     BOOST_CHECK(normImg != noNormImg);
+  }
+}
+
+BOOST_AUTO_TEST_CASE(morphological_smoothing_matches_across_threads_and_disables_cleanly) {
+  const auto findDebugImage = [](const RecordingDebugImages& dbg, const char* const name) -> const QImage* {
+    for (const auto& entry : dbg.images) {
+      if (entry.first == QLatin1String(name)) {
+        return &entry.second;
+      }
+    }
+    return nullptr;
+  };
+
+  for (const ColorMode mode : {BLACK_AND_WHITE, MIXED}) {
+    const QImage page = makePictureAndTextPage(600, 800);
+    RecordingDebugImages dbg1;
+    RecordingDebugImages dbg4;
+    RecordingDebugImages dbgOff;
+    imageproc::BinaryImage mask1;
+    imageproc::BinaryImage mask4;
+    imageproc::BinaryImage maskOff;
+
+    Run run;
+    run.mode = mode;
+    run.page = page;
+    run.content = QRectF(0, 0, page.width(), page.height());
+    run.pictureShape = (mode == MIXED) ? FREE_SHAPE : OFF_SHAPE;
+    run.morphologicalSmoothing = true;
+
+    OutputImage out1;
+    OutputImage out4;
+    OutputImage outOff;
+    {
+      const ScopedThreadLimit limit1(1);
+      run.autoPictureMask = (mode == MIXED) ? &mask1 : nullptr;
+      run.dbg = &dbg1;
+      out1 = generate(run);
+    }
+    {
+      const ScopedThreadLimit limit4(4);
+      run.autoPictureMask = (mode == MIXED) ? &mask4 : nullptr;
+      run.dbg = &dbg4;
+      out4 = generate(run);
+    }
+    {
+      const ScopedThreadLimit limit4(4);
+      run.morphologicalSmoothing = false;
+      run.autoPictureMask = (mode == MIXED) ? &maskOff : nullptr;
+      run.dbg = &dbgOff;
+      outOff = generate(run);
+    }
+
+    const QImage* const smoothed1 = findDebugImage(dbg1, "edges_smoothed");
+    const QImage* const smoothed4 = findDebugImage(dbg4, "edges_smoothed");
+    const QImage* const raw1 = findDebugImage(dbg1, "binarized_and_cropped");
+    BOOST_REQUIRE(smoothed1 != nullptr);
+    BOOST_REQUIRE(smoothed4 != nullptr);
+    BOOST_REQUIRE(raw1 != nullptr);
+    BOOST_CHECK(findDebugImage(dbgOff, "edges_smoothed") == nullptr);
+
+    requireActivePixelsEqual(*smoothed1, *smoothed4, "edges_smoothed_1_vs_4");
+    requireActivePixelsEqual(out1.toImage(), out4.toImage(), "output_1_vs_4");
+    BOOST_CHECK(*smoothed1 != *raw1);
+    if (mode == MIXED) {
+      BOOST_REQUIRE(mask1 == mask4);
+      BOOST_CHECK_GT(mask1.countWhitePixels(), 10000);
+    }
   }
 }
 
