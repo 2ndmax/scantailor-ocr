@@ -81,11 +81,14 @@ void findIirConstants(double* nP, double* nM, double* dP, double* dM, double* bd
 
 template <typename Src1It, typename Src2It, typename DstIt, typename FloatWriter>
 void save(int numItems, Src1It src1, Src2It src2, DstIt dst, int dstStride, FloatWriter writer) {
-  while (numItems-- != 0) {
+  for (int k = 0; k < numItems; ++k) {
     writer(*dst, static_cast<float>(*src1 + *src2));
-    ++src1;
-    ++src2;
-    dst += dstStride;
+    // Avoid stepping past the last element; strided column writes would leave the buffer.
+    if (k + 1 < numItems) {
+      ++src1;
+      ++src2;
+      dst += dstStride;
+    }
   }
 }
 
@@ -134,10 +137,13 @@ void gaussBlurPass1D(const int numLines,
           *vp += (nP[i] - bdP[i]) * initialP;
           *vm += (nM[i] - bdM[i]) * initialM;
         }
-        spP += inStep;
-        spM -= inStep;
-        ++vp;
-        --vm;
+        // Avoid stepping past either end of the line (strided reads or reverse pass).
+        if (k + 1 < lineLen) {
+          spP += inStep;
+          spM -= inStep;
+          ++vp;
+          --vm;
+        }
       }
 
       save(lineLen, valP.get(), valM.get(), OutIt(outBase + static_cast<ptrdiff_t>(l) * outLineStride), outStep,
