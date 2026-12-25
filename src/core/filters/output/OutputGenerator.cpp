@@ -264,8 +264,9 @@ OutputImage detail::Processor::processImpl(ZoneSet& pictureZones,
     return buildEmptyImage();
   }
 
-  m_outsideBackgroundColor = BackgroundColorCalculator::calcDominantBackgroundColor(
+  m_initialOutsideBackgroundColor = BackgroundColorCalculator::calcDominantBackgroundColor(
       m_images.colorOriginal ? m_images.inputOrigImage : m_images.inputGrayImage, m_geometry.outCropAreaInOriginalCs);
+  m_outsideBackgroundColor = m_initialOutsideBackgroundColor;
 
   if (m_options.dewarpingOptions.findsCurvesItself()
       || ((m_options.dewarpingOptions.dewarpingMode() == MANUAL) && distortionModel.isValid())) {
@@ -532,8 +533,9 @@ void detail::Processor::completeMixedBinarization(QImage& image,
   }
 
   if (!m_renderParams.normalizeIlluminationColor()) {
-    m_outsideBackgroundColor = BackgroundColorCalculator::calcDominantBackgroundColor(
-        m_images.colorOriginal ? m_images.inputOrigImage : m_images.inputGrayImage, m_geometry.outCropAreaInOriginalCs);
+    // Restore the original background color before unnormalizedImage(): illumination normalization
+    // in either processing path may have overwritten m_outsideBackgroundColor in the meantime.
+    m_outsideBackgroundColor = m_initialOutsideBackgroundColor;
     image = unnormalizedImage();
     applyEnhancementFilters(image);
     m_inputs.status.throwIfCancelled();

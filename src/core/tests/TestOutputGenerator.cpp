@@ -1650,5 +1650,115 @@ BOOST_AUTO_TEST_CASE(fine_grained_output_setters_preserve_concurrent_gui_edits) 
   BOOST_CHECK(!settings.getParams(pageId).isBlackOnWhite());
 }
 
+BOOST_AUTO_TEST_CASE(mixed_mode_restores_initial_background_color_for_unnormalized_image) {
+  // With BW illumination normalization enabled and color normalization disabled, the intermediate
+  // pass overwrites m_outsideBackgroundColor with the normalized background (near white).
+  // Rotating the page exposes pixels outside the original image bounds inside a corner picture
+  // zone, so completeMixedBinarization() must restore the original dominant background color before
+  // calling unnormalizedImage().
+  const QRectF cornerZoneRect(-200, -200, 280, 280);
+  const QRectF wideContent(-200, -200, WIDTH + 400, HEIGHT + 400);
+
+  const auto makeTintedPage = [](const QRgb bgColor) {
+    QImage page(WIDTH, HEIGHT, QImage::Format_RGB32);
+    page.fill(bgColor);
+    for (int y = TEXT_RECT.top(); y <= TEXT_RECT.bottom(); ++y) {
+      if ((y / 6) % 3 != 0) {
+        continue;
+      }
+      for (int x = TEXT_RECT.left(); x <= TEXT_RECT.right(); ++x) {
+        if ((x / 5) % 2 == 0) {
+          page.setPixel(x, y, qRgb(0, 0, 0));
+        }
+      }
+    }
+    for (int y = PICTURE_RECT.top(); y <= PICTURE_RECT.bottom(); ++y) {
+      for (int x = PICTURE_RECT.left(); x <= PICTURE_RECT.right(); ++x) {
+        const int v = 60 + (x - PICTURE_RECT.left()) * 140 / PICTURE_RECT.width();
+        page.setPixel(x, y, qRgb(v, v, v));
+      }
+    }
+    const Dpm dpm(DPI);
+    page.setDotsPerMeterX(dpm.horizontal());
+    page.setDotsPerMeterY(dpm.vertical());
+    return page;
+  };
+
+  for (const bool colorSource : {true, false}) {
+    const QRgb bgColor = colorSource ? qRgb(170, 140, 110) : qRgb(170, 170, 170);
+    const QImage page = makeTintedPage(bgColor);
+    for (const bool dewarping : {false, true}) {
+      for (const bool normalizeColor : {false, true}) {
+        BOOST_TEST_CONTEXT("colorSource=" << colorSource << " dewarping=" << dewarping
+                                          << " normalizeColor=" << normalizeColor) {
+          // Use a page-local Settings setup with a corner picture zone covering the rotated edge.
+          const PageId pageId(ImageId(QStringLiteral("tinted.png")), PageId::SINGLE_PAGE);
+          auto settings = std::make_shared<Settings>();
+          Params params;
+          params.setOutputDpi(DPI);
+          ColorParams colorParams;
+          colorParams.setColorMode(MIXED);
+          BlackWhiteOptions bw = colorParams.blackWhiteOptions();
+          bw.setNormalizeIllumination(true);
+          colorParams.setBlackWhiteOptions(bw);
+          ColorCommonOptions common = colorParams.colorCommonOptions();
+          common.setNormalizeIllumination(normalizeColor);
+          common.setFillMargins(false);
+          common.setFillOffcut(true);
+          common.setFillOutsidePageBox(true);
+          common.setFillingColor(FILL_BACKGROUND);
+          colorParams.setColorCommonOptions(common);
+          params.setColorParams(colorParams);
+          PictureShapeOptions shapeOptions;
+          shapeOptions.setPictureShape(OFF_SHAPE);
+          params.setPictureShapeOptions(shapeOptions);
+          if (dewarping) {
+            params.setDewarpingOptions(DewarpingOptions(MANUAL));
+          }
+          settings->setParams(pageId, params);
+
+          const FilterData data(page);
+          ImageTransformation xform(data.xform());
+          xform.setPostRotation(15.0);
+          xform.postScaleToDpi(DPI);
+          const OutputGenerator generator(xform, QPolygonF(wideContent));
+
+          PropertySet props;
+          props.locateOrCreate<PictureLayerProperty>()->setLayer(PictureLayerProperty::ZONEPAINTER2);
+          ZoneSet pictureZones;
+          pictureZones.add(Zone(SerializableSpline(QPolygonF(cornerZoneRect)), props));
+
+          dewarping::DistortionModel model;
+          if (dewarping) {
+            model = undistortedModel(QRectF(0, 0, WIDTH, HEIGHT));
+          }
+
+          const OutputImage output
+              = generator.process(NullTaskStatus(), data, pictureZones, ZoneSet(), model, DepthPerception(), nullptr,
+                                  nullptr, nullptr, pageForRendering(settings, pageId, true));
+          BOOST_REQUIRE(!output.isNull());
+          const QImage img = output.toImage().convertToFormat(QImage::Format_RGB32);
+
+          // The top-left corner of the rotated output is outside the original image bounds.
+          const QRgb corner = img.pixel(10, 10);
+          if (!normalizeColor) {
+            // Must keep the original tinted background (around 170/140/110 or 170), not the
+            // near-white intermediate normalized background (~250+).
+            BOOST_CHECK_LE(qRed(corner), qRed(bgColor) + 15);
+            BOOST_CHECK_GE(qRed(corner), qRed(bgColor) - 15);
+            BOOST_CHECK_LE(qGreen(corner), qGreen(bgColor) + 15);
+            BOOST_CHECK_GE(qGreen(corner), qGreen(bgColor) - 15);
+            BOOST_CHECK_LE(qBlue(corner), qBlue(bgColor) + 15);
+            BOOST_CHECK_GE(qBlue(corner), qBlue(bgColor) - 15);
+          } else {
+            // With color normalization enabled, the corner uses the normalized background.
+            BOOST_CHECK_GE(qGray(corner), 220);
+          }
+        }
+      }
+    }
+  }
+}
+
 BOOST_AUTO_TEST_SUITE_END()
 }  // namespace Tests

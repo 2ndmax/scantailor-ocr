@@ -255,6 +255,7 @@ class Processor {
   InputImages m_images;
 
   QColor m_outsideBackgroundColor;
+  QColor m_initialOutsideBackgroundColor;
 };
 }  // namespace detail
 }  // namespace output
