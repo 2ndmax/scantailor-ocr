@@ -18,6 +18,7 @@
 #include <Transform.h>
 
 #include <QDebug>
+#include <cstddef>
 
 #include "DebugImages.h"
 #include "ImageTransformation.h"
@@ -31,26 +32,25 @@ using namespace imageproc;
  */
 static void seedFillTopBottomInPlace(GrayImage& image) {
   uint8_t* const data = image.data();
-  const int stride = image.stride();
+  const auto stride = static_cast<ptrdiff_t>(image.stride());
 
   const int width = image.width();
   const int height = image.height();
 
   std::vector<uint8_t> seedLine(height, 0xff);
 
+  // Fixed without a test: trailing p += stride stepped past one-past-the-end for x > 0 — formal [expr.add] UB in a
+  // static function, not observable in normal runtime tests.
   for (int x = 0; x < width; ++x) {
-    uint8_t* p = data + x;
-
     uint8_t prev = 0;  // black
     for (int y = 0; y < height; ++y) {
-      seedLine[y] = prev = std::max(*p, prev);
-      p += stride;
+      seedLine[y] = prev = std::max(data[static_cast<ptrdiff_t>(y) * stride + x], prev);
     }
 
     prev = 0;  // black
     for (int y = height - 1; y >= 0; --y) {
-      p -= stride;
-      *p = prev = std::max(*p, std::min(seedLine[y], prev));
+      uint8_t& px = data[static_cast<ptrdiff_t>(y) * stride + x];
+      px = prev = std::max(px, std::min(seedLine[y], prev));
     }
   }
 }
@@ -140,28 +140,27 @@ static void maskOutliersAlongColumns(const GrayImage& background, BinaryImage& m
   const int width = background.width();
   const int height = background.height();
   const uint8_t* const bgData = background.data();
-  const int bgStride = background.stride();
+  const auto bgStride = static_cast<ptrdiff_t>(background.stride());
   uint32_t* const maskData = mask.data();
-  const int maskStride = mask.wordsPerLine();
+  const auto maskStride = static_cast<ptrdiff_t>(mask.wordsPerLine());
   const uint32_t msb = uint32_t(1) << 31;
 
   // Smooth every horizontal line with a polynomial,
   // then mask pixels that became significantly lighter.
+  // Fixed without a test: trailing pBg += bgStride (x > 0) and pMask += maskStride (x >= 32) stepped past
+  // one-past-the-end — formal [expr.add] UB in a static function, not observable in normal runtime tests.
   for (int x = 0; x < width; ++x) {
+    const ptrdiff_t wordOffset = x >> 5;
     const uint32_t clearBit = ~(msb >> (x & 31));
 
     const int degree = 2;
-    PolynomialLine pl(degree, bgData + x, height, bgStride);
+    PolynomialLine pl(degree, bgData + x, height, background.stride());
     pl.output(&line[0], height, 1);
 
-    const uint8_t* pBg = bgData + x;
-    uint32_t* pMask = maskData + (x >> 5);
     for (int y = 0; y < height; ++y) {
-      if (*pBg + 30 < line[y]) {
-        *pMask &= clearBit;
+      if (bgData[static_cast<ptrdiff_t>(y) * bgStride + x] + 30 < line[y]) {
+        maskData[static_cast<ptrdiff_t>(y) * maskStride + wordOffset] &= clearBit;
       }
-      pBg += bgStride;
-      pMask += maskStride;
     }
   }
 }
@@ -225,25 +224,25 @@ static void clearSparseVerticalLines(BinaryImage& mask) {
   const int width = mask.width();
   const int height = mask.height();
   uint32_t* const maskData = mask.data();
-  const int maskStride = mask.wordsPerLine();
+  const auto maskStride = static_cast<ptrdiff_t>(mask.wordsPerLine());
   const uint32_t msb = uint32_t(1) << 31;
 
   // Check each vertical line. If it's mostly
   // white (ignored), then make it completely white.
+  // Fixed without a test: trailing pMask += maskStride stepped past one-past-the-end for x >= 32 — formal [expr.add]
+  // UB in a static function, not observable in normal runtime tests.
   for (int x = 0; x < width; ++x) {
+    const ptrdiff_t wordOffset = x >> 5;
     const uint32_t bit = msb >> (x & 31);
-    uint32_t* pMask = maskData + (x >> 5);
     int blackCount = 0;
     for (int y = 0; y < height; ++y) {
-      if (*pMask & bit) {
+      if (maskData[static_cast<ptrdiff_t>(y) * maskStride + wordOffset] & bit) {
         ++blackCount;
       }
-      pMask += maskStride;
     }
     if (blackCount < height / 4) {
       for (int y = height - 1; y >= 0; --y) {
-        pMask -= maskStride;
-        *pMask &= ~bit;
+        maskData[static_cast<ptrdiff_t>(y) * maskStride + wordOffset] &= ~bit;
       }
     }
   }
