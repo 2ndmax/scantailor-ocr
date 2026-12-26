@@ -444,7 +444,7 @@ BOOST_AUTO_TEST_CASE(test_all_four_statuses_and_separate_permissions) {
   BOOST_CHECK(err.contains(QStringLiteral("--overwrite")));
   BOOST_CHECK(beforeProjCorrupt == snapshotTree(projTree));
   BOOST_CHECK(beforeExp == snapshotTree(exportDir));
-  BOOST_CHECK_EQUAL(readFileBytes(targetPdf), existingBytes);
+  BOOST_CHECK(readFileBytes(targetPdf) == existingBytes);
 
   // 4) Both --allow-outdated and --overwrite succeeds and clearly reports outdated/unverifiable counts.
   opts.allowOutdated = true;
@@ -632,7 +632,7 @@ BOOST_AUTO_TEST_CASE(test_collisions_and_protected_targets) {
   // Even with --overwrite, foreign files inside ALTO folder prevent replacement.
   opts.overwrite = true;
   BOOST_CHECK_EQUAL(CommandLineRun::exportOnly(opts, outStream, errStream, cancel), CommandLineRun::EXPORT_FAILED);
-  BOOST_CHECK_EQUAL(readFileBytes(keepFile), QByteArray("do not delete"));
+  BOOST_CHECK(readFileBytes(keepFile) == QByteArray("do not delete"));
 
   // Existing directory at PDF target path: refused even with --overwrite.
   err.clear();
@@ -650,7 +650,7 @@ BOOST_AUTO_TEST_CASE(test_collisions_and_protected_targets) {
   const QString fileAtAlto = QDir(dir.filePath("exports")).filePath("file_target_alto");
   BOOST_REQUIRE(Tests::writeFile(fileAtAlto, "keep me"));
   BOOST_CHECK_EQUAL(CommandLineRun::exportOnly(opts, outStream, errStream, cancel), CommandLineRun::EXPORT_FAILED);
-  BOOST_CHECK_EQUAL(readFileBytes(fileAtAlto), QByteArray("keep me"));
+  BOOST_CHECK(readFileBytes(fileAtAlto) == QByteArray("keep me"));
 
   // Report-file inside ALTO folder: refused as usage error.
   err.clear();
@@ -797,7 +797,7 @@ BOOST_AUTO_TEST_CASE(test_report_write_failure_returns_export_failed) {
       reportFile, QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ReadUser | QFileDevice::WriteUser);
   // Pre-existing report file is rejected before export without side effects.
   BOOST_CHECK_EQUAL(rc, CommandLineRun::USAGE_ERROR);
-  BOOST_CHECK_EQUAL(readFileBytes(reportFile), QByteArray("locked"));
+  BOOST_CHECK(readFileBytes(reportFile) == QByteArray("locked"));
   BOOST_CHECK(!QFileInfo::exists(QDir(opts.exportDir.value()).filePath("book.pdf")));
 }
 
@@ -837,7 +837,7 @@ BOOST_AUTO_TEST_CASE(test_existing_report_file_is_not_overwritten) {
 
   // Free PDF target + existing report: must reject before export without touching report or creating PDF.
   BOOST_CHECK_EQUAL(CommandLineRun::exportOnly(opts, outStream, errStream, cancel), CommandLineRun::USAGE_ERROR);
-  BOOST_CHECK_EQUAL(readFileBytes(reportFile), markerA);
+  BOOST_CHECK(readFileBytes(reportFile) == markerA);
   BOOST_CHECK(!QFileInfo::exists(QDir(exportDir).filePath("trial.pdf")));
 
   // Existing PDF target + existing report: must reject without touching either file.
@@ -849,16 +849,16 @@ BOOST_AUTO_TEST_CASE(test_existing_report_file_is_not_overwritten) {
   out.clear();
   err.clear();
   BOOST_CHECK_EQUAL(CommandLineRun::exportOnly(opts, outStream, errStream, cancel), CommandLineRun::USAGE_ERROR);
-  BOOST_CHECK_EQUAL(readFileBytes(reportFile), markerB);
-  BOOST_CHECK_EQUAL(readFileBytes(trialPdf), pdfMarker);
+  BOOST_CHECK(readFileBytes(reportFile) == markerB);
+  BOOST_CHECK(readFileBytes(trialPdf) == pdfMarker);
 
   // Even with --overwrite, an existing report file must not be overwritten.
   opts.overwrite = true;
   out.clear();
   err.clear();
   BOOST_CHECK_EQUAL(CommandLineRun::exportOnly(opts, outStream, errStream, cancel), CommandLineRun::USAGE_ERROR);
-  BOOST_CHECK_EQUAL(readFileBytes(reportFile), markerB);
-  BOOST_CHECK_EQUAL(readFileBytes(trialPdf), pdfMarker);
+  BOOST_CHECK(readFileBytes(reportFile) == markerB);
+  BOOST_CHECK(readFileBytes(trialPdf) == pdfMarker);
 
   BOOST_CHECK(beforeProj == snapshotTree(projTree));
 }
@@ -903,7 +903,7 @@ BOOST_AUTO_TEST_CASE(test_late_pdf_target_collision_is_rejected_without_overwrit
   const auto rc = CommandLineRun::exportOnly(opts, outStream, errStream, cancel);
   BOOST_REQUIRE(injected);
   BOOST_CHECK_EQUAL(rc, CommandLineRun::EXPORT_FAILED);
-  BOOST_CHECK_EQUAL(readFileBytes(trialPdf), lateMarker);
+  BOOST_CHECK(readFileBytes(trialPdf) == lateMarker);
   const QStringList entries = QDir(exportDir).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot);
   BOOST_CHECK(entries == QStringList{QStringLiteral("trial.pdf")});
   BOOST_CHECK(beforeProj == snapshotTree(projTree));
@@ -999,7 +999,7 @@ BOOST_AUTO_TEST_CASE(test_late_report_collision_on_success_and_error_paths) {
     const auto rc = CommandLineRun::exportOnly(opts, outStream, errStream, cancel);
     BOOST_REQUIRE(injected);
     BOOST_CHECK_EQUAL(rc, CommandLineRun::EXPORT_FAILED);
-    BOOST_CHECK_EQUAL(readFileBytes(reportFile), marker);
+    BOOST_CHECK(readFileBytes(reportFile) == marker);
     BOOST_CHECK(QFileInfo::exists(QDir(exportDir).filePath("trial.pdf")));
   }
 
@@ -1031,7 +1031,7 @@ BOOST_AUTO_TEST_CASE(test_late_report_collision_on_success_and_error_paths) {
     const auto rc = CommandLineRun::exportOnly(opts, outStream, errStream, cancel);
     BOOST_REQUIRE(injected);
     BOOST_CHECK_EQUAL(rc, CommandLineRun::CANCELLED);
-    BOOST_CHECK_EQUAL(readFileBytes(reportFile), marker);
+    BOOST_CHECK(readFileBytes(reportFile) == marker);
     BOOST_CHECK(!QFileInfo::exists(QDir(exportDir).filePath("trial.pdf")));
   }
 
@@ -1066,8 +1066,8 @@ BOOST_AUTO_TEST_CASE(test_late_report_collision_on_success_and_error_paths) {
     const auto rc = CommandLineRun::exportOnly(opts, outStream, errStream, cancel);
     BOOST_REQUIRE(injected);
     BOOST_CHECK_EQUAL(rc, CommandLineRun::EXPORT_FAILED);
-    BOOST_CHECK_EQUAL(readFileBytes(trialPdf), pdfMarker);
-    BOOST_CHECK_EQUAL(readFileBytes(reportFile), repMarker);
+    BOOST_CHECK(readFileBytes(trialPdf) == pdfMarker);
+    BOOST_CHECK(readFileBytes(reportFile) == repMarker);
     const QStringList entries = QDir(exportDir).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot);
     BOOST_CHECK(entries == QStringList{QStringLiteral("trial.pdf")});
   }
