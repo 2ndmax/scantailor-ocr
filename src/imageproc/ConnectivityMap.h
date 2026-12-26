@@ -237,19 +237,11 @@ class ConnectivityMap {
 
   void assignIds(Connectivity conn);
 
-  uint32_t initialTagging();
+  template <Connectivity Conn>
+  void assignIdsImpl();
 
   template <Connectivity Conn>
-  void spreadMinImpl();
-
-  static void processNeighbor(FastQueue<uint32_t*>& queue, uint32_t thisVal, uint32_t* neighbor);
-
-  template <Connectivity Conn>
-  void processQueue(FastQueue<uint32_t*>& queue);
-
-  void markUsedIds(std::vector<uint32_t>& usedMap) const;
-
-  void remapIds(const std::vector<uint32_t>& map);
+  void assignIdsFromBinary(const BinaryImage& image);
 
   static const uint32_t BACKGROUND;
   static const uint32_t UNTAGGED_FG;

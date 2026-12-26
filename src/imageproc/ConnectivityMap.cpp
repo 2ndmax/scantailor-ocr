@@ -4,6 +4,7 @@
 #include "ConnectivityMap.h"
 
 #include <QImage>
+#include <algorithm>
 #include <stdexcept>
 
 #include "BadAllocIfNull.h"
@@ -12,6 +13,124 @@
 #include "InfluenceMap.h"
 
 namespace imageproc {
+namespace {
+// Finds the representative root of x in a parent array where parent[i] <= i,
+// compressing visited nodes directly to the root.
+uint32_t findRoot(std::vector<uint32_t>& parent, uint32_t x) {
+  uint32_t root = parent[x];
+  if (root == x) {
+    return x;
+  }
+  while (parent[root] != root) {
+    root = parent[root];
+  }
+  while (x != root) {
+    const uint32_t next = parent[x];
+    parent[x] = root;
+    x = next;
+  }
+  return root;
+}
+
+// Merges the tree containing x2 with root r1, always attaching the larger root
+// under the smaller one. That keeps parent[i] <= i and makes every component's
+// root equal to its minimum provisional label (first pixel in raster order).
+uint32_t unionRoots(std::vector<uint32_t>& parent, const uint32_t r1, const uint32_t x2) {
+  const uint32_t r2 = findRoot(parent, x2);
+  if (r1 == r2) {
+    return r1;
+  }
+  if (r1 < r2) {
+    parent[r2] = r1;
+    return r1;
+  }
+  parent[r1] = r2;
+  return r2;
+}
+
+// Converts parent[] in place into a compact label lookup table 1..maxLabel
+// in ascending raster order of each component's first provisional label.
+// Precondition: parent[0] == 0 and parent[i] <= i for all i >= 1.
+uint32_t compactParents(std::vector<uint32_t>& parent, bool& anyRemapped) {
+  const size_t n = parent.size();
+  uint32_t nextLabel = 1;
+  anyRemapped = false;
+  for (size_t i = 1; i < n; ++i) {
+    const uint32_t p = parent[i];
+    const uint32_t mapped = (p == i) ? nextLabel++ : parent[p];
+    parent[i] = mapped;
+    if (mapped != i) {
+      anyRemapped = true;
+    }
+  }
+  return nextLabel - 1;
+}
+
+// Iterates over maximal horizontal foreground runs [xStart, xEnd] (inclusive)
+// in one MSB-first 32-bit-word BinaryImage row.
+template <typename Fn>
+void forEachBinaryRun(const uint32_t* src, const int width, Fn&& fn) {
+  const int numWords = (width + 31) >> 5;
+  const int lastWord = numWords - 1;
+  const int rem = width & 31;
+  const uint32_t lastMask = (rem == 0) ? ~uint32_t(0) : (~uint32_t(0) << (32 - rem));
+
+  auto readWord = [src, lastWord, lastMask](const int w) -> uint32_t {
+    const uint32_t val = src[w];
+    return (w == lastWord) ? (val & lastMask) : val;
+  };
+
+  int w = 0;
+  while (w < numWords) {
+    uint32_t word = readWord(w);
+    if (word == 0) {
+      ++w;
+      continue;
+    }
+    int bit = 0;
+    while (word != 0) {
+      const int zeroes = countMostSignificantZeroes(word);
+      bit += zeroes;
+      word <<= zeroes;
+      const int runStart = (w << 5) + bit;
+      const int ones = countMostSignificantZeroes(~word);
+      if (bit + ones < 32) {
+        fn(runStart, runStart + ones - 1);
+        bit += ones;
+        word <<= ones;
+      } else {
+        // Run reaches the end of word w; continue across subsequent words.
+        int endWord = w + 1;
+        while (endWord < numWords) {
+          const uint32_t nextWord = readWord(endWord);
+          if (nextWord != ~uint32_t(0)) {
+            if ((nextWord & (uint32_t(1) << 31)) == 0) {
+              fn(runStart, (endWord << 5) - 1);
+              w = endWord;
+              word = nextWord;
+              bit = 0;
+            } else {
+              const int leadOnes = countMostSignificantZeroes(~nextWord);
+              fn(runStart, (endWord << 5) + leadOnes - 1);
+              w = endWord;
+              word = nextWord << leadOnes;
+              bit = leadOnes;
+            }
+            break;
+          }
+          ++endWord;
+        }
+        if (endWord == numWords) {
+          fn(runStart, width - 1);
+          return;
+        }
+      }
+    }
+    ++w;
+  }
+}
+}  // namespace
+
 const uint32_t ConnectivityMap::BACKGROUND = ~uint32_t(0);
 const uint32_t ConnectivityMap::UNTAGGED_FG = BACKGROUND - 1;
 
@@ -39,28 +158,18 @@ ConnectivityMap::ConnectivityMap(const BinaryImage& image, const Connectivity co
   const int width = m_size.width();
   const int height = m_size.height();
 
-  m_data.resize(static_cast<size_t>(width + 2) * static_cast<size_t>(height + 2), BACKGROUND);
+  m_data.resize(static_cast<size_t>(width + 2) * static_cast<size_t>(height + 2), 0);
   m_stride = width + 2;
   m_plainData = &m_data[0] + 1 + m_stride;
 
-  uint32_t* dst = m_plainData;
-  const int dstStride = m_stride;
-
-  const uint32_t* src = image.data();
-  const int srcStride = image.wordsPerLine();
-
-  const uint32_t msb = uint32_t(1) << 31;
-  for (int y = 0; y < height; ++y) {
-    for (int x = 0; x < width; ++x) {
-      if (src[x >> 5] & (msb >> (x & 31))) {
-        dst[x] = UNTAGGED_FG;
-      }
-    }
-    src += srcStride;
-    dst += dstStride;
+  switch (conn) {
+    case CONN4:
+      assignIdsFromBinary<CONN4>(image);
+      break;
+    case CONN8:
+      assignIdsFromBinary<CONN8>(image);
+      break;
   }
-
-  assignIds(conn);
 }
 
 ConnectivityMap::ConnectivityMap(const ConnectivityMap& other)
@@ -271,164 +380,152 @@ void ConnectivityMap::copyFromInfluenceMap(const InfluenceMap& imap) {
 }
 
 void ConnectivityMap::assignIds(const Connectivity conn) {
-  const uint32_t numInitialTags = initialTagging();
-  std::vector<uint32_t> table(numInitialTags, 0);
-
   switch (conn) {
     case CONN4:
-      spreadMinImpl<CONN4>();
+      assignIdsImpl<CONN4>();
       break;
     case CONN8:
-      spreadMinImpl<CONN8>();
+      assignIdsImpl<CONN8>();
       break;
   }
-
-  markUsedIds(table);
-
-  uint32_t nextLabel = 1;
-  for (uint32_t i = 0; i < numInitialTags; ++i) {
-    if (table[i]) {
-      table[i] = nextLabel;
-      ++nextLabel;
-    }
-  }
-
-  remapIds(table);
-
-  m_maxLabel = nextLabel - 1;
-}
-
-/**
- * Tags every object pixel that has a non-object pixel to the left.
- */
-uint32_t ConnectivityMap::initialTagging() {
-  const int width = m_size.width();
-  const int height = m_size.height();
-
-  uint32_t nextLabel = 1;
-
-  uint32_t* line = m_plainData;
-  const int stride = m_stride;
-
-  for (int y = 0; y < height; ++y, line += stride) {
-    for (int x = 0; x < width; ++x) {
-      if ((line[x - 1] == BACKGROUND) && (line[x] == UNTAGGED_FG)) {
-        line[x] = nextLabel;
-        ++nextLabel;
-      }
-    }
-  }
-  return nextLabel - 1;
 }
 
 template <Connectivity Conn>
-void ConnectivityMap::spreadMinImpl() {
+void ConnectivityMap::assignIdsFromBinary(const BinaryImage& image) {
   const int width = m_size.width();
   const int height = m_size.height();
   const int stride = m_stride;
+  const int srcStride = image.wordsPerLine();
+  const uint32_t* srcBase = image.data();
 
+  std::vector<uint32_t> parent;
+  parent.reserve(std::min<size_t>(static_cast<size_t>(width) + 64, 16384));
+  parent.push_back(0);  // label 0 is background
+
+  // Pass 1: assign provisional run labels and union adjacent runs in the row above.
+  // Because m_data is zero-initialized, all 4 border lines and background pixels are already 0.
+  const uint32_t* srcLine = srcBase;
   uint32_t* line = m_plainData;
-  uint32_t* prevLine = m_plainData - stride;
-  // Top to bottom, left to right.
-  for (int y = 0; y < height; ++y, prevLine = line, line += stride) {
-    for (int x = 0; x < width; ++x) {
-      if (line[x] == BACKGROUND) {
-        continue;
-      }
-      if constexpr (Conn == CONN4) {
-        line[x] = std::min(prevLine[x], std::min(line[x - 1], line[x]));
-      } else {
-        line[x] = std::min(std::min(std::min(prevLine[x - 1], prevLine[x]), std::min(prevLine[x + 1], line[x - 1])),
-                           line[x]);
-      }
-    }
-  }
-
-  prevLine = line;
-  line -= stride;
-  FastQueue<uint32_t*> queue;
-
-  // Bottom to top, right to left.
-  for (int y = height - 1; y >= 0; --y, prevLine = line, line -= stride) {
-    for (int x = width - 1; x >= 0; --x) {
-      if (line[x] == BACKGROUND) {
-        continue;
-      }
-      const uint32_t newVal = [&]() {
-        if constexpr (Conn == CONN4) {
-          return std::min(line[x + 1], prevLine[x]);
-        } else {
-          return std::min(std::min(prevLine[x - 1], prevLine[x]), std::min(prevLine[x + 1], line[x + 1]));
+  const uint32_t* prevLine = m_plainData - stride;
+  for (int y = 0; y < height; ++y, srcLine += srcStride, prevLine = line, line += stride) {
+    forEachBinaryRun(srcLine, width, [&](const int xStart, const int xEnd) {
+      const int prevStart = (Conn == CONN4) ? xStart : (xStart - 1);
+      const int prevEnd = (Conn == CONN4) ? xEnd : (xEnd + 1);
+      uint32_t label = 0;
+      uint32_t lastPrev = 0;
+      for (int px = prevStart; px <= prevEnd; ++px) {
+        const uint32_t p = prevLine[px];
+        if (p == 0 || p == lastPrev) {
+          continue;
         }
-      }();
-      if (newVal >= line[x]) {
-        continue;
+        lastPrev = p;
+        if (label == 0) {
+          label = findRoot(parent, p);
+        } else {
+          label = unionRoots(parent, label, p);
+        }
       }
-      line[x] = newVal;
-      // Comparing newVal + 1 < neighbor + 1 turns BACKGROUND neighbors into 0 via overflow.
-      const uint32_t nvp1 = newVal + 1;
-      bool push = (nvp1 < line[x + 1] + 1) || (nvp1 < prevLine[x] + 1);
-      if constexpr (Conn == CONN8) {
-        push = push || (nvp1 < prevLine[x - 1] + 1) || (nvp1 < prevLine[x + 1] + 1);
+      if (label == 0) {
+        label = static_cast<uint32_t>(parent.size());
+        parent.push_back(label);
       }
-      if (push) {
-        queue.push(&line[x]);
-      }
-    }
+      std::fill_n(line + xStart, static_cast<size_t>(xEnd - xStart + 1), label);
+    });
   }
 
-  processQueue<Conn>(queue);
-}
+  bool anyRemapped = false;
+  m_maxLabel = compactParents(parent, anyRemapped);
+  if (m_maxLabel == 0 || !anyRemapped) {
+    return;
+  }
 
-void ConnectivityMap::processNeighbor(FastQueue<uint32_t*>& queue, const uint32_t thisVal, uint32_t* neighbor) {
-  if (thisVal + 1 < *neighbor + 1) {
-    *neighbor = thisVal;
-    queue.push(neighbor);
+  // Pass 2: remap each run to its final compact label.
+  srcLine = srcBase;
+  line = m_plainData;
+  for (int y = 0; y < height; ++y, srcLine += srcStride, line += stride) {
+    forEachBinaryRun(srcLine, width, [&](const int xStart, const int xEnd) {
+      const uint32_t oldLabel = line[xStart];
+      const uint32_t newLabel = parent[oldLabel];
+      if (newLabel != oldLabel) {
+        std::fill_n(line + xStart, static_cast<size_t>(xEnd - xStart + 1), newLabel);
+      }
+    });
   }
 }
 
 template <Connectivity Conn>
-void ConnectivityMap::processQueue(FastQueue<uint32_t*>& queue) {
-  const int s = m_stride;
-  const int offsets4[4] = {-s, 1, s, -1};
-  const int offsets8[8] = {-s, -s + 1, 1, s + 1, s, s - 1, -1, -s - 1};
-  const int* offsets = (Conn == CONN4) ? offsets4 : offsets8;
-  constexpr int nOffsets = (Conn == CONN4) ? 4 : 8;
-
-  while (!queue.empty()) {
-    uint32_t* p = queue.front();
-    queue.pop();
-    const uint32_t thisVal = *p;
-    for (int i = 0; i < nOffsets; ++i) {
-      processNeighbor(queue, thisVal, p + offsets[i]);
-    }
-  }
-}
-
-void ConnectivityMap::markUsedIds(std::vector<uint32_t>& usedMap) const {
+void ConnectivityMap::assignIdsImpl() {
   const int width = m_size.width();
   const int height = m_size.height();
   const int stride = m_stride;
 
-  const uint32_t* line = m_plainData;
-  // Top to bottom.
-  for (int y = 0; y < height; ++y, line += stride) {
-    // Left to right.
-    for (int x = 0; x < width; ++x) {
-      if (line[x] == BACKGROUND) {
-        continue;
+  // Convert padding lines from BACKGROUND to 0.
+  std::fill_n(m_data.data(), static_cast<size_t>(stride), uint32_t(0));
+  std::fill_n(m_data.data() + static_cast<size_t>(height + 1) * static_cast<size_t>(stride),
+              static_cast<size_t>(stride), uint32_t(0));
+
+  std::vector<uint32_t> parent;
+  parent.reserve(std::min<size_t>(static_cast<size_t>(width) + 64, 16384));
+  parent.push_back(0);  // label 0 is background
+
+  // Pass 1: convert BACKGROUND to 0, group foreground into runs, and union with row above.
+  uint32_t* line = m_plainData;
+  const uint32_t* prevLine = m_plainData - stride;
+  for (int y = 0; y < height; ++y, prevLine = line, line += stride) {
+    line[-1] = 0;
+    line[width] = 0;
+    int x = 0;
+    while (x < width) {
+      while (x < width && line[x] == BACKGROUND) {
+        line[x] = 0;
+        ++x;
       }
-      usedMap[line[x] - 1] = 1;
+      if (x >= width) {
+        break;
+      }
+      const int xStart = x;
+      while (x < width && line[x] != BACKGROUND) {
+        ++x;
+      }
+      const int xEnd = x - 1;
+      const int prevStart = (Conn == CONN4) ? xStart : (xStart - 1);
+      const int prevEnd = (Conn == CONN4) ? xEnd : (xEnd + 1);
+      uint32_t label = 0;
+      uint32_t lastPrev = 0;
+      for (int px = prevStart; px <= prevEnd; ++px) {
+        const uint32_t p = prevLine[px];
+        if (p == 0 || p == lastPrev) {
+          continue;
+        }
+        lastPrev = p;
+        if (label == 0) {
+          label = findRoot(parent, p);
+        } else {
+          label = unionRoots(parent, label, p);
+        }
+      }
+      if (label == 0) {
+        label = static_cast<uint32_t>(parent.size());
+        parent.push_back(label);
+      }
+      std::fill_n(line + xStart, static_cast<size_t>(xEnd - xStart + 1), label);
     }
   }
-}
 
-void ConnectivityMap::remapIds(const std::vector<uint32_t>& map) {
-  for (uint32_t& label : m_data) {
-    if (label == BACKGROUND) {
-      label = 0;
-    } else {
-      label = map[label - 1];
+  bool anyRemapped = false;
+  m_maxLabel = compactParents(parent, anyRemapped);
+  if (m_maxLabel == 0 || !anyRemapped) {
+    return;
+  }
+
+  // Pass 2: remap every non-zero pixel to its final compact label.
+  line = m_plainData;
+  for (int y = 0; y < height; ++y, line += stride) {
+    for (int x = 0; x < width; ++x) {
+      const uint32_t oldLabel = line[x];
+      if (oldLabel != 0) {
+        line[x] = parent[oldLabel];
+      }
     }
   }
 }

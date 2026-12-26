@@ -3,6 +3,7 @@ set(sources
     TestBinaryImage.cpp TestReduceThreshold.cpp
     TestSlicedHistogram.cpp
     TestConnCompEraser.cpp TestConnCompEraserExt.cpp
+    TestConnectivityMap.cpp
     TestDpi.cpp
     TestParallelFor.cpp
     TestGrayscale.cpp
