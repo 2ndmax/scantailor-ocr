@@ -334,8 +334,8 @@ def build_server(
         description=(
             "Inspect the read-only export status of a .ScanTailor project without processing, "
             "exporting, creating folders, writing probe files, or copying OCR language files. "
-            "Reports per-page status (up-to-date, missing, outdated, unverifiable), summary counts, "
-            "quality warnings, target paths, existing overwrite conflicts, project/image "
+            "Reports per-page status (up-to-date, missing, outdated, unverifiable), summary "
+            "counts, quality warnings, target paths, existing overwrite conflicts, project/image "
             "collisions, OCR prerequisites, and export readiness. The project path and any "
             "export_folder must lie inside an allowed folder."
         )
