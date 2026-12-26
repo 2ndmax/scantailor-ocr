@@ -8,7 +8,10 @@
 #include <QImage>
 #include <QSize>
 #include <Qt>
+#include <cstddef>
 #include <cstdint>
+#include <limits>
+#include <stdexcept>
 #include <unordered_set>
 #include <vector>
 
@@ -48,6 +51,32 @@ QImage visualizeLabels(const QSize size, const uint32_t bgRgba, ReadLabel readLa
     }
   }
   return dst;
+}
+
+struct PaddedMapSize {
+  int stride;
+  int paddedHeight;
+  size_t elementCount;
+};
+
+// Validates that width and height with the 1-pixel border on each side and
+// their padded product fit in int, matching the int strides, offsets, and
+// uint32_t labels used by ConnectivityMap.
+inline PaddedMapSize computePaddedMapSize(const int width, const int height) {
+  constexpr int kMaxInt = std::numeric_limits<int>::max();
+  if (width <= 0 || height <= 0) {
+    throw std::invalid_argument("ConnectivityMap: image dimensions must be positive");
+  }
+  if (width > kMaxInt - 2 || height > kMaxInt - 2) {
+    throw std::invalid_argument("ConnectivityMap: padded image dimensions overflow int");
+  }
+  const int stride = width + 2;
+  const int paddedHeight = height + 2;
+  if (stride > kMaxInt / paddedHeight) {
+    throw std::invalid_argument("ConnectivityMap: padded pixel count overflows int");
+  }
+  const size_t elementCount = static_cast<size_t>(stride) * static_cast<size_t>(paddedHeight);
+  return {stride, paddedHeight, elementCount};
 }
 }  // namespace detail
 
@@ -267,12 +296,10 @@ ConnectivityMap::ConnectivityMap(const QSize size, const T* src, const int srcSt
 
   const int width = size.width();
   const int height = size.height();
+  const detail::PaddedMapSize layout = detail::computePaddedMapSize(width, height);
 
-  // REVIEW-NOTE (2026-11): an image with about 2^31 padded pixels -> this size and the int strides and
-  // offsets below overflow. Not fixed because ImageSizeLimit keeps images below 600 million pixels, and
-  // widening only this size would leave the strides in int.
-  m_data.resize((width + 2) * (height + 2), BACKGROUND);
-  m_stride = width + 2;
+  m_data.resize(layout.elementCount, BACKGROUND);
+  m_stride = layout.stride;
   m_plainData = &m_data[0] + 1 + m_stride;
 
   uint32_t* dst = m_plainData;
@@ -284,8 +311,11 @@ ConnectivityMap::ConnectivityMap(const QSize size, const T* src, const int srcSt
         dst[x] = UNTAGGED_FG;
       }
     }
-    src += srcStride;
-    dst += dstStride;
+    // The source may have no trailing padding after its last row.
+    if (y + 1 < height) {
+      src += srcStride;
+      dst += dstStride;
+    }
   }
 
   assignIds(conn);

@@ -12,6 +12,7 @@
 #include <boost/test/unit_test.hpp>
 #include <cstdint>
 #include <deque>
+#include <limits>
 #include <random>
 #include <stdexcept>
 #include <unordered_set>
@@ -385,6 +386,103 @@ BOOST_AUTO_TEST_CASE(template_constructor_and_public_contract) {
   swap(assigned, empty);
   BOOST_CHECK_EQUAL(assigned.maxLabel(), 2u);
   BOOST_CHECK_EQUAL(empty.maxLabel(), 3u);
+}
+
+BOOST_AUTO_TEST_CASE(padded_size_bounds_and_overflow_rejection) {
+  constexpr int kMaxInt = std::numeric_limits<int>::max();
+  constexpr int kMinInt = std::numeric_limits<int>::min();
+
+  struct ValidCase {
+    int width;
+    int height;
+    int expectedStride;
+    int expectedPaddedHeight;
+    size_t expectedCount;
+  };
+  const ValidCase validCases[] = {
+      {1, 1, 3, 3, 9},
+      {39, 23, 41, 25, 1025},
+      {715827880, 1, 715827882, 3, 2147483646u},
+      {1, 715827880, 3, 715827882, 2147483646u},
+      {46338, 46338, 46340, 46340, 2147395600u},
+      {46339, 46338, 46341, 46340, 2147441940u},
+      {46340, 46337, 46342, 46339, 2147441938u},
+  };
+  for (const auto& c : validCases) {
+    const detail::PaddedMapSize layout = detail::computePaddedMapSize(c.width, c.height);
+    BOOST_CHECK_EQUAL(layout.stride, c.expectedStride);
+    BOOST_CHECK_EQUAL(layout.paddedHeight, c.expectedPaddedHeight);
+    BOOST_CHECK_EQUAL(layout.elementCount, c.expectedCount);
+  }
+
+  // Raw products of 46340x46338 and 46339x46339 fit in int, while padding pushes
+  // (width + 2) * (height + 2) past INT_MAX.
+  BOOST_CHECK_LE(static_cast<int64_t>(46340) * 46338, static_cast<int64_t>(kMaxInt));
+  BOOST_CHECK_LE(static_cast<int64_t>(46339) * 46339, static_cast<int64_t>(kMaxInt));
+
+  const QSize invalidSizes[] = {
+      QSize(0, 1),
+      QSize(1, 0),
+      QSize(-1, 5),
+      QSize(5, -1),
+      QSize(kMinInt, 1),
+      QSize(1, kMinInt),
+      QSize(kMaxInt, 1),
+      QSize(kMaxInt - 1, 1),
+      QSize(kMaxInt - 2, 1),
+      QSize(1, kMaxInt),
+      QSize(1, kMaxInt - 1),
+      QSize(1, kMaxInt - 2),
+      QSize(kMaxInt, kMaxInt),
+      QSize(715827881, 1),
+      QSize(1, 715827881),
+      QSize(46340, 46338),
+      QSize(46339, 46339),
+      QSize(65535, 65535),
+  };
+  for (const QSize& sz : invalidSizes) {
+    BOOST_CHECK_THROW(detail::computePaddedMapSize(sz.width(), sz.height()), std::invalid_argument);
+    if (!sz.isEmpty()) {
+      BOOST_CHECK_THROW(ConnectivityMap(sz, static_cast<const uint8_t*>(nullptr), 1, CONN4), std::invalid_argument);
+      BOOST_CHECK_THROW(ConnectivityMap(sz, static_cast<const uint8_t*>(nullptr), 1, CONN8), std::invalid_argument);
+      BOOST_CHECK_THROW(ConnectivityMap(sz, static_cast<const int*>(nullptr), 1, CONN4), std::invalid_argument);
+      BOOST_CHECK_THROW(static_cast<void>(ConnectivityMap(sz)), std::invalid_argument);
+    }
+  }
+
+  // Empty sizes return a null map without allocating or dereferencing src.
+  for (const QSize& sz : {QSize(), QSize(0, 5), QSize(5, 0), QSize(-3, 4), QSize(kMinInt, 1)}) {
+    const ConnectivityMap m(sz, static_cast<const uint8_t*>(nullptr), 1, CONN4);
+    BOOST_CHECK(m.size().isEmpty());
+    BOOST_CHECK_EQUAL(m.stride(), 0);
+    BOOST_CHECK_EQUAL(m.maxLabel(), 0u);
+    BOOST_CHECK(m.data() == nullptr);
+    BOOST_CHECK(m.paddedData() == nullptr);
+  }
+
+  // Small valid images (1x1 and non-packed rows with srcStride > width).
+  const uint8_t bgPixel = 0;
+  const uint8_t fgPixel = 1;
+  for (const Connectivity conn : {CONN4, CONN8}) {
+    const ConnectivityMap mBg(QSize(1, 1), &bgPixel, 1, conn);
+    checkExactMatch(mBg, referenceLabel(1, 1, conn, [](int, int) { return false; }));
+    const ConnectivityMap mFg(QSize(1, 1), &fgPixel, 1, conn);
+    checkExactMatch(mFg, referenceLabel(1, 1, conn, [](int, int) { return true; }));
+  }
+
+  constexpr int kSmallW = 5;
+  constexpr int kSmallH = 3;
+  constexpr int kSmallStride = 9;
+  // Only the gaps between rows are padded. The last row ends at the end of the buffer.
+  const uint8_t smallBuf[(kSmallH - 1) * kSmallStride + kSmallW] = {
+      1, 0, 0, 0, 1, 9, 9, 9, 9, 0, 1, 0, 1, 0, 9, 9, 9, 9, 0, 0, 1, 0, 0,
+  };
+  for (const Connectivity conn : {CONN4, CONN8}) {
+    const RefMap ref
+        = referenceLabel(kSmallW, kSmallH, conn, [&](int x, int y) { return smallBuf[y * kSmallStride + x] != 0; });
+    const ConnectivityMap m(QSize(kSmallW, kSmallH), smallBuf, kSmallStride, conn);
+    checkExactMatch(m, ref);
+  }
 }
 
 BOOST_AUTO_TEST_SUITE_END()
