@@ -34,6 +34,7 @@ if (-not $OutDir) { $OutDir = $ResultsDir }
 
 $ctx = Initialize-WslContext -RequireCoverageTools
 $buildDir = "$($ctx.BuildBase)/clang-coverage"
+$cliBin = "$buildDir/scantailor-ocr-cli"
 $covFlags = '-O1 -g -fprofile-instr-generate -fcoverage-mapping'
 $header = Get-WslHeader $ctx 'clang++ --version'
 
@@ -44,6 +45,12 @@ $intro = @(
 if ($SkipBuild) {
     if ((Get-WslOutput "-d $WslDistro --exec test -f `"$buildDir/CMakeCache.txt`"").Code -ne 0) {
         throw "$buildDir holds no build: run without -SkipBuild first."
+    }
+    if ((Get-WslOutput "-d $WslDistro --exec test -f `"$cliBin`"").Code -ne 0) {
+        throw "Expected CLI binary not found: $cliBin. Run without -SkipBuild to rebuild."
+    }
+    if ((Get-WslOutput "-d $WslDistro --exec test -x `"$cliBin`"").Code -ne 0) {
+        throw "Expected CLI binary is not executable: $cliBin. Run without -SkipBuild to rebuild."
     }
     $intro += 'With -SkipBuild the existing coverage build is used and only tests + report run.'
 } else {
@@ -127,18 +134,26 @@ if [ `${#profraws[@]} -eq 0 ]; then
   echo "No .profraw files were produced in $profrawDir." >&2
   exit 1
 fi
+
+cli_bin="$cliBin"
+if [ ! -f "`$cli_bin" ]; then
+  echo "Expected CLI binary not found: `$cli_bin" >&2
+  exit 1
+fi
+if [ ! -x "`$cli_bin" ]; then
+  echo "Expected CLI binary is not executable: `$cli_bin" >&2
+  exit 1
+fi
+
 llvm-profdata merge -sparse "`${profraws[@]}" -o "$profdata"
 
 bins=()
-for f in "$buildDir"/*_tests "$buildDir/scantailor-cli"; do
+for f in "$buildDir"/*_tests; do
   if [ -x "`$f" ] && [ -f "`$f" ]; then
     bins+=("`$f")
   fi
 done
-if [ `${#bins[@]} -eq 0 ]; then
-  echo "No instrumented binaries found in $buildDir." >&2
-  exit 1
-fi
+bins+=("`$cli_bin")
 
 obj_args=("`${bins[0]}")
 for ((i=1; i<`${#bins[@]}; i++)); do
@@ -163,6 +178,7 @@ $reportRc = $covRes.Code
 
 New-Log $reportLog '16: Clang/LLVM code coverage report (src/)' ($header + @(
     "# Build directory: $buildDir"
+    "# CLI binary: $cliBin"
     "# HTML report: $htmlDirWin\index.html"
     "# Tests exit code: $testRc"
 ))
