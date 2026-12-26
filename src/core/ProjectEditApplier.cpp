@@ -744,7 +744,7 @@ bool ProjectEditApplier::applyToSession(const Document& doc,
   if (doc.project) {
     applyProjectSettings(*doc.project, stages);
   }
-  *stages.defaultParams() = std::move(defaults);
+  *stages.defaultParams() = defaults;
   if (images) {
     images->commitSettings(stages, report);
   }

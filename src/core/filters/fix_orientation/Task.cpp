@@ -45,7 +45,7 @@ FilterResultPtr process(const TaskStatus& status,
   // This function is executed from the worker thread.
   status.throwIfCancelled();
 
-  const ImageId imageId = pageId.imageId();
+  const ImageId& imageId = pageId.imageId();
   updateFilterData(data, pageId, *settings, *imageSettings);
 
   ImageTransformation xform(data.xform());

@@ -92,7 +92,7 @@ void StageSequence::loadDefaultSettings(const PageInfo& page) const {
 void StageSequence::propagateOrientations() const {
   const PageSequence sequence = m_pages->toPageSequence(PAGE_VIEW);
   for (const PageInfo& page : sequence) {
-    const ImageId id = page.imageId();
+    const ImageId& id = page.imageId();
     const OrthogonalRotation rotation = m_fixOrientationFilter->settings()->getRotationFor(id);
     m_pageSplitFilter->pageOrientationUpdate(id, rotation);
   }

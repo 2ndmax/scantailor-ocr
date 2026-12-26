@@ -62,8 +62,8 @@ FilterResultPtr process(const TaskStatus& status,
       OutputImageCache::Value cached;
       if (options.imageCache->find(pageId, ramKey, cached)) {
         files.image = std::move(cached.outputImage);
-        files.automask = std::move(cached.automask);
-        files.speckles = std::move(cached.speckles);
+        files.automask = cached.automask;
+        files.speckles = cached.speckles;
         cachedDownscaledOutput = std::move(cached.downscaledOutputImage);
         loadedFromCache = true;
         fromRamCache = true;

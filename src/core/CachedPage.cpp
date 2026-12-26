@@ -144,7 +144,7 @@ class CachedPage {
         m_page.id(), content->pageRect(), content->contentRect(), params->contentSizeMM()));
     const QPolygonF contentRectPhys(page_layout::Utils::applyPageLayout(
         m_xform, content->contentRect(), newParams, settings->getAggregateHardSizeMM(), settings->outputSizeOptions()));
-    return LayoutState{std::move(newParams), contentRectPhys};
+    return LayoutState{newParams, contentRectPhys};
   }
 
  private:
