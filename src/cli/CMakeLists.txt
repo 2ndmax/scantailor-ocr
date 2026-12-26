@@ -95,9 +95,18 @@ if (BUILD_TESTS)
   add_cli_test(cli_relink_incompatible_last_step 1 --relink --last-step=margins "${CMAKE_CURRENT_BINARY_DIR}/missing.ScanTailor")
   add_cli_test(cli_relink_with_folder 1 --relink "${CMAKE_CURRENT_BINARY_DIR}")
   add_cli_test(cli_relink_without_arg 1 --relink)
+  add_cli_test(cli_export_status_with_folder 1 --export-status "${CMAKE_CURRENT_BINARY_DIR}")
+  add_cli_test(cli_export_status_with_last_step 1 --export-status --last-step=margins "${CMAKE_CURRENT_BINARY_DIR}/missing.ScanTailor")
+  add_cli_test(cli_export_status_with_project_info 1 --export-status --project-info "${CMAKE_CURRENT_BINARY_DIR}/missing.ScanTailor")
+  add_cli_test(cli_export_only_with_folder 1 --export-only "${CMAKE_CURRENT_BINARY_DIR}")
+  add_cli_test(cli_export_only_with_last_step 1 --export-only --last-step=margins "${CMAKE_CURRENT_BINARY_DIR}/missing.ScanTailor")
+  add_cli_test(cli_allow_outdated_without_export_only 1 --allow-outdated "${CMAKE_CURRENT_BINARY_DIR}/missing.ScanTailor")
+  add_cli_test(cli_overwrite_without_export_only 1 --overwrite "${CMAKE_CURRENT_BINARY_DIR}/missing.ScanTailor")
   # CommandLineRun::PROJECT_UNUSABLE
   add_cli_test(cli_missing_project 2 "${CMAKE_CURRENT_BINARY_DIR}/missing.ScanTailor")
   add_cli_test(cli_relink_missing_project 2 --relink "${CMAKE_CURRENT_BINARY_DIR}/missing.ScanTailor")
+  add_cli_test(cli_export_status_missing_project 2 --export-status "${CMAKE_CURRENT_BINARY_DIR}/missing.ScanTailor")
+  add_cli_test(cli_export_only_missing_project 2 --export-only "${CMAKE_CURRENT_BINARY_DIR}/missing.ScanTailor")
 
   # An export option without --last-step has to lead the run to the export.
   add_executable(cli_folder_export_test cli_folder_export_test.cpp)
@@ -106,6 +115,12 @@ if (BUILD_TESTS)
   add_test(NAME cli_folder_export_formats_without_last_step COMMAND cli_folder_export_test
                                                              "$<TARGET_FILE:scantailor-ocr-cli>")
   set_unit_test_environment(cli_folder_export_formats_without_last_step)
+
+  # Observable end-to-end checks for --export-status and --export-only in main.cpp.
+  add_executable(cli_export_modes_test cli_export_modes_test.cpp)
+  target_link_libraries(cli_export_modes_test PRIVATE core Qt::Core Qt::Gui)
+  add_test(NAME cli_export_modes COMMAND cli_export_modes_test "$<TARGET_FILE:scantailor-ocr-cli>")
+  set_unit_test_environment(cli_export_modes)
 
   # Ctrl+Break is how another program stops the tool on Windows; elsewhere it sends SIGINT or SIGTERM.
   if (WIN32)
