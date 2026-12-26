@@ -35,6 +35,12 @@
     powershell -ExecutionPolicy Bypass -File scripts\analysis\windows\fuzz.ps1
     powershell -ExecutionPolicy Bypass -File scripts\analysis\windows\fuzz.ps1 -Only fuzz_image_loader -Minutes 5
 
+  Exit codes:
+    0  completed with no open findings (previously saved inputs that replay cleanly do not count)
+    1  technical error, missing prerequisite, build failure, or aborted run
+    2  completed with at least one reproducible or unresolved finding, timeout, target error, or
+       skipped replay
+
 .PARAMETER Minutes
   How long each target runs. Asked for when not given; with -Yes 10.
 
@@ -216,7 +222,11 @@ if (-not $SkipBuild) {
         Add-LogLine $buildLog "`r`n# Build exit code: $rc"
     }
     Add-LogLine $buildLog "# End: $(Get-Stamp)"
-    if ($rc -ne 0) { Write-RunEnd $rc @("Log: $buildLog"); exit $rc }
+    if ($rc -ne 0) {
+        Add-LogLine $buildLog "# Normalized exit code: 1 (original exit code: $rc)"
+        Write-RunEnd 1 @("Log: $buildLog", "Original exit code: $rc")
+        exit 1
+    }
 }
 
 foreach ($t in $targets) {
@@ -246,6 +256,7 @@ New-Log $log "09: fuzzing, $Minutes minutes per target" @(
 )
 
 $completed = $false
+$hasFinding = $false
 try {
     # --- Fuzzing -------------------------------------------------------------------------------------
     $targetNo = 0
@@ -278,6 +289,9 @@ try {
         $rc = Invoke-Fuzzer $exe $argLine $dir $fuzzLog ($Minutes + 10) $onTick
         Write-Host "[$targetNo/$($targets.Count)] $($t.Name): " -NoNewline
         $out = [IO.File]::ReadAllText($fuzzLog)
+        if ($rc -ne 0 -or $out -match '# KILLED after') {
+            $hasFinding = $true
+        }
         $stat = { param($name) if ($out -match "stat::${name}:\s+(\d+)") { $Matches[1] } else { '?' } }
         $ft = if ($out -match '(?s).*\bft: (\d+)') { $Matches[1] } else { '?' }
         $corpus = @(Get-ChildItem "$dir\corpus" -File).Count
@@ -301,6 +315,7 @@ try {
             Add-LogLine $log "`r`n# Finding: $($t.Name) $($f.FullName)"
             if (-not (Test-Path -LiteralPath $replayExe -PathType Leaf)) {
                 Add-LogLine $log "# Skipped replay: $replayExe not found."
+                $hasFinding = $true
                 continue
             }
             $replay = "$dir\replay.log"
@@ -311,18 +326,22 @@ try {
             $report = @($text -split "`r?`n" | Where-Object { $_ -notmatch '^(INFO:|Running:|Executed |\*\*\*)' -and $_ })
             if ($text -match '# KILLED after') {
                 $report = @('# Replay timed out (killed after 5 minutes); unresolved.')
-            } elseif (-not ($text -match 'ERROR: (AddressSanitizer|libFuzzer)')) {
-                if ($rc -ne 0) {
-                    $report = @("# Replay exited with code $rc without a sanitizer/libFuzzer report; unresolved.")
-                } else {
-                    $report = @('# No report with these limits: fixed, or found with other limits.')
-                }
+                $hasFinding = $true
+            } elseif ($text -match 'ERROR: (AddressSanitizer|libFuzzer)') {
+                $hasFinding = $true
+            } elseif ($rc -ne 0) {
+                $report = @("# Replay exited with code $rc without a sanitizer/libFuzzer report; unresolved.")
+                $hasFinding = $true
+            } else {
+                $report = @('# No report with these limits: fixed, or found with other limits.')
             }
             Add-LogLine $log ($report -join "`r`n")
             Add-LogLine $log "# Replay exit code: $rc"
         }
     }
+    $exitCode = if ($hasFinding) { 2 } else { 0 }
     Add-LogLine $log "`r`n# Findings in all: $total"
+    Add-LogLine $log "# Exit code: $exitCode"
     $completed = $true
     Add-LogLine $log "# End: $(Get-Stamp)"
 } finally {
@@ -332,5 +351,5 @@ try {
         } catch {}
     }
 }
-Write-RunEnd 0 @("Log: $log", "Corpora and findings: $fuzzDir")
-exit 0
+Write-RunEnd $exitCode @("Log: $log", "Corpora and findings: $fuzzDir")
+exit $exitCode

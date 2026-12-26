@@ -12,6 +12,10 @@
     powershell -ExecutionPolicy Bypass -File scripts\analysis\run.ps1 -Group wsl -Merge -Yes
     powershell -ExecutionPolicy Bypass -File scripts\analysis\run.ps1 -Run msvc-analyze,clang-tidy -Merge -Yes
 
+  Exit codes: 0 = completed without errors or open fuzz findings, 1 = technical error or
+  abort (any non-zero exit code from a run other than fuzz is reported as 1), 2 = completed
+  with open findings reported by fuzz (priority: 1 > 2 > 0).
+
 .PARAMETER Run
   Run one or more named runs directly without the menu (e.g. msvc-analyze, clang-tidy, gcc,
   tsan, clazy, valgrind).
@@ -162,12 +166,59 @@ function Get-LastRunText($Entry) {
     return (Get-Item -LiteralPath $mainPath).LastWriteTime.ToString('yyyy-MM-dd HH:mm')
 }
 
+# Status priority: 1 (technical error / abort) > 2 (open fuzz findings) > 0 (clean).
+function Merge-RunStatus([int]$Current, [int]$Candidate) {
+    if ($Current -eq 1 -or $Candidate -eq 1) { return 1 }
+    if ($Current -eq 2 -or $Candidate -eq 2) { return 2 }
+    return 0
+}
+
+function Show-MenuStatus([int]$Rc) {
+    Write-Host ''
+    if ($Rc -eq 0) {
+        Write-Host 'Result: completed without errors or open fuzz findings (exit code 0).' -ForegroundColor Green
+    } elseif ($Rc -eq 2) {
+        Write-Host 'Result: completed with open fuzz findings (exit code 2).' -ForegroundColor Yellow
+    } else {
+        Write-Host 'Result: technical error or aborted (exit code 1).' -ForegroundColor Red
+    }
+}
+
+# Runs a child .ps1 script without leaking its success-stream output, reusing stale $LASTEXITCODE,
+# or inspecting the bounded global $Error history. Emitted PowerShell errors and uncaught
+# exceptions take precedence over native/script exit codes (returning 1); handled or suppressed
+# errors and native stderr diagnostics do not trigger a failure by themselves.
+function Invoke-ChildScript([string]$ScriptPath, [hashtable]$Params) {
+    $global:LASTEXITCODE = 0
+    $status = @{ HadError = $false }
+    try {
+        # Keep Out-Default directly after the script. With ForEach-Object here, Windows
+        # PowerShell 5.1 redirects native stderr into the pipeline and Stop can abort
+        # the child before it sets its exit code. Inspect each record as it is bound
+        # to Out-Default, then pass it through for normal display.
+        & $ScriptPath @Params 2>&1 | Out-Default -InputObject {
+            if ($_ -is [System.Management.Automation.ErrorRecord] -and
+                $_.FullyQualifiedErrorId -notin 'NativeCommandError', 'NativeCommandErrorMessage') {
+                $status.HadError = $true
+            }
+            $_
+        }
+    } catch [System.Management.Automation.PipelineStoppedException] {
+        throw
+    } catch {
+        $Host.UI.WriteErrorLine($_.Exception.Message)
+        return 1
+    }
+    if ($status.HadError) { return 1 }
+    return [int]$global:LASTEXITCODE
+}
+
 function Invoke-SelectedRuns([string[]]$Ids, [switch]$RunMerge, [switch]$AutoYes) {
     $overallRc = 0
     foreach ($id in $Ids) {
         if (-not $byId.ContainsKey($id)) {
             Write-Host "Unknown run '$id'." -ForegroundColor Red
-            return 1
+            return [int]1
         }
         $e = $byId[$id]
         Write-Host ''
@@ -175,21 +226,32 @@ function Invoke-SelectedRuns([string[]]$Ids, [switch]$RunMerge, [switch]$AutoYes
         $params = @{ OutDir = $OutDir }
         if ($AutoYes) { $params['Yes'] = $true }
         if ($SkipBuild -and $e.SupportsSkipBuild) { $params['SkipBuild'] = $true }
-        & $e.Script @params
-        if ($LASTEXITCODE -ne 0) {
-            Write-Host "Run '$id' ended with exit code $LASTEXITCODE." -ForegroundColor Yellow
-            $overallRc = $LASTEXITCODE
+        $rawRc = Invoke-ChildScript $e.Script $params
+        $normRc = if ($rawRc -eq 0) { 0 } elseif ($id -eq 'fuzz' -and $rawRc -eq 2) { 2 } else { 1 }
+        if ($rawRc -ne 0) {
+            if ($normRc -ne $rawRc) {
+                Write-Host "Run '$id' ended with exit code $rawRc (reported as $normRc)." -ForegroundColor Yellow
+            } elseif ($normRc -eq 2) {
+                Write-Host "Run '$id' finished with open findings (exit code 2)." -ForegroundColor Yellow
+            } else {
+                Write-Host "Run '$id' ended with exit code $rawRc." -ForegroundColor Yellow
+            }
         }
+        $overallRc = Merge-RunStatus $overallRc $normRc
     }
     if ($RunMerge) {
         Write-Host ''
         Write-Host '== Merge findings' -ForegroundColor Cyan
         $mParams = @{ AnalysisDir = $OutDir }
         if ($AutoYes) { $mParams['Yes'] = $true }
-        & "$PSScriptRoot\merge-findings.ps1" @mParams
-        if ($LASTEXITCODE -ne 0 -and $overallRc -eq 0) { $overallRc = $LASTEXITCODE }
+        $rawRc = Invoke-ChildScript "$PSScriptRoot\merge-findings.ps1" $mParams
+        $normRc = if ($rawRc -eq 0) { 0 } else { 1 }
+        if ($normRc -ne 0) {
+            Write-Host "Merge ended with exit code $rawRc (reported as $normRc)." -ForegroundColor Yellow
+        }
+        $overallRc = Merge-RunStatus $overallRc $normRc
     }
-    return $overallRc
+    return [int]$overallRc
 }
 
 # Non-interactive invocation via -Run / -Group / -Merge.
@@ -240,17 +302,17 @@ while ($true) {
     $typed = (Read-Host 'Choice (e.g. 11, 12,13, W, L, M, Q)').Trim()
     if ($typed -match '^[qQ]$') { exit 0 }
     if ($typed -match '^[mM]$') {
-        [void](Invoke-SelectedRuns @() -RunMerge)
+        Show-MenuStatus (Invoke-SelectedRuns @() -RunMerge)
         continue
     }
     if ($typed -match '^[wW]$') {
         $ids = @($groups['windows-static'] | Where-Object { & $byId[$_].Ready })
-        [void](Invoke-SelectedRuns $ids -RunMerge -AutoYes)
+        Show-MenuStatus (Invoke-SelectedRuns $ids -RunMerge -AutoYes)
         continue
     }
     if ($typed -match '^[lL]$') {
         $ids = @($groups['wsl'] | Where-Object { & $byId[$_].Ready })
-        [void](Invoke-SelectedRuns $ids -RunMerge -AutoYes)
+        Show-MenuStatus (Invoke-SelectedRuns $ids -RunMerge -AutoYes)
         continue
     }
     $nums = @($typed -split '[,\s]+' | Where-Object { $_ -match '^\d+$' } | ForEach-Object { [int]$_ })
@@ -262,6 +324,6 @@ while ($true) {
     }
     if ($ids.Count) {
         $doMerge = Read-YesNo 'Merge findings afterwards?' $true
-        [void](Invoke-SelectedRuns $ids -RunMerge:$doMerge -AutoYes:($ids.Count -gt 1))
+        Show-MenuStatus (Invoke-SelectedRuns $ids -RunMerge:$doMerge -AutoYes:($ids.Count -gt 1))
     }
 }
