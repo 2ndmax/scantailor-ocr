@@ -970,6 +970,7 @@ BOOST_AUTO_TEST_CASE(output_image_cache_budget_lru_invalidation_and_project_scop
     QFile f(outPath);
     BOOST_REQUIRE(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
     BOOST_REQUIRE_EQUAL(f.write(QByteArray(128, 'Z')), 128);
+    BOOST_REQUIRE(f.flush());
     BOOST_REQUIRE(f.setFileTime(QDateTime::currentDateTimeUtc().addSecs(10), QFileDevice::FileModificationTime));
     f.close();
   }
