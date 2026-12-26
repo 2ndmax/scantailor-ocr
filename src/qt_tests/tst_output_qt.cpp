@@ -18,6 +18,7 @@
 #include <filters/output/Filter.h>
 #include <filters/output/LastImageViewTab.h>
 #include <filters/output/OutputImageParams.h>
+#include <filters/output/OutputOptions.h>
 #include <filters/output/OutputParams.h>
 #include <filters/output/Settings.h>
 #include <filters/output/ui/BinarizationPanel.h>
@@ -713,8 +714,10 @@ void TestOutputQt::testDpiAndDespecklePanels() {
   auto* slider = despeckle.findChild<QSlider*>(QStringLiteral("despeckleSlider"));
   auto* valueLabel = despeckle.findChild<QLabel*>(QStringLiteral("despeckleValueLabel"));
   QVERIFY(check && slider && valueLabel);
-  QCOMPARE(slider->minimum(), 5);
-  QCOMPARE(slider->maximum(), 35);
+  QCOMPARE(slider->minimum(), OutputOptions::MIN_UI_DESPECKLE_TENTHS);
+  QCOMPARE(slider->maximum(), OutputOptions::MAX_UI_DESPECKLE_TENTHS);
+  QCOMPARE(slider->singleStep(), OutputOptions::UI_DESPECKLE_STEP_TENTHS);
+  QCOMPARE(slider->pageStep(), 5);
 
   QSignalSpy despeckleEdits(&despeckle, &DespecklePanel::edited);
   despeckle.load(0.0);
@@ -724,12 +727,29 @@ void TestOutputQt::testDpiAndDespecklePanels() {
   QVERIFY(!valueLabel->isEnabled());
   QCOMPARE(despeckle.value(), 0.0);
 
+  despeckle.load(0.5);
+  QVERIFY(despeckleEdits.isEmpty());
+  QVERIFY(check->isChecked());
+  QVERIFY(slider->isEnabled());
+  QCOMPARE(slider->value(), OutputOptions::MIN_UI_DESPECKLE_TENTHS);
+  QCOMPARE(despeckle.value(), 0.5);
+
+  despeckle.load(0.6);
+  QVERIFY(despeckleEdits.isEmpty());
+  QCOMPARE(slider->value(), 6);
+  QCOMPARE(despeckle.value(), 0.6);
+
   despeckle.load(2.5);
   QVERIFY(despeckleEdits.isEmpty());
   QVERIFY(check->isChecked());
   QVERIFY(slider->isEnabled());
   QCOMPARE(slider->value(), 25);
   QCOMPARE(despeckle.value(), 2.5);
+
+  despeckle.load(3.5);
+  QVERIFY(despeckleEdits.isEmpty());
+  QCOMPARE(slider->value(), OutputOptions::MAX_UI_DESPECKLE_TENTHS);
+  QCOMPARE(despeckle.value(), 3.5);
 
   slider->setValue(18);
   QCOMPARE(despeckleEdits.count(), 1);
@@ -745,8 +765,29 @@ void TestOutputQt::testDpiAndDespecklePanels() {
   QCOMPARE(despeckleEdits[1][1].toBool(), false);
 
   despeckle.setProfileMode();
-  QCOMPARE(slider->minimum(), 10);
-  QCOMPARE(slider->maximum(), 30);
+  QCOMPARE(slider->minimum(), OutputOptions::MIN_UI_DESPECKLE_TENTHS);
+  QCOMPARE(slider->maximum(), OutputOptions::MAX_UI_DESPECKLE_TENTHS);
+  QCOMPARE(slider->singleStep(), OutputOptions::UI_DESPECKLE_STEP_TENTHS);
+  QCOMPARE(slider->pageStep(), 5);
+
+  despeckleEdits.clear();
+  despeckle.load(0.0);
+  QVERIFY(despeckleEdits.isEmpty());
+  QVERIFY(!check->isChecked());
+  QVERIFY(!slider->isEnabled());
+  QCOMPARE(despeckle.value(), 0.0);
+
+  despeckle.load(0.5);
+  QVERIFY(despeckleEdits.isEmpty());
+  QVERIFY(check->isChecked());
+  QCOMPARE(slider->value(), OutputOptions::MIN_UI_DESPECKLE_TENTHS);
+  QCOMPARE(despeckle.value(), 0.5);
+
+  despeckle.load(3.5);
+  QVERIFY(despeckleEdits.isEmpty());
+  QVERIFY(check->isChecked());
+  QCOMPARE(slider->value(), OutputOptions::MAX_UI_DESPECKLE_TENTHS);
+  QCOMPARE(despeckle.value(), 3.5);
 }
 
 void TestOutputQt::testDeferredOrigPreviewAndDespeckleState() {

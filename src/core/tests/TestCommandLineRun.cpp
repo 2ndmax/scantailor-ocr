@@ -7599,4 +7599,83 @@ BOOST_AUTO_TEST_CASE(test_relink_hardening_unc_case_and_cli_validation) {
   }
 }
 
+BOOST_AUTO_TEST_CASE(apply_despeckle_validation_accepts_grid_and_names_and_rejects_invalid_values) {
+  const auto parseOne
+      = [](const QString& key, const QString& jsonValue, ProjectEditApplier::Document* doc, QString* error) {
+          const QByteArray payload
+              = QStringLiteral(R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"%1":%2}}]})json")
+                    .arg(key, jsonValue)
+                    .toUtf8();
+          return ProjectEditApplier::parse(payload, doc, error);
+        };
+
+  for (const auto& [jsonValue, expected] : std::vector<std::pair<QString, double>>{
+           {QStringLiteral("0"), 0.0},
+           {QStringLiteral("0.0"), 0.0},
+           {QStringLiteral("0.5"), 0.5},
+           {QStringLiteral("0.6"), 0.6},
+           {QStringLiteral("1.0"), 1.0},
+           {QStringLiteral("2.0"), 2.0},
+           {QStringLiteral("3.0"), 3.0},
+           {QStringLiteral("3.1"), 3.1},
+           {QStringLiteral("3.5"), 3.5},
+           {QStringLiteral("\"off\""), 0.0},
+           {QStringLiteral("\" Off \""), 0.0},
+           {QStringLiteral("\"cautious\""), 1.0},
+           {QStringLiteral("\"CAUTIOUS\""), 1.0},
+           {QStringLiteral("\"normal\""), 2.0},
+           {QStringLiteral("\" Normal \""), 2.0},
+           {QStringLiteral("\"aggressive\""), 3.0},
+           {QStringLiteral("\" AGGRESSIVE \""), 3.0},
+       }) {
+    for (const QString& key : {QStringLiteral("despeckle"), QStringLiteral("despeckleLevel")}) {
+      ProjectEditApplier::Document doc;
+      QString err;
+      BOOST_REQUIRE_MESSAGE(parseOne(key, jsonValue, &doc, &err), err.toStdString());
+      BOOST_REQUIRE_EQUAL(doc.edits.size(), 1u);
+      BOOST_REQUIRE(doc.edits[0].patches.output.has_value());
+      output::OutputOptions options;
+      doc.edits[0].patches.output->applyTo(options);
+      BOOST_CHECK_EQUAL(options.despeckleLevel, expected);
+    }
+  }
+
+  for (const QString& outOfRange : {QStringLiteral("-0.1"), QStringLiteral("0.1"), QStringLiteral("0.4"),
+                                    QStringLiteral("3.55"), QStringLiteral("3.6"), QStringLiteral("10.0")}) {
+    ProjectEditApplier::Document doc;
+    QString err;
+    BOOST_CHECK_MESSAGE(!parseOne(QStringLiteral("despeckle"), outOfRange, &doc, &err), outOfRange.toStdString());
+    BOOST_CHECK_MESSAGE(err.contains(QStringLiteral("out of range")), err.toStdString());
+    BOOST_CHECK_MESSAGE(err.contains(QStringLiteral("0, 0.5..3.5 in 0.1 steps, or off/cautious/normal/aggressive")),
+                        err.toStdString());
+  }
+
+  for (const QString& badStep : {QStringLiteral("0.55"), QStringLiteral("1.25"), QStringLiteral("3.45")}) {
+    ProjectEditApplier::Document doc;
+    QString err;
+    BOOST_CHECK_MESSAGE(!parseOne(QStringLiteral("despeckleLevel"), badStep, &doc, &err), badStep.toStdString());
+    BOOST_CHECK_MESSAGE(err.contains(QStringLiteral("Invalid despeckle step")), err.toStdString());
+    BOOST_CHECK_MESSAGE(err.contains(QStringLiteral("0, 0.5..3.5 in 0.1 steps, or off/cautious/normal/aggressive")),
+                        err.toStdString());
+  }
+
+  for (const QString& badTypeOrName : {QStringLiteral("\"strong\""), QStringLiteral("true"), QStringLiteral("null")}) {
+    ProjectEditApplier::Document doc;
+    QString err;
+    BOOST_CHECK_MESSAGE(!parseOne(QStringLiteral("despeckle"), badTypeOrName, &doc, &err), badTypeOrName.toStdString());
+    BOOST_CHECK_MESSAGE(err.contains(QStringLiteral("Invalid despeckle value")), err.toStdString());
+    BOOST_CHECK_MESSAGE(err.contains(QStringLiteral("0, 0.5..3.5 in 0.1 steps, or off/cautious/normal/aggressive")),
+                        err.toStdString());
+  }
+
+  {
+    ProjectEditApplier::Document doc;
+    QString err;
+    const QByteArray bothKeys
+        = R"json({"schemaVersion":1,"edits":[{"pages":"1","output":{"despeckle":"normal","despeckleLevel":2.0}}]})json";
+    BOOST_CHECK(!ProjectEditApplier::parse(bothKeys, &doc, &err));
+    BOOST_CHECK_MESSAGE(err.contains(QStringLiteral("either despeckle or despeckleLevel")), err.toStdString());
+  }
+}
+
 BOOST_AUTO_TEST_SUITE_END()

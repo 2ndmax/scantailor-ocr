@@ -11,6 +11,8 @@
 
 namespace output {
 namespace {
+constexpr double kDespeckleGridTolerance = 1e-6;
+
 // Profiles only contain numbers. Page files can also contain the original ScanTailor names.
 double pageDespeckleLevel(const QString& value) {
   if (value.isEmpty()) {
@@ -40,6 +42,40 @@ struct Tags {
 constexpr Tags profileTags{"colorParams", "splittingOptions", "pictureShapeOptions", "dewarpingOptions"};
 constexpr Tags pageTags{"color-params", "splitting", "picture-shape-options", "dewarping-options"};
 }  // namespace
+
+OutputOptions::DespeckleInputStatus OutputOptions::validateUiDespeckleLevel(const double level,
+                                                                            double* const normalized) {
+  if (!std::isfinite(level)) {
+    return DespeckleInputStatus::OutOfRange;
+  }
+  if (level == 0.0) {
+    if (normalized != nullptr) {
+      *normalized = 0.0;
+    }
+    return DespeckleInputStatus::Valid;
+  }
+  if ((level < MIN_UI_DESPECKLE) || (level > MAX_UI_DESPECKLE)) {
+    return DespeckleInputStatus::OutOfRange;
+  }
+  const long tenths = std::lround(level * DESPECKLE_TENTHS_SCALE);
+  const double canonical = despeckleLevelFromTenths(static_cast<int>(tenths));
+  if ((tenths < MIN_UI_DESPECKLE_TENTHS) || (tenths > MAX_UI_DESPECKLE_TENTHS)
+      || (std::abs(level - canonical) > kDespeckleGridTolerance)) {
+    return DespeckleInputStatus::InvalidStep;
+  }
+  if (normalized != nullptr) {
+    *normalized = canonical;
+  }
+  return DespeckleInputStatus::Valid;
+}
+
+std::optional<double> OutputOptions::normalizeUiDespeckleLevel(const double level) {
+  double normalized = 0.0;
+  if (validateUiDespeckleLevel(level, &normalized) != DespeckleInputStatus::Valid) {
+    return std::nullopt;
+  }
+  return normalized;
+}
 
 Dpi OutputOptions::readDpi(const QDomElement& el) {
   const Dpi dpi(el);

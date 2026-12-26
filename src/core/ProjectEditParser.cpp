@@ -66,14 +66,21 @@ bool parseAutoManualMode(const QJsonValue& val, const QString& ctx, AutoManualMo
 }
 
 bool parseDespeckle(const QJsonValue& val, const QString& ctx, double* out, QString* error) {
+  static constexpr auto kAllowed = "0, 0.5..3.5 in 0.1 steps, or off/cautious/normal/aggressive";
   if (val.isDouble()) {
     const double d = val.toDouble();
-    if (!std::isfinite(d) || (d < 0.0) || (d > 3.0)) {
-      *error = QStringLiteral("despeckle value out of range (0..3) in %1.").arg(ctx);
-      return false;
+    double normalized = 0.0;
+    const auto status = output::OutputOptions::validateUiDespeckleLevel(d, &normalized);
+    if (status == output::OutputOptions::DespeckleInputStatus::Valid) {
+      *out = normalized;
+      return true;
     }
-    *out = d;
-    return true;
+    if (status == output::OutputOptions::DespeckleInputStatus::InvalidStep) {
+      *error = QStringLiteral("Invalid despeckle step in %1 (allowed: %2).").arg(ctx, QLatin1String(kAllowed));
+    } else {
+      *error = QStringLiteral("despeckle value out of range in %1 (allowed: %2).").arg(ctx, QLatin1String(kAllowed));
+    }
+    return false;
   }
   if (val.isString()) {
     static constexpr project_json::Choice<double> kNames[] = {
@@ -87,7 +94,7 @@ bool parseDespeckle(const QJsonValue& val, const QString& ctx, double* out, QStr
       return true;
     }
   }
-  *error = QStringLiteral("Invalid despeckle value in %1 (use off/cautious/normal/aggressive or 0..3).").arg(ctx);
+  *error = QStringLiteral("Invalid despeckle value in %1 (allowed: %2).").arg(ctx, QLatin1String(kAllowed));
   return false;
 }
 

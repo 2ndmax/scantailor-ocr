@@ -372,11 +372,11 @@ DespecklePanel::DespecklePanel(QWidget* parent) : QWidget(parent) {
 
   m_slider = new QSlider(Qt::Horizontal, this);
   m_slider->setObjectName(QStringLiteral("despeckleSlider"));
-  m_slider->setMinimum(qRound(0.5 * 10));
-  m_slider->setMaximum(qRound(3.5 * 10));
-  m_slider->setSingleStep(2);
+  m_slider->setMinimum(OutputOptions::MIN_UI_DESPECKLE_TENTHS);
+  m_slider->setMaximum(OutputOptions::MAX_UI_DESPECKLE_TENTHS);
+  m_slider->setSingleStep(OutputOptions::UI_DESPECKLE_STEP_TENTHS);
   m_slider->setPageStep(5);
-  m_slider->setValue(10);
+  m_slider->setValue(qRound(OutputOptions::DEFAULT_DESPECKLE * OutputOptions::DESPECKLE_TENTHS_SCALE));
   sliderLayout->addWidget(m_slider);
   layout->addLayout(sliderLayout);
 
@@ -386,7 +386,7 @@ DespecklePanel::DespecklePanel(QWidget* parent) : QWidget(parent) {
   });
   connect(m_slider, &QAbstractSlider::sliderReleased, this, [this] { emit edited(value(), false); });
   connect(m_slider, &QAbstractSlider::valueChanged, this, [this](int val) {
-    const double newValue = 0.1 * val;
+    const double newValue = OutputOptions::despeckleLevelFromTenths(val);
     core::WidgetUtils::showSliderValue(m_slider, m_valueLabel, newValue);
     if (!m_slider->isSliderDown()) {
       emit edited(value(), true);
@@ -395,8 +395,11 @@ DespecklePanel::DespecklePanel(QWidget* parent) : QWidget(parent) {
 }
 
 void DespecklePanel::setProfileMode() {
-  m_slider->setMinimum(qRound(1.0 * 10));
-  m_slider->setMaximum(qRound(3.0 * 10));
+  // Keep the method for API compatibility with DefaultParamsDialog; profile and page panels now
+  // share the same despeckle range and step.
+  m_slider->setMinimum(OutputOptions::MIN_UI_DESPECKLE_TENTHS);
+  m_slider->setMaximum(OutputOptions::MAX_UI_DESPECKLE_TENTHS);
+  m_slider->setSingleStep(OutputOptions::UI_DESPECKLE_STEP_TENTHS);
 }
 
 void DespecklePanel::load(const double level) {
@@ -405,14 +408,15 @@ void DespecklePanel::load(const double level) {
   const bool enabled = (level != 0.0);
   m_checkBox->setChecked(enabled);
   if (enabled) {
-    m_slider->setValue(qRound(10 * level));
+    m_slider->setValue(qRound(level * OutputOptions::DESPECKLE_TENTHS_SCALE));
   }
   setSliderEnabled(enabled);
-  core::WidgetUtils::showSliderValue(m_slider, m_valueLabel, 0.1 * m_slider->value());
+  core::WidgetUtils::showSliderValue(m_slider, m_valueLabel,
+                                     OutputOptions::despeckleLevelFromTenths(m_slider->value()));
 }
 
 double DespecklePanel::value() const {
-  return m_checkBox->isChecked() ? (0.1 * m_slider->value()) : 0.0;
+  return m_checkBox->isChecked() ? OutputOptions::despeckleLevelFromTenths(m_slider->value()) : 0.0;
 }
 
 void DespecklePanel::setSliderEnabled(const bool enabled) {

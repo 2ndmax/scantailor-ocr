@@ -7,6 +7,7 @@
 #include <filters/output/ColorParams.h>
 #include <filters/output/DewarpingOptions.h>
 #include <filters/output/OutputImageParams.h>
+#include <filters/output/OutputOptions.h>
 #include <filters/output/Params.h>
 #include <filters/output/PhotoAdjustments.h>
 #include <filters/output/PictureShapeOptions.h>
@@ -18,6 +19,7 @@
 #include <QDomDocument>
 #include <boost/test/unit_test.hpp>
 #include <cmath>
+#include <limits>
 #include <utility>
 #include <vector>
 
@@ -334,6 +336,93 @@ BOOST_AUTO_TEST_CASE(extreme_despeckle_level_is_clamped) {
 
   paramsEl.setAttribute("despeckleLevel", "-5");
   BOOST_CHECK_EQUAL(Params(paramsEl).despeckleLevel(), 0.0);
+}
+
+BOOST_AUTO_TEST_CASE(despeckle_ui_validation_accepts_grid_and_rejects_invalid_values) {
+  BOOST_CHECK_EQUAL(OutputOptions::DEFAULT_DESPECKLE, 1.0);
+  BOOST_CHECK_EQUAL(OutputOptions::MAX_DESPECKLE, 10.0);
+  BOOST_CHECK_EQUAL(OutputOptions::DESPECKLE_TENTHS_SCALE, 10);
+  BOOST_CHECK_EQUAL(OutputOptions::MIN_UI_DESPECKLE_TENTHS, 5);
+  BOOST_CHECK_EQUAL(OutputOptions::MAX_UI_DESPECKLE_TENTHS, 35);
+  BOOST_CHECK_EQUAL(OutputOptions::UI_DESPECKLE_STEP_TENTHS, 1);
+  BOOST_CHECK_EQUAL(OutputOptions::MIN_UI_DESPECKLE, 0.5);
+  BOOST_CHECK_EQUAL(OutputOptions::MAX_UI_DESPECKLE, 3.5);
+  BOOST_CHECK_EQUAL(OutputOptions::UI_DESPECKLE_STEP, 0.1);
+
+  for (const auto& [input, expected] : std::vector<std::pair<double, double>>{
+           {0.0, 0.0},
+           {-0.0, 0.0},
+           {0.5, 0.5},
+           {0.6, 0.6},
+           {0.1 * 6, 0.6},
+           {0.1 * 29, 2.9},
+           {0.1 * 34, 3.4},
+           {0.5 + 1e-7, 0.5},
+           {1.2 + 5e-7, 1.2},
+           {2.0 - 5e-7, 2.0},
+           {3.5 - 1e-7, 3.5},
+       }) {
+    double normalized = -1.0;
+    BOOST_CHECK_MESSAGE(
+        OutputOptions::validateUiDespeckleLevel(input, &normalized) == OutputOptions::DespeckleInputStatus::Valid,
+        "input " << input);
+    BOOST_CHECK_EQUAL(normalized, expected);
+    BOOST_CHECK(!std::signbit(normalized));
+    const auto opt = OutputOptions::normalizeUiDespeckleLevel(input);
+    BOOST_REQUIRE(opt.has_value());
+    BOOST_CHECK_EQUAL(*opt, expected);
+  }
+  for (int tenths = OutputOptions::MIN_UI_DESPECKLE_TENTHS; tenths <= OutputOptions::MAX_UI_DESPECKLE_TENTHS;
+       tenths += OutputOptions::UI_DESPECKLE_STEP_TENTHS) {
+    const double level = OutputOptions::despeckleLevelFromTenths(tenths);
+    const auto opt = OutputOptions::normalizeUiDespeckleLevel(level);
+    BOOST_REQUIRE(opt.has_value());
+    BOOST_CHECK_EQUAL(*opt, level);
+  }
+
+  for (const double invalid : {
+           std::numeric_limits<double>::quiet_NaN(),
+           std::numeric_limits<double>::infinity(),
+           -std::numeric_limits<double>::infinity(),
+           -0.1,
+           1e-9,
+           0.1,
+           0.4,
+           0.5 - 1e-7,
+           3.5 + 1e-7,
+           3.55,
+           3.6,
+           10.0,
+       }) {
+    BOOST_CHECK_MESSAGE(
+        OutputOptions::validateUiDespeckleLevel(invalid) == OutputOptions::DespeckleInputStatus::OutOfRange,
+        "out of range " << invalid);
+    BOOST_CHECK(!OutputOptions::normalizeUiDespeckleLevel(invalid).has_value());
+  }
+
+  for (const double badStep : {0.55, 1.25, 3.45, 1.2 + 1e-5, 2.0 - 1e-5}) {
+    BOOST_CHECK_MESSAGE(
+        OutputOptions::validateUiDespeckleLevel(badStep) == OutputOptions::DespeckleInputStatus::InvalidStep,
+        "bad step " << badStep);
+    BOOST_CHECK(!OutputOptions::normalizeUiDespeckleLevel(badStep).has_value());
+  }
+}
+
+BOOST_AUTO_TEST_CASE(despeckle_xml_preserves_legacy_values_beyond_ui_range) {
+  for (const double level : {0.1, 1.25, 3.6, 10.0}) {
+    for (const auto format : {OutputOptions::Format::Page, OutputOptions::Format::Profile}) {
+      OutputOptions opts;
+      opts.despeckleLevel = level;
+      QDomDocument doc;
+      QDomElement el = doc.createElement("output-params");
+      opts.writeXml(doc, el, format);
+      const OutputOptions restored = OutputOptions::fromXml(el, format);
+      BOOST_CHECK_MESSAGE(restored.despeckleLevel == level, "level " << level);
+      if (format == OutputOptions::Format::Page) {
+        BOOST_CHECK_MESSAGE(Params(el).despeckleLevel() == level, "page params " << level);
+      }
+    }
+  }
 }
 
 BOOST_AUTO_TEST_CASE(render_params_separates_text_and_page_posterize_and_prefers_kmeans) {
