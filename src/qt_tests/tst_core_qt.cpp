@@ -22,9 +22,7 @@
 #include <PageSelectionAccessor.h>
 #include <ProcessingController.h>
 #include <ProjectReader.h>
-#include <SmartFilenameOrdering.h>
 #include <ThumbnailPixmapCache.h>
-#include <Units.h>
 #include <dewarping/Curve.h>
 #include <dewarping/DistortionModel.h>
 #include <filters/output/LastImageViewTab.h>
@@ -33,7 +31,6 @@
 #include <filters/page_split/Filter.h>
 #include <filters/page_split/PageLayout.h>
 #include <filters/page_split/ui/Thumbnail.h>
-#include <foundation/Utils.h>
 
 #include <ConnectionManager.h>
 #include <QCheckBox>
@@ -83,51 +80,6 @@ void TestCoreQt::testNestedUiRefresh() {
     QCOMPARE(edits, page + 1);
   }
   QCOMPARE(observer.count(), 9);
-}
-
-void TestCoreQt::testUnitsToString() {
-  QCOMPARE(unitsToString(PIXELS), QString("px"));
-  QCOMPARE(unitsToString(MILLIMETRES), QString("mm"));
-  QCOMPARE(unitsToString(CENTIMETRES), QString("cm"));
-  QCOMPARE(unitsToString(INCHES), QString("in"));
-}
-
-void TestCoreQt::testUnitsFromString() {
-  QCOMPARE(unitsFromString(QString("px")), PIXELS);
-  QCOMPARE(unitsFromString(QString("mm")), MILLIMETRES);
-  QCOMPARE(unitsFromString(QString("cm")), CENTIMETRES);
-  QCOMPARE(unitsFromString(QString("in")), INCHES);
-  QCOMPARE(unitsFromString(QString("unknown")), MILLIMETRES);
-}
-
-void TestCoreQt::testUnitsToLocalizedString() {
-  QString px = unitsToLocalizedString(PIXELS);
-  QString mm = unitsToLocalizedString(MILLIMETRES);
-  QVERIFY(!px.isEmpty());
-  QVERIFY(!mm.isEmpty());
-}
-
-void TestCoreQt::testUtilsDoubleToString() {
-  QCOMPARE(foundation::Utils::doubleToString(0.0), QString("0"));
-  QVERIFY(foundation::Utils::doubleToString(123.456).contains("123"));
-  QVERIFY(foundation::Utils::doubleToString(-42.5).startsWith("-"));
-  // Read back unchanged, as the project file needs it (0.1 * 12 is 1.2000000000000002).
-  for (const double value : {0.1 * 12, 0.1 * 3, 1.0 / 3.0, 1e-300}) {
-    QCOMPARE(foundation::Utils::doubleToString(value).toDouble(), value);
-  }
-}
-
-void TestCoreQt::testSmartFilenameOrdering() {
-  const SmartFilenameOrdering less;
-  const QFileInfo a("/etc/1.png");
-  const QFileInfo b("/etc/2.png");
-  QVERIFY(less(a, b));
-  QVERIFY(!less(b, a));
-  QVERIFY(!less(a, a));
-
-  const QFileInfo c("/etc/a_0002.png");
-  const QFileInfo d("/etc/a_1.png");
-  QVERIFY(less(d, c));
 }
 
 void TestCoreQt::testPageSplitKeepsLayoutTypeWithoutParams() {

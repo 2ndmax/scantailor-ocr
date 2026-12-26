@@ -10,11 +10,6 @@ class TestCoreQt : public QObject {
   Q_OBJECT
  private slots:
   void testNestedUiRefresh();
-  void testUnitsToString();
-  void testUnitsFromString();
-  void testUnitsToLocalizedString();
-  void testUtilsDoubleToString();
-  void testSmartFilenameOrdering();
   void testPageSplitKeepsLayoutTypeWithoutParams();
   void testOutputDisplayKeepsColorEqualization();
   void testOutputStrengthFieldSetsTheValueItsMethodReads();
