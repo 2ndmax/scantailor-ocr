@@ -636,5 +636,188 @@ BOOST_AUTO_TEST_CASE(parallel_pages_match_serial_bit_exactly) {
   }
 }
 
+// Isolated candidates far outside reach of all big/kept seeds, missing seeds, grouped leader
+// chains behind walls, and specks near text rejected by sitsLikeAMark across both onlyBig modes.
+BOOST_AUTO_TEST_CASE(prefilter_isolated_and_grouped_candidates_both_modes) {
+  // 1) Big block plus multiple far-isolated candidates (both onlyBig=true and onlyBig=false).
+  BinaryImage isolated(300, 120, WHITE);
+  isolated.fill(QRect(10, 40, 20, 20), BLACK);
+  isolated.fill(QRect(150, 10, 3, 3), BLACK);   // far isolated (> 120 px, maxReach ~41.3)
+  isolated.fill(QRect(220, 60, 4, 4), BLACK);   // far isolated
+  isolated.fill(QRect(270, 100, 2, 2), BLACK);  // far isolated
+  const BinaryImage isoRes = despeckled(isolated);
+  BOOST_CHECK(isoRes.getPixel(15, 50) == BLACK);
+  BOOST_CHECK(isoRes.getPixel(151, 11) == WHITE);
+  BOOST_CHECK(isoRes.getPixel(221, 61) == WHITE);
+  BOOST_CHECK(isoRes.getPixel(270, 100) == WHITE);
+
+  // 2) Only small candidate components, zero big seeds -> everything removed.
+  BinaryImage noSeeds(200, 80, WHITE);
+  noSeeds.fill(QRect(20, 20, 3, 3), BLACK);
+  noSeeds.fill(QRect(30, 20, 3, 3), BLACK);
+  noSeeds.fill(QRect(160, 60, 4, 4), BLACK);
+  BOOST_CHECK(despeckled(noSeeds) == BinaryImage(200, 80, WHITE));
+
+  // 3) Grouped leader chain cut off by a tall wall PLUS isolated specks far away.
+  BinaryImage grouped(280, 30, WHITE);
+  grouped.fill(QRect(0, 8, 14, 14), BLACK);
+  for (int x = 26; x <= 140; x += 14) {
+    grouped.fill(QRect(x, 13, 3, 3), BLACK);
+  }
+  grouped.fill(QRect(62, 1, 2, 28), BLACK);   // blocks Voronoi between dots
+  grouped.fill(QRect(250, 5, 3, 3), BLACK);   // isolated far candidate
+  grouped.fill(QRect(260, 22, 2, 2), BLACK);  // isolated far candidate
+  const BinaryImage grpRes = despeckled(grouped);
+  BOOST_CHECK(grpRes.getPixel(26, 13) == BLACK);
+  BOOST_CHECK(grpRes.getPixel(70, 13) == BLACK);
+  BOOST_CHECK(grpRes.getPixel(138, 13) == BLACK);
+  BOOST_CHECK(grpRes.getPixel(251, 6) == WHITE);
+  BOOST_CHECK(grpRes.getPixel(260, 22) == WHITE);
+
+  // 4) Candidate cut off by a wall of kept small specks (onlyBig=true rescue).
+  BinaryImage behindWall(120, 101, WHITE);
+  behindWall.fill(QRect(0, 0, 40, 1), BLACK);
+  behindWall.fill(QRect(0, 100, 40, 1), BLACK);
+  behindWall.fill(QRect(0, 30, 20, 41), BLACK);
+  for (int y = 2; y <= 97; y += 3) {
+    behindWall.fill(QRect(24, y, 1, 2), BLACK);
+  }
+  behindWall.fill(QRect(30, 46, 5, 8), BLACK);   // must be kept via onlyBig=true
+  behindWall.fill(QRect(105, 50, 3, 3), BLACK);  // far isolated, must be removed
+  const BinaryImage wallRes = despeckled(behindWall);
+  BOOST_CHECK(wallRes.getPixel(32, 50) == BLACK);
+  BOOST_CHECK(wallRes.getPixel(106, 51) == WHITE);
+
+  // 5) Text line with valid marks (period, umlaut, colon, hyphen) and mid-height specks
+  //    rejected by sitsLikeAMark; plus far-isolated specks.
+  BinaryImage textLine(260, 70, WHITE);
+  for (int x = 10; x < 180; x += 20) {
+    textLine.fill(QRect(x, 36, 7, 14), BLACK);
+  }
+  textLine.fill(QRect(19, 48, 2, 2), BLACK);   // period (kept)
+  textLine.fill(QRect(39, 41, 2, 2), BLACK);   // mid-height speck (removed)
+  textLine.fill(QRect(59, 53, 2, 2), BLACK);   // below baseline (removed)
+  textLine.fill(QRect(80, 41, 6, 2), BLACK);   // hyphen (kept)
+  textLine.fill(QRect(100, 40, 2, 2), BLACK);  // colon upper dot (kept)
+  textLine.fill(QRect(100, 47, 2, 2), BLACK);  // colon lower dot (kept)
+  textLine.fill(QRect(130, 31, 2, 2), BLACK);  // umlaut dot 1 (kept)
+  textLine.fill(QRect(134, 31, 2, 2), BLACK);  // umlaut dot 2 (kept)
+  textLine.fill(QRect(240, 20, 3, 3), BLACK);  // far isolated speck (removed)
+  const BinaryImage txtRes = despeckled(textLine);
+  BOOST_CHECK(txtRes.getPixel(19, 48) == BLACK);
+  BOOST_CHECK(txtRes.getPixel(39, 41) == WHITE);
+  BOOST_CHECK(txtRes.getPixel(59, 53) == WHITE);
+  BOOST_CHECK(txtRes.getPixel(80, 41) == BLACK);
+  BOOST_CHECK(txtRes.getPixel(100, 40) == BLACK);
+  BOOST_CHECK(txtRes.getPixel(100, 47) == BLACK);
+  BOOST_CHECK(txtRes.getPixel(130, 31) == BLACK);
+  BOOST_CHECK(txtRes.getPixel(134, 31) == BLACK);
+  BOOST_CHECK(txtRes.getPixel(240, 20) == WHITE);
+}
+
+// Exact Euclidean distance boundaries (below, on, and just above reach), diagonal offsets,
+// concave bounding boxes where bboxDistSq == 0, off-text reduced reach, and equidistant ties.
+BOOST_AUTO_TEST_CASE(prefilter_exact_distance_boundaries_and_concave_boxes) {
+  // Axis-aligned boundary for 2x2 at 300 dpi NORMAL: reach = 8 * sqrt(4) = 16 px.
+  for (const int dx : {15, 16, 17}) {
+    BinaryImage img(60, 20, WHITE);
+    img.fill(QRect(0, 0, 20, 20), BLACK);
+    img.fill(QRect(19 + dx, 9, 2, 2), BLACK);
+    const bool expectKept = (dx <= 16);
+    BOOST_CHECK_MESSAGE((despeckled(img).getPixel(19 + dx, 9) == BLACK) == expectKept, "axis dx=" << dx);
+  }
+
+  // Diagonal Pythagorean distances for 2x2 (reach = 16):
+  // (9, 12) -> dist = 15 < 16 (kept), (10, 13) -> dist = sqrt(269) = 16.40 > 16 (removed).
+  for (const auto& off : {std::pair<int, int>{9, 12}, std::pair<int, int>{10, 13}}) {
+    BinaryImage img(60, 60, WHITE);
+    img.fill(QRect(0, 0, 20, 20), BLACK);
+    img.fill(QRect(19 + off.first, 19 + off.second, 2, 2), BLACK);
+    const bool expectKept = (off.first == 9);
+    BOOST_CHECK_MESSAGE((despeckled(img).getPixel(19 + off.first, 19 + off.second) == BLACK) == expectKept,
+                        "diag (" << off.first << "," << off.second << ")");
+  }
+
+  // 150 dpi cap (3.5 mm = 20.67 px): diagonal (12, 16) -> 20 <= 20.67 (kept), (13, 17) -> 21.40 > 20.67 (removed).
+  for (const auto& off : {std::pair<int, int>{12, 16}, std::pair<int, int>{13, 17}}) {
+    BinaryImage img(60, 60, WHITE);
+    img.fill(QRect(0, 0, 20, 20), BLACK);
+    img.fill(QRect(19 + off.first, 19 + off.second, 5, 5), BLACK);
+    const BinaryImage res = Despeckle::despeckle(img, Dpi(150, 150), Despeckle::NORMAL, NullTaskStatus());
+    const bool expectKept = (off.first == 12);
+    BOOST_CHECK_MESSAGE((res.getPixel(19 + off.first, 19 + off.second) == BLACK) == expectKept,
+                        "150dpi diag (" << off.first << "," << off.second << ")");
+  }
+
+  // Concave L-shaped big component whose bounding box overlaps candidate (bboxDistSq == 0),
+  // with one candidate inside reach and one candidate outside reach.
+  BinaryImage concave(80, 80, WHITE);
+  concave.fill(QRect(10, 10, 4, 60), BLACK);  // left vertical arm
+  concave.fill(QRect(10, 66, 60, 4), BLACK);  // bottom horizontal arm
+  concave.fill(QRect(26, 53, 2, 2), BLACK);   // 12 px from bottom arm, 13 px from left arm (kept)
+  concave.fill(QRect(55, 20, 2, 2), BLACK);   // inside bbox, but > 40 px from both arms (removed)
+  const BinaryImage concRes = despeckled(concave);
+  BOOST_CHECK(concRes.getPixel(26, 53) == BLACK);
+  BOOST_CHECK(concRes.getPixel(55, 20) == WHITE);
+
+  // Off-text big clump (kOffTextReach = 0.4) at distances between 0.4 * reach and 1.0 * reach.
+  // For 3x3 at 300 dpi NORMAL: full reach = 24 px, off-text reach = 9.6 px.
+  BinaryImage offText(500, 120, WHITE);
+  for (int baseline : {30, 60, 90}) {
+    for (int x = 20; x < 140; x += 12) {
+      offText.fill(QRect(x, baseline - 13, 7, 14), BLACK);
+    }
+  }
+  offText.fill(QRect(420, 50, 14, 14), BLACK);
+  offText.fill(QRect(442, 55, 3, 3), BLACK);  // gap 9 px <= 9.6 (kept)
+  offText.fill(QRect(407, 55, 3, 3), BLACK);  // gap 10 px > 9.6 (removed)
+  offText.fill(QRect(398, 55, 3, 3), BLACK);  // gap 19 px > 9.6 (removed)
+  const BinaryImage offRes = despeckled(offText);
+  BOOST_CHECK(offRes.getPixel(442, 55) == BLACK);
+  BOOST_CHECK(offRes.getPixel(407, 55) == WHITE);
+  BOOST_CHECK(offRes.getPixel(398, 55) == WHITE);
+}
+
+// Reference matrix across DPIs, levels, widths straddling 32/64, and fixed-seed random pages.
+// Compare the active pixels with the output before the reach prefilter was introduced.
+BOOST_AUTO_TEST_CASE(prefilter_reference_matrix_dpis_levels_and_buffer_reuse) {
+  const int widths[] = {31, 32, 33, 63, 64, 65, 129};
+  const int dpis[] = {150, 300, 400, 600};
+  const double levels[] = {0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5};
+
+  uint64_t combinedHash = 14695981039346656037ULL;
+  for (size_t wi = 0; wi < std::size(widths); ++wi) {
+    const BinaryImage page = speckledPage(widths[wi], 73, static_cast<uint32_t>(0x5B00 + wi));
+    const Dpi dpi(dpis[wi % std::size(dpis)], dpis[wi % std::size(dpis)]);
+    for (const double lvl : levels) {
+      const BinaryImage out1 = Despeckle::despeckle(page, dpi, lvl, NullTaskStatus());
+      const BinaryImage out2 = Despeckle::despeckle(page, dpi, lvl, NullTaskStatus());
+      BOOST_CHECK(out1 == out2);
+      // Verify no white pixel turned black (strict subset property).
+      for (int y = 0; y < page.height(); ++y) {
+        for (int x = 0; x < page.width(); ++x) {
+          if (page.getPixel(x, y) == WHITE) {
+            BOOST_REQUIRE(out1.getPixel(x, y) == WHITE);
+          }
+        }
+      }
+      combinedHash = (combinedHash ^ pixelHash(out1)) * 1099511628211ULL;
+    }
+  }
+  BOOST_CHECK_EQUAL(combinedHash, 17736649956222520920ULL);
+
+  // Also run a sparse-seed large-canvas image where prefilter skips all nearest rounds.
+  BinaryImage sparse(600, 400, WHITE);
+  sparse.fill(QRect(20, 20, 30, 30), BLACK);
+  for (int i = 0; i < 20; ++i) {
+    sparse.fill(QRect(200 + (i % 5) * 80, 50 + (i / 5) * 80, 4, 4), BLACK);
+  }
+  const BinaryImage sparseOut = Despeckle::despeckle(sparse, Dpi(300, 300), Despeckle::NORMAL, NullTaskStatus());
+  BOOST_CHECK(sparseOut.getPixel(25, 25) == BLACK);
+  for (int i = 0; i < 20; ++i) {
+    BOOST_CHECK(sparseOut.getPixel(201 + (i % 5) * 80, 51 + (i / 5) * 80) == WHITE);
+  }
+}
+
 BOOST_AUTO_TEST_SUITE_END()
 }  // namespace Tests

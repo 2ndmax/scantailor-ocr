@@ -442,6 +442,8 @@ class Despeckler {
 
   bool keepNearestToKept(bool onlyBig);
 
+  bool hasCandidateInReach(const std::vector<uint8_t>& isSeedLabel);
+
   void removeUnkept(BinaryImage& image) const;
 
   const Settings& m_settings;
@@ -909,6 +911,12 @@ bool Despeckler::keepNearestToKept(const bool onlyBig) {
     return false;
   }
 
+  // Conservative prefilter: if no (candidate, seed) pair can satisfy mayKeep() even at the
+  // bounding-box lower bound distance (<= exact Euclidean <= 8SSEDT), skip NearestSeedMap.
+  if (!hasCandidateInReach(isSeedLabel)) {
+    return false;
+  }
+
   struct Nearest {
     uint32_t label = 0;
     uint32_t distSq = std::numeric_limits<uint32_t>::max();
@@ -980,6 +988,211 @@ bool Despeckler::keepNearestToKept(const bool onlyBig) {
     }
   }
   return anyKept;
+}
+
+bool Despeckler::hasCandidateInReach(const std::vector<uint8_t>& isSeedLabel) {
+  const int width = m_cmap.size().width();
+  const int height = m_cmap.size().height();
+  if ((width <= 0) || (height <= 0)) {
+    return false;
+  }
+  const int maxDim = std::max(width, height);
+
+  struct CandInfo {
+    uint32_t label;
+    int left;
+    int top;
+    int right;
+    int bottom;
+    double reachMaxSq;
+    int intReach;
+  };
+
+  std::vector<CandInfo> candidates;
+  int unionLeft = width;
+  int unionTop = height;
+  int unionRight = -1;
+  int unionBottom = -1;
+  int maxIntReach = 0;
+
+  for (uint32_t label = 1; label < m_components.size(); ++label) {
+    const Component& c = m_components[label];
+    if (c.state != Component::CANDIDATE) {
+      continue;
+    }
+    const double reachMax = std::min(m_settings.reachPerSqrtArea * std::sqrt(double(c.area)), m_settings.maxReach);
+    if (!std::isfinite(reachMax) || (reachMax < 0.0)) {
+      return true;
+    }
+    const int intReach = (reachMax >= double(maxDim)) ? maxDim : static_cast<int>(std::ceil(reachMax));
+    const double reachMaxSq = reachMax * reachMax;
+    if (!std::isfinite(reachMaxSq)) {
+      return true;
+    }
+    candidates.push_back(CandInfo{label, c.left, c.top, c.right, c.bottom, reachMaxSq, intReach});
+    unionLeft = std::min(unionLeft, std::max(0, c.left - intReach));
+    unionTop = std::min(unionTop, std::max(0, c.top - intReach));
+    unionRight = std::max(unionRight, std::min(width - 1, c.right + intReach));
+    unionBottom = std::max(unionBottom, std::min(height - 1, c.bottom + intReach));
+    maxIntReach = std::max(maxIntReach, intReach);
+  }
+  if (candidates.empty()) {
+    return false;
+  }
+
+  auto bboxDistSq = [](const Component& a, const Component& b) -> uint64_t {
+    const int64_t gx
+        = (b.right < a.left) ? int64_t(a.left) - b.right : ((a.right < b.left) ? int64_t(b.left) - a.right : 0);
+    const int64_t gy
+        = (b.bottom < a.top) ? int64_t(a.top) - b.bottom : ((a.bottom < b.top) ? int64_t(b.top) - a.bottom : 0);
+    return static_cast<uint64_t>(gx * gx + gy * gy);
+  };
+
+  auto pairCouldKeep = [&](const CandInfo& ci, const uint32_t seedLabel, const Component& sc) -> bool {
+    const Component& cc = m_components[ci.label];
+    const uint64_t dBbox = bboxDistSq(cc, sc);
+    // Reject cheaply before calling isOffText()/sitsLikeAMark().
+    if (double(dBbox) > ci.reachMaxSq) {
+      return false;
+    }
+    if (!sc.isBig(m_settings.bigSize) && (double(sc.area) < m_settings.minParentRatio * double(cc.area))) {
+      return false;
+    }
+    return mayKeep(ci.label, seedLabel, dBbox);
+  };
+
+  constexpr size_t kMaxPairChecks = 200000;
+  size_t checks = 0;
+
+  // Fast path for few candidates (e.g. a handful of isolated specks left after spread()):
+  // single linear pass over seeds with a union-box guard avoids building any spatial grid.
+  if (candidates.size() <= 16) {
+    for (uint32_t s = 1; s < m_components.size(); ++s) {
+      if (isSeedLabel[s] == 0) {
+        continue;
+      }
+      const Component& sc = m_components[s];
+      if ((sc.right < unionLeft) || (sc.left > unionRight) || (sc.bottom < unionTop) || (sc.top > unionBottom)) {
+        continue;
+      }
+      for (const CandInfo& ci : candidates) {
+        if (pairCouldKeep(ci, s, sc)) {
+          return true;
+        }
+        if (++checks >= kMaxPairChecks) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  // General path: coarse flat spatial grid so dense candidate sets fail fast without O(C * S).
+  const int minCell = std::max(1, maxDim / 128);
+  const int cellSize = std::max({32, minCell, std::min(maxDim, maxIntReach)});
+  const int gridCols = (width - 1) / cellSize + 1;
+  const int gridRows = (height - 1) / cellSize + 1;
+  const size_t numCells = static_cast<size_t>(gridCols) * static_cast<size_t>(gridRows);
+
+  std::vector<uint32_t> largeSeeds;
+  std::vector<uint32_t> cellCounts(numCells, 0);
+  auto cellRange = [cellSize, gridCols, gridRows](const int left, const int top, const int right, const int bottom,
+                                                  int& c0, int& r0, int& c1, int& r1) {
+    c0 = std::clamp(left / cellSize, 0, gridCols - 1);
+    r0 = std::clamp(top / cellSize, 0, gridRows - 1);
+    c1 = std::clamp(right / cellSize, 0, gridCols - 1);
+    r1 = std::clamp(bottom / cellSize, 0, gridRows - 1);
+  };
+
+  for (uint32_t s = 1; s < m_components.size(); ++s) {
+    if (isSeedLabel[s] == 0) {
+      continue;
+    }
+    const Component& sc = m_components[s];
+    if ((sc.right < unionLeft) || (sc.left > unionRight) || (sc.bottom < unionTop) || (sc.top > unionBottom)) {
+      continue;
+    }
+    int c0 = 0;
+    int r0 = 0;
+    int c1 = 0;
+    int r1 = 0;
+    cellRange(sc.left, sc.top, sc.right, sc.bottom, c0, r0, c1, r1);
+    const size_t span = static_cast<size_t>(c1 - c0 + 1) * static_cast<size_t>(r1 - r0 + 1);
+    if (span > 16) {
+      largeSeeds.push_back(s);
+    } else {
+      for (int r = r0; r <= r1; ++r) {
+        const size_t rowOffset = static_cast<size_t>(r) * static_cast<size_t>(gridCols);
+        for (int c = c0; c <= c1; ++c) {
+          ++cellCounts[rowOffset + static_cast<size_t>(c)];
+        }
+      }
+    }
+  }
+
+  std::vector<uint32_t> cellStart(numCells + 1, 0);
+  for (size_t i = 0; i < numCells; ++i) {
+    cellStart[i + 1] = cellStart[i] + cellCounts[i];
+  }
+  std::vector<uint32_t> cellSeeds(cellStart[numCells]);
+  std::vector<uint32_t> writePos(cellStart.begin(), cellStart.end() - 1);
+  for (uint32_t s = 1; s < m_components.size(); ++s) {
+    if (isSeedLabel[s] == 0) {
+      continue;
+    }
+    const Component& sc = m_components[s];
+    if ((sc.right < unionLeft) || (sc.left > unionRight) || (sc.bottom < unionTop) || (sc.top > unionBottom)) {
+      continue;
+    }
+    int c0 = 0;
+    int r0 = 0;
+    int c1 = 0;
+    int r1 = 0;
+    cellRange(sc.left, sc.top, sc.right, sc.bottom, c0, r0, c1, r1);
+    const size_t span = static_cast<size_t>(c1 - c0 + 1) * static_cast<size_t>(r1 - r0 + 1);
+    if (span <= 16) {
+      for (int r = r0; r <= r1; ++r) {
+        const size_t rowOffset = static_cast<size_t>(r) * static_cast<size_t>(gridCols);
+        for (int c = c0; c <= c1; ++c) {
+          cellSeeds[writePos[rowOffset + static_cast<size_t>(c)]++] = s;
+        }
+      }
+    }
+  }
+
+  for (const CandInfo& ci : candidates) {
+    for (const uint32_t s : largeSeeds) {
+      if (pairCouldKeep(ci, s, m_components[s])) {
+        return true;
+      }
+      if (++checks >= kMaxPairChecks) {
+        return true;
+      }
+    }
+    int c0 = 0;
+    int r0 = 0;
+    int c1 = 0;
+    int r1 = 0;
+    cellRange(std::max(0, ci.left - ci.intReach), std::max(0, ci.top - ci.intReach),
+              std::min(width - 1, ci.right + ci.intReach), std::min(height - 1, ci.bottom + ci.intReach), c0, r0, c1,
+              r1);
+    for (int r = r0; r <= r1; ++r) {
+      const size_t rowOffset = static_cast<size_t>(r) * static_cast<size_t>(gridCols);
+      for (int c = c0; c <= c1; ++c) {
+        const size_t cell = rowOffset + static_cast<size_t>(c);
+        for (uint32_t idx = cellStart[cell]; idx < cellStart[cell + 1]; ++idx) {
+          const uint32_t s = cellSeeds[idx];
+          if (pairCouldKeep(ci, s, m_components[s])) {
+            return true;
+          }
+          if (++checks >= kMaxPairChecks) {
+            return true;
+          }
+        }
+      }
+    }
+  }
+  return false;
 }
 
 void Despeckler::removeUnkept(BinaryImage& image) const {
