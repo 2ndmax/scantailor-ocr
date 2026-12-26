@@ -8,6 +8,8 @@
 #include <QRect>
 #include <QSize>
 #include <cassert>
+#include <cstddef>
+#include <cstdint>
 #include <stdexcept>
 
 #include "BinaryImage.h"
@@ -127,46 +129,54 @@ class RopSubtract {
 };
 
 namespace detail {
-inline uint32_t assembleSrcWord(const uint32_t* srcPtr,
+template <typename SrcPtr>
+inline uint32_t assembleSrcWord(SrcPtr srcLine,
+                                const int srcWordIdx,
                                 const int srcWord1Shift,
                                 const int srcWord2Shift,
                                 const uint32_t canWord1,
                                 const uint32_t canWord2) {
   uint32_t srcWord = 0;
   if (canWord1) {
-    srcWord |= srcPtr[0] << srcWord1Shift;
+    srcWord |= srcLine[srcWordIdx] << srcWord1Shift;
   }
   if (canWord2) {
-    srcWord |= srcPtr[1] >> srcWord2Shift;
+    srcWord |= srcLine[srcWordIdx + 1] >> srcWord2Shift;
   }
   return srcWord;
 }
 
-template <typename Rop>
-void rasterOpAligned(uint32_t* dstSpan,
-                     const uint32_t* srcSpan,
-                     const int dstSpanDelta,
-                     const int srcSpanDelta,
+template <typename Rop, typename DstPtr, typename SrcPtr>
+void rasterOpAligned(DstPtr dstSpan,
+                     SrcPtr srcSpan,
+                     const std::ptrdiff_t dstSpanDelta,
+                     const std::ptrdiff_t srcSpanDelta,
                      const int height,
                      const int dx,
                      const int firstDstWord,
                      const int lastDstWord,
                      const uint32_t firstDstMask,
                      const uint32_t lastDstMask) {
+  assert(height > 0);
   if (firstDstWord == lastDstWord) {
     assert(firstDstWord == 0);
     const uint32_t mask = firstDstMask & lastDstMask;
 
-    for (int i = height; i > 0; --i, srcSpan += srcSpanDelta, dstSpan += dstSpanDelta) {
+    for (int i = height;;) {
       const uint32_t srcWord = srcSpan[0];
       const uint32_t dstWord = dstSpan[0];
       const uint32_t newDstWord = Rop::transform(srcWord, dstWord);
       dstSpan[0] = (dstWord & ~mask) | (newDstWord & mask);
+      if (--i == 0) {
+        break;
+      }
+      srcSpan += srcSpanDelta;
+      dstSpan += dstSpanDelta;
     }
     return;
   }
 
-  for (int i = height; i > 0; --i, srcSpan += srcSpanDelta, dstSpan += dstSpanDelta) {
+  for (int i = height;;) {
     int widx = firstDstWord;
     // Handle the first (possibly incomplete) dst word in the line.
     uint32_t srcWord = srcSpan[widx];
@@ -185,60 +195,76 @@ void rasterOpAligned(uint32_t* dstSpan,
     dstWord = dstSpan[widx];
     newDstWord = Rop::transform(srcWord, dstWord);
     dstSpan[widx] = (dstWord & ~lastDstMask) | (newDstWord & lastDstMask);
+    if (--i == 0) {
+      break;
+    }
+    srcSpan += srcSpanDelta;
+    dstSpan += dstSpanDelta;
   }
 }
 
-template <typename Rop>
-void rasterOpUnalignedSingleWord(uint32_t* dstSpan,
-                                 const uint32_t* srcSpan,
-                                 const int dstSpanDelta,
-                                 const int srcSpanDelta,
+template <typename Rop, typename DstPtr, typename SrcPtr>
+void rasterOpUnalignedSingleWord(DstPtr dstSpan,
+                                 SrcPtr srcLine,
+                                 const std::ptrdiff_t dstSpanDelta,
+                                 const std::ptrdiff_t srcLineDelta,
                                  const int height,
+                                 const int srcWordOffset,
                                  const int srcWord1Shift,
                                  const int srcWord2Shift,
                                  const uint32_t firstDstMask,
                                  const uint32_t lastDstMask) {
+  assert(height > 0);
   const uint32_t mask = firstDstMask & lastDstMask;
   const uint32_t canWord1 = (~uint32_t(0) << srcWord1Shift) & mask;
   const uint32_t canWord2 = (~uint32_t(0) >> srcWord2Shift) & mask;
 
-  for (int i = height; i > 0; --i, srcSpan += srcSpanDelta, dstSpan += dstSpanDelta) {
-    const uint32_t srcWord = assembleSrcWord(srcSpan, srcWord1Shift, srcWord2Shift, canWord1, canWord2);
+  for (int i = height;;) {
+    const uint32_t srcWord = assembleSrcWord(srcLine, srcWordOffset, srcWord1Shift, srcWord2Shift, canWord1, canWord2);
     const uint32_t dstWord = dstSpan[0];
     const uint32_t newDstWord = Rop::transform(srcWord, dstWord);
     dstSpan[0] = (dstWord & ~mask) | (newDstWord & mask);
+    if (--i == 0) {
+      break;
+    }
+    srcLine += srcLineDelta;
+    dstSpan += dstSpanDelta;
   }
 }
 
-template <typename Rop>
-void rasterOpUnalignedMultiWord(uint32_t* dstSpan,
-                                const uint32_t* srcSpan,
-                                const int dstSpanDelta,
-                                const int srcSpanDelta,
+template <typename Rop, typename DstPtr, typename SrcPtr>
+void rasterOpUnalignedMultiWord(DstPtr dstSpan,
+                                SrcPtr srcLine,
+                                const std::ptrdiff_t dstSpanDelta,
+                                const std::ptrdiff_t srcLineDelta,
                                 const int height,
                                 const int dx,
                                 const int firstDstWord,
                                 const int lastDstWord,
+                                const int srcWordOffset,
                                 const int srcWord1Shift,
                                 const int srcWord2Shift,
                                 const uint32_t firstDstMask,
                                 const uint32_t lastDstMask) {
+  assert(height > 0);
   const uint32_t canFirstWord1 = (~uint32_t(0) << srcWord1Shift) & firstDstMask;
   const uint32_t canFirstWord2 = (~uint32_t(0) >> srcWord2Shift) & firstDstMask;
   const uint32_t canLastWord1 = (~uint32_t(0) << srcWord1Shift) & lastDstMask;
   const uint32_t canLastWord2 = (~uint32_t(0) >> srcWord2Shift) & lastDstMask;
 
-  for (int i = height; i > 0; --i, srcSpan += srcSpanDelta, dstSpan += dstSpanDelta) {
+  for (int i = height;;) {
     int widx = firstDstWord;
     // Handle the first (possibly incomplete) dst word in the line.
-    uint32_t srcWord = assembleSrcWord(srcSpan + widx, srcWord1Shift, srcWord2Shift, canFirstWord1, canFirstWord2);
+    uint32_t srcWord
+        = assembleSrcWord(srcLine, srcWordOffset + widx, srcWord1Shift, srcWord2Shift, canFirstWord1, canFirstWord2);
     uint32_t dstWord = dstSpan[widx];
     uint32_t newDstWord = Rop::transform(srcWord, dstWord);
     newDstWord = (dstWord & ~firstDstMask) | (newDstWord & firstDstMask);
 
     while ((widx += dx) != lastDstWord) {
-      const uint32_t srcWord1 = srcSpan[widx];
-      const uint32_t srcWord2 = srcSpan[widx + 1];
+      const int srcWordIdx = srcWordOffset + widx;
+      const uint32_t srcWord1 = srcLine[srcWordIdx];
+      const uint32_t srcWord2 = srcLine[srcWordIdx + 1];
 
       dstWord = dstSpan[widx];
       dstSpan[widx - dx] = newDstWord;
@@ -247,7 +273,7 @@ void rasterOpUnalignedMultiWord(uint32_t* dstSpan,
     }
 
     // Handle the last (possibly incomplete) dst word in the line.
-    srcWord = assembleSrcWord(srcSpan + widx, srcWord1Shift, srcWord2Shift, canLastWord1, canLastWord2);
+    srcWord = assembleSrcWord(srcLine, srcWordOffset + widx, srcWord1Shift, srcWord2Shift, canLastWord1, canLastWord2);
 
     dstWord = dstSpan[widx];
     dstSpan[widx - dx] = newDstWord;
@@ -255,16 +281,23 @@ void rasterOpUnalignedMultiWord(uint32_t* dstSpan,
     newDstWord = Rop::transform(srcWord, dstWord);
     newDstWord = (dstWord & ~lastDstMask) | (newDstWord & lastDstMask);
     dstSpan[widx] = newDstWord;
+    if (--i == 0) {
+      break;
+    }
+    srcLine += srcLineDelta;
+    dstSpan += dstSpanDelta;
   }
 }
 
-template <typename Rop>
-void rasterOpInDirection(BinaryImage& dst,
-                         const QRect& dr,
-                         const BinaryImage& src,
-                         const QPoint& sp,
-                         const int dy,
-                         const int dx) {
+template <typename Rop, typename DstPtr, typename SrcPtr>
+void rasterOpBuffersInDirection(DstPtr dstData,
+                                const int dstWordsPerLine,
+                                const QRect& dr,
+                                SrcPtr srcData,
+                                const int srcWordsPerLine,
+                                const QPoint& sp,
+                                const int dy,
+                                const int dx) {
   const int srcStartBit = sp.x() % 32;
   const int dstStartBit = dr.x() % 32;
   const int rightmostDstBit = dr.right();  // == dr.x() + dr.width() - 1;
@@ -289,52 +322,63 @@ void rasterOpInDirection(BinaryImage& dst,
     lastDstMask = leftmostDstMask;
   }
 
-  int srcSpanDelta;
-  int dstSpanDelta;
-  uint32_t* dstSpan;
-  const uint32_t* srcSpan;
-  if (dy == 1) {
-    srcSpanDelta = src.wordsPerLine();
-    dstSpanDelta = dst.wordsPerLine();
-    dstSpan = dst.data() + dr.y() * dstSpanDelta + dr.x() / 32;
-    srcSpan = src.data() + sp.y() * srcSpanDelta + sp.x() / 32;
-  } else {
-    assert(dy == -1);
-    srcSpanDelta = -src.wordsPerLine();
-    dstSpanDelta = -dst.wordsPerLine();
-    assert(dr.bottom() == dr.y() + dr.height() - 1);
-    dstSpan = dst.data() - dr.bottom() * dstSpanDelta + dr.x() / 32;
-    srcSpan = src.data() - (sp.y() + dr.height() - 1) * srcSpanDelta + sp.x() / 32;
-  }
+  const std::ptrdiff_t srcWpl = srcWordsPerLine;
+  const std::ptrdiff_t dstWpl = dstWordsPerLine;
+  assert((dy == 1) || (dy == -1));
+  assert(dr.bottom() == dr.y() + dr.height() - 1);
+  const std::ptrdiff_t srcLineDelta = (dy == 1) ? srcWpl : -srcWpl;
+  const std::ptrdiff_t dstLineDelta = (dy == 1) ? dstWpl : -dstWpl;
+  const std::ptrdiff_t firstDstRow = (dy == 1) ? dr.y() : dr.bottom();
+  const std::ptrdiff_t firstSrcRow = (dy == 1) ? sp.y() : (sp.y() + dr.height() - 1);
+  const int dstXWord = dr.x() / 32;
+  const int srcXWord = sp.x() / 32;
+  DstPtr dstSpan = dstData + firstDstRow * dstWpl + dstXWord;
+  SrcPtr srcLine = srcData + firstSrcRow * srcWpl;
 
   if (srcStartBit == dstStartBit) {
     // Here we have a simple case of dst_x % 32 == src_x % 32.
     // Note that the rest of the code doesn't work with such
-    // a case because of hardcoded widx + 1.
-    rasterOpAligned<Rop>(dstSpan, srcSpan, dstSpanDelta, srcSpanDelta, dr.height(), dx, firstDstWord, lastDstWord,
-                         firstDstMask, lastDstMask);
+    // a case because of hardcoded srcWordIdx + 1.
+    rasterOpAligned<Rop>(dstSpan, srcLine + srcXWord, dstLineDelta, srcLineDelta, dr.height(), dx, firstDstWord,
+                         lastDstWord, firstDstMask, lastDstMask);
     return;
   }
 
   int srcWord1Shift;
   int srcWord2Shift;
+  int srcWordOffset = srcXWord;
   if (srcStartBit > dstStartBit) {
     srcWord1Shift = srcStartBit - dstStartBit;
     srcWord2Shift = 32 - srcWord1Shift;
   } else {
     srcWord2Shift = dstStartBit - srcStartBit;
     srcWord1Shift = 32 - srcWord2Shift;
-    --srcSpan;
+    // Track the word offset as an integer so srcWordOffset == -1 never forms a pointer before srcLine.
+    --srcWordOffset;
   }
 
   if (firstDstWord == lastDstWord) {
     assert(firstDstWord == 0);
-    rasterOpUnalignedSingleWord<Rop>(dstSpan, srcSpan, dstSpanDelta, srcSpanDelta, dr.height(), srcWord1Shift,
-                                     srcWord2Shift, firstDstMask, lastDstMask);
+    rasterOpUnalignedSingleWord<Rop>(dstSpan, srcLine, dstLineDelta, srcLineDelta, dr.height(), srcWordOffset,
+                                     srcWord1Shift, srcWord2Shift, firstDstMask, lastDstMask);
   } else {
-    rasterOpUnalignedMultiWord<Rop>(dstSpan, srcSpan, dstSpanDelta, srcSpanDelta, dr.height(), dx, firstDstWord,
-                                    lastDstWord, srcWord1Shift, srcWord2Shift, firstDstMask, lastDstMask);
+    rasterOpUnalignedMultiWord<Rop>(dstSpan, srcLine, dstLineDelta, srcLineDelta, dr.height(), dx, firstDstWord,
+                                    lastDstWord, srcWordOffset, srcWord1Shift, srcWord2Shift, firstDstMask,
+                                    lastDstMask);
   }
+}  // rasterOpBuffersInDirection
+
+template <typename Rop>
+void rasterOpInDirection(BinaryImage& dst,
+                         const QRect& dr,
+                         const BinaryImage& src,
+                         const QPoint& sp,
+                         const int dy,
+                         const int dx) {
+  // Detach dst before reading src.data() when both share a buffer.
+  uint32_t* const dstData = dst.data();
+  const uint32_t* const srcData = src.data();
+  rasterOpBuffersInDirection<Rop>(dstData, dst.wordsPerLine(), dr, srcData, src.wordsPerLine(), sp, dy, dx);
 }  // rasterOpInDirection
 }  // namespace detail
 
