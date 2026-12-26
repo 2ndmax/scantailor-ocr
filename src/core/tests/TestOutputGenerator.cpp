@@ -1616,7 +1616,7 @@ BOOST_AUTO_TEST_CASE(output_task_creates_cache_subdirs_in_mixed_mode) {
   xform.postScaleToDpi(DPI);
   const QPolygonF contentRectPhys(xform.transformBack().map(QRectF(QPointF(0, 0), A4_PAGE_SIZE)));
 
-  const output::Options opts{settings, outFileNameGen, TAB_OUTPUT, ProcessingOptions()};
+  const output::Options opts{settings, outFileNameGen, TAB_OUTPUT, ProcessingOptions(), nullptr};
   output::process(NullTaskStatus(), data, contentRectPhys, pageId, opts, nullptr, nullptr, false, false);
 
   BOOST_CHECK(QFileInfo::exists(outFileNameGen.filePathFor(pageId)));

@@ -56,8 +56,8 @@ class ExportPageModel : public QAbstractListModel {
     QString key;
     bool checked;
     int position = 0;
-    QPixmap thumbnail;
-    std::shared_ptr<ThumbnailHandler> request;
+    QPixmap thumbnail{};
+    std::shared_ptr<ThumbnailHandler> request{};
 
     bool available() const { return page.kind() != ExportPage::MISSING; }
   };

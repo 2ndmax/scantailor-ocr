@@ -120,7 +120,7 @@ void OptionsWidget::showApplyMarginsDialog() {
 }
 
 void OptionsWidget::showApplyAlignmentDialog() {
-  showApplyScopeDialog({tr("Apply Alignment")}, this, &OptionsWidget::applyAlignment);
+  showApplyScopeDialog({tr("Apply Alignment"), {}}, this, &OptionsWidget::applyAlignment);
 }
 
 void OptionsWidget::applyMargins(const std::set<PageId>& pages,
@@ -185,7 +185,7 @@ void OptionsWidget::applyAlignment(const std::set<PageId>& pages) {
 }
 
 void OptionsWidget::showApplyMatchSizeDialog() {
-  showApplyScopeDialog({tr("Apply Match Size")}, this, &OptionsWidget::applyMatchSize);
+  showApplyScopeDialog({tr("Apply Match Size"), {}}, this, &OptionsWidget::applyMatchSize);
 }
 
 void OptionsWidget::applyMatchSize(const std::set<PageId>& pages) {

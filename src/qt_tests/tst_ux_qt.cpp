@@ -1244,7 +1244,7 @@ void TestUxQt::testApplyScopeDialogOptionsAndPages() {
 
   // 0-option dialog: THIS_PAGE emits empty set by default; ALL_PAGES emits all 3 pages.
   {
-    ApplyScopeDialog dialog(nullptr, seq.pageAt(0).id(), accessor, {QStringLiteral("Apply Test")});
+    ApplyScopeDialog dialog(nullptr, seq.pageAt(0).id(), accessor, {QStringLiteral("Apply Test"), {}});
     QCOMPARE(dialog.windowTitle(), QStringLiteral("Apply Test"));
     QVERIFY(dialog.findChild<QGroupBox*>(QStringLiteral("optionsBox")) == nullptr);
     auto* box = dialog.findChild<QDialogButtonBox*>(QStringLiteral("buttonBox"));
@@ -1300,7 +1300,7 @@ void TestUxQt::testApplyScopeDialogOptionsAndPages() {
     ApplyScopeDialog dialog(
         nullptr, seq.pageAt(0).id(), accessor,
         {QStringLiteral("Margins"),
-         {{QStringLiteral("L")}, {QStringLiteral("R")}, {QStringLiteral("T")}, {QStringLiteral("B")}},
+         {{QStringLiteral("L"), {}}, {QStringLiteral("R"), {}}, {QStringLiteral("T"), {}}, {QStringLiteral("B"), {}}},
          Qt::Horizontal});
     auto* optionsBox = dialog.findChild<QGroupBox*>(QStringLiteral("optionsBox"));
     QVERIFY(optionsBox != nullptr);

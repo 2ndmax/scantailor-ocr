@@ -1615,7 +1615,7 @@ void MainWindow::setupAutoImport() {
   host.parentWindow = this;
   host.projectFile = [this]() { return m_projectLifecycle->projectFile(); };
   host.insertFiles = [this](const std::vector<ImageFileInfo>& files, BeforeOrAfter beforeOrAfter, ImageId existing) {
-    return m_pageOps->insertImageFiles(files, beforeOrAfter, existing);
+    return m_pageOps->insertImageFiles(files, beforeOrAfter, std::move(existing));
   };
   host.removePages = [this](const std::set<PageId>& pages) { m_pageOps->removeFromProject(pages); };
   host.goToPage = [this](const PageId& pageId, const bool ensureVisible) {
