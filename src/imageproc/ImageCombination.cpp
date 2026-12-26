@@ -5,9 +5,11 @@
 
 #include <QImage>
 #include <QtNumeric>
+#include <cstddef>
 #include <cstdint>
 #include <limits>
 #include <stdexcept>
+#include <type_traits>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -143,18 +145,21 @@ inline bool bitSet(const uint32_t* row, int x) {
 // A mask selects pixels even when they are white. Without it, white is transparent.
 // Choose the loop once per image so the unmasked path never reads a mask.
 template <typename Dest, typename Src, bool Masked, typename Copy>
-void overlay(QImage& image, const QImage& foreground, const BinaryImage* mask, Copy copy) {
+void overlay(QImage& image,
+             const QImage& foreground,
+             std::conditional_t<Masked, const BinaryImage&, std::nullptr_t> mask,
+             Copy copy) {
   auto* dst = reinterpret_cast<Dest*>(image.bits());
   const auto* src = reinterpret_cast<const Src*>(foreground.constBits());
   const int dstStride = image.bytesPerLine() / sizeof(Dest);
   const int srcStride = foreground.bytesPerLine() / sizeof(Src);
   const int width = image.width();
   const int height = image.height();
-  const uint32_t* selection = mask ? mask->data() : nullptr;
   for (int y = 0; y < height; ++y) {
     if constexpr (Masked) {
       // Visit selected pixels left to right: palette insertion depends on this order.
       // Handle a partial final word separately because padding bits may be set.
+      const uint32_t* selection = mask.data() + static_cast<size_t>(y) * static_cast<size_t>(mask.wordsPerLine());
       int x = 0;
       for (; x <= width - 32; x += 32) {
         uint32_t bits = selection[x >> 5];
@@ -175,7 +180,6 @@ void overlay(QImage& image, const QImage& foreground, const BinaryImage* mask, C
           copy(dst[x], src[x]);
         }
       }
-      selection += mask->wordsPerLine();
     } else {
       int x = 0;
       // Four independent copies reduce loop overhead for same-width pixels.
@@ -201,7 +205,9 @@ inline bool isWhite(QRgb color) {
 }
 
 template <bool Masked>
-void combineColor(QImage& image, const QImage& foreground, const BinaryImage* mask) {
+void combineColor(QImage& image,
+                  const QImage& foreground,
+                  std::conditional_t<Masked, const BinaryImage&, std::nullptr_t> mask) {
   checkImageFormatSupported(foreground);
   const bool indexed = image.format() == QImage::Format_Indexed8;
   if (foreground.format() != QImage::Format_Indexed8) {
@@ -331,7 +337,7 @@ void combine(QImage& image, const QImage& foreground, const BinaryImage* mask) {
   if (foreground.format() == QImage::Format_Mono || foreground.format() == QImage::Format_MonoLSB) {
     combineMono(image, BinaryImage(foreground), mask);
   } else if (mask) {
-    combineColor<true>(image, foreground, mask);
+    combineColor<true>(image, foreground, *mask);
   } else {
     combineColor<false>(image, foreground, nullptr);
   }

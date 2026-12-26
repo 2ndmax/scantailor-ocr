@@ -12,7 +12,7 @@
 namespace imageproc {
 // Assemble each output word once, most significant pixel first. Coordinates are relative to the crop.
 template <typename Pixel, typename IsBlack>
-BinaryImage binarizeRows(const QImage& image, const QRect& rect, IsBlack isBlack) {
+BinaryImage binarizeRows(const QImage& image, const QRect& rect, const IsBlack& isBlack) {
   BinaryImage result(rect.size());
   const int width = rect.width();
   const int height = rect.height();
@@ -40,7 +40,7 @@ BinaryImage binarizeRows(const QImage& image, const QRect& rect, IsBlack isBlack
 }
 
 template <typename IsBlack>
-BinaryImage binarizeRows(const QImage& gray, IsBlack isBlack) {
+BinaryImage binarizeRows(const QImage& gray, const IsBlack& isBlack) {
   return binarizeRows<uint8_t>(gray, gray.rect(), isBlack);
 }
 }  // namespace imageproc

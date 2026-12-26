@@ -761,7 +761,7 @@ BOOST_AUTO_TEST_CASE(regular_continue_and_cache_produce_identical_layout_geometr
 
     BOOST_REQUIRE(!stages.processAll(nullptr, session.outFileNameGen, stages.pageLayoutFilterIdx()).cancelled);
 
-    const auto [textXform, textPoly] = checkContinueMatchesCache(stages, pText);
+    const auto textXform = checkContinueMatchesCache(stages, pText).first;
     BOOST_CHECK_GT(textXform.postScaleFactor(), 1.0);
     BOOST_CHECK(textXform.preScaledDpi() == Dpi(300, 300));
     BOOST_CHECK_SMALL(textXform.resultingRect().left(), 1e-9);
@@ -870,8 +870,9 @@ BOOST_AUTO_TEST_CASE(regular_continue_and_cache_produce_identical_layout_geometr
     }
     // (d) Blank page: empty contentRect -> factor 1.0, padded to ownTarget 160x230 mm (1600x2300 px)
     {
-      const auto [xf, poly]
-          = runAnalyticalCase(Margins(10, 10, 10, 10), QRectF(), QSizeF(160, 230), true, true, 1.0, 1600.0, 2300.0);
+      const auto poly
+          = runAnalyticalCase(Margins(10, 10, 10, 10), QRectF(), QSizeF(160, 230), true, true, 1.0, 1600.0, 2300.0)
+                .second;
       BOOST_CHECK_CLOSE(poly.boundingRect().width(), 0.02, 1e-6);
       BOOST_CHECK_CLOSE(poly.boundingRect().height(), 0.02, 1e-6);
     }

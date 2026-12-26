@@ -13,6 +13,7 @@
 #include <QSize>
 #include <algorithm>
 #include <boost/test/unit_test.hpp>
+#include <cstddef>
 #include <cstdint>
 #include <random>
 #include <stdexcept>
@@ -293,9 +294,11 @@ BOOST_AUTO_TEST_CASE(test_gray_edge_sizes_and_word_boundaries) {
     for (const QSize size : sizes) {
       const int w = size.width();
       const int h = size.height();
-      std::vector<uint8_t> seedBytes(w * h);
-      std::vector<uint8_t> maskBytes(w * h);
-      for (int i = 0; i < w * h; ++i) {
+      // Fixture sizes are bounded positive pairs (max 585 pixels); widen before multiplying.
+      const size_t pixelCount = static_cast<size_t>(w) * static_cast<size_t>(h);
+      std::vector<uint8_t> seedBytes(pixelCount);
+      std::vector<uint8_t> maskBytes(pixelCount);
+      for (size_t i = 0; i < pixelCount; ++i) {
         seedBytes[i] = static_cast<uint8_t>(dist(rng));
         maskBytes[i] = static_cast<uint8_t>(dist(rng));
       }
@@ -445,17 +448,22 @@ BOOST_AUTO_TEST_CASE(test_generic_directions_types_strides_and_coord32) {
       constexpr uint8_t kSeedSentinel = 0x5A;
       constexpr uint8_t kMaskSentinel = 0xA5;
 
-      std::vector<uint8_t> seedTight(w * h);
-      std::vector<uint8_t> maskTight(w * h);
-      for (int i = 0; i < w * h; ++i) {
+      // Fixture sizes are bounded positive pairs (max 325 pixels); widen before multiplying.
+      const size_t pixelCount = static_cast<size_t>(w) * static_cast<size_t>(h);
+      std::vector<uint8_t> seedTight(pixelCount);
+      std::vector<uint8_t> maskTight(pixelCount);
+      for (size_t i = 0; i < pixelCount; ++i) {
         seedTight[i] = static_cast<uint8_t>(dist8(rng));
         maskTight[i] = static_cast<uint8_t>(dist8(rng));
       }
 
       for (const bool invert : {false, true}) {
         const auto runAndCheck = [&](const bool forceCoord32) {
-          std::vector<uint8_t> seedPadded(seedStride * h, kSeedSentinel);
-          std::vector<uint8_t> maskPadded(maskStride * h, kMaskSentinel);
+          // Separate strides catch swapped seed/mask row offsets (max 350 and 396 elements).
+          const size_t seedCount = static_cast<size_t>(seedStride) * static_cast<size_t>(h);
+          const size_t maskCount = static_cast<size_t>(maskStride) * static_cast<size_t>(h);
+          std::vector<uint8_t> seedPadded(seedCount, kSeedSentinel);
+          std::vector<uint8_t> maskPadded(maskCount, kMaskSentinel);
           for (int y = 0; y < h; ++y) {
             std::copy_n(seedTight.data() + y * w, w, seedPadded.data() + y * seedStride);
             std::copy_n(maskTight.data() + y * w, w, maskPadded.data() + y * maskStride);
@@ -547,8 +555,10 @@ BOOST_AUTO_TEST_CASE(test_gray_shared_buffer) {
     for (const QSize size : {QSize(1, 1), QSize(33, 1), QSize(1, 33), QSize(33, 17)}) {
       const int w = size.width();
       const int h = size.height();
-      std::vector<uint8_t> bytes(w * h);
-      for (int i = 0; i < w * h; ++i) {
+      // Fixture sizes are bounded positive pairs (max 561 pixels); widen before multiplying.
+      const size_t pixelCount = static_cast<size_t>(w) * static_cast<size_t>(h);
+      std::vector<uint8_t> bytes(pixelCount);
+      for (size_t i = 0; i < pixelCount; ++i) {
         bytes[i] = static_cast<uint8_t>(dist(rng));
       }
       GrayImage shared = makeGrayImageFromBytes(w, h, bytes);

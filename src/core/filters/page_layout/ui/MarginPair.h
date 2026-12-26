@@ -27,7 +27,7 @@ class MarginPair {
   void refresh() { setLinked(m_linked && m_first->value() == m_second->value()); }
 
   template <typename Changed, typename Toggled>
-  void bind(ConnectionManager& links, QObject* owner, Changed changed, Toggled toggled) {
+  void bind(ConnectionManager& links, QObject* owner, Changed changed, const Toggled& toggled) {
     for (auto* field : {m_first, m_second}) {
       links.bind(field, &QDoubleSpinBox::valueChanged, owner, [this, &links, changed, field](double value) {
         if (m_linked) {
