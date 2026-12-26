@@ -55,7 +55,8 @@ if (-not $Only -and -not (Confirm-Run 'Analysis: cppcheck' @(
     "Build directory of run 01: $BuildDir"
 ) $log)) { Write-Host 'Not started.'; exit 1 }
 
-$vcpkgEsc = ([regex]::Escape((Get-VcpkgRoot ''))) -replace '\\\\', '[\\/]'
+$vcpkgRoot = Get-VcpkgRoot ''
+$vcpkgEsc = ([regex]::Escape($vcpkgRoot)) -replace '\\\\', '[\\/]'
 $vcpkgInclude = '\s(-I|/I|-external:I|/external:I)\s*(?:"' + $vcpkgEsc + '[^"]*"|' + $vcpkgEsc + '\S*)'
 $sel = Get-FilteredCompileDb $BuildDir @('\s/analyze\S*', $vcpkgInclude)
 if ($Only) {
@@ -64,6 +65,18 @@ if ($Only) {
     $sel = @($sel | Where-Object { ($_.file -replace '\\', '/').Equals($o, [StringComparison]::OrdinalIgnoreCase) })
     if (-not $sel.Count) {
         throw "No matching translation unit for -Only '$Only' in $BuildDir\compile_commands.json."
+    }
+}
+# Filtering Qt headers also removes the revision checked by included .moc files.
+# Read it from Qt, not the generated file, so a stale moc still triggers an error.
+$qtEntries = @($sel | Where-Object { $_.command -match '\s[-/]DQT_CORE_LIB\b' })
+if ($qtEntries.Count) {
+    $header = Join-Path $vcpkgRoot 'installed\x64-windows\include\Qt6\QtCore\qtmetamacros.h'
+    $revision = Select-String -LiteralPath $header -Pattern '^\s*#\s*define\s+Q_MOC_OUTPUT_REVISION\s+(\d+)\b'
+    if (-not $revision) { throw "Q_MOC_OUTPUT_REVISION not found in $header." }
+    $value = $revision.Matches[0].Groups[1].Value
+    foreach ($entry in $qtEntries) {
+        $entry.command += " -DQ_MOC_OUTPUT_REVISION=$value"
     }
 }
 Save-CompileDb $sel $dbDir
