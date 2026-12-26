@@ -331,6 +331,20 @@ BOOST_AUTO_TEST_CASE(test_multithread_identity_gray_rgb_alpha) {
   }
 }
 
+BOOST_AUTO_TEST_CASE(test_transform_preserves_source_resolution_on_invalid_axes) {
+  QImage src = makeDeterministicColor(8, 8, false);
+  src.setDotsPerMeterY(9000);
+  const auto outside = OutsidePixels::assumeColor(Qt::white);
+  const QTransform invalidTranslation(1.0, 0.0, 0.0, 1.0, std::numeric_limits<double>::quiet_NaN(), 0.0);
+  const GrayImage gray = transformToGray(src, invalidTranslation, src.rect(), outside);
+  BOOST_CHECK_EQUAL(gray.dotsPerMeterX(), src.dotsPerMeterX());
+  BOOST_CHECK_EQUAL(gray.dotsPerMeterY(), src.dotsPerMeterY());
+
+  const QImage rgb = transform(src, QTransform::fromScale(200000.0, 1.5), src.rect(), outside);
+  BOOST_CHECK_EQUAL(rgb.dotsPerMeterX(), src.dotsPerMeterX());
+  BOOST_CHECK_EQUAL(rgb.dotsPerMeterY(), 13500);
+}
+
 BOOST_AUTO_TEST_CASE(test_small_heights_and_non_finite_matrix_with_four_threads) {
   const GrayImage graySrc = makeDeterministicGray(97, 83);
   const QImage rgbSrc = makeDeterministicColor(97, 83, false);

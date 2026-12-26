@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <stdexcept>
 
 #include "AreaSampler.h"
@@ -113,12 +114,18 @@ static void transformGeneric(const StorageUnit* const srcData,
   });
 }  // transformGeneric
 
+int mappedResolution(const QTransform& xform, const QLineF& axis, int sourceDpm) {
+  const double dpm = std::round(xform.map(axis).length());
+  // Keep the source resolution if the mapped length cannot be stored as an int.
+  return std::isfinite(dpm) && dpm <= std::numeric_limits<int>::max() ? static_cast<int>(dpm) : sourceDpm;
+}
+
 template <typename ImageT>
 void fixDpiInPlace(ImageT& dst, const QImage& src, const QTransform& xform) {
-  QLineF horLine(0, 0, src.dotsPerMeterX(), 0);
-  QLineF verLine(0, 0, 0, src.dotsPerMeterY());
-  dst.setDotsPerMeterX(qRound(xform.map(horLine).length()));
-  dst.setDotsPerMeterY(qRound(xform.map(verLine).length()));
+  const int x = src.dotsPerMeterX();
+  const int y = src.dotsPerMeterY();
+  dst.setDotsPerMeterX(mappedResolution(xform, QLineF(0, 0, x, 0), x));
+  dst.setDotsPerMeterY(mappedResolution(xform, QLineF(0, 0, 0, y), y));
 }
 }  // namespace
 
