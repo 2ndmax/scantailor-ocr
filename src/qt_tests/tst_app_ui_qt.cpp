@@ -1264,6 +1264,20 @@ void TestAppUiQt::testRelinkingModelTreePrefixReplaceAndMergeRejection() {
   QCOMPARE(model.outputDir(), RelinkablePath::normalize(newOutDir));
   QCOMPARE(model.relinker()->substitutionPathFor(RelinkablePath(outDir, RelinkablePath::Dir)),
            RelinkablePath::normalize(newOutDir));
+
+  // Destroying a model with queued local status requests must stop the worker cleanly.
+  // This covers shutdown synchronization, not the interleaving where m_exiting is set
+  // between wakeOne() and re-acquiring m_mutex inside QWaitCondition::wait().
+  {
+    RelinkingModel closingModel;
+    closingModel.addPath(RelinkablePath(outDir, RelinkablePath::Dir));
+    closingModel.addPath(RelinkablePath(fileA, RelinkablePath::File));
+    closingModel.addPath(RelinkablePath(fileB, RelinkablePath::File));
+    for (int i = 0; i < 6; ++i) {
+      closingModel.addPath(RelinkablePath(missingDir + QStringLiteral("/queued_%1.tif").arg(i), RelinkablePath::File));
+    }
+    QCOMPARE(closingModel.fileCount(), 8);
+  }
 }
 
 void TestAppUiQt::testRelinkingDialogShowFilterAndEdit() {

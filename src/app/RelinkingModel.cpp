@@ -555,17 +555,16 @@ void RelinkingModel::StatusUpdateThread::run() try {
   };
 
 
-  while (true) {
-    if (m_exiting) {
-      break;
-    }
-
-    if (m_tasks.empty()) {
+  // Fixed without a test: waking a sleeping worker and setting m_exiting before it re-acquires
+  // m_mutex let run() start another QFile::exists() call — StatusUpdateThread is private and
+  // exposes no hook to pause between wakeOne() and re-locking m_mutex.
+  while (!m_exiting) {
+    while (!m_exiting && m_tasks.empty()) {
       m_cond.wait(&m_mutex);
     }
 
-    if (m_tasks.empty()) {
-      continue;
+    if (m_exiting) {
+      break;
     }
 
     const Task task(m_tasksByPriority.front());
