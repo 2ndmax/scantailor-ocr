@@ -734,12 +734,7 @@ BinaryImage binarizeFox(GrayImage const& src,
  *      mean = integral(I,w) / w
  *      w = (2 * radius + 1) * (2 * radius + 1), radius = 25
  */
-BinaryImage binarizeLAAB(GrayImage const& src,
-                         int const radius,
-                         float const k,
-                         int const delta,
-                         unsigned char const bound_lower,
-                         unsigned char const bound_upper) {
+BinaryImage binarizeLAAB(GrayImage const& src, int const radius, float const k, int const delta) {
   if (src.isNull()) {
     return BinaryImage();
   }

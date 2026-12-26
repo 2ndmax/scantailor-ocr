@@ -238,12 +238,7 @@ BinaryImage binarizeSingh(GrayImage const& src,
  * DOI:10.5120/4961-7218
  * https://www.researchgate.net/publication/258650941_Local_Adaptive_Automatic_Binarisation_LAAB
  */
-BinaryImage binarizeLAAB(GrayImage const& src,
-                         int radius = 25,
-                         float k = 0.1f,
-                         int delta = 0,
-                         unsigned char lower_bound = 0,
-                         unsigned char upper_bound = 255);
+BinaryImage binarizeLAAB(GrayImage const& src, int radius = 25, float k = 0.1f, int delta = 0);
 
 /**
  * \brief Image binarization using Local Contrast and Mean based Thresholding Technique in Image Binarization.
