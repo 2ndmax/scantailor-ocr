@@ -5,6 +5,7 @@
 #include <SubtractBackground.h>
 
 #include <QImage>
+#include <array>
 #include <boost/test/unit_test.hpp>
 #include <cmath>
 #include <cstdlib>
@@ -134,6 +135,121 @@ BOOST_AUTO_TEST_CASE(test_nan_coef_and_invalid_radius_leave_image_unchanged) {
     QImage colorBadRadius = colorOrig.copy();
     subtractBackgroundColorInPlace(colorBadRadius, -5, 1.0, whitePaper);
     BOOST_CHECK(colorBadRadius == colorOrig);
+  }
+}
+
+BOOST_AUTO_TEST_CASE(test_incomplete_edge_blocks) {
+  const std::array<QSize, 5> sizes = {QSize(1, 1), QSize(1, 17), QSize(17, 1), QSize(17, 19), QSize(33, 37)};
+  const std::array<int, 5> radii = {15, 16, 24, 40, 80};
+
+  for (const QSize& size : sizes) {
+    for (const int radius : radii) {
+      GrayImage gray(size);
+      gray.fill(200);
+      const GrayImage grayExpected(gray);
+      subtractBackgroundInPlace(gray, radius, 1.0);
+      BOOST_CHECK(gray == grayExpected);
+
+      QImage gray8(size, QImage::Format_Grayscale8);
+      gray8.fill(200);
+      const QImage gray8Expected = gray8.copy();
+      subtractBackgroundColorInPlace(gray8, radius, 1.0, false);
+      BOOST_CHECK(gray8 == gray8Expected);
+
+      QImage gray8White = gray8.copy();
+      subtractBackgroundColorInPlace(gray8White, radius, 1.0, true);
+      for (int y = 0; y < size.height(); ++y) {
+        const uint8_t* line = gray8White.constScanLine(y);
+        for (int x = 0; x < size.width(); ++x) {
+          BOOST_REQUIRE_EQUAL(line[x], 255);
+        }
+      }
+
+      QImage color(size, QImage::Format_RGB32);
+      color.fill(qRgb(200, 190, 180));
+      const QImage colorExpected = color.copy();
+      subtractBackgroundColorInPlace(color, radius, 1.0, false);
+      BOOST_CHECK(color == colorExpected);
+
+      QImage colorWhite = color.copy();
+      subtractBackgroundColorInPlace(colorWhite, radius, 1.0, true);
+      for (int y = 0; y < size.height(); ++y) {
+        const auto* line = reinterpret_cast<const QRgb*>(colorWhite.constScanLine(y));
+        for (int x = 0; x < size.width(); ++x) {
+          BOOST_REQUIRE_EQUAL(line[x], qRgb(255, 255, 255));
+        }
+      }
+    }
+  }
+
+  // Trailing partial block with a darker strip must stay bounded and brighten uniformly.
+  GrayImage edgePage = makePage(53, 37);
+  subtractBackgroundInPlace(edgePage, 24, 1.0);  // factor = 3, trailing blocks are 2 px wide and 1 px tall.
+  for (int y = 0; y < edgePage.height(); ++y) {
+    const uint8_t* line = edgePage.data() + y * edgePage.stride();
+    for (int x = 0; x < edgePage.width(); ++x) {
+      const bool letter = (x % 20 >= 10) && (x % 20 < 13) && (y % 20 >= 10) && (y % 20 < 18);
+      if (letter) {
+        BOOST_REQUIRE_LT(line[x], 130);
+      } else {
+        BOOST_REQUIRE_GE(line[x], 210);
+      }
+    }
+  }
+}
+
+BOOST_AUTO_TEST_CASE(test_small_image_with_very_large_radius) {
+  // Radius 524288 gives factor 65536 (full block area 2^32); INT_MAX exercises maximum factor.
+  const std::array<int, 2> largeRadii = {524288, std::numeric_limits<int>::max()};
+
+  for (const int radius : largeRadii) {
+    // 1x1 boundary image.
+    GrayImage single(QSize(1, 1));
+    single.fill(180);
+    const GrayImage singleExpected(single);
+    subtractBackgroundInPlace(single, radius, 1.0);
+    BOOST_CHECK(single == singleExpected);
+
+    // Non-uniform 17x13 image reduces to a single block whose average is uniform across the image.
+    GrayImage gray(QSize(17, 13));
+    gray.fill(180);
+    for (int x = 0; x < 10; ++x) {
+      gray.data()[x] = 20;
+    }
+    const GrayImage grayExpected(gray);
+    subtractBackgroundInPlace(gray, radius, 1.0);
+    BOOST_CHECK(gray == grayExpected);
+
+    // 8-bit grayscale QImage: subtract path leaves single-block image unchanged; whitePaper divides by average 173.
+    QImage gray8(17, 13, QImage::Format_Grayscale8);
+    gray8.fill(180);
+    for (int x = 0; x < 10; ++x) {
+      gray8.scanLine(0)[x] = 20;
+    }
+    const QImage gray8Expected = gray8.copy();
+    subtractBackgroundColorInPlace(gray8, radius, 1.0, false);
+    BOOST_CHECK(gray8 == gray8Expected);
+
+    QImage gray8White = gray8Expected.copy();
+    subtractBackgroundColorInPlace(gray8White, radius, 1.0, true);
+    BOOST_CHECK_EQUAL(gray8White.constScanLine(0)[0], 29);
+    BOOST_CHECK_EQUAL(gray8White.constScanLine(10)[10], 255);
+
+    // 32-bit RGB32 QImage: subtract path leaves single-block image unchanged; whitePaper uses per-channel averages
+    // (193, 173, 144).
+    QImage color(17, 13, QImage::Format_RGB32);
+    color.fill(qRgb(200, 180, 150));
+    for (int x = 0; x < 10; ++x) {
+      color.setPixel(x, 0, qRgb(40, 30, 20));
+    }
+    const QImage colorExpected = color.copy();
+    subtractBackgroundColorInPlace(color, radius, 1.0, false);
+    BOOST_CHECK(color == colorExpected);
+
+    QImage colorWhite = colorExpected.copy();
+    subtractBackgroundColorInPlace(colorWhite, radius, 1.0, true);
+    BOOST_CHECK_EQUAL(colorWhite.pixel(0, 0), qRgb(53, 44, 35));
+    BOOST_CHECK_EQUAL(colorWhite.pixel(10, 10), qRgb(255, 255, 255));
   }
 }
 

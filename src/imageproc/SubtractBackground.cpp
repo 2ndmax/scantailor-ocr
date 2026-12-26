@@ -8,6 +8,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <limits>
 #include <vector>
 
 #include "BrightnessFilter.h"
@@ -21,31 +22,128 @@ namespace {
 // big; the background varies slowly, so nothing is lost, and large radii stay fast.
 constexpr int kReducedRadius = 8;
 
+constexpr int reductionFactor(const int radius) {
+  return (radius / kReducedRadius) > 1 ? (radius / kReducedRadius) : 1;
+}
+
+constexpr int reducedDimension(const int size, const int factor) {
+  // Precondition: size >= 1 and factor >= 1.
+  // Avoids (size + factor - 1), which overflows int near INT_MAX.
+  return 1 + (size - 1) / factor;
+}
+
+constexpr int blockEnd(const int start, const int factor, const int limit) {
+  // Precondition: 0 <= start < limit and factor >= 1.
+  // Avoids (start + factor), which overflows int when limit is near INT_MAX.
+  const int remaining = limit - start;
+  return start + ((factor < remaining) ? factor : remaining);
+}
+
+constexpr uint64_t blockArea(const int x0, const int x1, const int y0, const int y1) {
+  // Precondition: x1 > x0 and y1 > y0.
+  // Widen before multiplying: 65536 * 65536 = 2^32 overflows both int and 32-bit unsigned.
+  return static_cast<uint64_t>(y1 - y0) * static_cast<uint64_t>(x1 - x0);
+}
+
+constexpr uint8_t roundedBlockAverage(const uint64_t sum, const uint64_t count) {
+  // Precondition: count >= 1 and sum <= 255 * count.
+  // Equivalent to (sum + count / 2) / count without adding count / 2 to sum.
+  const uint64_t quotient = sum / count;
+  const uint64_t remainder = sum % count;
+  const uint64_t roundUpThreshold = count - count / 2;
+  return static_cast<uint8_t>(quotient + (remainder >= roundUpThreshold ? uint64_t{1} : uint64_t{0}));
+}
+
+constexpr qsizetype lineOffset(const int y, const qsizetype stride) {
+  // Precondition: y >= 0 and stride >= 0.
+  // Widen before multiplying: y * stride overflows int above 2 GiB.
+  return static_cast<qsizetype>(y) * stride;
+}
+
+// Compile-time checks for the exact arithmetic helpers above on inputs that cannot be allocated in unit tests.
+constexpr int kMaxInt = std::numeric_limits<int>::max();
+constexpr int kMaxFactor = reductionFactor(kMaxInt);
+constexpr uint64_t kMaxBlockArea = blockArea(0, kMaxFactor, 0, kMaxFactor);
+constexpr uint64_t kTwoTo32 = uint64_t{1} << 32;
+
+static_assert(reductionFactor(1) == 1);
+static_assert(reductionFactor(15) == 1);
+static_assert(reductionFactor(16) == 2);
+static_assert(reductionFactor(524288) == 65536);
+static_assert(kMaxFactor == kMaxInt / kReducedRadius);
+
+static_assert(reducedDimension(1, 2) == 1);
+static_assert(reducedDimension(65536, 65536) == 1);
+static_assert(reducedDimension(65537, 65536) == 2);
+static_assert(reducedDimension(kMaxInt, 1) == kMaxInt);
+static_assert(reducedDimension(kMaxInt, 2) == 1073741824);
+static_assert(reducedDimension(kMaxInt, kMaxInt) == 1);
+static_assert(reducedDimension(kMaxInt, kMaxFactor) == 9);
+static_assert(reducedDimension(1, kMaxInt) == 1);
+
+static_assert(blockEnd(0, 65536, 65536) == 65536);
+static_assert(blockEnd(65536, 65536, 65537) == 65537);
+static_assert(blockEnd(0, kMaxInt, 5) == 5);
+static_assert(blockEnd(kMaxInt - 1, 2, kMaxInt) == kMaxInt);
+static_assert(blockEnd(8 * kMaxFactor, kMaxFactor, kMaxInt) == kMaxInt);
+
+static_assert(blockArea(0, 1, 0, 1) == 1);
+static_assert(blockArea(0, 65536, 0, 65536) == kTwoTo32);
+static_assert(blockArea(0, kMaxInt, 0, kMaxInt) == static_cast<uint64_t>(kMaxInt) * static_cast<uint64_t>(kMaxInt));
+// Guarantees that accumulating uint8_t pixels across the largest possible block fits in uint64_t.
+static_assert(kMaxBlockArea <= std::numeric_limits<uint64_t>::max() / 255);
+
+static_assert(roundedBlockAverage(0, 1) == 0);
+static_assert(roundedBlockAverage(255, 1) == 255);
+static_assert(roundedBlockAverage(0, 2) == 0);
+static_assert(roundedBlockAverage(1, 2) == 1);
+static_assert(roundedBlockAverage(2, 2) == 1);
+static_assert(roundedBlockAverage(510, 2) == 255);
+static_assert(roundedBlockAverage(0, 3) == 0);
+static_assert(roundedBlockAverage(1, 3) == 0);
+static_assert(roundedBlockAverage(2, 3) == 1);
+static_assert(roundedBlockAverage(4, 3) == 1);
+static_assert(roundedBlockAverage(5, 3) == 2);
+static_assert(roundedBlockAverage(0, kTwoTo32) == 0);
+static_assert(roundedBlockAverage(kTwoTo32 / 2 - 1, kTwoTo32) == 0);
+static_assert(roundedBlockAverage(kTwoTo32 / 2, kTwoTo32) == 1);
+static_assert(roundedBlockAverage(uint64_t{255} * kTwoTo32, kTwoTo32) == 255);
+static_assert(roundedBlockAverage(uint64_t{255} * kMaxBlockArea, kMaxBlockArea) == 255);
+static_assert(roundedBlockAverage(uint64_t{100} * kMaxBlockArea + kMaxBlockArea / 2, kMaxBlockArea) == 100);
+static_assert(roundedBlockAverage(uint64_t{100} * kMaxBlockArea + kMaxBlockArea / 2 + 1, kMaxBlockArea) == 101);
+
+#if INTPTR_MAX >= INT64_MAX
+static_assert(lineOffset(65535, 65536) == int64_t{65535} * 65536);
+static_assert(lineOffset(kMaxInt - 1, kMaxInt) == int64_t{kMaxInt - 1} * kMaxInt);
+#endif
+
 GrayImage reduce(const GrayImage& src, const int factor) {
+  // Fixed without a test: 32-bit overflows at 2^32 block area, > 2 GiB offsets and INT_MAX bounds —
+  // unit tests cannot allocate such images. The constexpr helpers above are checked via static_assert.
   const int w = src.width();
   const int h = src.height();
-  GrayImage dst(QSize((w + factor - 1) / factor, (h + factor - 1) / factor));
+  GrayImage dst(QSize(reducedDimension(w, factor), reducedDimension(h, factor)));
   const uint8_t* const srcData = src.data();
-  const int srcStride = src.stride();
+  const qsizetype srcStride = src.toQImage().bytesPerLine();
   uint8_t* dstLine = dst.data();
-  const int dstStride = dst.stride();
+  const qsizetype dstStride = dst.toQImage().bytesPerLine();
   for (int dy = 0; dy < dst.height(); ++dy) {
     const int y0 = dy * factor;
-    const int y1 = std::min(y0 + factor, h);
+    const int y1 = blockEnd(y0, factor, h);
     for (int dx = 0; dx < dst.width(); ++dx) {
       const int x0 = dx * factor;
-      const int x1 = std::min(x0 + factor, w);
+      const int x1 = blockEnd(x0, factor, w);
       uint64_t sum = 0;
       for (int y = y0; y < y1; ++y) {
-        const uint8_t* line = srcData + y * srcStride;
+        const uint8_t* line = srcData + lineOffset(y, srcStride);
         for (int x = x0; x < x1; ++x) {
           sum += line[x];
         }
       }
-      // REVIEW-NOTE (2026-10): an empty block would make count 0 -> division by zero. Not fixed because dst has
-      // ceil(w / factor) x ceil(h / factor) pixels, so x0 < w and y0 < h, and every block holds at least one pixel.
-      const unsigned count = (y1 - y0) * (x1 - x0);
-      dstLine[dx] = static_cast<uint8_t>((sum + count / 2) / count);
+      // dst has reducedDimension() pixels per axis and blockEnd() clamps without overflowing, so x0 < x1 and y0 < y1
+      // (every block holds at least one pixel). blockArea() widens before multiplying to avoid wraparound to 0 at 2^32.
+      const uint64_t count = blockArea(x0, x1, y0, y1);
+      dstLine[dx] = roundedBlockAverage(sum, count);
     }
     dstLine += dstStride;
   }
@@ -57,19 +155,21 @@ GrayImage median(const GrayImage& src, const int radius) {
   const int h = src.height();
   GrayImage dst(src.size());
   const uint8_t* const srcData = src.data();
-  const int srcStride = src.stride();
+  const qsizetype srcStride = src.toQImage().bytesPerLine();
   uint8_t* dstLine = dst.data();
-  const int dstStride = dst.stride();
+  const qsizetype dstStride = dst.toQImage().bytesPerLine();
   // 1-based rank of the median within the window.
   const unsigned rank = ((2 * radius + 1) * (2 * radius + 1) + 1) / 2;
-  const auto clampX = [w](int x) { return std::clamp(x, 0, w - 1); };
-  const auto clampY = [h](int y) { return std::clamp(y, 0, h - 1); };
+  const auto clampX = [w](const int64_t x) { return static_cast<int>(std::clamp<int64_t>(x, 0, w - 1)); };
+  const auto clampY = [h](const int64_t y) { return static_cast<int>(std::clamp<int64_t>(y, 0, h - 1)); };
 
   std::array<unsigned, 256> hist;
   for (int y = 0; y < h; ++y) {
     hist.fill(0);
-    for (int yf = y - radius; yf <= y + radius; ++yf) {
-      const uint8_t* line = srcData + clampY(yf) * srcStride;
+    const int64_t yStart = static_cast<int64_t>(y) - radius;
+    const int64_t yEnd = static_cast<int64_t>(y) + radius;
+    for (int64_t yf = yStart; yf <= yEnd; ++yf) {
+      const uint8_t* line = srcData + lineOffset(clampY(yf), srcStride);
       for (int xf = -radius; xf <= radius; ++xf) {
         ++hist[line[clampX(xf)]];
       }
@@ -78,10 +178,10 @@ GrayImage median(const GrayImage& src, const int radius) {
     unsigned below = 0;  // The number of window pixels darker than med.
     for (int x = 0; x < w; ++x) {
       if (x > 0) {
-        const int xOut = clampX(x - radius - 1);
-        const int xIn = clampX(x + radius);
-        for (int yf = y - radius; yf <= y + radius; ++yf) {
-          const uint8_t* line = srcData + clampY(yf) * srcStride;
+        const int xOut = clampX(static_cast<int64_t>(x) - radius - 1);
+        const int xIn = clampX(static_cast<int64_t>(x) + radius);
+        for (int64_t yf = yStart; yf <= yEnd; ++yf) {
+          const uint8_t* line = srcData + lineOffset(clampY(yf), srcStride);
           const uint8_t out = line[xOut];
           const uint8_t in = line[xIn];
           --hist[out];
@@ -104,32 +204,48 @@ GrayImage median(const GrayImage& src, const int radius) {
   return dst;
 }
 
+struct InterpolationSample {
+  int first;
+  int second;
+  float weight;
+};
+
+constexpr InterpolationSample interpolationSample(const int pos, const int factor, const int size) {
+  const float coord = std::max((pos + 0.5f) / factor - 0.5f, 0.0f);
+  // Above 2^24, converting the last valid index to float can round it past the end.
+  const int last = size - 1;
+  if (static_cast<double>(coord) >= last) {
+    return {last, last, 0.0f};
+  }
+  const int first = static_cast<int>(coord);
+  return {first, first + 1, coord - first};
+}
+
+static_assert(interpolationSample(33554439, 2, 16777220).first == 16777219);
+
 // Bilinear interpolation of the reduced image back to the full size.
 GrayImage enlarge(const GrayImage& src, const QSize& size, const int factor) {
   const int sw = src.width();
   const int sh = src.height();
   GrayImage dst(size);
   const uint8_t* const srcData = src.data();
-  const int srcStride = src.stride();
+  const qsizetype srcStride = src.toQImage().bytesPerLine();
   uint8_t* dstLine = dst.data();
-  const int dstStride = dst.stride();
+  const qsizetype dstStride = dst.toQImage().bytesPerLine();
 
   std::vector<int> x0(size.width());
   std::vector<int> x1(size.width());
   std::vector<float> fx(size.width());
   for (int x = 0; x < size.width(); ++x) {
-    const float sx = std::clamp((x + 0.5f) / factor - 0.5f, 0.0f, static_cast<float>(sw - 1));
-    x0[x] = static_cast<int>(sx);
-    x1[x] = std::min(x0[x] + 1, sw - 1);
-    fx[x] = sx - x0[x];
+    const auto sample = interpolationSample(x, factor, sw);
+    x0[x] = sample.first;
+    x1[x] = sample.second;
+    fx[x] = sample.weight;
   }
   for (int y = 0; y < size.height(); ++y) {
-    const float sy = std::clamp((y + 0.5f) / factor - 0.5f, 0.0f, static_cast<float>(sh - 1));
-    const int y0 = static_cast<int>(sy);
-    const int y1 = std::min(y0 + 1, sh - 1);
-    const float fy = sy - y0;
-    const uint8_t* line0 = srcData + y0 * srcStride;
-    const uint8_t* line1 = srcData + y1 * srcStride;
+    const auto [y0, y1, fy] = interpolationSample(y, factor, sh);
+    const uint8_t* line0 = srcData + lineOffset(y0, srcStride);
+    const uint8_t* line1 = srcData + lineOffset(y1, srcStride);
     for (int x = 0; x < size.width(); ++x) {
       const float top = line0[x0[x]] + (line0[x1[x]] - line0[x0[x]]) * fx[x];
       const float bottom = line1[x0[x]] + (line1[x1[x]] - line1[x0[x]]) * fx[x];
@@ -141,7 +257,7 @@ GrayImage enlarge(const GrayImage& src, const QSize& size, const int factor) {
 }
 
 GrayImage estimateBackground(const GrayImage& image, const int radius) {
-  const int factor = std::max(1, radius / kReducedRadius);
+  const int factor = reductionFactor(radius);
   if (factor == 1) {
     return median(image, radius);
   }
@@ -157,9 +273,9 @@ void whitenInPlace(GrayImage& channel, const int radius, const double coef) {
   const GrayImage background = estimateBackground(channel, radius);
   const float strength = static_cast<float>(std::min(coef, 1.0));
   uint8_t* line = channel.data();
-  const int stride = channel.stride();
+  const qsizetype stride = channel.toQImage().bytesPerLine();
   const uint8_t* bgLine = background.data();
-  const int bgStride = background.stride();
+  const qsizetype bgStride = background.toQImage().bytesPerLine();
   for (int y = 0; y < channel.height(); ++y) {
     for (int x = 0; x < channel.width(); ++x) {
       const float origin = line[x];
@@ -178,15 +294,20 @@ void whitenColorInPlace(QImage& image, const int radius, const double coef) {
   const int w = image.width();
   const int h = image.height();
   std::array<GrayImage, 3> channels;
+  std::array<qsizetype, 3> strides{};
   for (int c = 0; c < 3; ++c) {
     channels[c] = GrayImage(QSize(w, h));
+    strides[c] = channels[c].toQImage().bytesPerLine();
   }
   for (int y = 0; y < h; ++y) {
     const auto* pixels = reinterpret_cast<const QRgb*>(image.constScanLine(y));
+    uint8_t* r = channels[0].data() + lineOffset(y, strides[0]);
+    uint8_t* g = channels[1].data() + lineOffset(y, strides[1]);
+    uint8_t* b = channels[2].data() + lineOffset(y, strides[2]);
     for (int x = 0; x < w; ++x) {
-      channels[0].data()[y * channels[0].stride() + x] = static_cast<uint8_t>(qRed(pixels[x]));
-      channels[1].data()[y * channels[1].stride() + x] = static_cast<uint8_t>(qGreen(pixels[x]));
-      channels[2].data()[y * channels[2].stride() + x] = static_cast<uint8_t>(qBlue(pixels[x]));
+      r[x] = static_cast<uint8_t>(qRed(pixels[x]));
+      g[x] = static_cast<uint8_t>(qGreen(pixels[x]));
+      b[x] = static_cast<uint8_t>(qBlue(pixels[x]));
     }
   }
   // The channels are independent, so they are computed at the same time, as far as the thread
@@ -201,9 +322,9 @@ void whitenColorInPlace(QImage& image, const int radius, const double coef) {
       1);
   for (int y = 0; y < h; ++y) {
     auto* pixels = reinterpret_cast<QRgb*>(image.scanLine(y));
-    const uint8_t* r = channels[0].data() + y * channels[0].stride();
-    const uint8_t* g = channels[1].data() + y * channels[1].stride();
-    const uint8_t* b = channels[2].data() + y * channels[2].stride();
+    const uint8_t* r = channels[0].data() + lineOffset(y, strides[0]);
+    const uint8_t* g = channels[1].data() + lineOffset(y, strides[1]);
+    const uint8_t* b = channels[2].data() + lineOffset(y, strides[2]);
     for (int x = 0; x < w; ++x) {
       pixels[x] = qRgba(r[x], g[x], b[x], qAlpha(pixels[x]));
     }
@@ -220,7 +341,7 @@ void subtractBackgroundInPlace(GrayImage& image, const int radius, const double 
   const int w = image.width();
   const int h = image.height();
   const uint8_t* bgLine = background.data();
-  const int bgStride = background.stride();
+  const qsizetype bgStride = background.toQImage().bytesPerLine();
   uint8_t brightest = 0;
   for (int y = 0; y < h; ++y) {
     brightest = std::max(brightest, *std::max_element(bgLine, bgLine + w));
@@ -229,7 +350,7 @@ void subtractBackgroundInPlace(GrayImage& image, const int radius, const double 
 
   const float strength = static_cast<float>(std::min(coef, 1.0));
   uint8_t* line = image.data();
-  const int stride = image.stride();
+  const qsizetype stride = image.toQImage().bytesPerLine();
   bgLine = background.data();
   for (int y = 0; y < h; ++y) {
     for (int x = 0; x < w; ++x) {
