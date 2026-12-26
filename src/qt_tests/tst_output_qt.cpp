@@ -8,11 +8,15 @@
 #include <ImagePresentation.h>
 #include <ImageTransformation.h>
 #include <IncompleteThumbnail.h>
+#include <OcrPanel.h>
+#include <PageScopeGroupBox.h>
 #include <PageSelectionAccessor.h>
 #include <PageSelectionProvider.h>
 #include <PageSequence.h>
+#include <PdfCompressionPanel.h>
 #include <ProcessingOptions.h>
 #include <ProjectProfile.h>
+#include <TiffCompressionPanel.h>
 #include <filters/output/ColorParams.h>
 #include <filters/output/DewarpingOptions.h>
 #include <filters/output/Filter.h>
@@ -31,6 +35,7 @@
 #include <filters/output/ui/PictureZoneEditor.h>
 #include <filters/output/ui/TabbedImageView.h>
 #include <filters/output/ui/Thumbnail.h>
+#include <tiff.h>
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -870,5 +875,179 @@ void TestOutputQt::testDeferredOrigPreviewAndDespeckleState() {
     tabs->setCurrentIndex(DESPECKLING_TAB);
     ui.imageWidget.reset();
     QCoreApplication::processEvents();
+  }
+}
+
+void TestOutputQt::testPanelSignalConnections() {
+  // OcrPanel: currentIndexChanged emits optionsChanged and updates the stored page layout.
+  {
+    OcrPanel ocr;
+    QSignalSpy changes(&ocr, &OcrPanel::optionsChanged);
+    auto* layoutBox = ocr.findChild<QComboBox*>();
+    QVERIFY(layoutBox != nullptr);
+    QVERIFY(layoutBox->count() >= 2);
+    const int initialIndex = layoutBox->currentIndex();
+    const int nextIndex = (initialIndex + 1) % layoutBox->count();
+    layoutBox->setCurrentIndex(nextIndex);
+    QCOMPARE(changes.count(), 1);
+    QCOMPARE(ocr.pageLayout(), layoutBox->itemData(nextIndex).toInt());
+    ProcessingOptions::Ocr stored;
+    ocr.storeOptions(stored);
+    QCOMPARE(stored.pageLayout, ocr.pageLayout());
+  }
+
+  // PdfCompressionPanel: combo index and quality spinbox changes emit compressionChanged once each.
+  {
+    PdfCompressionPanel pdf;
+    QSignalSpy changes(&pdf, &PdfCompressionPanel::compressionChanged);
+    ProcessingOptions::Pdf opts;
+    opts.colorCompression = PdfCompression::DEFLATE;
+    opts.colorQuality = 70;
+    opts.paletteCompression = PdfCompression::NONE;
+    opts.paletteQuality = 65;
+    opts.bitonalCompression = PdfCompression::CCITT_G4;
+    opts.backgroundScale = 1;
+    pdf.setOptions(opts);
+    QCOMPARE(changes.count(), 0);
+    QVERIFY(!pdf.colorQualityBox()->isEnabled());
+    QVERIFY(!pdf.paletteQualityBox()->isEnabled());
+
+    const int jpegColorIdx = pdf.colorCompressionBox()->findData(static_cast<int>(PdfCompression::JPEG));
+    QVERIFY(jpegColorIdx >= 0);
+    pdf.colorCompressionBox()->setCurrentIndex(jpegColorIdx);
+    QCOMPARE(changes.count(), 1);
+    QVERIFY(pdf.colorQualityBox()->isEnabled());
+
+    pdf.colorQualityBox()->setValue(82);
+    QCOMPARE(changes.count(), 2);
+
+    const int jp2PaletteIdx = pdf.paletteCompressionBox()->findData(static_cast<int>(PdfCompression::JPEG2000));
+    QVERIFY(jp2PaletteIdx >= 0);
+    pdf.paletteCompressionBox()->setCurrentIndex(jp2PaletteIdx);
+    QCOMPARE(changes.count(), 3);
+    QVERIFY(pdf.paletteQualityBox()->isEnabled());
+
+    pdf.paletteQualityBox()->setValue(91);
+    QCOMPARE(changes.count(), 4);
+
+    const int jbig2Idx = pdf.bitonalCompressionBox()->findData(static_cast<int>(PdfCompression::JBIG2));
+    QVERIFY(jbig2Idx >= 0);
+    pdf.bitonalCompressionBox()->setCurrentIndex(jbig2Idx);
+    QCOMPARE(changes.count(), 5);
+
+    const auto boxes = pdf.findChildren<QComboBox*>();
+    QCOMPARE(boxes.size(), 4);
+    QComboBox* backgroundScaleBox = nullptr;
+    for (QComboBox* box : boxes) {
+      if ((box != pdf.colorCompressionBox()) && (box != pdf.paletteCompressionBox())
+          && (box != pdf.bitonalCompressionBox())) {
+        backgroundScaleBox = box;
+      }
+    }
+    QVERIFY(backgroundScaleBox != nullptr);
+    const int halfScaleIdx = backgroundScaleBox->findData(2);
+    QVERIFY(halfScaleIdx >= 0);
+    backgroundScaleBox->setCurrentIndex(halfScaleIdx);
+    QCOMPARE(changes.count(), 6);
+
+    ProcessingOptions::Pdf stored;
+    pdf.storeOptions(stored);
+    QCOMPARE(stored.colorCompression, PdfCompression::JPEG);
+    QCOMPARE(stored.colorQuality, 82);
+    QCOMPARE(stored.paletteCompression, PdfCompression::JPEG2000);
+    QCOMPARE(stored.paletteQuality, 91);
+    QCOMPARE(stored.bitonalCompression, PdfCompression::JBIG2);
+    QCOMPARE(stored.backgroundScale, 2);
+  }
+
+  // TiffCompressionPanel: combo changes emit compressionChanged(false), quality emits compressionChanged(true).
+  {
+    TiffCompressionPanel tiff;
+    QSignalSpy changes(&tiff, &TiffCompressionPanel::compressionChanged);
+    TiffWriter::Compression opts;
+    opts.color = COMPRESSION_DEFLATE;
+    opts.jpegQuality = 75;
+    opts.palette = COMPRESSION_NONE;
+    opts.bw = COMPRESSION_CCITTFAX4;
+    tiff.setCompression(opts);
+    QCOMPARE(changes.count(), 0);
+
+    const auto boxes = tiff.findChildren<QComboBox*>();
+    auto* qualityBox = tiff.findChild<QSpinBox*>();
+    QCOMPARE(boxes.size(), 3);
+    QVERIFY(qualityBox != nullptr);
+    QVERIFY(!qualityBox->isEnabled());
+
+    // Color combo: switch to JPEG, enabling the quality spinbox.
+    const int jpegIdx = boxes[0]->findData(COMPRESSION_JPEG);
+    QVERIFY(jpegIdx >= 0);
+    boxes[0]->setCurrentIndex(jpegIdx);
+    QCOMPARE(changes.count(), 1);
+    QCOMPARE(changes.at(0).at(0).toBool(), false);
+    QVERIFY(qualityBox->isEnabled());
+
+    // Palette combo: switch to Deflate.
+    const int deflateIdx = boxes[1]->findData(COMPRESSION_DEFLATE);
+    QVERIFY(deflateIdx >= 0);
+    boxes[1]->setCurrentIndex(deflateIdx);
+    QCOMPARE(changes.count(), 2);
+    QCOMPARE(changes.at(1).at(0).toBool(), false);
+
+    // B/W combo: switch to LZW.
+    const int lzwIdx = boxes[2]->findData(COMPRESSION_LZW);
+    QVERIFY(lzwIdx >= 0);
+    boxes[2]->setCurrentIndex(lzwIdx);
+    QCOMPARE(changes.count(), 3);
+    QCOMPARE(changes.at(2).at(0).toBool(), false);
+
+    // Quality spinbox: emit compressionChanged(true).
+    qualityBox->setValue(88);
+    QCOMPARE(changes.count(), 4);
+    QCOMPARE(changes.at(3).at(0).toBool(), true);
+
+    const TiffWriter::Compression stored = tiff.compression();
+    QCOMPARE(stored.color, COMPRESSION_JPEG);
+    QCOMPARE(stored.jpegQuality, 88);
+    QCOMPARE(stored.palette, COMPRESSION_DEFLATE);
+    QCOMPARE(stored.bw, COMPRESSION_LZW);
+  }
+
+  // PageScopeGroupBox: switching radio buttons emits scopeChanged once per newly checked option.
+  {
+    struct StubProvider : public PageSelectionProvider {
+      PageSequence pages;
+      explicit StubProvider(PageSequence seq) : pages(std::move(seq)) {}
+      PageSequence allPages() const override { return pages; }
+      std::set<PageId> selectedPages() const override { return {}; }
+    };
+
+    std::vector<ImageInfo> infos;
+    for (int i = 0; i < 3; ++i) {
+      infos.emplace_back(ImageId(QStringLiteral("scope_sig_%1.png").arg(i)),
+                         ImageMetadata(QSize(200, 300), Dpi(300, 300)), 1, false, false);
+    }
+    const auto projectPages = std::make_shared<ProjectPages>(infos, Qt::LeftToRight);
+    const PageSequence seq = projectPages->toPageSequence(PAGE_VIEW);
+    const PageSelectionAccessor accessor(std::make_shared<StubProvider>(seq));
+
+    PageScopeGroupBox group;
+    group.setPages(seq.pageAt(0).id(), accessor);
+    QSignalSpy changes(&group, &PageScopeGroupBox::scopeChanged);
+    const auto radios = group.findChildren<QRadioButton*>();
+    QVERIFY(radios.size() >= 2);
+    QVERIFY(radios[0]->isChecked());
+
+    radios[1]->setChecked(true);
+    QCOMPARE(changes.count(), 1);
+    QVERIFY(group.isAllPages());
+    QCOMPARE(group.pages().size(), size_t(3));
+
+    // Re-setting the already checked radio button must not emit scopeChanged again.
+    radios[1]->setChecked(true);
+    QCOMPARE(changes.count(), 1);
+
+    radios[0]->setChecked(true);
+    QCOMPARE(changes.count(), 2);
+    QVERIFY(group.isThisPageOnly());
   }
 }

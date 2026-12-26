@@ -127,14 +127,14 @@ PdfCompressionPanel::PdfCompressionPanel(QWidget* parent) : QWidget(parent) {
   setOptions(ProcessingOptions::Pdf());
 
   for (QComboBox* box : {m_colorCompression, m_backgroundScale, m_paletteCompression, m_bitonalCompression}) {
-    connect(box, qOverload<int>(&QComboBox::currentIndexChanged), this, [this]() {
+    connect(box, &QComboBox::currentIndexChanged, this, [this]() {
       updateQualityFields();
       emit compressionChanged();
     });
   }
   // JPEG 2000 is lossless at quality 100, so the quality matters for the warnings, too.
   for (QSpinBox* box : {m_colorQuality, m_paletteQuality}) {
-    connect(box, qOverload<int>(&QSpinBox::valueChanged), this, &PdfCompressionPanel::compressionChanged);
+    connect(box, &QSpinBox::valueChanged, this, &PdfCompressionPanel::compressionChanged);
   }
 }
 

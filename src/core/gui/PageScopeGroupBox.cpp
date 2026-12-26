@@ -65,13 +65,11 @@ PageScopeGroupBox::PageScopeGroupBox(QWidget* parent)
   layout->setColumnStretch(0, 1);
   m_buttons[THIS_PAGE]->setChecked(true);
 
-  // Qt 5 also has buttonToggled(int, bool), so the overload is named.
-  connect(m_group, qOverload<QAbstractButton*, bool>(&QButtonGroup::buttonToggled), this,
-          [this](QAbstractButton*, const bool checked) {
-            if (checked) {
-              emit scopeChanged();
-            }
-          });
+  connect(m_group, &QButtonGroup::buttonToggled, this, [this](QAbstractButton*, const bool checked) {
+    if (checked) {
+      emit scopeChanged();
+    }
+  });
 }
 
 void PageScopeGroupBox::setPages(const PageId& curPage, const PageSelectionAccessor& pageSelectionAccessor) {

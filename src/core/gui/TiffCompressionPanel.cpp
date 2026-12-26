@@ -108,12 +108,12 @@ TiffCompressionPanel::TiffCompressionPanel(QWidget* parent) : QWidget(parent) {
   setCompression(TiffWriter::Compression());
 
   for (QComboBox* box : {m_colorCompression, m_paletteCompression, m_bwCompression}) {
-    connect(box, qOverload<int>(&QComboBox::currentIndexChanged), this, [this]() {
+    connect(box, &QComboBox::currentIndexChanged, this, [this]() {
       m_jpegQuality->setEnabled(m_colorCompression->currentData().toInt() == COMPRESSION_JPEG);
       emit compressionChanged(false);
     });
   }
-  connect(m_jpegQuality, qOverload<int>(&QSpinBox::valueChanged), this, [this]() { emit compressionChanged(true); });
+  connect(m_jpegQuality, &QSpinBox::valueChanged, this, [this]() { emit compressionChanged(true); });
 }
 
 TiffCompressionPanel::~TiffCompressionPanel() = default;

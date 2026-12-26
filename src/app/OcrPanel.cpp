@@ -88,7 +88,7 @@ OcrPanel::OcrPanel(QWidget* parent) : QWidget(parent) {
 
   connect(this, &OcrPanel::optionsChanged, this, &OcrPanel::updateLanguageWarning);
   connect(m_languageList, &QListWidget::itemChanged, this, &OcrPanel::languageChanged);
-  connect(m_pageLayout, qOverload<int>(&QComboBox::currentIndexChanged), this, &OcrPanel::optionsChanged);
+  connect(m_pageLayout, &QComboBox::currentIndexChanged, this, &OcrPanel::optionsChanged);
 }
 
 OcrPanel::~OcrPanel() = default;

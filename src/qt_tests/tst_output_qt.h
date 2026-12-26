@@ -25,6 +25,7 @@ class TestOutputQt : public QObject {
   void testColorSegmenterNoDuplicateReloadOrCrossFieldNormalization();
   void testOptionsWidgetSignalsNullIndexImmediateSwitchAndPostDeskew();
   void testDeferredOrigPreviewAndDespeckleState();
+  void testPanelSignalConnections();
 };
 
 #endif  // TST_OUTPUT_QT_H
