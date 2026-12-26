@@ -1,7 +1,7 @@
 # ScanTailor OCR MCP server
 
 This [Model Context Protocol](https://modelcontextprotocol.io) server exposes
-11 tools over stdio. Clients such as Claude Code, Claude Desktop and Antigravity can
+12 tools over stdio. Clients such as Claude Code, Claude Desktop and Antigravity can
 inspect, edit, process and export projects through `scantailor-ocr-cli`.
 The server reads project XML to check paths. The CLI handles image processing,
 project edits and saves. See [the CLI reference](../../manual/docs/reference/command-line.md)
@@ -156,6 +156,26 @@ and index noise) and returns `hasChanges`, `project`, `defaults`,
 `pagesAdded`/`pagesRemoved`/`pagesChanged`, and
 `imagesAdded`/`imagesRemoved`/`imagesChanged`. Read only, creates nothing.
 
+**`export_status`** (`project`; optional `pages`, `export_folder`,
+`export_name`, `export_formats`). Inspects the read-only export status of a
+`.ScanTailor` project via `--export-status` without processing, exporting,
+creating folders, writing probe files, or copying OCR language files. Reports
+per-page status (`up-to-date`, `missing`, `outdated`, `unverifiable`), summary
+counts, quality warnings, target paths, overwrite conflicts, project/image
+collisions, OCR prerequisites, and export readiness under `status`.
+
+**`export_only`** (`project`; optional `pages`, `export_folder`, `export_name`,
+`export_formats`, `allow_outdated` default `false`, `overwrite` default `false`,
+`threads`). Exports existing output files via `--export-only` as a background
+job without running the processing pipeline, modifying or saving the project,
+creating output TIFFs, or updating caches. Returns `job_id` immediately (poll
+with `run_status`; cancel with `run_cancel`). Refuses missing or unreadable pages
+unconditionally. Refuses outdated or unverifiable pages unless
+`allow_outdated=true`, and refuses existing targets unless `overwrite=true`
+(independent of `allow_outdated`). If OCR is required and installed languages
+are spread across multiple folders, they may be copied into the user tessdata
+folder.
+
 **`run_start`** (`folder` or `project`, plus options). Starts a run and returns
 a `job_id` immediately; poll with `run_status`. Either `folder` (create a new
 project) or `project` (an existing `.ScanTailor`), never both.
@@ -184,14 +204,19 @@ project) or `project` (an existing `.ScanTailor`), never both.
   trial run without saving the project), `save_as` (`project` only; saves to a new
   `.ScanTailor` path in an allowed folder while leaving the source project
   untouched; cannot be combined with `save_project=false`), `threads`.
-- *Pre-processing edits (`--apply`):* `project_settings`, `defaults` (`folder`
-  start values; profile on disk stays unchanged), `image_edits`, `edits`.
+- *Pre-processing edits (`--apply`):* `project_settings`, `defaults` (start
+  values for `folder` runs or default updates for existing projects; profile on
+  disk stays unchanged), `image_edits`, `edits`. Use `run_start` with
+  `project=...` to apply edits to an existing project (formerly
+  `project_apply_edits`, now removed).
 - *Deviation triage overrides:* `deskew_deviation`, `content_deviation`,
   `margins_deviation` as `"coef,threshold"` strings (e.g. `"1.5,1.0"`).
-- *Export options:* `export_folder`, `export_name`, `export_formats`
-  (`pdf`, `txt`, `hocr`, `alto`; require `last_step="export"` or omitted
-  `last_step`; `export_formats` cannot be combined with
-  `project_settings.exportFormats`).
+- *Export options:* `export_folder`, `export_name`, `export_formats` (list from
+  `pdf`, `txt`, `hocr`, `alto`). They require `last_step="export"` or omitted
+  `last_step` (in which case the CLI selects `export`), and cannot be combined
+  with `save_project=false`. `export_formats` cannot be combined with
+  `project_settings.exportFormats`. `project_settings.exportFormats` alone
+  updates the project's stored export formats without forcing export.
 
 For a trial run on an existing project, use `save_project=false` with
 `last_step="margins"` or supply a separate `output_folder` for `last_step="output"`.
@@ -217,15 +242,6 @@ The states for exit codes 0, 3, 4 and 5 carry the full report under `report`.
 **`run_cancel`** (`job_id`). Cancels a running job like Ctrl+C; the project and
 the report are saved. Returns immediately; the final result is available through
 `run_status`. A finished job is not an error.
-
-**`project_apply_edits`** (`project`, at least one of `edits`, `image_edits`,
-`defaults`, `project_settings`; optional `pages`, `first_step`, `last_step`
-default `"output"`, `save_project` default `true`, `save_as`, `output_folder`,
-`dpi_fix`, `threads`). Applies settings/overrides to an existing `.ScanTailor`
-project via `--apply` and reprocesses up to `last_step`. Returns `job_id`
-immediately (poll with `run_status`). Consider `save_project=false` first to
-verify before saving, or pass `save_as` to write to a new `.ScanTailor` file
-without modifying the source project.
 
 **`project_modify_pages`** (`project`, at least one of `insert_images`,
 `remove_pages`; optional `insert_before`, `insert_after`, `dpi_fix`,
@@ -268,7 +284,7 @@ Path inputs must lie inside an allowed folder, otherwise the tool fails with
 `isError`.
 
 The CLI's JSON (camelCase keys) is returned unchanged under `profiles` /
-`project` / `report` / `relink`; `project_diff` returns `"diff"`, and
+`project` / `status` / `report` / `relink`; `project_diff` returns `"diff"`, and
 `page_preview` / `contact_sheet_preview` return JSON metadata alongside an
 `ImageContent` (PNG) block. The server's own keys are snake_case.
 
@@ -279,9 +295,26 @@ and shares [field definitions](../../src/core/ProjectJsonFields.h) and
 
 ## Edit and settings schema (`schemaVersion: 1`)
 
-`run_start` and `project_apply_edits` build a `schemaVersion: 1` JSON document
+`run_start` builds a `schemaVersion: 1` JSON document
 for `--apply` from `project_settings` (`project`), `defaults`, `image_edits`
-(`imageEdits`), and `edits`:
+(`imageEdits`), and `edits`. Passing none of those four fields starts a normal
+run without `--apply`.
+
+Previewing `project_settings` on an existing project without saving:
+
+```json
+{
+  "project": "book.ScanTailor",
+  "last_step": "margins",
+  "save_project": false,
+  "project_settings": {
+    "ocr": { "pageLayout": "single-column" },
+    "pdf": { "pdfA": true }
+  }
+}
+```
+
+Pass `save_project: true` (or `save_as`) once the report looks right.
 
 - **`project`** (`project_settings`):
   - `layoutDirection`: `"LTR"` | `"RTL"`
@@ -292,9 +325,9 @@ for `--apply` from `project_settings` (`project`), `defaults`, `image_edits`
   - `blackOnWhiteDetection` (bool), `blackOnWhiteAtOutput` (bool)
   - `outputSizeOptions`: `{ownTargetSize (bool), targetSizeMM: {width, height}, maxEnlargePercent (100..1000), minReducePercent (1..100)}`
   - `pageDetection`: `{boxMM: {width, height}, tolerance (0.0..1.0)}`
-- **`defaults`** (start values for `folder` runs or project-level default updates via `project_apply_edits`; per-step objects without selectors):
+- **`defaults`** (start values for `folder` runs or project-level default updates for existing projects; profile on disk stays unchanged; per-step objects without selectors):
   `fixOrientation` (`rotation`), `pageSplit` (`layoutType`, `detectionMethod`),
-  `deskew` (`mode`, `angleDeg`, `obliqueMode`, `detection`), `selectContent` (`mode`,
+  `deskew` (`mode`, `angleDeg`, `obliqueMode`, `detection`), `selectContent` (`mode`: `"auto"|"manual"`,
   `pageDetectionMode`, `pageRectSize: {width, height}` in mm, `fineTuneCorners`,
   `detectionOptions`), `margins`
   (`top`, `bottom`, `left`, `right`, `autoMargins`, `alignment`), and `output`

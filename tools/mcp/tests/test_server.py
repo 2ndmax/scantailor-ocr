@@ -75,12 +75,13 @@ def test_list_tools(cli: Path, allowed: Path):
                 "run_status",
                 "run_cancel",
                 "page_preview",
-                "project_apply_edits",
                 "project_modify_pages",
                 "project_diff",
                 "contact_sheet_preview",
                 "project_relink",
             ]
+            assert len(names) == 12
+            assert "project_apply_edits" not in names
             for t in tools.tools:
                 assert t.input_schema is not None
 
@@ -523,7 +524,7 @@ def test_parse_deviation_value(raw: str, expected: bool):
     assert parse_deviation_value(raw) is expected
 
 
-def test_project_apply_edits_requires_any_edit_field(
+def test_run_start_without_edits_omits_apply_document(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
     allowed = tmp_path / "allowed"
@@ -531,26 +532,26 @@ def test_project_apply_edits_requires_any_edit_field(
     project = allowed / "book.ScanTailor"
     project.write_text("<project/>")
 
-    monkeypatch.setattr("scantailor_ocr_mcp.server.find_cli", lambda: Path("fake-cli"))
-    monkeypatch.setattr("scantailor_ocr_mcp.server.is_capable", lambda _cli: (True, ""))
-    monkeypatch.setattr("scantailor_ocr_mcp.server.cli_version", lambda _cli: "test")
+    captured_apply: list[dict] = []
+    _install_fake_cli(monkeypatch, captured_apply)
 
     async def main():
         server, state = build_server([allowed])
         async with Client(server, raise_exceptions=False) as client:
-            r = await client.call_tool("project_apply_edits", {"project": str(project)})
-            assert r.is_error is True
-            msg = r.content[0].text
-            for field in ("edits", "image_edits", "defaults", "project_settings"):
-                assert field in msg
-            assert state["job_manager"].jobs == {}
+            r = await client.call_tool(
+                "run_start",
+                {"project": str(project), "last_step": "margins"},
+            )
+            assert r.is_error is False
+            job = state["job_manager"].jobs[r.structured_content["job_id"]]
+            await job.finished.wait()
+            assert not any(arg.startswith("--apply=") for arg in job.args)
+            assert captured_apply == []
 
     run_async(main())
 
 
-def test_project_apply_edits_forwards_defaults_to_apply_json(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-):
+def test_run_start_forwards_defaults_to_apply_json(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     allowed = tmp_path / "allowed"
     allowed.mkdir()
     project = allowed / "book.ScanTailor"
@@ -569,7 +570,7 @@ def test_project_apply_edits_forwards_defaults_to_apply_json(
         server, state = build_server([allowed])
         async with Client(server, raise_exceptions=False) as client:
             r = await client.call_tool(
-                "project_apply_edits",
+                "run_start",
                 {
                     "project": str(project),
                     "last_step": "margins",
@@ -670,11 +671,11 @@ def test_run_start_deviation_args_and_image_edits_apply_json(
                 }
             ]
 
-            # Also check project_apply_edits forwards imageEdits into apply.json.
+            # Also check project-mode run_start forwards imageEdits into apply.json.
             project = allowed / "book.ScanTailor"
             project.write_text("<project/>")
             r2 = await client.call_tool(
-                "project_apply_edits",
+                "run_start",
                 {
                     "project": str(project),
                     "last_step": "margins",
@@ -1091,7 +1092,7 @@ def test_run_start_dpi_fix_in_project_mode_and_dpi_exclusivity(
     run_async(main())
 
 
-def test_project_apply_edits_forwards_save_as_and_dpi_fix(
+def test_run_start_forwards_edits_save_as_and_dpi_fix(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
     allowed = (tmp_path / "allowed").resolve()
@@ -1099,17 +1100,19 @@ def test_project_apply_edits_forwards_save_as_and_dpi_fix(
     project = allowed / "book.ScanTailor"
     project.write_text("<project/>")
     target = allowed / "edited.ScanTailor"
-    _install_fake_cli(monkeypatch)
+    edits = [{"pages": "1", "output": {"colorMode": "color-grayscale"}}]
+    captured_apply: list[dict] = []
+    _install_fake_cli(monkeypatch, captured_apply)
 
     async def main():
         server, state = build_server([allowed])
         jm = state["job_manager"]
         async with Client(server, raise_exceptions=False) as client:
             r = await client.call_tool(
-                "project_apply_edits",
+                "run_start",
                 {
                     "project": str(project),
-                    "edits": [{"pages": "1", "output": {"colorMode": "color-grayscale"}}],
+                    "edits": edits,
                     "save_as": str(target),
                     "dpi_fix": "300",
                     "last_step": "margins",
@@ -1120,6 +1123,7 @@ def test_project_apply_edits_forwards_save_as_and_dpi_fix(
             await job.finished.wait()
             assert f"--save-as={target}" in job.args
             assert "--dpi-fix=300" in job.args
+            assert captured_apply == [{"schemaVersion": 1, "edits": edits}]
 
     run_async(main())
 

@@ -930,7 +930,7 @@ def test_project_info_extended_and_pages_filter(cli, tmp_path: Path):
     asyncio.run(main())
 
 
-def test_run_start_with_defaults_edits_and_project_apply_edits(cli, tmp_path: Path):
+def test_run_start_with_defaults_and_edits(cli, tmp_path: Path):
     allowed = tmp_path / "allowed"
     allowed.mkdir()
     book = make_book(allowed / "book", 2)
@@ -975,10 +975,10 @@ def test_run_start_with_defaults_edits_and_project_apply_edits(cli, tmp_path: Pa
             assert pages[0]["output"]["colorMode"] == "color-grayscale"
             assert abs(pages[0]["deskew"]["angleDeg"] - 1.25) < 1e-3
 
-            # 2. project_apply_edits dry run (save_project=False) leaves project unchanged
+            # 2. run_start dry run (save_project=False) leaves project unchanged
             before_bytes = project.read_bytes()
             r_dry = await client.call_tool(
-                "project_apply_edits",
+                "run_start",
                 {
                     "project": str(project),
                     "edits": [{"pages": "2", "output": {"colorMode": "mixed"}}],
@@ -991,9 +991,9 @@ def test_run_start_with_defaults_edits_and_project_apply_edits(cli, tmp_path: Pa
             assert sc_dry["state"] == "succeeded"
             assert project.read_bytes() == before_bytes
 
-            # 3. project_apply_edits with save_project=True persists the edit
+            # 3. run_start with save_project=True persists the edit
             r_save = await client.call_tool(
-                "project_apply_edits",
+                "run_start",
                 {
                     "project": str(project),
                     "edits": [{"pages": "2", "output": {"colorMode": "mixed"}}],
@@ -1040,7 +1040,7 @@ def test_project_diff_detects_changed_page_settings(cli, tmp_path: Path):
 
             # Apply an edit to page 1 and diff again
             r_edit = await client.call_tool(
-                "project_apply_edits",
+                "run_start",
                 {
                     "project": str(project),
                     "edits": [{"pages": "1", "output": {"colorMode": "color-grayscale"}}],
@@ -1132,7 +1132,7 @@ def test_run_start_with_first_step_output(cli, tmp_path: Path):
     asyncio.run(main())
 
 
-def test_run_start_and_project_apply_edits_with_image_edits(cli, tmp_path: Path):
+def test_run_start_with_image_edits(cli, tmp_path: Path):
     allowed = tmp_path / "allowed"
     allowed.mkdir()
     book = make_book(allowed / "book", 2)
@@ -1159,7 +1159,7 @@ def test_run_start_and_project_apply_edits_with_image_edits(cli, tmp_path: Path)
             assert images[0]["fixOrientation"]["rotation"] == 90
 
             r_edit = await client.call_tool(
-                "project_apply_edits",
+                "run_start",
                 {
                     "project": str(project),
                     "image_edits": [
@@ -1209,7 +1209,7 @@ def test_project_diff_detects_changed_image_settings(cli, tmp_path: Path):
             shutil.copyfile(project, snapshot)
 
             r_edit = await client.call_tool(
-                "project_apply_edits",
+                "run_start",
                 {
                     "project": str(project),
                     "image_edits": [{"images": "1", "fixOrientation": {"rotation": 90}}],
@@ -1299,7 +1299,7 @@ def test_run_start_color_detect_tuning_options(cli, tmp_path: Path):
     asyncio.run(main())
 
 
-def test_project_apply_edits_p1a_and_p1b_settings(cli, tmp_path: Path):
+def test_run_start_p1a_and_p1b_settings(cli, tmp_path: Path):
     allowed = tmp_path / "allowed"
     allowed.mkdir()
     book = make_book(allowed / "book", 1)
@@ -1316,7 +1316,7 @@ def test_project_apply_edits_p1a_and_p1b_settings(cli, tmp_path: Path):
 
             project = book / "book.ScanTailor"
             r_edit = await client.call_tool(
-                "project_apply_edits",
+                "run_start",
                 {
                     "project": str(project),
                     "last_step": "margins",
@@ -1424,7 +1424,7 @@ def test_run_start_project_mode_color_mode_detect(cli, tmp_path: Path):
     asyncio.run(main())
 
 
-def test_project_apply_edits_defaults_and_select_content_disabled(cli, tmp_path: Path):
+def test_run_start_defaults_and_select_content_disabled(cli, tmp_path: Path):
     allowed = tmp_path / "allowed"
     allowed.mkdir()
     book = make_book(allowed / "book", 2)
@@ -1441,7 +1441,7 @@ def test_project_apply_edits_defaults_and_select_content_disabled(cli, tmp_path:
 
             project = book / "book.ScanTailor"
             r_edit = await client.call_tool(
-                "project_apply_edits",
+                "run_start",
                 {
                     "project": str(project),
                     "last_step": "margins",
@@ -1474,7 +1474,7 @@ def test_project_apply_edits_defaults_and_select_content_disabled(cli, tmp_path:
     asyncio.run(main())
 
 
-def test_project_apply_edits_p2_output_and_deskew_settings(cli, tmp_path: Path):
+def test_run_start_p2_output_and_deskew_settings(cli, tmp_path: Path):
     allowed = tmp_path / "allowed"
     allowed.mkdir()
     book = make_book(allowed / "book", 1)
@@ -1491,7 +1491,7 @@ def test_project_apply_edits_p2_output_and_deskew_settings(cli, tmp_path: Path):
 
             project = book / "book.ScanTailor"
             r_edit = await client.call_tool(
-                "project_apply_edits",
+                "run_start",
                 {
                     "project": str(project),
                     "last_step": "margins",

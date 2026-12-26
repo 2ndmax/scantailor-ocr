@@ -14,7 +14,7 @@ ScanTailor OCR cleans up scanned pages and turns them into a **compact, searchab
 * A **command line tool**, `scantailor-ocr-cli`, creates, inspects, edits, previews, relinks,
   processes and exports projects headlessly without opening a window.
 * An **MCP server** in [tools/mcp](tools/mcp/README.md) lets Antigravity, Claude Code,
-  Claude Desktop and other MCP clients use 11 tools to process and export projects.
+  Claude Desktop and other MCP clients use 12 tools to process and export projects.
 
 [Download](#download) · [User manual](https://www.scantailorocr.eu/manual/) · [Build from source](BUILDING.md) · [Website](https://www.scantailorocr.eu/)
 
@@ -103,9 +103,9 @@ Both commands print JSON. You can open projects created by the CLI in the GUI.
     a project is open in the GUI.
 * **MCP server (`tools/mcp`)** ([MCP setup & API](tools/mcp/README.md),
   [manual overview](manual/docs/reference/mcp.md)):
-  * Wraps `scantailor-ocr-cli` as a thin Python MCP server with **11 tools**: `profile_list`,
-    `project_info`, `project_diff`, `run_start`, `run_status`, `run_cancel`,
-    `project_apply_edits`, `project_modify_pages`, `page_preview`, `contact_sheet_preview` and
+  * Wraps `scantailor-ocr-cli` as a thin Python MCP server with **12 tools**: `profile_list`,
+    `project_info`, `export_status`, `export_only`, `project_diff`, `run_start`, `run_status`,
+    `run_cancel`, `project_modify_pages`, `page_preview`, `contact_sheet_preview` and
     `project_relink`.
   * Use `--allow-root` to restrict access to selected folders. If you omit it, the server
     uses the roots supplied by the MCP client. On Windows, run

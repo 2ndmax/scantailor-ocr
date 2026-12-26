@@ -473,18 +473,20 @@ def build_server(
             "folder; cannot be combined with 'save_project=false') to save the run to a new "
             "project file while leaving the source project untouched. "
             "Optional pre-processing settings (applied before processing via --apply): "
-            "'project_settings' (layoutDirection, ocr.languages, exportFormats), "
-            "'defaults' (start values for new folder-mode projects; profile on disk stays "
+            "'project_settings' (layoutDirection, ocr {languages, pageLayout}, exportFormats, "
+            "pdf, tiffCompression, blackOnWhiteDetection, blackOnWhiteAtOutput, "
+            "outputSizeOptions, pageDetection), 'defaults' (start values for new folder-mode "
+            "projects or default updates for existing projects; profile on disk stays "
             "unchanged), 'edits' (per-page overrides for deskew, selectContent, margins, and "
             "output with 'pages' selector), and 'image_edits' (per-image overrides for "
             "fixOrientation and pageSplit). "
             "Deviation triage overrides: 'deskew_deviation', 'content_deviation', and "
             "'margins_deviation' accept 'coef,threshold' strings (e.g. '1.5,1.0'). "
-            "Export options (require 'export' or omitted 'last_step'): 'export_folder' sets "
-            "the destination folder (instead of the project file's folder), 'export_name' sets "
-            "the output base filename without extension, and 'export_formats' lists formats "
-            "from 'pdf', 'txt', 'hocr', and 'alto' (cannot be combined with "
-            "project_settings.exportFormats)."
+            "Export options (require 'export' or omitted 'last_step', and cannot be combined "
+            "with 'save_project=false'): 'export_folder' sets the destination folder (instead "
+            "of the project file's folder), 'export_name' sets the output base filename without "
+            "extension, and 'export_formats' lists formats from 'pdf', 'txt', 'hocr', and 'alto' "
+            "(cannot be combined with project_settings.exportFormats)."
         )
     )
     async def run_start(
@@ -672,63 +674,6 @@ def build_server(
             ]
         finally:
             shutil.rmtree(preview_dir, ignore_errors=True)
-
-    @server.tool(
-        description=(
-            "Apply per-page edits, per-image edits, project defaults, and/or project-wide "
-            "settings to an existing .ScanTailor project via scantailor-ocr-cli --apply and "
-            "reprocess up to 'last_step'. Returns a job_id (poll with run_status). 'edits' holds "
-            "per-page overrides (deskew, selectContent, margins, output) using the same nested "
-            "schema as project_info (e.g. {'pages': [{'file': 'IMG_0012.jpg', 'side': 'left'}], "
-            "'deskew': {'angleDeg': 1.4}, 'output': {'colorMode': 'color-grayscale'}}). "
-            "'image_edits' holds per-image overrides (fixOrientation, pageSplit), and 'defaults' "
-            "updates project-level default settings. For existing projects, consider running with "
-            "save_project=false first to verify before saving, or pass 'save_as' (a .ScanTailor "
-            "path inside an allowed folder; cannot be combined with save_project=false) to save "
-            "the edited project to a new file without modifying the source project. Optional "
-            "'dpi_fix' (<n> or <HxV>) overrides image DPI metadata."
-        )
-    )
-    async def project_apply_edits(
-        project: str,
-        edits: list[dict[str, Any]] | None = None,
-        image_edits: list[dict[str, Any]] | None = None,
-        defaults: dict[str, Any] | None = None,
-        project_settings: dict[str, Any] | None = None,
-        pages: str | list[str | int] | None = None,
-        first_step: str | None = None,
-        last_step: str = "output",
-        save_project: bool = True,
-        save_as: str | None = None,
-        output_folder: str | None = None,
-        dpi_fix: str | None = None,
-        threads: int | None = None,
-        ctx: Context = None,  # type: ignore[assignment]
-    ) -> dict[str, Any]:
-        apply_doc = _build_apply_document(
-            project_settings=project_settings,
-            defaults=defaults,
-            edits=edits,
-            image_edits=image_edits,
-        )
-        if apply_doc is None:
-            _tool_error(
-                "Provide at least one of 'edits', 'image_edits', 'defaults', or 'project_settings'."
-            )
-        job = await job_manager.start_job(
-            ctx,
-            project=project,
-            first_step=first_step,
-            last_step=last_step,
-            pages=pages,
-            save_project=save_project,
-            save_as=save_as,
-            output_folder=output_folder,
-            dpi_fix=dpi_fix,
-            threads=threads,
-            apply_document=apply_doc,
-        )
-        return {"job_id": job.id, "state": "running"}
 
     @server.tool(
         description=(

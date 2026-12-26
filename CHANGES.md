@@ -1,7 +1,7 @@
 # Changes compared to ScanTailor Advanced 1.2.1
 
 This list also serves as the notice of modifications required by the GPL. It is ordered by
-topic and covers changes through ScanTailor OCR 1.2.5.
+topic and covers changes through ScanTailor OCR 1.2.5, plus the unreleased changes marked below.
 The application version and project file versions are defined in [version.h.in](version.h.in).
 
 ## Name, version and project files
@@ -601,6 +601,11 @@ The application version and project file versions are defined in [version.h.in](
   `contact_sheet_preview` and `project_relink`. Ideas for the CLI inspection, preview and editing
   workflow and the MCP server were inspired by `andriusval/scantailor-universal` (including
   `tools/st-mcp`) and `andriusval/scantailor-advanced`.
+* **Unreleased:** The MCP server now exposes 12 tools (adding `export_status` and `export_only`,
+  and removing `project_apply_edits` without an alias). Existing clients should migrate
+  `project_apply_edits(project=..., ...)` calls to `run_start(project=..., ...)` using the same
+  `edits`, `image_edits`, `defaults`, `project_settings`, `pages`, `first_step`, `last_step`,
+  `save_project`, `save_as`, `output_folder`, `dpi_fix`, and `threads` arguments.
 * At the end of batch processing, the system beep sounds when the alarm command doesn't start,
   e.g. on Linux without SoX, whose `play` is the default there; before, it stayed silent.
 * Batch processing no longer prepares the view of each page it passes (downscaled images, the
