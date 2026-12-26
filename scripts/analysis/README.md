@@ -79,7 +79,10 @@ a fresh build, `-Yes` only permits removal of an existing CMake build directory 
 
 The launcher forwards `-SkipBuild` to 08, 10, 12, 13, 15 and 16. To reuse a fuzz
 build, pass `-SkipBuild` directly to `windows\fuzz.ps1`. Run 09 otherwise builds
-incrementally and uses embedded MSVC debug information for RelWithDebInfo.
+incrementally and uses embedded MSVC debug information for RelWithDebInfo. If the
+toolchain changes (for example after a Visual Studio or vcpkg update) and the
+cached configuration becomes incompatible, reconfigure `build-fuzz` (or use a
+fresh `-BuildDir`).
 
 Keep build folders on a short path: with MSVC, the generated Qt files exceed the Windows
 limit of 260 characters in deep folders (errors C1083, C1258). Runs 12–16 build in the Linux file
@@ -232,7 +235,7 @@ program and keeps the inputs that reach new code:
 | `fuzz_project_edit_applier` | `--apply` JSON edit files applied to a project session, with JSON roundtrip checks | `edit_applier`, `edit_applier.dict` |
 | `fuzz_imageproc_diff` | differential `imageproc` checks (`seedFillGray` vs slow, padded strides, binary vs gray) | `imageproc_diff` |
 | `fuzz_text_and_relink` | OCR text outputs (XML/ALTO escaping), `ProjectRelinker`, and `SmartFilenameOrdering` | `text_and_relink` |
-| `fuzz_imageproc_extra` | `RastLineFinder`, `SubtractBackground`, `Posterizer`, and `ImageCombination` | `imageproc_extra` |
+| `fuzz_imageproc_extra` | `SubtractBackground`, `Posterizer`, and `ImageCombination` | `imageproc_extra` |
 | `fuzz_image_encoders` | `PdfImageEncoder` (G4, JBIG2, JPEG, JP2, Flate), TIFF roundtrip, and `GrayscaleHistogram` | `image_encoders` |
 | `fuzz_cli_and_specs` | CLI format lists, `PageSpec` validation/resolution, and `TessdataDownloader` SHA-1 | `cli_and_specs`, `cli_and_specs.dict` |
 | `fuzz_preview_renderer` | `PreviewRenderer` step overlays, step-name parsing, and contact sheets (incl. `ImageSizeLimit` checks) | `preview_renderer` |

@@ -27,7 +27,7 @@ $targets = @(
        Seeds = 'imageproc_diff'; Dict = '' }
     @{ Name = 'fuzz_text_and_relink'; Title = 'OCR text outputs (XML/ALTO escaping), ProjectRelinker, and SmartFilenameOrdering'
        Seeds = 'text_and_relink'; Dict = '' }
-    @{ Name = 'fuzz_imageproc_extra'; Title = 'RastLineFinder, SubtractBackground, Posterizer, and ImageCombination'
+    @{ Name = 'fuzz_imageproc_extra'; Title = 'SubtractBackground, Posterizer, and ImageCombination'
        Seeds = 'imageproc_extra'; Dict = ''; Args = $slowInputs }
     @{ Name = 'fuzz_image_encoders'; Title = 'PdfImageEncoder (G4, JBIG2, JPEG, JP2, Flate), TIFF roundtrip, and GrayscaleHistogram'
        Seeds = 'image_encoders'; Dict = '' }

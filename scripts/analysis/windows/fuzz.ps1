@@ -3,12 +3,11 @@
   Run 09: fuzzing with libFuzzer and AddressSanitizer (the fuzz targets in src/fuzz).
 
 .DESCRIPTION
-  Builds the fuzz targets (-DBUILD_FUZZERS=ON, MSVC, RelWithDebInfo) and runs each of them for
-  -Minutes. A fuzz target feeds generated input to one part of the program (image headers,
-  image decoding, project files, filter settings, the processing of a page, profile files, the
-  Output step on a whole page, the page geometry of a project file, the PDF export of a page)
-  and reports crashes, memory errors, inputs that take too long and inputs that take too much
-  memory.
+  Builds the fuzz targets (-DBUILD_FUZZERS=ON, MSVC, RelWithDebInfo) and runs the selected ones
+  for -Minutes each. Each target feeds generated input to one part of the program (see
+  scripts\analysis\support\fuzz-options.ps1 and scripts\analysis\README.md for the registered
+  targets) and reports crashes, memory errors, inputs that take too long and inputs that take
+  too much memory.
 
   Per target, in <OutDir>\09-fuzz\<target>:
     corpus\     the inputs found so far; the next run continues from them. The seed files in
@@ -171,11 +170,10 @@ $timeoutSec = 20
 $fuzzArgs = "-rss_limit_mb=$RssLimitMb -timeout=$timeoutSec"
 
 $intro = @(
-    'Builds the fuzz targets with MSVC and AddressSanitizer and runs each of them; they feed generated'
-    'input to the image readers, the project and profile file readers, the filter settings, the'
-    'processing of a page, the Output step, the page geometry of a project and the PDF export and'
-    'report crashes, memory errors and inputs that need too much time or memory.'
-    "Targets: $($targets.Name -join ', ')"
+    'Builds the fuzz targets with MSVC and AddressSanitizer and runs each selected target; each'
+    'feeds generated input to its part of the program (see scripts\analysis\README.md) and reports'
+    'crashes, memory errors and inputs that need too much time or memory.'
+    "Targets ($($targets.Count)): $($targets.Name -join ', ')"
     "Time: $Minutes minutes per target, about $($Minutes * $targets.Count) minutes in all."
 )
 if ($SkipBuild) {
