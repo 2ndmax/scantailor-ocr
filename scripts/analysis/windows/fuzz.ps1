@@ -247,6 +247,7 @@ New-Log $log "09: fuzzing, $Minutes minutes per target" @(
     "# Options: $fuzzArgs"
 )
 
+$completed = $false
 try {
     # --- Fuzzing -------------------------------------------------------------------------------------
     $targetNo = 0
@@ -324,8 +325,14 @@ try {
         }
     }
     Add-LogLine $log "`r`n# Findings in all: $total"
-} finally {
+    $completed = $true
     Add-LogLine $log "# End: $(Get-Stamp)"
+} finally {
+    if (-not $completed) {
+        try {
+            Add-LogLine $log "`r`n# Aborted: $(Get-Stamp) (incomplete; fuzzing or replay did not finish)"
+        } catch {}
+    }
 }
 Write-RunEnd 0 @("Log: $log", "Corpora and findings: $fuzzDir")
 exit 0
