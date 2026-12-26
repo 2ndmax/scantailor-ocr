@@ -73,6 +73,7 @@
 #include <QRadioButton>
 #include <QScrollBar>
 #include <QSignalSpy>
+#include <QSlider>
 #include <QSpinBox>
 #include <QStandardItemModel>
 #include <QTabWidget>
@@ -995,6 +996,215 @@ void TestAppUiQt::testDefaultParamsDialogFirstFiveStagesSaveReopenAndCancelRound
     const auto changed = DefaultParamsProvider::getInstance().getProfile();
     QCOMPARE(changed.processingOptions.blackOnWhiteDetection, enabled);
     QVERIFY(qAbs(changed.defaults.pageLayout.hardMargins.left() - 12.3456) < 1e-6);
+  }
+}
+
+void TestAppUiQt::testDefaultParamsDialogPreservesUneditedDespeckleLevel() {
+  const QString prevProfile = DefaultParamsProvider::getInstance().getProfileName();
+  const QString profileA = QStringLiteral("st_despeckle_a_%1").arg(QCoreApplication::applicationPid());
+  const QString profileB = QStringLiteral("st_despeckle_b_%1").arg(QCoreApplication::applicationPid());
+
+  struct Guard {
+    QString prevProfile;
+    QString profileA;
+    QString profileB;
+    ~Guard() {
+      DefaultParamsProfileManager mgr;
+      mgr.deleteProfile(profileA);
+      mgr.deleteProfile(profileB);
+      if (auto restored = (prevProfile == QLatin1String("Minimal"))   ? mgr.createMinimalProfile()
+                          : (prevProfile == QLatin1String("Default")) ? mgr.createDefaultProfile()
+                                                                      : mgr.readProfile(prevProfile)) {
+        DefaultParamsProvider::getInstance().setProfile(std::move(restored), prevProfile);
+      } else {
+        DefaultParamsProvider::getInstance().setProfile(mgr.createDefaultProfile(), QStringLiteral("Default"));
+      }
+      ApplicationSettings::getInstance().set(ApplicationSettings::CurrentProfile,
+                                             prevProfile.isEmpty() ? QStringLiteral("Default") : prevProfile);
+    }
+  } guard{prevProfile, profileA, profileB};
+
+  const ScopedUnits scopedMm(MILLIMETRES);
+  DefaultParamsProfileManager mgr;
+
+  // 1. Out-of-range and fine-step despeckle values survive edits to other defaults fields.
+  for (const double level : {3.5, 1.25, 0.1, 10.0}) {
+    auto seed = mgr.createDefaultProfile();
+    seed->defaults.outputOptions.dpi = Dpi(300, 300);
+    seed->defaults.outputOptions.despeckleLevel = level;
+    QVERIFY(mgr.writeProfile(*seed, profileA));
+
+    DefaultParamsDialog dialog;
+    auto* profileCB = dialog.findChild<QComboBox*>(QStringLiteral("profileCB"));
+    auto* saveBtn = dialog.findChild<QPushButton*>(QStringLiteral("profileSaveButton"));
+    auto* dpiSelector = dialog.findChild<QComboBox*>(QStringLiteral("dpiSelector"));
+    auto* topMarginSB = dialog.findChild<QDoubleSpinBox*>(QStringLiteral("topMarginSpinBox"));
+    auto* despeckleCB = dialog.findChild<QCheckBox*>(QStringLiteral("despeckleCB"));
+    QVERIFY(profileCB && saveBtn && dpiSelector && topMarginSB && despeckleCB);
+
+    const int idxA = profileCB->findData(profileA);
+    QVERIFY(idxA >= 0);
+    profileCB->setCurrentIndex(idxA);
+    QVERIFY(despeckleCB->isChecked());
+
+    if (level < 1.0) {
+      topMarginSB->setValue(9.0);
+    } else {
+      dpiSelector->setEditText(QStringLiteral("400"));
+      emit dpiSelector->lineEdit()->editingFinished();
+    }
+
+    saveBtn->click();
+    dialog.accept();
+
+    const DefaultParams saved = DefaultParamsProvider::getInstance().getProfile().defaults;
+    QCOMPARE(saved.outputOptions.despeckleLevel, level);
+    const auto reloaded = mgr.readProfile(profileA);
+    QVERIFY(reloaded != nullptr);
+    QCOMPARE(reloaded->defaults.outputOptions.despeckleLevel, level);
+    if (level < 1.0) {
+      QCOMPARE(reloaded->defaults.pageLayout.hardMargins.top(), 9.0);
+    } else {
+      QCOMPARE(reloaded->defaults.outputOptions.dpi, Dpi(400, 400));
+    }
+  }
+
+  // 2. Saving an edited unrelated field and continuing to edit in the same dialog keeps the original level.
+  {
+    auto seed = mgr.createDefaultProfile();
+    seed->defaults.outputOptions.dpi = Dpi(300, 300);
+    seed->defaults.outputOptions.despeckleLevel = 0.1;
+    QVERIFY(mgr.writeProfile(*seed, profileA));
+
+    DefaultParamsDialog dialog;
+    auto* profileCB = dialog.findChild<QComboBox*>(QStringLiteral("profileCB"));
+    auto* saveBtn = dialog.findChild<QPushButton*>(QStringLiteral("profileSaveButton"));
+    auto* dpiSelector = dialog.findChild<QComboBox*>(QStringLiteral("dpiSelector"));
+    QVERIFY(profileCB && saveBtn && dpiSelector);
+    profileCB->setCurrentIndex(profileCB->findData(profileA));
+
+    dpiSelector->setEditText(QStringLiteral("400"));
+    emit dpiSelector->lineEdit()->editingFinished();
+    saveBtn->click();
+
+    dpiSelector->setEditText(QStringLiteral("600"));
+    emit dpiSelector->lineEdit()->editingFinished();
+    saveBtn->click();
+    dialog.accept();
+
+    const auto reloaded = mgr.readProfile(profileA);
+    QVERIFY(reloaded != nullptr);
+    QCOMPARE(reloaded->defaults.outputOptions.dpi, Dpi(600, 600));
+    QCOMPARE(reloaded->defaults.outputOptions.despeckleLevel, 0.1);
+  }
+
+  // 3. Explicit slider edit replaces the loaded level and stays active after subsequent edits and saves.
+  {
+    auto seed = mgr.createDefaultProfile();
+    seed->defaults.outputOptions.dpi = Dpi(300, 300);
+    seed->defaults.outputOptions.despeckleLevel = 3.5;
+    QVERIFY(mgr.writeProfile(*seed, profileA));
+
+    DefaultParamsDialog dialog;
+    auto* profileCB = dialog.findChild<QComboBox*>(QStringLiteral("profileCB"));
+    auto* saveBtn = dialog.findChild<QPushButton*>(QStringLiteral("profileSaveButton"));
+    auto* dpiSelector = dialog.findChild<QComboBox*>(QStringLiteral("dpiSelector"));
+    auto* despeckleSlider = dialog.findChild<QSlider*>(QStringLiteral("despeckleSlider"));
+    QVERIFY(profileCB && saveBtn && dpiSelector && despeckleSlider);
+    profileCB->setCurrentIndex(profileCB->findData(profileA));
+
+    despeckleSlider->setValue(20);
+    saveBtn->click();
+
+    dpiSelector->setEditText(QStringLiteral("400"));
+    emit dpiSelector->lineEdit()->editingFinished();
+    saveBtn->click();
+    dialog.accept();
+
+    const auto reloaded = mgr.readProfile(profileA);
+    QVERIFY(reloaded != nullptr);
+    QCOMPARE(reloaded->defaults.outputOptions.dpi, Dpi(400, 400));
+    QCOMPARE(reloaded->defaults.outputOptions.despeckleLevel, 2.0);
+    QCOMPARE(DefaultParamsProvider::getInstance().getProfile().defaults.outputOptions.despeckleLevel, 2.0);
+  }
+
+  // 4. Toggling the checkbox off and back on commits the displayed rounded value even with nothing else changed.
+  {
+    auto seed = mgr.createDefaultProfile();
+    seed->defaults.outputOptions.despeckleLevel = 1.25;
+    QVERIFY(mgr.writeProfile(*seed, profileA));
+
+    DefaultParamsDialog dialog;
+    auto* profileCB = dialog.findChild<QComboBox*>(QStringLiteral("profileCB"));
+    auto* saveBtn = dialog.findChild<QPushButton*>(QStringLiteral("profileSaveButton"));
+    auto* despeckleCB = dialog.findChild<QCheckBox*>(QStringLiteral("despeckleCB"));
+    QVERIFY(profileCB && saveBtn && despeckleCB);
+    profileCB->setCurrentIndex(profileCB->findData(profileA));
+
+    despeckleCB->click();
+    despeckleCB->click();
+    saveBtn->click();
+    dialog.accept();
+
+    const auto reloaded = mgr.readProfile(profileA);
+    QVERIFY(reloaded != nullptr);
+    QCOMPARE(reloaded->defaults.outputOptions.despeckleLevel, 1.3);
+    QCOMPARE(DefaultParamsProvider::getInstance().getProfile().defaults.outputOptions.despeckleLevel, 1.3);
+  }
+
+  // 5. Switching profiles resets the edit flag so the newly loaded profile's value is protected again.
+  {
+    auto seedA = mgr.createDefaultProfile();
+    seedA->defaults.outputOptions.dpi = Dpi(300, 300);
+    seedA->defaults.outputOptions.despeckleLevel = 3.5;
+    QVERIFY(mgr.writeProfile(*seedA, profileA));
+
+    auto seedB = mgr.createDefaultProfile();
+    seedB->defaults.outputOptions.dpi = Dpi(300, 300);
+    seedB->defaults.outputOptions.despeckleLevel = 10.0;
+    QVERIFY(mgr.writeProfile(*seedB, profileB));
+
+    DefaultParamsDialog dialog;
+    auto* profileCB = dialog.findChild<QComboBox*>(QStringLiteral("profileCB"));
+    auto* saveBtn = dialog.findChild<QPushButton*>(QStringLiteral("profileSaveButton"));
+    auto* dpiSelector = dialog.findChild<QComboBox*>(QStringLiteral("dpiSelector"));
+    auto* despeckleCB = dialog.findChild<QCheckBox*>(QStringLiteral("despeckleCB"));
+    QVERIFY(profileCB && saveBtn && dpiSelector && despeckleCB);
+
+    profileCB->setCurrentIndex(profileCB->findData(profileA));
+    despeckleCB->click();  // Marks profile A edited (0.0) without saving.
+
+    profileCB->setCurrentIndex(profileCB->findData(profileB));
+    dpiSelector->setEditText(QStringLiteral("400"));
+    emit dpiSelector->lineEdit()->editingFinished();
+    saveBtn->click();
+    dialog.accept();
+
+    const auto reloadedA = mgr.readProfile(profileA);
+    const auto reloadedB = mgr.readProfile(profileB);
+    QVERIFY(reloadedA && reloadedB);
+    QCOMPARE(reloadedA->defaults.outputOptions.despeckleLevel, 3.5);
+    QCOMPARE(reloadedB->defaults.outputOptions.dpi, Dpi(400, 400));
+    QCOMPARE(reloadedB->defaults.outputOptions.despeckleLevel, 10.0);
+  }
+
+  // 6. Canceling after editing despeckle leaves the saved profile untouched.
+  {
+    auto seed = mgr.createDefaultProfile();
+    seed->defaults.outputOptions.despeckleLevel = 10.0;
+    QVERIFY(mgr.writeProfile(*seed, profileA));
+
+    DefaultParamsDialog dialog;
+    auto* profileCB = dialog.findChild<QComboBox*>(QStringLiteral("profileCB"));
+    auto* despeckleCB = dialog.findChild<QCheckBox*>(QStringLiteral("despeckleCB"));
+    QVERIFY(profileCB && despeckleCB);
+    profileCB->setCurrentIndex(profileCB->findData(profileA));
+    despeckleCB->click();
+    dialog.reject();
+
+    const auto reloaded = mgr.readProfile(profileA);
+    QVERIFY(reloaded != nullptr);
+    QCOMPARE(reloaded->defaults.outputOptions.despeckleLevel, 10.0);
   }
 }
 

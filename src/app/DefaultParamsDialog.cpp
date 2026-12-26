@@ -185,6 +185,7 @@ void DefaultParamsDialog::setupUiConnections() {
   m_links.bind(blackOnWhiteDetectionCB, &QAbstractButton::toggled, blackOnWhiteDetectionAtOutputCB,
                &QWidget::setEnabled);
   m_links.bind(colorModePanel, &ColorModePanel::modeChanged, this, &DefaultParamsDialog::colorModeChanged);
+  m_links.bind(despeckleControls, &DespecklePanel::edited, this, [this] { m_despeckleEdited = true; });
   m_profileController->bindConnections(m_links);
 }
 
@@ -212,6 +213,7 @@ void DefaultParamsDialog::loadParams(const ProjectProfile& stored) {
   updateProcessingDisplay(stored.processingOptions);
 
   m_loadedProfile = std::make_unique<ProjectProfile>(stored);
+  m_despeckleEdited = false;
   const auto shown = buildParams();
   m_shownDefaults = profileSettingsXml(shown->defaults);
   m_shownProcessing = profileSettingsXml(shown->processingOptions);
@@ -310,6 +312,12 @@ std::unique_ptr<ProjectProfile> DefaultParamsDialog::currentParams() const {
   if (m_loadedProfile) {
     if (profileSettingsXml(shown->defaults) == m_shownDefaults) {
       shown->defaults = m_loadedProfile->defaults;
+      if (m_despeckleEdited) {
+        shown->defaults.outputOptions.despeckleLevel = despeckleControls->value();
+      }
+    } else if (!m_despeckleEdited) {
+      // DespecklePanel clamps and rounds loaded values to its slider range and step.
+      shown->defaults.outputOptions.despeckleLevel = m_loadedProfile->defaults.outputOptions.despeckleLevel;
     }
     if (profileSettingsXml(shown->processingOptions) == m_shownProcessing) {
       shown->processingOptions = m_loadedProfile->processingOptions;

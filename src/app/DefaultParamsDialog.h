@@ -69,6 +69,7 @@ class DefaultParamsDialog : public QDialog, private Ui::DefaultParamsDialog {
   bool m_fittedToContents = false;
   Units m_currentUnits;
   std::unique_ptr<ProjectProfile> m_loadedProfile;
+  bool m_despeckleEdited = false;
   QString m_shownDefaults;
   QString m_shownProcessing;
   TiffCompressionPanel* m_tiffCompressionPanel = nullptr;
