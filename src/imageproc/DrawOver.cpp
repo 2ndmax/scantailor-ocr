@@ -5,6 +5,9 @@
 
 #include <QImage>
 #include <cassert>
+#include <cstddef>
+#include <cstdint>
+#include <cstring>
 #include <stdexcept>
 
 #include "BadAllocIfNull.h"
@@ -26,12 +29,6 @@ void drawOver(QImage& dst, const QRect& dstRect, const QImage& src, const QRect&
     throw std::invalid_argument("drawOver: source area exceeds the image");
   }
 
-  uint8_t* dstLine = dst.bits();
-  const int dstBpl = dst.bytesPerLine();
-
-  const uint8_t* srcLine = src.bits();
-  const int srcBpl = src.bytesPerLine();
-
   const int depth = src.depth();
   assert(dst.depth() == depth);
 
@@ -44,19 +41,29 @@ void drawOver(QImage& dst, const QRect& dstRect, const QImage& src, const QRect&
     return;
   }
 
-  // An int is enough: it would only overflow from a width of 2^26 pixels, and ImageSizeLimit allows 32767.
-  const int stripeBytes = srcRect.width() * depth / 8;
-  // In qsizetype: on 32 bit images over 2^29 pixels the byte offset exceeds int.
-  // REVIEW-NOTE (2026-10): no regression test for these 64-bit offsets -> a return to int offsets
-  // would go unnoticed. Not fixed because a test needs a color image over 2^29 pixels (more than
-  // 2 GB), too much for a unit test.
-  dstLine += static_cast<qsizetype>(dstBpl) * dstRect.top() + dstRect.left() * depth / 8;
-  srcLine += static_cast<qsizetype>(srcBpl) * srcRect.top() + srcRect.left() * depth / 8;
+  const int height = srcRect.height();
+  // Widen before multiplying by depth so column offsets and row lengths never overflow int.
+  const qsizetype stripeBytes = static_cast<qsizetype>(srcRect.width()) * depth / 8;
+  if (height <= 0 || stripeBytes <= 0) {
+    return;
+  }
 
-  for (int i = srcRect.height(); i > 0; --i) {
-    memcpy(dstLine, srcLine, stripeBytes);
-    dstLine += dstBpl;
-    srcLine += srcBpl;
+  const qsizetype dstLeftBytes = static_cast<qsizetype>(dstRect.left()) * depth / 8;
+  const qsizetype srcLeftBytes = static_cast<qsizetype>(srcRect.left()) * depth / 8;
+  const int dstTop = dstRect.top();
+  const int srcTop = srcRect.top();
+
+  // Compute row addresses via scanLine()/constScanLine() only for copied rows so a positive
+  // left margin on the bottom row never forms a pointer past one-past-the-end of the buffer,
+  // and bytesPerLine() is never narrowed to int.
+  // Sequence dst.scanLine() before src.constScanLine() so shared dst detaches before reading src.
+  // REVIEW-NOTE (2026-10): no regression test exercises 64-bit byte offsets -> a return to
+  // narrower offsets would go unnoticed. Not fixed because a test needs an image over 2 GB
+  // (more than 2^29 32-bit pixels), too much for a unit test.
+  for (int y = 0; y < height; ++y) {
+    uint8_t* dstRow = dst.scanLine(dstTop + y);
+    const uint8_t* srcRow = src.constScanLine(srcTop + y);
+    std::memcpy(dstRow + dstLeftBytes, srcRow + srcLeftBytes, static_cast<std::size_t>(stripeBytes));
   }
 }  // drawOver
 }  // namespace imageproc

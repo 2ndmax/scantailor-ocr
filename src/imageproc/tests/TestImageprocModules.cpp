@@ -283,6 +283,118 @@ BOOST_AUTO_TEST_CASE(test_draw_over) {
   BOOST_CHECK_EQUAL(dst.pixel(5, 6), qRgb(200, 150, 100));
   BOOST_CHECK_EQUAL(dst.pixel(1, 3), qRgb(10, 20, 30));
   BOOST_CHECK_EQUAL(dst.pixel(6, 6), qRgb(10, 20, 30));
+
+  // Controlled external buffers with distinct row pitches, positive left margins,
+  // and rects reaching the bottom row of both source and destination.
+  struct DrawOverPitchCase {
+    QImage::Format format;
+    int bytesPerPixel;
+    int dstWidth;
+    int dstHeight;
+    int dstBpl;
+    QRect dstRect;
+    int srcWidth;
+    int srcHeight;
+    int srcBpl;
+    QRect srcRect;
+  };
+
+  const DrawOverPitchCase cases[] = {
+      // 8-bit tightly packed bottom-edge case (different pitches, interior right edge).
+      {QImage::Format_Indexed8, 1, 12, 5, 12, QRect(3, 2, 4, 3), 8, 4, 8, QRect(2, 1, 4, 3)},
+      // 8-bit tightly packed bottom-right-edge case.
+      {QImage::Format_Indexed8, 1, 12, 5, 12, QRect(5, 2, 7, 3), 8, 4, 8, QRect(1, 1, 7, 3)},
+      // 8-bit with distinct extra padding on destination and source.
+      {QImage::Format_Indexed8, 1, 9, 5, 20, QRect(2, 2, 5, 3), 7, 4, 12, QRect(1, 1, 5, 3)},
+      // 32-bit tightly packed bottom-edge case (different pitches, interior right edge).
+      {QImage::Format_RGB32, 4, 7, 5, 28, QRect(2, 2, 3, 3), 5, 4, 20, QRect(1, 1, 3, 3)},
+      // 32-bit tightly packed bottom-right-edge case.
+      {QImage::Format_RGB32, 4, 7, 5, 28, QRect(3, 2, 4, 3), 5, 4, 20, QRect(1, 1, 4, 3)},
+      // 32-bit with distinct extra padding on destination and source.
+      {QImage::Format_RGB32, 4, 7, 5, 40, QRect(1, 2, 4, 3), 5, 4, 28, QRect(1, 1, 4, 3)},
+  };
+
+  for (const DrawOverPitchCase& c : cases) {
+    BOOST_REQUIRE_NE(c.dstBpl, c.srcBpl);
+    BOOST_REQUIRE_GT(c.dstRect.left(), 0);
+    BOOST_REQUIRE_GT(c.srcRect.left(), 0);
+    BOOST_REQUIRE_EQUAL(c.dstRect.bottom(), c.dstHeight - 1);
+    BOOST_REQUIRE_EQUAL(c.srcRect.bottom(), c.srcHeight - 1);
+
+    std::vector<uint8_t> dstBuf(static_cast<std::size_t>(c.dstBpl) * static_cast<std::size_t>(c.dstHeight), 0xA5u);
+    std::vector<uint8_t> srcBuf(static_cast<std::size_t>(c.srcBpl) * static_cast<std::size_t>(c.srcHeight), 0x5Au);
+
+    for (int y = 0; y < c.dstHeight; ++y) {
+      const std::size_t rowOff = static_cast<std::size_t>(y) * static_cast<std::size_t>(c.dstBpl);
+      for (int b = 0; b < c.dstWidth * c.bytesPerPixel; ++b) {
+        dstBuf[rowOff + static_cast<std::size_t>(b)] = static_cast<uint8_t>((17 + y * 31 + b * 7) & 0xFF);
+      }
+    }
+    for (int y = 0; y < c.srcHeight; ++y) {
+      const std::size_t rowOff = static_cast<std::size_t>(y) * static_cast<std::size_t>(c.srcBpl);
+      for (int b = 0; b < c.srcWidth * c.bytesPerPixel; ++b) {
+        srcBuf[rowOff + static_cast<std::size_t>(b)] = static_cast<uint8_t>((129 + y * 23 + b * 11) & 0xFF);
+      }
+    }
+
+    std::vector<uint8_t> expectedDst = dstBuf;
+    const std::vector<uint8_t> expectedSrc = srcBuf;
+    const std::size_t copyBytes
+        = static_cast<std::size_t>(c.srcRect.width()) * static_cast<std::size_t>(c.bytesPerPixel);
+    const std::size_t dstLeftBytes
+        = static_cast<std::size_t>(c.dstRect.left()) * static_cast<std::size_t>(c.bytesPerPixel);
+    const std::size_t srcLeftBytes
+        = static_cast<std::size_t>(c.srcRect.left()) * static_cast<std::size_t>(c.bytesPerPixel);
+    for (int y = 0; y < c.srcRect.height(); ++y) {
+      const std::size_t dstOff
+          = static_cast<std::size_t>(c.dstRect.top() + y) * static_cast<std::size_t>(c.dstBpl) + dstLeftBytes;
+      const std::size_t srcOff
+          = static_cast<std::size_t>(c.srcRect.top() + y) * static_cast<std::size_t>(c.srcBpl) + srcLeftBytes;
+      std::memcpy(expectedDst.data() + dstOff, expectedSrc.data() + srcOff, copyBytes);
+    }
+
+    QImage extDst(dstBuf.data(), c.dstWidth, c.dstHeight, c.dstBpl, c.format);
+    QImage extSrc(srcBuf.data(), c.srcWidth, c.srcHeight, c.srcBpl, c.format);
+    if (c.format == QImage::Format_Indexed8) {
+      const QList<QRgb> palette = createGrayscalePalette();
+      extDst.setColorTable(palette);
+      extSrc.setColorTable(palette);
+    }
+    BOOST_REQUIRE_EQUAL(extDst.bytesPerLine(), c.dstBpl);
+    BOOST_REQUIRE_EQUAL(extSrc.bytesPerLine(), c.srcBpl);
+
+    drawOver(extDst, c.dstRect, extSrc, c.srcRect);
+    // Re-verify external buffers were not detached and match byte-for-byte including neighbors and padding.
+    BOOST_CHECK(extDst.constBits() == dstBuf.data());
+    BOOST_CHECK(extSrc.constBits() == srcBuf.data());
+    BOOST_CHECK_EQUAL_COLLECTIONS(dstBuf.begin(), dstBuf.end(), expectedDst.begin(), expectedDst.end());
+    BOOST_CHECK_EQUAL_COLLECTIONS(srcBuf.begin(), srcBuf.end(), expectedSrc.begin(), expectedSrc.end());
+  }
+
+  // Shared QImage destination must detach without modifying the source copy.
+  {
+    QImage original(6, 5, QImage::Format_RGB32);
+    for (int y = 0; y < original.height(); ++y) {
+      auto* line = reinterpret_cast<uint32_t*>(original.scanLine(y));
+      for (int x = 0; x < original.width(); ++x) {
+        line[x] = qRgb((x * 37) & 0xFF, (y * 53) & 0xFF, ((x + y) * 29) & 0xFF);
+      }
+    }
+    const QImage snapshot = original.copy();
+    QImage sharedDst = original;
+    QImage expected = snapshot.copy();
+    const QRect dstRect(2, 2, 3, 3);
+    const QRect srcRect(1, 1, 3, 3);
+    for (int y = 0; y < srcRect.height(); ++y) {
+      for (int x = 0; x < srcRect.width(); ++x) {
+        expected.setPixel(dstRect.left() + x, dstRect.top() + y, snapshot.pixel(srcRect.left() + x, srcRect.top() + y));
+      }
+    }
+
+    drawOver(sharedDst, dstRect, original, srcRect);
+    requireImageActiveBytesIdentical(snapshot, original);
+    requireImageActiveBytesIdentical(expected, sharedDst);
+  }
 }
 
 BOOST_AUTO_TEST_CASE(test_adjust_brightness_and_color_interpolation) {
