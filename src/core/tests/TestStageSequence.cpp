@@ -8,6 +8,7 @@
 #include <ProjectProfile.h>
 #include <ProjectSession.h>
 #include <StageSequence.h>
+#include <ThreadBudget.h>
 #include <filters/fix_orientation/Filter.h>
 #include <filters/fix_orientation/Settings.h>
 #include <filters/page_split/Filter.h>
@@ -24,6 +25,7 @@
 #include <algorithm>
 #include <boost/test/unit_test.hpp>
 #include <map>
+#include <stdexcept>
 #include <tuple>
 #include <vector>
 
@@ -265,6 +267,44 @@ BOOST_AUTO_TEST_CASE(test_parallel_cancel) {
 
   const StageSequence::ProcessAllResult secondRun
       = session.stages->processAll(nullptr, session.outFileNameGen, session.stages->outputFilterIdx());
+  BOOST_CHECK(secondRun.failures.empty());
+  BOOST_CHECK(secondRun.output);
+  BOOST_CHECK_EQUAL(outputFiles(session).size(), 8u);
+}
+
+// A throwing progress callback while other pages are running in the pool propagates the exception
+// after joining all submitted workers (before the outcome queue is destroyed), starts no further
+// pages, and a second run completes the output.
+BOOST_AUTO_TEST_CASE(test_parallel_progress_exception) {
+  struct ProgressAbort : std::runtime_error {
+    using std::runtime_error::runtime_error;
+  };
+
+  QTemporaryDir dir;
+  BOOST_REQUIRE(dir.isValid());
+  const ProjectSession session = createProject(dir, 8);
+
+  const Tests::ScopedMaxThreads threads(4);
+  const std::size_t expectedInFlight = static_cast<std::size_t>(ThreadBudget::maxThreads());
+  const int outputIdx = session.stages->outputFilterIdx();
+  bool caught = false;
+  try {
+    session.stages->processAll(nullptr, session.outFileNameGen, outputIdx, [&](const StageSequence::PageProgress& p) {
+      if (p.lastFilterIdx == outputIdx) {
+        throw ProgressAbort("stop pass");
+      }
+      return true;
+    });
+  } catch (const ProgressAbort&) {
+    caught = true;
+  }
+  BOOST_REQUIRE(caught);
+  // executor.stop() is not called on throw, so all already-submitted tasks must have finished
+  // before unwinding returned, while no later pages were started.
+  BOOST_CHECK_EQUAL(outputFiles(session).size(), expectedInFlight);
+
+  const StageSequence::ProcessAllResult secondRun
+      = session.stages->processAll(nullptr, session.outFileNameGen, outputIdx);
   BOOST_CHECK(secondRun.failures.empty());
   BOOST_CHECK(secondRun.output);
   BOOST_CHECK_EQUAL(outputFiles(session).size(), 8u);

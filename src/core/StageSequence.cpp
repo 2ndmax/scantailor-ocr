@@ -6,8 +6,10 @@
 
 #include <algorithm>
 #include <cassert>
+#include <condition_variable>
 #include <exception>
 #include <map>
+#include <mutex>
 #include <optional>
 #include <queue>
 #include <set>
@@ -15,8 +17,6 @@
 #include <vector>
 
 #include <QCoreApplication>
-#include <QMutex>
-#include <QWaitCondition>
 
 #include "LoadFileTask.h"
 #include "OutputFileNameGenerator.h"
@@ -166,24 +166,22 @@ struct PageOutcome {
 class OutcomeQueue {
  public:
   void push(PageOutcome outcome) {
-    const QMutexLocker locker(&m_mutex);
+    const std::lock_guard<std::mutex> lock(m_mutex);
     m_outcomes.push(std::move(outcome));
-    m_ready.wakeOne();
+    m_ready.notify_one();
   }
 
   PageOutcome waitAndPop() {
-    const QMutexLocker locker(&m_mutex);
-    while (m_outcomes.empty()) {
-      m_ready.wait(&m_mutex);
-    }
+    std::unique_lock<std::mutex> lock(m_mutex);
+    m_ready.wait(lock, [this] { return !m_outcomes.empty(); });
     PageOutcome outcome = std::move(m_outcomes.front());
     m_outcomes.pop();
     return outcome;
   }
 
  private:
-  QMutex m_mutex;
-  QWaitCondition m_ready;
+  std::mutex m_mutex;
+  std::condition_variable m_ready;
   std::queue<PageOutcome> m_outcomes;
 };
 
