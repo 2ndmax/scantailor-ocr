@@ -35,6 +35,16 @@
 #include "OcrPanel.h"
 #include "SectionHeading.h"
 
+namespace {
+void openStatusLink(const QString& link) {
+  QDesktopServices::openUrl(QUrl(link));
+}
+
+void showStatusLinkToolTip(const QString& link) {
+  QToolTip::showText(QCursor::pos(), link.isEmpty() ? QString() : QDir::toNativeSeparators(QUrl(link).toLocalFile()));
+}
+}  // namespace
+
 ExportView::ExportView(std::shared_ptr<ThumbnailPixmapCache> thumbnailCache,
                        std::shared_ptr<ProcessingOptions> processingOptions,
                        QWidget* parent)
@@ -115,11 +125,8 @@ ExportView::ExportView(std::shared_ptr<ThumbnailPixmapCache> thumbnailCache,
   runHost.setRunning = [this](const bool running) { setRunning(running); };
   m_runController = std::make_unique<ExportRunController>(std::move(runHost), this);
 
-  connect(m_statusLabel, &QLabel::linkActivated, this,
-          [](const QString& link) { QDesktopServices::openUrl(QUrl(link)); });
-  connect(m_statusLabel, &QLabel::linkHovered, this, [](const QString& link) {
-    QToolTip::showText(QCursor::pos(), link.isEmpty() ? QString() : QDir::toNativeSeparators(QUrl(link).toLocalFile()));
-  });
+  connect(m_statusLabel, &QLabel::linkActivated, this, &openStatusLink);
+  connect(m_statusLabel, &QLabel::linkHovered, this, &showStatusLinkToolTip);
 
   connect(m_model, &ExportPageModel::exportChanged, this, [this] {
     updateControls();

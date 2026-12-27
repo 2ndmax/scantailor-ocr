@@ -26,6 +26,16 @@
 using namespace core;
 
 namespace output {
+namespace {
+void setColorDetectionMinColorPercent(int pct) {
+  ApplicationSettings::getInstance().set(ApplicationSettings::ColorDetectionMinColorShare, pct / 100.0);
+}
+
+void setColorDetectionMinPicturePercent(int pct) {
+  ApplicationSettings::getInstance().set(ApplicationSettings::ColorDetectionMinPictureShare, pct / 100.0);
+}
+}  // namespace
+
 OptionsWidget::OptionsWidget(std::shared_ptr<Settings> settings,
                              std::shared_ptr<ProcessingOptions> processingOptions,
                              const PageSelectionAccessor& pageSelectionAccessor,
@@ -388,17 +398,13 @@ void OptionsWidget::connectColorControls() {
     showApplyScopeDialog({tr("Detect Color Mode"), {}, Qt::Vertical, true}, this,
                          &OptionsWidget::colorModeDetectionRequested);
   });
-  m_links.bind(colorDetectionMinColorSB, &QSpinBox::valueChanged, this, [](int pct) {
-    ApplicationSettings::getInstance().set(ApplicationSettings::ColorDetectionMinColorShare, pct / 100.0);
-  });
+  m_links.bind(colorDetectionMinColorSB, &QSpinBox::valueChanged, this, &setColorDetectionMinColorPercent);
   m_links.bind(colorDetectionZonesCB, &QAbstractButton::clicked, this, [this](bool checked) {
     ApplicationSettings::getInstance().set(ApplicationSettings::ColorDetectionUsePictureZones, checked);
     colorDetectionMinPictureLabel->setEnabled(checked);
     colorDetectionMinPictureSB->setEnabled(checked);
   });
-  m_links.bind(colorDetectionMinPictureSB, &QSpinBox::valueChanged, this, [](int pct) {
-    ApplicationSettings::getInstance().set(ApplicationSettings::ColorDetectionMinPictureShare, pct / 100.0);
-  });
+  m_links.bind(colorDetectionMinPictureSB, &QSpinBox::valueChanged, this, &setColorDetectionMinPicturePercent);
 
   m_links.bind(thresholdOptions, &BinarizationPanel::edited, this, [this](BinarizationPanel::Edit edit) {
     auto bw = m_options.colorParams.blackWhiteOptions();

@@ -85,6 +85,14 @@
 #include <QtTest/QtTest>
 #include <memory>
 
+namespace {
+void confirmActiveMessageBox() {
+  if (auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget())) {
+    box->button(QMessageBox::Yes)->click();
+  }
+}
+}  // namespace
+
 void TestAppUiQt::testStateIconCreatesAllColors() {
   // P9-11: No static QPixmap array; produces valid pixmaps at runtime for all colors.
   for (const StateIcon::Color color : {StateIcon::Green, StateIcon::Yellow, StateIcon::Red, StateIcon::None}) {
@@ -987,11 +995,7 @@ void TestAppUiQt::testDefaultParamsDialogFirstFiveStagesSaveReopenAndCancelRound
     QVERIFY(detection);
     detection->toggle();
     const bool enabled = detection->isChecked();
-    QTimer::singleShot(0, &optionsDialog, [] {
-      if (auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget())) {
-        box->button(QMessageBox::Yes)->click();
-      }
-    });
+    QTimer::singleShot(0, &optionsDialog, &confirmActiveMessageBox);
     optionsDialog.accept();
     const auto changed = DefaultParamsProvider::getInstance().getProfile();
     QCOMPARE(changed.processingOptions.blackOnWhiteDetection, enabled);
