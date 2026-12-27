@@ -31,6 +31,8 @@ class ProjectLifecycleController : public QObject {
 
  public:
   struct Host {
+    explicit Host(WorkspaceState& state) : workspace(state) {}
+
     WorkspaceState& workspace;
     QWidget* parentWindow = nullptr;
     std::function<bool()> isExportRunning;

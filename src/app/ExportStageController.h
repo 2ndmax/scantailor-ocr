@@ -29,6 +29,8 @@ class ExportStageController : public QObject {
 
  public:
   struct Host {
+    Host(QMainWindow* mainWindow, WorkspaceState& state) : window(mainWindow), workspace(state) {}
+
     QMainWindow* window = nullptr;
     WorkspaceState& workspace;
     QStackedLayout* optionsFrameLayout = nullptr;

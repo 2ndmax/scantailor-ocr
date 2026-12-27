@@ -34,6 +34,8 @@ class PageOperationsController : public QObject {
 
  public:
   struct Host {
+    Host(WorkspaceState& state, ThumbnailSequence& sequence) : workspace(state), thumbnails(sequence) {}
+
     WorkspaceState& workspace;
     ThumbnailSequence& thumbnails;
     QWidget* parentWindow = nullptr;
