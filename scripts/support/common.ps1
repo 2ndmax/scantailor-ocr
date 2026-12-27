@@ -223,17 +223,14 @@ function Read-YesNo([string]$Question, [bool]$Default) {
 # progress instead, in one line updated in place: the step of ninja ("[12/345] File.cpp") or of
 # cppcheck ("12/345 files checked"), else $Activity, with the warnings and errors so far and the
 # time; errors are shown in full as well. Returns the exit code.
-# Code page 65001 makes the compilers write their (localized) messages as UTF-8, like the log header.
+# Code page 65001 in the hidden child console (CreateNoWindow) makes compilers write UTF-8
+# without changing the user's PowerShell console code page or font.
 function Invoke-Streamed([string]$CommandLine, [string]$Log, [string]$Activity = 'Running',
                          [switch]$NoCounts, [int]$TotalTests = 0) {
     $tmpCmd = Join-Path ([IO.Path]::GetTempPath()) ('st-cmd-' + [guid]::NewGuid().ToString('N') + '.cmd')
     [IO.File]::WriteAllLines($tmpCmd, @('@echo off', 'chcp 65001 >nul', $CommandLine), $Utf8)
     $writer = New-Object IO.StreamWriter($Log, $true, $Utf8)
     $writer.AutoFlush = $true
-    $oldEncoding = [Console]::OutputEncoding
-    # Without a console (e.g. in the ISE) the encoding can't be set; the log then may show
-    # umlauts wrongly, nothing else.
-    try { [Console]::OutputEncoding = $Utf8 } catch {}
     $width = 120
     try { $width = [math]::Max(40, $Host.UI.RawUI.WindowSize.Width) } catch {}
     $blank = "`r" + (' ' * ($width - 1)) + "`r"
@@ -327,7 +324,6 @@ function Invoke-Streamed([string]$CommandLine, [string]$Log, [string]$Activity =
         }
         $writer.Close()
         Remove-Item -LiteralPath $tmpCmd -ErrorAction SilentlyContinue
-        try { [Console]::OutputEncoding = $oldEncoding } catch {}
     }
     $status = & $formatStatus
     if ($status.Length -ge $width) { $status = $status.Substring(0, $width - 1) }

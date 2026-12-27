@@ -134,8 +134,8 @@ function Write-Step([string]$Text) {
 
 # Runs a command line through cmd (in the Visual Studio developer environment with -InVsEnv) and
 # shows its output while it runs; the output also goes to $Log. Returns the exit code.
-# Code page 65001 and a UTF-8 console encoding make the localized messages come out right: wsl.exe
-# writes UTF-8 (WSL_UTF8), which PowerShell would otherwise read as the OEM code page ("ÔÇ×", "├╝").
+# CreateNoWindow gives cmd its own hidden console, so chcp 65001 (needed for UTF-8 tool output)
+# does not change the user's PowerShell console code page or font.
 function Invoke-Shown([string]$CommandLine, [string]$Log, [switch]$InVsEnv) {
     if ($InVsEnv -and -not $Vs) {
         throw 'No Visual Studio installation with the C++ tools found.'
@@ -147,26 +147,34 @@ function Invoke-Shown([string]$CommandLine, [string]$Log, [switch]$InVsEnv) {
     [IO.File]::WriteAllLines($tmpCmd, @('@echo off', 'chcp 65001 >nul', $full), $Utf8)
     $writer = New-Object IO.StreamWriter($Log, $true, $Utf8)
     $writer.AutoFlush = $true
-    $oldEncoding = [Console]::OutputEncoding
-    # Without a console (e.g. in the ISE) the encoding can't be set; the output then may show
-    # umlauts wrongly, nothing else.
-    try { [Console]::OutputEncoding = $Utf8 } catch {}
+    $proc = $null
     try {
-        # cmd merges stderr into stdout itself, so PowerShell only sees plain output lines.
-        # While wsl.exe runs, a line feed in the console no longer returns the cursor to the first
-        # column, so each line would start where the one before ended (a staircase). The carriage
-        # return in front of every line, and one after the last, sets the column right.
-        cmd /c "`"$tmpCmd`" 2>&1" | ForEach-Object {
-            $line = "$_"
-            Write-Host "`r$line"
+        $psi = New-Object Diagnostics.ProcessStartInfo
+        $psi.FileName = 'cmd.exe'
+        $psi.Arguments = "/c `"`"$tmpCmd`" 2>&1`""
+        $psi.UseShellExecute = $false
+        $psi.CreateNoWindow = $true
+        $psi.RedirectStandardOutput = $true
+        $psi.StandardOutputEncoding = $Utf8
+        $proc = [Diagnostics.Process]::Start($psi)
+        while ($null -ne ($line = $proc.StandardOutput.ReadLine())) {
+            Write-Host $line
             $writer.WriteLine($line)
         }
-        $rc = $LASTEXITCODE
-        Write-Host "`r" -NoNewline
+        $proc.WaitForExit()
+        $rc = $proc.ExitCode
     } finally {
+        if ($proc) {
+            try {
+                if (-not $proc.HasExited) {
+                    & "$env:SystemRoot\System32\taskkill.exe" /PID $proc.Id /T /F 2>&1 | Out-Null
+                    $proc.WaitForExit(5000) | Out-Null
+                }
+            } catch {}
+            $proc.Dispose()
+        }
         $writer.Close()
         Remove-Item -LiteralPath $tmpCmd -ErrorAction SilentlyContinue
-        try { [Console]::OutputEncoding = $oldEncoding } catch {}
     }
     Add-LogLine $Log "# Exit code: $rc"
     return $rc
