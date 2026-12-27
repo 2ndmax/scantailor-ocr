@@ -150,6 +150,25 @@ void requireImageActiveBytesIdentical(const QImage& a, const QImage& b) {
     BOOST_REQUIRE_EQUAL(std::memcmp(a.constScanLine(y), b.constScanLine(y), static_cast<std::size_t>(rowBytes)), 0);
   }
 }
+
+// Compares (A)RGB32 images against an independent reference implementation where FMA contraction
+// (e.g. -march=x86-64-v3 / -march=native) can flip a channel by 1 LSB at exact .5 boundaries.
+void requireRgb32PixelsClose(const QImage& a, const QImage& b, const int maxChannelDiff = 1) {
+  BOOST_REQUIRE_EQUAL(a.format(), b.format());
+  BOOST_REQUIRE(a.size() == b.size());
+  for (int y = 0; y < a.height(); ++y) {
+    const auto* aLine = reinterpret_cast<const uint32_t*>(a.constScanLine(y));
+    const auto* bLine = reinterpret_cast<const uint32_t*>(b.constScanLine(y));
+    for (int x = 0; x < a.width(); ++x) {
+      const uint32_t pa = aLine[x];
+      const uint32_t pb = bLine[x];
+      BOOST_REQUIRE_EQUAL(qAlpha(pa), qAlpha(pb));
+      BOOST_REQUIRE_LE(std::abs(qRed(pa) - qRed(pb)), maxChannelDiff);
+      BOOST_REQUIRE_LE(std::abs(qGreen(pa) - qGreen(pb)), maxChannelDiff);
+      BOOST_REQUIRE_LE(std::abs(qBlue(pa) - qBlue(pb)), maxChannelDiff);
+    }
+  }
+}
 }  // namespace
 
 BOOST_AUTO_TEST_SUITE(ImageprocModulesTestSuite)
@@ -457,14 +476,14 @@ BOOST_AUTO_TEST_CASE(test_adjust_brightness_multithread_and_edge_cases) {
         ScopedThreadLimit limit1(1);
         runAdjust(out1, brightness);
       }
-      requireImageActiveBytesIdentical(ref, out1);
+      requireRgb32PixelsClose(ref, out1);
 
       QImage out4 = base.copy();
       {
         ScopedThreadLimit limit4(4);
         runAdjust(out4, brightness);
       }
-      requireImageActiveBytesIdentical(ref, out4);
+      requireImageActiveBytesIdentical(out1, out4);
 
       QImage out4Scoped = base.copy();
       {
@@ -472,7 +491,7 @@ BOOST_AUTO_TEST_CASE(test_adjust_brightness_multithread_and_edge_cases) {
         ThreadBudget::TaskScope scope;
         runAdjust(out4Scoped, brightness);
       }
-      requireImageActiveBytesIdentical(ref, out4Scoped);
+      requireImageActiveBytesIdentical(out1, out4Scoped);
 
       if (withAlpha) {
         for (int y = 0; y < height; ++y) {
@@ -504,8 +523,8 @@ BOOST_AUTO_TEST_CASE(test_adjust_brightness_multithread_and_edge_cases) {
           ScopedThreadLimit limit4(4);
           adjustBrightnessGrayscale(out4, br);
         }
-        requireImageActiveBytesIdentical(ref, out1);
-        requireImageActiveBytesIdentical(ref, out4);
+        requireRgb32PixelsClose(ref, out1);
+        requireImageActiveBytesIdentical(out1, out4);
       }
     }
   }
@@ -518,10 +537,16 @@ BOOST_AUTO_TEST_CASE(test_adjust_brightness_multithread_and_edge_cases) {
     QImage sharedCopy = original;
     QImage ref = original.copy();
     referenceAdjustBrightnessSerial(ref, brightness, 11.0 / 32.0, 5.0 / 32.0);
+    QImage serialOut = original.copy();
+    {
+      ScopedThreadLimit limit1(1);
+      adjustBrightnessGrayscale(serialOut, brightness);
+    }
 
     adjustBrightnessGrayscale(sharedCopy, brightness);
     requireImageActiveBytesIdentical(snapshot, original);
-    requireImageActiveBytesIdentical(ref, sharedCopy);
+    requireImageActiveBytesIdentical(serialOut, sharedCopy);
+    requireRgb32PixelsClose(ref, sharedCopy);
   }
 
   // Disjoint externally backed QImages with custom extra row strides.
@@ -547,8 +572,14 @@ BOOST_AUTO_TEST_CASE(test_adjust_brightness_multithread_and_edge_cases) {
 
     QImage ref = srcRgb.copy();
     referenceAdjustBrightnessSerial(ref, srcBr, 0.299, 0.114);
+    QImage serialOut = srcRgb.copy();
+    {
+      ScopedThreadLimit limit1(1);
+      adjustBrightnessYUV(serialOut, srcBr);
+    }
     adjustBrightnessYUV(extRgb, extBr);
-    requireImageActiveBytesIdentical(ref, extRgb);
+    requireImageActiveBytesIdentical(serialOut, extRgb);
+    requireRgb32PixelsClose(ref, extRgb);
   }
 
   // Overlapping externally backed QImages must fall back to serial and preserve exact row-by-row output.
@@ -563,6 +594,7 @@ BOOST_AUTO_TEST_CASE(test_adjust_brightness_multithread_and_edge_cases) {
     for (uint8_t& byte : sharedBuf) {
       byte = static_cast<uint8_t>(rng() & 0xFFu);
     }
+    std::vector<uint8_t> serialBuf = sharedBuf;
     std::vector<uint8_t> refBuf = sharedBuf;
 
     QImage ovRgb(sharedBuf.data(), ovW, ovH, rgbStride, QImage::Format_RGB32);
@@ -570,14 +602,24 @@ BOOST_AUTO_TEST_CASE(test_adjust_brightness_multithread_and_edge_cases) {
                 QImage::Format_Indexed8);
     ovBr.setColorTable(createGrayscalePalette());
 
+    QImage serialRgb(serialBuf.data(), ovW, ovH, rgbStride, QImage::Format_RGB32);
+    QImage serialBr(serialBuf.data() + static_cast<std::size_t>(rgbStride) * 16u, ovW, ovH, brStride,
+                    QImage::Format_Indexed8);
+    serialBr.setColorTable(createGrayscalePalette());
+
     QImage refRgb(refBuf.data(), ovW, ovH, rgbStride, QImage::Format_RGB32);
     QImage refBr(refBuf.data() + static_cast<std::size_t>(rgbStride) * 16u, ovW, ovH, brStride,
                  QImage::Format_Indexed8);
     refBr.setColorTable(createGrayscalePalette());
 
     referenceAdjustBrightnessSerial(refRgb, refBr, 11.0 / 32.0, 5.0 / 32.0);
+    {
+      ScopedThreadLimit limit1(1);
+      adjustBrightnessGrayscale(serialRgb, serialBr);
+    }
     adjustBrightnessGrayscale(ovRgb, ovBr);
-    requireImageActiveBytesIdentical(refRgb, ovRgb);
+    requireImageActiveBytesIdentical(serialRgb, ovRgb);
+    requireRgb32PixelsClose(refRgb, ovRgb);
   }
 
   // Invalid inputs must throw std::invalid_argument even with 4 threads.
