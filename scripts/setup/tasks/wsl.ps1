@@ -9,9 +9,10 @@
        --no-distribution"). Needs administrator rights, virtualization switched on in the
        BIOS/UEFI, and a restart of Windows afterwards.
     2. Ubuntu 26.04: installs the Linux into a folder you choose ("wsl --install --distribution
-       Ubuntu-26.04 --location <folder> --no-launch") and starts it once; Ubuntu then asks for a
-       Linux user name and password, which need not match the Windows ones. If Windows itself
-       runs in a virtual machine, its host must allow nested virtualization.
+       Ubuntu-26.04 --location <folder> --no-launch") and creates the default non-root Linux user
+       (default: dev, configurable via -WslUser) in /etc/wsl.conf without the interactive Ubuntu
+       first-run prompt. If Windows itself runs in a virtual machine, its host must allow nested
+       virtualization.
     3. Build, test and packaging tools from support\ubuntu-packages.txt and
        support\ubuntu-appimage-packages.txt. apt-get runs as root, so no password is asked.
     4. Analysis tools: Clazy and Valgrind, as listed in support\ubuntu-analysis-packages.txt
@@ -25,11 +26,13 @@
 
 .PARAMETER Steps
   Run these steps without the menu (0 = all), taking the default answer of every question.
-  Step 2 is not possible this way, as Ubuntu asks for a user name.
 
 .PARAMETER DistroDir
   The folder of Ubuntu. Default: asked, suggesting D:\WSL\Ubuntu-26.04 if drive D: exists, else
   C:\WSL\Ubuntu-26.04.
+
+.PARAMETER WslUser
+  Default Linux user name created in Ubuntu during step 2 (non-root, added to sudo). Default: dev.
 
 .PARAMETER Yes
   With -Steps: answer every question with yes (install).
@@ -37,10 +40,14 @@
 param(
     [int[]]$Steps = @(),
     [string]$DistroDir = '',
+    [string]$WslUser = 'dev',
     [switch]$Yes
 )
 . "$PSScriptRoot\..\..\support\common.ps1"
 . "$PSScriptRoot\..\support\setup-common.ps1"
+if ($WslUser -eq 'root' -or $WslUser -notmatch '^[a-z_][a-z0-9_-]{0,31}$') {
+    throw "Invalid -WslUser '$WslUser': must be a non-root Linux user name (lowercase letters, digits, _ or -)."
+}
 $Unattended = $Steps.Count -gt 0
 $AssumeYes = [bool]$Yes
 $log = "$LogDir\04-setup-wsl.log"
@@ -134,10 +141,6 @@ $stepDistro = {
         return $false
     }
     if (-not (Test-Wsl)) { Write-Host 'WSL is missing: step 1.' -ForegroundColor Red; return $false }
-    if ($Unattended) {
-        Write-Host 'Ubuntu asks for a user name and password: run step 2 from the menu.' -ForegroundColor Red
-        return $false
-    }
     $folder = Read-Folder "Folder for $WslDistro" $DistroDir
     if ((Test-Path $folder) -and (Get-ChildItem -LiteralPath $folder -Force | Select-Object -First 1)) {
         Write-Host "$folder is not empty; choose an empty or new folder." -ForegroundColor Red
@@ -145,10 +148,8 @@ $stepDistro = {
     }
     $script:DistroDir = $folder
     Write-VirtualMachineNote
-    Write-Host "Installs $WslDistro into $folder (a download of about 400 MB)."
-    Write-Host 'Ubuntu then starts for the first time and asks for a user name and a password for Linux;'
-    Write-Host 'they need not match the Windows ones. When the Linux prompt appears (it ends with "$"),'
-    Write-Host 'type exit and press Enter.'
+    Write-Host "Installs $WslDistro into $folder (a download of about 400 MB) and creates the default"
+    Write-Host "Linux user '$WslUser' (non-root, without an interactive password prompt)."
     if (-not (Read-YesNo 'Install now?' $false)) { return $false }
     New-Item -ItemType Directory -Force $folder | Out-Null
     $install = "`"$WslExe`" --install --distribution $WslDistro --location `"$folder`" --no-launch"
@@ -156,9 +157,29 @@ $stepDistro = {
         Write-Host "$WslDistro is not installed; see the messages above." -ForegroundColor Red
         return $false
     }
-    Add-LogLine $log "# $(Get-Stamp) $WslExe -d $WslDistro (first start)"
-    & $WslExe -d $WslDistro
-    Add-LogLine $log "# Exit code: $LASTEXITCODE"
+    # Create the default non-root user and configure /etc/wsl.conf via root so Ubuntu's
+    # interactive OOBE prompt is bypassed and step 2 works unattended.
+    $userSetup = "set -e; (id -u '$WslUser' >/dev/null 2>&1 || useradd -m -s /bin/bash -G sudo '$WslUser'); " +
+                 "touch /etc/wsl.conf; " +
+                 "if grep -q '^\[user\]' /etc/wsl.conf; then " +
+                 "sed -i '/^\[user\]/,/^\[/{s/^default=.*/default=$WslUser/}' /etc/wsl.conf; " +
+                 "grep -q '^default=$WslUser$' /etc/wsl.conf || sed -i '/^\[user\]/a default=$WslUser' /etc/wsl.conf; " +
+                 "else printf '\n[user]\ndefault=$WslUser\n' >> /etc/wsl.conf; fi"
+    if ((Invoke-Shown "`"$WslExe`" -d $WslDistro -u root --exec /bin/sh -c `"$userSetup`"" $log) -ne 0) {
+        Write-Host "Failed to configure default Linux user '$WslUser'." -ForegroundColor Red
+        return $false
+    }
+    if ((Invoke-Shown "`"$WslExe`" --terminate $WslDistro" $log) -ne 0) {
+        Write-Host "Failed to restart $WslDistro after user configuration." -ForegroundColor Red
+        return $false
+    }
+    $who = (Get-WslOutput "-d $WslDistro --exec whoami").Lines | Select-Object -First 1
+    Add-LogLine $log "# Default WSL user: $who"
+    if ($who -ne $WslUser) {
+        Write-Host "Expected default WSL user '$WslUser', got '$who'." -ForegroundColor Red
+        return $false
+    }
+    Write-Host "$WslDistro is installed (default user: $WslUser)."
     return $true
 }
 
