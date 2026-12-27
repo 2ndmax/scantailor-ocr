@@ -7,7 +7,6 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
-#include <QWaitCondition>
 #include <algorithm>
 #include <array>
 #include <boost/multi_index/hashed_index.hpp>
@@ -15,6 +14,8 @@
 #include <boost/multi_index/sequenced_index.hpp>
 #include <boost/multi_index_container.hpp>
 #include <cassert>
+#include <condition_variable>
+#include <mutex>
 
 #include "OutOfMemoryHandler.h"
 #include "PayloadEvent.h"
@@ -88,8 +89,8 @@ class RelinkingModel::StatusUpdateThread : private QThread {
   TasksByKey& m_tasksByKey;
   TasksByPriority& m_tasksByPriority;
   QString m_keyBeingProcessed;
-  QMutex m_mutex;
-  QWaitCondition m_cond;
+  std::mutex m_mutex;
+  std::condition_variable m_cond;
   bool m_exiting;
 };
 
@@ -509,16 +510,16 @@ RelinkingModel::StatusUpdateThread::StatusUpdateThread(RelinkingModel* owner)
 
 RelinkingModel::StatusUpdateThread::~StatusUpdateThread() {
   {
-    QMutexLocker locker(&m_mutex);
+    const std::lock_guard<std::mutex> locker(m_mutex);
     m_exiting = true;
   }
 
-  m_cond.wakeAll();
+  m_cond.notify_all();
   wait();
 }
 
 void RelinkingModel::StatusUpdateThread::requestStatusUpdate(const QString& path, int target) {
-  const QMutexLocker locker(&m_mutex);
+  const std::lock_guard<std::mutex> locker(m_mutex);
   if (m_exiting) {
     return;
   }
@@ -538,30 +539,17 @@ void RelinkingModel::StatusUpdateThread::requestStatusUpdate(const QString& path
     start();
   }
 
-  m_cond.wakeOne();
+  m_cond.notify_one();
 }
 
 void RelinkingModel::StatusUpdateThread::run() try {
-  const QMutexLocker locker(&m_mutex);
-
-  class MutexUnlocker {
-   public:
-    explicit MutexUnlocker(QMutex* mutex) : m_mutex(mutex) { mutex->unlock(); }
-
-    ~MutexUnlocker() { m_mutex->lock(); }
-
-   private:
-    QMutex* const m_mutex;
-  };
-
+  std::unique_lock<std::mutex> locker(m_mutex);
 
   // Fixed without a test: waking a sleeping worker and setting m_exiting before it re-acquires
   // m_mutex let run() start another QFile::exists() call — StatusUpdateThread is private and
-  // exposes no hook to pause between wakeOne() and re-locking m_mutex.
+  // exposes no hook to pause between notify_one() and re-locking m_mutex.
   while (!m_exiting) {
-    while (!m_exiting && m_tasks.empty()) {
-      m_cond.wait(&m_mutex);
-    }
+    m_cond.wait(locker, [this] { return m_exiting || !m_tasks.empty(); });
 
     if (m_exiting) {
       break;
@@ -571,13 +559,11 @@ void RelinkingModel::StatusUpdateThread::run() try {
     m_keyBeingProcessed = task.key;
     m_tasksByPriority.pop_front();
 
-    {
-      const MutexUnlocker unlocker(&m_mutex);
-
-      const bool exists = QFile::exists(task.path);
-      const StatusUpdateResponse response(task.path, task.target, exists ? Exists : Missing);
-      QCoreApplication::postEvent(m_owner, new PayloadEvent<StatusUpdateResponse>(response));
-    }
+    locker.unlock();
+    const bool exists = QFile::exists(task.path);
+    const StatusUpdateResponse response(task.path, task.target, exists ? Exists : Missing);
+    QCoreApplication::postEvent(m_owner, new PayloadEvent<StatusUpdateResponse>(response));
+    locker.lock();
 
     m_keyBeingProcessed.clear();
   }
