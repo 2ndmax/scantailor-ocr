@@ -52,37 +52,80 @@ if ($Target) {
     if ($ok) { exit 0 } else { exit 1 }
 }
 
-function Test-BuildReady {
-    return [bool]($Vs -and $env:VCPKG_ROOT -and (Test-Path $env:VCPKG_ROOT))
-}
-function Test-EdgReady {
-    if (-not $env:EDG_ROOT) { $env:EDG_ROOT = [Environment]::GetEnvironmentVariable('EDG_ROOT', 'User') }
-    return [bool]($env:EDG_ROOT -and (Test-Path "$env:EDG_ROOT\build\msvc-release\bin\cpfe.exe"))
-}
-function Test-WinAnalysisReady {
-    return [bool]($Vs -and (Test-Path "$LlvmBin\clang-cl.exe") -and (Find-Cppcheck) -and (Find-Cdb))
-}
-function Test-WslReady {
-    return [bool]((Test-UbuntuPackages $UbuntuSetupPackages) -and (Test-UbuntuAnalysisPackages) -and
-                  (Test-UbuntuCoveragePackages))
-}
-function Test-OverviewReady {
-    return [bool]((Find-Graphify) -and (Find-ClangUml))
-}
-function Test-McpReady {
-    return [bool]((Find-Uv) -and (Test-Path "$Root\tools\mcp\.venv\Scripts\python.exe"))
+function Get-ComponentState([hashtable[]]$Parts) {
+    $missing = @($Parts | Where-Object { -not $_.Present } | ForEach-Object { $_.Name })
+    $state = if (-not $missing.Count) { 'done' }
+             elseif ($missing.Count -eq $Parts.Count) { 'missing' }
+             else { 'partial' }
+    return @{ State = $state; Missing = $missing }
 }
 
+function Get-BuildState {
+    return (Get-ComponentState @(
+        @{ Name = 'Visual Studio'; Present = [bool]$Vs }
+        @{ Name = 'vcpkg'; Present = [bool]($env:VCPKG_ROOT -and (Test-Path $env:VCPKG_ROOT)) }
+    ))
+}
+function Get-EdgState {
+    if (-not $env:EDG_ROOT) { $env:EDG_ROOT = [Environment]::GetEnvironmentVariable('EDG_ROOT', 'User') }
+    $ready = [bool]($env:EDG_ROOT -and (Test-Path "$env:EDG_ROOT\build\msvc-release\bin\cpfe.exe"))
+    return @{ State = $(if ($ready) { 'done' } else { 'missing' }); Missing = $(if ($ready) { @() } else { @('optional') }) }
+}
+function Get-WinAnalysisState {
+    return (Get-ComponentState @(
+        @{ Name = 'Clang'; Present = [bool]($Vs -and (Test-Path "$LlvmBin\clang-cl.exe")) }
+        @{ Name = 'cppcheck'; Present = [bool](Find-Cppcheck) }
+        @{ Name = 'cdb'; Present = [bool](Find-Cdb) }
+    ))
+}
+function Get-WslState {
+    if (-not (Test-Wsl)) { return @{ State = 'missing'; Missing = @('WSL') } }
+    if (-not (Test-WslDistro)) { return @{ State = 'partial'; Missing = @($WslDistro) } }
+    $missing = @()
+    if (-not (Test-UbuntuPackages $UbuntuSetupPackages)) { $missing += 'build tools' }
+    if (-not (Test-UbuntuAnalysisPackages)) { $missing += 'Clazy/Valgrind' }
+    if (-not (Test-UbuntuCoveragePackages)) { $missing += 'Clang/LLVM' }
+    return @{ State = $(if (-not $missing.Count) { 'done' } else { 'partial' }); Missing = $missing }
+}
+function Get-OverviewState {
+    return (Get-ComponentState @(
+        @{ Name = 'graphify'; Present = [bool](Find-Graphify) }
+        @{ Name = 'clang-uml'; Present = [bool](Find-ClangUml) }
+    ))
+}
+function Get-McpState {
+    return (Get-ComponentState @(
+        @{ Name = 'uv'; Present = [bool](Find-Uv) }
+        @{ Name = 'tools\mcp\.venv'; Present = (Test-Path "$Root\tools\mcp\.venv\Scripts\python.exe") }
+    ))
+}
+
+$script:AreaStates = @{}
+
 $status = {
-    $fmt = { param($label, $ok, $hint) '  {0,-24} {1}' -f $label, $(if ($ok) { 'ready' } else { "incomplete ($hint)" }) }
+    $script:AreaStates = @{
+        windows  = Get-BuildState
+        analysis = Get-WinAnalysisState
+        edg      = Get-EdgState
+        wsl      = Get-WslState
+        overview = Get-OverviewState
+        mcp      = Get-McpState
+    }
+    $fmt = {
+        param($label, $info, [switch]$Optional)
+        $text = if ($info.State -eq 'done') { 'ready' }
+                elseif ($Optional) { 'not installed (optional)' }
+                else { "incomplete (missing: $($info.Missing -join ', '))" }
+        '  {0,-24} {1}' -f $label, $text
+    }
     @(
         'Overview of this machine:'
-        (& $fmt 'Windows build'          (Test-BuildReady)       'Visual Studio / vcpkg')
-        (& $fmt 'Windows analysis tools' (Test-WinAnalysisReady) 'Clang / cppcheck / cdb')
-        (& $fmt 'EDG front end'          (Test-EdgReady)         'optional')
-        (& $fmt 'WSL & Linux tools'      (Test-WslReady)         'Ubuntu / GCC / Clazy / Valgrind')
-        (& $fmt 'Overview tools'         (Test-OverviewReady)    'graphify / clang-uml')
-        (& $fmt 'MCP server'             (Test-McpReady)         'uv / tools\mcp\.venv')
+        (& $fmt 'Windows build'          $script:AreaStates.windows)
+        (& $fmt 'Windows analysis tools' $script:AreaStates.analysis)
+        (& $fmt 'EDG front end'          $script:AreaStates.edg -Optional)
+        (& $fmt 'WSL & Linux tools'      $script:AreaStates.wsl)
+        (& $fmt 'Overview tools'         $script:AreaStates.overview)
+        (& $fmt 'MCP server'             $script:AreaStates.mcp)
         ''
         'Indented choices are available after opening a setup area.'
     )
@@ -91,36 +134,36 @@ $status = {
 $menu = @(
     @{ Group = 'Core build'
        Title = 'Windows build environment'
-       Done  = { Test-BuildReady }
+       Done  = { $script:AreaStates.windows.State }
        Preview = @('Visual Studio', 'Git + GitHub CLI', 'vcpkg + libraries', 'VCPKG_ROOT', 'Build ScanTailor OCR')
        Run   = { Invoke-SubSetup $targets.windows } }
 
     @{ Group = 'Code analysis'
        Title = 'Windows analysis tools'
-       Done  = { Test-WinAnalysisReady }
+       Done  = { $script:AreaStates.analysis.State }
        Preview = @('Clang, ASan, Fuzzer + .NET SDK', 'cppcheck', 'EDG setup', 'WSL setup', 'cdb debugger')
        PreviewExtra = '9) Run readiness'
        Run   = { Invoke-SubSetup $targets.analysis } }
     @{ Group = 'Code analysis'
        Title = 'EDG C++ front end (needs .NET SDK from step 2)'
-       Done  = { Test-EdgReady }
+       Done  = { $script:AreaStates.edg.State }
        Preview = @('Requirements', 'Get EDG + SoftFloat', 'Build both', 'EDG_ROOT', 'Verify compiler')
        Run   = { Invoke-SubSetup $targets.edg } }
     @{ Group = 'Code analysis'
        Title = "WSL and Linux analysis tools"
-       Done  = { Test-WslReady }
+       Done  = { $script:AreaStates.wsl.State }
        Preview = @('Enable WSL', $WslDistro, 'Build, DEB and AppImage tools', 'Clazy + Valgrind', 'Clang + LLVM', 'Verify tools')
        Run   = { Invoke-SubSetup $targets.wsl } }
 
     @{ Group = 'Additional tools'
        Title = 'Overview diagrams'
-       Done  = { Test-OverviewReady }
+       Done  = { $script:AreaStates.overview.State }
        Preview = @('uv', 'uv directories', 'graphify', 'Claude Code skill', 'clang-uml', 'Graphviz')
        PreviewExtra = '9) Tool versions'
        Run   = { Invoke-SubSetup $targets.overview } }
     @{ Group = 'Additional tools'
        Title = 'MCP server'
-       Done  = { Test-McpReady }
+       Done  = { $script:AreaStates.mcp.State }
        Preview = @('Check CLI', 'uv', 'uv directories', 'Server packages', 'Claude Code', 'Claude Desktop', 'Antigravity')
        PreviewExtra = '9) Server status'
        Run   = { Invoke-SubSetup $targets.mcp } }

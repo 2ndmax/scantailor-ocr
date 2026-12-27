@@ -180,9 +180,19 @@ function Invoke-Shown([string]$CommandLine, [string]$Log, [switch]$InVsEnv) {
     return $rc
 }
 
+# Evaluates a step's Done scriptblock into a state label: 'done', 'missing', a custom label
+# such as 'partial', or '' when the step has no Done check.
+function Get-StepState([hashtable]$Step) {
+    if (-not $Step.Done) { return '' }
+    $val = & $Step.Done
+    if ($val -is [string]) { return $val }
+    if ($val) { return 'done' }
+    return 'missing'
+}
+
 # The step menu. $Info: lines shown under the title, or a scriptblock that returns them (evaluated
-# each time the menu is shown). $Steps: hashtables with Title, Done (scriptblock: $true when the
-# step's work is already there; shown as [done] or [missing], left out for a step that only checks)
+# each time the menu is shown). $Steps: hashtables with Title, Done (scriptblock: $true/'done',
+# $false/'missing', or a custom state such as 'partial'; left out for a step that only checks)
 # and Run (scriptblock: $true on success). Runs $Selected (numbers,
 # 0 = all) without the menu when it is given. $Extra: hashtables with Key, Title and Run (a
 # scriptblock that returns lines to show), listed after the steps; not part of 0 nor of -Steps.
@@ -227,7 +237,8 @@ function Invoke-StepMenu([string]$Title, [object]$Info, [object[]]$Steps, [int[]
                 $lastGroup = $step.Group
             }
             $pad = if ($step.Indent) { '  ' * [int]$step.Indent } else { '' }
-            $mark = if (-not $step.Done) { '' } elseif (& $step.Done) { '  [done]' } else { '  [missing]' }
+            $state = Get-StepState $step
+            $mark = if ($state) { "  [$state]" } else { '' }
             Write-Host ("  {0}{1,2}  {2}{3}" -f $pad, ($i + 1), $step.Title, $mark)
             if ($step.Preview) { Write-MenuPreview $step.Preview -Extra $step.PreviewExtra }
         }
