@@ -291,21 +291,113 @@ function Invoke-Winget {
     return $rc
 }
 
-# Installs uv with winget unless it is there. $Purpose says what uv is needed for, shown before
-# installing. Returns $true when uv is there afterwards.
-function Install-Uv([string]$Purpose, [string]$Log) {
-    $uv = Find-Uv
-    if (-not $uv) {
-        Write-Host "Installs uv with winget. $Purpose"
-        if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
-            Write-Host 'winget (App Installer) is not available. Install uv from https://docs.astral.sh/uv/.' -ForegroundColor Yellow
+# Ensures $Folder is in the user's PATH environment variable (persisted) and current process PATH.
+function Add-UserPath([string]$Folder, [string]$Log = '') {
+    $norm = $Folder.TrimEnd('\')
+    $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
+    $entries = @($userPath -split ';' | Where-Object { $_ })
+    if (($entries | ForEach-Object { $_.TrimEnd('\') }) -notcontains $norm) {
+        $newUserPath = (@($entries) + $Folder) -join ';'
+        [Environment]::SetEnvironmentVariable('Path', $newUserPath, 'User')
+        if ($Log) { Add-LogLine $Log "# $(Get-Stamp) Added to user PATH: $Folder" }
+    }
+    Update-Path
+}
+
+# Version, URL and SHA-256 checksum of the latest Windows x64 uv release on GitHub, or $null.
+function Get-NewestUvRelease {
+    $repo = 'astral-sh/uv'
+    $assetName = 'uv-x86_64-pc-windows-msvc.zip'
+    try {
+        $release = Invoke-RestMethod -UseBasicParsing -Headers @{ 'User-Agent' = 'scantailor-ocr-setup' } `
+            "https://api.github.com/repos/$repo/releases/latest"
+    } catch {
+        Write-Host "The newest release of uv is not known: $($_.Exception.Message)" -ForegroundColor Red
+        return $null
+    }
+    $asset = @($release.assets | Where-Object { $_.name -eq $assetName }) | Select-Object -First 1
+    if (-not $asset) {
+        Write-Host "Release $($release.tag_name) of uv has no $assetName asset." -ForegroundColor Red
+        return $null
+    }
+    $sha256 = if ("$($asset.digest)" -match '^sha256:([0-9a-f]{64})$') { $Matches[1].ToLowerInvariant() } else { '' }
+    if (-not $sha256) {
+        $sumAsset = @($release.assets | Where-Object { $_.name -eq "$assetName.sha256" }) | Select-Object -First 1
+        if ($sumAsset) {
+            try {
+                $sumText = Invoke-RestMethod -UseBasicParsing -Headers @{ 'User-Agent' = 'scantailor-ocr-setup' } $sumAsset.browser_download_url
+                if ("$sumText" -match '([0-9a-fA-F]{64})') { $sha256 = $Matches[1].ToLowerInvariant() }
+            } catch {}
+        }
+    }
+    return @{ Version = "$($release.tag_name)".TrimStart('v'); Url = $asset.browser_download_url; Sha256 = $sha256 }
+}
+
+# Downloads and verifies the latest official uv release ZIP from GitHub into $(Get-UvToolBin).
+# Works identically in both standard and administrator shells without relying on winget.
+function Install-UvRelease([string]$Log) {
+    $release = Get-NewestUvRelease
+    if (-not $release) { return $false }
+    if (-not $release.Sha256) {
+        Write-Host "GitHub gives no SHA-256 checksum for uv $($release.Version); it is not installed." -ForegroundColor Red
+        return $false
+    }
+    $binDir = Get-UvToolBin
+    $downloadDir = "$env:TEMP\scantailor-ocr-setup"
+    New-Item -ItemType Directory -Force $downloadDir | Out-Null
+    $zip = "$downloadDir\$(Split-Path $release.Url -Leaf)"
+    $staging = Join-Path $downloadDir ('uv-unpack-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+    if (-not (Save-Download $release.Url $zip $Log)) { return $false }
+    try {
+        $hash = (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLowerInvariant()
+        $expected = $release.Sha256.ToLowerInvariant()
+        Add-LogLine $Log "# SHA-256: $hash (expected $expected)"
+        if ($hash -ne $expected) {
+            Write-Host "The uv download has the wrong checksum ($hash); it is deleted." -ForegroundColor Red
             return $false
         }
-        if (-not (Read-YesNo 'Install now?' $false)) { return $false }
-        [void](Invoke-Winget -Subcommand 'install' -Id 'astral-sh.uv' -Log $Log)
-        Update-Path
+        New-Item -ItemType Directory -Force $staging | Out-Null
+        if (Get-Command tar.exe -ErrorAction SilentlyContinue) {
+            & tar.exe -xf $zip -C $staging
+            if ($LASTEXITCODE -ne 0) {
+                Write-Host "Unpacking uv failed (tar exit code $LASTEXITCODE)." -ForegroundColor Red
+                return $false
+            }
+        } else {
+            Add-Type -AssemblyName System.IO.Compression.FileSystem
+            [System.IO.Compression.ZipFile]::ExtractToDirectory($zip, $staging)
+        }
+        $exes = @(Get-ChildItem -LiteralPath $staging -Recurse -Filter '*.exe' -File)
+        if (-not ($exes | Where-Object { $_.Name -eq 'uv.exe' })) {
+            Write-Host 'The uv archive did not contain uv.exe.' -ForegroundColor Red
+            return $false
+        }
+        New-Item -ItemType Directory -Force $binDir | Out-Null
+        foreach ($exe in $exes) {
+            Copy-Item -LiteralPath $exe.FullName -Destination (Join-Path $binDir $exe.Name) -Force
+        }
+        Add-LogLine $Log "# $(Get-Stamp) Installed uv $($release.Version) into $binDir"
+        Add-UserPath $binDir $Log
+        return $true
+    } finally {
+        Remove-Item -LiteralPath $zip -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $staging -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+
+# Installs (or with -Force, updates) uv from the official GitHub release into $(Get-UvToolBin).
+# $Purpose says what uv is needed for, shown before installing. Returns $true when uv is there afterwards.
+function Install-Uv([string]$Purpose, [string]$Log, [switch]$Force) {
+    $uv = Find-Uv
+    if (-not $uv -or $Force) {
+        $binDir = Get-UvToolBin
+        $action = if ($Force) { 'Updates' } else { 'Installs' }
+        $prompt = if ($Force) { 'Update now?' } else { 'Install now?' }
+        Write-Host "$action uv from the official GitHub release (astral-sh/uv, SHA-256 verified) into $binDir. $Purpose"
+        if (-not (Read-YesNo $prompt ([bool]$Force))) { return $false }
+        if (-not (Install-UvRelease $Log)) { return $false }
         $uv = Find-Uv
-        if (-not $uv) { Write-Host 'uv is installed, but not found. Open a new window.' -ForegroundColor Red; return $false }
+        if (-not $uv) { Write-Host "uv was unpacked to $binDir, but uv.exe was not found." -ForegroundColor Red; return $false }
     }
     Write-Host "uv: $uv ($(Get-ToolVersion $uv))"
     return $true

@@ -11,7 +11,8 @@
     1. The command line tool: finds scantailor-ocr-cli.exe (-Cli, SCANTAILOR_OCR_CLI,
        build\scantailor-ocr-cli.exe of this repository, PATH) and checks that it is new enough.
        Setup 1 builds it.
-    2. uv, with winget, at least version 0.13.9. uv runs the server with a Python of its own.
+    2. uv (official GitHub release, SHA-256 verified), at least version 0.13.9. uv runs the
+       server with a Python of its own.
     3. Sets UV_PYTHON_INSTALL_DIR and UV_TOOL_DIR for your user account (as setup 5 does): the
        Claude desktop app is an app package, and uv started by it would not find its Python
        below AppData.
@@ -267,18 +268,12 @@ $stepUv = {
     $version = Get-ToolVersion $uv
     if ($version -and ([version]$version -ge [version]$UvMinVersion)) { return $true }
     Write-Host "uv $version is older than $UvMinVersion, which the server needs." -ForegroundColor Yellow
-    if (-not (Read-YesNo 'Update it with winget now?' $true)) { return $false }
-    if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
-        Write-Host 'winget (App Installer) is not available.' -ForegroundColor Yellow
-        return $false
-    }
-    [void](Invoke-Winget -Subcommand 'upgrade' -Id 'astral-sh.uv' -Log $log)
+    if (-not (Install-Uv 'Required for the MCP server.' $log -Force)) { return $false }
     $version = Get-ToolVersion (Find-Uv)
     if (-not $version -or ([version]$version -lt [version]$UvMinVersion)) {
         Write-Host "uv is still $version." -ForegroundColor Red
         return $false
     }
-    Write-Host "uv $version"
     return $true
 }
 

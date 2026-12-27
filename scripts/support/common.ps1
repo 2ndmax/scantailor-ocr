@@ -110,11 +110,11 @@ function Find-Tool([string]$Name, [string[]]$Candidates) {
     return $null
 }
 
-# uv.exe, as winget installs it (a link in WinGet\Links, the program in WinGet\Packages), or $null.
+# uv.exe in the user's uv bin folder (%USERPROFILE%\.local\bin), WinGet, or PATH, or $null.
 function Find-Uv {
     $package = Get-ChildItem "$env:LOCALAPPDATA\Microsoft\WinGet\Packages\astral-sh.uv_*\uv.exe" -ErrorAction SilentlyContinue |
         Select-Object -First 1 -ExpandProperty FullName
-    return (Find-Tool 'uv' @("$env:LOCALAPPDATA\Microsoft\WinGet\Links\uv.exe", $package))
+    return (Find-Tool 'uv' @("$(Get-UvToolBin)\uv.exe", "$env:LOCALAPPDATA\Microsoft\WinGet\Links\uv.exe", $package))
 }
 
 # The folder uv puts the commands of its tools in (default %USERPROFILE%\.local\bin).

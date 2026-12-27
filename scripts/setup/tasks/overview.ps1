@@ -5,7 +5,8 @@
 .DESCRIPTION
   Shows the steps in a menu; each can be run on its own, 0 runs all of them in order, 9 shows
   which tools are there, in which version:
-    1. uv: installs it with winget (it installs Python and graphify in step 3).
+    1. uv: installs it from the official GitHub release (SHA-256 verified) into
+       %USERPROFILE%\.local\bin (it installs Python and graphify in step 3).
     2. Sets UV_PYTHON_INSTALL_DIR and UV_TOOL_DIR (the folders of uv) for your user account to
        %USERPROFILE%\.local\share\uv, unless they are set already. Asks first; if uv has Pythons
        or tools in the folders it uses now, the default answer is no, as uv no longer sees them
