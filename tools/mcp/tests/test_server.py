@@ -11,9 +11,9 @@ from types import SimpleNamespace
 
 import anyio
 import pytest
+from _png import Canvas
 from mcp.client.client import Client
 from mcp.server.mcpserver.exceptions import ToolError
-from PIL import Image, ImageDraw
 
 from scantailor_ocr_mcp import server as server_mod
 from scantailor_ocr_mcp.jobs import parse_deviation_value
@@ -36,10 +36,9 @@ def direct_cli(cli: Path, *args: str) -> tuple[int, str, str]:
 
 
 def make_page(path: Path) -> None:
-    img = Image.new("RGB", (2480, 3508), "white")
-    d = ImageDraw.Draw(img)
-    d.rectangle((200, 300, 2280, 3200), outline="black", width=5)
-    img.save(path, dpi=(300, 300))
+    canvas = Canvas(2480, 3508)
+    canvas.stroke_rect(200, 300, 2280, 3200, width=5)
+    canvas.save_png(path, dpi=(300, 300))
 
 
 def make_project(tmp_path: Path, cli: Path) -> tuple[Path, Path]:

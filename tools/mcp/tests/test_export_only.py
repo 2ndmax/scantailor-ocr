@@ -11,9 +11,9 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import pytest
+from _png import Canvas
 from mcp.client.client import Client
 from mcp.server.mcpserver.exceptions import ToolError
-from PIL import Image, ImageDraw
 
 from scantailor_ocr_mcp.jobs import Job, JobManager
 from scantailor_ocr_mcp.server import build_server
@@ -24,13 +24,19 @@ def run_async(coro):
 
 
 def make_page(path: Path, label: str = "A") -> None:
-    img = Image.new("RGB", (600, 800), "white")
-    d = ImageDraw.Draw(img)
+    canvas = Canvas(600, 800)
     for y in range(60, 740, 40):
-        d.line((60, y, 540, y), fill="black", width=3)
-    d.rectangle((100, 100, 500, 260), outline="black", width=4)
-    d.text((280, 170), label, fill="black")
-    img.save(path, dpi=(300, 300))
+        canvas.hline(60, 540, y, width=3)
+    canvas.stroke_rect(100, 100, 500, 260, width=4)
+    # Encode the label as distinct vertical bars so each generated page differs.
+    x = 240
+    for ch in label:
+        code = ord(ch)
+        for bit in range(8):
+            if (code >> bit) & 1:
+                canvas.fill_rect(x, 150, x + 6, 210)
+            x += 12
+    canvas.save_png(path, dpi=(300, 300))
 
 
 def make_output_project(tmp_path: Path, cli: Path, pages: int = 2) -> tuple[Path, Path, Path]:

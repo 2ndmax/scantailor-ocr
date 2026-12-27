@@ -14,11 +14,11 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from _png import Canvas
 from mcp.client.client import Client
 from mcp.client.session import ClientSession
 from mcp.client.stdio import StdioServerParameters, stdio_client
 from mcp.server.mcpserver.exceptions import ToolError
-from PIL import Image, ImageDraw
 
 from scantailor_ocr_mcp.server import build_server
 
@@ -27,10 +27,9 @@ DATA_DIR = Path(__file__).resolve().parent / "data"
 
 
 def make_page(path: Path) -> None:
-    img = Image.new("RGB", (2480, 3508), "white")
-    d = ImageDraw.Draw(img)
-    d.rectangle((200, 300, 2280, 3200), outline="black", width=5)
-    img.save(path, dpi=(300, 300))
+    canvas = Canvas(2480, 3508)
+    canvas.stroke_rect(200, 300, 2280, 3200, width=5)
+    canvas.save_png(path, dpi=(300, 300))
 
 
 def make_book(folder: Path, pages: int = 1) -> Path:
@@ -43,19 +42,23 @@ def make_book(folder: Path, pages: int = 1) -> Path:
 def make_text_page(path: Path) -> None:
     """A page of 'text' bars rotated 90 degrees clockwise, so the detector
     returns 270 degrees for it. Drawn from makeTextPage in TestHelpers.h."""
-    base = Image.new("RGB", (800, 2100), "white")
-    d = ImageDraw.Draw(base)
+    src_h = 2100
+    canvas = Canvas(src_h, 800)
+
+    def fill_rotated(x0: int, y0: int, x1: int, y1: int) -> None:
+        # Rotate 90 degrees clockwise: (x, y) -> (src_h - 1 - y, x).
+        canvas.fill_rect(src_h - 1 - y1, x0, src_h - 1 - y0, x1)
+
     for line in range(45):
         y = 50 + line * 40
         for g in range(38):
             x = 60 + g * 18
-            d.rectangle([x, y - 20, x + 2, y - 1], fill="black")
+            fill_rotated(x, y - 20, x + 2, y - 1)
             if g % 2 == 0:
-                d.rectangle([x, y - 32, x + 2, y - 21], fill="black")
+                fill_rotated(x, y - 32, x + 2, y - 21)
             if g % 17 == 0:
-                d.rectangle([x - 2, y - 12, x + 5, y - 10], fill="black")
-    out = base.transpose(Image.ROTATE_270)
-    out.save(path, dpi=(300, 300))
+                fill_rotated(x - 2, y - 12, x + 5, y - 10)
+    canvas.save_png(path, dpi=(300, 300))
 
 
 async def wait_finished(client, job_id, timeout: float = 120.0):
@@ -512,8 +515,7 @@ def test_run_orientation_detect_pages(cli, tmp_path: Path):
     book.mkdir()
     make_text_page(book / "text1.png")
     make_text_page(book / "text2.png")
-    empty = Image.new("RGB", (2100, 800), "white")
-    empty.save(book / "empty.png", dpi=(300, 300))
+    Canvas(2100, 800).save_png(book / "empty.png", dpi=(300, 300))
 
     async def main():
         server, _ = build_server([allowed])
@@ -551,8 +553,7 @@ def test_run_orientation_detect_book(cli, tmp_path: Path):
     book.mkdir()
     for i in range(5):
         make_text_page(book / f"text{i}.png")
-    empty = Image.new("RGB", (2100, 800), "white")
-    empty.save(book / "empty.png", dpi=(300, 300))
+    Canvas(2100, 800).save_png(book / "empty.png", dpi=(300, 300))
 
     async def main():
         server, _ = build_server([allowed])
@@ -667,8 +668,7 @@ def test_run_orientation_detect_progress(cli, tmp_path: Path):
     book.mkdir()
     make_text_page(book / "text1.png")
     make_text_page(book / "text2.png")
-    empty = Image.new("RGB", (2100, 800), "white")
-    empty.save(book / "empty.png", dpi=(300, 300))
+    Canvas(2100, 800).save_png(book / "empty.png", dpi=(300, 300))
 
     async def main():
         server, state = build_server([allowed])
