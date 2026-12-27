@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Run 15: Valgrind Memcheck in WSL (Ubuntu 24.04) - detects uninitialized memory reads, invalid
+  Run 15: Valgrind Memcheck in WSL (Ubuntu 26.04) - detects uninitialized memory reads, invalid
   heap accesses, and memory leaks on the headless unit tests.
 
 .DESCRIPTION

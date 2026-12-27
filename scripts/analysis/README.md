@@ -2,7 +2,7 @@
 
 Start the Windows menu from the repository root with `.\scripts\analysis\run.ps1`.
 It shows each tool's readiness, the last log time and the options for individual runs.
-Runs 12–16 start in PowerShell and build inside Ubuntu 24.04 on WSL.
+Runs 12–16 start in PowerShell and build inside Ubuntu 26.04 on WSL.
 
 * Choose a number or a list such as `01,02,03`. Multiple selections use the defaults.
 * `W` runs ready Windows static checks (01–07), `L` runs ready WSL checks (12–16).
@@ -62,9 +62,9 @@ tools. The launcher checks readiness. The merge script only reads existing resul
 | 09 | the Visual Studio component "C++ AddressSanitizer" (it brings libFuzzer and ASan of MSVC); no Clang compiler | step 1 |
 | 10 | Application Verifier (comes with Windows 11), the debugger `cdb.exe` of the "Debugging Tools for Windows", administrator rights | step 5 opens the setup of the Windows SDK, where "Debugging Tools for Windows" is ticked by hand (the Visual Studio Installer cannot add it) |
 | 11 | CLI executable and the Python environment in `tools\mcp\.venv` | `setup.ps1 -Target mcp` |
-| 12–13 | Ubuntu 24.04, GCC and build dependencies | step 4 opens WSL setup |
+| 12–13 | Ubuntu 26.04, GCC and build dependencies | step 4 opens WSL setup |
 | 14–15 | Clazy and Valgrind | WSL setup step 4 |
-| 16 | Clang, llvm-profdata and llvm-cov | WSL setup step 5 |
+| 16 | Clang, compiler-rt, llvm-profdata and llvm-cov | WSL setup step 5 |
 
 ## Running and build folders
 
@@ -313,7 +313,7 @@ a particular executable. See the [server guide](../../tools/mcp/README.md).
 
 ### 12 – GCC in WSL
 
-By default, builds the project twice with GCC in WSL (Ubuntu 24.04), from the sources in this repository:
+By default, builds the project twice with GCC in WSL (Ubuntu 26.04), from the sources in this repository:
 
 - with strict warnings: `ENABLE_CODE_ANALYSIS=ON` (`-Wall -Wextra -Wshadow=local -Wconversion`) and
   the warnings only GCC has (`-Wnull-dereference`, `-Wduplicated-cond`,

@@ -133,7 +133,7 @@ function Find-ClangUml { return (Find-Tool 'clang-uml' @("$env:ProgramFiles\clan
 function Find-Graphviz { return (Find-Tool 'dot' @("$env:ProgramFiles\Graphviz\bin\dot.exe")) }
 
 # The Linux of the WSL analysis runs and the packages they need there.
-$WslDistro = 'Ubuntu-24.04'
+$WslDistro = 'Ubuntu-26.04'
 $UbuntuPackages = @(Get-Content "$Root\scripts\setup\support\ubuntu-packages.txt" |
     ForEach-Object { $_.Trim() } | Where-Object { $_ -and $_ -notmatch '^#' })
 $UbuntuAnalysisPackages = @(Get-Content "$Root\scripts\setup\support\ubuntu-analysis-packages.txt" |

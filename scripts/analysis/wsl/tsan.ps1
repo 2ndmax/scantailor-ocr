@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Run 13: ThreadSanitizer (TSan) in WSL (Ubuntu 24.04) - detects data races and lock-order
+  Run 13: ThreadSanitizer (TSan) in WSL (Ubuntu 26.04) - detects data races and lock-order
   inversions across all unit and integration tests.
 
 .DESCRIPTION
@@ -75,8 +75,7 @@ New-Log $log '13: ThreadSanitizer, all tests (ctest -V)' ($header + @(
 ))
 Write-Host ''
 Write-Host 'Running tests under ThreadSanitizer' -ForegroundColor Cyan
-# setarch x86_64 -R disables ASLR for ctest and all spawned test processes: on Linux 6.6+ /
-# Ubuntu 24.04 (vm.mmap_rnd_bits=32), GCC 13's libtsan otherwise aborts with "unexpected memory mapping".
+# Disable ASLR for ctest and its children to avoid mapping conflicts with older TSan runtimes.
 $testJobs = [math]::Max(1, [int][math]::Floor($ctx.Jobs / 2))
 $test = "$($ctx.WslCmd) setarch x86_64 -R env TSAN_OPTIONS=$tsanOptions BOOST_TEST_COLOR_OUTPUT=no ctest --test-dir `"$buildDir`" -j $testJobs -V --timeout 3600"
 Add-LogLine $log "# Tests: $test`r`n"

@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Run 12: GCC in WSL (Ubuntu 24.04) - strict warnings, -fanalyzer, and UBSan + ASan +
+  Run 12: GCC in WSL (Ubuntu 26.04) - strict warnings, -fanalyzer, and UBSan + ASan +
   _GLIBCXX_ASSERTIONS while all tests run.
 
 .DESCRIPTION
@@ -17,7 +17,7 @@
   Reuse the sanitizer build and only run the tests.
 
 .PARAMETER WithAnalyzer
-  Also run a separate GCC -fanalyzer build (experimental for C++ in GCC 13; builds without tests
+  Also run a separate GCC -fanalyzer build (builds without tests
   and single-threaded to avoid high RAM usage).
 
 .PARAMETER OutDir

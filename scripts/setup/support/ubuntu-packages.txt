@@ -1,8 +1,8 @@
-# The Ubuntu packages for building ScanTailor OCR (Ubuntu 24.04), one per line. Installed by
+# The Ubuntu packages for building ScanTailor OCR (Ubuntu 26.04), one per line. Installed by
 # scripts\setup\tasks\wsl.ps1 for the WSL builds; the Linux build in BUILDING.md
 # reads this list, too. The same as the Ubuntu job of the CI
 # (.github/workflows/ci.yml) installs, plus ninja-build and pkg-config (the GitHub runners have
-# it already; CMake finds Tesseract with it), less libqt6opengl6-dev: in Ubuntu 24.04 that is
+# it already; CMake finds Tesseract with it), less libqt6opengl6-dev: in Ubuntu 26.04 that is
 # only a name qt6-base-dev provides, never installed itself, so the setup would always miss it.
 # REVIEW-NOTE (2026-10): this list and the apt lists in ci.yml, codeql.yml and release.yml are
 # kept by hand and differ (poppler-utils, qt6-base-dev-tools,

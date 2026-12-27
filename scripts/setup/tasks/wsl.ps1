@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Setup WSL: Ubuntu 24.04, build packages (GCC, Qt 6, libraries) and Linux analysis tools
+  Setup WSL: Ubuntu 26.04, build packages (GCC, Qt 6, libraries) and Linux analysis tools
   (Clazy, Valgrind) for the WSL analysis runs.
 
 .DESCRIPTION
@@ -8,8 +8,8 @@
     1. WSL: installs the Windows Subsystem for Linux itself, without a Linux ("wsl --install
        --no-distribution"). Needs administrator rights, virtualization switched on in the
        BIOS/UEFI, and a restart of Windows afterwards.
-    2. Ubuntu 24.04: installs the Linux into a folder you choose ("wsl --install --distribution
-       Ubuntu-24.04 --location <folder> --no-launch") and starts it once; Ubuntu then asks for a
+    2. Ubuntu 26.04: installs the Linux into a folder you choose ("wsl --install --distribution
+       Ubuntu-26.04 --location <folder> --no-launch") and starts it once; Ubuntu then asks for a
        Linux user name and password, which need not match the Windows ones. If Windows itself
        runs in a virtual machine, its host must allow nested virtualization.
     3. Build packages: GCC, CMake, Ninja, Qt 6 and the libraries, as listed in
@@ -17,7 +17,7 @@
        and TSan). apt-get runs as root, so no password is asked.
     4. Analysis tools: Clazy and Valgrind, as listed in support\ubuntu-analysis-packages.txt
        (needed for the Clazy and Valgrind runs).
-    5. Coverage tools: Clang and LLVM (llvm-profdata, llvm-cov), as listed in
+    5. Coverage tools: Clang, compiler-rt and LLVM (llvm-profdata, llvm-cov), as listed in
        support\ubuntu-coverage-packages.txt (needed for the WSL code coverage run).
     6. Check: verifies GCC with UBSan/ASan, GCC with TSan, Clazy, Valgrind and Clang/LLVM.
   The output also goes to logs\04-setup-wsl.log.
@@ -29,8 +29,8 @@
   Step 2 is not possible this way, as Ubuntu asks for a user name.
 
 .PARAMETER DistroDir
-  The folder of Ubuntu. Default: asked, suggesting D:\WSL\Ubuntu-24.04 if drive D: exists, else
-  C:\WSL\Ubuntu-24.04.
+  The folder of Ubuntu. Default: asked, suggesting D:\WSL\Ubuntu-26.04 if drive D: exists, else
+  C:\WSL\Ubuntu-26.04.
 
 .PARAMETER Yes
   With -Steps: answer every question with yes (install).
@@ -183,8 +183,8 @@ $stepAnalysisPackages = {
 
 $stepCoveragePackages = {
     if (-not (Test-WslDistro)) { Write-Host "$WslDistro is missing: step 2." -ForegroundColor Red; return $false }
-    if (Test-UbuntuCoveragePackages) { Write-Host 'The coverage tools (clang, llvm) are there.'; return $true }
-    Write-Host "Installs Clang and LLVM (llvm-profdata, llvm-cov) in $WslDistro with apt-get, as root:"
+    if (Test-UbuntuCoveragePackages) { Write-Host 'The coverage tools (clang, libclang-rt-dev, llvm) are there.'; return $true }
+    Write-Host "Installs Clang, compiler-rt and LLVM (llvm-profdata, llvm-cov) in $WslDistro with apt-get, as root:"
     Write-Host "  $($UbuntuCoveragePackages -join ' ')"
     if (-not (Read-YesNo 'Install now?' $false)) { return $false }
     return (Invoke-AptInstall $UbuntuCoveragePackages)
@@ -216,8 +216,7 @@ $stepCheck = {
     }
     Write-Host 'GCC with UBSan and ASan works.'
 
-    # TSan build check. On Linux 6.6+ / Ubuntu 24.04 (vm.mmap_rnd_bits=32), GCC 13's libtsan
-    # aborts with "unexpected memory mapping" unless ASLR is disabled for the process via setarch -R.
+    # Match the per-process ASLR setting used by the TSan analysis run.
     [IO.File]::WriteAllText("$checkDir\check_tsan.cpp", "int main() { return 0; }`n", $Utf8)
     if ((Invoke-Shown "$inCheckDir g++ -std=c++17 -g -fsanitize=thread check_tsan.cpp -o check_tsan" $log) -ne 0) { return $false }
     Add-LogLine $log "# $(Get-Stamp) $inCheckDir setarch x86_64 -R ./check_tsan"
@@ -245,7 +244,7 @@ $stepCheck = {
         Write-Host "Clang:    $clangVer"
         Write-Host "llvm-cov: $covVer"
     } else {
-        Write-Host 'Optional coverage tools (clang, llvm) not installed yet (step 5).' -ForegroundColor Yellow
+        Write-Host 'Optional coverage tools (clang, libclang-rt-dev, llvm) not installed yet (step 5).' -ForegroundColor Yellow
     }
     return $true
 }
@@ -264,7 +263,7 @@ $menu = @(
        Title = 'Analysis tools: Clazy and Valgrind (runs: clazy, valgrind)'
        Done = { Test-UbuntuAnalysisPackages }; Run = $stepAnalysisPackages }
     @{ Group = 'Packages in Ubuntu'
-       Title = 'Coverage tools: Clang and LLVM (runs: coverage)'
+       Title = 'Coverage tools: Clang, compiler-rt and LLVM (runs: coverage)'
        Done = { Test-UbuntuCoveragePackages }; Run = $stepCoveragePackages }
     @{ Group = 'Verification'
        Title = 'Check GCC (UBSan/ASan, TSan), Clazy, Valgrind and Clang/LLVM'
@@ -283,7 +282,7 @@ $status = {
     if (-not $missingTools.Count) { '  Analysis tools   installed (clazy, valgrind)' }
     else { "  Analysis tools   missing: $($missingTools -join ', ') (step 4)" }
     $missingCov = @(Get-MissingUbuntuCoveragePackages)
-    if (-not $missingCov.Count) { '  Coverage tools   installed (clang, llvm)' }
+    if (-not $missingCov.Count) { '  Coverage tools   installed (clang, libclang-rt-dev, llvm)' }
     else { "  Coverage tools   missing: $($missingCov -join ', ') (step 5)" }
 }
 $ok = Invoke-StepMenu "ScanTailor OCR - set up WSL ($WslDistro) and Linux analysis tools" $status $menu $Steps

@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Run 16: Clang/LLVM source-based code coverage in WSL (Ubuntu 24.04) - measures line, region,
+  Run 16: Clang/LLVM source-based code coverage in WSL (Ubuntu 26.04) - measures line, region,
   function and branch coverage across all tests and writes both a text summary and an HTML report.
 
 .DESCRIPTION

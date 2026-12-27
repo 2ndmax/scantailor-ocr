@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Run 14: Clazy (Qt-specific static analyzer) in WSL (Ubuntu 24.04).
+  Run 14: Clazy (Qt-specific static analyzer) in WSL (Ubuntu 26.04).
 
 .DESCRIPTION
   Builds ScanTailor OCR in WSL using clazy as the C++ compiler (~/scantailor-ocr-build/clazy) to
