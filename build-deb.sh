@@ -73,7 +73,7 @@ Section: graphics
 Priority: optional
 Architecture: ${ARCH}
 Depends: ${DEPS}
-Recommends: tesseract-ocr-eng, tesseract-ocr-deu, qt6-translations-l10n
+Recommends: tesseract-ocr-eng, tesseract-ocr-deu, qt6-translations-l10n, qt6-svg-plugins
 Maintainer: ScanTailor OCR <https://github.com/2ndmax/scantailor-ocr>
 Description: Scanned page post-processing with searchable PDF and text export (OCR)
  ScanTailor OCR cleans up scanned pages (page splitting, deskewing, content

@@ -148,13 +148,14 @@ cmake --fresh -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAI
 
 ## Linux (Debian / Ubuntu)
 
-Ready-made packages, a `.deb` and an AppImage, are on the releases page. To build it yourself,
-Qt 6.4 or later and CMake 3.24 or later are required (Ubuntu 24.04 or later). The packages for the build are listed in
-[scripts/setup/support/ubuntu-packages.txt](scripts/setup/support/ubuntu-packages.txt); from the
-repository folder:
+Starting with the first release after 1.2.5, the x86-64 `.deb` and AppImage target
+Ubuntu 26.04 LTS. Both need glibc 2.43 and will not run on Ubuntu 24.04.
+For older distributions, build from source with Qt 6.4 or later and CMake 3.24 or later.
+
+On Ubuntu 26.04, run these commands from the repository folder.
 
 ```
-sudo apt install $(grep -v '^#' scripts/setup/support/ubuntu-packages.txt)
+sudo apt install $(sed -e 's/\r$//' -e '/^#/d' scripts/setup/support/ubuntu-packages.txt)
 sudo apt install tesseract-ocr-deu tesseract-ocr-eng qt6-translations-l10n
 mkdir build && cd build
 cmake -DCMAKE_BUILD_TYPE=Release ..
@@ -162,9 +163,9 @@ make -j$(nproc)
 ctest --output-on-failure
 ```
 
-The second line is only needed to run the program: the OCR languages German and English and
-the translations of Qt's own dialogs. `poppler-utils` in the list is only used by a test of the
-JBIG2 compression, which is skipped without it.
+The second command adds German and English OCR data and translations for Qt dialogs.
+`poppler-utils` enables the JBIG2 compression test. On Ubuntu 24.04, omit
+`qt6-svg-plugins` from the package list because `libqt6svg6` already contains the plugins.
 
 `sudo make install` installs the program and the command line tool `scantailor-ocr-cli` to
 `/usr/local`. To build a `.deb` package instead, run from the repository folder
@@ -176,6 +177,14 @@ JBIG2 compression, which is skipped without it.
 which builds in `build` (or the folder given as its argument) and writes
 `scantailor-ocr_<version>_<arch>.deb` to the repository folder; the releases are built the same
 way.
+
+For an AppImage, also install the tools in
+[ubuntu-appimage-packages.txt](scripts/setup/support/ubuntu-appimage-packages.txt).
+WSL setup step 3 installs both package lists. The
+[release workflow](.github/workflows/release.yml) downloads linuxdeploy and its Qt plugin,
+uses `rsvg-convert` to create the application icon and bundles the Qt SVG plugins.
+To test the package without FUSE, run it with `--appimage-extract` in an empty directory,
+then start `./squashfs-root/AppRun` or `./squashfs-root/usr/bin/scantailor-ocr-cli --help`.
 
 ## macOS
 

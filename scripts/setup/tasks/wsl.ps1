@@ -12,9 +12,8 @@
        Ubuntu-26.04 --location <folder> --no-launch") and starts it once; Ubuntu then asks for a
        Linux user name and password, which need not match the Windows ones. If Windows itself
        runs in a virtual machine, its host must allow nested virtualization.
-    3. Build packages: GCC, CMake, Ninja, Qt 6 and the libraries, as listed in
-       support\ubuntu-packages.txt (needed for all WSL runs: GCC warnings/-fanalyzer/UBSan/ASan
-       and TSan). apt-get runs as root, so no password is asked.
+    3. Build, test and packaging tools from support\ubuntu-packages.txt and
+       support\ubuntu-appimage-packages.txt. apt-get runs as root, so no password is asked.
     4. Analysis tools: Clazy and Valgrind, as listed in support\ubuntu-analysis-packages.txt
        (needed for the Clazy and Valgrind runs).
     5. Coverage tools: Clang, compiler-rt and LLVM (llvm-profdata, llvm-cov), as listed in
@@ -49,8 +48,8 @@ $checkDir = "$LogDir\04-setup-wsl-check"
 
 Write-Intro "ScanTailor OCR - set up WSL ($WslDistro) and Linux analysis tools" @(
     'This script installs the Windows Subsystem for Linux (WSL), Ubuntu in it, the build'
-    'packages ScanTailor OCR needs (GCC, CMake, Ninja, Qt 6, libraries) and the extra Linux'
-    'analysis tools (Clazy, Valgrind). Nothing is installed without asking.'
+    'and packaging tools for ScanTailor OCR, and the Linux analysis tools (Clazy, Valgrind,'
+    'Clang and LLVM). Nothing is installed without asking.'
     ''
     'Step 1 needs administrator rights and a restart of Windows. Step 2 asks for the folder of'
     'Ubuntu (about 6 GB with the packages of steps 3 and 4).'
@@ -165,11 +164,11 @@ $stepDistro = {
 
 $stepBuildPackages = {
     if (-not (Test-WslDistro)) { Write-Host "$WslDistro is missing: step 2." -ForegroundColor Red; return $false }
-    if (Test-UbuntuPackages) { Write-Host 'The build packages are there.'; return $true }
+    if (Test-UbuntuPackages $UbuntuSetupPackages) { Write-Host 'The build packages are there.'; return $true }
     Write-Host "Updates $WslDistro and installs the build packages with apt-get, as root (about 1.5 GB):"
-    Write-Host "  $($UbuntuPackages -join ' ')"
+    Write-Host "  $($UbuntuSetupPackages -join ' ')"
     if (-not (Read-YesNo 'Install now?' $false)) { return $false }
-    return (Invoke-AptInstall $UbuntuPackages -Upgrade)
+    return (Invoke-AptInstall $UbuntuSetupPackages -Upgrade)
 }
 
 $stepAnalysisPackages = {
@@ -191,7 +190,7 @@ $stepCoveragePackages = {
 }
 
 $stepCheck = {
-    if (-not (Test-UbuntuPackages)) { Write-Host 'The build packages are missing: step 3.' -ForegroundColor Red; return $false }
+    if (-not (Test-UbuntuPackages $UbuntuSetupPackages)) { Write-Host 'The build packages are missing: step 3.' -ForegroundColor Red; return $false }
     Write-Host ((Get-WslOutput "-d $WslDistro --exec g++ --version").Lines | Select-Object -First 1)
     New-Item -ItemType Directory -Force $checkDir | Out-Null
     # Run without arguments, argc is 1: the addition overflows, which UBSan must report.
@@ -257,8 +256,8 @@ $menu = @(
        Title = "$WslDistro, into a folder of your choice"
        Done = { Test-WslDistro }; Run = $stepDistro }
     @{ Group = 'Packages in Ubuntu'
-       Title = 'Build packages: GCC, CMake, Ninja, Qt 6 and libraries (runs: gcc, tsan)'
-       Done = { Test-UbuntuPackages }; Run = $stepBuildPackages }
+       Title = 'Build packages: GCC, CMake, Ninja, Qt 6, libraries, DEB and AppImage tools'
+       Done = { Test-UbuntuPackages $UbuntuSetupPackages }; Run = $stepBuildPackages }
     @{ Group = 'Packages in Ubuntu'
        Title = 'Analysis tools: Clazy and Valgrind (runs: clazy, valgrind)'
        Done = { Test-UbuntuAnalysisPackages }; Run = $stepAnalysisPackages }
@@ -275,9 +274,9 @@ $status = {
     if (Test-Wsl) { "  WSL              installed ($((Get-WslOutput '--version').Lines | Select-Object -First 1))" }
     else { '  WSL              missing (step 1)' }
     if (Test-WslDistro) { "  $($WslDistro.PadRight(15))  installed" } else { "  $($WslDistro.PadRight(15))  missing (step 2)" }
-    $missingBuild = @(Get-MissingUbuntuPackages)
+    $missingBuild = @(Get-MissingUbuntuPackages $UbuntuSetupPackages)
     if (-not $missingBuild.Count) { '  Build packages   installed' }
-    else { "  Build packages   $($missingBuild.Count) of $($UbuntuPackages.Count) missing (step 3)" }
+    else { "  Build packages   $($missingBuild.Count) of $($UbuntuSetupPackages.Count) missing (step 3)" }
     $missingTools = @(Get-MissingUbuntuAnalysisPackages)
     if (-not $missingTools.Count) { '  Analysis tools   installed (clazy, valgrind)' }
     else { "  Analysis tools   missing: $($missingTools -join ', ') (step 4)" }

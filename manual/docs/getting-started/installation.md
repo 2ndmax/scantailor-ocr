@@ -4,6 +4,10 @@ Open the [releases page](https://github.com/2ndmax/scantailor-ocr/releases) and
 expand **Assets** for the version you want. Choose the package for your system.
 The source archives contain the code and require a build.
 
+Linux packages released after 1.2.5 target Ubuntu 26.04 LTS on x86-64.
+Both the `.deb` and the AppImage require glibc 2.43. On Ubuntu 24.04,
+[build from source](https://github.com/2ndmax/scantailor-ocr/blob/master/BUILDING.md#linux-debian--ubuntu).
+
 === "Windows"
 
     1. Download the 64-bit Windows ZIP.
@@ -25,8 +29,9 @@ The source archives contain the code and require a build.
     sudo apt install ./scantailor-ocr_1.2.4_amd64.deb
     ```
 
-    The package recommends `tesseract-ocr-eng` and `tesseract-ocr-deu`. If your
-    package manager skips recommended packages, install the ones you need separately.
+    If your package manager skips recommended packages, install `tesseract-ocr-eng`
+    and `tesseract-ocr-deu` for English and German OCR. On Ubuntu 26.04, install
+    `qt6-svg-plugins` for SVG icons and `qt6-translations-l10n` for translated Qt dialogs.
     Start `scantailor-ocr` from the application menu or use `scantailor-ocr-cli`
     in a terminal.
 

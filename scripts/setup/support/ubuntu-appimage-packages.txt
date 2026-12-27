@@ -1,0 +1,8 @@
+# Additional Ubuntu 26.04 packages for the AppImage build in release.yml and WSL.
+ca-certificates
+curl
+file
+librsvg2-bin
+lsb-release
+qmake6
+qt6-translations-l10n

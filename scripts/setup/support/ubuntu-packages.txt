@@ -1,21 +1,17 @@
-# The Ubuntu packages for building ScanTailor OCR (Ubuntu 26.04), one per line. Installed by
-# scripts\setup\tasks\wsl.ps1 for the WSL builds; the Linux build in BUILDING.md
-# reads this list, too. The same as the Ubuntu job of the CI
-# (.github/workflows/ci.yml) installs, plus ninja-build and pkg-config (the GitHub runners have
-# it already; CMake finds Tesseract with it), less libqt6opengl6-dev: in Ubuntu 26.04 that is
-# only a name qt6-base-dev provides, never installed itself, so the setup would always miss it.
-# REVIEW-NOTE (2026-10): this list and the apt lists in ci.yml, codeql.yml and release.yml are
-# kept by hand and differ (poppler-utils, qt6-base-dev-tools,
-# ninja-build, pkg-config) -> a package added to one place can be missing in another and shows
-# only as a failed CI job or a failed local GCC run. Not fixed because the differences are
-# harmless today, the lists serve different jobs, and a shared list would change CI and release,
-# which can't be tested locally.
+# Ubuntu 26.04 build, test and DEB dependencies for WSL, BUILDING.md and release.yml.
+# Use one installed package name per line. qt6-base-dev provides libqt6opengl6-dev.
+# REVIEW-NOTE (2026-12): ci.yml and codeql.yml still have separate apt lists -> they can drift.
+# Not fixed because their runner images provide build tools and CodeQL skips tests.
 build-essential
 cmake
+dpkg-dev
 ninja-build
 pkg-config
 qt6-base-dev
+qt6-base-dev-tools
+qt6-qpa-plugins
 qt6-svg-dev
+qt6-svg-plugins
 qt6-tools-dev
 qt6-tools-dev-tools
 qt6-l10n-tools

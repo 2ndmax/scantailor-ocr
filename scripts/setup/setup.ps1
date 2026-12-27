@@ -63,7 +63,8 @@ function Test-WinAnalysisReady {
     return [bool]($Vs -and (Test-Path "$LlvmBin\clang-cl.exe") -and (Find-Cppcheck) -and (Find-Cdb))
 }
 function Test-WslReady {
-    return [bool]((Test-UbuntuPackages) -and (Test-UbuntuAnalysisPackages))
+    return [bool]((Test-UbuntuPackages $UbuntuSetupPackages) -and (Test-UbuntuAnalysisPackages) -and
+                  (Test-UbuntuCoveragePackages))
 }
 function Test-OverviewReady {
     return [bool]((Find-Graphify) -and (Find-ClangUml))
@@ -108,7 +109,7 @@ $menu = @(
     @{ Group = 'Code analysis'
        Title = "WSL and Linux analysis tools"
        Done  = { Test-WslReady }
-       Preview = @('Enable WSL', $WslDistro, 'Build packages', 'Clazy + Valgrind', 'Clang + LLVM', 'Verify tools')
+       Preview = @('Enable WSL', $WslDistro, 'Build, DEB and AppImage tools', 'Clazy + Valgrind', 'Clang + LLVM', 'Verify tools')
        Run   = { Invoke-SubSetup $targets.wsl } }
 
     @{ Group = 'Additional tools'

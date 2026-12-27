@@ -136,6 +136,8 @@ function Find-Graphviz { return (Find-Tool 'dot' @("$env:ProgramFiles\Graphviz\b
 $WslDistro = 'Ubuntu-26.04'
 $UbuntuPackages = @(Get-Content "$Root\scripts\setup\support\ubuntu-packages.txt" |
     ForEach-Object { $_.Trim() } | Where-Object { $_ -and $_ -notmatch '^#' })
+$UbuntuSetupPackages = $UbuntuPackages + @(Get-Content "$Root\scripts\setup\support\ubuntu-appimage-packages.txt" |
+    ForEach-Object { $_.Trim() } | Where-Object { $_ -and $_ -notmatch '^#' })
 $UbuntuAnalysisPackages = @(Get-Content "$Root\scripts\setup\support\ubuntu-analysis-packages.txt" |
     ForEach-Object { $_.Trim() } | Where-Object { $_ -and $_ -notmatch '^#' })
 $UbuntuCoveragePackages = @(Get-Content "$Root\scripts\setup\support\ubuntu-coverage-packages.txt" |
