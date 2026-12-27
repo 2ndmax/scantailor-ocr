@@ -1,5 +1,4 @@
-# 3.24 for linking a library as a whole (core_link_check); Ubuntu 24.04, the oldest system with the
-# required Qt 6.4, has 3.28.
+# CMake 3.24 supports linking a library as a whole (core_link_check).
 cmake_minimum_required(VERSION 3.24 FATAL_ERROR)
 # For the scripts run with cmake -P, which don't inherit the project's policies. Kept apart because
 # a package's config file may call cmake_minimum_required() itself and change
@@ -272,10 +271,9 @@ endif()
 
 #=================================== Qt ===================================#
 
-# Qt 6.4 is the version of Ubuntu 24.04.
-set(qt_min_version 6.4)
+set(qt_min_version 6.8)
 # Functions deprecated up to that version are not available, so new code can't use them.
-add_compile_definitions(QT_DISABLE_DEPRECATED_UP_TO=0x060400)
+add_compile_definitions(QT_DISABLE_DEPRECATED_UP_TO=0x060800)
 
 set(qt_components Core Gui Widgets Xml Network LinguistTools OpenGL Svg OpenGLWidgets)
 if (BUILD_TESTS)

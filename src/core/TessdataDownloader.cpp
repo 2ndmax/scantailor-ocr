@@ -275,15 +275,7 @@ void TessdataDownloader::download(const std::vector<TessdataFile>& files, const 
 
 namespace {
 bool isLinkOrJunction(const QFileInfo& info) {
-  if (info.isSymLink()) {
-    return true;
-  }
-#if QT_VERSION >= QT_VERSION_CHECK(6, 4, 0)
-  if (info.isJunction()) {
-    return true;
-  }
-#endif
-  return false;
+  return info.isSymLink() || info.isJunction();
 }
 }  // namespace
 

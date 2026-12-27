@@ -1,5 +1,7 @@
 # Building ScanTailor OCR
 
+All platforms require Qt 6.8 or later, CMake 3.24 or later and a C++17 compiler.
+
 ## Windows, step by step
 
 These steps assume a machine with nothing installed yet. vcpkg comes without an installer: it is
@@ -150,7 +152,9 @@ cmake --fresh -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAI
 
 Starting with the first release after 1.2.5, the x86-64 `.deb` and AppImage target
 Ubuntu 26.04 LTS. Both need glibc 2.43 and will not run on Ubuntu 24.04.
-For older distributions, build from source with Qt 6.4 or later and CMake 3.24 or later.
+On older distributions, build from source. Ubuntu 24.04 ships Qt 6.4, so install
+Qt 6.8 or later separately and pass `-DCMAKE_PREFIX_PATH=/path/to/Qt/6.8.0/gcc_64`
+to CMake, using the path to your Qt installation.
 
 On Ubuntu 26.04, run these commands from the repository folder.
 
@@ -164,8 +168,7 @@ ctest --output-on-failure
 ```
 
 The second command adds German and English OCR data and translations for Qt dialogs.
-`poppler-utils` enables the JBIG2 compression test. On Ubuntu 24.04, omit
-`qt6-svg-plugins` from the package list because `libqt6svg6` already contains the plugins.
+`poppler-utils` enables the JBIG2 compression test.
 
 `sudo make install` installs the program and the command line tool `scantailor-ocr-cli` to
 `/usr/local`. To build a `.deb` package instead, run from the repository folder

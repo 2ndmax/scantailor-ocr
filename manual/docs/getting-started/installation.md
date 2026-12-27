@@ -6,7 +6,7 @@ The source archives contain the code and require a build.
 
 Linux packages released after 1.2.5 target Ubuntu 26.04 LTS on x86-64.
 Both the `.deb` and the AppImage require glibc 2.43. On Ubuntu 24.04,
-[build from source](https://github.com/2ndmax/scantailor-ocr/blob/master/BUILDING.md#linux-debian--ubuntu).
+[build from source with Qt 6.8 or later](https://github.com/2ndmax/scantailor-ocr/blob/master/BUILDING.md#linux-debian--ubuntu).
 
 === "Windows"
 

@@ -720,12 +720,13 @@ How to build, test and check the code is described in [BUILDING.md](BUILDING.md)
 [TESTING.md](TESTING.md) and [scripts/README.md](scripts/README.md); this section only lists
 what changed.
 
-* The project requires CMake 3.24 or newer, C++17 and Qt 6.4 or later. Windows builds
+* **Unreleased:** Building from source now requires Qt 6.8 or later on all platforms.
+* The project requires CMake 3.24 or newer and C++17. Windows builds
   use MSVC and vcpkg using the Ninja generator. CMake checks which compression schemes libtiff supports.
   The `update_translations` target works with Qt 6 again. Tesseract is required; there is no
   build without text recognition.
 * **Unreleased:** The Linux .deb and AppImage now target Ubuntu 26.04 LTS and require
-  glibc 2.43. On Ubuntu 24.04, [build from source](BUILDING.md#linux-debian--ubuntu).
+  glibc 2.43. On Ubuntu 24.04, [build from source with a newer Qt](BUILDING.md#linux-debian--ubuntu).
 * Packages: a portable Windows ZIP (made by `scripts\release\package-windows.ps1`), a .deb and
   an AppImage, all with OCR. The AppImage is named after the version like the other two, without
   the "v" of the tag (`scantailor-ocr-<version>-x86_64.AppImage`). The Flatpak, the MXE cross-build
