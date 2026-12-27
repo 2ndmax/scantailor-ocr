@@ -207,9 +207,10 @@ $stepCheck = {
     if ((Invoke-Shown $build $log) -ne 0) { return $false }
     Add-LogLine $log "# $(Get-Stamp) $inCheckDir ./check"
     $result = Get-WslOutput "-d $WslDistro --cd `"$checkDir`" --exec ./check"
-    $result.Lines | ForEach-Object { Write-Host $_; Add-LogLine $log $_ }
+    $result.Lines | ForEach-Object { Add-LogLine $log $_ }
     Add-LogLine $log "# Exit code: $($result.Code)"
     if (($result.Code -eq 0) -or -not ($result.Lines -match 'runtime error: signed integer overflow')) {
+        $result.Lines | ForEach-Object { Write-Host $_ }
         Write-Host 'UBSan did not report the overflow.' -ForegroundColor Red
         return $false
     }
@@ -220,9 +221,10 @@ $stepCheck = {
     if ((Invoke-Shown "$inCheckDir g++ -std=c++17 -g -fsanitize=thread check_tsan.cpp -o check_tsan" $log) -ne 0) { return $false }
     Add-LogLine $log "# $(Get-Stamp) $inCheckDir setarch x86_64 -R ./check_tsan"
     $tsanRes = Get-WslOutput "-d $WslDistro --cd `"$checkDir`" --exec setarch x86_64 -R ./check_tsan"
-    $tsanRes.Lines | ForEach-Object { Write-Host $_; Add-LogLine $log $_ }
+    $tsanRes.Lines | ForEach-Object { Add-LogLine $log $_ }
     Add-LogLine $log "# Exit code: $($tsanRes.Code)"
     if ($tsanRes.Code -ne 0) {
+        $tsanRes.Lines | ForEach-Object { Write-Host $_ }
         Write-Host 'TSan test binary failed to run.' -ForegroundColor Red
         return $false
     }
