@@ -87,12 +87,19 @@ $stepUvDirs = {
 
 # --- Step 3: graphify -------------------------------------------------------------------------
 
+$script:PreparedGraphifyNewest = $null
+$script:PreparedClaudeSkill = $null
+$script:PreparedClangUmlNewest = $null
+$script:PreparedGraphvizNewest = $null
+
 $stepGraphify = {
     $uv = Find-Uv
     if (-not $uv) { Write-Host 'uv is missing; run step 1 first.' -ForegroundColor Red; return $false }
     if (-not (Test-UvDirs)) { Write-Host 'UV_PYTHON_INSTALL_DIR and UV_TOOL_DIR are not set, and graphify is installed only with them; run step 2 first and answer yes.' -ForegroundColor Red; return $false }
     $installed = Get-ToolVersion (Find-Graphify)
-    $newest = Read-VersionChoice 'graphify' $GraphifyVersion
+    $newest = if ($BatchAutoConfirm -and $null -ne $script:PreparedGraphifyNewest) { [bool]$script:PreparedGraphifyNewest }
+              else { Read-VersionChoice 'graphify' $GraphifyVersion }
+    $script:PreparedGraphifyNewest = $null
     if ($installed -and -not $newest -and $installed -eq $GraphifyVersion) {
         Write-Host "graphify $installed is there: $(Find-Graphify)"
         return $true
@@ -122,7 +129,10 @@ $stepClaude = {
     Write-Host 'Lets Claude Code build and ask the graph with /graphify: copies the skill of graphify to'
     Write-Host "$(Split-Path $ClaudeSkill) and adds a short section naming it to"
     Write-Host "$env:USERPROFILE\.claude\CLAUDE.md. Nothing in the repository changes."
-    if (-not (Read-YesNo 'Set it up?' $false)) { return $true }
+    $doSkill = if ($BatchAutoConfirm -and $null -ne $script:PreparedClaudeSkill) { [bool]$script:PreparedClaudeSkill }
+               else { Read-YesNo 'Set it up?' $false }
+    $script:PreparedClaudeSkill = $null
+    if (-not $doSkill) { return $true }
     if ((Invoke-Shown "`"$graphify`" install" $log) -ne 0) { return $false }
     return (Test-Path $ClaudeSkill)
 }
@@ -146,7 +156,9 @@ function Get-NewestClangUml {
 
 $stepClangUml = {
     $installed = Get-ToolVersion (Find-ClangUml)
-    $newest = Read-VersionChoice 'clang-uml' $ClangUmlVersion
+    $newest = if ($BatchAutoConfirm -and $null -ne $script:PreparedClangUmlNewest) { [bool]$script:PreparedClangUmlNewest }
+              else { Read-VersionChoice 'clang-uml' $ClangUmlVersion }
+    $script:PreparedClangUmlNewest = $null
     $release = if ($newest) { Get-NewestClangUml } else {
         @{ Version = $ClangUmlVersion; Sha256 = $ClangUmlSha256
            Url = "https://github.com/$ClangUmlRepo/releases/download/$ClangUmlVersion/clang-uml-$ClangUmlVersion-win64.exe" }
@@ -198,7 +210,9 @@ $stepClangUml = {
 $stepGraphviz = {
     $installed = Get-ToolVersion (Find-Graphviz) '-V 2>&1'
     Write-Host 'Graphviz lets run 03 draw its graphs as SVG files as well; its web page draws them without.'
-    $newest = Read-VersionChoice 'Graphviz' $GraphvizVersion
+    $newest = if ($BatchAutoConfirm -and $null -ne $script:PreparedGraphvizNewest) { [bool]$script:PreparedGraphvizNewest }
+              else { Read-VersionChoice 'Graphviz' $GraphvizVersion }
+    $script:PreparedGraphvizNewest = $null
     if ($installed -and -not $newest -and $installed -eq $GraphvizVersion) {
         Write-Host "Graphviz $installed is there: $(Find-Graphviz)"
         return $true
@@ -250,20 +264,54 @@ $status = {
     "  /graphify for Claude Code: $skill"
 }
 
+$prepareUv = {
+    return @{ Actions = @("Download and install latest uv release (SHA-256 verified) into $(Get-UvToolBin)") }
+}
+$prepareUvDirs = {
+    return @{ Actions = @("Set user environment variables UV_PYTHON_INSTALL_DIR and UV_TOOL_DIR under $UvHome") }
+}
+$prepareGraphify = {
+    $script:PreparedGraphifyNewest = Read-VersionChoice 'graphify' $GraphifyVersion
+    $ver = if ($script:PreparedGraphifyNewest) { 'newest' } else { $GraphifyVersion }
+    return @{ Actions = @("Install graphify ($ver) via uv with Python $GraphifyPython") }
+}
+$prepareClaude = {
+    $script:PreparedClaudeSkill = Read-YesNo 'Set up /graphify skill for Claude Code (step 4)?' $false -AlwaysAsk
+    $action = if ($script:PreparedClaudeSkill) { "Install /graphify skill into $(Split-Path $ClaudeSkill)" } else { 'Skip /graphify skill for Claude Code' }
+    return @{ Actions = @($action) }
+}
+$prepareClangUml = {
+    $script:PreparedClangUmlNewest = Read-VersionChoice 'clang-uml' $ClangUmlVersion
+    $ver = if ($script:PreparedClangUmlNewest) { 'newest' } else { $ClangUmlVersion }
+    return @{
+        Actions = @("Download and install clang-uml ($ver, SHA-256 verified) into $env:ProgramFiles\clang-uml")
+        Notes   = @('Windows asks for administrator rights.')
+    }
+}
+$prepareGraphviz = {
+    $script:PreparedGraphvizNewest = Read-VersionChoice 'Graphviz' $GraphvizVersion
+    $ver = if ($script:PreparedGraphvizNewest) { 'newest' } else { $GraphvizVersion }
+    return @{
+        Actions        = @("Install Graphviz ($ver) via winget into $env:ProgramFiles\Graphviz")
+        WingetPackages = @("$GraphvizId (Graphviz)")
+        Notes          = @('Windows asks for administrator rights.')
+    }
+}
+
 $menu = @(
     # Done when the tool or the setting is there, also when it was not this setup that put it there.
     @{ Title = 'uv (graphify is installed with it in step 3): check or install'
-       Done = { [bool](Find-Uv) }; Run = $stepUv }
+       Done = { [bool](Find-Uv) }; Prepare = $prepareUv; Run = $stepUv }
     @{ Title = 'Set UV_PYTHON_INSTALL_DIR and UV_TOOL_DIR for your user account'
-       Done = { Test-UvDirs }; Run = $stepUvDirs }
+       Done = { Test-UvDirs }; Prepare = $prepareUvDirs; Run = $stepUvDirs }
     @{ Title = "graphify (run 01), tested version $GraphifyVersion or the newest"
-       Done = { [bool](Find-Graphify) }; Run = $stepGraphify }
+       Done = { [bool](Find-Graphify) }; Prepare = $prepareGraphify; Run = $stepGraphify }
     @{ Title = '/graphify for Claude Code (optional)'
-       Done = { Test-Path $ClaudeSkill }; Run = $stepClaude }
+       Done = { Test-Path $ClaudeSkill }; Prepare = $prepareClaude; Run = $stepClaude }
     @{ Title = "clang-uml (run 02), tested version $ClangUmlVersion or the newest"
-       Done = { [bool](Find-ClangUml) }; Run = $stepClangUml }
+       Done = { [bool](Find-ClangUml) }; Prepare = $prepareClangUml; Run = $stepClangUml }
     @{ Title = "Graphviz (run 03, optional: SVG files), tested version $GraphvizVersion or the newest"
-       Done = { [bool](Find-Graphviz) }; Run = $stepGraphviz }
+       Done = { [bool](Find-Graphviz) }; Prepare = $prepareGraphviz; Run = $stepGraphviz }
 )
 $extra = @(
     @{ Key = '9'; Title = 'Show which tools are there, in which version'; Run = $status }

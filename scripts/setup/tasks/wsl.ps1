@@ -134,6 +134,8 @@ $stepWsl = {
     return $true
 }
 
+$script:PreparedDistroDir = ''
+
 $stepDistro = {
     if (Test-WslDistro) { Write-Host "$WslDistro is there."; return $true }
     if ($RestartNeeded) {
@@ -141,7 +143,9 @@ $stepDistro = {
         return $false
     }
     if (-not (Test-Wsl)) { Write-Host 'WSL is missing: step 1.' -ForegroundColor Red; return $false }
-    $folder = Read-Folder "Folder for $WslDistro" $DistroDir
+    $folder = if ($BatchAutoConfirm -and $script:PreparedDistroDir) { $script:PreparedDistroDir }
+              else { Read-Folder "Folder for $WslDistro" $DistroDir }
+    $script:PreparedDistroDir = ''
     if ((Test-Path $folder) -and (Get-ChildItem -LiteralPath $folder -Force | Select-Object -First 1)) {
         Write-Host "$folder is not empty; choose an empty or new folder." -ForegroundColor Red
         return $false
@@ -271,22 +275,49 @@ $stepCheck = {
     return $true
 }
 
+$prepareWsl = {
+    return @{
+        Actions = @('Install WSL with "wsl --install --no-distribution"')
+        Notes   = @('Windows asks for administrator rights; a Windows restart is required before step 2.')
+    }
+}
+$prepareDistro = {
+    $folder = Read-Folder "Folder for $WslDistro" $DistroDir
+    if ((Test-Path $folder) -and (Get-ChildItem -LiteralPath $folder -Force | Select-Object -First 1)) {
+        Write-Host "$folder is not empty; choose an empty or new folder." -ForegroundColor Red
+        return $false
+    }
+    $script:PreparedDistroDir = $folder
+    return @{
+        Actions = @("Install $WslDistro into $folder (~400 MB) with default Linux user '$WslUser'")
+    }
+}
+$prepareBuildPackages = {
+    return @{ Actions = @("Run apt-get upgrade and install $($UbuntuSetupPackages.Count) build/packaging packages in $WslDistro (~1.5 GB)") }
+}
+$prepareAnalysisPackages = {
+    return @{ Actions = @("Install $($UbuntuAnalysisPackages -join ', ') in $WslDistro via apt-get") }
+}
+$prepareCoveragePackages = {
+    return @{ Actions = @("Install $($UbuntuCoveragePackages -join ', ') in $WslDistro via apt-get") }
+}
+
 $menu = @(
     @{ Group = 'WSL & Ubuntu'
        Title = 'WSL itself (administrator rights, then a restart of Windows)'
-       Done = { Test-Wsl }; Run = $stepWsl }
+       Done = { Test-Wsl }; Prepare = $prepareWsl; Run = $stepWsl }
     @{ Group = 'WSL & Ubuntu'
        Title = "$WslDistro, into a folder of your choice"
-       Done = { Test-WslDistro }; Run = $stepDistro }
+       Done = { Test-WslDistro }; Prepare = $prepareDistro; Run = $stepDistro }
     @{ Group = 'Packages in Ubuntu'
        Title = 'Build packages: GCC, CMake, Ninja, Qt 6, libraries, DEB and AppImage tools'
-       Done = { Test-UbuntuPackages $UbuntuSetupPackages }; Run = $stepBuildPackages }
+       Done = { Test-UbuntuPackages $UbuntuSetupPackages }; Prepare = $prepareBuildPackages; Run = $stepBuildPackages }
     @{ Group = 'Packages in Ubuntu'
        Title = 'Analysis tools: Clazy and Valgrind (runs: clazy, valgrind)'
-       Done = { Test-UbuntuAnalysisPackages }; Run = $stepAnalysisPackages }
+       Done = { Test-UbuntuAnalysisPackages }; Prepare = $prepareAnalysisPackages; Run = $stepAnalysisPackages }
     @{ Group = 'Packages in Ubuntu'
        Title = 'Coverage tools: Clang, compiler-rt and LLVM (runs: coverage)'
-       Done = { Test-UbuntuCoveragePackages }; Run = $stepCoveragePackages }
+       Done = { Test-UbuntuCoveragePackages }; Prepare = $prepareCoveragePackages; Run = $stepCoveragePackages }
     @{ Group = 'Verification'
        Title = 'Check GCC (UBSan/ASan, TSan), Clazy, Valgrind and Clang/LLVM'
        Run = $stepCheck }

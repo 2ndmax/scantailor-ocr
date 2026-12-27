@@ -192,11 +192,14 @@ function Get-StepState([hashtable]$Step) {
 
 # The step menu. $Info: lines shown under the title, or a scriptblock that returns them (evaluated
 # each time the menu is shown). $Steps: hashtables with Title, Done (scriptblock: $true/'done',
-# $false/'missing', or a custom state such as 'partial'; left out for a step that only checks)
-# and Run (scriptblock: $true on success). Runs $Selected (numbers,
-# 0 = all) without the menu when it is given. $Extra: hashtables with Key, Title and Run (a
-# scriptblock that returns lines to show), listed after the steps; not part of 0 nor of -Steps.
-function Invoke-StepMenu([string]$Title, [object]$Info, [object[]]$Steps, [int[]]$Selected, [object[]]$Extra = @()) {
+# $false/'missing', or a custom state such as 'partial'; left out for a step that only checks),
+# optional Prepare (scriptblock run up front for multi-step batches; returns $false to cancel or
+# a hashtable with Actions, WingetPackages and Notes) and Run (scriptblock: $true on success).
+# Runs $Selected (numbers, 0 = all) without the menu when it is given. $Extra: hashtables with
+# Key, Title and Run (a scriptblock that returns lines to show), listed after the steps; not part
+# of 0 nor of -Steps.
+function Invoke-StepMenu([string]$Title, [object]$Info, [object[]]$Steps, [int[]]$Selected,
+                         [object[]]$Extra = @(), [switch]$NoBatchConfirm) {
     $runSteps = {
         param([int[]]$Numbers)
         if ($Numbers -contains 0) { $Numbers = 1..$Steps.Count }
@@ -255,7 +258,70 @@ function Invoke-StepMenu([string]$Title, [object]$Info, [object[]]$Steps, [int[]
         }
         $numbers = @($typed -split '[,\s]+' | Where-Object { $_ -match '^\d+$' } | ForEach-Object { [int]$_ })
         if (-not $numbers.Count) { continue }
-        [void](& $runSteps $numbers)
+        $expanded = if ($numbers -contains 0) { @(1..$Steps.Count) } else { $numbers }
+        $bad = @($expanded | Where-Object { $_ -lt 1 -or $_ -gt $Steps.Count })
+        if ($bad.Count) {
+            Write-Host "No step $($bad[0])." -ForegroundColor Yellow
+            continue
+        }
+        if (-not $NoBatchConfirm -and $expanded.Count -gt 1) {
+            $pending = @($expanded | Where-Object { (Get-StepState $Steps[$_ - 1]) -ne 'done' })
+            if ($pending.Count -gt 0) {
+                $plan = @()
+                $wingetPkgs = @()
+                $notes = @()
+                $cancelled = $false
+                foreach ($n in $pending) {
+                    $step = $Steps[$n - 1]
+                    $prep = $null
+                    if ($step.Prepare) {
+                        $prep = & $step.Prepare
+                        if ($prep -is [bool] -and -not $prep) { $cancelled = $true; break }
+                    }
+                    $actions = if ($prep -and $prep.Actions) { @($prep.Actions) } else { @() }
+                    $plan += @{ Number = $n; Title = $step.Title; Actions = $actions }
+                    if ($prep -and $prep.WingetPackages) { $wingetPkgs += @($prep.WingetPackages) }
+                    if ($prep -and $prep.Notes) { $notes += @($prep.Notes) }
+                }
+                if ($cancelled) {
+                    Write-Host 'Batch cancelled.' -ForegroundColor Yellow
+                    continue
+                }
+                $wingetPkgs = @($wingetPkgs | Select-Object -Unique)
+                $notes = @($notes | Select-Object -Unique)
+                Write-Host ''
+                Write-Host 'Planned batch actions:' -ForegroundColor Cyan
+                foreach ($entry in $plan) {
+                    Write-Host "  Step $($entry.Number): $($entry.Title)"
+                    foreach ($a in $entry.Actions) { Write-Host "    - $a" }
+                }
+                if ($wingetPkgs.Count) {
+                    Write-Host ''
+                    Write-Host 'Package licenses accepted automatically for winget in this batch:' -ForegroundColor Yellow
+                    foreach ($pkg in $wingetPkgs) { Write-Host "    - $pkg" }
+                }
+                if ($notes.Count) {
+                    Write-Host ''
+                    Write-Host 'Notes:' -ForegroundColor DarkCyan
+                    foreach ($note in $notes) { Write-Host "    - $note" }
+                }
+                Write-Host ''
+                if (-not (Read-YesNo 'Proceed with all selected steps without further y/n prompts?' $true -AlwaysAsk)) {
+                    Write-Host 'Batch cancelled.' -ForegroundColor Yellow
+                    continue
+                }
+                $script:BatchAutoConfirm = $true
+                $script:AcceptWingetAgreements = ($wingetPkgs.Count -gt 0)
+                try {
+                    [void](& $runSteps $expanded)
+                } finally {
+                    $script:BatchAutoConfirm = $false
+                    $script:AcceptWingetAgreements = $false
+                }
+                continue
+            }
+        }
+        [void](& $runSteps $expanded)
     }
 }
 
@@ -270,6 +336,10 @@ function Get-ToolVersion([string]$Exe, [string]$Arguments = '--version 2>nul') {
 
 # --- winget & uv ------------------------------------------------------------------------------
 
+# Set temporarily by Invoke-StepMenu when the user confirms a multi-step batch summary that
+# explicitly lists the winget packages and their license agreements.
+$AcceptWingetAgreements = $false
+
 # Runs winget directly in the console (so agreements and prompts can be answered) and logs the call.
 function Invoke-Winget {
     param(
@@ -281,7 +351,12 @@ function Invoke-Winget {
     if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
         throw 'winget (App Installer) is not available.'
     }
-    $wingetArgs = @($Subcommand, '--id', $Id, '--exact', '--source', 'winget') + $ExtraArgs
+    $agreementArgs = @()
+    if ($script:AcceptWingetAgreements) {
+        if ($ExtraArgs -notcontains '--accept-source-agreements') { $agreementArgs += '--accept-source-agreements' }
+        if ($ExtraArgs -notcontains '--accept-package-agreements') { $agreementArgs += '--accept-package-agreements' }
+    }
+    $wingetArgs = @($Subcommand, '--id', $Id, '--exact', '--source', 'winget') + $agreementArgs + $ExtraArgs
     Add-LogLine $Log "# $(Get-Stamp) winget $($wingetArgs -join ' ')"
     # Run directly in the console, so the questions of winget can be answered.
     # Out-Host keeps winget stdout out of the function's return pipeline.
@@ -443,7 +518,7 @@ function Set-UvDirs([string]$IfDeclined, [string]$Log) {
     foreach ($dir in $inUse) {
         Write-Host "uv has Pythons or tools in $dir; after this, uv no longer sees them." -ForegroundColor Yellow
     }
-    if (-not (Read-YesNo 'Set them now?' ($inUse.Count -eq 0))) {
+    if (-not (Read-YesNo 'Set them now?' ($inUse.Count -eq 0) -AlwaysAsk:($inUse.Count -gt 0))) {
         Write-Host "Not set. $IfDeclined" -ForegroundColor Yellow
         return $false
     }

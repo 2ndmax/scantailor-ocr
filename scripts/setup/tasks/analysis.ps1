@@ -246,13 +246,38 @@ $stepDebugger = {
     return $true
 }
 
+$prepareComponents = {
+    $missing = @()
+    if (-not (Test-ClangRuntime)) { $missing += $ClangComponent }
+    if (-not (Test-StlAsan)) { $missing += $AsanComponent }
+    if (-not (Test-NetSdk)) { $missing += $NetSdkComponent }
+    if (-not $missing.Count) { return @{} }
+    return @{
+        Actions = @("Add Visual Studio components: $($missing -join ', ')")
+        Notes   = @('Close Visual Studio first; Windows asks for administrator rights.')
+    }
+}
+$prepareCppcheck = {
+    return @{
+        Actions        = @("Install cppcheck via winget into $CppcheckFolder")
+        WingetPackages = @('Cppcheck.Cppcheck (cppcheck)')
+        Notes          = @('Windows asks for administrator rights.')
+    }
+}
+$prepareDebugger = {
+    return @{
+        Actions = @('Open the Windows SDK setup (/modify) to add Debugging Tools for Windows (cdb)')
+        Notes   = @('Step 5 requires manually ticking "Debugging Tools for Windows" in the SDK setup window.')
+    }
+}
+
 $menu = @(
     @{ Group = 'Windows analysis tools'
        Title = 'Visual Studio components: Clang compiler, AddressSanitizer/Fuzzer, .NET 4.8.1 SDK'
-       Done = { (Test-Sanitizers) -and (Test-NetSdk) }; Run = $stepComponents }
+       Done = { (Test-Sanitizers) -and (Test-NetSdk) }; Prepare = $prepareComponents; Run = $stepComponents }
     @{ Group = 'Windows analysis tools'
        Title = "cppcheck, into $CppcheckFolder"
-       Done = { [bool](Find-Cppcheck) }; Run = $stepCppcheck }
+       Done = { [bool](Find-Cppcheck) }; Prepare = $prepareCppcheck; Run = $stepCppcheck }
     @{ Group = 'Windows analysis tools'
        Title = 'EDG C++ front end: opens tasks\edg.ps1'
        Done = { [bool](Get-Cpfe) }; Run = $stepEdg }
@@ -261,7 +286,7 @@ $menu = @(
        Done = { (Test-UbuntuPackages) -and (Test-UbuntuAnalysisPackages) }; Run = $stepWsl }
     @{ Group = 'Windows runtime verification'
        Title = 'Debugger cdb (Application Verifier): opens the Windows SDK setup'
-       Done = { [bool](Find-Cdb) }; Run = $stepDebugger }
+       Done = { [bool](Find-Cdb) }; Prepare = $prepareDebugger; Run = $stepDebugger }
 )
 $extra = @(
     @{ Key = '9'; Title = 'Show which analysis runs are ready and what they still need'; Run = $status }

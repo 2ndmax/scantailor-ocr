@@ -204,12 +204,17 @@ function Get-VcpkgRoot([string]$VcpkgRoot) {
 
 # Set by the scripts: $true when they run without questions (-Steps in the setup, -Yes in the
 # analysis runs); $AssumeYes then answers every question with yes.
+# $BatchAutoConfirm is set temporarily by Invoke-StepMenu during a confirmed interactive multi-step batch.
 $Unattended = $false
 $AssumeYes = $false
+$BatchAutoConfirm = $false
 
 # A yes/no question; Enter takes $Default. Unattended: $Default, or yes with $AssumeYes.
-function Read-YesNo([string]$Question, [bool]$Default) {
+# In a confirmed interactive batch ($BatchAutoConfirm), standard prompts return $true unless
+# -AlwaysAsk is passed (for critical warnings such as low disk space or running applications).
+function Read-YesNo([string]$Question, [bool]$Default, [switch]$AlwaysAsk) {
     if ($Unattended) { return ($AssumeYes -or $Default) }
+    if ($BatchAutoConfirm -and -not $AlwaysAsk) { return $true }
     $hint = if ($Default) { '[Y/n]' } else { '[y/N]' }
     while ($true) {
         $typed = (Read-Host "$Question $hint").Trim().ToLowerInvariant()

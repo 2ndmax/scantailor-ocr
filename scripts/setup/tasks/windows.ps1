@@ -105,7 +105,7 @@ function Confirm-FreeSpace([string]$Path, [int]$NeededGb) {
     Add-LogLine $log "# $(Get-Stamp) Free on $drive`: $freeGb GB, needed: about $NeededGb GB"
     if ($freeGb -ge $NeededGb) { return $true }
     Write-Host "Only $freeGb GB are free on $drive; this needs about $NeededGb GB." -ForegroundColor Yellow
-    return (Read-YesNo 'Continue anyway?' $false)
+    return (Read-YesNo 'Continue anyway?' $false -AlwaysAsk)
 }
 
 # --- Step 1: Visual Studio --------------------------------------------------------------------
@@ -125,8 +125,15 @@ function Get-MissingVsComponents {
     return $missing
 }
 
+$script:PreparedVsEdition = $null
+$script:PreparedDownloadTessdata = $null
+$script:PreparedRunTests = $null
+
 function Install-VisualStudio {
-    $edition = $VsEditions[(Read-Choice 'Which edition of Visual Studio?' ($VsEditions | ForEach-Object { $_.Name }))]
+    $fromBatch = $BatchAutoConfirm -and ($null -ne $script:PreparedVsEdition)
+    $edition = if ($fromBatch) { $script:PreparedVsEdition }
+               else { $VsEditions[(Read-Choice 'Which edition of Visual Studio?' ($VsEditions | ForEach-Object { $_.Name }))] }
+    $script:PreparedVsEdition = $null
     Write-Host "Installs $($edition.Name) into $($edition.Folder), with the C++ tools, the CMake tools"
     Write-Host 'and the Windows 11 SDK. This means accepting the license terms of Microsoft, which winget'
     Write-Host 'and the installer show. Windows asks for administrator rights; the download is several'
@@ -137,7 +144,7 @@ function Install-VisualStudio {
         Write-Host 'https://visualstudio.microsoft.com/vs/community/ as described in BUILDING.md.' -ForegroundColor Yellow
         return $false
     }
-    if (-not (Confirm-FreeSpace $env:ProgramFiles $edition.SizeGb)) { return $false }
+    if (-not $fromBatch -and -not (Confirm-FreeSpace $env:ProgramFiles $edition.SizeGb)) { return $false }
     if (-not (Read-YesNo 'Install now?' $false)) { return $false }
     $adds = (@($edition.Workload) + $VsComponents | ForEach-Object { "--add $_" }) -join ' '
     $override = "--wait --passive --norestart $adds"
@@ -329,7 +336,11 @@ $stepBuild = {
         'eng' = '8280aed0782fe27257a68ea10fe7ef324ca0f8d85bd2fd145d1c2b560bcb66ba'
     }
     $languages = @('deu', 'eng') | Where-Object { -not (Test-Path "$tessdata\$_.traineddata") }
-    if ($languages -and (Read-YesNo 'Download the OCR languages German and English (about 24 MB)?' $true)) {
+    $doTessdata = if (-not $languages) { $false }
+                  elseif ($BatchAutoConfirm -and $null -ne $script:PreparedDownloadTessdata) { [bool]$script:PreparedDownloadTessdata }
+                  else { Read-YesNo 'Download the OCR languages German and English (about 24 MB)?' $true }
+    $script:PreparedDownloadTessdata = $null
+    if ($languages -and $doTessdata) {
         New-Item -ItemType Directory -Force $tessdata | Out-Null
         foreach ($language in $languages) {
             $url = "https://github.com/tesseract-ocr/tessdata_best/raw/$tessdataCommit/$language.traineddata"
@@ -346,23 +357,86 @@ $stepBuild = {
             }
         }
     }
-    if (Read-YesNo 'Run the tests (a few minutes)?' $false) {
+    $doTests = if ($BatchAutoConfirm -and $null -ne $script:PreparedRunTests) { [bool]$script:PreparedRunTests }
+               else { Read-YesNo 'Run the tests (a few minutes)?' $false }
+    $script:PreparedRunTests = $null
+    if ($doTests) {
         if ((Invoke-Shown "ctest --test-dir `"$BuildDir`" --output-on-failure" $log -InVsEnv) -ne 0) { return $false }
     }
     return $true
 }
 
+$prepareVisualStudio = {
+    $missing = @(Get-MissingVsComponents)
+    if (-not $missing.Count) { return @{} }
+    $instance = Get-AnyVsInstance
+    if ($instance) {
+        return @{
+            Actions = @("Add components to Visual Studio ($instance): $($missing -join ', ')")
+            Notes   = @('Close Visual Studio first; Windows asks for administrator rights.')
+        }
+    }
+    $edition = $VsEditions[(Read-Choice 'Which edition of Visual Studio?' ($VsEditions | ForEach-Object { $_.Name }))]
+    if (-not (Confirm-FreeSpace $env:ProgramFiles $edition.SizeGb)) { return $false }
+    $script:PreparedVsEdition = $edition
+    return @{
+        Actions        = @("Install $($edition.Name) into $($edition.Folder) with C++, CMake and Windows 11 SDK")
+        WingetPackages = @("$($edition.Id) (Microsoft Visual Studio license)")
+        Notes          = @('Windows asks for administrator rights; Visual Studio download takes 20 to 60 minutes.')
+    }
+}
+
+$prepareGit = {
+    $missing = @(Get-MissingGitTools)
+    if (-not $missing.Count) { return @{} }
+    return @{
+        Actions        = @("Install via winget: $(($missing | ForEach-Object { "$($_.Name) -> $($_.Folder)" }) -join ', ')")
+        WingetPackages = @($missing | ForEach-Object { "$($_.Id) ($($_.Name))" })
+        Notes          = @('Windows may ask for administrator rights.')
+    }
+}
+
+$prepareVcpkg = {
+    Confirm-VcpkgDir
+    if (-not (Test-Path "$VcpkgDir\installed\x64-windows\share\qtbase") -and
+        -not (Confirm-FreeSpace $VcpkgDir $VcpkgSizeGb)) { return $false }
+    return @{
+        Actions = @("Get/bootstrap vcpkg and build libraries in $VcpkgDir (about $VcpkgSizeGb GB, 1h+ first time)")
+    }
+}
+
+$prepareVcpkgRoot = {
+    Confirm-VcpkgDir
+    return @{
+        Actions = @("Set user environment variable VCPKG_ROOT = $VcpkgDir")
+    }
+}
+
+$prepareBuild = {
+    Confirm-VcpkgDir
+    $tessdata = "$BuildDir\tessdata"
+    $languages = @('deu', 'eng') | Where-Object { -not (Test-Path "$tessdata\$_.traineddata") }
+    $script:PreparedDownloadTessdata = if ($languages) {
+        Read-YesNo 'Download the OCR languages German and English (about 24 MB) after build?' $true -AlwaysAsk
+    } else { $false }
+    $script:PreparedRunTests = Read-YesNo 'Run the tests after build (a few minutes)?' $false -AlwaysAsk
+    $actions = @("Configure and build ScanTailor OCR in $BuildDir")
+    if ($script:PreparedDownloadTessdata) { $actions += 'Download German and English OCR traineddata (SHA-256 verified, ~24 MB)' }
+    if ($script:PreparedRunTests) { $actions += 'Run ctest suite after build' }
+    return @{ Actions = $actions }
+}
+
 $menu = @(
     @{ Title = 'Visual Studio: check, install or add the C++ components'
-       Done = { $Vs -and -not @(Get-MissingVsComponents).Count }; Run = $stepVisualStudio }
+       Done = { $Vs -and -not @(Get-MissingVsComponents).Count }; Prepare = $prepareVisualStudio; Run = $stepVisualStudio }
     @{ Title = 'Git and GitHub CLI: check or install'
-       Done = { -not @(Get-MissingGitTools).Count }; Run = $stepGit }
+       Done = { -not @(Get-MissingGitTools).Count }; Prepare = $prepareGit; Run = $stepGit }
     @{ Title = 'vcpkg: get it and build the libraries (an hour or more the first time)'
-       Done = { Test-Path "$VcpkgDir\installed\x64-windows\share\qtbase" }; Run = $stepVcpkg }
+       Done = { Test-Path "$VcpkgDir\installed\x64-windows\share\qtbase" }; Prepare = $prepareVcpkg; Run = $stepVcpkg }
     @{ Title = 'Set VCPKG_ROOT for your user account'
-       Done = { [Environment]::GetEnvironmentVariable('VCPKG_ROOT', 'User') -eq $VcpkgDir }; Run = $stepVcpkgRoot }
+       Done = { [Environment]::GetEnvironmentVariable('VCPKG_ROOT', 'User') -eq $VcpkgDir }; Prepare = $prepareVcpkgRoot; Run = $stepVcpkgRoot }
     @{ Title = 'Configure and build ScanTailor OCR'
-       Done = { Test-Path "$BuildDir\scantailor-ocr.exe" }; Run = $stepBuild }
+       Done = { Test-Path "$BuildDir\scantailor-ocr.exe" }; Prepare = $prepareBuild; Run = $stepBuild }
 )
 $ok = Invoke-StepMenu 'ScanTailor OCR - set up the build on Windows' {
     "Repository: $Root"

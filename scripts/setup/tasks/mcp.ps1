@@ -161,7 +161,7 @@ function Wait-ClientClosed([string]$Client, [scriptblock]$Filter) {
         if (-not $running.Count) { return $true }
         Write-Host "$Client is running ($(($running | Select-Object -ExpandProperty Name -Unique) -join ', '))." -ForegroundColor Yellow
         Write-Host "Close it first; it would overwrite the change when it saves its settings."
-        if ($Unattended -or -not (Read-YesNo 'Closed now? (no: skip)' $true)) { return $false }
+        if ($Unattended -or -not (Read-YesNo 'Closed now? (no: skip)' $true -AlwaysAsk)) { return $false }
     }
 }
 
@@ -509,15 +509,25 @@ $status = {
     }
 }
 
+$prepareUv = {
+    return @{ Actions = @("Download and install/update uv (SHA-256 verified) into $(Get-UvToolBin)") }
+}
+$prepareUvDirs = {
+    return @{ Actions = @("Set user environment variables UV_PYTHON_INSTALL_DIR and UV_TOOL_DIR under $UvHome") }
+}
+$prepareServer = {
+    return @{ Actions = @("Install Python and MCP server packages from uv.lock into $ServerDir\.venv") }
+}
+
 $menu = @(
     @{ Title = 'The command line tool scantailor-ocr-cli: check'
        Done = { -not (Test-McpCli (Find-McpCli)) }; Run = $stepCli }
     @{ Title = "uv, at least $UvMinVersion`: check or install"
-       Done = { $uv = Find-Uv; $v = Get-ToolVersion $uv; [bool]($v -and ([version]$v -ge [version]$UvMinVersion)) }; Run = $stepUv }
+       Done = { $uv = Find-Uv; $v = Get-ToolVersion $uv; [bool]($v -and ([version]$v -ge [version]$UvMinVersion)) }; Prepare = $prepareUv; Run = $stepUv }
     @{ Title = 'Set UV_PYTHON_INSTALL_DIR and UV_TOOL_DIR for your user account'
-       Done = { Test-UvDirs }; Run = $stepUvDirs }
+       Done = { Test-UvDirs }; Prepare = $prepareUvDirs; Run = $stepUvDirs }
     @{ Title = 'The server: Python and its packages (uv sync)'
-       Done = { Test-Path "$ServerDir\.venv" }; Run = $stepServer }
+       Done = { Test-Path "$ServerDir\.venv" }; Prepare = $prepareServer; Run = $stepServer }
     @{ Title = 'Enter it in Claude Code (optional)'
        Done = { [bool]@(Get-ClaudeCodeEntries).Count }; Run = $stepClaudeCode }
     @{ Title = 'Enter it in Claude Desktop (optional)'

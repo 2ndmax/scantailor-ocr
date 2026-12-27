@@ -189,14 +189,19 @@ $stepRequirements = {
 
 # --- Step 2: sources --------------------------------------------------------------------------
 
+$script:PreparedEdgNewest = $null
+
 $stepSources = {
     if (-not (Get-Command git -ErrorAction SilentlyContinue)) { Write-Host 'Git is missing; see step 1.' -ForegroundColor Red; return $false }
     Confirm-EdgDir
-    $newest = if ($Unattended) { [bool]$Latest } else {
-        (Read-Choice 'Which version of EDG?' @(
-            "the version this setup was tested with ($($EdgCommit.Substring(0, 8)))"
-            "the newest one (branch $EdgBranch; not tested with this setup)")) -eq 1
-    }
+    $newest = if ($Unattended) { [bool]$Latest }
+              elseif ($BatchAutoConfirm -and $null -ne $script:PreparedEdgNewest) { [bool]$script:PreparedEdgNewest }
+              else {
+                  (Read-Choice 'Which version of EDG?' @(
+                      "the version this setup was tested with ($($EdgCommit.Substring(0, 8)))"
+                      "the newest one (branch $EdgBranch; not tested with this setup)")) -eq 1
+              }
+    $script:PreparedEdgNewest = $null
     if (-not (Test-Path $EdgDir)) {
         if ((Invoke-Shown "git clone --filter=blob:none $EdgUrl `"$EdgDir`"" $log) -ne 0) { return $false }
         if (-not $newest -and (Invoke-Shown "git -C `"$EdgDir`" checkout -q $EdgCommit" $log) -ne 0) { return $false }
@@ -283,15 +288,32 @@ $stepCheck = {
     return $true
 }
 
+$prepareSources = {
+    Confirm-EdgDir
+    $script:PreparedEdgNewest = ((Read-Choice 'Which version of EDG?' @(
+        "the version this setup was tested with ($($EdgCommit.Substring(0, 8)))"
+        "the newest one (branch $EdgBranch; not tested with this setup)")) -eq 1)
+    $ver = if ($script:PreparedEdgNewest) { "branch $EdgBranch (newest)" } else { "commit $($EdgCommit.Substring(0, 8))" }
+    return @{ Actions = @("Clone/checkout EDG ($ver) into $EdgDir and SoftFloat into $SoftFloatDir") }
+}
+$prepareBuild = {
+    Confirm-EdgDir
+    return @{ Actions = @("Build SoftFloat and EDG (windows-msvc-release) in $EdgDir") }
+}
+$prepareEdgRoot = {
+    Confirm-EdgDir -EdgOnly
+    return @{ Actions = @("Set user environment variable EDG_ROOT = $EdgDir") }
+}
+
 $menu = @(
     @{ Title = 'Check the requirements (Visual Studio, .NET Framework 4.8.1 SDK, Python, Git)'
        Done = { $Vs -and (Find-Mscoree) -and (Get-Command git -ErrorAction SilentlyContinue) }; Run = $stepRequirements }
     @{ Title = 'Get EDG and SoftFloat'
-       Done = { (Test-Path $EdgDir) -and (Test-Path $SoftFloatDir) }; Run = $stepSources }
+       Done = { (Test-Path $EdgDir) -and (Test-Path $SoftFloatDir) }; Prepare = $prepareSources; Run = $stepSources }
     @{ Title = 'Build SoftFloat and EDG'
-       Done = { Test-Path $Cpfe }; Run = $stepBuild }
+       Done = { Test-Path $Cpfe }; Prepare = $prepareBuild; Run = $stepBuild }
     @{ Title = 'Set EDG_ROOT for your user account'
-       Done = { [Environment]::GetEnvironmentVariable('EDG_ROOT', 'User') -eq $EdgDir }; Run = $stepEdgRoot }
+       Done = { [Environment]::GetEnvironmentVariable('EDG_ROOT', 'User') -eq $EdgDir }; Prepare = $prepareEdgRoot; Run = $stepEdgRoot }
     @{ Title = 'Check the front end with a small test file'
        Run = $stepCheck }
 )

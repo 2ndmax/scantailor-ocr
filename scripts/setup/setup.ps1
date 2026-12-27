@@ -169,5 +169,5 @@ $menu = @(
        Run   = { Invoke-SubSetup $targets.mcp } }
 )
 
-$ok = Invoke-StepMenu 'ScanTailor OCR - Setup' $status $menu @()
+$ok = Invoke-StepMenu 'ScanTailor OCR - Setup' $status $menu @() -NoBatchConfirm
 if ($ok) { exit 0 } else { exit 1 }
