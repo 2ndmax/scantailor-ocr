@@ -30,6 +30,7 @@
 #include <filters/output/ColorModeDetection.h>
 #include <filters/output/ColorParams.h>
 #include <filters/output/FillColorProperty.h>
+#include <filters/output/OutputFileParams.h>
 #include <filters/output/OutputFiles.h>
 #include <filters/output/OutputGeometry.h>
 #include <filters/output/OutputImageCache.h>
@@ -61,14 +62,18 @@
 
 #include <Zone.h>
 #include <ZoneSet.h>
+#include <QDateTime>
 #include <QDir>
+#include <QDomDocument>
 #include <QFile>
 #include <QFileInfo>
 #include <QImage>
 #include <QPainter>
 #include <QTemporaryDir>
+#include <QTemporaryFile>
 #include <boost/test/unit_test.hpp>
 #include <cmath>
+#include <future>
 #include <memory>
 #include <vector>
 
@@ -155,6 +160,33 @@ ProjectSession createSession(const QTemporaryDir& dir, const std::vector<ImageFi
 }  // namespace
 
 BOOST_AUTO_TEST_SUITE(CachePipelineTestSuite)
+
+BOOST_AUTO_TEST_CASE(parallel_output_timestamps_preserve_epoch_units) {
+  QTemporaryFile file;
+  BOOST_REQUIRE(file.open());
+  file.close();
+  const QString path = file.fileName();
+  const QDateTime expected = QFileInfo(path).lastModified();
+  BOOST_REQUIRE(expected.isValid());
+
+  const qint64 ms = expected.toMSecsSinceEpoch();
+  const QString seconds = QString::number(expected.toSecsSinceEpoch());
+  const auto checkTimes = [path, ms, seconds] {
+    for (int i = 0; i < 32; ++i) {
+      const output::OutputFileParams params{QFileInfo(path)};
+      QDomDocument doc;
+      const auto xml = params.toXml(doc, "file");
+      const auto stamp = output::OutputImageCache::FileStamp::fromPath(path);
+      if (!stamp || stamp->mtimeMs != ms || xml.attribute("mtime") != seconds) {
+        return false;
+      }
+    }
+    return true;
+  };
+  auto worker = std::async(std::launch::async, checkTimes);
+  BOOST_CHECK(checkTimes());
+  BOOST_CHECK(worker.get());
+}
 
 BOOST_AUTO_TEST_CASE(all_six_stages_valid_thumbnails_and_transforms) {
   QTemporaryDir dir;

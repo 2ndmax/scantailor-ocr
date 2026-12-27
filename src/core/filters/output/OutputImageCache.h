@@ -19,6 +19,7 @@
 #include <utility>
 #include <vector>
 
+#include "OutputFileParams.h"
 #include "OutputImageParams.h"
 #include "OutputRenderPlan.h"
 #include "OutputZoneOps.h"
@@ -52,7 +53,7 @@ class OutputImageCache {
       if (!info.exists() || !info.isFile()) {
         return std::nullopt;
       }
-      return FileStamp{info.filePath(), info.size(), info.lastModified().toMSecsSinceEpoch()};
+      return FileStamp{info.filePath(), info.size(), fileModificationTime(info).toMSecsSinceEpoch()};
     }
   };
 

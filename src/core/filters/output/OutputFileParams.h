@@ -7,11 +7,14 @@
 #include <QtGlobal>
 #include <ctime>
 
+class QDateTime;
 class QDomDocument;
 class QDomElement;
 class QFileInfo;
 
 namespace output {
+QDateTime fileModificationTime(const QFileInfo& info);
+
 /**
  * \brief Parameters of the output file used to determine if it has changed.
  */
