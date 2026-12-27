@@ -9,14 +9,11 @@
 #include <QPaintDevice>
 #include <QPainter>
 #include <algorithm>
-#include <cassert>
 #include <cmath>
 
 using namespace imageproc;
 
-BubbleAnimation::BubbleAnimation(const int numBubbles) : m_numBubbles(std::max(1, numBubbles)), m_curFrame(0) {
-  assert(numBubbles > 0);
-}
+BubbleAnimation::BubbleAnimation(const int numBubbles) : m_numBubbles(std::max(1, numBubbles)), m_curFrame(0) {}
 
 bool BubbleAnimation::nextFrame(const QColor& headColor, const QColor& tailColor, QPaintDevice* pd, QRectF rect) {
   if (!pd) {
