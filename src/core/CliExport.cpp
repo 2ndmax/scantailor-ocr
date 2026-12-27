@@ -11,6 +11,7 @@
 #include <QObject>
 #include <QTextStream>
 #include <algorithm>
+#include <filesystem>
 #include <map>
 #include <utility>
 #include <vector>
@@ -117,11 +118,11 @@ bool setUpOcr(const ProcessingOptions& project, ExportOptions* options, QTextStr
 }
 
 QString normalizedPathKey(const QString& path) {
+  // Resolve links in the existing prefix even when the export target does not exist yet.
   const QFileInfo info(path);
-  QString resolved = info.canonicalFilePath();
-  if (resolved.isEmpty()) {
-    resolved = QDir::cleanPath(info.absoluteFilePath());
-  }
+  std::error_code error;
+  const auto canonical = std::filesystem::weakly_canonical(info.filesystemAbsoluteFilePath(), error);
+  const QString resolved = error ? QDir::cleanPath(info.absoluteFilePath()) : QFileInfo(canonical).filePath();
 #ifdef Q_OS_WIN
   return resolved.toLower();
 #else

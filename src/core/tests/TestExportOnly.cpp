@@ -19,6 +19,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QProcess>
 #include <QRegularExpression>
 #include <QTemporaryDir>
 #include <QTextStream>
@@ -523,6 +524,49 @@ BOOST_AUTO_TEST_CASE(test_no_recomputation_exports_existing_tiff_verbatim) {
   const QByteArray pdfBytes = readFileBytes(QDir(exportDir).filePath("verbatim.pdf"));
   BOOST_CHECK(pdfBytes.contains("/Width 73"));
   BOOST_CHECK(pdfBytes.contains("/Height 111"));
+}
+
+BOOST_AUTO_TEST_CASE(test_missing_export_targets_below_linked_directory) {
+  QTemporaryDir dir;
+  BOOST_REQUIRE(dir.isValid());
+  const QString input = dir.filePath("input");
+  BOOST_REQUIRE(QDir().mkpath(input));
+  BOOST_REQUIRE(makePageImage().save(dir.filePath("input/page1.png"), "PNG"));
+  const QString project = dir.filePath("book.ScanTailor");
+  runProjectToOutput(input, project);
+  setPdfTextLayer(project, false);
+
+  // Model a temporary directory reached through an alias, as with /var on macOS.
+#ifdef Q_OS_WIN
+  QProcess junction;
+  junction.setWorkingDirectory(dir.path());
+  junction.start(QStringLiteral("cmd.exe"), {"/d", "/c", "mklink", "/J", "alias", "input"});
+  BOOST_REQUIRE(junction.waitForFinished());
+  BOOST_REQUIRE_MESSAGE(junction.exitCode() == 0, junction.readAllStandardError().constData());
+#else
+  BOOST_REQUIRE(QFile::link(input, dir.filePath("alias")));
+#endif
+  BOOST_REQUIRE(QDir().mkpath(dir.filePath("input/out/cache")));
+  BOOST_REQUIRE(QDir().mkpath(dir.filePath("input/book_alto")));
+  const DirSnapshot before = snapshotTree(input);
+  QString out;
+  QString err;
+  QTextStream outStream(&out);
+  QTextStream errStream(&err);
+  const std::atomic<bool> cancel{false};
+  CommandLineRun::ExportOnlyOptions opts;
+  opts.projectFile = project;
+  opts.exportDir = dir.filePath("alias/out/cache");
+  opts.exportName = QStringLiteral("book");
+  opts.formats = QStringLiteral("pdf");
+  opts.overwrite = true;
+  BOOST_CHECK_EQUAL(CommandLineRun::exportOnly(opts, outStream, errStream, cancel), CommandLineRun::USAGE_ERROR);
+
+  opts.exportDir = input;
+  opts.formats = QStringLiteral("alto");
+  opts.reportFile = dir.filePath("alias/book_alto/report.json");
+  BOOST_CHECK_EQUAL(CommandLineRun::exportOnly(opts, outStream, errStream, cancel), CommandLineRun::USAGE_ERROR);
+  BOOST_CHECK(before == snapshotTree(input));
 }
 
 BOOST_AUTO_TEST_CASE(test_collisions_and_protected_targets) {
