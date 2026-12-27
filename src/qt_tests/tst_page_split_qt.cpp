@@ -6,9 +6,9 @@
 #include <FilterUiInterface.h>
 #include <IncompleteThumbnail.h>
 #include <PageSequence.h>
+#include <core/gui/IconPack.h>
 #include <core/gui/IconProvider.h>
 #include <core/gui/OverlayStyle.h>
-#include <core/gui/StyledIconPack.h>
 #include <filters/page_split/Dependencies.h>
 #include <filters/page_split/PageLayout.h>
 #include <filters/page_split/Params.h>
@@ -309,10 +309,17 @@ void TestPageSplitQt::testCutterHandleDragWhileZoomedDoesNotInvertLimits() {
 }
 
 void TestPageSplitQt::testUnremoveButtonDisabledOutsideTwoPages() {
-  struct ScopedIconPack {
-    ScopedIconPack() { IconProvider::getInstance().setIconPack(StyledIconPack::createDefault()); }
-    ~ScopedIconPack() { IconProvider::getInstance().setIconPack(nullptr); }
-  } scopedIconPack;
+  struct StubIconPack final : IconPack {
+    QIcon getIcon(const QString&) const override {
+      QPixmap pm(128, 128);
+      pm.fill(Qt::red);
+      return QIcon(pm);
+    }
+    void mergeWith(std::unique_ptr<IconPack>) override {}
+  };
+  IconProvider iconProvider;
+  iconProvider.setIconPack(std::make_unique<StubIconPack>());
+  const IconProvider::ScopedOverride scopedIcons(iconProvider);
 
   filter_ui_checks::OnePageProject one;
   QVERIFY(one.isValid());
@@ -329,31 +336,47 @@ void TestPageSplitQt::testUnremoveButtonDisabledOutsideTwoPages() {
   view.resize(400, 400);
   view.show();
   QVERIFY(QTest::qWaitForWindowExposed(&view));
+  QCoreApplication::processEvents();
 
   int thumbCount = 0;
   QObject::connect(&view, &ImageView::invalidateThumbnail, [&](const PageInfo&) { ++thumbCount; });
+
+  const QPointF leftCenter = view.virtualToWidget().map(QPointF(50.0, 100.0));
+  InteractionState& state = view.interactionState();
+  const auto clickAt = [&](const QPointF& pos) {
+    state.resetProximity();
+    view.rootInteractionHandler().proximityUpdate(pos, state);
+    QMouseEvent press(QEvent::MouseButtonPress, pos, pos, Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+    press.ignore();
+    view.rootInteractionHandler().mousePressEvent(&press, state);
+    const bool accepted = press.isAccepted();
+    QMouseEvent release(QEvent::MouseButtonRelease, pos, pos, Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+    release.ignore();
+    view.rootInteractionHandler().mouseReleaseEvent(&release, state);
+    return accepted;
+  };
 
   PageLayout uncutLayout(twoPagesLayout);
   uncutLayout.setType(PageLayout::SINGLE_PAGE_UNCUT);
   view.pageLayoutSetExternally(uncutLayout);
 
-  InteractionState state;
-  view.rootInteractionHandler().proximityUpdate(QPointF(0.0, 0.0), state);
-  QMouseEvent pressAtOrigin(QEvent::MouseButtonPress, QPointF(0.0, 0.0), QPointF(0.0, 0.0), Qt::LeftButton,
-                            Qt::LeftButton, Qt::NoModifier);
-  pressAtOrigin.ignore();
-  view.rootInteractionHandler().mousePressEvent(&pressAtOrigin, state);
+  QVERIFY(!clickAt(QPointF(0.0, 0.0)));
+  QVERIFY(!state.captured());
   QCOMPARE(thumbCount, 0);
-  QVERIFY(!pressAtOrigin.isAccepted());
+
+  QVERIFY(!clickAt(leftCenter));
+  QVERIFY(!state.captured());
+  QCOMPARE(thumbCount, 0);
 
   // Returning to TWO_PAGES restores the unremove button at the removed left page center.
+  // InteractionHandler::ScopedClearAcceptance resets follower acceptance on return, so
+  // check the notification count and that a second click does not fire again.
   view.pageLayoutSetExternally(twoPagesLayout);
-  const QPointF leftCenter = view.virtualToWidget().map(QPointF(50.0, 100.0));
-  InteractionState twoPageState;
-  view.rootInteractionHandler().proximityUpdate(leftCenter, twoPageState);
-  QMouseEvent pressOnButton(QEvent::MouseButtonPress, leftCenter, leftCenter, Qt::LeftButton, Qt::LeftButton,
-                            Qt::NoModifier);
-  pressOnButton.ignore();
-  view.rootInteractionHandler().mousePressEvent(&pressOnButton, twoPageState);
+  clickAt(leftCenter);
+  QVERIFY(!state.captured());
+  QCOMPARE(thumbCount, 1);
+
+  clickAt(leftCenter);
+  QVERIFY(!state.captured());
   QCOMPARE(thumbCount, 1);
 }
