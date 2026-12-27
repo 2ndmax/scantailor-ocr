@@ -265,7 +265,8 @@ function Invoke-Winget {
     $wingetArgs = @($Subcommand, '--id', $Id, '--exact', '--source', 'winget') + $ExtraArgs
     Add-LogLine $Log "# $(Get-Stamp) winget $($wingetArgs -join ' ')"
     # Run directly in the console, so the questions of winget can be answered.
-    & winget @wingetArgs
+    # Out-Host keeps winget stdout out of the function's return pipeline.
+    & winget @wingetArgs | Out-Host
     $rc = $LASTEXITCODE
     Add-LogLine $Log "# Exit code: $rc"
     return $rc

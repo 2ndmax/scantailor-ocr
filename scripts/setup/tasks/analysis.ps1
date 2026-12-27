@@ -168,7 +168,11 @@ $stepCppcheck = {
         return $false
     }
     if (-not (Read-YesNo 'Install now?' $false)) { return $false }
-    [void](Invoke-Winget -Subcommand 'install' -Id 'Cppcheck.Cppcheck' -Log $log)
+    $rc = Invoke-Winget -Subcommand 'install' -Id 'Cppcheck.Cppcheck' -Log $log
+    if ($rc -ne 0) {
+        Write-Host "Installing cppcheck failed (winget exit code $rc)." -ForegroundColor Red
+        return $false
+    }
     $found = Find-Cppcheck
     if (-not $found) { Write-Host "cppcheck is not in $CppcheckFolder." -ForegroundColor Red; return $false }
     Write-Host "cppcheck: $found"

@@ -156,7 +156,9 @@ $stepVisualStudio = {
         Find-VisualStudio
         $missing = @(Get-MissingVsComponents)
         if ($missing.Count) {
-            Write-Host "Still missing: $($missing -join ', ')" -ForegroundColor Red
+            $msg = "Still missing: $($missing -join ', ')"
+            Add-LogLine $log "# $msg"
+            Write-Host $msg -ForegroundColor Red
             return $false
         }
         Write-Host "Visual Studio with the C++ tools: $Vs"

@@ -212,12 +212,16 @@ $stepGraphviz = {
     if (-not (Read-YesNo 'Install now?' $false)) { return $true }
     # winget updates an installed Graphviz to the newest; --force lets it change to the tested version.
     $extraArgs = if (-not $newest) { @('--version', $GraphvizVersion, '--force') } else { @() }
-    [void](Invoke-Winget -Subcommand 'install' -Id $GraphvizId -ExtraArgs $extraArgs -Log $log)
+    $rc = Invoke-Winget -Subcommand 'install' -Id $GraphvizId -ExtraArgs $extraArgs -Log $log
     Update-Path
     $found = Find-Graphviz
     $version = Get-ToolVersion $found '-V 2>&1'
     if (-not $found -or (-not $newest -and $version -ne $GraphvizVersion)) {
-        Write-Host "Graphviz $which is not in $env:ProgramFiles\Graphviz (found: '$version')." -ForegroundColor Red
+        if ($rc -ne 0) {
+            Write-Host "Installing Graphviz failed (winget exit code $rc)." -ForegroundColor Red
+        } else {
+            Write-Host "Graphviz $which is not in $env:ProgramFiles\Graphviz (found: '$version')." -ForegroundColor Red
+        }
         return $false
     }
     Write-Host "Graphviz $version`: $found"
