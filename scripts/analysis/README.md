@@ -344,6 +344,23 @@ host must allow nested virtualization for WSL 2.
 Runs the GCC ThreadSanitizer build through CTest to find data races and lock-order
 problems. Inspect `13-tsan-tests.log` for the thread stacks.
 
+Ubuntu 26.04's GCC runtime misses the `pthread_clockjoin_np` calls used by Qt.
+Reusing a thread ID can then abort TSan in `ThreadRegistry`. Run 13 builds
+`wsl/support/tsan_clockjoin_shim.c` without instrumentation and sets `LD_PRELOAD`
+only for the checks, CTest and their child processes. The helper uses intercepted
+join functions and delegates to a native interceptor when available. Translating
+monotonic deadlines to wall time means a clock adjustment can change a timeout.
+
+Even with `-SkipBuild`, the script rebuilds the helper and an instrumented probe.
+It checks repeated joins, then requires a data race report from the probe and
+exit code 66. The expected report stays out of the analysis results. A failed
+check stops the run before CTest and writes `13-tsan-check-failure.txt` in the
+results directory.
+
+When GCC's runtime includes the [upstream fix](https://github.com/llvm/llvm-project/commit/60cd43d2cecff2b9ca9bf6c45bccadb878f545d7),
+repeat both checks and the full suite without the preload. Once verified, remove
+the helper and its build step, keeping the runtime checks.
+
 ### 14 – Clazy
 
 Checks Qt usage with `level0,level1`. Choose `-Level2` for additional diagnostics or
