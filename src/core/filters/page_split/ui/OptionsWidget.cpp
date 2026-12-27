@@ -63,32 +63,41 @@ void OptionsWidget::layoutTypeChosen(const LayoutType lt) {
   m_pages->setLayoutTypeFor(m_pageId.imageId(),
                             lt == TWO_PAGES ? ProjectPages::TWO_PAGE_LAYOUT : ProjectPages::ONE_PAGE_LAYOUT);
 
+  const auto requestDetection = [&] {
+    m_settings->updatePage(m_pageId.imageId(), update);
+    emit reloadRequested();
+  };
+
   // While the page is still being processed, its split line isn't known yet,
   // so only the page type is stored and the page is processed again.
   // The same from "page plus offcut" to "two pages": neither cut of that layout is a
   // split line (one may be the image edge), so the split line is detected anew.
-  const bool needsDetection
-      = !m_params || lt == PAGE_PLUS_OFFCUT
-        || (lt == TWO_PAGES
-            && (m_params->pageLayout().type() == PageLayout::SINGLE_PAGE_CUT
-                || m_params->pageLayout().cutterLine(0).length() <= 1e-9 || m_params->splitLineMode() == MODE_AUTO));
-  if (needsDetection) {
-    m_settings->updatePage(m_pageId.imageId(), update);
-    emit reloadRequested();
-  } else {
-    assert(lt == SINGLE_PAGE_UNCUT || lt == TWO_PAGES);
-    PageLayout newLayout(m_params->pageLayout());
-    newLayout.setType(lt == TWO_PAGES ? PageLayout::TWO_PAGES : PageLayout::SINGLE_PAGE_UNCUT);
-    Dependencies newDeps(m_params->dependencies());
-    newDeps.setLayoutType(lt);
-    m_params->setPageLayout(newLayout);
-    m_params->setDependencies(newDeps);
-    update.setParams(*m_params);
-    m_settings->updatePage(m_pageId.imageId(), update);
-
-    emit pageLayoutSetLocally(newLayout);
-    emit invalidateThumbnail(m_pageId);
+  if (!m_params || lt == PAGE_PLUS_OFFCUT
+      || (lt == TWO_PAGES
+          && (m_params->pageLayout().type() == PageLayout::SINGLE_PAGE_CUT
+              || m_params->splitLineMode() == MODE_AUTO))) {
+    requestDetection();
+    return;
   }
+
+  assert(lt == SINGLE_PAGE_UNCUT || lt == TWO_PAGES);
+  PageLayout newLayout(m_params->pageLayout());
+  newLayout.setType(lt == TWO_PAGES ? PageLayout::TWO_PAGES : PageLayout::SINGLE_PAGE_UNCUT);
+  // An uncut layout has no active cutter, but may retain a manual split until saved.
+  if (lt == TWO_PAGES && newLayout.cutterLine(0).length() <= 1e-9) {
+    requestDetection();
+    return;
+  }
+
+  Dependencies newDeps(m_params->dependencies());
+  newDeps.setLayoutType(lt);
+  m_params->setPageLayout(newLayout);
+  m_params->setDependencies(newDeps);
+  update.setParams(*m_params);
+  m_settings->updatePage(m_pageId.imageId(), update);
+
+  emit pageLayoutSetLocally(newLayout);
+  emit invalidateThumbnail(m_pageId);
 }
 
 void OptionsWidget::showApplyDialog() {

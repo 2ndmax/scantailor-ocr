@@ -224,7 +224,10 @@ void TestPageSplitQt::testReloadsWhenSwitchingFromUncutWithMissingCutter() {
     const Params reloaded(params.toXml(doc, "params"));
     uncutAfterXml = reloaded.pageLayout();
   }
-  QVERIFY(uncutAfterXml.cutterLine(0).isNull());
+  QCOMPARE(uncutAfterXml.numCutters(), 0);
+  PageLayout restoredSplit = uncutAfterXml;
+  restoredSplit.setType(PageLayout::TWO_PAGES);
+  QVERIFY(restoredSplit.cutterLine(0).isNull());
 
   const auto manualLayout = [&](const PageLayout& layout, LayoutType type) {
     panel.preUpdateUI(page.id());
@@ -255,6 +258,14 @@ void TestPageSplitQt::testReloadsWhenSwitchingFromUncutWithMissingCutter() {
   QDomDocument depsDoc;
   const QDomElement depsEl = localRecord.params()->dependencies().toXml(depsDoc, "deps");
   QCOMPARE(depsEl.namedItem("layoutType").toElement().text(), layoutTypeToString(SINGLE_PAGE_UNCUT));
+
+  // Without an XML round trip, switching back should reuse the manual split line.
+  twoPagesBtn->click();
+  QCOMPARE(reloadSpy.count(), 0);
+  const auto restored = settings->getPageRecord(page.id().imageId());
+  QVERIFY(restored.params());
+  QCOMPARE(restored.params()->pageLayout().type(), PageLayout::TWO_PAGES);
+  QCOMPARE(restored.params()->pageLayout().cutterLine(0), QLineF(100, 0, 100, 300));
 }
 
 void TestPageSplitQt::testCutterHandleDragWhileZoomedDoesNotInvertLimits() {
