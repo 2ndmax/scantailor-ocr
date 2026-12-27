@@ -1046,16 +1046,32 @@ void TestUxQt::testZoneInteractionsFixes() {
     zones.removeZone(quad);
   }
 
-  // P5-18: ZoneDefaultInteraction remains safe under captured state.
+  // P5-18: Painting during capture must ignore the previously hovered vertex.
   {
     auto quad = makeQuad();
     zones.addZone(quad);
     ZoneDefaultInteraction def(ctx);
     InteractionState state;
+    const auto paintZones = [&] {
+      QImage canvas(view.size(), QImage::Format_ARGB32_Premultiplied);
+      canvas.fill(Qt::transparent);
+      QPainter painter(&canvas);
+      def.paint(painter, state);
+      painter.end();
+      return canvas;
+    };
+    def.proximityUpdate(view.imageToWidget().map(QPointF(120, 120)), state);
+    const QImage hovered = paintZones();
     InteractionState::Captor cap;
     state.capture(cap);
-    const QPointF v0Widget = view.imageToWidget().map(QPointF(20, 20));
-    def.proximityUpdate(v0Widget, state);
+    // ImageViewBase clears proximity before painting and skips the update during capture.
+    state.resetProximity();
+    const QImage captured = paintZones();
+    QVERIFY(captured != hovered);
+    QImage blank(captured.size(), captured.format());
+    blank.fill(Qt::transparent);
+    QVERIFY(captured != blank);
+    QVERIFY(state.capturedBy(cap));
     QCOMPARE(std::distance(zones.begin(), zones.end()), std::ptrdiff_t(1));
   }
 }
