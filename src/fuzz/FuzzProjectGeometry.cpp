@@ -57,7 +57,6 @@
 #include "filters/page_layout/Settings.h"
 #include "filters/page_layout/Utils.h"
 #include "filters/page_split/Dependencies.h"
-#include "filters/page_split/PageLayoutAdapter.h"
 #include "filters/page_split/Settings.h"
 #include "filters/page_split/Utils.h"
 #include "filters/select_content/Params.h"
@@ -170,23 +169,13 @@ void selectContentBoxes(const select_content::Params& params,
 // As page_split::Task::process() with stored parameters.
 void splitPage(const Steps& steps, const PageInfo& page, ImageTransformation& xform) {
   const page_split::Settings::Record record = steps.pageSplit.getPageRecord(page.imageId());
-  const page_split::Params* params = record.params();
-  // Without a usable split line the task finds one on the image.
-  if (!params || !page_split::Utils::everyPageHasArea(params->pageLayout(), xform)) {
-    return;
-  }
   const page_split::Dependencies deps(xform.origRect().size().toSize(), xform.preRotation(), xform.origPreCropArea(),
                                       record.combinedLayoutType());
-  page_split::PageLayout layout;
-  if (deps.compatibleWith(*params)) {
-    layout = params->pageLayout();
-    page_split::PageLayoutAdapter::correctPageLayoutType(&layout);
-  } else if (record.combinedLayoutType() != page_split::AUTO_LAYOUT_TYPE) {
-    layout = page_split::PageLayoutAdapter::adaptPageLayout(params->pageLayout(), xform.resultingRect());
-  } else {
-    return;
+  const auto stored = page_split::Utils::resolveStoredLayout(record, deps, xform);
+  // Detection needs image pixels, which a project file alone cannot supply.
+  if (stored.layout) {
+    page_split::Utils::applyPageSplit(xform, *stored.layout, page.id().subPage());
   }
-  page_split::Utils::applyPageSplit(xform, layout, page.id().subPage());
 }
 
 void processPage(Steps& steps, const PageInfo& page) {
