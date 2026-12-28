@@ -487,7 +487,8 @@ The application version and project file versions are defined in [version.h.in](
   99999 mm, coordinates up to 10⁷ (NaN and infinity become 0), and a posterization level outside
   2 to 255 becomes 4. Filter radii above their field and binarization deltas and strengths far
   outside it give the default. A stored split line that leaves a page no area is found again on the image
-  instead of failing in *Output*.
+  instead of failing in *Output*. If a damaged project file stores a two-page outline with
+  missing corners or no area, *Split Pages* finds the split line again and keeps both pages.
 * **Security hardening:** opening a project that references network (UNC) paths warns first (GUI
   confirmation and CLI stderr warning); project files, `--apply` JSON inputs and profiles enforce
   size limits, and profile names and project `<file name>` attributes reject traversal and
