@@ -4,12 +4,19 @@ Start the Windows menu from the repository root with `.\scripts\analysis\run.ps1
 It shows each tool's readiness, the last log time and the options for individual runs.
 Runs 12–17 start in PowerShell and build inside Ubuntu 26.04 on WSL.
 
-* Choose a number or a list such as `01,02,03`. Multiple selections use the defaults.
+* Choose a number or a list such as `02,09,14,15`.
 * `W` runs ready Windows static checks (01–07), `L` runs ready WSL checks (12–17),
   `M` merges existing results and `Q` quits.
+* For a list or a menu group, choose the clang-tidy and Clazy checks, fuzz targets
+  and minutes per target, and Valgrind mode for the selected runs up front.
+  Enter accepts the displayed default. Review the plan and confirm once to start
+  all runs. Pressing `Q` during selection or declining the plan cancels the entire
+  batch before the first run. The summary names failed runs even if the last one
+  succeeded. Open fuzz findings alone do not count as a technical failure.
 * For automation use script names without the extension with `-Run`. The `-Group` values
   are `windows-static`, `windows-runtime` (08–11), `windows`, `wsl` and `all`. A named
   group selects all its entries, including ones whose prerequisites are missing.
+  Use `-Yes` to accept defaults without prompts.
 
 ```powershell
 .\scripts\analysis\run.ps1 -Run msvc-analyze,clang-tidy -Merge -Yes
@@ -354,7 +361,8 @@ join functions and delegates to a native interceptor when available. Translating
 monotonic deadlines to wall time means a clock adjustment can change a timeout.
 
 Even with `-SkipBuild`, the script rebuilds the helper and an instrumented probe.
-It checks repeated joins, then requires a data race report from the probe and
+It checks repeated joins, then uses a relaxed atomic flag to let the worker
+write first without synchronizing the conflicting accesses. It requires a data race report and
 exit code 66. The expected report stays out of the analysis results. A failed
 check stops the run before CTest and writes `13-tsan-check-failure.txt` in the
 results directory.
@@ -372,7 +380,10 @@ pass a custom list with `-Checks` to `wsl\clazy.ps1`.
 
 Checks memory accesses and leaks. Run `wsl\valgrind.ps1` with `-TrackOrigins` to
 trace uninitialized values or `-IncludeQtTests` to include the offscreen Qt tests.
-The merge script reads the XML reports under `15-valgrind\`.
+Memcheck reports definite, indirect and possible leaks in the XML files under
+`15-valgrind\`. All three kinds count toward exit code 42. The merge script
+lists test programs with nonzero exit codes under "Timed out or failed" in
+`findings.md`, even when the command failed before writing XML.
 
 ### 16 – LLVM coverage
 
