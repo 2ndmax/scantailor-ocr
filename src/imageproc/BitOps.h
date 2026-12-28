@@ -17,11 +17,12 @@ int countNonZeroBits(T val) {
   const U u = static_cast<U>(val);
   if constexpr (sizeof(U) == 1)
     return static_cast<int>(qPopulationCount(static_cast<quint8>(u)));
-  if constexpr (sizeof(U) == 2)
+  else if constexpr (sizeof(U) == 2)
     return static_cast<int>(qPopulationCount(static_cast<quint16>(u)));
-  if constexpr (sizeof(U) == 4)
+  else if constexpr (sizeof(U) == 4)
     return static_cast<int>(qPopulationCount(static_cast<quint32>(u)));
-  return static_cast<int>(qPopulationCount(static_cast<quint64>(u)));
+  else
+    return static_cast<int>(qPopulationCount(static_cast<quint64>(u)));
 }
 
 template <typename T>
@@ -46,11 +47,12 @@ int countMostSignificantZeroes(T val) {
   const U u = static_cast<U>(val);
   if constexpr (sizeof(U) == 1)
     return static_cast<int>(qCountLeadingZeroBits(static_cast<quint8>(u)));
-  if constexpr (sizeof(U) == 2)
+  else if constexpr (sizeof(U) == 2)
     return static_cast<int>(qCountLeadingZeroBits(static_cast<quint16>(u)));
-  if constexpr (sizeof(U) == 4)
+  else if constexpr (sizeof(U) == 4)
     return static_cast<int>(qCountLeadingZeroBits(static_cast<quint32>(u)));
-  return static_cast<int>(qCountLeadingZeroBits(static_cast<quint64>(u)));
+  else
+    return static_cast<int>(qCountLeadingZeroBits(static_cast<quint64>(u)));
 }
 
 template <typename T>
@@ -59,11 +61,12 @@ int countLeastSignificantZeroes(T val) {
   const U u = static_cast<U>(val);
   if constexpr (sizeof(U) == 1)
     return static_cast<int>(qCountTrailingZeroBits(static_cast<quint8>(u)));
-  if constexpr (sizeof(U) == 2)
+  else if constexpr (sizeof(U) == 2)
     return static_cast<int>(qCountTrailingZeroBits(static_cast<quint16>(u)));
-  if constexpr (sizeof(U) == 4)
+  else if constexpr (sizeof(U) == 4)
     return static_cast<int>(qCountTrailingZeroBits(static_cast<quint32>(u)));
-  return static_cast<int>(qCountTrailingZeroBits(static_cast<quint64>(u)));
+  else
+    return static_cast<int>(qCountTrailingZeroBits(static_cast<quint64>(u)));
 }
 
 }  // namespace imageproc
