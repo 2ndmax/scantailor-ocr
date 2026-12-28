@@ -256,9 +256,9 @@ void verifyRasterOp(BinaryImage& dst, const QRect& dr, const BinaryImage& src, c
       = expectedRasterOpPixels<Rop>(dstBefore, dst.width(), dst.height(), dr, srcBefore, src.width(), sp);
   rasterOp<Rop>(dst, dr, src, sp);
   const std::vector<int> actual = extractPixels(dst);
-  BOOST_CHECK_EQUAL_COLLECTIONS(actual.begin(), actual.end(), expected.begin(), expected.end());
+  BOOST_TEST(actual == expected, boost::test_tools::per_element());
   const std::vector<uint32_t> paddingAfter = extractPaddingBits(dst);
-  BOOST_CHECK_EQUAL_COLLECTIONS(paddingAfter.begin(), paddingAfter.end(), paddingBefore.begin(), paddingBefore.end());
+  BOOST_TEST(paddingAfter == paddingBefore, boost::test_tools::per_element());
 }
 
 template <typename Rop>
@@ -269,9 +269,9 @@ void verifySelfRasterOp(BinaryImage& img, const QRect& dr, const QPoint& sp) {
       = expectedRasterOpPixels<Rop>(before, img.width(), img.height(), dr, before, img.width(), sp);
   rasterOp<Rop>(img, dr, img, sp);
   const std::vector<int> actual = extractPixels(img);
-  BOOST_CHECK_EQUAL_COLLECTIONS(actual.begin(), actual.end(), expected.begin(), expected.end());
+  BOOST_TEST(actual == expected, boost::test_tools::per_element());
   const std::vector<uint32_t> paddingAfter = extractPaddingBits(img);
-  BOOST_CHECK_EQUAL_COLLECTIONS(paddingAfter.begin(), paddingAfter.end(), paddingBefore.begin(), paddingBefore.end());
+  BOOST_TEST(paddingAfter == paddingBefore, boost::test_tools::per_element());
 }
 
 template <typename Rop>
@@ -433,8 +433,7 @@ BOOST_AUTO_TEST_CASE(test_overlapping_word_boundaries) {
     BinaryImage dst(src);
     verifyRasterOp<RopXor<RopDst, RopSrc>>(dst, QRect(1, 1, 96, 3), src, QPoint(0, 0));
     const std::vector<int> srcPixelsAfter = extractPixels(src);
-    BOOST_CHECK_EQUAL_COLLECTIONS(srcPixelsAfter.begin(), srcPixelsAfter.end(), srcPixelsBefore.begin(),
-                                  srcPixelsBefore.end());
+    BOOST_TEST(srcPixelsAfter == srcPixelsBefore, boost::test_tools::per_element());
   }
 }
 
@@ -622,7 +621,7 @@ void checkBoundedBuffersCase(const char* label,
     BOOST_CHECK_EQUAL(srcStats.maxAccessedCol, (sp.x() + dr.width() - 1) / 32);
 
     const std::vector<int> actual = pixelsFromWordBuffer(dstBuf, dstW, dstH, dstWpl);
-    BOOST_CHECK_EQUAL_COLLECTIONS(actual.begin(), actual.end(), expected.begin(), expected.end());
+    BOOST_TEST(actual == expected, boost::test_tools::per_element());
 
     // Check that unused trailing words (when dstWpl > usedWords) and word padding bits remain untouched.
     const int usedDstWords = (dstW + 31) / 32;

@@ -386,8 +386,8 @@ BOOST_AUTO_TEST_CASE(test_draw_over) {
     // Re-verify external buffers were not detached and match byte-for-byte including neighbors and padding.
     BOOST_CHECK(extDst.constBits() == dstBuf.data());
     BOOST_CHECK(extSrc.constBits() == srcBuf.data());
-    BOOST_CHECK_EQUAL_COLLECTIONS(dstBuf.begin(), dstBuf.end(), expectedDst.begin(), expectedDst.end());
-    BOOST_CHECK_EQUAL_COLLECTIONS(srcBuf.begin(), srcBuf.end(), expectedSrc.begin(), expectedSrc.end());
+    BOOST_TEST(dstBuf == expectedDst, boost::test_tools::per_element());
+    BOOST_TEST(srcBuf == expectedSrc, boost::test_tools::per_element());
   }
 
   // Shared QImage destination must detach without modifying the source copy.
