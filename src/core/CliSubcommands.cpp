@@ -390,7 +390,7 @@ CommandLineRun::ExitCode CommandLineRun::relinkProject(const RelinkOptions& opti
     if (!checkProjectTarget(targetProjectFile, err)) {
       return PROJECT_UNUSABLE;
     }
-    if (options.saveAs || QFileInfo(targetProjectFile).exists()) {
+    if (options.saveAs || QFileInfo::exists(targetProjectFile)) {
       ProjectLock::LockInfo holder;
       if (!projectLock.acquire(targetProjectFile, &holder)) {
         err << ProjectLock::formatLockedMessage(targetProjectFile, holder) << Qt::endl;

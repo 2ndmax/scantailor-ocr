@@ -118,7 +118,7 @@ bool validateNewProjectFile(const QString& projectFile, QTextStream& err) {
   if (!reason.isEmpty()) {
     return reject(err, reason);
   }
-  if (QFileInfo(projectFile).exists()) {
+  if (QFileInfo::exists(projectFile)) {
     return reject(
         err, CommandLineRun::tr("The project file exists: %1. Run scantailor-ocr-cli with it to process the project.")
                  .arg(nativePath(projectFile)));
