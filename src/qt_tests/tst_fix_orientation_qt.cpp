@@ -381,12 +381,12 @@ void TestFixOrientationQt::testOrientationDetectionButtonRequestsDetection() {
   filter_ui_checks::OnePageProject one;
   QVERIFY(one.isValid());
   const PageInfo page = one.page(IMAGE_VIEW);
+  std::vector<std::pair<std::set<PageId>, bool>> requests;
   OptionsWidget widget(std::make_shared<Settings>(),
                        PageSelectionAccessor(std::make_shared<filter_ui_checks::EmptyPageSelectionProvider>()));
   widget.preUpdateUI(page, OrthogonalRotation());
   OptionsWidget* const panel = &widget;
 
-  std::vector<std::pair<std::set<PageId>, bool>> requests;
   QObject::connect(
       panel, &FilterOptionsWidget::orientationDetectionRequested, panel,
       [&requests](const std::set<PageId>& pages, const bool bookRule) { requests.emplace_back(pages, bookRule); });
