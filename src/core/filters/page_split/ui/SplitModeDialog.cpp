@@ -53,8 +53,8 @@ void SplitModeDialog::onSubmit() {
   // "This page only" is not handled: the options panel has already applied it.
   const std::set<PageId> pages = scopeGroupBox->isThisPageOnly() ? std::set<PageId>() : scopeGroupBox->pages();
 
-  emit accepted(pages, applyLayoutTypeOption->isChecked(), layoutType, applyCutOption->isChecked(),
-                applyDetectionMethodOption->isChecked());
+  emit applyRequested(pages, applyLayoutTypeOption->isChecked(), layoutType, applyCutOption->isChecked(),
+                      applyDetectionMethodOption->isChecked());
   // We assume the default connection from accepted() to accept()
   // was removed.
   accept();

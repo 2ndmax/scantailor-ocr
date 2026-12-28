@@ -106,7 +106,7 @@ void OptionsWidget::showApplyDialog() {
   // only the split line needs its params.
   auto* dialog = createPageDialog<SplitModeDialog>(record.combinedLayoutType(), record.params() != nullptr);
   const PageId sourcePage = m_pageId;
-  connect(dialog, &SplitModeDialog::accepted, this,
+  connect(dialog, &SplitModeDialog::applyRequested, this,
           [this, sourcePage](const std::set<PageId>& pages, const bool applyLayoutType, const LayoutType layoutType,
                              const bool applyCut, const bool applyDetectionMethod) {
             if (applyLayoutType) {

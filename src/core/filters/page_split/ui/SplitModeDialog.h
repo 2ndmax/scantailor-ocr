@@ -33,11 +33,11 @@ class SplitModeDialog : public QDialog, private Ui::SplitModeDialog {
 
  signals:
 
-  void accepted(const std::set<PageId>& pages,
-                bool applyLayoutType,
-                page_split::LayoutType layoutType,
-                bool applyCut,
-                bool applyDetectionMethod);
+  void applyRequested(const std::set<PageId>& pages,
+                      bool applyLayoutType,
+                      page_split::LayoutType layoutType,
+                      bool applyCut,
+                      bool applyDetectionMethod);
 
  private slots:
 
