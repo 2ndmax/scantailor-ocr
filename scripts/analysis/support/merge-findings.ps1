@@ -87,7 +87,7 @@ Write-Host 'counts once. Writes findings.csv (all findings, for Excel) and findi
 Write-Host 'the findings by file and line).'
 Write-Host "Folder: $AnalysisDir"
 Write-Host ''
-# The programs of a run-10 log that timed out or ended with an exit code other than 0, e.g.
+# The programs of a verifier or Valgrind log that timed out or ended with an exit code other than 0, e.g.
 # "core_tests.exe (timeout)". Such a program may have printed its test summary before it hung or
 # failed, so "# NOT RUN:" doesn't catch it, and it leaves no verifier stop either.
 # Failed tests are expected in the log of -LowResource, so there only a timeout counts.
@@ -122,7 +122,7 @@ foreach ($in in $inputs) {
       $state += ", $notRun test program(s) not run"
       $color = 'Yellow'
     }
-    if ($in.Run -eq '10') {
+    if ($in.Run -eq '10' -or $in.File -eq '15-valgrind-tests.log') {
       $abnormal = @(Get-AbnormalEnds $path).Count
       if ($abnormal) {
         $state += ", $abnormal program(s) timed out or failed"
@@ -457,12 +457,12 @@ if ($notFinishedLines.Count) {
   [void]$md.AppendLine("**Not finished** (no ``# End:`` line, so the run was stopped and its findings are incomplete): $($notFinishedLines -join ', ').")
   [void]$md.AppendLine()
 }
-$abnormalLines = @(foreach ($in in ($inputs | Where-Object { $_.Run -eq '10' })) {
+$abnormalLines = @(foreach ($in in ($inputs | Where-Object { $_.Run -eq '10' -or $_.File -eq '15-valgrind-tests.log' })) {
     $path = Join-Path $AnalysisDir $in.File
-    if (Test-Path -LiteralPath $path) { Get-AbnormalEnds $path | ForEach-Object { "Run 10: ``$_``" } }
+    if (Test-Path -LiteralPath $path) { Get-AbnormalEnds $path | ForEach-Object { "Run $($in.Run): ``$_``" } }
   })
 if ($abnormalLines.Count) {
-  [void]$md.AppendLine("**Timed out or failed** (check the log, it may be a finding without a verifier stop): $($abnormalLines -join ', ').")
+  [void]$md.AppendLine("**Timed out or failed** (check the log for details): $($abnormalLines -join ', ').")
   [void]$md.AppendLine()
 }
 $covLogPath = Join-Path $AnalysisDir '16-coverage.log'

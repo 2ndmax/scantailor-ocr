@@ -68,6 +68,10 @@ if (-not $TrackOrigins -and -not $Yes) {
 }
 $trackOriginsValue = if ($TrackOrigins) { 'yes' } else { 'no' }
 
+$leakKinds = 'definite,indirect,possible'
+$memcheck = "valgrind --tool=memcheck --leak-check=full --show-leak-kinds=$leakKinds " +
+            "--errors-for-leak-kinds=$leakKinds --track-origins=$trackOriginsValue --error-exitcode=42 --xml=yes"
+
 $targets = @('foundation_tests', 'math_tests', 'imageproc_tests', 'core_tests', 'dewarping_tests')
 if ($IncludeQtTests) { $targets += 'qt_tests' }
 
@@ -177,10 +181,8 @@ foreach ($t in $targets) {
             'RC=0'
             'run_one() {'
             '  local s="$1"'
-            '  QT_QPA_PLATFORM=offscreen BOOST_TEST_COLOR_OUTPUT=no valgrind --tool=memcheck \'
-            "    --leak-check=full --show-leak-kinds=definite,indirect --track-origins=$trackOriginsValue \\"
-            '    --error-exitcode=42 --xml=yes --xml-file="$XML_DIR/${TARGET}.${s}.xml" \'
-            '    "$BIN" --run_test="$s" --log_level=test_suite'
+            "  QT_QPA_PLATFORM=offscreen BOOST_TEST_COLOR_OUTPUT=no $memcheck " +
+            '--xml-file="$XML_DIR/${TARGET}.${s}.xml" "$BIN" --run_test="$s" --log_level=test_suite'
             '}'
             'declare -A PIDS=()'
             'for s in "${SUITES[@]}"; do'
@@ -222,8 +224,7 @@ foreach ($t in $targets) {
         $xmlFile = "$xmlOutWsl/$t.xml"
         $testArgs = if ($t -eq 'qt_tests') { '' } else { ' --log_level=test_suite' }
         $cmd = "$($ctx.WslCmd) env QT_QPA_PLATFORM=offscreen BOOST_TEST_COLOR_OUTPUT=no " +
-               "valgrind --tool=memcheck --leak-check=full --show-leak-kinds=definite,indirect " +
-               "--track-origins=$trackOriginsValue --error-exitcode=42 --xml=yes --xml-file=`"$xmlFile`" `"$bin`"$testArgs"
+               "$memcheck --xml-file=`"$xmlFile`" `"$bin`"$testArgs"
         Add-LogLine $log "# Command: $cmd"
         $rc = Invoke-Streamed $cmd $log "Valgrind: $t" -NoCounts -TotalTests $totalCases
         Add-LogLine $log "# Exit code: $rc"
