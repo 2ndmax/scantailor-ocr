@@ -2,10 +2,10 @@
 
 Start the Windows menu from the repository root with `.\scripts\analysis\run.ps1`.
 It shows each tool's readiness, the last log time and the options for individual runs.
-Runs 12–16 start in PowerShell and build inside Ubuntu 26.04 on WSL.
+Runs 12–17 start in PowerShell and build inside Ubuntu 26.04 on WSL.
 
 * Choose a number or a list such as `01,02,03`. Multiple selections use the defaults.
-* `W` runs ready Windows static checks (01–07), `L` runs ready WSL checks (12–16).
+* `W` runs ready Windows static checks (01–07), `L` runs ready WSL checks (12–17).
   Both merge the results afterwards. `M` merges existing results and `Q` quits.
 * For automation use script names without the extension with `-Run`. The `-Group` values
   are `windows-static`, `windows-runtime` (08–11), `windows`, `wsl` and `all`. A named
@@ -42,9 +42,10 @@ a project and a fresh run directory and is independent of the menu.
 | 14 | `wsl\clazy.ps1` | **Clazy** in WSL: Qt 6 static checks (`level0,level1`, optional `-Level2`) | `~/scantailor-ocr-build/clazy` | `14-clazy.log` |
 | 15 | `wsl\valgrind.ps1` | **Valgrind Memcheck** in WSL: uninitialized reads & memory leaks on headless tests | `~/scantailor-ocr-build/gcc-valgrind` | `15-valgrind-build.log`, `15-valgrind-tests.log`, `15-valgrind\*.xml` |
 | 16 | `wsl\coverage.ps1` | Clang/LLVM coverage in WSL | `~/scantailor-ocr-build/clang-coverage` | `16-coverage-build.log`, `16-coverage-tests.log`, `16-coverage.log`, `16-coverage-html\index.html` |
+| 17 | `wsl\assertions.ps1` | GCC, optimized build with C/C++ assertions, all tests | `~/scantailor-ocr-build/gcc-assertions` | `17-assertions-build.log`, `17-assertions-tests.log` |
 | M | `merge-findings.ps1` | merges the findings of all runs | – | `findings.csv`, `findings.md` |
 
-Order: 02, 03 and 04 need the build folder of 01. 05 to 16 are independent of each other
+Order: 02, 03 and 04 need the build folder of 01. 05 to 17 are independent of each other
 and of 01. Use `M` after the checks to merge available results.
 
 ## Requirements
@@ -65,6 +66,7 @@ tools. The launcher checks readiness. The merge script only reads existing resul
 | 12–13 | Ubuntu 26.04, GCC and build dependencies | step 4 opens WSL setup |
 | 14–15 | Clazy and Valgrind | WSL setup step 4 |
 | 16 | Clang, compiler-rt, llvm-profdata and llvm-cov | WSL setup step 5 |
+| 17 | Ubuntu 26.04, GCC and build dependencies | WSL setup step 3 |
 
 ## Running and build folders
 
@@ -77,7 +79,7 @@ a fresh build, `-Yes` only permits removal of an existing CMake build directory 
 `build-*` directly under the repository root. WSL builds use subdirectories of
 `~/scantailor-ocr-build` in Linux. Rebuilding can replace these directories.
 
-The launcher forwards `-SkipBuild` to 08, 10, 12, 13, 15 and 16. To reuse a fuzz
+The launcher forwards `-SkipBuild` to 08, 10, 12, 13, 15, 16 and 17. To reuse a fuzz
 build, pass `-SkipBuild` directly to `windows\fuzz.ps1`. Run 09 otherwise builds
 incrementally and uses embedded MSVC debug information for RelWithDebInfo. If the
 toolchain changes (for example after a Visual Studio or vcpkg update) and the
@@ -85,7 +87,7 @@ cached configuration becomes incompatible, reconfigure `build-fuzz` (or use a
 fresh `-BuildDir`).
 
 Keep build folders on a short path: with MSVC, the generated Qt files exceed the Windows
-limit of 260 characters in deep folders (errors C1083, C1258). Runs 12–16 build in the Linux file
+limit of 260 characters in deep folders (errors C1083, C1258). Runs 12–17 build in the Linux file
 system of WSL instead, which is much faster there than a folder on the Windows drives.
 
 ## The runs
@@ -377,6 +379,13 @@ The merge script reads the XML reports under `15-valgrind\`.
 Collects profiles from CTest and combines them with `llvm-profdata`. Open
 `16-coverage-html\index.html` for annotated sources or read `16-coverage.log` for
 the text report. The merged Markdown report includes a coverage summary.
+
+### 17 – Assertions
+
+Run `.\scripts\analysis\run.ps1 -Run assertions -Yes` to rebuild `gcc-assertions` from
+scratch and run all CTest tests with the [Linux CI assertion settings](../../TESTING.md#testing-with-assertions).
+Use `-SkipBuild` only to repeat tests on the existing binaries. Source changes require a rebuild.
+The test log contains the full CTest output. Merging extracts failed assertions with their source locations.
 
 ### M – Merging the results
 

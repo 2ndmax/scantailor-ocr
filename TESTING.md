@@ -65,6 +65,22 @@ that has them. Without a screen, as in the CI, set `QT_QPA_PLATFORM=offscreen` o
 with `QT_PLUGIN_PATH` pointing to the Qt plugins of vcpkg (`installed\x64-windows\Qt6\plugins`):
 without the offscreen plugin, `qt_tests` hangs without a message.
 
+## Testing with assertions
+
+Linux CI runs CTest twice. The regular Release job also runs the MCP tests.
+The second job uses `RelWithDebInfo` with `ENABLE_ASSERTIONS=ON` so that optimized
+application code and tests both execute C and C++ `assert` checks. A failed
+assertion stops that test program and fails the job. Other test programs can still run.
+
+To reproduce the second job, use [WSL analysis run 17](scripts/analysis/README.md#17--assertions)
+or run these commands from the repository root on Linux.
+
+```bash
+cmake -S . -B build-assertions -DCMAKE_BUILD_TYPE=RelWithDebInfo -DENABLE_ASSERTIONS=ON
+cmake --build build-assertions --parallel
+ctest --test-dir build-assertions --output-on-failure
+```
+
 ## The test programs
 
 The Boost.Test suites live as `Test*.cpp` files grouped by topic in each library's `tests`

@@ -18,7 +18,7 @@
 
 .PARAMETER Run
   Run one or more named runs directly without the menu (e.g. msvc-analyze, clang-tidy, gcc,
-  tsan, clazy, valgrind).
+  tsan, clazy, valgrind, coverage, assertions).
 
 .PARAMETER Group
   Run a whole group directly without the menu: windows-static, windows-runtime, windows, wsl, all.
@@ -27,7 +27,7 @@
   Run merge-findings.ps1 after the selected runs finish.
 
 .PARAMETER SkipBuild
-  Forwarded to runs that support -SkipBuild (sanitizers, appverifier, gcc, tsan, valgrind).
+  Forwarded to runs that support -SkipBuild (sanitizers, appverifier, gcc, tsan, valgrind, coverage, assertions).
 
 .PARAMETER OutDir
   Where logs and merged findings go. Default: scripts\analysis\results.
@@ -137,6 +137,10 @@ $entries = @(
        Title = 'Clang/LLVM code coverage (text + HTML report)'
        Script = "$PSScriptRoot\wsl\coverage.ps1"; Log = '16-coverage.log'; BuildLog = '16-coverage-build.log'
        Ready = { (Test-UbuntuPackages) -and (Test-UbuntuCoveragePackages) }; SupportsSkipBuild = $true }
+    @{ Id = 'assertions'; Group = 'Linux / WSL analysis'; Indent = 0
+       Title = 'GCC: optimized build and tests with C/C++ assertions enabled'
+       Script = "$PSScriptRoot\wsl\assertions.ps1"; Log = '17-assertions-tests.log'; BuildLog = '17-assertions-build.log'
+       Ready = { Test-UbuntuPackages }; SupportsSkipBuild = $true }
 )
 
 $byId = @{}
@@ -146,7 +150,7 @@ $groups = @{
     'windows-static'  = @('msvc-analyze', 'clang-tidy', 'cppcheck', 'edg', 'msvc-cxx20', 'msvc-zc-preprocessor', 'clang-cl')
     'windows-runtime' = @('sanitizers', 'fuzz', 'appverifier', 'mcp')
     'windows'         = @('msvc-analyze', 'clang-tidy', 'cppcheck', 'edg', 'msvc-cxx20', 'msvc-zc-preprocessor', 'clang-cl', 'sanitizers', 'fuzz', 'appverifier', 'mcp')
-    'wsl'             = @('gcc', 'tsan', 'clazy', 'valgrind', 'coverage')
+    'wsl'             = @('gcc', 'tsan', 'clazy', 'valgrind', 'coverage', 'assertions')
     'all'             = @($entries | ForEach-Object { $_.Id })
 }
 
@@ -295,7 +299,7 @@ while ($true) {
     Write-Host ''
     Write-Host '  Groups & actions' -ForegroundColor DarkCyan
     Write-Host '   W  Run all ready Windows static checks (01-07) + merge'
-    Write-Host '   L  Run all ready WSL checks (12-16) + merge'
+    Write-Host '   L  Run all ready WSL checks (12-17) + merge'
     Write-Host '   M  Merge findings into findings.md & findings.csv'
     Write-Host '   Q  Quit'
     Write-Host ''

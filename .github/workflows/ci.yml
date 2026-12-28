@@ -28,9 +28,19 @@ concurrency:
 
 jobs:
   build-linux:
-    name: Build (Ubuntu, Qt 6)
+    name: ${{ matrix.job_name }}
     runs-on: ubuntu-26.04
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - job_name: Build (Ubuntu, Qt 6)
+            config: Release
+            assertions: "OFF"
+          - job_name: Build (Ubuntu, Qt 6, assertions)
+            config: RelWithDebInfo
+            assertions: "ON"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -53,22 +63,24 @@ jobs:
       - name: Configure and build
         run: |
           mkdir build && cd build
-          cmake -DCMAKE_BUILD_TYPE=Release ..
+          cmake -DCMAKE_BUILD_TYPE=${{ matrix.config }} -DENABLE_ASSERTIONS=${{ matrix.assertions }} ..
           make -j$(nproc)
 
       # Failing tests fail the build.
       - name: Run tests
         working-directory: build
         # No display needed: CMake runs every test with QT_QPA_PLATFORM=offscreen on Linux.
-        run: ctest -C Release --output-on-failure
+        run: ctest -C ${{ matrix.config }} --output-on-failure
 
       - name: Set up uv
+        if: matrix.config == 'Release'
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.13.9"
 
       # The MCP server tests run against the CLI built above; no second build needed.
       - name: Run MCP server tests
+        if: matrix.config == 'Release'
         working-directory: tools/mcp
         timeout-minutes: 15
         env:

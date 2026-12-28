@@ -25,7 +25,7 @@ its own.
 | 01 | `tasks\windows.ps1` | Visual Studio, Git, GitHub CLI, vcpkg, `VCPKG_ROOT` and the first build |
 | 02 | `tasks\analysis.ps1` | Clang, ASan, libFuzzer, cppcheck and cdb, with links to EDG and WSL setup |
 | 03 | `tasks\edg.ps1` | EDG C++ front end, SoftFloat and `EDG_ROOT` for analysis 04 |
-| 04 | `tasks\wsl.ps1` | Ubuntu 26.04, GCC, Qt, DEB and AppImage build dependencies (step 3), Clazy, Valgrind and LLVM coverage tools for analysis 12–16 |
+| 04 | `tasks\wsl.ps1` | Ubuntu 26.04, GCC, Qt, DEB and AppImage build dependencies (step 3), Clazy, Valgrind and LLVM coverage tools for analysis 12–17 |
 | 05 | `tasks\overview.ps1` | uv, graphify and clang-uml, with optional Graphviz and Claude Code integration |
 | 06 | `tasks\mcp.ps1` | uv, the [MCP server](../tools/mcp/README.md) and client registration. Build the CLI first. |
 

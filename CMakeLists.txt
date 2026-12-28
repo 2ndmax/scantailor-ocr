@@ -64,6 +64,16 @@ if (CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang" AND NOT MSVC)
   endif()
 endif()
 
+option(ENABLE_ASSERTIONS "Keep C and C++ assertions active in optimized builds." OFF)
+if (ENABLE_ASSERTIONS)
+  # Target compile options follow the configuration flags that define NDEBUG.
+  if (MSVC)
+    add_compile_options(/UNDEBUG)
+  else()
+    add_compile_options(-UNDEBUG)
+  endif()
+endif()
+
 # Extra diagnostics for finding bugs: high warning level plus the static
 # code analysis of the compiler. Slows the build down considerably, so it's
 # best used in a separate build directory.

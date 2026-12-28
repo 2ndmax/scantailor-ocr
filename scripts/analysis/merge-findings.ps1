@@ -3,7 +3,7 @@
   Merges the raw output of the analysis runs into one table of distinct findings.
 
 .DESCRIPTION
-  Reads the logs written by the run scripts in this folder (01-16) and collects every
+  Reads the logs written by the run scripts in this folder (01-17) and collects every
   warning or runtime report with its location. A finding is one combination of tool, check, file
   and line; repeats (a header reported once per including file, the same warning in the runs 01,
   05 and 06) are merged, and the runs that reported it are listed. The paths of run 12 (WSL,
@@ -73,6 +73,8 @@ $inputs = @(
   @{ Run = '15'; What = 'Valgrind (WSL): build'; File = '15-valgrind-build.log' }
   @{ Run = '15'; What = 'Valgrind (WSL): tests'; File = '15-valgrind-tests.log' }
   @{ Run = '16'; What = 'Clang/LLVM code coverage'; File = '16-coverage.log' }
+  @{ Run = '17'; What = 'GCC: optimized build with assertions'; File = '17-assertions-build.log' }
+  @{ Run = '17'; What = 'GCC: tests with assertions'; File = '17-assertions-tests.log' }
 )
 
 Write-Host ''
@@ -210,12 +212,18 @@ foreach ($run in @(@('clang-tidy', '02', '02-clang-tidy.log'), @('clang-cl', '07
   }
 }
 
-# GCC (runs 12, 13, 15 in WSL): /mnt/c/...:line:col: warning: text [-Wx]   or   [-Wx=]
+# GCC (runs 12, 13, 15, 17 in WSL): /mnt/c/...:line:col: warning: text [-Wx]   or   [-Wx=]
 $reGcc = '^(?<file>/.+?):(?<line>\d+):\d+:\s+warning:\s+(?<msg>.*?)\s+\[(?<check>-W[^\]=]+)=?\]\s*$'
 foreach ($src in @(@('12', '12-gcc-warnings.log'), @('12', '12-gcc-sanitizers-build.log'),
-                   @('13', '13-tsan-build.log'), @('15', '15-valgrind-build.log'))) {
+                   @('13', '13-tsan-build.log'), @('15', '15-valgrind-build.log'), @('17', '17-assertions-build.log'))) {
   foreach ($l in Read-Lines $src[1]) {
     if ($l -match $reGcc) { Add-Finding 'GCC' $src[0] $Matches.check $Matches.file $Matches.line $Matches.msg }
+  }
+}
+foreach ($l in Read-Lines '17-assertions-tests.log') {
+  # ctest -V prefixes glibc's assertion diagnostic with the test number and executable.
+  if ($l -match '^\s*\d+: .+?: (?<file>/.+?):(?<line>\d+): .*?: (?<msg>Assertion .+ failed\.)$') {
+    Add-Finding 'GCC' '17' 'assert' $Matches.file $Matches.line $Matches.msg
   }
 }
 foreach ($l in Read-Lines '12-gcc-analyzer.log') {

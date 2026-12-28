@@ -13,7 +13,7 @@
     2. cppcheck (run 03), installed with winget into its standard folder C:\Program Files\Cppcheck.
     3. EDG (run 04): installs nothing itself, but starts the separate script tasks\edg.ps1
        with its own menu.
-    4. WSL with Ubuntu and Linux analysis tools (runs 12, 13, 14, 15, 16): installs nothing itself,
+    4. WSL with Ubuntu and Linux analysis tools (runs 12-17): installs nothing itself,
        but starts the separate script tasks\wsl.ps1 with its own menu.
     5. The debugger cdb (run 10), from the "Debugging Tools for Windows" of the Windows SDK. The
        Visual Studio Installer installs the SDK without them and cannot add them; the SDK's own

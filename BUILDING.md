@@ -256,6 +256,9 @@ A step describes what the window shows as data (e.g. `TaskResult`, `ThumbnailDat
 ## Build options
 
 * `-DBUILD_TESTS=OFF` – don't build the unit tests.
+* `-DENABLE_ASSERTIONS=ON` – keep C and C++ `assert` checks active even in optimized builds.
+  The default is `OFF`, which leaves the build configuration's normal settings unchanged.
+  See [Testing with assertions](TESTING.md#testing-with-assertions).
 * `-DBUILD_DEV_TOOLS=ON` – also build the developer tools `binarization_compare` (compares the
   binarization methods), `color_detect` (color mode detection on sample pages), `split_compare`
   (split line detection methods), `oblique_compare` (oblique detection on synthetic pages or,
