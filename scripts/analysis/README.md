@@ -402,8 +402,10 @@ The test log contains the full CTest output. Merging extracts failed assertions 
 
 Started via `M` in the menu or `-Merge` on `run.ps1` (implemented in `support\merge-findings.ps1`).
 Reads the output of the runs (all that exist) and writes the distinct findings to
-`findings.csv` (all of them) and `findings.md` (a summary per tool and check, then the findings
-by file and line). A finding is one combination of tool, check, file and line; repeats are
+`findings.csv` (all of them) and `findings.md` (review decisions followed by open findings
+by tool, file and line). The [review catalog](reviewed-findings.md) records false positives
+and accepted findings. Filter the CSV by `Status` to see which entries need review.
+A finding is one combination of tool, check, file and line; repeats are
 merged (a diagnostic in a header appears once per source file that includes it) and the runs
 that reported them are listed. Frequent, mostly harmless checks
 (unreferenced parameters, `size_t` conversions, GCC's `-Wconversion` and `-Wfloat-conversion`)
