@@ -18,6 +18,7 @@
 #include <filters/page_split/Task.h>
 #include <filters/page_split/Utils.h>
 
+#include <QDomDocument>
 #include <QImage>
 #include <QLineF>
 #include <QPainter>
@@ -61,20 +62,8 @@ bool keepsPartOfImage(const PageLayout& layout, const PageId::SubPage page, cons
       Utils::intersectPreCropWithPageOutline(layout.pageOutline(page).toPolygon(), xform.preCropArea()));
   return area(pageXform.origPreCropArea().intersected(QPolygonF(pageXform.origRect()))) >= 1.0;
 }
-}  // namespace
 
-BOOST_AUTO_TEST_SUITE(PageSplitTaskTestSuite)
-
-// A split line from a project file that runs along the bottom edge of the image leaves one page
-// only a sliver without area. The Output step then failed with "the cropping area is wrong"; Split
-// Pages now finds the split line again instead.
-BOOST_AUTO_TEST_CASE(stored_split_line_that_leaves_a_page_no_area_is_found_again) {
-  const FilterData data(whiteSpread());
-  const QRectF imageRect(data.xform().resultingRect());
-  const PageLayout badLayout(imageRect, QLineF(QPointF(1e7, 0), QPointF(1240, 3508)));
-  BOOST_REQUIRE(!keepsPartOfImage(badLayout, PageId::RIGHT_PAGE, data.xform())
-                || !keepsPartOfImage(badLayout, PageId::LEFT_PAGE, data.xform()));
-
+void checkSplitIsFoundAgain(const FilterData& data, const PageLayout& badLayout) {
   const Dependencies deps(IMAGE_SIZE, data.xform().preRotation(), data.xform().origPreCropArea(), TWO_PAGES);
   auto settings = std::make_shared<Settings>();
   Settings::UpdateAction update;
@@ -92,10 +81,47 @@ BOOST_AUTO_TEST_CASE(stored_split_line_that_leaves_a_page_no_area_is_found_again
 
   const Settings::Record record = settings->getPageRecord(IMAGE);
   BOOST_REQUIRE(record.params());
+  BOOST_CHECK(record.params()->splitLineMode() == MODE_AUTO);
   const PageLayout& layout = record.params()->pageLayout();
   BOOST_CHECK(layout.type() == PageLayout::TWO_PAGES);
   BOOST_CHECK(keepsPartOfImage(layout, PageId::LEFT_PAGE, data.xform()));
   BOOST_CHECK(keepsPartOfImage(layout, PageId::RIGHT_PAGE, data.xform()));
+}
+}  // namespace
+
+BOOST_AUTO_TEST_SUITE(PageSplitTaskTestSuite)
+
+// A split line from a project file that runs along the bottom edge of the image leaves one page
+// only a sliver without area. The Output step then failed with "the cropping area is wrong"; Split
+// Pages now finds the split line again instead.
+BOOST_AUTO_TEST_CASE(stored_split_line_that_leaves_a_page_no_area_is_found_again) {
+  const FilterData data(whiteSpread());
+  const QRectF imageRect(data.xform().resultingRect());
+  const PageLayout badLayout(imageRect, QLineF(QPointF(1e7, 0), QPointF(1240, 3508)));
+  BOOST_REQUIRE(!keepsPartOfImage(badLayout, PageId::RIGHT_PAGE, data.xform())
+                || !keepsPartOfImage(badLayout, PageId::LEFT_PAGE, data.xform()));
+
+  checkSplitIsFoundAgain(data, badLayout);
+}
+
+BOOST_AUTO_TEST_CASE(collapsed_project_outline_cannot_stand_in_for_two_pages) {
+  const FilterData data(whiteSpread());
+  QDomDocument doc;
+  BOOST_REQUIRE(
+      doc.setContent(QStringLiteral("<pages type='two-pages'><outline><point x='0' y='0'/><point x='2480' y='0'/>"
+                                    "<point x='0' y='0'/><point x='0' y='3508'/></outline>"
+                                    "<cutter1><p1 x='1230' y='0'/><p2 x='1250' y='0'/></cutter1></pages>")));
+  const PageLayout layout(doc.documentElement());
+  BOOST_REQUIRE(layout.type() == PageLayout::TWO_PAGES);
+  BOOST_CHECK(!Utils::everyPageHasArea(layout, data.xform()));
+  checkSplitIsFoundAgain(data, layout);
+}
+
+BOOST_AUTO_TEST_CASE(horizontal_split_on_top_edge_cannot_leave_two_pages) {
+  const FilterData data(whiteSpread());
+  const PageLayout layout(data.xform().resultingRect(), QLineF(1230, 0, 1250, 0));
+  BOOST_CHECK(!Utils::everyPageHasArea(layout, data.xform()));
+  checkSplitIsFoundAgain(data, layout);
 }
 
 BOOST_AUTO_TEST_CASE(page_plus_offcut_survives_second_task_run) {

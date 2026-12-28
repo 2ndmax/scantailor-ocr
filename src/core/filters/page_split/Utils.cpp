@@ -65,6 +65,11 @@ double polygonArea(const QPolygonF& poly) {
 bool Utils::everyPageHasArea(const PageLayout& layout, const ImageTransformation& xform) {
   std::vector<PageId::SubPage> pages{PageId::SINGLE_PAGE};
   if (layout.type() == PageLayout::TWO_PAGES) {
+    // Both page outlines need four corners. A collapsed outline can also yield
+    // an empty crop, which ImageTransformation interprets as the whole image.
+    if (layout.uncutOutline().size() < 4 || polygonArea(layout.uncutOutline()) == 0.0) {
+      return false;
+    }
     pages = {PageId::LEFT_PAGE, PageId::RIGHT_PAGE};
   }
   for (const PageId::SubPage page : pages) {
