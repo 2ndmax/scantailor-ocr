@@ -54,7 +54,7 @@ class ExportPageModel : public QAbstractListModel {
   struct Row {
     ExportPage page;
     QString key;
-    bool checked;
+    bool checked = false;
     int position = 0;
     QPixmap thumbnail{};
     std::shared_ptr<ThumbnailHandler> request{};

@@ -158,7 +158,7 @@ StageSequence::PageFailure::Kind toPageFailureKind(const LoadFileTask::Failure f
 
 /** What the task of one page gave back, in a thread of the pool. */
 struct PageOutcome {
-  int pageIndex;
+  int pageIndex = 0;
   WorkerThreadPool::Outcome task;
 };
 
