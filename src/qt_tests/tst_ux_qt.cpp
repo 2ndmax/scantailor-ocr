@@ -280,17 +280,17 @@ void TestUxQt::testColorSchemesSetTheSameParameters() {
 }
 
 void TestUxQt::testTextOnAccentHasTheHigherContrast() {
-  const QColor light("#ffffff");
-  const QColor dark("#262626");
+  const QColor light(Qt::white);
+  const QColor dark(0x26, 0x26, 0x26);
   // The default accent colors of Light and Dark, and chosen ones of either lightness.
   QCOMPARE(StyleSheetColorScheme::textOnAccent(QColor(light_scheme_colors::accent), light, dark), light);
   QCOMPARE(StyleSheetColorScheme::textOnAccent(QColor(dark_scheme_colors::accent), light, dark), dark);
-  QCOMPARE(StyleSheetColorScheme::textOnAccent(QColor("#000080"), light, dark), light);
-  QCOMPARE(StyleSheetColorScheme::textOnAccent(QColor("#ffff00"), light, dark), dark);
+  QCOMPARE(StyleSheetColorScheme::textOnAccent(QColor(0, 0, 0x80), light, dark), light);
+  QCOMPARE(StyleSheetColorScheme::textOnAccent(QColor(Qt::yellow), light, dark), dark);
 
   // A light accent color chosen in the Light scheme gets dark text, in the palette and on thumbnails.
   ApplicationSettings& settings = ApplicationSettings::getInstance();
-  settings.setAccentColor(QColor("#ffff00"));
+  settings.setAccentColor(QColor(Qt::yellow));
   const auto scheme = StyleSheetColorScheme::of<light_scheme_colors>();
   settings.setAccentColor(QColor());
   const QColor expected(light_scheme_colors::darkTextOnAccent);
