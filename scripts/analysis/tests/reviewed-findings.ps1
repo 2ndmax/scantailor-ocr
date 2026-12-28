@@ -20,11 +20,11 @@ try {
     $lines = @("# Commit: $rev", '# Working tree: ', '# Compiler: test', 'Config: Using QtTest library test',
                $diagnostic, $summary, $diagnostic.Replace('0x123','0xabc'), $summary,
                $diagnostic.Replace(':1:2:',':2:2:'), $summary, '# End: done')
-    function Check-Report($Log, $Expected, $ExpectedMessage = $msg) {
+    function Check-Report($Log, $Expected, $ExpectedMessage = $msg, $Count = 2) {
         Set-Content "$root\08-ubsan-tests.log" $Log
         & "$analysis\support\merge-findings.ps1" -AnalysisDir $root -Yes *> $null
         $rows = @(Import-Csv "$root\findings.csv" -Delimiter ';')
-        if ($rows.Count -ne 2 -or $rows[0].Count -ne '2' -or $rows[0].Status -ne $Expected -or
+        if ($rows.Count -ne 2 -or $rows[0].Count -ne "$Count" -or $rows[0].Status -ne $Expected -or
             $rows[1].Status -ne 'Review' -or $rows[0].Message -ne $ExpectedMessage) { throw "Expected $Expected and Review" }
         $report = Get-Content "$root\findings.md" -Raw
         if (($Expected -ne 'Review') -ne $report.Contains('Probe reason')) { throw 'Wrong review summary' }
@@ -60,6 +60,12 @@ try {
     Set-Content $file 'int main() {}'
     Check-Report ($lines -replace $rev,$changed) 'Review'
     Check-Report $lines 'Accepted'
+    $rule.Log = @('08-ubsan-tests.log', '08-ubsan-tools.log')
+    Write-Rule
+    Set-Content "$root\08-ubsan-tools.log" $lines
+    Check-Report $lines 'Accepted' -Count 4
+    Set-Content "$root\08-ubsan-tools.log" ($lines -replace 'Compiler: test','Compiler: changed')
+    Check-Report $lines 'Review' -Count 4
 } finally {
     if ((Resolve-Path -LiteralPath $root).Path -eq $root) { Remove-Item -LiteralPath $root -Recurse -Force }
 }

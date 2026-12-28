@@ -182,7 +182,7 @@ function Add-Finding($tool, $run, $check, $file, $line, $msg, $logName) {
   [void]$f.Runs.Add($run)
   # Every occurrence must match, even if a different diagnostic has the same merge key.
   $review = $reviews["$tool|$check|$($rel):$line"]
-  if ($review -and $review.Rule.Log -ceq $logName -and
+  if ($review -and $review.Rule.Log -ccontains $logName -and
       $review.Messages -ccontains (Get-ReviewMessage $tool $msg.Trim())) {
     if (!$f.Count) { $f.Review = $review.Rule }
   } else {
