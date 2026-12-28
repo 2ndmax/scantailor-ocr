@@ -6,7 +6,7 @@
 .DESCRIPTION
   Shows all analysis runs grouped by platform and kind, with tool readiness and the timestamp of
   the last run in results\. Lets you run individual entries, comma-separated lists, whole groups
-  (Windows static, WSL), and merge-findings.ps1.
+  (Windows static, WSL), and merge existing findings.
 
     powershell -ExecutionPolicy Bypass -File scripts\analysis\run.ps1
     powershell -ExecutionPolicy Bypass -File scripts\analysis\run.ps1 -Group wsl -Merge -Yes
@@ -24,7 +24,7 @@
   Run a whole group directly without the menu: windows-static, windows-runtime, windows, wsl, all.
 
 .PARAMETER Merge
-  Run merge-findings.ps1 after the selected runs finish.
+  Merge findings into findings.md and findings.csv after the selected runs finish (or standalone).
 
 .PARAMETER SkipBuild
   Forwarded to runs that support -SkipBuild (sanitizers, appverifier, gcc, tsan, valgrind, coverage, assertions).
@@ -248,7 +248,7 @@ function Invoke-SelectedRuns([string[]]$Ids, [switch]$RunMerge, [switch]$AutoYes
         Write-Host '== Merge findings' -ForegroundColor Cyan
         $mParams = @{ AnalysisDir = $OutDir }
         if ($AutoYes) { $mParams['Yes'] = $true }
-        $rawRc = Invoke-ChildScript "$PSScriptRoot\merge-findings.ps1" $mParams
+        $rawRc = Invoke-ChildScript "$PSScriptRoot\support\merge-findings.ps1" $mParams
         $normRc = if ($rawRc -eq 0) { 0 } else { 1 }
         if ($normRc -ne 0) {
             Write-Host "Merge ended with exit code $rawRc (reported as $normRc)." -ForegroundColor Yellow
@@ -298,8 +298,8 @@ while ($true) {
     }
     Write-Host ''
     Write-Host '  Groups & actions' -ForegroundColor DarkCyan
-    Write-Host '   W  Run all ready Windows static checks (01-07) + merge'
-    Write-Host '   L  Run all ready WSL checks (12-17) + merge'
+    Write-Host '   W  Run all ready Windows static checks (01-07)'
+    Write-Host '   L  Run all ready WSL checks (12-17)'
     Write-Host '   M  Merge findings into findings.md & findings.csv'
     Write-Host '   Q  Quit'
     Write-Host ''
@@ -311,12 +311,12 @@ while ($true) {
     }
     if ($typed -match '^[wW]$') {
         $ids = @($groups['windows-static'] | Where-Object { & $byId[$_].Ready })
-        Show-MenuStatus (Invoke-SelectedRuns $ids -RunMerge -AutoYes)
+        Show-MenuStatus (Invoke-SelectedRuns $ids -AutoYes)
         continue
     }
     if ($typed -match '^[lL]$') {
         $ids = @($groups['wsl'] | Where-Object { & $byId[$_].Ready })
-        Show-MenuStatus (Invoke-SelectedRuns $ids -RunMerge -AutoYes)
+        Show-MenuStatus (Invoke-SelectedRuns $ids -AutoYes)
         continue
     }
     $nums = @($typed -split '[,\s]+' | Where-Object { $_ -match '^\d+$' } | ForEach-Object { [int]$_ })
@@ -327,7 +327,6 @@ while ($true) {
         else { Write-Host "No entry $n." -ForegroundColor Yellow }
     }
     if ($ids.Count) {
-        $doMerge = Read-YesNo 'Merge findings afterwards?' $true
-        Show-MenuStatus (Invoke-SelectedRuns $ids -RunMerge:$doMerge -AutoYes:($ids.Count -gt 1))
+        Show-MenuStatus (Invoke-SelectedRuns $ids -AutoYes:($ids.Count -gt 1))
     }
 }

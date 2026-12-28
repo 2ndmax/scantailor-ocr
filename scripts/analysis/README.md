@@ -5,8 +5,8 @@ It shows each tool's readiness, the last log time and the options for individual
 Runs 12–17 start in PowerShell and build inside Ubuntu 26.04 on WSL.
 
 * Choose a number or a list such as `01,02,03`. Multiple selections use the defaults.
-* `W` runs ready Windows static checks (01–07), `L` runs ready WSL checks (12–17).
-  Both merge the results afterwards. `M` merges existing results and `Q` quits.
+* `W` runs ready Windows static checks (01–07), `L` runs ready WSL checks (12–17),
+  `M` merges existing results and `Q` quits.
 * For automation use script names without the extension with `-Run`. The `-Group` values
   are `windows-static`, `windows-runtime` (08–11), `windows`, `wsl` and `all`. A named
   group selects all its entries, including ones whose prerequisites are missing.
@@ -43,7 +43,7 @@ a project and a fresh run directory and is independent of the menu.
 | 15 | `wsl\valgrind.ps1` | **Valgrind Memcheck** in WSL: uninitialized reads & memory leaks on headless tests | `~/scantailor-ocr-build/gcc-valgrind` | `15-valgrind-build.log`, `15-valgrind-tests.log`, `15-valgrind\*.xml` |
 | 16 | `wsl\coverage.ps1` | Clang/LLVM coverage in WSL | `~/scantailor-ocr-build/clang-coverage` | `16-coverage-build.log`, `16-coverage-tests.log`, `16-coverage.log`, `16-coverage-html\index.html` |
 | 17 | `wsl\assertions.ps1` | GCC, optimized build with C/C++ assertions, all tests | `~/scantailor-ocr-build/gcc-assertions` | `17-assertions-build.log`, `17-assertions-tests.log` |
-| M | `merge-findings.ps1` | merges the findings of all runs | – | `findings.csv`, `findings.md` |
+| M | `support\merge-findings.ps1` (via `run.ps1`) | merges the findings of all runs | – | `findings.csv`, `findings.md` |
 
 Order: 02, 03 and 04 need the build folder of 01. 05 to 17 are independent of each other
 and of 01. Use `M` after the checks to merge available results.
@@ -200,7 +200,7 @@ reports an error inside Qt at the startup of programs loading `Qt6Widgets.dll`.
 Because of that startup error, a test program that printed nothing and failed with one of its
 signs is started again, at most three times; the reports of the discarded starts stay in the
 log. A crash or a timeout is never retried, as it may be a finding. A test program whose output
-still holds no test summary is marked `# NOT RUN:` in the log, and merge-findings.ps1 names it in
+still holds no test summary is marked `# NOT RUN:` in the log, and the merge step names it in
 `findings.md`.
 
 Two kinds of reports are known to be harmless; the code is not changed for them:
@@ -262,7 +262,7 @@ and the number of new findings in the summaries to decide which targets to run l
 Per target, `results\09-fuzz\<target>\` holds `corpus\` (the inputs found so far; the next run
 continues from them), `findings\` (the inputs that made the target fail: `crash-*`, `oom-*`,
 `timeout-*`) and `fuzz.log` (the output of the last run). `09-fuzz.log` has a summary per
-target. The script replays saved findings so that `merge-findings.ps1` can include the
+target. The script replays saved findings so that the merge step can include the
 reports. A timeout or memory limit can depend on the machine. Check a finding before
 removing its input. To reproduce one from the repository root, replace the example
 filename with the actual saved name.
@@ -302,9 +302,9 @@ to `results\10-appverif\<program>.xml`. `-Images` also runs `binarization_compar
 failed tests are expected there and differ between runs; the findings are the verifier stops and
 crashes. The stacks of Windows' own DLLs come from Microsoft's symbol server (cached in
 `build-appverif\symbols`), unless `_NT_SYMBOL_PATH` is set. A program that timed out or ended
-with an exit code other than 0 is named by merge-findings.ps1 under "Timed out or failed" in `findings.md`,
+with an exit code other than 0 is named by the merge step under "Timed out or failed" in `findings.md`,
 as it may hold a finding without a verifier stop. The `# End:` line is written once, when the
-whole run has finished; without it, merge-findings.ps1 shows the log as not finished.
+whole run has finished; without it, the merge step shows the log as not finished.
 
 ### 11 – MCP server
 
@@ -389,16 +389,17 @@ The test log contains the full CTest output. Merging extracts failed assertions 
 
 ### M – Merging the results
 
+Started via `M` in the menu or `-Merge` on `run.ps1` (implemented in `support\merge-findings.ps1`).
 Reads the output of the runs (all that exist) and writes the distinct findings to
 `findings.csv` (all of them) and `findings.md` (a summary per tool and check, then the findings
 by file and line). A finding is one combination of tool, check, file and line; repeats are
 merged (a diagnostic in a header appears once per source file that includes it) and the runs
 that reported them are listed. Frequent, mostly harmless checks
-(unreferenced parameters, `size_t` conversions, GCC's `-Wconversion` and `-Wfloat-conversion`,
-see `-BulkChecks`) are only counted in `findings.md`. `-AnalysisDir` reads the
+(unreferenced parameters, `size_t` conversions, GCC's `-Wconversion` and `-Wfloat-conversion`)
+are only counted in `findings.md`. `-OutDir` reads the
 output from another folder than `results\`. Needs neither Visual Studio nor any of the tools.
 
-    powershell -ExecutionPolicy Bypass -File scripts\analysis\merge-findings.ps1
+    powershell -ExecutionPolicy Bypass -File scripts\analysis\run.ps1 -Merge
 
 ## Notes
 
