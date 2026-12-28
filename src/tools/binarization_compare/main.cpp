@@ -73,7 +73,8 @@ QString methodsStamp() {
 
 QString pageId(const QFileInfo& file) {
   QString id = file.completeBaseName();
-  id.replace(QRegularExpression("[^A-Za-z0-9_.-]+"), "_");
+  static const QRegularExpression unsafeChars("[^A-Za-z0-9_.-]+");
+  id.replace(unsafeChars, "_");
   // Long names (copies of copies) are shortened. A hash of the full path keeps them apart, and
   // also files of the same name from different folders.
   const QString hash = QString::fromLatin1(
