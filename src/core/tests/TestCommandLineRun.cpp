@@ -164,6 +164,11 @@ CommandLineRun::ExitCode runFolder(const QString& inputFolder,
                              progressJson ? &progressStream : nullptr);
 }
 
+QRegularExpressionMatch projectVersionMatch(const QString& xml) {
+  static const QRegularExpression version("version=\"\\d+\"");
+  return version.match(xml);
+}
+
 /** Reads the JSON \p file of --report-file; the caller checks its contents. */
 QJsonObject readReport(const QString& file) {
   QJsonParseError parseError;
@@ -389,7 +394,7 @@ BOOST_AUTO_TEST_CASE(test_project_of_an_older_version_is_left_to_the_app) {
   BOOST_REQUIRE(!projectFile.isEmpty());
   // Version 4 is that of ScanTailor Advanced; the root element carries the first version attribute.
   QString xml = QString::fromUtf8(Tests::readFile(projectFile));
-  const QRegularExpressionMatch match = QRegularExpression("version=\"\\d+\"").match(xml);
+  const QRegularExpressionMatch match = projectVersionMatch(xml);
   BOOST_REQUIRE(match.hasMatch());
   xml.replace(match.capturedStart(), match.capturedLength(), "version=\"4\"");
   BOOST_REQUIRE(Tests::writeFile(projectFile, xml.toUtf8()));
@@ -2538,7 +2543,7 @@ BOOST_AUTO_TEST_CASE(test_project_info_unusable_exit2) {
     const QString projectFile = createProject(dir, 300);
     BOOST_REQUIRE(!projectFile.isEmpty());
     QString xml = QString::fromUtf8(Tests::readFile(projectFile));
-    const QRegularExpressionMatch match = QRegularExpression("version=\"\\d+\"").match(xml);
+    const QRegularExpressionMatch match = projectVersionMatch(xml);
     BOOST_REQUIRE(match.hasMatch());
     xml.replace(match.capturedStart(), match.capturedLength(), "version=\"4\"");
     BOOST_REQUIRE(Tests::writeFile(projectFile, xml.toUtf8()));

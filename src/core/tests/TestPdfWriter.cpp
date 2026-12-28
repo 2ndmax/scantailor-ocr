@@ -552,9 +552,9 @@ BOOST_AUTO_TEST_CASE(test_to_unicode_cmap_follows_bfrange_rule) {
   BOOST_REQUIRE(cmap.contains("endcmap"));
 
   // Every block holds at most 100 entries, and together they map each code to itself.
-  const QRegularExpression block("(\\d+) beginbfrange\\n(.*?)endbfrange",
-                                 QRegularExpression::DotMatchesEverythingOption);
-  const QRegularExpression entry("<([0-9A-F]{4})> <([0-9A-F]{4})> <([0-9A-F]{4})>");
+  static const QRegularExpression block("(\\d+) beginbfrange\\n(.*?)endbfrange",
+                                        QRegularExpression::DotMatchesEverythingOption);
+  static const QRegularExpression entry("<([0-9A-F]{4})> <([0-9A-F]{4})> <([0-9A-F]{4})>");
   std::vector<bool> mapped(0x10000, false);
   for (auto blocks = block.globalMatch(cmap); blocks.hasNext();) {
     const auto b = blocks.next();
