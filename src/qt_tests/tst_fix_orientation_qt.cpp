@@ -385,16 +385,15 @@ void TestFixOrientationQt::testOrientationDetectionButtonRequestsDetection() {
   OptionsWidget widget(std::make_shared<Settings>(),
                        PageSelectionAccessor(std::make_shared<filter_ui_checks::EmptyPageSelectionProvider>()));
   widget.preUpdateUI(page, OrthogonalRotation());
-  OptionsWidget* const panel = &widget;
 
   QObject::connect(
-      panel, &FilterOptionsWidget::orientationDetectionRequested, panel,
+      &widget, &FilterOptionsWidget::orientationDetectionRequested, &widget,
       [&requests](const std::set<PageId>& pages, const bool bookRule) { requests.emplace_back(pages, bookRule); });
 
-  auto* const button = panel->findChild<QPushButton*>("orientationDetectionBtn");
+  auto* const button = widget.findChild<QPushButton*>("orientationDetectionBtn");
   QVERIFY(button != nullptr);
   button->click();
-  auto* const dialog = panel->findChild<OrientationDetectionDialog*>();
+  auto* const dialog = widget.findChild<OrientationDetectionDialog*>();
   QVERIFY(dialog != nullptr);
   auto* const bookRule = dialog->findChild<QCheckBox*>("bookRuleCheckBox");
   auto* const buttonBox = dialog->findChild<QDialogButtonBox*>("buttonBox");
