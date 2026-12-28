@@ -250,11 +250,11 @@ void DefaultParamsDialog::setupOutputPanels() {
   auto* exportTab = new QWidget;
   auto* tabLayout = new QVBoxLayout(exportTab);
   tabLayout->setContentsMargins(0, 9, 0, 3);
-  auto* scrollArea = new QScrollArea;
-  scrollArea->setWidgetResizable(true);
-  tabLayout->addWidget(scrollArea);
+  auto* exportScrollArea = new QScrollArea;
+  exportScrollArea->setWidgetResizable(true);
+  tabLayout->addWidget(exportScrollArea);
   m_exportPanel = new ExportOptionsPanel(ExportOptionsPanel::Context::Profile);
-  scrollArea->setWidget(m_exportPanel);
+  exportScrollArea->setWidget(m_exportPanel);
   tabWidget->insertTab(tabWidget->indexOf(tab_6) + 1, exportTab, tr("Export"));
 }
 
