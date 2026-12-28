@@ -160,9 +160,6 @@ class NearestSeedMap {
     static constexpr Cell empty() { return Cell{0, 0, 0}; }
 
     uint32_t distSq() const { return uint32_t(dx * dx) + uint32_t(dy * dy); }
-
-    // Without a seed, farther than any.
-    uint32_t distSqOrMax() const { return (label == 0) ? std::numeric_limits<uint32_t>::max() : distSq(); }
   };
   static_assert(sizeof(Cell) == 8, "Cell must stay compact (8 bytes per pixel)");
   static_assert(std::is_trivially_default_constructible_v<Cell>, "Cell must stay trivially default-constructible");

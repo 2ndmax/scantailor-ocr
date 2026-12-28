@@ -48,8 +48,6 @@ class CachedPage {
 
   ImageTransformation& xform() { return m_xform; }
 
-  const ImageTransformation& xform() const { return m_xform; }
-
   ExportPage::Status failureStatus() const { return m_failureStatus; }
 
   const QString& failureReason() const { return m_failureReason; }
