@@ -301,8 +301,8 @@ BOOST_AUTO_TEST_CASE(test_multipage_subset_order_and_immutability) {
   BOOST_REQUIRE_EQUAL(CommandLineRun::exportStatus(statusOpts, statusOutStream, statusErrStream),
                       CommandLineRun::SUCCESS);
   const QJsonObject stJson = parseJson(statusOut);
-  BOOST_CHECK(stJson["targets"].toObject()["folderWritable"].isNull());
-  BOOST_CHECK_EQUAL(stJson["prerequisites"].toObject()["readiness"].toString().toStdString(), "unverified");
+  BOOST_CHECK(stJson["targets"].toObject().value("folderWritable").isNull());
+  BOOST_CHECK_EQUAL(stJson["prerequisites"].toObject().value("readiness").toString().toStdString(), "unverified");
 
   const auto rc = CommandLineRun::exportOnly(opts, outStream, errStream, cancel, &progressStream);
   BOOST_REQUIRE_MESSAGE(rc == CommandLineRun::SUCCESS, err.toStdString());
@@ -323,7 +323,7 @@ BOOST_AUTO_TEST_CASE(test_multipage_subset_order_and_immutability) {
   BOOST_CHECK_EQUAL(runObj["exitCode"].toInt(), 0);
   BOOST_CHECK(!runObj["saved"].toBool());
   BOOST_CHECK(!runObj["canceled"].toBool());
-  BOOST_CHECK_EQUAL(runObj["exportStatus"].toObject()["upToDate"].toInt(), 3);
+  BOOST_CHECK_EQUAL(runObj["exportStatus"].toObject().value("upToDate").toInt(), 3);
   BOOST_CHECK_EQUAL(report["exports"].toArray().size(), 1);
   BOOST_CHECK_EQUAL(report["pages"].toArray().size(), 3);
 
@@ -343,9 +343,9 @@ BOOST_AUTO_TEST_CASE(test_multipage_subset_order_and_immutability) {
   const QJsonObject subReport = readJsonFile(*opts.reportFile);
   const QJsonArray subPages = subReport["pages"].toArray();
   BOOST_REQUIRE_EQUAL(subPages.size(), 3);
-  BOOST_CHECK_EQUAL(subPages[0].toObject()["status"].toString().toStdString(), "ok");
-  BOOST_CHECK_EQUAL(subPages[1].toObject()["status"].toString().toStdString(), "skipped");
-  BOOST_CHECK_EQUAL(subPages[2].toObject()["status"].toString().toStdString(), "ok");
+  BOOST_CHECK_EQUAL(subPages[0].toObject().value("status").toString().toStdString(), "ok");
+  BOOST_CHECK_EQUAL(subPages[1].toObject().value("status").toString().toStdString(), "skipped");
+  BOOST_CHECK_EQUAL(subPages[2].toObject().value("status").toString().toStdString(), "ok");
 
   // Strict immutability: project file, inputs, output TIFFs, and absent cache are untouched.
   const DirSnapshot after = snapshotTree(projTree);
@@ -406,7 +406,8 @@ BOOST_AUTO_TEST_CASE(test_all_four_statuses_and_separate_permissions) {
   BOOST_CHECK(beforeProj == snapshotTree(projTree));
   BOOST_CHECK(beforeExp == snapshotTree(exportDir));
   const QJsonObject repMissing = readJsonFile(*opts.reportFile);
-  BOOST_CHECK_EQUAL(repMissing["pages"].toArray()[1].toObject()["outputStatus"].toString().toStdString(), "missing");
+  BOOST_CHECK_EQUAL(repMissing["pages"].toArray()[1].toObject().value("outputStatus").toString().toStdString(),
+                    "missing");
 
   // Unreadable TIFF on page 2 is also refused unconditionally.
   BOOST_REQUIRE(Tests::writeFile(QDir(outDir).filePath("page2.tif"), "not a tiff"));
@@ -432,8 +433,8 @@ BOOST_AUTO_TEST_CASE(test_all_four_statuses_and_separate_permissions) {
   BOOST_CHECK(beforeProjCorrupt == snapshotTree(projTree));
   BOOST_CHECK(beforeExp == snapshotTree(exportDir));
   const QJsonObject repRefused = readJsonFile(*opts.reportFile);
-  BOOST_CHECK_EQUAL(repRefused["run"].toObject()["exportStatus"].toObject()["outdated"].toInt(), 1);
-  BOOST_CHECK_EQUAL(repRefused["run"].toObject()["exportStatus"].toObject()["unverifiable"].toInt(), 1);
+  BOOST_CHECK_EQUAL(repRefused["run"].toObject().value("exportStatus").toObject().value("outdated").toInt(), 1);
+  BOOST_CHECK_EQUAL(repRefused["run"].toObject().value("exportStatus").toObject().value("unverifiable").toInt(), 1);
 
   // 3) --allow-outdated does NOT replace --overwrite: existing target stays untouched.
   opts.allowOutdated = true;
@@ -465,10 +466,10 @@ BOOST_AUTO_TEST_CASE(test_all_four_statuses_and_separate_permissions) {
   BOOST_CHECK_EQUAL(runOk["exportedOutdatedPages"].toInt(), 1);
   BOOST_CHECK_EQUAL(runOk["exportedUnverifiablePages"].toInt(), 1);
   const QJsonArray pagesArr = repOk["pages"].toArray();
-  BOOST_CHECK_EQUAL(pagesArr[0].toObject()["outputStatus"].toString().toStdString(), "up-to-date");
-  BOOST_CHECK_EQUAL(pagesArr[1].toObject()["status"].toString().toStdString(), "skipped");
-  BOOST_CHECK_EQUAL(pagesArr[2].toObject()["outputStatus"].toString().toStdString(), "outdated");
-  BOOST_CHECK_EQUAL(pagesArr[3].toObject()["outputStatus"].toString().toStdString(), "unverifiable");
+  BOOST_CHECK_EQUAL(pagesArr[0].toObject().value("outputStatus").toString().toStdString(), "up-to-date");
+  BOOST_CHECK_EQUAL(pagesArr[1].toObject().value("status").toString().toStdString(), "skipped");
+  BOOST_CHECK_EQUAL(pagesArr[2].toObject().value("outputStatus").toString().toStdString(), "outdated");
+  BOOST_CHECK_EQUAL(pagesArr[3].toObject().value("outputStatus").toString().toStdString(), "unverifiable");
 }
 
 BOOST_AUTO_TEST_CASE(test_no_recomputation_exports_existing_tiff_verbatim) {
@@ -755,8 +756,8 @@ BOOST_AUTO_TEST_CASE(test_missing_ocr_languages_and_cancel) {
   BOOST_CHECK_EQUAL(CommandLineRun::exportOnly(opts, outStream, errStream, cancelTrue), CommandLineRun::CANCELLED);
   BOOST_CHECK(!QFileInfo::exists(exportDir));
   const QJsonObject rep = readJsonFile(*opts.reportFile);
-  BOOST_CHECK_EQUAL(rep["run"].toObject()["exitCode"].toInt(), 5);
-  BOOST_CHECK(rep["run"].toObject()["canceled"].toBool());
+  BOOST_CHECK_EQUAL(rep["run"].toObject().value("exitCode").toInt(), 5);
+  BOOST_CHECK(rep["run"].toObject().value("canceled").toBool());
 }
 
 BOOST_AUTO_TEST_CASE(test_export_only_ocr_formats_when_installed) {

@@ -1521,7 +1521,7 @@ BOOST_AUTO_TEST_CASE(test_report_distinguishes_pages_of_a_multi_page_file) {
                     CommandLineRun::SUCCESS);
   BOOST_CHECK_MESSAGE(err.isEmpty(), err.toStdString());
 
-  const QJsonArray pages = readReport(reportFile)["pages"].toArray();
+  const QJsonArray pages = readReport(reportFile).value("pages").toArray();
   BOOST_REQUIRE_EQUAL(pages.size(), 2);
   const QJsonObject first = pages[0].toObject();
   const QJsonObject second = pages[1].toObject();
@@ -1545,7 +1545,7 @@ BOOST_AUTO_TEST_CASE(test_report_lists_only_the_exported_files) {
   QString err;
   BOOST_CHECK_EQUAL(runExport(projectFile, &out, &err, dir.filePath("book"), QStringLiteral("pdf"), reportFile),
                     CommandLineRun::SUCCESS);
-  const QJsonArray exports = readReport(reportFile)["exports"].toArray();
+  const QJsonArray exports = readReport(reportFile).value("exports").toArray();
   BOOST_REQUIRE_EQUAL(exports.size(), 1);
   BOOST_CHECK(exports[0].toString() == QDir::toNativeSeparators(dir.filePath("book.pdf")));
 }
@@ -1563,7 +1563,7 @@ BOOST_AUTO_TEST_CASE(test_report_has_no_exports_after_a_failed_export) {
   BOOST_REQUIRE(QDir().mkpath(dir.filePath("book.pdf")));
   BOOST_CHECK_EQUAL(runExport(projectFile, &out, &err, dir.filePath("book"), QStringLiteral("pdf"), reportFile),
                     CommandLineRun::EXPORT_FAILED);
-  BOOST_CHECK(readReport(reportFile)["exports"].toArray().isEmpty());
+  BOOST_CHECK(readReport(reportFile).value("exports").toArray().isEmpty());
 }
 
 // Without detection, the report still tells the mode the page has in the project.
@@ -1587,10 +1587,10 @@ BOOST_AUTO_TEST_CASE(test_report_has_the_color_mode_of_the_project) {
   BOOST_CHECK_EQUAL(run(projectFile, &out, &err, std::nullopt, std::nullopt, std::nullopt, std::atomic<bool>(false),
                         CommandLineRun::Options::MARGINS, reportFile),
                     CommandLineRun::SUCCESS);
-  const QJsonArray pages = readReport(reportFile)["pages"].toArray();
+  const QJsonArray pages = readReport(reportFile).value("pages").toArray();
   BOOST_REQUIRE_EQUAL(pages.size(), 1);
-  BOOST_CHECK(pages[0].toObject()["colorMode"].toString() == QStringLiteral("mixed"));
-  BOOST_CHECK(!pages[0].toObject()["colorModeDetected"].toBool());
+  BOOST_CHECK(pages[0].toObject().value("colorMode").toString() == QStringLiteral("mixed"));
+  BOOST_CHECK(!pages[0].toObject().value("colorModeDetected").toBool());
 }
 
 // All paths of the report are written the same way, natively, like the project file and the exports:
@@ -1634,7 +1634,7 @@ BOOST_AUTO_TEST_CASE(test_report_has_the_profile_that_was_used) {
                               false, QString(), reportFile),
                     CommandLineRun::SUCCESS);
   BOOST_CHECK(out.contains(QStringLiteral("Profile: Minimal")));
-  BOOST_CHECK(readReport(reportFile)["run"].toObject()["profile"].toString() == QStringLiteral("Minimal"));
+  BOOST_CHECK(readReport(reportFile).value("run").toObject().value("profile").toString() == QStringLiteral("Minimal"));
 }
 
 BOOST_AUTO_TEST_CASE(test_report_of_a_cancelled_run) {
@@ -1650,7 +1650,7 @@ BOOST_AUTO_TEST_CASE(test_report_of_a_cancelled_run) {
   BOOST_CHECK_EQUAL(run(projectFile, &out, &err, std::nullopt, std::nullopt, std::nullopt, cancel,
                         CommandLineRun::Options::OUTPUT, reportFile),
                     CommandLineRun::CANCELLED);
-  const QJsonObject run = readReport(reportFile)["run"].toObject();
+  const QJsonObject run = readReport(reportFile).value("run").toObject();
   BOOST_CHECK_EQUAL(run["exitCode"].toInt(), CommandLineRun::CANCELLED);
   BOOST_CHECK(run["canceled"].toBool());
 }
@@ -1993,7 +1993,7 @@ BOOST_AUTO_TEST_CASE(test_progress_json_output_file) {
   const QJsonObject report = readReport(reportFile);
   const QJsonArray reportPages = report["pages"].toArray();
   BOOST_REQUIRE_EQUAL(reportPages.size(), 1);
-  const QString reportOutputFile = reportPages[0].toObject()["outputFile"].toString();
+  const QString reportOutputFile = reportPages[0].toObject().value("outputFile").toString();
 
   bool outputSeen = false;
   for (const QJsonObject& line : lines) {
@@ -2042,7 +2042,7 @@ BOOST_AUTO_TEST_CASE(test_progress_json_color_mode_detect) {
   const QJsonObject report = readReport(reportFile);
   const QJsonArray reportPages = report["pages"].toArray();
   BOOST_REQUIRE_EQUAL(reportPages.size(), 1);
-  const QString reportColorMode = reportPages[0].toObject()["colorMode"].toString();
+  const QString reportColorMode = reportPages[0].toObject().value("colorMode").toString();
 
   bool colorModeSeen = false;
   for (const QJsonObject& line : lines) {
@@ -2247,14 +2247,14 @@ BOOST_AUTO_TEST_CASE(test_profile_list_orders_and_sources_profiles) {
 
   const QJsonArray profiles = root["profiles"].toArray();
   BOOST_REQUIRE_EQUAL(profiles.size(), 4);
-  BOOST_CHECK(profiles[0].toObject()["name"].toString() == QStringLiteral("Default"));
-  BOOST_CHECK(profiles[0].toObject()["source"].toString() == QStringLiteral("built-in"));
-  BOOST_CHECK(profiles[1].toObject()["name"].toString() == QStringLiteral("Minimal"));
-  BOOST_CHECK(profiles[1].toObject()["source"].toString() == QStringLiteral("built-in"));
-  BOOST_CHECK(profiles[2].toObject()["name"].toString() == QStringLiteral("Alpha"));
-  BOOST_CHECK(profiles[2].toObject()["source"].toString() == QStringLiteral("file"));
-  BOOST_CHECK(profiles[3].toObject()["name"].toString() == QStringLiteral("Zeta"));
-  BOOST_CHECK(profiles[3].toObject()["source"].toString() == QStringLiteral("file"));
+  BOOST_CHECK(profiles[0].toObject().value("name").toString() == QStringLiteral("Default"));
+  BOOST_CHECK(profiles[0].toObject().value("source").toString() == QStringLiteral("built-in"));
+  BOOST_CHECK(profiles[1].toObject().value("name").toString() == QStringLiteral("Minimal"));
+  BOOST_CHECK(profiles[1].toObject().value("source").toString() == QStringLiteral("built-in"));
+  BOOST_CHECK(profiles[2].toObject().value("name").toString() == QStringLiteral("Alpha"));
+  BOOST_CHECK(profiles[2].toObject().value("source").toString() == QStringLiteral("file"));
+  BOOST_CHECK(profiles[3].toObject().value("name").toString() == QStringLiteral("Zeta"));
+  BOOST_CHECK(profiles[3].toObject().value("source").toString() == QStringLiteral("file"));
 }
 
 // --project-info: the fields of one page.
@@ -2361,7 +2361,7 @@ BOOST_AUTO_TEST_CASE(test_profile_list_profile_matches_run) {
                     CommandLineRun::SUCCESS);
 
   const QJsonObject report = readReport(reportFile);
-  const QString runProfile = report["run"].toObject()["profile"].toString();
+  const QString runProfile = report["run"].toObject().value("profile").toString();
   BOOST_CHECK(runProfile == QStringLiteral("Default"));
 
   QString listOut;
@@ -2409,9 +2409,9 @@ BOOST_AUTO_TEST_CASE(test_profile_list_unreadable_file_profile_rejected) {
   QTextStream listErrStream(&listErr);
   BOOST_CHECK_EQUAL(CommandLineRun::profileList(listOutStream, listErrStream, profileFolder), CommandLineRun::SUCCESS);
   QStringList names;
-  const QJsonArray profiles = QJsonDocument::fromJson(listOut.toUtf8()).object()["profiles"].toArray();
+  const QJsonArray profiles = QJsonDocument::fromJson(listOut.toUtf8()).object().value("profiles").toArray();
   for (const auto& profile : profiles) {
-    names.append(profile.toObject()["name"].toString());
+    names.append(profile.toObject().value("name").toString());
   }
   BOOST_CHECK(names.contains(QStringLiteral("Good")));
   BOOST_CHECK(!names.contains(QStringLiteral("Bad")));
@@ -2465,9 +2465,9 @@ BOOST_AUTO_TEST_CASE(test_project_info_reports_split_pages) {
   const QJsonObject root = QJsonDocument::fromJson(out.toUtf8()).object();
   const QJsonArray pages = root["pages"].toArray();
   BOOST_REQUIRE_EQUAL(pages.size(), 2);
-  BOOST_CHECK(pages[0].toObject()["subPage"].toString() == QStringLiteral("left"));
-  BOOST_CHECK(pages[1].toObject()["subPage"].toString() == QStringLiteral("right"));
-  BOOST_CHECK(pages[0].toObject()["outputFile"].toString() != pages[1].toObject()["outputFile"].toString());
+  BOOST_CHECK(pages[0].toObject().value("subPage").toString() == QStringLiteral("left"));
+  BOOST_CHECK(pages[1].toObject().value("subPage").toString() == QStringLiteral("right"));
+  BOOST_CHECK(pages[0].toObject().value("outputFile").toString() != pages[1].toObject().value("outputFile").toString());
 }
 
 // --project-info: its pages agree with the report of a run.
@@ -2499,7 +2499,7 @@ BOOST_AUTO_TEST_CASE(test_project_info_matches_report) {
 
   const QJsonObject report = readReport(reportFile);
   const QJsonArray reportPages = report["pages"].toArray();
-  const QJsonArray infoPages = QJsonDocument::fromJson(out.toUtf8()).object()["pages"].toArray();
+  const QJsonArray infoPages = QJsonDocument::fromJson(out.toUtf8()).object().value("pages").toArray();
   BOOST_REQUIRE_EQUAL(infoPages.size(), reportPages.size());
   for (int i = 0; i < infoPages.size(); ++i) {
     const QJsonObject infoPage = infoPages[i].toObject();
@@ -2619,7 +2619,7 @@ BOOST_AUTO_TEST_CASE(test_folder_mode_orientation_detect_pages) {
   BOOST_CHECK_EQUAL(runFolder(inputDir, &out, &err, std::nullopt, std::nullopt, std::nullopt, QString(), false,
                               QStringLiteral("pages"), reportFile, &progress),
                     CommandLineRun::SUCCESS);
-  const QJsonArray pages = readReport(reportFile)["pages"].toArray();
+  const QJsonArray pages = readReport(reportFile).value("pages").toArray();
   BOOST_REQUIRE_EQUAL(pages.size(), 2);
   for (const QJsonValue& v : pages) {
     const QJsonObject p = v.toObject();
@@ -2664,7 +2664,7 @@ BOOST_AUTO_TEST_CASE(test_folder_mode_orientation_detect_book) {
   BOOST_CHECK_EQUAL(runFolder(inputDir, &out, &err, std::nullopt, std::nullopt, std::nullopt, QString(), false,
                               QStringLiteral("book"), reportFile),
                     CommandLineRun::SUCCESS);
-  const QJsonArray pages = readReport(reportFile)["pages"].toArray();
+  const QJsonArray pages = readReport(reportFile).value("pages").toArray();
   for (const QJsonValue& v : pages) {
     const QJsonObject p = v.toObject();
     const QString file = QFileInfo(p["file"].toString()).fileName();
@@ -2689,7 +2689,7 @@ BOOST_AUTO_TEST_CASE(test_report_has_rotation_without_detection) {
   BOOST_CHECK_EQUAL(run(projectFile, &out, &err, std::nullopt, std::nullopt, std::nullopt, std::atomic<bool>(false),
                         CommandLineRun::Options::MARGINS, reportFile),
                     CommandLineRun::SUCCESS);
-  const QJsonArray pages = readReport(reportFile)["pages"].toArray();
+  const QJsonArray pages = readReport(reportFile).value("pages").toArray();
   BOOST_REQUIRE_EQUAL(pages.size(), 1);
   const QJsonObject page = pages[0].toObject();
   BOOST_CHECK(page.contains("rotation"));
@@ -2874,10 +2874,10 @@ BOOST_AUTO_TEST_CASE(test_orientation_detect_cancelled) {
   // The page, which the detection would turn by 270 degrees, keeps its rotation. A cancel after some
   // images were detected is tested on OrientationDetection::run itself (cancel_sets_nothing).
   // The sideways scan counts as a two-page spread, so the report has both halves.
-  const QJsonArray pages = readReport(reportFile)["pages"].toArray();
+  const QJsonArray pages = readReport(reportFile).value("pages").toArray();
   BOOST_REQUIRE(!pages.isEmpty());
   for (const QJsonValue& page : pages) {
-    BOOST_CHECK_EQUAL(page.toObject()["rotation"].toInt(), 0);
+    BOOST_CHECK_EQUAL(page.toObject().value("rotation").toInt(), 0);
   }
 }
 
@@ -3085,9 +3085,9 @@ BOOST_AUTO_TEST_CASE(test_project_info_missing_dpi_and_json_failure_types) {
     BOOST_CHECK_EQUAL(CommandLineRun::projectInfo(projectFile, outStream, errStream), CommandLineRun::SUCCESS);
     const QJsonDocument doc = QJsonDocument::fromJson(out.toUtf8());
     BOOST_REQUIRE(doc.isObject());
-    const QJsonArray pages = doc.object()["pages"].toArray();
+    const QJsonArray pages = doc.object().value("pages").toArray();
     BOOST_REQUIRE_EQUAL(pages.size(), 1);
-    BOOST_CHECK_EQUAL(pages[0].toObject()["dpi"].toObject()["horizontal"].toInt(), 300);
+    BOOST_CHECK_EQUAL(pages[0].toObject().value("dpi").toObject().value("horizontal").toInt(), 300);
   }
 
   // Broken input image during OUTPUT step records LOAD_FAILED/PROCESSING_FAILED in JSON report.
@@ -3110,8 +3110,8 @@ BOOST_AUTO_TEST_CASE(test_project_info_missing_dpi_and_json_failure_types) {
     const QJsonObject report = readReport(reportFile);
     const QJsonArray pages = report["pages"].toArray();
     BOOST_REQUIRE_EQUAL(pages.size(), 1);
-    BOOST_CHECK_EQUAL(pages[0].toObject()["status"].toString().toStdString(), "failed");
-    BOOST_CHECK(!pages[0].toObject()["errorKind"].toString().isEmpty());
+    BOOST_CHECK_EQUAL(pages[0].toObject().value("status").toString().toStdString(), "failed");
+    BOOST_CHECK(!pages[0].toObject().value("errorKind").toString().isEmpty());
   }
 
   // Unusable output path (a file blocking the output folder) yields OUTPUT_NOT_WRITTEN in JSON report.
@@ -3139,8 +3139,8 @@ BOOST_AUTO_TEST_CASE(test_project_info_missing_dpi_and_json_failure_types) {
     const QJsonObject report = readReport(reportFile);
     const QJsonArray pages = report["pages"].toArray();
     BOOST_REQUIRE_EQUAL(pages.size(), 1);
-    BOOST_CHECK_EQUAL(pages[0].toObject()["status"].toString().toStdString(), "failed");
-    BOOST_CHECK_EQUAL(pages[0].toObject()["errorKind"].toString().toStdString(), "OUTPUT_NOT_WRITTEN");
+    BOOST_CHECK_EQUAL(pages[0].toObject().value("status").toString().toStdString(), "failed");
+    BOOST_CHECK_EQUAL(pages[0].toObject().value("errorKind").toString().toStdString(), "OUTPUT_NOT_WRITTEN");
   }
 }
 
@@ -3177,7 +3177,7 @@ BOOST_AUTO_TEST_CASE(test_no_save_dry_run_leaves_project_and_regular_outputs_unt
     BOOST_CHECK(QDir(regularOut).entryList({QStringLiteral("*.tif")}, QDir::Files).isEmpty());
 
     const QJsonObject report = readReport(reportFile);
-    BOOST_CHECK(!report["run"].toObject()["saved"].toBool());
+    BOOST_CHECK(!report["run"].toObject().value("saved").toBool());
     BOOST_CHECK_EQUAL(report["pages"].toArray().size(), 1);
   }
 
@@ -3204,7 +3204,7 @@ BOOST_AUTO_TEST_CASE(test_no_save_dry_run_leaves_project_and_regular_outputs_unt
     BOOST_CHECK(afterFile.readAll() == originalBytes);
     BOOST_CHECK(QDir(regularOut).entryList({QStringLiteral("*.tif")}, QDir::Files).isEmpty());
     BOOST_CHECK_EQUAL(QDir(probeOut).entryList({QStringLiteral("*.tif")}, QDir::Files).size(), 1);
-    BOOST_CHECK(!readReport(reportFile)["run"].toObject()["saved"].toBool());
+    BOOST_CHECK(!readReport(reportFile).value("run").toObject().value("saved").toBool());
   }
 
   // 3. Project mode, --no-save with --output-folder pointing to the project's regular output folder is refused.
@@ -3246,7 +3246,7 @@ BOOST_AUTO_TEST_CASE(test_no_save_dry_run_leaves_project_and_regular_outputs_unt
     BOOST_CHECK_EQUAL(CommandLineRun::run(opts, outStream, errStream, cancel), CommandLineRun::SUCCESS);
     BOOST_CHECK(!QFileInfo::exists(inputDir + QStringLiteral("/folder_dry.ScanTailor")));
     BOOST_CHECK(!QFileInfo::exists(inputDir + QStringLiteral("/out")));
-    BOOST_CHECK(!readReport(reportFile)["run"].toObject()["saved"].toBool());
+    BOOST_CHECK(!readReport(reportFile).value("run").toObject().value("saved").toBool());
   }
 }
 
@@ -3287,11 +3287,11 @@ BOOST_AUTO_TEST_CASE(test_pages_selection_processes_subset_and_marks_others_skip
     BOOST_REQUIRE_EQUAL(tifs.size(), 1);
     BOOST_CHECK(tifs.at(0).contains(QStringLiteral("p2")));
 
-    const QJsonArray pages = readReport(reportFile)["pages"].toArray();
+    const QJsonArray pages = readReport(reportFile).value("pages").toArray();
     BOOST_REQUIRE_EQUAL(pages.size(), 3);
-    BOOST_CHECK_EQUAL(pages[0].toObject()["status"].toString().toStdString(), "skipped");
-    BOOST_CHECK_EQUAL(pages[1].toObject()["status"].toString().toStdString(), "ok");
-    BOOST_CHECK_EQUAL(pages[2].toObject()["status"].toString().toStdString(), "skipped");
+    BOOST_CHECK_EQUAL(pages[0].toObject().value("status").toString().toStdString(), "skipped");
+    BOOST_CHECK_EQUAL(pages[1].toObject().value("status").toString().toStdString(), "ok");
+    BOOST_CHECK_EQUAL(pages[2].toObject().value("status").toString().toStdString(), "skipped");
   }
 
   // 2. Select p1.png and p3.png by filename: p1.tif and p3.tif are created; p2 is skipped.
@@ -3311,11 +3311,11 @@ BOOST_AUTO_TEST_CASE(test_pages_selection_processes_subset_and_marks_others_skip
     BOOST_CHECK_EQUAL(CommandLineRun::run(opts, outStream, errStream, cancel), CommandLineRun::SUCCESS);
     BOOST_CHECK_EQUAL(QDir(outDir).entryList({QStringLiteral("*.tif")}, QDir::Files).size(), 3);
 
-    const QJsonArray pages = readReport(reportFile)["pages"].toArray();
+    const QJsonArray pages = readReport(reportFile).value("pages").toArray();
     BOOST_REQUIRE_EQUAL(pages.size(), 3);
-    BOOST_CHECK_EQUAL(pages[0].toObject()["status"].toString().toStdString(), "ok");
-    BOOST_CHECK_EQUAL(pages[1].toObject()["status"].toString().toStdString(), "skipped");
-    BOOST_CHECK_EQUAL(pages[2].toObject()["status"].toString().toStdString(), "ok");
+    BOOST_CHECK_EQUAL(pages[0].toObject().value("status").toString().toStdString(), "ok");
+    BOOST_CHECK_EQUAL(pages[1].toObject().value("status").toString().toStdString(), "skipped");
+    BOOST_CHECK_EQUAL(pages[2].toObject().value("status").toString().toStdString(), "ok");
   }
 
   // 3. Out-of-range index or unknown filename -> USAGE_ERROR.
@@ -3357,21 +3357,21 @@ BOOST_AUTO_TEST_CASE(test_report_includes_page_quality_metrics_and_deviation_thr
   BOOST_CHECK_EQUAL(CommandLineRun::run(opts, outStream, errStream, cancel), CommandLineRun::SUCCESS);
 
   const QJsonObject report = readReport(reportFile);
-  const QJsonObject thresholds = report["run"].toObject()["deviationThresholds"].toObject();
-  BOOST_CHECK_CLOSE(thresholds["deskew"].toObject()["coef"].toDouble(), 1.2, 1e-6);
-  BOOST_CHECK_CLOSE(thresholds["deskew"].toObject()["threshold"].toDouble(), 0.5, 1e-6);
+  const QJsonObject thresholds = report["run"].toObject().value("deviationThresholds").toObject();
+  BOOST_CHECK_CLOSE(thresholds["deskew"].toObject().value("coef").toDouble(), 1.2, 1e-6);
+  BOOST_CHECK_CLOSE(thresholds["deskew"].toObject().value("threshold").toDouble(), 0.5, 1e-6);
 
   const QJsonArray pages = report["pages"].toArray();
   BOOST_REQUIRE_EQUAL(pages.size(), 3);
-  const QJsonObject metrics = pages[0].toObject()["metrics"].toObject();
+  const QJsonObject metrics = pages[0].toObject().value("metrics").toObject();
   BOOST_CHECK(metrics.contains(QStringLiteral("deviant")));
-  BOOST_CHECK_EQUAL(metrics["split"].toObject()["layoutType"].toString().toStdString(), "single-uncut");
+  BOOST_CHECK_EQUAL(metrics["split"].toObject().value("layoutType").toString().toStdString(), "single-uncut");
   BOOST_CHECK(metrics["deskew"].toObject().contains(QStringLiteral("angleDeg")));
-  BOOST_CHECK_EQUAL(metrics["deskew"].toObject()["mode"].toString().toStdString(), "auto");
-  BOOST_CHECK(!metrics["selectContent"].toObject()["empty"].toBool());
-  BOOST_CHECK_GT(metrics["selectContent"].toObject()["widthMM"].toDouble(), 0.0);
+  BOOST_CHECK_EQUAL(metrics["deskew"].toObject().value("mode").toString().toStdString(), "auto");
+  BOOST_CHECK(!metrics["selectContent"].toObject().value("empty").toBool());
+  BOOST_CHECK_GT(metrics["selectContent"].toObject().value("widthMM").toDouble(), 0.0);
   BOOST_CHECK(metrics["margins"].toObject().contains(QStringLiteral("autoMargins")));
-  BOOST_CHECK_EQUAL(metrics["dewarping"].toObject()["mode"].toString().toStdString(), "off");
+  BOOST_CHECK_EQUAL(metrics["dewarping"].toObject().value("mode").toString().toStdString(), "off");
 }
 
 BOOST_AUTO_TEST_CASE(test_render_preview_renders_all_six_steps_without_modifying_project) {
@@ -3515,9 +3515,9 @@ BOOST_AUTO_TEST_CASE(test_project_info_includes_settings_defaults_and_pages_filt
 
     const QJsonObject info = QJsonDocument::fromJson(infoOut.toUtf8()).object();
     BOOST_CHECK_EQUAL(info["schemaVersion"].toInt(), 1);
-    BOOST_CHECK_EQUAL(info["project"].toObject()["layoutDirection"].toString().toStdString(), "LTR");
-    BOOST_CHECK(info["project"].toObject()["ocr"].toObject().contains(QStringLiteral("languages")));
-    BOOST_CHECK_GT(info["defaults"].toObject()["output"].toObject()["dpi"].toInt(), 0);
+    BOOST_CHECK_EQUAL(info["project"].toObject().value("layoutDirection").toString().toStdString(), "LTR");
+    BOOST_CHECK(info["project"].toObject().value("ocr").toObject().contains(QStringLiteral("languages")));
+    BOOST_CHECK_GT(info["defaults"].toObject().value("output").toObject().value("dpi").toInt(), 0);
 
     const QJsonArray images = info["images"].toArray();
     BOOST_REQUIRE_EQUAL(images.size(), 2);
@@ -3526,7 +3526,7 @@ BOOST_AUTO_TEST_CASE(test_project_info_includes_settings_defaults_and_pages_filt
     BOOST_CHECK(img1.contains(QStringLiteral("file")));
     BOOST_CHECK(img1.contains(QStringLiteral("dpi")));
     BOOST_CHECK_EQUAL(img1["dpiSource"].toString().toStdString(), "file");
-    BOOST_CHECK_EQUAL(img1["fixOrientation"].toObject()["rotation"].toInt(), 0);
+    BOOST_CHECK_EQUAL(img1["fixOrientation"].toObject().value("rotation").toInt(), 0);
     BOOST_CHECK(img1["pageSplit"].toObject().contains(QStringLiteral("layoutType")));
 
     const QJsonArray pages = info["pages"].toArray();
@@ -3538,11 +3538,11 @@ BOOST_AUTO_TEST_CASE(test_project_info_includes_settings_defaults_and_pages_filt
     BOOST_CHECK(p1["deskew"].toObject().contains(QStringLiteral("angleDeg")));
     BOOST_CHECK(p1["deskew"].toObject().contains(QStringLiteral("obliqueMode")));
     BOOST_CHECK(p1["selectContent"].toObject().contains(QStringLiteral("contentBox")));
-    const QJsonObject box = p1["selectContent"].toObject()["contentBox"].toObject();
+    const QJsonObject box = p1["selectContent"].toObject().value("contentBox").toObject();
     BOOST_CHECK_GE(box["x"].toDouble(), 0.0);
     BOOST_CHECK_LE(box["x"].toDouble() + box["w"].toDouble(), 1.0 + 1e-6);
     BOOST_CHECK(p1["margins"].toObject().contains(QStringLiteral("alignment")));
-    BOOST_CHECK(!p1["output"].toObject()["binarizationMethod"].toString().isEmpty());
+    BOOST_CHECK(!p1["output"].toObject().value("binarizationMethod").toString().isEmpty());
   }
 
   // Filtered project info (--pages 2)
@@ -3557,10 +3557,10 @@ BOOST_AUTO_TEST_CASE(test_project_info_includes_settings_defaults_and_pages_filt
     const QJsonObject info = QJsonDocument::fromJson(infoOut.toUtf8()).object();
     const QJsonArray images = info["images"].toArray();
     BOOST_REQUIRE_EQUAL(images.size(), 1);
-    BOOST_CHECK_EQUAL(images[0].toObject()["imageIndex"].toInt(), 2);
+    BOOST_CHECK_EQUAL(images[0].toObject().value("imageIndex").toInt(), 2);
     const QJsonArray pages = info["pages"].toArray();
     BOOST_REQUIRE_EQUAL(pages.size(), 1);
-    BOOST_CHECK_EQUAL(pages[0].toObject()["pageIndex"].toInt(), 2);
+    BOOST_CHECK_EQUAL(pages[0].toObject().value("pageIndex").toInt(), 2);
   }
 }
 
@@ -3621,25 +3621,26 @@ BOOST_AUTO_TEST_CASE(test_apply_json_defaults_edits_cascade_and_validation) {
     QTextStream infoErrStream(&infoErr);
     BOOST_CHECK_EQUAL(CommandLineRun::projectInfo(projectFile, infoOutStream, infoErrStream), CommandLineRun::SUCCESS);
     const QJsonObject info = QJsonDocument::fromJson(infoOut.toUtf8()).object();
-    BOOST_CHECK_EQUAL(info["project"].toObject()["layoutDirection"].toString().toStdString(), "RTL");
-    BOOST_REQUIRE_EQUAL(info["project"].toObject()["ocr"].toObject()["languages"].toArray().size(), 1);
-    BOOST_CHECK_EQUAL(info["project"].toObject()["ocr"].toObject()["languages"].toArray()[0].toString().toStdString(),
-                      "deu");
+    BOOST_CHECK_EQUAL(info["project"].toObject().value("layoutDirection").toString().toStdString(), "RTL");
+    BOOST_REQUIRE_EQUAL(info["project"].toObject().value("ocr").toObject().value("languages").toArray().size(), 1);
+    BOOST_CHECK_EQUAL(
+        info["project"].toObject().value("ocr").toObject().value("languages").toArray()[0].toString().toStdString(),
+        "deu");
 
     const QJsonArray images = info["images"].toArray();
     BOOST_REQUIRE_EQUAL(images.size(), 2);
-    BOOST_CHECK_EQUAL(images[0].toObject()["fixOrientation"].toObject()["rotation"].toInt(), 270);
-    BOOST_CHECK_EQUAL(images[1].toObject()["fixOrientation"].toObject()["rotation"].toInt(), 90);
+    BOOST_CHECK_EQUAL(images[0].toObject().value("fixOrientation").toObject().value("rotation").toInt(), 270);
+    BOOST_CHECK_EQUAL(images[1].toObject().value("fixOrientation").toObject().value("rotation").toInt(), 90);
 
     const QJsonArray pages = info["pages"].toArray();
     BOOST_REQUIRE_EQUAL(pages.size(), 2);
     const QJsonObject p1 = pages[0].toObject();
     const QJsonObject p2 = pages[1].toObject();
-    BOOST_CHECK_CLOSE(p1["deskew"].toObject()["angleDeg"].toDouble(), 1.5, 1e-4);
-    BOOST_CHECK_EQUAL(p1["deskew"].toObject()["mode"].toString().toStdString(), "manual");
-    BOOST_CHECK_EQUAL(p1["output"].toObject()["dpi"].toInt(), 400);
-    BOOST_CHECK_EQUAL(p1["output"].toObject()["colorMode"].toString().toStdString(), "color-grayscale");
-    BOOST_CHECK_EQUAL(p2["output"].toObject()["colorMode"].toString().toStdString(), "black-and-white");
+    BOOST_CHECK_CLOSE(p1["deskew"].toObject().value("angleDeg").toDouble(), 1.5, 1e-4);
+    BOOST_CHECK_EQUAL(p1["deskew"].toObject().value("mode").toString().toStdString(), "manual");
+    BOOST_CHECK_EQUAL(p1["output"].toObject().value("dpi").toInt(), 400);
+    BOOST_CHECK_EQUAL(p1["output"].toObject().value("colorMode").toString().toStdString(), "color-grayscale");
+    BOOST_CHECK_EQUAL(p2["output"].toObject().value("colorMode").toString().toStdString(), "black-and-white");
   }
 
   const QString projectFile = inputDir + QStringLiteral("/book.ScanTailor");
@@ -3677,18 +3678,20 @@ BOOST_AUTO_TEST_CASE(test_apply_json_defaults_edits_cascade_and_validation) {
     BOOST_CHECK(err.contains(QStringLiteral("defaults")));
 
     const QJsonObject report = readReport(reportFile);
-    BOOST_CHECK_EQUAL(report["run"].toObject()["defaultsShadowedPages"].toArray().size(), 2);
+    BOOST_CHECK_EQUAL(report["run"].toObject().value("defaultsShadowedPages").toArray().size(), 2);
 
     QString infoOut;
     QString infoErr;
     QTextStream infoOutStream(&infoOut);
     QTextStream infoErrStream(&infoErr);
     BOOST_CHECK_EQUAL(CommandLineRun::projectInfo(projectFile, infoOutStream, infoErrStream), CommandLineRun::SUCCESS);
-    const QJsonArray pages = QJsonDocument::fromJson(infoOut.toUtf8()).object()["pages"].toArray();
-    BOOST_CHECK_EQUAL(pages[0].toObject()["output"].toObject()["colorMode"].toString().toStdString(), "mixed");
-    BOOST_CHECK_EQUAL(pages[1].toObject()["output"].toObject()["colorMode"].toString().toStdString(),
+    const QJsonArray pages = QJsonDocument::fromJson(infoOut.toUtf8()).object().value("pages").toArray();
+    BOOST_CHECK_EQUAL(pages[0].toObject().value("output").toObject().value("colorMode").toString().toStdString(),
+                      "mixed");
+    BOOST_CHECK_EQUAL(pages[1].toObject().value("output").toObject().value("colorMode").toString().toStdString(),
                       "black-and-white");
-    BOOST_CHECK_EQUAL(pages[0].toObject()["selectContent"].toObject()["mode"].toString().toStdString(), "manual");
+    BOOST_CHECK_EQUAL(pages[0].toObject().value("selectContent").toObject().value("mode").toString().toStdString(),
+                      "manual");
   }
 
   // 3. Rejects image-level keys in edits[], side suffixes in imageEdits[], splitLine+splitLines, and bad selectors
@@ -4066,43 +4069,43 @@ BOOST_AUTO_TEST_CASE(apply_project_info_roundtrip_parity) {
 
     const QJsonObject oso = proj["outputSizeOptions"].toObject();
     BOOST_CHECK_EQUAL(oso["ownTargetSize"].toBool(), true);
-    BOOST_CHECK_CLOSE(oso["targetSizeMM"].toObject()["width"].toDouble(), 148.5, 1e-4);
-    BOOST_CHECK_CLOSE(oso["targetSizeMM"].toObject()["height"].toDouble(), 210.0, 1e-4);
+    BOOST_CHECK_CLOSE(oso["targetSizeMM"].toObject().value("width").toDouble(), 148.5, 1e-4);
+    BOOST_CHECK_CLOSE(oso["targetSizeMM"].toObject().value("height").toDouble(), 210.0, 1e-4);
     BOOST_CHECK_EQUAL(oso["maxEnlargePercent"].toInt(), 220);
     BOOST_CHECK_EQUAL(oso["minReducePercent"].toInt(), 40);
 
     const QJsonObject pd = proj["pageDetection"].toObject();
-    BOOST_CHECK_CLOSE(pd["boxMM"].toObject()["width"].toDouble(), 140.0, 1e-4);
-    BOOST_CHECK_CLOSE(pd["boxMM"].toObject()["height"].toDouble(), 205.5, 1e-4);
+    BOOST_CHECK_CLOSE(pd["boxMM"].toObject().value("width").toDouble(), 140.0, 1e-4);
+    BOOST_CHECK_CLOSE(pd["boxMM"].toObject().value("height").toDouble(), 205.5, 1e-4);
     BOOST_CHECK_CLOSE(pd["tolerance"].toDouble(), 0.25, 1e-4);
 
     const QJsonObject def = info["defaults"].toObject();
-    BOOST_CHECK_EQUAL(def["fixOrientation"].toObject()["rotation"].toInt(), 90);
-    BOOST_CHECK_EQUAL(def["pageSplit"].toObject()["layoutType"].toString().toStdString(), "single-uncut");
-    BOOST_CHECK_EQUAL(def["pageSplit"].toObject()["detectionMethod"].toString().toStdString(), "edges");
-    BOOST_CHECK_EQUAL(def["deskew"].toObject()["mode"].toString().toStdString(), "manual");
-    BOOST_CHECK_CLOSE(def["deskew"].toObject()["angleDeg"].toDouble(), 1.25, 1e-4);
-    BOOST_CHECK_EQUAL(def["deskew"].toObject()["obliqueMode"].toString().toStdString(), "manual");
-    BOOST_CHECK_EQUAL(def["deskew"].toObject()["detection"].toString().toStdString(), "top-edge");
+    BOOST_CHECK_EQUAL(def["fixOrientation"].toObject().value("rotation").toInt(), 90);
+    BOOST_CHECK_EQUAL(def["pageSplit"].toObject().value("layoutType").toString().toStdString(), "single-uncut");
+    BOOST_CHECK_EQUAL(def["pageSplit"].toObject().value("detectionMethod").toString().toStdString(), "edges");
+    BOOST_CHECK_EQUAL(def["deskew"].toObject().value("mode").toString().toStdString(), "manual");
+    BOOST_CHECK_CLOSE(def["deskew"].toObject().value("angleDeg").toDouble(), 1.25, 1e-4);
+    BOOST_CHECK_EQUAL(def["deskew"].toObject().value("obliqueMode").toString().toStdString(), "manual");
+    BOOST_CHECK_EQUAL(def["deskew"].toObject().value("detection").toString().toStdString(), "top-edge");
     const QJsonObject defSc = def["selectContent"].toObject();
     BOOST_CHECK_EQUAL(defSc["mode"].toString().toStdString(), "manual");
     BOOST_CHECK_EQUAL(defSc["pageDetectionMode"].toString().toStdString(), "auto");
-    BOOST_CHECK_CLOSE(defSc["pageRectSize"].toObject()["width"].toDouble(), 180.0, 1e-4);
-    BOOST_CHECK_CLOSE(defSc["pageRectSize"].toObject()["height"].toDouble(), 260.5, 1e-4);
+    BOOST_CHECK_CLOSE(defSc["pageRectSize"].toObject().value("width").toDouble(), 180.0, 1e-4);
+    BOOST_CHECK_CLOSE(defSc["pageRectSize"].toObject().value("height").toDouble(), 260.5, 1e-4);
     BOOST_CHECK_EQUAL(defSc["fineTuneCorners"].toBool(), true);
-    BOOST_CHECK_EQUAL(defSc["detectionOptions"].toObject()["fillFactor"].toInt(), 75);
-    BOOST_CHECK_EQUAL(defSc["detectionOptions"].toObject()["borderTolerance"].toInt(), 20);
-    BOOST_CHECK_EQUAL(defSc["detectionOptions"].toObject()["ignorePageBox"].toBool(), true);
+    BOOST_CHECK_EQUAL(defSc["detectionOptions"].toObject().value("fillFactor").toInt(), 75);
+    BOOST_CHECK_EQUAL(defSc["detectionOptions"].toObject().value("borderTolerance").toInt(), 20);
+    BOOST_CHECK_EQUAL(defSc["detectionOptions"].toObject().value("ignorePageBox").toBool(), true);
     const QJsonObject mg = def["margins"].toObject();
     BOOST_CHECK_CLOSE(mg["top"].toDouble(), 11.5, 1e-4);
     BOOST_CHECK_CLOSE(mg["bottom"].toDouble(), 12.5, 1e-4);
     BOOST_CHECK_CLOSE(mg["left"].toDouble(), 8.0, 1e-4);
     BOOST_CHECK_CLOSE(mg["right"].toDouble(), 9.0, 1e-4);
     BOOST_CHECK_EQUAL(mg["autoMargins"].toBool(), true);
-    BOOST_CHECK_EQUAL(mg["alignment"].toObject()["vertical"].toString().toStdString(), "top");
-    BOOST_CHECK_EQUAL(mg["alignment"].toObject()["horizontal"].toString().toStdString(), "left");
-    BOOST_CHECK_EQUAL(mg["alignment"].toObject()["null"].toBool(), false);
-    BOOST_CHECK_EQUAL(mg["alignment"].toObject()["scaleToFit"].toBool(), true);
+    BOOST_CHECK_EQUAL(mg["alignment"].toObject().value("vertical").toString().toStdString(), "top");
+    BOOST_CHECK_EQUAL(mg["alignment"].toObject().value("horizontal").toString().toStdString(), "left");
+    BOOST_CHECK_EQUAL(mg["alignment"].toObject().value("null").toBool(), false);
+    BOOST_CHECK_EQUAL(mg["alignment"].toObject().value("scaleToFit").toBool(), true);
     const QJsonObject op = def["output"].toObject();
     BOOST_CHECK_EQUAL(op["dpi"].toInt(), 400);
     BOOST_CHECK_EQUAL(op["dpiY"].toInt(), 450);
@@ -4359,12 +4362,12 @@ BOOST_AUTO_TEST_CASE(apply_project_info_roundtrip_parity) {
     const QJsonArray images = info["images"].toArray();
     BOOST_REQUIRE_EQUAL(images.size(), 3);
     const QJsonObject img0 = images[0].toObject();
-    BOOST_CHECK_EQUAL(img0["dpi"].toObject()["horizontal"].toInt(), 350);
-    BOOST_CHECK_EQUAL(img0["dpi"].toObject()["vertical"].toInt(), 400);
+    BOOST_CHECK_EQUAL(img0["dpi"].toObject().value("horizontal").toInt(), 350);
+    BOOST_CHECK_EQUAL(img0["dpi"].toObject().value("vertical").toInt(), 400);
     BOOST_CHECK_EQUAL(img0["leftHalfRemoved"].toBool(), false);
     BOOST_CHECK_EQUAL(img0["rightHalfRemoved"].toBool(), false);
-    BOOST_CHECK_EQUAL(img0["fixOrientation"].toObject()["rotation"].toInt(), 90);
-    const QJsonObject trim0 = img0["fixOrientation"].toObject()["trim"].toObject();
+    BOOST_CHECK_EQUAL(img0["fixOrientation"].toObject().value("rotation").toInt(), 90);
+    const QJsonObject trim0 = img0["fixOrientation"].toObject().value("trim").toObject();
     BOOST_CHECK_EQUAL(trim0["enabled"].toBool(), true);
     BOOST_CHECK_EQUAL(trim0["left"].toInt(), 10);
     BOOST_CHECK_EQUAL(trim0["top"].toInt(), 12);
@@ -4375,13 +4378,15 @@ BOOST_AUTO_TEST_CASE(apply_project_info_roundtrip_parity) {
     BOOST_CHECK_EQUAL(ps0["detectionMethod"].toString().toStdString(), "edges");
     BOOST_CHECK_EQUAL(ps0["mode"].toString().toStdString(), "manual");
     BOOST_REQUIRE_EQUAL(ps0["splitLines"].toArray().size(), 2);
-    BOOST_CHECK_CLOSE(ps0["splitLines"].toArray()[0].toObject()["p1"].toObject()["x"].toDouble(), 0.1, 1e-3);
-    BOOST_CHECK_CLOSE(ps0["splitLines"].toArray()[1].toObject()["p1"].toObject()["x"].toDouble(), 0.9, 1e-3);
+    BOOST_CHECK_CLOSE(ps0["splitLines"].toArray()[0].toObject().value("p1").toObject().value("x").toDouble(), 0.1,
+                      1e-3);
+    BOOST_CHECK_CLOSE(ps0["splitLines"].toArray()[1].toObject().value("p1").toObject().value("x").toDouble(), 0.9,
+                      1e-3);
 
-    BOOST_CHECK_EQUAL(images[1].toObject()["dpi"].toObject()["horizontal"].toInt(), 400);
-    BOOST_CHECK_EQUAL(images[1].toObject()["dpi"].toObject()["vertical"].toInt(), 400);
-    BOOST_CHECK_EQUAL(images[2].toObject()["leftHalfRemoved"].toBool(), true);
-    BOOST_CHECK_EQUAL(images[2].toObject()["rightHalfRemoved"].toBool(), false);
+    BOOST_CHECK_EQUAL(images[1].toObject().value("dpi").toObject().value("horizontal").toInt(), 400);
+    BOOST_CHECK_EQUAL(images[1].toObject().value("dpi").toObject().value("vertical").toInt(), 400);
+    BOOST_CHECK_EQUAL(images[2].toObject().value("leftHalfRemoved").toBool(), true);
+    BOOST_CHECK_EQUAL(images[2].toObject().value("rightHalfRemoved").toBool(), false);
 
     const QJsonArray pages = info["pages"].toArray();
     // Image 1 -> 1 page, Image 2 -> 2 pages, Image 3 -> 1 page (leftHalfRemoved) => 4 pages total.
@@ -4396,19 +4401,19 @@ BOOST_AUTO_TEST_CASE(apply_project_info_roundtrip_parity) {
 
     const QJsonObject sc0 = page0["selectContent"].toObject();
     BOOST_CHECK_EQUAL(sc0["mode"].toString().toStdString(), "manual");
-    BOOST_CHECK_CLOSE(sc0["contentBox"].toObject()["x"].toDouble(), 0.15, 1e-4);
-    BOOST_CHECK_CLOSE(sc0["contentBox"].toObject()["y"].toDouble(), 0.2, 1e-4);
-    BOOST_CHECK_CLOSE(sc0["contentBox"].toObject()["w"].toDouble(), 0.7, 1e-4);
-    BOOST_CHECK_CLOSE(sc0["contentBox"].toObject()["h"].toDouble(), 0.6, 1e-4);
+    BOOST_CHECK_CLOSE(sc0["contentBox"].toObject().value("x").toDouble(), 0.15, 1e-4);
+    BOOST_CHECK_CLOSE(sc0["contentBox"].toObject().value("y").toDouble(), 0.2, 1e-4);
+    BOOST_CHECK_CLOSE(sc0["contentBox"].toObject().value("w").toDouble(), 0.7, 1e-4);
+    BOOST_CHECK_CLOSE(sc0["contentBox"].toObject().value("h").toDouble(), 0.6, 1e-4);
     BOOST_CHECK_EQUAL(sc0["pageDetectionMode"].toString().toStdString(), "manual");
-    BOOST_CHECK_CLOSE(sc0["pageRect"].toObject()["x"].toDouble(), 0.05, 1e-4);
-    BOOST_CHECK_CLOSE(sc0["pageRect"].toObject()["y"].toDouble(), 0.05, 1e-4);
-    BOOST_CHECK_CLOSE(sc0["pageRect"].toObject()["w"].toDouble(), 0.9, 1e-4);
-    BOOST_CHECK_CLOSE(sc0["pageRect"].toObject()["h"].toDouble(), 0.9, 1e-4);
+    BOOST_CHECK_CLOSE(sc0["pageRect"].toObject().value("x").toDouble(), 0.05, 1e-4);
+    BOOST_CHECK_CLOSE(sc0["pageRect"].toObject().value("y").toDouble(), 0.05, 1e-4);
+    BOOST_CHECK_CLOSE(sc0["pageRect"].toObject().value("w").toDouble(), 0.9, 1e-4);
+    BOOST_CHECK_CLOSE(sc0["pageRect"].toObject().value("h").toDouble(), 0.9, 1e-4);
     BOOST_CHECK_EQUAL(sc0["fineTuneCorners"].toBool(), true);
-    BOOST_CHECK_EQUAL(sc0["detectionOptions"].toObject()["fillFactor"].toInt(), 80);
-    BOOST_CHECK_EQUAL(sc0["detectionOptions"].toObject()["borderTolerance"].toInt(), 15);
-    BOOST_CHECK_EQUAL(sc0["detectionOptions"].toObject()["ignorePageBox"].toBool(), true);
+    BOOST_CHECK_EQUAL(sc0["detectionOptions"].toObject().value("fillFactor").toInt(), 80);
+    BOOST_CHECK_EQUAL(sc0["detectionOptions"].toObject().value("borderTolerance").toInt(), 15);
+    BOOST_CHECK_EQUAL(sc0["detectionOptions"].toObject().value("ignorePageBox").toBool(), true);
 
     const QJsonObject mg0 = page0["margins"].toObject();
     BOOST_CHECK_CLOSE(mg0["top"].toDouble(), 12.0, 1e-4);
@@ -4416,10 +4421,10 @@ BOOST_AUTO_TEST_CASE(apply_project_info_roundtrip_parity) {
     BOOST_CHECK_CLOSE(mg0["left"].toDouble(), 9.0, 1e-4);
     BOOST_CHECK_CLOSE(mg0["right"].toDouble(), 11.0, 1e-4);
     BOOST_CHECK_EQUAL(mg0["autoMargins"].toBool(), false);
-    BOOST_CHECK_EQUAL(mg0["alignment"].toObject()["vertical"].toString().toStdString(), "bottom");
-    BOOST_CHECK_EQUAL(mg0["alignment"].toObject()["horizontal"].toString().toStdString(), "right");
-    BOOST_CHECK_EQUAL(mg0["alignment"].toObject()["null"].toBool(), false);
-    BOOST_CHECK_EQUAL(mg0["alignment"].toObject()["scaleToFit"].toBool(), true);
+    BOOST_CHECK_EQUAL(mg0["alignment"].toObject().value("vertical").toString().toStdString(), "bottom");
+    BOOST_CHECK_EQUAL(mg0["alignment"].toObject().value("horizontal").toString().toStdString(), "right");
+    BOOST_CHECK_EQUAL(mg0["alignment"].toObject().value("null").toBool(), false);
+    BOOST_CHECK_EQUAL(mg0["alignment"].toObject().value("scaleToFit").toBool(), true);
 
     const QJsonObject op0 = page0["output"].toObject();
     BOOST_CHECK_EQUAL(op0["dpi"].toInt(), 350);
@@ -4501,12 +4506,12 @@ BOOST_AUTO_TEST_CASE(apply_project_info_roundtrip_parity) {
     // Verify 2:R and 3:R oblique patches preserved from imageEdits -> edits resolution
     const QJsonObject page2Right = pages[2].toObject();
     BOOST_CHECK_EQUAL(page2Right["subPage"].toString().toStdString(), "right");
-    BOOST_CHECK_EQUAL(page2Right["deskew"].toObject()["obliqueMode"].toString().toStdString(), "manual");
-    BOOST_CHECK_CLOSE(page2Right["deskew"].toObject()["obliqueDeg"].toDouble(), -1.0, 1e-4);
+    BOOST_CHECK_EQUAL(page2Right["deskew"].toObject().value("obliqueMode").toString().toStdString(), "manual");
+    BOOST_CHECK_CLOSE(page2Right["deskew"].toObject().value("obliqueDeg").toDouble(), -1.0, 1e-4);
 
     const QJsonObject page3Right = pages[3].toObject();
     BOOST_CHECK_EQUAL(page3Right["subPage"].toString().toStdString(), "right");
-    BOOST_CHECK_CLOSE(page3Right["deskew"].toObject()["obliqueDeg"].toDouble(), 2.0, 1e-4);
+    BOOST_CHECK_CLOSE(page3Right["deskew"].toObject().value("obliqueDeg").toDouble(), 2.0, 1e-4);
 
     // Strip explicit read-only allowlist from images[0] (dpi is now writable!) and pages[0], and re-parse
     QJsonObject imageEdit0 = img0;
@@ -4694,20 +4699,20 @@ BOOST_AUTO_TEST_CASE(apply_p1b_validation_and_partial_patches) {
 
     const QJsonArray images = info["images"].toArray();
     BOOST_REQUIRE_EQUAL(images.size(), 2);
-    const QJsonObject trim0 = images[0].toObject()["fixOrientation"].toObject()["trim"].toObject();
+    const QJsonObject trim0 = images[0].toObject().value("fixOrientation").toObject().value("trim").toObject();
     BOOST_CHECK_EQUAL(trim0["enabled"].toBool(), true);
     BOOST_CHECK_EQUAL(trim0["left"].toInt(), 10);
     BOOST_CHECK_EQUAL(trim0["top"].toInt(), 20);
-    BOOST_CHECK_EQUAL(images[1].toObject()["leftHalfRemoved"].toBool(), false);
-    BOOST_CHECK_EQUAL(images[1].toObject()["rightHalfRemoved"].toBool(), true);
+    BOOST_CHECK_EQUAL(images[1].toObject().value("leftHalfRemoved").toBool(), false);
+    BOOST_CHECK_EQUAL(images[1].toObject().value("rightHalfRemoved").toBool(), true);
 
     const QJsonArray pages = info["pages"].toArray();
     BOOST_REQUIRE_EQUAL(pages.size(), 2);
-    const QJsonObject sc0 = pages[0].toObject()["selectContent"].toObject();
+    const QJsonObject sc0 = pages[0].toObject().value("selectContent").toObject();
     BOOST_CHECK_EQUAL(sc0["pageDetectionMode"].toString().toStdString(), "manual");
-    BOOST_CHECK_EQUAL(sc0["detectionOptions"].toObject()["fillFactor"].toInt(), 82);
-    BOOST_CHECK_EQUAL(sc0["detectionOptions"].toObject()["ignorePageBox"].toBool(), true);
-    BOOST_CHECK_EQUAL(pages[1].toObject()["subPage"].toString().toStdString(), "left");
+    BOOST_CHECK_EQUAL(sc0["detectionOptions"].toObject().value("fillFactor").toInt(), 82);
+    BOOST_CHECK_EQUAL(sc0["detectionOptions"].toObject().value("ignorePageBox").toBool(), true);
+    BOOST_CHECK_EQUAL(pages[1].toObject().value("subPage").toString().toStdString(), "left");
 
     const ProjectReader::FileResult read = ProjectReader::readFile(projectFile);
     BOOST_REQUIRE(read.reader);
@@ -4861,8 +4866,8 @@ BOOST_AUTO_TEST_CASE(apply_p2a_validation_and_partial_patches) {
   const QJsonObject info = QJsonDocument::fromJson(infoOut.toUtf8()).object();
 
   const QJsonObject def = info["defaults"].toObject();
-  BOOST_CHECK_EQUAL(def["deskew"].toObject()["detection"].toString().toStdString(), "top-edge");
-  const QJsonObject defPa = def["output"].toObject()["photoAdjustments"].toObject();
+  BOOST_CHECK_EQUAL(def["deskew"].toObject().value("detection").toString().toStdString(), "top-edge");
+  const QJsonObject defPa = def["output"].toObject().value("photoAdjustments").toObject();
   BOOST_CHECK_EQUAL(defPa["temperature"].toInt(), 12);
   BOOST_CHECK_CLOSE(defPa["exposure"].toDouble(), 0.5, 1e-4);
   BOOST_CHECK_EQUAL(defPa["contrast"].toInt(), -20);
@@ -4871,8 +4876,8 @@ BOOST_AUTO_TEST_CASE(apply_p2a_validation_and_partial_patches) {
   const QJsonArray pages = info["pages"].toArray();
   BOOST_REQUIRE_EQUAL(pages.size(), 1);
   const QJsonObject page0 = pages[0].toObject();
-  BOOST_CHECK_EQUAL(page0["deskew"].toObject()["detection"].toString().toStdString(), "top-edge");
-  BOOST_CHECK_CLOSE(page0["deskew"].toObject()["angleDeg"].toDouble(), 1.0, 1e-4);
+  BOOST_CHECK_EQUAL(page0["deskew"].toObject().value("detection").toString().toStdString(), "top-edge");
+  BOOST_CHECK_CLOSE(page0["deskew"].toObject().value("angleDeg").toDouble(), 1.0, 1e-4);
 
   const QJsonObject out0 = page0["output"].toObject();
   const QJsonObject ps0 = out0["pictureShape"].toObject();
@@ -5121,32 +5126,32 @@ BOOST_AUTO_TEST_CASE(apply_p2b_validation_and_partial_patches) {
     BOOST_CHECK_EQUAL(CommandLineRun::projectInfo(projectFile, infoOutStream, infoErrStream), CommandLineRun::SUCCESS);
     const QJsonObject info = QJsonDocument::fromJson(infoOut.toUtf8()).object();
 
-    const QJsonObject defOut = info["defaults"].toObject()["output"].toObject();
-    BOOST_CHECK_CLOSE(defOut["wiener"].toObject()["coef"].toDouble(), 0.25, 1e-4);
-    BOOST_CHECK_EQUAL(defOut["wiener"].toObject()["windowSize"].toInt(), 13);
-    BOOST_CHECK_EQUAL(defOut["colorSegmenter"].toObject()["enabled"].toBool(), true);
-    BOOST_CHECK_EQUAL(defOut["colorSegmenter"].toObject()["noiseReduction"].toInt(), 12);
-    BOOST_CHECK_EQUAL(defOut["colorSegmenter"].toObject()["kmeansColors"].toInt(), 5);
+    const QJsonObject defOut = info["defaults"].toObject().value("output").toObject();
+    BOOST_CHECK_CLOSE(defOut["wiener"].toObject().value("coef").toDouble(), 0.25, 1e-4);
+    BOOST_CHECK_EQUAL(defOut["wiener"].toObject().value("windowSize").toInt(), 13);
+    BOOST_CHECK_EQUAL(defOut["colorSegmenter"].toObject().value("enabled").toBool(), true);
+    BOOST_CHECK_EQUAL(defOut["colorSegmenter"].toObject().value("noiseReduction").toInt(), 12);
+    BOOST_CHECK_EQUAL(defOut["colorSegmenter"].toObject().value("kmeansColors").toInt(), 5);
 
     const QJsonArray pages = info["pages"].toArray();
     BOOST_REQUIRE_EQUAL(pages.size(), 1);
-    const QJsonObject out0 = pages[0].toObject()["output"].toObject();
-    BOOST_CHECK_CLOSE(out0["wiener"].toObject()["coef"].toDouble(), 0.6, 1e-4);
-    BOOST_CHECK_EQUAL(out0["wiener"].toObject()["windowSize"].toInt(), 17);
-    BOOST_CHECK_CLOSE(out0["subtractBackground"].toObject()["coef"].toDouble(), 0.5, 1e-4);
-    BOOST_CHECK_EQUAL(out0["subtractBackground"].toObject()["radius"].toInt(), 100);
-    BOOST_CHECK_EQUAL(out0["subtractBackground"].toObject()["white"].toBool(), true);
-    BOOST_CHECK_EQUAL(out0["chromaDenoise"].toObject()["enabled"].toBool(), true);
-    BOOST_CHECK_EQUAL(out0["chromaDenoise"].toObject()["radius"].toInt(), 5);
-    BOOST_CHECK_EQUAL(out0["chromaDenoise"].toObject()["grayLimit"].toInt(), 60);
-    BOOST_CHECK_CLOSE(out0["knn"].toObject()["coef"].toDouble(), 0.4, 1e-4);
-    BOOST_CHECK_EQUAL(out0["knn"].toObject()["radius"].toInt(), 18);
-    BOOST_CHECK_CLOSE(out0["sharpen"].toObject()["coef"].toDouble(), 2.5, 1e-4);
-    BOOST_CHECK_EQUAL(out0["sharpen"].toObject()["radius"].toInt(), 6);
-    BOOST_CHECK_EQUAL(out0["posterization"].toObject()["enabled"].toBool(), true);
-    BOOST_CHECK_EQUAL(out0["posterization"].toObject()["level"].toInt(), 32);
-    BOOST_CHECK_EQUAL(out0["posterization"].toObject()["normalizationEnabled"].toBool(), true);
-    BOOST_CHECK_EQUAL(out0["posterization"].toObject()["forceBlackAndWhite"].toBool(), false);
+    const QJsonObject out0 = pages[0].toObject().value("output").toObject();
+    BOOST_CHECK_CLOSE(out0["wiener"].toObject().value("coef").toDouble(), 0.6, 1e-4);
+    BOOST_CHECK_EQUAL(out0["wiener"].toObject().value("windowSize").toInt(), 17);
+    BOOST_CHECK_CLOSE(out0["subtractBackground"].toObject().value("coef").toDouble(), 0.5, 1e-4);
+    BOOST_CHECK_EQUAL(out0["subtractBackground"].toObject().value("radius").toInt(), 100);
+    BOOST_CHECK_EQUAL(out0["subtractBackground"].toObject().value("white").toBool(), true);
+    BOOST_CHECK_EQUAL(out0["chromaDenoise"].toObject().value("enabled").toBool(), true);
+    BOOST_CHECK_EQUAL(out0["chromaDenoise"].toObject().value("radius").toInt(), 5);
+    BOOST_CHECK_EQUAL(out0["chromaDenoise"].toObject().value("grayLimit").toInt(), 60);
+    BOOST_CHECK_CLOSE(out0["knn"].toObject().value("coef").toDouble(), 0.4, 1e-4);
+    BOOST_CHECK_EQUAL(out0["knn"].toObject().value("radius").toInt(), 18);
+    BOOST_CHECK_CLOSE(out0["sharpen"].toObject().value("coef").toDouble(), 2.5, 1e-4);
+    BOOST_CHECK_EQUAL(out0["sharpen"].toObject().value("radius").toInt(), 6);
+    BOOST_CHECK_EQUAL(out0["posterization"].toObject().value("enabled").toBool(), true);
+    BOOST_CHECK_EQUAL(out0["posterization"].toObject().value("level").toInt(), 32);
+    BOOST_CHECK_EQUAL(out0["posterization"].toObject().value("normalizationEnabled").toBool(), true);
+    BOOST_CHECK_EQUAL(out0["posterization"].toObject().value("forceBlackAndWhite").toBool(), false);
     BOOST_CHECK_EQUAL(out0["savitzkyGolaySmoothing"].toBool(), false);
     BOOST_CHECK_EQUAL(out0["morphologicalSmoothing"].toBool(), true);
     BOOST_CHECK_EQUAL(out0["binarizationMethod"].toString().toStdString(), "wolf");
@@ -5198,13 +5203,18 @@ BOOST_AUTO_TEST_CASE(apply_p2b_validation_and_partial_patches) {
     QTextStream infoOutStream(&infoOut);
     QTextStream infoErrStream(&infoErr);
     BOOST_CHECK_EQUAL(CommandLineRun::projectInfo(projectFile, infoOutStream, infoErrStream), CommandLineRun::SUCCESS);
-    const QJsonObject out0
-        = QJsonDocument::fromJson(infoOut.toUtf8()).object()["pages"].toArray()[0].toObject()["output"].toObject();
+    const QJsonObject out0 = QJsonDocument::fromJson(infoOut.toUtf8())
+                                 .object()
+                                 .value("pages")
+                                 .toArray()[0]
+                                 .toObject()
+                                 .value("output")
+                                 .toObject();
     BOOST_CHECK_EQUAL(out0["binarizationMethod"].toString().toStdString(), "sauvola");
     BOOST_CHECK_CLOSE(out0["methodCoef"].toDouble(), 0.65, 1e-4);
     BOOST_CHECK_EQUAL(out0["methodWindowSize"].toInt(), 150);
-    BOOST_CHECK_CLOSE(out0["knn"].toObject()["coef"].toDouble(), 0.01, 1e-4);
-    BOOST_CHECK_EQUAL(out0["knn"].toObject()["radius"].toInt(), 18);
+    BOOST_CHECK_CLOSE(out0["knn"].toObject().value("coef").toDouble(), 0.01, 1e-4);
+    BOOST_CHECK_EQUAL(out0["knn"].toObject().value("radius").toInt(), 18);
   }
 
   // Setting knn.coef = 0.0 disables knn cleanly.
@@ -5236,9 +5246,14 @@ BOOST_AUTO_TEST_CASE(apply_p2b_validation_and_partial_patches) {
     QTextStream infoOutStream(&infoOut);
     QTextStream infoErrStream(&infoErr);
     BOOST_CHECK_EQUAL(CommandLineRun::projectInfo(projectFile, infoOutStream, infoErrStream), CommandLineRun::SUCCESS);
-    const QJsonObject out0
-        = QJsonDocument::fromJson(infoOut.toUtf8()).object()["pages"].toArray()[0].toObject()["output"].toObject();
-    BOOST_CHECK_CLOSE(out0["knn"].toObject()["coef"].toDouble(), 0.0, 1e-4);
+    const QJsonObject out0 = QJsonDocument::fromJson(infoOut.toUtf8())
+                                 .object()
+                                 .value("pages")
+                                 .toArray()[0]
+                                 .toObject()
+                                 .value("output")
+                                 .toObject();
+    BOOST_CHECK_CLOSE(out0["knn"].toObject().value("coef").toDouble(), 0.0, 1e-4);
   }
 }
 
@@ -5284,8 +5299,9 @@ BOOST_AUTO_TEST_CASE(apply_color_segmenter_contracts_and_error_order) {
     QTextStream infoOutStream(&infoOut), infoErrStream(&infoErr);
     BOOST_CHECK_EQUAL(CommandLineRun::projectInfo(projectFile, infoOutStream, infoErrStream), CommandLineRun::SUCCESS);
     const QJsonObject info = QJsonDocument::fromJson(infoOut.toUtf8()).object();
-    const QJsonObject defCs = info["defaults"].toObject()["output"].toObject()["colorSegmenter"].toObject();
-    const QJsonObject pageCs = info["pages"].toArray()[0].toObject()["output"].toObject()["colorSegmenter"].toObject();
+    const QJsonObject defCs = info["defaults"].toObject().value("output").toObject().value("colorSegmenter").toObject();
+    const QJsonObject pageCs
+        = info["pages"].toArray()[0].toObject().value("output").toObject().value("colorSegmenter").toObject();
     for (const QJsonObject& cs : {defCs, pageCs}) {
       BOOST_CHECK_EQUAL(cs.size(), 9);
       BOOST_CHECK_EQUAL(cs["enabled"].toBool(), false);
@@ -5376,14 +5392,15 @@ BOOST_AUTO_TEST_CASE(apply_color_segmenter_contracts_and_error_order) {
     QTextStream infoOutStream(&infoOut), infoErrStream(&infoErr);
     BOOST_CHECK_EQUAL(CommandLineRun::projectInfo(projectFile, infoOutStream, infoErrStream), CommandLineRun::SUCCESS);
     const QJsonObject info = QJsonDocument::fromJson(infoOut.toUtf8()).object();
-    const QJsonObject defCs = info["defaults"].toObject()["output"].toObject()["colorSegmenter"].toObject();
+    const QJsonObject defCs = info["defaults"].toObject().value("output").toObject().value("colorSegmenter").toObject();
     BOOST_CHECK_EQUAL(defCs["noiseReduction"].toInt(), 999);
     BOOST_CHECK_EQUAL(defCs["redThresholdAdjustment"].toInt(), -99);
     BOOST_CHECK_EQUAL(defCs["greenThresholdAdjustment"].toInt(), 99);
     BOOST_CHECK_EQUAL(defCs["blueThresholdAdjustment"].toInt(), -43);
     BOOST_CHECK_EQUAL(defCs["kmeansColors"].toInt(), 2);
 
-    const QJsonObject cs0 = info["pages"].toArray()[0].toObject()["output"].toObject()["colorSegmenter"].toObject();
+    const QJsonObject cs0
+        = info["pages"].toArray()[0].toObject().value("output").toObject().value("colorSegmenter").toObject();
     BOOST_CHECK_EQUAL(cs0["enabled"].toBool(), true);
     BOOST_CHECK_EQUAL(cs0["noiseReduction"].toInt(), 0);
     BOOST_CHECK_EQUAL(cs0["redThresholdAdjustment"].toInt(), -17);
@@ -5440,7 +5457,7 @@ BOOST_AUTO_TEST_CASE(apply_color_segmenter_contracts_and_error_order) {
     QTextStream infoOutStream(&infoOut), infoErrStream(&infoErr);
     BOOST_CHECK_EQUAL(CommandLineRun::projectInfo(projectFile, infoOutStream, infoErrStream), CommandLineRun::SUCCESS);
     const QJsonObject info = QJsonDocument::fromJson(infoOut.toUtf8()).object();
-    const QJsonObject defCs = info["defaults"].toObject()["output"].toObject()["colorSegmenter"].toObject();
+    const QJsonObject defCs = info["defaults"].toObject().value("output").toObject().value("colorSegmenter").toObject();
     BOOST_CHECK_EQUAL(defCs["enabled"].toBool(), false);
     BOOST_CHECK_EQUAL(defCs["noiseReduction"].toInt(), 999);
     BOOST_CHECK_EQUAL(defCs["redThresholdAdjustment"].toInt(), 0);
@@ -5451,7 +5468,8 @@ BOOST_AUTO_TEST_CASE(apply_color_segmenter_contracts_and_error_order) {
     BOOST_CHECK_EQUAL(defCs["kmeansColors"].toInt(), 2);
     BOOST_CHECK_EQUAL(defCs["kmeansBlackFixed"].toBool(), false);
 
-    const QJsonObject cs0 = info["pages"].toArray()[0].toObject()["output"].toObject()["colorSegmenter"].toObject();
+    const QJsonObject cs0
+        = info["pages"].toArray()[0].toObject().value("output").toObject().value("colorSegmenter").toObject();
     BOOST_CHECK_EQUAL(cs0["enabled"].toBool(), false);
     BOOST_CHECK_EQUAL(cs0["noiseReduction"].toInt(), 0);
     BOOST_CHECK_EQUAL(cs0["redThresholdAdjustment"].toInt(), 0);
@@ -5533,11 +5551,11 @@ BOOST_AUTO_TEST_CASE(apply_project_settings_validation_and_defaults) {
   QTextStream infoOutStream(&infoOut);
   QTextStream infoErrStream(&infoErr);
   BOOST_CHECK_EQUAL(CommandLineRun::projectInfo(projectFile, infoOutStream, infoErrStream), CommandLineRun::SUCCESS);
-  const QJsonObject initialProj = QJsonDocument::fromJson(infoOut.toUtf8()).object()["project"].toObject();
-  const QJsonObject initialTarget = initialProj["outputSizeOptions"].toObject()["targetSizeMM"].toObject();
+  const QJsonObject initialProj = QJsonDocument::fromJson(infoOut.toUtf8()).object().value("project").toObject();
+  const QJsonObject initialTarget = initialProj["outputSizeOptions"].toObject().value("targetSizeMM").toObject();
   BOOST_CHECK_CLOSE(initialTarget["width"].toDouble(), 0.0, 1e-6);
   BOOST_CHECK_CLOSE(initialTarget["height"].toDouble(), 0.0, 1e-6);
-  BOOST_CHECK_EQUAL(initialProj["ocr"].toObject()["pageLayout"].toString().toStdString(), "auto");
+  BOOST_CHECK_EQUAL(initialProj["ocr"].toObject().value("pageLayout").toString().toStdString(), "auto");
 
   // applyToStartValues sets outputSizeOptions and pageDetection.boxMM on DefaultParams.
   const QByteArray patchJson = R"json({
@@ -5786,9 +5804,10 @@ BOOST_AUTO_TEST_CASE(test_deviation_thresholds_ignore_application_settings) {
     BOOST_CHECK_EQUAL(run(projectFile, &out, &err, std::nullopt, std::nullopt, std::nullopt, std::atomic<bool>(false),
                           CommandLineRun::Options::MARGINS, reportFile),
                       CommandLineRun::SUCCESS);
-    const QJsonObject thresholds = readReport(reportFile)["run"].toObject()["deviationThresholds"].toObject();
-    BOOST_CHECK_CLOSE(thresholds["deskew"].toObject()["coef"].toDouble(), 1.5, 1e-6);
-    BOOST_CHECK_CLOSE(thresholds["deskew"].toObject()["threshold"].toDouble(), 1.0, 1e-6);
+    const QJsonObject thresholds
+        = readReport(reportFile).value("run").toObject().value("deviationThresholds").toObject();
+    BOOST_CHECK_CLOSE(thresholds["deskew"].toObject().value("coef").toDouble(), 1.5, 1e-6);
+    BOOST_CHECK_CLOSE(thresholds["deskew"].toObject().value("threshold").toDouble(), 1.0, 1e-6);
   }
 
   // With CLI override, options.deskewDeviation takes effect.
@@ -5805,9 +5824,10 @@ BOOST_AUTO_TEST_CASE(test_deviation_thresholds_ignore_application_settings) {
     QTextStream errStream(&err);
     BOOST_CHECK_EQUAL(CommandLineRun::run(opts, outStream, errStream, std::atomic<bool>(false)),
                       CommandLineRun::SUCCESS);
-    const QJsonObject thresholds = readReport(reportFile)["run"].toObject()["deviationThresholds"].toObject();
-    BOOST_CHECK_CLOSE(thresholds["deskew"].toObject()["coef"].toDouble(), 2.25, 1e-6);
-    BOOST_CHECK_CLOSE(thresholds["deskew"].toObject()["threshold"].toDouble(), 0.75, 1e-6);
+    const QJsonObject thresholds
+        = readReport(reportFile).value("run").toObject().value("deviationThresholds").toObject();
+    BOOST_CHECK_CLOSE(thresholds["deskew"].toObject().value("coef").toDouble(), 2.25, 1e-6);
+    BOOST_CHECK_CLOSE(thresholds["deskew"].toObject().value("threshold").toDouble(), 0.75, 1e-6);
   }
 }
 
@@ -5873,15 +5893,15 @@ BOOST_AUTO_TEST_CASE(test_folder_mode_image_edits_dpi_before_validation) {
                       CommandLineRun::SUCCESS);
     BOOST_CHECK_MESSAGE(err.isEmpty(), err.toStdString());
 
-    const QJsonArray pages = readReport(reportFile)["pages"].toArray();
+    const QJsonArray pages = readReport(reportFile).value("pages").toArray();
     BOOST_REQUIRE_EQUAL(pages.size(), 2);
     for (const QJsonValue& v : pages) {
       const QJsonObject p = v.toObject();
       if (p["file"].toString().endsWith(QStringLiteral("no_dpi.png"))) {
-        BOOST_CHECK_EQUAL(p["dpi"].toObject()["horizontal"].toInt(), 300);
+        BOOST_CHECK_EQUAL(p["dpi"].toObject().value("horizontal").toInt(), 300);
         BOOST_CHECK_EQUAL(p["dpiSource"].toString().toStdString(), "apply");
       } else {
-        BOOST_CHECK_EQUAL(p["dpi"].toObject()["horizontal"].toInt(), 300);
+        BOOST_CHECK_EQUAL(p["dpi"].toObject().value("horizontal").toInt(), 300);
         BOOST_CHECK_EQUAL(p["dpiSource"].toString().toStdString(), "file");
       }
     }
@@ -5917,12 +5937,12 @@ BOOST_AUTO_TEST_CASE(test_folder_mode_image_edits_dpi_before_validation) {
     QTextStream errStream(&err);
     BOOST_CHECK_EQUAL(CommandLineRun::run(optsFix, outStream, errStream, std::atomic<bool>(false)),
                       CommandLineRun::SUCCESS);
-    const QJsonArray fixPages = readReport(reportFix)["pages"].toArray();
+    const QJsonArray fixPages = readReport(reportFix).value("pages").toArray();
     BOOST_REQUIRE_EQUAL(fixPages.size(), 2);
-    BOOST_CHECK_EQUAL(fixPages[0].toObject()["dpi"].toObject()["horizontal"].toInt(), 400);
-    BOOST_CHECK_EQUAL(fixPages[0].toObject()["dpiSource"].toString().toStdString(), "apply");
-    BOOST_CHECK_EQUAL(fixPages[1].toObject()["dpi"].toObject()["horizontal"].toInt(), 300);
-    BOOST_CHECK_EQUAL(fixPages[1].toObject()["dpiSource"].toString().toStdString(), "command-line");
+    BOOST_CHECK_EQUAL(fixPages[0].toObject().value("dpi").toObject().value("horizontal").toInt(), 400);
+    BOOST_CHECK_EQUAL(fixPages[0].toObject().value("dpiSource").toString().toStdString(), "apply");
+    BOOST_CHECK_EQUAL(fixPages[1].toObject().value("dpi").toObject().value("horizontal").toInt(), 300);
+    BOOST_CHECK_EQUAL(fixPages[1].toObject().value("dpiSource").toString().toStdString(), "command-line");
 
     const QString reportDpi = dir.filePath("report_dpi.json");
     CommandLineRun::Options optsDpi;
@@ -5937,12 +5957,12 @@ BOOST_AUTO_TEST_CASE(test_folder_mode_image_edits_dpi_before_validation) {
     err.clear();
     BOOST_CHECK_EQUAL(CommandLineRun::run(optsDpi, outStream, errStream, std::atomic<bool>(false)),
                       CommandLineRun::SUCCESS);
-    const QJsonArray dpiPages = readReport(reportDpi)["pages"].toArray();
+    const QJsonArray dpiPages = readReport(reportDpi).value("pages").toArray();
     BOOST_REQUIRE_EQUAL(dpiPages.size(), 2);
-    BOOST_CHECK_EQUAL(dpiPages[0].toObject()["dpi"].toObject()["horizontal"].toInt(), 400);
-    BOOST_CHECK_EQUAL(dpiPages[0].toObject()["dpiSource"].toString().toStdString(), "apply");
-    BOOST_CHECK_EQUAL(dpiPages[1].toObject()["dpi"].toObject()["horizontal"].toInt(), 300);
-    BOOST_CHECK_EQUAL(dpiPages[1].toObject()["dpiSource"].toString().toStdString(), "command-line");
+    BOOST_CHECK_EQUAL(dpiPages[0].toObject().value("dpi").toObject().value("horizontal").toInt(), 400);
+    BOOST_CHECK_EQUAL(dpiPages[0].toObject().value("dpiSource").toString().toStdString(), "apply");
+    BOOST_CHECK_EQUAL(dpiPages[1].toObject().value("dpi").toObject().value("horizontal").toInt(), 300);
+    BOOST_CHECK_EQUAL(dpiPages[1].toObject().value("dpiSource").toString().toStdString(), "command-line");
   }
 }
 
@@ -6045,7 +6065,7 @@ BOOST_AUTO_TEST_CASE(test_apply_select_content_mode_disabled_and_page_rect_size_
     const QJsonObject info = QJsonDocument::fromJson(infoOut.toUtf8()).object();
     const QJsonArray pages = info["pages"].toArray();
     BOOST_REQUIRE_EQUAL(pages.size(), 1);
-    const QJsonObject sc = pages[0].toObject()["selectContent"].toObject();
+    const QJsonObject sc = pages[0].toObject().value("selectContent").toObject();
     BOOST_CHECK_EQUAL(sc["mode"].toString().toStdString(), "disabled");
     BOOST_CHECK(!sc.contains(QStringLiteral("contentBox")));
   }
@@ -6141,16 +6161,16 @@ BOOST_AUTO_TEST_CASE(test_apply_non_mm_profile_unit_conversion) {
   BOOST_CHECK_EQUAL(CommandLineRun::projectInfo(projectFile, infoOutStream, infoErrStream), CommandLineRun::SUCCESS);
   const QJsonObject info = QJsonDocument::fromJson(infoOut.toUtf8()).object();
 
-  const QJsonObject oso = info["project"].toObject()["outputSizeOptions"].toObject();
-  BOOST_CHECK_CLOSE(oso["targetSizeMM"].toObject()["width"].toDouble(), 150.0, 1e-4);
-  BOOST_CHECK_CLOSE(oso["targetSizeMM"].toObject()["height"].toDouble(), 220.0, 1e-4);
+  const QJsonObject oso = info["project"].toObject().value("outputSizeOptions").toObject();
+  BOOST_CHECK_CLOSE(oso["targetSizeMM"].toObject().value("width").toDouble(), 150.0, 1e-4);
+  BOOST_CHECK_CLOSE(oso["targetSizeMM"].toObject().value("height").toDouble(), 220.0, 1e-4);
 
-  const QJsonObject pd = info["project"].toObject()["pageDetection"].toObject();
-  BOOST_CHECK_CLOSE(pd["boxMM"].toObject()["width"].toDouble(), 140.0, 1e-4);
-  BOOST_CHECK_CLOSE(pd["boxMM"].toObject()["height"].toDouble(), 210.0, 1e-4);
+  const QJsonObject pd = info["project"].toObject().value("pageDetection").toObject();
+  BOOST_CHECK_CLOSE(pd["boxMM"].toObject().value("width").toDouble(), 140.0, 1e-4);
+  BOOST_CHECK_CLOSE(pd["boxMM"].toObject().value("height").toDouble(), 210.0, 1e-4);
 
   const QJsonObject def = info["defaults"].toObject();
-  const QJsonObject defPageRectSize = def["selectContent"].toObject()["pageRectSize"].toObject();
+  const QJsonObject defPageRectSize = def["selectContent"].toObject().value("pageRectSize").toObject();
   BOOST_CHECK_CLOSE(defPageRectSize["width"].toDouble(), 190.0, 1e-4);
   BOOST_CHECK_CLOSE(defPageRectSize["height"].toDouble(), 270.0, 1e-4);
 
@@ -6160,7 +6180,7 @@ BOOST_AUTO_TEST_CASE(test_apply_non_mm_profile_unit_conversion) {
   BOOST_CHECK_CLOSE(defMargins["left"].toDouble(), 10.0, 1e-4);
   BOOST_CHECK_CLOSE(defMargins["right"].toDouble(), 25.0, 1e-4);
 
-  const QJsonObject pageMargins = info["pages"].toArray()[0].toObject()["margins"].toObject();
+  const QJsonObject pageMargins = info["pages"].toArray()[0].toObject().value("margins").toObject();
   BOOST_CHECK_CLOSE(pageMargins["top"].toDouble(), 15.0, 1e-4);
   BOOST_CHECK_CLOSE(pageMargins["bottom"].toDouble(), 20.0, 1e-4);
   BOOST_CHECK_CLOSE(pageMargins["left"].toDouble(), 10.0, 1e-4);
@@ -6521,11 +6541,11 @@ BOOST_AUTO_TEST_CASE(test_project_mode_dpi_repair) {
         err.toStdString());
     BOOST_CHECK(out.contains(QStringLiteral("Fixed the DPI of 2 file(s) to 300 dpi")));
 
-    const QJsonArray pages = readReport(reportFile)["pages"].toArray();
+    const QJsonArray pages = readReport(reportFile).value("pages").toArray();
     BOOST_REQUIRE_EQUAL(pages.size(), 2);
     for (const QJsonValue& v : pages) {
       const QJsonObject p = v.toObject();
-      BOOST_CHECK_EQUAL(p["dpi"].toObject()["horizontal"].toInt(), 300);
+      BOOST_CHECK_EQUAL(p["dpi"].toObject().value("horizontal").toInt(), 300);
       BOOST_CHECK_EQUAL(p["dpiSource"].toString().toStdString(), "command-line");
     }
 
@@ -6598,12 +6618,12 @@ BOOST_AUTO_TEST_CASE(test_project_mode_dpi_repair) {
           err.toStdString());
       BOOST_CHECK(out.contains(QStringLiteral("Fixed the DPI of 1 file(s) to 300 dpi")));
 
-      const QJsonArray pages = readReport(reportFile)["pages"].toArray();
+      const QJsonArray pages = readReport(reportFile).value("pages").toArray();
       BOOST_REQUIRE_EQUAL(pages.size(), 2);
-      BOOST_CHECK_EQUAL(pages[0].toObject()["dpi"].toObject()["horizontal"].toInt(), 400);
-      BOOST_CHECK_EQUAL(pages[0].toObject()["dpiSource"].toString().toStdString(), "apply");
-      BOOST_CHECK_EQUAL(pages[1].toObject()["dpi"].toObject()["horizontal"].toInt(), 300);
-      BOOST_CHECK_EQUAL(pages[1].toObject()["dpiSource"].toString().toStdString(), "command-line");
+      BOOST_CHECK_EQUAL(pages[0].toObject().value("dpi").toObject().value("horizontal").toInt(), 400);
+      BOOST_CHECK_EQUAL(pages[0].toObject().value("dpiSource").toString().toStdString(), "apply");
+      BOOST_CHECK_EQUAL(pages[1].toObject().value("dpi").toObject().value("horizontal").toInt(), 300);
+      BOOST_CHECK_EQUAL(pages[1].toObject().value("dpiSource").toString().toStdString(), "command-line");
     }
   }
 }
@@ -7011,10 +7031,11 @@ BOOST_AUTO_TEST_CASE(test_insert_image_dpi_validation_and_repair) {
         CommandLineRun::run(opts, outStream, errStream, std::atomic<bool>(false)) == CommandLineRun::SUCCESS,
         err.toStdString());
 
-    const QJsonArray pages = readReport(reportFile)[QStringLiteral("pages")].toArray();
+    const QJsonArray pages = readReport(reportFile).value(QStringLiteral("pages")).toArray();
     BOOST_REQUIRE_EQUAL(pages.size(), 2);
-    BOOST_CHECK_EQUAL(pages[1].toObject()[QStringLiteral("dpi")].toObject()[QStringLiteral("horizontal")].toInt(), 300);
-    BOOST_CHECK_EQUAL(pages[1].toObject()[QStringLiteral("dpiSource")].toString().toStdString(), "command-line");
+    BOOST_CHECK_EQUAL(
+        pages[1].toObject().value(QStringLiteral("dpi")).toObject().value(QStringLiteral("horizontal")).toInt(), 300);
+    BOOST_CHECK_EQUAL(pages[1].toObject().value(QStringLiteral("dpiSource")).toString().toStdString(), "command-line");
   }
 }
 
@@ -7300,10 +7321,10 @@ BOOST_AUTO_TEST_CASE(test_relink_moved_project_no_save_then_save_and_run) {
     const QJsonArray jsonFiles = root["files"].toArray();
     BOOST_REQUIRE_EQUAL(jsonFiles.size(), 2);
     BOOST_CHECK_EQUAL(
-        jsonFiles[0].toObject()["origPath"].toString().toStdString(),
+        jsonFiles[0].toObject().value("origPath").toString().toStdString(),
         QDir::toNativeSeparators(RelinkablePath::normalize(QDir(oldScansDir).filePath("page1.png"))).toStdString());
-    BOOST_CHECK_EQUAL(jsonFiles[0].toObject()["exists"].toBool(), false);
-    BOOST_CHECK_EQUAL(jsonFiles[0].toObject()["changed"].toBool(), false);
+    BOOST_CHECK_EQUAL(jsonFiles[0].toObject().value("exists").toBool(), false);
+    BOOST_CHECK_EQUAL(jsonFiles[0].toObject().value("changed").toBool(), false);
   }
 
   // --relink --relink-prefix old=new --output-folder newOut persists changes and makes project runnable.
@@ -7332,8 +7353,8 @@ BOOST_AUTO_TEST_CASE(test_relink_moved_project_no_save_then_save_and_run) {
     BOOST_CHECK_EQUAL(root["relinkedCount"].toInt(), 2);
     const QJsonArray jsonFiles = root["files"].toArray();
     BOOST_REQUIRE_EQUAL(jsonFiles.size(), 2);
-    BOOST_CHECK_EQUAL(jsonFiles[0].toObject()["exists"].toBool(), true);
-    BOOST_CHECK_EQUAL(jsonFiles[0].toObject()["changed"].toBool(), true);
+    BOOST_CHECK_EQUAL(jsonFiles[0].toObject().value("exists").toBool(), true);
+    BOOST_CHECK_EQUAL(jsonFiles[0].toObject().value("changed").toBool(), true);
   }
 
   // Subsequent --project-info and run succeed, writing outputs into newOutDir.

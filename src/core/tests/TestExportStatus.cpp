@@ -204,11 +204,11 @@ BOOST_AUTO_TEST_CASE(test_all_four_statuses_and_immutability) {
 
   const QJsonArray pages = json["pages"].toArray();
   BOOST_REQUIRE_EQUAL(pages.size(), 4);
-  BOOST_CHECK_EQUAL(pages[0].toObject()["status"].toString().toStdString(), "up-to-date");
-  BOOST_CHECK_EQUAL(pages[1].toObject()["status"].toString().toStdString(), "missing");
-  BOOST_CHECK_EQUAL(pages[2].toObject()["status"].toString().toStdString(), "outdated");
-  BOOST_CHECK_EQUAL(pages[3].toObject()["status"].toString().toStdString(), "unverifiable");
-  BOOST_CHECK_EQUAL(pages[3].toObject()["reason"].toString().toStdString(), "missing-output-params");
+  BOOST_CHECK_EQUAL(pages[0].toObject().value("status").toString().toStdString(), "up-to-date");
+  BOOST_CHECK_EQUAL(pages[1].toObject().value("status").toString().toStdString(), "missing");
+  BOOST_CHECK_EQUAL(pages[2].toObject().value("status").toString().toStdString(), "outdated");
+  BOOST_CHECK_EQUAL(pages[3].toObject().value("status").toString().toStdString(), "unverifiable");
+  BOOST_CHECK_EQUAL(pages[3].toObject().value("reason").toString().toStdString(), "missing-output-params");
 
   const QJsonObject targets = json["targets"].toObject();
   BOOST_CHECK(!targets["folderExists"].toBool());
@@ -226,9 +226,9 @@ BOOST_AUTO_TEST_CASE(test_all_four_statuses_and_immutability) {
   const auto rcFiltered = CommandLineRun::exportStatus(opts, outStream, errStream);
   BOOST_REQUIRE_EQUAL(rcFiltered, CommandLineRun::SUCCESS);
   const QJsonObject filteredJson = parseJson(out);
-  BOOST_CHECK_EQUAL(filteredJson["summary"].toObject()["selectedPages"].toInt(), 2);
-  BOOST_CHECK_EQUAL(filteredJson["summary"].toObject()["upToDate"].toInt(), 1);
-  BOOST_CHECK_EQUAL(filteredJson["summary"].toObject()["unverifiable"].toInt(), 1);
+  BOOST_CHECK_EQUAL(filteredJson["summary"].toObject().value("selectedPages").toInt(), 2);
+  BOOST_CHECK_EQUAL(filteredJson["summary"].toObject().value("upToDate").toInt(), 1);
+  BOOST_CHECK_EQUAL(filteredJson["summary"].toObject().value("unverifiable").toInt(), 1);
 }
 
 BOOST_AUTO_TEST_CASE(test_existing_outputs_and_unverified_writability) {
@@ -298,7 +298,7 @@ BOOST_AUTO_TEST_CASE(test_existing_outputs_and_unverified_writability) {
   err.clear();
   BOOST_REQUIRE_EQUAL(CommandLineRun::exportStatus(opts, outStream, errStream), CommandLineRun::SUCCESS);
   json = parseJson(out);
-  BOOST_CHECK_EQUAL(json["targets"].toObject()["existing"].toArray().size(), 1);
+  BOOST_CHECK_EQUAL(json["targets"].toObject().value("existing").toArray().size(), 1);
   prereq = json["prerequisites"].toObject();
   BOOST_CHECK(prereq["blockers"].toArray().contains(QStringLiteral("existing-outputs")));
   BOOST_CHECK(!prereq["readyForExportOnly"].toBool());
@@ -356,13 +356,13 @@ BOOST_AUTO_TEST_CASE(test_project_collision_and_ocr_prerequisites) {
   BOOST_CHECK(!QFileInfo::exists(emptyUserDir));
 
   const QJsonObject json = parseJson(out);
-  const QJsonObject collision = json["targets"].toObject()["projectCollision"].toObject();
+  const QJsonObject collision = json["targets"].toObject().value("projectCollision").toObject();
   BOOST_CHECK_EQUAL(collision["kind"].toString().toStdString(), "project-image");
 
-  const QJsonObject ocr = json["prerequisites"].toObject()["ocr"].toObject();
+  const QJsonObject ocr = json["prerequisites"].toObject().value("ocr").toObject();
   BOOST_CHECK(ocr["required"].toBool());
   BOOST_CHECK(ocr["missing"].toArray().contains(QStringLiteral("zzz_nonexistent_test_lang")));
-  const QJsonArray blockers = json["prerequisites"].toObject()["blockers"].toArray();
+  const QJsonArray blockers = json["prerequisites"].toObject().value("blockers").toArray();
   BOOST_CHECK(blockers.contains(QStringLiteral("project-collision")));
   BOOST_CHECK(blockers.contains(QStringLiteral("missing-ocr-languages")));
 }
