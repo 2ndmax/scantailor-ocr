@@ -40,3 +40,59 @@ $targets = @(
 # The choices offered for the time per target, and the one taken with Enter.
 $minuteChoices = @(5, 10, 30, 60)
 $defaultMinutes = 10
+
+# Asks which targets to run. Returns their numbers (1-based); Enter takes all.
+function Read-Targets {
+    Write-Host ''
+    Write-Host 'Which targets?'
+    Write-Host '  0  All targets'
+    for ($i = 0; $i -lt $targets.Count; $i++) {
+        $t = $targets[$i]
+        # What earlier runs left: the inputs found so far, and findings not yet dealt with.
+        $dir = "$fuzzDir\$($t.Name)"
+        $corpus = if (Test-Path "$dir\corpus") { @(Get-ChildItem "$dir\corpus" -File).Count } else { 0 }
+        $findings = if (Test-Path "$dir\findings") { @(Get-ChildItem "$dir\findings" -File).Count } else { 0 }
+        $state = if ($corpus) { "corpus $corpus inputs" } else { 'not run yet' }
+        if ($findings) { $state += ", $findings findings" }
+        Write-Host ("  {0}  {1}: {2}  [{3}]" -f ($i + 1), $t.Name, $t.Title, $state)
+    }
+    Write-Host '  Q  Quit'
+    while ($true) {
+        $typed = (Read-Host 'Target(s), e.g. 0 or 2,4 [0]').Trim()
+        if ($typed -eq 'q') { return }
+        if (-not $typed) { $typed = '0' }
+        $numbers = @($typed -split '[,\s]+' | Where-Object { $_ -match '^\d+$' } | ForEach-Object { [int]$_ })
+        if ($numbers -contains 0) { return @(1..$targets.Count) }
+        if ($numbers.Count -and -not @($numbers | Where-Object { $_ -lt 1 -or $_ -gt $targets.Count }).Count) {
+            return @($numbers | Sort-Object -Unique)
+        }
+        Write-Host "Numbers from 0 to $($targets.Count), separated by commas." -ForegroundColor Yellow
+    }
+}
+
+# Asks how long each of $Count targets runs. Returns the minutes; Enter takes $defaultMinutes.
+function Read-Minutes([int]$Count) {
+    Write-Host ''
+    Write-Host 'How long per target?'
+    for ($i = 0; $i -lt $minuteChoices.Count; $i++) {
+        $m = $minuteChoices[$i]
+        Write-Host ("  {0}  {1} minutes (about {2} minutes in all)" -f ($i + 1), $m, ($m * $Count))
+    }
+    Write-Host ("  {0}  Other" -f ($minuteChoices.Count + 1))
+    Write-Host '  Q  Quit'
+    while ($true) {
+        $typed = (Read-Host "Choice [$($minuteChoices.IndexOf($defaultMinutes) + 1)]").Trim()
+        if ($typed -eq 'q') { return }
+        if (-not $typed) { return $defaultMinutes }
+        $n = 0
+        if ([int]::TryParse($typed, [ref]$n) -and $n -ge 1 -and $n -le $minuteChoices.Count) { return $minuteChoices[$n - 1] }
+        if ($n -eq $minuteChoices.Count + 1) {
+            while ($true) {
+                $typed = (Read-Host 'Minutes per target (1 to 1440)').Trim()
+                if ($typed -eq 'q') { return }
+                # The range of -Minutes, which the result is assigned to.
+                if ([int]::TryParse($typed, [ref]$n) -and $n -ge 1 -and $n -le 1440) { return $n }
+            }
+        }
+    }
+}

@@ -73,6 +73,7 @@ $entries = @(
        Script = "$PSScriptRoot\windows\msvc-analyze.ps1"; Log = '01-msvc-analyze.log'
        Ready = { [bool]$Vs }; SupportsSkipBuild = $false }
     @{ Id = 'clang-tidy'; Group = 'Static analysis (Windows)'; Indent = 0
+       ModeSwitch = 'Extended'
        Preview = @('Standard (.clang-tidy)', 'Extended (extra bug and clarity checks)')
        Title = 'clang-tidy (uses MSVC analyze build)'
        Script = "$PSScriptRoot\windows\clang-tidy.ps1"; Log = '02-clang-tidy.log'
@@ -124,11 +125,13 @@ $entries = @(
        Script = "$PSScriptRoot\wsl\tsan.ps1"; Log = '13-tsan-tests.log'; BuildLog = '13-tsan-build.log'
        Ready = { Test-UbuntuPackages }; SupportsSkipBuild = $true }
     @{ Id = 'clazy'; Group = 'Linux / WSL analysis'; Indent = 0
+       ModeSwitch = 'Level2'
        Preview = @('Standard (levels 0 + 1)', 'Extended (adds level 2)')
        Title = 'Clazy (Qt 6 static analyzer)'
        Script = "$PSScriptRoot\wsl\clazy.ps1"; Log = '14-clazy.log'
        Ready = { (Test-UbuntuPackages) -and (Test-UbuntuAnalysisPackages) }; SupportsSkipBuild = $false }
     @{ Id = 'valgrind'; Group = 'Linux / WSL analysis'; Indent = 0
+       ModeSwitch = 'TrackOrigins'
        Preview = @('Standard', 'Detailed (track origins of uninitialized values)')
        Title = 'Valgrind Memcheck (uninit reads & leaks)'
        Script = "$PSScriptRoot\wsl\valgrind.ps1"; Log = '15-valgrind-tests.log'; BuildLog = '15-valgrind-build.log'
@@ -217,7 +220,9 @@ function Invoke-ChildScript([string]$ScriptPath, [hashtable]$Params) {
     return [int]$global:LASTEXITCODE
 }
 
-function Invoke-SelectedRuns([string[]]$Ids, [switch]$RunMerge, [switch]$AutoYes) {
+function Invoke-SelectedRuns([string[]]$Ids, [switch]$RunMerge, [switch]$AutoYes, [hashtable[]]$Options) {
+    $failed = @()
+    $index = 0
     $overallRc = 0
     foreach ($id in $Ids) {
         if (-not $byId.ContainsKey($id)) {
@@ -228,10 +233,12 @@ function Invoke-SelectedRuns([string[]]$Ids, [switch]$RunMerge, [switch]$AutoYes
         Write-Host ''
         Write-Host "== $($e.Title)" -ForegroundColor Cyan
         $params = @{ OutDir = $OutDir }
+        if ($Options) { $params += $Options[$index++] }
         if ($AutoYes) { $params['Yes'] = $true }
         if ($SkipBuild -and $e.SupportsSkipBuild) { $params['SkipBuild'] = $true }
         $rawRc = Invoke-ChildScript $e.Script $params
         $normRc = if ($rawRc -eq 0) { 0 } elseif ($id -eq 'fuzz' -and $rawRc -eq 2) { 2 } else { 1 }
+        if ($normRc -eq 1) { $failed += $id }
         if ($rawRc -ne 0) {
             if ($normRc -ne $rawRc) {
                 Write-Host "Run '$id' ended with exit code $rawRc (reported as $normRc)." -ForegroundColor Yellow
@@ -251,9 +258,13 @@ function Invoke-SelectedRuns([string[]]$Ids, [switch]$RunMerge, [switch]$AutoYes
         $rawRc = Invoke-ChildScript "$PSScriptRoot\support\merge-findings.ps1" $mParams
         $normRc = if ($rawRc -eq 0) { 0 } else { 1 }
         if ($normRc -ne 0) {
+            $failed += 'merge'
             Write-Host "Merge ended with exit code $rawRc (reported as $normRc)." -ForegroundColor Yellow
         }
         $overallRc = Merge-RunStatus $overallRc $normRc
+    }
+    if ($failed.Count -and ($Ids.Count + [int]$RunMerge.IsPresent) -gt 1) {
+        Write-Host "Failed runs: $($failed -join ', ')" -ForegroundColor Red
     }
     return [int]$overallRc
 }
@@ -267,6 +278,47 @@ if ($Run.Count -gt 0 -or $Group -or $Merge) {
     exit $rc
 }
 
+function Invoke-MenuBatch([string[]]$Ids) {
+    if (!$Ids.Count) { Write-Host 'No runs ready.'; return }
+    if ($Yes) { Show-MenuStatus (Invoke-SelectedRuns $Ids -AutoYes); return }
+    $options = @()
+    $plan = @()
+    foreach ($id in $Ids) {
+        $entry = $byId[$id]
+        $settings = @{}
+        $description = $entry.Title
+        if ($entry.ModeSwitch) {
+            Write-Host "`n$description" -ForegroundColor Cyan
+            Write-Host "  1  $($entry.Preview[0])"
+            Write-Host "  2  $($entry.Preview[1])"
+            Write-Host '  Q  Cancel batch'
+            do { $choice = (Read-Host 'Choice [1]').Trim() } until ($choice -in '', '1', '2', 'q')
+            if ($choice -eq 'q') { Write-Host 'Batch cancelled.'; return }
+            $extended = $choice -eq '2'
+            $settings[$entry.ModeSwitch] = $extended
+            $description += " - $($entry.Preview[[int]$extended])"
+        } elseif ($id -eq 'fuzz') {
+            Write-Host "`n$description" -ForegroundColor Cyan
+            $fuzzDir = Join-Path $OutDir '09-fuzz'
+            $numbers = @(Read-Targets)
+            if (!$numbers.Count) { Write-Host 'Batch cancelled.'; return }
+            $settings.Only = @($numbers | ForEach-Object { $targets[$_ - 1].Name })
+            $settings.Minutes = Read-Minutes $numbers.Count
+            if (!$settings.Minutes) { Write-Host 'Batch cancelled.'; return }
+            $description += " - $($settings.Only -join ', '), $($settings.Minutes) min per target"
+        }
+        $plan += "  $id - $description"
+        $options += $settings
+    }
+    Write-Host "`nPlanned analysis runs" -ForegroundColor Cyan
+    foreach ($line in $plan) { Write-Host $line }
+    if (!(Read-YesNo 'Start all selected runs without further prompts?' $true -AlwaysAsk)) {
+        Write-Host 'Batch cancelled.'
+        return
+    }
+    Show-MenuStatus (Invoke-SelectedRuns $Ids -AutoYes -Options $options)
+}
+
 # Interactive menu. Read the same target order and durations as the fuzz submenu.
 . "$PSScriptRoot\support\fuzz-options.ps1"
 $fuzzChoices = @('All targets') + @($targets | ForEach-Object { $_.Name -replace '^fuzz_', '' -replace '_', ' ' })
@@ -275,7 +327,7 @@ while ($true) {
     Write-Host ''
     Write-Host 'ScanTailor OCR - Code Analysis' -ForegroundColor Cyan
     Write-Host "Results folder: $OutDir"
-    Write-Host 'Indented choices open for individual runs. Multiple runs use defaults.'
+    Write-Host 'For multiple runs, choose all options before starting.'
     $lastGroup = $null
     for ($i = 0; $i -lt $entries.Count; $i++) {
         $e = $entries[$i]
@@ -311,12 +363,12 @@ while ($true) {
     }
     if ($typed -match '^[wW]$') {
         $ids = @($groups['windows-static'] | Where-Object { & $byId[$_].Ready })
-        Show-MenuStatus (Invoke-SelectedRuns $ids -AutoYes)
+        Invoke-MenuBatch $ids
         continue
     }
     if ($typed -match '^[lL]$') {
         $ids = @($groups['wsl'] | Where-Object { & $byId[$_].Ready })
-        Show-MenuStatus (Invoke-SelectedRuns $ids -AutoYes)
+        Invoke-MenuBatch $ids
         continue
     }
     $nums = @($typed -split '[,\s]+' | Where-Object { $_ -match '^\d+$' } | ForEach-Object { [int]$_ })
@@ -326,7 +378,9 @@ while ($true) {
         if ($n -ge 1 -and $n -le $entries.Count) { $ids += $entries[$n - 1].Id }
         else { Write-Host "No entry $n." -ForegroundColor Yellow }
     }
-    if ($ids.Count) {
-        Show-MenuStatus (Invoke-SelectedRuns $ids -AutoYes:($ids.Count -gt 1))
+    if ($ids.Count -gt 1 -and -not $Yes) {
+        Invoke-MenuBatch $ids
+    } elseif ($ids.Count) {
+        Show-MenuStatus (Invoke-SelectedRuns $ids -AutoYes:$Yes)
     }
 }

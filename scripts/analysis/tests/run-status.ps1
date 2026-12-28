@@ -28,6 +28,14 @@ Write-Host 'reached-end'
             $failures += "Expected $expected, got $($process.ExitCode). Output: $output"
         }
     }
+    # A successful last run must not mask an earlier failure in the group.
+    New-Item -ItemType Directory "$analysis\wsl" | Out-Null
+    Set-Content "$analysis\wsl\tsan.ps1" 'exit 1'
+    Set-Content "$analysis\wsl\clazy.ps1" 'Write-Host "clazy completed"; exit 0'
+    $output = & $hostExe -NoProfile -ExecutionPolicy Bypass -File "$analysis\run.ps1" -Run tsan,clazy -Yes
+    if ($LASTEXITCODE -ne 1 -or $output -notcontains 'clazy completed') {
+        $failures += "Incorrect group result: $output"
+    }
     if ($failures.Count) { throw ($failures -join [Environment]::NewLine) }
 } finally {
     if ((Test-Path -LiteralPath $root) -and (Resolve-Path -LiteralPath $root).Path -eq $root) {
