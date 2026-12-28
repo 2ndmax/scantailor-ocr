@@ -3,14 +3,17 @@
 
 #define _GNU_SOURCE
 #include <pthread.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
 
 static int shared;
+static atomic_int written;
 
 static void* write_value(void* arg) {
   shared = 1;
+  atomic_store_explicit(&written, 1, memory_order_relaxed);
   return arg;
 }
 
@@ -23,7 +26,10 @@ int main(int argc, char** argv) {
       return 1;
     }
     if (race) {
-      // Intentionally unsynchronized. TSan must report this write before CTest starts.
+      // Exercise the same write order even if the worker starts late. Relaxed
+      // atomics do not establish a happens-before edge between the two writes.
+      while (!atomic_load_explicit(&written, memory_order_relaxed)) {
+      }
       shared = 2;
     }
     struct timespec deadline;
