@@ -137,6 +137,8 @@ if (-not $found) { Write-Host 'None of the logs is there: run the analysis runs 
 if (-not (Read-YesNo 'Merge the findings now?' $true)) { Write-Host 'Not started.'; exit 1 }
 Write-Host ''
 
+. "$PSScriptRoot\reviewed-findings.ps1"
+$reviews = Get-ReviewIndex "$PSScriptRoot\..\reviewed-findings.md" $AnalysisDir $Root
 $findings = @{}  # key -> finding
 $order = New-Object System.Collections.Generic.List[string]
 
@@ -166,18 +168,27 @@ function Get-RelPath([string] $path) {
   return "(extern) " + ($p -replace '\\', '/')
 }
 
-function Add-Finding($tool, $run, $check, $file, $line, $msg) {
+function Add-Finding($tool, $run, $check, $file, $line, $msg, $logName) {
   $rel = Get-RelPath $file
   $key = "$tool|$check|$($rel.ToLowerInvariant())|$line"
   if (-not $findings.ContainsKey($key)) {
     $findings[$key] = [pscustomobject]@{
       Tool = $tool; Runs = New-Object System.Collections.Generic.SortedSet[string]
-      Check = $check; File = $rel; Line = [int]$line; Message = $msg.Trim(); Count = 0
+      Check = $check; File = $rel; Line = [int]$line; Message = $msg.Trim(); Count = 0; Review = $null
     }
     $order.Add($key)
   }
   $f = $findings[$key]
   [void]$f.Runs.Add($run)
+  # Every occurrence must match, even if a different diagnostic has the same merge key.
+  $review = $reviews["$tool|$check|$($rel):$line"]
+  if ($review -and $review.Rule.Log -ceq $logName -and
+      $review.Messages -ccontains (Get-ReviewMessage $tool $msg.Trim())) {
+    if (!$f.Count) { $f.Review = $review.Rule }
+  } else {
+    if ($f.Review) { $f.Message = $msg.Trim() }  # Show the unreviewed occurrence.
+    $f.Review = $null
+  }
   $f.Count++
 }
 
@@ -196,7 +207,7 @@ foreach ($run in @(@('01', '01-msvc-analyze.log'), @('05', '05-msvc-cxx20.log'),
                    @('06', '06-msvc-zc-preprocessor.log'), @('10', '10-appverif-build.log'))) {
   foreach ($l in Read-Lines $run[1]) {
     if ($l -match $reMsvc) {
-      Add-Finding 'MSVC' $run[0] $Matches.code $Matches.file $Matches.line $Matches.msg
+      Add-Finding 'MSVC' $run[0] $Matches.code $Matches.file $Matches.line $Matches.msg $run[1]
     }
   }
 }
@@ -208,7 +219,7 @@ foreach ($run in @(@('clang-tidy', '02', '02-clang-tidy.log'), @('clang-cl', '07
   foreach ($l in Read-Lines $run[2]) {
     if ($l -match $reClang) {
       $check = ($Matches.check -split ',')[0]
-      Add-Finding $run[0] $run[1] $check $Matches.file $Matches.line $Matches.msg
+      Add-Finding $run[0] $run[1] $check $Matches.file $Matches.line $Matches.msg $run[2]
     }
   }
 }
@@ -218,7 +229,7 @@ $reGcc = '^(?<file>/.+?):(?<line>\d+):\d+:\s+warning:\s+(?<msg>.*?)\s+\[(?<check
 foreach ($src in @(@('12', '12-gcc-warnings.log'), @('12', '12-gcc-sanitizers-build.log'),
                    @('13', '13-tsan-build.log'), @('15', '15-valgrind-build.log'), @('17', '17-assertions-build.log'))) {
   foreach ($l in Read-Lines $src[1]) {
-    if ($l -match $reGcc) { Add-Finding 'GCC' $src[0] $Matches.check $Matches.file $Matches.line $Matches.msg }
+    if ($l -match $reGcc) { Add-Finding 'GCC' $src[0] $Matches.check $Matches.file $Matches.line $Matches.msg $src[1] }
   }
 }
 foreach ($l in Read-Lines '17-assertions-tests.log') {
@@ -235,7 +246,7 @@ foreach ($l in Read-Lines '12-gcc-analyzer.log') {
 foreach ($l in Read-Lines '14-clazy.log') {
   if ($l -match $reGcc) {
     $toolName = if ($Matches.check -like '-Wclazy-*') { 'clazy' } else { 'clang-wsl' }
-    Add-Finding $toolName '14' $Matches.check $Matches.file $Matches.line $Matches.msg
+    Add-Finding $toolName '14' $Matches.check $Matches.file $Matches.line $Matches.msg '14-clazy.log'
   }
 }
 
@@ -246,7 +257,7 @@ if (Test-Path $xmlPath) {
   [xml]$xml = [IO.File]::ReadAllText($xmlPath, $Utf8)
   foreach ($e in $xml.results.errors.error) {
     $loc = @($e.location)[0]
-    if ($loc) { Add-Finding 'cppcheck' '03' $e.id $loc.file $loc.line $e.msg }
+    if ($loc) { Add-Finding 'cppcheck' '03' $e.id $loc.file $loc.line $e.msg '03-cppcheck.log' }
     else { Add-Finding 'cppcheck' '03' $e.id '(no file)' 0 $e.msg }
   }
 }
@@ -255,7 +266,7 @@ if (Test-Path $xmlPath) {
 $reEdg = '^"(?<file>[^"]+)", line (?<line>\d+): (?:catastrophic error|error|warning|remark) #(?<check>[\w-]+): (?<msg>.*)$'
 foreach ($l in Read-Lines '04-edg.log') {
   if ($l -match $reEdg) {
-    Add-Finding 'EDG' '04' "#$($Matches.check)" $Matches.file $Matches.line $Matches.msg
+    Add-Finding 'EDG' '04' "#$($Matches.check)" $Matches.file $Matches.line $Matches.msg '04-edg.log'
   }
 }
 
@@ -307,7 +318,7 @@ foreach ($src in @(@('12', '12-gcc-tests.log'), @('08', '08-ubsan-tests.log'), @
           $file = $frameFile; $line = $frameLine
         }
       }
-      Add-Finding 'UBSan' $run (Get-SummaryType $i 'runtime error') $file $line $msg
+      Add-Finding 'UBSan' $run (Get-SummaryType $i 'runtime error') $file $line $msg $src[1]
     } elseif ($l -match 'ERROR: AddressSanitizer: (?<msg>.*)$') {
       $msg = ($Matches.msg -replace '0x[0-9a-f]+', '0x...') + $fuzzInput
       $check = Get-SummaryType $i 'AddressSanitizer'
@@ -410,13 +421,15 @@ $all = foreach ($k in $order) {
     Tool = $f.Tool; Runs = ($f.Runs -join ','); Check = $f.Check; File = $f.File
     Line = $f.Line; Count = $f.Count; Message = $f.Message
     Bulk = ($BulkChecks -contains $f.Check)
+    Status = if ($f.Review) { $f.Review.Status } else { 'Review' }
+    ReviewId = $f.Review.Id; ReviewedOn = $f.Review.Date; Reason = $f.Review.Reason
   }
 }
 $all = @($all | Sort-Object File, Line, Tool, Check)
 
 # --- findings.csv
 $csvPath = Join-Path $AnalysisDir 'findings.csv'
-$all | Select-Object Tool, Runs, Check, File, Line, Count, Bulk, Message |
+$all | Select-Object Tool, Runs, Check, File, Line, Count, Bulk, Message, Status, ReviewId, ReviewedOn, Reason |
   ConvertTo-Csv -Delimiter ';' -NoTypeInformation |
   ForEach-Object -Begin { $sb = New-Object Text.StringBuilder } -Process { [void]$sb.AppendLine($_) } -End {
     [IO.File]::WriteAllText($csvPath, $sb.ToString(), (New-Object Text.UTF8Encoding $true)) }
@@ -435,6 +448,23 @@ $own = @($all | Where-Object { $_.File -like 'src/*' })
 $ext = @($all | Where-Object { $_.File -notlike 'src/*' })
 [void]$md.AppendLine("Findings in ``src/``: **$($own.Count)**, of which $(@($own | Where-Object Bulk).Count) in bulk checks. Outside ``src/``: $($ext.Count).")
 [void]$md.AppendLine()
+$open = @($own | Where-Object Status -eq 'Review')
+$known = @($own | Where-Object Status -ne 'Review')
+[void]$md.AppendLine("| Requiring review | Known false positives | Accepted |")
+[void]$md.AppendLine('|---:|---:|---:|')
+[void]$md.AppendLine("| $($open.Count) | $(@($known | Where-Object Status -eq 'False positive').Count) | $(@($known | Where-Object Status -eq 'Accepted').Count) |")
+[void]$md.AppendLine()
+if ($known.Count) {
+  [void]$md.AppendLine('## Reviewed findings in src/')
+  [void]$md.AppendLine()
+  [void]$md.AppendLine('| Decision | Review ID | Date | Findings | Reason |')
+  [void]$md.AppendLine('|---|---|---|---:|---|')
+  foreach ($group in ($known | Group-Object ReviewId | Sort-Object Name)) {
+    $first = $group.Group[0]
+    [void]$md.AppendLine("| $($first.Status) | $($first.ReviewId) | $($first.ReviewedOn) | $($group.Count) | $(Esc $first.Reason) |")
+  }
+  [void]$md.AppendLine()
+}
 # A test program that ran no tests has no findings either: that must not pass for a clean result.
 $notRunLines = @(foreach ($in in $inputs) {
     $path = Join-Path $AnalysisDir $in.File
@@ -479,19 +509,19 @@ if (Test-Path -LiteralPath $covLogPath) {
     }
   }
 }
-[void]$md.AppendLine('## Per tool and check')
+[void]$md.AppendLine('## Requiring review by tool and check')
 [void]$md.AppendLine()
 [void]$md.AppendLine('| Tool | Check | Findings | Bulk |')
 [void]$md.AppendLine('|---|---|---:|---|')
-foreach ($g in ($own | Group-Object Tool, Check | Sort-Object @{e = { $_.Group[0].Tool } }, @{e = 'Count'; Descending = $true })) {
+foreach ($g in ($open | Group-Object Tool, Check | Sort-Object @{e = { $_.Group[0].Tool } }, @{e = 'Count'; Descending = $true })) {
   $b = if ($g.Group[0].Bulk) { 'yes' } else { '' }
   [void]$md.AppendLine("| $($g.Group[0].Tool) | $(Esc $g.Group[0].Check) | $($g.Count) | $b |")
 }
 [void]$md.AppendLine()
-[void]$md.AppendLine('## Findings by file (without bulk checks)')
+[void]$md.AppendLine('## Requiring review by file (without bulk checks)')
 [void]$md.AppendLine()
 [void]$md.AppendLine('Several tools at the same line: the rows follow each other.')
-foreach ($g in ($own | Where-Object { -not $_.Bulk } | Group-Object File | Sort-Object Name)) {
+foreach ($g in ($open | Where-Object { -not $_.Bulk } | Group-Object File | Sort-Object Name)) {
   [void]$md.AppendLine()
   [void]$md.AppendLine("### $($g.Name)")
   [void]$md.AppendLine()
@@ -517,5 +547,6 @@ $mdPath = Join-Path $AnalysisDir 'findings.md'
 Write-Host ''
 Write-Host 'The merge is finished.' -ForegroundColor Green
 Write-Host "Findings: $($all.Count) ($($own.Count) in src/, $(@($own | Where-Object { -not $_.Bulk }).Count) without bulk checks)"
+Write-Host "Requiring review in src/: $($open.Count), reviewed: $($known.Count)"
 Write-Host "Written: $csvPath"
 Write-Host "Written: $mdPath"
