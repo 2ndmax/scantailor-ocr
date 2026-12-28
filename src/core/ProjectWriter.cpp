@@ -4,11 +4,12 @@
 #include "ProjectWriter.h"
 
 #include <QDir>
+#include <QDomDocument>
+#include <QDomElement>
 #include <QFile>
 #include <QFileInfo>
 #include <QSaveFile>
 #include <QTextStream>
-#include <QtXml>
 
 #include "AbstractFilter.h"
 #include "DefaultParams.h"
