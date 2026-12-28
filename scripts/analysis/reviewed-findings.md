@@ -11,12 +11,13 @@ messages, the review ID, date and reason. Filter Status for Review to see open w
    incorrect diagnoses and "Accepted" for real findings deliberately left in place.
 2. Copy the full clean commit ID from the log into Revision. Use the exact tool,
    check, log name and relevant version or configuration lines in Requires.
+   For multiple runs, list every log in Log. All must satisfy Requires.
    Use Watch for additional source files that affect the whole decision.
    The merger checks both the logged revision and the working tree against Revision.
    Missing history, incomplete logs or changed source files reopen the affected sites.
 3. In Sites, map each file and line to the exact diagnostic or an array of alternatives. Prefix is optional
    shared text. For UBSan member calls replace only the variable address with
-   <address>. Every occurrence in a merged row must match the same review.
+   `<address>`. Every occurrence in a merged row must match the same review.
 4. Check the resulting counts with a fresh merge. Changes to other files, callers
    or unlogged environment settings still need human review.
 
@@ -165,3 +166,529 @@ messages, the review ID, date and reason. Filter Status for Review to see open w
   }
 }
 ~~~
+
+## Navigation snapshots
+
+~~~json
+{
+  "Id": "page-navigation",
+  "Status": "Accepted",
+  "Date": "2026-12-28",
+  "Reason": "Navigating to a different page can invalidate the incoming PageInfo. The copy preserves it across navigation.",
+  "Revision": "17415c2735bbcaabfccb619da64a8451c0f15873",
+  "Tool": "clang-tidy",
+  "Check": "performance-unnecessary-copy-initialization",
+  "Log": "02-clang-tidy.log",
+  "Requires": [
+    "# LLVM version 22.1.3"
+  ],
+  "Sites": {
+    "src/app/PageOperationsController.cpp:75": "local copy 'pageInfo' of the variable 'pageInfo_' of type 'const PageInfo' is never modified; consider avoiding the copy"
+  }
+}
+~~~
+
+## Relinking snapshots
+
+~~~json
+{
+  "Id": "relink-prefixes",
+  "Status": "Accepted",
+  "Date": "2026-12-28",
+  "Reason": "Signals can modify path strings during replacement. Both copies must outlive the callbacks.",
+  "Revision": "17415c2735bbcaabfccb619da64a8451c0f15873",
+  "Tool": "clang-tidy",
+  "Check": "performance-unnecessary-copy-initialization",
+  "Log": "02-clang-tidy.log",
+  "Requires": [
+    "# LLVM version 22.1.3"
+  ],
+  "Watch": [
+    "src/app/RelinkingDialog.cpp"
+  ],
+  "Sites": {
+    "src/app/RelinkingModel.cpp:285": "local copy 'prefixCopy' of the variable 'prefix' of type 'const QString' is never modified; consider avoiding the copy",
+    "src/app/RelinkingModel.cpp:286": "local copy 'replacementCopy' of the variable 'replacement' of type 'const QString' is never modified; consider avoiding the copy"
+  }
+}
+~~~
+
+## Selection after confirmation
+
+~~~json
+{
+  "Id": "selection-dialog",
+  "Status": "Accepted",
+  "Date": "2026-12-28",
+  "Reason": "The confirmation dialog can process events that destroy the item. Keep its page ID by value across the dialog.",
+  "Revision": "17415c2735bbcaabfccb619da64a8451c0f15873",
+  "Tool": "clang-tidy",
+  "Check": "performance-unnecessary-copy-initialization",
+  "Log": "02-clang-tidy.log",
+  "Requires": [
+    "# LLVM version 22.1.3"
+  ],
+  "Sites": {
+    "src/app/ThumbnailSequence.cpp:631": "local copy 'target' of the variable 'pageId' of type 'const PageId' is never modified; consider avoiding the copy",
+    "src/app/ThumbnailSequence.cpp:689": "the const qualified variable 'target' of type 'const PageId' is copy-constructed from a const reference; consider making it a const reference"
+  }
+}
+~~~
+
+## IDs during selection changes
+
+~~~json
+{
+  "Id": "selection-ids",
+  "Status": "Accepted",
+  "Date": "2026-12-28",
+  "Reason": "Clearing or erasing selected IDs can invalidate a reference into the set before the change list is complete.",
+  "Revision": "17415c2735bbcaabfccb619da64a8451c0f15873",
+  "Tool": "clang-tidy",
+  "Check": "performance-unnecessary-value-param",
+  "Log": "02-clang-tidy.log",
+  "Requires": [
+    "# LLVM version 22.1.3"
+  ],
+  "Watch": [
+    "src/core/PageSelectionModel.h"
+  ],
+  "Sites": {
+    "src/core/PageSelectionModel.cpp:229": "the parameter 'id' of type 'PageId' is copied for each invocation but only used as a const reference; consider making it a const reference",
+    "src/core/PageSelectionModel.cpp:270": "the parameter 'id' of type 'PageId' is copied for each invocation but only used as a const reference; consider making it a const reference"
+  }
+}
+~~~
+
+## Bitwise combinations of flags
+
+~~~json
+{
+  "Id": "flags",
+  "Status": "False positive",
+  "Date": "2026-12-28",
+  "Reason": "The flag operators require a fixed unsigned underlying type. Combined bits are valid even without a named enumerator.",
+  "Revision": "17415c2735bbcaabfccb619da64a8451c0f15873",
+  "Tool": "clang-tidy",
+  "Check": "clang-analyzer-optin.core.EnumCastOutOfRange",
+  "Log": "02-clang-tidy.log",
+  "Requires": [
+    "# LLVM version 22.1.3"
+  ],
+  "Watch": [
+    "src/foundation/FlagOps.h"
+  ],
+  "Sites": {
+    "src/app/ThumbnailSequence.h:279": [
+      "The value '3' provided to the cast expression is not in the valid range of values for 'SelectionFlags'",
+      "The value '5' provided to the cast expression is not in the valid range of values for 'SelectionFlags'",
+      "The value '6' provided to the cast expression is not in the valid range of values for 'SelectionFlags'",
+      "The value '9' provided to the cast expression is not in the valid range of values for 'SelectionFlags'",
+      "The value '11' provided to the cast expression is not in the valid range of values for 'SelectionFlags'",
+      "The value '13' provided to the cast expression is not in the valid range of values for 'SelectionFlags'"
+    ],
+    "src/math/spfit/FittableSpline.h:100": "The value '3' provided to the cast expression is not in the valid range of values for 'SampleFlags'",
+    "src/math/spfit/PolylineModelShape.h:39": "The value '3' provided to the cast expression is not in the valid range of values for 'Flags'"
+  }
+}
+~~~
+
+## Page mode button IDs
+
+~~~json
+{
+  "Id": "page-mode",
+  "Status": "False positive",
+  "Date": "2026-12-28",
+  "Reason": "The group registers only disabled, automatic and manual enum values. Only checked buttons emit the change.",
+  "Revision": "17415c2735bbcaabfccb619da64a8451c0f15873",
+  "Tool": "clang-tidy",
+  "Check": "clang-analyzer-optin.core.EnumCastOutOfRange",
+  "Log": "02-clang-tidy.log",
+  "Requires": [
+    "# LLVM version 22.1.3"
+  ],
+  "Watch": [
+    "src/core/base/AutoManualMode.h"
+  ],
+  "Sites": {
+    "src/core/filters/select_content/ui/DetectionPanel.cpp:33": "The value provided to the cast expression is not in the valid range of values for 'AutoManualMode'"
+  }
+}
+~~~
+
+## Apply dialog layout ownership
+
+~~~json
+{
+  "Id": "scope-layout",
+  "Status": "False positive",
+  "Date": "2026-12-28",
+  "Reason": "Both layout constructors take optionsBox as their parent. The dialog owns that group box.",
+  "Revision": "17415c2735bbcaabfccb619da64a8451c0f15873",
+  "Tool": "clang-tidy",
+  "Check": "clang-analyzer-cplusplus.NewDeleteLeaks",
+  "Log": "02-clang-tidy.log",
+  "Requires": [
+    "# LLVM version 22.1.3"
+  ],
+  "Sites": {
+    "src/core/gui/ApplyScopeDialog.cpp:53": "Potential leak of memory pointed to by 'optionsLayout'"
+  }
+}
+~~~
+
+## Binary run lengths
+
+~~~json
+{
+  "Id": "run-width",
+  "Status": "False positive",
+  "Date": "2026-12-28",
+  "Reason": "Each inclusive run lies within a row. Its positive length is bounded by the int image width before conversion to size_t.",
+  "Revision": "17415c2735bbcaabfccb619da64a8451c0f15873",
+  "Tool": "clang-tidy",
+  "Check": "bugprone-misplaced-widening-cast",
+  "Log": "02-clang-tidy.log",
+  "Requires": [
+    "# LLVM version 22.1.3"
+  ],
+  "Sites": {
+    "src/imageproc/ConnectivityMap.cpp:429": "either cast from 'int' to 'size_t' (aka 'unsigned long long') is ineffective, or there is loss of precision before the conversion",
+    "src/imageproc/ConnectivityMap.cpp:447": "either cast from 'int' to 'size_t' (aka 'unsigned long long') is ineffective, or there is loss of precision before the conversion",
+    "src/imageproc/ConnectivityMap.cpp:508": "either cast from 'int' to 'size_t' (aka 'unsigned long long') is ineffective, or there is loss of precision before the conversion"
+  }
+}
+~~~
+
+## Alternative gray sum storage
+
+~~~json
+{
+  "Id": "gray-sums",
+  "Status": "False positive",
+  "Date": "2026-12-28",
+  "Reason": "Construction engages exactly one private sum buffer. Neither is reset, so the 32-bit buffer exists when the 64-bit one does not.",
+  "Revision": "17415c2735bbcaabfccb619da64a8451c0f15873",
+  "Tool": "clang-tidy",
+  "Check": "bugprone-unchecked-optional-access",
+  "Log": "02-clang-tidy.log",
+  "Requires": [
+    "# LLVM version 22.1.3"
+  ],
+  "Sites": {
+    "src/imageproc/LocalWindow.h:121": "unchecked access to optional value"
+  }
+}
+~~~
+
+## Bit masks in the destination rectangle
+
+~~~json
+{
+  "Id": "raster-offset",
+  "Status": "False positive",
+  "Date": "2026-12-28",
+  "Reason": "The caller rejects empty rectangles and requires containment in the destination image. The nonnegative x coordinate modulo 32 gives a shift of 0 through 31.",
+  "Revision": "17415c2735bbcaabfccb619da64a8451c0f15873",
+  "Tool": "clang-tidy",
+  "Check": "clang-analyzer-core.BitwiseShift",
+  "Log": "02-clang-tidy.log",
+  "Requires": [
+    "# LLVM version 22.1.3"
+  ],
+  "Sites": {
+    "src/imageproc/RasterOp.h:305": "Right operand is negative in right shift"
+  }
+}
+~~~
+
+## Repeated cancellation checks
+
+~~~json
+{
+  "Id": "cancel-token",
+  "Status": "False positive",
+  "Date": "2026-12-28",
+  "Reason": "Another thread can change the atomic cancellation flag during image processing. The second check can therefore succeed.",
+  "Revision": "17415c2735bbcaabfccb619da64a8451c0f15873",
+  "Tool": "cppcheck",
+  "Check": "identicalConditionAfterEarlyExit",
+  "Log": "03-cppcheck.log",
+  "Requires": [
+    "# Cppcheck 2.23.0"
+  ],
+  "Watch": [
+    "src/foundation/TaskStatus.h"
+  ],
+  "Sites": {
+    "src/core/filters/output/ui/PictureZoneEditor.cpp:180": "Identical condition 'cancelHandle->isCancelled()', second condition is always false",
+    "src/core/filters/output/ui/TabbedImageView.cpp:116": "Identical condition 'cancel->isCancelled()', second condition is always false"
+  }
+}
+~~~
+
+## Binarization method constants
+
+~~~json
+{
+  "Id": "method-table",
+  "Status": "Accepted",
+  "Date": "2026-12-28",
+  "Reason": "Every entry in the private constexpr table supplies both the method and coefficient. There are no other constructions.",
+  "Revision": "17415c2735bbcaabfccb619da64a8451c0f15873",
+  "Tool": "cppcheck",
+  "Check": "uninitMemberVarNoCtor",
+  "Log": "03-cppcheck.log",
+  "Requires": [
+    "# Cppcheck 2.23.0"
+  ],
+  "Sites": {
+    "src/core/filters/output/BlackWhiteOptions.cpp:57": "Member variable 'MethodSpec::method' has no initializer.",
+    "src/core/filters/output/BlackWhiteOptions.cpp:59": "Member variable 'MethodSpec::coefficient' has no initializer."
+  }
+}
+~~~
+
+## View host copy construction
+
+~~~json
+{
+  "Id": "host-copy",
+  "Status": "False positive",
+  "Date": "2026-12-28",
+  "Reason": "The unique_ptr member already deletes implicit copy construction. The layout belongs to its parent widget.",
+  "Revision": "17415c2735bbcaabfccb619da64a8451c0f15873",
+  "Tool": "cppcheck",
+  "Check": "noCopyConstructor",
+  "Log": "03-cppcheck.log",
+  "Requires": [
+    "# Cppcheck 2.23.0"
+  ],
+  "Watch": [
+    "src/app/MainAreaViewHost.h"
+  ],
+  "Sites": {
+    "src/app/MainAreaViewHost.cpp:22": "Class 'MainAreaViewHost' does not have a copy constructor which is recommended since it has dynamic memory/resource management."
+  }
+}
+~~~
+
+## View host copy assignment
+
+~~~json
+{
+  "Id": "host-assignment",
+  "Status": "False positive",
+  "Date": "2026-12-28",
+  "Reason": "The unique_ptr member already deletes implicit copy assignment.",
+  "Revision": "17415c2735bbcaabfccb619da64a8451c0f15873",
+  "Tool": "cppcheck",
+  "Check": "noOperatorEq",
+  "Log": "03-cppcheck.log",
+  "Requires": [
+    "# Cppcheck 2.23.0"
+  ],
+  "Watch": [
+    "src/app/MainAreaViewHost.h"
+  ],
+  "Sites": {
+    "src/app/MainAreaViewHost.cpp:22": "Class 'MainAreaViewHost' does not have a operator= which is recommended since it has dynamic memory/resource management."
+  }
+}
+~~~
+
+## Matrix scratch storage
+
+~~~json
+{
+  "Id": "matrix-storage",
+  "Status": "Accepted",
+  "Date": "2026-12-28",
+  "Reason": "The backing array is uninitialized scratch space. Allocation advances the cursor without reading elements. Callers must write before reading.",
+  "Revision": "17415c2735bbcaabfccb619da64a8451c0f15873",
+  "Tool": "cppcheck",
+  "Check": "uninitMemberVar",
+  "Log": "03-cppcheck.log",
+  "Requires": [
+    "# Cppcheck 2.23.0"
+  ],
+  "Sites": {
+    "src/math/MatrixCalc.h:29": [
+      "Member variable 'StaticPool < double , 128 >::m_buf' is not initialized in the constructor.",
+      "Member variable 'StaticPool < double , 3 >::m_buf' is not initialized in the constructor.",
+      "Member variable 'StaticPool < double , 36 >::m_buf' is not initialized in the constructor.",
+      "Member variable 'StaticPool < double , 4 >::m_buf' is not initialized in the constructor.",
+      "Member variable 'StaticPool < double , 8 >::m_buf' is not initialized in the constructor.",
+      "Member variable 'StaticPool < unsigned long long , 1 >::m_buf' is not initialized in the constructor.",
+      "Member variable 'StaticPool < unsigned long long , 3 >::m_buf' is not initialized in the constructor.",
+      "Member variable 'StaticPool < unsigned long long , 9 >::m_buf' is not initialized in the constructor."
+    ]
+  }
+}
+~~~
+
+## PNG error handling
+
+~~~json
+{
+  "Id": "png-jump",
+  "Status": "Accepted",
+  "Date": "2026-12-28",
+  "Reason": "The PNG handle predates setjmp. The read callback has no objects requiring destruction across the jump, and later objects are created after png_read_info.",
+  "Revision": "17415c2735bbcaabfccb619da64a8451c0f15873",
+  "Tool": "MSVC",
+  "Check": "C4611",
+  "Log": [
+    "01-msvc-analyze.log",
+    "05-msvc-cxx20.log",
+    "06-msvc-zc-preprocessor.log"
+  ],
+  "Requires": [
+    "# Compiler: Microsoft (R) C/C++ Optimizing Compiler Version 19.52.37032 for x64"
+  ],
+  "Sites": {
+    "src/core/base/PngMetadataLoader.cpp:89": "Interaktion zwischen \"_setjmp\" und C++-Objektlöschung ist nicht portierbar."
+  }
+}
+~~~
+
+## JPEG error manager alignment
+
+~~~json
+{
+  "Id": "jpeg-alignment",
+  "Status": "Accepted",
+  "Date": "2026-12-28",
+  "Reason": "The jump buffer requires alignment. These private error managers are not serialized, and the padding is intentional.",
+  "Revision": "17415c2735bbcaabfccb619da64a8451c0f15873",
+  "Tool": "MSVC",
+  "Check": "C4324",
+  "Log": [
+    "05-msvc-cxx20.log",
+    "06-msvc-zc-preprocessor.log"
+  ],
+  "Requires": [
+    "# Compiler: Microsoft (R) C/C++ Optimizing Compiler Version 19.52.37032 for x64"
+  ],
+  "Sites": {
+    "src/core/base/JpegMetadataLoader.cpp:173": "\"`anonymous-namespace'::JpegErrorManager\": Die Struktur wurde aufgrund des Ausrichtungsspezifizierers aufgefüllt.",
+    "src/core/PdfImageEncoder.cpp:133": "\"`anonymous-namespace'::JpegErrorManager\": Die Struktur wurde aufgrund des Ausrichtungsspezifizierers aufgefüllt."
+  }
+}
+~~~
+
+## Despeckle benchmark levels
+
+~~~json
+{
+  "Id": "bench-levels",
+  "Status": "False positive",
+  "Date": "2026-12-28",
+  "Reason": "The summary loop uses indices 0 through 2 for both the three-element byLevel array and the three level names.",
+  "Revision": "17415c2735bbcaabfccb619da64a8451c0f15873",
+  "Tool": "MSVC",
+  "Check": "C28020",
+  "Log": "01-msvc-analyze.log",
+  "Requires": [
+    "# Compiler: Microsoft (R) C/C++ Optimizing Compiler Version 19.52.37032 for x64"
+  ],
+  "Watch": [
+    "src/tools/despeckle_compare/SpotSheet.h"
+  ],
+  "Sites": {
+    "src/tools/despeckle_compare/Bench.cpp:953": "Der Ausdruck \"_Param_(1)<3\" ist bei diesem Aufruf nicht \"True\".: Lines: 940, 941, 942, 943, 942, 943, 942, 945, 946, 947, 948, 949, 950, 948, 949, 950, 948, 953"
+  }
+}
+~~~
+
+## Integral image storage lifetime
+
+~~~json
+{
+  "Id": "integral-storage",
+  "Status": "False positive",
+  "Date": "2026-12-28",
+  "Reason": "Both constructors call init, which sets m_data to null or an allocation. An unengaged optional never destroys its payload.",
+  "Revision": "17415c2735bbcaabfccb619da64a8451c0f15873",
+  "Tool": "GCC",
+  "Check": "-Wmaybe-uninitialized",
+  "Log": "12-gcc-sanitizers-build.log",
+  "Requires": [
+    "# Compiler: g++ (Ubuntu 15.2.0-16ubuntu1) 15.2.0"
+  ],
+  "Watch": [
+    "src/imageproc/LocalWindow.h"
+  ],
+  "Sites": {
+    "src/imageproc/IntegralImage.h:107": [
+      "‘((imageproc::IntegralImage<long unsigned int>*)((char*)this + 8))[1].imageproc::IntegralImage<long unsigned int>::m_data’ may be used uninitialized",
+      "‘*(imageproc::IntegralImage<unsigned int>*)this.imageproc::IntegralImage<unsigned int>::m_data’ may be used uninitialized"
+    ]
+  }
+}
+~~~
+
+## Padded gradient grid
+
+~~~json
+{
+  "Id": "gradient-padding",
+  "Status": "False positive",
+  "Date": "2026-12-28",
+  "Reason": "The caller allocates the grid for a nonempty image with one padding cell. The derivative routine checks dimensions and padding before filling the border.",
+  "Revision": "17415c2735bbcaabfccb619da64a8451c0f15873",
+  "Tool": "GCC",
+  "Check": "-Wnull-dereference",
+  "Log": "12-gcc-warnings.log",
+  "Requires": [
+    "# Compiler: g++ (Ubuntu 15.2.0-16ubuntu1) 15.2.0"
+  ],
+  "Watch": [
+    "src/foundation/Grid.h"
+  ],
+  "Sites": {
+    "src/dewarping/TopBottomEdgeTracer.cpp:107": "potential null pointer dereference",
+    "src/dewarping/TopBottomEdgeTracer.cpp:108": "potential null pointer dereference"
+  }
+}
+~~~
+
+## Network reply lifetime
+
+~~~json
+{
+  "Id": "reply-guards",
+  "Status": "False positive",
+  "Date": "2026-12-28",
+  "Reason": "The downloader checks the guarded reply on its owning thread before reading or aborting it. Destruction disconnects callbacks before aborting.",
+  "Revision": "17415c2735bbcaabfccb619da64a8451c0f15873",
+  "Tool": "GCC",
+  "Check": "-Wnull-dereference",
+  "Log": "12-gcc-warnings.log",
+  "Requires": [
+    "# Compiler: g++ (Ubuntu 15.2.0-16ubuntu1) 15.2.0"
+  ],
+  "Watch": [
+    "src/core/TessdataDownloader.h"
+  ],
+  "Sites": {
+    "src/core/TessdataDownloader.cpp:64": "potential null pointer dereference",
+    "src/core/TessdataDownloader.cpp:206": "potential null pointer dereference",
+    "src/core/TessdataDownloader.cpp:411": "potential null pointer dereference",
+    "src/core/TessdataDownloader.cpp:473": "potential null pointer dereference"
+  }
+}
+~~~
+
+## Diagnostics that still need manual review
+
+* GCC `-Wnull-dereference` in ImageId.h, PageId.h, Alignment.h and
+  page_split/Dependencies.h comes from several inlined callers. The warning text
+  does not identify the caller. A new path could look identical after merging.
+  Check the inlining trace in the original GCC log. The Split Pages task has
+  also changed since the recorded run.
+* MSVC C6001 at ProjectIdReader.h:55 reports an uninitialized ID. Both resolvers
+  return IDs by value and the reader checks the result before visiting it.
+  The diagnostic includes machine-specific paths and a line trace. Keep it
+  visible until the merger can compare that trace across installations.
