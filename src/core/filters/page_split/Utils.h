@@ -7,6 +7,7 @@
 #include <QPointF>
 #include <QPolygonF>
 #include <QTransform>
+#include <optional>
 
 #include "ProjectPages.h"
 #include "Settings.h"
@@ -39,6 +40,17 @@ class Utils {
    * from a project file may leave a page only a sliver without area; later steps fail on it.
    */
   static bool everyPageHasArea(const PageLayout& layout, const ImageTransformation& xform);
+
+  struct StoredLayout {
+    // An empty layout requires detection on the actual image.
+    std::optional<PageLayout> layout;
+    // A correction or adaptation also updates the requested type, even if adaptation requires fresh detection.
+    bool updateLayoutType;
+  };
+
+  static StoredLayout resolveStoredLayout(const Settings::Record& record,
+                                          const Dependencies& deps,
+                                          const ImageTransformation& xform);
 
   static ProjectPages::LayoutType toPageLayoutType(const PageLayout& layout);
 

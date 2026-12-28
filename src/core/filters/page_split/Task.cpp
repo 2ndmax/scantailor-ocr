@@ -8,7 +8,6 @@
 #include "DebugImagesImpl.h"
 #include "FilterData.h"
 #include "PageInfo.h"
-#include "PageLayoutAdapter.h"
 #include "PageLayoutEstimator.h"
 #include "PageResult.h"
 #include "ProjectPages.h"
@@ -62,51 +61,26 @@ FilterResultPtr process(const TaskStatus& status,
   while (true) {
     const Params* const params = record.params();
 
-    LayoutType newLayoutType = record.combinedLayoutType();
-    AutoManualMode splitLineMode = MODE_AUTO;
-    PageLayout newLayout;
-
-    // A split line from a project file may leave a page only a sliver without area, on which the
-    // later steps fail; such a split line is found again, as if none had been stored.
-    const bool storedLayoutUsable = params && Utils::everyPageHasArea(params->pageLayout(), data.xform());
-    const bool allowFullPageCut = (record.combinedLayoutType() == PAGE_PLUS_OFFCUT);
-    if (!storedLayoutUsable || !deps.compatibleWith(*params)) {
-      if (!storedLayoutUsable || (record.combinedLayoutType() == AUTO_LAYOUT_TYPE)
-          || (params->splitLineMode() == MODE_AUTO)) {
-        newLayout = PageLayoutEstimator::estimatePageLayout(
-            record.combinedLayoutType(), settings->detectionMethod(pageInfo.imageId()), data.grayImage(), data.xform(),
-            data.bwThreshold(), dbg.get());
-
-        status.throwIfCancelled();
-      } else {
-        newLayout
-            = PageLayoutAdapter::adaptPageLayout(params->pageLayout(), data.xform().resultingRect(), allowFullPageCut);
-        if (!Utils::everyPageHasArea(newLayout, data.xform())) {
-          newLayout = PageLayoutEstimator::estimatePageLayout(
-              record.combinedLayoutType(), settings->detectionMethod(pageInfo.imageId()), data.grayImage(),
-              data.xform(), data.bwThreshold(), dbg.get());
-
-          status.throwIfCancelled();
-          splitLineMode = MODE_AUTO;
-        } else {
-          splitLineMode = params->splitLineMode();
-        }
-        newLayoutType = newLayout.toLayoutType();
+    const auto stored = Utils::resolveStoredLayout(record, deps, data.xform());
+    if (stored.layout && !stored.updateLayoutType) {
+      if (!params->dependencies().hasPreCropArea()) {
+        recordPreCropArea(*settings, pageInfo.imageId(), *params, deps.preCropArea());
       }
-    } else {
-      PageLayout correctedPageLayout = params->pageLayout();
-      PageLayoutAdapter::correctPageLayoutType(&correctedPageLayout, allowFullPageCut);
-      if (correctedPageLayout.type() == params->pageLayout().type()) {
-        if (!params->dependencies().hasPreCropArea()) {
-          recordPreCropArea(*settings, pageInfo.imageId(), *params, deps.preCropArea());
-        }
-        break;
-      } else {
-        newLayout = correctedPageLayout;
-        newLayoutType = newLayout.toLayoutType();
-        splitLineMode = params->splitLineMode();
-      }
+      break;
     }
+
+    PageLayout newLayout;
+    AutoManualMode splitLineMode = MODE_AUTO;
+    if (stored.layout) {
+      newLayout = *stored.layout;
+      splitLineMode = params->splitLineMode();
+    } else {
+      newLayout = PageLayoutEstimator::estimatePageLayout(
+          record.combinedLayoutType(), settings->detectionMethod(pageInfo.imageId()), data.grayImage(), data.xform(),
+          data.bwThreshold(), dbg.get());
+      status.throwIfCancelled();
+    }
+    const LayoutType newLayoutType = stored.updateLayoutType ? newLayout.toLayoutType() : record.combinedLayoutType();
     deps.setLayoutType(newLayoutType);
     const Params newParams(newLayout, deps, splitLineMode);
 

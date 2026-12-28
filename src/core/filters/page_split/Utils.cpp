@@ -4,6 +4,7 @@
 #include "Utils.h"
 
 #include <ImageTransformation.h>
+#include "PageLayoutAdapter.h"
 #include "PageSplitParams.h"
 
 #include <QPainterPath>
@@ -76,6 +77,33 @@ bool Utils::everyPageHasArea(const PageLayout& layout, const ImageTransformation
     }
   }
   return true;
+}
+
+Utils::StoredLayout Utils::resolveStoredLayout(const Settings::Record& record,
+                                               const Dependencies& deps,
+                                               const ImageTransformation& xform) {
+  const Params* const params = record.params();
+  if (!params || !everyPageHasArea(params->pageLayout(), xform)) {
+    return {std::nullopt, false};
+  }
+
+  const LayoutType type = record.combinedLayoutType();
+  const bool allowFullPageCut = type == PAGE_PLUS_OFFCUT;
+  if (deps.compatibleWith(*params)) {
+    PageLayout layout = params->pageLayout();
+    PageLayoutAdapter::correctPageLayoutType(&layout, allowFullPageCut);
+    return {layout, layout.type() != params->pageLayout().type()};
+  }
+  if (type == AUTO_LAYOUT_TYPE || params->splitLineMode() == MODE_AUTO) {
+    return {std::nullopt, false};
+  }
+
+  const PageLayout adapted
+      = PageLayoutAdapter::adaptPageLayout(params->pageLayout(), xform.resultingRect(), allowFullPageCut);
+  if (!everyPageHasArea(adapted, xform)) {
+    return {std::nullopt, true};
+  }
+  return {adapted, true};
 }
 
 ProjectPages::LayoutType Utils::toPageLayoutType(const PageLayout& layout) {
