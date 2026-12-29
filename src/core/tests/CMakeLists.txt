@@ -1,7 +1,10 @@
 set(sources
     main.cpp
     TestApplicationSettings.cpp
+    CachePipelineTestHelpers.cpp
+    CachePipelineTestHelpers.h
     TestCachePipeline.cpp
+    TestCachePipelineOutput.cpp
     TestContentSpanFinder.cpp
     TestDebugImages.cpp
     TestDeskewParams.cpp
