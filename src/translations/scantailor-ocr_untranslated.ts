@@ -674,7 +674,17 @@ ScanTailor OCR continues to run, but to be safe, save your project under a new n
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/CliFolderProject.cpp" line="311"/>
+        <location filename="../core/CliFolderProject.cpp" line="286"/>
+        <source>Fixed the DPI of 1 file to %1:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/CliFolderProject.cpp" line="287"/>
+        <source>Fixed the DPI of %1 files to %2:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/CliFolderProject.cpp" line="313"/>
         <source>The input folder doesn&apos;t exist: %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -685,7 +695,7 @@ ScanTailor OCR continues to run, but to be safe, save your project under a new n
     </message>
     <message>
         <location filename="../core/CliFolderProject.cpp" line="97"/>
-        <location filename="../core/CliFolderProject.cpp" line="358"/>
+        <location filename="../core/CliFolderProject.cpp" line="360"/>
         <location filename="../core/CliProjectSession.cpp" line="45"/>
         <source>Unable to create the output folder: %1</source>
         <translation type="unfinished"></translation>
@@ -726,7 +736,7 @@ ScanTailor OCR continues to run, but to be safe, save your project under a new n
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/CliFolderProject.cpp" line="185"/>
+        <location filename="../core/CliFolderProject.cpp" line="186"/>
         <source>The DPI value %1 is red for the image %2: it is missing or too small to process.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -744,13 +754,6 @@ ScanTailor OCR continues to run, but to be safe, save your project under a new n
         <location filename="../core/CliFolderProject.cpp" line="281"/>
         <source>DPI: %1</source>
         <translation type="unfinished"></translation>
-    </message>
-    <message numerus="yes">
-        <location filename="../core/CliFolderProject.cpp" line="284"/>
-        <source>Fixed the DPI of %n file(s) to %1:</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-        </translation>
     </message>
     <message>
         <location filename="../core/CliProjectSession.cpp" line="155"/>
@@ -775,7 +778,17 @@ ScanTailor OCR continues to run, but to be safe, save your project under a new n
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../core/CliExport.cpp" line="741"/>
+        <location filename="../core/CliProjectSession.cpp" line="270"/>
+        <source>1 other file passed over.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/CliProjectSession.cpp" line="271"/>
+        <source>%1 other files passed over.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../core/CliExport.cpp" line="743"/>
         <location filename="../core/CliOptionValidation.cpp" line="340"/>
         <source>The export folder can&apos;t be written to: %1</source>
         <translation type="unfinished"></translation>
@@ -845,13 +858,6 @@ ScanTailor OCR continues to run, but to be safe, save your project under a new n
         <location filename="../core/CliSubcommands.cpp" line="148"/>
         <source>The output folder can&apos;t be written to: %1</source>
         <translation type="unfinished"></translation>
-    </message>
-    <message numerus="yes">
-        <location filename="../core/CliProjectSession.cpp" line="269"/>
-        <source>%n other file(s) passed over.</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-        </translation>
     </message>
     <message>
         <location filename="../core/CliExport.cpp" line="548"/>
@@ -2539,13 +2545,13 @@ Without them, the text is only recognized with the other ticked languages.</sour
     </message>
     <message>
         <location filename="../app/ExportView.cpp" line="539"/>
+        <location filename="../app/ExportView.cpp" line="547"/>
         <source>%1 (lossy)</source>
         <comment>short</comment>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../app/ExportView.cpp" line="496"/>
-        <location filename="../app/ExportView.cpp" line="547"/>
         <source>Stored with lossy compression: %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4552,13 +4558,13 @@ would both become
     </message>
     <message>
         <location filename="../app/ScannerPanel.cpp" line="77"/>
+        <location filename="../app/ScannerPanel.cpp" line="78"/>
         <source>Refresh scanner list</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../app/ScannerPanel.cpp" line="98"/>
         <source>Color:</source>
-        <location filename="../app/ScannerPanel.cpp" line="78"/>
         <translation type="unfinished"></translation>
     </message>
     <message>

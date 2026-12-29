@@ -281,8 +281,10 @@ bool validateAndApplyDpi(const CommandLineRun::Options& options,
     out << CommandLineRun::tr("DPI: %1").arg(core::CoreUtils::dpiText(options.dpi->horizontal())) << Qt::endl;
   }
   if (options.dpiFix && !fixedFiles->isEmpty()) {
-    out << CommandLineRun::tr("Fixed the DPI of %n file(s) to %1:", nullptr, fixedFiles->size())
-               .arg(core::CoreUtils::dpiText(options.dpiFix->horizontal()))
+    const qsizetype count = fixedFiles->size();
+    const QString dpi = core::CoreUtils::dpiText(options.dpiFix->horizontal());
+    out << (count == 1 ? CommandLineRun::tr("Fixed the DPI of 1 file to %1:").arg(dpi)
+                       : CommandLineRun::tr("Fixed the DPI of %1 files to %2:").arg(count).arg(dpi))
         << Qt::endl;
     for (const QString& file : std::as_const(*fixedFiles)) {
       out << "  " << nativePath(file) << Qt::endl;

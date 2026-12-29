@@ -266,7 +266,10 @@ std::optional<ProjectSession> openRunSession(const CommandLineRun::Options& opti
     return std::nullopt;
   }
   if (folderMode && !passedOver->isEmpty()) {
-    out << CommandLineRun::tr("%n other file(s) passed over.", nullptr, passedOver->size()) << Qt::endl;
+    const qsizetype count = passedOver->size();
+    out << (count == 1 ? CommandLineRun::tr("1 other file passed over.")
+                       : CommandLineRun::tr("%1 other files passed over.").arg(count))
+        << Qt::endl;
   }
   return session;
 }

@@ -682,7 +682,17 @@ ScanTailor OCR läuft weiter. Speichern Sie Ihr Projekt zur Sicherheit unter ein
         <translation>Der Eingabeordner enthält keine Bilder: %1</translation>
     </message>
     <message>
-        <location filename="../core/CliFolderProject.cpp" line="311"/>
+        <location filename="../core/CliFolderProject.cpp" line="286"/>
+        <source>Fixed the DPI of 1 file to %1:</source>
+        <translation>Der DPI-Wert von 1 Datei wurde auf %1 korrigiert:</translation>
+    </message>
+    <message>
+        <location filename="../core/CliFolderProject.cpp" line="287"/>
+        <source>Fixed the DPI of %1 files to %2:</source>
+        <translation>Die DPI-Werte von %1 Dateien wurden auf %2 korrigiert:</translation>
+    </message>
+    <message>
+        <location filename="../core/CliFolderProject.cpp" line="313"/>
         <source>The input folder doesn&apos;t exist: %1</source>
         <translation>Der Eingabeordner existiert nicht: %1</translation>
     </message>
@@ -693,7 +703,7 @@ ScanTailor OCR läuft weiter. Speichern Sie Ihr Projekt zur Sicherheit unter ein
     </message>
     <message>
         <location filename="../core/CliFolderProject.cpp" line="97"/>
-        <location filename="../core/CliFolderProject.cpp" line="358"/>
+        <location filename="../core/CliFolderProject.cpp" line="360"/>
         <location filename="../core/CliProjectSession.cpp" line="45"/>
         <source>Unable to create the output folder: %1</source>
         <translation>Der Ausgabeordner konnte nicht erstellt werden: %1</translation>
@@ -734,7 +744,7 @@ ScanTailor OCR läuft weiter. Speichern Sie Ihr Projekt zur Sicherheit unter ein
         <translation>Profil: %1</translation>
     </message>
     <message>
-        <location filename="../core/CliFolderProject.cpp" line="185"/>
+        <location filename="../core/CliFolderProject.cpp" line="186"/>
         <source>The DPI value %1 is red for the image %2: it is missing or too small to process.</source>
         <translation>Der DPI-Wert %1 ist für das Bild %2 rot: Er fehlt oder ist zu klein zur Verarbeitung.</translation>
     </message>
@@ -752,14 +762,6 @@ ScanTailor OCR läuft weiter. Speichern Sie Ihr Projekt zur Sicherheit unter ein
         <location filename="../core/CliFolderProject.cpp" line="281"/>
         <source>DPI: %1</source>
         <translation>DPI: %1</translation>
-    </message>
-    <message numerus="yes">
-        <location filename="../core/CliFolderProject.cpp" line="284"/>
-        <source>Fixed the DPI of %n file(s) to %1:</source>
-        <translation>
-            <numerusform>Der DPI-Wert von %n Datei wurde auf %1 korrigiert:</numerusform>
-            <numerusform>Die DPI-Werte von %n Dateien wurden auf %1 korrigiert:</numerusform>
-        </translation>
     </message>
     <message>
         <location filename="../core/CliProjectSession.cpp" line="155"/>
@@ -785,7 +787,17 @@ ScanTailor OCR läuft weiter. Speichern Sie Ihr Projekt zur Sicherheit unter ein
         <translation>Bei diesen Bildern fehlt die Auflösung (DPI) oder sie ist unplausibel. Legen Sie sie einmal in ScanTailor OCR fest, dann kann das Projekt hier verarbeitet werden:</translation>
     </message>
     <message>
-        <location filename="../core/CliExport.cpp" line="741"/>
+        <location filename="../core/CliProjectSession.cpp" line="270"/>
+        <source>1 other file passed over.</source>
+        <translation>1 weitere Datei übersprungen.</translation>
+    </message>
+    <message>
+        <location filename="../core/CliProjectSession.cpp" line="271"/>
+        <source>%1 other files passed over.</source>
+        <translation>%1 weitere Dateien übersprungen.</translation>
+    </message>
+    <message>
+        <location filename="../core/CliExport.cpp" line="743"/>
         <location filename="../core/CliOptionValidation.cpp" line="340"/>
         <source>The export folder can&apos;t be written to: %1</source>
         <translation>In den Exportordner kann nicht geschrieben werden: %1</translation>
@@ -855,14 +867,6 @@ ScanTailor OCR läuft weiter. Speichern Sie Ihr Projekt zur Sicherheit unter ein
         <location filename="../core/CliSubcommands.cpp" line="148"/>
         <source>The output folder can&apos;t be written to: %1</source>
         <translation>In den Ausgabeordner kann nicht geschrieben werden: %1</translation>
-    </message>
-    <message numerus="yes">
-        <location filename="../core/CliProjectSession.cpp" line="269"/>
-        <source>%n other file(s) passed over.</source>
-        <translation>
-            <numerusform>%n weitere Datei übersprungen.</numerusform>
-            <numerusform>%n weitere Dateien übersprungen.</numerusform>
-        </translation>
     </message>
     <message>
         <location filename="../core/CliExport.cpp" line="548"/>
@@ -2587,11 +2591,11 @@ Ohne sie wird der Text nur mit den übrigen angekreuzten Sprachen erkannt.</tran
     </message>
     <message>
         <location filename="../app/ExportView.cpp" line="539"/>
+        <location filename="../app/ExportView.cpp" line="547"/>
         <source>%1 (lossy)</source>
         <comment>short</comment>
         <translation>%1 (mit Verlust)</translation>
     </message>
-        <location filename="../app/ExportView.cpp" line="547"/>
     <message>
         <location filename="../app/ExportView.cpp" line="496"/>
         <source>Stored with lossy compression: %1</source>
@@ -4613,11 +4617,11 @@ würden beide zu
     </message>
     <message>
         <location filename="../app/ScannerPanel.cpp" line="77"/>
+        <location filename="../app/ScannerPanel.cpp" line="78"/>
         <source>Refresh scanner list</source>
         <translation>Scannerliste aktualisieren</translation>
     </message>
     <message>
-        <location filename="../app/ScannerPanel.cpp" line="78"/>
         <location filename="../app/ScannerPanel.cpp" line="98"/>
         <source>Color:</source>
         <translation>Farbe:</translation>

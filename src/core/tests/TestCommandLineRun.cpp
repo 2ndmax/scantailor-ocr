@@ -1045,7 +1045,7 @@ BOOST_AUTO_TEST_CASE(test_folder_mode_files_in_smart_order) {
   QString out;
   QString err;
   BOOST_CHECK_EQUAL(runFolder(inputDir, &out, &err), CommandLineRun::SUCCESS);
-  BOOST_CHECK(out.contains(QStringLiteral("1 other file(s) passed over")));
+  BOOST_CHECK(out.contains(QStringLiteral("1 other file passed over.")));
   BOOST_CHECK(!out.contains(QStringLiteral("other.txt")));
   const ProjectReader::FileResult read = ProjectReader::readFile(project_files::defaultProjectFile(inputDir));
   BOOST_REQUIRE(read.reader);
@@ -1055,6 +1055,21 @@ BOOST_AUTO_TEST_CASE(test_folder_mode_files_in_smart_order) {
     BOOST_CHECK(pages.pageAt(0).imageId().filePath().endsWith(QStringLiteral("9.png")));
     BOOST_CHECK(pages.pageAt(1).imageId().filePath().endsWith(QStringLiteral("010.png")));
   }
+}
+
+BOOST_AUTO_TEST_CASE(test_folder_mode_reports_multiple_passed_over_files) {
+  QTemporaryDir dir;
+  BOOST_REQUIRE(dir.isValid());
+  const QString inputDir = dir.filePath("in");
+  BOOST_REQUIRE(QDir().mkpath(inputDir));
+  BOOST_REQUIRE(!Tests::saveTextPageScan(inputDir + QStringLiteral("/page.png"), 300).imageInfo().empty());
+  BOOST_REQUIRE(Tests::writeFile(inputDir + QStringLiteral("/first.txt"), "text"));
+  BOOST_REQUIRE(Tests::writeFile(inputDir + QStringLiteral("/second.txt"), "text"));
+
+  QString out;
+  QString err;
+  BOOST_CHECK_EQUAL(runFolder(inputDir, &out, &err), CommandLineRun::SUCCESS);
+  BOOST_CHECK(out.contains(QStringLiteral("2 other files passed over.")));
 }
 
 // No line at all when every file of the folder became a page.
@@ -1189,7 +1204,7 @@ BOOST_AUTO_TEST_CASE(test_folder_mode_dpi_fix_option) {
   BOOST_CHECK(err.contains(QStringLiteral("doubtful")));
   BOOST_CHECK_EQUAL(runFolder(inputDir, &out, &err, dir.filePath("p1.ScanTailor"), std::nullopt, Dpi(300, 300)),
                     CommandLineRun::SUCCESS);
-  BOOST_CHECK(out.contains(QStringLiteral("Fixed the DPI of 1 file(s) to 300 dpi")));
+  BOOST_CHECK(out.contains(QStringLiteral("Fixed the DPI of 1 file to 300 dpi:")));
   const ProjectReader::FileResult read = ProjectReader::readFile(dir.filePath("p1.ScanTailor"));
   BOOST_REQUIRE(read.reader);
   BOOST_CHECK(read.reader->pages()->toPageSequence(IMAGE_VIEW).pageAt(0).metadata().dpi() == Dpi(300, 300));
@@ -6544,7 +6559,7 @@ BOOST_AUTO_TEST_CASE(test_project_mode_dpi_repair) {
     BOOST_CHECK_MESSAGE(
         CommandLineRun::run(opts, outStream, errStream, std::atomic<bool>(false)) == CommandLineRun::SUCCESS,
         err.toStdString());
-    BOOST_CHECK(out.contains(QStringLiteral("Fixed the DPI of 2 file(s) to 300 dpi")));
+    BOOST_CHECK(out.contains(QStringLiteral("Fixed the DPI of 2 files to 300 dpi:")));
 
     const QJsonArray pages = readReport(reportFile).value("pages").toArray();
     BOOST_REQUIRE_EQUAL(pages.size(), 2);
@@ -6621,7 +6636,7 @@ BOOST_AUTO_TEST_CASE(test_project_mode_dpi_repair) {
       BOOST_CHECK_MESSAGE(
           CommandLineRun::run(opts, outStream, errStream, std::atomic<bool>(false)) == CommandLineRun::SUCCESS,
           err.toStdString());
-      BOOST_CHECK(out.contains(QStringLiteral("Fixed the DPI of 1 file(s) to 300 dpi")));
+      BOOST_CHECK(out.contains(QStringLiteral("Fixed the DPI of 1 file to 300 dpi:")));
 
       const QJsonArray pages = readReport(reportFile).value("pages").toArray();
       BOOST_REQUIRE_EQUAL(pages.size(), 2);
