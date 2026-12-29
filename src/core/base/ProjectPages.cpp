@@ -506,8 +506,8 @@ void ProjectPages::removePagesImpl(const std::set<PageId>& toRemove, bool& modif
       // A half counts only if the image shows it: a selection from before the layout changed can
       // name a half of a single page, or one already removed, and must not remove the whole image.
       const auto showsHalf = [&image, this](const PageId::SubPage half) {
-        for (int i = 0; i < image.numSubPages; ++i) {
-          if (image.logicalPageToSubPage(i, m_subPagesInOrder) == half) {
+        for (int page = 0; page < image.numSubPages; ++page) {
+          if (image.logicalPageToSubPage(page, m_subPagesInOrder) == half) {
             return true;
           }
         }
