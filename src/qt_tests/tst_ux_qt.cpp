@@ -54,6 +54,7 @@
 #include <color_schemes/light_scheme_colors.h>
 #include <core/filters/output/ui/TabbedImageView.h>
 
+#include <QByteArrayView>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDialog>
@@ -88,6 +89,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTimerEvent>
+#include <QTranslator>
 #include <QVBoxLayout>
 #include <QWheelEvent>
 #include <algorithm>
@@ -698,11 +700,23 @@ void TestUxQt::testColorSchemeRoundedCornersAndTabbedView() {
 }
 
 void TestUxQt::testDebugImageViewMissingFileShowsErrorWidget() {
+  class DebugTranslator final : public QTranslator {
+   public:
+    bool isEmpty() const override { return false; }
+    QString translate(const char* context, const char*, const char*, int) const override {
+      return QByteArrayView(context) == "DebugImageView" ? QStringLiteral("Translated debug error") : QString();
+    }
+  } translator;
+  QVERIFY(QCoreApplication::installTranslator(&translator));
+
   QTemporaryDir dir;
   QVERIFY(dir.isValid());
   DebugImageView view(AutoRemovingFile(dir.filePath("missing_debug_image.png")));
   view.setLive(true);
   QTRY_VERIFY_WITH_TIMEOUT(qobject_cast<ErrorWidget*>(view.currentWidget()) != nullptr, 5000);
+  const auto* label = view.currentWidget()->findChild<QLabel*>(QStringLiteral("textLabel"));
+  QVERIFY(label);
+  QCOMPARE(label->text(), QStringLiteral("Translated debug error"));
   view.setLive(false);
 }
 

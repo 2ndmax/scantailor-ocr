@@ -16,6 +16,8 @@ class QImage;
 class DebugImageView
     : public QStackedWidget,
       public boost::intrusive::list_base_hook<boost::intrusive::link_mode<boost::intrusive::auto_unlink>> {
+  Q_OBJECT
+
  public:
   explicit DebugImageView(AutoRemovingFile file,
                           const std::function<QWidget*(const QImage&)>& imageViewFactory
