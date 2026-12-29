@@ -55,6 +55,12 @@ set(sources
     TestPhotoAdjustments.cpp
     TestSelectContentApply.cpp
     TestStageSequence.cpp
+    CommandLineTestHelpers.cpp
+    CommandLineTestHelpers.h
+    TestCommandLineApply.cpp
+    TestCommandLineFolderMode.cpp
+    TestCommandLinePageEditsAndRelink.cpp
+    TestCommandLineReportAndPreview.cpp
     TestCommandLineRun.cpp
     TestSharedDefaultParams.cpp
     TestSelectContentTask.cpp
