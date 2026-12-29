@@ -225,6 +225,7 @@ function Invoke-SelectedRuns([string[]]$Ids, [switch]$RunMerge, [switch]$AutoYes
     $known = @()
     $failedTests = @()
     $rows = @()
+    $coverageTable = @()
     $index = 0
     $overallRc = 0
     if ($RunMerge) { $Ids += 'merge' }
@@ -254,6 +255,7 @@ function Invoke-SelectedRuns([string[]]$Ids, [switch]$RunMerge, [switch]$AutoYes
         $timer = [Diagnostics.Stopwatch]::StartNew()
         $rawRc = Invoke-ChildScript $scriptPath $params
         $elapsed = $timer.Elapsed
+        if ($id -eq 'coverage') { $coverageTable = $result.CoverageTable }
         $normRc = if (!$rawRc) { 0 } elseif ($id -eq 'fuzz' -and $rawRc -eq 2) { 2 } else { 1 }
         $overallRc = Merge-RunStatus $overallRc $normRc
 
@@ -292,6 +294,10 @@ function Invoke-SelectedRuns([string[]]$Ids, [switch]$RunMerge, [switch]$AutoYes
     Write-Host "Technical failures: $($technical -join ', ')"
     Write-Host "Known diagnostics: $($known -join ', ')"
     Write-Host "Failed tests: $($failedTests -join ', ')"
+    if ($coverageTable) {
+        Write-Host ''
+        foreach ($row in $coverageTable) { Write-Host $row }
+    }
     return [int]$overallRc
 }
 

@@ -32,6 +32,7 @@ param(
 . "$PSScriptRoot\..\support\common.ps1"
 . "$PSScriptRoot\..\support\wsl-common.ps1"
 . "$PSScriptRoot\..\support\ctest-result.ps1"
+. "$PSScriptRoot\..\support\coverage-console.ps1"
 if (-not $OutDir) { $OutDir = $ResultsDir }
 
 $ctx = Initialize-WslContext -RequireCoverageTools
@@ -190,9 +191,7 @@ Add-LogLine $reportLog "# End: $(Get-Stamp)"
 
 if ($reportRc -eq 0) {
     $totalLine = $covRes.Lines | Where-Object { $_ -match '^TOTAL\s' } | Select-Object -Last 1
-    if ($totalLine) {
-        Write-Host $totalLine -ForegroundColor Green
-    }
+    Write-CoverageProgress $totalLine $RunResult
     Write-Host "HTML report: $htmlDirWin\index.html" -ForegroundColor Cyan
 } else {
     Write-Host 'llvm-cov report generation failed:' -ForegroundColor Red
@@ -203,4 +202,7 @@ $rc = if ($testRc -ne 0) { $testRc } else { $reportRc }
 Write-CTestResult $testLog $testRc $RunResult
 if ($reportRc -ne 0) { $RunResult.ReportFailed = $true }
 Write-RunEnd $rc ($logs | ForEach-Object { "Log: $_" })
+if (!$PSBoundParameters.ContainsKey('RunResult')) {
+    foreach ($row in $RunResult.CoverageTable) { Write-Host $row }
+}
 exit $rc

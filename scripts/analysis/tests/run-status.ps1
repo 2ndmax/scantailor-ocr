@@ -57,6 +57,11 @@ Write-Host 'reached-end'
     Set-Content "$analysis\wsl\tsan.ps1" 'param($RunResult) $RunResult.FailedTests = 1; $RunResult.Reports = 1; exit 8'
     $output = & $hostExe -NoProfile -ExecutionPolicy Bypass -File "$analysis\run.ps1" -Run tsan -Yes
     if ($LASTEXITCODE -ne 1 -or !($output -match '^tsan\s+1 test failed, 1 report')) { throw "Singular: $output" }
+    Set-Content "$analysis\wsl\coverage.ps1" 'param($RunResult) $RunResult.CoverageTable = @("Code coverage", "Lines 80%"); exit 0'
+    $output = & $hostExe -NoProfile -ExecutionPolicy Bypass -File "$analysis\run.ps1" -Run coverage,clazy -Yes
+    if ($LASTEXITCODE -or $output[-2] -ne 'Code coverage' -or $output[-1] -ne 'Lines 80%') {
+        throw "Coverage table missing after last run: $output"
+    }
     if ($failures.Count) { throw ($failures -join [Environment]::NewLine) }
 } finally {
     if ((Test-Path -LiteralPath $root) -and (Resolve-Path -LiteralPath $root).Path -eq $root) {
