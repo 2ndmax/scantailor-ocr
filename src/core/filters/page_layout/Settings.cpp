@@ -140,6 +140,17 @@ namespace {
 Settings::AggregateSizeChanged aggregateSizeChange(const QSizeF& before, const QSizeF& after) {
   return (before == after) ? Settings::AGGREGATE_SIZE_UNCHANGED : Settings::AGGREGATE_SIZE_CHANGED;
 }
+
+template <typename Index, typename Modifier>
+Settings::AggregateSizeChanged modifyWithAggregateChange(Index& index,
+                                                         DeviationProvider<PageId>& deviationProvider,
+                                                         const PageId& pageId,
+                                                         Modifier change) {
+  const QSizeF aggSizeBefore(index.aggregate());
+  const auto& updated = index.modify(pageId, change);
+  deviationProvider.addOrUpdate(pageId, marginDeviationValue(updated));
+  return aggregateSizeChange(aggSizeBefore, index.aggregate());
+}
 }  // namespace
 
 void Settings::clear() {
@@ -287,21 +298,15 @@ Alignment Settings::getPageAlignment(const PageId& pageId) const {
 
 Settings::AggregateSizeChanged Settings::setPageAlignment(const PageId& pageId, const Alignment& alignment) {
   const QMutexLocker locker(&m_mutex);
-
-  const QSizeF aggSizeBefore(m_index->aggregate());
-  const auto& updated = m_index->modify(pageId, [&](Params& params) { params.setAlignment(alignment); });
-  m_deviationProvider.addOrUpdate(pageId, marginDeviationValue(updated));
-  return aggregateSizeChange(aggSizeBefore, m_index->aggregate());
+  return modifyWithAggregateChange(*m_index, m_deviationProvider, pageId,
+                                   [&](Params& params) { params.setAlignment(alignment); });
 }
 
 Settings::AggregateSizeChanged Settings::setContentSizeMM(const PageId& pageId, const QSizeF& contentSizeMm) {
   const QMutexLocker locker(&m_mutex);
-
-  const QSizeF aggSizeBefore(m_index->aggregate());
   // The page rect stays; the content rect no longer fits the new size.
-  const auto& updated = m_index->modify(pageId, [&](Params& params) { params.setContent(contentSizeMm, QRectF()); });
-  m_deviationProvider.addOrUpdate(pageId, marginDeviationValue(updated));
-  return aggregateSizeChange(aggSizeBefore, m_index->aggregate());
+  return modifyWithAggregateChange(*m_index, m_deviationProvider, pageId,
+                                   [&](Params& params) { params.setContent(contentSizeMm, QRectF()); });
 }
 
 void Settings::invalidateContentSize(const PageId& pageId) {
