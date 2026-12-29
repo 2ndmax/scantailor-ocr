@@ -49,7 +49,11 @@ set(sources
     TestJbig2.cpp
     TestOcrLanguages.cpp
     TestOutputFileNames.cpp
+    OutputGeneratorTestHelpers.cpp
+    OutputGeneratorTestHelpers.h
     TestOutputGenerator.cpp
+    TestOutputGeneratorDewarping.cpp
+    TestOutputGeneratorPipeline.cpp
     TestBlackWhiteBinarization.cpp
     TestOutputSize.cpp
     TestPhotoAdjustments.cpp
