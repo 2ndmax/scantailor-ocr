@@ -212,7 +212,7 @@ int exifOrientation(const jpeg_saved_marker_ptr marker) {
   }
   // The rest is a TIFF structure; its offsets count from the TIFF header.
   const unsigned char* const tiff = marker->data + sizeof(exifHeader);
-  const unsigned length = marker->data_length - sizeof(exifHeader);
+  const auto length = marker->data_length - sizeof(exifHeader);
   if (length < 8) {
     return 0;
   }
