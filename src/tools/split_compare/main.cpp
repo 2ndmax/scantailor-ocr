@@ -191,7 +191,7 @@ double secondBestScore(const std::vector<double>& profile) {
   const double bestX = static_cast<double>(bestIt - profile.begin());
   double second = 0.0;
   for (size_t x = 0; x < profile.size(); ++x) {
-    if (std::fabs(x - bestX) > 25) {
+    if (std::fabs(static_cast<double>(x) - bestX) > 25) {
       second = std::max(second, profile[x]);
     }
   }
@@ -247,13 +247,13 @@ QImage renderComparisonImage(const imageproc::GrayImage& gray100,
   const std::vector<double> darkness = columnDarkness(gray100);
   painter.setPen(QPen(Qt::black, 1.0));
   for (size_t x = 1; x < darkness.size(); ++x) {
-    painter.drawLine(QLineF(x - 1, plotTop + plotHeight - darkness[x - 1] * plotHeight / 255.0, x,
-                            plotTop + plotHeight - darkness[x] * plotHeight / 255.0));
+    painter.drawLine(QLineF(static_cast<qreal>(x - 1), plotTop + plotHeight - darkness[x - 1] * plotHeight / 255.0,
+                            static_cast<qreal>(x), plotTop + plotHeight - darkness[x] * plotHeight / 255.0));
   }
   painter.setPen(QPen(QColor(220, 0, 220), 1.0));
   for (size_t x = 1; x < profile.size(); ++x) {
-    painter.drawLine(QLineF(x - 1, plotTop + plotHeight - profile[x - 1] * plotHeight, x,
-                            plotTop + plotHeight - profile[x] * plotHeight));
+    painter.drawLine(QLineF(static_cast<qreal>(x - 1), plotTop + plotHeight - profile[x - 1] * plotHeight,
+                            static_cast<qreal>(x), plotTop + plotHeight - profile[x] * plotHeight));
   }
   painter.end();
   return visual;

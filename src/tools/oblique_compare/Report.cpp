@@ -34,7 +34,7 @@ Summary summarize(std::vector<double> values) {
   for (const double v : values) {
     sum += v;
   }
-  summary.mean = sum / values.size();
+  summary.mean = sum / static_cast<double>(values.size());
   const int n = static_cast<int>(values.size());
   // Nearest rank.
   summary.p95 = values[std::clamp(static_cast<int>(std::ceil(0.95 * n)) - 1, 0, n - 1)];

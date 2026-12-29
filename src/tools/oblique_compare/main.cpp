@@ -126,7 +126,7 @@ ScanMeasurement measureAll(const QImage& scan, const int dpi) {
     QElapsedTimer timer;
     timer.start();
     result.findings.push_back(method.find({skewFinder, image, scan, result.rotation.value_or(0.0), dpi}));
-    result.milliseconds.push_back(timer.nsecsElapsed() / 1e6);
+    result.milliseconds.push_back(static_cast<double>(timer.nsecsElapsed()) / 1e6);
   }
   return result;
 }
@@ -713,7 +713,7 @@ int runMain(int argc, char** argv) {
   info.pages = options.pages;
   info.seed = options.seed;
   info.fontFamily = QFontInfo(textFont(false)).family() + QStringLiteral(" / ") + QFontInfo(textFont(true)).family();
-  info.seconds = timer.elapsed() / 1000.0;
+  info.seconds = static_cast<double>(timer.elapsed()) / 1000.0;
   info.shift = SHIFT;
   for (const Method& method : methods()) {
     info.methods.push_back(method.name);

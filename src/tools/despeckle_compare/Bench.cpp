@@ -820,7 +820,8 @@ Stats measure(const Page& page,
 }
 
 QString percent(const long long part, const long long whole) {
-  return (whole == 0) ? QStringLiteral("-") : QString::number(100.0 * part / whole, 'f', 1) + u'%';
+  return (whole == 0) ? QStringLiteral("-")
+                      : QString::number(100.0 * static_cast<double>(part) / static_cast<double>(whole), 'f', 1) + u'%';
 }
 
 QString lostOf(const long long lost, const long long total) {
@@ -877,7 +878,7 @@ void benchLevel(const QString& outDir,
   QElapsedTimer timer;
   timer.start();
   const BinaryImage output = Despeckle::despeckle(input, Dpi(dpi, dpi), kLevels[level].level, NullTaskStatus());
-  const double milliseconds = timer.nsecsElapsed() / 1e6;
+  const double milliseconds = static_cast<double>(timer.nsecsElapsed()) / 1e6;
 
   QImage picture;
   std::vector<QPoint> lostText;

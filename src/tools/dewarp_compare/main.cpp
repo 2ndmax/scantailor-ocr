@@ -150,7 +150,7 @@ QPointF warped(const Distortion& distortion, const QPointF& flat) {
 std::vector<TextLine> textLinesOf(const Layout layout, const unsigned seed) {
   std::mt19937 rng(seed);
   const auto random = [&rng](const double from, const double to) {
-    return from + (to - from) * (rng() / static_cast<double>(std::mt19937::max()));
+    return from + (to - from) * (static_cast<double>(rng()) / static_cast<double>(std::mt19937::max()));
   };
 
   const double left = kTextLeft + random(-20, 20);
