@@ -11,8 +11,8 @@
 #include <cstring>
 
 #include "Dpm.h"
-#include "ImageLoadErrors.h"
 #include "ImageMetadata.h"
+#include "JpegErrorManager.h"
 #include "NonCopyable.h"
 
 extern "C" {
@@ -149,56 +149,6 @@ void JpegSourceManager::termSource(j_decompress_ptr /*cinfo*/) {
 
 JpegSourceManager* JpegSourceManager::object(j_decompress_ptr cinfo) {
   return static_cast<JpegSourceManager*>(cinfo->src);
-}
-
-/*============================= JpegErrorManager ===========================*/
-
-class JpegErrorManager : public jpeg_error_mgr {
-  DECLARE_NON_COPYABLE(JpegErrorManager)
-
- public:
-  JpegErrorManager();
-
-  jmp_buf& jmpBuf() { return m_jmpBuf; }
-
- private:
-  static void errorExit(j_common_ptr cinfo);
-
-  static void outputMessage(j_common_ptr cinfo);
-
-  static QString formatMessage(j_common_ptr cinfo);
-
-  static JpegErrorManager* object(j_common_ptr cinfo);
-
-  jmp_buf m_jmpBuf{};
-};
-
-
-JpegErrorManager::JpegErrorManager() : jpeg_error_mgr() {
-  jpeg_std_error(this);
-  error_exit = &JpegErrorManager::errorExit;
-  // libjpeg prints its warnings to stderr, which is invisible in a GUI.
-  output_message = &JpegErrorManager::outputMessage;
-}
-
-void JpegErrorManager::errorExit(j_common_ptr cinfo) {
-  // Shown with the file that couldn't be loaded, as the messages of libtiff and OpenJPEG.
-  ImageLoadErrorCapture::addError(formatMessage(cinfo));
-  longjmp(object(cinfo)->jmpBuf(), 1);
-}
-
-void JpegErrorManager::outputMessage(j_common_ptr cinfo) {
-  ImageLoadErrorCapture::addWarning(formatMessage(cinfo));
-}
-
-QString JpegErrorManager::formatMessage(j_common_ptr cinfo) {
-  char buffer[JMSG_LENGTH_MAX];
-  cinfo->err->format_message(cinfo, buffer);
-  return QString::fromLocal8Bit(buffer);
-}
-
-JpegErrorManager* JpegErrorManager::object(j_common_ptr cinfo) {
-  return static_cast<JpegErrorManager*>(cinfo->err);
 }
 
 /*============================= EXIF orientation ===========================*/

@@ -62,6 +62,7 @@ set(sources
     Jp2MetadataLoader.h
     Jp2Reader.cpp
     Jp2Reader.h
+    JpegErrorManager.h
     JpegMetadataLoader.cpp
     JpegMetadataLoader.h
     LeptonicaDetector.cpp

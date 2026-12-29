@@ -8,7 +8,7 @@
 
 class QIODevice;
 
-/** The link between libtiff and a QIODevice, shared by TiffReader and TiffWriter. */
+/** The link between libtiff and a QIODevice, shared by TiffReader, TiffWriter and PdfImageEncoder. */
 namespace tiff_device {
 /** Owns an open TIFF and closes it. */
 class TiffHandle {

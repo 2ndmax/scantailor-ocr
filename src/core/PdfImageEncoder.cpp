@@ -25,8 +25,10 @@
 #include <vector>
 
 #include "ImageLoadErrors.h"
+#include "JpegErrorManager.h"
 #include "NonCopyable.h"
 #include "ThreadBudget.h"
+#include "TiffDevice.h"
 #include "TiffReader.h"
 #include "jbig2enc/jbig2arith.h"
 
@@ -39,100 +41,12 @@ extern "C" {
 namespace {
 /*============================ libtiff I/O on a QIODevice ============================*/
 
-tsize_t deviceRead(thandle_t context, tdata_t data, tsize_t size) {
-  auto* dev = static_cast<QIODevice*>(context);
-  return static_cast<tsize_t>(dev->read(static_cast<char*>(data), size));
-}
-
-tsize_t deviceWrite(thandle_t context, tdata_t data, tsize_t size) {
-  auto* dev = static_cast<QIODevice*>(context);
-  return static_cast<tsize_t>(dev->write(static_cast<const char*>(data), size));
-}
-
-toff_t deviceSeek(thandle_t context, toff_t offset, int whence) {
-  auto* dev = static_cast<QIODevice*>(context);
-  qint64 pos = 0;
-  switch (whence) {
-    case SEEK_SET:
-      pos = static_cast<qint64>(offset);
-      break;
-    case SEEK_CUR:
-      pos = dev->pos() + static_cast<qint64>(offset);
-      break;
-    case SEEK_END:
-      pos = dev->size() + static_cast<qint64>(offset);
-      break;
-    default:
-      return static_cast<toff_t>(-1);
-  }
-  if (!dev->seek(pos)) {
-    return static_cast<toff_t>(-1);
-  }
-  return static_cast<toff_t>(dev->pos());
-}
-
-int deviceClose(thandle_t /*context*/) {
-  // The device belongs to the caller.
-  return 0;
-}
-
-toff_t deviceSize(thandle_t context) {
-  return static_cast<toff_t>(static_cast<QIODevice*>(context)->size());
-}
-
-int deviceMap(thandle_t /*context*/, tdata_t* /*base*/, toff_t* /*size*/) {
-  return 0;
-}
-
-void deviceUnmap(thandle_t /*context*/, tdata_t /*base*/, toff_t /*size*/) {}
-
-TIFF* openTiff(QIODevice& device, const char* mode) {
+TIFF* openTiff(QIODevice& device, const char* mode, const tiff_device::Access access) {
   TiffReader::installMessageHandlers();
-  return TIFFClientOpen("PdfImageEncoder", mode, &device, &deviceRead, &deviceWrite, &deviceSeek, &deviceClose,
-                        &deviceSize, &deviceMap, &deviceUnmap);
+  return tiff_device::open(device, "PdfImageEncoder", mode, access);
 }
-
-class TiffCloser {
- public:
-  explicit TiffCloser(TIFF* tif) : m_tif(tif) {}
-
-  ~TiffCloser() {
-    if (m_tif) {
-      TIFFClose(m_tif);
-    }
-  }
-
-  TiffCloser(const TiffCloser&) = delete;
-  TiffCloser& operator=(const TiffCloser&) = delete;
-
- private:
-  TIFF* m_tif;
-};
 
 /*================================= libjpeg helpers =================================*/
-
-class JpegErrorManager : public jpeg_error_mgr {
-  DECLARE_NON_COPYABLE(JpegErrorManager)
-
- public:
-  JpegErrorManager() : jpeg_error_mgr() {
-    jpeg_std_error(this);
-    error_exit = &JpegErrorManager::errorExit;
-  }
-
-  jmp_buf& jmpBuf() { return m_jmpBuf; }
-
- private:
-  static void errorExit(j_common_ptr cinfo) {
-    char message[JMSG_LENGTH_MAX] = {};
-    (*cinfo->err->format_message)(cinfo, message);
-    ImageLoadErrorCapture::addError(QString::fromLocal8Bit(message));
-    longjmp(static_cast<JpegErrorManager*>(cinfo->err)->m_jmpBuf, 1);
-  }
-
-  jmp_buf m_jmpBuf{};
-};
-
 
 class JpegDestination : public jpeg_destination_mgr {
   DECLARE_NON_COPYABLE(JpegDestination)
@@ -490,11 +404,11 @@ QByteArray PdfImageEncoder::encodeG4(const QImage& image) {
   QBuffer buffer;
   buffer.open(QIODevice::ReadWrite);
   {
-    TIFF* tif = openTiff(buffer, "wm");
+    TIFF* tif = openTiff(buffer, "wm", tiff_device::Access::WRITE);
     if (!tif) {
       return QByteArray();
     }
-    TiffCloser closer(tif);
+    tiff_device::TiffHandle closer(tif);
 
     TIFFSetField(tif, TIFFTAG_IMAGEWIDTH, static_cast<uint32_t>(width));
     TIFFSetField(tif, TIFFTAG_IMAGELENGTH, static_cast<uint32_t>(height));
@@ -523,11 +437,11 @@ QByteArray PdfImageEncoder::encodeG4(const QImage& image) {
   }
 
   buffer.seek(0);
-  TIFF* tif = openTiff(buffer, "rm");
+  TIFF* tif = openTiff(buffer, "rm", tiff_device::Access::READ);
   if (!tif) {
     return QByteArray();
   }
-  TiffCloser closer(tif);
+  tiff_device::TiffHandle closer(tif);
   if (TIFFNumberOfStrips(tif) != 1) {
     ImageLoadErrorCapture::addError(QCoreApplication::translate("PdfImageEncoder", "Unexpected G4 strip layout."));
     return QByteArray();
@@ -682,7 +596,7 @@ QByteArray PdfImageEncoder::encodeJpeg(const QImage& image, const int quality, i
 
   // Everything with a destructor lives in this outer frame, not in encodeJpegImpl() with setjmp().
   QByteArray out;
-  JpegErrorManager errorManager;
+  JpegErrorManager errorManager(false);
   JpegDestination destination(out);
   jpeg_compress_struct cinfo{};
   cinfo.err = &errorManager;
@@ -962,11 +876,11 @@ bool PdfImageEncoder::readTiffInfo(const QString& filePath,
   if (!file.open(QIODevice::ReadOnly)) {
     return false;
   }
-  TIFF* tif = openTiff(file, "rm");
+  TIFF* tif = openTiff(file, "rm", tiff_device::Access::READ);
   if (!tif) {
     return false;
   }
-  TiffCloser closer(tif);
+  tiff_device::TiffHandle closer(tif);
 
   uint32_t width = 0;
   uint32_t height = 0;
