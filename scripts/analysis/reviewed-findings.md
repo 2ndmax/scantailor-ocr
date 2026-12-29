@@ -681,6 +681,30 @@ messages, the review ID, date and reason. Filter Status for Review to see open w
 }
 ~~~
 
+## Thumbnail invalidation signals
+
+~~~json
+{
+  "Id": "thumbnail-signals",
+  "Status": "Accepted",
+  "Date": "2026-12-29",
+  "Reason": "PageId invalidates the thumbnail. PageInfo also updates the stored page information. MainWindow selects each signal and its matching slot explicitly with qOverload.",
+  "Revision": "17415c2735bbcaabfccb619da64a8451c0f15873",
+  "Tool": "clazy",
+  "Check": "-Wclazy-overloaded-signal",
+  "Log": "14-clazy.log",
+  "Watch": ["src/app/ThumbnailSequence.cpp"],
+  "Requires": [
+    "# Compiler: clazy version: 1.17",
+    "# CLAZY_CHECKS: level0,level1,no-non-pod-global-static,no-qstring-ref"
+  ],
+  "Sites": {
+    "src/core/gui/FilterOptionsWidget.h:22": "signal invalidateThumbnail is overloaded",
+    "src/core/gui/FilterOptionsWidget.h:28": "signal invalidateThumbnail is overloaded"
+  }
+}
+~~~
+
 ## Diagnostics that still need manual review
 
 * GCC `-Wnull-dereference` in ImageId.h, PageId.h, Alignment.h and
