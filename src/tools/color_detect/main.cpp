@@ -17,6 +17,7 @@
 // color outside pictures (in percent) for a color page.
 
 #include <ColorModeDetector.h>
+#include <ConsoleMain.h>
 #include <ImageLoader.h>
 #include <ImageSizeLimit.h>
 #include <NullTaskStatus.h>
@@ -29,7 +30,6 @@
 #include <QTextStream>
 #include <algorithm>
 #include <cmath>
-#include <exception>
 #include <iostream>
 #include <vector>
 
@@ -350,13 +350,5 @@ int runMain(int argc, char** argv) {
 }  // namespace
 
 int main(int argc, char** argv) {
-  try {
-    return runMain(argc, argv);
-  } catch (const std::exception& e) {
-    std::cerr << "Error: " << e.what() << "\n";
-    return 1;
-  } catch (...) {
-    std::cerr << "Error: unknown exception\n";
-    return 1;
-  }
+  return runToolMain(runMain, argc, argv);
 }

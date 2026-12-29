@@ -34,6 +34,7 @@
 
 #include <AutoRemovingFile.h>
 #include <BinaryImage.h>
+#include <ConsoleMain.h>
 #include <Constants.h>
 #include <CylindricalSurfaceDewarper.h>
 #include <DebugImages.h>
@@ -1021,13 +1022,5 @@ int runMain(int argc, char** argv) {
 }  // namespace
 
 int main(int argc, char** argv) {
-  try {
-    return runMain(argc, argv);
-  } catch (const std::exception& e) {
-    std::cerr << "Error: " << e.what() << "\n";
-    return 1;
-  } catch (...) {
-    std::cerr << "Error: unknown exception\n";
-    return 1;
-  }
+  return runToolMain(runMain, argc, argv);
 }

@@ -21,6 +21,7 @@
 // SpineLineFinder::MIN_SCORE counts as no spine.
 
 #include <BinaryThreshold.h>
+#include <ConsoleMain.h>
 #include <Dpi.h>
 #include <GrayImage.h>
 #include <Grayscale.h>
@@ -38,7 +39,6 @@
 #include <QPainter>
 #include <algorithm>
 #include <cmath>
-#include <exception>
 #include <iostream>
 #include <map>
 #include <optional>
@@ -353,13 +353,5 @@ int runMain(int argc, char** argv) {
 }  // namespace
 
 int main(int argc, char** argv) {
-  try {
-    return runMain(argc, argv);
-  } catch (const std::exception& e) {
-    std::cerr << "Error: " << e.what() << "\n";
-    return 1;
-  } catch (...) {
-    std::cerr << "Error: unknown exception\n";
-    return 1;
-  }
+  return runToolMain(runMain, argc, argv);
 }

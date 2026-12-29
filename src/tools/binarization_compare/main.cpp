@@ -4,6 +4,7 @@
 // Compare binarization methods or colored text side by side in a web page.
 // Usage: binarization_compare [--colors] <output folder> <image file or folder>...
 
+#include <ConsoleMain.h>
 #include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QDateTime>
@@ -17,7 +18,6 @@
 #include <QMap>
 #include <QRegularExpression>
 #include <QSaveFile>
-#include <exception>
 #include <iostream>
 #include <utility>
 
@@ -240,13 +240,5 @@ int runMain(int argc, char** argv) {
 }  // namespace
 
 int main(int argc, char** argv) {
-  try {
-    return runMain(argc, argv);
-  } catch (const std::exception& e) {
-    std::cerr << "Error: " << e.what() << "\n";
-    return 1;
-  } catch (...) {
-    std::cerr << "Error: unknown exception\n";
-    return 1;
-  }
+  return runToolMain(runMain, argc, argv);
 }

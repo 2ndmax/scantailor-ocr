@@ -14,6 +14,7 @@ set(common_sources
     CommandLineInternal.h
     CommandLineRun.cpp CommandLineRun.h
     ConnectionManager.h
+    ConsoleMain.h
     DefaultParams.cpp DefaultParams.h
     ProjectProfile.h
     DefaultParamsProfileManager.cpp DefaultParamsProfileManager.h
