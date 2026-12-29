@@ -91,8 +91,11 @@ run. A completed run can still have warnings or findings. Check the logs for det
 The exit code of `run.ps1` combines all selected runs.
 
 * `0` means all scripts completed successfully, including EDG with only the verified Qt diagnostic.
-* `1` means at least one script failed or was aborted. This includes test failures reported by CTest and
-  Valgrind exit code 42 even when the summary lists those findings separately.
+* `1` with `completed with findings` means CTest flagged test programs or Valgrind returned 42
+  for findings. A sanitizer can cause a nonzero program exit even when every assertion passes.
+  The CTest count refers to test programs, not individual assertions or sanitizer reports.
+  If a script also fails technically or is aborted, the result says `technical failure or abort`
+  and the summary names the affected runs.
 * `2` means fuzz reported open findings and no run returned a failure that takes precedence.
 
 For a new batch, start `run.ps1` again after updating the scripts so the menu and the runs use
