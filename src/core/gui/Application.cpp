@@ -11,6 +11,7 @@
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QMetaObject>
+#include <QScopeGuard>
 #include <QSlider>
 #include <QTextDocument>
 #include <QTimer>
@@ -153,9 +154,7 @@ void Application::showUnexpectedError(const QString& reason) {
   const bool queued = QMetaObject::invokeMethod(
       this,
       [reason]() {
-        struct ResetPending {
-          ~ResetPending() { messagePending = false; }
-        } resetGuard;
+        const auto resetGuard = qScopeGuard([] { messagePending = false; });
         QMessageBox::critical(activeWindow(), tr("Unexpected Error"),
                               tr("An unexpected error occurred:\n%1\n\n"
                                  "ScanTailor OCR continues to run, but to be safe, save your project under "

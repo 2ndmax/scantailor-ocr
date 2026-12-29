@@ -61,6 +61,8 @@ class ImageViewBase::TempFocalPointAdjuster {
   ~TempFocalPointAdjuster();
 
  private:
+  Q_DISABLE_COPY(TempFocalPointAdjuster)
+
   ImageViewBase& m_obj;
   QPointF m_origWidgetFP;
 };

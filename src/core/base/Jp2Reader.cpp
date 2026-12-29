@@ -8,6 +8,7 @@
 #include <QCoreApplication>
 #include <QIODevice>
 #include <QImage>
+#include <QScopeGuard>
 #include <algorithm>
 #include <atomic>
 #include <climits>
@@ -363,12 +364,6 @@ struct OpjMessageCollector {
       ImageLoadErrorCapture::addWarning(msg);
     }
   }
-};
-
-struct OpjMessageFlusher {
-  OpjMessageCollector& collector;
-
-  ~OpjMessageFlusher() { collector.flush(); }
 };
 
 constexpr int MAX_COLLECTED_MESSAGES = 32;
@@ -854,7 +849,7 @@ QImage decode(QIODevice& device,
   opj_stream_set_seek_function(stream.get(), &streamSeek);
 
   OpjMessageCollector messages;
-  OpjMessageFlusher flusher{messages};
+  const auto flusher = qScopeGuard([&messages] { messages.flush(); });
 
   CodecPtr codec(opj_create_decompress(format == Jp2Format::JP2 ? OPJ_CODEC_JP2 : OPJ_CODEC_J2K));
   if (!codec) {
