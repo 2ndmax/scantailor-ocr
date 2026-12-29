@@ -82,6 +82,14 @@ ZoneEditorBase::ZoneEditorBase(const QImage& image,
   connect(m_shortcutLasso, &QShortcut::activated, this, [this]() { setZoneCreationMode(ZoneCreationMode::LASSO); });
   connect(m_shortcutRectangular, &QShortcut::activated, this,
           [this]() { setZoneCreationMode(ZoneCreationMode::RECTANGULAR); });
+
+  makeLastFollower(*context().createDefaultInteraction());
+  rootInteractionHandler().makeLastFollower(*this);
+
+  // We want these handlers after zone interaction handlers,
+  // as some of those have their own drag and zoom handlers,
+  // which need to get events before these standard ones.
+  attachStandardPanZoom();
 }
 
 ZoneEditorBase::~ZoneEditorBase() = default;

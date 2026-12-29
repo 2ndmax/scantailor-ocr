@@ -13,7 +13,6 @@
 #include <QTransform>
 #include <memory>
 
-#include "DragHandler.h"
 #include "EditableSpline.h"
 #include "EditableZoneSet.h"
 #include "ImagePixmapUnion.h"
@@ -21,7 +20,6 @@
 #include "PageId.h"
 #include "ZoneEditorBase.h"
 #include "ZoneInteractionContext.h"
-#include "ZoomHandler.h"
 
 class CancelToken;
 class ImageTransformation;
@@ -73,9 +71,6 @@ class PictureZoneEditor : public ZoneEditorBase {
   void paintOverPictureMask(QPainter& painter);
 
   void showPropertiesDialog(const EditableZoneSet::Zone& zone);
-
-  DragHandler m_dragHandler;
-  ZoomHandler m_zoomHandler;
 
   imageproc::BinaryImage m_origPictureMask;
   QPixmap m_screenPictureMask;

@@ -39,8 +39,6 @@ ImageView::ImageView(const std::shared_ptr<Settings>& settings,
                     downscaledImage,
                     ImagePresentation(xform.transform(), xform.resultingPreCropArea()),
                     Margins(5, 5, 5, 5)),
-      m_dragHandler(*this),
-      m_zoomHandler(*this),
       m_settings(settings),
       m_pageId(pageId),
       m_pixelsToMmXform(UnitsConverter(xform.origDpi()).transform(PIXELS, MILLIMETRES)),
@@ -58,8 +56,6 @@ ImageView::ImageView(const std::shared_ptr<Settings>& settings,
       m_innerRectHorizontalDragModifier(Qt::ShiftModifier),
       m_nullContentRect((m_innerRect.width() < 1) && (m_innerRect.height() < 1)),
       m_contentMask(contentMask) {
-  setMouseTracking(true);
-
   interactionState().setDefaultStatusTip(tr("Resize margins by dragging any of the solid lines."));
 
   // Setup interaction stuff.
@@ -126,10 +122,8 @@ ImageView::ImageView(const std::shared_ptr<Settings>& settings,
   }
 
   rootInteractionHandler().makeLastFollower(*this);
-  rootInteractionHandler().makeLastFollower(m_dragHandler);
   // A double click attaches the content to the nearest guide here.
-  m_zoomHandler.setZoomAllOnDoubleClick(false);
-  rootInteractionHandler().makeLastFollower(m_zoomHandler);
+  attachStandardPanZoom().setZoomAllOnDoubleClick(false);
 
   setupContextMenuInteraction();
   setupGuides();

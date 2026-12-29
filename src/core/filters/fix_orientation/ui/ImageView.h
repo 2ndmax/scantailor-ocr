@@ -5,11 +5,9 @@
 #define SCANTAILOR_FIX_ORIENTATION_IMAGEVIEW_H_
 
 #include "../ImageTrim.h"
-#include "DragHandler.h"
 #include "ImageTransformation.h"
 #include "ImageViewBase.h"
 #include "OrthogonalRotation.h"
-#include "ZoomHandler.h"
 
 namespace fix_orientation {
 class ImageView : public ImageViewBase {
@@ -25,8 +23,6 @@ class ImageView : public ImageViewBase {
   void setRotationAndTrim(OrthogonalRotation rotation, const fix_orientation::ImageTrim& trim);
 
  private:
-  DragHandler m_dragHandler;
-  ZoomHandler m_zoomHandler;
   ImageTransformation m_xform;
 };
 }  // namespace fix_orientation

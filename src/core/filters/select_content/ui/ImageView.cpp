@@ -28,8 +28,6 @@ ImageView::ImageView(const QImage& image,
                      const QRectF& pageRect,
                      const bool pageRectEnabled)
     : ImageViewBase(image, downscaledImage, ImagePresentation(xform.transform(), xform.resultingPreCropArea())),
-      m_dragHandler(*this),
-      m_zoomHandler(*this),
       m_noContentMenu(new QMenu(this)),
       m_haveContentMenu(new QMenu(this)),
       m_contentRect(contentRect.isEmpty() ? QRectF() : contentRect),
@@ -40,8 +38,6 @@ ImageView::ImageView(const QImage& image,
       m_contentMask(contentMask),
       m_adjustmentVerticalModifier(Qt::ControlModifier),
       m_adjustmentHorizontalModifier(Qt::ShiftModifier) {
-  setMouseTracking(true);
-
   interactionState().setDefaultStatusTip(
       tr("Use the context menu to create or remove the content box. Hold Shift to drag a box. Double-click "
          "on content to automatically adjust the content box."));
@@ -117,10 +113,8 @@ ImageView::ImageView(const QImage& image,
   }
 
   rootInteractionHandler().makeLastFollower(*this);
-  rootInteractionHandler().makeLastFollower(m_dragHandler);
   // A double click corrects the content box here.
-  m_zoomHandler.setZoomAllOnDoubleClick(false);
-  rootInteractionHandler().makeLastFollower(m_zoomHandler);
+  attachStandardPanZoom().setZoomAllOnDoubleClick(false);
 
   QAction* create = m_noContentMenu->addAction(tr("Create Content Box"));
   QAction* remove = m_haveContentMenu->addAction(tr("Remove Content Box"));

@@ -6,11 +6,8 @@
 #include "ImagePresentation.h"
 
 BasicImageView::BasicImageView(const QImage& image, const ImagePixmapUnion& downscaledImage, const Margins& margins)
-    : ImageViewBase(image, downscaledImage, ImagePresentation(QTransform(), QRectF(image.rect())), margins),
-      m_dragHandler(*this),
-      m_zoomHandler(*this) {
-  rootInteractionHandler().makeLastFollower(m_dragHandler);
-  rootInteractionHandler().makeLastFollower(m_zoomHandler);
+    : ImageViewBase(image, downscaledImage, ImagePresentation(QTransform(), QRectF(image.rect())), margins) {
+  attachStandardPanZoom();
 }
 
 BasicImageView::~BasicImageView() = default;

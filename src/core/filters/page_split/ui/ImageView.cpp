@@ -31,14 +31,10 @@ ImageView::ImageView(const QImage& image,
       m_imageId(imageId),
       m_leftUnremoveButton(std::bind(&ImageView::leftPageCenter, this)),
       m_rightUnremoveButton(std::bind(&ImageView::rightPageCenter, this)),
-      m_dragHandler(*this),
-      m_zoomHandler(*this),
       m_handlePixmap(OverlayStyle::handlePixmap(devicePixelRatioF())),
       m_virtLayout(layout),
       m_leftPageRemoved(leftHalfRemoved),
       m_rightPageRemoved(rightHalfRemoved) {
-  setMouseTracking(true);
-
   m_leftUnremoveButton.setClickCallback(std::bind(&ImageView::unremoveLeftPage, this));
   m_rightUnremoveButton.setClickCallback(std::bind(&ImageView::unremoveRightPage, this));
 
@@ -47,8 +43,7 @@ ImageView::ImageView(const QImage& image,
   setupCuttersInteraction();
 
   rootInteractionHandler().makeLastFollower(*this);
-  rootInteractionHandler().makeLastFollower(m_dragHandler);
-  rootInteractionHandler().makeLastFollower(m_zoomHandler);
+  attachStandardPanZoom();
 }
 
 ImageView::~ImageView() = default;

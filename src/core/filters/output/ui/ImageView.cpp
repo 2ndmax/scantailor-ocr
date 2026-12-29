@@ -14,11 +14,8 @@
 
 namespace output {
 ImageView::ImageView(const QImage& image, const QImage& downscaledImage)
-    : ImageViewBase(image, downscaledImage, ImagePresentation(QTransform(), QRectF(image.rect())), OutputMargins()),
-      m_dragHandler(*this),
-      m_zoomHandler(*this) {
-  rootInteractionHandler().makeLastFollower(m_dragHandler);
-  rootInteractionHandler().makeLastFollower(m_zoomHandler);
+    : ImageViewBase(image, downscaledImage, ImagePresentation(QTransform(), QRectF(image.rect())), OutputMargins()) {
+  attachStandardPanZoom();
   setContextMenuPolicy(Qt::DefaultContextMenu);
 }
 

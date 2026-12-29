@@ -14,13 +14,11 @@
 #include "../DewarpingOptions.h"
 #include "../Settings.h"
 #include "DistortionModel.h"
-#include "DragHandler.h"
 #include "ImagePixmapUnion.h"
 #include "ImageViewBase.h"
 #include "InteractionHandler.h"
 #include "InteractiveXSpline.h"
 #include "PageId.h"
-#include "ZoomHandler.h"
 
 class QShortcut;
 class TestOutputQt;
@@ -90,8 +88,6 @@ class DewarpingView : public ImageViewBase, protected InteractionHandler {
   DepthPerception m_depthPerception;
   InteractiveXSpline m_topSpline;
   InteractiveXSpline m_bottomSpline;
-  DragHandler m_dragHandler;
-  ZoomHandler m_zoomHandler;
   QShortcut* m_removeControlPointShortcut;
 };
 }  // namespace output

@@ -16,14 +16,12 @@
 #include <memory>
 
 #include "../Alignment.h"
-#include "DragHandler.h"
 #include "DraggableObject.h"
 #include "ImageTransformation.h"
 #include "ImageViewBase.h"
 #include "InteractionHandler.h"
 #include "ObjectDragHandler.h"
 #include "PageId.h"
-#include "ZoomHandler.h"
 
 class Margins;
 
@@ -173,9 +171,6 @@ class ImageView : public ImageViewBase, private InteractionHandler {
   ObjectDragHandler m_middleCornerHandlers[4];
   DraggableObject m_middleEdges[4];
   ObjectDragHandler m_middleEdgeHandlers[4];
-
-  DragHandler m_dragHandler;
-  ZoomHandler m_zoomHandler;
 
   std::shared_ptr<Settings> m_settings;
 

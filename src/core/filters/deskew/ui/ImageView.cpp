@@ -17,6 +17,7 @@
 #include <functional>
 
 #include "ImagePresentation.h"
+#include "ZoomHandler.h"
 
 namespace deskew {
 const double ImageView::m_maxRotationDeg = 45.0;
@@ -27,12 +28,8 @@ const int ImageView::m_cellSize = 20;
 ImageView::ImageView(const QImage& image, const QImage& downscaledImage, const ImageTransformation& xform)
     : ImageViewBase(image, downscaledImage, ImagePresentation(xform.transform(), xform.resultingPreCropArea())),
       m_handlePixmap(OverlayStyle::handlePixmap(devicePixelRatioF())),
-      m_dragHandler(*this),
-      m_zoomHandler(*this),
       m_xform(xform),
       m_handleDistance(ApplicationSettings::getInstance().getDeskewHandleDistance() / 100.0) {
-  setMouseTracking(true);
-
   interactionState().setDefaultStatusTip(tr("Use Ctrl+Wheel to rotate or Ctrl+Shift+Wheel for finer rotation."));
 
   const QString rotationTip(tr("Drag this handle to rotate the image."));
@@ -50,11 +47,8 @@ ImageView::ImageView(const QImage& image, const QImage& downscaledImage, const I
     makeLastFollower(m_handleInteractors[i]);
   }
 
-  m_zoomHandler.setFocus(ZoomHandler::CENTER);
-
   rootInteractionHandler().makeLastFollower(*this);
-  rootInteractionHandler().makeLastFollower(m_dragHandler);
-  rootInteractionHandler().makeLastFollower(m_zoomHandler);
+  attachStandardPanZoom().setFocus(ZoomHandler::CENTER);
 
   auto* rotateLeft = new QAction(this);
   rotateLeft->setShortcut(QKeySequence(","));

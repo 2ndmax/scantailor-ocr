@@ -37,8 +37,6 @@ FillZoneEditor::FillZoneEditor(const QImage& image,
                                const PageId& pageId,
                                std::shared_ptr<Settings> settings)
     : ZoneEditorBase(image, downscaledVersion, ImagePresentation(QTransform(), QRectF(image.rect())), OutputMargins()),
-      m_dragHandler(*this),
-      m_zoomHandler(*this),
       m_colorAdapter(colorAdapterFor(image)),
       m_colorPickupInteraction(zones(), context()),
       m_origToImage(origToImage),
@@ -47,22 +45,10 @@ FillZoneEditor::FillZoneEditor(const QImage& image,
       m_settings(std::move(settings)) {
   zones().setDefaultProperties(m_settings->defaultFillZoneProperties());
 
-  setMouseTracking(true);
-
   context().setContextMenuInteractionCreator(
       std::bind(&FillZoneEditor::createContextMenuInteraction, this, std::placeholders::_1));
 
   connect(&zones(), &EditableZoneSet::committed, this, &FillZoneEditor::commitZones);
-
-  makeLastFollower(*context().createDefaultInteraction());
-
-  rootInteractionHandler().makeLastFollower(*this);
-
-  // We want these handlers after zone interaction handlers,
-  // as some of those have their own drag and zoom handlers,
-  // which need to get events before these standard ones.
-  rootInteractionHandler().makeLastFollower(m_dragHandler);
-  rootInteractionHandler().makeLastFollower(m_zoomHandler);
 
   for (const Zone& zone : m_settings->fillZonesForPage(pageId)) {
     auto spline = std::make_shared<EditableSpline>(zone.spline().transformed(m_origToImage));

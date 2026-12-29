@@ -19,6 +19,7 @@
 #include <optional>
 #include <vector>
 
+#include "DragHandler.h"
 #include "HqImageCache.h"
 #include "ImagePixmapUnion.h"
 #include "ImageViewCoordMapper.h"
@@ -26,12 +27,12 @@
 #include "InteractionHandler.h"
 #include "InteractionState.h"
 #include "Margins.h"
+#include "ZoomHandler.h"
 
 class QPainter;
 class BackgroundExecutor;
 class ImagePresentation;
 class ImageViewInfoListener;
-class ZoomHandler;
 
 /**
  * \brief The base class for widgets that display and manipulate images.
@@ -264,6 +265,9 @@ class ImageViewBase : public QAbstractScrollArea {
 
   virtual void updatePhysSize();
 
+  /** Creates and appends standard pan (DragHandler) and zoom (ZoomHandler) followers. */
+  ZoomHandler& attachStandardPanZoom();
+
  private slots:
 
   void updateScrollBars();
@@ -332,6 +336,11 @@ class ImageViewBase : public QAbstractScrollArea {
   int m_ignoreResizeEvents;
 
   std::vector<ZoomHandler*> m_zoomHandlers;
+
+  // Declared last so they unlink from m_rootInteractionHandler and unregister
+  // from m_zoomHandlers before those members are destroyed.
+  std::optional<DragHandler> m_dragHandler;
+  std::optional<ZoomHandler> m_zoomHandler;
 };
 
 

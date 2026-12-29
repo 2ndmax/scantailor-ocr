@@ -12,12 +12,10 @@
 #include <QString>
 #include <utility>
 
-#include "DragHandler.h"
 #include "DraggablePoint.h"
 #include "ImageTransformation.h"
 #include "ImageViewBase.h"
 #include "ObjectDragHandler.h"
-#include "ZoomHandler.h"
 
 class QRect;
 
@@ -83,8 +81,6 @@ class ImageView : public ImageViewBase, private InteractionHandler {
   QPixmap m_handlePixmap;
   DraggablePoint m_handles[4];  // 0,1: rotation; 2,3: oblique
   ObjectDragHandler m_handleInteractors[4];
-  DragHandler m_dragHandler;
-  ZoomHandler m_zoomHandler;
   ImageTransformation m_xform;
   // Fraction of the largest possible distance of the handles from the center (0..1].
   double m_handleDistance;

@@ -4,9 +4,7 @@
 #ifndef SCANTAILOR_OUTPUT_IMAGEVIEW_H_
 #define SCANTAILOR_OUTPUT_IMAGEVIEW_H_
 
-#include "DragHandler.h"
 #include "ImageViewBase.h"
-#include "ZoomHandler.h"
 
 class QPaintEvent;
 class QPainter;
@@ -26,9 +24,6 @@ class ImageView : public ImageViewBase {
 
  private:
   void drawGuides(QPainter& painter);
-
-  DragHandler m_dragHandler;
-  ZoomHandler m_zoomHandler;
 };
 }  // namespace output
 #endif

@@ -12,12 +12,10 @@
 #include <QSizeF>
 #include <QString>
 
-#include "DragHandler.h"
 #include "DraggableLineSegment.h"
 #include "DraggablePoint.h"
 #include "ImageViewBase.h"
 #include "ObjectDragHandler.h"
-#include "ZoomHandler.h"
 
 class ImageTransformation;
 class QMenu;
@@ -128,9 +126,6 @@ class ImageView : public ImageViewBase, private InteractionHandler {
 
   DraggablePolygon m_pageRectArea;
   ObjectDragHandler m_pageRectAreaHandler;
-
-  DragHandler m_dragHandler;
-  ZoomHandler m_zoomHandler;
 
   /**
    * The context menu to be shown if there is no content box.

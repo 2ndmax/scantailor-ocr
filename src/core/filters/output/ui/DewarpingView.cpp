@@ -36,11 +36,7 @@ DewarpingView::DewarpingView(const QImage& image,
       m_distortionModel(distortionModel),
       m_depthPerception(depthPerception),
       m_topSpline(*this),
-      m_bottomSpline(*this),
-      m_dragHandler(*this),
-      m_zoomHandler(*this) {
-  setMouseTracking(true);
-
+      m_bottomSpline(*this) {
   const QPolygonF sourceContentRect(virtualToImage().map(virtContentRect));
 
   m_topSpline.setSpline(
@@ -63,8 +59,7 @@ DewarpingView::DewarpingView(const QImage& image,
   m_distortionModel.setBottomCurve(dewarping::Curve(m_bottomSpline.spline()));
 
   rootInteractionHandler().makeLastFollower(*this);
-  rootInteractionHandler().makeLastFollower(m_dragHandler);
-  rootInteractionHandler().makeLastFollower(m_zoomHandler);
+  attachStandardPanZoom();
 
   m_removeControlPointShortcut = new QShortcut(Qt::Key_D, this);
   QObject::connect(m_removeControlPointShortcut, &QShortcut::activated, this, [this]() {

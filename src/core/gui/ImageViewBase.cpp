@@ -26,7 +26,6 @@
 #include "PixmapRenderer.h"
 #include "ScopedIncDec.h"
 #include "WidgetUtils.h"
-#include "ZoomHandler.h"
 
 using namespace core;
 
@@ -170,6 +169,14 @@ ImageViewBase::ImageViewBase(const QImage& image,
 }
 
 ImageViewBase::~ImageViewBase() = default;
+
+ZoomHandler& ImageViewBase::attachStandardPanZoom() {
+  m_dragHandler.emplace(*this);
+  m_zoomHandler.emplace(*this);
+  rootInteractionHandler().makeLastFollower(*m_dragHandler);
+  rootInteractionHandler().makeLastFollower(*m_zoomHandler);
+  return *m_zoomHandler;
+}
 
 void ImageViewBase::setDownscaledPixmap(const QPixmap& pixmap) {
   m_pixmap = pixmap;

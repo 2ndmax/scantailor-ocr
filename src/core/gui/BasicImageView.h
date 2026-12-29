@@ -6,11 +6,9 @@
 
 #include <QImage>
 
-#include "DragHandler.h"
 #include "ImagePixmapUnion.h"
 #include "ImageViewBase.h"
 #include "Margins.h"
-#include "ZoomHandler.h"
 
 class BasicImageView : public ImageViewBase {
   Q_OBJECT
@@ -20,10 +18,6 @@ class BasicImageView : public ImageViewBase {
                           const Margins& margins = Margins());
 
   ~BasicImageView() override;
-
- private:
-  DragHandler m_dragHandler;
-  ZoomHandler m_zoomHandler;
 };
 
 

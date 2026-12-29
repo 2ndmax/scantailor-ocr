@@ -39,29 +39,15 @@ PictureZoneEditor::PictureZoneEditor(const QImage& image,
                                      const PageId& pageId,
                                      std::shared_ptr<Settings> settings)
     : ZoneEditorBase(image, downscaledImage, ImagePresentation(imageToVirt, virtDisplayArea), OutputMargins()),
-      m_dragHandler(*this),
-      m_zoomHandler(*this),
       m_origPictureMask(pictureMask),
       m_pictureMaskAnimationPhase(270),
       m_pageId(pageId),
       m_settings(std::move(settings)) {
   zones().setDefaultProperties(m_settings->defaultPictureZoneProperties());
 
-  setMouseTracking(true);
-
   context().setShowPropertiesCommand(std::bind(&PictureZoneEditor::showPropertiesDialog, this, std::placeholders::_1));
 
   connect(&zones(), &EditableZoneSet::committed, this, &PictureZoneEditor::commitZones);
-
-  makeLastFollower(*context().createDefaultInteraction());
-
-  rootInteractionHandler().makeLastFollower(*this);
-
-  // We want these handlers after zone interaction handlers,
-  // as some of those have their own drag and zoom handlers,
-  // which need to get events before these standard ones.
-  rootInteractionHandler().makeLastFollower(m_dragHandler);
-  rootInteractionHandler().makeLastFollower(m_zoomHandler);
 
   connect(&m_pictureMaskAnimateTimer, &QTimer::timeout, this, &PictureZoneEditor::advancePictureMaskAnimation);
   m_pictureMaskAnimateTimer.setSingleShot(true);

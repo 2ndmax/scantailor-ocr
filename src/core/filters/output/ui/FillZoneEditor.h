@@ -12,14 +12,12 @@
 #include <memory>
 
 #include "ColorPickupInteraction.h"
-#include "DragHandler.h"
 #include "EditableSpline.h"
 #include "EditableZoneSet.h"
 #include "ImagePixmapUnion.h"
 #include "PageId.h"
 #include "ZoneEditorBase.h"
 #include "ZoneInteractionContext.h"
-#include "ZoomHandler.h"
 
 class InteractionState;
 class QPainter;
@@ -66,9 +64,6 @@ class FillZoneEditor : public ZoneEditorBase {
   static QColor toBlackWhite(const QColor& color);
 
   static ColorAdapter colorAdapterFor(const QImage& image);
-
-  DragHandler m_dragHandler;
-  ZoomHandler m_zoomHandler;
 
   ColorAdapter m_colorAdapter;
   ColorPickupInteraction m_colorPickupInteraction;

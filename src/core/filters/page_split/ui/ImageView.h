@@ -8,14 +8,12 @@
 #include <memory>
 
 #include "../PageLayout.h"
-#include "DragHandler.h"
 #include "DraggableLineSegment.h"
 #include "DraggablePoint.h"
 #include "ImageId.h"
 #include "ImageViewBase.h"
 #include "ObjectDragHandler.h"
 #include "UnremoveButton.h"
-#include "ZoomHandler.h"
 
 class ImageTransformation;
 class ProjectPages;
@@ -133,8 +131,6 @@ class ImageView : public ImageViewBase, private InteractionHandler {
   ObjectDragHandler m_lineInteractors[2];
   UnremoveButton m_leftUnremoveButton;
   UnremoveButton m_rightUnremoveButton;
-  DragHandler m_dragHandler;
-  ZoomHandler m_zoomHandler;
 
   QPixmap m_handlePixmap;
 
