@@ -42,8 +42,8 @@ include otherwise. All steps share the include root `src/core/filters`, so neith
 nor the linker would notice a step that includes a step before it in the chain (see
 [BUILDING.md](BUILDING.md#libraries)). The allowed steps come from the steps'
 `target_link_libraries`; the script is `cmake/CheckStepIncludes.cmake`. With
-`-DBUILD_DEV_TOOLS=ON`, `ctest` also runs `exp_gray_image_tests`
-(`src/tools/binarization_compare/TestExpGrayImage.cpp`).
+`-DBUILD_DEV_TOOLS=ON`, `ctest` also runs `binarization_viewer_tests`. It checks that the viewer
+preserves existing data when the index is read-only and shows only current methods for cached pages.
 
 The MCP server in `tools/mcp` has tests of its own, which `ctest` doesn't run. They start the
 built command line tool, `build/scantailor-ocr-cli` or the file `SCANTAILOR_OCR_CLI` names, and
@@ -176,9 +176,13 @@ other than 0. The top of each tool's `main.cpp` describes its options and output
 
 ### binarization_compare
 
-Binarizes sample pages with the program's methods and with those of ScanTailor Experimental and
-writes a web page to compare the results side by side; with `--colors`, colored text instead.
-Pages already in the output folder are only computed again when the image file changed.
+Compares Otsu, Sauvola, Wolf and EdgeDiv side by side in `index.html`. With `--colors`, it compares
+text segmentation, posterization and K-Means color reduction on the same Otsu text mask.
+
+The tool reuses a page when its file size, modification time and comparison settings match.
+A changed executable also triggers recomputation. The viewer includes previously processed
+pages in the same mode and hides methods that are no longer available. Image files from retired methods
+remain on disk.
 
 ```bash
 binarization_compare [--colors] <output folder> <image file or folder>...

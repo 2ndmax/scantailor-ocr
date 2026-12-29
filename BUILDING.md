@@ -260,11 +260,11 @@ A step describes what the window shows as data (e.g. `TaskResult`, `ThumbnailDat
   The default is `OFF`, which leaves the build configuration's normal settings unchanged.
   See [Testing with assertions](TESTING.md#testing-with-assertions).
 * `-DBUILD_DEV_TOOLS=ON` – also build the developer tools `binarization_compare` (compares the
-  binarization methods), `color_detect` (color mode detection on sample pages), `split_compare`
-  (split line detection methods), `oblique_compare` (oblique detection on synthetic pages or,
-  with `--images`, on real scans), `despeckle_compare` (despeckling on synthetic pages with
-  known noise and on real scans) and `dewarp_compare` (automatic dewarping on drawn pages with a
-  known distortion); see [TESTING.md](TESTING.md).
+  binarization and text color reduction methods), `color_detect` (color mode detection on sample
+  pages), `split_compare` (split line detection methods), `oblique_compare` (oblique detection
+  on synthetic pages or, with `--images`, on real scans), `despeckle_compare` (despeckling on
+  synthetic pages with known noise and on real scans) and `dewarp_compare` (automatic dewarping
+  on drawn pages with a known distortion). See [TESTING.md](TESTING.md).
 * `-DTIFF_REQUIRED_CODECS=...` / `-DTIFF_RECOMMENDED_CODECS=...` – the TIFF compression schemes
   libtiff has to / should support (defaults: `LZW;PACKBITS;CCITT;JPEG;OJPEG;DEFLATE;LZMA` /
   `ZSTD;WEBP;LERC`). `-DSKIP_TIFF_CODEC_CHECK=ON` skips the check.
