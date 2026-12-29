@@ -18,7 +18,7 @@ bool DragWatcher::haveSignificantDrag() const {
   }
 
   const double distScore = std::sqrt((double) m_dragMaxSqDist) / 12.0;
-  const double timeScore = m_dragTimer.elapsed() / 500.0;
+  const double timeScore = static_cast<double>(m_dragTimer.elapsed()) / 500.0;
   return distScore + timeScore >= 1.0;
 }
 

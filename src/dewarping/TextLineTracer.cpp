@@ -228,7 +228,7 @@ bool fitBoundsToTextLines(const std::list<std::vector<QPointF>>& polylines,
     for (const QPointF& pt : polyline) {
       sumY += pt.y();
     }
-    const double lineY = sumY / polyline.size();
+    const double lineY = sumY / static_cast<double>(polyline.size());
     firstLineY = std::min(firstLineY, lineY);
     lastLineY = std::max(lastLineY, lineY);
   }

@@ -430,13 +430,14 @@ void DistortionModelBuilder::RansacAlgo::buildAndAssessModel(const TracedCurve* 
       ys.push_back(y);
       sumY += y;
     }
-    const double meanY = sumY / polylineSize;
+    const double pointCount = static_cast<double>(polylineSize);
+    const double meanY = sumY / pointCount;
 
     double sumAbsErr = 0;
     for (const double y : ys) {
       sumAbsErr += std::fabs(y - meanY);
     }
-    error += sumAbsErr / polylineSize;
+    error += sumAbsErr / pointCount;
   }
 
   if (error < m_bestModel.totalError) {

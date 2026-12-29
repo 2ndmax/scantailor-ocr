@@ -103,8 +103,8 @@ void TextLineRefiner::refine(std::list<std::vector<QPointF>>& polylines,
   Grid<float> gradient(m_image.width(), m_image.height(), /*padding=*/0);
 
   // Start with a rather strong blur.
-  float hSigma = (4.0f / 200.f) * m_dpi.horizontal();
-  float vSigma = (4.0f / 200.f) * m_dpi.vertical();
+  float hSigma = (4.0f / 200.f) * static_cast<float>(m_dpi.horizontal());
+  float vSigma = (4.0f / 200.f) * static_cast<float>(m_dpi.vertical());
   calcBlurredGradient(gradient, hSigma, vSigma);
 
   for (Snake& snake : snakes) {
@@ -200,7 +200,7 @@ TextLineRefiner::Snake TextLineRefiner::makeSnake(const std::vector<QPointF>& po
       node.ribHalfLength = 4;
       snake.nodes.push_back(node);
       ++pointsInserted;
-      nextInsertT = totalLength * pointsInserted / (pointsInSnake - 1);
+      nextInsertT = totalLength * static_cast<float>(pointsInserted) / static_cast<float>(pointsInSnake - 1);
     }
 
     baseT = nextT;
@@ -414,7 +414,7 @@ TextLineRefiner::SnakeLength::SnakeLength(const Snake& snake)
     m_reciprocalTotalLength = 1.0f / m_totalLength;
   }
   if (numNodes > 1) {
-    m_avgSegmentLength = m_totalLength / (numNodes - 1);
+    m_avgSegmentLength = m_totalLength / static_cast<float>(numNodes - 1);
   }
 }
 

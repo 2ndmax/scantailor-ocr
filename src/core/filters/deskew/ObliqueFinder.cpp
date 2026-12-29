@@ -335,7 +335,7 @@ TextEdges measureTextEdges(const BinaryImage& deskewedMask, const TaskStatus& st
   for (const Band& line : text.lines) {
     status.throwIfCancelled();
     const std::vector<bool> ink(inkColumns(deskewedMask, line));
-    const float y = 0.5f * (line.top + line.bottom);
+    const float y = 0.5f * static_cast<float>(line.top + line.bottom);
     int segmentStart = -1;
     int lastInk = -1;
     for (int x = 0; x < deskewedMask.width(); ++x) {

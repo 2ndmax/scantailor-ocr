@@ -203,7 +203,7 @@ void DeviationProvider<K, Hash>::update() const {
       m_standardDeviation = 0.0;
       return;
     }
-    m_meanValue = sum / count;
+    m_meanValue = sum / static_cast<double>(count);
   }
 
   {
@@ -213,7 +213,7 @@ void DeviationProvider<K, Hash>::update() const {
         differencesSum += std::pow(value - m_meanValue, 2);
       }
     }
-    m_standardDeviation = std::sqrt(differencesSum / (count - 1));
+    m_standardDeviation = std::sqrt(differencesSum / static_cast<double>(count - 1));
   }
 
   m_statisticsValid = true;

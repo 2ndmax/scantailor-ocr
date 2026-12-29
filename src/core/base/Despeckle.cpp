@@ -701,7 +701,7 @@ void Despeckler::findTextArea() {
     return;
   }
   const auto percentile = [](std::vector<int>& values, const double fraction) {
-    const auto nth = values.begin() + static_cast<ptrdiff_t>(fraction * (values.size() - 1));
+    const auto nth = values.begin() + static_cast<ptrdiff_t>(fraction * static_cast<double>(values.size() - 1));
     std::nth_element(values.begin(), nth, values.end());
     return *nth;
   };

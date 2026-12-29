@@ -98,7 +98,7 @@ double XSpline::controlPointIndexToT(int idx) const {
   if (m_controlPoints.size() == 1) {
     return 0.0;
   }
-  return double(idx) / (m_controlPoints.size() - 1);
+  return static_cast<double>(idx) / static_cast<double>(m_controlPoints.size() - 1);
 }
 
 void XSpline::appendControlPoint(const QPointF& pos, double tension) {

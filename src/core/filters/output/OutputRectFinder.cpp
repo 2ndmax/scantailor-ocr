@@ -156,7 +156,7 @@ std::vector<QRect> findRectAreas(const BinaryImage& mask, const int sensitivity)
       const int top = area.top();
       const int bottom = area.bottom();
 
-      const int rowCriterium = static_cast<int>((right - left + 1) * percent);
+      const int rowCriterium = static_cast<int>(static_cast<float>(right - left + 1) * percent);
 
       // cut the dirty upper lines
       for (int y = top; y <= bottom; ++y) {
@@ -176,7 +176,7 @@ std::vector<QRect> findRectAreas(const BinaryImage& mask, const int sensitivity)
 
       const int trimmedTop = area.top();
       const int trimmedBottom = area.bottom();
-      const int columnCriterium = static_cast<int>((trimmedBottom - trimmedTop + 1) * percent);
+      const int columnCriterium = static_cast<int>(static_cast<float>(trimmedBottom - trimmedTop + 1) * percent);
 
       for (int x = left; x <= right; ++x) {
         int whitePixels = 0;

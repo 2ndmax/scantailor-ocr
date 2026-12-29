@@ -627,7 +627,7 @@ Vec2f TopBottomEdgeTracer::downTheHillDirection(const QRectF& pageRect,
   for (const QPointF& pt : snake) {
     centroid += pt;
   }
-  centroid /= snake.size();
+  centroid /= static_cast<qreal>(snake.size());
 
   QLineF line(centroid, centroid + boundsDir);
   lineBoundedByRect(line, pageRect);
@@ -701,7 +701,7 @@ void TopBottomEdgeTracer::optimizeSnake(std::vector<QPointF>& snake,
     const Vec2f vec(snake[i] - snake[i - 1]);
     avgDist += std::sqrt(vec.squaredNorm());
   }
-  avgDist /= numNodes - 1;
+  avgDist /= static_cast<float>(numNodes - 1);
   if (avgDist <= 0.0f) {
     return;
   }
