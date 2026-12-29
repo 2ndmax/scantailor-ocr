@@ -46,7 +46,9 @@ class CommandLineRun {
     /** Processing was cancelled. */
     CANCELLED = 5,
     /** The project is locked by another process (e.g. open in the GUI). */
-    PROJECT_LOCKED = 6
+    PROJECT_LOCKED = 6,
+    /** An unexpected exception escaped the command line program. */
+    INTERNAL_ERROR = 7
   };
 
   struct Options {

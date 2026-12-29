@@ -3,6 +3,7 @@
 
 #include <ApplicationSettings.h>
 #include <CommandLineRun.h>
+#include <ConsoleMain.h>
 #include <DefaultParamsProfileManager.h>
 #include <DefaultParamsProvider.h>
 #include <ImageFileInfo.h>
@@ -52,6 +53,7 @@
 #include <memory>
 #include <optional>
 #include <set>
+#include <stdexcept>
 #include <utility>
 #include <vector>
 
@@ -352,6 +354,24 @@ struct ScopedReadOnlyFile {
 }  // namespace
 
 BOOST_FIXTURE_TEST_SUITE(CommandLineRunTestSuite, ScopedDefaultProfile)
+
+BOOST_AUTO_TEST_CASE(console_main_preserves_exit_codes_and_reports_unexpected_exceptions_once) {
+  int reports = 0;
+  bool hasDetail = false;
+  const auto report = [&](const char* detail) noexcept {
+    ++reports;
+    hasDetail = detail != nullptr;
+    return CommandLineRun::INTERNAL_ERROR;
+  };
+  BOOST_CHECK_EQUAL(runConsoleMain([] { return CommandLineRun::PROJECT_LOCKED; }, report), 6);
+  BOOST_CHECK_EQUAL(reports, 0);
+  BOOST_CHECK_EQUAL(runConsoleMain([]() -> int { throw std::runtime_error("test"); }, report), 7);
+  BOOST_CHECK_EQUAL(reports, 1);
+  BOOST_CHECK(hasDetail);
+  BOOST_CHECK_EQUAL(runConsoleMain([]() -> int { throw 42; }, report), 7);
+  BOOST_CHECK_EQUAL(reports, 2);
+  BOOST_CHECK(!hasDetail);
+}
 
 BOOST_AUTO_TEST_CASE(test_processes_and_saves_the_project) {
   QTemporaryDir dir;

@@ -7,12 +7,14 @@
 
 #include <ApplicationSettings.h>
 #include <CommandLineRun.h>
+#include <ConsoleMain.h>
 #include <CoreUtils.h>
 #include <ImageSizeLimit.h>
 #include <OcrEngine.h>
 #include <SettingsSetup.h>
 #include <Translations.h>
 
+#include <QByteArray>
 #include <QCommandLineOption>
 #include <QCommandLineParser>
 #include <QCoreApplication>
@@ -853,18 +855,14 @@ class Cli {
            && parseExportOptions(options);
   }
 };
-}  // namespace
 
-int main(int argc, char* argv[]) {
+int runMain(int argc, char* argv[], QByteArray& internalError) {
   OcrEngine::limitThreads();
   QCoreApplication app(argc, argv);
   ImageSizeLimit::applyQtAllocationLimit();
 #ifdef _WIN32
   // As in the app: the Qt plugins are next to the program, not in Qt's installation directory.
   QCoreApplication::setLibraryPaths(QStringList(QCoreApplication::applicationDirPath()));
-  // The messages are written as UTF-8, which the console shows correctly only with this. Declared
-  // before the streams, so they are flushed before the console is switched back.
-  const Utf8Console utf8Console;
 #endif
   QCoreApplication::setApplicationVersion(VERSION);
 
@@ -872,6 +870,21 @@ int main(int argc, char* argv[]) {
   settings_setup::setUp();
   Translations translations;
   translations.install(ApplicationSettings::getInstance().get(ApplicationSettings::Language));
+  internalError = CommandLineRun::tr("An internal error occurred.").toUtf8();
 
   return Cli().run();
+}
+}  // namespace
+
+int main(int argc, char* argv[]) {
+#ifdef _WIN32
+  const Utf8Console utf8Console;
+#endif
+  // The translator is gone after unwinding. Keep the diagnostic ready even for allocation failures.
+  QByteArray internalError = QByteArrayLiteral("An internal error occurred.");
+  return runConsoleMain([&] { return runMain(argc, argv, internalError); },
+                        [&](const char*) noexcept {
+                          std::fprintf(stderr, "%s\n", internalError.constData());
+                          return CommandLineRun::INTERNAL_ERROR;
+                        });
 }
