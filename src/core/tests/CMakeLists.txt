@@ -31,6 +31,9 @@ set(sources
     TestProjectPagesLayout.cpp
     TestPageSequence.cpp
     TestPageSplitDependencies.cpp
+    PdfWriterTestHelpers.cpp
+    PdfWriterTestHelpers.h
+    TestPdfImageEncoding.cpp
     TestPdfWriter.cpp
     TestNewScanTracker.cpp
     TestPdfPageOrder.cpp
