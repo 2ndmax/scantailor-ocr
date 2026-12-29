@@ -3,6 +3,7 @@ set(sources
     color_reduction_fields.h
     filter_ui_checks.h
     test_project.h
+    tst_app_ui_dialogs_qt.cpp
     tst_app_ui_qt.cpp
     tst_core_qt.cpp
     tst_deskew_qt.cpp
