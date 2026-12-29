@@ -11,8 +11,7 @@ Runs 12–17 start in PowerShell and build inside Ubuntu 26.04 on WSL.
   and minutes per target, and Valgrind mode for the selected runs up front.
   Enter accepts the displayed default. Review the plan and confirm once to start
   all runs. Pressing `Q` during selection or declining the plan cancels the entire
-  batch before the first run. The summary names failed runs even if the last one
-  succeeded. Open fuzz findings alone do not count as a technical failure.
+  batch before the first run. See [Console output](#console-output) for progress and exit codes.
 * For automation use script names without the extension with `-Run`. The `-Group` values
   are `windows-static`, `windows-runtime` (08–11), `windows`, `wsl` and `all`. A named
   group selects all its entries, including ones whose prerequisites are missing.
@@ -77,9 +76,29 @@ tools. The launcher checks readiness. The merge script only reads existing resul
 
 ## Running and build folders
 
-Each run first says what it does and asks before it starts. While it runs, the window shows the
-progress in one line (step, warnings and errors so far, time) and every error in full; the
-complete output goes to the log.
+### Console output
+
+The status line shows the current step, elapsed time and, for builds, diagnostic counts.
+Ninja can finish without printing the last counter. The display rounds percentages down
+and keeps linking steps visible. A successful build ends with an explicit completion
+message. The log retains the counters Ninja actually printed.
+
+After one or more runs, the summary lists each script's status, elapsed time and exit code,
+including the optional merge. Read the separate lines for technical failures, known diagnostics
+and failed tests. For example, a test failure in TSan remains visible after a successful Clazy
+run. A completed run can still have warnings or findings. Check the logs for details.
+
+The exit code of `run.ps1` combines all selected runs.
+
+* `0` means all scripts completed successfully, including EDG with only the verified Qt diagnostic.
+* `1` means at least one script failed or was aborted. This includes test failures reported by CTest and
+  Valgrind exit code 42 even when the summary lists those findings separately.
+* `2` means fuzz reported open findings and no run returned a failure that takes precedence.
+
+For a new batch, start `run.ps1` again after updating the scripts so the menu and the runs use
+the same version.
+
+### Build folders
 
 Windows builds normally use their own `build-*` directories. For runs that request
 a fresh build, `-Yes` only permits removal of an existing CMake build directory named
@@ -153,7 +172,10 @@ What to expect in the output:
   by default (`-Suppress` defaults to 161; `-Suppress @()` shows it).
 - **#2422 in `QtCore\qrunnable.h`** (`constexpr QRunnable() noexcept = default` in a class with
   virtual functions): EDG rejects this in C++17, MSVC accepts it. It is a finding in Qt; it makes
-  the files that include the header fail (ninja exit code 2), but EDG checks them to the end.
+  the files that include the header fail (Ninja exit code 2), but EDG checks them to the end.
+  Run 04 keeps the Ninja code in the log and returns success only for this known failure
+  when the entire selection was checked. It verifies the source list, the failed jobs and
+  their per-file diagnostics. Missing jobs, other errors or incomplete output still fail.
 - Qt, vcpkg, the standard library and the Windows SDK are system headers (`--sys_include`):
   EDG reports fewer warnings there, but not none. Warnings in templates that the project
   instantiates still appear, e.g. in Boost (#1444 deprecated `std::allocator` members, #940
@@ -353,6 +375,11 @@ host must allow nested virtualization for WSL 2.
 Runs the GCC ThreadSanitizer build through CTest to find data races and lock-order
 problems. Inspect `13-tsan-tests.log` for the thread stacks.
 
+The TSan report count and the CTest result measure different things. One test can produce
+many reports. Runs 12, 13, 16 and 17 show the CTest total, passed, failed and skipped counts
+and the native exit code. The runner classifies code 8 as failed tests only when CTest also
+reported how many tests failed. Without that summary, check the log for an execution error.
+
 Ubuntu 26.04's GCC runtime misses the `pthread_clockjoin_np` calls used by Qt.
 Reusing a thread ID can then abort TSan in `ThreadRegistry`. Run 13 builds
 `wsl/support/tsan_clockjoin_shim.c` without instrumentation and sets `LD_PRELOAD`
@@ -384,6 +411,15 @@ Memcheck reports definite, indirect and possible leaks in the XML files under
 `15-valgrind\`. All three kinds count toward exit code 42. The merge script
 lists test programs with nonzero exit codes under "Timed out or failed" in
 `findings.md`, even when the command failed before writing XML.
+
+The first counter identifies the current test program. For Boost, `Cases` counts finished
+test cases. The latest start or finish appears alongside it. Parallel runs also show
+completed suites. For example, `Suites 42/76 | Cases 318/594` means 42 suites have ended
+and 318 cases have finished across all workers. The percentage measures completed cases.
+Individual cases can take very different amounts of time. A new test name leaves both counters
+visible. For Qt, `Functions started` counts entries into test functions listed by
+`-functions`, excluding setup and cleanup. An unknown total appears as `?`. The per-program
+findings and exit code follow the progress line.
 
 ### 16 – LLVM coverage
 
