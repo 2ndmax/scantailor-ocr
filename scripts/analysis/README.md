@@ -395,7 +395,8 @@ It checks repeated joins, then uses a relaxed atomic flag to let the worker
 write first without synchronizing the conflicting accesses. It requires a data race report and
 exit code 66. The expected report stays out of the analysis results. A failed
 check stops the run before CTest and writes `13-tsan-check-failure.txt` in the
-results directory.
+results directory. Once all self-checks pass, the script removes this file
+before starting CTest, even if the tests later report failures.
 
 When GCC's runtime includes the [upstream fix](https://github.com/llvm/llvm-project/commit/60cd43d2cecff2b9ca9bf6c45bccadb878f545d7),
 repeat both checks and the full suite without the preload. Once verified, remove
@@ -410,6 +411,9 @@ pass a custom list with `-Checks` to `wsl\clazy.ps1`.
 
 Checks memory accesses and leaks. Run `wsl\valgrind.ps1` with `-TrackOrigins` to
 trace uninitialized values or `-IncludeQtTests` to include the offscreen Qt tests.
+Only the Memcheck runs set `QT_ENABLE_REGEXP_JIT=0`. Qt then uses interpreted
+regular expressions because the JIT produced invalid reads under Valgrind
+in the PDF export and path tests. This run does not exercise the JIT itself.
 Memcheck reports definite, indirect and possible leaks in the XML files under
 `15-valgrind\`. All three kinds count toward exit code 42. The merge script
 lists test programs with nonzero exit codes under "Timed out or failed" in
