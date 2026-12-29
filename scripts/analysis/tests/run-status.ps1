@@ -47,9 +47,13 @@ Write-Host 'reached-end'
     if ($LASTEXITCODE -ne 1) { throw 'Test failure was masked' }
     foreach ($pattern in '^edg\s+6 known diagnostics', '^tsan\s+3 tests failed.*360 reports',
             '^clazy\s+Completed\s+\d+:\d\d:\d\d', '^merge\s+Completed', '^Technical failures: gcc$',
-            '^Known diagnostics: edg$', '^Failed tests: tsan \(3\)$', '^valgrind\s+2 findings') {
+            '^Known diagnostics: edg$', '^Failed tests \(CTest\): tsan \(3\)$', '^valgrind\s+2 findings') {
         if (!($output -match $pattern)) { throw "Missing $pattern in $output" }
     }
+    if ($output -notcontains 'Result: technical failure or abort (exit code 1).') { throw "Mixed: $output" }
+    $output = & $hostExe -NoProfile -ExecutionPolicy Bypass -File "$analysis\run.ps1" -Run tsan,valgrind,clazy -Yes
+    if ($LASTEXITCODE -ne 1 -or $output -notcontains 'Technical failures: none' -or
+        $output -notcontains 'Result: completed with findings (exit code 1).') { throw "Findings: $output" }
     $output = & $hostExe -NoProfile -ExecutionPolicy Bypass -File "$analysis\run.ps1" -Run edg -Yes
     if ($LASTEXITCODE -or $output -notcontains 'Technical failures: none') { throw "Known EDG: $output" }
     $output = & $hostExe -NoProfile -ExecutionPolicy Bypass -File "$analysis\run.ps1" -Run tsan -Yes

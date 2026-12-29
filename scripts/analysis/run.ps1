@@ -173,21 +173,23 @@ function Get-LastRunText($Entry) {
     return (Get-Item -LiteralPath $mainPath).LastWriteTime.ToString('yyyy-MM-dd HH:mm')
 }
 
-# Status priority: 1 (technical error / abort) > 2 (open fuzz findings) > 0 (clean).
+# Status priority: 1 (findings, failure or abort) > 2 (open fuzz findings) > 0 (clean).
 function Merge-RunStatus([int]$Current, [int]$Candidate) {
     if ($Current -eq 1 -or $Candidate -eq 1) { return 1 }
     if ($Current -eq 2 -or $Candidate -eq 2) { return 2 }
     return 0
 }
 
-function Show-MenuStatus([int]$Rc) {
+function Show-RunStatus([int]$Rc, [bool]$HasTechnicalFailures) {
     Write-Host ''
     if ($Rc -eq 0) {
         Write-Host 'Result: completed (exit code 0).' -ForegroundColor Green
     } elseif ($Rc -eq 2) {
         Write-Host 'Result: completed with open fuzz findings (exit code 2).' -ForegroundColor Yellow
+    } elseif ($HasTechnicalFailures) {
+        Write-Host 'Result: technical failure or abort (exit code 1).' -ForegroundColor Red
     } else {
-        Write-Host 'Result: one or more runs returned a failure (exit code 1).' -ForegroundColor Red
+        Write-Host 'Result: completed with findings (exit code 1).' -ForegroundColor Yellow
     }
 }
 
@@ -288,12 +290,14 @@ function Invoke-SelectedRuns([string[]]$Ids, [switch]$RunMerge, [switch]$AutoYes
     Write-Host 'Analysis summary' -ForegroundColor Cyan
     Write-Host ('{0,-18} {1,-38} {2,10} {3,5}' -f 'Run','Status','Duration','Exit')
     foreach ($row in $rows) { Write-Host $row }
-    if (!$technical.Count) { $technical = @('none') }
+    $hasTechnicalFailures = $technical.Count -gt 0
+    if (!$hasTechnicalFailures) { $technical = @('none') }
     if (!$known.Count) { $known = @('none') }
     if (!$failedTests.Count) { $failedTests = @('none') }
     Write-Host "Technical failures: $($technical -join ', ')"
     Write-Host "Known diagnostics: $($known -join ', ')"
-    Write-Host "Failed tests: $($failedTests -join ', ')"
+    Write-Host "Failed tests (CTest): $($failedTests -join ', ')"
+    Show-RunStatus $overallRc $hasTechnicalFailures
     if ($coverageTable) {
         Write-Host ''
         foreach ($row in $coverageTable) { Write-Host $row }
@@ -312,7 +316,7 @@ if ($Run.Count -gt 0 -or $Group -or $Merge) {
 
 function Invoke-MenuBatch([string[]]$Ids) {
     if (!$Ids.Count) { Write-Host 'No runs ready.'; return }
-    if ($Yes) { Show-MenuStatus (Invoke-SelectedRuns $Ids -AutoYes); return }
+    if ($Yes) { [void](Invoke-SelectedRuns $Ids -AutoYes); return }
     $options = @()
     $plan = @()
     foreach ($id in $Ids) {
@@ -348,7 +352,7 @@ function Invoke-MenuBatch([string[]]$Ids) {
         Write-Host 'Batch cancelled.'
         return
     }
-    Show-MenuStatus (Invoke-SelectedRuns $Ids -AutoYes -Options $options)
+    [void](Invoke-SelectedRuns $Ids -AutoYes -Options $options)
 }
 
 # Interactive menu. Read the same target order and durations as the fuzz submenu.
@@ -390,7 +394,7 @@ while ($true) {
     $typed = (Read-Host 'Choice (e.g. 11, 12,13, W, L, M, Q)').Trim()
     if ($typed -match '^[qQ]$') { exit 0 }
     if ($typed -match '^[mM]$') {
-        Show-MenuStatus (Invoke-SelectedRuns @() -RunMerge)
+        [void](Invoke-SelectedRuns @() -RunMerge)
         continue
     }
     if ($typed -match '^[wW]$') {
@@ -413,6 +417,6 @@ while ($true) {
     if ($ids.Count -gt 1 -and -not $Yes) {
         Invoke-MenuBatch $ids
     } elseif ($ids.Count) {
-        Show-MenuStatus (Invoke-SelectedRuns $ids -AutoYes:$Yes)
+        [void](Invoke-SelectedRuns $ids -AutoYes:$Yes)
     }
 }
