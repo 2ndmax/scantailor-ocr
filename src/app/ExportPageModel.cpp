@@ -270,7 +270,7 @@ void ExportPageModel::showThumbnail(const QModelIndex& idx, const QPixmap& thumb
   m_rows[idx.row()].thumbnail = limit.expandedTo(thumbnail.size()) == limit
                                     ? thumbnail
                                     : thumbnail.scaled(limit, Qt::KeepAspectRatio, Qt::SmoothTransformation);
-  if (!m_aspect && !thumbnail.isNull()) {
+  if (m_aspect == 0.0 && !thumbnail.isNull()) {
     m_aspect = double(thumbnail.width()) / thumbnail.height();
     emit dataChanged(index(0), index(rowCount() - 1), {Qt::DecorationRole, AspectRole});
   } else {
