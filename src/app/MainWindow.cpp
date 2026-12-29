@@ -528,7 +528,7 @@ bool MainWindow::eventFilter(QObject* obj, QEvent* ev) {
       return true;
     }
   }
-  return false;
+  return QMainWindow::eventFilter(obj, ev);
 }
 
 void MainWindow::closeEvent(QCloseEvent* const event) {
