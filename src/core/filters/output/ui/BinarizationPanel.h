@@ -25,7 +25,7 @@ class BinarizationPanel : public QWidget {
   enum class Edit { Selection, MethodParameter, CommonParameter };
 
  signals:
-  void edited(Edit edit);
+  void edited(output::BinarizationPanel::Edit edit);
 
  private:
   void showMethod();

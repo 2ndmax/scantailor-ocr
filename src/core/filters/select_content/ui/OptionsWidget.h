@@ -67,7 +67,7 @@ class OptionsWidget : public PageOptionsWidget, public UnitsListener, private Ui
 
   void fineTuningChanged(bool checked);
 
-  void detectionOptionsChanged(const DetectionOptions& options);
+  void detectionOptionsChanged(const select_content::DetectionOptions& options);
   void dimensionsChangedLocally(Qt::Orientation axis, double value);
 
  private:

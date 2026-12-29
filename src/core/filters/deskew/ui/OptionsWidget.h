@@ -54,7 +54,7 @@ class OptionsWidget : public PageOptionsWidget, private Ui::OptionsWidget {
 
   void obliqueModeChanged(bool autoMode);
 
-  void detectionChanged(SkewDetection detection);
+  void detectionChanged(deskew::SkewDetection detection);
 
   void showDeskewDialog();
 

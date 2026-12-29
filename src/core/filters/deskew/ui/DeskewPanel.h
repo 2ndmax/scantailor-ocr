@@ -30,7 +30,7 @@ class DeskewPanel : public QWidget {
   void obliqueAngleEdited(double degrees);
   void modeChanged(bool automatic);
   void obliqueModeChanged(bool automatic);
-  void detectionChanged(SkewDetection detection);
+  void detectionChanged(deskew::SkewDetection detection);
 
  private:
   void load(double degrees, AutoManualMode mode, SkewDetection detection, bool autoOblique);

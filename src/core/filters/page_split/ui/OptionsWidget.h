@@ -48,7 +48,7 @@ class OptionsWidget : public PageOptionsWidget, private Ui::OptionsWidget {
 
  private slots:
 
-  void layoutTypeChosen(LayoutType type);
+  void layoutTypeChosen(page_split::LayoutType type);
 
   void showApplyDialog();
 

@@ -31,10 +31,10 @@ class SplitControls : public QObject {
   void setLineMode(AutoManualMode mode);
 
  signals:
-  void layoutModeChanged(LayoutType type);
-  void typeChosen(LayoutType type);
+  void layoutModeChanged(page_split::LayoutType type);
+  void typeChosen(page_split::LayoutType type);
   void lineModeChanged(AutoManualMode mode);
-  void methodChanged(SplitDetectionMethod method);
+  void methodChanged(page_split::SplitDetectionMethod method);
   void orderChanged(Qt::LayoutDirection direction);
 
  private:

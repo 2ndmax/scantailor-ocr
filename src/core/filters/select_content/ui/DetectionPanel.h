@@ -35,7 +35,7 @@ class DetectionPanel : public QWidget {
   void pageModeChanged(AutoManualMode mode);
   void contentModeChanged(AutoManualMode mode);
   void fineTuningChanged(bool enabled);
-  void detectionOptionsChanged(const DetectionOptions& options);
+  void detectionOptionsChanged(const select_content::DetectionOptions& options);
   void dimensionChanged(Qt::Orientation axis, double value);
 
  private:

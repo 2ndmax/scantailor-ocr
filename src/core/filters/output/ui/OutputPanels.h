@@ -40,7 +40,7 @@ class ColorModePanel : public QWidget {
   ColorMode mode() const;
 
  signals:
-  void modeChanged(ColorMode mode);
+  void modeChanged(output::ColorMode mode);
   void illuminationEdited();
   void grayscaleChanged(bool on);
 
