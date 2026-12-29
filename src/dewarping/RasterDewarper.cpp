@@ -26,10 +26,10 @@ using MixingWeight = uint64_t;
 template <typename ColorMixer, typename PixelType>
 void areaMapGeneratrix(const PixelType* const srcData,
                        const QSize srcSize,
-                       const int srcStride,
+                       const qsizetype srcStride,
                        PixelType* pDst,
                        const QSize dstSize,
-                       const int dstStride,
+                       const qsizetype dstStride,
                        const PixelType bgColor,
                        const std::vector<Vec2f>& prevGridColumn,
                        const std::vector<Vec2f>& nextGridColumn) {
@@ -99,10 +99,10 @@ void areaMapGeneratrix(const PixelType* const srcData,
 template <typename ColorMixer, typename PixelType>
 void dewarpGeneric(const PixelType* const srcData,
                    const QSize srcSize,
-                   const int srcStride,
+                   const qsizetype srcStride,
                    PixelType* const dstData,
                    const QSize dstSize,
-                   const int dstStride,
+                   const qsizetype dstStride,
                    const CylindricalSurfaceDewarper& distortionModel,
                    const QRectF& modelDomain,
                    const PixelType bgColor) {

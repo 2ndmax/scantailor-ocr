@@ -856,19 +856,19 @@ QImage TopBottomEdgeTracer::visualizePaths(const QImage& background,
                                            const std::vector<QPoint>& pathEndpoints) {
   QImage canvas(background.convertToFormat(QImage::Format_RGB32));
   auto* const canvasData = (uint32_t*) canvas.bits();
-  const int canvasStride = canvas.bytesPerLine() / 4;
+  const qsizetype canvasStride = canvas.bytesPerLine() / 4;
 
   const int gridStride = grid.stride();
   const GridNode* const gridData = grid.data();
 
-  const int nbh_canvas_offsets[8] = {-canvasStride - 1, -canvasStride, -canvasStride + 1, -1, +1,
-                                     +canvasStride - 1, +canvasStride, +canvasStride + 1};
+  const qsizetype nbh_canvas_offsets[8] = {-canvasStride - 1, -canvasStride, -canvasStride + 1, -1, +1,
+                                           +canvasStride - 1, +canvasStride, +canvasStride + 1};
   const int nbh_grid_offsets[8]
       = {-gridStride - 1, -gridStride, -gridStride + 1, -1, +1, +gridStride - 1, +gridStride, +gridStride + 1};
 
   for (const QPoint pathEndpoint : pathEndpoints) {
     int gridOffset = pathEndpoint.x() + pathEndpoint.y() * gridStride;
-    int canvasOffset = pathEndpoint.x() + pathEndpoint.y() * canvasStride;
+    qsizetype canvasOffset = pathEndpoint.x() + pathEndpoint.y() * canvasStride;
     while (true) {
       const GridNode* node = gridData + gridOffset;
       canvasData[canvasOffset] = 0x00ff0000;
@@ -897,7 +897,7 @@ QImage TopBottomEdgeTracer::visualizePaths(const QImage& background,
                                            const std::pair<QLineF, QLineF>& bounds) {
   QImage canvas(background.convertToFormat(QImage::Format_RGB32));
   auto* const canvasData = (uint32_t*) canvas.bits();
-  const int canvasStride = canvas.bytesPerLine() / 4;
+  const qsizetype canvasStride = canvas.bytesPerLine() / 4;
 
   for (const std::vector<QPoint>& path : paths) {
     for (QPoint pt : path) {

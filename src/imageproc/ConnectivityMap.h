@@ -35,7 +35,7 @@ QImage visualizeLabels(const QSize size, const uint32_t bgRgba, ReadLabel readLa
   QImage dst = badAllocIfNull(QImage(size, QImage::Format_ARGB32));
   dst.fill(bgRgba);
   auto* dstLine = reinterpret_cast<uint32_t*>(dst.bits());
-  const int dstStride = dst.bytesPerLine() / static_cast<int>(sizeof(uint32_t));
+  const qsizetype dstStride = dst.bytesPerLine() / static_cast<qsizetype>(sizeof(uint32_t));
   for (int y = 0; y < height; ++y, dstLine += dstStride) {
     for (int x = 0; x < width; ++x) {
       const uint32_t val = readLabel(x, y);

@@ -49,11 +49,11 @@ void adjustBrightness(QImage& rgbImage, const QImage& brightness, const double w
   // Detach rgbImage and extract raw pointers/strides before parallelFor so workers
   // never call mutating Qt methods.
   auto* const rgbData = reinterpret_cast<uint32_t*>(rgbImage.bits());
-  const int rgbBpl = rgbImage.bytesPerLine();
-  const int rgbWpl = rgbBpl / 4;
+  const qsizetype rgbBpl = rgbImage.bytesPerLine();
+  const qsizetype rgbWpl = rgbBpl / 4;
 
   const uint8_t* const brData = brightness.constBits();
-  const int brBpl = brightness.bytesPerLine();
+  const qsizetype brBpl = brightness.bytesPerLine();
 
   const auto processRows = [&](const int yBegin, const int yEnd) {
     uint32_t* rgbLine = rgbData + static_cast<std::ptrdiff_t>(yBegin) * rgbWpl;

@@ -80,7 +80,7 @@ QImage visualizeGridOverlay(const Grid<Node>& grid,
 
   QImage overlay(width, height, QImage::Format_ARGB32_Premultiplied);
   auto* overlayLine = reinterpret_cast<uint32_t*>(overlay.bits());
-  const int overlayStride = overlay.bytesPerLine() / 4;
+  const qsizetype overlayStride = overlay.bytesPerLine() / 4;
 
   gridLine = grid.data();
   for (int y = 0; y < height; ++y) {

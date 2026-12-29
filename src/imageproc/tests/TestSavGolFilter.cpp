@@ -106,7 +106,7 @@ void requireGrayImagesIdentical(const QImage& a, const QImage& b) {
   }
 }
 
-void convolveSerial(const SavGolKernel& kernel, uint8_t* dst, const uint8_t* srcTopLeft, const int srcBpl) {
+void convolveSerial(const SavGolKernel& kernel, uint8_t* dst, const uint8_t* srcTopLeft, const qsizetype srcBpl) {
   const float* pKernel = kernel.data();
   float sum = 0.5;
   const int w = kernel.width();
@@ -144,7 +144,7 @@ QImage referenceSavGolFilterSerial(const QImage& input,
   const int kRight = kw - kLeft - 1;
 
   const uint8_t* const srcData = src.bits();
-  const int srcBpl = src.bytesPerLine();
+  const qsizetype srcBpl = src.bytesPerLine();
 
   QImage dst(width, height, QImage::Format_Indexed8);
   dst.setColorTable(createGrayscalePalette());
@@ -153,7 +153,7 @@ QImage referenceSavGolFilterSerial(const QImage& input,
   }
 
   uint8_t* const dstData = dst.bits();
-  const int dstBpl = dst.bytesPerLine();
+  const qsizetype dstBpl = dst.bytesPerLine();
 
   const uint8_t* srcLine = srcData;
   uint8_t* dstLine = dstData;

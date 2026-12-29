@@ -88,7 +88,7 @@ void ColorPickupInteraction::takeColor() {
   const int sqdistThreshold = xCenter * yCenter;
   // The image was converted to Format_RGB32 above: 4 bytes per pixel, lines aligned to 4 bytes.
   const uint32_t* line = (uint32_t*) image.bits();
-  const int stride = image.bytesPerLine() / 4;
+  const qsizetype stride = image.bytesPerLine() / 4;
 
   // We are going to take a median color using the bit-mixing technique.
   std::vector<uint32_t> bitmixedColors;

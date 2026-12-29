@@ -23,11 +23,11 @@ class Kernel : public SavGolKernel {
   Kernel(const QSize& size, const QPoint& origin, int horDegree, int vertDegree)
       : SavGolKernel(size, origin, horDegree, vertDegree) {}
 
-  void convolve(uint8_t* dst, const uint8_t* srcTopLeft, int srcBpl) const;
+  void convolve(uint8_t* dst, const uint8_t* srcTopLeft, qsizetype srcBpl) const;
 };
 
 
-inline void Kernel::convolve(uint8_t* dst, const uint8_t* srcTopLeft, int srcBpl) const {
+inline void Kernel::convolve(uint8_t* dst, const uint8_t* srcTopLeft, qsizetype srcBpl) const {
   const float* pKernel = data();
   float sum = 0.5;  // For rounding purposes.
   const int w = width();
@@ -87,7 +87,7 @@ QImage savGolFilterGrayToGray(const QImage& src, const QSize& windowSize, const 
   const int kRight = kw - kLeft - 1;
 
   const uint8_t* const srcData = src.bits();
-  const int srcBpl = src.bytesPerLine();
+  const qsizetype srcBpl = src.bytesPerLine();
 
   QImage dst(width, height, QImage::Format_Indexed8);
   dst.setColorTable(createGrayscalePalette());
@@ -96,7 +96,7 @@ QImage savGolFilterGrayToGray(const QImage& src, const QSize& windowSize, const 
   }
 
   uint8_t* const dstData = dst.bits();
-  const int dstBpl = dst.bytesPerLine();
+  const qsizetype dstBpl = dst.bytesPerLine();
   // Top-left corner.
   const uint8_t* srcLine = srcData;
   uint8_t* dstLine = dstData;

@@ -151,8 +151,8 @@ void overlay(QImage& image,
              Copy copy) {
   auto* dst = reinterpret_cast<Dest*>(image.bits());
   const auto* src = reinterpret_cast<const Src*>(foreground.constBits());
-  const int dstStride = image.bytesPerLine() / sizeof(Dest);
-  const int srcStride = foreground.bytesPerLine() / sizeof(Src);
+  const qsizetype dstStride = image.bytesPerLine() / static_cast<qsizetype>(sizeof(Dest));
+  const qsizetype srcStride = foreground.bytesPerLine() / static_cast<qsizetype>(sizeof(Src));
   const int width = image.width();
   const int height = image.height();
   for (int y = 0; y < height; ++y) {
@@ -266,7 +266,7 @@ void combineColor(QImage& image,
 template <bool Invert, typename Pixel>
 void fillBits(QImage& image, const BinaryImage& bits, Pixel value) {
   auto* dst = reinterpret_cast<Pixel*>(image.bits());
-  const int stride = image.bytesPerLine() / sizeof(Pixel);
+  const qsizetype stride = image.bytesPerLine() / static_cast<qsizetype>(sizeof(Pixel));
   const uint32_t* row = bits.data();
   const int width = image.width();
   const int height = image.height();
@@ -298,7 +298,7 @@ void fillBinary(QImage& image, const BinaryImage& bits, QRgb color) {
 template <typename Pixel>
 void overlayMono(QImage& image, const BinaryImage& foreground, const BinaryImage& mask, Pixel black, Pixel white) {
   auto* dst = reinterpret_cast<Pixel*>(image.bits());
-  const int stride = image.bytesPerLine() / sizeof(Pixel);
+  const qsizetype stride = image.bytesPerLine() / static_cast<qsizetype>(sizeof(Pixel));
   const uint32_t* src = foreground.data();
   const uint32_t* selection = mask.data();
   const int width = image.width();

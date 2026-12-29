@@ -103,9 +103,9 @@ QImage makeDeterministicBrightnessImage(const int width, const int height, const
 
 void referenceAdjustBrightnessSerial(QImage& rgbImage, const QImage& brightness, const double wr, const double wb) {
   auto* rgbLine = reinterpret_cast<uint32_t*>(rgbImage.bits());
-  const int rgbWpl = rgbImage.bytesPerLine() / 4;
+  const qsizetype rgbWpl = rgbImage.bytesPerLine() / 4;
   const uint8_t* brLine = brightness.constBits();
-  const int brBpl = brightness.bytesPerLine();
+  const qsizetype brBpl = brightness.bytesPerLine();
   const int width = rgbImage.width();
   const int height = rgbImage.height();
   const double wg = 1.0 - wr - wb;

@@ -30,10 +30,10 @@ QSizeF calcSrcUnitSize(const QTransform& xform, const QSizeF& min) {
 
 template <typename StorageUnit, typename Mixer>
 static void transformGeneric(const StorageUnit* const srcData,
-                             const int srcStride,
+                             const qsizetype srcStride,
                              const QSize srcSize,
                              StorageUnit* const dstData,
-                             const int dstStride,
+                             const qsizetype dstStride,
                              const QTransform& xform,
                              const QRect& dstRect,
                              const StorageUnit outsideColor,

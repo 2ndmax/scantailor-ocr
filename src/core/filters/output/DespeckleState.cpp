@@ -66,7 +66,7 @@ QImage DespeckleState::overlaySpeckles(const QImage& mixed, const imageproc::Bin
   }
 
   auto* resultLine = (uint32_t*) result.bits();
-  const int resultStride = result.bytesPerLine() / 4;
+  const qsizetype resultStride = result.bytesPerLine() / 4;
 
   const uint32_t* specklesLine = speckles.data();
   const int specklesStride = speckles.wordsPerLine();
@@ -96,7 +96,7 @@ BinaryImage DespeckleState::extractBW(const QImage& mixed) {
   BinaryImage result(mixed.size(), WHITE);
 
   const auto* mixedLine = (const uint32_t*) mixed.bits();
-  const int mixedStride = mixed.bytesPerLine() / 4;
+  const qsizetype mixedStride = mixed.bytesPerLine() / 4;
 
   uint32_t* resultLine = result.data();
   const int resultStride = result.wordsPerLine();

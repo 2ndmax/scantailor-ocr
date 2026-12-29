@@ -45,7 +45,7 @@ void DespeckleVisualization::colorizeSpeckles(QImage& image, const imageproc::Bi
   const int w = image.width();
   const int h = image.height();
   auto* imageLine = (uint32_t*) image.bits();
-  const int imageStride = image.bytesPerLine() / 4;
+  const qsizetype imageStride = image.bytesPerLine() / 4;
 
   const SEDM sedm(speckles, SEDM::DIST_TO_BLACK, SEDM::DIST_TO_NO_BORDERS);
   const uint32_t* sedmLine = sedm.data();

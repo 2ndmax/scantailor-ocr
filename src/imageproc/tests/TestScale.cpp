@@ -32,8 +32,8 @@ static bool fuzzyCompare(const QImage& img1, const QImage& img2) {
   const int height = img1.height();
   const uint8_t* line1 = img1.bits();
   const uint8_t* line2 = img2.bits();
-  const int line1Bpl = img1.bytesPerLine();
-  const int line2Bpl = img2.bytesPerLine();
+  const qsizetype line1Bpl = img1.bytesPerLine();
+  const qsizetype line2Bpl = img2.bytesPerLine();
 
   for (int y = 0; y < height; ++y) {
     for (int x = 0; x < width; ++x) {

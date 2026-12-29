@@ -64,7 +64,7 @@ uint8_t reserveBlackAndWhite(uint8_t color) {
 template <typename PixelType, typename Fn>
 void forEachMaskedPixel(QImage& image, const BinaryImage& mask, const bool matchBlack, Fn&& fn) {
   auto* imageLine = reinterpret_cast<PixelType*>(image.bits());
-  const int imageStride = image.bytesPerLine() / static_cast<int>(sizeof(PixelType));
+  const qsizetype imageStride = image.bytesPerLine() / static_cast<qsizetype>(sizeof(PixelType));
   const uint32_t* maskLine = mask.data();
   const int maskStride = mask.wordsPerLine();
   const int width = image.width();

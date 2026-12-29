@@ -15,7 +15,7 @@ namespace imageproc {
 // Keep 64-bit weights: a single output pixel can cover hundreds of source rows and columns.
 template <typename Mixer, typename StorageUnit>
 inline StorageUnit sampleArea(const StorageUnit* srcData,
-                              int srcStride,
+                              qsizetype srcStride,
                               int sw,
                               int sh,
                               int src32Left,

@@ -26,8 +26,8 @@ static QImage monoToGrayscale(const QImage& src, const bool msb) {
 
   const uint8_t* srcLine = src.bits();
   uint8_t* dstLine = dst.bits();
-  const int srcBpl = src.bytesPerLine();
-  const int dstBpl = dst.bytesPerLine();
+  const qsizetype srcBpl = src.bytesPerLine();
+  const qsizetype dstBpl = dst.bytesPerLine();
 
   uint8_t bin2gray[2] = {0, 0xff};
   if ((src.colorCount() >= 2) && (qGray(src.color(0)) > qGray(src.color(1)))) {
@@ -83,7 +83,7 @@ static QImage anyToGrayscale(const QImage& src) {
   }
 
   uint8_t* dstLine = dst.bits();
-  const int dstBpl = dst.bytesPerLine();
+  const qsizetype dstBpl = dst.bytesPerLine();
   const bool directAccess = hasDirectRgbAccess(src);
   const bool directRgb888 = (src.format() == QImage::Format_RGB888);
   const bool directIndexed8 = (src.format() == QImage::Format_Indexed8);
@@ -91,7 +91,7 @@ static QImage anyToGrayscale(const QImage& src) {
   uint8_t indexedLut[256]{};
   if (directIndexed8) {
     const QVector<QRgb> table = src.colorTable();
-    const int count = std::min<int>(256, table.size());
+    const qsizetype count = std::min<qsizetype>(256, table.size());
     for (int i = 0; i < count; ++i) {
       indexedLut[i] = static_cast<uint8_t>(qGray(table[i]));
     }
@@ -268,7 +268,7 @@ unsigned char darkestGrayLevel(const QImage& image) {
   const int height = gray.height();
 
   const unsigned char* line = gray.bits();
-  const int bpl = gray.bytesPerLine();
+  const qsizetype bpl = gray.bytesPerLine();
 
   unsigned char darkest = 0xff;
 
@@ -332,7 +332,7 @@ GrayscaleHistogram::GrayscaleHistogram(const QImage& img, const BinaryImage& mas
 void GrayscaleHistogram::fromMonoImage(const QImage& img) {
   const int w = img.width();
   const int h = img.height();
-  const int bpl = img.bytesPerLine();
+  const qsizetype bpl = img.bytesPerLine();
   const int lastByteIdx = (w - 1) >> 3;
   const int lastByteUnusedBits = (((lastByteIdx + 1) << 3) - w);
   auto lastByteMask = static_cast<uint8_t>(0xFF);
@@ -369,7 +369,7 @@ void GrayscaleHistogram::fromMonoImage(const QImage& img) {
 void GrayscaleHistogram::fromMonoMSBImage(const QImage& img, const BinaryImage& mask) {
   const int w = img.width();
   const int h = img.height();
-  const int wpl = img.bytesPerLine() >> 2;
+  const qsizetype wpl = img.bytesPerLine() >> 2;
   const int lastWordIdx = (w - 1) >> 5;
   const int lastWordUnusedBits = (((lastWordIdx + 1) << 5) - w);
   uint32_t lastWordMask = ~uint32_t(0) << lastWordUnusedBits;
@@ -409,7 +409,7 @@ void GrayscaleHistogram::fromMonoMSBImage(const QImage& img, const BinaryImage& 
 void GrayscaleHistogram::fromGrayscaleImage(const QImage& img) {
   const int w = img.width();
   const int h = img.height();
-  const int bpl = img.bytesPerLine();
+  const qsizetype bpl = img.bytesPerLine();
   const uint8_t* line = img.bits();
 
   for (int y = 0; y < h; ++y, line += bpl) {
@@ -422,7 +422,7 @@ void GrayscaleHistogram::fromGrayscaleImage(const QImage& img) {
 void GrayscaleHistogram::fromGrayscaleImage(const QImage& img, const BinaryImage& mask) {
   const int w = img.width();
   const int h = img.height();
-  const int bpl = img.bytesPerLine();
+  const qsizetype bpl = img.bytesPerLine();
   const uint8_t* line = img.bits();
   const uint32_t* maskLine = mask.data();
   const int maskWpl = mask.wordsPerLine();

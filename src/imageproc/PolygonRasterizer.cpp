@@ -98,7 +98,7 @@ class PolygonRasterizer::Rasterizer {
 
  private:
   template <typename LinePtr, typename FillSpan>
-  void fillLines(LinePtr line, int stride, FillSpan fillSpan) const;
+  void fillLines(LinePtr line, qsizetype stride, FillSpan fillSpan) const;
 
   void prepareEdges();
 
@@ -295,7 +295,7 @@ void PolygonRasterizer::Rasterizer::prepareEdges() {
 }  // PolygonRasterizer::Rasterizer::prepareEdges
 
 template <typename LinePtr, typename FillSpan>
-void PolygonRasterizer::Rasterizer::fillLines(LinePtr line, const int stride, FillSpan fillSpan) const {
+void PolygonRasterizer::Rasterizer::fillLines(LinePtr line, const qsizetype stride, FillSpan fillSpan) const {
   std::vector<EdgeComponent> edgesForLine;
   using EdgeIter = std::vector<EdgeComponent>::const_iterator;
 

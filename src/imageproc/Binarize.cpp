@@ -40,7 +40,7 @@ BinaryImage thresholdWindows(const QImage& gray, const Windows& windows, Formula
   BinaryImage result(gray.size());
   const uint8_t* input = gray.constBits();
   uint32_t* output = result.data();
-  const int stride = gray.bytesPerLine();
+  const qsizetype stride = gray.bytesPerLine();
   const int words = result.wordsPerLine();
   const int remaining = gray.width() & 31;
   uint32_t word = 0;
@@ -65,7 +65,7 @@ BinaryImage thresholdWindows(const QImage& gray, const Windows& windows, Formula
 
 uint32_t minGrayLevelOf(const QImage& gray) {
   const uint8_t* grayLine = gray.constBits();
-  const int grayBpl = gray.bytesPerLine();
+  const qsizetype grayBpl = gray.bytesPerLine();
 
   uint8_t minGrayLevel = 255;
   for (int y = 0; y < gray.height(); ++y) {
@@ -184,7 +184,7 @@ BinaryImage binarizeFox(const QImage& src,
     return di / (256.0 - di);
   };
   const uint8_t* line = gray.constBits();
-  const int stride = gray.bytesPerLine();
+  const qsizetype stride = gray.bytesPerLine();
   double maxDeviation = 0.0;
   windows.forEachPixel([&](int x, double mean) { maxDeviation = std::max(maxDeviation, contrast(line[x], mean)); },
                        [&] { line += stride; });
@@ -225,7 +225,7 @@ BinaryImage binarizeWindow(const QImage& src,
   const int h = gray.height();
 
   const uint8_t* grayLine = gray.bits();
-  const int grayBpl = gray.bytesPerLine();
+  const qsizetype grayBpl = gray.bytesPerLine();
 
   const auto windows = localStats<GrayWindowDeviations>(gray, windowSize);
 
@@ -298,8 +298,8 @@ BinaryImage binarizeGrad(const QImage& src,
   if (gmean.isNull()) {
     return BinaryImage();
   }
-  const int grayBpl = gray.bytesPerLine();
-  const int gmeanBpl = gmean.bytesPerLine();
+  const qsizetype grayBpl = gray.bytesPerLine();
+  const qsizetype gmeanBpl = gmean.bytesPerLine();
   const uint8_t* grayLine = gray.constBits();
   uint8_t* gmeanLine = gmean.bits();
   double sumG = 0.0, sumGI = 0.0;
@@ -345,7 +345,7 @@ BinaryImage binarizeEdgeDiv(const QImage& src,
   }
   // bits() may make a copy of the pixels with another line length, so it goes first.
   uint8_t* grayLine = gray.bits();
-  const int grayBpl = gray.bytesPerLine();
+  const qsizetype grayBpl = gray.bytesPerLine();
 
   // The window sums come from the original image; the loop below replaces its pixels one by one.
   const auto windows = localStats<GrayWindowMeans>(gray, windowSize);

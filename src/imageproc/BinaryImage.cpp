@@ -453,7 +453,7 @@ QImage BinaryImage::toQImage() const {
   dst.setColorCount(2);
   dst.setColor(0, 0xffffffff);
   dst.setColor(1, 0xff000000);
-  const int dstWpl = dst.bytesPerLine() / 4;
+  const qsizetype dstWpl = dst.bytesPerLine() / 4;
   auto* dstLine = (uint32_t*) dst.bits();
   const uint32_t* srcLine = data();
   const int srcWpl = m_wpl;
@@ -489,7 +489,7 @@ QImage BinaryImage::toAlphaMask(const QColor& color) const {
   badAllocIfNull(dst);
   assert(dst.bytesPerLine() % 4 == 0);
 
-  const int dstStride = dst.bytesPerLine() / 4;
+  const qsizetype dstStride = dst.bytesPerLine() / 4;
   auto* dstLine = (uint32_t*) dst.bits();
 
   const uint32_t* srcLine = data();
@@ -562,7 +562,7 @@ BinaryImage fromMono(const QImage& image, const QRect& rect) {
   const int height = rect.height();
 
   assert(image.bytesPerLine() % 4 == 0);
-  const int srcWpl = image.bytesPerLine() / 4;
+  const qsizetype srcWpl = image.bytesPerLine() / 4;
   const auto* srcLine = (const uint32_t*) image.bits();
   srcLine += rect.top() * srcWpl;
   srcLine += rect.left() >> 5;

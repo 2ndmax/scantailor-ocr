@@ -122,7 +122,7 @@ QImage HoughLineDetector::visualizeHoughSpace(const unsigned lowerBound) const {
   }
 
   unsigned char* intensityLine = intensity.bits();
-  const int intensityBpl = intensity.bytesPerLine();
+  const qsizetype intensityBpl = intensity.bytesPerLine();
   histLine = &m_histogram[0];
   for (int y = 0; y < m_histHeight; ++y) {
     for (int x = 0; x < m_histWidth; ++x) {

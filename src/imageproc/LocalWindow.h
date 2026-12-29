@@ -141,7 +141,7 @@ class GrayLevelSums {
 class GrayWindowMeans {
  public:
   GrayWindowMeans(const uint8_t* grayLine,
-                  const int bytesPerLine,
+                  const qsizetype bytesPerLine,
                   const int width,
                   const int height,
                   const LocalWindow& window)
@@ -182,7 +182,7 @@ class GrayWindowMeans {
 class GrayWindowDeviations {
  public:
   GrayWindowDeviations(const uint8_t* grayLine,
-                       const int bytesPerLine,
+                       const qsizetype bytesPerLine,
                        const int width,
                        const int height,
                        const LocalWindow& window)

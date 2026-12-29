@@ -41,7 +41,7 @@ QVector<QRgb> paletteFromRgb(const QImage& image) {
   const int height = image.height();
 
   const auto* imgLine = reinterpret_cast<const uint32_t*>(image.bits());
-  const int imgStride = image.bytesPerLine() / static_cast<int>(sizeof(uint32_t));
+  const qsizetype imgStride = image.bytesPerLine() / static_cast<qsizetype>(sizeof(uint32_t));
 
   for (int y = 0; y < height; ++y) {
     for (int x = 0; x < width; ++x) {
@@ -93,10 +93,10 @@ QImage Posterizer::convertToIndexed(const QImage& image, const QVector<QRgb>& pa
   const int height = image.height();
 
   const auto* imgLine = reinterpret_cast<const uint32_t*>(image.bits());
-  const int imgStride = image.bytesPerLine() / static_cast<int>(sizeof(uint32_t));
+  const qsizetype imgStride = image.bytesPerLine() / static_cast<qsizetype>(sizeof(uint32_t));
 
   uint8_t* dstLine = dst.bits();
-  const int dstStride = dst.bytesPerLine();
+  const qsizetype dstStride = dst.bytesPerLine();
 
   std::unordered_map<uint32_t, uint8_t> colorToIndex;
   for (int i = 0; i < palette.size(); ++i) {
@@ -128,7 +128,7 @@ std::unordered_map<uint32_t, int> paletteFromIndexedWithStatistics(const QImage&
   const int height = image.height();
 
   const uint8_t* imgLine = image.bits();
-  const int imgStride = image.bytesPerLine();
+  const qsizetype imgStride = image.bytesPerLine();
 
   QVector<QRgb> colorTable = image.colorTable();
 
@@ -153,7 +153,7 @@ std::unordered_map<uint32_t, int> paletteFromRgbWithStatistics(const QImage& ima
   const int height = image.height();
 
   const auto* imgLine = reinterpret_cast<const uint32_t*>(image.bits());
-  const int imgStride = image.bytesPerLine() / static_cast<int>(sizeof(uint32_t));
+  const qsizetype imgStride = image.bytesPerLine() / static_cast<qsizetype>(sizeof(uint32_t));
 
   for (int y = 0; y < height; ++y) {
     for (int x = 0; x < width; ++x) {
@@ -181,7 +181,7 @@ void remapColorsInIndexedImage(QImage& image, const std::unordered_map<uint32_t,
     const int height = image.height();
 
     uint8_t* imgLine = image.bits();
-    const int imgStride = image.bytesPerLine();
+    const qsizetype imgStride = image.bytesPerLine();
 
     QVector<QRgb> colorTable = image.colorTable();
 
@@ -212,7 +212,7 @@ void remapColorsInRgbImage(QImage& image, const std::unordered_map<uint32_t, uin
   const int height = image.height();
 
   auto* imgLine = reinterpret_cast<uint32_t*>(image.bits());
-  const int imgStride = image.bytesPerLine() / static_cast<int>(sizeof(uint32_t));
+  const qsizetype imgStride = image.bytesPerLine() / static_cast<qsizetype>(sizeof(uint32_t));
 
   for (int y = 0; y < height; ++y) {
     for (int x = 0; x < width; ++x) {
