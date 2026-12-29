@@ -101,6 +101,7 @@ struct Settings::PageIndex {
   const Params& modify(const PageId& id, Modifier change) {
     const auto it = items.find(id);
     if (it != items.end()) {
+      // Only PageId is unique. Changing params cannot cause a key collision and erase this item.
       items.modify(it, [&](Item& item) { change(item.params); });
       return it->params;
     }

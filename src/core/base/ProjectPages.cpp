@@ -349,6 +349,7 @@ std::vector<ImageFileInfo> ProjectPages::toImageFileInfo() const {
 
     for (const ImageDesc& image : m_images) {
       const File file(image.id.filePath());
+      // The only unique key is the file name. A duplicate returns the existing file's iterator.
       const auto it = files.insert(file).first;
       files.modify(it, [&image](File& f) {
         f.metadata.push_back(image.metadata);
