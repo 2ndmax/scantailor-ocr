@@ -14,6 +14,7 @@ set(sources
     TestTransform.cpp
     TestMaxWhitespaceFinder.cpp
     TestMorphology.cpp
+    TestMorphologyParallel.cpp
     TestBinarize.cpp
     TestPolygonRasterizer.cpp
     TestPolygonUtils.cpp
