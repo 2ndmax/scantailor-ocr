@@ -142,8 +142,8 @@ void grayBGtoMap(GrayImage const& src, GrayImage& background, float const q, flo
     return;
   }
 
-  float const d = ((float) sum_diff) / sum_contour;
-  float const b = ((float) sum_bg) / (src_size - sum_contour);
+  float const d = static_cast<float>(sum_diff) / static_cast<float>(sum_contour);
+  float const b = static_cast<float>(sum_bg) / static_cast<float>(src_size - sum_contour);
 
   float const qd = q * d;
   float const threshold_scale = qd * p;
@@ -254,7 +254,7 @@ GrayImage grayMScaleMap(GrayImage const& src, int const radius, float const coef
     cnth = (h + blsz - 1) / blsz;
     cntw = (w + blsz - 1) / blsz;
     maskbl = blsz;
-    maskover = (unsigned int) (kover * maskbl);
+    maskover = static_cast<unsigned int>(kover * static_cast<float>(maskbl));
     for (i = 0; i < cnth; i++) {
       int y0 = i * maskbl;
       int y1 = y0 + maskover;
@@ -312,7 +312,8 @@ void grayWienerInPlace(GrayImage& src, int const radius, float const noise_sigma
     unsigned char* src_line = src.data();
     int const src_stride = src.stride();
 
-    GrayImage gmean = gaussBlur(src, radius, radius);
+    const auto sigma = static_cast<float>(radius);
+    GrayImage gmean = gaussBlur(src, sigma, sigma);
     if (gmean.isNull()) {
       return;
     }
@@ -364,7 +365,8 @@ void grayRobustInPlace(GrayImage& src, int const radius, float const coef) {
     unsigned char* src_line = src.data();
     int const src_stride = src.stride();
 
-    GrayImage gmean = gaussBlur(src, radius, radius);
+    const auto sigma = static_cast<float>(radius);
+    GrayImage gmean = gaussBlur(src, sigma, sigma);
     if (gmean.isNull()) {
       return;
     }
@@ -531,7 +533,7 @@ BinaryImage binarizeGatos(const GrayImage& src, int windowSize, double k, int de
       0);
   GrayImage background = binarizeGatosBG(wiener, niblack, radius);
   constexpr float q = 0.6f;
-  grayBGtoMap(wiener, background, q - (1.0f - q) * delta * 0.02f, 0.2f);
+  grayBGtoMap(wiener, background, q - (1.0f - q) * static_cast<float>(delta) * 0.02f, 0.2f);
   return binarizeFromMap(wiener, background, 0);
 }
 

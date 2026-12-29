@@ -211,14 +211,14 @@ struct InterpolationSample {
 };
 
 constexpr InterpolationSample interpolationSample(const int pos, const int factor, const int size) {
-  const float coord = std::max((pos + 0.5f) / factor - 0.5f, 0.0f);
+  const float coord = std::max((static_cast<float>(pos) + 0.5f) / static_cast<float>(factor) - 0.5f, 0.0f);
   // Above 2^24, converting the last valid index to float can round it past the end.
   const int last = size - 1;
   if (static_cast<double>(coord) >= last) {
     return {last, last, 0.0f};
   }
   const int first = static_cast<int>(coord);
-  return {first, first + 1, coord - first};
+  return {first, first + 1, coord - static_cast<float>(first)};
 }
 
 static_assert(interpolationSample(33554439, 2, 16777220).first == 16777219);

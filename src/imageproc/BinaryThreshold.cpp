@@ -182,7 +182,7 @@ BinaryThreshold BinaryThreshold::mokjiThreshold(const QImage& image,
     return BinaryThreshold(128);
   }
 
-  const double threshold = 0.5 * nominator / denominator;
+  const double threshold = 0.5 * static_cast<double>(nominator) / static_cast<double>(denominator);
   return BinaryThreshold((int) (threshold + 0.5));
 }  // BinaryThreshold::mokjiThreshold
 }  // namespace imageproc

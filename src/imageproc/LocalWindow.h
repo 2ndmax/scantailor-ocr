@@ -206,7 +206,7 @@ class GrayWindowDeviations {
         m_window, m_width, m_height,
         [&](const int x, const QRect& rect, const int area) {
           const double windowSum = m_sums.sum(rect);
-          const double windowSquareSum = m_squareSums.sum(rect);
+          const double windowSquareSum = static_cast<double>(m_squareSums.sum(rect));
           const double rArea = 1.0 / area;
           const double mean = windowSum * rArea;
           const double squareMean = windowSquareSum * rArea;

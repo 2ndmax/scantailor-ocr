@@ -63,7 +63,7 @@ BinaryImage thresholdWindows(const QImage& gray, const Windows& windows, Formula
   return result;
 }
 
-uint32_t minGrayLevelOf(const QImage& gray) {
+uint8_t minGrayLevelOf(const QImage& gray) {
   const uint8_t* grayLine = gray.constBits();
   const qsizetype grayBpl = gray.bytesPerLine();
 
@@ -122,7 +122,7 @@ BinaryImage binarizeWolf(const QImage& src,
   const int w = gray.width();
   const int h = gray.height();
 
-  const uint32_t minGrayLevel = minGrayLevelOf(gray);
+  const uint8_t minGrayLevel = minGrayLevelOf(gray);
 
   // The multiplication is done in size_t to avoid an int overflow, which
   // would silently allocate buffers that are too small for large images.
@@ -178,7 +178,7 @@ BinaryImage binarizeFox(const QImage& src,
     return BinaryImage();
   }
   const auto windows = localStats<GrayWindowMeans>(gray, windowSize);
-  const uint32_t minGrayLevel = minGrayLevelOf(gray);
+  const uint8_t minGrayLevel = minGrayLevelOf(gray);
   const auto contrast = [](uint8_t pixel, double mean) {
     const double di = pixel - mean;
     return di / (256.0 - di);
@@ -243,7 +243,8 @@ BinaryImage binarizeWindow(const QImage& src,
   if (areaFull <= 0) {
     return BinaryImage();  // no pixels to average, same result as for a null image
   }
-  const uint64_t meanFull = sumFull / static_cast<uint64_t>(areaFull);
+  // The threshold uses the truncated whole-image mean.
+  const double meanFull = static_cast<double>(sumFull / static_cast<uint64_t>(areaFull));
   double deviationMax = 0.0;
   double deviationMin = 256.0;
   const double coefw = k * 3.0;  // translate from Wolf to Window coef.
