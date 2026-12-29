@@ -419,6 +419,11 @@ Memcheck reports definite, indirect and possible leaks in the XML files under
 lists test programs with nonzero exit codes under "Timed out or failed" in
 `findings.md`, even when the command failed before writing XML.
 
+The first technical failure takes precedence over exit code 42 across parallel
+suites and test programs. The console names missing XML reports and reports
+without a `FINISHED` marker. In either case the script returns 1 if the process
+reported only success or findings. Counts from incomplete runs are partial.
+
 The first counter identifies the current test program. For Boost, `Cases` counts finished
 test cases. The latest start or finish appears alongside it. Parallel runs also show
 completed suites. For example, `Suites 42/76 | Cases 318/594` means 42 suites have ended
