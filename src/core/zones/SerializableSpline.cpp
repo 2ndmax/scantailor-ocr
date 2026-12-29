@@ -37,7 +37,7 @@ SerializableSpline::SerializableSpline(const QDomElement& el) {
 // original ScanTailor without a stated reason, and removing it would change the point order of zones in
 // project files and for code that might depend on the direction.
 SerializableSpline::SerializableSpline(const QPolygonF& polygon) {
-  for (int i = polygon.size() - 1; i >= 0; i--) {
+  for (qsizetype i = polygon.size() - 1; i >= 0; i--) {
     m_points.push_back(polygon[i]);
   }
 }

@@ -34,7 +34,7 @@ QString qssConvertPxToEm(const QString& stylesheet, const double base, const int
   static const QRegularExpression pxToEm(R"((\d+(\.\d+)?)px)");
 
   QRegularExpressionMatchIterator iter = pxToEm.globalMatch(stylesheet);
-  int prevIndex = 0;
+  qsizetype prevIndex = 0;
   while (iter.hasNext()) {
     const QRegularExpressionMatch match = iter.next();
     result.append(stylesheet.mid(prevIndex, match.capturedStart() - prevIndex));

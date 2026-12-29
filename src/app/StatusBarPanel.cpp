@@ -87,7 +87,7 @@ void StatusBarPanel::updatePage(int pageNumber, size_t pageCount, const PageId& 
   if (pageId.subPage() != PageId::SINGLE_PAGE) {
     subPageSuffix = (pageId.subPage() == PageId::LEFT_PAGE) ? tr(" [L]") : tr(" [R]");
   }
-  const int nameChars = maxChars - subPageSuffix.size();
+  const qsizetype nameChars = maxChars - subPageSuffix.size();
   if (pageFileInfo.size() > nameChars) {
     pageFileInfo = "..." + pageFileInfo.right(nameChars - 3);
   }

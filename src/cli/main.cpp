@@ -641,7 +641,7 @@ class Cli {
     if (parser.isSet(relinkPrefixOption)) {
       const auto relinkPrefixes = parser.values(relinkPrefixOption);
       for (const QString& entry : relinkPrefixes) {
-        const int eqPos = entry.indexOf(QChar('='));
+        const qsizetype eqPos = entry.indexOf(QChar('='));
         if (eqPos < 0) {
           err << CommandLineRun::tr("Invalid --relink-prefix value \"%1\": expected old=new.").arg(entry) << Qt::endl;
           return CommandLineRun::USAGE_ERROR;

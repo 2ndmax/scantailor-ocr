@@ -234,14 +234,14 @@ PolygonRasterizer::Rasterizer::Rasterizer(const QRect& imageRect,
 }
 
 void PolygonRasterizer::Rasterizer::prepareEdges() {
-  const int numVerts = m_fillPoly.size();
+  const qsizetype numVerts = m_fillPoly.size();
   if (numVerts == 0) {
     return;
   }
 
   // Collect the edges, excluding horizontal and null ones.
   m_edges.reserve(numVerts + 2);
-  for (int i = 0; i < numVerts - 1; ++i) {
+  for (qsizetype i = 0; i < numVerts - 1; ++i) {
     const QPointF from(m_fillPoly[i]);
     const QPointF to(m_fillPoly[i + 1]);
     if (from.y() != to.y()) {

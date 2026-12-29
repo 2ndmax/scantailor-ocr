@@ -105,9 +105,9 @@ double PolygonUtils::roundValue(const double val) {
 std::vector<QLineF> PolygonUtils::extractAndNormalizeEdges(const QPolygonF& poly) {
   std::vector<QLineF> edges;
 
-  const int numEdges = poly.size();
+  const qsizetype numEdges = poly.size();
   if (numEdges > 1) {
-    for (int i = 1; i < numEdges; ++i) {
+    for (qsizetype i = 1; i < numEdges; ++i) {
       maybeAddNormalizedEdge(edges, poly[i - 1], poly[i]);
     }
     maybeAddNormalizedEdge(edges, poly[numEdges - 1], poly[0]);

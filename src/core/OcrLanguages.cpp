@@ -238,7 +238,7 @@ QString OcrLanguages::displayName(const QString& code) {
   }
 
   // Tesseract names languages by ISO 639-2 codes, optionally followed by a script or variant.
-  const int underscore = code.indexOf('_');
+  const qsizetype underscore = code.indexOf('_');
   const QString base = (underscore < 0) ? code : code.left(underscore);
   const QString variant = (underscore < 0) ? QString() : code.mid(underscore + 1);
 
