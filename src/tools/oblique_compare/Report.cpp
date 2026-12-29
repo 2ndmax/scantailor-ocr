@@ -3,11 +3,12 @@
 
 #include "Report.h"
 
-#include <QFile>
 #include <QTextStream>
 #include <algorithm>
 #include <cmath>
 #include <functional>
+
+#include "tools/ToolTextFile.h"
 
 namespace compare {
 
@@ -374,16 +375,6 @@ QString csv(const std::vector<PageResult>& results, const RunInfo& info) {
   return text;
 }
 
-bool writeText(const QString& path, const QString& text, QString* error) {
-  QFile file(path);
-  const QByteArray bytes = text.toUtf8();
-  if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate) || (file.write(bytes) != bytes.size()) || !file.flush()
-      || (file.error() != QFileDevice::NoError)) {
-    *error = QStringLiteral("Cannot write %1: %2").arg(path, file.errorString());
-    return false;
-  }
-  return true;
-}
 }  // namespace
 
 bool writeReport(const QString& outDir,
@@ -391,9 +382,9 @@ bool writeReport(const QString& outDir,
                  const std::vector<CaseImage>& cases,
                  const RunInfo& info,
                  QString* error) {
-  return writeText(outDir + QStringLiteral("/report.html"), html(results, cases, info), error)
-         && writeText(outDir + QStringLiteral("/results.csv"), csv(results, info), error)
-         && writeText(outDir + QStringLiteral("/summary.txt"), textSummary(results, info), error);
+  return tools::writeTextFile(outDir + QStringLiteral("/report.html"), html(results, cases, info), error)
+         && tools::writeTextFile(outDir + QStringLiteral("/results.csv"), csv(results, info), error)
+         && tools::writeTextFile(outDir + QStringLiteral("/summary.txt"), textSummary(results, info), error);
 }
 
 }  // namespace compare

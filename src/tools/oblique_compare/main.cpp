@@ -22,7 +22,6 @@
 #include <ConsoleMain.h>
 #include <Constants.h>
 #include <Dpi.h>
-#include <Dpm.h>
 #include <GrayImage.h>
 #include <ImageLoader.h>
 #include <ImageSizeLimit.h>
@@ -32,7 +31,6 @@
 
 #include <QDir>
 #include <QElapsedTimer>
-#include <QFile>
 #include <QFileInfo>
 #include <QFontInfo>
 #include <QGuiApplication>
@@ -40,18 +38,18 @@
 #include <QTextStream>
 #include <QTransform>
 #include <algorithm>
-#include <atomic>
 #include <cmath>
-#include <exception>
 #include <functional>
 #include <iostream>
 #include <mutex>
-#include <thread>
 
 #include "Methods.h"
 #include "Report.h"
 #include "TestPage.h"
 #include "filters/deskew/Task.h"
+#include "tools/ToolImageDpi.h"
+#include "tools/ToolParallel.h"
+#include "tools/ToolTextFile.h"
 
 using namespace compare;
 using namespace imageproc;
@@ -282,8 +280,7 @@ RealPage measureRealPage(const QString& path) {
     return page;
   }
   page.size = loaded.size();
-  const Dpm dpm(loaded);
-  page.dpi = dpm.isNull() ? 0 : Dpi(dpm).horizontal();
+  page.dpi = tools::storedDpi(loaded).horizontal();
   if (page.dpi <= 0) {
     page.dpi = 300;
     page.dpiAssumed = true;
@@ -503,11 +500,7 @@ bool writeRealOutputFiles(const QString& outDir,
                                                       {QStringLiteral("real_scans.csv"), &csv},
                                                       {QStringLiteral("real_scans.html"), &html}};
   for (const auto& [name, content] : files) {
-    QFile file(outDir + QLatin1Char('/') + name);
-    const QByteArray bytes = content->toUtf8();
-    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate) || (file.write(bytes) != bytes.size()) || !file.flush()
-        || (file.error() != QFileDevice::NoError)) {
-      *error = QStringLiteral("Cannot write %1: %2").arg(file.fileName(), file.errorString());
+    if (!tools::writeTextFile(outDir + QLatin1Char('/') + name, *content, error)) {
       return false;
     }
   }
@@ -533,17 +526,6 @@ bool writeRealReport(const Options& options,
   return writeRealOutputFiles(options.outDir, text, csv, html, error);
 }
 
-struct ThreadJoiner {
-  std::vector<std::thread>& workers;
-  ~ThreadJoiner() {
-    for (std::thread& worker : workers) {
-      if (worker.joinable()) {
-        worker.join();
-      }
-    }
-  }
-};
-
 int runRealImages(const Options& options) {
   const QDir dir(options.imagesDir);
   if (!dir.exists()) {
@@ -562,36 +544,7 @@ int runRealImages(const Options& options) {
     return 1;
   }
   std::vector<RealPage> pages(paths.size());
-  std::atomic<int> next(0);
-  std::atomic<bool> failed(false);
-  std::mutex exceptionMutex;
-  std::exception_ptr workerException;
-  std::vector<std::thread> workers;
-  workers.reserve(static_cast<size_t>(options.jobs));
-  {
-    ThreadJoiner joiner{workers};
-    for (int j = 0; j < options.jobs; ++j) {
-      workers.emplace_back([&]() {
-        try {
-          for (int i = next++; i < static_cast<int>(paths.size()); i = next++) {
-            if (failed.load(std::memory_order_relaxed)) {
-              break;
-            }
-            pages[i] = measureRealPage(paths[i]);
-          }
-        } catch (...) {
-          failed.store(true, std::memory_order_relaxed);
-          const std::lock_guard<std::mutex> lock(exceptionMutex);
-          if (!workerException) {
-            workerException = std::current_exception();
-          }
-        }
-      });
-    }
-  }
-  if (workerException) {
-    std::rethrow_exception(workerException);
-  }
+  tools::parallelFor(paths.size(), options.jobs, [&](const size_t i) { pages[i] = measureRealPage(paths[i]); });
   for (size_t i = 0; i < pages.size(); ++i) {
     if (pages[i].asIs.findings.empty()) {
       std::cerr << "Cannot load " << qPrintable(paths[i]) << std::endl;
@@ -608,8 +561,7 @@ int runRealImages(const Options& options) {
 }
 
 bool parseOptions(const QStringList& args, Options& options) {
-  options.jobs = std::clamp(static_cast<int>(std::thread::hardware_concurrency()) / 2, 1, 6);
-  const int maxJobs = std::max(64, 4 * static_cast<int>(std::thread::hardware_concurrency()));
+  options.jobs = tools::defaultJobs();
   for (int i = 1; i < args.size(); ++i) {
     const QString& arg = args[i];
     bool ok = true;
@@ -622,11 +574,7 @@ bool parseOptions(const QStringList& args, Options& options) {
       options.imagesDir = arg.mid(9);
       ok = !options.imagesDir.isEmpty();
     } else if (arg.startsWith(QLatin1String("--jobs="))) {
-      options.jobs = arg.mid(7).toInt(&ok);
-      ok = ok && options.jobs > 0;
-      if (ok) {
-        options.jobs = std::min(options.jobs, maxJobs);
-      }
+      ok = tools::parseJobsOption(arg.mid(7), options.jobs);
     } else if (!arg.startsWith(QLatin1Char('-')) && options.outDir.isEmpty()) {
       options.outDir = arg;
     } else {
@@ -670,41 +618,14 @@ int runMain(int argc, char** argv) {
   timer.start();
 
   std::vector<PageResult> results(options.pages);
-  std::atomic<int> nextPage(0);
-  std::atomic<bool> failed(false);
   std::mutex outputMutex;
-  std::mutex exceptionMutex;
-  std::exception_ptr workerException;
   int done = 0;
-  std::vector<std::thread> workers;
-  workers.reserve(static_cast<size_t>(options.jobs));
-  {
-    ThreadJoiner joiner{workers};
-    for (int j = 0; j < options.jobs; ++j) {
-      workers.emplace_back([&]() {
-        try {
-          for (int i = nextPage++; i < options.pages; i = nextPage++) {
-            if (failed.load(std::memory_order_relaxed)) {
-              break;
-            }
-            results[i] = measure(pageSpec(i, options.seed), options);
-            const std::lock_guard<std::mutex> lock(outputMutex);
-            ++done;
-            std::cerr << "\rpage " << done << "/" << options.pages << std::flush;
-          }
-        } catch (...) {
-          failed.store(true, std::memory_order_relaxed);
-          const std::lock_guard<std::mutex> lock(exceptionMutex);
-          if (!workerException) {
-            workerException = std::current_exception();
-          }
-        }
-      });
-    }
-  }
-  if (workerException) {
-    std::rethrow_exception(workerException);
-  }
+  tools::parallelFor(static_cast<size_t>(options.pages), options.jobs, [&](const size_t i) {
+    results[i] = measure(pageSpec(static_cast<int>(i), options.seed), options);
+    const std::lock_guard<std::mutex> lock(outputMutex);
+    ++done;
+    std::cerr << "\rpage " << done << "/" << options.pages << std::flush;
+  });
   std::cerr << "\rmeasured " << options.pages << " pages in " << timer.elapsed() / 1000 << " s" << std::endl;
 
   bool allSaved = true;

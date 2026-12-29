@@ -51,30 +51,27 @@
 #include <VecNT.h>
 
 #include <QDir>
-#include <QFile>
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QPainter>
 #include <QPolygonF>
 #include <algorithm>
 #include <array>
-#include <atomic>
 #include <chrono>
 #include <cmath>
-#include <exception>
 #include <functional>
 #include <iostream>
 #include <limits>
-#include <mutex>
 #include <optional>
 #include <random>
 #include <stdexcept>
-#include <thread>
 #include <vector>
 
 #include "filters/output/DepthPerception.h"
 #include "tools/ToolImageDpi.h"
 #include "tools/ToolImageSave.h"
+#include "tools/ToolParallel.h"
+#include "tools/ToolTextFile.h"
 
 namespace dewarping {
 // TextLineTracer befriends this name for dewarping_tests. Here it lets the tool take the curved path of Auto
@@ -674,18 +671,6 @@ QImage dewarpedPage(const QImage& page,
   return RasterDewarper::dewarp(page, outRect.size(), dewarper, modelDomain, Qt::white);
 }
 
-bool writeTextFile(const QString& path, const QString& content) {
-  QFile file(path);
-  const QByteArray bytes = content.toUtf8();
-  if (!file.open(QIODevice::WriteOnly | QIODevice::Text) || (file.write(bytes) != bytes.size()) || !file.flush()
-      || (file.error() != QFileDevice::NoError)) {
-    std::cerr << "Cannot write " << file.fileName().toStdString() << ": " << file.errorString().toStdString()
-              << std::endl;
-    return false;
-  }
-  return true;
-}
-
 DistortionModel tryBuildModel(const Method method,
                               const QImage& image,
                               const Dpi& dpi,
@@ -814,15 +799,15 @@ int showModelsOfRealPages(const Options& options) {
     std::cout << row.toStdString() << "\n" << times.toStdString() << std::endl;
   }
 
-  if (!writeTextFile(QDir(options.outDir).filePath("real-pages.txt"), report)) {
+  if (!tools::writeTextFile(QDir(options.outDir).filePath("real-pages.txt"), report, nullptr,
+                            QIODevice::WriteOnly | QIODevice::Text)) {
     return 1;
   }
   return (failed == 0) ? tools::exitCodeOfSaves() : 1;
 }
 
 bool parseArgs(const QStringList& args, Options& options) {
-  options.jobs = std::clamp(static_cast<int>(std::thread::hardware_concurrency()) / 2, 1, 6);
-  const int maxJobs = std::max(64, 4 * static_cast<int>(std::thread::hardware_concurrency()));
+  options.jobs = tools::defaultJobs();
   for (int i = 1; i < args.size(); ++i) {
     const QString& arg = args[i];
     bool ok = true;
@@ -830,11 +815,7 @@ bool parseArgs(const QStringList& args, Options& options) {
       options.seeds = arg.mid(8).toInt(&ok);
       ok = ok && options.seeds > 0;
     } else if (arg.startsWith(QLatin1String("--jobs="))) {
-      options.jobs = arg.mid(7).toInt(&ok);
-      ok = ok && options.jobs > 0;
-      if (ok) {
-        options.jobs = std::min(options.jobs, maxJobs);
-      }
+      ok = tools::parseJobsOption(arg.mid(7), options.jobs);
     } else if (arg.startsWith(QLatin1String("--only="))) {
       options.only = arg.mid(7);
     } else if (arg.startsWith(QLatin1String("--images="))) {
@@ -860,17 +841,6 @@ struct Case {
   QString name;
 };
 
-struct ThreadJoiner {
-  std::vector<std::thread>& workers;
-  ~ThreadJoiner() {
-    for (std::thread& worker : workers) {
-      if (worker.joinable()) {
-        worker.join();
-      }
-    }
-  }
-};
-
 std::vector<Case> buildCases(const QString& only) {
   std::vector<Case> cases;
   for (const auto& [layout, layoutName] : kLayouts) {
@@ -890,38 +860,11 @@ std::vector<Case> buildCases(const QString& only) {
 
 std::vector<Measured> measureAllCases(const std::vector<Case>& cases, const size_t numSeeds, const int jobs) {
   std::vector<Measured> results(cases.size() * numSeeds);
-  std::atomic<size_t> next{0};
-  std::atomic<bool> failed{false};
-  std::mutex exceptionMutex;
-  std::exception_ptr workerException;
-  std::vector<std::thread> workers;
-  workers.reserve(static_cast<size_t>(jobs));
-  {
-    ThreadJoiner joiner{workers};
-    for (int j = 0; j < jobs; ++j) {
-      workers.emplace_back([&]() {
-        try {
-          for (size_t i = next++; i < results.size(); i = next++) {
-            if (failed.load(std::memory_order_relaxed)) {
-              break;
-            }
-            const Case& oneCase = cases[i / numSeeds];
-            const auto seed = static_cast<unsigned>(i % numSeeds) + 1;
-            results[i] = measure(drawPage(oneCase.layout, *oneCase.distortion, seed), oneCase.method);
-          }
-        } catch (...) {
-          failed.store(true, std::memory_order_relaxed);
-          const std::lock_guard<std::mutex> lock(exceptionMutex);
-          if (!workerException) {
-            workerException = std::current_exception();
-          }
-        }
-      });
-    }
-  }
-  if (workerException) {
-    std::rethrow_exception(workerException);
-  }
+  tools::parallelFor(results.size(), jobs, [&](const size_t i) {
+    const Case& oneCase = cases[i / numSeeds];
+    const auto seed = static_cast<unsigned>(i % numSeeds) + 1;
+    results[i] = measure(drawPage(oneCase.layout, *oneCase.distortion, seed), oneCase.method);
+  });
   return results;
 }
 
@@ -1014,7 +957,8 @@ int runMain(int argc, char** argv) {
   }
 
   std::cout << summary.toStdString() << std::flush;
-  if (!writeTextFile(QDir(options.outDir).filePath(QStringLiteral("summary.txt")), summary)) {
+  if (!tools::writeTextFile(QDir(options.outDir).filePath(QStringLiteral("summary.txt")), summary, nullptr,
+                            QIODevice::WriteOnly | QIODevice::Text)) {
     return 1;
   }
   return tools::exitCodeOfSaves();
