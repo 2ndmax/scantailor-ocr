@@ -249,7 +249,8 @@ void TopBottomEdgeTracer::calcDirectionalDerivative(Grid<GridNode>& grid,
                                                     const imageproc::GrayImage& image,
                                                     const Vec2f& direction) {
   assert(grid.padding() == 1);
-  if ((grid.padding() < 1) || (grid.width() < 1) || (grid.height() < 1) || image.isNull()
+  GridNode* const border = grid.paddedData();
+  if (!border || (grid.padding() < 1) || (grid.width() < 1) || (grid.height() < 1) || image.isNull()
       || (image.width() < grid.width()) || (image.height() < grid.height())) {
     return;
   }
@@ -279,7 +280,7 @@ void TopBottomEdgeTracer::calcDirectionalDerivative(Grid<GridNode>& grid,
   }
 
   // Write border corners.
-  gridLine = grid.paddedData();
+  gridLine = border;
   gridLine[0].setBothGradients(gridLine[gridStride + 1].xGrad);
   gridLine[gridStride - 1].setBothGradients(gridLine[gridStride * 2 - 2].xGrad);
   gridLine += gridStride * (height + 1);
@@ -287,20 +288,20 @@ void TopBottomEdgeTracer::calcDirectionalDerivative(Grid<GridNode>& grid,
   gridLine[gridStride - 1].setBothGradients(gridLine[-2].xGrad);
 
   // Top border line.
-  gridLine = grid.paddedData() + 1;
+  gridLine = border + 1;
   for (int x = 0; x < width; ++x) {
     gridLine[0].setBothGradients(gridLine[gridStride].xGrad);
     ++gridLine;
   }
 
   // Bottom border line.
-  gridLine = grid.paddedData() + gridStride * (height + 1) + 1;
+  gridLine = border + gridStride * (height + 1) + 1;
   for (int x = 0; x < width; ++x) {
     gridLine[0].setBothGradients(gridLine[-gridStride].xGrad);
     ++gridLine;
   }
   // Left and right border lines.
-  gridLine = grid.paddedData() + gridStride;
+  gridLine = border + gridStride;
   for (int y = 0; y < height; ++y) {
     gridLine[0].setBothGradients(gridLine[1].xGrad);
     gridLine[gridStride - 1].setBothGradients(gridLine[gridStride - 2].xGrad);
