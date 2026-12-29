@@ -205,7 +205,7 @@ QStringList createProject(const QDir& dir, const ProjectProfile& startValues) {
   }
 
   TestProject project(files, outDir.absolutePath(), startValues);
-  const QString projectFile = dir.absoluteFilePath(QStringLiteral("project.ScanTailor"));
+  const QString projectFile = dir.absoluteFilePath(QStringLiteral("project %1.ScanTailor"));
   if (!project.write(projectFile)) {
     return {};
   }
@@ -239,6 +239,7 @@ void TestMainWindowBatchCliQt::testGuiBatchMatchesCli() {
     const Tests::ScopedMaxThreads scopedThreads(1);
     MainWindow mw;
     guiOk = runGuiBatch(mw, guiProjectFile);
+    QVERIFY(mw.windowTitle().contains(QStringLiteral("project %1")));
   }
   if (!guiOk) {
     return;

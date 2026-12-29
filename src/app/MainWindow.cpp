@@ -1542,7 +1542,7 @@ void MainWindow::updateWindowTitle() {
     setWindowTitle(tr("ScanTailor OCR %2 [%1-bit]").arg(sizeof(void*) * 8).arg(version));
   } else {
     const QString projectName = QFileInfo(projectFile).completeBaseName();
-    setWindowTitle(tr("%2 – ScanTailor OCR %3 [%1-bit]").arg(sizeof(void*) * 8).arg(projectName).arg(version));
+    setWindowTitle(tr("%2 – ScanTailor OCR %3 [%1-bit]").arg(sizeof(void*) * 8).arg(projectName, version));
   }
 }
 
