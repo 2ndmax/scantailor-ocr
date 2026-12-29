@@ -3,6 +3,8 @@
 
 #include "CommandLineTestHelpers.h"
 
+#include <QScopeGuard>
+
 using namespace cli_test;
 
 BOOST_FIXTURE_TEST_SUITE(CommandLineFolderModeTestSuite, ScopedDefaultProfile)
@@ -1036,21 +1038,19 @@ BOOST_AUTO_TEST_CASE(test_color_detect_options_validation) {
 }
 
 BOOST_AUTO_TEST_CASE(test_color_detect_options_override_without_persisting) {
-  struct ScopedColorDetectionSettingsRestore {
-    ApplicationSettings& settings = ApplicationSettings::getInstance();
-    double savedMinColor = settings.get(ApplicationSettings::ColorDetectionMinColorShare);
-    bool savedZones = settings.get(ApplicationSettings::ColorDetectionUsePictureZones);
-    double savedMinPicture = settings.get(ApplicationSettings::ColorDetectionMinPictureShare);
-    ~ScopedColorDetectionSettingsRestore() {
-      settings.set(ApplicationSettings::ColorDetectionMinColorShare, savedMinColor);
-      settings.set(ApplicationSettings::ColorDetectionUsePictureZones, savedZones);
-      settings.set(ApplicationSettings::ColorDetectionMinPictureShare, savedMinPicture);
-    }
-  } restore;
+  auto& settings = ApplicationSettings::getInstance();
+  const double savedMinColor = settings.get(ApplicationSettings::ColorDetectionMinColorShare);
+  const bool savedZones = settings.get(ApplicationSettings::ColorDetectionUsePictureZones);
+  const double savedMinPicture = settings.get(ApplicationSettings::ColorDetectionMinPictureShare);
+  const auto restore = qScopeGuard([&] {
+    settings.set(ApplicationSettings::ColorDetectionMinColorShare, savedMinColor);
+    settings.set(ApplicationSettings::ColorDetectionUsePictureZones, savedZones);
+    settings.set(ApplicationSettings::ColorDetectionMinPictureShare, savedMinPicture);
+  });
 
-  restore.settings.set(ApplicationSettings::ColorDetectionMinColorShare, 0.11);
-  restore.settings.set(ApplicationSettings::ColorDetectionUsePictureZones, false);
-  restore.settings.set(ApplicationSettings::ColorDetectionMinPictureShare, 0.22);
+  settings.set(ApplicationSettings::ColorDetectionMinColorShare, 0.11);
+  settings.set(ApplicationSettings::ColorDetectionUsePictureZones, false);
+  settings.set(ApplicationSettings::ColorDetectionMinPictureShare, 0.22);
 
   QTemporaryDir dir;
   BOOST_REQUIRE(dir.isValid());
@@ -1079,9 +1079,9 @@ BOOST_AUTO_TEST_CASE(test_color_detect_options_override_without_persisting) {
   const QByteArray projectXml = Tests::readFile(projectFile);
   BOOST_CHECK(!projectXml.contains("<color-detection"));
 
-  BOOST_CHECK_CLOSE(restore.settings.get(ApplicationSettings::ColorDetectionMinColorShare), 0.11, 1e-9);
-  BOOST_CHECK_EQUAL(restore.settings.get(ApplicationSettings::ColorDetectionUsePictureZones), false);
-  BOOST_CHECK_CLOSE(restore.settings.get(ApplicationSettings::ColorDetectionMinPictureShare), 0.22, 1e-9);
+  BOOST_CHECK_CLOSE(settings.get(ApplicationSettings::ColorDetectionMinColorShare), 0.11, 1e-9);
+  BOOST_CHECK_EQUAL(settings.get(ApplicationSettings::ColorDetectionUsePictureZones), false);
+  BOOST_CHECK_CLOSE(settings.get(ApplicationSettings::ColorDetectionMinPictureShare), 0.22, 1e-9);
 }
 
 BOOST_AUTO_TEST_CASE(test_folder_mode_image_edits_dpi_before_validation) {

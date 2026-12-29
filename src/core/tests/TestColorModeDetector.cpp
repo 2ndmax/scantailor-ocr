@@ -3,13 +3,14 @@
 
 #include <ColorModeDetector.h>
 #include <NullTaskStatus.h>
-#include <ThreadBudget.h>
 
 #include <QImage>
 #include <QPainter>
 #include <boost/test/unit_test.hpp>
 #include <cmath>
 #include <cstdint>
+
+#include "ScopedMaxThreads.h"
 
 namespace Tests {
 namespace {
@@ -230,14 +231,6 @@ BOOST_AUTO_TEST_CASE(grayscale_photo_with_caption_triggers_text_outside_branch) 
 }
 
 BOOST_AUTO_TEST_CASE(color_mode_detection_matches_across_thread_counts) {
-  struct ScopedThreadLimit {
-    explicit ScopedThreadLimit(const int maxThreads) : saved(ThreadBudget::maxThreads()) {
-      ThreadBudget::setMaxThreads(maxThreads);
-    }
-    ~ScopedThreadLimit() { ThreadBudget::setMaxThreads(saved); }
-    int saved;
-  };
-
   struct Case {
     QImage page;
     bool useZones;
@@ -282,11 +275,11 @@ BOOST_AUTO_TEST_CASE(color_mode_detection_matches_across_thread_counts) {
     ColorModeDetector::Mode m1;
     ColorModeDetector::Mode m4;
     {
-      const ScopedThreadLimit limit1(1);
+      const ScopedMaxThreads limit1(1);
       m1 = ColorModeDetector::detect(c.page, options, NullTaskStatus(), &ev1);
     }
     {
-      const ScopedThreadLimit limit4(4);
+      const ScopedMaxThreads limit4(4);
       m4 = ColorModeDetector::detect(c.page, options, NullTaskStatus(), &ev4);
     }
     BOOST_CHECK(m1 == c.expectedMode);

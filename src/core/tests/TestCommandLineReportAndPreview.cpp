@@ -3,6 +3,8 @@
 
 #include "CommandLineTestHelpers.h"
 
+#include <QScopeGuard>
+
 using namespace cli_test;
 
 BOOST_FIXTURE_TEST_SUITE(CommandLineReportAndPreviewTestSuite, ScopedDefaultProfile)
@@ -1330,18 +1332,16 @@ BOOST_AUTO_TEST_CASE(test_render_contact_sheet_builds_grid_manifest_and_png) {
 }
 
 BOOST_AUTO_TEST_CASE(test_deviation_thresholds_ignore_application_settings) {
-  struct ScopedDeskewThresholdRestore {
-    ApplicationSettings& settings = ApplicationSettings::getInstance();
-    double savedThreshold = settings.get(ApplicationSettings::DeskewDeviationThreshold);
-    double savedCoef = settings.get(ApplicationSettings::DeskewDeviationCoef);
-    ~ScopedDeskewThresholdRestore() {
-      settings.set(ApplicationSettings::DeskewDeviationThreshold, savedThreshold);
-      settings.set(ApplicationSettings::DeskewDeviationCoef, savedCoef);
-    }
-  } restore;
+  auto& settings = ApplicationSettings::getInstance();
+  const double savedThreshold = settings.get(ApplicationSettings::DeskewDeviationThreshold);
+  const double savedCoef = settings.get(ApplicationSettings::DeskewDeviationCoef);
+  const auto restore = qScopeGuard([&] {
+    settings.set(ApplicationSettings::DeskewDeviationThreshold, savedThreshold);
+    settings.set(ApplicationSettings::DeskewDeviationCoef, savedCoef);
+  });
 
-  restore.settings.set(ApplicationSettings::DeskewDeviationThreshold, 9.5);
-  restore.settings.set(ApplicationSettings::DeskewDeviationCoef, 4.2);
+  settings.set(ApplicationSettings::DeskewDeviationThreshold, 9.5);
+  settings.set(ApplicationSettings::DeskewDeviationCoef, 4.2);
 
   QTemporaryDir dir;
   BOOST_REQUIRE(dir.isValid());
