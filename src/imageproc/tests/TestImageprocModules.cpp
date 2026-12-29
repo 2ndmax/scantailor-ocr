@@ -15,6 +15,7 @@
 #include <GrayImage.h>
 #include <Grayscale.h>
 #include <InfluenceMap.h>
+#include <IntegralImage.h>
 #include <MorphGradientDetect.h>
 #include <ThreadBudget.h>
 #include <UpscaleIntegerTimes.h>
@@ -172,6 +173,14 @@ void requireRgb32PixelsClose(const QImage& a, const QImage& b, const int maxChan
 }  // namespace
 
 BOOST_AUTO_TEST_SUITE(ImageprocModulesTestSuite)
+
+BOOST_AUTO_TEST_CASE(integral_image_checks_padding_before_adding_the_border) {
+  constexpr int max = std::numeric_limits<int>::max();
+  BOOST_CHECK_THROW(IntegralImage<unsigned>(max, 1), std::invalid_argument);
+  BOOST_CHECK_THROW(IntegralImage<unsigned>(QSize(1, max)), std::invalid_argument);
+  BOOST_CHECK_NO_THROW(IntegralImage<unsigned>(max, 0));
+  BOOST_CHECK_NO_THROW(IntegralImage<unsigned>(QSize(0, max)));
+}
 
 BOOST_AUTO_TEST_CASE(test_background_color_calculator) {
   QImage gray(30, 30, QImage::Format_Indexed8);

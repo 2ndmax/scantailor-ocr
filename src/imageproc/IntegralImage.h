@@ -7,7 +7,9 @@
 #include <QRect>
 #include <QSize>
 #include <cstddef>
+#include <limits>
 #include <new>
+#include <stdexcept>
 
 #include "NonCopyable.h"
 
@@ -88,6 +90,9 @@ IntegralImage<T>::IntegralImage(const int width, const int height)
     init(0, 0);
   } else {
     // The first row and column are fake.
+    if (width == std::numeric_limits<int>::max() || height == std::numeric_limits<int>::max()) {
+      throw std::invalid_argument("IntegralImage: padded dimensions overflow int");
+    }
     init(width + 1, height + 1);
   }
 }
