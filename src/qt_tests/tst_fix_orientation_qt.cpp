@@ -49,6 +49,7 @@
 #include <QGraphicsView>
 #include <QImage>
 #include <QPushButton>
+#include <QScopeGuard>
 #include <QSpinBox>
 #include <QTemporaryDir>
 #include <QTest>
@@ -65,6 +66,19 @@ using namespace fix_orientation;
 using filter_ui_checks::RecordingUi;
 
 namespace {
+auto disableOpenGlAndAutoSave() {
+  auto& settings = ApplicationSettings::getInstance();
+  const bool gl = settings.get(ApplicationSettings::OpenGlEnabled);
+  const bool autoSave = settings.get(ApplicationSettings::AutoSaveProject);
+  auto restore = qScopeGuard([&settings, gl, autoSave] {
+    settings.set(ApplicationSettings::OpenGlEnabled, gl);
+    settings.set(ApplicationSettings::AutoSaveProject, autoSave);
+  });
+  settings.set(ApplicationSettings::OpenGlEnabled, false);
+  settings.set(ApplicationSettings::AutoSaveProject, false);
+  return restore;
+}
+
 PageInfo pageInfo(const ImageId& imageId, const QSize& size, const Dpi& dpi = Dpi(300, 300)) {
   return PageInfo(PageId(imageId), ImageMetadata(size, dpi), 1, false, false);
 }
@@ -508,17 +522,7 @@ void TestFixOrientationQt::testMainWindowStageSwitchPropagatesOrientations() {
     return proj.write(path) ? path : QString();
   };
 
-  struct SettingsGuard {
-    ApplicationSettings& s = ApplicationSettings::getInstance();
-    bool gl = s.get(ApplicationSettings::OpenGlEnabled);
-    bool autoSave = s.get(ApplicationSettings::AutoSaveProject);
-    ~SettingsGuard() {
-      s.set(ApplicationSettings::OpenGlEnabled, gl);
-      s.set(ApplicationSettings::AutoSaveProject, autoSave);
-    }
-  } guard;
-  ApplicationSettings::getInstance().set(ApplicationSettings::OpenGlEnabled, false);
-  ApplicationSettings::getInstance().set(ApplicationSettings::AutoSaveProject, false);
+  const auto guard = disableOpenGlAndAutoSave();
 
   const QString autoProjPath = createSpreadProject(QStringLiteral("auto_proj"), false);
   const QString manualProjPath = createSpreadProject(QStringLiteral("manual_proj"), true);
@@ -690,17 +694,7 @@ void TestFixOrientationQt::testMainWindowStageSwitchPropagatesContentBoxes() {
     return proj.write(path) ? path : QString();
   };
 
-  struct SettingsGuard {
-    ApplicationSettings& s = ApplicationSettings::getInstance();
-    bool gl = s.get(ApplicationSettings::OpenGlEnabled);
-    bool autoSave = s.get(ApplicationSettings::AutoSaveProject);
-    ~SettingsGuard() {
-      s.set(ApplicationSettings::OpenGlEnabled, gl);
-      s.set(ApplicationSettings::AutoSaveProject, autoSave);
-    }
-  } guard;
-  ApplicationSettings::getInstance().set(ApplicationSettings::OpenGlEnabled, false);
-  ApplicationSettings::getInstance().set(ApplicationSettings::AutoSaveProject, false);
+  const auto guard = disableOpenGlAndAutoSave();
 
   const QString proj1Path = createProcessedProject(QStringLiteral("proj1"), 1);
   const QString proj2Path = createProcessedProject(QStringLiteral("proj2"), 0);

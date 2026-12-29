@@ -71,6 +71,7 @@
 #include <QMouseEvent>
 #include <QPushButton>
 #include <QRadioButton>
+#include <QScopeGuard>
 #include <QScrollBar>
 #include <QSignalSpy>
 #include <QSlider>
@@ -86,6 +87,25 @@
 #include <memory>
 
 namespace {
+auto restoreProfilesOnExit(const QString& first, const QString& second) {
+  const QString previous = DefaultParamsProvider::getInstance().getProfileName();
+  return qScopeGuard([previous, first, second] {
+    DefaultParamsProfileManager mgr;
+    mgr.deleteProfile(first);
+    mgr.deleteProfile(second);
+    auto restored = (previous == QLatin1String("Minimal"))   ? mgr.createMinimalProfile()
+                    : (previous == QLatin1String("Default")) ? mgr.createDefaultProfile()
+                                                             : mgr.readProfile(previous);
+    if (restored) {
+      DefaultParamsProvider::getInstance().setProfile(std::move(restored), previous);
+    } else {
+      DefaultParamsProvider::getInstance().setProfile(mgr.createDefaultProfile(), QStringLiteral("Default"));
+    }
+    ApplicationSettings::getInstance().set(ApplicationSettings::CurrentProfile,
+                                           previous.isEmpty() ? QStringLiteral("Default") : previous);
+  });
+}
+
 void confirmActiveMessageBox() {
   if (auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget())) {
     box->button(QMessageBox::Yes)->click();
@@ -195,29 +215,10 @@ void TestAppUiQt::testDefaultParamsDialogOpenSwitchTabsAndInteract() {
 }
 
 void TestAppUiQt::testDefaultParamsDialogColorSegmenterSaveReopenAndModeSeparation() {
-  const QString prevProfile = DefaultParamsProvider::getInstance().getProfileName();
   const QString testProfile = QStringLiteral("st_pilot_seg_%1").arg(QCoreApplication::applicationPid());
   const QString bothFlagsProfile = QStringLiteral("st_pilot_seg_both_%1").arg(QCoreApplication::applicationPid());
 
-  struct Guard {
-    QString prevProfile;
-    QString testProfile;
-    QString bothFlagsProfile;
-    ~Guard() {
-      DefaultParamsProfileManager mgr;
-      mgr.deleteProfile(testProfile);
-      mgr.deleteProfile(bothFlagsProfile);
-      if (auto restored = (prevProfile == QLatin1String("Minimal"))   ? mgr.createMinimalProfile()
-                          : (prevProfile == QLatin1String("Default")) ? mgr.createDefaultProfile()
-                                                                      : mgr.readProfile(prevProfile)) {
-        DefaultParamsProvider::getInstance().setProfile(std::move(restored), prevProfile);
-      } else {
-        DefaultParamsProvider::getInstance().setProfile(mgr.createDefaultProfile(), QStringLiteral("Default"));
-      }
-      ApplicationSettings::getInstance().set(ApplicationSettings::CurrentProfile,
-                                             prevProfile.isEmpty() ? QStringLiteral("Default") : prevProfile);
-    }
-  } guard{prevProfile, testProfile, bothFlagsProfile};
+  const auto guard = restoreProfilesOnExit(testProfile, bothFlagsProfile);
 
   // 1. Configure segmenter + separate page posterization, save as named profile, accept, and verify.
   {
@@ -363,29 +364,10 @@ void TestAppUiQt::testDefaultParamsDialogColorSegmenterSaveReopenAndModeSeparati
 }
 
 void TestAppUiQt::testDefaultParamsDialogFirstFiveStagesSaveReopenAndCancelRoundTrip() {
-  const QString prevProfile = DefaultParamsProvider::getInstance().getProfileName();
   const QString testProfile = QStringLiteral("st_five_stages_%1").arg(QCoreApplication::applicationPid());
   const QString exactProfile = QStringLiteral("st_exact_len_%1").arg(QCoreApplication::applicationPid());
 
-  struct Guard {
-    QString prevProfile;
-    QString testProfile;
-    QString exactProfile;
-    ~Guard() {
-      DefaultParamsProfileManager mgr;
-      mgr.deleteProfile(testProfile);
-      mgr.deleteProfile(exactProfile);
-      if (auto restored = (prevProfile == QLatin1String("Minimal"))   ? mgr.createMinimalProfile()
-                          : (prevProfile == QLatin1String("Default")) ? mgr.createDefaultProfile()
-                                                                      : mgr.readProfile(prevProfile)) {
-        DefaultParamsProvider::getInstance().setProfile(std::move(restored), prevProfile);
-      } else {
-        DefaultParamsProvider::getInstance().setProfile(mgr.createDefaultProfile(), QStringLiteral("Default"));
-      }
-      ApplicationSettings::getInstance().set(ApplicationSettings::CurrentProfile,
-                                             prevProfile.isEmpty() ? QStringLiteral("Default") : prevProfile);
-    }
-  } guard{prevProfile, testProfile, exactProfile};
+  const auto guard = restoreProfilesOnExit(testProfile, exactProfile);
 
   const ScopedUnits scopedMm(MILLIMETRES);
 
@@ -577,29 +559,10 @@ void TestAppUiQt::testDefaultParamsDialogFirstFiveStagesSaveReopenAndCancelRound
 }
 
 void TestAppUiQt::testDefaultParamsDialogPreservesUneditedDespeckleLevel() {
-  const QString prevProfile = DefaultParamsProvider::getInstance().getProfileName();
   const QString profileA = QStringLiteral("st_despeckle_a_%1").arg(QCoreApplication::applicationPid());
   const QString profileB = QStringLiteral("st_despeckle_b_%1").arg(QCoreApplication::applicationPid());
 
-  struct Guard {
-    QString prevProfile;
-    QString profileA;
-    QString profileB;
-    ~Guard() {
-      DefaultParamsProfileManager mgr;
-      mgr.deleteProfile(profileA);
-      mgr.deleteProfile(profileB);
-      if (auto restored = (prevProfile == QLatin1String("Minimal"))   ? mgr.createMinimalProfile()
-                          : (prevProfile == QLatin1String("Default")) ? mgr.createDefaultProfile()
-                                                                      : mgr.readProfile(prevProfile)) {
-        DefaultParamsProvider::getInstance().setProfile(std::move(restored), prevProfile);
-      } else {
-        DefaultParamsProvider::getInstance().setProfile(mgr.createDefaultProfile(), QStringLiteral("Default"));
-      }
-      ApplicationSettings::getInstance().set(ApplicationSettings::CurrentProfile,
-                                             prevProfile.isEmpty() ? QStringLiteral("Default") : prevProfile);
-    }
-  } guard{prevProfile, profileA, profileB};
+  const auto guard = restoreProfilesOnExit(profileA, profileB);
 
   const ScopedUnits scopedMm(MILLIMETRES);
   DefaultParamsProfileManager mgr;
