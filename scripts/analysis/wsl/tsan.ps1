@@ -80,6 +80,7 @@ Write-Host 'Checking ThreadSanitizer thread joins and race detection' -Foregroun
 $support = ConvertTo-WslPath "$PSScriptRoot\support"
 $shim = "$buildDir/libtsan_clockjoin_shim.so"
 $probe = "$buildDir/tsan_clockjoin_check"
+$checkFailurePath = Join-Path $OutDir '13-tsan-check-failure.txt'
 # Only the probe and CTest (including test children) get the preload. Never instrument the shim.
 $testEnv = "setarch x86_64 -R env LD_PRELOAD=$shim TSAN_OPTIONS=$tsanOptions"
 function Invoke-TsanCheck([string]$Step, [string]$Command, [switch]$ExpectRace) {
@@ -95,7 +96,7 @@ function Invoke-TsanCheck([string]$Step, [string]$Command, [switch]$ExpectRace) 
     Add-LogLine $log "# ${Step}: exit $($result.Code), passed=$ok"
     if (-not $ok) {
         # Keep diagnostics from the deliberate race out of the findings parser.
-        Set-Content -LiteralPath "$OutDir\13-tsan-check-failure.txt" -Value $output -Encoding UTF8
+        Set-Content -LiteralPath $checkFailurePath -Value $output -Encoding UTF8
         Add-LogLine $log "# CTest was not started. See 13-tsan-check-failure.txt."
         throw "ThreadSanitizer check failed: $Step"
     }
@@ -104,6 +105,9 @@ Invoke-TsanCheck 'Build clockjoin helper' "gcc -O2 -fPIC -shared `"$support/tsan
 Invoke-TsanCheck 'Build TSan probe' "gcc -g -O1 -fsanitize=thread `"$support/tsan_clockjoin_check.c`" -o $probe -pthread"
 Invoke-TsanCheck 'Thread reuse' "timeout 30 $testEnv $probe"
 Invoke-TsanCheck 'Deliberate race' "timeout 30 $testEnv $probe --race" -ExpectRace
+if (Test-Path -LiteralPath $checkFailurePath -PathType Leaf) {
+    Remove-Item -LiteralPath $checkFailurePath
+}
 
 Write-Host 'Running tests under ThreadSanitizer' -ForegroundColor Cyan
 $testJobs = [math]::Max(1, [int][math]::Floor($ctx.Jobs / 2))
