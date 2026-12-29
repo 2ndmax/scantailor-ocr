@@ -12,7 +12,11 @@ set(sources
     TestEstimateBackground.cpp
     TestImageId.cpp
     TestImageTrim.cpp
+    ImageReaderTestHelpers.cpp
+    ImageReaderTestHelpers.h
     TestImageReaders.cpp
+    TestJp2Reader.cpp
+    TestTiffWriter.cpp
     TestImageSizeLimit.cpp
     TestLoadFileTask.cpp
     TestWorkerThreadPool.cpp
