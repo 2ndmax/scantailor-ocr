@@ -16,7 +16,8 @@ namespace Tests {
 namespace {
 QStringList thumbsStartingWith(const QDir& thumbDir, const QString& prefix) {
   QStringList names;
-  for (const QString& name : thumbDir.entryList(QDir::Files)) {
+  const auto fileNames = thumbDir.entryList(QDir::Files);
+  for (const QString& name : fileNames) {
     if (name.startsWith(prefix)) {
       names.push_back(name);
     }

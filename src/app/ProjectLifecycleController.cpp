@@ -39,7 +39,8 @@ void ProjectLifecycleController::shutdown() {
   m_pendingProjectLock.release();
   m_projectLock.release();
   if (m_host.parentWindow) {
-    for (ProjectOpeningContext* ctx : m_host.parentWindow->findChildren<ProjectOpeningContext*>()) {
+    const auto openingContexts = m_host.parentWindow->findChildren<ProjectOpeningContext*>();
+    for (ProjectOpeningContext* ctx : openingContexts) {
       ctx->disconnect(this);
     }
   }

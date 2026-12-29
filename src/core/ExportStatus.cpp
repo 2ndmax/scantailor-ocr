@@ -75,7 +75,8 @@ ExportStatus::TargetStatus evaluateTargets(const QString& projectFile,
   isValidExistingOrCreatableFolder(target.exportFolder, &target.folderExists, &target.folderWritableState,
                                    &target.folderWritable);
 
-  for (const QString& file : paths.selectedFiles(formats)) {
+  const auto selectedFiles = paths.selectedFiles(formats);
+  for (const QString& file : selectedFiles) {
     const QFileInfo info(file);
     if (info.exists()) {
       ExportStatus::ExistingTarget item;

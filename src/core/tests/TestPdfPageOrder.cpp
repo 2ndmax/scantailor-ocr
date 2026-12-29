@@ -12,7 +12,8 @@ using Items = std::vector<PdfPageOrder::Item>;
 /** "a b- c" means: a ticked, b not ticked, c ticked. */
 Items items(const QString& text) {
   Items result;
-  for (QString key : text.split(' ', Qt::SkipEmptyParts)) {
+  const auto tokens = text.split(' ', Qt::SkipEmptyParts);
+  for (QString key : tokens) {
     bool checked = true;
     if (key.endsWith('-')) {
       key.chop(1);
@@ -25,7 +26,8 @@ Items items(const QString& text) {
 
 std::vector<QString> keys(const QString& text) {
   std::vector<QString> result;
-  for (const QString& key : text.split(' ', Qt::SkipEmptyParts)) {
+  const auto tokens = text.split(' ', Qt::SkipEmptyParts);
+  for (const QString& key : tokens) {
     result.push_back(key);
   }
   return result;

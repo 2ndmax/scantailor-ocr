@@ -65,7 +65,8 @@ OutputPaths OutputFileNameGenerator::pathsFor(const PageId& page) const {
 }
 
 void OutputPaths::remove() const {
-  for (const QString& path : all()) {
+  const auto paths = all();
+  for (const QString& path : paths) {
     QFile::remove(path);
   }
 }

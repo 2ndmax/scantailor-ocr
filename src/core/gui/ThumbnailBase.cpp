@@ -261,7 +261,8 @@ void ThumbnailBase::addMark(QGraphicsItem* item, const Mark mark) {
 void ThumbnailBase::alignMarks(QGraphicsItem* item, const double sceneRight) {
   // Never left of the item's own right edge.
   const double right = std::max(item->boundingRect().right(), item->mapFromScene(QPointF(sceneRight, 0)).x());
-  for (QGraphicsItem* child : item->childItems()) {
+  const auto children = item->childItems();
+  for (QGraphicsItem* child : children) {
     if (child->type() == ThumbnailMark::Type) {
       child->setX(right);
     }

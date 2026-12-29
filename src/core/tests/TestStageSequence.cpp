@@ -52,7 +52,8 @@ ProjectSession createProject(const QTemporaryDir& dir, const int numPages) {
 std::map<QString, QByteArray> outputFiles(const ProjectSession& session) {
   std::map<QString, QByteArray> files;
   const QDir outDir(session.outFileNameGen.outDir());
-  for (const QString& name : outDir.entryList({QStringLiteral("*.tif")}, QDir::Files)) {
+  const auto outputNames = outDir.entryList({QStringLiteral("*.tif")}, QDir::Files);
+  for (const QString& name : outputNames) {
     QFile file(outDir.filePath(name));
     BOOST_REQUIRE(file.open(QIODevice::ReadOnly));
     files[name] = file.readAll();

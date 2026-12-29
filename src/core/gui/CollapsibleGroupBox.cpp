@@ -123,7 +123,8 @@ void CollapsibleGroupBox::styleGroupBoxes(QWidget* root) {
   if (!root) {
     return;
   }
-  for (QGroupBox* box : root->findChildren<QGroupBox*>()) {
+  const auto groupBoxes = root->findChildren<QGroupBox*>();
+  for (QGroupBox* box : groupBoxes) {
     if (box->title().isEmpty()) {
       continue;
     }

@@ -2,6 +2,7 @@
 // Use of this source code is governed by the GNU GPLv3 license that can be found in the LICENSE file.
 
 #include "ProjectFilesDialog.h"
+#include <utility>
 
 #include <core/gui/CollapsibleGroupBox.h>
 #include <core/gui/IconProvider.h>
@@ -206,7 +207,8 @@ struct FileInfoLess {
 /** The topmost selected row of the list, or -1 if nothing is selected. */
 int firstSelectedRow(const QListView* list) {
   int row = -1;
-  for (const QModelIndex& index : list->selectionModel()->selectedIndexes()) {
+  const auto selectedIndexes = list->selectionModel()->selectedIndexes();
+  for (const QModelIndex& index : selectedIndexes) {
     if ((row < 0) || (index.row() < row)) {
       row = index.row();
     }
@@ -262,7 +264,7 @@ void ProjectFilesDialog::setInputDir(const QString& dir, const bool autoAddFiles
 
   std::vector<ProjectFilesModel::Item> items;
   items.reserve(files.size());
-  for (const QFileInfo& file : files) {
+  for (const QFileInfo& file : std::as_const(files)) {
     Qt::ItemFlags flags;
     if (project_files::isImportableImage(file)) {
       flags = Qt::ItemIsSelectable | Qt::ItemIsEnabled;

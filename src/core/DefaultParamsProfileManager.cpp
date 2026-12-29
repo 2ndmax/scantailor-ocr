@@ -88,7 +88,7 @@ std::list<QString> DefaultParamsProfileManager::getProfileList() const {
 
   QDir dir(m_path);
   if (dir.exists()) {
-    QList<QFileInfo> fileInfoList = dir.entryInfoList();
+    const QList<QFileInfo> fileInfoList = dir.entryInfoList();
     for (const QFileInfo& fileInfo : fileInfoList) {
       if (fileInfo.isFile() && ((fileInfo.suffix() == "stp") || (fileInfo.suffix() == "xml"))) {
         // A profile can have both files.

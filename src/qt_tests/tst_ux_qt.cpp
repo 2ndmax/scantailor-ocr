@@ -1322,7 +1322,8 @@ void TestUxQt::testApplyScopeDialogOptionsAndPages() {
     QVERIFY(optionsBox != nullptr);
     QVERIFY(qobject_cast<QHBoxLayout*>(optionsBox->layout()) != nullptr);
     auto* okButton = dialog.findChild<QDialogButtonBox*>(QStringLiteral("buttonBox"))->button(QDialogButtonBox::Ok);
-    for (QCheckBox* cb : optionsBox->findChildren<QCheckBox*>()) {
+    const auto checkBoxes = optionsBox->findChildren<QCheckBox*>();
+    for (QCheckBox* cb : checkBoxes) {
       cb->setChecked(false);
     }
     QVERIFY(!okButton->isEnabled());

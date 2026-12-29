@@ -2,6 +2,7 @@
 // Use of this source code is governed by the GNU GPLv3 license that can be found in the LICENSE file.
 
 #include "Translations.h"
+#include <utility>
 
 #include <config.h>
 
@@ -16,10 +17,11 @@ Translations::Translations() : m_currentLocale("en") {
   // The files are named after the program, e.g. "scantailor-ocr_de.qm".
   const QString prefix = QString::fromUtf8(APPLICATION_NAME) + QLatin1Char('_');
   const QStringList languageFileFilter(prefix + QLatin1String("*.qm"));
-  for (const QString& path : translationDirs()) {
+  const auto dirs = translationDirs();
+  for (const QString& path : dirs) {
     const QDir dir(path);
     if (dir.exists()) {
-      QStringList translationFileNames = QDir(dir.path()).entryList(languageFileFilter);
+      const QStringList translationFileNames = QDir(dir.path()).entryList(languageFileFilter);
       for (const QString& fileName : translationFileNames) {
         QString locale(fileName);
         locale.truncate(locale.lastIndexOf('.'));
@@ -69,7 +71,7 @@ void Translations::installQtLanguage(const QString& locale) {
   dirs.append(QLibraryInfo::path(QLibraryInfo::TranslationsPath));
   // QLocale also tries the country variants, e.g. "qtbase_pt_BR" for "pt".
   const QLocale qtLocale(locale);
-  for (const QString& dir : dirs) {
+  for (const QString& dir : std::as_const(dirs)) {
     if (m_qtTranslator.load(qtLocale, "qtbase", "_", dir) || m_qtTranslator.load(qtLocale, "qt", "_", dir)) {
       QCoreApplication::installTranslator(&m_qtTranslator);
       return;
@@ -87,7 +89,8 @@ std::list<QString> Translations::languages() const {
 QStringList Translations::translationDirs() {
   auto opt = Qt::SkipEmptyParts;
   QStringList dirs;
-  for (const QString& path : QString::fromUtf8(TRANSLATION_DIRS).split(QChar(':'), opt)) {
+  const auto paths = QString::fromUtf8(TRANSLATION_DIRS).split(QChar(':'), opt);
+  for (const QString& path : paths) {
     dirs.append(QDir::isAbsolutePath(path) ? QDir::cleanPath(path)
                                            : QDir::cleanPath(QCoreApplication::applicationDirPath() + '/' + path));
   }

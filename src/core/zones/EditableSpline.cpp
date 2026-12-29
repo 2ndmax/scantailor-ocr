@@ -12,7 +12,8 @@ EditableSpline::EditableSpline() {
 EditableSpline::EditableSpline(const SerializableSpline& spline) {
   m_sentinel->init();
 
-  for (const QPointF& pt : spline.toPolygon()) {
+  const auto polygon = spline.toPolygon();
+  for (const QPointF& pt : polygon) {
     appendVertex(pt);
   }
 

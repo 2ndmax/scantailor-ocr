@@ -384,10 +384,12 @@ void DefaultParamsProfileController::setProfileReadOnly(const bool readOnly) {
   if (readOnly) {
     for (QWidget* settings : m_settingsAreas) {
       settings->installEventFilter(this);
-      for (QObject* obj : settings->findChildren<QObject*>()) {
+      const auto objects = settings->findChildren<QObject*>();
+      for (QObject* obj : objects) {
         obj->installEventFilter(this);
       }
-      for (QWidget* widget : settings->findChildren<QWidget*>()) {
+      const auto widgets = settings->findChildren<QWidget*>();
+      for (QWidget* widget : widgets) {
         if (widget->focusPolicy() != Qt::NoFocus) {
           m_focusPoliciesBeforeReadOnly.emplace_back(widget, widget->focusPolicy());
           widget->setFocusPolicy(Qt::NoFocus);
@@ -397,7 +399,8 @@ void DefaultParamsProfileController::setProfileReadOnly(const bool readOnly) {
   } else {
     for (QWidget* settings : m_settingsAreas) {
       settings->removeEventFilter(this);
-      for (QObject* obj : settings->findChildren<QObject*>()) {
+      const auto objects = settings->findChildren<QObject*>();
+      for (QObject* obj : objects) {
         obj->removeEventFilter(this);
       }
     }

@@ -57,12 +57,12 @@ bool loadFolderFiles(const QString& inputDir,
   images.removeIf([](const QFileInfo& file) { return file.isHidden(); });
   std::sort(images.begin(), images.end(), SmartFilenameOrdering());
   QSet<QString> usablePaths;
-  for (const QFileInfo& file : images) {
+  for (const QFileInfo& file : std::as_const(images)) {
     usablePaths.insert(file.filePath());
   }
 
   bool failed = false;
-  for (const QFileInfo& file : images) {
+  for (const QFileInfo& file : std::as_const(images)) {
     // All bad files are named, not only the first one the folder happens to list.
     if (std::optional<ImageFileInfo> loaded = loadSingleFolderImage(file, err)) {
       files->push_back(std::move(*loaded));
@@ -72,7 +72,7 @@ bool loadFolderFiles(const QString& inputDir,
   }
   QFileInfoList all(QDir(inputDir).entryInfoList(QDir::Files | QDir::NoSymLinks));
   std::sort(all.begin(), all.end(), SmartFilenameOrdering());
-  for (const QFileInfo& file : all) {
+  for (const QFileInfo& file : std::as_const(all)) {
     if (!usablePaths.contains(file.filePath())
         && !file.fileName().endsWith(QStringLiteral(".ScanTailor.lock"), Qt::CaseInsensitive)) {
       passedOver->append(file.filePath());
@@ -231,7 +231,7 @@ std::optional<ImageFileInfo> loadSingleFolderImage(const QFileInfo& file, QTextS
   QStringList partialReads;
   std::optional<ImageFileInfo> loaded = ImageFileInfo::load(file, &loadErrors, &partialReads);
   if (!loaded.has_value()) {
-    for (const QString& reason : loadErrors) {
+    for (const QString& reason : std::as_const(loadErrors)) {
       err << file.filePath() << ": " << reason << Qt::endl;
     }
     return std::nullopt;
@@ -284,7 +284,7 @@ bool validateAndApplyDpi(const CommandLineRun::Options& options,
     out << CommandLineRun::tr("Fixed the DPI of %n file(s) to %1:", nullptr, fixedFiles->size())
                .arg(core::CoreUtils::dpiText(options.dpiFix->horizontal()))
         << Qt::endl;
-    for (const QString& file : *fixedFiles) {
+    for (const QString& file : std::as_const(*fixedFiles)) {
       out << "  " << nativePath(file) << Qt::endl;
     }
   }

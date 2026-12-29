@@ -395,8 +395,8 @@ ScannerPreviewDialog::ScannerPreviewDialog(ScannerClient* client,
   auto* form = new QFormLayout(areaGroup);
 
   m_presetCombo = new QComboBox;
-  for (ScanAreaPreset preset :
-       scanner_protocol::availableAreaPresets(m_caps.physicalWidthMm, m_caps.physicalHeightMm)) {
+  const auto presets = scanner_protocol::availableAreaPresets(m_caps.physicalWidthMm, m_caps.physicalHeightMm);
+  for (ScanAreaPreset preset : presets) {
     m_presetCombo->addItem(ScannerPanel::presetDisplayName(preset), static_cast<int>(preset));
   }
   form->addRow(tr("Preset:"), m_presetCombo);

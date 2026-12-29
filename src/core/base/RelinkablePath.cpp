@@ -17,7 +17,8 @@ QString RelinkablePath::normalize(const QString& path) {
 
   QStringList newComponents;
   auto opt = Qt::KeepEmptyParts;
-  for (const QString& comp : frontSlashes.split(QChar('/'), opt)) {
+  const auto components = frontSlashes.split(QChar('/'), opt);
+  for (const QString& comp : components) {
     if (comp.isEmpty()) {
       if (newComponents.isEmpty()
 #if _WIN32

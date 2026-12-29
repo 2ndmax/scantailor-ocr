@@ -49,7 +49,8 @@ OcrPanel::OcrPanel(QWidget* parent) : QWidget(parent) {
   ocrLayout->addWidget(m_languageList);
 
   QStringList dirs;
-  for (const QString& dir : OcrLanguages::searchDirs()) {
+  const auto searchDirs = OcrLanguages::searchDirs();
+  for (const QString& dir : searchDirs) {
     dirs.push_back(QDir::toNativeSeparators(dir));
   }
   m_noLanguagesLabel = new QLabel(tr("No language files were found. Download them with \"More languages\", or "
@@ -140,7 +141,8 @@ QStringList OcrPanel::missingLanguages() const {
 
 QString OcrPanel::missingLanguageNames() const {
   QStringList names;
-  for (const QString& code : missingLanguages()) {
+  const auto missingCodes = missingLanguages();
+  for (const QString& code : missingCodes) {
     names.push_back(OcrLanguages::displayName(code));
   }
   return names.join(QStringLiteral(", "));

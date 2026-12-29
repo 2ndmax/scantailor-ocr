@@ -540,7 +540,8 @@ void TestCoreQt::testRepeatedOutOfMemoryDoesNotCrash() {
   QMetaObject::invokeMethod(&OutOfMemoryHandler::instance(), "outOfMemory", Qt::QueuedConnection);
   QMetaObject::invokeMethod(&OutOfMemoryHandler::instance(), "outOfMemory", Qt::QueuedConnection);
   QCoreApplication::processEvents();
-  for (QWidget* w : QApplication::topLevelWidgets()) {
+  const auto windows = QApplication::topLevelWidgets();
+  for (QWidget* w : windows) {
     if (qobject_cast<OutOfMemoryDialog*>(w)) {
       w->close();
     }

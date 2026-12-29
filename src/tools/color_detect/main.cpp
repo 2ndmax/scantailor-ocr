@@ -20,6 +20,7 @@
 #include <ImageLoader.h>
 #include <ImageSizeLimit.h>
 #include <NullTaskStatus.h>
+#include <utility>
 
 #include <QDir>
 #include <QFile>
@@ -187,7 +188,8 @@ bool parseCliArgs(const QStringList& args, CliOptions& cli) {
       = "Usage: color_detect <input folder> <output folder> [--nosplit] [--zones] [--mincolor=3] "
         "[--minpicture=10] [--only=<name part>] [--inset=<percent>]\n";
   QStringList positional;
-  for (const QString& arg : args.mid(1)) {
+  const auto arguments = args.mid(1);
+  for (const QString& arg : arguments) {
     if (arg.startsWith('-')) {
       if (!parseOption(arg, cli, usage)) {
         return false;
@@ -329,7 +331,7 @@ int runMain(int argc, char** argv) {
   }
   int fileNo = 0;
   int sheetNo = 0;
-  for (const QString& name : files) {
+  for (const QString& name : std::as_const(files)) {
     ++fileNo;
     if (processScanFile(inDir, name, fileNo, cli, status, csv, results, sheetNo)) {
       std::cout << fileNo << "/" << files.size() << " " << name.toStdString() << "\n" << std::flush;

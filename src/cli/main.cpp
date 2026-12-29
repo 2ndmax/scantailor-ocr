@@ -458,7 +458,8 @@ class Cli {
 
   bool checkMode(const QCommandLineOption& mode, const QStringList& allowed) {
     const QString modeName = mode.names().constFirst();
-    for (const QString& name : parser.optionNames()) {
+    const auto optionNames = parser.optionNames();
+    for (const QString& name : optionNames) {
       if ((name != modeName) && !allowed.contains(name)) {
         err << CommandLineRun::tr("The option --%1 can't be used with --%2.").arg(name, modeName) << Qt::endl;
         return false;
@@ -638,7 +639,8 @@ class Cli {
       return CommandLineRun::USAGE_ERROR;
     }
     if (parser.isSet(relinkPrefixOption)) {
-      for (const QString& entry : parser.values(relinkPrefixOption)) {
+      const auto relinkPrefixes = parser.values(relinkPrefixOption);
+      for (const QString& entry : relinkPrefixes) {
         const int eqPos = entry.indexOf(QChar('='));
         if (eqPos < 0) {
           err << CommandLineRun::tr("Invalid --relink-prefix value \"%1\": expected old=new.").arg(entry) << Qt::endl;

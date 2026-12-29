@@ -550,9 +550,10 @@ int runRealImages(const Options& options) {
     return 1;
   }
   std::vector<QString> paths;
-  for (const QString& name : dir.entryList({QStringLiteral("*.tif"), QStringLiteral("*.tiff"), QStringLiteral("*.png"),
-                                            QStringLiteral("*.jpg"), QStringLiteral("*.jpeg"), QStringLiteral("*.jp2")},
-                                           QDir::Files, QDir::Name)) {
+  const auto imageNames = dir.entryList({QStringLiteral("*.tif"), QStringLiteral("*.tiff"), QStringLiteral("*.png"),
+                                         QStringLiteral("*.jpg"), QStringLiteral("*.jpeg"), QStringLiteral("*.jp2")},
+                                        QDir::Files, QDir::Name);
+  for (const QString& name : imageNames) {
     paths.push_back(dir.filePath(name));
   }
   if (paths.empty()) {
@@ -658,7 +659,8 @@ int runMain(int argc, char** argv) {
   }
   // Images of an earlier run would stay next to the new ones.
   QDir images(options.outDir + QStringLiteral("/images"));
-  for (const QString& file : images.entryList({QStringLiteral("m*_*.png")})) {
+  const auto imageNames = images.entryList({QStringLiteral("m*_*.png")});
+  for (const QString& file : imageNames) {
     images.remove(file);
   }
 

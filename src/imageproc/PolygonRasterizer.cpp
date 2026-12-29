@@ -2,6 +2,7 @@
 // Use of this source code is governed by the GNU GPLv3 license that can be found in the LICENSE file.
 
 #include "PolygonRasterizer.h"
+#include <utility>
 
 #include <QImage>
 #include <QPainterPath>
@@ -261,7 +262,7 @@ void PolygonRasterizer::Rasterizer::prepareEdges() {
   // Create an ordered list of y coordinates of polygon vertexes.
   std::vector<double> yValues;
   yValues.reserve(numVerts + 2);
-  for (const QPointF& pt : m_fillPoly) {
+  for (const QPointF& pt : std::as_const(m_fillPoly)) {
     yValues.push_back(pt.y());
   }
 

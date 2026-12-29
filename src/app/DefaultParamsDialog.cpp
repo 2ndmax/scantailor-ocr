@@ -104,7 +104,8 @@ void DefaultParamsDialog::fitToContents() {
     // measured earlier, the Output tab came out too narrow and got a horizontal scroll bar.
     tabWidget->widget(i)->ensurePolished();
     QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
-    for (QScrollArea* area : tabWidget->widget(i)->findChildren<QScrollArea*>()) {
+    const auto tabScrollAreas = tabWidget->widget(i)->findChildren<QScrollArea*>();
+    for (QScrollArea* area : tabScrollAreas) {
       QWidget* contents = area->widget();
       if (!contents) {
         continue;

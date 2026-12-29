@@ -74,7 +74,8 @@ AutoImportPanel::AutoImportPanel(QWidget* parent) : QWidget(parent) {
     emit importToggled(checked);
   });
   connect(m_changeDirBtn, &QPushButton::clicked, this, &AutoImportPanel::changeDirectoryRequested);
-  for (QAbstractButton* button : m_modes->buttons()) {
+  const auto modeButtons = m_modes->buttons();
+  for (QAbstractButton* button : modeButtons) {
     connect(button, &QAbstractButton::toggled, this, [this, button](const bool checked) {
       if (checked && !m_settingMode) {
         emit modeChanged(static_cast<Mode>(m_modes->id(button)));

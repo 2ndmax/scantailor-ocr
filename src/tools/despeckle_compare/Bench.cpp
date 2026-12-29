@@ -262,9 +262,11 @@ class Typesetter {
   // Greedy line breaking. "^12" in the text is a superscript 12.
   std::vector<Line> wrap(const QString& text, const int maxWidth) {
     std::vector<Line> lines(1);
-    for (const QString& word : text.split(u' ', Qt::SkipEmptyParts)) {
+    const auto words = text.split(u' ', Qt::SkipEmptyParts);
+    for (const QString& word : words) {
       Line runs;
-      for (const QString& part : word.split(u'^')) {
+      const auto parts = word.split(u'^');
+      for (const QString& part : parts) {
         if (part.isEmpty()) {
           continue;
         }

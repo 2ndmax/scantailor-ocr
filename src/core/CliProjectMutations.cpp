@@ -194,7 +194,7 @@ std::optional<CommandLineRun::ExitCode> applyStructuralMutations(const CommandLi
       return CommandLineRun::PROJECT_UNUSABLE;
     }
     if (fixedFiles != nullptr) {
-      for (const QString& path : insertFixedFiles) {
+      for (const QString& path : std::as_const(insertFixedFiles)) {
         if (!fixedFiles->contains(path)) {
           fixedFiles->append(path);
         }

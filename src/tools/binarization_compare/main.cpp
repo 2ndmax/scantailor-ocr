@@ -24,6 +24,7 @@
 #include <QSaveFile>
 #include <exception>
 #include <iostream>
+#include <utility>
 
 #include "ColorMethods.h"
 #include "GrayImage.h"
@@ -85,7 +86,8 @@ QString pageId(const QFileInfo& file) {
 bool collect(const QString& path, QList<QFileInfo>& files) {
   const QFileInfo info(path);
   if (info.isDir()) {
-    for (const QFileInfo& entry : QDir(path).entryInfoList(QDir::Files, QDir::Name)) {
+    const auto entries = QDir(path).entryInfoList(QDir::Files, QDir::Name);
+    for (const QFileInfo& entry : entries) {
       if (kImageSuffixes.contains(entry.suffix().toLower())) {
         files << entry;
       }
@@ -226,7 +228,7 @@ int runMain(int argc, char** argv) {
       ++failed;
     }
   }
-  for (const QFileInfo& file : files) {
+  for (const QFileInfo& file : std::as_const(files)) {
     if (!processPage(file, outDir)) {
       ++failed;
     }

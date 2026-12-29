@@ -99,7 +99,8 @@ bool FixDpiTreeModel::isVisibleForFilter(const QModelIndex& parent, const int ro
 
 void FixDpiTreeModel::applyDpiToSelection(const FixDpiScope scope, const Dpi& dpi, const QItemSelection& selection) {
   // The tree doesn't change its rows here, so the indexes stay valid.
-  for (const QModelIndex& index : selection.indexes()) {
+  const auto indexes = selection.indexes();
+  for (const QModelIndex& index : indexes) {
     if (index.column() != 0) {
       continue;
     }

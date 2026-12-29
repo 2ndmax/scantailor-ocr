@@ -86,7 +86,8 @@ ExportPaths::ProjectCollision ExportPaths::checkProjectCollision(const Processin
     return {};
   };
 
-  for (const QString& file : selectedFiles(formats)) {
+  const auto files = selectedFiles(formats);
+  for (const QString& file : files) {
     if (const ProjectCollision collision = replaces(file, false); collision.exists()) {
       return collision;
     }

@@ -378,7 +378,8 @@ bool checkExistingExportOnlyTargets(const ExportPaths& paths,
                                     const bool overwrite,
                                     QTextStream& err) {
   QStringList existing;
-  for (const QString& file : paths.selectedFiles(formats)) {
+  const auto selectedFiles = paths.selectedFiles(formats);
+  for (const QString& file : selectedFiles) {
     const QFileInfo info(file);
     if (!info.exists() && !info.isSymLink()) {
       continue;

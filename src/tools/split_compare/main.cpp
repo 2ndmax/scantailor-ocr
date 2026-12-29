@@ -28,6 +28,7 @@
 #include <ImageSizeLimit.h>
 #include <ImageTransformation.h>
 #include <OrthogonalRotation.h>
+#include <utility>
 
 #include <QDir>
 #include <QDomDocument>
@@ -341,7 +342,7 @@ int runMain(int argc, char** argv) {
     });
   }
   std::cout << "file;width;edges_x;spine_x;spine_score;second_score;lines_x\n";
-  for (const QString& file : files) {
+  for (const QString& file : std::as_const(files)) {
     if (!options.only.isEmpty() && !file.contains(options.only)) {
       continue;
     }

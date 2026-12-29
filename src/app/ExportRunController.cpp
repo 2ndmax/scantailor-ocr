@@ -74,7 +74,8 @@ QString ExportRunController::exportBase(QString* problem) const {
 QStringList ExportRunController::existingOutputs(const ExportPaths& paths,
                                                  const ProcessingOptions::Formats& formats) const {
   QStringList existing;
-  for (const QString& file : paths.selectedFiles(formats)) {
+  const auto selectedFiles = paths.selectedFiles(formats);
+  for (const QString& file : selectedFiles) {
     if (QFileInfo::exists(file)) {
       existing.push_back(QFileInfo(file).fileName());
     }
@@ -326,7 +327,8 @@ void ExportRunController::showCreatedFiles() {
   };
 
   QStringList created;
-  for (const QString& file : m_runningPaths.selectedFiles(m_runningFormats)) {
+  const auto selectedFiles = m_runningPaths.selectedFiles(m_runningFormats);
+  for (const QString& file : selectedFiles) {
     created.push_back(fileWithSize(file));
   }
   if (m_runningFormats.alto) {

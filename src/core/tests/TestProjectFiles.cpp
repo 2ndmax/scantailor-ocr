@@ -81,7 +81,8 @@ BOOST_AUTO_TEST_CASE(test_only_images_directly_in_the_folder_are_listed) {
   }
 
   QStringList names;
-  for (const QFileInfo& file : project_files::importableImagesIn(dir.path())) {
+  const auto images = project_files::importableImagesIn(dir.path());
+  for (const QFileInfo& file : images) {
     names.push_back(file.fileName());
   }
   names.sort(Qt::CaseInsensitive);

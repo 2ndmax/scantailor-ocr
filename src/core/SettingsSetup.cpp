@@ -42,7 +42,8 @@ void takeOverOldSettings() {
 
   const QSettings oldSettings(QSettings::IniFormat, QSettings::UserScope, QString(oldApplicationName),
                               QString(oldApplicationName));
-  for (const QString& key : oldSettings.allKeys()) {
+  const auto keys = oldSettings.allKeys();
+  for (const QString& key : keys) {
     settings.setValue(key, oldSettings.value(key));
   }
   settings.sync();

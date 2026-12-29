@@ -476,7 +476,8 @@ void ThumbnailPixmapCache::Impl::recreateThumbnail(const ImageId& imageId, const
   // They would be loaded unchecked once the user switches back to that size.
   const QDir dir(thumbDir);
   const QString thumbFileName(QFileInfo(thumbFilePath).fileName());
-  for (const QString& name : findThumbFileNames(imageId, thumbDir)) {
+  const auto thumbnailNames = findThumbFileNames(imageId, thumbDir);
+  for (const QString& name : thumbnailNames) {
     if (name != thumbFileName) {
       QFile::remove(dir.absoluteFilePath(name));
     }
@@ -649,7 +650,8 @@ QStringList ThumbnailPixmapCache::Impl::findThumbFileNames(const ImageId& imageI
   const QString filter = QString::fromLatin1("*_") + getPathHash(imageId) + QString::fromLatin1("_q*.png");
   const QString prefix(getThumbFileNamePrefix(imageId));
   QStringList names;
-  for (const QString& name : QDir(thumbDir).entryList({filter}, QDir::Files)) {
+  const auto matchingFiles = QDir(thumbDir).entryList({filter}, QDir::Files);
+  for (const QString& name : matchingFiles) {
     if (name.startsWith(prefix)) {
       names.push_back(name);
     }
@@ -674,7 +676,8 @@ void ThumbnailPixmapCache::Impl::renameThumbnails(const ImageId& from, const Ima
     // get different prefixes, because the hash of the path is case sensitive.
     return;
   }
-  for (const QString& oldName : findThumbFileNames(from, thumbDir)) {
+  const auto oldNames = findThumbFileNames(from, thumbDir);
+  for (const QString& oldName : oldNames) {
     // The rest of the name is the size and the extension.
     const QString newPath(dir.absoluteFilePath(toPrefix + oldName.mid(fromPrefix.size())));
     QFile::remove(newPath);
@@ -691,7 +694,8 @@ void ThumbnailPixmapCache::Impl::removeThumbnails(const ImageId& imageId) {
   }
 
   const QDir dir(thumbDir);
-  for (const QString& name : findThumbFileNames(imageId, thumbDir)) {
+  const auto thumbnailNames = findThumbFileNames(imageId, thumbDir);
+  for (const QString& name : thumbnailNames) {
     QFile::remove(dir.absoluteFilePath(name));
   }
 }

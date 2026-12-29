@@ -344,7 +344,7 @@ void ExportView::moveSelection(int step) {
     return;
   }
   // Qt's destination is the insertion point before removing the source row.
-  for (const auto& row : rows) {
+  for (const auto& row : std::as_const(rows)) {
     m_model->moveRow({}, row.row(), {}, row.row() + (step < 0 ? -1 : 2));
   }
   m_pageList->scrollTo(m_model->index(target));
@@ -428,7 +428,8 @@ void ExportView::updateTargetPreview(const ProcessingOptions::Formats& formats,
   }
   const ExportPaths paths = ExportPaths::fromBase(base);
   QStringList names;
-  for (const QString& file : paths.selectedFiles(formats)) {
+  const auto selectedFiles = paths.selectedFiles(formats);
+  for (const QString& file : selectedFiles) {
     names.push_back(QFileInfo(file).fileName().toHtmlEscaped());
   }
   if (formats.alto) {

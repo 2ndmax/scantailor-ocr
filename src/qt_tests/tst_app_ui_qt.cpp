@@ -182,7 +182,8 @@ void TestAppUiQt::testThumbnailSequenceDuplicateInsertAndSingleColumnCentering()
 
   // New item in SINGLE_COLUMN must be horizontally centered inside the 400px view (x > 0).
   bool foundCentered = false;
-  for (QGraphicsItem* item : view.scene()->items()) {
+  const auto sceneItems = view.scene()->items();
+  for (QGraphicsItem* item : sceneItems) {
     if (item->parentItem() == nullptr && item->boundingRect().width() >= 90.0) {
       if (item->pos().x() > 10.0) {
         foundCentered = true;
@@ -229,7 +230,8 @@ void TestAppUiQt::testThumbnailSequenceSurvivesRemovalDuringSelectionQuestion() 
   // Locate target composite item center by finding the lowest top-level composite item in the scene.
   QGraphicsItem* targetItem = nullptr;
   qreal maxY = -1.0;
-  for (QGraphicsItem* item : view.scene()->items()) {
+  const auto sceneItems = view.scene()->items();
+  for (QGraphicsItem* item : sceneItems) {
     if (item->parentItem() == nullptr && item->boundingRect().height() > 50.0 && item->pos().y() > maxY) {
       maxY = item->pos().y();
       targetItem = item;
@@ -594,7 +596,8 @@ void TestAppUiQt::testDefaultParamsDialogOpenSwitchTabsAndInteract() {
   }
 
   // Exercise combo boxes (color mode, threshold method, alignment, dewarping, etc.) on the Output/Margins tabs.
-  for (QComboBox* combo : dialog.findChildren<QComboBox*>()) {
+  const auto combos = dialog.findChildren<QComboBox*>();
+  for (QComboBox* combo : combos) {
     if (!combo->isEnabled() || (combo->count() < 2) || (combo->objectName() == QLatin1String("profileCB"))) {
       continue;
     }
@@ -606,7 +609,8 @@ void TestAppUiQt::testDefaultParamsDialogOpenSwitchTabsAndInteract() {
   }
 
   // Exercise enabled checkboxes (toggling and restoring so no profile save prompt is triggered on reject).
-  for (QCheckBox* cb : dialog.findChildren<QCheckBox*>()) {
+  const auto checkBoxes = dialog.findChildren<QCheckBox*>();
+  for (QCheckBox* cb : checkBoxes) {
     if (!cb->isEnabled()) {
       continue;
     }
@@ -1489,7 +1493,8 @@ void TestAppUiQt::testExportOptionsInProfileAndProject() {
     auto* compression = panel.findChild<QWidget*>("pdfCompressionPanel");
     QCheckBox* pdf = nullptr;
     QCheckBox* hocr = nullptr;
-    for (auto* box : panel.findChildren<QCheckBox*>()) {
+    const auto checkBoxes = panel.findChildren<QCheckBox*>();
+    for (auto* box : checkBoxes) {
       if (box->text() == "PDF") {
         pdf = box;
       } else if (box->text() == "hOCR") {
@@ -1551,7 +1556,8 @@ void TestAppUiQt::testExportViewOptionsToggleAndPdfExportRun() {
   view.show();
   if (QWidget* opts = view.optionsWidget()) {
     opts->show();
-    for (QComboBox* combo : opts->findChildren<QComboBox*>()) {
+    const auto combos = opts->findChildren<QComboBox*>();
+    for (QComboBox* combo : combos) {
       if (combo->isEnabled() && (combo->count() >= 2)) {
         const int orig = combo->currentIndex();
         combo->setCurrentIndex((orig + 1) % combo->count());

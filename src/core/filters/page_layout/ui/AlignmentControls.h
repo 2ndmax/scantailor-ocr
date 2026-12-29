@@ -62,7 +62,8 @@ class AlignmentControls {
     // The position is independent of whether the page is scaled, padded or left alone.
     const auto x = a.isAutoHorizontal() ? Alignment::HCENTER : a.horizontal();
     const auto y = a.isAutoVertical() ? Alignment::VCENTER : a.vertical();
-    for (auto* button : m_buttons.buttons()) {
+    const auto buttons = m_buttons.buttons();
+    for (auto* button : buttons) {
       const auto& position = m_positions[m_buttons.id(button)];
       const bool middleRow = position.vertical() == Alignment::VCENTER;
       const bool middleColumn = position.horizontal() == Alignment::HCENTER;

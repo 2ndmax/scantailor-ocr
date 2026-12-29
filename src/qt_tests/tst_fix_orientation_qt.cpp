@@ -724,7 +724,8 @@ void TestFixOrientationQt::testMainWindowStageSwitchPropagatesContentBoxes() {
   const auto countIncompleteThumbnails = [](QGraphicsView* thumbView) -> int {
     int count = 0;
     if (thumbView && thumbView->scene()) {
-      for (QGraphicsItem* item : thumbView->scene()->items()) {
+      const auto sceneItems = thumbView->scene()->items();
+      for (QGraphicsItem* item : sceneItems) {
         if (dynamic_cast<IncompleteThumbnail*>(item)) {
           ++count;
         }
@@ -781,7 +782,8 @@ void TestFixOrientationQt::testMainWindowStageSwitchPropagatesContentBoxes() {
 
   // 2. Switch back to FIX_ORIENTATION (un-rotate 270 deg back to 0 deg) or edit content in SELECT_CONTENT,
   const auto findSelectContentPanel = [&mw]() -> FilterOptionsWidget* {
-    for (FilterOptionsWidget* w : mw.findChildren<FilterOptionsWidget*>()) {
+    const auto panels = mw.findChildren<FilterOptionsWidget*>();
+    for (FilterOptionsWidget* w : panels) {
       if (QByteArray(w->metaObject()->className()) == "select_content::OptionsWidget") {
         return w;
       }

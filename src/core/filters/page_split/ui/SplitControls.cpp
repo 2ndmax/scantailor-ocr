@@ -23,6 +23,13 @@ void addChoice(QHBoxLayout* row, QButtonGroup& group, int id, const char* name, 
   row->addWidget(button);
 }
 
+void setButtonsEnabled(const QButtonGroup& group, bool enabled) {
+  const auto buttons = group.buttons();
+  for (auto* button : buttons) {
+    button->setEnabled(enabled);
+  }
+}
+
 void clearSelection(QButtonGroup& group) {
   if (auto* checked = group.checkedButton()) {
     group.setExclusive(false);
@@ -119,12 +126,8 @@ void SplitControls::load(const PageSplitParams& settings) {
   m_ui->detectionMethodBox->setCurrentIndex(m_ui->detectionMethodBox->findData(settings.detectionMethod));
   // A page's previous result must not be selectable while the new page is loading.
   clearSelection(m_lineModes);
-  for (auto* button : m_layoutModes.buttons()) {
-    button->setEnabled(m_context == Context::Profile);
-  }
-  for (auto* button : m_lineModes.buttons()) {
-    button->setEnabled(false);
-  }
+  setButtonsEnabled(m_layoutModes, m_context == Context::Profile);
+  setButtonsEnabled(m_lineModes, false);
 }
 
 PageSplitParams SplitControls::value() const {
@@ -142,9 +145,7 @@ void SplitControls::showType(LayoutType type) {
     m_types.button(type)->setChecked(true);
   }
   if (m_context == Context::Profile) {
-    for (auto* button : m_types.buttons()) {
-      button->setEnabled(type != AUTO_LAYOUT_TYPE);
-    }
+    setButtonsEnabled(m_types, type != AUTO_LAYOUT_TYPE);
   } else {
     m_ui->splitLineGroup->setEnabled(type != SINGLE_PAGE_UNCUT);
   }
@@ -154,12 +155,8 @@ void SplitControls::showResult(LayoutType type, bool automatic, AutoManualMode l
   showType(type);
   setAutomatic(automatic);
   setLineMode(lineMode);
-  for (auto* button : m_layoutModes.buttons()) {
-    button->setEnabled(true);
-  }
-  for (auto* button : m_lineModes.buttons()) {
-    button->setEnabled(true);
-  }
+  setButtonsEnabled(m_layoutModes, true);
+  setButtonsEnabled(m_lineModes, true);
 }
 
 void SplitControls::setAutomatic(bool automatic) {

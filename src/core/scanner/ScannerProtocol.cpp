@@ -406,7 +406,8 @@ ScanAreaPreset matchAreaPreset(const ScanAreaMm& area, double maxWidthMm, double
            && approxEq(area.bottom, target.bottom);
   };
 
-  for (ScanAreaPreset p : availableAreaPresets(maxWidthMm, maxHeightMm)) {
+  const auto presets = availableAreaPresets(maxWidthMm, maxHeightMm);
+  for (ScanAreaPreset p : presets) {
     if (p != ScanAreaPreset::Custom && matches(p)) {
       return p;
     }

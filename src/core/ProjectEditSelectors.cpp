@@ -248,7 +248,8 @@ bool resolveSpecStringSelector(const QString& spec,
                                std::set<ImageId>* matched,
                                QString* error) {
   static const QRegularExpression sep(QStringLiteral("[,;]"));
-  for (const QString& part : spec.split(sep)) {
+  const auto parts = spec.split(sep);
+  for (const QString& part : parts) {
     if (!resolveImageSpecToken(part.trimmed(), images, ctx, matched, error)) {
       return false;
     }

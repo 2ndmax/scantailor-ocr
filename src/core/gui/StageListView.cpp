@@ -274,7 +274,8 @@ void StageListView::selectionChanged(const QItemSelection& selected, const QItem
 void StageListView::ensureSelectedRowVisible() {
   if (QItemSelectionModel* sm = selectionModel()) {
     // This loop won't run more than one iteration.
-    for (const QModelIndex& idx : sm->selectedRows(0)) {
+    const auto selectedRows = sm->selectedRows(0);
+    for (const QModelIndex& idx : selectedRows) {
       scrollTo(idx, EnsureVisible);
     }
   }

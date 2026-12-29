@@ -79,7 +79,8 @@ ScanFolderWatcher::~ScanFolderWatcher() {
 
 QSet<QString> ScanFolderWatcher::imagesIn(const QString& dir) {
   QSet<QString> images;
-  for (const QFileInfo& file : project_files::importableImagesIn(dir)) {
+  const auto importableFiles = project_files::importableImagesIn(dir);
+  for (const QFileInfo& file : importableFiles) {
     images.insert(file.absoluteFilePath());
   }
   return images;
@@ -119,7 +120,8 @@ void ScanFolderWatcher::check() {
   }
 
   std::vector<NewScanTracker::FileState> listing;
-  for (const QFileInfo& file : project_files::importableImagesIn(m_dir)) {
+  const auto importableFiles = project_files::importableImagesIn(m_dir);
+  for (const QFileInfo& file : importableFiles) {
     NewScanTracker::FileState state;
     state.path = file.absoluteFilePath();
     state.size = file.size();

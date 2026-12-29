@@ -352,7 +352,8 @@ bool CommandLineRun::parseFormats(const QString& list, ProcessingOptions::Format
   ProcessingOptions::Formats parsed;
   parsed.pdf = false;
   static const QRegularExpression separator(QStringLiteral("[,+]"));
-  for (const QString& name : list.split(separator)) {
+  const auto names = list.split(separator);
+  for (const QString& name : names) {
     if (!project_json::enableFormat(parsed, name)) {
       return false;
     }

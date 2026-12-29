@@ -184,7 +184,7 @@ std::vector<QJsonObject> parseProgress(const QString& text) {
   if (!lines.isEmpty() && lines.back().isEmpty()) {
     lines.pop_back();
   }
-  for (const QString& line : lines) {
+  for (const QString& line : std::as_const(lines)) {
     BOOST_REQUIRE(!line.isEmpty());
     QJsonParseError parseError;
     const QJsonDocument doc = QJsonDocument::fromJson(line.toUtf8(), &parseError);
@@ -1763,7 +1763,7 @@ BOOST_AUTO_TEST_CASE(test_folder_mode_creates_the_project_the_app_would_create) 
   QFileInfoList fileInfos = QDir(inputDir).entryInfoList(QStringList(QStringLiteral("*.png")), QDir::Files);
   std::sort(fileInfos.begin(), fileInfos.end(), SmartFilenameOrdering());
   std::vector<ImageFileInfo> files;
-  for (const QFileInfo& info : fileInfos) {
+  for (const QFileInfo& info : std::as_const(fileInfos)) {
     QStringList loadErrors;
     QStringList partialReads;
     const std::optional<ImageFileInfo> loaded = ImageFileInfo::load(info, &loadErrors, &partialReads);

@@ -31,7 +31,8 @@ class ScopedSettingsCleanup {
  public:
   ScopedSettingsCleanup() : m_savedMaxThreads(ThreadBudget::maxThreads()) {
     QSettings raw;
-    for (const QString& key : raw.allKeys()) {
+    const auto keys = raw.allKeys();
+    for (const QString& key : keys) {
       m_saved.emplace(key, raw.value(key));
     }
   }

@@ -2,6 +2,7 @@
 // Use of this source code is governed by the GNU GPLv3 license that can be found in the LICENSE file.
 
 #include "TextLineRefiner.h"
+#include <utility>
 
 #include <GaussBlur.h>
 #include <Sobel.h>
@@ -389,7 +390,7 @@ QImage TextLineRefiner::visualizeSnakes(const std::vector<Snake>& snakes, const 
 
     // Draw knots.
     painter.setPen(Qt::NoPen);
-    for (const QPointF& pt : middlePolyline) {
+    for (const QPointF& pt : std::as_const(middlePolyline)) {
       knotRect.moveCenter(pt);
       painter.drawEllipse(knotRect);
     }

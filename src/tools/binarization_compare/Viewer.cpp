@@ -225,7 +225,8 @@ QString viewerMode(const bool colors) {
 
 bool writeViewer(const QDir& outDir, const bool colors) {
   QJsonArray pages;
-  for (const QString& name : outDir.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name)) {
+  const auto names = outDir.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name);
+  for (const QString& name : names) {
     QFile infoFile(outDir.filePath(name + "/info.json"));
     if (infoFile.open(QIODevice::ReadOnly)) {
       // Only pages of this comparison: a run with and one without --colors may share the folder.

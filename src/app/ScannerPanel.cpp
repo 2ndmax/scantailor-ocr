@@ -2,6 +2,7 @@
 // Use of this source code is governed by the GNU GPLv3 license that can be found in the LICENSE file.
 
 #include "ScannerPanel.h"
+#include <utility>
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -426,7 +427,7 @@ void ScannerPanel::populateDpiCombo(const ScannerCapabilities& caps) {
       }
     }
   }
-  for (int d : choices) {
+  for (int d : std::as_const(choices)) {
     m_dpiCombo->addItem(core::CoreUtils::dpiText(d), d);
   }
 
@@ -469,7 +470,8 @@ void ScannerPanel::populateColorCombo(const ScannerCapabilities& caps) {
 void ScannerPanel::populatePresetCombo(double maxW, double maxH) {
   const QSignalBlocker blocker(m_presetCombo);
   m_presetCombo->clear();
-  for (ScanAreaPreset preset : scanner_protocol::availableAreaPresets(maxW, maxH)) {
+  const auto presets = scanner_protocol::availableAreaPresets(maxW, maxH);
+  for (ScanAreaPreset preset : presets) {
     m_presetCombo->addItem(presetDisplayName(preset), static_cast<int>(preset));
   }
 }

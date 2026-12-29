@@ -122,7 +122,8 @@ void OcrLanguages::setUserDirOverride(const QString& dir) {
 
 std::map<QString, QString> OcrLanguages::available() {
   std::map<QString, QString> languages;
-  for (const QString& dirPath : searchDirs()) {
+  const auto dirs = searchDirs();
+  for (const QString& dirPath : dirs) {
     collectLanguages(dirPath, QString(), QString(), &languages);
     collectLanguages(dirPath, QStringLiteral("script"), QString(kScriptPrefix), &languages);
   }
@@ -151,7 +152,8 @@ QString OcrLanguages::commonDir(const QStringList& codes) {
   if (codes.isEmpty()) {
     return QString();
   }
-  for (const QString& dirPath : searchDirs()) {
+  const auto dirs = searchDirs();
+  for (const QString& dirPath : dirs) {
     bool all = true;
     for (const QString& code : codes) {
       const QString path = filePath(dirPath, code);
