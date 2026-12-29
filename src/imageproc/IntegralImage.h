@@ -93,14 +93,7 @@ IntegralImage<T>::IntegralImage(const int width, const int height)
 }
 
 template <typename T>
-IntegralImage<T>::IntegralImage(const QSize& size) : m_lineSum() {  // init with 0 or with default constructor.
-  if (size.isEmpty()) {
-    init(0, 0);
-  } else {
-    // The first row and column are fake.
-    init(size.width() + 1, size.height() + 1);
-  }
-}
+IntegralImage<T>::IntegralImage(const QSize& size) : IntegralImage(size.width(), size.height()) {}
 
 template <typename T>
 IntegralImage<T>::~IntegralImage() {
