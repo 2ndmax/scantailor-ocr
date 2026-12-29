@@ -26,6 +26,9 @@ function Get-WslOutput {
 function Invoke-Streamed($CommandLine, $Log, $Activity, [switch]$NoCounts, [scriptblock]$ProgressLine) {
     Add-Content "$PSScriptRoot\..\commands" $CommandLine
     if (!$ProgressLine) { throw 'No persistent progress' }
+    $target = ($Activity -split ' ')[-1]
+    $xml = "$root\15-valgrind\$target"
+    $finished = '<state>FINISHED</state>'
     if ($Activity -match 'math_tests') {
         $null = & $ProgressLine 'Entering test case "one"'
         $null = & $ProgressLine 'Leaving test case "one"; testing time: 23us'
@@ -33,6 +36,10 @@ function Invoke-Streamed($CommandLine, $Log, $Activity, [switch]$NoCounts, [scri
         $null = & $ProgressLine 'Entering test suite "suite2"'
         $line = & $ProgressLine 'Entering test case "two"'
         if ($line -notmatch 'Suites 1/11.*Cases 1/11.*two') { throw "Parallel: $line" }
+        foreach ($i in 1..11) { Set-Content "$xml.suite$i.xml" $finished }
+        Set-Content "$xml.suite1.xml" "<error></error>$finished"
+        if ($incomplete) { Set-Content "$xml.suite2.xml" '<state>RUNNING</state>' }
+        return $suiteExit
     } elseif ($Activity -match 'foundation_tests') {
         $null = & $ProgressLine 'Entering test case "first"'
         $null = & $ProgressLine 'Leaving test case "first"'
@@ -46,12 +53,33 @@ function Invoke-Streamed($CommandLine, $Log, $Activity, [switch]$NoCounts, [scri
         $line = & $ProgressLine 'Entering test case "one"'
         if ($line -notmatch 'Cases 0/\?.*one') { throw "Serial: $line" }
     }
+    if ($target -eq 'core_tests') {
+        Set-Content "$xml.xml" "<error></error>$finished"
+        return 42
+    }
+    Set-Content "$xml.xml" $finished
     return 0
 }
 $Utf8 = New-Object Text.UTF8Encoding($false)
 '@
     Set-Content "$root\support\wsl-common.ps1" ''
-    & "$root\wsl\valgrind.ps1" -OutDir $root -SkipBuild -Yes -IncludeQtTests *> $null
+    $incomplete = $true
+    foreach ($suiteExit in 137,42) {
+        $result = @{}
+        $output = & "$root\wsl\valgrind.ps1" -OutDir $root -SkipBuild -Yes -IncludeQtTests -RunResult $result 6>&1
+        $expected = if ($suiteExit -eq 137) { 137 } else { 1 }
+        if ($LASTEXITCODE -ne $expected -or !$result.TechnicalFailure -or $result.Findings -ne 2) {
+            throw "Incomplete suite hidden by findings: $LASTEXITCODE"
+        }
+        if (!($output -match 'math_tests.suite2.xml')) { throw 'Incomplete report not identified' }
+        if (!($output -match 'Technical failure in math_tests')) { throw 'Technical failure not identified' }
+    }
+    $incomplete = $false
+    $result = @{}
+    & "$root\wsl\valgrind.ps1" -OutDir $root -SkipBuild -Yes -IncludeQtTests -RunResult $result *> $null
+    if ($LASTEXITCODE -ne 42 -or $result.TechnicalFailure -or $result.Findings -ne 2) {
+        throw 'Completed findings incorrectly marked as a technical failure'
+    }
     $runner = Get-Content "$root\runner.sh" -Raw
     if ($runner -notmatch 'valgrind .*--xml-file=.*--run_test=') { throw 'Broken Bash line continuation' }
     foreach ($cmd in @($runner, (Get-Content "$root\commands" -First 1))) {

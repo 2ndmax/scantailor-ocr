@@ -179,14 +179,6 @@ function New-ValgrindProgress([string]$Label, [int]$Cases, [int]$Suites, [bool]$
     }.GetNewClosure()
 }
 
-function Get-ValgrindErrorCount([string]$Pattern) {
-    $count = 0
-    foreach ($f in Get-ChildItem -LiteralPath $xmlOutWin -Filter $Pattern -File -ErrorAction SilentlyContinue) {
-        $count += ([regex]::Matches([IO.File]::ReadAllText($f.FullName, $Utf8), '<error>')).Count
-    }
-    return $count
-}
-
 $xmlOutWsl = ConvertTo-WslPath $xmlOutWin
 $vgJobs = [math]::Max(1, [math]::Min($ctx.Jobs, $ctx.Cores))
 $overallRc = 0
@@ -227,23 +219,23 @@ foreach ($t in $targets) {
             '--xml-file="$XML_DIR/${TARGET}.${s}.xml" "$BIN" --run_test="$s" --log_level=test_suite'
             '}'
             'declare -A PIDS=()'
+            'wait_one() {'
+            '  local finished status'
+            '  if wait -n -p finished; then status=0; else status=$?; fi'
+            '  if (( status != 0 && (RC == 0 || RC == 42) )); then RC=$status; fi'
+            '  DONE=$((DONE + 1))'
+            '  echo "[$DONE/$TOTAL] ${PIDS[$finished]:-suite} (exit $status)"'
+            '  unset "PIDS[$finished]"'
+            '}'
             'for s in "${SUITES[@]}"; do'
             '  while [ "$(jobs -rp | wc -l)" -ge "$JOBS" ]; do'
-            '    if wait -n -p finished; then status=0; else status=$?; fi'
-            '    [ "$status" -ne 0 ] && RC=$status'
-            '    DONE=$((DONE + 1))'
-            '    echo "[$DONE/$TOTAL] ${PIDS[$finished]:-suite}"'
-            '    unset "PIDS[$finished]"'
+            '    wait_one'
             '  done'
             '  run_one "$s" &'
             '  PIDS[$!]="$s"'
             'done'
             'while [ "${#PIDS[@]}" -gt 0 ]; do'
-            '  if wait -n -p finished; then status=0; else status=$?; fi'
-            '  [ "$status" -ne 0 ] && RC=$status'
-            '  DONE=$((DONE + 1))'
-            '  echo "[$DONE/$TOTAL] ${PIDS[$finished]:-suite}"'
-            '  unset "PIDS[$finished]"'
+            '  wait_one'
             'done'
             'exit $RC'
         ) -join "`n"
@@ -258,9 +250,7 @@ foreach ($t in $targets) {
         Add-LogLine $log "# Command (parallel -j $vgJobs across $suiteCount suites): $cmd"
         $progress = New-ValgrindProgress $label $layout.TotalCases $suiteCount $false
         $rc = Invoke-Streamed $cmd $log $label -NoCounts -ProgressLine $progress
-        Add-LogLine $log "# Exit code: $rc"
-        if ($rc -ne 0) { $overallRc = $rc }
-        $findings = Get-ValgrindErrorCount "$t.*.xml"
+        $reports = $layout.Suites | ForEach-Object { "$t.$($_.Name).xml" }
     } else {
         $totalCases = if ($layout) { $layout.TotalCases } else { 0 }
         $qt = $t -eq 'qt_tests'
@@ -279,14 +269,29 @@ foreach ($t in $targets) {
         Add-LogLine $log "# Command: $cmd"
         $progress = New-ValgrindProgress $label $totalCases 0 $qt
         $rc = Invoke-Streamed $cmd $log $label -NoCounts -ProgressLine $progress
-        Add-LogLine $log "# Exit code: $rc"
-        if ($rc -ne 0) { $overallRc = $rc }
-        $findings = Get-ValgrindErrorCount "$t.xml"
+        $reports = @("$t.xml")
     }
+    $findings = 0
+    foreach ($report in $reports) {
+        $path = Join-Path $xmlOutWin $report
+        $xml = if (Test-Path -LiteralPath $path -PathType Leaf) { [IO.File]::ReadAllText($path, $Utf8) } else { '' }
+        $findings += ([regex]::Matches($xml, '<error>')).Count
+        if (!$xml.Contains('<state>FINISHED</state>')) {
+            Write-Host "  Missing or incomplete Valgrind report: $report" -ForegroundColor Red
+            Add-LogLine $log "# Missing or incomplete Valgrind report: $report"
+            if ($rc -in 0,42) { $rc = 1 }
+        }
+    }
+    Add-LogLine $log "# Exit code: $rc"
+    if ($rc -ne 0 -and $overallRc -in 0,42) { $overallRc = $rc }
     $RunResult.Findings += $findings
-    if ($rc -ne 0 -and ($rc -ne 42 -or !$findings)) { $RunResult.TechnicalFailure = $true }
-    $color = if ($findings -gt 0) { 'Yellow' } else { 'Green' }
-    Write-Host "  Valgrind findings for ${t}: $findings (exit code $rc)" -ForegroundColor $color
+    if ($rc -ne 0 -and ($rc -ne 42 -or !$findings)) {
+        $RunResult.TechnicalFailure = $true
+        Write-Host "  Technical failure in ${t} (exit code $rc). Findings recorded: $findings" -ForegroundColor Red
+    } else {
+        $color = if ($findings -gt 0) { 'Yellow' } else { 'Green' }
+        Write-Host "  Valgrind findings for ${t}: $findings (exit code $rc)" -ForegroundColor $color
+    }
 }
 
 Add-LogLine $log "`r`n# End: $(Get-Stamp)"
