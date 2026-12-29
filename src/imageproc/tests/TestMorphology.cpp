@@ -724,7 +724,7 @@ BOOST_AUTO_TEST_CASE(gray_extrema_match_direct_neighborhood_scan) {
   GrayImage src(QSize(13, 9));
   for (int y = 0; y < src.height(); ++y) {
     for (int x = 0; x < src.width(); ++x) {
-      src.data()[y * src.stride() + x] = (x * 53 + y * 31) % 256;
+      src.data()[y * src.stride() + x] = static_cast<uint8_t>((x * 53 + y * 31) % 256);
     }
   }
   const QRect area(-2, 1, 17, 11);

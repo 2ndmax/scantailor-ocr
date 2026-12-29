@@ -1679,7 +1679,7 @@ class CancelOnProgressDevice : public QIODevice {
     if (!m_triggered) {
       const qsizetype lastNewline = m_buffer.lastIndexOf('\n');
       const QByteArray completed = (lastNewline >= 0) ? m_buffer.left(lastNewline) : m_buffer;
-      const int start = completed.lastIndexOf('\n') + 1;
+      const qsizetype start = completed.lastIndexOf('\n') + 1;
       const QByteArray lastLine = completed.mid(start);
       const bool allMatched = std::all_of(m_markers.begin(), m_markers.end(),
                                           [&lastLine](const QByteArray& marker) { return lastLine.contains(marker); });

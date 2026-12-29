@@ -22,7 +22,7 @@ BinaryImage randomBinaryImage(const int width, const int height) {
   uint32_t* const end = pword + image.height() * image.wordsPerLine();
   static std::mt19937 rng(0x5CA1E007u);
   for (; pword != end; ++pword) {
-    *pword = rng();
+    *pword = static_cast<uint32_t>(rng());
   }
   return image;
 }
@@ -37,7 +37,7 @@ QImage randomMonoQImage(const int width, const int height) {
   uint32_t* const end = pword + image.height() * (image.bytesPerLine() / 4);
   static std::mt19937 rng(0x5CA1E008u);
   for (; pword != end; ++pword) {
-    *pword = rng();
+    *pword = static_cast<uint32_t>(rng());
   }
   return image;
 }

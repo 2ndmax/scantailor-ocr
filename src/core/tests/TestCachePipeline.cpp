@@ -427,7 +427,7 @@ BOOST_AUTO_TEST_CASE(abort_points_and_no_downstream_writes) {
   // 6. Split incompatible -> rotate 90 deg without updating split params -> stops at fix_orientation xform,
   // ProjectPages untouched.
   {
-    const int pagesBefore = session.pages->toPageSequence(PAGE_VIEW).numPages();
+    const auto pagesBefore = session.pages->toPageSequence(PAGE_VIEW).numPages();
     stages.fixOrientationFilter()->settings()->applyRotation(page0.imageId(), quarterTurns(1));
     const auto sT = queryThumb(stages, imgPage, StageSequence::pageSplitFilterIdx(), session.outFileNameGen);
     auto* incS = dynamic_cast<IncompleteThumbnailData*>(sT.get());

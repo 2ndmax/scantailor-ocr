@@ -210,7 +210,7 @@ BinaryImage makePatternImage(const int width, const int height, const uint32_t s
   const uint32_t paddingMask = (validBitsInLastWord == 0) ? uint32_t(0) : (~uint32_t(0) >> validBitsInLastWord);
   for (int y = 0; y < height; ++y, line += wpl) {
     for (int w = 0; w < wpl; ++w) {
-      line[w] = rng();
+      line[w] = static_cast<uint32_t>(rng());
     }
     if (fillPaddingOnes) {
       line[wpl - 1] |= paddingMask;
@@ -555,7 +555,7 @@ std::vector<uint32_t> makeWordBuffer(const int width,
   for (int y = 0; y < height; ++y) {
     uint32_t* line = buf.data() + static_cast<std::ptrdiff_t>(y) * wpl;
     for (int w = 0; w < wpl; ++w) {
-      line[w] = rng();
+      line[w] = static_cast<uint32_t>(rng());
     }
     if (fillPaddingOnes) {
       line[usedWords - 1] |= paddingMask;

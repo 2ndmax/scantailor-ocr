@@ -99,7 +99,7 @@ void checkStructure(const QByteArray& pdf, const int expectedPages) {
   BOOST_REQUIRE(pdf.startsWith("%PDF-1.4\n"));
   BOOST_REQUIRE(pdf.endsWith("%%EOF\n"));
 
-  const int startxrefPos = pdf.lastIndexOf("startxref\n");
+  const qsizetype startxrefPos = pdf.lastIndexOf("startxref\n");
   BOOST_REQUIRE(startxrefPos > 0);
   const QByteArray offsetLine = pdf.mid(startxrefPos + 10).split('\n').first();
   const int xrefPos = offsetLine.toInt();
@@ -110,7 +110,7 @@ void checkStructure(const QByteArray& pdf, const int expectedPages) {
   const int objectCount = header[1].toInt();
   BOOST_REQUIRE(objectCount > 1);
 
-  const int entriesPos = pdf.indexOf('\n', xrefPos + 5) + 1;
+  const qsizetype entriesPos = pdf.indexOf('\n', xrefPos + 5) + 1;
   BOOST_CHECK(pdf.mid(entriesPos, 20) == "0000000000 65535 f \n");
   for (int id = 1; id < objectCount; ++id) {
     const QByteArray entry = pdf.mid(entriesPos + id * 20, 20);
@@ -510,7 +510,7 @@ BOOST_AUTO_TEST_CASE(test_text_layer) {
   BOOST_CHECK(pdf.contains("/ToUnicode "));
   // The embedded font file is the GlyphLessFont, and /Length1 gives its uncompressed size.
   const QByteArray font = glyphLessFontData();
-  const int fontPos = pdf.indexOf("/Length1 ");
+  const qsizetype fontPos = pdf.indexOf("/Length1 ");
   BOOST_REQUIRE(fontPos > 0);
   BOOST_CHECK(pdf.mid(fontPos).startsWith("/Length1 " + QByteArray::number(font.size()) + " "));
   BOOST_CHECK(inflateStream(pdf, fontPos) == font);
@@ -542,11 +542,11 @@ BOOST_AUTO_TEST_CASE(test_to_unicode_cmap_follows_bfrange_rule) {
   const QByteArray pdf = buffer.data();
 
   const QByteArray ref = "/ToUnicode ";
-  const int refPos = pdf.indexOf(ref);
+  const qsizetype refPos = pdf.indexOf(ref);
   BOOST_REQUIRE(refPos > 0);
-  const int idStart = refPos + static_cast<int>(ref.size());
+  const qsizetype idStart = refPos + ref.size();
   const QByteArray id = pdf.mid(idStart, pdf.indexOf(' ', idStart) - idStart);
-  const int objectPos = pdf.indexOf("\n" + id + " 0 obj\n");
+  const qsizetype objectPos = pdf.indexOf("\n" + id + " 0 obj\n");
   BOOST_REQUIRE(objectPos > 0);
   const QString cmap = QString::fromLatin1(inflateStream(pdf, objectPos));
   BOOST_REQUIRE(cmap.contains("endcmap"));
@@ -758,14 +758,15 @@ BOOST_AUTO_TEST_CASE(test_deflate_round_trip) {
   // A photo-like RGB image.
   const int width = 37;
   const int height = 23;
-  QByteArray samples(width * 3 * height, 0);
+  const int sampleCount = width * 3 * height;
+  QByteArray samples(sampleCount, 0);
   for (int i = 0; i < samples.size(); ++i) {
     samples[i] = static_cast<char>((i * 7 + (i / 111) * 13) & 0xFF);
   }
 
   const QByteArray plain = PdfImageEncoder::deflate(samples, width, height, 3, 8, false);
   BOOST_REQUIRE(!plain.isEmpty());
-  BOOST_CHECK(inflate(plain, samples.size()) == samples);
+  BOOST_CHECK(inflate(plain, sampleCount) == samples);
 
   const QByteArray predicted = PdfImageEncoder::deflate(samples, width, height, 3, 8, true);
   BOOST_REQUIRE(!predicted.isEmpty());

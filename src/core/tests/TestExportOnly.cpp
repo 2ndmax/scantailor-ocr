@@ -42,7 +42,7 @@ QImage makePageImage(const QString& label = QString(), const QColor& bg = Qt::wh
   }
   if (!label.isEmpty()) {
     // Draw a deterministic bar pattern without QFont (core_tests uses QCoreApplication).
-    const int count = qBound(1, label.size() + (label.at(0).unicode() % 5), 6);
+    const auto count = qBound(1, label.size() + (label.at(0).unicode() % 5), 6);
     for (int b = 0; b < count; ++b) {
       for (int y = 60; y < 120; ++y) {
         for (int x = 40 + b * 40; x < 64 + b * 40; ++x) {
