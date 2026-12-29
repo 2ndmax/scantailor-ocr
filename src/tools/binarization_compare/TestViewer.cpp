@@ -39,7 +39,7 @@ void testWriteViewerPreservesDataOnReadOnlyIndex() {
                                                | QFileDevice::ReadOther),
           "failed to mark index.html read-only");
 
-  require(!binarization_compare::writeViewer(QDir(tmp.path()), false),
+  require(!binarization_compare::writeViewer(QDir(tmp.path()), false, {}),
           "writeViewer unexpectedly succeeded with read-only index.html");
 
   {
@@ -51,14 +51,33 @@ void testWriteViewerPreservesDataOnReadOnlyIndex() {
   require(QFile::setPermissions(indexPath, QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ReadUser
                                                | QFileDevice::WriteUser),
           "failed to restore index.html write permissions");
-  require(binarization_compare::writeViewer(QDir(tmp.path()), false),
+  require(binarization_compare::writeViewer(QDir(tmp.path()), false, {}),
           "writeViewer failed after restoring index.html permissions");
+}
+
+void testViewerUsesCurrentMethodsForCachedPages() {
+  QTemporaryDir tmp;
+  const QDir out(tmp.path());
+  require(tmp.isValid() && out.mkdir("page"), "failed to create page folder");
+  QFile info(out.filePath("page/info.json"));
+  const QByteArray cached = R"({"mode":"colors","results":[{"id":"keep","group":"old"},{"id":"retired"}]})";
+  require(info.open(QIODevice::WriteOnly) && info.write(cached) == cached.size(), "failed to seed page");
+  info.close();
+
+  require(binarization_compare::writeViewer(out, true, {{"keep", "kmeans"}}), "failed to write viewer");
+  QFile data(out.filePath("data.js"));
+  require(data.open(QIODevice::ReadOnly), "failed to read viewer data");
+  const auto content = data.readAll();
+  require(content.contains("keep") && content.contains("kmeans"), "current method or group missing");
+  require(!content.contains("retired") && !content.contains("old"), "obsolete method or group still shown");
+  require(info.open(QIODevice::ReadOnly) && info.readAll() == cached, "viewer modified cached page");
 }
 }  // namespace
 
 int main() {
   try {
     testWriteViewerPreservesDataOnReadOnlyIndex();
+    testViewerUsesCurrentMethodsForCachedPages();
   } catch (const std::exception& e) {
     std::cerr << "Test failed: " << e.what() << '\n';
     return 1;

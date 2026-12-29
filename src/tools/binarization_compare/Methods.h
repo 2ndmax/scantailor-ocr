@@ -17,13 +17,13 @@ struct Method {
   QString id;
   // Shown in the viewer.
   QString label;
-  // "ours", "experimental" or "filter" (a gray result instead of black and white).
+  // Group in the comparison viewer.
   QString group;
   QString parameters;
   std::function<QImage(const imageproc::GrayImage&)> run;
 };
 
-/** All compared methods, ours first. */
+/** Binarization methods in display order. */
 const std::vector<Method>& methods();
 }  // namespace binarization_compare
 #endif  // SCANTAILOR_TOOLS_METHODS_H_

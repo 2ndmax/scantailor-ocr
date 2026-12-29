@@ -22,7 +22,7 @@ const char* const kIndexHtml = R"HTML(<!doctype html>
 <title>Binarization Comparison</title>
 <style>
 :root { --bg: #f4f4f2; --panel: #fff; --text: #222; --muted: #666; --line: #d6d6d0;
-  --ours: #2a6fb0; --experimental: #b0602a; --filter: #5a8a3a; --accent: #3399ff; }
+  --ours: #2a6fb0; --kmeans: #b0602a; --accent: #3399ff; }
 @media (prefers-color-scheme: dark) {
   :root { --bg: #1d1d1b; --panel: #2a2a28; --text: #e8e8e4; --muted: #a0a09a; --line: #44443f; }
 }
@@ -78,13 +78,11 @@ const isColors = DATA.mode === "colors";
 const title = isColors ? "Colored Text Comparison" : "Binarization Comparison";
 document.title = title;
 $("title").textContent = title;
-const GROUPS = isColors
-  ? { original: ["Original (color)", "#888"], ours: ["ScanTailor OCR", "var(--ours)"],
-      experimental: ["K-Means (own code, idea from ScanTailor Experimental)", "var(--experimental)"],
-      filter: ["K-Means (original code of ScanTailor Experimental)", "var(--filter)"] }
-  : { original: ["Original (grayscale)", "#888"], ours: ["ScanTailor OCR", "var(--ours)"],
-      experimental: ["ScanTailor Experimental", "var(--experimental)"],
-      filter: ["Filter (grayscale)", "var(--filter)"] };
+const GROUPS = {
+  original: [isColors ? "Original (color)" : "Original (grayscale)", "#888"],
+  ours: [isColors ? "Segmentation and posterization" : "Binarization", "var(--ours)"],
+  kmeans: ["K-Means", "var(--kmeans)"]
+};
 const store = {
   get(k, d) { try { const v = localStorage.getItem("bc_" + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem("bc_" + k, JSON.stringify(v)); } catch (e) {} }
@@ -223,15 +221,26 @@ QString viewerMode(const bool colors) {
   return colors ? QStringLiteral("colors") : QStringLiteral("binarization");
 }
 
-bool writeViewer(const QDir& outDir, const bool colors) {
+bool writeViewer(const QDir& outDir, const bool colors, const QMap<QString, QString>& groups) {
   QJsonArray pages;
   const auto names = outDir.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name);
   for (const QString& name : names) {
     QFile infoFile(outDir.filePath(name + "/info.json"));
     if (infoFile.open(QIODevice::ReadOnly)) {
       // Only pages of this comparison: a run with and one without --colors may share the folder.
-      const QJsonObject page = QJsonDocument::fromJson(infoFile.readAll()).object();
+      QJsonObject page = QJsonDocument::fromJson(infoFile.readAll()).object();
       if (page.value("mode").toString() == viewerMode(colors)) {
+        QJsonArray results;
+        const auto cached = page.value("results").toArray();
+        for (const auto& entry : cached) {
+          QJsonObject result = entry.toObject();
+          const auto group = groups.constFind(result.value("id").toString());
+          if (group != groups.cend()) {
+            result.insert("group", group.value());
+            results.append(result);
+          }
+        }
+        page.insert("results", results);
         pages.append(page);
       }
     }

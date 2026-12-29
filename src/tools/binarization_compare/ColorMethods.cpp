@@ -8,7 +8,6 @@
 #include "ColorKMeans.h"
 #include "ColorSegmenter.h"
 #include "Dpi.h"
-#include "ExpColorFilter.h"
 #include "GrayImage.h"
 #include "Posterizer.h"
 #include "tools/ToolImageDpi.h"
@@ -46,22 +45,6 @@ QImage textKMeans(const QImage& color, const QImage& text, const int k, const bo
   const int quarterInch = (dpi.horizontal() + dpi.vertical()) / 8;
   return imageproc::reduceTextColorsKMeans(color, BinaryImage(text), k, true, combined ? quarterInch * quarterInch : 0);
 }
-
-// The code of ScanTailor Experimental, called as its Output step does in black and white mode: the
-// black and white text as the image to color, the whole page as the area, its defaults (HSV, start
-// value 128, no saturation, normalization or background colors), with or without "find black".
-QImage experimentalKMeans(const QImage& color, const QImage& text, const int k, const bool findBlack) {
-  if (color.isNull() || text.isNull() || color.size().isEmpty() || text.size().isEmpty()
-      || (color.size() != text.size())) {
-    return QImage();
-  }
-  QImage dst = asRgb32(text);
-  const BinaryImage content(text);
-  const BinaryImage wholePage(text.size(), imageproc::BLACK);
-  imageproc::stexp::hsvKMeansInPlace(dst, asRgb32(color), content, wholePage, k, 128, 0, 0.0f, 0.0f, 0.0f, findBlack,
-                                     false);
-  return dst;
-}
 }  // namespace
 
 QImage textOf(const imageproc::GrayImage& gray) {
@@ -84,21 +67,17 @@ const std::vector<ColorMethod>& colorMethods() {
        [](const QImage& c, const QImage& t) { return posterized(c, t, 4); }},
       {"posterize6", "Posterize, 6 levels", "ours", "black and white forced",
        [](const QImage& c, const QImage& t) { return posterized(c, t, 6); }},
-      {"kmeans4", "K-Means, 4 colors", "experimental", "free",
+      {"kmeans4", "K-Means, 4 colors", "kmeans", "free",
        [](const QImage& c, const QImage& t) { return kmeans(c, t, 4, false); }},
-      {"kmeans4black", "K-Means, 4 colors, black fixed", "experimental", "one cluster is pure black",
+      {"kmeans4black", "K-Means, 4 colors, black fixed", "kmeans", "one cluster is pure black",
        [](const QImage& c, const QImage& t) { return kmeans(c, t, 4, true); }},
-      {"kmeans6black", "K-Means, 6 colors, black fixed", "experimental", "one cluster is pure black",
+      {"kmeans6black", "K-Means, 6 colors, black fixed", "kmeans", "one cluster is pure black",
        [](const QImage& c, const QImage& t) { return kmeans(c, t, 6, true); }},
-      {"kmeans6pixel", "K-Means per pixel, 6 colors, black fixed", "experimental", "each pixel on its own",
+      {"kmeans6pixel", "K-Means per pixel, 6 colors, black fixed", "kmeans", "each pixel on its own",
        [](const QImage& c, const QImage& t) { return textKMeans(c, t, 6, false); }},
-      {"kmeans6combined", "K-Means combined, 6 colors, black fixed", "experimental",
+      {"kmeans6combined", "K-Means combined, 6 colors, black fixed", "kmeans",
        "letters in one color, large areas per pixel",
        [](const QImage& c, const QImage& t) { return textKMeans(c, t, 6, true); }},
-      {"expkmeans6", "Experimental, 6 colors", "filter", "original code, defaults",
-       [](const QImage& c, const QImage& t) { return experimentalKMeans(c, t, 6, false); }},
-      {"expkmeans6black", "Experimental, 6 colors, find black", "filter", "original code, defaults, \"find black\"",
-       [](const QImage& c, const QImage& t) { return experimentalKMeans(c, t, 6, true); }},
   };
   return list;
 }

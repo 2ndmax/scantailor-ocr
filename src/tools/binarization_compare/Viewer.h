@@ -4,6 +4,7 @@
 #ifndef SCANTAILOR_TOOLS_VIEWER_H_
 #define SCANTAILOR_TOOLS_VIEWER_H_
 
+#include <QMap>
 #include <QString>
 
 class QDir;
@@ -14,9 +15,8 @@ QString viewerMode(bool colors);
 
 /**
  * Writes index.html and data.js into outDir, listing every page folder whose info.json belongs
- * to this comparison, so pages from earlier runs stay in the comparison.
+ * to this comparison. Map current method IDs to groups to exclude retired methods from cached pages.
  */
-/** With colors set, the page compares the color reduction of colored text instead of binarization. */
-bool writeViewer(const QDir& outDir, bool colors = false);
+bool writeViewer(const QDir& outDir, bool colors, const QMap<QString, QString>& groups);
 }  // namespace binarization_compare
 #endif  // SCANTAILOR_TOOLS_VIEWER_H_

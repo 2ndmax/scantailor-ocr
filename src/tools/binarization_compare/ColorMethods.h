@@ -16,15 +16,14 @@ namespace binarization_compare {
 struct ColorMethod {
   QString id;
   QString label;
-  // "ours" (color segmentation of ScanTailor OCR), "experimental" (our K-means) or "filter" (the
-  // K-means code of ScanTailor Experimental itself).
+  // Group in the comparison viewer.
   QString group;
   QString parameters;
   // Takes the color page and its black and white text.
   std::function<QImage(const QImage& color, const QImage& text)> run;
 };
 
-/** All compared methods, ours first. */
+/** Color methods in display order. */
 const std::vector<ColorMethod>& colorMethods();
 
 /** The black and white text the methods color: Otsu on the grayscale page, as the Output step by default. */

@@ -1,14 +1,8 @@
 // Copyright (C) 2026  ScanTailor OCR contributors
 // Use of this source code is governed by the GNU GPLv3 license that can be found in the LICENSE file.
 
-// Developer tool: binarizes sample pages with our methods and with those of ScanTailor
-// Experimental, and writes a web page to compare the results side by side.
-//
+// Compare binarization methods or colored text side by side in a web page.
 // Usage: binarization_compare [--colors] <output folder> <image file or folder>...
-// With --colors, colored text is compared instead: our color segmentation and posterization
-// against K-means color reduction (an idea from ScanTailor Experimental).
-// Pages already in the output folder are only computed again when the image file changed,
-// so more sample pages can be added later.
 
 #include <QCoreApplication>
 #include <QCryptographicHash>
@@ -20,6 +14,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QMap>
 #include <QRegularExpression>
 #include <QSaveFile>
 #include <exception>
@@ -138,32 +133,13 @@ bool processPage(const QFileInfo& file, const QDir& outDir) {
   saved &= shown.scaledToWidth(600, Qt::SmoothTransformation).save(pageDir.filePath("overview.jpg"), "JPG", 85);
 
   QJsonArray results;
-  if (gColors) {
-    const QImage text = textOf(gray);
-    for (const ColorMethod& method : colorMethods()) {
-      QElapsedTimer timer;
-      timer.start();
-      const QImage result = method.run(shown, text);
-      const qint64 ms = timer.elapsed();
-      const QString fileName = method.id + ".png";
-      saved &= result.save(pageDir.filePath(fileName), "PNG");
-      std::cout << "  " << qPrintable(method.label) << ": " << ms << " ms" << std::endl;
-      results.append(QJsonObject{{"id", method.id},
-                                 {"label", method.label},
-                                 {"group", method.group},
-                                 {"parameters", method.parameters},
-                                 {"ms", ms},
-                                 {"file", fileName}});
-    }
-  }
-  for (const Method& method : gColors ? std::vector<Method>() : methods()) {
+  const auto compare = [&](const auto& method, const auto&... inputs) {
     QElapsedTimer timer;
     timer.start();
-    const QImage result = method.run(gray);
+    const QImage result = method.run(inputs...);
     const qint64 ms = timer.elapsed();
-    const QString fileName = method.id + ((method.group == "filter") ? ".jpg" : ".png");
-    saved &= result.save(pageDir.filePath(fileName), (method.group == "filter") ? "JPG" : "PNG",
-                         (method.group == "filter") ? 90 : -1);
+    const QString fileName = method.id + ".png";
+    saved &= result.save(pageDir.filePath(fileName), "PNG");
     std::cout << "  " << qPrintable(method.label) << ": " << ms << " ms" << std::endl;
     results.append(QJsonObject{{"id", method.id},
                                {"label", method.label},
@@ -171,6 +147,16 @@ bool processPage(const QFileInfo& file, const QDir& outDir) {
                                {"parameters", method.parameters},
                                {"ms", ms},
                                {"file", fileName}});
+  };
+  if (gColors) {
+    const QImage text = textOf(gray);
+    for (const ColorMethod& method : colorMethods()) {
+      compare(method, shown, text);
+    }
+  } else {
+    for (const Method& method : methods()) {
+      compare(method, gray);
+    }
   }
 
   if (!saved) {
@@ -233,7 +219,18 @@ int runMain(int argc, char** argv) {
       ++failed;
     }
   }
-  if (!writeViewer(outDir, gColors)) {
+  QMap<QString, QString> groups;
+  const auto collectGroups = [&](const auto& list) {
+    for (const auto& method : list) {
+      groups.insert(method.id, method.group);
+    }
+  };
+  if (gColors) {
+    collectGroups(colorMethods());
+  } else {
+    collectGroups(methods());
+  }
+  if (!writeViewer(outDir, gColors, groups)) {
     std::cerr << "Cannot write the viewer" << std::endl;
     return 1;
   }
