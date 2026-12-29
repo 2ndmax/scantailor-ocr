@@ -86,9 +86,11 @@ void measureLargestPictureTone(const GrayImage& gray300,
     }
   }
   if (count > 0) {
-    ev.largestPictureMean = sum / count;
-    ev.largestPictureStdDev = std::sqrt(std::max(0.0, sumSq / count - ev.largestPictureMean * ev.largestPictureMean));
-    ev.largestPictureDark = double(dark) / count;
+    const double pixelCount = static_cast<double>(count);
+    ev.largestPictureMean = sum / pixelCount;
+    ev.largestPictureStdDev
+        = std::sqrt(std::max(0.0, sumSq / pixelCount - ev.largestPictureMean * ev.largestPictureMean));
+    ev.largestPictureDark = static_cast<double>(dark) / pixelCount;
   }
 }
 
@@ -106,7 +108,7 @@ double measureTextOutsidePictures(const GrayImage& gray300, const BinaryImage& p
       }
     }
   }
-  return text / total;
+  return static_cast<double>(text) / total;
 }
 
 void measureColorInPictures(const QImage& content,
@@ -132,8 +134,8 @@ void measureColorInPictures(const QImage& content,
       }
     }
   }
-  ev.colorInPictures = inPictures / total;
-  ev.colorOutside = outside / total;
+  ev.colorInPictures = static_cast<double>(inPictures) / total;
+  ev.colorOutside = static_cast<double>(outside) / total;
 }
 
 // Sets the values of ev that belong to the picture areas.

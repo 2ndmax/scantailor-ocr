@@ -67,9 +67,9 @@ void filterBrightnessInPlace(QImage& image, const std::function<void(GrayImage&)
         const float target = filteredLine[x];
         const float scale = (target + 1.0f) / (origin + 1.0f);
         const QRgb px = pixels[x];
-        pixels[x] = qRgba(clampToByte(target + (qRed(px) - origin) * scale),
-                          clampToByte(target + (qGreen(px) - origin) * scale),
-                          clampToByte(target + (qBlue(px) - origin) * scale), qAlpha(px));
+        const auto adjusted
+            = [=](int channel) { return clampToByte(target + (static_cast<float>(channel) - origin) * scale); };
+        pixels[x] = qRgba(adjusted(qRed(px)), adjusted(qGreen(px)), adjusted(qBlue(px)), qAlpha(px));
       }
     }
   });

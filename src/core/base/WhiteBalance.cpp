@@ -126,18 +126,16 @@ QImage WhiteBalance::apply(const QImage& image, const QColor& paperColor) {
   }
 
   // Target a near-white neutral value so paper brightens toward white.
-  const float targetNeutral = 245.0f;
-
-  float rMult = targetNeutral / paperR;
-  float gMult = targetNeutral / paperG;
-  float bMult = targetNeutral / paperB;
-
-  // Clamp multipliers to a reasonable range to prevent extreme shifts.
-  auto clampGain = [](float v) { return std::clamp(v, 0.2f, 6.0f); };
-  rMult = clampGain(rMult);
-  gMult = clampGain(gMult);
-  bMult = clampGain(bMult);
-
+  const auto gain = [](int channel) {
+    constexpr float targetNeutral = 245.0f;
+    return std::clamp(targetNeutral / static_cast<float>(channel), 0.2f, 6.0f);
+  };
+  const float rMult = gain(paperR);
+  const float gMult = gain(paperG);
+  const float bMult = gain(paperB);
+  const auto corrected = [](int channel, float multiplier) {
+    return std::min(255, static_cast<int>(static_cast<float>(channel) * multiplier));
+  };
 
   // Apply correction to all pixels
   // Convert to RGB32 to guarantee QRgb* scanLine access is safe
@@ -150,9 +148,9 @@ QImage WhiteBalance::apply(const QImage& image, const QColor& paperColor) {
     QRgb* line = reinterpret_cast<QRgb*>(result.scanLine(y));
     for (int x = 0; x < width; ++x) {
       const QRgb pixel = line[x];
-      const int r = std::min(255, static_cast<int>(qRed(pixel) * rMult));
-      const int g = std::min(255, static_cast<int>(qGreen(pixel) * gMult));
-      const int b = std::min(255, static_cast<int>(qBlue(pixel) * bMult));
+      const int r = corrected(qRed(pixel), rMult);
+      const int g = corrected(qGreen(pixel), gMult);
+      const int b = corrected(qBlue(pixel), bMult);
       line[x] = qRgb(r, g, b);
     }
   }

@@ -240,6 +240,7 @@ std::unordered_map<uint32_t, uint32_t> normalizePalette(const QImage& image,
   if ((pixelCount <= 0) || palette.empty()) {
     return std::unordered_map<uint32_t, uint32_t>();
   }
+  const double totalPixels = static_cast<double>(pixelCount);
   const double threshold = 0.0005;  // mustn't be larger than (1 / 256)
 
   int minLevel = 255;
@@ -273,9 +274,9 @@ std::unordered_map<uint32_t, uint32_t> normalizePalette(const QImage& image,
 
     // Find the max and min levels discarding a noise
     for (int level = 0; level < 256; ++level) {
-      if (((double(red_hist[level]) / pixelCount) >= threshold)
-          || ((double(green_hist[level]) / pixelCount) >= threshold)
-          || ((double(blue_hist[level]) / pixelCount) >= threshold)) {
+      if (((double(red_hist[level]) / totalPixels) >= threshold)
+          || ((double(green_hist[level]) / totalPixels) >= threshold)
+          || ((double(blue_hist[level]) / totalPixels) >= threshold)) {
         if (level < minLevel) {
           minLevel = level;
         }

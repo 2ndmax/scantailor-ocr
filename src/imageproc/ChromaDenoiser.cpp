@@ -45,9 +45,9 @@ void chromaDenoiseInPlace(QImage& image, const int radius, const int grayLimit) 
       uint8_t* cbLine = cbData + static_cast<qsizetype>(y) * cb.stride();
       uint8_t* crLine = crData + static_cast<qsizetype>(y) * cr.stride();
       for (int x = 0; x < w; ++x) {
-        const float r = qRed(pixels[x]);
-        const float g = qGreen(pixels[x]);
-        const float b = qBlue(pixels[x]);
+        const float r = static_cast<float>(qRed(pixels[x]));
+        const float g = static_cast<float>(qGreen(pixels[x]));
+        const float b = static_cast<float>(qBlue(pixels[x]));
         const float luma = kR * r + kG * g + kB * b;
         cbLine[x] = clampToByte(128.0f + kCb * (b - luma));
         crLine[x] = clampToByte(128.0f + kCr * (r - luma));
@@ -84,7 +84,8 @@ void chromaDenoiseInPlace(QImage& image, const int radius, const int grayLimit) 
       const uint8_t* crLine = crBlurredData + static_cast<qsizetype>(y) * crBlurred.stride();
       for (int x = 0; x < w; ++x) {
         const QRgb px = pixels[x];
-        const float luma = kR * qRed(px) + kG * qGreen(px) + kB * qBlue(px);
+        const float luma = kR * static_cast<float>(qRed(px)) + kG * static_cast<float>(qGreen(px))
+                           + kB * static_cast<float>(qBlue(px));
         float dCb = static_cast<float>(cbLine[x]) - 128.0f;
         float dCr = static_cast<float>(crLine[x]) - 128.0f;
         if (limit > 0.0f) {

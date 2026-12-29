@@ -79,6 +79,10 @@ QImage neutralizeDominantPaperCast(const QImage& image, const QColor& paperColor
   return result;
 }
 
+float fractionOfPixels(int count, int total) {
+  return total ? static_cast<float>(count) / static_cast<float>(total) : 0.0f;
+}
+
 float normalizedEntropy(const std::array<int, 16>& histogram, const int total) {
   if (total <= 0)
     return 0.0f;
@@ -86,7 +90,7 @@ float normalizedEntropy(const std::array<int, 16>& histogram, const int total) {
   for (const int count : histogram) {
     if (count == 0)
       continue;
-    const float probability = static_cast<float>(count) / total;
+    const float probability = fractionOfPixels(count, total);
     entropy -= probability * std::log2(probability);
   }
   return entropy / 4.0f;
@@ -165,11 +169,11 @@ void evaluateToneTile(l_uint32* data, const int wpl, LeptonicaDetector::ToneTile
   int blockCount = 0;
   measureTileBlurBlocks(data, wpl, tile, blurredHistogram, blockSum, blockSumSquares, blockCount);
 
-  tile.broadMidtoneRatio = total ? static_cast<float>(broadMidtones) / total : 0.0f;
+  tile.broadMidtoneRatio = fractionOfPixels(broadMidtones, total);
   tile.histogramEntropy = normalizedEntropy(histogram, total);
   tile.blurredEntropy = normalizedEntropy(blurredHistogram, blockCount);
-  tile.edgeDensity = total ? static_cast<float>(edges) / total : 0.0f;
-  tile.edgeHaloMidtoneRatio = broadMidtones ? static_cast<float>(edgeHaloMidtones) / broadMidtones : 0.0f;
+  tile.edgeDensity = fractionOfPixels(edges, total);
+  tile.edgeHaloMidtoneRatio = fractionOfPixels(edgeHaloMidtones, broadMidtones);
   for (const int count : blurredHistogram) {
     if (count >= std::max(2, blockCount / 200))
       ++tile.occupiedBins;
@@ -287,7 +291,7 @@ void exploreContinuousToneRegion(const int start,
   evidence->regionBounds.push_back(bounds);
   if (regionTiles > evidence->largestRegionTileCount) {
     evidence->largestRegionTileCount = regionTiles;
-    evidence->largestRegionCoverage = regionCells / 100.0f;
+    evidence->largestRegionCoverage = static_cast<float>(regionCells) / 100.0f;
     evidence->largestRegionBounds = bounds;
   }
 }
@@ -303,7 +307,7 @@ void collectToneRegions(const int width, const int height, LeptonicaDetector::De
   int coveredCells = 0;
   for (const bool cell : covered)
     coveredCells += cell ? 1 : 0;
-  evidence->continuousToneCoverage = coveredCells / 100.0f;
+  evidence->continuousToneCoverage = static_cast<float>(coveredCells) / 100.0f;
 }
 
 /**

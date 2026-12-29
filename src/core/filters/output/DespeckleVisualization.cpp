@@ -66,15 +66,16 @@ void DespeckleVisualization::colorizeSpeckles(QImage& image, const imageproc::Bi
       const float alphaUpperBound = 0.7f;
       const float noSpecklesOverlayAlpha = 0.3f;
       const float scale = alphaUpperBound / sqRadius;
-      const float alpha = (sqDist == SEDM::INF_DIST) ? noSpecklesOverlayAlpha : alphaUpperBound - scale * sqDist;
+      const float alpha
+          = (sqDist == SEDM::INF_DIST) ? noSpecklesOverlayAlpha : alphaUpperBound - scale * static_cast<float>(sqDist);
       if (alpha > 0) {
         const float alpha2 = 1.0f - alpha;
         const float overlayR = 255;
         const float overlayG = 0;
         const float overlayB = 0;
-        const float r = overlayR * alpha + qRed(imageLine[x]) * alpha2;
-        const float g = overlayG * alpha + qGreen(imageLine[x]) * alpha2;
-        const float b = overlayB * alpha + qBlue(imageLine[x]) * alpha2;
+        const float r = overlayR * alpha + static_cast<float>(qRed(imageLine[x])) * alpha2;
+        const float g = overlayG * alpha + static_cast<float>(qGreen(imageLine[x])) * alpha2;
+        const float b = overlayB * alpha + static_cast<float>(qBlue(imageLine[x])) * alpha2;
         imageLine[x] = qRgb(int(r), int(g), int(b));
       }
     }
