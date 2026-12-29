@@ -19,7 +19,7 @@ class FilterData {
 
   FilterData(const FilterData& other, const ImageTransformation& xform);
 
-  FilterData(const FilterData& other);
+  FilterData(const FilterData& other) = default;
 
   FilterData& operator=(const FilterData& other) = default;
 

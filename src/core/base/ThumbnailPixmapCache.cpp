@@ -78,7 +78,7 @@ class ThumbnailPixmapCache::Item {
 
   Item(const ImageId& imageId, int precedingLoadAttempts, Status st);
 
-  Item(const Item& other);
+  Item(const Item& other) = default;
 
  private:
   Item& operator=(const Item& other) = delete;  // Assignment is forbidden.
@@ -884,8 +884,6 @@ void ThumbnailPixmapCache::Impl::setMaxThumbSize(const QSize& maxSize) {
 
 ThumbnailPixmapCache::Item::Item(const ImageId& imageId, const int precedingLoadAttempts, const Status st)
     : imageId(imageId), precedingLoadAttempts(precedingLoadAttempts), status(st) {}
-
-ThumbnailPixmapCache::Item::Item(const Item& other) = default;
 
 /*=============== ThumbnailPixmapCache::Impl::LoadResultEvent ===============*/
 
