@@ -220,7 +220,7 @@ BOOST_AUTO_TEST_CASE(test_brightness_filter_preserves_indexed8_color_hue) {
     for (int y = 0; y < gray.height(); ++y) {
       uint8_t* line = gray.data() + y * gray.stride();
       for (int x = 0; x < gray.width(); ++x) {
-        line[x] = clampToByte(static_cast<int>(line[x]) + 20);
+        line[x] = clampToByte(static_cast<float>(line[x]) + 20.0f);
       }
     }
   });
