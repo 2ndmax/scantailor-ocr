@@ -101,12 +101,13 @@ FilterResultPtr process(const TaskStatus& status,
 
     bool conflict = false;
     record = settings->conditionalUpdate(pageInfo.imageId(), update, &conflict);
-    if (conflict && !record.params()) {
-      continue;
-    }
     if (conflict) {
-      // The other thread's params are used, so their dependencies are the ones that belong to them.
-      deps = record.params()->dependencies();
+      const Params* const current = record.params();
+      if (!current) {
+        continue;
+      }
+      // The competing update won. Use its dependencies with its layout.
+      deps = current->dependencies();
     }
 
     break;
