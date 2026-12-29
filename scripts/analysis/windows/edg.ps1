@@ -56,9 +56,11 @@ param(
     [switch]$Remarks,
     [string]$OutDir = '',
     [string]$BuildDir = '',
-    [switch]$Yes
+    [switch]$Yes,
+    [hashtable]$RunResult = @{}
 )
 . "$PSScriptRoot\..\support\common.ps1"
+. "$PSScriptRoot\..\support\edg-result.ps1"
 if (-not $OutDir) { $OutDir = $ResultsDir }
 if (-not $BuildDir) { $BuildDir = "$Root\build-analysis" }
 if (-not $EdgDir) { $EdgDir = $env:EDG_ROOT }
@@ -149,15 +151,14 @@ New-Log $log '04: EDG C++ front end, MSVC emulation with /permissive-' @(
 $rc = Invoke-VsLogged "ninja -C `"$run`" -k 0" $log 'EDG'
 Add-LogLine $log "`r`n# Ninja exit code: $rc (non-zero if EDG reported an error in any file)"
 Add-LogLine $log "# End: $(Get-Stamp)"
-Write-RunEnd $rc @("Log: $log")
 if ($rc -ne 0) {
-    # The known error #2422 in Qt's qrunnable.h fails every file that includes it (see README),
-    # but EDG checks those files to the end.
-    $errors = @(Select-String -LiteralPath $log -Pattern ': error #' | ForEach-Object Line)
-    $known = @($errors | Where-Object { $_ -match 'qrunnable\.h.*error #2422' })
-    if ($errors.Count -and $known.Count -eq $errors.Count) {
-        Write-Host "All files were checked. The $($known.Count) errors are the known one in Qt's qrunnable.h" -ForegroundColor Yellow
-        Write-Host '(#2422, see "What to expect" in scripts\analysis\README.md); there are no others.' -ForegroundColor Yellow
+    $result = Get-EdgResult $log $rc $sel.file
+    Write-Host "EDG: $($result.Known) known errors, $($result.Unexpected) unexpected errors (Ninja exit code $rc)."
+    if ($result.KnownOnly) {
+        $RunResult.Known = $result.Known
+        Write-Host 'All files checked. Only the known Qt diagnostic #2422 in qrunnable.h was reported.' -ForegroundColor Yellow
+        $rc = 0
     }
 }
+Write-RunEnd $rc @("Log: $log")
 exit $rc

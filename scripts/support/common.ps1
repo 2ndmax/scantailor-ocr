@@ -295,7 +295,7 @@ function Invoke-Streamed([string]$CommandLine, [string]$Log, [string]$Activity =
                 }
                 # Case-sensitive check avoids false alarms on Leptonica/Tesseract negative test messages
                 # like "5: Error opening data file ...".
-                $isError = ($line -cmatch ': (fatal )?error( [A-Z]+\d+)?:' -or
+                $isError = ($line -cmatch ': (fatal |catastrophic )?error( [A-Z]+\d+| #\d+)?:' -or
                             (-not $NoCounts -and $line -cmatch '^error: ') -or
                             $line -cmatch '^FAILED: ' -or
                             $line -cmatch '^CMake Error' -or $line -cmatch 'runtime error:' -or
@@ -305,7 +305,7 @@ function Invoke-Streamed([string]$CommandLine, [string]$Log, [string]$Activity =
                     Write-Host $blank -NoNewline
                     Write-Host $line -ForegroundColor Red
                     $shownAt = -1000
-                } elseif ($line -cmatch ': warning( [A-Z]+\d+)?:' -or $line -cmatch 'WARNING: ThreadSanitizer:') {
+                } elseif ($line -cmatch ': warning( [A-Z]+\d+| #\d+)?:' -or $line -cmatch 'WARNING: ThreadSanitizer:') {
                     $warnings++
                 }
                 $readTask = $proc.StandardOutput.ReadLineAsync()
@@ -340,7 +340,7 @@ function Invoke-Streamed([string]$CommandLine, [string]$Log, [string]$Activity =
     $status = & $formatStatus
     if ($status.Length -ge $width) { $status = $status.Substring(0, $width - 1) }
     Write-Host ("`r" + $status.PadRight($width - 1))
-    if ($rc -ne 0 -and -not $NoCounts) { Write-Host "Exit code $rc; the details are in $Log" -ForegroundColor Red }
+    if ($rc -ne 0 -and -not $NoCounts -and $Activity -ne 'EDG') { Write-Host "Exit code $rc; the details are in $Log" -ForegroundColor Red }
     return $rc
 }
 
