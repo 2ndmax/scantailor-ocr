@@ -18,9 +18,13 @@ endif()
 target_link_libraries(binarization_compare PRIVATE core ${EXTRA_LIBS})
 
 if (BUILD_TESTS)
+  add_executable(binarization_viewer_tests TestViewer.cpp Viewer.cpp Viewer.h)
+  target_link_libraries(binarization_viewer_tests PRIVATE Qt6::Core)
+  add_test(NAME binarization_viewer_tests COMMAND binarization_viewer_tests)
+  set_unit_test_environment(binarization_viewer_tests)
+
   add_executable(exp_gray_image_tests
       TestExpGrayImage.cpp
-      Viewer.cpp Viewer.h
       experimental/ExpGrayImage.cpp experimental/ExpGrayImage.h
       experimental/ExpBinarize.cpp experimental/ExpBinarize.h
       experimental/ExpColorFilter.cpp experimental/ExpColorFilter.h)
