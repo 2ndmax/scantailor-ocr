@@ -12,7 +12,7 @@
     powershell -ExecutionPolicy Bypass -File scripts\analysis\run.ps1 -Group wsl -Merge -Yes
     powershell -ExecutionPolicy Bypass -File scripts\analysis\run.ps1 -Run msvc-analyze,clang-tidy -Merge -Yes
 
-  Exit codes: 0 = completed without errors or open fuzz findings, 1 = technical error or
+  Exit codes: 0 = runs completed, 1 = failed run or
   abort (any non-zero exit code from a run other than fuzz is reported as 1), 2 = completed
   with open findings reported by fuzz (priority: 1 > 2 > 0).
 
@@ -183,11 +183,11 @@ function Merge-RunStatus([int]$Current, [int]$Candidate) {
 function Show-MenuStatus([int]$Rc) {
     Write-Host ''
     if ($Rc -eq 0) {
-        Write-Host 'Result: completed without errors or open fuzz findings (exit code 0).' -ForegroundColor Green
+        Write-Host 'Result: completed (exit code 0).' -ForegroundColor Green
     } elseif ($Rc -eq 2) {
         Write-Host 'Result: completed with open fuzz findings (exit code 2).' -ForegroundColor Yellow
     } else {
-        Write-Host 'Result: technical error or aborted (exit code 1).' -ForegroundColor Red
+        Write-Host 'Result: one or more runs returned a failure (exit code 1).' -ForegroundColor Red
     }
 }
 
@@ -221,51 +221,77 @@ function Invoke-ChildScript([string]$ScriptPath, [hashtable]$Params) {
 }
 
 function Invoke-SelectedRuns([string[]]$Ids, [switch]$RunMerge, [switch]$AutoYes, [hashtable[]]$Options) {
-    $failed = @()
+    $technical = @()
+    $known = @()
+    $failedTests = @()
+    $rows = @()
     $index = 0
     $overallRc = 0
+    if ($RunMerge) { $Ids += 'merge' }
     foreach ($id in $Ids) {
-        if (-not $byId.ContainsKey($id)) {
-            Write-Host "Unknown run '$id'." -ForegroundColor Red
-            return [int]1
-        }
-        $e = $byId[$id]
-        Write-Host ''
-        Write-Host "== $($e.Title)" -ForegroundColor Cyan
-        $params = @{ OutDir = $OutDir }
-        if ($Options) { $params += $Options[$index++] }
-        if ($AutoYes) { $params['Yes'] = $true }
-        if ($SkipBuild -and $e.SupportsSkipBuild) { $params['SkipBuild'] = $true }
-        $rawRc = Invoke-ChildScript $e.Script $params
-        $normRc = if ($rawRc -eq 0) { 0 } elseif ($id -eq 'fuzz' -and $rawRc -eq 2) { 2 } else { 1 }
-        if ($normRc -eq 1) { $failed += $id }
-        if ($rawRc -ne 0) {
-            if ($normRc -ne $rawRc) {
-                Write-Host "Run '$id' ended with exit code $rawRc (reported as $normRc)." -ForegroundColor Yellow
-            } elseif ($normRc -eq 2) {
-                Write-Host "Run '$id' finished with open findings (exit code 2)." -ForegroundColor Yellow
-            } else {
-                Write-Host "Run '$id' ended with exit code $rawRc." -ForegroundColor Yellow
+        $result = @{}
+        if ($id -eq 'merge' -and $RunMerge) {
+            $title = 'Merge findings'
+            $scriptPath = "$PSScriptRoot\support\merge-findings.ps1"
+            $params = @{ AnalysisDir = $OutDir }
+        } else {
+            if (!$byId.ContainsKey($id)) {
+                Write-Host "Unknown run '$id'." -ForegroundColor Red
+                return 1
             }
+            $e = $byId[$id]
+            $title = $e.Title
+            $scriptPath = $e.Script
+            $params = @{ OutDir = $OutDir }
+            if ($Options) { $params += $Options[$index++] }
+            if ($SkipBuild -and $e.SupportsSkipBuild) { $params.SkipBuild = $true }
+            # A fresh object keeps old logs and earlier runs out of this summary.
+            if ($id -in 'edg','tsan','gcc','assertions','coverage','valgrind') { $params.RunResult = $result }
         }
-        $overallRc = Merge-RunStatus $overallRc $normRc
-    }
-    if ($RunMerge) {
         Write-Host ''
-        Write-Host '== Merge findings' -ForegroundColor Cyan
-        $mParams = @{ AnalysisDir = $OutDir }
-        if ($AutoYes) { $mParams['Yes'] = $true }
-        $rawRc = Invoke-ChildScript "$PSScriptRoot\support\merge-findings.ps1" $mParams
-        $normRc = if ($rawRc -eq 0) { 0 } else { 1 }
-        if ($normRc -ne 0) {
-            $failed += 'merge'
-            Write-Host "Merge ended with exit code $rawRc (reported as $normRc)." -ForegroundColor Yellow
-        }
+        Write-Host "== $title" -ForegroundColor Cyan
+        if ($AutoYes) { $params.Yes = $true }
+        $timer = [Diagnostics.Stopwatch]::StartNew()
+        $rawRc = Invoke-ChildScript $scriptPath $params
+        $elapsed = $timer.Elapsed
+        $normRc = if (!$rawRc) { 0 } elseif ($id -eq 'fuzz' -and $rawRc -eq 2) { 2 } else { 1 }
         $overallRc = Merge-RunStatus $overallRc $normRc
+
+        $status = 'Completed'
+        if ($rawRc -eq 0 -and $result.Known) {
+            $known += $id
+            $status = if ($result.Known -eq 1) { '1 known diagnostic' } else { "$($result.Known) known diagnostics" }
+        } elseif ($normRc -eq 2) {
+            $status = 'Open fuzz findings'
+        } elseif ($rawRc -eq 8 -and $result.FailedTests) {
+            $failedTests += "$id ($($result.FailedTests))"
+            $status = if ($result.FailedTests -eq 1) { '1 test failed' } else { "$($result.FailedTests) tests failed" }
+            if ($result.ReportFailed) {
+                $technical += $id
+                $status += ', report failed'
+            }
+        } elseif ($rawRc -eq 42 -and $result.Findings -and !$result.TechnicalFailure) {
+            $status = if ($result.Findings -eq 1) { '1 finding' } else { "$($result.Findings) findings" }
+        } elseif ($rawRc) {
+            $technical += $id
+            $status = 'Failed or aborted'
+        }
+        if ($result.ContainsKey('Reports')) {
+            if ($result.Reports -eq 1) { $status += ', 1 report' } else { $status += ", $($result.Reports) reports" }
+        }
+        $duration = '{0:00}:{1:mm\:ss}' -f [math]::Floor($elapsed.TotalHours), $elapsed
+        $rows += '{0,-18} {1,-38} {2,10} {3,5}' -f $id, $status, $duration, $rawRc
     }
-    if ($failed.Count -and ($Ids.Count + [int]$RunMerge.IsPresent) -gt 1) {
-        Write-Host "Failed runs: $($failed -join ', ')" -ForegroundColor Red
-    }
+    Write-Host ''
+    Write-Host 'Analysis summary' -ForegroundColor Cyan
+    Write-Host ('{0,-18} {1,-38} {2,10} {3,5}' -f 'Run','Status','Duration','Exit')
+    foreach ($row in $rows) { Write-Host $row }
+    if (!$technical.Count) { $technical = @('none') }
+    if (!$known.Count) { $known = @('none') }
+    if (!$failedTests.Count) { $failedTests = @('none') }
+    Write-Host "Technical failures: $($technical -join ', ')"
+    Write-Host "Known diagnostics: $($known -join ', ')"
+    Write-Host "Failed tests: $($failedTests -join ', ')"
     return [int]$overallRc
 }
 

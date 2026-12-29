@@ -33,7 +33,8 @@ param(
     [switch]$TrackOrigins,
     [switch]$IncludeQtTests,
     [string]$OutDir = '',
-    [switch]$Yes
+    [switch]$Yes,
+    [hashtable]$RunResult = @{}
 )
 . "$PSScriptRoot\..\support\common.ps1"
 . "$PSScriptRoot\..\support\wsl-common.ps1"
@@ -280,6 +281,8 @@ foreach ($t in $targets) {
         if ($rc -ne 0) { $overallRc = $rc }
         $findings = Get-ValgrindErrorCount "$t.xml"
     }
+    $RunResult.Findings += $findings
+    if ($rc -ne 0 -and ($rc -ne 42 -or !$findings)) { $RunResult.TechnicalFailure = $true }
     $color = if ($findings -gt 0) { 'Yellow' } else { 'Green' }
     Write-Host "  Valgrind findings for ${t}: $findings (exit code $rc)" -ForegroundColor $color
 }

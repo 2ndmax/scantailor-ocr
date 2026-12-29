@@ -36,6 +36,27 @@ Write-Host 'reached-end'
     if ($LASTEXITCODE -ne 1 -or $output -notcontains 'clazy completed') {
         $failures += "Incorrect group result: $output"
     }
+    # Metadata from this invocation must stay with its row, even across a repeated run.
+    Set-Content "$analysis\windows\edg.ps1" 'param($RunResult) $RunResult.Known = 6; exit 0'
+    Set-Content "$analysis\wsl\tsan.ps1" 'param($RunResult) $RunResult.FailedTests = 3; $RunResult.Reports = 360; exit 8'
+    Set-Content "$analysis\wsl\gcc.ps1" 'exit 8'
+    Set-Content "$analysis\wsl\valgrind.ps1" 'param($RunResult) $RunResult.Findings = 2; exit 42'
+    New-Item -ItemType Directory "$analysis\support" | Out-Null
+    Set-Content "$analysis\support\merge-findings.ps1" 'exit 0'
+    $output = & $hostExe -NoProfile -ExecutionPolicy Bypass -File "$analysis\run.ps1" -Run edg,tsan,gcc,valgrind,clazy -Merge -Yes
+    if ($LASTEXITCODE -ne 1) { throw 'Test failure was masked' }
+    foreach ($pattern in '^edg\s+6 known diagnostics', '^tsan\s+3 tests failed.*360 reports',
+            '^clazy\s+Completed\s+\d+:\d\d:\d\d', '^merge\s+Completed', '^Technical failures: gcc$',
+            '^Known diagnostics: edg$', '^Failed tests: tsan \(3\)$', '^valgrind\s+2 findings') {
+        if (!($output -match $pattern)) { throw "Missing $pattern in $output" }
+    }
+    $output = & $hostExe -NoProfile -ExecutionPolicy Bypass -File "$analysis\run.ps1" -Run edg -Yes
+    if ($LASTEXITCODE -or $output -notcontains 'Technical failures: none') { throw "Known EDG: $output" }
+    $output = & $hostExe -NoProfile -ExecutionPolicy Bypass -File "$analysis\run.ps1" -Run tsan -Yes
+    if ($LASTEXITCODE -ne 1 -or $output -notcontains 'Technical failures: none') { throw "CTest: $output" }
+    Set-Content "$analysis\wsl\tsan.ps1" 'param($RunResult) $RunResult.FailedTests = 1; $RunResult.Reports = 1; exit 8'
+    $output = & $hostExe -NoProfile -ExecutionPolicy Bypass -File "$analysis\run.ps1" -Run tsan -Yes
+    if ($LASTEXITCODE -ne 1 -or !($output -match '^tsan\s+1 test failed, 1 report')) { throw "Singular: $output" }
     if ($failures.Count) { throw ($failures -join [Environment]::NewLine) }
 } finally {
     if ((Test-Path -LiteralPath $root) -and (Resolve-Path -LiteralPath $root).Path -eq $root) {

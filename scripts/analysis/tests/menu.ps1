@@ -34,11 +34,11 @@ function Read-Host {
         return $result
     }
     $output = Invoke-TestMenu @('13,2,9,14,15','2','1,2','5','17','2','2','y','q')
-    foreach ($line in 'tidy=True','fuzz=fuzz_image_metadata fuzz_image_loader/17','clazy=True','origins=True','Failed runs: tsan') {
+    foreach ($line in 'tidy=True','fuzz=fuzz_image_metadata fuzz_image_loader/17','clazy=True','origins=True','Technical failures: tsan') {
         if ($output -notcontains $line) { throw "Missing $line" }
     }
     $output = Invoke-TestMenu @('L','','2','y','q')
-    foreach ($line in 'clazy=False','origins=True','Failed runs: tsan, assertions') {
+    foreach ($line in 'clazy=False','origins=True','Technical failures: tsan, assertions') {
         if ($output -notcontains $line) { throw "Missing $line in WSL group" }
     }
     $output = Invoke-TestMenu @('9,14','1','','','y','q')
