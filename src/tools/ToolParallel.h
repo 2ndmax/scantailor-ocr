@@ -4,6 +4,7 @@
 #ifndef SCANTAILOR_TOOLS_TOOLPARALLEL_H_
 #define SCANTAILOR_TOOLS_TOOLPARALLEL_H_
 
+#include <QScopeGuard>
 #include <QString>
 #include <algorithm>
 #include <atomic>
@@ -35,17 +36,6 @@ inline bool parseJobsOption(const QString& value, int& jobs) {
 
 template <typename Fn>
 void parallelFor(const size_t count, const int jobs, Fn&& fn) {
-  struct ThreadJoiner {
-    std::vector<std::thread>& workers;
-    ~ThreadJoiner() {
-      for (std::thread& worker : workers) {
-        if (worker.joinable()) {
-          worker.join();
-        }
-      }
-    }
-  };
-
   std::atomic<size_t> next{0};
   std::atomic<bool> failed{false};
   std::mutex exceptionMutex;
@@ -54,7 +44,13 @@ void parallelFor(const size_t count, const int jobs, Fn&& fn) {
   const int workerCount = std::max(1, jobs);
   workers.reserve(static_cast<size_t>(workerCount));
   {
-    ThreadJoiner joiner{workers};
+    const auto joiner = qScopeGuard([&workers] {
+      for (std::thread& worker : workers) {
+        if (worker.joinable()) {
+          worker.join();
+        }
+      }
+    });
     for (int j = 0; j < workerCount; ++j) {
       workers.emplace_back([&]() {
         try {
