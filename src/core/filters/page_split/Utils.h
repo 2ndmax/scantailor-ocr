@@ -45,7 +45,7 @@ class Utils {
     // An empty layout requires detection on the actual image.
     std::optional<PageLayout> layout;
     // A correction or adaptation also updates the requested type, even if adaptation requires fresh detection.
-    bool updateLayoutType;
+    bool updateLayoutType = false;
   };
 
   static StoredLayout resolveStoredLayout(const Settings::Record& record,
