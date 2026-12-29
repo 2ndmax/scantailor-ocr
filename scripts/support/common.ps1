@@ -231,7 +231,7 @@ function Read-YesNo([string]$Question, [bool]$Default, [switch]$AlwaysAsk) {
 # Code page 65001 in the hidden child console (CreateNoWindow) makes compilers write UTF-8
 # without changing the user's PowerShell console code page or font.
 function Invoke-Streamed([string]$CommandLine, [string]$Log, [string]$Activity = 'Running',
-                         [switch]$NoCounts, [int]$TotalTests = 0) {
+                         [switch]$NoCounts, [scriptblock]$ProgressLine) {
     $tmpCmd = Join-Path ([IO.Path]::GetTempPath()) ('st-cmd-' + [guid]::NewGuid().ToString('N') + '.cmd')
     [IO.File]::WriteAllLines($tmpCmd, @('@echo off', 'chcp 65001 >nul', $CommandLine), $Utf8)
     $writer = New-Object IO.StreamWriter($Log, $true, $Utf8)
@@ -244,7 +244,6 @@ function Invoke-Streamed([string]$CommandLine, [string]$Log, [string]$Activity =
     $step = $Activity
     $warnings = 0
     $errors = 0
-    $seenTests = 0
     $formatStatus = {
         if ($NoCounts) {
             return "{0} | {1:hh\:mm\:ss}" -f $step, $clock.Elapsed
@@ -267,7 +266,10 @@ function Invoke-Streamed([string]$CommandLine, [string]$Log, [string]$Activity =
                 $line = $readTask.Result
                 if ($null -eq $line) { break }
                 $writer.WriteLine($line)
-                if ($line -match '^\[(\d+)/(\d+)\]\s+(.*)$' -or $line -match '^(\d+)/(\d+) files checked') {
+                if ($ProgressLine) {
+                    $progressText = & $ProgressLine $line
+                    if ($progressText) { $step = $progressText }
+                } elseif ($line -match '^\[(\d+)/(\d+)\]\s+(.*)$' -or $line -match '^(\d+)/(\d+) files checked') {
                     # Matching a linking description below replaces PowerShell's automatic $Matches.
                     $done = [int]$Matches[1]
                     $total = [int]$Matches[2]
@@ -283,15 +285,9 @@ function Invoke-Streamed([string]$CommandLine, [string]$Log, [string]$Activity =
                 } elseif ($line -match '^\s*(\d+)/(\d+)\s+Test\s+#\d+:\s+(\S+)') {
                     $step = "[$($Matches[1])/$($Matches[2])] $($Matches[3])"
                 } elseif ($line -match 'Entering test case "([^"]+)"') {
-                    $seenTests++
-                    if ($TotalTests -gt 0) {
-                        $pct = [math]::Min(100, [int](100 * $seenTests / $TotalTests))
-                        $step = "$Activity [$seenTests/$TotalTests] ${pct}% $($Matches[1])"
-                    } else {
-                        $step = "$Activity - $($Matches[1])"
-                    }
+                    $step = "$Activity - $($Matches[1])"
                 } elseif ($line -match 'Entering test suite "([^"]+)"') {
-                    if ($TotalTests -le 0) { $step = "$Activity - $($Matches[1])" }
+                    $step = "$Activity - $($Matches[1])"
                 }
                 # Case-sensitive check avoids false alarms on Leptonica/Tesseract negative test messages
                 # like "5: Error opening data file ...".

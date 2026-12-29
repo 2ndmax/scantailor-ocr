@@ -17,15 +17,41 @@ function Write-RunEnd {}
 function ConvertTo-WslPath { return $args[0] }
 function Get-WslOutput {
     $lines = @()
-    if ($args[0] -like '*math_tests*--list_content*') { $lines = 1..11 | ForEach-Object { "suite$_" } }
+    if ($args[0] -like '*math_tests*--list_content*') { $lines = 1..11 | ForEach-Object { "suite$_*", '    example*' } }
+    if ($args[0] -like '*foundation_tests*--list_content*') { $lines = 'suite*','    nested*','        first*','    second*' }
+    if ($args[0] -like '*qt_tests*-functions*') { $lines = @('first()', 'second()') }
     if ($args[0] -match 'cp "([^"]+)"') { Copy-Item $Matches[1] "$PSScriptRoot\..\runner.sh" }
     @{Code=0; Lines=$lines}
 }
-function Invoke-Streamed { Add-Content "$PSScriptRoot\..\commands" $args[0]; return 0 }
+function Invoke-Streamed($CommandLine, $Log, $Activity, [switch]$NoCounts, [scriptblock]$ProgressLine) {
+    Add-Content "$PSScriptRoot\..\commands" $CommandLine
+    if (!$ProgressLine) { throw 'No persistent progress' }
+    if ($Activity -match 'math_tests') {
+        $null = & $ProgressLine 'Entering test case "one"'
+        $null = & $ProgressLine 'Leaving test case "one"; testing time: 23us'
+        $null = & $ProgressLine '[1/11] suite1'
+        $null = & $ProgressLine 'Entering test suite "suite2"'
+        $line = & $ProgressLine 'Entering test case "two"'
+        if ($line -notmatch 'Suites 1/11.*Cases 1/11.*two') { throw "Parallel: $line" }
+    } elseif ($Activity -match 'foundation_tests') {
+        $null = & $ProgressLine 'Entering test case "first"'
+        $null = & $ProgressLine 'Leaving test case "first"'
+        $line = & $ProgressLine 'Entering test case "second"'
+        if ($line -notmatch 'Cases 1/2 50%.*second') { throw "Serial: $line" }
+    } elseif ($Activity -match 'qt_tests') {
+        $null = & $ProgressLine 'INFO   : Example::initTestCase() entering'
+        $line = & $ProgressLine 'INFO   : Example::first() entering'
+        if ($line -notmatch 'Functions started 1/2.*first' -or $CommandLine -notmatch ' -v1') { throw "Qt: $line" }
+    } else {
+        $line = & $ProgressLine 'Entering test case "one"'
+        if ($line -notmatch 'Cases 0/\?.*one') { throw "Serial: $line" }
+    }
+    return 0
+}
 $Utf8 = New-Object Text.UTF8Encoding($false)
 '@
     Set-Content "$root\support\wsl-common.ps1" ''
-    & "$root\wsl\valgrind.ps1" -OutDir $root -SkipBuild -Yes *> $null
+    & "$root\wsl\valgrind.ps1" -OutDir $root -SkipBuild -Yes -IncludeQtTests *> $null
     $runner = Get-Content "$root\runner.sh" -Raw
     if ($runner -notmatch 'valgrind .*--xml-file=.*--run_test=') { throw 'Broken Bash line continuation' }
     foreach ($cmd in @($runner, (Get-Content "$root\commands" -First 1))) {

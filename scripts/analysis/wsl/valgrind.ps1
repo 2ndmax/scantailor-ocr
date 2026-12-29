@@ -125,11 +125,17 @@ function Get-BoostTestLayout([string]$WslBin) {
     $suites = New-Object System.Collections.Generic.List[object]
     $current = $null
     $totalCases = 0
-    foreach ($l in $res.Lines) {
+    if ($res.Code -ne 0) { return $null }
+    $lines = @($res.Lines)
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+        $l = $lines[$i]
         if ($l -match '^([A-Za-z0-9_]+)\*?$') {
             $current = [pscustomobject]@{ Name = $Matches[1]; Cases = 0 }
             $suites.Add($current)
-        } elseif ($l -match '^\s+[A-Za-z0-9_]+\*?$') {
+        } elseif ($l -match '^\s+\S.*\*$') {
+            # Nested suites have children further indented. Count enabled leaves only.
+            $indent = $l.Length - $l.TrimStart().Length
+            if ($i + 1 -lt $lines.Count -and $lines[$i + 1] -match "^\s{$($indent + 1)}") { continue }
             $totalCases++
             if ($current) { $current.Cases++ }
         }
@@ -138,6 +144,36 @@ function Get-BoostTestLayout([string]$WslBin) {
         Suites     = @($suites | Sort-Object Cases -Descending)
         TotalCases = $totalCases
     }
+}
+
+# The output of parallel suites is interleaved. Only completion events
+# advance a counter. A test name identifies the latest event, not every worker.
+function New-ValgrindProgress([string]$Label, [int]$Cases, [int]$Suites, [bool]$Qt) {
+    $state = @{ Suites = 0; Started = 0; Finished = 0 }
+    $total = if ($Cases -gt 0) { $Cases } else { '?' }
+    return {
+        param([string]$Line)
+        if ($Qt) {
+            if ($Line -notmatch '^INFO\s*:\s*.+::([^\(]+)\(.*\) entering\s*$') { return }
+            $name = $Matches[1]
+            if ($name -in 'initTestCase','cleanupTestCase') { return }
+            $state.Started++
+            return "$Label | Functions started $($state.Started)/$total | $name"
+        }
+        if ($Line -match 'Entering test case "([^"]+)"') {
+            $state.Started++
+            $event = "Started $($state.Started): $($Matches[1])"
+        } elseif ($Line -match 'Leaving test case "([^"]+)"') {
+            $state.Finished++
+            $event = "Finished: $($Matches[1])"
+        } elseif ($Suites -and $Line -match '^\[(\d+)/(\d+)\] (.+)$') {
+            $state.Suites = [int]$Matches[1]
+            $event = "Finished suite: $($Matches[3])"
+        } else { return }
+        $prefix = if ($Suites) { "Suites $($state.Suites)/$Suites | " } else { '' }
+        $percent = if ($Cases -gt 0 -and $state.Finished -le $Cases) { " $([math]::Floor(100.0 * $state.Finished / $Cases))%" } else { '' }
+        return "$Label | ${prefix}Cases $($state.Finished)/$total$percent | $event"
+    }.GetNewClosure()
 }
 
 function Get-ValgrindErrorCount([string]$Pattern) {
@@ -151,7 +187,10 @@ function Get-ValgrindErrorCount([string]$Pattern) {
 $xmlOutWsl = ConvertTo-WslPath $xmlOutWin
 $vgJobs = [math]::Max(1, [math]::Min($ctx.Jobs, $ctx.Cores))
 $overallRc = 0
+$targetIndex = 0
 foreach ($t in $targets) {
+    $targetIndex++
+    $label = "Valgrind [$targetIndex/$($targets.Count)] $t"
     $bin = "$buildDir/$t"
     if ((Get-WslOutput "-d $WslDistro --exec test -x `"$bin`"").Code -ne 0) {
         Add-LogLine $log "`r`n# NOT RUN: $t (binary not found at $bin)"
@@ -165,7 +204,7 @@ foreach ($t in $targets) {
     if ($layout -and $layout.Suites.Count -gt 10 -and $vgJobs -gt 1) {
         # Run suites in parallel across $vgJobs cores (longest suites first).
         $suiteCount = $layout.Suites.Count
-        Write-Host "Valgrind: $t ($suiteCount suites, $($layout.TotalCases) cases, -j $vgJobs)" -ForegroundColor Cyan
+        Write-Host "$label ($suiteCount suites, $($layout.TotalCases) cases, -j $vgJobs)" -ForegroundColor Cyan
         $runnerPath = "$buildDir/run-valgrind-$t.sh"
         $suiteList = ($layout.Suites | ForEach-Object { $_.Name }) -join ' '
         $sh = @(
@@ -214,19 +253,29 @@ foreach ($t in $targets) {
 
         $cmd = "$($ctx.WslCmd) bash `"$runnerPath`""
         Add-LogLine $log "# Command (parallel -j $vgJobs across $suiteCount suites): $cmd"
-        $rc = Invoke-Streamed $cmd $log "Valgrind: $t" -NoCounts
+        $progress = New-ValgrindProgress $label $layout.TotalCases $suiteCount $false
+        $rc = Invoke-Streamed $cmd $log $label -NoCounts -ProgressLine $progress
         Add-LogLine $log "# Exit code: $rc"
         if ($rc -ne 0) { $overallRc = $rc }
         $findings = Get-ValgrindErrorCount "$t.*.xml"
     } else {
         $totalCases = if ($layout) { $layout.TotalCases } else { 0 }
-        Write-Host "Valgrind: $t$(if ($totalCases -gt 0) { " ($totalCases cases)" })" -ForegroundColor Cyan
+        $qt = $t -eq 'qt_tests'
+        if ($qt) {
+            $listed = Get-WslOutput "-d $WslDistro --exec env QT_QPA_PLATFORM=offscreen `"$bin`" -functions"
+            if ($listed.Code -eq 0) {
+                $totalCases = @($listed.Lines -match '^\w+\(\)$').Count
+            }
+        }
+        $unit = if ($qt) { 'functions' } else { 'cases' }
+        Write-Host "$label$(if ($totalCases -gt 0) { " ($totalCases $unit)" })" -ForegroundColor Cyan
         $xmlFile = "$xmlOutWsl/$t.xml"
-        $testArgs = if ($t -eq 'qt_tests') { '' } else { ' --log_level=test_suite' }
+        $testArgs = if ($qt) { ' -v1' } else { ' --log_level=test_suite' }
         $cmd = "$($ctx.WslCmd) env QT_QPA_PLATFORM=offscreen BOOST_TEST_COLOR_OUTPUT=no " +
                "$memcheck --xml-file=`"$xmlFile`" `"$bin`"$testArgs"
         Add-LogLine $log "# Command: $cmd"
-        $rc = Invoke-Streamed $cmd $log "Valgrind: $t" -NoCounts -TotalTests $totalCases
+        $progress = New-ValgrindProgress $label $totalCases 0 $qt
+        $rc = Invoke-Streamed $cmd $log $label -NoCounts -ProgressLine $progress
         Add-LogLine $log "# Exit code: $rc"
         if ($rc -ne 0) { $overallRc = $rc }
         $findings = Get-ValgrindErrorCount "$t.xml"
