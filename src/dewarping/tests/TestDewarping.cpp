@@ -238,7 +238,8 @@ BOOST_AUTO_TEST_CASE(test_slightly_bent_page_gets_its_middle_line_straight) {
   for (const double x : {0.0, 50.0, 125.0}) {
     const double offLevel
         = dewarper.mapToDewarpedSpace(onMiddleLine(x)).y() - dewarper.mapToDewarpedSpace(onMiddleLine(600)).y();
-    BOOST_TEST(std::fabs(offLevel) < halfAPixel, "at x = " << x << " the line is off by " << offLevel * 2000 << " px");
+    BOOST_CHECK_MESSAGE(std::fabs(offLevel) < halfAPixel,
+                        "at x = " << x << " the line is off by " << offLevel * 2000 << " px");
   }
 }
 
@@ -557,7 +558,7 @@ BOOST_AUTO_TEST_CASE(test_auto_straightens_lines_that_run_together_at_the_spine)
     const double offLevel
         = (dewarper.mapToDewarpedSpace(onLine(kTextLeft + 10)).y() - dewarper.mapToDewarpedSpace(onLine(500)).y())
           * pixelsPerUnit;
-    BOOST_TEST(std::fabs(offLevel) < 1.0, "line " << line << " is off by " << offLevel << " px at the spine");
+    BOOST_CHECK_MESSAGE(std::fabs(offLevel) < 1.0, "line " << line << " is off by " << offLevel << " px at the spine");
   }
 }
 
@@ -605,8 +606,8 @@ BOOST_AUTO_TEST_CASE(test_lines_traced_to_both_edges_are_kept) {
   for (uint32_t seed = 0; seed < 8; ++seed) {
     QRect contentBox;
     const imageproc::GrayImage page(justifiedPageAt300Dpi(seed, contentBox));
-    BOOST_TEST(TextLineTracer::tracedLines(page, Dpi(300, 300), contentBox).size() == 18u, "seed " << seed);
-    BOOST_TEST(TextLineTracer::traceTrapezoid(page, Dpi(300, 300), contentBox).isValid(), "seed " << seed);
+    BOOST_CHECK_MESSAGE(TextLineTracer::tracedLines(page, Dpi(300, 300), contentBox).size() == 18u, "seed " << seed);
+    BOOST_CHECK_MESSAGE(TextLineTracer::traceTrapezoid(page, Dpi(300, 300), contentBox).isValid(), "seed " << seed);
   }
 }
 
@@ -621,7 +622,7 @@ BOOST_AUTO_TEST_CASE(test_point_mapper_stays_finite_for_an_empty_model_domain) {
   const DewarpingPointMapper mapper(model, 2.0, QTransform::fromScale(1e-4, 1e-4), QRect(0, 0, 1, 1), QTransform());
   for (const QPointF pt : {QPointF(0, 0), QPointF(0.5, 0.5)}) {
     const QPointF warped = mapper.mapToWarpedSpace(pt);
-    BOOST_TEST((std::isfinite(warped.x()) && std::isfinite(warped.y())), pt.x() << ", " << pt.y());
+    BOOST_CHECK_MESSAGE((std::isfinite(warped.x()) && std::isfinite(warped.y())), pt.x() << ", " << pt.y());
   }
 }
 

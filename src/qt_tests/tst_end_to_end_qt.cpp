@@ -85,7 +85,7 @@ double readDarkShare(TIFF* tif, const QSize& size) {
       ++dark;
     }
   }
-  return static_cast<double>(dark) / numPixels;
+  return static_cast<double>(dark) / static_cast<double>(numPixels);
 }
 
 TiffInfo readTiff(const QString& filePath) {
