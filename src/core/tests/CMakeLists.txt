@@ -34,6 +34,8 @@ set(sources
     TestPdfWriter.cpp
     TestNewScanTracker.cpp
     TestPdfPageOrder.cpp
+    ProjectFileTestHelpers.h
+    TestDefaultParamsProfiles.cpp
     TestProjectFile.cpp
     TestProjectFiles.cpp
     TestProjectSession.cpp
