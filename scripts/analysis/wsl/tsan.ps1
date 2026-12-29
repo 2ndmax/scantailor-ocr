@@ -22,10 +22,12 @@
 param(
     [switch]$SkipBuild,
     [string]$OutDir = '',
-    [switch]$Yes
+    [switch]$Yes,
+    [hashtable]$RunResult = @{}
 )
 . "$PSScriptRoot\..\support\common.ps1"
 . "$PSScriptRoot\..\support\wsl-common.ps1"
+. "$PSScriptRoot\..\support\ctest-result.ps1"
 if (-not $OutDir) { $OutDir = $ResultsDir }
 
 $ctx = Initialize-WslContext
@@ -112,6 +114,8 @@ Add-LogLine $log "`r`n# Tests exit code: $rc (non-zero if any test failed)"
 Add-LogLine $log "# End: $(Get-Stamp)"
 $text = [IO.File]::ReadAllText($log, $Utf8)
 $reports = ([regex]::Matches($text, 'WARNING: ThreadSanitizer:')).Count
+$RunResult.Reports = $reports
 Write-Host "ThreadSanitizer reports: $reports"
+Write-CTestResult $log $rc $RunResult
 Write-RunEnd $rc ($logs | ForEach-Object { "Log: $_" })
 exit $rc

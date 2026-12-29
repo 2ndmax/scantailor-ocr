@@ -30,10 +30,12 @@ param(
     [switch]$SkipBuild,
     [switch]$WithAnalyzer,
     [string]$OutDir = '',
-    [switch]$Yes
+    [switch]$Yes,
+    [hashtable]$RunResult = @{}
 )
 . "$PSScriptRoot\..\support\common.ps1"
 . "$PSScriptRoot\..\support\wsl-common.ps1"
+. "$PSScriptRoot\..\support\ctest-result.ps1"
 if (-not $OutDir) { $OutDir = $ResultsDir }
 
 $ctx = Initialize-WslContext
@@ -128,5 +130,6 @@ Add-LogLine $log "# End: $(Get-Stamp)"
 $text = [IO.File]::ReadAllText($log, $Utf8)
 $reports = ([regex]::Matches($text, 'runtime error:|ERROR: (Address|Leak)Sanitizer|Assertion .+ failed')).Count
 Write-Host "Sanitizer reports and failed checks of the standard library: $reports"
+Write-CTestResult $log $rc $RunResult
 Write-RunEnd $rc ($logs | ForEach-Object { "Log: $_" })
 exit $rc

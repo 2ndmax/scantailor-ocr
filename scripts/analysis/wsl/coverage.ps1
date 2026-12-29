@@ -26,10 +26,12 @@
 param(
     [switch]$SkipBuild,
     [string]$OutDir = '',
-    [switch]$Yes
+    [switch]$Yes,
+    [hashtable]$RunResult = @{}
 )
 . "$PSScriptRoot\..\support\common.ps1"
 . "$PSScriptRoot\..\support\wsl-common.ps1"
+. "$PSScriptRoot\..\support\ctest-result.ps1"
 if (-not $OutDir) { $OutDir = $ResultsDir }
 
 $ctx = Initialize-WslContext -RequireCoverageTools
@@ -198,5 +200,7 @@ if ($reportRc -eq 0) {
 }
 
 $rc = if ($testRc -ne 0) { $testRc } else { $reportRc }
+Write-CTestResult $testLog $testRc $RunResult
+if ($reportRc -ne 0) { $RunResult.ReportFailed = $true }
 Write-RunEnd $rc ($logs | ForEach-Object { "Log: $_" })
 exit $rc
