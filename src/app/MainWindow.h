@@ -7,7 +7,6 @@
 #include <QMainWindow>
 #include <QObjectCleanupHandler>
 #include <QPointer>
-#include <QSet>
 #include <QSizeF>
 #include <QString>
 #include <QTimer>
@@ -19,10 +18,8 @@
 
 #include "AbstractCommand.h"
 #include "BackgroundTask.h"
-#include "BeforeOrAfter.h"
 #include "FilterResult.h"
 #include "FilterUiInterface.h"
-#include "ImageFileInfo.h"
 #include "ImageId.h"
 #include "NonCopyable.h"
 #include "PageId.h"
@@ -33,16 +30,12 @@
 
 class AbstractFilter;
 class AbstractRelinker;
-class ThumbnailPixmapCache;
-class ProjectPages;
 class PageSequence;
-class StageSequence;
 class FilterUiSequence;
 class PageOrderProvider;
 class PageSelectionAccessor;
 class FilterOptionsWidget;
 class ProcessingIndicationWidget;
-class ImageViewBase;
 class PageInfo;
 class QStackedLayout;
 class AutoImportController;
@@ -54,7 +47,6 @@ class DebugImages;
 class MainAreaViewHost;
 class FixDpiDialog;
 class OutOfMemoryDialog;
-class QLineF;
 class QRectF;
 class QLayout;
 class TestAppUiQt;
@@ -96,8 +88,6 @@ class MainWindow : public QMainWindow, private FilterUiInterface, private Ui::Ma
 
  private slots:
 
-  void autoSaveProject();
-
   void goFirstPage();
 
   void goLastPage();
@@ -116,10 +106,6 @@ class MainWindow : public QMainWindow, private FilterUiInterface, private Ui::Ma
                 ThumbnailSequence::SelectionAction selectionAction = ThumbnailSequence::RESET_SELECTION);
 
   void currentPageChanged(const PageInfo& pageInfo, const QRectF& thumbRect, ThumbnailSequence::SelectionFlags flags);
-
-  void pageContextMenuRequested(const PageInfo& pageInfo, const QPoint& screenPos, bool selected);
-
-  void pastLastPageContextMenuRequested(const QPoint& screenPos);
 
   /** Renames the output files to the new order of the halves and rebuilds the thumbnails. */
   void pageOrderChanged(Qt::LayoutDirection dir);
@@ -144,10 +130,6 @@ class MainWindow : public QMainWindow, private FilterUiInterface, private Ui::Ma
 
   void invalidateAllThumbnails() override;
 
-  void showRelinkingDialog();
-
-  void debugToggled(bool enabled);
-
   void fixDpiDialogRequested();
 
   void colorModeDetectionRequested(const std::set<PageId>& pages);
@@ -159,17 +141,6 @@ class MainWindow : public QMainWindow, private FilterUiInterface, private Ui::Ma
   void sourceDpiChanged();
 
   void pdfExportRunningChanged(bool running);
-
-  // Both return true if the project was saved.
-  bool saveProjectTriggered();
-
-  bool saveProjectAsTriggered();
-
-  void newProject();
-
-  void openProject();
-
-  void closeProject();
 
   void openSettingsDialog();
 
@@ -187,11 +158,24 @@ class MainWindow : public QMainWindow, private FilterUiInterface, private Ui::Ma
 
   void handleOutOfMemorySituation();
 
-  void reloadCurrentPage();
-
  private:
   /** The shortcut actions for the steps, in the order of the step list. */
   std::array<QAction*, 6> filterSwitchActions() const;
+
+  std::array<QAction*, 14> navigationActions() const;
+
+  void setupActions();
+
+  void setupConnections();
+
+  void saveGeometryAndClose();
+
+  void updateStatusBarForPage(const PageInfo& pageInfo);
+
+  void ensureThumbVisible(const QRectF& rect);
+
+  template <typename Fn>
+  void preserveThumbScrollPosition(Fn&& fn);
 
   class PageSelectionProviderImpl;
 
@@ -244,16 +228,12 @@ class MainWindow : public QMainWindow, private FilterUiInterface, private Ui::Ma
 
   void removeFilterOptionsWidget();
 
-  void removeImageWidget();
-
   void updateActionStates();
 
   void updateMainArea();
 
   /** Starts batch processing of the given pages, or of all pages for nullptr. */
   void startBatchProcessingOf(const std::set<PageId>* pages, WorkspaceState::BatchPurpose purpose);
-
-  bool checkReadyForOutput(const PageId* ignore = nullptr) const;
 
   void loadPageInteractive(const PageInfo& page);
 
@@ -272,9 +252,6 @@ class MainWindow : public QMainWindow, private FilterUiInterface, private Ui::Ma
   void setupPageOperations();
 
   void setupAutoImport();
-
-  /** The folder suggested for importing: the input folder of an empty project, else the one with the most images. */
-  QString suggestedImportDirectory() const;
 
   void invalidateThumbnailsOfImage(const ImageId& imageId);
 
@@ -295,8 +272,6 @@ class MainWindow : public QMainWindow, private FilterUiInterface, private Ui::Ma
   void updateThumbnailViewMode();
 
   void updateThumbnailButtons();
-
-  void updateAutoSaveTimer();
 
   PageSequence currentPageSequence();
 

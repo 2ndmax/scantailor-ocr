@@ -7,6 +7,7 @@
 #include <core/gui/IconProvider.h>
 
 #include <QApplication>
+#include <QDialog>
 #include <QDir>
 #include <QGraphicsItem>
 #include <QHelpEvent>
@@ -22,12 +23,14 @@
 #include <QToolTip>
 #include <QtWidgets/QInputDialog>
 #include <memory>
+#include <utility>
 
 #include "AbstractRelinker.h"
 #include "Application.h"
 #include "AutoImportController.h"
 #include "AutoImportUtils.h"
 #include "BasicImageView.h"
+#include "BeforeOrAfter.h"
 #include "CoreUtils.h"
 #include "DebugImages.h"
 #include "DefaultParamsDialog.h"
@@ -38,6 +41,7 @@
 #include "FilterOptionsWidget.h"
 #include "FilterUiSequence.h"
 #include "FixDpiDialog.h"
+#include "ImageFileInfo.h"
 #include "ImageLoadErrorNotifier.h"
 #include "ImageViewBase.h"
 #include "MainAreaViewHost.h"
@@ -60,6 +64,7 @@
 #include "SkinnedButton.h"
 #include "StageSequence.h"
 #include "ThumbnailFactory.h"
+#include "ThumbnailPixmapCache.h"
 #include "WidgetUtils.h"
 #include "config.h"
 #include "filters/fix_orientation/OrientationDetection.h"
@@ -95,6 +100,12 @@ void playBatchFinishedSound() {
   if (cmdParts.isEmpty() || !QProcess::startDetached(cmdParts.first(), cmdParts.mid(1))) {
     QApplication::beep();
   }
+}
+
+void showModalDialog(QDialog* dialog) {
+  dialog->setAttribute(Qt::WA_DeleteOnClose);
+  dialog->setWindowModality(Qt::WindowModal);
+  dialog->show();
 }
 
 }  // namespace
@@ -168,38 +179,39 @@ MainWindow::MainWindow()
 
   m_statusBarPanel = new StatusBarPanel;
   QMainWindow::statusBar()->addPermanentWidget(m_statusBarPanel);
-  connect(m_thumbSequence.get(), &ThumbnailSequence::newSelectionLeader, this, [this](const PageInfo& pageInfo) {
-    PageSequence pageSequence = m_thumbSequence->toPageSequence();
-    if (pageSequence.numPages() > 0) {
-      m_statusBarPanel->updatePage(pageSequence.pageNo(pageInfo.id()) + 1, pageSequence.numPages(), pageInfo.id());
-    } else {
-      m_statusBarPanel->clear();
-    }
-  });
 
   updateThumbnailButtons();
+  setupActions();
+  setupConnections();
 
-  addAction(actionFirstPage);
-  addAction(actionLastPage);
-  addAction(actionNextPage);
-  addAction(actionPrevPage);
-  addAction(actionPrevPageQ);
-  addAction(actionNextPageW);
-  addAction(actionNextSelectedPage);
-  addAction(actionPrevSelectedPage);
-  addAction(actionNextSelectedPageW);
-  addAction(actionPrevSelectedPageQ);
-  addAction(actionGotoPage);
-  addAction(actionMagnifyThumbnails);
-  addAction(actionDiminishThumbnails);
-  addAction(actionReloadPage);
+  updateActionStates();
+  updateWindowTitle();
+  updateMainArea();
 
+  QSettings qSettings;
+  if (qSettings.value("mainWindow/maximized") == false) {
+    const QVariant geom(qSettings.value("mainWindow/nonMaximizedGeometry"));
+    if (!restoreGeometry(geom.toByteArray())) {
+      resize(1014, 689);  // A sensible value.
+    }
+  }
+
+  m_maxLogicalThumbSizeUpdater.setSingleShot(true);
+  m_sceneItemsPosUpdater.setSingleShot(true);
+}
+
+void MainWindow::setupActions() {
+  for (QAction* action : navigationActions()) {
+    addAction(action);
+  }
   for (QAction* action : filterSwitchActions()) {
     addAction(action);
   }
   // Should be enough to save a project.
   OutOfMemoryHandler::instance().allocateEmergencyMemory(3 * 1024 * 1024);
+}
 
+void MainWindow::setupConnections() {
   connect(actionFirstPage, &QAction::triggered, this, &MainWindow::goFirstPage);
   connect(actionLastPage, &QAction::triggered, this, &MainWindow::goLastPage);
   connect(actionPrevPage, &QAction::triggered, this, &MainWindow::goPrevPage);
@@ -236,7 +248,11 @@ MainWindow::MainWindow()
   connect(diminishThumbnailsBtn, &QPushButton::clicked, diminishThumbnails);
   connect(actionMagnifyThumbnails, &QAction::triggered, magnifyThumbnails);
   connect(actionDiminishThumbnails, &QAction::triggered, diminishThumbnails);
-  connect(actionReloadPage, &QAction::triggered, this, &MainWindow::reloadCurrentPage);
+  connect(actionReloadPage, &QAction::triggered, this, [this]() {
+    if (m_workspace.canEdit()) {
+      updateMainArea();
+    }
+  });
 
   const std::array<QAction*, 6> switchActions = filterSwitchActions();
   for (int idx = 0; idx < int(switchActions.size()); ++idx) {
@@ -254,11 +270,12 @@ MainWindow::MainWindow()
           [this](const PageInfo& page) { m_thumbSequence->setSelection(page.id()); });
   connect(m_processing.get(), &ProcessingController::batchFinished, this, &MainWindow::finishBatchProcessing);
 
+  connect(m_thumbSequence.get(), &ThumbnailSequence::newSelectionLeader, this, &MainWindow::updateStatusBarForPage);
   connect(m_thumbSequence.get(), &ThumbnailSequence::newSelectionLeader, this, &MainWindow::currentPageChanged);
-  connect(m_thumbSequence.get(), &ThumbnailSequence::pageContextMenuRequested, this,
-          &MainWindow::pageContextMenuRequested);
-  connect(m_thumbSequence.get(), &ThumbnailSequence::pastLastPageContextMenuRequested, this,
-          &MainWindow::pastLastPageContextMenuRequested);
+  connect(m_thumbSequence.get(), &ThumbnailSequence::pageContextMenuRequested, m_pageOps.get(),
+          &PageOperationsController::showPageContextMenu);
+  connect(m_thumbSequence.get(), &ThumbnailSequence::pastLastPageContextMenuRequested, m_pageOps.get(),
+          &PageOperationsController::showPastLastPageContextMenu);
   // Scans that arrived while the question was open; later, as the answer may still be handled.
   connect(m_thumbSequence.get(), &ThumbnailSequence::selectionQuestionClosed, this,
           [this]() { QTimer::singleShot(0, this, [this]() { m_autoImport->importDeferredScans(); }); });
@@ -288,9 +305,10 @@ MainWindow::MainWindow()
   });
 
   connect(actionFixDpi, &QAction::triggered, this, &MainWindow::fixDpiDialogRequested);
-  connect(actionRelinking, &QAction::triggered, this, &MainWindow::showRelinkingDialog);
+  connect(actionRelinking, &QAction::triggered, m_projectLifecycle.get(),
+          &ProjectLifecycleController::showRelinkingDialog);
 #ifdef ENABLE_DEBUG_FEATURES
-  connect(actionDebug, &QAction::toggled, this, &MainWindow::debugToggled);
+  connect(actionDebug, &QAction::toggled, this, [this](const bool enabled) { m_debug = enabled; });
 #else
   actionDebug->setVisible(false);
 #endif
@@ -298,29 +316,16 @@ MainWindow::MainWindow()
   connect(actionSettings, &QAction::triggered, this, &MainWindow::openSettingsDialog);
   connect(actionDefaults, &QAction::triggered, this, &MainWindow::openDefaultParamsDialog);
 
-  connect(actionNewProject, &QAction::triggered, this, &MainWindow::newProject);
-  connect(actionOpenProject, &QAction::triggered, this, qOverload<>(&MainWindow::openProject));
-  connect(actionSaveProject, &QAction::triggered, this, &MainWindow::saveProjectTriggered);
-  connect(actionSaveProjectAs, &QAction::triggered, this, &MainWindow::saveProjectAsTriggered);
-  connect(actionCloseProject, &QAction::triggered, this, &MainWindow::closeProject);
+  connect(actionNewProject, &QAction::triggered, m_projectLifecycle.get(), &ProjectLifecycleController::newProject);
+  connect(actionOpenProject, &QAction::triggered, m_projectLifecycle.get(),
+          &ProjectLifecycleController::openProjectDialog);
+  connect(actionSaveProject, &QAction::triggered, m_projectLifecycle.get(), &ProjectLifecycleController::saveProject);
+  connect(actionSaveProjectAs, &QAction::triggered, m_projectLifecycle.get(),
+          &ProjectLifecycleController::saveProjectAs);
+  connect(actionCloseProject, &QAction::triggered, this, [this]() { m_projectLifecycle->closeProjectInteractive(); });
   connect(actionQuit, &QAction::triggered, this, &MainWindow::close);
 
-  updateActionStates();
-  updateWindowTitle();
-  updateMainArea();
-
-  QSettings qSettings;
-  if (qSettings.value("mainWindow/maximized") == false) {
-    const QVariant geom(qSettings.value("mainWindow/nonMaximizedGeometry"));
-    if (!restoreGeometry(geom.toByteArray())) {
-      resize(1014, 689);  // A sensible value.
-    }
-  }
-
-  m_maxLogicalThumbSizeUpdater.setSingleShot(true);
   connect(&m_maxLogicalThumbSizeUpdater, &QTimer::timeout, this, &MainWindow::updateMaxLogicalThumbSize);
-
-  m_sceneItemsPosUpdater.setSingleShot(true);
   connect(&m_sceneItemsPosUpdater, &QTimer::timeout, m_thumbSequence.get(), &ThumbnailSequence::updateSceneItemsPos);
 }
 
@@ -376,7 +381,8 @@ void MainWindow::switchToNewProject(const ProjectSession& project,
   // Changes to the page list (inserting, removing, splitting pages) should
   // trigger the auto-save just like switching pages does. The signal may
   // come from a worker thread, the connection is queued then.
-  connect(m_workspace.session().pages.get(), &ProjectPages::modified, this, &MainWindow::updateAutoSaveTimer);
+  connect(m_workspace.session().pages.get(), &ProjectPages::modified, m_projectLifecycle.get(),
+          &ProjectLifecycleController::updateAutoSaveTimer);
   connect(m_workspace.session().pages.get(), &ProjectPages::layoutDirectionChanged, this,
           &MainWindow::pageOrderChanged);
 
@@ -398,7 +404,8 @@ void MainWindow::switchToNewProject(const ProjectSession& project,
 
   resetThumbSequence(currentPageOrderProvider());
 
-  m_autoImport->setImportDir(suggestedImportDirectory());
+  m_autoImport->setImportDir(auto_import_utils::suggestedImportDirectory(*m_workspace.session().pages,
+                                                                         m_workspace.session().emptyProjectInputDir));
 
   removeFilterOptionsWidget();
   updateActionStates();
@@ -407,7 +414,7 @@ void MainWindow::switchToNewProject(const ProjectSession& project,
 
   // Offer relinking right away, like fixing the DPI when adding images without it.
   if (project_files::needsRelinking(*m_workspace.session().pages, m_workspace.session().outFileNameGen.outDir())) {
-    showRelinkingDialog();
+    m_projectLifecycle->showRelinkingDialog();
   }
 }  // MainWindow::switchToNewProject
 
@@ -420,8 +427,10 @@ void MainWindow::showNewOpenProjectPanel() {
   // We use asynchronous connections because otherwise we
   // would be deleting a widget from its event handler, which
   // Qt doesn't like.
-  connect(nop, &NewOpenProjectPanel::newProject, this, &MainWindow::newProject, Qt::QueuedConnection);
-  connect(nop, &NewOpenProjectPanel::openProject, this, qOverload<>(&MainWindow::openProject), Qt::QueuedConnection);
+  connect(nop, &NewOpenProjectPanel::newProject, m_projectLifecycle.get(), &ProjectLifecycleController::newProject,
+          Qt::QueuedConnection);
+  connect(nop, &NewOpenProjectPanel::openProject, m_projectLifecycle.get(),
+          &ProjectLifecycleController::openProjectDialog, Qt::QueuedConnection);
   connect(nop, &NewOpenProjectPanel::openRecentProject, this, qOverload<const QString&>(&MainWindow::openProject),
           Qt::QueuedConnection);
 
@@ -531,18 +540,22 @@ void MainWindow::closeEvent(QCloseEvent* const event) {
   }
 }
 
+void MainWindow::saveGeometryAndClose() {
+  m_closing = true;
+  QSettings settings;
+  settings.setValue("mainWindow/maximized", isMaximized());
+  if (!isMaximized()) {
+    settings.setValue("mainWindow/nonMaximizedGeometry", saveGeometry());
+  }
+  close();
+}
+
 void MainWindow::timerEvent(QTimerEvent* const event) {
   // We only use the timer event for delayed closing of the window.
   killTimer(event->timerId());
 
   if (m_projectLifecycle->closeProjectInteractive()) {
-    m_closing = true;
-    QSettings settings;
-    settings.setValue("mainWindow/maximized", isMaximized());
-    if (!isMaximized()) {
-      settings.setValue("mainWindow/nonMaximizedGeometry", saveGeometry());
-    }
-    close();
+    saveGeometryAndClose();
   }
 }
 
@@ -677,10 +690,6 @@ void MainWindow::setImageWidget(QWidget* widget, const Ownership ownership, Debu
   m_mainArea->setWidget(widget, ownership == TRANSFER_OWNERSHIP, debugImages, overlay);
 }
 
-void MainWindow::removeImageWidget() {
-  m_mainArea->clear();
-}
-
 void MainWindow::invalidateThumbnail(const PageId& pageId) {
   m_thumbSequence->invalidateThumbnail(pageId);
 }
@@ -703,24 +712,11 @@ void MainWindow::invalidateAllThumbnails() {
 }
 
 std::shared_ptr<AbstractCommand<void>> MainWindow::relinkingDialogRequester() {
-  class Requester : public AbstractCommand<void> {
-   public:
-    explicit Requester(MainWindow* wnd) : m_wnd(wnd) {}
-
-    virtual void operator()() {
-      if (!m_wnd.isNull()) {
-        m_wnd->showRelinkingDialog();
-      }
+  return makeCommand<void>([wnd = QPointer<MainWindow>(this)]() {
+    if (wnd) {
+      wnd->m_projectLifecycle->showRelinkingDialog();
     }
-
-   private:
-    QPointer<MainWindow> m_wnd;
-  };
-  return std::make_shared<Requester>(this);
-}
-
-void MainWindow::showRelinkingDialog() {
-  m_projectLifecycle->showRelinkingDialog();
+  });
 }
 
 void MainWindow::performRelinking(const std::shared_ptr<AbstractRelinker>& relinker) {
@@ -736,7 +732,7 @@ void MainWindow::performRelinking(const std::shared_ptr<AbstractRelinker>& relin
 
   reloadRequested();
   // ProjectPages doesn't report relinking as a modification.
-  updateAutoSaveTimer();
+  m_projectLifecycle->updateAutoSaveTimer();
 }
 
 void MainWindow::goFirstPage() {
@@ -779,6 +775,20 @@ void MainWindow::goToPage(const PageId& pageId, const ThumbnailSequence::Selecti
   updateMainArea();
 }
 
+void MainWindow::ensureThumbVisible(const QRectF& rect) {
+  constexpr int scrollMargin = 20;  // Keep selected thumbnail away from edge (issue #51).
+  thumbView->ensureVisible(rect, scrollMargin, scrollMargin);
+}
+
+void MainWindow::updateStatusBarForPage(const PageInfo& pageInfo) {
+  const PageSequence pageSequence = m_thumbSequence->toPageSequence();
+  if (pageSequence.numPages() > 0) {
+    m_statusBarPanel->updatePage(pageSequence.pageNo(pageInfo.id()) + 1, pageSequence.numPages(), pageInfo.id());
+  } else {
+    m_statusBarPanel->clear();
+  }
+}
+
 void MainWindow::currentPageChanged(const PageInfo& pageInfo,
                                     const QRectF& thumbRect,
                                     const ThumbnailSequence::SelectionFlags flags) {
@@ -787,8 +797,7 @@ void MainWindow::currentPageChanged(const PageInfo& pageInfo,
 
   if ((flags & ThumbnailSequence::SELECTED_BY_USER) || focusButton->isChecked()) {
     if (!(flags & ThumbnailSequence::AVOID_SCROLLING_TO)) {
-      const int scrollMargin = 20;  // Keep selected thumbnail away from edge (issue #51).
-      thumbView->ensureVisible(thumbRect, scrollMargin, scrollMargin);
+      ensureThumbVisible(thumbRect);
     }
   }
 
@@ -805,25 +814,13 @@ void MainWindow::currentPageChanged(const PageInfo& pageInfo,
     selectionModeBtn->setChecked(false);
   }
 
-  updateAutoSaveTimer();
-}
-
-void MainWindow::autoSaveProject() {
-  m_projectLifecycle->autoSaveProject();
-}
-
-void MainWindow::pageContextMenuRequested(const PageInfo& pageInfo_, const QPoint& screenPos, bool selected) {
-  m_pageOps->showPageContextMenu(pageInfo_, screenPos, selected);
+  m_projectLifecycle->updateAutoSaveTimer();
 }
 
 void MainWindow::pageOrderChanged(const Qt::LayoutDirection dir) {
   m_workspace.session().setLayoutDirection(dir, true);
   resetThumbSequence(currentPageOrderProvider(), ThumbnailSequence::KEEP_SELECTION);
   invalidateAllThumbnails();
-}
-
-void MainWindow::pastLastPageContextMenuRequested(const QPoint& screenPos) {
-  m_pageOps->showPastLastPageContextMenu(screenPos);
 }
 
 void MainWindow::thumbViewFocusToggled(const bool checked) {
@@ -834,8 +831,7 @@ void MainWindow::thumbViewFocusToggled(const bool checked) {
   }
 
   if (checked) {
-    const int scrollMargin = 20;  // Follow Page: keep thumbnail visible with padding (issue #51).
-    thumbView->ensureVisible(rect, scrollMargin, scrollMargin);
+    ensureThumbVisible(rect);
   }
 }
 
@@ -904,15 +900,8 @@ void MainWindow::filterSelectionChanged(const QItemSelection& selected) {
     }
   }
 
-  const int horScrollBarPos = thumbView->horizontalScrollBar()->value();
-  const int verScrollBarPos = thumbView->verticalScrollBar()->value();
-
-  resetThumbSequence(currentPageOrderProvider(), ThumbnailSequence::KEEP_SELECTION);
-
-  if (!focusButton->isChecked()) {
-    thumbView->horizontalScrollBar()->setValue(horScrollBarPos);
-    thumbView->verticalScrollBar()->setValue(verScrollBarPos);
-  }
+  preserveThumbScrollPosition(
+      [this]() { resetThumbSequence(currentPageOrderProvider(), ThumbnailSequence::KEEP_SELECTION); });
 
   updateMainArea();
 }  // MainWindow::filterSelectionChanged
@@ -922,22 +911,35 @@ std::array<QAction*, 6> MainWindow::filterSwitchActions() const {
           actionSwitchFilter4, actionSwitchFilter5, actionSwitchFilter6};
 }
 
-void MainWindow::pageOrderingChanged(int idx) {
-  if (m_ignorePageOrderingChanges) {
-    return;
-  }
+std::array<QAction*, 14> MainWindow::navigationActions() const {
+  return {actionFirstPage,          actionLastPage,          actionNextPage,         actionPrevPage,
+          actionPrevPageQ,          actionNextPageW,         actionNextSelectedPage, actionPrevSelectedPage,
+          actionNextSelectedPageW,  actionPrevSelectedPageQ, actionGotoPage,         actionMagnifyThumbnails,
+          actionDiminishThumbnails, actionReloadPage};
+}
 
+template <typename Fn>
+void MainWindow::preserveThumbScrollPosition(Fn&& fn) {
   const int horScrollBarPos = thumbView->horizontalScrollBar()->value();
   const int verScrollBarPos = thumbView->verticalScrollBar()->value();
 
-  m_workspace.currentFilter()->selectPageOrder(idx);
-
-  m_thumbSequence->reset(currentPageSequence(), ThumbnailSequence::KEEP_SELECTION, currentPageOrderProvider());
+  fn();
 
   if (!focusButton->isChecked()) {
     thumbView->horizontalScrollBar()->setValue(horScrollBarPos);
     thumbView->verticalScrollBar()->setValue(verScrollBarPos);
   }
+}
+
+void MainWindow::pageOrderingChanged(int idx) {
+  if (m_ignorePageOrderingChanges) {
+    return;
+  }
+
+  preserveThumbScrollPosition([this, idx]() {
+    m_workspace.currentFilter()->selectPageOrder(idx);
+    m_thumbSequence->reset(currentPageSequence(), ThumbnailSequence::KEEP_SELECTION, currentPageOrderProvider());
+  });
 }
 
 void MainWindow::reloadRequested() {
@@ -1003,7 +1005,7 @@ void MainWindow::stopBatchProcessing(MainAreaAction mainArea) {
       updateMainArea();
       break;
     case CLEAR_MAIN_AREA:
-      removeImageWidget();
+      m_mainArea->clear();
       break;
   }
 
@@ -1036,7 +1038,7 @@ void MainWindow::applyFilterResult(const FilterResultPtr& result) {
 
   // Processing results carry changed page parameters, which should get
   // auto-saved even if the user stays on the same page.
-  updateAutoSaveTimer();
+  m_projectLifecycle->updateAutoSaveTimer();
 }
 
 void MainWindow::finishBatchProcessing() {
@@ -1056,10 +1058,6 @@ void MainWindow::finishBatchProcessing() {
     // Started from the Export step to output the missing pages.
     filterList->selectRow(filterList->pdfRow());
   }
-}
-
-void MainWindow::debugToggled(const bool enabled) {
-  m_debug = enabled;
 }
 
 std::vector<PageInfo> MainWindow::selectedPageInfos(const std::set<PageId>& pages) const {
@@ -1168,12 +1166,8 @@ void MainWindow::fixDpiDialogRequested() {
 
   assert(!m_fixDpiDialog);
   m_fixDpiDialog = new FixDpiDialog(m_workspace.session().pages->toImageFileInfo(), this);
-  m_fixDpiDialog->setAttribute(Qt::WA_DeleteOnClose);
-  m_fixDpiDialog->setWindowModality(Qt::WindowModal);
-
   connect(m_fixDpiDialog, &FixDpiDialog::accepted, this, &MainWindow::fixedDpiSubmitted);
-
-  m_fixDpiDialog->show();
+  showModalDialog(m_fixDpiDialog);
 }
 
 void MainWindow::fixedDpiSubmitted() {
@@ -1216,22 +1210,6 @@ void MainWindow::pdfExportRunningChanged(const bool running) {
   }
 }
 
-bool MainWindow::saveProjectTriggered() {
-  return m_projectLifecycle->saveProject();
-}
-
-bool MainWindow::saveProjectAsTriggered() {
-  return m_projectLifecycle->saveProjectAs();
-}
-
-void MainWindow::newProject() {
-  m_projectLifecycle->newProject();
-}
-
-void MainWindow::openProject() {
-  m_projectLifecycle->openProjectDialog();
-}
-
 void MainWindow::openProject(const QString& projectFile) {
   m_projectLifecycle->openProject(projectFile, -1);
 }
@@ -1240,25 +1218,17 @@ void MainWindow::openProject(const QString& projectFile, const int selectStep) {
   m_projectLifecycle->openProject(projectFile, selectStep);
 }
 
-void MainWindow::closeProject() {
-  m_projectLifecycle->closeProjectInteractive();
-}
-
 void MainWindow::openSettingsDialog() {
   auto* dialog = new SettingsDialog(this);
-  dialog->setAttribute(Qt::WA_DeleteOnClose);
-  dialog->setWindowModality(Qt::WindowModal);
   connect(dialog, &SettingsDialog::settingsChanged, this, &MainWindow::onSettingsChanged);
-  dialog->show();
+  showModalDialog(dialog);
 }
 
 void MainWindow::openDefaultParamsDialog() {
   auto* dialog = new DefaultParamsDialog(this);
-  dialog->setAttribute(Qt::WA_DeleteOnClose);
-  dialog->setWindowModality(Qt::WindowModal);
   const QString startValuesBefore = profileSettingsXml(DefaultParamsProvider::getInstance().getProfile().defaults);
   connect(dialog, &QDialog::accepted, this, [this, startValuesBefore]() { defaultParamsChanged(startValuesBefore); });
-  dialog->show();
+  showModalDialog(dialog);
 }
 
 void MainWindow::defaultParamsChanged(const QString& startValuesBefore) {
@@ -1362,13 +1332,7 @@ void MainWindow::restartProgram() {
     return;
   }
 
-  m_closing = true;
-  QSettings settings;
-  settings.setValue("mainWindow/maximized", isMaximized());
-  if (!isMaximized()) {
-    settings.setValue("mainWindow/nonMaximizedGeometry", saveGeometry());
-  }
-  close();
+  saveGeometryAndClose();
 }
 
 void MainWindow::showAboutDialog() {
@@ -1380,9 +1344,7 @@ void MainWindow::showAboutDialog() {
   QResource license(":/GPLv3.html");
   ui.licenseViewer->setHtml(QString::fromUtf8((const char*) license.data(), static_cast<int>(license.size())));
 
-  dialog->setAttribute(Qt::WA_DeleteOnClose);
-  dialog->setWindowModality(Qt::WindowModal);
-  dialog->show();
+  showModalDialog(dialog);
 }
 
 /**
@@ -1444,10 +1406,7 @@ void MainWindow::updateActionStates() {
     action->setEnabled(!exporting);
   }
   // Navigation shortcuts would act on hidden thumbnails in the Export step.
-  for (QAction* action :
-       {actionFirstPage, actionLastPage, actionNextPage, actionPrevPage, actionPrevPageQ, actionNextPageW,
-        actionNextSelectedPage, actionPrevSelectedPage, actionNextSelectedPageW, actionPrevSelectedPageQ,
-        actionGotoPage, actionMagnifyThumbnails, actionDiminishThumbnails, actionReloadPage}) {
+  for (QAction* action : navigationActions()) {
     action->setEnabled(!m_workspace.inExport());
   }
 }
@@ -1482,23 +1441,16 @@ void MainWindow::updateMainArea() {
     if (page.isNull()) {
       // E.g. a project without images.
       filterList->setBatchProcessingPossible(false);
-      removeImageWidget();
+      m_mainArea->clear();
       removeFilterOptionsWidget();
       m_statusBarPanel->clear();
     } else {
       // Note that loadPageInteractive may reset it to false.
       filterList->setBatchProcessingPossible(true);
-      PageSequence pageSequence = m_thumbSequence->toPageSequence();
-      if (pageSequence.numPages() > 0) {
-        m_statusBarPanel->updatePage(pageSequence.pageNo(page.id()) + 1, pageSequence.numPages(), page.id());
-      }
+      updateStatusBarForPage(page);
       loadPageInteractive(page);
     }
   }
-}
-
-bool MainWindow::checkReadyForOutput(const PageId* ignore) const {
-  return m_workspace.session().stages->pageLayoutFilter()->checkReadyForOutput(*m_workspace.session().pages, ignore);
 }
 
 void MainWindow::loadPageInteractive(const PageInfo& page) {
@@ -1506,7 +1458,9 @@ void MainWindow::loadPageInteractive(const PageInfo& page) {
 
   m_processing->cancelInteractive();
 
-  if (m_workspace.filterIndex() == StageSequence::outputFilterIdx() && !checkReadyForOutput(&page.id())) {
+  const bool readyForOutput
+      = m_workspace.session().stages->pageLayoutFilter()->checkReadyForOutput(*m_workspace.session().pages, &page.id());
+  if (m_workspace.filterIndex() == StageSequence::outputFilterIdx() && !readyForOutput) {
     filterList->setBatchProcessingPossible(false);
 
     const QString errText(
@@ -1579,11 +1533,11 @@ void MainWindow::setupExportStage() {
   host.updateActionStates = [this]() { updateActionStates(); };
   host.updateMainArea = [this]() { updateMainArea(); };
   host.removeFilterOptionsWidget = [this]() { removeFilterOptionsWidget(); };
-  host.removeImageWidget = [this]() { removeImageWidget(); };
+  host.removeImageWidget = [this]() { m_mainArea->clear(); };
   host.mainAreaContains = [this](const QWidget* widget) { return m_mainArea->contains(widget); };
   host.showInMainArea = [this](QWidget* widget) { setImageWidget(widget, KEEP_OWNERSHIP); };
   host.onRunningChanged = [this](const bool running) { pdfExportRunningChanged(running); };
-  host.onProjectOptionsChanged = [this]() { updateAutoSaveTimer(); };
+  host.onProjectOptionsChanged = [this]() { m_projectLifecycle->updateAutoSaveTimer(); };
   host.outputMissingPages = [this](const std::set<PageId>& missing) {
     // Shows the Output step, then processes the missing pages there.
     filterList->selectRow(StageSequence::outputFilterIdx());
@@ -1621,18 +1575,13 @@ void MainWindow::setupAutoImport() {
   host.goToPage = [this](const PageId& pageId, const bool ensureVisible) {
     goToPage(pageId);
     if (ensureVisible) {
-      thumbView->ensureVisible(m_thumbSequence->selectionLeaderSceneRect(), 20, 20);
+      ensureThumbVisible(m_thumbSequence->selectionLeaderSceneRect());
     }
   };
   host.saveProject = [this](const QString& projectFile) { m_projectLifecycle->saveProjectWithFeedback(projectFile); };
 
   m_autoImport
       = std::make_unique<AutoImportController>(scrollAreaWidgetContents, verticalLayout_4, std::move(host), this);
-}
-
-QString MainWindow::suggestedImportDirectory() const {
-  return auto_import_utils::suggestedImportDirectory(*m_workspace.session().pages,
-                                                     m_workspace.session().emptyProjectInputDir);
 }
 
 BackgroundTaskPtr MainWindow::createCompositeTask(const PageInfo& page,
@@ -1687,18 +1636,23 @@ void MainWindow::updateMaxLogicalThumbSize() {
 
 void MainWindow::setupIcons() {
   auto& iconProvider = IconProvider::getInstance();
-  focusButton->setIcon(iconProvider.getIcon("eye"));
-  prevPageBtn->setIcon(iconProvider.getIcon("triangle-up-arrow"));
-  nextPageBtn->setIcon(iconProvider.getIcon("triangle-down-arrow"));
-  filterSelectedBtn->setIcon(iconProvider.getIcon("check-mark"));
-  gotoPageBtn->setIcon(iconProvider.getIcon("right-pointing"));
-  selectionModeBtn->setIcon(iconProvider.getIcon("checkbox-styled"));
-  thumbColumnViewBtn->setIcon(iconProvider.getIcon("column-view"));
-  pauseSortingBtn->setIcon(iconProvider.getIcon("stop"));
-  sortingOrderBtn->setIcon(iconProvider.getIcon("sorting-order"));
-  deviationHighlightingBtn->setIcon(iconProvider.getIcon("six-spoked-asterisk"));
-  diminishThumbnailsBtn->setIcon(iconProvider.getIcon("diminishing-glass"));
-  magnifyThumbnailsBtn->setIcon(iconProvider.getIcon("magnifying-glass"));
+  const std::array<std::pair<QAbstractButton*, const char*>, 12> buttons{{
+      {focusButton, "eye"},
+      {prevPageBtn, "triangle-up-arrow"},
+      {nextPageBtn, "triangle-down-arrow"},
+      {filterSelectedBtn, "check-mark"},
+      {gotoPageBtn, "right-pointing"},
+      {selectionModeBtn, "checkbox-styled"},
+      {thumbColumnViewBtn, "column-view"},
+      {pauseSortingBtn, "stop"},
+      {sortingOrderBtn, "sorting-order"},
+      {deviationHighlightingBtn, "six-spoked-asterisk"},
+      {diminishThumbnailsBtn, "diminishing-glass"},
+      {magnifyThumbnailsBtn, "magnifying-glass"},
+  }};
+  for (const auto& [button, iconName] : buttons) {
+    button->setIcon(iconProvider.getIcon(iconName));
+  }
 }
 
 void MainWindow::execGotoPageDialog() {
@@ -1740,21 +1694,10 @@ void MainWindow::updateThumbnailButtons() {
   deviationHighlightingBtn->setChecked(settings.get(ApplicationSettings::HighlightDeviation));
 }
 
-void MainWindow::updateAutoSaveTimer() {
-  m_projectLifecycle->updateAutoSaveTimer();
-}
-
 PageSequence MainWindow::currentPageSequence() {
   PageSequence pageSequence = m_workspace.session().pages->toPageSequence(m_workspace.currentView());
   if (sortingOrderBtn->isChecked()) {
     std::reverse(pageSequence.begin(), pageSequence.end());
   }
   return pageSequence;
-}
-
-void MainWindow::reloadCurrentPage() {
-  if (!m_workspace.canEdit())
-    return;
-
-  updateMainArea();
 }
