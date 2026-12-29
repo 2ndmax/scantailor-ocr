@@ -26,7 +26,7 @@
 #include <QMouseEvent>
 #include <QPolygonF>
 #include <QSignalSpy>
-#include <QtTest/QtTest>
+#include <QTest>
 #include <cmath>
 #include <memory>
 #include <optional>

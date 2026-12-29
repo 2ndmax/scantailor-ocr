@@ -47,7 +47,7 @@
 #include <QStack>
 #include <QString>
 #include <QTemporaryDir>
-#include <QtTest/QtTest>
+#include <QTest>
 #include <memory>
 #include <stdexcept>
 #include <vector>

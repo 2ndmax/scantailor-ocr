@@ -51,7 +51,7 @@
 #include <QPushButton>
 #include <QSpinBox>
 #include <QTemporaryDir>
-#include <QtTest/QtTest>
+#include <QTest>
 #include <memory>
 #include <typeinfo>
 #include <vector>

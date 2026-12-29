@@ -38,8 +38,8 @@
 #include <QPushButton>
 #include <QRadioButton>
 #include <QSpinBox>
+#include <QTest>
 #include <QToolButton>
-#include <QtTest/QtTest>
 #include <cmath>
 #include <memory>
 #include <set>

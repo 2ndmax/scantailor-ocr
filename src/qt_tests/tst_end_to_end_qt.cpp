@@ -44,8 +44,8 @@
 #include <QPainter>
 #include <QRegularExpression>
 #include <QTemporaryDir>
+#include <QTest>
 #include <QThread>
-#include <QtTest/QtTest>
 #include <algorithm>
 #include <cmath>
 #include <memory>
@@ -458,8 +458,8 @@ void TestEndToEndQt::testPdfExport() {
   const TiffInfo first = readTiff(pdfPages.front().mainFile());
   QVERIFY(first.valid);
   // The resolution is stored in dots per meter, so the size may differ in the third decimal.
-  const QRegularExpressionMatch mediaBox
-      = QRegularExpression(R"(/MediaBox \[0 0 ([0-9.]+) ([0-9.]+)\])").match(QString::fromLatin1(pdf));
+  static const QRegularExpression mediaBoxPattern(R"(/MediaBox \[0 0 ([0-9.]+) ([0-9.]+)\])");
+  const QRegularExpressionMatch mediaBox = mediaBoxPattern.match(QString::fromLatin1(pdf));
   QVERIFY(mediaBox.hasMatch());
   QVERIFY2(std::abs(mediaBox.captured(1).toDouble() - first.size.width() * 72.0 / first.dpi) < 0.01,
            qPrintable(mediaBox.captured(0)));

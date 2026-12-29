@@ -15,8 +15,8 @@
 #include <QSettings>
 #include <QSignalSpy>
 #include <QTemporaryDir>
+#include <QTest>
 #include <QWidget>
-#include <QtTest/QtTest>
 #include <cmath>
 
 void TestScannerUiQt::testAutoImportPanelScannerModeToggle() {

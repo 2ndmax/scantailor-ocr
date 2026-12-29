@@ -24,7 +24,7 @@
 #include <QSettings>
 #include <QStandardPaths>
 #include <QTemporaryDir>
-#include <QtTest/QtTest>
+#include <QTest>
 #include <vector>
 
 namespace {

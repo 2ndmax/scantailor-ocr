@@ -21,7 +21,7 @@
 #include <QFile>
 #include <QString>
 #include <QTemporaryDir>
-#include <QtTest/QtTest>
+#include <QTest>
 #include <functional>
 #include <memory>
 #include <vector>

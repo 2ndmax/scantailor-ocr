@@ -78,11 +78,11 @@
 #include <QStandardItemModel>
 #include <QTabWidget>
 #include <QTemporaryDir>
+#include <QTest>
 #include <QTimer>
 #include <QToolButton>
 #include <QTreeView>
 #include <QVBoxLayout>
-#include <QtTest/QtTest>
 #include <memory>
 
 namespace {

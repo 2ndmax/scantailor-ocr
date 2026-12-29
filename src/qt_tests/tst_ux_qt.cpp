@@ -86,10 +86,10 @@
 #include <QStyleOptionFocusRect>
 #include <QStyleOptionToolButton>
 #include <QTemporaryDir>
+#include <QTest>
 #include <QTimerEvent>
 #include <QVBoxLayout>
 #include <QWheelEvent>
-#include <QtTest/QtTest>
 #include <algorithm>
 #include <cmath>
 #include <memory>

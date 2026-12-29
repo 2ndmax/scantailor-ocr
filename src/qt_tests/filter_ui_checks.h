@@ -21,8 +21,8 @@
 #include <QGraphicsItem>
 #include <QSizeF>
 #include <QTemporaryDir>
+#include <QTest>
 #include <QWidget>
-#include <QtTest/QtTest>
 #include <memory>
 #include <set>
 #include <vector>

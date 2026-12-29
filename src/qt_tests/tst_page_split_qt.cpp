@@ -25,8 +25,8 @@
 #include <QImage>
 #include <QMouseEvent>
 #include <QSignalSpy>
+#include <QTest>
 #include <QToolButton>
-#include <QtTest/QtTest>
 #include <cmath>
 #include <memory>
 #include <typeinfo>

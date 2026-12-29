@@ -36,7 +36,7 @@
 #include <QPolygonF>
 #include <QSignalSpy>
 #include <QSpinBox>
-#include <QtTest/QtTest>
+#include <QTest>
 #include <memory>
 #include <optional>
 #include <set>

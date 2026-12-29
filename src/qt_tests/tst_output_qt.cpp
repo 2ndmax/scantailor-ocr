@@ -53,7 +53,7 @@
 #include <QSignalSpy>
 #include <QSlider>
 #include <QSpinBox>
-#include <QtTest/QtTest>
+#include <QTest>
 #include <cmath>
 #include <memory>
 #include <typeinfo>

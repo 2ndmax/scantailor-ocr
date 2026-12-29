@@ -21,10 +21,10 @@
 #include <QPointer>
 #include <QStringList>
 #include <QTemporaryDir>
+#include <QTest>
 #include <QTextStream>
 #include <QTimer>
 #include <QWidget>
-#include <QtTest/QtTest>
 
 #include <atomic>
 #include <memory>

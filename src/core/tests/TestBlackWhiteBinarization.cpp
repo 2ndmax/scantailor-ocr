@@ -449,7 +449,7 @@ BOOST_AUTO_TEST_CASE(test_color_segmenter_xml_contract_and_equality) {
   {
     QDomElement el = doc.createElement(QStringLiteral("color-segmenter-options"));
     BOOST_CHECK_EQUAL(Segmenter(el).kmeansColors, 6);
-    el.setAttribute(QStringLiteral("kmeansColors"), QStringLiteral(""));
+    el.setAttribute(QStringLiteral("kmeansColors"), QLatin1String(""));
     BOOST_CHECK_EQUAL(Segmenter(el).kmeansColors, 2);
     el.setAttribute(QStringLiteral("kmeansColors"), QStringLiteral("invalid"));
     BOOST_CHECK_EQUAL(Segmenter(el).kmeansColors, 2);
