@@ -14,6 +14,7 @@
 #include <boost/test/unit_test.hpp>
 #include <memory>
 #include <set>
+#include <type_traits>
 
 BOOST_AUTO_TEST_SUITE(CoreUnitsTestSuite)
 
@@ -121,6 +122,8 @@ class CountingListener : public UnitsListener {
  private:
   int& m_calls;
 };
+static_assert(!std::is_copy_constructible_v<CountingListener>);
+static_assert(!std::is_move_constructible_v<CountingListener>);
 }  // namespace
 
 BOOST_AUTO_TEST_CASE(test_listener_may_remove_itself_while_notified) {

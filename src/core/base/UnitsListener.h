@@ -14,6 +14,10 @@ class UnitsListener {
   UnitsListener();
 
  public:
+  // UnitsProvider registers this address for the lifetime of the listener.
+  UnitsListener(const UnitsListener&) = delete;
+  UnitsListener& operator=(const UnitsListener&) = delete;
+
   virtual ~UnitsListener();
 
   virtual void onUnitsChanged(Units units) = 0;
