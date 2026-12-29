@@ -529,7 +529,7 @@ void ThumbnailPixmapCache::Impl::backgroundProcessing() {
       {
         const QMutexLocker locker(&m_mutex);
 
-        if (m_shuttingDown || m_items.empty()) {
+        if (m_shuttingDown || m_loadQueue.empty()) {
           break;
         }
 
