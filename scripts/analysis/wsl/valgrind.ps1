@@ -70,6 +70,7 @@ if (-not $TrackOrigins -and -not $Yes) {
 $trackOriginsValue = if ($TrackOrigins) { 'yes' } else { 'no' }
 
 $leakKinds = 'definite,indirect,possible'
+$testEnv = 'QT_QPA_PLATFORM=offscreen BOOST_TEST_COLOR_OUTPUT=no QT_ENABLE_REGEXP_JIT=0'
 $memcheck = "valgrind --tool=memcheck --leak-check=full --show-leak-kinds=$leakKinds " +
             "--errors-for-leak-kinds=$leakKinds --track-origins=$trackOriginsValue --error-exitcode=42 --xml=yes"
 
@@ -116,6 +117,7 @@ $logs += $log
 New-Log $log "15: Valgrind Memcheck ($($targets -join ', '))" ($header + @(
     "# Build directory: $buildDir"
     "# XML reports: $xmlOutWin"
+    "# Test environment: $testEnv"
 ))
 
 # Inspects a Boost.Test binary via --list_content (fast native call) to return its top-level suites
@@ -221,7 +223,7 @@ foreach ($t in $targets) {
             'RC=0'
             'run_one() {'
             '  local s="$1"'
-            "  QT_QPA_PLATFORM=offscreen BOOST_TEST_COLOR_OUTPUT=no $memcheck " +
+            "  $testEnv $memcheck " +
             '--xml-file="$XML_DIR/${TARGET}.${s}.xml" "$BIN" --run_test="$s" --log_level=test_suite'
             '}'
             'declare -A PIDS=()'
@@ -272,7 +274,7 @@ foreach ($t in $targets) {
         Write-Host "$label$(if ($totalCases -gt 0) { " ($totalCases $unit)" })" -ForegroundColor Cyan
         $xmlFile = "$xmlOutWsl/$t.xml"
         $testArgs = if ($qt) { ' -v1' } else { ' --log_level=test_suite' }
-        $cmd = "$($ctx.WslCmd) env QT_QPA_PLATFORM=offscreen BOOST_TEST_COLOR_OUTPUT=no " +
+        $cmd = "$($ctx.WslCmd) env $testEnv " +
                "$memcheck --xml-file=`"$xmlFile`" `"$bin`"$testArgs"
         Add-LogLine $log "# Command: $cmd"
         $progress = New-ValgrindProgress $label $totalCases 0 $qt

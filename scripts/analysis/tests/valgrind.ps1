@@ -55,6 +55,7 @@ $Utf8 = New-Object Text.UTF8Encoding($false)
     $runner = Get-Content "$root\runner.sh" -Raw
     if ($runner -notmatch 'valgrind .*--xml-file=.*--run_test=') { throw 'Broken Bash line continuation' }
     foreach ($cmd in @($runner, (Get-Content "$root\commands" -First 1))) {
+        if ($cmd -notmatch 'QT_ENABLE_REGEXP_JIT=0 valgrind ') { throw 'RegExp JIT still enabled' }
         foreach ($flag in 'show-leak-kinds', 'errors-for-leak-kinds') {
             if (!$cmd.Contains("--${flag}=definite,indirect,possible")) { throw "Incorrect $flag" }
         }
