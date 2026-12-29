@@ -182,10 +182,10 @@ bool checkOverrideDpiNotRed(const std::vector<ImageFileInfo>& files,
         continue;
       }
       if (dpiIsRedFor(metadata.size(), dpi)) {
-        return reject(err, CommandLineRun::tr("The DPI value %1 is red for the image %2: it is missing or too small to "
-                                              "process.")
-                               .arg(core::CoreUtils::dpiText(dpi.horizontal()))
-                               .arg(nativePath(file.fileInfo().absoluteFilePath())));
+        return reject(
+            err, CommandLineRun::tr("The DPI value %1 is red for the image %2: it is missing or too small to "
+                                    "process.")
+                     .arg(core::CoreUtils::dpiText(dpi.horizontal()), nativePath(file.fileInfo().absoluteFilePath())));
       }
     }
   }

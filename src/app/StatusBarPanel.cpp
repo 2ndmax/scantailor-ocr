@@ -181,7 +181,7 @@ void StatusBarPanel::physSizeChanged() {
                                 ? QString("%1 dpi").arg(m_dpi.horizontal())
                                 : QStringLiteral(u"%1 × %2 dpi").arg(m_dpi.horizontal()).arg(m_dpi.vertical());
     ui.physSizeLabel->setText(
-        QStringLiteral(u"%1 × %2 %3 / %4").arg(width).arg(height).arg(unitsToLocalizedString(units)).arg(dpiText));
+        QStringLiteral(u"%1 × %2 %3 / %4").arg(width).arg(height).arg(unitsToLocalizedString(units), dpiText));
     ui.physSizeLabel->setVisible(true);
   } else {
     clearAndHideLabel(ui.physSizeLabel);

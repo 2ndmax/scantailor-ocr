@@ -260,8 +260,7 @@ void processPart(const QImage& image,
   writeCsvRow(csv, name, partName, mode, ev);
   results.push_back({QStringLiteral("%1 %2 (%3)")
                          .arg(fileNo)
-                         .arg(partName)
-                         .arg(QString::fromLatin1(LeptonicaDetector::colorTypeToString(ev.spectreVerdict))),
+                         .arg(partName, QString::fromLatin1(LeptonicaDetector::colorTypeToString(ev.spectreVerdict))),
                      // Already the size of a cell of the sheet.
                      part.scaled(CELL_WIDTH - 8, CELL_HEIGHT - 34, Qt::KeepAspectRatio, Qt::SmoothTransformation),
                      mode});
