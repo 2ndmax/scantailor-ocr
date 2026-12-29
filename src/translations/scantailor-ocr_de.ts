@@ -222,7 +222,7 @@ ScanTailor OCR läuft weiter. Speichern Sie Ihr Projekt zur Sicherheit unter ein
     <name>AutoImportPanel</name>
     <message>
         <location filename="../app/AutoImportPanel.cpp" line="25"/>
-        <location filename="../app/AutoImportPanel.cpp" line="153"/>
+        <location filename="../app/AutoImportPanel.cpp" line="154"/>
         <source>Automatic Import</source>
         <translation>Automatischer Import</translation>
     </message>
@@ -233,7 +233,7 @@ ScanTailor OCR läuft weiter. Speichern Sie Ihr Projekt zur Sicherheit unter ein
     </message>
     <message>
         <location filename="../app/AutoImportPanel.cpp" line="34"/>
-        <location filename="../app/AutoImportPanel.cpp" line="155"/>
+        <location filename="../app/AutoImportPanel.cpp" line="156"/>
         <source>Choose the folder the scanning program saves its images to.</source>
         <translation>Den Ordner wählen, in den das Scanprogramm seine Bilder speichert.</translation>
     </message>
@@ -263,7 +263,7 @@ ScanTailor OCR läuft weiter. Speichern Sie Ihr Projekt zur Sicherheit unter ein
         <translation>Die DPI-Werte mit „Werkzeuge &gt; DPI aller Bilder korrigieren ...“ festlegen.</translation>
     </message>
     <message numerus="yes">
-        <location filename="../app/AutoImportPanel.cpp" line="105"/>
+        <location filename="../app/AutoImportPanel.cpp" line="106"/>
         <source>Replace selected pages (%n)</source>
         <translation>
             <numerusform>Ausgewählte Seiten (%n) ersetzen</numerusform>
@@ -271,53 +271,53 @@ ScanTailor OCR läuft weiter. Speichern Sie Ihr Projekt zur Sicherheit unter ein
         </translation>
     </message>
     <message>
-        <location filename="../app/AutoImportPanel.cpp" line="105"/>
+        <location filename="../app/AutoImportPanel.cpp" line="106"/>
         <source>Replace selected page</source>
         <translation>Ausgewählte Seite ersetzen</translation>
     </message>
     <message>
-        <location filename="../app/AutoImportPanel.cpp" line="133"/>
+        <location filename="../app/AutoImportPanel.cpp" line="134"/>
         <source>New images saved to the input folder are added to the project automatically. Images that are already there when this is switched on can be chosen once.</source>
         <translation>Neue Bilder, die im Eingabeordner gespeichert werden, werden automatisch ins Projekt aufgenommen. Beim Einschalten wählen Sie in einem Fenster aus, welche der schon vorhandenen Bilder hinzukommen.</translation>
     </message>
     <message>
         <location filename="../app/AutoImportPanel.cpp" line="32"/>
-        <location filename="../app/AutoImportPanel.cpp" line="154"/>
+        <location filename="../app/AutoImportPanel.cpp" line="155"/>
         <source>Watch folder</source>
         <translation>Ordner überwachen</translation>
     </message>
     <message>
-        <location filename="../app/AutoImportPanel.cpp" line="107"/>
+        <location filename="../app/AutoImportPanel.cpp" line="108"/>
         <source>The next scan takes the place of the selected pages and is named after the first of them; for a two-page scan, both pages are replaced. The old images are moved to the folder &quot;replaced&quot; next to them, and their output files are deleted. Further scans are then inserted after the new one.</source>
         <translation>Der nächste Scan tritt an die Stelle der ausgewählten Seiten und wird nach der ersten von ihnen benannt; bei einem Doppelseiten-Scan werden beide Seiten ersetzt. Die alten Bilder werden in den Ordner „replaced“ daneben verschoben, und ihre Ausgabedateien werden gelöscht. Weitere Scans werden danach hinter dem neuen eingefügt.</translation>
     </message>
     <message>
-        <location filename="../app/AutoImportPanel.cpp" line="111"/>
+        <location filename="../app/AutoImportPanel.cpp" line="112"/>
         <source>Only pages next to each other can be replaced together.</source>
         <translation>Nur nebeneinanderliegende Seiten lassen sich gemeinsam ersetzen.</translation>
     </message>
     <message>
-        <location filename="../app/AutoImportPanel.cpp" line="136"/>
+        <location filename="../app/AutoImportPanel.cpp" line="137"/>
         <source>Save the project first.</source>
         <translation>Erst das Projekt speichern.</translation>
     </message>
     <message>
-        <location filename="../app/AutoImportPanel.cpp" line="149"/>
+        <location filename="../app/AutoImportPanel.cpp" line="150"/>
         <source>New Scans</source>
         <translation>Neue Scans</translation>
     </message>
     <message>
-        <location filename="../app/AutoImportPanel.cpp" line="150"/>
+        <location filename="../app/AutoImportPanel.cpp" line="151"/>
         <source>Watch folder for new scans</source>
         <translation>Ordner auf neue Scans überwachen</translation>
     </message>
     <message>
-        <location filename="../app/AutoImportPanel.cpp" line="151"/>
+        <location filename="../app/AutoImportPanel.cpp" line="152"/>
         <source>Choose the folder where scanned images are saved or watched.</source>
         <translation>Den Ordner wählen, in den gescannte Bilder gespeichert oder auf neue Scans überwacht werden.</translation>
     </message>
     <message numerus="yes">
-        <location filename="../app/AutoImportPanel.cpp" line="165"/>
+        <location filename="../app/AutoImportPanel.cpp" line="166"/>
         <source>%n scan(s) without DPI.</source>
         <translation>
             <numerusform>%n Scan ohne DPI-Angabe.</numerusform>
@@ -419,12 +419,12 @@ ScanTailor OCR läuft weiter. Speichern Sie Ihr Projekt zur Sicherheit unter ein
 <context>
     <name>CollapsibleGroupBox</name>
     <message>
-        <location filename="../core/gui/CollapsibleGroupBox.cpp" line="205"/>
+        <location filename="../core/gui/CollapsibleGroupBox.cpp" line="206"/>
         <source>Expand</source>
         <translation>Ausklappen</translation>
     </message>
     <message>
-        <location filename="../core/gui/CollapsibleGroupBox.cpp" line="205"/>
+        <location filename="../core/gui/CollapsibleGroupBox.cpp" line="206"/>
         <source>Collapse</source>
         <translation>Einklappen</translation>
     </message>
@@ -513,156 +513,156 @@ ScanTailor OCR läuft weiter. Speichern Sie Ihr Projekt zur Sicherheit unter ein
         <translation>Der Ordnerpfad nach --export-folder ist leer.</translation>
     </message>
     <message>
-        <location filename="../core/CliExport.cpp" line="640"/>
+        <location filename="../core/CliExport.cpp" line="642"/>
         <location filename="../core/CliOptionValidation.cpp" line="325"/>
         <location filename="../core/CliSubcommands.cpp" line="232"/>
         <source>The list after --export-formats may only hold pdf, txt, hocr and alto: %1</source>
         <translation>Die Liste nach --export-formats darf nur pdf, txt, hocr und alto enthalten: %1</translation>
     </message>
     <message>
-        <location filename="../core/CliExport.cpp" line="595"/>
+        <location filename="../core/CliExport.cpp" line="597"/>
         <source>%1: The output file is missing or outdated.</source>
         <translation>%1: Die Ausgabedatei fehlt oder ist veraltet.</translation>
     </message>
     <message>
-        <location filename="../core/CliExport.cpp" line="85"/>
+        <location filename="../core/CliExport.cpp" line="86"/>
         <source>The languages %1 of the project aren&apos;t installed on this computer. Download them in ScanTailor OCR, in the Export step with &quot;More languages&quot;, or turn them off there.</source>
         <translation>Die Sprachen %1 des Projekts sind auf diesem Computer nicht installiert. Laden Sie sie in ScanTailor OCR im Schritt „Exportieren“ über „Weitere Sprachen“ herunter, oder schalten Sie sie dort ab.</translation>
     </message>
     <message>
-        <location filename="../core/CliExport.cpp" line="67"/>
+        <location filename="../core/CliExport.cpp" line="68"/>
         <source>The export needs text recognition, but the project has no language ticked. Tick one in ScanTailor OCR, in the Export step.</source>
         <translation>Der Export braucht die Texterkennung, im Projekt ist aber keine Sprache angehakt. Haken Sie in ScanTailor OCR im Schritt „Exportieren“ eine an.</translation>
     </message>
     <message>
-        <location filename="../core/CliExport.cpp" line="512"/>
-        <location filename="../core/CliExport.cpp" line="579"/>
-        <location filename="../core/CliExport.cpp" line="750"/>
-        <location filename="../core/CliExport.cpp" line="786"/>
+        <location filename="../core/CliExport.cpp" line="514"/>
+        <location filename="../core/CliExport.cpp" line="581"/>
+        <location filename="../core/CliExport.cpp" line="752"/>
+        <location filename="../core/CliExport.cpp" line="788"/>
         <source>Canceled. Nothing was exported.</source>
         <translation>Abgebrochen. Es wurde nichts exportiert.</translation>
     </message>
     <message>
-        <location filename="../core/CliExport.cpp" line="491"/>
+        <location filename="../core/CliExport.cpp" line="493"/>
         <source>Export: %1 of %2</source>
         <translation>Export: %1 von %2</translation>
     </message>
     <message>
-        <location filename="../core/CliExport.cpp" line="173"/>
+        <location filename="../core/CliExport.cpp" line="174"/>
         <location filename="../core/RunReportWriter.cpp" line="368"/>
         <source>The report file already exists: %1</source>
         <translation>Die Berichtsdatei existiert bereits: %1</translation>
     </message>
     <message>
-        <location filename="../core/CliExport.cpp" line="284"/>
-        <location filename="../core/CliExport.cpp" line="289"/>
+        <location filename="../core/CliExport.cpp" line="285"/>
+        <location filename="../core/CliExport.cpp" line="290"/>
         <source>Export targets overlap: %1 and %2.</source>
         <translation>Exportziele überschneiden sich: %1 und %2.</translation>
     </message>
     <message>
-        <location filename="../core/CliExport.cpp" line="299"/>
+        <location filename="../core/CliExport.cpp" line="300"/>
         <source>The export target conflicts with a protected project or output file: %1</source>
         <translation>Das Exportziel kollidiert mit einer geschützten Projekt- oder Ausgabedatei: %1</translation>
     </message>
     <message>
-        <location filename="../core/CliExport.cpp" line="306"/>
-        <location filename="../core/CliExport.cpp" line="313"/>
+        <location filename="../core/CliExport.cpp" line="307"/>
+        <location filename="../core/CliExport.cpp" line="314"/>
         <source>The export target conflicts with a protected project or output folder: %1</source>
         <translation>Das Exportziel kollidiert mit einem geschützten Projekt- oder Ausgabeordner: %1</translation>
     </message>
     <message>
-        <location filename="../core/CliExport.cpp" line="324"/>
+        <location filename="../core/CliExport.cpp" line="325"/>
         <source>The ALTO export folder conflicts with a protected project or output file: %1</source>
         <translation>Der ALTO-Exportordner kollidiert mit einer geschützten Projekt- oder Ausgabedatei: %1</translation>
     </message>
     <message>
-        <location filename="../core/CliExport.cpp" line="331"/>
-        <location filename="../core/CliExport.cpp" line="338"/>
+        <location filename="../core/CliExport.cpp" line="332"/>
+        <location filename="../core/CliExport.cpp" line="339"/>
         <source>The ALTO export folder conflicts with a protected project or output folder: %1</source>
         <translation>Der ALTO-Exportordner kollidiert mit einem geschützten Projekt- oder Ausgabeordner: %1</translation>
     </message>
     <message>
-        <location filename="../core/CliExport.cpp" line="350"/>
+        <location filename="../core/CliExport.cpp" line="351"/>
         <source>The report file conflicts with a protected project or output file: %1</source>
         <translation>Die Berichtsdatei kollidiert mit einer geschützten Projekt- oder Ausgabedatei: %1</translation>
     </message>
     <message>
-        <location filename="../core/CliExport.cpp" line="356"/>
+        <location filename="../core/CliExport.cpp" line="357"/>
         <source>The report file conflicts with a protected project or output folder: %1</source>
         <translation>Die Berichtsdatei kollidiert mit einem geschützten Projekt- oder Ausgabeordner: %1</translation>
     </message>
     <message>
-        <location filename="../core/CliExport.cpp" line="362"/>
+        <location filename="../core/CliExport.cpp" line="363"/>
         <source>The report file conflicts with an export target: %1</source>
         <translation>Die Berichtsdatei kollidiert mit einem Exportziel: %1</translation>
     </message>
     <message>
-        <location filename="../core/CliExport.cpp" line="367"/>
+        <location filename="../core/CliExport.cpp" line="368"/>
         <source>The report file conflicts with the ALTO export folder: %1</source>
         <translation>Die Berichtsdatei kollidiert mit dem ALTO-Exportordner: %1</translation>
     </message>
     <message>
-        <location filename="../core/CliExport.cpp" line="390"/>
+        <location filename="../core/CliExport.cpp" line="392"/>
         <source>Cannot overwrite a folder or symbolic link as an export file: %1</source>
         <translation>Ein Ordner oder symbolischer Link kann nicht als Exportdatei überschrieben werden: %1</translation>
     </message>
     <message>
-        <location filename="../core/CliExport.cpp" line="395"/>
+        <location filename="../core/CliExport.cpp" line="397"/>
         <source>Cannot overwrite read-only export file: %1</source>
         <translation>Schreibgeschützte Exportdatei kann nicht überschrieben werden: %1</translation>
     </message>
     <message>
-        <location filename="../core/CliExport.cpp" line="404"/>
+        <location filename="../core/CliExport.cpp" line="406"/>
         <source>Cannot overwrite a file or symbolic link as an ALTO folder: %1</source>
         <translation>Eine Datei oder ein symbolischer Link kann nicht als ALTO-Ordner überschrieben werden: %1</translation>
     </message>
     <message>
-        <location filename="../core/CliExport.cpp" line="412"/>
+        <location filename="../core/CliExport.cpp" line="414"/>
         <source>Export targets already exist (pass --overwrite to replace them): %1</source>
         <translation>Exportziele existieren bereits (zum Ersetzen --overwrite angeben): %1</translation>
     </message>
     <message>
-        <location filename="../core/CliExport.cpp" line="508"/>
+        <location filename="../core/CliExport.cpp" line="510"/>
         <source>Created: %1</source>
         <translation>Erstellt: %1</translation>
     </message>
     <message>
-        <location filename="../core/CliExport.cpp" line="515"/>
+        <location filename="../core/CliExport.cpp" line="517"/>
         <source>The export failed.</source>
         <translation>Der Export ist fehlgeschlagen.</translation>
     </message>
     <message>
-        <location filename="../core/CliExport.cpp" line="696"/>
+        <location filename="../core/CliExport.cpp" line="698"/>
         <source>No pages are selected for export.</source>
         <translation>Es sind keine Seiten für den Export ausgewählt.</translation>
     </message>
     <message>
-        <location filename="../core/CliExport.cpp" line="705"/>
+        <location filename="../core/CliExport.cpp" line="707"/>
         <source>%1: Output file is missing or unreadable (%2).</source>
         <translation>%1: Ausgabedatei fehlt oder ist unlesbar (%2).</translation>
     </message>
     <message>
-        <location filename="../core/CliExport.cpp" line="718"/>
+        <location filename="../core/CliExport.cpp" line="720"/>
         <source>%1: Output file is %2 (%3). Pass --allow-outdated to export existing files anyway.</source>
         <translation>%1: Ausgabedatei ist %2 (%3). Geben Sie --allow-outdated an, um vorhandene Dateien trotzdem zu exportieren.</translation>
     </message>
     <message>
-        <location filename="../core/CliExport.cpp" line="756"/>
+        <location filename="../core/CliExport.cpp" line="758"/>
         <source>Warning: exporting existing output files with --allow-outdated (%1 outdated, %2 unverifiable).</source>
         <translation>Warnung: Vorhandene Ausgabedateien werden mit --allow-outdated exportiert (%1 veraltet, %2 nicht verifizierbar).</translation>
     </message>
     <message>
-        <location filename="../core/CliExport.cpp" line="774"/>
+        <location filename="../core/CliExport.cpp" line="776"/>
         <source>Note: copying OCR language files into the user tessdata directory because they are spread across multiple folders.</source>
         <translation>Hinweis: OCR-Sprachdateien werden in das Benutzer-tessdata-Verzeichnis kopiert, da sie auf mehrere Ordner verteilt sind.</translation>
     </message>
     <message>
-        <location filename="../core/CliExport.cpp" line="793"/>
+        <location filename="../core/CliExport.cpp" line="795"/>
         <source>The project file or one of its output files changed before the export started. Please retry.</source>
         <translation>Die Projektdatei oder eine ihrer Ausgabedateien wurde vor dem Exportstart geändert. Bitte versuchen Sie es erneut.</translation>
     </message>
     <message>
-        <location filename="../core/CliExport.cpp" line="813"/>
+        <location filename="../core/CliExport.cpp" line="815"/>
         <source>Warning: the project file or one of its output files changed while the export was running.</source>
         <translation>Warnung: Die Projektdatei oder eine ihrer Ausgabedateien wurde während des Exports geändert.</translation>
     </message>
@@ -791,16 +791,16 @@ ScanTailor OCR läuft weiter. Speichern Sie Ihr Projekt zur Sicherheit unter ein
         <translation>In den Exportordner kann nicht geschrieben werden: %1</translation>
     </message>
     <message>
-        <location filename="../core/CliExport.cpp" line="743"/>
-        <location filename="../core/CliExport.cpp" line="801"/>
+        <location filename="../core/CliExport.cpp" line="745"/>
+        <location filename="../core/CliExport.cpp" line="803"/>
         <location filename="../core/CliOptionValidation.cpp" line="342"/>
         <location filename="../core/CommandLineRun.cpp" line="260"/>
         <source>Unable to create the export folder: %1</source>
         <translation>Der Exportordner konnte nicht erstellt werden: %1</translation>
     </message>
     <message>
-        <location filename="../core/CliExport.cpp" line="157"/>
-        <location filename="../core/CliExport.cpp" line="170"/>
+        <location filename="../core/CliExport.cpp" line="158"/>
+        <location filename="../core/CliExport.cpp" line="171"/>
         <location filename="../core/CliOptionValidation.cpp" line="36"/>
         <location filename="../core/CliOptionValidation.cpp" line="50"/>
         <location filename="../core/RunReportWriter.cpp" line="359"/>
@@ -809,7 +809,7 @@ ScanTailor OCR läuft weiter. Speichern Sie Ihr Projekt zur Sicherheit unter ein
         <translation>Die Berichtsdatei konnte nicht geschrieben werden: %1</translation>
     </message>
     <message>
-        <location filename="../core/CliExport.cpp" line="165"/>
+        <location filename="../core/CliExport.cpp" line="166"/>
         <location filename="../core/CliOptionValidation.cpp" line="46"/>
         <source>The folder of the report file doesn&apos;t exist: %1</source>
         <translation>Der Ordner der Berichtsdatei existiert nicht: %1</translation>
@@ -840,7 +840,7 @@ ScanTailor OCR läuft weiter. Speichern Sie Ihr Projekt zur Sicherheit unter ein
         <translation>Die Option --color-mode-detect erfordert --last-step margins oder später.</translation>
     </message>
     <message>
-        <location filename="../core/CliExport.cpp" line="630"/>
+        <location filename="../core/CliExport.cpp" line="632"/>
         <location filename="../core/CliOptionValidation.cpp" line="270"/>
         <source>The number of threads after --threads is too small; it must be at least 1.</source>
         <translation>Die Anzahl der Threads nach --threads ist zu klein; sie muss mindestens 1 sein.</translation>
@@ -865,14 +865,14 @@ ScanTailor OCR läuft weiter. Speichern Sie Ihr Projekt zur Sicherheit unter ein
         </translation>
     </message>
     <message>
-        <location filename="../core/CliExport.cpp" line="546"/>
-        <location filename="../core/CliExport.cpp" line="668"/>
+        <location filename="../core/CliExport.cpp" line="548"/>
+        <location filename="../core/CliExport.cpp" line="670"/>
         <source>The project has no format ticked. Tick one in ScanTailor OCR, in the Export step, or name them with --export-formats.</source>
         <translation>Im Projekt ist kein Format angehakt. Haken Sie in ScanTailor OCR im Schritt „Exportieren“ eines an, oder nennen Sie die Formate mit --export-formats.</translation>
     </message>
     <message>
-        <location filename="../core/CliExport.cpp" line="564"/>
-        <location filename="../core/CliExport.cpp" line="806"/>
+        <location filename="../core/CliExport.cpp" line="566"/>
+        <location filename="../core/CliExport.cpp" line="808"/>
         <source>The export will create: %1</source>
         <translation>Der Export erstellt: %1</translation>
     </message>
@@ -1100,14 +1100,14 @@ ScanTailor OCR läuft weiter. Speichern Sie Ihr Projekt zur Sicherheit unter ein
         <translation>Die Kachelgröße nach --preview-size muss mindestens 64 Pixel betragen.</translation>
     </message>
     <message>
-        <location filename="../core/CliExport.cpp" line="622"/>
+        <location filename="../core/CliExport.cpp" line="624"/>
         <location filename="../core/CliSubcommands.cpp" line="133"/>
         <location filename="../core/CliSubcommands.cpp" line="213"/>
         <source>The project file path is empty.</source>
         <translation>Der Pfad zur Projektdatei ist leer.</translation>
     </message>
     <message>
-        <location filename="../core/CliExport.cpp" line="626"/>
+        <location filename="../core/CliExport.cpp" line="628"/>
         <location filename="../core/CliSubcommands.cpp" line="136"/>
         <location filename="../core/CliSubcommands.cpp" line="217"/>
         <source>The project file must end with .ScanTailor: %1</source>
@@ -1533,72 +1533,72 @@ ScanTailor OCR läuft weiter. Speichern Sie Ihr Projekt zur Sicherheit unter ein
         <translation>Der Eingabeordner für ein neues Projekt oder eine vorhandene Projektdatei.</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="474"/>
+        <location filename="../cli/main.cpp" line="475"/>
         <source>--%1 needs one project file.</source>
         <translation>--%1 benötigt genau eine Projektdatei.</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="479"/>
+        <location filename="../cli/main.cpp" line="480"/>
         <source>--%1 needs a project file (.ScanTailor), not &quot;%2&quot;.</source>
         <translation>--%1 benötigt eine Projektdatei (.ScanTailor), nicht „%2“.</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="496"/>
+        <location filename="../cli/main.cpp" line="497"/>
         <source>--profile-list, --project-info and --export-status can&apos;t be used together.</source>
         <translation>--profile-list, --project-info und --export-status können nicht zusammen verwendet werden.</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="535"/>
+        <location filename="../cli/main.cpp" line="536"/>
         <source>Unknown step after --preview-step: %1. The steps are: fix-orientation, split-pages, deskew, select-content, margins and output.</source>
         <translation>Unbekannter Schritt nach --preview-step: %1. Die Schritte sind: fix-orientation, split-pages, deskew, select-content, margins und output.</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="545"/>
+        <location filename="../cli/main.cpp" line="546"/>
         <source>Invalid size after --preview-size: %1; must be an integer &gt;= 64.</source>
         <translation>Ungültige Größe nach --preview-size: %1; muss eine ganze Zahl &gt;= 64 sein.</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="565"/>
+        <location filename="../cli/main.cpp" line="566"/>
         <source>Invalid column count after --contact-cols: %1; must be an integer &gt;= 1.</source>
         <translation>Ungültige Spaltenanzahl nach --contact-cols: %1; muss eine ganze Zahl &gt;= 1 sein.</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="644"/>
+        <location filename="../cli/main.cpp" line="646"/>
         <source>Invalid --relink-prefix value &quot;%1&quot;: expected old=new.</source>
         <translation>Ungültiger Wert für --relink-prefix „%1“: old=new erwartet.</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="650"/>
+        <location filename="../cli/main.cpp" line="652"/>
         <source>Invalid --relink-prefix value &quot;%1&quot;: both old and new must be non-empty.</source>
         <translation>Ungültiger Wert für --relink-prefix „%1“: Sowohl old als auch new müssen nicht-leer sein.</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="709"/>
+        <location filename="../cli/main.cpp" line="711"/>
         <source>Unknown step after --first-step: %1. The steps are: fix-orientation, split-pages, deskew, select-content, margins and output.</source>
         <translation>Unbekannter Schritt nach --first-step: %1. Die Schritte sind: fix-orientation, split-pages, deskew, select-content, margins und output.</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="770"/>
+        <location filename="../cli/main.cpp" line="772"/>
         <source>Could not read JSON from standard input for --apply -.</source>
         <translation>JSON konnte für --apply - nicht von der Standardeingabe gelesen werden.</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="777"/>
+        <location filename="../cli/main.cpp" line="779"/>
         <source>Could not read --apply file: %1</source>
         <translation>Datei für --apply konnte nicht gelesen werden: %1</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="790"/>
+        <location filename="../cli/main.cpp" line="792"/>
         <source>Invalid value after --%1: %2; pass coef,threshold (e.g. 1.5,1.0).</source>
         <translation>Ungültiger Wert nach --%1: %2; übergeben Sie coef,threshold (z. B. 1.5,1.0).</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="816"/>
+        <location filename="../cli/main.cpp" line="818"/>
         <source>Invalid value after --%1: %2; must be a finite number in [%3, %4].</source>
         <translation>Ungültiger Wert nach --%1: %2; muss eine endliche Zahl in [%3, %4] sein.</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="623"/>
+        <location filename="../cli/main.cpp" line="624"/>
         <source>Invalid value after --%1: %2; pass true or false.</source>
         <translation>Ungültiger Wert nach --%1: %2; übergeben Sie true oder false.</translation>
     </message>
@@ -1623,28 +1623,28 @@ ScanTailor OCR läuft weiter. Speichern Sie Ihr Projekt zur Sicherheit unter ein
         <translation>Erkennt den Farbmodus der Seiten nach dem Schritt „Ränder“, wie das Programm mit „Farbmodus-Erkennung“, und gibt ihn je Seite aus.</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="463"/>
+        <location filename="../cli/main.cpp" line="464"/>
         <source>The option --%1 can&apos;t be used with --%2.</source>
         <translation>Die Option --%1 kann nicht mit --%2 verwendet werden.</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="503"/>
+        <location filename="../cli/main.cpp" line="504"/>
         <source>--profile-list takes no argument.</source>
         <translation>--profile-list nimmt kein Argument.</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="594"/>
-        <location filename="../cli/main.cpp" line="608"/>
+        <location filename="../cli/main.cpp" line="595"/>
+        <location filename="../cli/main.cpp" line="609"/>
         <source>The option --%1 needs a value.</source>
         <translation>Die Option --%1 benötigt einen Wert.</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="749"/>
+        <location filename="../cli/main.cpp" line="751"/>
         <source>The project file is the argument of the call; --project-file is for the folder mode.</source>
         <translation>Die Projektdatei ist das Argument des Aufrufs; --project-file gilt für den Ordnermodus.</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="695"/>
+        <location filename="../cli/main.cpp" line="697"/>
         <source>Unknown DPI after --%1: %2; pass a number or horizontal and vertical values like 600x300.</source>
         <translation>Unbekannter DPI-Wert nach --%1: %2; übergeben Sie eine Zahl oder horizontale und vertikale Werte wie 600x300.</translation>
     </message>
@@ -1654,13 +1654,13 @@ ScanTailor OCR läuft weiter. Speichern Sie Ihr Projekt zur Sicherheit unter ein
         <translation>Unbekannte Methode nach --orientation-detect: %1. Die Methoden sind: pages und book.</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="676"/>
-        <location filename="../cli/main.cpp" line="842"/>
+        <location filename="../cli/main.cpp" line="678"/>
+        <location filename="../cli/main.cpp" line="844"/>
         <source>Unknown thread number after --threads: %1; it must be at least 1.</source>
         <translation>Unbekannte Threadanzahl nach --threads: %1; sie muss mindestens 1 sein.</translation>
     </message>
     <message>
-        <location filename="../cli/main.cpp" line="720"/>
+        <location filename="../cli/main.cpp" line="722"/>
         <source>Unknown step after --last-step: %1. The steps are: fix-orientation, split-pages, deskew, select-content, margins, output and export.</source>
         <translation>Unbekannter Schritt nach --last-step: %1. Die Schritte sind: fix-orientation, split-pages, deskew, select-content, margins, output und export.</translation>
     </message>
@@ -1838,12 +1838,12 @@ ScanTailor OCR läuft weiter. Speichern Sie Ihr Projekt zur Sicherheit unter ein
         <translation>Standard</translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.cpp" line="241"/>
+        <location filename="../app/DefaultParamsDialog.cpp" line="244"/>
         <source>TIFF Compression</source>
         <translation>TIFF-Komprimierung</translation>
     </message>
     <message>
-        <location filename="../app/DefaultParamsDialog.cpp" line="256"/>
+        <location filename="../app/DefaultParamsDialog.cpp" line="259"/>
         <source>Export</source>
         <translation>Exportieren</translation>
     </message>
@@ -2065,17 +2065,17 @@ ScanTailor OCR läuft weiter. Speichern Sie Ihr Projekt zur Sicherheit unter ein
         <translation>%1 konnte nicht geschrieben werden.</translation>
     </message>
     <message>
-        <location filename="../core/ExportPaths.cpp" line="111"/>
+        <location filename="../core/ExportPaths.cpp" line="112"/>
         <source>The export would replace the project file: %1</source>
         <translation>Der Export würde die Projektdatei ersetzen: %1</translation>
     </message>
     <message>
-        <location filename="../core/ExportPaths.cpp" line="114"/>
+        <location filename="../core/ExportPaths.cpp" line="115"/>
         <source>The export would replace an image of the project: %1</source>
         <translation>Der Export würde ein Bild des Projekts ersetzen: %1</translation>
     </message>
     <message>
-        <location filename="../core/ExportPaths.cpp" line="146"/>
+        <location filename="../core/ExportPaths.cpp" line="147"/>
         <source>The files of the selected languages are in different folders, and they could not be copied into one folder, which text recognition needs.</source>
         <translation>Die Dateien der gewählten Sprachen liegen in verschiedenen Ordnern und konnten nicht in einen gemeinsamen Ordner kopiert werden, den die Texterkennung braucht.</translation>
     </message>
@@ -2298,7 +2298,7 @@ ScanTailor OCR läuft weiter. Speichern Sie Ihr Projekt zur Sicherheit unter ein
         <translation>Der Ordner %1 existiert nicht.</translation>
     </message>
     <message numerus="yes">
-        <location filename="../app/ExportRunController.cpp" line="84"/>
+        <location filename="../app/ExportRunController.cpp" line="85"/>
         <source>%1 (folder with %n file(s))</source>
         <translation>
             <numerusform>%1 (Ordner mit %n Datei)</numerusform>
@@ -2306,7 +2306,7 @@ ScanTailor OCR läuft weiter. Speichern Sie Ihr Projekt zur Sicherheit unter ein
         </translation>
     </message>
     <message numerus="yes">
-        <location filename="../app/ExportRunController.cpp" line="97"/>
+        <location filename="../app/ExportRunController.cpp" line="98"/>
         <source>%n selected page(s) changed since the output. The export would show the state of the last output.
 
 Do you want to export anyway? To include the changes, choose &quot;Back&quot; and then &quot;Output missing and changed pages&quot;.</source>
@@ -2320,17 +2320,17 @@ Möchten Sie trotzdem exportieren? Um die Änderungen zu übernehmen, wählen Si
         </translation>
     </message>
     <message>
-        <location filename="../app/ExportRunController.cpp" line="102"/>
+        <location filename="../app/ExportRunController.cpp" line="103"/>
         <source>Export anyway</source>
         <translation>Trotzdem exportieren</translation>
     </message>
     <message>
-        <location filename="../app/ExportRunController.cpp" line="103"/>
+        <location filename="../app/ExportRunController.cpp" line="104"/>
         <source>Back</source>
         <translation>Zurück</translation>
     </message>
     <message>
-        <location filename="../app/ExportRunController.cpp" line="118"/>
+        <location filename="../app/ExportRunController.cpp" line="119"/>
         <source>These already exist in %1:
 
 %2
@@ -2343,7 +2343,7 @@ Do you want to replace them?</source>
 Möchten Sie sie ersetzen?</translation>
     </message>
     <message>
-        <location filename="../app/ExportRunController.cpp" line="134"/>
+        <location filename="../app/ExportRunController.cpp" line="135"/>
         <source>The languages %1 of the project aren&apos;t installed on this computer. Download them now?
 
 Without them, the text is only recognized with the other ticked languages.</source>
@@ -2352,64 +2352,64 @@ Without them, the text is only recognized with the other ticked languages.</sour
 Ohne sie wird der Text nur mit den übrigen angekreuzten Sprachen erkannt.</translation>
     </message>
     <message>
-        <location filename="../app/ExportRunController.cpp" line="147"/>
+        <location filename="../app/ExportRunController.cpp" line="148"/>
         <source>The languages %1 still aren&apos;t installed. Recognize the text with the other ticked languages only?</source>
         <translation>Die Sprachen %1 sind weiterhin nicht installiert. Möchten Sie den Text nur mit den übrigen angekreuzten Sprachen erkennen?</translation>
     </message>
     <message>
-        <location filename="../app/ExportRunController.cpp" line="167"/>
+        <location filename="../app/ExportRunController.cpp" line="168"/>
         <source>Copying language files...</source>
         <translation>Sprachdateien werden kopiert ...</translation>
     </message>
     <message>
-        <location filename="../app/ExportRunController.cpp" line="181"/>
+        <location filename="../app/ExportRunController.cpp" line="182"/>
         <source>Please tick at least one installed language for the text recognition.</source>
         <translation>Bitte haken Sie mindestens eine installierte Sprache für die Texterkennung an.</translation>
     </message>
     <message>
-        <location filename="../app/ExportRunController.cpp" line="199"/>
-        <location filename="../app/ExportRunController.cpp" line="310"/>
+        <location filename="../app/ExportRunController.cpp" line="200"/>
+        <location filename="../app/ExportRunController.cpp" line="311"/>
         <source>Export</source>
         <translation>Export</translation>
     </message>
     <message>
-        <location filename="../app/ExportRunController.cpp" line="210"/>
+        <location filename="../app/ExportRunController.cpp" line="211"/>
         <source>Tick at least one format.</source>
         <translation>Haken Sie mindestens ein Format an.</translation>
     </message>
     <message>
-        <location filename="../app/ExportRunController.cpp" line="217"/>
+        <location filename="../app/ExportRunController.cpp" line="218"/>
         <source>Please tick the pages to include in the export.</source>
         <translation>Bitte haken Sie die Seiten an, die exportiert werden sollen.</translation>
     </message>
     <message>
-        <location filename="../app/ExportRunController.cpp" line="250"/>
+        <location filename="../app/ExportRunController.cpp" line="251"/>
         <source>Recognizing the text and exporting...</source>
         <translation>Text wird erkannt und exportiert ...</translation>
     </message>
     <message>
-        <location filename="../app/ExportRunController.cpp" line="250"/>
+        <location filename="../app/ExportRunController.cpp" line="251"/>
         <source>Exporting...</source>
         <translation>Wird exportiert ...</translation>
     </message>
     <message>
-        <location filename="../app/ExportRunController.cpp" line="261"/>
+        <location filename="../app/ExportRunController.cpp" line="262"/>
         <source>Canceling...</source>
         <translation>Wird abgebrochen ...</translation>
     </message>
     <message>
-        <location filename="../app/ExportRunController.cpp" line="299"/>
+        <location filename="../app/ExportRunController.cpp" line="300"/>
         <source>Canceled. Nothing was exported.</source>
         <translation>Abgebrochen. Es wurde nichts exportiert.</translation>
     </message>
     <message>
-        <location filename="../app/ExportRunController.cpp" line="302"/>
-        <location filename="../app/ExportRunController.cpp" line="311"/>
+        <location filename="../app/ExportRunController.cpp" line="303"/>
+        <location filename="../app/ExportRunController.cpp" line="312"/>
         <source>The export failed.</source>
         <translation>Der Export ist fehlgeschlagen.</translation>
     </message>
     <message numerus="yes">
-        <location filename="../app/ExportRunController.cpp" line="308"/>
+        <location filename="../app/ExportRunController.cpp" line="309"/>
         <source>... and %n more.</source>
         <translation>
             <numerusform>... und %n weiterer.</numerusform>
@@ -2417,7 +2417,7 @@ Ohne sie wird der Text nur mit den übrigen angekreuzten Sprachen erkannt.</tran
         </translation>
     </message>
     <message numerus="yes">
-        <location filename="../app/ExportRunController.cpp" line="335"/>
+        <location filename="../app/ExportRunController.cpp" line="337"/>
         <source>%n file(s)</source>
         <translation>
             <numerusform>%n Datei</numerusform>
@@ -2425,7 +2425,7 @@ Ohne sie wird der Text nur mit den übrigen angekreuzten Sprachen erkannt.</tran
         </translation>
     </message>
     <message>
-        <location filename="../app/ExportRunController.cpp" line="339"/>
+        <location filename="../app/ExportRunController.cpp" line="341"/>
         <source>Created in %1:</source>
         <translation>Erstellt in %1:</translation>
     </message>
@@ -2433,132 +2433,132 @@ Ohne sie wird der Text nur mit den übrigen angekreuzten Sprachen erkannt.</tran
 <context>
     <name>ExportView</name>
     <message>
-        <location filename="../app/ExportView.cpp" line="79"/>
+        <location filename="../app/ExportView.cpp" line="89"/>
         <source>All</source>
         <translation>Alle</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="80"/>
+        <location filename="../app/ExportView.cpp" line="90"/>
         <source>None</source>
         <translation>Keine</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="161"/>
+        <location filename="../app/ExportView.cpp" line="168"/>
         <source>Change...</source>
         <translation>Ändern ...</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="162"/>
+        <location filename="../app/ExportView.cpp" line="169"/>
         <source>Choose the folder for the exported files.</source>
         <translation>Wählen Sie den Ordner für die exportierten Dateien.</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="265"/>
+        <location filename="../app/ExportView.cpp" line="272"/>
         <source>Source Files (TIFF)</source>
         <translation>Quelldateien (TIFF)</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="266"/>
+        <location filename="../app/ExportView.cpp" line="273"/>
         <source>The compression of the TIFF files in the output folder that the selected pages are made from, as set in the TIFF Compression panel of the Output step when the pages were processed. The numbers count the pages; pages with split output count with their picture and with their text.</source>
         <translation>Die Komprimierung der TIFF-Dateien im Ausgabeordner, aus denen die ausgewählten Seiten entstehen, wie sie beim Verarbeiten der Seiten in der Gruppe „TIFF-Komprimierung“ im Schritt „Ausgabe“ eingestellt war. Die Zahlen zählen die Seiten; Seiten mit geteilter Ausgabe zählen mit ihrem Bild und mit ihrem Text.</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="271"/>
+        <location filename="../app/ExportView.cpp" line="278"/>
         <source>How the selected pages are compressed in the PDF, as set in the PDF Compression panel. The numbers count the pages; pages with split output count with their picture and with their text.</source>
         <translation>Wie die ausgewählten Seiten im PDF komprimiert werden, wie in der Gruppe „PDF-Komprimierung“ eingestellt. Die Zahlen zählen die Seiten; Seiten mit geteilter Ausgabe zählen mit ihrem Bild und mit ihrem Text.</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="81"/>
+        <location filename="../app/ExportView.cpp" line="91"/>
         <source>Move forward</source>
         <translation>Nach vorn</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="82"/>
+        <location filename="../app/ExportView.cpp" line="92"/>
         <source>Move back</source>
         <translation>Nach hinten</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="226"/>
+        <location filename="../app/ExportView.cpp" line="233"/>
         <source>Output missing and changed pages</source>
         <translation>Fehlende und geänderte Seiten ausgeben</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="228"/>
+        <location filename="../app/ExportView.cpp" line="235"/>
         <source>Process the pages not output yet or changed since the output in the Output step, then come back here.</source>
         <translation>Noch nicht ausgegebene und seit der Ausgabe geänderte Seiten im Schritt „Ausgabe“ verarbeiten und danach hierher zurückkehren.</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="160"/>
+        <location filename="../app/ExportView.cpp" line="167"/>
         <source>Folder:</source>
         <translation>Ordner:</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="173"/>
+        <location filename="../app/ExportView.cpp" line="180"/>
         <source>The name of the exported files, without extension. Each format adds its own.</source>
         <translation>Der Name der exportierten Dateien ohne Endung. Jedes Format fügt seine eigene an.</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="171"/>
+        <location filename="../app/ExportView.cpp" line="178"/>
         <source>File name:</source>
         <translation>Dateiname:</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="196"/>
+        <location filename="../app/ExportView.cpp" line="203"/>
         <source>Export</source>
         <translation>Exportieren</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="210"/>
+        <location filename="../app/ExportView.cpp" line="217"/>
         <source>Source Files</source>
         <translation>Quelldateien</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="238"/>
+        <location filename="../app/ExportView.cpp" line="245"/>
         <source>Quality</source>
         <translation>Qualität</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="244"/>
+        <location filename="../app/ExportView.cpp" line="251"/>
         <source>Color / grayscale:</source>
         <translation>Farbe / Graustufen:</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="244"/>
+        <location filename="../app/ExportView.cpp" line="251"/>
         <source>Posterized:</source>
         <translation>Tontrennung:</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="244"/>
+        <location filename="../app/ExportView.cpp" line="251"/>
         <source>Black and white:</source>
         <translation>Schwarz-Weiß:</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="251"/>
+        <location filename="../app/ExportView.cpp" line="258"/>
         <source>No pages selected.</source>
         <translation>Keine Seiten ausgewählt.</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="347"/>
+        <location filename="../app/ExportView.cpp" line="354"/>
         <source>Choose Export Folder</source>
         <translation>Exportordner wählen</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="155"/>
+        <location filename="../app/ExportView.cpp" line="162"/>
         <source>Export Files</source>
         <translation>Exportdateien</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="454"/>
+        <location filename="../app/ExportView.cpp" line="462"/>
         <source>Tick at least one format.</source>
         <translation>Haken Sie mindestens ein Format an.</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="388"/>
+        <location filename="../app/ExportView.cpp" line="395"/>
         <source>No pages in the project.</source>
         <translation>Keine Seiten im Projekt.</translation>
     </message>
     <message numerus="yes">
-        <location filename="../app/ExportView.cpp" line="389"/>
+        <location filename="../app/ExportView.cpp" line="396"/>
         <source>All %n page(s) are up to date.</source>
         <translation>
             <numerusform>Die Seite ist aktuell.</numerusform>
@@ -2566,54 +2566,54 @@ Ohne sie wird der Text nur mit den übrigen angekreuzten Sprachen erkannt.</tran
         </translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="431"/>
+        <location filename="../app/ExportView.cpp" line="439"/>
         <source>Will be created:</source>
         <translation>Wird erstellt:</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="456"/>
+        <location filename="../app/ExportView.cpp" line="464"/>
         <source>Tick at least one language for the text recognition.</source>
         <translation>Haken Sie mindestens eine Sprache für die Texterkennung an.</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="460"/>
+        <location filename="../app/ExportView.cpp" line="468"/>
         <source>Tick the pages to export.</source>
         <translation>Haken Sie die Seiten an, die exportiert werden sollen.</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="463"/>
+        <location filename="../app/ExportView.cpp" line="471"/>
         <source>Export the ticked pages in the chosen formats.</source>
         <translation>Die angehakten Seiten in den gewählten Formaten exportieren.</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="531"/>
         <location filename="../app/ExportView.cpp" line="539"/>
         <source>%1 (lossy)</source>
         <comment>short</comment>
         <translation>%1 (mit Verlust)</translation>
     </message>
+        <location filename="../app/ExportView.cpp" line="547"/>
     <message>
-        <location filename="../app/ExportView.cpp" line="488"/>
+        <location filename="../app/ExportView.cpp" line="496"/>
         <source>Stored with lossy compression: %1</source>
         <translation>Verlustbehaftet gespeichert: %1</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="498"/>
+        <location filename="../app/ExportView.cpp" line="506"/>
         <source>Compressed with loss twice: %1</source>
         <translation>Zweifach verlustbehaftet: %1</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="505"/>
+        <location filename="../app/ExportView.cpp" line="513"/>
         <source>Posterized, converted to full color: %1</source>
         <translation>Tontrennung, in Vollfarbe umgewandelt: %1</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="383"/>
+        <location filename="../app/ExportView.cpp" line="390"/>
         <source>%1 of %2 output pages selected.</source>
         <translation>%1 von %2 ausgegebenen Seiten ausgewählt.</translation>
     </message>
     <message numerus="yes">
-        <location filename="../app/ExportView.cpp" line="393"/>
+        <location filename="../app/ExportView.cpp" line="400"/>
         <source>%n page(s) not output yet.</source>
         <translation>
             <numerusform>%n Seite noch nicht ausgegeben.</numerusform>
@@ -2621,7 +2621,7 @@ Ohne sie wird der Text nur mit den übrigen angekreuzten Sprachen erkannt.</tran
         </translation>
     </message>
     <message numerus="yes">
-        <location filename="../app/ExportView.cpp" line="397"/>
+        <location filename="../app/ExportView.cpp" line="404"/>
         <source>%n page(s) changed since the output.</source>
         <translation>
             <numerusform>%n Seite seit der Ausgabe geändert.</numerusform>
@@ -2629,42 +2629,42 @@ Ohne sie wird der Text nur mit den übrigen angekreuzten Sprachen erkannt.</tran
         </translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="490"/>
+        <location filename="../app/ExportView.cpp" line="498"/>
         <source>The PDF can&apos;t undo these losses. A lossless method in the PDF keeps them and makes the file larger than necessary. To avoid the losses, choose a lossless method in the TIFF Compression panel of the Output step and process the pages again.</source>
         <translation>Das PDF kann diese Verluste nicht rückgängig machen. Eine verlustfreie Methode im PDF erhält sie und macht die Datei größer als nötig. Um die Verluste zu vermeiden, wählen Sie in der Gruppe „TIFF-Komprimierung“ im Schritt „Ausgabe“ eine verlustfreie Methode und verarbeiten die Seiten erneut.</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="500"/>
+        <location filename="../app/ExportView.cpp" line="508"/>
         <source>The output files of these pages are stored with lossy compression, and the PDF compresses them with loss a second time, so the losses add up. Deflate, or JPEG 2000 at quality 100, avoids the second loss.</source>
         <translation>Die Ausgabedateien dieser Seiten sind verlustbehaftet komprimiert gespeichert, und das PDF komprimiert sie ein zweites Mal verlustbehaftet, sodass sich die Verluste addieren. Deflate oder JPEG 2000 mit Qualität 100 vermeidet den zweiten Verlust.</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="507"/>
+        <location filename="../app/ExportView.cpp" line="515"/>
         <source>JPEG and JPEG 2000 convert posterized pictures to full color, which blurs the color areas and often makes the file larger. Deflate keeps the colors exactly.</source>
         <translation>JPEG und JPEG 2000 wandeln Bilder mit Tontrennung in Vollfarbe um. Dadurch verschwimmen die Farbflächen, und die Datei wird oft größer. Deflate erhält die Farben exakt.</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="83"/>
+        <location filename="../app/ExportView.cpp" line="93"/>
         <source>Include all output pages in the export.</source>
         <translation>Alle ausgegebenen Seiten in den Export aufnehmen.</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="84"/>
+        <location filename="../app/ExportView.cpp" line="94"/>
         <source>Exclude all pages from the export.</source>
         <translation>Alle Seiten aus dem Export herausnehmen.</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="86"/>
+        <location filename="../app/ExportView.cpp" line="96"/>
         <source>Move the selected pages one place towards the start of the export. Pages can also be moved with drag and drop.</source>
         <translation>Die ausgewählten Seiten um eine Stelle zum Anfang des Exports verschieben. Seiten lassen sich auch durch Ziehen und Ablegen verschieben.</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="89"/>
+        <location filename="../app/ExportView.cpp" line="99"/>
         <source>Move the selected pages one place towards the end of the export. Pages can also be moved with drag and drop.</source>
         <translation>Die ausgewählten Seiten um eine Stelle zum Ende des Exports verschieben. Seiten lassen sich auch durch Ziehen und Ablegen verschieben.</translation>
     </message>
     <message>
-        <location filename="../app/ExportView.cpp" line="193"/>
+        <location filename="../app/ExportView.cpp" line="200"/>
         <source>Cancel</source>
         <translation>Abbrechen</translation>
     </message>
@@ -2830,7 +2830,7 @@ Ohne sie wird der Text nur mit den übrigen angekreuzten Sprachen erkannt.</tran
 <context>
     <name>ImageViewBase</name>
     <message>
-        <location filename="../core/gui/ImageViewBase.cpp" line="159"/>
+        <location filename="../core/gui/ImageViewBase.cpp" line="161"/>
         <source>Use the mouse wheel or +/- to zoom. When zoomed, dragging is possible. Double-click to see the whole page.</source>
         <translation>Verwenden Sie das Mausrad oder +/- zum Zoomen. Im gezoomten Zustand ist das Ziehen möglich. Doppelklick zeigt wieder die ganze Seite.</translation>
     </message>
@@ -3342,52 +3342,52 @@ Um sie zu ermitteln, führen Sie die Stapelverarbeitung im Schritt „Inhalt aus
 <context>
     <name>OcrLanguages</name>
     <message>
-        <location filename="../core/OcrLanguages.cpp" line="174"/>
+        <location filename="../core/OcrLanguages.cpp" line="176"/>
         <source>The folder %1 can&apos;t be written to.</source>
         <translation>In den Ordner %1 kann nicht geschrieben werden.</translation>
     </message>
     <message>
-        <location filename="../core/OcrLanguages.cpp" line="189"/>
+        <location filename="../core/OcrLanguages.cpp" line="191"/>
         <source>The language file of &quot;%1&quot; wasn&apos;t found.</source>
         <translation>Die Sprachdatei für „%1“ wurde nicht gefunden.</translation>
     </message>
     <message>
-        <location filename="../core/OcrLanguages.cpp" line="201"/>
+        <location filename="../core/OcrLanguages.cpp" line="203"/>
         <source>Could not copy the language file of &quot;%1&quot; to %2.</source>
         <translation>Die Sprachdatei für „%1“ konnte nicht nach %2 kopiert werden.</translation>
     </message>
     <message>
-        <location filename="../core/OcrLanguages.cpp" line="217"/>
+        <location filename="../core/OcrLanguages.cpp" line="219"/>
         <source>Neither %1 nor %2 can be written to.</source>
         <translation>Weder in %1 noch in %2 kann geschrieben werden.</translation>
     </message>
     <message>
-        <location filename="../core/OcrLanguages.cpp" line="235"/>
+        <location filename="../core/OcrLanguages.cpp" line="237"/>
         <source>%1 (script)</source>
         <translation>%1 (Schrift)</translation>
     </message>
     <message>
-        <location filename="../core/OcrLanguages.cpp" line="245"/>
+        <location filename="../core/OcrLanguages.cpp" line="247"/>
         <source>Middle English</source>
         <translation>Mittelenglisch</translation>
     </message>
     <message>
-        <location filename="../core/OcrLanguages.cpp" line="246"/>
+        <location filename="../core/OcrLanguages.cpp" line="248"/>
         <source>Middle French</source>
         <translation>Mittelfranzösisch</translation>
     </message>
     <message>
-        <location filename="../core/OcrLanguages.cpp" line="247"/>
+        <location filename="../core/OcrLanguages.cpp" line="249"/>
         <source>Ancient Greek</source>
         <translation>Altgriechisch</translation>
     </message>
     <message>
-        <location filename="../core/OcrLanguages.cpp" line="248"/>
+        <location filename="../core/OcrLanguages.cpp" line="250"/>
         <source>Kurmanji</source>
         <translation>Kurmandschi</translation>
     </message>
     <message>
-        <location filename="../core/OcrLanguages.cpp" line="249"/>
+        <location filename="../core/OcrLanguages.cpp" line="251"/>
         <source>German Fraktur (old model)</source>
         <translation>Deutsche Fraktur (altes Modell)</translation>
     </message>
@@ -3415,42 +3415,42 @@ Um sie zu ermitteln, führen Sie die Stapelverarbeitung im Schritt „Inhalt aus
         <translation>Haken Sie die Sprachen des Textes an. Mehrere Sprachen sind möglich.</translation>
     </message>
     <message>
-        <location filename="../app/OcrPanel.cpp" line="219"/>
+        <location filename="../app/OcrPanel.cpp" line="221"/>
         <source>The file of this language is missing on this computer. Download it with &quot;More languages&quot;. The language is kept in the project.</source>
         <translation>Die Datei dieser Sprache fehlt auf diesem Computer. Laden Sie sie über „Weitere Sprachen“ herunter. Die Sprache bleibt im Projekt erhalten.</translation>
     </message>
     <message>
-        <location filename="../app/OcrPanel.cpp" line="55"/>
+        <location filename="../app/OcrPanel.cpp" line="56"/>
         <source>No language files were found. Download them with &quot;More languages&quot;, or put *.traineddata files (from tessdata_best) into one of these folders:</source>
         <translation>Es wurden keine Sprachdateien gefunden. Laden Sie sie über „Weitere Sprachen“ herunter, oder legen Sie *.traineddata-Dateien (aus tessdata_best) in einen dieser Ordner:</translation>
     </message>
     <message>
-        <location filename="../app/OcrPanel.cpp" line="63"/>
+        <location filename="../app/OcrPanel.cpp" line="64"/>
         <source>Tick at least one language.</source>
         <translation>Haken Sie mindestens eine Sprache an.</translation>
     </message>
     <message>
-        <location filename="../app/OcrPanel.cpp" line="72"/>
+        <location filename="../app/OcrPanel.cpp" line="73"/>
         <source>Automatic</source>
         <translation>Automatisch</translation>
     </message>
     <message>
-        <location filename="../app/OcrPanel.cpp" line="73"/>
+        <location filename="../app/OcrPanel.cpp" line="74"/>
         <source>Single column</source>
         <translation>Eine Spalte</translation>
     </message>
     <message>
-        <location filename="../app/OcrPanel.cpp" line="74"/>
+        <location filename="../app/OcrPanel.cpp" line="75"/>
         <source>Single block of text</source>
         <translation>Ein Textblock</translation>
     </message>
     <message>
-        <location filename="../app/OcrPanel.cpp" line="75"/>
+        <location filename="../app/OcrPanel.cpp" line="76"/>
         <source>How the text is arranged on the pages. This decides the order in which the text is recognized, e.g. for searching and copying; the look of the PDF doesn&apos;t change. &quot;Automatic&quot; detects columns, pictures and captions and is usually right. &quot;Single column&quot; helps if copied text comes out in the wrong order, e.g. with indented lines or tables. &quot;Single block of text&quot; suits pages with only one short text, such as a label or a note.</source>
         <translation>Wie der Text auf den Seiten angeordnet ist. Davon hängt ab, in welcher Reihenfolge der Text erkannt wird, zum Beispiel beim Suchen oder Kopieren; das Aussehen des PDFs ändert sich nicht. „Automatisch“ erkennt Spalten, Bilder und Bildunterschriften und ist meist richtig. „Eine Spalte“ hilft, wenn kopierter Text in falscher Reihenfolge herauskommt, etwa bei Einrückungen oder Tabellen. „Ein Textblock“ passt für Seiten mit nur einem kurzen Text, zum Beispiel einem Etikett oder einer Notiz.</translation>
     </message>
     <message>
-        <location filename="../app/OcrPanel.cpp" line="82"/>
+        <location filename="../app/OcrPanel.cpp" line="83"/>
         <source>Text layout:</source>
         <translation>Textanordnung:</translation>
     </message>
@@ -3749,7 +3749,7 @@ Um sie zu ermitteln, führen Sie die Stapelverarbeitung im Schritt „Inhalt aus
     </message>
     <message>
         <location filename="../core/gui/PageScopeGroupBox.cpp" line="44"/>
-        <location filename="../core/gui/PageScopeGroupBox.cpp" line="87"/>
+        <location filename="../core/gui/PageScopeGroupBox.cpp" line="85"/>
         <source>Every other page (odd pages)</source>
         <extracomment>All odd pages; the text for even pages is used when the current page is even.</extracomment>
         <translation>Jede zweite Seite (ungerade Seiten)</translation>
@@ -3775,12 +3775,12 @@ Um sie zu ermitteln, führen Sie die Stapelverarbeitung im Schritt „Inhalt aus
         <translation>Die aktuelle Seite wird einbezogen.</translation>
     </message>
     <message>
-        <location filename="../core/gui/PageScopeGroupBox.cpp" line="85"/>
+        <location filename="../core/gui/PageScopeGroupBox.cpp" line="83"/>
         <source>Every other page (even pages)</source>
         <translation>Jede zweite Seite (gerade Seiten)</translation>
     </message>
     <message numerus="yes">
-        <location filename="../core/gui/PageScopeGroupBox.cpp" line="92"/>
+        <location filename="../core/gui/PageScopeGroupBox.cpp" line="90"/>
         <source>%n page(s)</source>
         <translation>
             <numerusform>%n Seite</numerusform>
@@ -3938,7 +3938,7 @@ Um sie zu ermitteln, führen Sie die Stapelverarbeitung im Schritt „Inhalt aus
 <context>
     <name>ProjectFilesDialog</name>
     <message numerus="yes">
-        <location filename="../app/ProjectFilesDialog.cpp" line="516"/>
+        <location filename="../app/ProjectFilesDialog.cpp" line="518"/>
         <source>... and %n more.</source>
         <translation>
             <numerusform>... und %n weitere.</numerusform>
@@ -3952,7 +3952,7 @@ Um sie zu ermitteln, führen Sie die Stapelverarbeitung im Schritt „Inhalt aus
     </message>
     <message>
         <location filename="../app/ProjectFilesDialog.ui" line="27"/>
-        <location filename="../app/ProjectFilesDialog.cpp" line="144"/>
+        <location filename="../app/ProjectFilesDialog.cpp" line="145"/>
         <source>Input Folder</source>
         <translation>Eingabeordner</translation>
     </message>
@@ -3965,13 +3965,13 @@ Um sie zu ermitteln, führen Sie die Stapelverarbeitung im Schritt „Inhalt aus
     </message>
     <message>
         <location filename="../app/ProjectFilesDialog.ui" line="50"/>
-        <location filename="../app/ProjectFilesDialog.cpp" line="158"/>
+        <location filename="../app/ProjectFilesDialog.cpp" line="159"/>
         <source>Output Folder</source>
         <translation>Ausgabeordner</translation>
     </message>
     <message>
         <location filename="../app/ProjectFilesDialog.ui" line="69"/>
-        <location filename="../app/ProjectFilesDialog.cpp" line="181"/>
+        <location filename="../app/ProjectFilesDialog.cpp" line="182"/>
         <source>Project File</source>
         <translation>Projektdatei</translation>
     </message>
@@ -4012,97 +4012,97 @@ Um sie zu ermitteln, führen Sie die Stapelverarbeitung im Schritt „Inhalt aus
         <translation>Dateien im Projekt</translation>
     </message>
     <message>
-        <location filename="../app/ProjectFilesDialog.cpp" line="66"/>
+        <location filename="../app/ProjectFilesDialog.cpp" line="67"/>
         <source>Images Already in the Folder</source>
         <translation>Bilder, die schon im Ordner liegen</translation>
     </message>
     <message>
-        <location filename="../app/ProjectFilesDialog.cpp" line="68"/>
+        <location filename="../app/ProjectFilesDialog.cpp" line="69"/>
         <source>These images are already in the folder %1, but not in the project. Move those that are to be added to the project to the right.</source>
         <translation>Diese Bilder liegen schon im Ordner %1, sind aber nicht im Projekt. Verschieben Sie die, die ins Projekt aufgenommen werden sollen, nach rechts.</translation>
     </message>
     <message>
-        <location filename="../app/ProjectFilesDialog.cpp" line="75"/>
+        <location filename="../app/ProjectFilesDialog.cpp" line="76"/>
         <source>Files to Add</source>
         <translation>Hinzuzufügende Dateien</translation>
     </message>
     <message>
-        <location filename="../app/ProjectFilesDialog.cpp" line="182"/>
+        <location filename="../app/ProjectFilesDialog.cpp" line="183"/>
         <source>ScanTailor OCR Projects</source>
         <translation>ScanTailor-OCR-Projekte</translation>
     </message>
     <message>
-        <location filename="../app/ProjectFilesDialog.cpp" line="297"/>
-        <location filename="../app/ProjectFilesDialog.cpp" line="303"/>
-        <location filename="../app/ProjectFilesDialog.cpp" line="351"/>
-        <location filename="../app/ProjectFilesDialog.cpp" line="361"/>
-        <location filename="../app/ProjectFilesDialog.cpp" line="365"/>
-        <location filename="../app/ProjectFilesDialog.cpp" line="384"/>
-        <location filename="../app/ProjectFilesDialog.cpp" line="389"/>
-        <location filename="../app/ProjectFilesDialog.cpp" line="416"/>
-        <location filename="../app/ProjectFilesDialog.cpp" line="422"/>
-        <location filename="../app/ProjectFilesDialog.cpp" line="519"/>
+        <location filename="../app/ProjectFilesDialog.cpp" line="299"/>
+        <location filename="../app/ProjectFilesDialog.cpp" line="305"/>
+        <location filename="../app/ProjectFilesDialog.cpp" line="353"/>
+        <location filename="../app/ProjectFilesDialog.cpp" line="363"/>
+        <location filename="../app/ProjectFilesDialog.cpp" line="367"/>
+        <location filename="../app/ProjectFilesDialog.cpp" line="386"/>
+        <location filename="../app/ProjectFilesDialog.cpp" line="391"/>
+        <location filename="../app/ProjectFilesDialog.cpp" line="418"/>
+        <location filename="../app/ProjectFilesDialog.cpp" line="424"/>
+        <location filename="../app/ProjectFilesDialog.cpp" line="521"/>
         <location filename="../app/RelinkingDialog.cpp" line="196"/>
         <location filename="../app/RelinkingDialog.cpp" line="208"/>
         <source>Error</source>
         <translation>Fehler</translation>
     </message>
     <message>
-        <location filename="../app/ProjectFilesDialog.cpp" line="297"/>
+        <location filename="../app/ProjectFilesDialog.cpp" line="299"/>
         <source>Project file is not set or its folder doesn&apos;t exist.</source>
         <translation>Die Projektdatei ist nicht festgelegt, oder ihr Ordner existiert nicht.</translation>
     </message>
     <message>
-        <location filename="../app/ProjectFilesDialog.cpp" line="308"/>
+        <location filename="../app/ProjectFilesDialog.cpp" line="310"/>
         <source>Overwrite File?</source>
         <translation>Datei überschreiben?</translation>
     </message>
     <message>
-        <location filename="../app/ProjectFilesDialog.cpp" line="309"/>
+        <location filename="../app/ProjectFilesDialog.cpp" line="311"/>
         <source>The project file %1 already exists. Overwrite it?</source>
         <translation>Die Projektdatei %1 existiert bereits. Soll sie überschrieben werden?</translation>
     </message>
     <message>
-        <location filename="../app/ProjectFilesDialog.cpp" line="361"/>
+        <location filename="../app/ProjectFilesDialog.cpp" line="363"/>
         <source>Input folder is not set or doesn&apos;t exist.</source>
         <translation>Der Eingabeordner ist nicht festgelegt oder existiert nicht.</translation>
     </message>
     <message>
-        <location filename="../app/ProjectFilesDialog.cpp" line="365"/>
+        <location filename="../app/ProjectFilesDialog.cpp" line="367"/>
         <source>Input and output folders can&apos;t be the same.</source>
         <translation>Eingabe- und Ausgabeordner können nicht identisch sein.</translation>
     </message>
     <message>
-        <location filename="../app/ProjectFilesDialog.cpp" line="417"/>
+        <location filename="../app/ProjectFilesDialog.cpp" line="419"/>
         <source>The project has no files. Add at least one image file to the project.</source>
         <translation>Das Projekt enthält keine Dateien. Fügen Sie dem Projekt mindestens eine Bilddatei hinzu.</translation>
     </message>
     <message>
-        <location filename="../app/ProjectFilesDialog.cpp" line="376"/>
+        <location filename="../app/ProjectFilesDialog.cpp" line="378"/>
         <location filename="../app/RelinkingDialog.cpp" line="201"/>
         <source>Create Folder?</source>
         <translation>Ordner erstellen?</translation>
     </message>
     <message>
-        <location filename="../app/ProjectFilesDialog.cpp" line="376"/>
+        <location filename="../app/ProjectFilesDialog.cpp" line="378"/>
         <location filename="../app/RelinkingDialog.cpp" line="202"/>
         <source>Output folder doesn&apos;t exist. Create it?</source>
         <translation>Der Ausgabeordner existiert nicht. Soll er erstellt werden?</translation>
     </message>
     <message>
-        <location filename="../app/ProjectFilesDialog.cpp" line="384"/>
+        <location filename="../app/ProjectFilesDialog.cpp" line="386"/>
         <location filename="../app/RelinkingDialog.cpp" line="209"/>
         <source>Unable to create output folder.</source>
         <translation>Der Ausgabeordner kann nicht erstellt werden.</translation>
     </message>
     <message>
-        <location filename="../app/ProjectFilesDialog.cpp" line="389"/>
-        <location filename="../app/ProjectFilesDialog.cpp" line="422"/>
+        <location filename="../app/ProjectFilesDialog.cpp" line="391"/>
+        <location filename="../app/ProjectFilesDialog.cpp" line="424"/>
         <source>Output folder is not set or doesn&apos;t exist.</source>
         <translation>Der Ausgabeordner ist nicht festgelegt oder existiert nicht.</translation>
     </message>
     <message>
-        <location filename="../app/ProjectFilesDialog.cpp" line="520"/>
+        <location filename="../app/ProjectFilesDialog.cpp" line="522"/>
         <source>Some of the files failed to load.
 Either their format is not supported, or they are damaged.
 You should remove them from the project.</source>
@@ -4114,47 +4114,47 @@ Sie sollten sie aus dem Projekt entfernen.</translation>
 <context>
     <name>ProjectLifecycleController</name>
     <message>
-        <location filename="../app/ProjectLifecycleController.cpp" line="51"/>
+        <location filename="../app/ProjectLifecycleController.cpp" line="52"/>
         <source>Project Locked</source>
         <translation>Projekt gesperrt</translation>
     </message>
     <message>
-        <location filename="../app/ProjectLifecycleController.cpp" line="147"/>
+        <location filename="../app/ProjectLifecycleController.cpp" line="148"/>
         <source>Error</source>
         <translation>Fehler</translation>
     </message>
     <message>
-        <location filename="../app/ProjectLifecycleController.cpp" line="148"/>
+        <location filename="../app/ProjectLifecycleController.cpp" line="149"/>
         <source>Unable to save the project file &quot;%1&quot;. Check write permissions and available disk space.</source>
         <translation>Die Projektdatei „%1“ konnte nicht gespeichert werden. Prüfen Sie die Schreibrechte und den freien Speicherplatz.</translation>
     </message>
     <message>
-        <location filename="../app/ProjectLifecycleController.cpp" line="192"/>
+        <location filename="../app/ProjectLifecycleController.cpp" line="193"/>
         <source>Open Project</source>
         <translation>Projekt öffnen</translation>
     </message>
     <message>
-        <location filename="../app/ProjectLifecycleController.cpp" line="193"/>
+        <location filename="../app/ProjectLifecycleController.cpp" line="194"/>
         <source>ScanTailor OCR Projects</source>
         <translation>ScanTailor-OCR-Projekte</translation>
     </message>
     <message>
-        <location filename="../app/ProjectLifecycleController.cpp" line="242"/>
+        <location filename="../app/ProjectLifecycleController.cpp" line="243"/>
         <source>Save Project</source>
         <translation>Projekt speichern</translation>
     </message>
     <message>
-        <location filename="../app/ProjectLifecycleController.cpp" line="242"/>
+        <location filename="../app/ProjectLifecycleController.cpp" line="243"/>
         <source>Save the project?</source>
         <translation>Projekt speichern?</translation>
     </message>
     <message>
-        <location filename="../app/ProjectLifecycleController.cpp" line="261"/>
+        <location filename="../app/ProjectLifecycleController.cpp" line="262"/>
         <source>Export</source>
         <translation>Export</translation>
     </message>
     <message>
-        <location filename="../app/ProjectLifecycleController.cpp" line="261"/>
+        <location filename="../app/ProjectLifecycleController.cpp" line="262"/>
         <source>An export is running. Do you want to cancel it?</source>
         <translation>Ein Export läuft gerade. Möchten Sie ihn abbrechen?</translation>
     </message>
@@ -4452,7 +4452,7 @@ würden beide zu
 <context>
     <name>RelinkingModel</name>
     <message>
-        <location filename="../app/RelinkingModel.cpp" line="181"/>
+        <location filename="../app/RelinkingModel.cpp" line="182"/>
         <source>%1 of %2 missing</source>
         <translation>%1 von %2 fehlen</translation>
     </message>
@@ -4586,186 +4586,186 @@ würden beide zu
 <context>
     <name>ScannerPanel</name>
     <message>
-        <location filename="../app/ScannerPanel.cpp" line="40"/>
+        <location filename="../app/ScannerPanel.cpp" line="41"/>
         <source>Black &amp; White</source>
         <translation>Schwarzweiß</translation>
     </message>
     <message>
-        <location filename="../app/ScannerPanel.cpp" line="42"/>
+        <location filename="../app/ScannerPanel.cpp" line="43"/>
         <source>Grayscale</source>
         <translation>Graustufen</translation>
     </message>
     <message>
-        <location filename="../app/ScannerPanel.cpp" line="44"/>
-        <location filename="../app/ScannerPanel.cpp" line="46"/>
+        <location filename="../app/ScannerPanel.cpp" line="45"/>
+        <location filename="../app/ScannerPanel.cpp" line="47"/>
         <source>Color (RGB)</source>
         <translation>Farbe (RGB)</translation>
     </message>
     <message>
-        <location filename="../app/ScannerPanel.cpp" line="64"/>
+        <location filename="../app/ScannerPanel.cpp" line="65"/>
         <source>Scanner</source>
         <translation>Scanner</translation>
     </message>
     <message>
-        <location filename="../app/ScannerPanel.cpp" line="74"/>
+        <location filename="../app/ScannerPanel.cpp" line="75"/>
         <source>Click refresh to search...</source>
         <translation>Zum Suchen aktualisieren ...</translation>
     </message>
     <message>
-        <location filename="../app/ScannerPanel.cpp" line="76"/>
         <location filename="../app/ScannerPanel.cpp" line="77"/>
         <source>Refresh scanner list</source>
         <translation>Scannerliste aktualisieren</translation>
     </message>
     <message>
-        <location filename="../app/ScannerPanel.cpp" line="97"/>
+        <location filename="../app/ScannerPanel.cpp" line="78"/>
+        <location filename="../app/ScannerPanel.cpp" line="98"/>
         <source>Color:</source>
         <translation>Farbe:</translation>
     </message>
     <message>
-        <location filename="../app/ScannerPanel.cpp" line="102"/>
+        <location filename="../app/ScannerPanel.cpp" line="103"/>
         <source>Area:</source>
         <translation>Bereich:</translation>
     </message>
     <message>
-        <location filename="../app/ScannerPanel.cpp" line="107"/>
+        <location filename="../app/ScannerPanel.cpp" line="108"/>
         <source>Left offset (mm)</source>
         <translation>Linker Abstand (mm)</translation>
     </message>
     <message>
-        <location filename="../app/ScannerPanel.cpp" line="108"/>
+        <location filename="../app/ScannerPanel.cpp" line="109"/>
         <source>Top offset (mm)</source>
         <translation>Oberer Abstand (mm)</translation>
     </message>
     <message>
-        <location filename="../app/ScannerPanel.cpp" line="109"/>
+        <location filename="../app/ScannerPanel.cpp" line="110"/>
         <source>Scan width (mm)</source>
         <translation>Scanbreite (mm)</translation>
     </message>
     <message>
-        <location filename="../app/ScannerPanel.cpp" line="110"/>
+        <location filename="../app/ScannerPanel.cpp" line="111"/>
         <source>Scan height (mm)</source>
         <translation>Scanhöhe (mm)</translation>
     </message>
     <message>
-        <location filename="../app/ScannerPanel.cpp" line="112"/>
+        <location filename="../app/ScannerPanel.cpp" line="113"/>
         <source>X:</source>
         <translation>X:</translation>
     </message>
     <message>
-        <location filename="../app/ScannerPanel.cpp" line="114"/>
+        <location filename="../app/ScannerPanel.cpp" line="115"/>
         <source>Y:</source>
         <translation>Y:</translation>
     </message>
     <message>
-        <location filename="../app/ScannerPanel.cpp" line="116"/>
+        <location filename="../app/ScannerPanel.cpp" line="117"/>
         <source>W:</source>
         <translation>B:</translation>
     </message>
     <message>
-        <location filename="../app/ScannerPanel.cpp" line="118"/>
+        <location filename="../app/ScannerPanel.cpp" line="119"/>
         <source>H:</source>
         <translation>H:</translation>
     </message>
     <message>
-        <location filename="../app/ScannerPanel.cpp" line="128"/>
+        <location filename="../app/ScannerPanel.cpp" line="129"/>
         <source>Preview...</source>
         <translation>Vorschau ...</translation>
     </message>
     <message>
-        <location filename="../app/ScannerPanel.cpp" line="129"/>
+        <location filename="../app/ScannerPanel.cpp" line="130"/>
         <source>Acquire a fast full-bed preview to adjust the scan area visually.</source>
         <translation>Schnelle Vollflächen-Vorschau scannen, um den Scanbereich grafisch festzulegen.</translation>
     </message>
     <message>
-        <location filename="../app/ScannerPanel.cpp" line="123"/>
+        <location filename="../app/ScannerPanel.cpp" line="124"/>
         <source>Show scanner dialog</source>
         <translation>Scannerdialog anzeigen</translation>
     </message>
     <message>
-        <location filename="../app/ScannerPanel.cpp" line="92"/>
+        <location filename="../app/ScannerPanel.cpp" line="93"/>
         <source>Resolution:</source>
         <translation>Auflösung:</translation>
     </message>
     <message>
-        <location filename="../app/ScannerPanel.cpp" line="124"/>
+        <location filename="../app/ScannerPanel.cpp" line="125"/>
         <source>Show the scanner driver&apos;s native dialog before each scan.</source>
         <translation>Vor jedem Scan den Dialog des Scannertreibers öffnen.</translation>
     </message>
     <message>
-        <location filename="../app/ScannerPanel.cpp" line="130"/>
+        <location filename="../app/ScannerPanel.cpp" line="131"/>
         <source>Scan</source>
         <translation>Scannen</translation>
     </message>
     <message>
-        <location filename="../app/ScannerPanel.cpp" line="131"/>
-        <location filename="../app/ScannerPanel.cpp" line="526"/>
+        <location filename="../app/ScannerPanel.cpp" line="132"/>
+        <location filename="../app/ScannerPanel.cpp" line="528"/>
         <source>Scan a page and add it to the project (F5).</source>
         <translation>Eine Seite scannen und ins Projekt übernehmen (F5).</translation>
     </message>
     <message>
-        <location filename="../app/ScannerPanel.cpp" line="136"/>
+        <location filename="../app/ScannerPanel.cpp" line="137"/>
         <source>Not connected</source>
         <translation>Nicht verbunden</translation>
     </message>
     <message>
-        <location filename="../app/ScannerPanel.cpp" line="197"/>
+        <location filename="../app/ScannerPanel.cpp" line="198"/>
         <source>Full bed</source>
         <translation>Volle Fläche</translation>
     </message>
     <message>
-        <location filename="../app/ScannerPanel.cpp" line="199"/>
+        <location filename="../app/ScannerPanel.cpp" line="200"/>
         <source>A3 (297 x 420 mm)</source>
         <translation>A3 (297 × 420 mm)</translation>
     </message>
     <message>
-        <location filename="../app/ScannerPanel.cpp" line="201"/>
+        <location filename="../app/ScannerPanel.cpp" line="202"/>
         <source>A4 Portrait (210 x 297 mm)</source>
         <translation>A4 Hochformat (210 × 297 mm)</translation>
     </message>
     <message>
-        <location filename="../app/ScannerPanel.cpp" line="203"/>
+        <location filename="../app/ScannerPanel.cpp" line="204"/>
         <source>A4 Landscape (297 x 210 mm)</source>
         <translation>A4 Querformat (297 × 210 mm)</translation>
     </message>
     <message>
-        <location filename="../app/ScannerPanel.cpp" line="205"/>
+        <location filename="../app/ScannerPanel.cpp" line="206"/>
         <source>A5 (148 x 210 mm)</source>
         <translation>A5 (148 × 210 mm)</translation>
     </message>
     <message>
-        <location filename="../app/ScannerPanel.cpp" line="207"/>
-        <location filename="../app/ScannerPanel.cpp" line="209"/>
+        <location filename="../app/ScannerPanel.cpp" line="208"/>
+        <location filename="../app/ScannerPanel.cpp" line="210"/>
         <source>Custom</source>
         <translation>Benutzerdefiniert</translation>
     </message>
     <message>
-        <location filename="../app/ScannerPanel.cpp" line="224"/>
+        <location filename="../app/ScannerPanel.cpp" line="225"/>
         <source>No scanners found</source>
         <translation>Keine Scanner gefunden</translation>
     </message>
     <message>
-        <location filename="../app/ScannerPanel.cpp" line="226"/>
+        <location filename="../app/ScannerPanel.cpp" line="227"/>
         <source>No TWAIN scanners detected.</source>
         <translation>Keine TWAIN-Scanner erkannt.</translation>
     </message>
     <message>
-        <location filename="../app/ScannerPanel.cpp" line="247"/>
+        <location filename="../app/ScannerPanel.cpp" line="248"/>
         <source>Select scanner...</source>
         <translation>Scanner wählen ...</translation>
     </message>
     <message>
-        <location filename="../app/ScannerPanel.cpp" line="265"/>
+        <location filename="../app/ScannerPanel.cpp" line="266"/>
         <source>Select a scanner to connect.</source>
         <translation>Zum Verbinden einen Scanner wählen.</translation>
     </message>
     <message>
-        <location filename="../app/ScannerPanel.cpp" line="295"/>
+        <location filename="../app/ScannerPanel.cpp" line="296"/>
         <source>Ready (%1 x %2 mm)</source>
         <translation>Bereit (%1 × %2 mm)</translation>
     </message>
     <message>
-        <location filename="../app/ScannerPanel.cpp" line="525"/>
+        <location filename="../app/ScannerPanel.cpp" line="527"/>
         <source>Save the project and choose a scan folder first.</source>
         <translation>Zuerst das Projekt speichern und einen Scanordner wählen.</translation>
     </message>
@@ -5152,7 +5152,7 @@ würden beide zu
         <translation>Alle Seiten in diesem Schritt verarbeiten</translation>
     </message>
     <message>
-        <location filename="../core/gui/StageListView.cpp" line="402"/>
+        <location filename="../core/gui/StageListView.cpp" line="403"/>
         <source>Export</source>
         <translation>Exportieren</translation>
     </message>
@@ -5160,7 +5160,7 @@ würden beide zu
 <context>
     <name>StageSequence</name>
     <message>
-        <location filename="../core/StageSequence.cpp" line="409"/>
+        <location filename="../core/StageSequence.cpp" line="407"/>
         <source>Out of memory.</source>
         <translation>Nicht genügend Arbeitsspeicher.</translation>
     </message>
@@ -5365,14 +5365,14 @@ Ohne Internetverbindung lassen sich die installierten Sprachen weiterhin verwend
         <translation>GitHub erlaubt ohne Anmeldung nur eine begrenzte Zahl von Anfragen pro Stunde. Bitte versuchen Sie es später noch einmal.</translation>
     </message>
     <message>
-        <location filename="../core/TessdataDownloader.cpp" line="370"/>
+        <location filename="../core/TessdataDownloader.cpp" line="362"/>
         <source>Could not create the folder %1.</source>
         <translation>Der Ordner %1 konnte nicht erstellt werden.</translation>
     </message>
     <message>
-        <location filename="../core/TessdataDownloader.cpp" line="365"/>
+        <location filename="../core/TessdataDownloader.cpp" line="357"/>
+        <location filename="../core/TessdataDownloader.cpp" line="367"/>
         <location filename="../core/TessdataDownloader.cpp" line="375"/>
-        <location filename="../core/TessdataDownloader.cpp" line="383"/>
         <source>Could not write %1: %2</source>
         <translation>%1 konnte nicht geschrieben werden: %2</translation>
     </message>
@@ -5388,27 +5388,27 @@ Ohne Internetverbindung lassen sich die installierten Sprachen weiterhin verwend
         <translation>GitHub hat eine unerwartete Antwort geschickt.</translation>
     </message>
     <message>
-        <location filename="../core/TessdataDownloader.cpp" line="359"/>
-        <location filename="../core/TessdataDownloader.cpp" line="365"/>
-        <location filename="../core/TessdataDownloader.cpp" line="375"/>
+        <location filename="../core/TessdataDownloader.cpp" line="351"/>
+        <location filename="../core/TessdataDownloader.cpp" line="357"/>
+        <location filename="../core/TessdataDownloader.cpp" line="367"/>
         <source>Invalid file name.</source>
         <translation>Ungültiger Dateiname.</translation>
     </message>
     <message>
-        <location filename="../core/TessdataDownloader.cpp" line="443"/>
-        <location filename="../core/TessdataDownloader.cpp" line="457"/>
+        <location filename="../core/TessdataDownloader.cpp" line="435"/>
+        <location filename="../core/TessdataDownloader.cpp" line="449"/>
         <source>Could not write the language file of &quot;%1&quot;: %2</source>
         <translation>Die Sprachdatei für „%1“ konnte nicht geschrieben werden: %2</translation>
     </message>
     <message>
-        <location filename="../core/TessdataDownloader.cpp" line="359"/>
-        <location filename="../core/TessdataDownloader.cpp" line="448"/>
+        <location filename="../core/TessdataDownloader.cpp" line="351"/>
+        <location filename="../core/TessdataDownloader.cpp" line="440"/>
         <source>Downloading &quot;%1&quot; failed: %2</source>
         <translation>Das Herunterladen von „%1“ ist fehlgeschlagen: %2</translation>
     </message>
     <message>
-        <location filename="../core/TessdataDownloader.cpp" line="437"/>
-        <location filename="../core/TessdataDownloader.cpp" line="453"/>
+        <location filename="../core/TessdataDownloader.cpp" line="429"/>
+        <location filename="../core/TessdataDownloader.cpp" line="445"/>
         <source>The downloaded file of &quot;%1&quot; is incomplete or damaged. Please try again.</source>
         <translation>Die heruntergeladene Datei für „%1“ ist unvollständig oder beschädigt. Bitte versuchen Sie es noch einmal.</translation>
     </message>
@@ -6332,7 +6332,7 @@ Keine: Jeder Buchstabe behält seine eigene Durchschnittsfarbe. Tontrennung: fes
 <context>
     <name>output::DespeckleView</name>
     <message>
-        <location filename="../core/filters/output/ui/DespeckleView.cpp" line="135"/>
+        <location filename="../core/filters/output/ui/DespeckleView.cpp" line="165"/>
         <source>Main</source>
         <translation>Hauptansicht</translation>
     </message>
@@ -6634,32 +6634,32 @@ Keine: Jeder Buchstabe behält seine eigene Durchschnittsfarbe. Tontrennung: fes
 <context>
     <name>output::Filter</name>
     <message>
-        <location filename="../core/filters/output/Filter.cpp" line="48"/>
+        <location filename="../core/filters/output/Filter.cpp" line="50"/>
         <source>Output</source>
         <translation>Ausgabe</translation>
     </message>
     <message>
-        <location filename="../core/filters/output/Filter.cpp" line="40"/>
+        <location filename="../core/filters/output/Filter.cpp" line="42"/>
         <source>Natural order</source>
         <translation>Natürliche Sortierung</translation>
     </message>
     <message>
-        <location filename="../core/filters/output/Filter.cpp" line="41"/>
+        <location filename="../core/filters/output/Filter.cpp" line="43"/>
         <source>Order by completeness</source>
         <translation>Sortierung nach Vollständigkeit</translation>
     </message>
     <message>
-        <location filename="../core/filters/output/Filter.cpp" line="42"/>
+        <location filename="../core/filters/output/Filter.cpp" line="44"/>
         <source>Processed pages first, then the pages not processed yet, each in natural order.</source>
         <translation>Zuerst die verarbeiteten Seiten, dann die noch nicht verarbeiteten, jeweils in natürlicher Reihenfolge.</translation>
     </message>
     <message>
-        <location filename="../core/filters/output/Filter.cpp" line="43"/>
+        <location filename="../core/filters/output/Filter.cpp" line="45"/>
         <source>Order by color mode</source>
         <translation>Sortierung nach Farbmodus</translation>
     </message>
     <message>
-        <location filename="../core/filters/output/Filter.cpp" line="44"/>
+        <location filename="../core/filters/output/Filter.cpp" line="46"/>
         <source>Black and white first, then color / grayscale, then mixed, each in natural order.</source>
         <translation>Zuerst Schwarz-Weiß, dann Farbe / Graustufen, dann Gemischt, jeweils in natürlicher Reihenfolge.</translation>
     </message>
@@ -6667,62 +6667,62 @@ Keine: Jeder Buchstabe behält seine eigene Durchschnittsfarbe. Tontrennung: fes
 <context>
     <name>output::FilterUi</name>
     <message>
-        <location filename="../core/filters/output/ui/FilterUi.cpp" line="70"/>
+        <location filename="../core/filters/output/ui/FilterUi.cpp" line="81"/>
         <source>Picture zones are only available in Mixed mode.</source>
         <translation>Bildzonen sind nur im Farbmodus „Gemischt“ verfügbar.</translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/FilterUi.cpp" line="115"/>
+        <location filename="../core/filters/output/ui/FilterUi.cpp" line="129"/>
         <source>Despeckling can&apos;t be done in Color / Grayscale mode.</source>
         <translation>Die Fleckenentfernung ist im Farbmodus „Farbe / Graustufen“ nicht möglich.</translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/FilterUi.cpp" line="127"/>
+        <location filename="../core/filters/output/ui/FilterUi.cpp" line="147"/>
         <source>Output</source>
         <translation>Ausgabe</translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/FilterUi.cpp" line="128"/>
+        <location filename="../core/filters/output/ui/FilterUi.cpp" line="148"/>
         <source>Shows the processed page as it will be saved. (Ctrl+1)</source>
         <translation>Zeigt die bearbeitete Seite, wie sie gespeichert wird. (Strg+1)</translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/FilterUi.cpp" line="130"/>
+        <location filename="../core/filters/output/ui/FilterUi.cpp" line="150"/>
         <source>Picture Zones</source>
         <translation>Bildzonen</translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/FilterUi.cpp" line="131"/>
+        <location filename="../core/filters/output/ui/FilterUi.cpp" line="151"/>
         <source>Highlights the areas of the page that are treated as pictures. Only in Mixed mode. (Ctrl+2)</source>
         <translation>Hebt die Bereiche der Seite hervor, die als Bilder behandelt werden. Nur im Farbmodus „Gemischt“. (Strg+2)</translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/FilterUi.cpp" line="132"/>
+        <location filename="../core/filters/output/ui/FilterUi.cpp" line="152"/>
         <source>Fill Zones</source>
         <translation>Füllzonen</translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/FilterUi.cpp" line="133"/>
+        <location filename="../core/filters/output/ui/FilterUi.cpp" line="153"/>
         <source>Fills areas of the output with a color you pick. (Ctrl+3)</source>
         <translation>Füllt Bereiche der Ausgabe mit einer gewählten Farbe. (Strg+3)</translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/FilterUi.cpp" line="135"/>
+        <location filename="../core/filters/output/ui/FilterUi.cpp" line="155"/>
         <source>Dewarping</source>
         <translation>Entzerrung</translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/FilterUi.cpp" line="136"/>
+        <location filename="../core/filters/output/ui/FilterUi.cpp" line="156"/>
         <source>Shows the curves used to dewarp the page. In Manual mode, you place them yourself. (Ctrl+4)</source>
         <translation>Zeigt die Kurven, mit denen die Seite entzerrt wird. Im Modus „Manuell“ setzen Sie sie selbst. (Strg+4)</translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/FilterUi.cpp" line="137"/>
+        <location filename="../core/filters/output/ui/FilterUi.cpp" line="157"/>
         <source>Despeckling</source>
         <translation>Fleckenentfernung</translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/FilterUi.cpp" line="138"/>
+        <location filename="../core/filters/output/ui/FilterUi.cpp" line="158"/>
         <source>Previews the removal of specks. (Ctrl+5)</source>
         <translation>Zeigt eine Vorschau der Fleckenentfernung. (Strg+5)</translation>
     </message>
@@ -6738,37 +6738,37 @@ Keine: Jeder Buchstabe behält seine eigene Durchschnittsfarbe. Tontrennung: fes
 <context>
     <name>output::OptionsWidget</name>
     <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.cpp" line="426"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.cpp" line="432"/>
         <source>Apply Mode</source>
         <translation>Modus anwenden</translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.cpp" line="427"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.cpp" line="433"/>
         <source>Color mode</source>
         <translation>Farbmodus</translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.cpp" line="428"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.cpp" line="434"/>
         <source>Other settings</source>
         <translation>Weitere Einstellungen</translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.cpp" line="429"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.cpp" line="435"/>
         <source>All other settings of the Mode panel, such as the threshold, the filters and the shape of the picture zones.</source>
         <translation>Alle übrigen Einstellungen der Gruppe „Modus“, etwa der Schwellwert, die Filter und die Form der Bildzonen.</translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.cpp" line="86"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.cpp" line="96"/>
         <source>TIFF Compression</source>
         <translation>TIFF-Komprimierung</translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.cpp" line="89"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.cpp" line="99"/>
         <source>Compression of the TIFF files in the output folder. Applies to the whole project. The PDF is compressed separately, so this doesn&apos;t change it. After a change, the output is created again: the current page right away, the other pages during the next batch processing.</source>
         <translation>Komprimierung der TIFF-Dateien im Ausgabeordner. Gilt für das ganze Projekt. Das PDF wird eigenständig komprimiert und ändert sich dadurch nicht. Nach einer Änderung wird die Ausgabe neu erzeugt: die aktuelle Seite sofort, die übrigen Seiten bei der nächsten Stapelverarbeitung.</translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.cpp" line="388"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.cpp" line="398"/>
         <source>Detect Color Mode</source>
         <translation>Farbmodus erkennen</translation>
     </message>
@@ -6853,32 +6853,32 @@ Keine: Jeder Buchstabe behält seine eigene Durchschnittsfarbe. Tontrennung: fes
         <translation>Positive Werte machen die dunkelsten Töne heller, negative tiefer.</translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.cpp" line="539"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.cpp" line="545"/>
         <source>Apply Photo Adjustments</source>
         <translation>Fotoanpassungen anwenden</translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.cpp" line="553"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.cpp" line="559"/>
         <source>Apply Content</source>
         <translation>Inhalt anwenden</translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.cpp" line="501"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.cpp" line="507"/>
         <source>Apply Output Resolution</source>
         <translation>Ausgabeauflösung anwenden</translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.cpp" line="521"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.cpp" line="527"/>
         <source>Apply Splitting</source>
         <translation>Aufteilung anwenden</translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.cpp" line="467"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.cpp" line="473"/>
         <source>Apply Dewarping</source>
         <translation>Entzerrung anwenden</translation>
     </message>
     <message>
-        <location filename="../core/filters/output/ui/OptionsWidget.cpp" line="491"/>
+        <location filename="../core/filters/output/ui/OptionsWidget.cpp" line="497"/>
         <source>Apply Despeckling</source>
         <translation>Fleckenentfernung anwenden</translation>
     </message>
@@ -7179,7 +7179,7 @@ Keine: Jeder Buchstabe behält seine eigene Durchschnittsfarbe. Tontrennung: fes
 <context>
     <name>output::TabbedImageView</name>
     <message>
-        <location filename="../core/filters/output/ui/TabbedImageView.cpp" line="21"/>
+        <location filename="../core/filters/output/ui/TabbedImageView.cpp" line="27"/>
         <source>Use Ctrl+1 to Ctrl+5 to switch the tabs.</source>
         <translation>Verwenden Sie Strg+1 bis Strg+5, um zwischen den Reitern zu wechseln.</translation>
     </message>
@@ -7775,57 +7775,57 @@ Skalieren: Der Inhalt wird passend zur Ausgabegröße vergrößert oder verklein
 <context>
     <name>page_split::SplitControls</name>
     <message>
-        <location filename="../core/filters/page_split/ui/SplitControls.cpp" line="42"/>
+        <location filename="../core/filters/page_split/ui/SplitControls.cpp" line="49"/>
         <source>Edges</source>
         <translation>Kanten</translation>
     </message>
     <message>
-        <location filename="../core/filters/page_split/ui/SplitControls.cpp" line="43"/>
+        <location filename="../core/filters/page_split/ui/SplitControls.cpp" line="50"/>
         <source>Spine line</source>
         <translation>Bundlinie</translation>
     </message>
     <message>
-        <location filename="../core/filters/page_split/ui/SplitControls.cpp" line="47"/>
+        <location filename="../core/filters/page_split/ui/SplitControls.cpp" line="54"/>
         <source>One page, not split.</source>
         <translation>Eine Seite, nicht geteilt.</translation>
     </message>
     <message>
-        <location filename="../core/filters/page_split/ui/SplitControls.cpp" line="49"/>
+        <location filename="../core/filters/page_split/ui/SplitControls.cpp" line="56"/>
         <source>One page and a strip to cut off, such as the edge of the opposite page.</source>
         <translation>Eine Seite und ein Streifen zum Abschneiden, etwa der Rand der gegenüberliegenden Seite.</translation>
     </message>
     <message>
-        <location filename="../core/filters/page_split/ui/SplitControls.cpp" line="50"/>
+        <location filename="../core/filters/page_split/ui/SplitControls.cpp" line="57"/>
         <source>Two pages, split into two.</source>
         <translation>Zwei Seiten, die in zwei geteilt werden.</translation>
     </message>
     <message>
-        <location filename="../core/filters/page_split/ui/SplitControls.cpp" line="56"/>
+        <location filename="../core/filters/page_split/ui/SplitControls.cpp" line="63"/>
         <source>The left half of a split page comes first, as in most books. Applies to new projects.</source>
         <translation>Die linke Hälfte einer geteilten Seite kommt zuerst, wie bei den meisten Büchern. Gilt für neue Projekte.</translation>
     </message>
     <message>
-        <location filename="../core/filters/page_split/ui/SplitControls.cpp" line="57"/>
+        <location filename="../core/filters/page_split/ui/SplitControls.cpp" line="64"/>
         <source>The left half of a split page comes first, as in most books. Applies to the whole project. Switching renames the existing output files, whose names contain the order.</source>
         <translation>Die linke Hälfte einer geteilten Seite kommt zuerst, wie bei den meisten Büchern. Gilt für das ganze Projekt. Beim Umschalten werden die vorhandenen Ausgabedateien umbenannt, deren Namen die Reihenfolge enthalten.</translation>
     </message>
     <message>
-        <location filename="../core/filters/page_split/ui/SplitControls.cpp" line="61"/>
+        <location filename="../core/filters/page_split/ui/SplitControls.cpp" line="68"/>
         <source>The right half of a split page comes first, as in Hebrew, Arabic or Japanese books. Applies to new projects.</source>
         <translation>Die rechte Hälfte einer geteilten Seite kommt zuerst, wie bei hebräischen, arabischen oder japanischen Büchern. Gilt für neue Projekte.</translation>
     </message>
     <message>
-        <location filename="../core/filters/page_split/ui/SplitControls.cpp" line="63"/>
+        <location filename="../core/filters/page_split/ui/SplitControls.cpp" line="70"/>
         <source>The right half of a split page comes first, as in Hebrew, Arabic or Japanese books. Applies to the whole project. Switching renames the existing output files, whose names contain the order.</source>
         <translation>Die rechte Hälfte einer geteilten Seite kommt zuerst, wie bei hebräischen, arabischen oder japanischen Büchern. Gilt für das ganze Projekt. Beim Umschalten werden die vorhandenen Ausgabedateien umbenannt, deren Namen die Reihenfolge enthalten.</translation>
     </message>
     <message>
-        <location filename="../core/filters/page_split/ui/SplitControls.cpp" line="70"/>
+        <location filename="../core/filters/page_split/ui/SplitControls.cpp" line="77"/>
         <source>Use the page type chosen below.</source>
         <translation>Verwendet die unten gewählte Seitenart.</translation>
     </message>
     <message>
-        <location filename="../core/filters/page_split/ui/SplitControls.cpp" line="71"/>
+        <location filename="../core/filters/page_split/ui/SplitControls.cpp" line="78"/>
         <source>How the split line is detected automatically on new pages. &quot;Edges&quot; takes the vertical line closest to the center, which can be the edge of a photo. &quot;Spine line&quot; looks for the spine as a thin line that is darker than both sides of it over the whole height of the page; if it finds none, &quot;Edges&quot; is used.</source>
         <translation>Wie die Trennlinie auf neuen Seiten automatisch erkannt wird. „Kanten“ nimmt die senkrechte Linie, die der Mitte am nächsten liegt; das kann auch der Rand eines Fotos sein. „Bundlinie“ sucht den Bund als schmale Linie, die über die ganze Seitenhöhe dunkler ist als beide Seiten daneben; findet sie keinen, wird „Kanten“ verwendet.</translation>
     </message>
