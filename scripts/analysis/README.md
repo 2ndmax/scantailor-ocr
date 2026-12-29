@@ -425,7 +425,11 @@ findings and exit code follow the progress line.
 
 Collects profiles from CTest and combines them with `llvm-profdata`. Open
 `16-coverage-html\index.html` for annotated sources or read `16-coverage.log` for
-the text report. The merged Markdown report includes a coverage summary.
+the text report. During a batch the console shows just the line coverage percentage
+and the HTML path. The final summary shows totals, missed counts and coverage for
+regions, functions, lines and, when available, branches. Running `wsl\coverage.ps1`
+directly prints the table at the end of that run. The merged Markdown report includes
+a coverage summary.
 
 ### 17 – Assertions
 
