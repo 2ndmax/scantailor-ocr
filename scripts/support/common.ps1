@@ -268,12 +268,15 @@ function Invoke-Streamed([string]$CommandLine, [string]$Log, [string]$Activity =
                 if ($null -eq $line) { break }
                 $writer.WriteLine($line)
                 if ($line -match '^\[(\d+)/(\d+)\]\s+(.*)$' -or $line -match '^(\d+)/(\d+) files checked') {
+                    # Matching a linking description below replaces PowerShell's automatic $Matches.
+                    $done = [int]$Matches[1]
+                    $total = [int]$Matches[2]
                     $rawDesc = if ($Matches[3]) { ($Matches[3] -split ';')[0].Trim() } else { '' }
                     $item = if ($rawDesc -match '^Linking \S+ \S+ (.+)$') { 'Linking ' + ($Matches[1] -replace '^.*[\\/]', '') }
                             elseif ($rawDesc) { ($rawDesc -split '\s+')[-1] -replace '^.*[\\/]', '' }
                             else { '' }
-                    if ([int]$Matches[2] -gt 0) {
-                        $step = ('[{0}/{1}] {2}% {3}' -f $Matches[1], $Matches[2], [int](100 * $Matches[1] / $Matches[2]), ($item -replace '\.obj$', '')).TrimEnd()
+                    if ($total -gt 0) {
+                        $step = ('[{0}/{1}] {2}% {3}' -f $done, $total, [math]::Floor(100.0 * $done / $total), ($item -replace '\.obj$', '')).TrimEnd()
                     }
                 } elseif ($line -match '^\s*Start\s+(\d+):\s+(\S+)') {
                     $step = "$Activity - #$($Matches[1]) $($Matches[2])"
@@ -329,6 +332,10 @@ function Invoke-Streamed([string]$CommandLine, [string]$Log, [string]$Activity =
         }
         $writer.Close()
         Remove-Item -LiteralPath $tmpCmd -ErrorAction SilentlyContinue
+    }
+    if ($Activity -eq 'Building' -and $rc -eq 0) {
+        # Ninja need not print a final N/N line. Keep the actual last step in the log.
+        $step = 'Build completed successfully. 100%'
     }
     $status = & $formatStatus
     if ($status.Length -ge $width) { $status = $status.Substring(0, $width - 1) }
