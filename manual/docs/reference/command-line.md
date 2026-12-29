@@ -266,3 +266,7 @@ you requested `--no-save`. On Windows, ++ctrl+break++ cancels the same way.
 | 4 | Export failed |
 | 5 | Canceled |
 | 6 | Project is locked by another process (for example, open in the app) |
+| 7 | Internal error (unexpected exception) |
+
+For code 7, check standard error. The program may have stopped before it could
+write a complete report.

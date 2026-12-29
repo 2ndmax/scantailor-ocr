@@ -502,6 +502,8 @@ The application version and project file versions are defined in [version.h.in](
 
 ## Command line tool and batch processing
 
+* **Unreleased:** The command line tool reports unexpected exceptions on standard error
+  and exits with code 7. Existing exit codes keep their meanings.
 * **New command line tool `scantailor-ocr-cli`**, in the Windows ZIP and the Linux packages.
   `scantailor-ocr-cli <project>` processes the pages of a project as the batch processing does
   and saves the project; `scantailor-ocr-cli <folder>` first creates the project of an image
