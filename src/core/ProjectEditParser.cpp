@@ -98,18 +98,7 @@ bool parseDespeckle(const QJsonValue& val, const QString& ctx, double* out, QStr
   return false;
 }
 
-// Enforce the range before rounding: a value just outside a limit is still invalid.
-std::optional<int> integerInRange(const QJsonValue& value, int minimum, int maximum = std::numeric_limits<int>::max()) {
-  const double raw = value.toDouble(std::numeric_limits<double>::quiet_NaN());
-  if (!std::isfinite(raw) || raw < minimum || raw > maximum) {
-    return std::nullopt;
-  }
-  const int rounded = static_cast<int>(std::lround(raw));
-  if (std::abs(raw - rounded) > 1e-6) {
-    return std::nullopt;
-  }
-  return rounded;
-}
+using project_edit_detail::integerInRange;
 
 bool parsePoint01(const QJsonValue& val, const QString& ctx, QPointF* out, QString* error);
 bool parseNormalizedRect01(const QJsonValue& val, const QString& fieldCtx, QRectF* out, QString* error);

@@ -6,8 +6,6 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QRegularExpression>
-#include <cmath>
-#include <limits>
 #include <set>
 #include <type_traits>
 #include <utility>
@@ -101,13 +99,9 @@ bool parseTargetDetail(const QJsonObject& obj, const QString& ctx, ImageSelector
   if (value.isUndefined()) {
     return true;
   }
-  const double raw = value.toDouble(std::numeric_limits<double>::quiet_NaN());
-  if (std::isfinite(raw) && raw >= 1 && raw <= std::numeric_limits<int>::max()) {
-    const int rounded = static_cast<int>(std::lround(raw));
-    if (std::abs(raw - rounded) <= 1e-6) {
-      target.page = rounded;
-      return true;
-    }
+  if (const auto page = integerInRange(value, 1)) {
+    target.page = *page;
+    return true;
   }
   *error = QStringLiteral("%1.page must be an integer >= 1.").arg(ctx);
   return false;

@@ -6,6 +6,9 @@
 
 #include <QJsonValue>
 #include <QString>
+#include <cmath>
+#include <limits>
+#include <optional>
 #include <vector>
 
 #include "ImageId.h"
@@ -15,6 +18,21 @@
 class PageSequence;
 
 namespace project_edit_detail {
+
+// Enforce the range before rounding: a value just outside a limit is still invalid.
+inline std::optional<int> integerInRange(const QJsonValue& value,
+                                         int minimum,
+                                         int maximum = std::numeric_limits<int>::max()) {
+  const double raw = value.toDouble(std::numeric_limits<double>::quiet_NaN());
+  if (!std::isfinite(raw) || raw < minimum || raw > maximum) {
+    return std::nullopt;
+  }
+  const int rounded = static_cast<int>(std::lround(raw));
+  if (std::abs(raw - rounded) > 1e-6) {
+    return std::nullopt;
+  }
+  return rounded;
+}
 
 template <typename Target, typename Patch>
 struct ResolvedEdit {
