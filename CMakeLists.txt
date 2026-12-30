@@ -260,17 +260,11 @@ endif()
 
 #================================= Boost ================================#
 
-set(Boost_USE_MULTITHREADED ON)
-
+# Runtime code uses standard C++ containers only; Boost.Test is needed only for unit tests.
 if (BUILD_TESTS)
+  set(Boost_USE_MULTITHREADED ON)
   find_package(Boost 1.70 COMPONENTS unit_test_framework REQUIRED)
-else()
-  find_package(Boost 1.70 REQUIRED)
-endif()
-
-include_directories(${Boost_INCLUDE_DIRS})
-add_definitions(-DBOOST_MULTI_INDEX_DISABLE_SERIALIZATION)
-if (BUILD_TESTS)
+  include_directories(${Boost_INCLUDE_DIRS})
   if (NOT Boost_USE_STATIC_LIBS)
     if (WIN32)
       add_dynamic_library_locations(Boost::unit_test_framework)
