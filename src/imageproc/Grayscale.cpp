@@ -155,6 +155,32 @@ QImage toGrayscale(const QImage& src) {
   }
 }
 
+namespace {
+enum class ClipSide { Dark, Light };
+
+int findClipLevel(const GrayscaleHistogram& hist,
+                  const int64_t numPixels,
+                  const double clipFraction,
+                  const ClipSide side) {
+  const double safeClip = (std::isfinite(clipFraction) && (clipFraction > 0.0)) ? clipFraction : 0.0;
+  // Preserve existing behavior: values >= 1.0 are interpreted directly as gray levels.
+  if (safeClip >= 1.0) {
+    return qBound(0, static_cast<int>(std::lround(std::min(safeClip, 255.0))), 255);
+  }
+
+  int64_t clipPixels = std::llround(safeClip * static_cast<double>(numPixels));
+  int level = (side == ClipSide::Dark) ? 0 : 255;
+  const int step = (side == ClipSide::Dark) ? 1 : -1;
+  for (; (level >= 0) && (level <= 255); level += step) {
+    if (clipPixels < hist[level]) {
+      break;
+    }
+    clipPixels -= hist[level];
+  }
+  return qBound(0, level, 255);
+}
+}  // namespace
+
 GrayImage stretchGrayRange(const GrayImage& src, const double blackClipFraction, const double whiteClipFraction) {
   if (src.isNull()) {
     return src;
@@ -165,40 +191,10 @@ GrayImage stretchGrayRange(const GrayImage& src, const double blackClipFraction,
   const int width = dst.width();
   const int height = dst.height();
   const int64_t numPixels = static_cast<int64_t>(width) * height;
-  const double safeBlackClip
-      = (std::isfinite(blackClipFraction) && (blackClipFraction > 0.0)) ? blackClipFraction : 0.0;
-  const double safeWhiteClip
-      = (std::isfinite(whiteClipFraction) && (whiteClipFraction > 0.0)) ? whiteClipFraction : 0.0;
 
   const GrayscaleHistogram hist(dst);
-
-  int min = 0;
-  if (safeBlackClip >= 1.0) {
-    min = qBound(0, static_cast<int>(std::lround(std::min(safeBlackClip, 255.0))), 255);
-  } else {
-    int64_t blackClipPixels = std::llround(safeBlackClip * static_cast<double>(numPixels));
-    for (; min <= 255; ++min) {
-      if (blackClipPixels < hist[min]) {
-        break;
-      }
-      blackClipPixels -= hist[min];
-    }
-    min = qBound(0, min, 255);
-  }
-
-  int max = 255;
-  if (safeWhiteClip >= 1.0) {
-    max = qBound(0, static_cast<int>(std::lround(std::min(safeWhiteClip, 255.0))), 255);
-  } else {
-    int64_t whiteClipPixels = std::llround(safeWhiteClip * static_cast<double>(numPixels));
-    for (; max >= 0; --max) {
-      if (whiteClipPixels < hist[max]) {
-        break;
-      }
-      whiteClipPixels -= hist[max];
-    }
-    max = qBound(0, max, 255);
-  }
+  const int min = findClipLevel(hist, numPixels, blackClipFraction, ClipSide::Dark);
+  const int max = findClipLevel(hist, numPixels, whiteClipFraction, ClipSide::Light);
 
   uint8_t gray_mapping[256];
 

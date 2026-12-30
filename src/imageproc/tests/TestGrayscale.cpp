@@ -7,10 +7,13 @@
 #include <Grayscale.h>
 
 #include <QImage>
+#include <algorithm>
 #include <boost/test/unit_test.hpp>
 #include <cstring>
 #include <limits>
 #include <random>
+#include <utility>
+#include <vector>
 
 #include "Utils.h"
 
@@ -159,6 +162,164 @@ BOOST_AUTO_TEST_CASE(test_stretch_gray_range_clamps_extreme_and_nan_fractions) {
   BOOST_CHECK(stretchGrayRange(src, -1.0, 0.0) == stretchGrayRange(src, 0.0, 0.0));
   const double qnan = std::numeric_limits<double>::quiet_NaN();
   BOOST_CHECK(stretchGrayRange(src, qnan, qnan) == stretchGrayRange(src, 0.0, 0.0));
+  const double inf = std::numeric_limits<double>::infinity();
+  BOOST_CHECK(stretchGrayRange(src, -inf, -inf) == stretchGrayRange(src, 0.0, 0.0));
+}
+
+BOOST_AUTO_TEST_CASE(test_stretch_gray_range_null_and_constant_images) {
+  BOOST_CHECK(stretchGrayRange(GrayImage(), 0.1, 0.2).isNull());
+
+  const auto checkAllEqual = [](const GrayImage& img, const int expected) {
+    for (int y = 0; y < img.height(); ++y) {
+      const uint8_t* line = img.data() + y * img.stride();
+      for (int x = 0; x < img.width(); ++x) {
+        BOOST_REQUIRE_EQUAL(int(line[x]), expected);
+      }
+    }
+  };
+
+  for (const uint8_t value : {uint8_t(0), uint8_t(100), uint8_t(255)}) {
+    GrayImage constant(QSize(5, 2));
+    constant.fill(value);
+    // Current behavior: min == max == value yields avg = value, mapping value -> 0.
+    checkAllEqual(stretchGrayRange(constant, 0.0, 0.0), 0);
+  }
+
+  // With numPixels = 10 and clip = 0.99, llround(9.9) == 10 is not < 10, so the search
+  // runs past the single occupied bin to min = 255 and max = 0 (avg = 127).
+  GrayImage darkConst(QSize(5, 2));
+  darkConst.fill(100);
+  checkAllEqual(stretchGrayRange(darkConst, 0.99, 0.99), 0);
+
+  GrayImage brightConst(QSize(5, 2));
+  brightConst.fill(200);
+  checkAllEqual(stretchGrayRange(brightConst, 0.99, 0.99), 255);
+}
+
+BOOST_AUTO_TEST_CASE(test_stretch_gray_range_exact_boundaries_empty_ranges_and_asymmetric_clipping) {
+  // 100 pixels with empty histogram ranges at both ends and between every occupied bin.
+  // Bins: 20 (10 px), 60 (15 px), 140 (20 px), 220 (25 px), 240 (30 px).
+  const std::vector<std::pair<uint8_t, int>> bins = {
+      {20, 10}, {60, 15}, {140, 20}, {220, 25}, {240, 30},
+  };
+  GrayImage src(QSize(10, 10));
+  int idx = 0;
+  for (const auto& [level, count] : bins) {
+    for (int i = 0; i < count; ++i, ++idx) {
+      src.data()[(idx / 10) * src.stride() + (idx % 10)] = level;
+    }
+  }
+  BOOST_REQUIRE_EQUAL(idx, 100);
+
+  const auto makeExpected = [](const GrayImage& input, const int minLevel, const int maxLevel) {
+    uint8_t lut[256];
+    if (minLevel >= maxLevel) {
+      const int avg = (minLevel + maxLevel) / 2;
+      for (int i = 0; i <= avg; ++i) {
+        lut[i] = 0;
+      }
+      for (int i = avg + 1; i < 256; ++i) {
+        lut[i] = 255;
+      }
+    } else {
+      const int denom = maxLevel - minLevel;
+      for (int i = 0; i < 256; ++i) {
+        const int clamped = std::clamp(i, minLevel, maxLevel);
+        lut[i] = static_cast<uint8_t>((255 * (clamped - minLevel) + denom / 2) / denom);
+      }
+    }
+    GrayImage expected(input.size());
+    for (int y = 0; y < input.height(); ++y) {
+      const uint8_t* sLine = input.data() + y * input.stride();
+      uint8_t* dLine = expected.data() + y * expected.stride();
+      for (int x = 0; x < input.width(); ++x) {
+        dLine[x] = lut[sLine[x]];
+      }
+    }
+    return expected;
+  };
+
+  struct Case {
+    double blackClip;
+    double whiteClip;
+    int expectedMin;
+    int expectedMax;
+  };
+
+  const std::vector<Case> cases = {
+      // No clipping: skips leading (0..19) and trailing (241..255) empty ranges.
+      {0.0, 0.0, 20, 240},
+      // Exact black boundary: clipPixels = 9 breaks at 20, 10 advances across empty 21..59 to 60.
+      {0.09, 0.0, 20, 240},
+      {0.10, 0.0, 60, 240},
+      {0.24, 0.0, 60, 240},
+      {0.25, 0.0, 140, 240},
+      // Exact white boundary: clipPixels = 29 breaks at 240, 30 advances across empty 221..239 to 220.
+      {0.0, 0.29, 20, 240},
+      {0.0, 0.30, 20, 220},
+      {0.0, 0.54, 20, 220},
+      {0.0, 0.55, 20, 140},
+      // Asymmetric clipping including crossing bounds (min >= max).
+      {0.10, 0.30, 60, 220},
+      {0.25, 0.55, 140, 140},
+      {0.45, 0.55, 220, 140},
+      // Legacy behavior for values >= 1.0 (treated directly as gray levels, not inverted on white).
+      // Non-finite values (including +inf) are sanitized to 0.0 before the >= 1.0 check.
+      {80.0, 180.0, 80, 180},
+      {180.0, 80.0, 180, 80},
+      {0.0, 300.0, 20, 255},
+      {300.0, 300.0, 255, 255},
+      {1.0, 255.0, 1, 255},
+      {0.0, std::numeric_limits<double>::infinity(), 20, 240},
+      {std::numeric_limits<double>::infinity(), 0.0, 20, 240},
+  };
+
+  for (const Case& tc : cases) {
+    const GrayImage actual = stretchGrayRange(src, tc.blackClip, tc.whiteClip);
+    const GrayImage expected = makeExpected(src, tc.expectedMin, tc.expectedMax);
+    BOOST_CHECK_MESSAGE(actual == expected, "mismatch for blackClip=" << tc.blackClip << ", whiteClip=" << tc.whiteClip
+                                                                      << " (expected min=" << tc.expectedMin
+                                                                      << ", max=" << tc.expectedMax << ")");
+  }
+
+  // Verify exact half-way llround behavior (numPixels = 10: 0.25 * 10 = 2.5 -> 3, 0.15 * 10 = 1.5 -> 2).
+  // Bins: 10 (2 px), 50 (1 px), 200 (2 px), 250 (5 px).
+  GrayImage small(QSize(5, 2));
+  const uint8_t smallVals[10] = {10, 10, 50, 200, 200, 250, 250, 250, 250, 250};
+  for (int i = 0; i < 10; ++i) {
+    small.data()[(i / 5) * small.stride() + (i % 5)] = smallVals[i];
+  }
+  // blackClip = 0.15 -> llround(1.5) = 2 -> skips 10 (2 px) -> min = 50.
+  // whiteClip = 0.50 -> llround(5.0) = 5 -> skips 250 (5 px) -> max = 200.
+  BOOST_CHECK(stretchGrayRange(small, 0.15, 0.50) == makeExpected(small, 50, 200));
+  // blackClip = 0.25 -> llround(2.5) = 3 -> skips 10 (2 px) and 50 (1 px, rem 1 == 1) -> min = 200.
+  BOOST_CHECK(stretchGrayRange(small, 0.25, 0.0) == makeExpected(small, 200, 250));
+}
+
+BOOST_AUTO_TEST_CASE(test_stretch_gray_range_matches_odd_stride_and_rounding_ties) {
+  // Odd width exercises stride padding and rounding ties in (255 * (v - min) + denom / 2) / denom.
+  GrayImage src(QSize(13, 3));
+  for (int y = 0; y < src.height(); ++y) {
+    uint8_t* line = src.data() + y * src.stride();
+    for (int x = 0; x < src.width(); ++x) {
+      line[x] = static_cast<uint8_t>(30 + ((y * 13 + x) * 5));
+    }
+  }
+  // With 39 pixels and blackClip = 0.08 -> llround(3.12) = 3 -> skips first 3 values (30, 35, 40) -> min = 45.
+  // whiteClip = 0.05 -> llround(1.95) = 2 -> skips last 2 values (220, 215) -> max = 210.
+  const GrayImage actual = stretchGrayRange(src, 0.08, 0.05);
+  const int minLevel = 45;
+  const int maxLevel = 210;
+  const int denom = maxLevel - minLevel;
+  for (int y = 0; y < src.height(); ++y) {
+    const uint8_t* sLine = src.data() + y * src.stride();
+    const uint8_t* dLine = actual.data() + y * actual.stride();
+    for (int x = 0; x < src.width(); ++x) {
+      const int clamped = std::clamp(int(sLine[x]), minLevel, maxLevel);
+      const int expected = (255 * (clamped - minLevel) + denom / 2) / denom;
+      BOOST_REQUIRE_EQUAL(int(dLine[x]), expected);
+    }
+  }
 }
 
 BOOST_AUTO_TEST_CASE(test_mono_histogram_accumulates_identical_palette_grays) {
