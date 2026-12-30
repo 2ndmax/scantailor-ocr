@@ -531,54 +531,73 @@ BOOST_AUTO_TEST_CASE(test_propagate_orientations) {
 
 BOOST_AUTO_TEST_CASE(test_batch_memory_budget_throttles_and_avoids_deadlock) {
   using Budget = StageSequence::BatchMemoryBudget;
+  using Profile = Budget::PageMemoryProfile;
 
   // Unknown available RAM (0) disables throttling.
   {
     Budget unlimited(0, true);
     BOOST_CHECK_EQUAL(unlimited.budgetBytes(), 0u);
-    const uint64_t huge = Budget::estimatePageBytes(QSize(6000, 8000), true);
+    const Profile hugeProfile{QSize(6000, 8000), Dpi(300, 300), Dpi(600, 600), false, true, true};
+    const uint64_t huge = Budget::estimatePageBytes(hugeProfile);
     BOOST_CHECK(unlimited.canAdmit(huge, 0));
     unlimited.onStarted(huge);
     BOOST_CHECK(unlimited.canAdmit(huge, 4));
   }
 
-  // Output pass estimates 2x the working set of earlier passes and throttles to 60% of available RAM.
-  const QSize scanSize(5000, 7000);
-  const uint64_t outputPage = Budget::estimatePageBytes(scanSize, true);
-  const uint64_t earlyPage = Budget::estimatePageBytes(scanSize, false);
-  BOOST_CHECK_EQUAL(outputPage, uint64_t(5000) * 7000 * 24);
-  BOOST_CHECK_EQUAL(earlyPage, uint64_t(5000) * 7000 * 12);
-  BOOST_CHECK_EQUAL(Budget::estimatePageBytes(QSize(), true), 0u);
-  BOOST_CHECK_EQUAL(Budget::estimatePageBytes(QSize(-10, 10), false), 0u);
+  // Verify empty/invalid sizes and earlier-pass vs output-pass (BW, color/mixed, split, DPI scaling) estimates.
+  const QSize spreadSize(9760, 6272);
+  const uint64_t spreadPixels = uint64_t(9760) * 6272;
+  BOOST_CHECK_EQUAL(Budget::estimatePageBytes(Profile{QSize(), Dpi(400, 400), Dpi(600, 600), false, true, true}), 0u);
+  BOOST_CHECK_EQUAL(Budget::estimatePageBytes(Profile{QSize(-10, 10), Dpi(), Dpi(), false, false, false}), 0u);
 
-  // Available RAM enough so 60% fits exactly 2 output pages.
-  const uint64_t availForTwo = (outputPage * 2 * 10 + 5) / 6;
+  const uint64_t earlyPage = Budget::estimatePageBytes(Profile{spreadSize, Dpi(400, 400), Dpi(), false, false, false});
+  BOOST_CHECK_EQUAL(earlyPage, spreadPixels * 6u);
+
+  // Split 400 -> 600 DPI (2.25x output pixels on half the spread):
+  const uint64_t splitScaledOutPixels = (spreadPixels / 2u) * 9u / 4u;
+  const uint64_t bwSplitPage
+      = Budget::estimatePageBytes(Profile{spreadSize, Dpi(400, 400), Dpi(600, 600), true, true, false});
+  const uint64_t mixedSplitPage
+      = Budget::estimatePageBytes(Profile{spreadSize, Dpi(400, 400), Dpi(600, 600), true, true, true});
+  BOOST_CHECK_EQUAL(bwSplitPage, spreadPixels * 5u + splitScaledOutPixels * 4u);
+  BOOST_CHECK_EQUAL(mixedSplitPage, spreadPixels * 5u + splitScaledOutPixels * 9u);
+  BOOST_CHECK_LT(bwSplitPage, mixedSplitPage);
+
+  // Downscaling (600 -> 300 DPI = 0.25x output pixels) reduces the output working-set estimate.
+  const uint64_t downscaledPage
+      = Budget::estimatePageBytes(Profile{QSize(4000, 6000), Dpi(600, 600), Dpi(300, 300), false, true, true});
+  const uint64_t fullPixels = uint64_t(4000) * 6000;
+  BOOST_CHECK_EQUAL(downscaledPage, fullPixels * 5u + (fullPixels / 4u) * 9u);
+
+  // Available RAM enough so 75% fits exactly 2 mixed split pages.
+  const uint64_t availForTwo = (mixedSplitPage * 2u * 4u + 2u) / 3u;
   Budget budget(availForTwo, true);
-  BOOST_CHECK(budget.canAdmit(outputPage, 0));
-  budget.onStarted(outputPage);
-  BOOST_CHECK(budget.canAdmit(outputPage, 1));
-  budget.onStarted(outputPage);
-  BOOST_CHECK(!budget.canAdmit(outputPage, 2));
+  BOOST_CHECK(budget.canAdmit(mixedSplitPage, 0));
+  budget.onStarted(mixedSplitPage);
+  BOOST_CHECK(budget.canAdmit(mixedSplitPage, 1));
+  budget.onStarted(mixedSplitPage);
+  BOOST_CHECK(!budget.canAdmit(mixedSplitPage, 2));
 
   // Once one finishes, another can be admitted.
-  budget.onFinished(outputPage);
-  BOOST_CHECK(budget.canAdmit(outputPage, 1));
-  BOOST_CHECK_EQUAL(budget.inFlightBytes(), outputPage);
-  budget.onFinished(outputPage);
+  budget.onFinished(mixedSplitPage);
+  BOOST_CHECK(budget.canAdmit(mixedSplitPage, 1));
+  BOOST_CHECK_EQUAL(budget.inFlightBytes(), mixedSplitPage);
+  budget.onFinished(mixedSplitPage);
   BOOST_CHECK_EQUAL(budget.inFlightBytes(), 0u);
 
   // A single page larger than the budget is still admitted when nothing is running (no deadlock),
   // while a second page waits until it completes.
   Budget tiny(100 * 1024 * 1024, true);
-  BOOST_CHECK(tiny.canAdmit(outputPage, 0));
-  tiny.onStarted(outputPage);
+  BOOST_CHECK(tiny.canAdmit(mixedSplitPage, 0));
+  tiny.onStarted(mixedSplitPage);
   BOOST_CHECK(!tiny.canAdmit(earlyPage, 1));
-  tiny.onFinished(outputPage);
-  tiny.onFinished(outputPage);  // saturating floor at 0
+  tiny.onFinished(mixedSplitPage);
+  tiny.onFinished(mixedSplitPage);  // saturating floor at 0
   BOOST_CHECK_EQUAL(tiny.inFlightBytes(), 0u);
 
   // Overflow protection for extreme metadata dimensions.
-  const uint64_t saturated = Budget::estimatePageBytes(QSize(2000000000, 2000000000), true);
+  const uint64_t saturated = Budget::estimatePageBytes(
+      Profile{QSize(2000000000, 2000000000), Dpi(100, 100), Dpi(1200, 1200), false, true, true});
   BOOST_CHECK_EQUAL(saturated, std::numeric_limits<uint64_t>::max());
 }
 

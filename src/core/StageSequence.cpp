@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cassert>
+#include <cmath>
 #include <condition_variable>
 #include <exception>
 #include <limits>
@@ -309,8 +310,21 @@ void startAvailableTasks(PassState& state) {
     }
     // The pages that only exist after the split get their start values in the second pass;
     // in the output pass all pages have their parameters.
-    const uint64_t estimatedBytes
-        = StageSequence::BatchMemoryBudget::estimatePageBytes(page.metadata().size(), state.memoryBudget.outputPass());
+    StageSequence::BatchMemoryBudget::PageMemoryProfile memProfile;
+    memProfile.sourceSize = page.metadata().size();
+    memProfile.sourceDpi = page.metadata().dpi();
+    memProfile.splitSubPage = (page.id().subPage() != PageId::SINGLE_PAGE);
+    memProfile.outputPass = state.memoryBudget.outputPass();
+    if (memProfile.outputPass) {
+      const output::Filter::PageSettingsSummary outputSummary
+          = state.stages.outputFilter()->pageSettingsSummary(page.id());
+      memProfile.outputDpi = outputSummary.options.dpi;
+      const output::ColorParams& colorParams = outputSummary.options.colorParams;
+      const bool bwOnly = (colorParams.colorMode() == output::BLACK_AND_WHITE)
+                          && !colorParams.blackWhiteOptions().segmenter().enabled;
+      memProfile.colorOrMixedOutput = !bwOnly;
+    }
+    const uint64_t estimatedBytes = StageSequence::BatchMemoryBudget::estimatePageBytes(memProfile);
     if (!state.memoryBudget.canAdmit(estimatedBytes, state.running)) {
       break;
     }
@@ -431,20 +445,52 @@ bool StageSequence::processPass(const PageView view,
 }
 
 StageSequence::BatchMemoryBudget::BatchMemoryBudget(const uint64_t availableBytes, const bool outputPass)
-    : m_budgetBytes((availableBytes / 10u) * 6u + ((availableBytes % 10u) * 6u) / 10u), m_outputPass(outputPass) {}
+    : m_budgetBytes((availableBytes / 4u) * 3u + ((availableBytes % 4u) * 3u) / 4u), m_outputPass(outputPass) {}
 
-uint64_t StageSequence::BatchMemoryBudget::estimatePageBytes(const QSize& imageSize, const bool outputPass) {
-  if (!imageSize.isValid() || imageSize.isEmpty()) {
+uint64_t StageSequence::BatchMemoryBudget::estimatePageBytes(const PageMemoryProfile& profile) {
+  if (!profile.sourceSize.isValid() || profile.sourceSize.isEmpty()) {
     return 0;
   }
-  const uint64_t pixels = static_cast<uint64_t>(imageSize.width()) * static_cast<uint64_t>(imageSize.height());
-  // Conservative working-set estimate: ~6 full RGB32 frames for Output (source, normalized,
-  // dewarped, masks, output), ~3 frames for earlier mostly-grayscale/downscaled passes.
-  const uint64_t bytesPerPixel = outputPass ? 24u : 12u;
-  if (pixels > std::numeric_limits<uint64_t>::max() / bytesPerPixel) {
-    return std::numeric_limits<uint64_t>::max();
+  constexpr uint64_t kMax = std::numeric_limits<uint64_t>::max();
+  auto saturatingMul = [](const uint64_t a, const uint64_t b) -> uint64_t {
+    if ((a == 0) || (b == 0)) {
+      return 0;
+    }
+    return (a > kMax / b) ? kMax : (a * b);
+  };
+  auto saturatingAdd = [](const uint64_t a, const uint64_t b) -> uint64_t { return (a > kMax - b) ? kMax : (a + b); };
+
+  const uint64_t sourcePixels = saturatingMul(static_cast<uint64_t>(profile.sourceSize.width()),
+                                              static_cast<uint64_t>(profile.sourceSize.height()));
+  if (!profile.outputPass) {
+    // LoadFileTask decodes the full scan (RGB32 = 4 B/px) and FilterData holds grayscale (1 B/px)
+    // plus small downscaled working buffers (~1 B/px).
+    return saturatingMul(sourcePixels, 6u);
   }
-  return pixels * bytesPerPixel;
+
+  // Output holds the loaded source (RGB32 + gray = 5 B/px of the full scan) alongside
+  // output-resolution buffers for the page (half the spread when split into left/right sub-pages).
+  const uint64_t sourceBytes = saturatingMul(sourcePixels, 5u);
+  const uint64_t subPagePixels = profile.splitSubPage ? ((sourcePixels / 2u) + (sourcePixels % 2u)) : sourcePixels;
+  uint64_t outputPixels = subPagePixels;
+  if (!profile.sourceDpi.isNull() && !profile.outputDpi.isNull()) {
+    const double scaleX
+        = static_cast<double>(profile.outputDpi.horizontal()) / static_cast<double>(profile.sourceDpi.horizontal());
+    const double scaleY
+        = static_cast<double>(profile.outputDpi.vertical()) / static_cast<double>(profile.sourceDpi.vertical());
+    const double scaled = std::ceil(static_cast<double>(subPagePixels) * scaleX * scaleY);
+    if (!std::isfinite(scaled) || (scaled >= static_cast<double>(kMax))) {
+      outputPixels = kMax;
+    } else if (scaled <= 0.0) {
+      outputPixels = 0;
+    } else {
+      outputPixels = static_cast<uint64_t>(scaled);
+    }
+  }
+  // BW output peaks around gray + normalized + SavGol + binary masks (~4 B/px of output pixels).
+  // Color, grayscale, mixed, and color-segmented BW hold full RGB32 transforms + masks (~9 B/px).
+  const uint64_t outputBytesPerPixel = profile.colorOrMixedOutput ? 9u : 4u;
+  return saturatingAdd(sourceBytes, saturatingMul(outputPixels, outputBytesPerPixel));
 }
 
 bool StageSequence::BatchMemoryBudget::canAdmit(const uint64_t nextPageBytes, const int runningCount) const {

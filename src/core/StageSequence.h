@@ -14,6 +14,7 @@
 
 #include "AbstractFilter.h"
 #include "BackgroundTask.h"
+#include "Dpi.h"
 #include "ExportPage.h"
 #include "NonCopyable.h"
 #include "PageId.h"
@@ -47,9 +48,18 @@ class StageSequence {
    */
   class BatchMemoryBudget {
    public:
+    struct PageMemoryProfile {
+      QSize sourceSize;
+      Dpi sourceDpi;
+      Dpi outputDpi;
+      bool splitSubPage = false;
+      bool outputPass = false;
+      bool colorOrMixedOutput = true;
+    };
+
     BatchMemoryBudget(uint64_t availableBytes, bool outputPass);
 
-    static uint64_t estimatePageBytes(const QSize& imageSize, bool outputPass);
+    static uint64_t estimatePageBytes(const PageMemoryProfile& profile);
 
     uint64_t budgetBytes() const { return m_budgetBytes; }
 
