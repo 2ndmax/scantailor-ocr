@@ -102,9 +102,7 @@ void forEachWindow(const LocalWindow& window, const int w, const int h, Visit vi
 class GrayLevelSums {
  public:
   GrayLevelSums(const LocalWindow& window, const int width, const int height)
-      : m_sums(window.largestArea(width, height) > MAX_AREA_FOR_32_BITS
-                   ? Sums(std::in_place_type<IntegralImage<uint64_t>>, width, height)
-                   : Sums(std::in_place_type<IntegralImage<uint32_t>>, width, height)) {}
+      : m_sums(makeSums(window, width, height)) {}
 
   void pushRow(const uint8_t* grayLine) {
     std::visit([grayLine](auto& sums) { sums.pushRow([grayLine](const int x) -> uint32_t { return grayLine[x]; }); },
@@ -117,6 +115,14 @@ class GrayLevelSums {
 
  private:
   using Sums = std::variant<IntegralImage<uint32_t>, IntegralImage<uint64_t>>;
+
+  static Sums makeSums(const LocalWindow& window, const int width, const int height) {
+    if (window.largestArea(width, height) > MAX_AREA_FOR_32_BITS) {
+      return Sums(std::in_place_type<IntegralImage<uint64_t>>, width, height);
+    }
+    return Sums(std::in_place_type<IntegralImage<uint32_t>>, width, height);
+  }
+
   Sums m_sums;
 };
 }  // namespace local_window_detail
