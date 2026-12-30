@@ -288,6 +288,208 @@ BOOST_AUTO_TEST_CASE(test_nick_mixed_contrast_clamps_only_negative_radicand) {
   }
 }
 
+namespace {
+// Independent reference for binarizeMultiScale preserving exact intermediate float
+// operations, row-major overlapping in-place block updates, rounding, and clamping.
+BinaryImage referenceMultiScale(const GrayImage& src, int windowSize, double k, int delta, bool inPlace = true) {
+  if (src.isNull()) {
+    return BinaryImage();
+  }
+  GrayImage map(src);
+  const int radius = std::max(1, windowSize / 2);
+  const int w = src.width();
+  const int h = src.height();
+  const int srcStride = src.stride();
+  const int mapStride = map.stride();
+
+  unsigned int whcp = (h + w) >> 1;
+  unsigned int blsz = 1;
+  unsigned int level = 0;
+  while (blsz < whcp) {
+    ++level;
+    blsz <<= 1;
+  }
+  blsz >>= 1;
+  unsigned int rsz = 1;
+  while ((static_cast<int>(rsz) < radius) && (level > 1)) {
+    --level;
+    rsz <<= 1;
+  }
+
+  unsigned int globalMin = map.data()[0];
+  unsigned int globalMax = globalMin;
+  for (int y = 0; y < h; ++y) {
+    const uint8_t* line = map.data() + static_cast<size_t>(y) * mapStride;
+    for (int x = 0; x < w; ++x) {
+      const unsigned int px = line[x];
+      globalMin = std::min(globalMin, px);
+      globalMax = std::max(globalMax, px);
+    }
+  }
+  float initMean = static_cast<float>(globalMax + globalMin);
+  initMean *= 0.5f;
+  initMean += 0.5f;
+  map.fill(static_cast<uint8_t>(static_cast<unsigned int>(initMean)));
+
+  const float coef = static_cast<float>(k);
+  const float sensitivity = (coef < 0.0f) ? -coef : coef;
+  const float sensdiv = sensitivity + 1.0f;
+  const float senspos = (coef < 0.0f) ? (sensitivity / sensdiv) : (1.0f / sensdiv);
+  const float sensinv = (coef < 0.0f) ? (1.0f / sensdiv) : (sensitivity / sensdiv);
+
+  const uint8_t* const srcData = src.data();
+  for (unsigned int l = 0; l < level; ++l) {
+    const GrayImage levelSnapshot = inPlace ? GrayImage() : map;
+    const uint8_t* const readBase = inPlace ? map.data() : levelSnapshot.data();
+    const int readStride = inPlace ? mapStride : levelSnapshot.stride();
+    const unsigned int cnth = (h + blsz - 1) / blsz;
+    const unsigned int cntw = (w + blsz - 1) / blsz;
+    const unsigned int maskover = static_cast<unsigned int>(1.5f * static_cast<float>(blsz));
+    for (unsigned int i = 0; i < cnth; ++i) {
+      const int y0 = static_cast<int>(i * blsz);
+      const int y1 = std::min(h, static_cast<int>(y0 + maskover));
+      for (unsigned int j = 0; j < cntw; ++j) {
+        const int x0 = static_cast<int>(j * blsz);
+        const int x1 = std::min(w, static_cast<int>(x0 + maskover));
+        unsigned int blkMin = srcData[static_cast<size_t>(y0) * srcStride + x0];
+        unsigned int blkMax = blkMin;
+        for (int y = y0; y < y1; ++y) {
+          for (int x = x0; x < x1; ++x) {
+            const unsigned int px = srcData[static_cast<size_t>(y) * srcStride + x];
+            blkMin = std::min(blkMin, px);
+            blkMax = std::max(blkMax, px);
+          }
+        }
+        float blkMean = static_cast<float>(blkMax + blkMin);
+        blkMean *= 0.5f;
+        blkMean *= sensinv;
+        for (int y = y0; y < y1; ++y) {
+          for (int x = x0; x < x1; ++x) {
+            float val = static_cast<float>(readBase[static_cast<size_t>(y) * readStride + x]);
+            val *= senspos;
+            val += blkMean;
+            val += 0.5f;
+            val = (val < 0.0f) ? 0.0f : ((val < 255.0f) ? val : 255.0f);
+            map.data()[static_cast<size_t>(y) * mapStride + x] = static_cast<uint8_t>(val);
+          }
+        }
+      }
+    }
+    blsz >>= 1;
+  }
+
+  BinaryImage out(w, h, WHITE);
+  for (int y = 0; y < h; ++y) {
+    const uint8_t* srcLine = srcData + static_cast<size_t>(y) * srcStride;
+    const uint8_t* mapLine = map.data() + static_cast<size_t>(y) * mapStride;
+    for (int x = 0; x < w; ++x) {
+      if (srcLine[x] < static_cast<int>(mapLine[x]) + delta) {
+        out.setPixel(x, y, BLACK);
+      }
+    }
+  }
+  return out;
+}
+}  // namespace
+
+BOOST_AUTO_TEST_CASE(test_multiscale_matches_reference_across_scales_coeffs_and_overlaps) {
+  constexpr int width = 97;
+  constexpr int height = 73;
+  GrayImage page(QSize(width, height));
+  for (int y = 0; y < height; ++y) {
+    uint8_t* line = page.data() + static_cast<size_t>(y) * page.stride();
+    for (int x = 0; x < width; ++x) {
+      int val = 180 - (90 * x) / width + (50 * y) / height;
+      if ((x >= 12) && (x < 36) && (y >= 10) && (y < 32)) {
+        val = ((x + y) % 5 == 0) ? 10 : 245;
+      } else if ((x >= 52) && (x < 84) && (y >= 34) && (y < 66)) {
+        val = ((x % 7) < 2) ? 20 : 120;
+      } else if ((x % 13) == 4 && (y >= 8) && (y < 65)) {
+        val = 55;
+      }
+      line[x] = static_cast<uint8_t>(std::clamp(val, 0, 255));
+    }
+  }
+  page.data()[0] = 0;
+  page.data()[static_cast<size_t>(height - 1) * page.stride() + (width - 1)] = 255;
+
+  const std::vector<int> windowSizes = {1, 2, 3, 8, 16, 40, 400};
+  const std::vector<double> coeffs = {-2.0, -0.75, -0.2, 0.0, 0.2, 0.8, 2.5};
+  const std::vector<int> deltas = {-15, 0, 15};
+
+  int posVsNegDiffs = 0;
+  for (const int ws : windowSizes) {
+    for (const double k : coeffs) {
+      for (const int delta : deltas) {
+        BOOST_TEST_CONTEXT("windowSize=" << ws << ", k=" << k << ", delta=" << delta) {
+          const BinaryImage expected = referenceMultiScale(page, ws, k, delta);
+          const BinaryImage actual = binarizeMultiScale(page, ws, k, delta);
+          BOOST_CHECK(actual == expected);
+        }
+      }
+    }
+    if (binarizeMultiScale(page, ws, 0.2, 0) != binarizeMultiScale(page, ws, -0.2, 0)) {
+      ++posVsNegDiffs;
+    }
+  }
+  BOOST_CHECK_GT(posVsNegDiffs, 0);
+
+  // Confirm that the overlapping in-place update order actually changes the output compared
+  // with a snapshot-based out-of-place level pass, so this test genuinely protects that invariant.
+  GrayImage quad(QSize(64, 64));
+  for (int y = 0; y < 64; ++y) {
+    uint8_t* line = quad.data() + static_cast<size_t>(y) * quad.stride();
+    for (int x = 0; x < 64; ++x) {
+      const bool left = x < 32;
+      const bool top = y < 32;
+      if (top && left) {
+        line[x] = 20;
+      } else if (top && !left) {
+        line[x] = 140;
+      } else if (!top && left) {
+        line[x] = 100;
+      } else {
+        line[x] = 240;
+      }
+    }
+  }
+  bool overlapOrderMatters = false;
+  for (const double k : {-0.5, 0.2, 0.8}) {
+    for (const int ws : {4, 8, 16}) {
+      const BinaryImage inPlaceRef = referenceMultiScale(quad, ws, k, 0, true);
+      const BinaryImage snapshotRef = referenceMultiScale(quad, ws, k, 0, false);
+      const BinaryImage actual = binarizeMultiScale(quad, ws, k, 0);
+      BOOST_CHECK(actual == inPlaceRef);
+      if (inPlaceRef != snapshotRef) {
+        overlapOrderMatters = true;
+      }
+    }
+  }
+  BOOST_CHECK(overlapOrderMatters);
+}
+
+BOOST_AUTO_TEST_CASE(test_multiscale_handles_null_and_tiny_images) {
+  BOOST_CHECK(binarizeMultiScale(GrayImage(), 40, 0.2, 0).isNull());
+
+  const std::vector<QSize> sizes = {QSize(1, 1), QSize(2, 1), QSize(1, 2), QSize(2, 2), QSize(3, 5)};
+  for (const QSize& size : sizes) {
+    GrayImage img(size);
+    for (int y = 0; y < size.height(); ++y) {
+      uint8_t* line = img.data() + static_cast<size_t>(y) * img.stride();
+      for (int x = 0; x < size.width(); ++x) {
+        line[x] = static_cast<uint8_t>((x * 73 + y * 131 + 29) & 0xff);
+      }
+    }
+    for (const int ws : {1, 2, 10}) {
+      for (const double k : {-0.5, 0.2}) {
+        BOOST_TEST_CONTEXT("size=" << size.width() << "x" << size.height() << ", ws=" << ws << ", k=" << k) {
+          BOOST_CHECK(binarizeMultiScale(img, ws, k, 0) == referenceMultiScale(img, ws, k, 0));
+        }
+      }
+    }
+  }
+}
+
 BOOST_AUTO_TEST_SUITE_END()
 }  // namespace tests
 }  // namespace imageproc

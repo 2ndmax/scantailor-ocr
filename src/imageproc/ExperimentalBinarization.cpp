@@ -169,6 +169,129 @@ void grayBGtoMap(GrayImage const& src, GrayImage& background, float const q, flo
   }
 }
 
+struct MScaleSchedule {
+  unsigned int levels;
+  unsigned int initialBlockSize;
+};
+
+MScaleSchedule computeMScaleSchedule(int const width, int const height, int const radius) {
+  unsigned int const whcp = (height + width) >> 1;
+  unsigned int blockSize = 1;
+  unsigned int levels = 0;
+  while (blockSize < whcp) {
+    ++levels;
+    blockSize <<= 1;
+  }
+  blockSize >>= 1;
+  unsigned int rsz = 1;
+  while ((static_cast<int>(rsz) < radius) && (levels > 1)) {
+    --levels;
+    rsz <<= 1;
+  }
+  return {levels, blockSize};
+}
+
+struct MScaleWeights {
+  float prevWeight;
+  float blockWeight;
+};
+
+MScaleWeights computeMScaleWeights(float const coef) {
+  if (coef < 0.0f) {
+    float const sensitivity = -coef;
+    float const sensdiv = sensitivity + 1.0f;
+    return {sensitivity / sensdiv, 1.0f / sensdiv};
+  }
+  float const sensitivity = coef;
+  float const sensdiv = sensitivity + 1.0f;
+  return {1.0f / sensdiv, sensitivity / sensdiv};
+}
+
+struct GrayMinMax {
+  unsigned int minVal;
+  unsigned int maxVal;
+};
+
+GrayMinMax findGrayMinMax(uint8_t const* const data,
+                          int const stride,
+                          int const x0,
+                          int const y0,
+                          int const x1,
+                          int const y1) {
+  uint8_t const* line = data + static_cast<size_t>(y0) * stride;
+  unsigned int minVal = line[x0];
+  unsigned int maxVal = minVal;
+  for (int y = y0; y < y1; ++y) {
+    for (int x = x0; x < x1; ++x) {
+      unsigned int const px = line[x];
+      if (px < minVal) {
+        minVal = px;
+      }
+      if (px > maxVal) {
+        maxVal = px;
+      }
+    }
+    line += stride;
+  }
+  return {minVal, maxVal};
+}
+
+void blendMScaleBlockInPlace(uint8_t* const grayData,
+                             int const grayStride,
+                             int const x0,
+                             int const y0,
+                             int const x1,
+                             int const y1,
+                             float const prevWeight,
+                             float const scaledMidrange) {
+  uint8_t* line = grayData + static_cast<size_t>(y0) * grayStride;
+  for (int y = y0; y < y1; ++y) {
+    for (int x = x0; x < x1; ++x) {
+      float imt = line[x];
+      imt *= prevWeight;
+      imt += scaledMidrange;
+      imt += 0.5f;
+      imt = (imt < 0.0f) ? 0.0f : ((imt < 255.0f) ? imt : 255.0f);
+      line[x] = static_cast<uint8_t>(imt);
+    }
+    line += grayStride;
+  }
+}
+
+void applyMScaleLevel(GrayImage const& src,
+                      GrayImage& gray,
+                      unsigned int const blockSize,
+                      MScaleWeights const& weights) {
+  constexpr float kOverlap = 1.5f;
+  int const w = src.width();
+  int const h = src.height();
+  int const srcStride = src.stride();
+  int const grayStride = gray.stride();
+  uint8_t const* const srcData = src.data();
+  uint8_t* const grayData = gray.data();
+
+  unsigned int const cnth = (h + blockSize - 1) / blockSize;
+  unsigned int const cntw = (w + blockSize - 1) / blockSize;
+  unsigned int const maskover = static_cast<unsigned int>(kOverlap * static_cast<float>(blockSize));
+
+  // Blocks overlap by 50% and update gray in-place in row-major order, matching
+  // ScanTailor Experimental so overlap strips blend sequentially across neighbors.
+  for (unsigned int i = 0; i < cnth; ++i) {
+    int const y0 = static_cast<int>(i * blockSize);
+    int const y1 = std::min(h, static_cast<int>(y0 + maskover));
+    for (unsigned int j = 0; j < cntw; ++j) {
+      int const x0 = static_cast<int>(j * blockSize);
+      int const x1 = std::min(w, static_cast<int>(x0 + maskover));
+
+      GrayMinMax const range = findGrayMinMax(srcData, srcStride, x0, y0, x1, y1);
+      float scaledMidrange = static_cast<float>(range.maxVal + range.minVal);
+      scaledMidrange *= 0.5f;
+      scaledMidrange *= weights.blockWeight;
+      blendMScaleBlockInPlace(grayData, grayStride, x0, y0, x1, y1, weights.prevWeight, scaledMidrange);
+    }
+  }
+}
+
 GrayImage grayMScaleMap(GrayImage const& src, int const radius, float const coef) {
   if (src.isNull()) {
     return GrayImage();
@@ -183,117 +306,19 @@ GrayImage grayMScaleMap(GrayImage const& src, int const radius, float const coef
 
   int const w = src.width();
   int const h = src.height();
-  int const src_stride = src.stride();
-  int const gray_stride = gray.stride();
+  MScaleSchedule const schedule = computeMScaleSchedule(w, h, radius);
 
-  unsigned int whcp, l, i, j, blsz, rsz;
-  float immean, imt, kover, sensitivity, sensdiv, senspos, sensinv;
-  unsigned int pim, immin, immax, cnth, cntw, level = 0;
-  unsigned int maskbl, maskover, tim;
+  GrayMinMax const globalRange = findGrayMinMax(gray.data(), gray.stride(), 0, 0, w, h);
+  float initMean = static_cast<float>(globalRange.maxVal + globalRange.minVal);
+  initMean *= 0.5f;
+  initMean += 0.5f;
+  gray.fill(static_cast<uint8_t>(static_cast<unsigned int>(initMean)));
 
-  whcp = (h + w) >> 1;
-  blsz = 1;
-  while (blsz < whcp) {
-    level++;
-    blsz <<= 1;
-  }
-  blsz >>= 1;
-  rsz = 1;
-  while (((int) rsz < radius) && (level > 1)) {
-    level--;
-    rsz <<= 1;
-  }
-
-  unsigned char* gray_line = gray.data();
-  immin = gray_line[0];
-  immax = immin;
-  for (int y = 0; y < h; y++) {
-    for (int x = 0; x < w; x++) {
-      pim = gray_line[x];
-      if (pim < immin) {
-        immin = pim;
-      }
-      if (pim > immax) {
-        immax = pim;
-      }
-    }
-    gray_line += gray_stride;
-  }
-  immean = (float) (immax + immin);
-  immean *= 0.5f;
-  immean += 0.5f;
-  tim = (unsigned int) immean;
-
-  gray_line = gray.data();
-  for (int y = 0; y < h; y++) {
-    for (int x = 0; x < w; x++) {
-      gray_line[x] = static_cast<unsigned char>(tim);
-    }
-    gray_line += gray_stride;
-  }
-
-  kover = 1.5f;
-
-  if (coef < 0.0f) {
-    sensitivity = -coef;
-    sensdiv = sensitivity;
-    sensdiv += 1.0f;
-    sensinv = 1.0f / sensdiv;
-    senspos = sensitivity / sensdiv;
-  } else {
-    sensitivity = coef;
-    sensdiv = sensitivity;
-    sensdiv += 1.0f;
-    senspos = 1.0f / sensdiv;
-    sensinv = sensitivity / sensdiv;
-  }
-
-  unsigned char const* src_line = src.data();
-  gray_line = gray.data();
-  for (l = 0; l < level; l++) {
-    cnth = (h + blsz - 1) / blsz;
-    cntw = (w + blsz - 1) / blsz;
-    maskbl = blsz;
-    maskover = static_cast<unsigned int>(kover * static_cast<float>(maskbl));
-    for (i = 0; i < cnth; i++) {
-      int y0 = i * maskbl;
-      int y1 = y0 + maskover;
-      y1 = (y1 < h) ? y1 : h;
-      for (j = 0; j < cntw; j++) {
-        int x0 = j * maskbl;
-        int x1 = x0 + maskover;
-        x1 = (x1 < w) ? x1 : w;
-
-        immin = src_line[static_cast<size_t>(y0) * src_stride + x0];
-        immax = immin;
-        for (int y = y0; y < y1; y++) {
-          for (int x = x0; x < x1; x++) {
-            pim = src_line[static_cast<size_t>(y) * src_stride + x];
-            if (pim < immin) {
-              immin = pim;
-            }
-            if (pim > immax) {
-              immax = pim;
-            }
-          }
-        }
-        immean = (float) (immax + immin);
-        immean *= 0.5f;
-        immean *= sensinv;
-        for (int y = y0; y < y1; y++) {
-          for (int x = x0; x < x1; x++) {
-            const size_t grayIdx = static_cast<size_t>(y) * gray_stride + x;
-            imt = gray_line[grayIdx];
-            imt *= senspos;
-            imt += immean;
-            imt += 0.5f;
-            imt = (imt < 0.0f) ? 0.0f : ((imt < 255.0f) ? imt : 255.0f);
-            gray_line[grayIdx] = (unsigned char) imt;
-          }
-        }
-      }
-    }
-    blsz >>= 1;
+  MScaleWeights const weights = computeMScaleWeights(coef);
+  unsigned int blockSize = schedule.initialBlockSize;
+  for (unsigned int l = 0; l < schedule.levels; ++l) {
+    applyMScaleLevel(src, gray, blockSize, weights);
+    blockSize >>= 1;
   }
 
   return gray;
