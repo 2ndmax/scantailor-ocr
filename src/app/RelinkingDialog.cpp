@@ -16,8 +16,8 @@
 
 namespace {
 /**
- * RelinkablePath::normalize() turns a drive root into "E:", which Qt takes for a path relative
- * to the current folder of that drive. This adds the slash back for checks with QDir and QFileInfo.
+ * Walking up to a drive root can leave "E:", which Qt takes for a path relative
+ * to the current folder of that drive. Restore the slash for QDir and QFileInfo.
  */
 QString withRootSlash(const QString& path) {
   return path.endsWith(QChar(':')) ? path + QChar('/') : path;
@@ -174,8 +174,8 @@ void RelinkingDialog::refreshNodePath() {
   m_nodePath = index.data(RelinkingModel::PathRole).toString();
   m_nodeType = index.data(RelinkingModel::TypeRole).toInt();
   ui.nodePathLine->setText(RelinkingModel::toDisplayPath(m_nodePath));
-  ui.nodePathLine->setEnabled(true);
-  ui.locateBtn->setEnabled(true);
+  ui.nodePathLine->setEnabled(!m_nodePath.isEmpty());
+  ui.locateBtn->setEnabled(!m_nodePath.isEmpty());
   refreshNodeStatus();
 }
 

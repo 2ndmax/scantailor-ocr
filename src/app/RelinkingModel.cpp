@@ -160,7 +160,7 @@ QVariant RelinkingModel::data(const QModelIndex& index, const int role) const {
         return (group.status == Missing) || (missingCountInGroup(group) > 0);
       case Qt::DisplayRole:
         if (index.column() == 0) {
-          return toDisplayPath(group.dir);
+          return group.dir.isEmpty() ? QStringLiteral(".") : toDisplayPath(group.dir);
         }
         if (m_groups.size() <= 1) {
           return QVariant();
@@ -169,7 +169,7 @@ QVariant RelinkingModel::data(const QModelIndex& index, const int role) const {
             .arg(missingCountInGroup(group))
             .arg(static_cast<int>(group.items.size()));
       case Qt::ToolTipRole:
-        return toDisplayPath(group.dir);
+        return group.dir.isEmpty() ? QStringLiteral(".") : toDisplayPath(group.dir);
       case Qt::DecorationRole:
         if (index.column() == 0) {
           return stateIcon(groupState(group));
@@ -200,10 +200,8 @@ QVariant RelinkingModel::data(const QModelIndex& index, const int role) const {
     case Qt::DisplayRole:
       if (index.column() == 0) {
         // A file relinked on its own may have left the folder of its node.
-        if (parentDir(fileItem.path) == group.dir) {
-          return fileItem.path.mid(group.dir.length() + 1);
-        }
-        return toDisplayPath(fileItem.path);
+        return parentDir(fileItem.path) == group.dir ? fileItem.path.mid(fileItem.path.lastIndexOf(QChar('/')) + 1)
+                                                     : toDisplayPath(fileItem.path);
       }
       break;
     case Qt::ToolTipRole:
@@ -384,7 +382,14 @@ QString RelinkingModel::toDisplayPath(const QString& path) {
 }
 
 QString RelinkingModel::parentDir(const QString& path) {
-  return path.left(path.lastIndexOf(QChar('/')));
+  const auto slash = path.lastIndexOf(QChar('/'));
+  if (slash < 0) {
+    return {};
+  }
+  if (slash == 0 || (slash == 2 && path[1] == QChar(':'))) {
+    return path.left(slash + 1);
+  }
+  return path.left(slash);
 }
 
 QModelIndex RelinkingModel::groupIndex(const int group, const int column) const {
@@ -445,6 +450,11 @@ void RelinkingModel::requestItemStatusUpdate(const int item) {
 
 void RelinkingModel::requestGroupStatusUpdate(const int group) {
   Group& gr = m_groups[group];
+  if (gr.dir.isEmpty()) {
+    // Bare file names have no directory prefix to look up or replace.
+    gr.status = Exists;
+    return;
+  }
   gr.status = StatusUpdatePending;
   m_statusUpdateThread->requestStatusUpdate(gr.dir, groupTarget(group));
 }

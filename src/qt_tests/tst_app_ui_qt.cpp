@@ -589,6 +589,34 @@ void TestAppUiQt::testRelinkingModelTreePrefixReplaceAndMergeRejection() {
   }
 }
 
+void TestAppUiQt::testRelinkingRootAndBareNames_data() {
+  QTest::addColumn<QString>("directory");
+  QTest::newRow("posix-root") << QStringLiteral("/");
+  QTest::newRow("drive-root") << QStringLiteral("C:/");
+  QTest::newRow("bare-name") << QString();
+  QTest::newRow("subdirectory") << QStringLiteral("scans");
+}
+
+void TestAppUiQt::testRelinkingRootAndBareNames() {
+  QFETCH(QString, directory);
+  const QString name = QStringLiteral("page.tif");
+  QString path = directory;
+  if (!path.isEmpty() && !path.endsWith(QChar('/'))) {
+    path += QChar('/');
+  }
+  path += name;
+  RelinkingModel model;
+  model.addPath(RelinkablePath(path, RelinkablePath::File));
+  const QModelIndex group = model.index(0, 0);
+  const QModelIndex file = model.index(0, 0, group);
+  QCOMPARE(file.data().toString(), name);
+  QCOMPARE(file.data(RelinkingModel::PathRole).toString(), path);
+  QCOMPARE(group.data(RelinkingModel::PathRole).toString(), directory);
+  const QString display = directory.isEmpty() ? QStringLiteral(".") : RelinkingModel::toDisplayPath(directory);
+  QCOMPARE(group.data().toString(), display);
+  QCOMPARE(group.data(Qt::ToolTipRole).toString(), display);
+}
+
 void TestAppUiQt::testRelinkingKeepsDirectoryPrefixesAcrossSignals() {
   QTemporaryDir dir;
   QVERIFY(dir.isValid());
