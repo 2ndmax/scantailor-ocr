@@ -7,6 +7,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <map>
+#include <optional>
 #include <set>
 
 #include "Dpi.h"
@@ -15,8 +17,6 @@
 #include "OrientationDetector.h"
 #include "OrthogonalRotation.h"
 #include "Settings.h"
-
-#include <map>
 
 namespace fix_orientation {
 
@@ -102,6 +102,171 @@ Dpi effectiveDpi(const Dpi& metadataDpi, const QImage& image) {
   return Dpi(300, 300);
 }
 
+int findSameParityNeighborAngle(const std::vector<OrientationDetection::Detection>& scans, int startIndex, int step) {
+  const int n = static_cast<int>(scans.size());
+  for (int j = startIndex + step; j >= 0 && j < n; j += step) {
+    if (scans[j].decided) {
+      return scans[j].angle;
+    }
+  }
+  return -1;
+}
+
+struct PageScan {
+  bool processed = false;
+  bool failed = false;
+  OrientationDetector::Result detection;
+  QSize imageSize;
+};
+
+std::set<ImageId> collectSelectedImages(const std::set<PageId>& selection) {
+  // Selection is matched by image, so a page selected in the page view (left or
+  // right half of a double page) still selects its whole image.
+  std::set<ImageId> selectedImages;
+  for (const PageId& id : selection) {
+    selectedImages.insert(id.imageId());
+  }
+  return selectedImages;
+}
+
+std::optional<std::vector<PageScan>> detectPages(const std::vector<PageInfo>& pages,
+                                                 const std::set<ImageId>& selectedImages,
+                                                 bool bookRule,
+                                                 const TaskStatus& status,
+                                                 const std::function<bool(int)>& progress) {
+  const int total = static_cast<int>(pages.size());
+  std::vector<PageScan> scans(total);
+
+  for (int i = 0; i < total; ++i) {
+    status.throwIfCancelled();
+    if (progress && !progress(i)) {
+      return std::nullopt;
+    }
+
+    const PageInfo& page = pages[i];
+    if (!bookRule && selectedImages.count(page.imageId()) == 0) {
+      continue;
+    }
+
+    PageScan& scan = scans[i];
+    scan.processed = true;
+
+    QImage image = ImageLoader::load(page.imageId());
+    if (image.isNull()) {
+      scan.failed = true;
+      continue;
+    }
+
+    scan.detection = OrientationDetector::detect(image, effectiveDpi(page.metadata().dpi(), image));
+    scan.imageSize = image.size();
+  }
+
+  status.throwIfCancelled();
+  if (progress && !progress(total)) {
+    return std::nullopt;
+  }
+
+  return scans;
+}
+
+std::vector<OrientationDetection::Detection> buildBookRuleInputs(const std::vector<PageInfo>& pages,
+                                                                 const std::vector<PageScan>& scans) {
+  std::vector<OrientationDetection::Detection> detections(scans.size());
+  for (size_t i = 0; i < scans.size(); ++i) {
+    if (!scans[i].processed) {
+      // In book mode all pages are processed, but guard anyway.
+      continue;
+    }
+    const bool failed = scans[i].failed;
+    detections[i].decided = !failed && scans[i].detection.decided;
+    detections[i].angle = failed ? 0 : scans[i].detection.angle;
+    // Need sizes for all pages, including failed ones, from metadata.
+    const QSize size = failed ? pages[i].metadata().size() : scans[i].imageSize;
+    detections[i].width = size.width();
+    detections[i].height = size.height();
+  }
+  return detections;
+}
+
+std::vector<OrientationDetection::PageResult> resolveWithBookRule(const std::vector<PageInfo>& pages,
+                                                                  const std::vector<PageScan>& scans) {
+  const std::vector<OrientationDetection::Detection> detections = buildBookRuleInputs(pages, scans);
+  const std::vector<OrientationDetection::BookDecision> decisions = OrientationDetection::applyBookRule(detections);
+
+  std::vector<OrientationDetection::PageResult> resolved(scans.size());
+  for (size_t i = 0; i < scans.size(); ++i) {
+    if (!scans[i].processed) {
+      continue;
+    }
+    if (scans[i].failed) {
+      resolved[i] = {OrientationDetection::PageResult::FAILED, 0};
+      continue;
+    }
+    switch (decisions[i].source) {
+      case OrientationDetection::BookDecision::DETECTED:
+        resolved[i] = {OrientationDetection::PageResult::DETECTED, decisions[i].angle};
+        break;
+      case OrientationDetection::BookDecision::BOOK_RULE:
+        resolved[i] = {OrientationDetection::PageResult::BOOK_RULE, decisions[i].angle};
+        break;
+      default:
+        resolved[i] = {OrientationDetection::PageResult::UNDECIDED, 0};
+        break;
+    }
+  }
+  return resolved;
+}
+
+std::vector<OrientationDetection::PageResult> resolveDirect(const std::vector<PageScan>& scans) {
+  std::vector<OrientationDetection::PageResult> resolved(scans.size());
+  for (size_t i = 0; i < scans.size(); ++i) {
+    if (!scans[i].processed) {
+      continue;
+    }
+    if (scans[i].failed) {
+      resolved[i] = {OrientationDetection::PageResult::FAILED, 0};
+    } else if (scans[i].detection.decided) {
+      resolved[i] = {OrientationDetection::PageResult::DETECTED, scans[i].detection.angle};
+    } else {
+      resolved[i] = {OrientationDetection::PageResult::UNDECIDED, 0};
+    }
+  }
+  return resolved;
+}
+
+bool hasResolvedAngle(OrientationDetection::PageResult::Status status) {
+  return status == OrientationDetection::PageResult::DETECTED || status == OrientationDetection::PageResult::BOOK_RULE;
+}
+
+void recordPageStatus(OrientationDetection::Result& result, OrientationDetection::PageResult::Status status) {
+  switch (status) {
+    case OrientationDetection::PageResult::DETECTED:
+      ++result.detected;
+      break;
+    case OrientationDetection::PageResult::BOOK_RULE:
+      ++result.bookRule;
+      break;
+    case OrientationDetection::PageResult::UNDECIDED:
+      ++result.undecided;
+      break;
+    case OrientationDetection::PageResult::FAILED:
+      ++result.failed;
+      break;
+  }
+}
+
+bool applyRotationIfSelected(const std::shared_ptr<Settings>& settings,
+                             const std::set<ImageId>& selectedImages,
+                             const PageInfo& page,
+                             const OrientationDetection::PageResult& pageResult) {
+  if (!settings || !hasResolvedAngle(pageResult.status) || selectedImages.count(page.imageId()) == 0) {
+    return false;
+  }
+  const int stored = settings->getRotationFor(page.imageId()).toDegrees();
+  settings->applyRotation(page.imageId(), OrthogonalRotation(pageResult.angle));
+  return stored != pageResult.angle;
+}
+
 }  // namespace
 
 std::vector<OrientationDetection::BookDecision> OrientationDetection::applyBookRule(
@@ -131,20 +296,8 @@ std::vector<OrientationDetection::BookDecision> OrientationDetection::applyBookR
       continue;
     }
 
-    int before = -1;
-    int after = -1;
-    for (int j = i - 2; j >= 0; j -= 2) {
-      if (scans[j].decided) {
-        before = scans[j].angle;
-        break;
-      }
-    }
-    for (int j = i + 2; j < n; j += 2) {
-      if (scans[j].decided) {
-        after = scans[j].angle;
-        break;
-      }
-    }
+    const int before = findSameParityNeighborAngle(scans, i, -2);
+    const int after = findSameParityNeighborAngle(scans, i, 2);
 
     if (before >= 0 && before == after) {
       out[i].decided = true;
@@ -169,169 +322,31 @@ OrientationDetection::Result OrientationDetection::run(const std::shared_ptr<Set
                                                        const TaskStatus& status,
                                                        const std::function<bool(int)>& progress,
                                                        const PageResultCallback& pageResult) {
+  const std::set<ImageId> selectedImages = collectSelectedImages(selection);
+  const std::optional<std::vector<PageScan>> scans = detectPages(pages, selectedImages, bookRule, status, progress);
+  if (!scans) {
+    Result cancelledResult;
+    cancelledResult.cancelled = true;
+    return cancelledResult;
+  }
+
+  const std::vector<PageResult> resolved = bookRule ? resolveWithBookRule(pages, *scans) : resolveDirect(*scans);
+
   Result result;
-  const int total = static_cast<int>(pages.size());
-
-  // Selection is matched by image, so a page selected in the page view (left or
-  // right half of a double page) still selects its whole image.
-  std::set<ImageId> selectedImages;
-  for (const PageId& id : selection) {
-    selectedImages.insert(id.imageId());
-  }
-
-  // Pass 1: detect.
-  std::vector<bool> processed(total, false);
-  std::vector<bool> failed(total, false);
-  std::vector<OrientationDetector::Result> dets(total);
-  std::vector<QSize> sizes(total);
-  bool cancelled = false;
-
-  for (int i = 0; i < total; ++i) {
-    status.throwIfCancelled();
-    if (progress && !progress(i)) {
-      cancelled = true;
-      break;
-    }
-    const PageInfo& page = pages[i];
-
-    bool shouldDetect = bookRule || (selectedImages.count(page.imageId()) > 0);
-    if (!shouldDetect) {
-      continue;
-    }
-    processed[i] = true;
-
-    QImage image = ImageLoader::load(page.imageId());
-    if (image.isNull()) {
-      failed[i] = true;
-      continue;
-    }
-
-    dets[i] = OrientationDetector::detect(image, effectiveDpi(page.metadata().dpi(), image));
-    sizes[i] = image.size();
-  }
-
-  if (!cancelled) {
-    status.throwIfCancelled();
-    if (progress && !progress(total)) {
-      cancelled = true;
-    }
-  }
-
-  if (cancelled) {
-    result.cancelled = true;
-    return result;
-  }
-
-  // Pass 2: book rule.
-  std::vector<PageResult::Status> origin(total, PageResult::UNDECIDED);
-  std::vector<int> angle(total, 0);
-
-  if (bookRule) {
-    std::vector<Detection> detections(total);
-    for (int i = 0; i < total; ++i) {
-      if (!processed[i]) {
-        // In book mode all are processed, but guard anyway.
-        continue;
-      }
-      detections[i].decided = !failed[i] && dets[i].decided;
-      detections[i].angle = failed[i] ? 0 : dets[i].angle;
-    }
-    // Need sizes for all pages, including failed.
-    for (int i = 0; i < total; ++i) {
-      if (!processed[i])
-        continue;
-      if (failed[i]) {
-        detections[i].width = pages[i].metadata().size().width();
-        detections[i].height = pages[i].metadata().size().height();
-      } else {
-        detections[i].width = sizes[i].width();
-        detections[i].height = sizes[i].height();
-      }
-    }
-
-    const std::vector<BookDecision> decisions = applyBookRule(detections);
-    for (int i = 0; i < total; ++i) {
-      if (!processed[i])
-        continue;
-      if (failed[i]) {
-        origin[i] = PageResult::FAILED;
-        angle[i] = 0;
-        continue;
-      }
-      switch (decisions[i].source) {
-        case BookDecision::DETECTED:
-          origin[i] = PageResult::DETECTED;
-          angle[i] = decisions[i].angle;
-          break;
-        case BookDecision::BOOK_RULE:
-          origin[i] = PageResult::BOOK_RULE;
-          angle[i] = decisions[i].angle;
-          break;
-        default:
-          origin[i] = PageResult::UNDECIDED;
-          angle[i] = 0;
-          break;
-      }
-    }
-  } else {
-    for (int i = 0; i < total; ++i) {
-      if (!processed[i])
-        continue;
-      if (failed[i]) {
-        origin[i] = PageResult::FAILED;
-        angle[i] = 0;
-      } else if (dets[i].decided) {
-        origin[i] = PageResult::DETECTED;
-        angle[i] = dets[i].angle;
-      } else {
-        origin[i] = PageResult::UNDECIDED;
-        angle[i] = 0;
-      }
-    }
-  }
-
-  // Pass 3: set rotations and callbacks.
-  // changed count among set pages
-  for (int i = 0; i < total; ++i) {
-    if (!processed[i]) {
+  for (size_t i = 0; i < pages.size(); ++i) {
+    if (!(*scans)[i].processed) {
       continue;
     }
     const PageInfo& page = pages[i];
+    const PageResult& pr = resolved[i];
 
-    PageResult pr;
-    pr.status = origin[i];
-    pr.angle = (origin[i] == PageResult::DETECTED || origin[i] == PageResult::BOOK_RULE) ? angle[i] : 0;
-
-    // counters
-    switch (pr.status) {
-      case PageResult::DETECTED:
-        ++result.detected;
-        break;
-      case PageResult::BOOK_RULE:
-        ++result.bookRule;
-        break;
-      case PageResult::UNDECIDED:
-        ++result.undecided;
-        break;
-      case PageResult::FAILED:
-        ++result.failed;
-        break;
-    }
-
+    recordPageStatus(result, pr.status);
     result.results.emplace_back(page.id(), pr);
-
     if (pageResult) {
       pageResult(page, pr);
     }
-
-    // set rotation if allowed
-    bool selected = selectedImages.count(page.imageId()) > 0;
-    if (selected && (pr.status == PageResult::DETECTED || pr.status == PageResult::BOOK_RULE) && settings) {
-      const int stored = settings->getRotationFor(page.imageId()).toDegrees();
-      if (stored != pr.angle) {
-        ++result.changed;
-      }
-      settings->applyRotation(page.imageId(), OrthogonalRotation(pr.angle));
+    if (applyRotationIfSelected(settings, selectedImages, page, pr)) {
+      ++result.changed;
     }
   }
 
@@ -347,10 +362,7 @@ QString OrientationDetection::summary(const Result& result,
     return tr("The detection was canceled. No pages were rotated.");
   }
 
-  std::set<ImageId> selectedImages;
-  for (const PageId& selected : selection) {
-    selectedImages.insert(selected.imageId());
-  }
+  const std::set<ImageId> selectedImages = collectSelectedImages(selection);
 
   int detected = 0;
   int byBookRule = 0;
