@@ -1099,22 +1099,29 @@ BinaryImage hitMissReplace(const BinaryImage& src,
   return dst;
 }
 
-void hitMissReplaceInPlace(BinaryImage& img,
-                           const BWColor srcSurroundings,
-                           const char* const pattern,
-                           const int patternWidth,
-                           const int patternHeight) {
+struct HitMissReplacePattern {
+  bool hasReplacements = false;
+  std::vector<QPoint> hits;
+  std::vector<QPoint> misses;
+  std::vector<QPoint> whiteToBlack;
+  std::vector<QPoint> blackToWhite;
+};
+
+HitMissReplacePattern parseHitMissReplacePattern(const char* const pattern,
+                                                 const int patternWidth,
+                                                 const int patternHeight) {
   if ((pattern == nullptr) || (patternWidth <= 0) || (patternHeight <= 0)) {
     throw std::invalid_argument("hitMissReplace: invalid pattern");
   }
 
+  HitMissReplacePattern parsed;
   // It's better to have the origin at one of the replacement positions.
   // Otherwise we may miss a partially outside-of-image match because
   // the origin point was outside of the image as well.
   const size_t patternLen = static_cast<size_t>(patternWidth) * static_cast<size_t>(patternHeight);
   const auto* const minusPos = static_cast<const char*>(memchr(pattern, '-', patternLen));
   const auto* const plusPos = static_cast<const char*>(memchr(pattern, '+', patternLen));
-  const char* originPos;
+  const char* originPos = nullptr;
   if (minusPos && plusPos) {
     originPos = std::min(minusPos, plusPos);
   } else if (minusPos) {
@@ -1123,32 +1130,28 @@ void hitMissReplaceInPlace(BinaryImage& img,
     originPos = plusPos;
   } else {
     // No replacements requested - nothing to do.
-    return;
+    return parsed;
   }
 
+  parsed.hasReplacements = true;
   const QPoint origin(static_cast<int>((originPos - pattern) % patternWidth),
                       static_cast<int>((originPos - pattern) / patternWidth));
-
-  std::vector<QPoint> hits;
-  std::vector<QPoint> misses;
-  std::vector<QPoint> whiteToBlack;
-  std::vector<QPoint> blackToWhite;
 
   const char* p = pattern;
   for (int y = 0; y < patternHeight; ++y) {
     for (int x = 0; x < patternWidth; ++x, ++p) {
       switch (*p) {
         case '-':
-          blackToWhite.push_back(QPoint(x, y) - origin);
+          parsed.blackToWhite.push_back(QPoint(x, y) - origin);
           // fall through
         case 'X':
-          hits.push_back(QPoint(x, y) - origin);
+          parsed.hits.push_back(QPoint(x, y) - origin);
           break;
         case '+':
-          whiteToBlack.push_back(QPoint(x, y) - origin);
+          parsed.whiteToBlack.push_back(QPoint(x, y) - origin);
           // fall through
         case ' ':
-          misses.push_back(QPoint(x, y) - origin);
+          parsed.misses.push_back(QPoint(x, y) - origin);
           break;
         case '?':
           break;
@@ -1157,8 +1160,257 @@ void hitMissReplaceInPlace(BinaryImage& img,
       }
     }
   }
+  return parsed;
+}
 
-  if (img.isNull()) {
+struct HitMissReplaceOffsets {
+  std::vector<HitMissOffsetShift> setOffsets;
+  std::vector<HitMissOffsetShift> clearOffsets;
+  int64_t minRepY = std::numeric_limits<int64_t>::max();
+  int64_t maxRepY = std::numeric_limits<int64_t>::min();
+};
+
+void appendReplaceOffsets(const std::vector<QPoint>& points,
+                          std::vector<HitMissOffsetShift>& dst,
+                          int64_t& minRepY,
+                          int64_t& maxRepY) {
+  dst.reserve(points.size());
+  for (const QPoint& offset : points) {
+    int wordShift = 0;
+    int bitShift = 0;
+    decomposeShift32(offset.x(), wordShift, bitShift);
+    dst.push_back({offset.y(), wordShift, bitShift});
+    minRepY = std::min<int64_t>(minRepY, offset.y());
+    maxRepY = std::max<int64_t>(maxRepY, offset.y());
+  }
+}
+
+HitMissReplaceOffsets compileHitMissReplaceOffsets(const std::vector<QPoint>& whiteToBlack,
+                                                   const std::vector<QPoint>& blackToWhite) {
+  HitMissReplaceOffsets compiled;
+  appendReplaceOffsets(whiteToBlack, compiled.setOffsets, compiled.minRepY, compiled.maxRepY);
+  appendReplaceOffsets(blackToWhite, compiled.clearOffsets, compiled.minRepY, compiled.maxRepY);
+  return compiled;
+}
+
+void applyHitMissReplaceFallback(BinaryImage& img, const BWColor srcSurroundings, const HitMissReplacePattern& parsed) {
+  const BinaryImage matches(hitMissMatch(img, srcSurroundings, parsed.hits, parsed.misses));
+  const QRect rect(img.rect());
+
+  for (const QPoint& offset : parsed.whiteToBlack) {
+    QRect srcRect(rect);
+    QRect dstRect(rect.translated(offset));
+    adjustToFit(rect, dstRect, srcRect);
+    rasterOp<RopOr<RopSrc, RopDst>>(img, dstRect, matches, srcRect.topLeft());
+  }
+
+  for (const QPoint& offset : parsed.blackToWhite) {
+    QRect srcRect(rect);
+    QRect dstRect(rect.translated(offset));
+    adjustToFit(rect, dstRect, srcRect);
+    rasterOp<RopSubtract<RopDst, RopSrc>>(img, dstRect, matches, srcRect.topLeft());
+  }
+}
+
+struct HitMissSliceHalo {
+  int64_t dstBeginY = 0;
+  int64_t dstEndY = 0;
+  int64_t matchBeginY = 0;
+  int64_t matchEndY = 0;
+  int64_t topBeginY = 0;
+  int64_t bottomBeginY = 0;
+  std::vector<uint32_t> topHalo;
+  std::vector<uint32_t> bottomHalo;
+};
+
+void copyHaloRows(std::vector<uint32_t>& dst,
+                  const uint32_t* const imgData,
+                  const int imgWpl,
+                  const int64_t beginY,
+                  const int64_t endY,
+                  const size_t planeWords) {
+  const int64_t count = endY - beginY;
+  dst.resize(static_cast<size_t>(count) * planeWords);
+  for (int64_t r = 0; r < count; ++r) {
+    std::memcpy(dst.data() + static_cast<size_t>(r) * planeWords, imgData + static_cast<ptrdiff_t>(beginY + r) * imgWpl,
+                planeWords * sizeof(uint32_t));
+  }
+}
+
+std::vector<HitMissSliceHalo> buildHitMissSliceHalos(const uint32_t* const imgData,
+                                                     const int imgWpl,
+                                                     const int height,
+                                                     const int slices,
+                                                     const size_t planeWords,
+                                                     const HitMissPlan& plan,
+                                                     const HitMissReplaceOffsets& offsets) {
+  // Copy boundary halo rows once before workers start so every slice reads unmodified input
+  // while writing exclusively to its own disjoint destination rows [dstBeginY, dstEndY).
+  std::vector<HitMissSliceHalo> sliceHalos(static_cast<size_t>(slices));
+  for (int s = 0; s < slices; ++s) {
+    HitMissSliceHalo& sh = sliceHalos[static_cast<size_t>(s)];
+    sh.dstBeginY = static_cast<int64_t>(height) * s / slices;
+    sh.dstEndY = static_cast<int64_t>(height) * (s + 1) / slices;
+    sh.matchBeginY = std::clamp<int64_t>(sh.dstBeginY - offsets.maxRepY, 0, height);
+    sh.matchEndY = std::clamp<int64_t>(sh.dstEndY - offsets.minRepY, 0, height);
+    if (sh.matchBeginY >= sh.matchEndY) {
+      continue;
+    }
+
+    const int64_t readBeginY = std::clamp<int64_t>(sh.matchBeginY + plan.minDy, 0, height);
+    const int64_t readEndY = std::clamp<int64_t>(sh.matchEndY - 1 + plan.maxDy + 1, 0, height);
+
+    const int64_t topEndY = std::min(readEndY, sh.dstBeginY);
+    if (readBeginY < topEndY) {
+      sh.topBeginY = readBeginY;
+      copyHaloRows(sh.topHalo, imgData, imgWpl, readBeginY, topEndY, planeWords);
+    }
+
+    const int64_t bottomBeginY = std::max(readBeginY, sh.dstEndY);
+    if (bottomBeginY < readEndY) {
+      sh.bottomBeginY = bottomBeginY;
+      copyHaloRows(sh.bottomHalo, imgData, imgWpl, bottomBeginY, readEndY, planeWords);
+    }
+  }
+  return sliceHalos;
+}
+
+class HitMissSliceRing {
+ public:
+  HitMissSliceRing(const int64_t dstBeginY,
+                   const int64_t dstEndY,
+                   const int64_t ringSize,
+                   const int numWords,
+                   const uint32_t lastWordMask)
+      : m_dstBeginY(dstBeginY),
+        m_dstEndY(dstEndY),
+        m_ringSize(ringSize),
+        m_numWords(numWords),
+        m_planeWords(static_cast<size_t>(numWords)),
+        m_slotStride(2 * static_cast<size_t>(numWords)),
+        m_lastWordMask(lastWordMask),
+        m_storage(static_cast<size_t>(ringSize) * m_slotStride, 0),
+        m_dirty(static_cast<size_t>(ringSize), 0) {}
+
+  void recordMatch(const HitMissReplaceOffsets& offsets, const int64_t y, const int w, const uint32_t match) {
+    scatterOffsets(offsets.setOffsets, 0, y, w, match);
+    scatterOffsets(offsets.clearOffsets, m_planeWords, y, w, match);
+  }
+
+  void flushRow(uint32_t* const imgData, const int imgWpl, const int64_t dstY) {
+    const size_t slot = static_cast<size_t>((dstY - m_dstBeginY) % m_ringSize);
+    if (!m_dirty[slot]) {
+      return;
+    }
+    uint32_t* const setRow = m_storage.data() + slot * m_slotStride;
+    uint32_t* const clearRow = setRow + m_planeWords;
+    uint32_t* const dstLine = imgData + static_cast<ptrdiff_t>(dstY) * imgWpl;
+    for (int w = 0; w < m_numWords; ++w) {
+      const uint32_t s = setRow[w];
+      const uint32_t c = clearRow[w];
+      if (s | c) {
+        const uint32_t validMask = (w == m_numWords - 1) ? m_lastWordMask : ~uint32_t(0);
+        const uint32_t oldWord = dstLine[w];
+        // Apply whiteToBlack (OR) first and blackToWhite (AND NOT) second to preserve original precedence.
+        const uint32_t newWord = ((oldWord | s) & ~c) & validMask;
+        dstLine[w] = (oldWord & ~validMask) | newWord;
+        setRow[w] = 0;
+        clearRow[w] = 0;
+      }
+    }
+    m_dirty[slot] = 0;
+  }
+
+ private:
+  void scatterOffsets(const std::vector<HitMissOffsetShift>& offsets,
+                      const size_t planeOffset,
+                      const int64_t y,
+                      const int w,
+                      const uint32_t match) {
+    for (const HitMissOffsetShift& rep : offsets) {
+      const int64_t dstY = y + rep.dy;
+      if ((dstY >= m_dstBeginY) && (dstY < m_dstEndY)) {
+        const size_t slot = static_cast<size_t>((dstY - m_dstBeginY) % m_ringSize);
+        m_dirty[slot] = 1;
+        scatterMatchWord(m_storage.data() + slot * m_slotStride + planeOffset, m_numWords, w, match, rep);
+      }
+    }
+  }
+
+  int64_t m_dstBeginY;
+  int64_t m_dstEndY;
+  int64_t m_ringSize;
+  int m_numWords;
+  size_t m_planeWords;
+  size_t m_slotStride;
+  uint32_t m_lastWordMask;
+  // Single contiguous buffer for pending OR (set) and AND-NOT (clear) words across ringSize rows.
+  std::vector<uint32_t> m_storage;
+  std::vector<uint8_t> m_dirty;
+};
+
+struct HitMissReplaceContext {
+  uint32_t* imgData;
+  HitMissRowContext rowCtx;
+  const HitMissReplaceOffsets* offsets;
+  int64_t lagY;
+  int64_t ringSize;
+};
+
+void runHitMissReplaceSlice(const HitMissReplaceContext& ctx, const HitMissSliceHalo& slice) {
+  if ((slice.dstBeginY >= slice.dstEndY) || (slice.matchBeginY >= slice.matchEndY)) {
+    return;
+  }
+
+  const int numWords = ctx.rowCtx.numWords;
+  const int height = ctx.rowCtx.height;
+  const int imgWpl = ctx.rowCtx.srcWpl;
+  const HitMissPlan& plan = *ctx.rowCtx.plan;
+
+  const auto getSrcRow = [&](const int64_t sy) -> const uint32_t* {
+    if (sy < slice.dstBeginY) {
+      return slice.topHalo.data() + static_cast<ptrdiff_t>(sy - slice.topBeginY) * numWords;
+    }
+    if (sy >= slice.dstEndY) {
+      return slice.bottomHalo.data() + static_cast<ptrdiff_t>(sy - slice.bottomBeginY) * numWords;
+    }
+    return ctx.imgData + static_cast<ptrdiff_t>(sy) * imgWpl;
+  };
+
+  const int64_t safeBeginY = std::clamp<int64_t>(slice.dstBeginY - plan.minDy, slice.matchBeginY, slice.matchEndY);
+  const int64_t safeEndY = std::clamp<int64_t>(slice.dstEndY - plan.maxDy, slice.matchBeginY, slice.matchEndY);
+  HitMissSliceRing ring(slice.dstBeginY, slice.dstEndY, ctx.ringSize, numWords, ctx.rowCtx.lastWordMask);
+
+  int64_t nextFlushY = slice.dstBeginY;
+  for (int64_t y = slice.matchBeginY; y < slice.matchEndY; ++y) {
+    const int yi = static_cast<int>(y);
+    if (!plan.isRowAlwaysEmpty(yi, height)) {
+      const bool interiorY = (y >= safeBeginY) && (y < safeEndY);
+      evalHitMissRowWords(ctx.rowCtx, getSrcRow, yi, interiorY, [&](const int w, const uint32_t match) {
+        if (match != 0) {
+          ring.recordMatch(*ctx.offsets, y, w, match);
+        }
+      });
+    }
+
+    // Flush destination rows that can no longer be read or written by future match rows.
+    const int64_t flushEnd = std::min<int64_t>(slice.dstEndY - 1, y + ctx.lagY);
+    while (nextFlushY <= flushEnd) {
+      ring.flushRow(ctx.imgData, imgWpl, nextFlushY++);
+    }
+  }
+  while (nextFlushY < slice.dstEndY) {
+    ring.flushRow(ctx.imgData, imgWpl, nextFlushY++);
+  }
+}
+
+void hitMissReplaceInPlace(BinaryImage& img,
+                           const BWColor srcSurroundings,
+                           const char* const pattern,
+                           const int patternWidth,
+                           const int patternHeight) {
+  const HitMissReplacePattern parsed = parseHitMissReplacePattern(pattern, patternWidth, patternHeight);
+  if (!parsed.hasReplacements || img.isNull()) {
     return;
   }
 
@@ -1169,235 +1421,54 @@ void hitMissReplaceInPlace(BinaryImage& img,
   const uint32_t lastWordMask = lastWordValidMask(width);
 
   HitMissPlan plan;
-  plan.init(srcSurroundings, hits, misses);
+  plan.init(srcSurroundings, parsed.hits, parsed.misses);
   if (!plan.hasTerms) {
     return;
   }
 
-  std::vector<HitMissOffsetShift> setOffsets;
-  std::vector<HitMissOffsetShift> clearOffsets;
-  setOffsets.reserve(whiteToBlack.size());
-  clearOffsets.reserve(blackToWhite.size());
-  int64_t minRepY = std::numeric_limits<int64_t>::max();
-  int64_t maxRepY = std::numeric_limits<int64_t>::min();
-  const auto addRep = [&](const QPoint& offset, std::vector<HitMissOffsetShift>& dst) {
-    int wordShift = 0;
-    int bitShift = 0;
-    decomposeShift32(offset.x(), wordShift, bitShift);
-    dst.push_back({offset.y(), wordShift, bitShift});
-    minRepY = std::min<int64_t>(minRepY, offset.y());
-    maxRepY = std::max<int64_t>(maxRepY, offset.y());
-  };
-  for (const QPoint& offset : whiteToBlack) {
-    addRep(offset, setOffsets);
-  }
-  for (const QPoint& offset : blackToWhite) {
-    addRep(offset, clearOffsets);
-  }
-
-  const int64_t lagY = std::min(plan.minDy, minRepY);
-  const int64_t ringSize = maxRepY - lagY + 1;
+  const HitMissReplaceOffsets offsets = compileHitMissReplaceOffsets(parsed.whiteToBlack, parsed.blackToWhite);
+  const int64_t lagY = std::min(plan.minDy, offsets.minRepY);
+  const int64_t ringSize = offsets.maxRepY - lagY + 1;
 
   // For huge-offset patterns, keep the general match-then-apply path to bound temporary row buffers.
   constexpr int64_t kMaxRingRows = 32;
   if ((ringSize <= 0) || (ringSize > kMaxRingRows)) {
-    const BinaryImage matches(hitMissMatch(img, srcSurroundings, hits, misses));
-    const QRect rect(img.rect());
-
-    for (const QPoint& offset : whiteToBlack) {
-      QRect srcRect(rect);
-      QRect dstRect(rect.translated(offset));
-      adjustToFit(rect, dstRect, srcRect);
-
-      rasterOp<RopOr<RopSrc, RopDst>>(img, dstRect, matches, srcRect.topLeft());
-    }
-
-    for (const QPoint& offset : blackToWhite) {
-      QRect srcRect(rect);
-      QRect dstRect(rect.translated(offset));
-      adjustToFit(rect, dstRect, srcRect);
-
-      rasterOp<RopSubtract<RopDst, RopSrc>>(img, dstRect, matches, srcRect.topLeft());
-    }
+    applyHitMissReplaceFallback(img, srcSurroundings, parsed);
     return;
   }
 
   // Detach once before reading and writing through raw pointers.
   uint32_t* const imgData = img.data();
   const HitMissCompiledInterior interior = plan.compileInterior(imgWpl);
-
   const int safeBeginWord = static_cast<int>(std::clamp<int64_t>(-plan.minWordOffset, 0, numWords));
   const int safeEndWord
       = static_cast<int>(std::clamp<int64_t>(static_cast<int64_t>(numWords) - 1 - plan.maxWordOffset, 0, numWords - 1));
-
-  // Single contiguous buffer for pending OR (set) and AND-NOT (clear) words across ringSize rows.
-  const size_t planeWords = static_cast<size_t>(numWords);
-  const size_t slotStride = 2 * planeWords;
-
-  struct SliceHalo {
-    int64_t dstBeginY = 0;
-    int64_t dstEndY = 0;
-    int64_t matchBeginY = 0;
-    int64_t matchEndY = 0;
-    int64_t topBeginY = 0;
-    int64_t bottomBeginY = 0;
-    std::vector<uint32_t> topHalo;
-    std::vector<uint32_t> bottomHalo;
+  const HitMissReplaceContext ctx{
+      imgData,  {imgData, imgWpl, height, numWords, lastWordMask, safeBeginWord, safeEndWord, &plan, &interior},
+      &offsets, lagY,
+      ringSize,
   };
 
   const int threads = ThreadBudget::threadsForCurrentTask();
   constexpr int kMinRowsPerSlice = 64;
   const int slices = std::clamp(std::min(threads, height / kMinRowsPerSlice), 1, 64);
-
-  const auto runSlice = [&](const SliceHalo& slice) {
-    const int64_t dstBeginY = slice.dstBeginY;
-    const int64_t dstEndY = slice.dstEndY;
-    const int64_t matchBeginY = slice.matchBeginY;
-    const int64_t matchEndY = slice.matchEndY;
-    if ((dstBeginY >= dstEndY) || (matchBeginY >= matchEndY)) {
-      return;
-    }
-
-    const auto getSrcRow = [&](const int64_t sy) -> const uint32_t* {
-      if (sy < dstBeginY) {
-        return slice.topHalo.data() + static_cast<ptrdiff_t>(sy - slice.topBeginY) * numWords;
-      }
-      if (sy >= dstEndY) {
-        return slice.bottomHalo.data() + static_cast<ptrdiff_t>(sy - slice.bottomBeginY) * numWords;
-      }
-      return imgData + static_cast<ptrdiff_t>(sy) * imgWpl;
-    };
-
-    const int64_t safeBeginY = std::clamp<int64_t>(dstBeginY - plan.minDy, matchBeginY, matchEndY);
-    const int64_t safeEndY = std::clamp<int64_t>(dstEndY - plan.maxDy, matchBeginY, matchEndY);
-
-    std::vector<uint32_t> ringStorage(static_cast<size_t>(ringSize) * slotStride, 0);
-    std::vector<uint8_t> dirty(static_cast<size_t>(ringSize), 0);
-
-    const auto flushRow = [&](const int64_t dstY) {
-      const size_t slot = static_cast<size_t>((dstY - dstBeginY) % ringSize);
-      if (!dirty[slot]) {
-        return;
-      }
-      uint32_t* const setRow = ringStorage.data() + slot * slotStride;
-      uint32_t* const clearRow = setRow + planeWords;
-      uint32_t* const dstLine = imgData + static_cast<ptrdiff_t>(dstY) * imgWpl;
-      for (int w = 0; w < numWords; ++w) {
-        const uint32_t s = setRow[w];
-        const uint32_t c = clearRow[w];
-        if (s | c) {
-          const uint32_t validMask = (w == numWords - 1) ? lastWordMask : ~uint32_t(0);
-          const uint32_t oldWord = dstLine[w];
-          // Apply whiteToBlack (OR) first and blackToWhite (AND NOT) second to preserve original precedence.
-          const uint32_t newWord = ((oldWord | s) & ~c) & validMask;
-          dstLine[w] = (oldWord & ~validMask) | newWord;
-          setRow[w] = 0;
-          clearRow[w] = 0;
-        }
-      }
-      dirty[slot] = 0;
-    };
-
-    const auto recordMatch = [&](const int64_t y, const int w, const uint32_t match) {
-      for (const HitMissOffsetShift& rep : setOffsets) {
-        const int64_t dstY = y + rep.dy;
-        if ((dstY >= dstBeginY) && (dstY < dstEndY)) {
-          const size_t slot = static_cast<size_t>((dstY - dstBeginY) % ringSize);
-          dirty[slot] = 1;
-          scatterMatchWord(ringStorage.data() + slot * slotStride, numWords, w, match, rep);
-        }
-      }
-      for (const HitMissOffsetShift& rep : clearOffsets) {
-        const int64_t dstY = y + rep.dy;
-        if ((dstY >= dstBeginY) && (dstY < dstEndY)) {
-          const size_t slot = static_cast<size_t>((dstY - dstBeginY) % ringSize);
-          dirty[slot] = 1;
-          scatterMatchWord(ringStorage.data() + slot * slotStride + planeWords, numWords, w, match, rep);
-        }
-      }
-    };
-
-    const HitMissRowContext rowCtx{
-        imgData, imgWpl, height, numWords, lastWordMask, safeBeginWord, safeEndWord, &plan, &interior,
-    };
-
-    int64_t nextFlushY = dstBeginY;
-    for (int64_t y = matchBeginY; y < matchEndY; ++y) {
-      const int yi = static_cast<int>(y);
-      if (!plan.isRowAlwaysEmpty(yi, height)) {
-        const bool interiorY = (y >= safeBeginY) && (y < safeEndY);
-        evalHitMissRowWords(rowCtx, getSrcRow, yi, interiorY, [&](const int w, const uint32_t match) {
-          if (match != 0) {
-            recordMatch(y, w, match);
-          }
-        });
-      }
-
-      // Flush destination rows that can no longer be read or written by future match rows.
-      const int64_t flushEnd = std::min<int64_t>(dstEndY - 1, y + lagY);
-      while (nextFlushY <= flushEnd) {
-        flushRow(nextFlushY++);
-      }
-    }
-    while (nextFlushY < dstEndY) {
-      flushRow(nextFlushY++);
-    }
-  };
-
   if (slices <= 1) {
-    SliceHalo full;
+    HitMissSliceHalo full;
     full.dstBeginY = 0;
     full.dstEndY = height;
     full.matchBeginY = 0;
     full.matchEndY = height;
-    runSlice(full);
+    runHitMissReplaceSlice(ctx, full);
     return;
   }
 
-  // Copy boundary halo rows once before workers start so every slice reads unmodified input
-  // while writing exclusively to its own disjoint destination rows [dstBeginY, dstEndY).
-  std::vector<SliceHalo> sliceHalos(static_cast<size_t>(slices));
-  const auto bound = [&](const int s) { return static_cast<int64_t>(height) * s / slices; };
-  for (int s = 0; s < slices; ++s) {
-    SliceHalo& sh = sliceHalos[static_cast<size_t>(s)];
-    sh.dstBeginY = bound(s);
-    sh.dstEndY = bound(s + 1);
-    sh.matchBeginY = std::clamp<int64_t>(sh.dstBeginY - maxRepY, 0, height);
-    sh.matchEndY = std::clamp<int64_t>(sh.dstEndY - minRepY, 0, height);
-    if (sh.matchBeginY >= sh.matchEndY) {
-      continue;
-    }
-    const int64_t readBeginY = std::clamp<int64_t>(sh.matchBeginY + plan.minDy, 0, height);
-    const int64_t readEndY = std::clamp<int64_t>(sh.matchEndY - 1 + plan.maxDy + 1, 0, height);
-
-    const int64_t topEndY = std::min(readEndY, sh.dstBeginY);
-    if (readBeginY < topEndY) {
-      sh.topBeginY = readBeginY;
-      const int64_t count = topEndY - readBeginY;
-      sh.topHalo.resize(static_cast<size_t>(count) * planeWords);
-      for (int64_t r = 0; r < count; ++r) {
-        std::memcpy(sh.topHalo.data() + static_cast<size_t>(r) * planeWords,
-                    imgData + static_cast<ptrdiff_t>(readBeginY + r) * imgWpl, planeWords * sizeof(uint32_t));
-      }
-    }
-
-    const int64_t bottomBeginY = std::max(readBeginY, sh.dstEndY);
-    if (bottomBeginY < readEndY) {
-      sh.bottomBeginY = bottomBeginY;
-      const int64_t count = readEndY - bottomBeginY;
-      sh.bottomHalo.resize(static_cast<size_t>(count) * planeWords);
-      for (int64_t r = 0; r < count; ++r) {
-        std::memcpy(sh.bottomHalo.data() + static_cast<size_t>(r) * planeWords,
-                    imgData + static_cast<ptrdiff_t>(bottomBeginY + r) * imgWpl, planeWords * sizeof(uint32_t));
-      }
-    }
-  }
-
+  const std::vector<HitMissSliceHalo> sliceHalos
+      = buildHitMissSliceHalos(imgData, imgWpl, height, slices, static_cast<size_t>(numWords), plan, offsets);
   parallelFor(
       slices,
       [&](const int sBegin, const int sEnd) {
         for (int s = sBegin; s < sEnd; ++s) {
-          runSlice(sliceHalos[static_cast<size_t>(s)]);
+          runHitMissReplaceSlice(ctx, sliceHalos[static_cast<size_t>(s)]);
         }
       },
       1);
