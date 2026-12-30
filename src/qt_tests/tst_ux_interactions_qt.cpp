@@ -54,6 +54,7 @@
 #include <color_schemes/light_scheme_colors.h>
 #include <core/filters/output/ui/TabbedImageView.h>
 
+#include <QAction>
 #include <QByteArrayView>
 #include <QCheckBox>
 #include <QComboBox>
@@ -529,6 +530,31 @@ void TestUxQt::testZoneInteractionsFixes() {
     rel.ignore();
     drag->mouseReleaseEvent(&rel, state);
     QVERIFY(rel.isAccepted());
+    zones.removeZone(quad);
+  }
+
+  // An action can close the view before the detached handler's deferred deletion.
+  {
+    auto quad = makeQuad();
+    zones.addZone(quad);
+    InteractionState state;
+    auto closingView = std::make_unique<BasicImageView>(img);
+    ZoneInteractionContext closingContext(*closingView, zones);
+    closingContext.setLastContextMenuScreenPos(
+        closingView->mapToGlobal(closingView->imageToWidget().map(QPointF(70, 70)).toPoint()));
+    auto* handler = ZoneContextMenuInteraction::create(closingContext, state, [](const auto&, const auto&) {
+      return std::vector<ZoneContextMenuItem>{{QStringLiteral("Close"), [](InteractionState&) { return nullptr; }}};
+    });
+    QVERIFY(handler);
+    closingView->rootInteractionHandler().makeLastFollower(*handler);
+    QSignalSpy destroyed(handler, &QObject::destroyed);
+    auto* popup = closingView->findChild<QMenu*>();
+    QVERIFY(popup && !popup->actions().isEmpty());
+    popup->actions().first()->trigger();
+    QVERIFY(!state.captured());
+    closingView.reset();
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    QCOMPARE(destroyed.count(), 1);
     zones.removeZone(quad);
   }
 

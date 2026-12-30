@@ -6,6 +6,7 @@
 
 #include <QColor>
 #include <QObject>
+#include <QPointer>
 #include <functional>
 #include <memory>
 #include <vector>
@@ -107,7 +108,7 @@ class ZoneContextMenuInteraction : public QObject, public InteractionHandler {
   std::vector<Zone> m_selectableZones;
   InteractionState::Captor m_interaction;
   Visualizer m_visualizer;
-  std::unique_ptr<QMenu> m_menu;
+  QPointer<QMenu> m_menu;
   int m_highlightedZoneIdx;
   bool m_menuItemTriggered;
 #ifdef Q_OS_MACOS

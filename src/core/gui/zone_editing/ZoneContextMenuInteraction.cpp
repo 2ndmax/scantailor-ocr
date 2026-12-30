@@ -77,7 +77,7 @@ ZoneContextMenuInteraction::ZoneContextMenuInteraction(ZoneInteractionContext& c
                                                        const MenuCustomizer& menuCustomizer,
                                                        std::vector<Zone>& selectableZones)
     : m_context(context),
-      m_menu(std::make_unique<QMenu>(&context.imageView())),
+      m_menu(new QMenu(&context.imageView())),
       m_highlightedZoneIdx(-1),
       m_menuItemTriggered(false) {
 #ifdef Q_OS_MACOS
@@ -112,7 +112,7 @@ ZoneContextMenuInteraction::ZoneContextMenuInteraction(ZoneInteractionContext& c
 
     for (const ZoneContextMenuItem& item : menuCustomizer(*it, stdItems)) {
       QAction* action = m_menu->addAction(pixmap, item.label());
-      connect(action, &QAction::triggered,
+      connect(action, &QAction::triggered, this,
               std::bind(&ZoneContextMenuInteraction::menuItemTriggered, this, std::ref(interaction), item.callback()));
       connect(action, &QAction::hovered, this, std::bind(&ZoneContextMenuInteraction::highlightItem, this, i));
     }
@@ -121,13 +121,16 @@ ZoneContextMenuInteraction::ZoneContextMenuInteraction(ZoneInteractionContext& c
   }
   // The queued connection is used to ensure it gets called *after*
   // QAction::triggered().
-  connect(m_menu.get(), &QMenu::aboutToHide, this, &ZoneContextMenuInteraction::menuAboutToHide, Qt::QueuedConnection);
+  connect(m_menu.data(), &QMenu::aboutToHide, this, &ZoneContextMenuInteraction::menuAboutToHide, Qt::QueuedConnection);
 
   highlightItem(0);
   m_menu->popup(contextMenuScreenPos(context));
 }
 
-ZoneContextMenuInteraction::~ZoneContextMenuInteraction() = default;
+ZoneContextMenuInteraction::~ZoneContextMenuInteraction() {
+  // The view may already have destroyed its popup while this handler awaited deleteLater().
+  delete m_menu.data();
+}
 
 void ZoneContextMenuInteraction::onPaint(QPainter& painter, const InteractionState& /*interaction*/) {
   painter.setWorldMatrixEnabled(false);
