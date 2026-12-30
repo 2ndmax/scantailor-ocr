@@ -18,7 +18,10 @@ messages, the review ID, date and reason. Filter Status for Review to see open w
 3. In Sites, map each file and line to the exact diagnostic or an array of alternatives. Prefix is optional
    shared text. For UBSan member calls replace only the variable address with
    `<address>`. Every occurrence in a merged row must match the same review.
-4. Check the resulting counts with a fresh merge. Changes to other files, callers
+4. For an inlined GCC null warning, use one site per decision and list each
+   verified path from the CSV in Callers. Only complete paths within src/
+   qualify. All files in those paths are watched automatically.
+5. Check the resulting counts with a fresh merge. Changes to other files, callers
    or unlogged environment settings still need human review.
 
 ## Qt overload helpers on Windows
@@ -786,13 +789,180 @@ additional checks does not change the ownership or signal contracts below.
 }
 ~~~
 
+## Test helpers using virtual callbacks
+
+~~~json
+{
+  "Id": "qt-test-callbacks",
+  "Status": "Accepted",
+  "Date": "2026-12-30",
+  "Reason": "These test doubles override virtual methods and event filters. Their tests use no subclass signals, properties or meta-object lookup.",
+  "Revision": "6baf694b22cf2b894b8a064bd2338ac80df563a9",
+  "Tool": "clazy",
+  "Check": "-Wclazy-missing-qobject-macro",
+  "Log": "14-clazy.log",
+  "Requires": [
+    "# Compiler: clazy version: 1.17"
+  ],
+  "Sites": {
+    "src/core/tests/CommandLineTestHelpers.h:178": "cli_test::CancelOnProgressDevice is missing a Q_OBJECT macro",
+    "src/core/tests/TestExportOnly.cpp:223": "(anonymous namespace)::StreamCallbackDevice is missing a Q_OBJECT macro",
+    "src/qt_tests/tst_main_window_batch_cli_qt.cpp:77": "(anonymous namespace)::ModalDialogWatchdog is missing a Q_OBJECT macro",
+    "src/qt_tests/tst_ux_interactions_qt.cpp:276": "DebugTranslator is missing a Q_OBJECT macro",
+    "src/qt_tests/tst_ux_interactions_qt.cpp:357": "PaintCounter is missing a Q_OBJECT macro"
+  }
+}
+~~~
+
+## Models using inherited signals
+
+~~~json
+{
+  "Id": "qt-inherited-model-signals",
+  "Status": "Accepted",
+  "Date": "2026-12-30",
+  "Reason": "These models and proxies implement virtual methods and use inherited model signals. No caller relies on subclass meta-object identity.",
+  "Revision": "6baf694b22cf2b894b8a064bd2338ac80df563a9",
+  "Tool": "clazy",
+  "Check": "-Wclazy-missing-qobject-macro",
+  "Log": "14-clazy.log",
+  "Requires": [
+    "# Compiler: clazy version: 1.17"
+  ],
+  "Sites": {
+    "src/app/FixDpiTreeModel.h:28": "FixDpiTreeModel is missing a Q_OBJECT macro",
+    "src/app/FixDpiTreeModel.h:103": "FixDpiFilterModel is missing a Q_OBJECT macro",
+    "src/app/PageOperationsController.cpp:39": "(anonymous namespace)::InsertFileProxyModel is missing a Q_OBJECT macro",
+    "src/app/ProjectFilesModel.h:20": "ProjectFilesModel is missing a Q_OBJECT macro",
+    "src/app/ProjectFilesModel.h:101": "ProjectFilesSortingModel is missing a Q_OBJECT macro",
+    "src/app/RelinkingModel.h:27": "RelinkingModel is missing a Q_OBJECT macro",
+    "src/app/RelinkingSortingModel.h:9": "RelinkingSortingModel is missing a Q_OBJECT macro"
+  }
+}
+~~~
+
+## Style and event overrides
+
+~~~json
+{
+  "Id": "qt-style-overrides",
+  "Status": "Accepted",
+  "Date": "2026-12-30",
+  "Reason": "Qt invokes these event filters and style hooks through virtual dispatch. They expose no additional meta-object members.",
+  "Revision": "6baf694b22cf2b894b8a064bd2338ac80df563a9",
+  "Tool": "clazy",
+  "Check": "-Wclazy-missing-qobject-macro",
+  "Log": "14-clazy.log",
+  "Requires": [
+    "# Compiler: clazy version: 1.17"
+  ],
+  "Sites": {
+    "src/core/gui/Application.h:20": "WheelFocusTracker is missing a Q_OBJECT macro",
+    "src/core/gui/CollapsibleGroupBox.cpp:21": "(anonymous namespace)::BoldTitlePainter is missing a Q_OBJECT macro",
+    "src/core/gui/FocusFrameStyle.h:17": "FocusFrameStyle is missing a Q_OBJECT macro",
+    "src/core/gui/NativeColorScheme.cpp:68": "(anonymous namespace)::NativeWindows11Style is missing a Q_OBJECT macro"
+  }
+}
+~~~
+
+## Widgets using inherited Qt metadata
+
+~~~json
+{
+  "Id": "qt-inherited-widget-metadata",
+  "Status": "Accepted",
+  "Date": "2026-12-30",
+  "Reason": "The widgets use inherited Qt metadata, overrides and ordinary C++ methods. No subclass signals, properties, translation context or runtime Qt casts are required.",
+  "Revision": "6baf694b22cf2b894b8a064bd2338ac80df563a9",
+  "Tool": "clazy",
+  "Check": "-Wclazy-missing-qobject-macro",
+  "Log": "14-clazy.log",
+  "Requires": [
+    "# Compiler: clazy version: 1.17"
+  ],
+  "Sites": {
+    "src/app/DefaultParamsProfileController.cpp:38": "(anonymous namespace)::ReadOnlyCover is missing a Q_OBJECT macro",
+    "src/app/ElidedPathLabel.h:20": "ElidedPathLabel is missing a Q_OBJECT macro",
+    "src/app/LoadFilesStatusDialog.h:12": "LoadFilesStatusDialog is missing a Q_OBJECT macro",
+    "src/app/MainWindow.cpp:458": "LowerPanel is missing a Q_OBJECT macro",
+    "src/app/NewOpenProjectPanel.cpp:35": "(anonymous namespace)::RecentProjectEntry is missing a Q_OBJECT macro",
+    "src/core/gui/AccentFrameButton.h:17": "AccentFrameButton is missing a Q_OBJECT macro",
+    "src/core/gui/NonOwningWidget.h:13": "NonOwningWidget is missing a Q_OBJECT macro",
+    "src/core/gui/PageOptionsWidget.h:13": "PageOptionsWidget is missing a Q_OBJECT macro",
+    "src/core/gui/ProcessingIndicationWidget.h:18": "ProcessingIndicationWidget is missing a Q_OBJECT macro",
+    "src/core/gui/SkinnedButton.h:21": "SkinnedButton is missing a Q_OBJECT macro",
+    "src/core/gui/stages/FilterUiSequence.cpp:22": "(anonymous namespace)::ErrWidget is missing a Q_OBJECT macro",
+    "src/core/gui/ZoneEditorBase.h:14": "ZoneEditorBase is missing a Q_OBJECT macro"
+  }
+}
+~~~
+
+## Thumbnail load queue
+
+~~~json
+{
+  "Id": "gcc-thumbnail-load-queue",
+  "Status": "False positive",
+  "Date": "2026-12-30",
+  "Reason": "The cache mutex protects the nonempty queue check and the read of the first item. The sequenced index therefore has a valid first image ID.",
+  "Revision": "6baf694b22cf2b894b8a064bd2338ac80df563a9",
+  "Tool": "GCC",
+  "Check": "-Wnull-dereference",
+  "Log": "12-gcc-warnings.log",
+  "Requires": [
+    "# Compiler: g++ (Ubuntu 15.2.0-16ubuntu1) 15.2.0"
+  ],
+  "Callers": [
+    "src/core/base/ThumbnailPixmapCache.cpp:537:25"
+  ],
+  "Sites": {
+    "src/core/base/ImageId.h:13": "potential null pointer dereference"
+  }
+}
+~~~
+
+## Page layout aggregate dimensions
+
+~~~json
+{
+  "Id": "gcc-layout-aggregate",
+  "Status": "False positive",
+  "Date": "2026-12-30",
+  "Reason": "The aggregate returns early for an empty container. Both sorted indices cover the same items under the settings lock, so each has a valid first element.",
+  "Revision": "6baf694b22cf2b894b8a064bd2338ac80df563a9",
+  "Tool": "GCC",
+  "Check": "-Wnull-dereference",
+  "Log": "12-gcc-warnings.log",
+  "Requires": [
+    "# Compiler: g++ (Ubuntu 15.2.0-16ubuntu1) 15.2.0"
+  ],
+  "Callers": [
+    "src/core/filters/page_layout/Settings.cpp:40:69 > src/core/filters/page_layout/Settings.cpp:53:66 > src/core/filters/page_layout/Settings.cpp:119:78 > src/core/filters/page_layout/Settings.cpp:114:10 > src/core/filters/page_layout/Settings.cpp:326:28",
+    "src/core/filters/page_layout/Settings.cpp:40:69 > src/core/filters/page_layout/Settings.cpp:52:65 > src/core/filters/page_layout/Settings.cpp:119:78 > src/core/filters/page_layout/Settings.cpp:114:10 > src/core/filters/page_layout/Settings.cpp:326:28",
+    "src/core/filters/page_layout/Settings.cpp:40:69 > src/core/filters/page_layout/Settings.cpp:53:66 > src/core/filters/page_layout/Settings.cpp:119:78 > src/core/filters/page_layout/Settings.cpp:114:10 > src/core/filters/page_layout/Settings.cpp:150:45 > src/core/filters/page_layout/Settings.cpp:309:35",
+    "src/core/filters/page_layout/Settings.cpp:40:69 > src/core/filters/page_layout/Settings.cpp:52:65 > src/core/filters/page_layout/Settings.cpp:119:78 > src/core/filters/page_layout/Settings.cpp:114:10 > src/core/filters/page_layout/Settings.cpp:150:45 > src/core/filters/page_layout/Settings.cpp:309:35",
+    "src/core/filters/page_layout/Settings.cpp:40:69 > src/core/filters/page_layout/Settings.cpp:53:66 > src/core/filters/page_layout/Settings.cpp:119:78 > src/core/filters/page_layout/Settings.cpp:114:10 > src/core/filters/page_layout/Settings.cpp:153:60 > src/core/filters/page_layout/Settings.cpp:309:35",
+    "src/core/filters/page_layout/Settings.cpp:40:69 > src/core/filters/page_layout/Settings.cpp:52:65 > src/core/filters/page_layout/Settings.cpp:119:78 > src/core/filters/page_layout/Settings.cpp:114:10 > src/core/filters/page_layout/Settings.cpp:153:60 > src/core/filters/page_layout/Settings.cpp:309:35",
+    "src/core/filters/page_layout/Settings.cpp:40:69 > src/core/filters/page_layout/Settings.cpp:53:66 > src/core/filters/page_layout/Settings.cpp:119:78 > src/core/filters/page_layout/Settings.cpp:114:10 > src/core/filters/page_layout/Settings.cpp:262:44",
+    "src/core/filters/page_layout/Settings.cpp:40:69 > src/core/filters/page_layout/Settings.cpp:52:65 > src/core/filters/page_layout/Settings.cpp:119:78 > src/core/filters/page_layout/Settings.cpp:114:10 > src/core/filters/page_layout/Settings.cpp:262:44",
+    "src/core/filters/page_layout/Settings.cpp:40:69 > src/core/filters/page_layout/Settings.cpp:53:66 > src/core/filters/page_layout/Settings.cpp:119:78 > src/core/filters/page_layout/Settings.cpp:114:10 > src/core/filters/page_layout/Settings.cpp:274:43",
+    "src/core/filters/page_layout/Settings.cpp:40:69 > src/core/filters/page_layout/Settings.cpp:52:65 > src/core/filters/page_layout/Settings.cpp:119:78 > src/core/filters/page_layout/Settings.cpp:114:10 > src/core/filters/page_layout/Settings.cpp:274:43",
+    "src/core/filters/page_layout/Settings.cpp:40:69 > src/core/filters/page_layout/Settings.cpp:53:66 > src/core/filters/page_layout/Settings.cpp:119:78 > src/core/filters/page_layout/Settings.cpp:114:10 > src/core/filters/page_layout/Settings.cpp:150:45 > src/core/filters/page_layout/Settings.cpp:302:35",
+    "src/core/filters/page_layout/Settings.cpp:40:69 > src/core/filters/page_layout/Settings.cpp:52:65 > src/core/filters/page_layout/Settings.cpp:119:78 > src/core/filters/page_layout/Settings.cpp:114:10 > src/core/filters/page_layout/Settings.cpp:150:45 > src/core/filters/page_layout/Settings.cpp:302:35",
+    "src/core/filters/page_layout/Settings.cpp:40:69 > src/core/filters/page_layout/Settings.cpp:53:66 > src/core/filters/page_layout/Settings.cpp:119:78 > src/core/filters/page_layout/Settings.cpp:114:10 > src/core/filters/page_layout/Settings.cpp:153:60 > src/core/filters/page_layout/Settings.cpp:302:35",
+    "src/core/filters/page_layout/Settings.cpp:40:69 > src/core/filters/page_layout/Settings.cpp:52:65 > src/core/filters/page_layout/Settings.cpp:119:78 > src/core/filters/page_layout/Settings.cpp:114:10 > src/core/filters/page_layout/Settings.cpp:153:60 > src/core/filters/page_layout/Settings.cpp:302:35"
+  ],
+  "Sites": {
+    "src/core/filters/page_layout/Alignment.h:85": "potential null pointer dereference"
+  }
+}
+~~~
+
 ## Diagnostics that still need manual review
 
-* GCC `-Wnull-dereference` in ImageId.h, PageId.h, Alignment.h and
-  page_split/Dependencies.h comes from several inlined callers. The warning text
-  does not identify the caller. A new path could look identical after merging.
-  Check the inlining trace in the original GCC log. The Split Pages task has
-  also changed since the recorded run.
+* GCC `-Wnull-dereference` at ImageId.h:35 and PageId.h:37 includes hash
+  paths that end inside Boost. The trace cannot identify every application
+  caller, so the validity of all inputs remains open.
 * MSVC C6001 at ProjectIdReader.h:55 reports an uninitialized ID. Both resolvers
   return IDs by value and the reader checks the result before visiting it.
   The diagnostic includes machine-specific paths and a line trace. Keep it
