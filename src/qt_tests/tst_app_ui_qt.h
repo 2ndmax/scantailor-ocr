@@ -28,6 +28,7 @@ class TestAppUiQt : public QObject {
   void testDefaultParamsDialogFirstFiveStagesSaveReopenAndCancelRoundTrip();
   void testDefaultParamsDialogPreservesUneditedDespeckleLevel();
   void testRelinkingModelTreePrefixReplaceAndMergeRejection();
+  void testRelinkingKeepsDirectoryPrefixesAcrossSignals();
   void testRelinkingDialogShowFilterAndEdit();
   void testSettingsDialogOpenToggleAndCommit();
   void testExportOptionsInProfileAndProject();

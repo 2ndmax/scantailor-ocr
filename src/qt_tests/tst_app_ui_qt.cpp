@@ -589,6 +589,28 @@ void TestAppUiQt::testRelinkingModelTreePrefixReplaceAndMergeRejection() {
   }
 }
 
+void TestAppUiQt::testRelinkingKeepsDirectoryPrefixesAcrossSignals() {
+  QTemporaryDir dir;
+  QVERIFY(dir.isValid());
+  QString prefix = dir.filePath(QStringLiteral("before"));
+  QString replacement = dir.filePath(QStringLiteral("after"));
+  const QString expected = RelinkablePath::normalize(replacement);
+  RelinkingModel model;
+  model.addPath(RelinkablePath(prefix + QStringLiteral("/page.tif"), RelinkablePath::File));
+  // A view can clear its selection while the model is notifying it of the file change.
+  connect(&model, &QAbstractItemModel::dataChanged, &model, [&](const QModelIndex& first) {
+    if (first.parent().isValid()) {
+      prefix.clear();
+      replacement.clear();
+    }
+  });
+  RelinkingModel::Merge merge;
+  QVERIFY(model.replacePrefix(prefix, replacement, RelinkablePath::Dir, &merge));
+  QVERIFY(prefix.isEmpty());
+  QVERIFY(replacement.isEmpty());
+  QCOMPARE(model.index(0, 0).data(RelinkingModel::PathRole).toString(), expected);
+}
+
 void TestAppUiQt::testRelinkingDialogShowFilterAndEdit() {
   QTemporaryDir dir;
   QVERIFY(dir.isValid());
