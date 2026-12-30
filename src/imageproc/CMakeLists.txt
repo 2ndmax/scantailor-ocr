@@ -19,6 +19,7 @@ set(sources
     Scale.cpp Scale.h
     Transform.cpp Transform.h
     Morphology.cpp Morphology.h
+    HitMiss.cpp
     IntegralImage.h
     LocalWindow.h
     Binarize.cpp Binarize.h BinarizeRows.h
