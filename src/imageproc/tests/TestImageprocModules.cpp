@@ -241,6 +241,43 @@ BOOST_AUTO_TEST_CASE(integral_image_checks_padding_before_adding_the_border) {
   BOOST_CHECK_NO_THROW(IntegralImage<unsigned>(QSize(0, max)));
 }
 
+BOOST_AUTO_TEST_CASE(integral_image_sums_and_empty_dimensions) {
+  for (const QSize emptySize : {QSize(0, 5), QSize(5, 0)}) {
+    IntegralImage<uint32_t> empty(emptySize);
+    empty.beginRow();
+    empty.push(7);
+    empty.pushRow([](int) { return uint32_t(3); });
+    BOOST_CHECK_EQUAL(empty.sum(QRect(0, 0, 1, 1)), 0u);
+    BOOST_CHECK_EQUAL(empty.sum(QRect()), 0u);
+  }
+
+  // 4x3 grid populated with values 1..12.
+  const uint32_t grid[3][4] = {
+      {1, 2, 3, 4},
+      {5, 6, 7, 8},
+      {9, 10, 11, 12},
+  };
+  IntegralImage<uint32_t> viaPush(4, 3);
+  IntegralImage<uint32_t> viaPushRow(4, 3);
+  for (int y = 0; y < 3; ++y) {
+    viaPush.beginRow();
+    for (int x = 0; x < 4; ++x) {
+      viaPush.push(grid[y][x]);
+    }
+    viaPushRow.pushRow([&](int x) { return grid[y][x]; });
+  }
+
+  for (const IntegralImage<uint32_t>* ii : {&viaPush, &viaPushRow}) {
+    BOOST_CHECK_EQUAL(ii->sum(QRect()), 0u);
+    BOOST_CHECK_EQUAL(ii->sum(QRect(0, 0, 1, 1)), 1u);
+    BOOST_CHECK_EQUAL(ii->sum(QRect(3, 2, 1, 1)), 12u);
+    BOOST_CHECK_EQUAL(ii->sum(QRect(1, 1, 2, 2)), 6u + 7u + 10u + 11u);
+    BOOST_CHECK_EQUAL(ii->sum(QRect(0, 0, 4, 1)), 1u + 2u + 3u + 4u);
+    BOOST_CHECK_EQUAL(ii->sum(QRect(3, 0, 1, 3)), 4u + 8u + 12u);
+    BOOST_CHECK_EQUAL(ii->sum(QRect(0, 0, 4, 3)), 78u);
+  }
+}
+
 BOOST_AUTO_TEST_CASE(test_background_color_calculator) {
   QImage gray(30, 30, QImage::Format_Indexed8);
   gray.setColorTable(createGrayscalePalette());

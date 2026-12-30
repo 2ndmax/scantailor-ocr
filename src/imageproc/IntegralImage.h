@@ -8,6 +8,7 @@
 #include <QSize>
 #include <cstddef>
 #include <limits>
+#include <memory>
 #include <new>
 #include <stdexcept>
 
@@ -34,8 +35,6 @@ class IntegralImage {
   IntegralImage(int width, int height);
 
   explicit IntegralImage(const QSize& size);
-
-  ~IntegralImage();
 
   /**
    * \brief To be called before pushing new row data.
@@ -74,12 +73,12 @@ class IntegralImage {
  private:
   void init(int width, int height);
 
-  T* m_data;
-  T* m_cur;
-  T* m_above;
-  T m_lineSum;
-  int m_width;
-  int m_height;
+  std::unique_ptr<T[]> m_data;
+  T* m_cur = nullptr;
+  T* m_above = nullptr;
+  T m_lineSum{};
+  int m_width = 0;
+  int m_height = 0;
 };
 
 
@@ -101,17 +100,12 @@ template <typename T>
 IntegralImage<T>::IntegralImage(const QSize& size) : IntegralImage(size.width(), size.height()) {}
 
 template <typename T>
-IntegralImage<T>::~IntegralImage() {
-  delete[] m_data;
-}
-
-template <typename T>
 void IntegralImage<T>::init(const int width, const int height) {
   m_width = width;
   m_height = height;
 
   if ((width <= 0) || (height <= 0)) {
-    m_data = nullptr;
+    m_data.reset();
     m_cur = nullptr;
     m_above = nullptr;
     return;
@@ -119,16 +113,18 @@ void IntegralImage<T>::init(const int width, const int height) {
 
   // The multiplication is done in size_t to avoid an int overflow, which
   // would silently allocate a buffer that's too small for large images.
-  m_data = new T[static_cast<size_t>(width) * static_cast<size_t>(height)];
+  // Use default-initialization (new T[]) rather than std::make_unique<T[]>() to avoid
+  // zero-filling the entire interior before pushRow() writes every cell.
+  m_data.reset(new T[static_cast<size_t>(width) * static_cast<size_t>(height)]);
 
   // Initialize the first (fake) row.
   // As for the fake column, we initialize its elements in beginRow().
-  T* p = m_data;
+  T* p = m_data.get();
   for (int i = 0; i < width; ++i, ++p) {
     *p = T();
   }
 
-  m_above = m_data;
+  m_above = m_data.get();
   m_cur = m_above + width;  // Skip the first row.
 }
 
