@@ -8,6 +8,7 @@
 #include <cassert>
 #include <condition_variable>
 #include <exception>
+#include <limits>
 #include <map>
 #include <mutex>
 #include <optional>
@@ -24,6 +25,7 @@
 #include "PageSequence.h"
 #include "ProjectPages.h"
 #include "ProjectReader.h"
+#include "SystemMemory.h"
 #include "WorkerThreadPool.h"
 #include "filters/fix_orientation/Settings.h"
 #include "filters/output/LastImageViewTab.h"
@@ -238,7 +240,9 @@ struct PassState {
         failedImages(failedImages),
         progress(progress),
         pages(std::move(pages)),
-        total(static_cast<int>(this->pages.size())) {}
+        total(static_cast<int>(this->pages.size())),
+        inFlightBytesByPage(static_cast<size_t>(total), 0),
+        memoryBudget(SystemMemory::availableBytes(), lastFilterIdx == stages.outputFilterIdx()) {}
 
   const StageSequence& stages;
   const std::shared_ptr<ProjectPages>& projectPages;
@@ -252,6 +256,8 @@ struct PassState {
   int done = 0;
   int nextPage = 0;
   int running = 0;
+  std::vector<uint64_t> inFlightBytesByPage;
+  StageSequence::BatchMemoryBudget memoryBudget;
   bool cancelled = false;
   int outOfMemoryPage = -1;
   std::exception_ptr exception;
@@ -302,6 +308,11 @@ void startAvailableTasks(PassState& state) {
     }
     // The pages that only exist after the split get their start values in the second pass;
     // in the output pass all pages have their parameters.
+    const uint64_t estimatedBytes
+        = StageSequence::BatchMemoryBudget::estimatePageBytes(page.metadata().size(), state.memoryBudget.outputPass());
+    if (!state.memoryBudget.canAdmit(estimatedBytes, state.running)) {
+      break;
+    }
     if (state.lastFilterIdx != state.stages.outputFilterIdx()) {
       state.stages.loadDefaultSettings(page);
     }
@@ -310,6 +321,8 @@ void startAvailableTasks(PassState& state) {
     state.executor.submit(std::move(task), [pageIndex, &queue = state.outcomes](WorkerThreadPool::Outcome outcome) {
       queue.push({pageIndex, std::move(outcome)});
     });
+    state.inFlightBytesByPage[static_cast<size_t>(pageIndex)] = estimatedBytes;
+    state.memoryBudget.onStarted(estimatedBytes);
     ++state.running;
   }
 }
@@ -384,10 +397,6 @@ bool StageSequence::processPass(const PageView view,
   }
   PassState state(*this, m_pages, lastFilterIdx, thumbnailCache, outFileNameGen, failedImages, progress,
                   std::move(pages));
-  // REVIEW-NOTE (2026-11): large scans processed several at once -> memory grows with the number of
-  // pages at once (about 5 times at 8 threads in the measurement), up to "Out of memory.". Not fixed
-  // because that is the price of the speedup, and the number follows the processing threads of the
-  // settings, which the user can lower.
 
   while (true) {
     startAvailableTasks(state);
@@ -397,6 +406,9 @@ bool StageSequence::processPass(const PageView view,
 
     const PageOutcome outcome = state.outcomes.waitAndPop();
     --state.running;
+    const size_t idx = static_cast<size_t>(outcome.pageIndex);
+    state.memoryBudget.onFinished(state.inFlightBytesByPage[idx]);
+    state.inFlightBytesByPage[idx] = 0;
     handlePageOutcome(state, outcome);
   }
 
@@ -414,6 +426,46 @@ bool StageSequence::processPass(const PageView view,
     std::rethrow_exception(state.exception);
   }
   return !state.executor.stopping();
+}
+
+StageSequence::BatchMemoryBudget::BatchMemoryBudget(const uint64_t availableBytes, const bool outputPass)
+    : m_budgetBytes((availableBytes / 10u) * 6u + ((availableBytes % 10u) * 6u) / 10u), m_outputPass(outputPass) {}
+
+uint64_t StageSequence::BatchMemoryBudget::estimatePageBytes(const QSize& imageSize, const bool outputPass) {
+  if (!imageSize.isValid() || imageSize.isEmpty()) {
+    return 0;
+  }
+  const uint64_t pixels = static_cast<uint64_t>(imageSize.width()) * static_cast<uint64_t>(imageSize.height());
+  // Conservative working-set estimate: ~6 full RGB32 frames for Output (source, normalized,
+  // dewarped, masks, output), ~3 frames for earlier mostly-grayscale/downscaled passes.
+  const uint64_t bytesPerPixel = outputPass ? 24u : 12u;
+  if (pixels > std::numeric_limits<uint64_t>::max() / bytesPerPixel) {
+    return std::numeric_limits<uint64_t>::max();
+  }
+  return pixels * bytesPerPixel;
+}
+
+bool StageSequence::BatchMemoryBudget::canAdmit(const uint64_t nextPageBytes, const int runningCount) const {
+  // Always admit the first page so a single scan larger than the budget never deadlocks.
+  if ((runningCount <= 0) || (m_budgetBytes == 0) || (nextPageBytes == 0)) {
+    return true;
+  }
+  if (nextPageBytes > m_budgetBytes) {
+    return false;
+  }
+  return m_inFlightBytes <= (m_budgetBytes - nextPageBytes);
+}
+
+void StageSequence::BatchMemoryBudget::onStarted(const uint64_t pageBytes) {
+  if (pageBytes > std::numeric_limits<uint64_t>::max() - m_inFlightBytes) {
+    m_inFlightBytes = std::numeric_limits<uint64_t>::max();
+  } else {
+    m_inFlightBytes += pageBytes;
+  }
+}
+
+void StageSequence::BatchMemoryBudget::onFinished(const uint64_t pageBytes) {
+  m_inFlightBytes = (m_inFlightBytes > pageBytes) ? (m_inFlightBytes - pageBytes) : 0;
 }
 
 StageSequence::ProcessAllResult StageSequence::processAll(const std::shared_ptr<ThumbnailPixmapCache>& thumbnailCache,

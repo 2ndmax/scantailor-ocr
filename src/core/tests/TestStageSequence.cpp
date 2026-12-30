@@ -527,4 +527,57 @@ BOOST_AUTO_TEST_CASE(test_propagate_orientations) {
   BOOST_CHECK((subPagesFor(seq2, imgRot90) == std::vector<PageId::SubPage>{PageId::LEFT_PAGE, PageId::RIGHT_PAGE}));
 }
 
+BOOST_AUTO_TEST_CASE(test_batch_memory_budget_throttles_and_avoids_deadlock) {
+  using Budget = StageSequence::BatchMemoryBudget;
+
+  // Unknown available RAM (0) disables throttling.
+  {
+    Budget unlimited(0, true);
+    BOOST_CHECK_EQUAL(unlimited.budgetBytes(), 0u);
+    const uint64_t huge = Budget::estimatePageBytes(QSize(6000, 8000), true);
+    BOOST_CHECK(unlimited.canAdmit(huge, 0));
+    unlimited.onStarted(huge);
+    BOOST_CHECK(unlimited.canAdmit(huge, 4));
+  }
+
+  // Output pass estimates 2x the working set of earlier passes and throttles to 60% of available RAM.
+  const QSize scanSize(5000, 7000);
+  const uint64_t outputPage = Budget::estimatePageBytes(scanSize, true);
+  const uint64_t earlyPage = Budget::estimatePageBytes(scanSize, false);
+  BOOST_CHECK_EQUAL(outputPage, uint64_t(5000) * 7000 * 24);
+  BOOST_CHECK_EQUAL(earlyPage, uint64_t(5000) * 7000 * 12);
+  BOOST_CHECK_EQUAL(Budget::estimatePageBytes(QSize(), true), 0u);
+  BOOST_CHECK_EQUAL(Budget::estimatePageBytes(QSize(-10, 10), false), 0u);
+
+  // Available RAM enough so 60% fits exactly 2 output pages.
+  const uint64_t availForTwo = (outputPage * 2 * 10 + 5) / 6;
+  Budget budget(availForTwo, true);
+  BOOST_CHECK(budget.canAdmit(outputPage, 0));
+  budget.onStarted(outputPage);
+  BOOST_CHECK(budget.canAdmit(outputPage, 1));
+  budget.onStarted(outputPage);
+  BOOST_CHECK(!budget.canAdmit(outputPage, 2));
+
+  // Once one finishes, another can be admitted.
+  budget.onFinished(outputPage);
+  BOOST_CHECK(budget.canAdmit(outputPage, 1));
+  BOOST_CHECK_EQUAL(budget.inFlightBytes(), outputPage);
+  budget.onFinished(outputPage);
+  BOOST_CHECK_EQUAL(budget.inFlightBytes(), 0u);
+
+  // A single page larger than the budget is still admitted when nothing is running (no deadlock),
+  // while a second page waits until it completes.
+  Budget tiny(100 * 1024 * 1024, true);
+  BOOST_CHECK(tiny.canAdmit(outputPage, 0));
+  tiny.onStarted(outputPage);
+  BOOST_CHECK(!tiny.canAdmit(earlyPage, 1));
+  tiny.onFinished(outputPage);
+  tiny.onFinished(outputPage);  // saturating floor at 0
+  BOOST_CHECK_EQUAL(tiny.inFlightBytes(), 0u);
+
+  // Overflow protection for extreme metadata dimensions.
+  const uint64_t saturated = Budget::estimatePageBytes(QSize(2000000000, 2000000000), true);
+  BOOST_CHECK_EQUAL(saturated, std::numeric_limits<uint64_t>::max());
+}
+
 BOOST_AUTO_TEST_SUITE_END()

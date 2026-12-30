@@ -11,6 +11,7 @@ set(sources
     PropertyFactory.cpp PropertyFactory.h
     PropertySet.cpp PropertySet.h
     ThreadBudget.cpp ThreadBudget.h
+    SystemMemory.cpp SystemMemory.h
     GridLineTraverser.cpp GridLineTraverser.h
     LineIntersectionScalar.cpp LineIntersectionScalar.h
     XmlMarshaller.cpp XmlMarshaller.h

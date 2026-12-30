@@ -5,6 +5,7 @@
 #define SCANTAILOR_CORE_STAGESEQUENCE_H_
 
 #include <QStringList>
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -40,6 +41,34 @@ class StageSequence {
   DECLARE_NON_COPYABLE(StageSequence)
 
  public:
+  /**
+   * Tracks estimated working-set RAM for concurrent batch pages so large scans throttle
+   * page-level concurrency automatically while ThreadBudget gives spare threads to active filters.
+   */
+  class BatchMemoryBudget {
+   public:
+    BatchMemoryBudget(uint64_t availableBytes, bool outputPass);
+
+    static uint64_t estimatePageBytes(const QSize& imageSize, bool outputPass);
+
+    uint64_t budgetBytes() const { return m_budgetBytes; }
+
+    uint64_t inFlightBytes() const { return m_inFlightBytes; }
+
+    bool outputPass() const { return m_outputPass; }
+
+    bool canAdmit(uint64_t nextPageBytes, int runningCount) const;
+
+    void onStarted(uint64_t pageBytes);
+
+    void onFinished(uint64_t pageBytes);
+
+   private:
+    uint64_t m_budgetBytes = 0;
+    uint64_t m_inFlightBytes = 0;
+    bool m_outputPass = false;
+  };
+
   using FilterPtr = std::shared_ptr<AbstractFilter>;
 
   /**
