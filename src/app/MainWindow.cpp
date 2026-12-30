@@ -712,9 +712,9 @@ void MainWindow::invalidateAllThumbnails() {
 }
 
 std::shared_ptr<AbstractCommand<void>> MainWindow::relinkingDialogRequester() {
-  return makeCommand<void>([wnd = QPointer<MainWindow>(this)]() {
-    if (wnd) {
-      wnd->m_projectLifecycle->showRelinkingDialog();
+  return makeCommand<void>([controller = QPointer<ProjectLifecycleController>(m_projectLifecycle.get())]() {
+    if (auto* const target = controller.data()) {
+      target->showRelinkingDialog();
     }
   });
 }
