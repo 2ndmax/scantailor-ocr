@@ -5,6 +5,7 @@
 #define SCANTAILOR_FOUNDATION_SYSTEMMEMORY_H_
 
 #include <cstdint>
+#include <optional>
 
 namespace SystemMemory {
 /**
@@ -12,6 +13,11 @@ namespace SystemMemory {
  * virtual address space on 32-bit Windows builds), or 0 if unavailable on this platform.
  */
 uint64_t availableBytes();
+
+/**
+ * Overrides availableBytes() when non-empty (std::nullopt restores OS queries).
+ */
+void setAvailableBytesOverride(std::optional<uint64_t> bytes);
 }  // namespace SystemMemory
 
 #endif  // ifndef SCANTAILOR_FOUNDATION_SYSTEMMEMORY_H_

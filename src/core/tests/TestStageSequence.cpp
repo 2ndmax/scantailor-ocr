@@ -8,6 +8,7 @@
 #include <ProjectProfile.h>
 #include <ProjectSession.h>
 #include <StageSequence.h>
+#include <SystemMemory.h>
 #include <ThreadBudget.h>
 #include <filters/fix_orientation/Filter.h>
 #include <filters/fix_orientation/Settings.h>
@@ -25,6 +26,7 @@
 #include <algorithm>
 #include <boost/test/unit_test.hpp>
 #include <map>
+#include <set>
 #include <stdexcept>
 #include <tuple>
 #include <vector>
@@ -578,6 +580,38 @@ BOOST_AUTO_TEST_CASE(test_batch_memory_budget_throttles_and_avoids_deadlock) {
   // Overflow protection for extreme metadata dimensions.
   const uint64_t saturated = Budget::estimatePageBytes(QSize(2000000000, 2000000000), true);
   BOOST_CHECK_EQUAL(saturated, std::numeric_limits<uint64_t>::max());
+}
+
+BOOST_AUTO_TEST_CASE(test_memory_throttled_process_all_processes_every_page) {
+  struct ScopedAvailableMemory {
+    explicit ScopedAvailableMemory(const uint64_t bytes) { SystemMemory::setAvailableBytesOverride(bytes); }
+    ~ScopedAvailableMemory() { SystemMemory::setAvailableBytesOverride(std::nullopt); }
+  };
+
+  QTemporaryDir dir;
+  BOOST_REQUIRE(dir.isValid());
+  const ProjectSession session = createProject(dir, 4);
+
+  const Tests::ScopedMaxThreads threads(4);
+  // 1 KiB available RAM forces BatchMemoryBudget::canAdmit() to defer whenever a page is already running.
+  const ScopedAvailableMemory lowMemory(1024);
+
+  std::set<PageId> outputReported;
+  int outputDoneCount = 0;
+  const StageSequence::ProcessAllResult result = session.stages->processAll(
+      nullptr, session.outFileNameGen, session.stages->outputFilterIdx(), [&](const StageSequence::PageProgress& p) {
+        if (p.lastFilterIdx == session.stages->outputFilterIdx()) {
+          outputReported.insert(p.page.id());
+          outputDoneCount = p.done;
+        }
+        return true;
+      });
+
+  BOOST_CHECK(result.failures.empty());
+  BOOST_CHECK(result.output);
+  BOOST_CHECK_EQUAL(outputDoneCount, 4);
+  BOOST_CHECK_EQUAL(outputReported.size(), 4u);
+  BOOST_CHECK_EQUAL(outputFiles(session).size(), 4u);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

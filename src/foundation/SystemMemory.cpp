@@ -4,6 +4,7 @@
 #include "SystemMemory.h"
 
 #include <algorithm>
+#include <mutex>
 
 #if defined(_WIN32)
 #ifndef WIN32_LEAN_AND_MEAN
@@ -18,7 +19,23 @@
 #endif
 
 namespace SystemMemory {
+namespace {
+std::mutex g_overrideMutex;
+std::optional<uint64_t> g_availableBytesOverride;
+}  // namespace
+
+void setAvailableBytesOverride(const std::optional<uint64_t> bytes) {
+  const std::lock_guard<std::mutex> lock(g_overrideMutex);
+  g_availableBytesOverride = bytes;
+}
+
 uint64_t availableBytes() {
+  {
+    const std::lock_guard<std::mutex> lock(g_overrideMutex);
+    if (g_availableBytesOverride) {
+      return *g_availableBytesOverride;
+    }
+  }
 #if defined(_WIN32)
   MEMORYSTATUSEX status{};
   status.dwLength = sizeof(status);

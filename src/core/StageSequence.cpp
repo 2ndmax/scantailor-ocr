@@ -296,9 +296,10 @@ void startAvailableTasks(PassState& state) {
   // are loaded right before it starts, and a stop leaves the others untouched.
   while (!state.executor.stopping() && (state.nextPage < state.total)
          && (state.running < state.executor.threadLimit())) {
-    const int pageIndex = state.nextPage++;
+    const int pageIndex = state.nextPage;
     const PageInfo& page = state.pages[pageIndex];
     if (state.failedImages.count(page.imageId()) != 0) {
+      ++state.nextPage;
       // The image failed in an earlier pass or with its other page.
       if (!reportPageProgress(state, page, StageSequence::PageProgress::SKIPPED)) {
         state.cancelled = true;
@@ -313,6 +314,7 @@ void startAvailableTasks(PassState& state) {
     if (!state.memoryBudget.canAdmit(estimatedBytes, state.running)) {
       break;
     }
+    ++state.nextPage;
     if (state.lastFilterIdx != state.stages.outputFilterIdx()) {
       state.stages.loadDefaultSettings(page);
     }
