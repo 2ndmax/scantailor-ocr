@@ -681,6 +681,88 @@ messages, the review ID, date and reason. Filter Status for Review to see open w
 }
 ~~~
 
+## Clazy copy operations
+
+These decisions depend on the exact diagnostic and Clazy version. Enabling
+additional checks does not change the ownership or signal contracts below.
+
+~~~json
+{
+  "Id": "vector-backed-maps",
+  "Status": "Accepted",
+  "Date": "2026-12-29",
+  "Reason": "The vector owns the storage. The copy constructor rebinds the interior pointer to the copy and assignment swaps both together. The implicit destructor releases the vector exactly once.",
+  "Revision": "ea647de1f59e472ab24ee0ba45363bbccbd9a063",
+  "Tool": "clazy",
+  "Check": "-Wclazy-rule-of-three",
+  "Log": "14-clazy.log",
+  "Watch": ["src/imageproc/ConnectivityMap.cpp", "src/imageproc/InfluenceMap.cpp", "src/imageproc/SEDM.cpp"],
+  "Requires": ["# Compiler: clazy version: 1.17"],
+  "Sites": {
+    "src/imageproc/ConnectivityMap.h:93": "imageproc::ConnectivityMap has copy-ctor, copy-assignment but not dtor",
+    "src/imageproc/InfluenceMap.h:24": "imageproc::InfluenceMap has copy-ctor, copy-assignment but not dtor",
+    "src/imageproc/SEDM.h:28": "imageproc::SEDM has copy-ctor, copy-assignment but not dtor"
+  }
+}
+~~~
+
+~~~json
+{
+  "Id": "throwing-copy-assignment",
+  "Status": "False positive",
+  "Date": "2026-12-29",
+  "Reason": "ThrowingCopy explicitly defaults copy assignment. Assignment copies the value of an existing instance and must leave the live instance count unchanged.",
+  "Revision": "ea647de1f59e472ab24ee0ba45363bbccbd9a063",
+  "Tool": "clazy",
+  "Check": "-Wclazy-rule-of-three",
+  "Log": "14-clazy.log",
+  "Requires": ["# Compiler: clazy version: 1.17"],
+  "Sites": {
+    "src/foundation/tests/TestFoundationContainers.cpp:26": "(anonymous namespace)::ThrowingCopy has dtor, copy-ctor but not copy-assignment"
+  }
+}
+~~~
+
+## Selection changes and icon ownership
+
+~~~json
+{
+  "Id": "selection-id-lifetime",
+  "Status": "Accepted",
+  "Date": "2026-12-29",
+  "Reason": "selected() exposes the set by reference. A caller can pass one of its elements. select clears the set and toggle erases the element before using the ID again, so both need a stable copy.",
+  "Revision": "ea647de1f59e472ab24ee0ba45363bbccbd9a063",
+  "Tool": "clazy",
+  "Check": "-Wclazy-function-args-by-ref",
+  "Log": "14-clazy.log",
+  "Watch": ["src/core/PageSelectionModel.h"],
+  "Requires": ["# Compiler: clazy version: 1.17"],
+  "Sites": {
+    "src/core/PageSelectionModel.cpp:229": "PageSelectionModel::select: Missing reference on non-trivial type (PageId id)",
+    "src/core/PageSelectionModel.cpp:270": "PageSelectionModel::toggle: Missing reference on non-trivial type (PageId id)"
+  }
+}
+~~~
+
+~~~json
+{
+  "Id": "icon-pack-ownership",
+  "Status": "Accepted",
+  "Date": "2026-12-29",
+  "Reason": "IconPack::mergeWith takes ownership of the supplied pack. The test doubles must match the virtual function's unique_ptr parameter by value.",
+  "Revision": "ea647de1f59e472ab24ee0ba45363bbccbd9a063",
+  "Tool": "clazy",
+  "Check": "-Wclazy-function-args-by-ref",
+  "Log": "14-clazy.log",
+  "Watch": ["src/core/gui/IconPack.h"],
+  "Requires": ["# Compiler: clazy version: 1.17"],
+  "Sites": {
+    "src/qt_tests/tst_core_qt.cpp:770": "TestCoreQt::testColorSchemeManagerAndIconProviderIsolation()::StubIconPack::mergeWith: Missing reference on non-trivial type (std::unique_ptr<IconPack>)",
+    "src/qt_tests/tst_page_split_qt.cpp:329": "TestPageSplitQt::testUnremoveButtonDisabledOutsideTwoPages()::StubIconPack::mergeWith: Missing reference on non-trivial type (std::unique_ptr<IconPack>)"
+  }
+}
+~~~
+
 ## Thumbnail invalidation signals
 
 ~~~json
@@ -695,8 +777,7 @@ messages, the review ID, date and reason. Filter Status for Review to see open w
   "Log": "14-clazy.log",
   "Watch": ["src/app/ThumbnailSequence.cpp"],
   "Requires": [
-    "# Compiler: clazy version: 1.17",
-    "# CLAZY_CHECKS: level0,level1,no-non-pod-global-static,no-qstring-ref"
+    "# Compiler: clazy version: 1.17"
   ],
   "Sites": {
     "src/core/gui/FilterOptionsWidget.h:22": "signal invalidateThumbnail is overloaded",

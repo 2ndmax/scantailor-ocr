@@ -45,7 +45,7 @@ a project and a fresh run directory and is independent of the menu.
 | 11 | `windows\mcp.ps1` | Python MCP server checks | – | `11-mcp.log` |
 | 12 | `wsl\gcc.ps1` | **GCC** in WSL: strict warnings, optional `-fanalyzer`, **UBSan + ASan** + `_GLIBCXX_ASSERTIONS`; runs tests | `~/scantailor-ocr-build/gcc-*` | `12-gcc-warnings.log`, `12-gcc-analyzer.log`, `12-gcc-sanitizers-build.log`, `12-gcc-tests.log` |
 | 13 | `wsl\tsan.ps1` | **ThreadSanitizer (TSan)** in WSL: data races & deadlocks across all tests | `~/scantailor-ocr-build/gcc-tsan` | `13-tsan-build.log`, `13-tsan-tests.log` |
-| 14 | `wsl\clazy.ps1` | **Clazy** in WSL: Qt 6 static checks (`level0,level1`, optional `-Level2`) | `~/scantailor-ocr-build/clazy` | `14-clazy.log` |
+| 14 | `wsl\clazy.ps1` | **Clazy** in WSL: [Qt 6 check profiles](#14--clazy) | `~/scantailor-ocr-build/clazy` | `14-clazy.log` |
 | 15 | `wsl\valgrind.ps1` | **Valgrind Memcheck** in WSL: uninitialized reads & memory leaks on headless tests | `~/scantailor-ocr-build/gcc-valgrind` | `15-valgrind-build.log`, `15-valgrind-tests.log`, `15-valgrind\*.xml` |
 | 16 | `wsl\coverage.ps1` | Clang/LLVM coverage in WSL | `~/scantailor-ocr-build/clang-coverage` | `16-coverage-build.log`, `16-coverage-tests.log`, `16-coverage.log`, `16-coverage-html\index.html` |
 | 17 | `wsl\assertions.ps1` | GCC, optimized build with C/C++ assertions, all tests | `~/scantailor-ocr-build/gcc-assertions` | `17-assertions-build.log`, `17-assertions-tests.log` |
@@ -404,8 +404,18 @@ the helper and its build step, keeping the runtime checks.
 
 ### 14 – Clazy
 
-Checks Qt usage with `level0,level1`. Choose `-Level2` for additional diagnostics or
-pass a custom list with `-Checks` to `wsl\clazy.ps1`.
+Choose a profile before starting a single run or a batch. For unattended runs,
+pass the switches below directly to `wsl\clazy.ps1` with `-Yes`.
+
+| Menu | Switch | Checks |
+|---|---|---|
+| 1 Standard | none | Levels 0 and 1. This is also the default for `run.ps1 -Run clazy -Yes`. |
+| 2 Extended | `-Extended` | Levels 0–2 except `qstring-allocations` and `function-args-by-value`. |
+| 3 Full | `-Level2` | Levels 0–2 including both high-volume checks. |
+
+All three profiles exclude `non-pod-global-static` (Boost.Test registration)
+and `qstring-ref` (the suggested API was removed in Qt 6). Use `-Checks` to
+replace the entire list. Compare runs with the same `CLAZY_CHECKS` header.
 
 ### 15 – Valgrind Memcheck
 
