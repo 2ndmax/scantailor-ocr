@@ -460,6 +460,9 @@ The application version and project file versions are defined in [version.h.in](
   All Images* losing changes and giving pages of a multi-page TIFF the wrong resolution, drag
   handles not reacting after Alt+Tab, round radio buttons at all font sizes, thumbnail list
   position after re-sorting, auto-save after page list changes.
+* **Unreleased:** Savitzky-Golay smoothing now rounds products before adding them
+  on GCC and Clang builds. This prevents one-level differences in gray values
+  when the compiler combines multiplication and addition for some pixels.
 * Fixed defects with wrong results or crashes found by static analysis and sanitizers: a
   grayscale measurement reading the wrong image, divisions by zero (Wolf on blank pages, content
   finder, missing DPI), integer overflows on large images, `Scale` underflow and mono histogram
