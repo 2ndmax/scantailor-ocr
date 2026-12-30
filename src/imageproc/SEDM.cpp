@@ -4,31 +4,18 @@
 
 #include "SEDM.h"
 
+#include <algorithm>
+#include <array>
 #include <cstdint>
 #include <cstring>
 #include <utility>
 
 #include "BinaryImage.h"
 #include "LocalPeaks.h"
+#include "ParallelFor.h"
 
 namespace imageproc {
 namespace {
-uint32_t* sweepColumn(uint32_t* pSqd, const int step, const int height) {
-  // (d + 1)^2 = d^2 + 2d + 1
-  uint32_t b = 1;  // 2d + 1 in the above formula.
-  for (int todo = height - 1; todo > 0; --todo) {
-    const uint32_t sqd = *pSqd + b;
-    pSqd += step;
-    if (*pSqd > sqd) {
-      *pSqd = sqd;
-      b += 2;
-    } else {
-      b = 1;
-    }
-  }
-  return pSqd;
-}
-
 inline int64_t parabolaIntersection(const uint32_t* line, const int x1, const int x2) {
   // Done in signed 64-bit arithmetic: mixing int with the uint32_t
   // line[] values would make the whole expression unsigned, turning
@@ -89,18 +76,21 @@ SEDM::SEDM(const BinaryImage& image, const DistType distType, const Borders bord
     initial_distance[1] = 0;         // black
   }
 
-  uint32_t* pDist = m_plainData;
-  const uint32_t* imgLine = image.data();
+  const uint32_t* const imgBase = image.data();
   const int imgStride = image.wordsPerLine();
-  for (int y = 0; y < height; ++y) {
-    for (int x = 0; x < width; ++x, ++pDist) {
-      uint32_t word = imgLine[x >> 5];
-      word >>= 31 - (x & 31);
-      *pDist = initial_distance[word & 1];
+  const int distStride = m_stride;
+  uint32_t* const plainData = m_plainData;
+  parallelFor(height, [&](const int yBegin, const int yEnd) {
+    for (int y = yBegin; y < yEnd; ++y) {
+      const uint32_t* const imgLine = imgBase + static_cast<size_t>(y) * static_cast<size_t>(imgStride);
+      uint32_t* const pDist = plainData + static_cast<size_t>(y) * static_cast<size_t>(distStride);
+      for (int x = 0; x < width; ++x) {
+        uint32_t word = imgLine[x >> 5];
+        word >>= 31 - (x & 31);
+        pDist[x] = initial_distance[word & 1];
+      }
     }
-    pDist += 2;
-    imgLine += imgStride;
-  }
+  });
 
   processColumns();
   processRows();
@@ -164,12 +154,54 @@ inline uint32_t SEDM::distSq(const int x1, const int x2, const uint32_t dySq) {
 void SEDM::processColumns() {
   const int width = m_size.width() + 2;
   const int height = m_size.height() + 2;
-
-  uint32_t* pSqd = &m_data[0];
-  for (int x = 0; x < width; ++x, ++pSqd) {
-    pSqd = sweepColumn(pSqd, width, height);
-    pSqd = sweepColumn(pSqd, -width, height);
+  if (height <= 1) {
+    return;
   }
+
+  constexpr int kTileWidth = 64;
+  uint32_t* const data = m_data.data();
+  // Sweep horizontal strips row-by-row so memory accesses stay contiguous in cache
+  // instead of striding vertically by the full image width on every pixel.
+  parallelFor(
+      width,
+      [&](const int xBegin, const int xEnd) {
+        std::array<uint32_t, kTileWidth> b{};
+        for (int tileX = xBegin; tileX < xEnd; tileX += kTileWidth) {
+          const int tileW = std::min(kTileWidth, xEnd - tileX);
+
+          // Forward pass (top to bottom): (d + 1)^2 = d^2 + 2d + 1.
+          std::fill_n(b.data(), tileW, uint32_t(1));
+          uint32_t* row = data + tileX;
+          for (int y = 0; y < height - 1; ++y, row += width) {
+            uint32_t* const nextRow = row + width;
+            for (int c = 0; c < tileW; ++c) {
+              const uint32_t sqd = row[c] + b[c];
+              if (nextRow[c] > sqd) {
+                nextRow[c] = sqd;
+                b[c] += 2;
+              } else {
+                b[c] = 1;
+              }
+            }
+          }
+
+          // Backward pass (bottom to top).
+          std::fill_n(b.data(), tileW, uint32_t(1));
+          for (int y = height - 1; y > 0; --y, row -= width) {
+            uint32_t* const prevRow = row - width;
+            for (int c = 0; c < tileW; ++c) {
+              const uint32_t sqd = row[c] + b[c];
+              if (prevRow[c] > sqd) {
+                prevRow[c] = sqd;
+                b[c] += 2;
+              } else {
+                b[c] = 1;
+              }
+            }
+          }
+        }
+      },
+      kTileWidth);
 }  // SEDM::processColumns
 
 int SEDM::buildRowEnvelope(const uint32_t* line, const int width, int* s, int* t) {
@@ -205,22 +237,25 @@ void SEDM::processRows() {
   const int width = m_size.width() + 2;
   const int height = m_size.height() + 2;
 
-  std::vector<int> s(width, 0);
-  std::vector<int> t(width, 0);
-  std::vector<uint32_t> rowCopy(width, 0);
+  uint32_t* const data = m_data.data();
+  parallelFor(height, [&](const int yBegin, const int yEnd) {
+    std::vector<int> s(static_cast<size_t>(width), 0);
+    std::vector<int> t(static_cast<size_t>(width), 0);
+    std::vector<uint32_t> rowCopy(static_cast<size_t>(width), 0);
 
-  uint32_t* line = &m_data[0];
-  for (int y = 0; y < height; ++y, line += width) {
-    int q = buildRowEnvelope(line, width, &s[0], &t[0]);
-    memcpy(&rowCopy[0], line, width * sizeof(*line));
+    for (int y = yBegin; y < yEnd; ++y) {
+      uint32_t* const line = data + static_cast<size_t>(y) * static_cast<size_t>(width);
+      int q = buildRowEnvelope(line, width, s.data(), t.data());
+      memcpy(rowCopy.data(), line, static_cast<size_t>(width) * sizeof(*line));
 
-    for (int x = width - 1; x >= 0; --x) {
-      const int x2 = s[q];
-      line[x] = distSq(x, x2, rowCopy[x2]);
-      if (x == t[q]) {
-        --q;
+      for (int x = width - 1; x >= 0; --x) {
+        const int x2 = s[q];
+        line[x] = distSq(x, x2, rowCopy[x2]);
+        if (x == t[q]) {
+          --q;
+        }
       }
     }
-  }
+  });
 }  // SEDM::processRows
 }  // namespace imageproc

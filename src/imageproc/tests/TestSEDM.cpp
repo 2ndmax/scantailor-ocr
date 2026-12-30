@@ -4,8 +4,11 @@
 #include <BWColor.h>
 #include <BinaryImage.h>
 #include <SEDM.h>
+#include <ThreadBudget.h>
 
+#include <algorithm>
 #include <boost/test/unit_test.hpp>
+#include <cstring>
 #include <type_traits>
 #include <utility>
 
@@ -106,6 +109,41 @@ BOOST_AUTO_TEST_CASE(test_move_semantics) {
   BOOST_CHECK(target.data() == nullptr);
   BOOST_CHECK(target.size().isEmpty());
   BOOST_CHECK_EQUAL(target.stride(), 0);
+}
+
+BOOST_AUTO_TEST_CASE(test_sedm_matches_across_thread_counts_and_borders) {
+  const int w = 257;
+  const int h = 193;
+  BinaryImage img(w, h, WHITE);
+  for (int y = 0; y < h; ++y) {
+    for (int x = 0; x < w; ++x) {
+      if (((x * 13 + y * 29) % 47 == 0) || ((x >= 40 && x < 180) && (y >= 30 && y < 140))) {
+        img.setPixel(x, y, BLACK);
+      }
+    }
+  }
+
+  const int savedThreads = ThreadBudget::maxThreads();
+  const int multiThreads = std::min(4, ThreadBudget::availableThreads());
+  for (const SEDM::DistType distType : {SEDM::DIST_TO_WHITE, SEDM::DIST_TO_BLACK}) {
+    for (const SEDM::Borders borders :
+         {SEDM::DIST_TO_NO_BORDERS, SEDM::DIST_TO_ALL_BORDERS, SEDM::DIST_TO_VERT_BORDERS}) {
+      ThreadBudget::setMaxThreads(1);
+      const SEDM single(img, distType, borders);
+      ThreadBudget::setMaxThreads(multiThreads);
+      const SEDM multi(img, distType, borders);
+      ThreadBudget::setMaxThreads(savedThreads);
+
+      BOOST_REQUIRE(single.size() == multi.size());
+      BOOST_REQUIRE_EQUAL(single.stride(), multi.stride());
+      for (int y = 0; y < h; ++y) {
+        BOOST_REQUIRE_EQUAL(std::memcmp(single.data() + static_cast<size_t>(y) * single.stride(),
+                                        multi.data() + static_cast<size_t>(y) * multi.stride(),
+                                        static_cast<size_t>(w) * sizeof(uint32_t)),
+                            0);
+      }
+    }
+  }
 }
 
 BOOST_AUTO_TEST_SUITE_END()
