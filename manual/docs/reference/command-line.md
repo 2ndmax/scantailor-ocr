@@ -140,6 +140,14 @@ the same with the settings of the project alone.
 | `--profile-list` | Lists the profiles `--profile` takes, as JSON (`schemaVersion: 1`), and names the one used without it. |
 | `--project-info` | Describes a project's metadata, `defaults`, `images`, and `pages` (file, DPI, color mode, output file, and step parameters) as JSON (`schemaVersion: 1`), without modifying anything. Supports `--pages`. |
 
+With `--export-only`, choose a new report filename in an existing folder.
+You can save the report directly in the project's output folder. Its `cache`,
+`foreground`, `background` and `original_background` subfolders and everything
+below them are reserved, even when reached through a directory link.
+If the report path conflicts with a protected path or an export target, the CLI
+exits with code 1 before writing the report or exporting files. `--overwrite`
+does not override this protection.
+
 ### Visual previews
 
 | Option | Meaning |

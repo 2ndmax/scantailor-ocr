@@ -502,6 +502,9 @@ The application version and project file versions are defined in [version.h.in](
 
 ## Command line tool and batch processing
 
+* **Unreleased:** With `--export-only`, the CLI now protects the project's cache and
+  split output folders from JSON reports as well as export files. It rejects a
+  conflicting `--report-file` before writing any export files.
 * **Unreleased:** The command line tool reports unexpected exceptions on standard error
   and exits with code 7. Existing exit codes keep their meanings.
 * **New command line tool `scantailor-ocr-cli`**, in the Windows ZIP and the Linux packages.
