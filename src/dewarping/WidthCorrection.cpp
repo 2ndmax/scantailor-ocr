@@ -43,10 +43,14 @@ QDomElement WidthCorrection::toXml(QDomDocument& doc, const QString& name) const
   return el;
 }
 
-// Written as "not inside 0..1", so that NaN, which fails every comparison, comes back as it is
-// instead of reaching the cast to an index, which would be undefined.
+// Only interior coordinates need interpolation. Both comparisons reject NaN
+// before it can reach an index conversion or a sample lookup.
+static bool insideUnitInterval(double x) {
+  return x > 0.0 && x < 1.0;
+}
+
 double WidthCorrection::map(const double x) const {
-  if (isNull() || !((x > 0.0) && (x < 1.0))) {
+  if (isNull() || !insideUnitInterval(x)) {
     return x;
   }
   const double pos = x * static_cast<double>(m_samples.size() - 1);
@@ -56,8 +60,7 @@ double WidthCorrection::map(const double x) const {
 }
 
 double WidthCorrection::unmap(const double x) const {
-  // As in map(): NaN would read past the last sample.
-  if (isNull() || !((x > 0.0) && (x < 1.0))) {
+  if (isNull() || !insideUnitInterval(x)) {
     return x;
   }
   // The first sample above x; the samples rise strictly from 0 to 1.
