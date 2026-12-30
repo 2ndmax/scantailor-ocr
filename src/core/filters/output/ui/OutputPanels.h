@@ -112,7 +112,7 @@ class DewarpingPanel : public QWidget {
   enum class Results { Hide, Show };
   void load(const DewarpingOptions& options, const DepthPerception& depth, Results results);
   DewarpingOptions value() const;
-  DepthPerception depth() const;
+  DepthPerception depthPerception() const;
 
  signals:
   void edited();

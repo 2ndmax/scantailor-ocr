@@ -283,7 +283,7 @@ DewarpingOptions DewarpingPanel::value() const {
   return options;
 }
 
-DepthPerception DewarpingPanel::depth() const {
+DepthPerception DewarpingPanel::depthPerception() const {
   return DepthPerception(0.1 * m_ui->depthPerceptionSlider->value());
 }
 
