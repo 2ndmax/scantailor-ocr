@@ -3,6 +3,7 @@
 
 #include "SavGolFilter.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -143,54 +144,68 @@ QImage savGolFilterGrayToGray(const QImage& src, const QSize& windowSize, const 
     const int centralWidth = width - shift;
     const int centralHeight = height - kTop - kBottom;
 
-    const int tempStride = (centralWidth + 3) & ~3;
-    // Uninitialized allocation avoids serially zeroing the buffer before the parallel horizontal pass
-    // unconditionally writes every element read by the vertical pass (matches GaussBlur.h).
-    std::unique_ptr<float[]> tempArray(new float[static_cast<size_t>(tempStride) * static_cast<size_t>(height)]);
-    float* const tempData = tempArray.get();
+    const size_t ringStride = static_cast<size_t>((centralWidth + 3) & ~3);
     const float* const horData = horKernel.data();
     const float* const vertData = vertKernel.data();
 
-    // Horizontal pass. Each worker computes disjoint rows from read-only srcData/horData.
-    parallelFor(height, [&](const int yBegin, const int yEnd) {
-      const uint8_t* rowSrc = srcData + static_cast<ptrdiff_t>(yBegin) * srcBpl;
-      float* rowTemp = tempData + static_cast<ptrdiff_t>(yBegin) * tempStride;
-      for (int y = yBegin; y < yEnd; ++y) {
-        for (int x = 0; x < centralWidth; ++x) {
-          float sum = 0.0f;
+    // Fuse horizontal and vertical separable passes into one parallel pass over output rows.
+    // Each slice keeps a kh-row ring buffer in L2 cache instead of a full-page float buffer,
+    // and loop-interchanges both convolutions so inner loops run contiguously along x.
+    parallelFor(
+        centralHeight,
+        [&](const int rowBegin, const int rowEnd) {
+          std::unique_ptr<float[]> ring(new float[static_cast<size_t>(kh) * ringStride]);
+          std::unique_ptr<float[]> rowSum(new float[static_cast<size_t>(centralWidth)]);
 
-          const uint8_t* srcPixels = rowSrc + x;
-          for (int j = 0; j < kw; ++j) {
-            sum += srcPixels[j] * horData[j];
+          const auto computeHorRow = [&](const int srcY, float* const dstRow) {
+            const uint8_t* const rowSrc = srcData + static_cast<ptrdiff_t>(srcY) * srcBpl;
+            const float h0 = horData[0];
+            for (int x = 0; x < centralWidth; ++x) {
+              dstRow[x] = static_cast<float>(rowSrc[x]) * h0;
+            }
+            for (int j = 1; j < kw; ++j) {
+              const float hj = horData[j];
+              const uint8_t* const p = rowSrc + j;
+              for (int x = 0; x < centralWidth; ++x) {
+                dstRow[x] += static_cast<float>(p[x]) * hj;
+              }
+            }
+          };
+
+          for (int j = 0; j < kh - 1; ++j) {
+            const int y = rowBegin + j;
+            computeHorRow(y, ring.get() + static_cast<size_t>(y % kh) * ringStride);
           }
-          rowTemp[x] = sum;
-        }
-        rowTemp += tempStride;
-        rowSrc += srcBpl;
-      }
-    });
 
-    // parallelFor joins all workers above before the vertical pass reads tempData.
-    const float* const tempConstData = tempData;
-    parallelFor(centralHeight, [&](const int rowBegin, const int rowEnd) {
-      const float* rowTemp = tempConstData + static_cast<ptrdiff_t>(rowBegin) * tempStride;
-      uint8_t* rowDst = dstData + static_cast<ptrdiff_t>(kTop + rowBegin) * dstBpl;
-      for (int r = rowBegin; r < rowEnd; ++r) {
-        for (int x = 0; x < centralWidth; ++x) {
-          float sum = 0.5f;  // For rounding purposes, as in Kernel::convolve().
+          uint8_t* rowDst = dstData + static_cast<ptrdiff_t>(kTop + rowBegin) * dstBpl;
+          for (int r = rowBegin; r < rowEnd; ++r) {
+            const int newY = r + kh - 1;
+            computeHorRow(newY, ring.get() + static_cast<size_t>(newY % kh) * ringStride);
 
-          // Index from this column. Advancing once more after the last row would go past one-past-end for x > 0.
-          const float* tmp = rowTemp + x;
-          for (int j = 0; j < kh; ++j) {
-            sum += tmp[static_cast<ptrdiff_t>(j) * tempStride] * vertData[j];
+            {
+              const float v0 = vertData[0];
+              const float* const ringRow0 = ring.get() + static_cast<size_t>(r % kh) * ringStride;
+              for (int x = 0; x < centralWidth; ++x) {
+                rowSum[x] = 0.5f + ringRow0[x] * v0;
+              }
+            }
+            for (int j = 1; j < kh; ++j) {
+              const float vj = vertData[j];
+              const float* const ringRow = ring.get() + static_cast<size_t>((r + j) % kh) * ringStride;
+              for (int x = 0; x < centralWidth; ++x) {
+                rowSum[x] += ringRow[x] * vj;
+              }
+            }
+
+            uint8_t* const dstPixels = rowDst + kLeft;
+            for (int x = 0; x < centralWidth; ++x) {
+              const auto val = static_cast<int>(rowSum[x]);
+              dstPixels[x] = static_cast<uint8_t>(qBound(0, val, 255));
+            }
+            rowDst += dstBpl;
           }
-          const auto val = static_cast<int>(sum);
-          rowDst[kLeft + x] = static_cast<uint8_t>(qBound(0, val, 255));
-        }
-        rowTemp += tempStride;
-        rowDst += dstBpl;
-      }
-    });
+        },
+        std::max(32, kh));
   }
 
   // Left area between two corners.
