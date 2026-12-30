@@ -37,7 +37,7 @@ class BinaryImage {
   /**
    * \brief Creates a null image.
    */
-  BinaryImage();
+  BinaryImage() noexcept;
 
   /**
    * \brief Creates a new image. Image data will be uninitialized.
@@ -67,6 +67,13 @@ class BinaryImage {
    * \brief Create a copy of another image. Copy-on-write is used.
    */
   BinaryImage(const BinaryImage& other);
+
+  /**
+   * \brief Transfers ownership of another image's data without ref-count changes.
+   *
+   * The moved-from image becomes null.
+   */
+  BinaryImage(BinaryImage&& other) noexcept;
 
   /**
    * \brief Create a new image by copying the contents of a QImage.
@@ -99,6 +106,13 @@ class BinaryImage {
   BinaryImage& operator=(const BinaryImage& other);
 
   /**
+   * \brief Replaces this image by taking ownership of another image's data.
+   *
+   * The moved-from image becomes null.
+   */
+  BinaryImage& operator=(BinaryImage&& other) noexcept;
+
+  /**
    * \brief Returns true if the image is null.
    *
    * Null images have zero width, height and wordsPerLine.
@@ -110,14 +124,14 @@ class BinaryImage {
    *
    * This operations doesn't copy data, it just swaps pointers to it.
    */
-  void swap(BinaryImage& other);
+  void swap(BinaryImage& other) noexcept;
 
   /**
    * \brief Release the image data and return it as a new image.
    *
    * This object becomes null and its data is returned as a new image.
    */
-  BinaryImage release();
+  BinaryImage release() noexcept;
 
   /**
    * \brief Invert black and white colors.
@@ -259,11 +273,11 @@ class BinaryImage {
 };
 
 
-inline void swap(BinaryImage& o1, BinaryImage& o2) {
+inline void swap(BinaryImage& o1, BinaryImage& o2) noexcept {
   o1.swap(o2);
 }
 
-inline BinaryImage BinaryImage::release() {
+inline BinaryImage BinaryImage::release() noexcept {
   BinaryImage newImg;
   newImg.swap(*this);
   return newImg;

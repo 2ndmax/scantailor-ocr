@@ -15,6 +15,7 @@
 #include <memory>
 #include <new>
 #include <stdexcept>
+#include <utility>
 
 #include "BadAllocIfNull.h"
 #include "BinarizeRows.h"
@@ -47,7 +48,7 @@ class BinaryImage::SharedData {
 
   void ref() const { m_counter.ref(); }
 
-  void unref() const;
+  void unref() const noexcept;
 
   static void* operator new(size_t size, NumWords numWords);
 
@@ -63,7 +64,7 @@ class BinaryImage::SharedData {
 };
 
 
-BinaryImage::BinaryImage() : m_data(nullptr), m_width(0), m_height(0), m_wpl(0) {}
+BinaryImage::BinaryImage() noexcept : m_data(nullptr), m_width(0), m_height(0), m_wpl(0) {}
 
 BinaryImage::BinaryImage(const int width, const int height)
     : m_width(width), m_height(height), m_wpl((width + 31) / 32) {
@@ -95,6 +96,12 @@ BinaryImage::BinaryImage(const BinaryImage& other)
   }
 }
 
+BinaryImage::BinaryImage(BinaryImage&& other) noexcept
+    : m_data(std::exchange(other.m_data, nullptr)),
+      m_width(std::exchange(other.m_width, 0)),
+      m_height(std::exchange(other.m_height, 0)),
+      m_wpl(std::exchange(other.m_wpl, 0)) {}
+
 namespace {
 BinaryImage convertImage(const QImage& image, const QRect& rect, int threshold, const char* unsupported);
 }
@@ -123,7 +130,20 @@ BinaryImage& BinaryImage::operator=(const BinaryImage& other) {
   return *this;
 }
 
-void BinaryImage::swap(BinaryImage& other) {
+BinaryImage& BinaryImage::operator=(BinaryImage&& other) noexcept {
+  if (this != &other) {
+    if (m_data) {
+      m_data->unref();
+    }
+    m_data = std::exchange(other.m_data, nullptr);
+    m_width = std::exchange(other.m_width, 0);
+    m_height = std::exchange(other.m_height, 0);
+    m_wpl = std::exchange(other.m_wpl, 0);
+  }
+  return *this;
+}
+
+void BinaryImage::swap(BinaryImage& other) noexcept {
   std::swap(m_data, other.m_data);
   std::swap(m_width, other.m_width);
   std::swap(m_height, other.m_height);
@@ -801,7 +821,7 @@ bool operator==(const BinaryImage& lhs, const BinaryImage& rhs) {
 
 /*====================== BinaryIamge::SharedData ========================*/
 
-void BinaryImage::SharedData::unref() const {
+void BinaryImage::SharedData::unref() const noexcept {
   if (!m_counter.deref()) {
     this->~SharedData();
     free((void*) this);

@@ -10,6 +10,8 @@
 #include <boost/test/unit_test.hpp>
 #include <cstring>
 #include <random>
+#include <type_traits>
+#include <utility>
 
 #include "Utils.h"
 
@@ -263,6 +265,78 @@ BOOST_AUTO_TEST_CASE(color_thresholds_and_padding_at_word_boundaries) {
       }
     }
   }
+}
+
+BOOST_AUTO_TEST_CASE(test_move_semantics) {
+  static_assert(std::is_nothrow_move_constructible_v<BinaryImage>);
+  static_assert(std::is_nothrow_move_assignable_v<BinaryImage>);
+  static_assert(std::is_nothrow_swappable_v<BinaryImage>);
+
+  // Move construction transfers unique ownership without COW detach.
+  BinaryImage src(40, 12, WHITE);
+  src.setPixel(0, 0, BLACK);
+  src.setPixel(39, 11, BLACK);
+  const uint32_t* const origPtr = src.data();
+  BinaryImage moved(std::move(src));
+  BOOST_CHECK(src.isNull());
+  BOOST_CHECK_EQUAL(src.width(), 0);
+  BOOST_CHECK_EQUAL(src.height(), 0);
+  BOOST_CHECK_EQUAL(src.wordsPerLine(), 0);
+  BOOST_CHECK(src.data() == nullptr);
+  BOOST_CHECK_EQUAL(moved.width(), 40);
+  BOOST_CHECK_EQUAL(moved.height(), 12);
+  BOOST_CHECK(moved.data() == origPtr);
+  BOOST_CHECK_EQUAL(moved.getPixel(0, 0), BLACK);
+  BOOST_CHECK_EQUAL(moved.getPixel(39, 11), BLACK);
+  BOOST_CHECK_EQUAL(moved.countBlackPixels(), 2);
+
+  // Move construction from a null image leaves both null.
+  BinaryImage nullSrc;
+  BinaryImage nullMoved(std::move(nullSrc));
+  BOOST_CHECK(nullSrc.isNull());
+  BOOST_CHECK(nullMoved.isNull());
+
+  // Move assignment replaces populated target and adopts source's unique buffer.
+  BinaryImage target(16, 8, BLACK);
+  const uint32_t* const movedPtr = moved.data();
+  target = std::move(moved);
+  BOOST_CHECK(moved.isNull());
+  BOOST_CHECK_EQUAL(target.width(), 40);
+  BOOST_CHECK_EQUAL(target.height(), 12);
+  BOOST_CHECK(target.data() == movedPtr);
+  BOOST_CHECK_EQUAL(target.getPixel(0, 0), BLACK);
+  BOOST_CHECK_EQUAL(target.getPixel(39, 11), BLACK);
+  BOOST_CHECK_EQUAL(target.countBlackPixels(), 2);
+
+  // Self move-assignment preserves buffer and contents.
+  BinaryImage& alias = target;
+  target = std::move(alias);
+  BOOST_CHECK(!target.isNull());
+  BOOST_CHECK(target.data() == movedPtr);
+  BOOST_CHECK_EQUAL(target.width(), 40);
+  BOOST_CHECK_EQUAL(target.height(), 12);
+  BOOST_CHECK_EQUAL(target.countBlackPixels(), 2);
+
+  // Move assignment from a null image releases target and makes it null.
+  target = std::move(nullMoved);
+  BOOST_CHECK(target.isNull());
+  BOOST_CHECK(nullMoved.isNull());
+
+  // Move construction from a shared image preserves sharing and COW semantics.
+  BinaryImage keep(16, 8, WHITE);
+  keep.setPixel(2, 3, BLACK);
+  BinaryImage sharedSrc(keep);
+  const uint32_t* const sharedPtr = static_cast<const BinaryImage&>(keep).data();
+  BinaryImage sharedMoved(std::move(sharedSrc));
+  BOOST_CHECK(sharedSrc.isNull());
+  BOOST_CHECK(static_cast<const BinaryImage&>(sharedMoved).data() == sharedPtr);
+  BOOST_CHECK(static_cast<const BinaryImage&>(keep).data() == sharedPtr);
+  sharedMoved.setPixel(4, 5, BLACK);
+  BOOST_CHECK(static_cast<const BinaryImage&>(sharedMoved).data() != sharedPtr);
+  BOOST_CHECK_EQUAL(keep.getPixel(2, 3), BLACK);
+  BOOST_CHECK_EQUAL(keep.getPixel(4, 5), WHITE);
+  BOOST_CHECK_EQUAL(sharedMoved.getPixel(2, 3), BLACK);
+  BOOST_CHECK_EQUAL(sharedMoved.getPixel(4, 5), BLACK);
 }
 
 BOOST_AUTO_TEST_SUITE_END()
