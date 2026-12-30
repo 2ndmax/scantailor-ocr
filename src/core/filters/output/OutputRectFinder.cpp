@@ -64,13 +64,45 @@ int countWhitePixelsInRow(const uint32_t* const line, const int left, const int 
   }
   return count;
 }
-}  // namespace
-
-std::vector<QRect> findRectAreas(const BinaryImage& mask, const int sensitivity) {
-  if (mask.isNull()) {
-    return {};
+void appendRowAreas(const uint32_t* line, int y, int lastWordIdx, uint32_t lastWordMask, std::vector<QRect>& areas) {
+  QRect area;
+  area.setTop(y);
+  area.setBottom(y);
+  bool areaFound = false;
+  for (int i = 0; i <= lastWordIdx; ++i) {
+    uint32_t word = ~line[i];  // white pixels are the content
+    if (i == lastWordIdx) {
+      // The last (possibly incomplete) word.
+      word &= lastWordMask;
+    }
+    if (word) {
+      if (!areaFound) {
+        area.setLeft((i << 5) + 31 - findPositionOfTheHighestBitSet(~line[i]));
+        areaFound = true;
+      }
+      area.setRight(((i + 1) << 5) - 1);
+    } else {
+      if (areaFound) {
+        uint32_t v = line[i - 1];
+        if (v) {
+          area.setRight(area.right() - countConsecutiveZeroBitsTrailing(~v));
+        }
+        areas.emplace_back(area);
+        areaFound = false;
+      }
+    }
   }
+  if (areaFound) {
+    // The padding bits behind the width may be 0 (white); they must not count as content.
+    uint32_t v = line[lastWordIdx] | ~lastWordMask;
+    if (v) {
+      area.setRight(area.right() - countConsecutiveZeroBitsTrailing(~v));
+    }
+    areas.emplace_back(area);
+  }
+}
 
+std::vector<QRect> collectAreas(const BinaryImage& mask) {
   std::vector<QRect> areas;
 
   const int w = mask.width();
@@ -85,43 +117,12 @@ std::vector<QRect> findRectAreas(const BinaryImage& mask, const int sensitivity)
   const uint32_t* line = data;
   // create list of filled continuous blocks on each line
   for (int y = 0; y < h; ++y, line += wpl) {
-    QRect area;
-    area.setTop(y);
-    area.setBottom(y);
-    bool areaFound = false;
-    for (int i = 0; i <= lastWordIdx; ++i) {
-      uint32_t word = ~line[i];  // white pixels are the content
-      if (i == lastWordIdx) {
-        // The last (possibly incomplete) word.
-        word &= lastWordMask;
-      }
-      if (word) {
-        if (!areaFound) {
-          area.setLeft((i << 5) + 31 - findPositionOfTheHighestBitSet(~line[i]));
-          areaFound = true;
-        }
-        area.setRight(((i + 1) << 5) - 1);
-      } else {
-        if (areaFound) {
-          uint32_t v = line[i - 1];
-          if (v) {
-            area.setRight(area.right() - countConsecutiveZeroBitsTrailing(~v));
-          }
-          areas.emplace_back(area);
-          areaFound = false;
-        }
-      }
-    }
-    if (areaFound) {
-      // The padding bits behind the width may be 0 (white); they must not count as content.
-      uint32_t v = line[lastWordIdx] | ~lastWordMask;
-      if (v) {
-        area.setRight(area.right() - countConsecutiveZeroBitsTrailing(~v));
-      }
-      areas.emplace_back(area);
-    }
+    appendRowAreas(line, y, lastWordIdx, lastWordMask, areas);
   }
+  return areas;
+}
 
+std::vector<QRect> mergeAreas(const std::vector<QRect>& areas) {
   // Merge adjacent/overlapping blocks into one union rectangle per connected component.
   constexpr int overlap = 16;
   std::vector<QRect> merged;
@@ -144,68 +145,61 @@ std::vector<QRect> findRectAreas(const BinaryImage& mask, const int sensitivity)
     }
     merged.push_back(current);
   }
-  areas = std::move(merged);
+  return merged;
+}
 
-  const auto percent = (float) (sensitivity / 100.);
-  if (percent < 1.) {
-    const uint32_t* pdata = mask.data();
-    for (QRect& area : areas) {
-      // All bounds inclusive.
-      const int left = area.left();
-      const int right = area.right();
-      const int top = area.top();
-      const int bottom = area.bottom();
-
-      const int rowCriterium = static_cast<int>(static_cast<float>(right - left + 1) * percent);
-
-      // cut the dirty upper lines
-      for (int y = top; y <= bottom; ++y) {
-        if (countWhitePixelsInRow(pdata + wpl * y, left, right) > rowCriterium) {
-          area.setTop(y);
-          break;
-        }
-      }
-
-      // cut the dirty bottom lines
-      for (int y = bottom; y >= area.top(); --y) {
-        if (countWhitePixelsInRow(pdata + wpl * y, left, right) > rowCriterium) {
-          area.setBottom(y);
-          break;
-        }
-      }
-
-      const int trimmedTop = area.top();
-      const int trimmedBottom = area.bottom();
-      const int columnCriterium = static_cast<int>(static_cast<float>(trimmedBottom - trimmedTop + 1) * percent);
-
-      for (int x = left; x <= right; ++x) {
-        int whitePixels = 0;
-        for (int y = trimmedTop; y <= trimmedBottom; ++y) {
-          if (WHITE == mask.getPixel(x, y)) {
-            ++whitePixels;
-          }
-        }
-        if (whitePixels > columnCriterium) {
-          area.setLeft(x);
-          break;
-        }
-      }
-
-      for (int x = right; x >= area.left(); --x) {
-        int whitePixels = 0;
-        for (int y = trimmedTop; y <= trimmedBottom; ++y) {
-          if (WHITE == mask.getPixel(x, y)) {
-            ++whitePixels;
-          }
-        }
-        if (whitePixels > columnCriterium) {
-          area.setRight(x);
-          break;
-        }
-      }
+// Bounds are inclusive. If no line exceeds the threshold, keep the full range.
+template <typename Matches>
+void trimRange(int& first, int& last, Matches matches) {
+  for (int i = first; i <= last; ++i) {
+    if (matches(i)) {
+      first = i;
+      break;
     }
   }
+  for (int i = last; i >= first; --i) {
+    if (matches(i)) {
+      last = i;
+      break;
+    }
+  }
+}
+
+QRect trimArea(const BinaryImage& mask, const QRect& area, float percent) {
+  int left = area.left();
+  int right = area.right();
+  int top = area.top();
+  int bottom = area.bottom();
+  const int rowThreshold = static_cast<int>(static_cast<float>(area.width()) * percent);
+  trimRange(top, bottom, [&](int y) {
+    return countWhitePixelsInRow(mask.data() + mask.wordsPerLine() * y, left, right) > rowThreshold;
+  });
+
+  // Column density is relative to the remaining rows.
+  const int columnThreshold = static_cast<int>(static_cast<float>(bottom - top + 1) * percent);
+  trimRange(left, right, [&](int x) {
+    int whitePixels = 0;
+    for (int y = top; y <= bottom; ++y) {
+      if (mask.getPixel(x, y) == WHITE) {
+        ++whitePixels;
+      }
+    }
+    return whitePixels > columnThreshold;
+  });
+  return QRect(QPoint(left, top), QPoint(right, bottom));
+}
+}  // namespace
+
+std::vector<QRect> findRectAreas(const BinaryImage& mask, const int sensitivity) {
+  if (mask.isNull()) {
+    return {};
+  }
+  auto areas = mergeAreas(collectAreas(mask));
+  const auto percent = static_cast<float>(sensitivity / 100.);
   for (QRect& area : areas) {
+    if (percent < 1.) {
+      area = trimArea(mask, area, percent);
+    }
     area = area.intersected(mask.rect());
   }
   return areas;

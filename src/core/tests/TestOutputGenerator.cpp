@@ -593,6 +593,19 @@ BOOST_AUTO_TEST_CASE(rect_picture_zones_end_at_the_picture) {
   BOOST_CHECK(mask.rect().contains(areas[0]));
 }
 
+BOOST_AUTO_TEST_CASE(rect_picture_zones_merge_at_inclusive_padding_boundary) {
+  imageproc::BinaryImage mask(QSize(131, 80), imageproc::BLACK);
+  mask.setPixel(0, 0, imageproc::WHITE);
+  mask.setPixel(32, 32, imageproc::WHITE);
+  mask.setPixel(65, 65, imageproc::WHITE);
+  mask.setPixel(130, 79, imageproc::WHITE);
+  const auto areas = findRectAreas(mask, 100);
+  BOOST_REQUIRE_EQUAL(areas.size(), 3u);
+  BOOST_CHECK(areas[0] == QRect(0, 0, 33, 33));
+  BOOST_CHECK(areas[1] == QRect(65, 65, 1, 1));
+  BOOST_CHECK(areas[2] == QRect(130, 79, 1, 1));
+}
+
 BOOST_AUTO_TEST_CASE(trimming_rect_picture_zones_stays_inside_the_area) {
   // A picture up to the right edge of a mask 96 pixels wide, its last column mostly not part of
   // it. The trimming read the column behind the area, i.e. the first pixel of the next line,
