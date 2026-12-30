@@ -8,12 +8,18 @@
 #include <memory>
 #include <vector>
 
+#include "NonCopyable.h"
+
 class QString;
 class QIODevice;
 class ImageMetadata;
 
 class ImageMetadataLoader {
+  DECLARE_NON_COPYABLE(ImageMetadataLoader)
+
  public:
+  ImageMetadataLoader() = default;
+
   enum Status {
     LOADED,                /**< Loaded successfully */
     NO_IMAGES,             /**< File contained no images. */

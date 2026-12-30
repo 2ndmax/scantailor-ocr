@@ -7,6 +7,7 @@
 #include <QDomElement>
 
 #include "ImageId.h"
+#include "NonCopyable.h"
 #include "PageId.h"
 
 /**
@@ -15,7 +16,11 @@
  * (ProjectReader) lives in the composition layer and implements this.
  */
 class ProjectIdReader {
+  DECLARE_NON_COPYABLE(ProjectIdReader)
+
  public:
+  ProjectIdReader() = default;
+
   virtual ~ProjectIdReader() = default;
 
   virtual ImageId imageId(int numericId) const = 0;

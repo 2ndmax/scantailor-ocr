@@ -4,12 +4,17 @@
 #ifndef SCANTAILOR_CORE_ABSTRACTRELINKER_H_
 #define SCANTAILOR_CORE_ABSTRACTRELINKER_H_
 
+#include "NonCopyable.h"
 
 class RelinkablePath;
 class QString;
 
 class AbstractRelinker {
+  DECLARE_NON_COPYABLE(AbstractRelinker)
+
  public:
+  AbstractRelinker() = default;
+
   virtual ~AbstractRelinker() = default;
 
   /**

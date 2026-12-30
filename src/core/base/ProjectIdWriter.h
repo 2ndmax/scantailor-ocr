@@ -8,6 +8,7 @@
 #include <functional>
 
 #include "ImageId.h"
+#include "NonCopyable.h"
 #include "PageId.h"
 
 /**
@@ -16,7 +17,11 @@
  * in the composition layer and implements this.
  */
 class ProjectIdWriter {
+  DECLARE_NON_COPYABLE(ProjectIdWriter)
+
  public:
+  ProjectIdWriter() = default;
+
   virtual ~ProjectIdWriter() = default;
 
   void enumImages(const std::function<void(const ImageId&, int)>& out) const { enumImagesImpl(out); }

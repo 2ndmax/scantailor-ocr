@@ -6,12 +6,15 @@
 
 #include "ImageId.h"
 #include "ImageTransformation.h"
+#include "NonCopyable.h"
 
 /**
  * What the thumbnail of a page shows, without widgets: the steps describe it, the user interface
  * (AbstractFilterUi::createThumbnail()) draws it. Each step describes its own in a subclass.
  */
 class ThumbnailDataBase {
+  DECLARE_NON_COPYABLE(ThumbnailDataBase)
+
  public:
   ThumbnailDataBase(const ImageId& imageId, const ImageTransformation& xform) : m_imageId(imageId), m_xform(xform) {}
 

@@ -9,13 +9,18 @@
 #include <memory>
 #include <vector>
 
+#include "NonCopyable.h"
 #include "PageId.h"
 
 /**
  * A base interface for different page ordering strategies.
  */
 class PageOrderProvider : public std::enable_shared_from_this<PageOrderProvider> {
+  DECLARE_NON_COPYABLE(PageOrderProvider)
+
  public:
+  PageOrderProvider() = default;
+
   /** Compares two pages like precedes(). */
   using Comparator
       = std::function<bool(const PageId& lhsPage, bool lhsIncomplete, const PageId& rhsPage, bool rhsIncomplete)>;

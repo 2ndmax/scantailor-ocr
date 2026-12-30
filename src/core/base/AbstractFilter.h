@@ -10,6 +10,7 @@
 #include <utility>
 #include <vector>
 
+#include "NonCopyable.h"
 #include "PageOrderOption.h"
 #include "PageView.h"
 
@@ -26,7 +27,11 @@ class QDomElement;
  * Filters represent processing stages, like "Deskew", "Margins" and "Output".
  */
 class AbstractFilter {
+  DECLARE_NON_COPYABLE(AbstractFilter)
+
  public:
+  AbstractFilter() = default;
+
   virtual ~AbstractFilter() = default;
 
   virtual QString getName() const = 0;

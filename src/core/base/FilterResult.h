@@ -6,13 +6,19 @@
 
 #include <memory>
 
+#include "NonCopyable.h"
+
 class AbstractFilter;
 class FilterUiInterface;
 
 enum class StepMode { CONTINUE, BATCH_END, INTERACTIVE_END };
 
 class FilterResult {
+  DECLARE_NON_COPYABLE(FilterResult)
+
  public:
+  FilterResult() = default;
+
   virtual ~FilterResult() = default;
 
   virtual void updateUI(FilterUiInterface* ui) = 0;
