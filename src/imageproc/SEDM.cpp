@@ -6,6 +6,7 @@
 
 #include <cstdint>
 #include <cstring>
+#include <utility>
 
 #include "BinaryImage.h"
 #include "LocalPeaks.h"
@@ -43,7 +44,7 @@ inline int64_t parabolaIntersection(const uint32_t* line, const int x1, const in
 // It exists to make sure INF_DIST + 1 doesn't overflow.
 const uint32_t SEDM::INF_DIST = ~uint32_t(0) - 1;
 
-SEDM::SEDM() : m_plainData(nullptr), m_size(), m_stride(0) {}
+SEDM::SEDM() noexcept : m_plainData(nullptr), m_size(), m_stride(0) {}
 
 SEDM::SEDM(const BinaryImage& image, const DistType distType, const Borders borders)
     : m_plainData(nullptr), m_size(image.size()), m_stride(0) {
@@ -112,12 +113,28 @@ SEDM::SEDM(const SEDM& other)
   }
 }
 
+SEDM::SEDM(SEDM&& other) noexcept
+    : m_data(std::move(other.m_data)),
+      m_plainData(std::exchange(other.m_plainData, nullptr)),
+      m_size(std::exchange(other.m_size, QSize())),
+      m_stride(std::exchange(other.m_stride, 0)) {}
+
 SEDM& SEDM::operator=(const SEDM& other) {
   SEDM(other).swap(*this);
   return *this;
 }
 
-void SEDM::swap(SEDM& other) {
+SEDM& SEDM::operator=(SEDM&& other) noexcept {
+  if (this != &other) {
+    m_data = std::move(other.m_data);
+    m_plainData = std::exchange(other.m_plainData, nullptr);
+    m_size = std::exchange(other.m_size, QSize());
+    m_stride = std::exchange(other.m_stride, 0);
+  }
+  return *this;
+}
+
+void SEDM::swap(SEDM& other) noexcept {
   m_data.swap(other.m_data);
   std::swap(m_plainData, other.m_plainData);
   std::swap(m_size, other.m_size);

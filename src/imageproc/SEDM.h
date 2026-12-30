@@ -72,7 +72,7 @@ class SEDM {
    *
    * The data() method returns null on such maps.
    */
-  SEDM();
+  SEDM() noexcept;
 
   /**
    * \brief Build a distance map from a binary image.
@@ -93,9 +93,15 @@ class SEDM {
 
   SEDM(const SEDM& other);
 
+  SEDM(SEDM&& other) noexcept;
+
   SEDM& operator=(const SEDM& other);
 
-  void swap(SEDM& other);
+  SEDM& operator=(SEDM&& other) noexcept;
+
+  ~SEDM() = default;
+
+  void swap(SEDM& other) noexcept;
 
   /**
    * \brief Return the dimensions of the distance map.
@@ -155,7 +161,7 @@ class SEDM {
 };
 
 
-inline void swap(SEDM& o1, SEDM& o2) {
+inline void swap(SEDM& o1, SEDM& o2) noexcept {
   o1.swap(o2);
 }
 
