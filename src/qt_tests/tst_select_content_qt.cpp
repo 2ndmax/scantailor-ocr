@@ -312,6 +312,28 @@ void TestSelectContentQt::testApplySelectionPreservesManualBoxes() {
     QCOMPARE(updated->contentRect(), QRectF(100, 120, 300, 400));
   }
 
+  // Applying both boxes clips the page to the smaller target before translating the content.
+  {
+    Params source = detectedPage(std::nullopt);
+    source.setPageDetectionMode(MODE_MANUAL);
+    source.setContentDetectionMode(MODE_MANUAL);
+    source.setPageRect(QRectF(20, 40, 440, 600));
+    source.setContentRect(QRectF(75, 90, 150, 200));
+    Panel panel(source);
+    Params target = detectedPage(std::nullopt);
+    const QPolygonF smaller(QRectF(0, 0, 400, 600));
+    target.setDependencies(Dependencies(smaller, MODE_AUTO, MODE_DISABLED, false));
+    panel.settings->setPageParams(pageB, target);
+    const std::set<PageId> targets{pageB};
+    QVERIFY(QMetaObject::invokeMethod(&panel.widget, "applySelection", Qt::DirectConnection,
+                                      Q_ARG(std::set<PageId>, targets), Q_ARG(bool, true), Q_ARG(bool, true)));
+    const auto updated = panel.settings->getPageParams(pageB);
+    QVERIFY(updated);
+    QCOMPARE(updated->pageRect(), QRectF(0, 0, 360, 540));
+    QCOMPARE(updated->contentRect(), QRectF(55, 50, 150, 200));
+    QCOMPARE(updated->dependencies().rotatedPageOutline(), smaller);
+  }
+
   // P7-03: applyContentBox without applyPageBox does not shift manual content box when target pageRect is invalid.
   {
     Params sourceData{Dependencies()};

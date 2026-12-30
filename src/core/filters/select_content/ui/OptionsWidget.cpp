@@ -165,6 +165,51 @@ void OptionsWidget::showApplyToDialog() {
       });
 }
 
+namespace {
+QRectF pageRectForTarget(const Params& source, const Params& target) {
+  const QRectF from = source.dependencies().rotatedPageOutline().boundingRect();
+  const QRectF to = target.dependencies().rotatedPageOutline().boundingRect();
+  if (!from.isValid() || !to.isValid()) {
+    return source.pageRect();
+  }
+  const QRectF shifted
+      = source.pageRect().translated((to.width() - from.width()) / 2, (to.height() - from.height()) / 2);
+  const QRectF clipped = shifted.intersected(to);
+  return clipped.isValid() ? clipped : shifted;
+}
+
+// A different stored mode forces the task to recompute an applied automatic or disabled box.
+AutoManualMode modeForRedetection(AutoManualMode mode) {
+  return mode == MODE_AUTO ? MODE_DISABLED : MODE_AUTO;
+}
+
+void adjustPageBox(Params& result, Dependencies& deps, const Params& source, const Params& target, bool apply) {
+  if (!apply) {
+    deps.setPageDetectionMode(target.pageDetectionMode());
+  } else if (result.pageDetectionMode() == MODE_MANUAL) {
+    deps.setPageDetectionMode(MODE_MANUAL);
+    result.setPageRect(pageRectForTarget(source, target));
+  } else {
+    deps.setPageDetectionMode(modeForRedetection(result.pageDetectionMode()));
+    result.setPageRect(target.pageRect());
+  }
+}
+
+void adjustContentBox(Params& result, Dependencies& deps, const Params& source, bool apply) {
+  if (!apply) {
+    deps.setContentDetectionMode(result.contentDetectionMode());
+  } else if (result.contentDetectionMode() != MODE_MANUAL) {
+    deps.setContentDetectionMode(modeForRedetection(result.contentDetectionMode()));
+  } else {
+    deps.setContentDetectionMode(MODE_MANUAL);
+    if (!result.contentRect().isEmpty() && source.pageRect().isValid() && result.pageRect().isValid()) {
+      const QPointF shift = result.pageRect().topLeft() - source.pageRect().topLeft();
+      result.setContentRect(result.contentRect().translated(shift));
+    }
+  }
+}
+}  // namespace
+
 void OptionsWidget::applySelection(const std::set<PageId>& pages, const bool applyContentBox, const bool applyPageBox) {
   if (pages.empty()) {
     return;
@@ -202,50 +247,9 @@ void OptionsWidget::applySelection(const std::set<PageId>& pages, const bool app
     // shift needs the target outline, which is only known in Task.
     if (oldParams) {
       Dependencies targetDeps(oldParams->dependencies());
-      if (applyPageBox) {
-        if (newParams.pageDetectionMode() == MODE_MANUAL) {
-          targetDeps.setPageDetectionMode(MODE_MANUAL);
-          QRectF correctedPageRect = newParams.pageRect();
-          // newParams carries source geometry until shifted into target coordinates.
-          const QRectF sourceImageRect = m_params.dependencies().rotatedPageOutline().boundingRect();
-          const QRectF currentImageRect = oldParams->dependencies().rotatedPageOutline().boundingRect();
-          if (sourceImageRect.isValid() && currentImageRect.isValid()) {
-            correctedPageRect.translate((currentImageRect.width() - sourceImageRect.width()) / 2,
-                                        (currentImageRect.height() - sourceImageRect.height()) / 2);
-            const QRectF clipped = correctedPageRect.intersected(currentImageRect);
-            if (clipped.isValid()) {
-              correctedPageRect = clipped;
-            }
-            newParams.setPageRect(correctedPageRect);
-          }
-        } else {
-          // Force page box re-computation on target while preserving its rotated outline and old pageRect.
-          targetDeps.setPageDetectionMode(newParams.pageDetectionMode() == MODE_AUTO ? MODE_DISABLED : MODE_AUTO);
-          newParams.setPageRect(keptParams.pageRect());
-        }
-      } else {
-        targetDeps.setPageDetectionMode(keptParams.pageDetectionMode());
-      }
-
-      if (applyContentBox) {
-        if (newParams.contentDetectionMode() == MODE_MANUAL) {
-          targetDeps.setContentDetectionMode(MODE_MANUAL);
-          if (!newParams.contentRect().isEmpty()) {
-            QRectF correctedContentRect = newParams.contentRect();
-            const QRectF& sourcePageRect = m_params.pageRect();
-            const QRectF& newPageRect = newParams.pageRect();
-            if (sourcePageRect.isValid() && newPageRect.isValid()) {
-              correctedContentRect.translate(newPageRect.x() - sourcePageRect.x(),
-                                             newPageRect.y() - sourcePageRect.y());
-              newParams.setContentRect(correctedContentRect);
-            }
-          }
-        } else {
-          targetDeps.setContentDetectionMode(newParams.contentDetectionMode() == MODE_AUTO ? MODE_DISABLED : MODE_AUTO);
-        }
-      } else {
-        targetDeps.setContentDetectionMode(keptParams.contentDetectionMode());
-      }
+      // The content offset depends on the final, possibly clipped page box.
+      adjustPageBox(newParams, targetDeps, m_params, *oldParams, applyPageBox);
+      adjustContentBox(newParams, targetDeps, m_params, applyContentBox);
       newParams.setDependencies(targetDeps);
     }
 
