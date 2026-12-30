@@ -197,9 +197,9 @@ messages, the review ID, date and reason. Filter Status for Review to see open w
 {
   "Id": "relink-prefixes",
   "Status": "Accepted",
-  "Date": "2026-12-28",
-  "Reason": "Signals can modify path strings during replacement. Both copies must outlive the callbacks.",
-  "Revision": "17415c2735bbcaabfccb619da64a8451c0f15873",
+  "Date": "2026-12-30",
+  "Reason": "The file change signal can clear both caller strings before the model updates folder prefixes. The snapshots preserve the original paths across synchronous callbacks.",
+  "Revision": "ae8f1c16f08a5228e50fc8235976847cc1e8445c",
   "Tool": "clang-tidy",
   "Check": "performance-unnecessary-copy-initialization",
   "Log": "02-clang-tidy.log",
@@ -210,8 +210,8 @@ messages, the review ID, date and reason. Filter Status for Review to see open w
     "src/app/RelinkingDialog.cpp"
   ],
   "Sites": {
-    "src/app/RelinkingModel.cpp:285": "local copy 'prefixCopy' of the variable 'prefix' of type 'const QString' is never modified; consider avoiding the copy",
-    "src/app/RelinkingModel.cpp:286": "local copy 'replacementCopy' of the variable 'replacement' of type 'const QString' is never modified; consider avoiding the copy"
+    "src/app/RelinkingModel.cpp:271": "local copy 'prefixCopy' of the variable 'prefix' of type 'const QString' is never modified; consider avoiding the copy",
+    "src/app/RelinkingModel.cpp:272": "local copy 'replacementCopy' of the variable 'replacement' of type 'const QString' is never modified; consider avoiding the copy"
   }
 }
 ~~~
@@ -414,7 +414,7 @@ messages, the review ID, date and reason. Filter Status for Review to see open w
   "Status": "False positive",
   "Date": "2026-12-30",
   "Reason": "Another thread can change the atomic cancellation flag during image processing. The second check can therefore succeed.",
-  "Revision": "78bfd9ee0b3ce5a5977e291ac40d40314713d613",
+  "Revision": "ae8f1c16f08a5228e50fc8235976847cc1e8445c",
   "Tool": "cppcheck",
   "Check": "identicalConditionAfterEarlyExit",
   "Log": "03-cppcheck.log",
@@ -425,8 +425,8 @@ messages, the review ID, date and reason. Filter Status for Review to see open w
     "src/foundation/TaskStatus.h"
   ],
   "Sites": {
-    "src/core/filters/output/ui/PictureZoneEditor.cpp:166": "Identical condition 'cancelHandle->isCancelled()', second condition is always false",
-    "src/core/filters/output/ui/TabbedImageView.cpp:116": "Identical condition 'cancel->isCancelled()', second condition is always false"
+    "src/core/filters/output/ui/PictureZoneEditor.cpp:165": "Identical condition 'cancelHandle->isCancelled()', second condition is always false",
+    "src/core/filters/output/ui/TabbedImageView.cpp:115": "Identical condition 'cancel->isCancelled()', second condition is always false"
   }
 }
 ~~~
@@ -896,7 +896,7 @@ additional checks does not change the ownership or signal contracts below.
 }
 ~~~
 
-## Thumbnail load queue
+## Thumbnail queue iterators
 
 ~~~json
 {
@@ -1420,7 +1420,7 @@ additional checks does not change the ownership or signal contracts below.
   "Status": "False positive",
   "Date": "2026-12-30",
   "Reason": "ZoneSet copies its list when moved. That operation can allocate, so the implicit moves of Key and its containing Entry are potentially throwing. Neither move has a noexcept contract.",
-  "Revision": "78bfd9ee0b3ce5a5977e291ac40d40314713d613",
+  "Revision": "ae8f1c16f08a5228e50fc8235976847cc1e8445c",
   "Tool": "clang-tidy",
   "Check": "bugprone-exception-escape",
   "Log": "02-clang-tidy.log",
@@ -1466,7 +1466,7 @@ additional checks does not change the ownership or signal contracts below.
   "Status": "Accepted",
   "Date": "2026-12-30",
   "Reason": "The wrapper deliberately hides the intrusive hook operation. It notifies active traversal cursors and clears the parent before calling Hook::unlink. Calling the base method directly would skip those steps.",
-  "Revision": "78bfd9ee0b3ce5a5977e291ac40d40314713d613",
+  "Revision": "ae8f1c16f08a5228e50fc8235976847cc1e8445c",
   "Tool": "clang-tidy",
   "Check": "bugprone-derived-method-shadowing-base-method",
   "Log": "02-clang-tidy.log",
@@ -1474,10 +1474,11 @@ additional checks does not change the ownership or signal contracts below.
     "# LLVM version 22.1.3"
   ],
   "Watch": [
-    "src/core/gui/interaction/InteractionHandler.cpp"
+    "src/core/gui/interaction/InteractionHandler.cpp",
+    "src/foundation/IntrusiveList.h"
   ],
   "Sites": {
-    "src/core/gui/interaction/InteractionHandler.h:31": "'InteractionHandler::unlink' shadows method with the same name in class 'generic_hook<boost::intrusive::CircularListAlgorithms, boost::intrusive::list_node_traits<void *>, boost::intrusive::dft_tag, boost::intrusive::auto_unlink, boost::intrusive::ListBaseHookId>'"
+    "src/core/gui/interaction/InteractionHandler.h:30": "'InteractionHandler::unlink' shadows method with the same name in class 'IntrusiveListHook'"
   }
 }
 ~~~
@@ -1551,7 +1552,140 @@ additional checks does not change the ownership or signal contracts below.
 }
 ~~~
 
+## Speck search candidates
+
+~~~json
+{
+  "Id": "speck-reach-candidates",
+  "Status": "Accepted",
+  "Date": "2026-12-30",
+  "Reason": "CandidateSet::collect is the only construction site. It supplies the component label, clipped bounds and squared reach together for every entry.",
+  "Revision": "ae8f1c16f08a5228e50fc8235976847cc1e8445c",
+  "Tool": "cppcheck",
+  "Check": "uninitMemberVarNoCtor",
+  "Log": "03-cppcheck.log",
+  "Requires": [
+    "# Cppcheck 2.23.0"
+  ],
+  "Sites": {
+    "src/core/base/Despeckle.cpp:991": "Member variable 'ReachCandidate::label' has no initializer.",
+    "src/core/base/Despeckle.cpp:993": "Member variable 'ReachCandidate::reachSq' has no initializer."
+  }
+}
+~~~
+
+## Thumbnail load queue
+
+~~~json
+{
+  "Id": "thumbnail-queue-iterators",
+  "Status": "False positive",
+  "Date": "2026-12-30",
+  "Reason": "Both list iterators are default constructed. Under the lock the cache assigns each iterator when inserting the item into its load and removal queues, before any splice or erase.",
+  "Revision": "ae8f1c16f08a5228e50fc8235976847cc1e8445c",
+  "Tool": "cppcheck",
+  "Check": "uninitMemberVar",
+  "Log": "03-cppcheck.log",
+  "Requires": [
+    "# Cppcheck 2.23.0"
+  ],
+  "Sites": {
+    "src/core/base/ThumbnailPixmapCache.cpp:873": [
+      "Member variable 'Item::loadIter' is not initialized in the constructor.",
+      "Member variable 'Item::removeIter' is not initialized in the constructor."
+    ]
+  }
+}
+~~~
+
+## Page layout index iterators
+
+~~~json
+{
+  "Id": "layout-index-iterators",
+  "Status": "False positive",
+  "Date": "2026-12-30",
+  "Reason": "Both multiset iterators are default constructed. Both paths that append a node store the results of byWidth.insert and byHeight.insert before indexed updates or removal can use them.",
+  "Revision": "ae8f1c16f08a5228e50fc8235976847cc1e8445c",
+  "Tool": "cppcheck",
+  "Check": "uninitMemberVar",
+  "Log": "03-cppcheck.log",
+  "Requires": [
+    "# Cppcheck 2.23.0"
+  ],
+  "Sites": {
+    "src/core/filters/page_layout/Settings.cpp:84": [
+      "Member variable 'Node::widthIt' is not initialized in the constructor.",
+      "Member variable 'Node::heightIt' is not initialized in the constructor."
+    ]
+  }
+}
+~~~
+
+## Editable zone iterators
+
+~~~json
+{
+  "Id": "editable-zone-iterator",
+  "Status": "False positive",
+  "Date": "2026-12-30",
+  "Reason": "The default zone holds a default-constructed list iterator for the singular iterator state. The begin and end functions construct their wrappers with actual list iterators. Only dereferenceable positions expose zone data.",
+  "Revision": "ae8f1c16f08a5228e50fc8235976847cc1e8445c",
+  "Tool": "cppcheck",
+  "Check": "uninitMemberVar",
+  "Log": "03-cppcheck.log",
+  "Requires": [
+    "# Cppcheck 2.23.0"
+  ],
+  "Watch": [
+    "src/core/zones/EditableZoneSet.cpp"
+  ],
+  "Sites": {
+    "src/core/zones/EditableZoneSet.h:31": "Member variable 'Zone::m_iter' is not initialized in the constructor."
+  }
+}
+~~~
+
+## Interaction handler removal in Cppcheck
+
+~~~json
+{
+  "Id": "interaction-unlink-cppcheck",
+  "Status": "Accepted",
+  "Date": "2026-12-30",
+  "Reason": "The derived unlink notifies traversal cursors and clears the parent before removing the hook. The base operation alone would bypass both steps.",
+  "Revision": "ae8f1c16f08a5228e50fc8235976847cc1e8445c",
+  "Tool": "cppcheck",
+  "Check": "duplInheritedMember",
+  "Log": "03-cppcheck.log",
+  "Requires": [
+    "# Cppcheck 2.23.0"
+  ],
+  "Watch": [
+    "src/foundation/IntrusiveList.h",
+    "src/core/gui/interaction/InteractionHandler.cpp",
+    "src/core/gui/interaction/InteractionHandler.h"
+  ],
+  "Sites": {
+    "src/core/gui/interaction/InteractionHandler.cpp:124": "The class 'InteractionHandler' defines member function with name 'unlink' also defined in its parent class 'IntrusiveListHook'.",
+    "src/core/gui/interaction/InteractionHandler.h:30": "The class 'InteractionHandler' defines member function with name 'unlink' also defined in its parent class 'IntrusiveListHook'."
+  }
+}
+~~~
+
 ## Diagnostics that still need manual review
+
+The catalog only matches tracked files under `src/`. Check these Windows diagnostics
+again after Qt or toolchain updates.
+
+* MSVC C4702 in Qt `q20bit.h` follows a compile-time return for operands up to
+  32 bits. The 64-bit scan below it is unreachable for those instantiations.
+* EDG #2422 rejects the defaulted constexpr constructor in Qt `qrunnable.h`.
+  MSVC and clang-cl build it. Check the EDG log for other errors because
+  this diagnostic prevents a clean EDG run.
+* clang-tidy flags the zero-initialized `MetaObjectFlag` emitted by Qt's
+  meta-object compiler in `ScannerPreviewDialog.moc`. The generated call
+  passes an empty set of flags.
 
 * GCC `-Wnull-dereference` at ImageId.h:35 and PageId.h:37 includes hash
   paths that end inside Boost. The trace cannot identify every application
