@@ -5,44 +5,20 @@
 #define SCANTAILOR_CORE_PROJECTJSONFIELDS_H_
 
 #include <functional>
+
+#include "FieldSchema.h"
 #include "ProjectJsonValues.h"
 #include "filters/fix_orientation/ImageTrim.h"
 #include "filters/output/OutputOptions.h"
 #include "filters/select_content/DetectionOptions.h"
 
 namespace project_json {
-// A field is either a data member or a getter/setter pair. Both visitors use the same
-// group structure, including nested settings exposed as flat JSON fields.
-template <typename Getter, typename Setter>
-struct Property {
-  Getter get;
-  Setter set;
-  template <typename T>
-  decltype(auto) operator()(const T& object) const {
-    return std::invoke(get, object);
-  }
-};
+using field_schema::Property;
+using field_schema::property;
 
-template <typename Getter, typename Setter>
-auto property(Getter get, Setter set) {
-  return Property<Getter, Setter>{get, set};
-}
+inline constexpr auto trimFields = fix_orientation::ImageTrim::fields;
 
-inline constexpr auto trimFields = [](auto& f) {
-  using Trim = fix_orientation::ImageTrim;
-  f("enabled", &Trim::enabled);
-  f("left", &Trim::left, 0);
-  f("top", &Trim::top, 0);
-  f("right", &Trim::right, 0);
-  f("bottom", &Trim::bottom, 0);
-};
-
-inline constexpr auto detectionFields = [](auto& f) {
-  using D = select_content::DetectionOptions;
-  f("fillFactor", property(&D::fillFactor, &D::setFillFactor), D::MIN_FILL_FACTOR, D::MAX_FILL_FACTOR);
-  f("borderTolerance", property(&D::borderTolerance, &D::setBorderTolerance), 0, D::MAX_BORDER_TOLERANCE);
-  f("ignorePageBox", property(&D::ignorePageBox, &D::setIgnorePageBox));
-};
+inline constexpr auto detectionFields = select_content::DetectionOptions::fields;
 
 template <typename Visit>
 void processingFields(Visit& v) {
@@ -137,18 +113,8 @@ void outputDetailFields(Visit& v) {
   });
 
   v.nested(&O::colorParams, [](auto& color) {
-    color.group("photoAdjustments", property(&CP::photoAdjustments, &CP::setPhotoAdjustments), [](auto& f) {
-      using PA = output::PhotoAdjustments;
-      f("temperature", property(&PA::temperature, &PA::setTemperature), PA::MIN_VALUE, PA::MAX_VALUE);
-      f("tint", property(&PA::tint, &PA::setTint), PA::MIN_VALUE, PA::MAX_VALUE);
-      f("exposure", property(&PA::exposure, &PA::setExposure), PA::MIN_EXPOSURE, PA::MAX_EXPOSURE);
-      f("contrast", property(&PA::contrast, &PA::setContrast), PA::MIN_VALUE, PA::MAX_VALUE);
-      f("highlights", property(&PA::highlights, &PA::setHighlights), PA::MIN_VALUE, PA::MAX_VALUE);
-      f("shadows", property(&PA::shadows, &PA::setShadows), PA::MIN_VALUE, PA::MAX_VALUE);
-      f("whites", property(&PA::whites, &PA::setWhites), PA::MIN_VALUE, PA::MAX_VALUE);
-      f("blacks", property(&PA::blacks, &PA::setBlacks), PA::MIN_VALUE, PA::MAX_VALUE);
-      f("keepWhite", property(&PA::keepWhite, &PA::setKeepWhite));
-    });
+    color.group("photoAdjustments", property(&CP::photoAdjustments, &CP::setPhotoAdjustments),
+                output::PhotoAdjustments::fields);
     color.nested(property(&CP::colorCommonOptions, &CP::setColorCommonOptions), [](auto& common) {
       common.group("wiener", [](auto& f) {
         f("coef", property(&CC::wienerCoef, &CC::setWienerCoef), 0.0, 1.0);

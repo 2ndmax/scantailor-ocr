@@ -4,6 +4,8 @@
 #ifndef SCANTAILOR_SELECT_CONTENT_DETECTIONOPTIONS_H_
 #define SCANTAILOR_SELECT_CONTENT_DETECTIONOPTIONS_H_
 
+#include "FieldSchema.h"
+
 class QDomDocument;
 class QDomElement;
 class QString;
@@ -60,10 +62,15 @@ class DetectionOptions {
 
   void setIgnorePageBox(bool ignorePageBox) { m_ignorePageBox = ignorePageBox; }
 
-  bool operator==(const DetectionOptions& other) const {
-    return (m_fillFactor == other.m_fillFactor) && (m_borderTolerance == other.m_borderTolerance)
-           && (m_ignorePageBox == other.m_ignorePageBox);
-  }
+  static constexpr auto fields = [](auto& f) {
+    using D = DetectionOptions;
+    f("fillFactor", field_schema::property(&D::fillFactor, &D::setFillFactor), D::MIN_FILL_FACTOR, D::MAX_FILL_FACTOR);
+    f("borderTolerance", field_schema::property(&D::borderTolerance, &D::setBorderTolerance), 0,
+      D::MAX_BORDER_TOLERANCE);
+    f("ignorePageBox", field_schema::property(&D::ignorePageBox, &D::setIgnorePageBox));
+  };
+
+  bool operator==(const DetectionOptions& other) const { return field_schema::equal(*this, other, fields); }
 
   bool operator!=(const DetectionOptions& other) const { return !(*this == other); }
 

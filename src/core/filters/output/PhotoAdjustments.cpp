@@ -151,35 +151,20 @@ void applyToRgb32(QImage& image,
 }
 }  // namespace
 
-PhotoAdjustments::PhotoAdjustments(const QDomElement& el)
-    : m_temperature(clampValue(el.attribute("temperature").toInt())),
-      m_tint(clampValue(el.attribute("tint").toInt())),
-      m_exposure(XmlUnmarshaller::numberInRange(el, "exposure", MIN_EXPOSURE, MAX_EXPOSURE)),
-      m_contrast(clampValue(el.attribute("contrast").toInt())),
-      m_highlights(clampValue(el.attribute("highlights").toInt())),
-      m_shadows(clampValue(el.attribute("shadows").toInt())),
-      m_whites(clampValue(el.attribute("whites").toInt())),
-      m_blacks(clampValue(el.attribute("blacks").toInt())),
-      m_keepWhite(el.attribute("keepWhite") == "1") {}
+PhotoAdjustments::PhotoAdjustments(const QDomElement& el) {
+  field_schema::readXml(*this, el, fields);
+  // Preserve historical XML loading precision (setExposure() rounds UI/JSON edits to 0.01 stops).
+  m_exposure = XmlUnmarshaller::numberInRange(el, "exposure", MIN_EXPOSURE, MAX_EXPOSURE);
+}
 
 QDomElement PhotoAdjustments::toXml(QDomDocument& doc, const QString& name) const {
   QDomElement el(doc.createElement(name));
-  el.setAttribute("temperature", m_temperature);
-  el.setAttribute("tint", m_tint);
-  el.setAttribute("exposure", m_exposure);
-  el.setAttribute("contrast", m_contrast);
-  el.setAttribute("highlights", m_highlights);
-  el.setAttribute("shadows", m_shadows);
-  el.setAttribute("whites", m_whites);
-  el.setAttribute("blacks", m_blacks);
-  el.setAttribute("keepWhite", m_keepWhite ? "1" : "0");
+  field_schema::writeXml(*this, el, fields);
   return el;
 }
 
 bool PhotoAdjustments::operator==(const PhotoAdjustments& other) const {
-  return m_temperature == other.m_temperature && m_tint == other.m_tint && m_exposure == other.m_exposure
-         && m_contrast == other.m_contrast && m_highlights == other.m_highlights && m_shadows == other.m_shadows
-         && m_whites == other.m_whites && m_blacks == other.m_blacks && m_keepWhite == other.m_keepWhite;
+  return field_schema::equal(*this, other, fields);
 }
 
 bool PhotoAdjustments::operator!=(const PhotoAdjustments& other) const {

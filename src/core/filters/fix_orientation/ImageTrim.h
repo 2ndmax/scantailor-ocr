@@ -7,6 +7,7 @@
 #include <QRect>
 
 #include "Dpi.h"
+#include "FieldSchema.h"
 #include "OrthogonalRotation.h"
 
 namespace fix_orientation {
@@ -23,6 +24,18 @@ struct ImageTrim {
   int top = 0;
   int right = 0;
   int bottom = 0;
+
+  static constexpr auto fields = [](auto& f) {
+    f("enabled", &ImageTrim::enabled);
+    f("left", &ImageTrim::left, 0);
+    f("top", &ImageTrim::top, 0);
+    f("right", &ImageTrim::right, 0);
+    f("bottom", &ImageTrim::bottom, 0);
+  };
+
+  bool operator==(const ImageTrim& other) const { return field_schema::equal(*this, other, fields); }
+
+  bool operator!=(const ImageTrim& other) const { return !(*this == other); }
 
   QRect toInnerRect(const QSize& imageSize) const;
 

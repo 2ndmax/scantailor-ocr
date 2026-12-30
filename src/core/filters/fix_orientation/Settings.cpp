@@ -90,11 +90,8 @@ void Settings::load(const ProjectIdReader& reader, const QDomElement& filterEl) 
     const QDomElement trimEl(el.namedItem("trim").toElement());
     if (!trimEl.isNull()) {
       ImageTrim trim;
-      trim.enabled = (trimEl.attribute("enabled", "0") != "0");
-      trim.left = trimEl.attribute("left", "0").toInt();
-      trim.right = trimEl.attribute("right", "0").toInt();
-      trim.top = trimEl.attribute("top", "0").toInt();
-      trim.bottom = trimEl.attribute("bottom", "0").toInt();
+      // Preserve historical loading rules: any enabled != "0" counts as true, and edges are clamped in toInnerRect().
+      field_schema::readXml(trim, trimEl, ImageTrim::fields, false, true);
       setTrimLocked(imageId, trim);
     }
   });

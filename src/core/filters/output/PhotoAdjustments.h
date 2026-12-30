@@ -7,6 +7,8 @@
 #include <array>
 #include <cstdint>
 
+#include "FieldSchema.h"
+
 class QDomDocument;
 class QDomElement;
 class QImage;
@@ -85,6 +87,19 @@ class PhotoAdjustments {
   /** Pure white stays white (white background, white margins). */
   bool keepWhite() const { return m_keepWhite; }
   void setKeepWhite(bool keep) { m_keepWhite = keep; }
+
+  static constexpr auto fields = [](auto& f) {
+    using PA = PhotoAdjustments;
+    f("temperature", field_schema::property(&PA::temperature, &PA::setTemperature), PA::MIN_VALUE, PA::MAX_VALUE);
+    f("tint", field_schema::property(&PA::tint, &PA::setTint), PA::MIN_VALUE, PA::MAX_VALUE);
+    f("exposure", field_schema::property(&PA::exposure, &PA::setExposure), PA::MIN_EXPOSURE, PA::MAX_EXPOSURE);
+    f("contrast", field_schema::property(&PA::contrast, &PA::setContrast), PA::MIN_VALUE, PA::MAX_VALUE);
+    f("highlights", field_schema::property(&PA::highlights, &PA::setHighlights), PA::MIN_VALUE, PA::MAX_VALUE);
+    f("shadows", field_schema::property(&PA::shadows, &PA::setShadows), PA::MIN_VALUE, PA::MAX_VALUE);
+    f("whites", field_schema::property(&PA::whites, &PA::setWhites), PA::MIN_VALUE, PA::MAX_VALUE);
+    f("blacks", field_schema::property(&PA::blacks, &PA::setBlacks), PA::MIN_VALUE, PA::MAX_VALUE);
+    f("keepWhite", field_schema::property(&PA::keepWhite, &PA::setKeepWhite));
+  };
 
   /** The tone curve without temperature and tint, for tests. */
   void buildToneTable(std::array<uint8_t, 256>& table) const;

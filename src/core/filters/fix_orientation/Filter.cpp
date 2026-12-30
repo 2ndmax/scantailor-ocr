@@ -46,11 +46,7 @@ void Filter::writeParams(QDomDocument& doc, QDomElement& filterEl, const ImageId
   }
   if (trim.enabled) {
     QDomElement trimEl(doc.createElement("trim"));
-    trimEl.setAttribute("enabled", "1");
-    trimEl.setAttribute("left", QString::number(trim.left));
-    trimEl.setAttribute("right", QString::number(trim.right));
-    trimEl.setAttribute("top", QString::number(trim.top));
-    trimEl.setAttribute("bottom", QString::number(trim.bottom));
+    field_schema::writeXml(trim, trimEl, ImageTrim::fields);
     imageEl.appendChild(trimEl);
   }
   filterEl.appendChild(imageEl);
