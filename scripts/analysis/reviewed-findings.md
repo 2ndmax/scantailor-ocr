@@ -751,9 +751,9 @@ additional checks does not change the ownership or signal contracts below.
 {
   "Id": "icon-pack-ownership",
   "Status": "Accepted",
-  "Date": "2026-12-29",
+  "Date": "2026-12-30",
   "Reason": "IconPack::mergeWith takes ownership of the supplied pack. The test doubles must match the virtual function's unique_ptr parameter by value.",
-  "Revision": "ea647de1f59e472ab24ee0ba45363bbccbd9a063",
+  "Revision": "ec8137131a1d743c71f0ead77afea49ceaa10f10",
   "Tool": "clazy",
   "Check": "-Wclazy-function-args-by-ref",
   "Log": "14-clazy.log",
@@ -761,7 +761,7 @@ additional checks does not change the ownership or signal contracts below.
   "Requires": ["# Compiler: clazy version: 1.17"],
   "Sites": {
     "src/qt_tests/tst_core_qt.cpp:770": "TestCoreQt::testColorSchemeManagerAndIconProviderIsolation()::StubIconPack::mergeWith: Missing reference on non-trivial type (std::unique_ptr<IconPack>)",
-    "src/qt_tests/tst_page_split_qt.cpp:329": "TestPageSplitQt::testUnremoveButtonDisabledOutsideTwoPages()::StubIconPack::mergeWith: Missing reference on non-trivial type (std::unique_ptr<IconPack>)"
+    "src/qt_tests/tst_page_split_qt.cpp:351": "TestPageSplitQt::testUnremoveButtonDisabledOutsideTwoPages()::StubIconPack::mergeWith: Missing reference on non-trivial type (std::unique_ptr<IconPack>)"
   }
 }
 ~~~
@@ -797,7 +797,7 @@ additional checks does not change the ownership or signal contracts below.
   "Status": "Accepted",
   "Date": "2026-12-30",
   "Reason": "These test doubles override virtual methods and event filters. Their tests use no subclass signals, properties or meta-object lookup.",
-  "Revision": "6baf694b22cf2b894b8a064bd2338ac80df563a9",
+  "Revision": "ec8137131a1d743c71f0ead77afea49ceaa10f10",
   "Tool": "clazy",
   "Check": "-Wclazy-missing-qobject-macro",
   "Log": "14-clazy.log",
@@ -808,8 +808,8 @@ additional checks does not change the ownership or signal contracts below.
     "src/core/tests/CommandLineTestHelpers.h:178": "cli_test::CancelOnProgressDevice is missing a Q_OBJECT macro",
     "src/core/tests/TestExportOnly.cpp:223": "(anonymous namespace)::StreamCallbackDevice is missing a Q_OBJECT macro",
     "src/qt_tests/tst_main_window_batch_cli_qt.cpp:77": "(anonymous namespace)::ModalDialogWatchdog is missing a Q_OBJECT macro",
-    "src/qt_tests/tst_ux_interactions_qt.cpp:276": "DebugTranslator is missing a Q_OBJECT macro",
-    "src/qt_tests/tst_ux_interactions_qt.cpp:357": "PaintCounter is missing a Q_OBJECT macro"
+    "src/qt_tests/tst_ux_interactions_qt.cpp:277": "DebugTranslator is missing a Q_OBJECT macro",
+    "src/qt_tests/tst_ux_interactions_qt.cpp:358": "PaintCounter is missing a Q_OBJECT macro"
   }
 }
 ~~~
@@ -954,6 +954,415 @@ additional checks does not change the ownership or signal contracts below.
   ],
   "Sites": {
     "src/core/filters/page_layout/Alignment.h:85": "potential null pointer dereference"
+  }
+}
+~~~
+
+## Services and models with explicit owners
+
+~~~json
+{
+  "Id": "qt-managed-services",
+  "Status": "Accepted",
+  "Date": "2026-12-30",
+  "Reason": "Their controllers or facades own these objects through unique_ptr. A second owner could destroy the object while its handle is still live.",
+  "Revision": "ec8137131a1d743c71f0ead77afea49ceaa10f10",
+  "Tool": "clazy",
+  "Check": "-Wclazy-ctor-missing-parent-argument",
+  "Log": "14-clazy.log",
+  "Requires": ["# Compiler: clazy version: 1.17"],
+  "Sites": {
+    "src/app/FixDpiTreeModel.h:28": "FixDpiTreeModel should take QObject parent argument in CTOR",
+    "src/app/ProjectFilesModel.h:20": "ProjectFilesModel should take QObject parent argument in CTOR",
+    "src/app/ThumbnailSequence.h:29": "ThumbnailSequence should take QObject parent argument in CTOR",
+    "src/core/BackgroundExecutor.cpp:26": "BackgroundExecutor::Impl should take QObject parent argument in CTOR",
+    "src/core/base/ThumbnailPixmapCache.cpp:89": "ThumbnailPixmapCache::Impl should take QObject parent argument in CTOR",
+    "src/core/ExportJob.h:134": "ExportJob should take QObject parent argument in CTOR"
+  }
+}
+~~~
+
+## Embedded Qt objects
+
+~~~json
+{
+  "Id": "qt-member-lifetime",
+  "Status": "Accepted",
+  "Date": "2026-12-30",
+  "Reason": "These objects live as members or local values. Their containing objects or scopes determine destruction.",
+  "Revision": "ec8137131a1d743c71f0ead77afea49ceaa10f10",
+  "Tool": "clazy",
+  "Check": "-Wclazy-ctor-missing-parent-argument",
+  "Log": "14-clazy.log",
+  "Requires": ["# Compiler: clazy version: 1.17"],
+  "Sites": {
+    "src/app/RelinkingModel.h:27": "RelinkingModel should take QObject parent argument in CTOR",
+    "src/app/ThumbnailSequence.cpp:34": "ThumbnailSequence::GraphicsScene should take QObject parent argument in CTOR",
+    "src/core/gui/Application.h:20": "WheelFocusTracker should take QObject parent argument in CTOR",
+    "src/core/zones/EditableZoneSet.h:18": "EditableZoneSet should take QObject parent argument in CTOR"
+  }
+}
+~~~
+
+## Main application window
+
+~~~json
+{
+  "Id": "qt-window-lifetime",
+  "Status": "Accepted",
+  "Date": "2026-12-30",
+  "Reason": "The main window is a top-level window with its own lifetime.",
+  "Revision": "ec8137131a1d743c71f0ead77afea49ceaa10f10",
+  "Tool": "clazy",
+  "Check": "-Wclazy-ctor-missing-parent-argument",
+  "Log": "14-clazy.log",
+  "Requires": ["# Compiler: clazy version: 1.17"],
+  "Sites": {
+    "src/app/MainWindow.h:54": "MainWindow should take QWidget parent argument in CTOR"
+  }
+}
+~~~
+
+## Scoped test devices and event observers
+
+~~~json
+{
+  "Id": "qt-local-test-objects",
+  "Status": "Accepted",
+  "Date": "2026-12-30",
+  "Reason": "The tests keep these helpers in local scope for the duration of a callback, translation or event observation.",
+  "Revision": "ec8137131a1d743c71f0ead77afea49ceaa10f10",
+  "Tool": "clazy",
+  "Check": "-Wclazy-ctor-missing-parent-argument",
+  "Log": "14-clazy.log",
+  "Requires": ["# Compiler: clazy version: 1.17"],
+  "Sites": {
+    "src/core/tests/CommandLineTestHelpers.h:178": "cli_test::CancelOnProgressDevice should take QObject parent argument in CTOR",
+    "src/core/tests/TestExportOnly.cpp:223": "(anonymous namespace)::StreamCallbackDevice should take QObject parent argument in CTOR",
+    "src/qt_tests/tst_ux_interactions_qt.cpp:277": "DebugTranslator should take QObject parent argument in CTOR",
+    "src/qt_tests/tst_ux_interactions_qt.cpp:358": "PaintCounter should take QObject parent argument in CTOR"
+  }
+}
+~~~
+
+## Qt test fixtures
+
+~~~json
+{
+  "Id": "qt-test-suites",
+  "Status": "Accepted",
+  "Date": "2026-12-30",
+  "Reason": "The Qt test runner creates these test objects on the stack and runs each suite synchronously.",
+  "Revision": "ec8137131a1d743c71f0ead77afea49ceaa10f10",
+  "Tool": "clazy",
+  "Check": "-Wclazy-ctor-missing-parent-argument",
+  "Log": "14-clazy.log",
+  "Watch": [
+    "src/qt_tests/main.cpp"
+  ],
+  "Requires": ["# Compiler: clazy version: 1.17"],
+  "Sites": {
+    "src/qt_tests/tst_app_ui_qt.h:9": "TestAppUiQt should take QObject parent argument in CTOR",
+    "src/qt_tests/tst_core_qt.h:9": "TestCoreQt should take QObject parent argument in CTOR",
+    "src/qt_tests/tst_deskew_qt.h:9": "TestDeskewQt should take QObject parent argument in CTOR",
+    "src/qt_tests/tst_end_to_end_qt.h:13": "TestEndToEndQt should take QObject parent argument in CTOR",
+    "src/qt_tests/tst_fix_orientation_qt.h:9": "TestFixOrientationQt should take QObject parent argument in CTOR",
+    "src/qt_tests/tst_main_window_batch_cli_qt.h:13": "TestMainWindowBatchCliQt should take QObject parent argument in CTOR",
+    "src/qt_tests/tst_output_qt.h:9": "TestOutputQt should take QObject parent argument in CTOR",
+    "src/qt_tests/tst_page_layout_qt.h:9": "TestPageLayoutQt should take QObject parent argument in CTOR",
+    "src/qt_tests/tst_page_split_qt.h:9": "TestPageSplitQt should take QObject parent argument in CTOR",
+    "src/qt_tests/tst_scanner_ui_qt.h:9": "TestScannerUiQt should take QObject parent argument in CTOR",
+    "src/qt_tests/tst_select_content_qt.h:9": "TestSelectContentQt should take QObject parent argument in CTOR",
+    "src/qt_tests/tst_ux_qt.h:9": "TestUxQt should take QObject parent argument in CTOR"
+  }
+}
+~~~
+
+## Process-wide error reporters
+
+~~~json
+{
+  "Id": "qt-process-reporters",
+  "Status": "Accepted",
+  "Date": "2026-12-30",
+  "Reason": "Function-local static instances must survive individual windows. A QObject parent could delete static storage.",
+  "Revision": "ec8137131a1d743c71f0ead77afea49ceaa10f10",
+  "Tool": "clazy",
+  "Check": "-Wclazy-ctor-missing-parent-argument",
+  "Log": "14-clazy.log",
+  "Watch": [
+    "src/core/base/ImageLoadErrors.cpp",
+    "src/core/base/OutOfMemoryHandler.cpp"
+  ],
+  "Requires": ["# Compiler: clazy version: 1.17"],
+  "Sites": {
+    "src/core/base/ImageLoadErrors.h:73": "ImageLoadErrorReporter should take QObject parent argument in CTOR",
+    "src/core/base/OutOfMemoryHandler.h:14": "OutOfMemoryHandler should take QObject parent argument in CTOR"
+  }
+}
+~~~
+
+## Shared project pages
+
+~~~json
+{
+  "Id": "qt-shared-pages",
+  "Status": "Accepted",
+  "Date": "2026-12-30",
+  "Reason": "The project and processing tasks share the page collection through shared_ptr. A window cannot control its lifetime.",
+  "Revision": "ec8137131a1d743c71f0ead77afea49ceaa10f10",
+  "Tool": "clazy",
+  "Check": "-Wclazy-ctor-missing-parent-argument",
+  "Log": "14-clazy.log",
+  "Requires": ["# Compiler: clazy version: 1.17"],
+  "Sites": {
+    "src/core/base/ProjectPages.h:35": "ProjectPages should take QObject parent argument in CTOR"
+  }
+}
+~~~
+
+## Objects transferred directly to their hosts
+
+~~~json
+{
+  "Id": "qt-transferred-objects",
+  "Status": "Accepted",
+  "Date": "2026-12-30",
+  "Reason": "The file dialog takes the proxy model, the UI takes the error widget via TRANSFER_OWNERSHIP and the status bar adopts its permanent panel.",
+  "Revision": "ec8137131a1d743c71f0ead77afea49ceaa10f10",
+  "Tool": "clazy",
+  "Check": "-Wclazy-ctor-missing-parent-argument",
+  "Log": "14-clazy.log",
+  "Watch": [
+    "src/app/MainWindow.cpp"
+  ],
+  "Requires": ["# Compiler: clazy version: 1.17"],
+  "Sites": {
+    "src/app/PageOperationsController.cpp:39": "(anonymous namespace)::InsertFileProxyModel should take QObject parent argument in CTOR",
+    "src/app/StatusBarPanel.h:23": "StatusBarPanel should take QWidget parent argument in CTOR",
+    "src/core/gui/stages/FilterUiSequence.cpp:22": "(anonymous namespace)::ErrWidget should take QWidget parent argument in CTOR"
+  }
+}
+~~~
+
+## Stage options panels
+
+~~~json
+{
+  "Id": "qt-stage-panels",
+  "Status": "Accepted",
+  "Date": "2026-12-30",
+  "Reason": "StageUi creates the panel on demand before the host layout adopts it. The guarded pointer permits recreation after host destruction and schedules cleanup when the stage ends.",
+  "Revision": "ec8137131a1d743c71f0ead77afea49ceaa10f10",
+  "Tool": "clazy",
+  "Check": "-Wclazy-ctor-missing-parent-argument",
+  "Log": "14-clazy.log",
+  "Watch": [
+    "src/core/gui/StageUi.h"
+  ],
+  "Requires": ["# Compiler: clazy version: 1.17"],
+  "Sites": {
+    "src/core/filters/deskew/ui/OptionsWidget.h:25": "deskew::OptionsWidget should take QWidget parent argument in CTOR",
+    "src/core/filters/fix_orientation/ui/OptionsWidget.h:21": "fix_orientation::OptionsWidget should take QWidget parent argument in CTOR",
+    "src/core/filters/output/ui/OptionsWidget.h:31": "output::OptionsWidget should take QWidget parent argument in CTOR",
+    "src/core/filters/page_layout/ui/OptionsWidget.h:31": "page_layout::OptionsWidget should take QWidget parent argument in CTOR",
+    "src/core/filters/page_split/ui/OptionsWidget.h:28": "page_split::OptionsWidget should take QWidget parent argument in CTOR",
+    "src/core/filters/select_content/ui/OptionsWidget.h:29": "select_content::OptionsWidget should take QWidget parent argument in CTOR",
+    "src/core/gui/FilterOptionsWidget.h:13": "FilterOptionsWidget should take QWidget parent argument in CTOR",
+    "src/core/gui/PageOptionsWidget.h:13": "PageOptionsWidget should take QWidget parent argument in CTOR"
+  }
+}
+~~~
+
+## Image views and zone editors
+
+~~~json
+{
+  "Id": "qt-view-hosts",
+  "Status": "Accepted",
+  "Date": "2026-12-30",
+  "Reason": "Views can be constructed before their host is known. Current callers transfer the widget to the UI or a tab, or explicitly manage its lifetime in local scope.",
+  "Revision": "ec8137131a1d743c71f0ead77afea49ceaa10f10",
+  "Tool": "clazy",
+  "Check": "-Wclazy-ctor-missing-parent-argument",
+  "Log": "14-clazy.log",
+  "Watch": [
+    "src/core/gui/StageUi.h",
+    "src/app/MainAreaViewHost.cpp"
+  ],
+  "Requires": ["# Compiler: clazy version: 1.17"],
+  "Sites": {
+    "src/core/filters/deskew/ui/ImageView.h:23": "deskew::ImageView should take QWidget parent argument in CTOR",
+    "src/core/filters/fix_orientation/ui/ImageView.h:13": "fix_orientation::ImageView should take QWidget parent argument in CTOR",
+    "src/core/filters/output/ui/DespeckleView.h:25": "output::DespeckleView should take QWidget parent argument in CTOR",
+    "src/core/filters/output/ui/DewarpingView.h:27": "output::DewarpingView should take QWidget parent argument in CTOR",
+    "src/core/filters/output/ui/FillZoneEditor.h:28": "output::FillZoneEditor should take QWidget parent argument in CTOR",
+    "src/core/filters/output/ui/ImageView.h:13": "output::ImageView should take QWidget parent argument in CTOR",
+    "src/core/filters/output/ui/PictureZoneEditor.h:34": "output::PictureZoneEditor should take QWidget parent argument in CTOR",
+    "src/core/filters/page_layout/ui/ImageView.h:33": "page_layout::ImageView should take QWidget parent argument in CTOR",
+    "src/core/filters/page_split/ui/ImageView.h:26": "page_split::ImageView should take QWidget parent argument in CTOR",
+    "src/core/filters/select_content/ui/ImageView.h:24": "select_content::ImageView should take QWidget parent argument in CTOR",
+    "src/core/gui/BasicImageView.h:13": "BasicImageView should take QWidget parent argument in CTOR",
+    "src/core/gui/ErrorWidget.h:16": "ErrorWidget should take QWidget parent argument in CTOR",
+    "src/core/gui/ImageViewBase.h:53": "ImageViewBase should take QWidget parent argument in CTOR",
+    "src/core/gui/ZoneEditorBase.h:14": "ZoneEditorBase should take QWidget parent argument in CTOR"
+  }
+}
+~~~
+
+## Zone interaction lifetime
+
+~~~json
+{
+  "Id": "qt-zone-menu-handler",
+  "Status": "Accepted",
+  "Date": "2026-12-30",
+  "Reason": "The interaction chain manages the handler until it unlinks and schedules its own deletion. Its popup belongs to the view and a guarded pointer tracks earlier popup destruction.",
+  "Revision": "ec8137131a1d743c71f0ead77afea49ceaa10f10",
+  "Tool": "clazy",
+  "Check": "-Wclazy-ctor-missing-parent-argument",
+  "Log": "14-clazy.log",
+  "Watch": [
+    "src/core/gui/zone_editing/ZoneContextMenuInteraction.cpp"
+  ],
+  "Requires": ["# Compiler: clazy version: 1.17"],
+  "Sites": {
+    "src/core/gui/zone_editing/ZoneContextMenuInteraction.h:24": "ZoneContextMenuInteraction should take QObject parent argument in CTOR"
+  }
+}
+~~~
+
+## Exception values
+
+~~~json
+{
+  "Id": "copy-exceptions",
+  "Status": "Accepted",
+  "Date": "2026-12-30",
+  "Reason": "These exceptions are thrown by value. Copies preserve the exception payload and callers catch the concrete type or a base by reference.",
+  "Revision": "ec8137131a1d743c71f0ead77afea49ceaa10f10",
+  "Tool": "clazy",
+  "Check": "-Wclazy-copyable-polymorphic",
+  "Log": "14-clazy.log",
+  "Requires": ["# Compiler: clazy version: 1.17"],
+  "Sites": {
+    "src/core/BackgroundTask.h:19": "Polymorphic class BackgroundTask::CancelledException is copyable. Potential slicing.",
+    "src/core/base/ImageSizeLimit.h:67": "Polymorphic class OutputTooLargeError is copyable. Potential slicing.",
+    "src/core/tests/TestStageSequence.cpp:280": "Polymorphic class ProgressAbort is copyable. Potential slicing.",
+    "src/dewarping/DistortionModelBuilder.cpp:69": "Polymorphic class dewarping::DistortionModelBuilder::BadCurve is copyable. Potential slicing.",
+    "src/foundation/TaskStatus.h:29": "Polymorphic class CancelToken::Cancelled is copyable. Potential slicing."
+  }
+}
+~~~
+
+## Property clones
+
+~~~json
+{
+  "Id": "copy-property-clones",
+  "Status": "Accepted",
+  "Date": "2026-12-30",
+  "Reason": "Property has no data members. Concrete clone methods copy the complete derived object through make_shared, including in the test properties.",
+  "Revision": "ec8137131a1d743c71f0ead77afea49ceaa10f10",
+  "Tool": "clazy",
+  "Check": "-Wclazy-copyable-polymorphic",
+  "Log": "14-clazy.log",
+  "Watch": [
+    "src/core/filters/output/FillColorProperty.cpp",
+    "src/core/filters/output/PictureLayerProperty.cpp",
+    "src/core/filters/output/ZoneCategoryProperty.cpp"
+  ],
+  "Requires": ["# Compiler: clazy version: 1.17"],
+  "Sites": {
+    "src/core/filters/output/FillColorProperty.h:19": "Polymorphic class output::FillColorProperty is copyable. Potential slicing.",
+    "src/core/filters/output/PictureLayerProperty.h:17": "Polymorphic class output::PictureLayerProperty is copyable. Potential slicing.",
+    "src/core/filters/output/ZoneCategoryProperty.h:17": "Polymorphic class output::ZoneCategoryProperty is copyable. Potential slicing.",
+    "src/foundation/Property.h:13": "Polymorphic class Property is copyable. Potential slicing.",
+    "src/foundation/tests/TestFoundationContainers.cpp:143": "Polymorphic class PropAlpha is copyable. Potential slicing.",
+    "src/foundation/tests/TestFoundationContainers.cpp:162": "Polymorphic class PropBeta is copyable. Potential slicing."
+  }
+}
+~~~
+
+## Property registries
+
+~~~json
+{
+  "Id": "copy-property-factories",
+  "Status": "Accepted",
+  "Date": "2026-12-30",
+  "Reason": "The factory explicitly permits memberwise copying of its registry. The specialized constructors populate that registry without adding derived state.",
+  "Revision": "ec8137131a1d743c71f0ead77afea49ceaa10f10",
+  "Tool": "clazy",
+  "Check": "-Wclazy-copyable-polymorphic",
+  "Log": "14-clazy.log",
+  "Requires": ["# Compiler: clazy version: 1.17"],
+  "Sites": {
+    "src/core/filters/output/FillZonePropFactory.h:10": "Polymorphic class output::FillZonePropFactory is copyable. Potential slicing.",
+    "src/core/filters/output/PictureZonePropFactory.h:10": "Polymorphic class output::PictureZonePropFactory is copyable. Potential slicing.",
+    "src/foundation/PropertyFactory.h:16": "Polymorphic class PropertyFactory is copyable. Potential slicing."
+  }
+}
+~~~
+
+## Zone and property collections
+
+~~~json
+{
+  "Id": "copy-zone-values",
+  "Status": "Accepted",
+  "Date": "2026-12-30",
+  "Reason": "These collections are values. PropertySet clones its properties and ZoneSet copies its zone sequence. Neither has a derived implementation in this tree.",
+  "Revision": "ec8137131a1d743c71f0ead77afea49ceaa10f10",
+  "Tool": "clazy",
+  "Check": "-Wclazy-copyable-polymorphic",
+  "Log": "14-clazy.log",
+  "Watch": [
+    "src/foundation/PropertySet.cpp"
+  ],
+  "Requires": ["# Compiler: clazy version: 1.17"],
+  "Sites": {
+    "src/core/zones/ZoneSet.h:17": "Polymorphic class ZoneSet is copyable. Potential slicing.",
+    "src/foundation/PropertySet.h:21": "Polymorphic class PropertySet is copyable. Potential slicing."
+  }
+}
+~~~
+
+## Spline values
+
+~~~json
+{
+  "Id": "copy-spline-values",
+  "Status": "Accepted",
+  "Date": "2026-12-30",
+  "Reason": "FittableSpline is a stateless abstract interface. XSpline values retain their own control points when copied for fitting and editing.",
+  "Revision": "ec8137131a1d743c71f0ead77afea49ceaa10f10",
+  "Tool": "clazy",
+  "Check": "-Wclazy-copyable-polymorphic",
+  "Log": "14-clazy.log",
+  "Requires": ["# Compiler: clazy version: 1.17"],
+  "Sites": {
+    "src/math/spfit/FittableSpline.h:18": "Polymorphic class spfit::FittableSpline is copyable. Potential slicing.",
+    "src/math/XSpline.h:23": "Polymorphic class XSpline is copyable. Potential slicing."
+  }
+}
+~~~
+
+## SVG icon engine clones
+
+~~~json
+{
+  "Id": "copy-icon-engine",
+  "Status": "Accepted",
+  "Date": "2026-12-30",
+  "Reason": "The Qt icon engine clone implementation constructs a copy of the complete concrete engine.",
+  "Revision": "ec8137131a1d743c71f0ead77afea49ceaa10f10",
+  "Tool": "clazy",
+  "Check": "-Wclazy-copyable-polymorphic",
+  "Log": "14-clazy.log",
+  "Requires": ["# Compiler: clazy version: 1.17"],
+  "Sites": {
+    "src/core/gui/StyledIconPack.cpp:52": "Polymorphic class (anonymous namespace)::SvgStyledIconEngine is copyable. Potential slicing."
   }
 }
 ~~~
