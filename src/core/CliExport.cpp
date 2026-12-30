@@ -625,35 +625,129 @@ CommandLineRun::ExitCode exportFiles(const ExportPaths& paths,
 
 }  // namespace cli_internal
 
+namespace {
+bool validateExportOnlyOptions(const CommandLineRun::ExportOnlyOptions& options,
+                               std::optional<ProcessingOptions::Formats>& overrideFormats,
+                               QTextStream& err) {
+  if (options.projectFile.trimmed().isEmpty()) {
+    err << CommandLineRun::tr("The project file path is empty.") << Qt::endl;
+    return false;
+  }
+  if (!options.projectFile.endsWith(QStringLiteral(".ScanTailor"), Qt::CaseInsensitive)) {
+    err << CommandLineRun::tr("The project file must end with .ScanTailor: %1").arg(options.projectFile) << Qt::endl;
+    return false;
+  }
+  if (options.threads && (*options.threads < 1)) {
+    err << CommandLineRun::tr("The number of threads after --threads is too small; it must be at least 1.") << Qt::endl;
+    return false;
+  }
+  if (!validateExportOnlyReportPath(options.reportFile, err)) {
+    return false;
+  }
+  if (options.formats) {
+    ProcessingOptions::Formats parsed;
+    if (!CommandLineRun::parseFormats(*options.formats, &parsed)) {
+      err << CommandLineRun::tr("The list after --export-formats may only hold pdf, txt, hocr and alto: %1")
+                 .arg(*options.formats)
+          << Qt::endl;
+      return false;
+    }
+    overrideFormats = parsed;
+  }
+
+  return true;
+}
+
+std::vector<ExportPage> collectExportPages(const ExportStatus& status, run_report::ExportOnlyMeta& meta) {
+  std::vector<ExportPage> exportPages;
+  exportPages.reserve(status.pages.size());
+  for (const ExportStatus::PageEntry& entry : status.pages) {
+    meta.pageStatuses[entry.exportPage.pageId()] = entry.exportPage.status();
+    meta.pageStatusReasons[entry.exportPage.pageId()] = entry.exportPage.statusReason();
+    exportPages.push_back(entry.exportPage);
+  }
+
+  return exportPages;
+}
+
+bool hasOutdatedOrUnverifiable(const ExportStatus::Summary& summary) {
+  return summary.outdated > 0 || summary.unverifiable > 0;
+}
+
+bool checkExportPages(const ExportStatus::Summary& summary,
+                      const std::vector<ExportPage>& exportPages,
+                      bool allowOutdated,
+                      QTextStream& err) {
+  // Check page status gates before touching the filesystem or OCR directories.
+  if (summary.missing > 0) {
+    for (const ExportPage& page : exportPages) {
+      if (page.status() == ExportPage::Status::MISSING) {
+        const QString detail = page.statusReason().isEmpty() ? QStringLiteral("file-missing") : page.statusReason();
+        err << CommandLineRun::tr("%1: Output file is missing or unreadable (%2).").arg(pageName(page.pageId()), detail)
+            << Qt::endl;
+      }
+    }
+    return false;
+  }
+
+  if (hasOutdatedOrUnverifiable(summary) && !allowOutdated) {
+    for (const ExportPage& page : exportPages) {
+      if ((page.status() == ExportPage::Status::OUTDATED) || (page.status() == ExportPage::Status::UNVERIFIABLE)) {
+        const QString st = export_status::statusName(page.status());
+        const QString detail = page.statusReason().isEmpty() ? st : page.statusReason();
+        err << CommandLineRun::tr("%1: Output file is %2 (%3). Pass --allow-outdated to export existing files anyway.")
+                   .arg(pageName(page.pageId()), st, detail)
+            << Qt::endl;
+      }
+    }
+    return false;
+  }
+
+  return true;
+}
+
+bool checkWritableExportFolder(const QString& exportFolder, QTextStream& err) {
+  // Concretely verify export folder writability now that all read-only checks passed.
+  if (!path_names::canCreateOrWriteDir(exportFolder)) {
+    if (QFileInfo(exportFolder).isDir()) {
+      err << CommandLineRun::tr("The export folder can't be written to: %1").arg(cli_json::nativePath(exportFolder))
+          << Qt::endl;
+    } else {
+      err << CommandLineRun::tr("Unable to create the export folder: %1").arg(cli_json::nativePath(exportFolder))
+          << Qt::endl;
+    }
+    return false;
+  }
+
+  return true;
+}
+
+bool prepareExportOnlyOcr(const ExportStatus::OcrStatus& ocr,
+                          const ProcessingOptions& project,
+                          ExportOptions& exportOptions,
+                          QTextStream& err) {
+  if (!ocr.required) {
+    return true;
+  }
+  if (ocr.wouldGatherFiles) {
+    err << CommandLineRun::tr(
+        "Note: copying OCR language files into the user tessdata directory because they are spread across "
+        "multiple folders.")
+        << Qt::endl;
+  }
+
+  return cli_internal::setUpOcrForExport(project, &exportOptions, err);
+}
+}  // namespace
+
 CommandLineRun::ExitCode CommandLineRun::exportOnly(const ExportOnlyOptions& options,
                                                     QTextStream& out,
                                                     QTextStream& err,
                                                     const std::atomic<bool>& cancel,
                                                     QTextStream* progressJson) {
-  if (options.projectFile.trimmed().isEmpty()) {
-    err << tr("The project file path is empty.") << Qt::endl;
-    return USAGE_ERROR;
-  }
-  if (!options.projectFile.endsWith(QStringLiteral(".ScanTailor"), Qt::CaseInsensitive)) {
-    err << tr("The project file must end with .ScanTailor: %1").arg(options.projectFile) << Qt::endl;
-    return USAGE_ERROR;
-  }
-  if (options.threads && (*options.threads < 1)) {
-    err << tr("The number of threads after --threads is too small; it must be at least 1.") << Qt::endl;
-    return USAGE_ERROR;
-  }
-  if (!validateExportOnlyReportPath(options.reportFile, err)) {
-    return USAGE_ERROR;
-  }
   std::optional<ProcessingOptions::Formats> overrideFormats;
-  if (options.formats) {
-    ProcessingOptions::Formats parsed;
-    if (!parseFormats(*options.formats, &parsed)) {
-      err << tr("The list after --export-formats may only hold pdf, txt, hocr and alto: %1").arg(*options.formats)
-          << Qt::endl;
-      return USAGE_ERROR;
-    }
-    overrideFormats = parsed;
+  if (!validateExportOnlyOptions(options, overrideFormats, err)) {
+    return USAGE_ERROR;
   }
 
   const QString absProjectFile = QFileInfo(options.projectFile).absoluteFilePath();
@@ -696,50 +790,24 @@ CommandLineRun::ExitCode CommandLineRun::exportOnly(const ExportOnlyOptions& opt
   meta.allowOutdated = options.allowOutdated;
   meta.overwrite = options.overwrite;
   meta.summary = status.summary;
-  std::vector<ExportPage> exportPages;
-  exportPages.reserve(status.pages.size());
-  for (const ExportStatus::PageEntry& entry : status.pages) {
-    meta.pageStatuses[entry.exportPage.pageId()] = entry.exportPage.status();
-    meta.pageStatusReasons[entry.exportPage.pageId()] = entry.exportPage.statusReason();
-    exportPages.push_back(entry.exportPage);
-  }
+  auto exportPages = collectExportPages(status, meta);
+  const auto finish = [&](ExitCode code, const QStringList& files = {}) {
+    return finalizeExportOnly(options, absProjectFile, *session, selectedPagesPtr, meta, files, code, err,
+                              progressJson);
+  };
 
   if (status.summary.selectedPages == 0) {
     err << tr("No pages are selected for export.") << Qt::endl;
     return PROJECT_UNUSABLE;
   }
 
-  // Check page status gates before touching the filesystem or OCR directories.
-  if (status.summary.missing > 0) {
-    for (const ExportPage& page : exportPages) {
-      if (page.status() == ExportPage::Status::MISSING) {
-        const QString detail = page.statusReason().isEmpty() ? QStringLiteral("file-missing") : page.statusReason();
-        err << tr("%1: Output file is missing or unreadable (%2).").arg(pageName(page.pageId()), detail) << Qt::endl;
-      }
-    }
-    return finalizeExportOnly(options, absProjectFile, *session, selectedPagesPtr, meta, {}, EXPORT_FAILED, err,
-                              progressJson);
-  }
-
-  const bool hasOutdatedOrUnverifiable = (status.summary.outdated > 0) || (status.summary.unverifiable > 0);
-  if (hasOutdatedOrUnverifiable && !options.allowOutdated) {
-    for (const ExportPage& page : exportPages) {
-      if ((page.status() == ExportPage::Status::OUTDATED) || (page.status() == ExportPage::Status::UNVERIFIABLE)) {
-        const QString st = export_status::statusName(page.status());
-        const QString detail = page.statusReason().isEmpty() ? st : page.statusReason();
-        err << tr("%1: Output file is %2 (%3). Pass --allow-outdated to export existing files anyway.")
-                   .arg(pageName(page.pageId()), st, detail)
-            << Qt::endl;
-      }
-    }
-    return finalizeExportOnly(options, absProjectFile, *session, selectedPagesPtr, meta, {}, EXPORT_FAILED, err,
-                              progressJson);
+  if (!checkExportPages(status.summary, exportPages, options.allowOutdated, err)) {
+    return finish(EXPORT_FAILED);
   }
 
   // Existing-target overwrite gate is strictly separate from --allow-outdated.
   if (!checkExistingExportOnlyTargets(exportPaths, formats, options.overwrite, err)) {
-    return finalizeExportOnly(options, absProjectFile, *session, selectedPagesPtr, meta, {}, EXPORT_FAILED, err,
-                              progressJson);
+    return finish(EXPORT_FAILED);
   }
 
   // Check OCR language availability before any write probes or folder creation.
@@ -747,24 +815,16 @@ CommandLineRun::ExitCode CommandLineRun::exportOnly(const ExportOnlyOptions& opt
     return PROJECT_UNUSABLE;
   }
 
-  // Concretely verify export folder writability now that all read-only checks passed.
-  if (!path_names::canCreateOrWriteDir(exportFolder)) {
-    if (QFileInfo(exportFolder).isDir()) {
-      err << tr("The export folder can't be written to: %1").arg(cli_json::nativePath(exportFolder)) << Qt::endl;
-    } else {
-      err << tr("Unable to create the export folder: %1").arg(cli_json::nativePath(exportFolder)) << Qt::endl;
-    }
-    return finalizeExportOnly(options, absProjectFile, *session, selectedPagesPtr, meta, {}, EXPORT_FAILED, err,
-                              progressJson);
+  if (!checkWritableExportFolder(exportFolder, err)) {
+    return finish(EXPORT_FAILED);
   }
 
   if (cancel) {
     err << tr("Canceled. Nothing was exported.") << Qt::endl;
-    return finalizeExportOnly(options, absProjectFile, *session, selectedPagesPtr, meta, {}, CANCELLED, err,
-                              progressJson);
+    return finish(CANCELLED);
   }
 
-  if (hasOutdatedOrUnverifiable && options.allowOutdated) {
+  if (hasOutdatedOrUnverifiable(status.summary)) {
     err << tr("Warning: exporting existing output files with --allow-outdated (%1 outdated, %2 unverifiable).")
                .arg(status.summary.outdated)
                .arg(status.summary.unverifiable)
@@ -781,38 +841,26 @@ CommandLineRun::ExitCode CommandLineRun::exportOnly(const ExportOnlyOptions& opt
   const cli_internal::ThreadBudgetGuard threadBudgetGuard(options.threads);
   exportOptions.threadCount = options.threads ? *options.threads : ExportJob::defaultThreadCount();
 
-  if (status.ocr.required) {
-    if (status.ocr.wouldGatherFiles) {
-      err << tr(
-          "Note: copying OCR language files into the user tessdata directory because they are spread across "
-          "multiple folders.")
-          << Qt::endl;
-    }
-    if (!cli_internal::setUpOcrForExport(project, &exportOptions, err)) {
-      return finalizeExportOnly(options, absProjectFile, *session, selectedPagesPtr, meta, {}, EXPORT_FAILED, err,
-                                progressJson);
-    }
+  if (!prepareExportOnlyOcr(status.ocr, project, exportOptions, err)) {
+    return finish(EXPORT_FAILED);
   }
 
   if (cancel) {
     err << tr("Canceled. Nothing was exported.") << Qt::endl;
-    return finalizeExportOnly(options, absProjectFile, *session, selectedPagesPtr, meta, {}, CANCELLED, err,
-                              progressJson);
+    return finish(CANCELLED);
   }
 
   if (stampsChanged(sourceStamps)) {
     meta.sourcesChangedDuringExport = true;
     err << tr("The project file or one of its output files changed before the export started. Please retry.")
         << Qt::endl;
-    return finalizeExportOnly(options, absProjectFile, *session, selectedPagesPtr, meta, {}, EXPORT_FAILED, err,
-                              progressJson);
+    return finish(EXPORT_FAILED);
   }
 
   const QStringList createdDirs = collectMissingDirsToCreate(exportFolder);
   if (!QFileInfo(exportFolder).isDir() && !QDir().mkpath(exportFolder)) {
     err << tr("Unable to create the export folder: %1").arg(cli_json::nativePath(exportFolder)) << Qt::endl;
-    return finalizeExportOnly(options, absProjectFile, *session, selectedPagesPtr, meta, {}, EXPORT_FAILED, err,
-                              progressJson);
+    return finish(EXPORT_FAILED);
   }
 
   out << tr("The export will create: %1").arg(describeOutputs(exportPaths, formats)) << Qt::endl;
@@ -829,6 +877,5 @@ CommandLineRun::ExitCode CommandLineRun::exportOnly(const ExportOnlyOptions& opt
     removeEmptyDirs(createdDirs);
   }
 
-  return finalizeExportOnly(options, absProjectFile, *session, selectedPagesPtr, meta, exportedFiles, exitCode, err,
-                            progressJson);
+  return finish(exitCode, exportedFiles);
 }
