@@ -125,8 +125,6 @@ $entries = @(
        Script = "$PSScriptRoot\wsl\tsan.ps1"; Log = '13-tsan-tests.log'; BuildLog = '13-tsan-build.log'
        Ready = { Test-UbuntuPackages }; SupportsSkipBuild = $true }
     @{ Id = 'clazy'; Group = 'Linux / WSL analysis'; Indent = 0
-       ModeSwitch = 'Level2'
-       Preview = @('Standard (levels 0 + 1)', 'Extended (adds level 2)')
        Title = 'Clazy (Qt 6 static analyzer)'
        Script = "$PSScriptRoot\wsl\clazy.ps1"; Log = '14-clazy.log'
        Ready = { (Test-UbuntuPackages) -and (Test-UbuntuAnalysisPackages) }; SupportsSkipBuild = $false }
@@ -323,7 +321,13 @@ function Invoke-MenuBatch([string[]]$Ids) {
         $entry = $byId[$id]
         $settings = @{}
         $description = $entry.Title
-        if ($entry.ModeSwitch) {
+        if ($id -eq 'clazy') {
+            . "$PSScriptRoot\support\clazy-profiles.ps1"
+            $clazyChoice = Read-ClazyProfile
+            if (!$clazyChoice) { Write-Host 'Batch cancelled.'; return }
+            $settings.Checks = $clazyChoice.Checks
+            $description += " - $($clazyChoice.Label)"
+        } elseif ($entry.ModeSwitch) {
             Write-Host "`n$description" -ForegroundColor Cyan
             Write-Host "  1  $($entry.Preview[0])"
             Write-Host "  2  $($entry.Preview[1])"

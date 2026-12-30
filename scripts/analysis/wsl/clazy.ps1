@@ -8,13 +8,17 @@
   Output goes to 14-clazy.log and is merged by merge-findings.ps1.
 
     powershell -ExecutionPolicy Bypass -File scripts\analysis\wsl\clazy.ps1
+    powershell -ExecutionPolicy Bypass -File scripts\analysis\wsl\clazy.ps1 -Extended
     powershell -ExecutionPolicy Bypass -File scripts\analysis\wsl\clazy.ps1 -Level2
+
+.PARAMETER Extended
+  Add level2 except qstring-allocations and function-args-by-value.
 
 .PARAMETER Level2
   Enable level2 checks in addition to level0 and level1 (more thorough, more false positives).
 
 .PARAMETER Checks
-  Override CLAZY_CHECKS directly (default: level0,level1 or level0,level1,level2 with -Level2).
+  Replace the entire profile with a custom CLAZY_CHECKS list.
 
 .PARAMETER OutDir
   Where the log goes. Default: results in scripts\analysis.
@@ -24,6 +28,7 @@
 #>
 param(
     [switch]$Level2,
+    [switch]$Extended,
     [string]$Checks = '',
     [string]$OutDir = '',
     [switch]$Yes
@@ -35,33 +40,15 @@ if (-not $OutDir) { $OutDir = $ResultsDir }
 $ctx = Initialize-WslContext -RequireAnalysisTools
 $buildDir = "$($ctx.BuildBase)/clazy"
 
-# Exclude non-pod-global-static (Boost.Test BOOST_AUTO_TEST_CASE macros) and qstring-ref
-# (recommends QString::midRef(), which was removed in Qt 6).
-$noiseFilters = 'no-non-pod-global-static,no-qstring-ref'
-
-function Read-ClazyMode {
-    Write-Host ''
-    Write-Host 'Which Clazy checks?'
-    Write-Host "  1  Standard (level0,level1,$noiseFilters)"
-    Write-Host "  2  Extended (level0,level1,level2,$noiseFilters)"
-    Write-Host '  Q  Quit'
-    while ($true) {
-        $typed = (Read-Host 'Choice [1]').Trim()
-        if ($typed -match '^[qQ]$') {
-            Write-Host 'Not started.'
-            exit 1
-        }
-        if (-not $typed -or $typed -eq '1') { return $false }
-        if ($typed -eq '2') { return $true }
-        Write-Host 'Choose 1, 2 or Q.' -ForegroundColor Yellow
-    }
-}
-
-if (-not $Checks) {
-    if (-not $Level2 -and -not $Yes) {
-        $Level2 = Read-ClazyMode
-    }
-    $Checks = if ($Level2) { "level0,level1,level2,$noiseFilters" } else { "level0,level1,$noiseFilters" }
+. "$PSScriptRoot\..\support\clazy-profiles.ps1"
+if (!$Checks) {
+    if ($Level2 -and $Extended) { throw 'Choose either -Extended or -Level2.' }
+    $selected = if ($Level2) { $clazyProfiles[2] }
+                elseif ($Extended) { $clazyProfiles[1] }
+                elseif ($Yes) { $clazyProfiles[0] }
+                else { Read-ClazyProfile }
+    if (!$selected) { Write-Host 'Cancelled.'; exit 0 }
+    $Checks = $selected.Checks
 }
 $header = Get-WslHeader $ctx 'clazy --version'
 $log = "$OutDir\14-clazy.log"
