@@ -393,6 +393,9 @@ The application version and project file versions are defined in [version.h.in](
     When a project has only a single folder, duplicate counters on the folder row are omitted.
     Changes apply at once; a relinking that would merge several files into one is rejected.
     Earlier relinkings are kept; case-only path differences and drive roots are handled.
+  * **Unreleased:** The relinking tree now shows the full root folder for files directly
+    under `/` or a drive root such as `C:\`. Files without a folder prefix keep their
+    names and appear under `.` for individual relinking.
   * If the output folder is missing, it is created again when the images are all in place.
 * **Zone editors:** the selection mode for new zones (polygon, lasso, rectangle) is a button in
   the status bar; keys Z, X and C still work, and the mode is kept across restarts. The hints
