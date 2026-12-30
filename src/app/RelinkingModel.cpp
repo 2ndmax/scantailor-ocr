@@ -144,46 +144,53 @@ int RelinkingModel::columnCount(const QModelIndex& /*parent*/) const {
   return 2;
 }
 
+QString RelinkingModel::Group::displayPath() const {
+  return dir.isEmpty() ? QStringLiteral(".") : RelinkingModel::toDisplayPath(dir);
+}
+
+QVariant RelinkingModel::groupData(const Group& group, int column, int role) const {
+  switch (role) {
+    case TypeRole:
+      return RelinkablePath::Dir;
+    case PathRole:
+      return group.dir;
+    case HasMissingRole:
+      return (group.status == Missing) || (missingCountInGroup(group) > 0);
+    case Qt::DisplayRole:
+      if (column == 0) {
+        return group.displayPath();
+      }
+      if (m_groups.size() <= 1) {
+        return QVariant();
+      }
+      return QCoreApplication::translate("RelinkingModel", "%1 of %2 missing")
+          .arg(missingCountInGroup(group))
+          .arg(static_cast<int>(group.items.size()));
+    case Qt::ToolTipRole:
+      return group.displayPath();
+    case Qt::DecorationRole:
+      if (column == 0) {
+        return stateIcon(groupState(group));
+      }
+      break;
+    case Qt::TextAlignmentRole:
+      if (column == 1) {
+        return int(Qt::AlignRight | Qt::AlignVCenter);
+      }
+      break;
+    default:
+      break;
+  }
+  return QVariant();
+}
+
 QVariant RelinkingModel::data(const QModelIndex& index, const int role) const {
   if (!index.isValid()) {
     return QVariant();
   }
 
   if (index.internalId() == 0) {
-    const Group& group = m_groups[index.row()];
-    switch (role) {
-      case TypeRole:
-        return RelinkablePath::Dir;
-      case PathRole:
-        return group.dir;
-      case HasMissingRole:
-        return (group.status == Missing) || (missingCountInGroup(group) > 0);
-      case Qt::DisplayRole:
-        if (index.column() == 0) {
-          return group.dir.isEmpty() ? QStringLiteral(".") : toDisplayPath(group.dir);
-        }
-        if (m_groups.size() <= 1) {
-          return QVariant();
-        }
-        return QCoreApplication::translate("RelinkingModel", "%1 of %2 missing")
-            .arg(missingCountInGroup(group))
-            .arg(static_cast<int>(group.items.size()));
-      case Qt::ToolTipRole:
-        return group.dir.isEmpty() ? QStringLiteral(".") : toDisplayPath(group.dir);
-      case Qt::DecorationRole:
-        if (index.column() == 0) {
-          return stateIcon(groupState(group));
-        }
-        break;
-      case Qt::TextAlignmentRole:
-        if (index.column() == 1) {
-          return int(Qt::AlignRight | Qt::AlignVCenter);
-        }
-        break;
-      default:
-        break;
-    }
-    return QVariant();
+    return groupData(m_groups[index.row()], index.column(), role);
   }
 
   const Group& group = m_groups[index.internalId() - 1];

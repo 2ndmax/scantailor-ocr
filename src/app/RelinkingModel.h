@@ -115,7 +115,10 @@ class RelinkingModel : public QAbstractItemModel {
     std::vector<int> items;
 
     explicit Group(const QString& folder);
+    QString displayPath() const;
   };
+
+  QVariant groupData(const Group& group, int column, int role) const;
 
   static QString parentDir(const QString& path);
 
