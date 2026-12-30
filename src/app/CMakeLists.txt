@@ -40,6 +40,8 @@ set(app_lib_sources
     NewOpenProjectPanel.cpp NewOpenProjectPanel.h
     MainAreaViewHost.cpp MainAreaViewHost.h
     MainWindow.cpp MainWindow.h
+    MainWindowBatch.cpp
+    MainWindowDialogs.cpp
     StatusBarPanel.cpp StatusBarPanel.h
     DefaultParamsDialog.cpp DefaultParamsDialog.h
     DefaultParamsProfileController.cpp DefaultParamsProfileController.h ProfileSettingsXml.h
