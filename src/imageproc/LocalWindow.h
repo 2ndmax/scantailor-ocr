@@ -11,8 +11,8 @@
 #include <cmath>
 #include <cstdint>
 #include <limits>
-#include <optional>
 #include <stdexcept>
+#include <variant>
 
 #include "IntegralImage.h"
 
@@ -101,34 +101,23 @@ void forEachWindow(const LocalWindow& window, const int w, const int h, Visit vi
  */
 class GrayLevelSums {
  public:
-  GrayLevelSums(const LocalWindow& window, const int width, const int height) {
-    if (window.largestArea(width, height) > MAX_AREA_FOR_32_BITS) {
-      m_sums64.emplace(width, height);
-    } else {
-      m_sums32.emplace(width, height);
-    }
-  }
+  GrayLevelSums(const LocalWindow& window, const int width, const int height)
+      : m_sums(window.largestArea(width, height) > MAX_AREA_FOR_32_BITS
+                   ? Sums(std::in_place_type<IntegralImage<uint64_t>>, width, height)
+                   : Sums(std::in_place_type<IntegralImage<uint32_t>>, width, height)) {}
 
   void pushRow(const uint8_t* grayLine) {
-    if (m_sums64) {
-      pushRowTo(*m_sums64, grayLine);
-    } else {
-      pushRowTo(*m_sums32, grayLine);
-    }
+    std::visit([grayLine](auto& sums) { sums.pushRow([grayLine](const int x) -> uint32_t { return grayLine[x]; }); },
+               m_sums);
   }
 
   double sum(const QRect& rect) const {
-    return m_sums64 ? static_cast<double>(m_sums64->sum(rect)) : static_cast<double>(m_sums32->sum(rect));
+    return std::visit([&rect](const auto& sums) { return static_cast<double>(sums.sum(rect)); }, m_sums);
   }
 
  private:
-  template <typename Sum>
-  static void pushRowTo(IntegralImage<Sum>& sums, const uint8_t* grayLine) {
-    sums.pushRow([&](const int x) -> uint32_t { return grayLine[x]; });
-  }
-
-  std::optional<IntegralImage<uint32_t>> m_sums32;
-  std::optional<IntegralImage<uint64_t>> m_sums64;
+  using Sums = std::variant<IntegralImage<uint32_t>, IntegralImage<uint64_t>>;
+  Sums m_sums;
 };
 }  // namespace local_window_detail
 
