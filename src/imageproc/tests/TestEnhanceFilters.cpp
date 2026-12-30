@@ -147,6 +147,20 @@ BOOST_AUTO_TEST_CASE(test_chroma_denoise_removes_color_noise) {
   BOOST_CHECK_GT(qRed(red), qGreen(red) + 120);
 }
 
+BOOST_AUTO_TEST_CASE(test_wiener_truncates_fractional_means_from_the_original_window) {
+  GrayImage image(QSize(3, 1));
+  image.data()[0] = 10;
+  image.data()[1] = 20;
+  image.data()[2] = 23;
+
+  // Noise variance exceeds every local variance. The clipped windows average
+  // to 15, 53/3 and 43/2, even though the filter writes back in place.
+  wienerFilterInPlace(image, QSize(3, 1), 10.0);
+  BOOST_CHECK_EQUAL(at(image, 0, 0), 15);
+  BOOST_CHECK_EQUAL(at(image, 1, 0), 17);
+  BOOST_CHECK_EQUAL(at(image, 2, 0), 21);
+}
+
 BOOST_AUTO_TEST_CASE(test_wiener_keeps_alpha) {
   const GrayImage gray(makeEdge(true));
   QImage image(gray.width(), gray.height(), QImage::Format_ARGB32);
