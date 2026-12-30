@@ -456,6 +456,25 @@ BOOST_AUTO_TEST_CASE(test_thin_and_short_text_blocks_default_reductions) {
   }
 }
 
+BOOST_AUTO_TEST_CASE(text_confidence_at_coarse_and_fine_resolutions) {
+  const BinaryImage page = makeTextBlockImage(1200, 1000, 3.0, 25, 800, 26, 6);
+  for (const int fine : {1, 2}) {
+    for (const double accuracy : {1.0, 0.1}) {
+      SkewFinder finder;
+      finder.setFineReduction(fine);
+      finder.setDesiredAccuracy(accuracy);
+      const Skew skew = finder.findSkew(page);
+      BOOST_TEST(skew.angle() == 3.0);
+      if (fine == 1 && accuracy < 1.0) {
+        BOOST_TEST(skew.confidence() > 50.0);
+      } else {
+        BOOST_TEST(skew.confidence() > 4.0);
+        BOOST_TEST(skew.confidence() < 5.0);
+      }
+    }
+  }
+}
+
 BOOST_AUTO_TEST_CASE(test_single_coarse_step_and_near_zero_angle) {
   const BinaryImage noise = makeRandomDotImage(1000, 800, 160000, 0x5CA1E005u);
   for (const int reduction : {0, 2}) {

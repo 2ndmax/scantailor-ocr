@@ -238,37 +238,34 @@ void SkewFinder::setResolutionRatio(const double ratio) {
   m_resolutionRatio = ratio;
 }
 
-Skew SkewFinder::findSkew(const BinaryImage& image) const {
-  if (image.isNull()) {
-    throw std::invalid_argument("SkewFinder: null image was provided");
+namespace {
+constexpr double coarseStep = 1.0;  // degrees
+void reduceToLevel(ReduceThreshold& image, int from, int to, int initialThreshold = 1) {
+  for (int i = from; i < to; ++i) {
+    image.reduce(i == 0 ? initialThreshold : 2);
   }
+}
 
-  ReduceThreshold coarseReduced(image);
-  const int minReduction = std::min(m_coarseReduction, m_fineReduction);
-  for (int i = 0; i < minReduction; ++i) {
-    coarseReduced.reduce(i == 0 ? 1 : 2);
-  }
+struct CoarseSearch {
+  double angle;
+  double score;
+  int step;
+  int count;
+  double sum;
+};
 
-  ReduceThreshold fineReduced(coarseReduced.image());
-
-  for (int i = minReduction; i < m_coarseReduction; ++i) {
-    coarseReduced.reduce(i == 0 ? 1 : 2);
-  }
-
-  BinaryImage skewed(coarseReduced.image().size());
-  const double coarseStep = 1.0;  // degrees
+template <typename Score>
+CoarseSearch searchCoarse(double maxAngle, Score scoreAt) {
   // Coarse linear search.
-  int numCoarseScores = 0;
   double sumCoarseScores = 0.0;
   double bestCoarseScore = 0.0;
-  double bestCoarseAngle = -m_maxAngle;
+  double bestCoarseAngle = -maxAngle;
   int bestCoarseStep = 0;
-  const int numSteps = static_cast<int>(std::floor((2.0 * m_maxAngle) / coarseStep)) + 1;
+  const int numSteps = static_cast<int>(std::floor((2.0 * maxAngle) / coarseStep)) + 1;
   for (int step = 0; step < numSteps; ++step) {
-    const double angle = -m_maxAngle + step * coarseStep;
-    const double score = process(coarseReduced, skewed, angle);
+    const double angle = -maxAngle + step * coarseStep;
+    const double score = scoreAt(angle);
     sumCoarseScores += score;
-    ++numCoarseScores;
     if (score > bestCoarseScore) {
       bestCoarseAngle = angle;
       bestCoarseScore = score;
@@ -276,47 +273,37 @@ Skew SkewFinder::findSkew(const BinaryImage& image) const {
     }
   }
 
-  if (m_accuracy >= coarseStep) {
-    if (std::abs(bestCoarseAngle) < m_minAngle) {
-      return Skew(0.0, Skew::GOOD_CONFIDENCE);
-    }
-    if (bestCoarseScore <= LOW_SCORE) {
-      return Skew(-bestCoarseAngle, 0.0);
-    }
-    double confidence = 0.0;
-    if ((numCoarseScores > 1) && (sumCoarseScores > 0.0)) {
-      confidence = std::max(0.0, bestCoarseScore / sumCoarseScores * numCoarseScores - 1.0);
-    }
-    return Skew(-bestCoarseAngle, confidence);
-  }
+  return {bestCoarseAngle, bestCoarseScore, bestCoarseStep, numSteps, sumCoarseScores};
+}
 
-  for (int i = minReduction; i < m_fineReduction; ++i) {
-    fineReduced.reduce(i == 0 ? 1 : 2);
-  }
+struct FineSearch {
+  double angle;
+  double score;
+  double initialPlus;
+  double initialMinus;
+  bool needsShear;
+};
 
-  if (m_coarseReduction != m_fineReduction) {
-    skewed = BinaryImage(fineReduced.image().size());
-  }
-  // Fine binary search.
-  const bool useFineConfidence = (m_coarseReduction != m_fineReduction);
-  double anglePlus = std::min(m_maxAngle, bestCoarseAngle + 0.5 * coarseStep);
-  double angleMinus = std::max(-m_maxAngle, bestCoarseAngle - 0.5 * coarseStep);
-  double scorePlus = process(fineReduced, skewed, anglePlus);
-  double scoreMinus = process(fineReduced, skewed, angleMinus);
+template <typename Score>
+FineSearch searchFine(double bestCoarseAngle, double maxAngle, double accuracy, Score scoreAt) {
+  double anglePlus = std::min(maxAngle, bestCoarseAngle + 0.5 * coarseStep);
+  double angleMinus = std::max(-maxAngle, bestCoarseAngle - 0.5 * coarseStep);
+  double scorePlus = scoreAt(anglePlus);
+  double scoreMinus = scoreAt(angleMinus);
   bool lastEvaluatedPlus = false;
   const double fineScore1 = scorePlus;
   const double fineScore2 = scoreMinus;
-  while (anglePlus - angleMinus > m_accuracy) {
+  while (anglePlus - angleMinus > accuracy) {
     if (scorePlus > scoreMinus) {
       angleMinus = 0.5 * (anglePlus + angleMinus);
-      scoreMinus = process(fineReduced, skewed, angleMinus);
+      scoreMinus = scoreAt(angleMinus);
       lastEvaluatedPlus = false;
     } else if (scorePlus < scoreMinus) {
       anglePlus = 0.5 * (anglePlus + angleMinus);
-      scorePlus = process(fineReduced, skewed, anglePlus);
+      scorePlus = scoreAt(anglePlus);
       lastEvaluatedPlus = true;
     } else {
-      // This protects us from unreasonably low m_accuracy.
+      // This protects us from unreasonably low accuracy.
       break;
     }
   }
@@ -325,6 +312,50 @@ Skew SkewFinder::findSkew(const BinaryImage& image) const {
   const double bestAngle = bestIsPlus ? anglePlus : angleMinus;
   const double bestScore = bestIsPlus ? scorePlus : scoreMinus;
 
+  return {bestAngle, bestScore, fineScore1, fineScore2, bestIsPlus != lastEvaluatedPlus};
+}
+
+double relativePeak(double best, double sum, int count) {
+  return count > 1 && sum > 0.0 ? std::max(0.0, best / sum * count - 1.0) : 0.0;
+}
+}  // namespace
+
+Skew SkewFinder::findSkew(const BinaryImage& image) const {
+  if (image.isNull()) {
+    throw std::invalid_argument("SkewFinder: null image was provided");
+  }
+
+  ReduceThreshold coarseReduced(image);
+  const int minReduction = std::min(m_coarseReduction, m_fineReduction);
+  reduceToLevel(coarseReduced, 0, minReduction);
+
+  ReduceThreshold fineReduced(coarseReduced.image());
+
+  reduceToLevel(coarseReduced, minReduction, m_coarseReduction);
+
+  BinaryImage skewed(coarseReduced.image().size());
+
+  const auto coarse = searchCoarse(m_maxAngle, [&](double angle) { return process(coarseReduced, skewed, angle); });
+  if (m_accuracy >= coarseStep) {
+    if (std::abs(coarse.angle) < m_minAngle) {
+      return Skew(0.0, Skew::GOOD_CONFIDENCE);
+    }
+    if (coarse.score <= LOW_SCORE) {
+      return Skew(-coarse.angle, 0.0);
+    }
+
+    return Skew(-coarse.angle, relativePeak(coarse.score, coarse.sum, coarse.count));
+  }
+  reduceToLevel(fineReduced, minReduction, m_fineReduction);
+
+  if (m_coarseReduction != m_fineReduction) {
+    skewed = BinaryImage(fineReduced.image().size());
+  }
+
+  const auto fine = searchFine(coarse.angle, m_maxAngle, m_accuracy,
+                               [&](double angle) { return process(fineReduced, skewed, angle); });
+  const double bestAngle = fine.angle;
+  const double bestScore = fine.score;
   if (std::abs(bestAngle) < m_minAngle) {
     return Skew(0.0, Skew::GOOD_CONFIDENCE);
   }
@@ -332,59 +363,46 @@ Skew SkewFinder::findSkew(const BinaryImage& image) const {
     return Skew(-bestAngle, 0.0);  // Zero confidence.
   }
 
-  double confidence = 0.0;
-  if (!useFineConfidence) {
-    if (numCoarseScores > 1) {
-      if (sumCoarseScores > 0.0) {
-        confidence = std::max(0.0, bestScore / sumCoarseScores * numCoarseScores - 1.0);
-      }
-    } else {
-      const int numScores = numCoarseScores + 2;
-      const double sumScores = sumCoarseScores + fineScore1 + fineScore2;
-      if (sumScores > 0.0) {
-        confidence = std::max(0.0, bestScore / sumScores * numScores - 1.0);
-      }
+  if (m_coarseReduction == m_fineReduction) {
+    if (coarse.count > 1) {
+      return Skew(-bestAngle, relativePeak(bestScore, coarse.sum, coarse.count));
     }
-  } else {
-    if (bestIsPlus != lastEvaluatedPlus) {
-      const double tg = std::tan(bestAngle * constants::DEG2RAD);
-      vShearFromTo(fineReduced, skewed, tg / m_resolutionRatio, 0.5 * skewed.width(), WHITE);
-    }
-    const double fineCoherence = calcSpatialCoherence(skewed, m_resolutionRatio);
-    if (numCoarseScores > 1) {
-      confidence = evalOffPeakConfidence(fineReduced.image(), skewed, bestAngle, bestScore, fineCoherence,
-                                         bestCoarseStep, m_maxAngle, numSteps, coarseStep, m_resolutionRatio);
-      // Confirm on a majority-denoised reduction (first threshold 3 suppresses isolated pixel noise
-      // that ReduceThreshold(1) amplifies as 2x2 blocks) strictly on that single resolution level.
-      if ((confidence < Skew::GOOD_CONFIDENCE) && (m_coarseReduction > 0)) {
-        ReduceThreshold denoised(image);
-        for (int i = 0; i < m_coarseReduction; ++i) {
-          denoised.reduce(i == 0 ? 3 : 2);
-        }
-        BinaryImage denoisedSkewed(denoised.image().size());
-        const double tg = std::tan(bestAngle * constants::DEG2RAD);
-        vShearFromTo(denoised.image(), denoisedSkewed, tg / m_resolutionRatio, 0.5 * denoisedSkewed.width(), WHITE);
-        const double denoisedScore = calcProjectionScore(denoisedSkewed);
-        if (denoisedScore > LOW_SCORE) {
-          const double denoisedCoherence = calcSpatialCoherence(denoisedSkewed, m_resolutionRatio);
-          const double denoisedConfidence
-              = evalOffPeakConfidence(denoised.image(), denoisedSkewed, bestAngle, denoisedScore, denoisedCoherence,
-                                      bestCoarseStep, m_maxAngle, numSteps, coarseStep, m_resolutionRatio);
-          confidence = std::max(confidence, denoisedConfidence);
-        }
-      }
-    } else {
-      // For a single coarse step (bestCoarseAngle == -m_maxAngle == initial angleMinus),
-      // keep all terms on fineReduced so coarse and fine scores are never mixed.
-      const int numScores = 3;
-      const double sumScores = fineScore2 + fineScore1 + fineScore2;
-      if (sumScores > 0.0) {
-        confidence = std::max(0.0, bestScore / sumScores * numScores - 1.0) * fineCoherence;
-      }
+    return Skew(-bestAngle,
+                relativePeak(bestScore, coarse.sum + fine.initialPlus + fine.initialMinus, coarse.count + 2));
+  }
+  if (fine.needsShear) {
+    const double tg = std::tan(bestAngle * constants::DEG2RAD);
+    vShearFromTo(fineReduced, skewed, tg / m_resolutionRatio, 0.5 * skewed.width(), WHITE);
+  }
+  const double fineCoherence = calcSpatialCoherence(skewed, m_resolutionRatio);
+
+  if (coarse.count == 1) {
+    // Keep all three scores at fine resolution. The first coarse angle is also the initial lower bound.
+    return Skew(-bestAngle,
+                relativePeak(bestScore, fine.initialMinus + fine.initialPlus + fine.initialMinus, 3) * fineCoherence);
+  }
+  double confidence = evalOffPeakConfidence(fineReduced.image(), skewed, bestAngle, bestScore, fineCoherence,
+                                            coarse.step, m_maxAngle, coarse.count, coarseStep, m_resolutionRatio);
+  // Confirm on a majority-denoised reduction (first threshold 3 suppresses isolated pixel noise
+  // that ReduceThreshold(1) amplifies as 2x2 blocks) strictly on that single resolution level.
+  if ((confidence < Skew::GOOD_CONFIDENCE) && (m_coarseReduction > 0)) {
+    ReduceThreshold denoised(image);
+    reduceToLevel(denoised, 0, m_coarseReduction, 3);
+    BinaryImage denoisedSkewed(denoised.image().size());
+    const double tg = std::tan(bestAngle * constants::DEG2RAD);
+    vShearFromTo(denoised.image(), denoisedSkewed, tg / m_resolutionRatio, 0.5 * denoisedSkewed.width(), WHITE);
+    const double denoisedScore = calcProjectionScore(denoisedSkewed);
+    if (denoisedScore > LOW_SCORE) {
+      const double denoisedCoherence = calcSpatialCoherence(denoisedSkewed, m_resolutionRatio);
+      const double denoisedConfidence
+          = evalOffPeakConfidence(denoised.image(), denoisedSkewed, bestAngle, denoisedScore, denoisedCoherence,
+                                  coarse.step, m_maxAngle, coarse.count, coarseStep, m_resolutionRatio);
+      confidence = std::max(confidence, denoisedConfidence);
     }
   }
+
   return Skew(-bestAngle, confidence);
-}  // SkewFinder::findSkew
+}
 
 double SkewFinder::process(const BinaryImage& src, BinaryImage& dst, const double angle) const {
   const double tg = std::tan(angle * constants::DEG2RAD);
