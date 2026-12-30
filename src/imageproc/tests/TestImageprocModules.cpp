@@ -7,6 +7,7 @@
 #include <BinaryImage.h>
 #include <BinaryThreshold.h>
 #include <ColorInterpolation.h>
+#include <ColorMixer.h>
 #include <ColorSegmenter.h>
 #include <Connectivity.h>
 #include <ConnectivityMap.h>
@@ -173,6 +174,64 @@ void requireRgb32PixelsClose(const QImage& a, const QImage& b, const int maxChan
 }  // namespace
 
 BOOST_AUTO_TEST_SUITE(ImageprocModulesTestSuite)
+
+BOOST_AUTO_TEST_CASE(color_mixer_integer_and_float_accumulators) {
+  {
+    GrayColorMixer<uint64_t> intHalf;
+    intHalf.add(0, 1);
+    intHalf.add(1, 1);
+    BOOST_CHECK_EQUAL(intHalf.mix(2), 1);
+
+    GrayColorMixer<float> floatHalf;
+    floatHalf.add(0, 1.0f);
+    floatHalf.add(1, 1.0f);
+    BOOST_CHECK_EQUAL(floatHalf.mix(2.0f), 1);
+
+    GrayColorMixer<uint64_t> intWeighted;
+    intWeighted.add(100, 1);
+    intWeighted.add(200, 3);
+    BOOST_CHECK_EQUAL(intWeighted.mix(4), 175);
+
+    GrayColorMixer<float> floatWeighted;
+    floatWeighted.add(100, 1.0f);
+    floatWeighted.add(200, 3.0f);
+    BOOST_CHECK_EQUAL(floatWeighted.mix(4.0f), 175);
+  }
+
+  {
+    RgbColorMixer<uint64_t> intRgb;
+    intRgb.add(qRgb(10, 100, 200), 1);
+    intRgb.add(qRgb(50, 200, 100), 3);
+    BOOST_CHECK_EQUAL(intRgb.mix(4), uint32_t(qRgba(40, 175, 125, 0xff)));
+
+    RgbColorMixer<float> floatRgb;
+    floatRgb.add(qRgb(10, 100, 200), 1.0f);
+    floatRgb.add(qRgb(50, 200, 100), 3.0f);
+    BOOST_CHECK_EQUAL(floatRgb.mix(4.0f), uint32_t(qRgba(40, 175, 125, 0xff)));
+  }
+
+  {
+    ArgbColorMixer<uint64_t> intArgb;
+    intArgb.add(qRgba(200, 0, 0, 200), 1);
+    intArgb.add(qRgba(0, 0, 100, 0), 3);
+    BOOST_CHECK_EQUAL(intArgb.mix(4), uint32_t(qRgba(200, 0, 0, 50)));
+
+    ArgbColorMixer<float> floatArgb;
+    floatArgb.add(qRgba(200, 0, 0, 200), 1.0f);
+    floatArgb.add(qRgba(0, 0, 100, 0), 3.0f);
+    BOOST_CHECK_EQUAL(floatArgb.mix(4.0f), uint32_t(qRgba(200, 0, 0, 50)));
+
+    ArgbColorMixer<uint64_t> intTransparent;
+    intTransparent.add(qRgba(12, 34, 56, 0), 2);
+    intTransparent.add(qRgba(200, 100, 50, 0), 3);
+    BOOST_CHECK_EQUAL(intTransparent.mix(5), 0u);
+
+    ArgbColorMixer<float> floatTransparent;
+    floatTransparent.add(qRgba(12, 34, 56, 0), 2.0f);
+    floatTransparent.add(qRgba(200, 100, 50, 0), 3.0f);
+    BOOST_CHECK_EQUAL(floatTransparent.mix(5.0f), 0u);
+  }
+}
 
 BOOST_AUTO_TEST_CASE(integral_image_checks_padding_before_adding_the_border) {
   constexpr int max = std::numeric_limits<int>::max();

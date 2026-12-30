@@ -6,27 +6,9 @@
 
 #include <cassert>
 #include <cstdint>
-#include <limits>
+#include <type_traits>
 
 namespace imageproc {
-namespace color_mixer_impl {
-template <typename Mixer, bool IntegerAccum>
-struct Switcher {
-  using accumType = typename Mixer::accumType;
-  using resultType = typename Mixer::resultType;
-
-  static resultType mix(const Mixer* mixer, accumType totalWeight) { return mixer->nonIntegerMix(totalWeight); }
-};
-
-template <typename Mixer>
-struct Switcher<Mixer, true> {
-  using accumType = typename Mixer::accumType;
-  using resultType = typename Mixer::resultType;
-
-  static resultType mix(const Mixer* mixer, accumType totalWeight) { return mixer->integerMix(totalWeight); }
-};
-}  // namespace color_mixer_impl
-
 /**
  * @brief Interpolates between weighted pixel values.
  *
@@ -35,9 +17,6 @@ struct Switcher<Mixer, true> {
  */
 template <typename AccumType>
 class GrayColorMixer {
-  template <typename Mixer, bool IntegerAccum>
-  friend struct color_mixer_impl::Switcher;
-
  public:
   using accumType = AccumType;
   using resultType = uint8_t;
@@ -61,9 +40,11 @@ class GrayColorMixer {
   resultType mix(AccumType totalWeight) const {
     assert(totalWeight > 0);
 
-    using namespace color_mixer_impl;
-    using traits = std::numeric_limits<AccumType>;
-    return Switcher<GrayColorMixer<AccumType>, traits::is_integer>::mix(this, totalWeight);
+    if constexpr (std::is_integral_v<AccumType>) {
+      return integerMix(totalWeight);
+    } else {
+      return nonIntegerMix(totalWeight);
+    }
   }
 
  private:
@@ -91,9 +72,6 @@ class GrayColorMixer {
  */
 template <typename AccumType>
 class RgbColorMixer {
-  template <typename Mixer, bool IntegerAccum>
-  friend struct color_mixer_impl::Switcher;
-
  public:
   using accumType = AccumType;
   using resultType = uint32_t;
@@ -111,9 +89,11 @@ class RgbColorMixer {
   resultType mix(AccumType totalWeight) const {
     assert(totalWeight > 0);
 
-    using namespace color_mixer_impl;
-    using traits = std::numeric_limits<AccumType>;
-    return Switcher<RgbColorMixer<AccumType>, traits::is_integer>::mix(this, totalWeight);
+    if constexpr (std::is_integral_v<AccumType>) {
+      return integerMix(totalWeight);
+    } else {
+      return nonIntegerMix(totalWeight);
+    }
   }
 
  private:
@@ -153,9 +133,6 @@ class RgbColorMixer {
  */
 template <typename AccumType>
 class ArgbColorMixer {
-  template <typename Mixer, bool IntegerAccum>
-  friend struct color_mixer_impl::Switcher;
-
  public:
   using accumType = AccumType;
   using resultType = uint32_t;
@@ -182,9 +159,11 @@ class ArgbColorMixer {
       return 0;
     }
 
-    using namespace color_mixer_impl;
-    using traits = std::numeric_limits<AccumType>;
-    return Switcher<ArgbColorMixer<AccumType>, traits::is_integer>::mix(this, totalWeight);
+    if constexpr (std::is_integral_v<AccumType>) {
+      return integerMix(totalWeight);
+    } else {
+      return nonIntegerMix(totalWeight);
+    }
   }
 
  private:
