@@ -22,7 +22,7 @@ ColorPickupInteraction::ColorPickupInteraction(EditableZoneSet& zones, ZoneInter
   m_cancelShortcut->setAutoRepeat(false);
   m_cancelShortcut->setEnabled(false);
   QObject::connect(m_cancelShortcut.get(), &QShortcut::activated, &m_context.imageView(),
-                   std::bind(&ColorPickupInteraction::switchToDefaultInteraction, this));
+                   [this] { switchToDefaultInteraction(); });
 }
 
 ColorPickupInteraction::~ColorPickupInteraction() = default;

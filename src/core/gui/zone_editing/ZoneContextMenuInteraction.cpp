@@ -8,7 +8,6 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QTimer>
-#include <functional>
 
 #include "ImageViewBase.h"
 #include "ZoneInteractionContext.h"
@@ -36,9 +35,7 @@ class ZoneContextMenuInteraction::OrderByArea {
 
 ZoneContextMenuInteraction* ZoneContextMenuInteraction::create(ZoneInteractionContext& context,
                                                                InteractionState& interaction) {
-  return create(
-      context, interaction,
-      std::bind(&ZoneContextMenuInteraction::defaultMenuCustomizer, std::placeholders::_1, std::placeholders::_2));
+  return create(context, interaction, &ZoneContextMenuInteraction::defaultMenuCustomizer);
 }
 
 ZoneContextMenuInteraction* ZoneContextMenuInteraction::create(ZoneInteractionContext& context,
@@ -113,8 +110,8 @@ ZoneContextMenuInteraction::ZoneContextMenuInteraction(ZoneInteractionContext& c
     for (const ZoneContextMenuItem& item : menuCustomizer(*it, stdItems)) {
       QAction* action = m_menu->addAction(pixmap, item.label());
       connect(action, &QAction::triggered, this,
-              std::bind(&ZoneContextMenuInteraction::menuItemTriggered, this, std::ref(interaction), item.callback()));
-      connect(action, &QAction::hovered, this, std::bind(&ZoneContextMenuInteraction::highlightItem, this, i));
+              [this, &interaction, callback = item.callback()] { menuItemTriggered(interaction, callback); });
+      connect(action, &QAction::hovered, this, [this, i] { highlightItem(i); });
     }
 
     m_menu->addSeparator();
@@ -198,11 +195,11 @@ InteractionHandler* ZoneContextMenuInteraction::deleteRequest(const EditableZone
 }
 
 ZoneContextMenuItem ZoneContextMenuInteraction::deleteMenuItemFor(const EditableZoneSet::Zone& zone) {
-  return ZoneContextMenuItem(tr("Delete"), std::bind(&ZoneContextMenuInteraction::deleteRequest, this, zone));
+  return ZoneContextMenuItem(tr("Delete"), [this, zone](InteractionState&) { return deleteRequest(zone); });
 }
 
 ZoneContextMenuItem ZoneContextMenuInteraction::propertiesMenuItemFor(const EditableZoneSet::Zone& zone) {
-  return ZoneContextMenuItem(tr("Properties"), std::bind(&ZoneContextMenuInteraction::propertiesRequest, this, zone));
+  return ZoneContextMenuItem(tr("Properties"), [this, zone](InteractionState&) { return propertiesRequest(zone); });
 }
 
 void ZoneContextMenuInteraction::highlightItem(const int zoneIdx) {

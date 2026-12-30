@@ -6,7 +6,6 @@
 #include <OverlayStyle.h>
 
 #include <QPainter>
-#include <functional>
 #include <utility>
 #include <vector>
 
@@ -155,10 +154,10 @@ void GuideOverlayController::syncGuidesSettings() {
 
 void GuideOverlayController::setupGuideInteraction(const int index) {
   m_draggableGuides[index].setProximityPriority(1);
-  m_draggableGuides[index].setPositionCallback(std::bind(&GuideOverlayController::guidePosition, this, index));
+  m_draggableGuides[index].setPositionCallback([this, index] { return guidePosition(index); });
   m_draggableGuides[index].setMoveRequestCallback(
-      std::bind(&GuideOverlayController::guideMoveRequest, this, index, std::placeholders::_1));
-  m_draggableGuides[index].setDragFinishedCallback(std::bind(&GuideOverlayController::guideDragFinished, this));
+      [this, index](const QLineF& line, Qt::KeyboardModifiers) { guideMoveRequest(index, line); });
+  m_draggableGuides[index].setDragFinishedCallback([this](const QPointF&) { guideDragFinished(); });
 
   const Qt::CursorShape cursorShape
       = (m_guides[index].getOrientation() == Qt::Horizontal) ? Qt::SplitVCursor : Qt::SplitHCursor;

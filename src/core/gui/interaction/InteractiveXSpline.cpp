@@ -17,7 +17,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <functional>
 
 #endif
 
@@ -48,10 +47,10 @@ void InteractiveXSpline::setSpline(const XSpline& spline) {
   std::unique_ptr<ControlPoint[]> newControlPoints(new ControlPoint[numControlPoints]);
 
   for (int i = 0; i < numControlPoints; ++i) {
-    newControlPoints[i].point.setPositionCallback(std::bind(&InteractiveXSpline::controlPointPosition, this, i));
+    newControlPoints[i].point.setPositionCallback([this, i] { return controlPointPosition(i); });
     newControlPoints[i].point.setMoveRequestCallback(
-        std::bind(&InteractiveXSpline::controlPointMoveRequest, this, i, std::placeholders::_1, std::placeholders::_2));
-    newControlPoints[i].point.setDragFinishedCallback(std::bind(&InteractiveXSpline::dragFinished, this));
+        [this, i](const QPointF& pos, const Qt::KeyboardModifiers mask) { controlPointMoveRequest(i, pos, mask); });
+    newControlPoints[i].point.setDragFinishedCallback([this](const QPointF&) { dragFinished(); });
 
     if ((i == 0) || (i == numControlPoints - 1)) {
       newControlPoints[i].handler.setKeyboardModifiers(

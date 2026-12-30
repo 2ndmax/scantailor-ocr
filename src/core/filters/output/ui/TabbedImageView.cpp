@@ -8,7 +8,6 @@
 #include <QShortcut>
 #include <algorithm>
 #include <cmath>
-#include <functional>
 #include <utility>
 
 #include "AbstractCommand.h"
@@ -33,7 +32,7 @@ TabbedImageView::TabbedImageView(QWidget* parent) : QTabWidget(parent), m_prevIm
   m_tabShortcuts[4] = new QShortcut(Qt::CTRL | Qt::Key_5, this);
   for (int i = 0; i < 5; ++i) {
     m_tabShortcuts[i]->setAutoRepeat(false);
-    connect(m_tabShortcuts[i], &QShortcut::activated, std::bind(&QTabWidget::setCurrentIndex, this, i));
+    connect(m_tabShortcuts[i], &QShortcut::activated, this, [this, i] { setCurrentIndex(i); });
   }
 }
 

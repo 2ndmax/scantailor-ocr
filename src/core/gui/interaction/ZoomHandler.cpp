@@ -21,9 +21,9 @@ ZoomHandler::ZoomHandler(ImageViewBase& imageView,
   m_magnifyShortcut = std::make_unique<QShortcut>(Qt::Key_Plus, &m_imageView);
   m_diminishShortcut = std::make_unique<QShortcut>(Qt::Key_Minus, &m_imageView);
   QObject::connect(m_magnifyShortcut.get(), &QShortcut::activated, &m_imageView,
-                   std::bind(&ZoomHandler::zoom, this, std::pow(2, 1.0 / 6)));
+                   [this, factor = std::pow(2, 1.0 / 6)] { zoom(factor); });
   QObject::connect(m_diminishShortcut.get(), &QShortcut::activated, &m_imageView,
-                   std::bind(&ZoomHandler::zoom, this, std::pow(2, -1.0 / 6)));
+                   [this, factor = std::pow(2, -1.0 / 6)] { zoom(factor); });
   m_imageView.registerZoomHandler(this);
 }
 

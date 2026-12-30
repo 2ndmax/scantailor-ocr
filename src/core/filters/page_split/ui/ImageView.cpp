@@ -9,7 +9,6 @@
 #include <QPainter>
 #include <algorithm>
 #include <cmath>
-#include <functional>
 #include <utility>
 
 #include "../Utils.h"
@@ -29,14 +28,14 @@ ImageView::ImageView(const QImage& image,
     : ImageViewBase(image, downscaledImage, ImagePresentation(xform.transform(), xform.resultingPreCropArea())),
       m_pages(std::move(pages)),
       m_imageId(imageId),
-      m_leftUnremoveButton(std::bind(&ImageView::leftPageCenter, this)),
-      m_rightUnremoveButton(std::bind(&ImageView::rightPageCenter, this)),
+      m_leftUnremoveButton([this] { return leftPageCenter(); }),
+      m_rightUnremoveButton([this] { return rightPageCenter(); }),
       m_handlePixmap(OverlayStyle::handlePixmap(devicePixelRatioF())),
       m_virtLayout(layout),
       m_leftPageRemoved(leftHalfRemoved),
       m_rightPageRemoved(rightHalfRemoved) {
-  m_leftUnremoveButton.setClickCallback(std::bind(&ImageView::unremoveLeftPage, this));
-  m_rightUnremoveButton.setClickCallback(std::bind(&ImageView::unremoveRightPage, this));
+  m_leftUnremoveButton.setClickCallback([this] { unremoveLeftPage(); });
+  m_rightUnremoveButton.setClickCallback([this] { unremoveRightPage(); });
 
   updateUnremoveButtons();
 
@@ -70,19 +69,20 @@ void ImageView::setupCuttersInteraction() {
 
     for (int j = 0; j < 2; ++j) {  // Loop over handles.
       m_handles[i][j].setHitRadius(hitRadius);
-      m_handles[i][j].setPositionCallback(std::bind(&ImageView::handlePosition, this, i, j));
+      m_handles[i][j].setPositionCallback([this, i, j] { return handlePosition(i, j); });
       m_handles[i][j].setMoveRequestCallback(
-          std::bind(&ImageView::handleMoveRequest, this, i, j, std::placeholders::_1));
-      m_handles[i][j].setDragFinishedCallback(std::bind(&ImageView::dragFinished, this));
+          [this, i, j](const QPointF& pos, Qt::KeyboardModifiers) { handleMoveRequest(i, j, pos); });
+      m_handles[i][j].setDragFinishedCallback([this](const QPointF&) { dragFinished(); });
 
       m_handleInteractors[i][j].setObject(&m_handles[i][j]);
       m_handleInteractors[i][j].setProximityStatusTip(tip);
       makeLastFollower(m_handleInteractors[i][j]);
     }
 
-    m_lineSegments[i].setPositionCallback(std::bind(&ImageView::linePosition, this, i));
-    m_lineSegments[i].setMoveRequestCallback(std::bind(&ImageView::lineMoveRequest, this, i, std::placeholders::_1));
-    m_lineSegments[i].setDragFinishedCallback(std::bind(&ImageView::dragFinished, this));
+    m_lineSegments[i].setPositionCallback([this, i] { return linePosition(i); });
+    m_lineSegments[i].setMoveRequestCallback(
+        [this, i](const QLineF& line, Qt::KeyboardModifiers) { lineMoveRequest(i, line); });
+    m_lineSegments[i].setDragFinishedCallback([this](const QPointF&) { dragFinished(); });
 
     m_lineInteractors[i].setObject(&m_lineSegments[i]);
     m_lineInteractors[i].setProximityCursor(Qt::SplitHCursor);

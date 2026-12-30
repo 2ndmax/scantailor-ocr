@@ -6,7 +6,6 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QShortcut>
-#include <functional>
 
 #include "ImageViewBase.h"
 #include "Zone.h"
@@ -17,7 +16,7 @@ ZoneCreationInteraction::ZoneCreationInteraction(ZoneInteractionContext& context
                                                  QPoint widgetPos)
     : m_context(context),
       m_dragHandler(context.imageView(),
-                    std::bind(&ZoneCreationInteraction::isDragHandlerPermitted, this, std::placeholders::_1)),
+                    [this](const InteractionState& state) { return isDragHandlerPermitted(state); }),
       m_dragWatcher(m_dragHandler),
       m_zoomHandler(context.imageView(), [](const InteractionState&) { return true; }),
       m_spline(std::make_shared<EditableSpline>()),
@@ -42,8 +41,7 @@ ZoneCreationInteraction::ZoneCreationInteraction(ZoneInteractionContext& context
 
   m_cancelShortcut = std::make_unique<QShortcut>(Qt::Key_Escape, &m_context.imageView());
   m_cancelShortcut->setAutoRepeat(false);
-  QObject::connect(m_cancelShortcut.get(), &QShortcut::activated, &m_context.imageView(),
-                   std::bind(&ZoneCreationInteraction::cancel, this));
+  QObject::connect(m_cancelShortcut.get(), &QShortcut::activated, &m_context.imageView(), [this] { cancel(); });
 }
 
 void ZoneCreationInteraction::onPaint(QPainter& painter, const InteractionState& /*interaction*/) {

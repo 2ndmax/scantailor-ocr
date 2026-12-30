@@ -12,7 +12,6 @@
 #include <QPainter>
 #include <algorithm>
 #include <cmath>
-#include <functional>
 
 #include "ImagePresentation.h"
 #include "ImageTransformation.h"
@@ -49,9 +48,13 @@ ImageView::ImageView(const QImage& image,
                auto cornerMove, auto edgePos, auto edgeMove, auto rectPos, auto rectMove, auto dragFinished) {
           for (int i = 0; i < 4; ++i) {
             corners[i].setProximityPriority(basePriority + 1);
-            corners[i].setPositionCallback(std::bind(cornerPos, this, kRectCorners[i]));
-            corners[i].setMoveRequestCallback(std::bind(cornerMove, this, kRectCorners[i], std::placeholders::_1));
-            corners[i].setDragFinishedCallback(std::bind(dragFinished, this));
+            corners[i].setPositionCallback(
+                [this, cornerPos, corner = kRectCorners[i]] { return (this->*cornerPos)(corner); });
+            corners[i].setMoveRequestCallback(
+                [this, cornerMove, corner = kRectCorners[i]](const QPointF& pos, Qt::KeyboardModifiers) {
+                  (this->*cornerMove)(corner, pos);
+                });
+            corners[i].setDragFinishedCallback([this, dragFinished](const QPointF&) { (this->*dragFinished)(); });
             cornerHandlers[i].setObject(&corners[i]);
             cornerHandlers[i].setProximityStatusTip(resizeTip);
             const Qt::CursorShape cornerCursor = rectCornerCursor(i);
@@ -59,9 +62,12 @@ ImageView::ImageView(const QImage& image,
             cornerHandlers[i].setInteractionCursor(cornerCursor);
 
             edges[i].setProximityPriority(basePriority);
-            edges[i].setPositionCallback(std::bind(edgePos, this, kRectEdges[i]));
-            edges[i].setMoveRequestCallback(std::bind(edgeMove, this, kRectEdges[i], std::placeholders::_1));
-            edges[i].setDragFinishedCallback(std::bind(dragFinished, this));
+            edges[i].setPositionCallback([this, edgePos, edge = kRectEdges[i]] { return (this->*edgePos)(edge); });
+            edges[i].setMoveRequestCallback(
+                [this, edgeMove, edge = kRectEdges[i]](const QLineF& line, Qt::KeyboardModifiers) {
+                  (this->*edgeMove)(edge, line);
+                });
+            edges[i].setDragFinishedCallback([this, dragFinished](const QPointF&) { (this->*dragFinished)(); });
             edgeHandlers[i].setObject(&edges[i]);
             edgeHandlers[i].setProximityStatusTip(resizeTip);
             const Qt::CursorShape edgeCursor = rectEdgeCursor(i);
@@ -70,9 +76,9 @@ ImageView::ImageView(const QImage& image,
           }
 
           area.setProximityPriority((basePriority + 1) / 2);
-          area.setPositionCallback(std::bind(rectPos, this));
-          area.setMoveRequestCallback(std::bind(rectMove, this, std::placeholders::_1));
-          area.setDragFinishedCallback(std::bind(dragFinished, this));
+          area.setPositionCallback([this, rectPos] { return (this->*rectPos)(); });
+          area.setMoveRequestCallback([this, rectMove](const QPolygonF& polyMoved) { (this->*rectMove)(polyMoved); });
+          area.setDragFinishedCallback([this, dragFinished](const QPointF&) { (this->*dragFinished)(); });
           areaHandler.setObject(&area);
           areaHandler.setProximityStatusTip(moveTip);
           areaHandler.setInteractionStatusTip(tr("Release the left mouse button to finish dragging."));

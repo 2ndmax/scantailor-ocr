@@ -108,13 +108,11 @@ class FilterUi final : public StageUi<Filter, OptionsWidget, TaskResult, Thumbna
       auto mapper = std::make_shared<DewarpingPointMapper>(
           pageResult->params().distortionModel(), pageResult->params().depthPerception().value(),
           pageResult->xform().transform(), pageResult->xform().resultingRect().toRect(), rotateXform);
-      origToOutput = std::bind(&DewarpingPointMapper::mapToDewarpedSpace, mapper, std::placeholders::_1);
-      outputToOrig = std::bind(&DewarpingPointMapper::mapToWarpedSpace, mapper, std::placeholders::_1);
+      origToOutput = [mapper](const QPointF& pt) { return mapper->mapToDewarpedSpace(pt); };
+      outputToOrig = [mapper](const QPointF& pt) { return mapper->mapToWarpedSpace(pt); };
     } else {
-      using MapPointFunc = QPointF (QTransform::*)(const QPointF&) const;
-      origToOutput = std::bind((MapPointFunc) &QTransform::map, pageResult->xform().transform(), std::placeholders::_1);
-      outputToOrig
-          = std::bind((MapPointFunc) &QTransform::map, pageResult->xform().transformBack(), std::placeholders::_1);
+      origToOutput = [xform = pageResult->xform().transform()](const QPointF& pt) { return xform.map(pt); };
+      outputToOrig = [xform = pageResult->xform().transformBack()](const QPointF& pt) { return xform.map(pt); };
     }
 
     auto fillZoneEditor

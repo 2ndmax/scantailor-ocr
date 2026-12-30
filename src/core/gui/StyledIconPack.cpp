@@ -255,7 +255,7 @@ QByteArray SvgStyledIconEngine::generateIcon(const QString& fileName, QIcon::Mod
   forEachElement(
       root,
       {"altGlyph", "circle", "ellipse", "path", "polygon", "polyline", "rect", "text", "textPath", "tref", "tspan"},
-      std::bind(&fillSvgElement, std::placeholders::_1, AbstractIconPack::iconColor(mode)));
+      [color = AbstractIconPack::iconColor(mode)](QDomElement& el) { fillSvgElement(el, color); });
   return doc.toByteArray();
 }
 }  // namespace

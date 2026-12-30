@@ -3,8 +3,6 @@
 
 #include "ZoneInteractionContext.h"
 
-#include <functional>
-
 #include "ZoneContextMenuInteraction.h"
 #include "ZoneCreationInteraction.h"
 #include "ZoneDefaultInteraction.h"
@@ -14,23 +12,20 @@
 ZoneInteractionContext::ZoneInteractionContext(ImageViewBase& imageView, EditableZoneSet& zones)
     : m_imageView(imageView),
       m_zones(zones),
-      m_defaultInteractionCreator(std::bind(&ZoneInteractionContext::createStdDefaultInteraction, this)),
-      m_zoneCreationInteractionCreator(std::bind(&ZoneInteractionContext::createStdZoneCreationInteraction,
-                                                 this,
-                                                 std::placeholders::_1,
-                                                 std::placeholders::_2)),
-      m_vertexDragInteractionCreator(std::bind(&ZoneInteractionContext::createStdVertexDragInteraction,
-                                               this,
-                                               std::placeholders::_1,
-                                               std::placeholders::_2,
-                                               std::placeholders::_3)),
-      m_zoneDragInteractionCreator(std::bind(&ZoneInteractionContext::createStdZoneDragInteraction,
-                                             this,
-                                             std::placeholders::_1,
-                                             std::placeholders::_2,
-                                             std::placeholders::_3)),
+      m_defaultInteractionCreator([this] { return createStdDefaultInteraction(); }),
+      m_zoneCreationInteractionCreator([this](InteractionState& interaction, QPoint widgetPos) {
+        return createStdZoneCreationInteraction(interaction, widgetPos);
+      }),
+      m_vertexDragInteractionCreator(
+          [this](InteractionState& interaction, const EditableSpline::Ptr& spline, const SplineVertex::Ptr& vertex) {
+            return createStdVertexDragInteraction(interaction, spline, vertex);
+          }),
+      m_zoneDragInteractionCreator(
+          [this](InteractionState& interaction, const EditableSpline::Ptr& spline, const bool isNewCopy) {
+            return createStdZoneDragInteraction(interaction, spline, isNewCopy);
+          }),
       m_contextMenuInteractionCreator(
-          std::bind(&ZoneInteractionContext::createStdContextMenuInteraction, this, std::placeholders::_1)),
+          [this](InteractionState& interaction) { return createStdContextMenuInteraction(interaction); }),
       m_showPropertiesCommand(&ZoneInteractionContext::showPropertiesStub),
       m_zoneCreationMode(ZoneCreationMode::POLYGONAL) {}
 

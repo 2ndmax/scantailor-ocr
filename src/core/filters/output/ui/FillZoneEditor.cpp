@@ -46,7 +46,7 @@ FillZoneEditor::FillZoneEditor(const QImage& image,
   zones().setDefaultProperties(m_settings->defaultFillZoneProperties());
 
   context().setContextMenuInteractionCreator(
-      std::bind(&FillZoneEditor::createContextMenuInteraction, this, std::placeholders::_1));
+      [this](InteractionState& interaction) { return createContextMenuInteraction(interaction); });
 
   connect(&zones(), &EditableZoneSet::committed, this, &FillZoneEditor::commitZones);
 
@@ -140,8 +140,9 @@ std::vector<ZoneContextMenuItem> FillZoneEditor::MenuCustomizer::operator()(cons
                                                                             const StdMenuItems& stdItems) {
   std::vector<ZoneContextMenuItem> items;
   items.reserve(2);
-  items.emplace_back(tr("Pick Color"),
-                     std::bind(&FillZoneEditor::createColorPickupInteraction, m_editor, zone, std::placeholders::_1));
+  items.emplace_back(tr("Pick Color"), [editor = m_editor, zone](InteractionState& interaction) {
+    return editor->createColorPickupInteraction(zone, interaction);
+  });
   items.push_back(stdItems.deleteItem);
   return items;
 }

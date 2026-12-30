@@ -7,7 +7,6 @@
 #include <QFile>
 #include <QFileInfo>
 #include <algorithm>
-#include <functional>
 #include <limits>
 #include <unordered_set>
 
@@ -66,7 +65,7 @@ ProjectReader::ProjectReader(const QDomDocument& doc, const QString& projectFile
   // Load naming disambiguator. This needs to be done after processing pages.
   const QDomElement disambigEl(projectEl.namedItem("file-name-disambiguation").toElement());
   m_disambiguator = std::make_shared<FileNameDisambiguator>(
-      disambigEl, std::bind(&ProjectReader::expandFilePath, this, std::placeholders::_1));
+      disambigEl, [this](const QString& pathShorthand) { return expandFilePath(pathShorthand); });
 }
 
 ProjectReader::~ProjectReader() = default;

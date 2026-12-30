@@ -116,7 +116,7 @@ QByteArray ProjectWriter::serialize(const QString& filePath,
   rootEl.appendChild(processImages(doc));
   rootEl.appendChild(processPages(doc));
   rootEl.appendChild(m_outFileNameGen.disambiguator()->toXml(
-      doc, "file-name-disambiguation", std::bind(&ProjectWriter::packFilePath, this, std::placeholders::_1)));
+      doc, "file-name-disambiguation", [this](const QString& filePath) { return packFilePath(filePath); }));
 
   QDomElement filtersEl(doc.createElement("filters"));
   rootEl.appendChild(filtersEl);

@@ -14,7 +14,6 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
-#include <functional>
 
 #include "../GuideSnap.h"
 #include "../Params.h"
@@ -59,33 +58,41 @@ ImageView::ImageView(const std::shared_ptr<Settings>& settings,
   interactionState().setDefaultStatusTip(tr("Resize margins by dragging any of the solid lines."));
 
   // Setup interaction stuff.
-  const auto configureRect = [this](DraggableObject(&corners)[4], ObjectDragHandler(&cornerHandlers)[4],
-                                    DraggableObject(&edges)[4], ObjectDragHandler(&edgeHandlers)[4], const QRectF* rect,
-                                    const int basePriority, auto dragContinuation) {
-    for (int i = 0; i < 4; ++i) {
-      corners[i].setProximityPriorityCallback([p = basePriority + 1] { return p; });
-      corners[i].setProximityCallback(
-          std::bind(&ImageView::cornerProximity, this, kRectCorners[i], rect, std::placeholders::_1));
-      corners[i].setDragInitiatedCallback(std::bind(&ImageView::dragInitiated, this, std::placeholders::_1));
-      corners[i].setDragContinuationCallback(std::bind(dragContinuation, this, kRectCorners[i], std::placeholders::_1));
-      corners[i].setDragFinishedCallback(std::bind(&ImageView::dragFinished, this));
-      cornerHandlers[i].setObject(&corners[i]);
-      const Qt::CursorShape cornerCursor = rectCornerCursor(i);
-      cornerHandlers[i].setProximityCursor(cornerCursor);
-      cornerHandlers[i].setInteractionCursor(cornerCursor);
+  const auto configureRect
+      = [this](DraggableObject(&corners)[4], ObjectDragHandler(&cornerHandlers)[4], DraggableObject(&edges)[4],
+               ObjectDragHandler(&edgeHandlers)[4], const QRectF* rect, const int basePriority, auto dragContinuation) {
+          for (int i = 0; i < 4; ++i) {
+            corners[i].setProximityPriorityCallback([p = basePriority + 1] { return p; });
+            corners[i].setProximityCallback([this, corner = kRectCorners[i], rect](const QPointF& mousePos) {
+              return cornerProximity(corner, rect, mousePos);
+            });
+            corners[i].setDragInitiatedCallback([this](const QPointF& mousePos) { dragInitiated(mousePos); });
+            corners[i].setDragContinuationCallback(
+                [this, dragContinuation, corner = kRectCorners[i]](const QPointF& pos, Qt::KeyboardModifiers) {
+                  (this->*dragContinuation)(corner, pos);
+                });
+            corners[i].setDragFinishedCallback([this](const QPointF&) { dragFinished(); });
+            cornerHandlers[i].setObject(&corners[i]);
+            const Qt::CursorShape cornerCursor = rectCornerCursor(i);
+            cornerHandlers[i].setProximityCursor(cornerCursor);
+            cornerHandlers[i].setInteractionCursor(cornerCursor);
 
-      edges[i].setProximityPriorityCallback([basePriority] { return basePriority; });
-      edges[i].setProximityCallback(
-          std::bind(&ImageView::edgeProximity, this, kRectEdges[i], rect, std::placeholders::_1));
-      edges[i].setDragInitiatedCallback(std::bind(&ImageView::dragInitiated, this, std::placeholders::_1));
-      edges[i].setDragContinuationCallback(std::bind(dragContinuation, this, kRectEdges[i], std::placeholders::_1));
-      edges[i].setDragFinishedCallback(std::bind(&ImageView::dragFinished, this));
-      edgeHandlers[i].setObject(&edges[i]);
-      const Qt::CursorShape edgeCursor = rectEdgeCursor(i);
-      edgeHandlers[i].setProximityCursor(edgeCursor);
-      edgeHandlers[i].setInteractionCursor(edgeCursor);
-    }
-  };
+            edges[i].setProximityPriorityCallback([basePriority] { return basePriority; });
+            edges[i].setProximityCallback([this, edge = kRectEdges[i], rect](const QPointF& mousePos) {
+              return edgeProximity(edge, rect, mousePos);
+            });
+            edges[i].setDragInitiatedCallback([this](const QPointF& mousePos) { dragInitiated(mousePos); });
+            edges[i].setDragContinuationCallback(
+                [this, dragContinuation, edge = kRectEdges[i]](const QPointF& pos, Qt::KeyboardModifiers) {
+                  (this->*dragContinuation)(edge, pos);
+                });
+            edges[i].setDragFinishedCallback([this](const QPointF&) { dragFinished(); });
+            edgeHandlers[i].setObject(&edges[i]);
+            const Qt::CursorShape edgeCursor = rectEdgeCursor(i);
+            edgeHandlers[i].setProximityCursor(edgeCursor);
+            edgeHandlers[i].setInteractionCursor(edgeCursor);
+          }
+        };
 
   configureRect(m_innerCorners, m_innerCornerHandlers, m_innerEdges, m_innerEdgeHandlers, &m_innerRect, 3,
                 &ImageView::innerRectDragContinuation);
@@ -105,11 +112,11 @@ ImageView::ImageView(const std::shared_ptr<Settings>& settings,
 
   {
     m_innerRectArea.setProximityCallback(
-        std::bind(&ImageView::rectProximity, this, std::ref(m_innerRect), std::placeholders::_1));
-    m_innerRectArea.setDragInitiatedCallback(std::bind(&ImageView::dragInitiated, this, std::placeholders::_1));
+        [this](const QPointF& mousePos) { return rectProximity(m_innerRect, mousePos); });
+    m_innerRectArea.setDragInitiatedCallback([this](const QPointF& mousePos) { dragInitiated(mousePos); });
     m_innerRectArea.setDragContinuationCallback(
-        std::bind(&ImageView::innerRectMoveRequest, this, std::placeholders::_1, std::placeholders::_2));
-    m_innerRectArea.setDragFinishedCallback(std::bind(&ImageView::dragFinished, this));
+        [this](const QPointF& mousePos, const Qt::KeyboardModifiers mask) { innerRectMoveRequest(mousePos, mask); });
+    m_innerRectArea.setDragFinishedCallback([this](const QPointF&) { dragFinished(); });
     m_innerRectAreaHandler.setObject(&m_innerRectArea);
     m_innerRectAreaHandler.setProximityStatusTip(tr("Hold the left mouse button to drag the page content."));
     m_innerRectAreaHandler.setInteractionStatusTip(tr("Release the left mouse button to finish dragging."));

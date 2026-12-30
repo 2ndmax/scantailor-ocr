@@ -10,7 +10,6 @@
 
 #include <QPainter>
 #include <QPointer>
-#include <functional>
 #include <utility>
 
 #include "../OutputMargins.h"
@@ -45,7 +44,7 @@ PictureZoneEditor::PictureZoneEditor(const QImage& image,
       m_settings(std::move(settings)) {
   zones().setDefaultProperties(m_settings->defaultPictureZoneProperties());
 
-  context().setShowPropertiesCommand(std::bind(&PictureZoneEditor::showPropertiesDialog, this, std::placeholders::_1));
+  context().setShowPropertiesCommand([this](const EditableZoneSet::Zone& zone) { showPropertiesDialog(zone); });
 
   connect(&zones(), &EditableZoneSet::committed, this, &PictureZoneEditor::commitZones);
 

@@ -38,9 +38,9 @@ ZoneDefaultInteraction::ZoneDefaultInteraction(ZoneInteractionContext& context)
   m_removeZoneShortcut->setContext(Qt::WidgetWithChildrenShortcut);
   m_removeVertexShortcut->setContext(Qt::WidgetWithChildrenShortcut);
   QObject::connect(m_removeZoneShortcut.get(), &QShortcut::activated, &m_context.imageView(),
-                   std::bind(&ZoneDefaultInteraction::removeZoneUnderMouse, this));
+                   [this] { removeZoneUnderMouse(); });
   QObject::connect(m_removeVertexShortcut.get(), &QShortcut::activated, &m_context.imageView(),
-                   std::bind(&ZoneDefaultInteraction::removeVertexUnderMouse, this));
+                   [this] { removeVertexUnderMouse(); });
 }
 
 void ZoneDefaultInteraction::onPaint(QPainter& painter, const InteractionState& interaction) {

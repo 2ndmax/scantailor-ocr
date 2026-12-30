@@ -167,8 +167,8 @@ OutputImage detail::Processor::processWithDewarping(ZoneSet& pictureZones,
   // The same model domain as in dewarp(), or the zones land off their place on the dewarped page.
   auto mapper = std::make_shared<DewarpingPointMapper>(distortionModel, depthPerception.value(),
                                                        m_inputs.xform.transform(), m_inputs.outRect, rotateXform);
-  const std::function<QPointF(const QPointF&)> origToOutput(
-      std::bind(&DewarpingPointMapper::mapToDewarpedSpace, mapper, std::placeholders::_1));
+  const std::function<QPointF(const QPointF&)> origToOutput
+      = [mapper](const QPointF& pt) { return mapper->mapToDewarpedSpace(pt); };
 
   BinaryImage dewarpingContentAreaMask(m_images.inputGrayImage.size(), BLACK);
   {

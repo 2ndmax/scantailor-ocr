@@ -9,7 +9,6 @@
 #include <QDebug>
 #include <QPainter>
 #include <QShortcut>
-#include <functional>
 #include <limits>
 
 #include "ImagePresentation.h"
@@ -48,10 +47,10 @@ DewarpingView::DewarpingView(const QImage& image,
   int curveIdx = -1;
   for (InteractiveXSpline* spline : splines) {
     ++curveIdx;
-    spline->setModifiedCallback(std::bind(&DewarpingView::curveModified, this, curveIdx));
-    spline->setDragFinishedCallback(std::bind(&DewarpingView::dragFinished, this));
-    spline->setStorageTransform(std::bind(&DewarpingView::sourceToWidget, this, std::placeholders::_1),
-                                std::bind(&DewarpingView::widgetToSource, this, std::placeholders::_1));
+    spline->setModifiedCallback([this, curveIdx] { curveModified(curveIdx); });
+    spline->setDragFinishedCallback([this] { dragFinished(); });
+    spline->setStorageTransform([this](const QPointF& pt) { return sourceToWidget(pt); },
+                                [this](const QPointF& pt) { return widgetToSource(pt); });
     makeLastFollower(*spline);
   }
 

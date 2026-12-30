@@ -14,7 +14,6 @@
 #include <QWheelEvent>
 #include <algorithm>
 #include <cmath>
-#include <functional>
 
 #include "ImagePresentation.h"
 #include "ZoomHandler.h"
@@ -37,9 +36,10 @@ ImageView::ImageView(const QImage& image, const QImage& downscaledImage, const I
   const double hitRadius = std::max<double>(0.5 * m_handlePixmap.deviceIndependentSize().width(), 15.0);
   for (int i = 0; i < 4; ++i) {
     m_handles[i].setHitRadius(hitRadius);
-    m_handles[i].setPositionCallback(std::bind(&ImageView::handlePosition, this, i));
-    m_handles[i].setMoveRequestCallback(std::bind(&ImageView::handleMoveRequest, this, i, std::placeholders::_1));
-    m_handles[i].setDragFinishedCallback(std::bind(&ImageView::dragFinished, this, i));
+    m_handles[i].setPositionCallback([this, i] { return handlePosition(i); });
+    m_handles[i].setMoveRequestCallback(
+        [this, i](const QPointF& pos, Qt::KeyboardModifiers) { handleMoveRequest(i, pos); });
+    m_handles[i].setDragFinishedCallback([this, i](const QPointF&) { dragFinished(i); });
 
     m_handleInteractors[i].setProximityStatusTip(i < 2 ? rotationTip : obliqueTip);
     m_handleInteractors[i].setObject(&m_handles[i]);
