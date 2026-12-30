@@ -10,6 +10,41 @@
 
 namespace imageproc {
 /**
+ * @brief Exact rounded division `(accum + (weight >> 1)) / weight` for 8-bit channel accumulators.
+ *
+ * When `weight <= kMaxFastWeight` (8,388,607) and `accum <= 255 * weight`, replaces 64-bit
+ * division with a single 64-bit multiply-shift that is bit-identical to integer division.
+ */
+class ExactWeightDivisor {
+ public:
+  static constexpr uint64_t kMaxFastWeight = (uint64_t(1) << 23) - 1;
+  static constexpr unsigned kShift = 54;
+
+  explicit ExactWeightDivisor(uint64_t weight)
+      : m_weight(weight),
+        m_halfWeight(weight >> 1),
+        m_multiplier((weight > 0 && weight <= kMaxFastWeight) ? (((uint64_t(1) << kShift) + weight - 1) / weight) : 0) {
+    assert(weight > 0);
+  }
+
+  uint64_t weight() const { return m_weight; }
+
+  uint32_t divideRounded(uint64_t accum) const {
+    assert(accum <= uint64_t(255) * m_weight);
+    const uint64_t biased = accum + m_halfWeight;
+    if (m_multiplier != 0) {
+      return static_cast<uint32_t>((biased * m_multiplier) >> kShift);
+    }
+    return static_cast<uint32_t>(biased / m_weight);
+  }
+
+ private:
+  uint64_t m_weight;
+  uint64_t m_halfWeight;
+  uint64_t m_multiplier;
+};
+
+/**
  * @brief Interpolates between weighted pixel values.
  *
  * @tparam AccumType An integer or a floating type to be used for pixel weights
@@ -47,6 +82,14 @@ class GrayColorMixer {
     }
   }
 
+  resultType mix(const ExactWeightDivisor& divisor) const {
+    if constexpr (std::is_integral_v<AccumType>) {
+      return static_cast<uint8_t>(divisor.divideRounded(static_cast<uint64_t>(m_accum)));
+    } else {
+      return nonIntegerMix(static_cast<AccumType>(divisor.weight()));
+    }
+  }
+
  private:
   uint8_t nonIntegerMix(AccumType totalWeight) const {
     assert(totalWeight > 0);
@@ -55,6 +98,13 @@ class GrayColorMixer {
 
   uint8_t integerMix(AccumType totalWeight) const {
     assert(totalWeight > 0);
+    if constexpr (sizeof(AccumType) > sizeof(uint32_t) && std::is_unsigned_v<AccumType>) {
+      if (totalWeight <= uint64_t(16777215)) {
+        assert(m_accum <= uint64_t(255) * totalWeight);
+        const auto d = static_cast<uint32_t>(totalWeight);
+        return static_cast<uint8_t>((static_cast<uint32_t>(m_accum) + (d >> 1)) / d);
+      }
+    }
     const AccumType halfWeight = totalWeight >> 1;
     const AccumType mixed = (m_accum + halfWeight) / totalWeight;
     return static_cast<uint8_t>(mixed);
@@ -96,6 +146,17 @@ class RgbColorMixer {
     }
   }
 
+  resultType mix(const ExactWeightDivisor& divisor) const {
+    if constexpr (std::is_integral_v<AccumType>) {
+      const uint32_t r = divisor.divideRounded(static_cast<uint64_t>(m_redAccum));
+      const uint32_t g = divisor.divideRounded(static_cast<uint64_t>(m_greenAccum));
+      const uint32_t b = divisor.divideRounded(static_cast<uint64_t>(m_blueAccum));
+      return uint32_t(0xff000000) | (r << 16) | (g << 8) | b;
+    } else {
+      return nonIntegerMix(static_cast<AccumType>(divisor.weight()));
+    }
+  }
+
  private:
   uint32_t nonIntegerMix(AccumType totalWeight) const {
     assert(totalWeight > 0);
@@ -108,6 +169,19 @@ class RgbColorMixer {
 
   uint32_t integerMix(AccumType totalWeight) const {
     assert(totalWeight > 0);
+    if constexpr (sizeof(AccumType) > sizeof(uint32_t) && std::is_unsigned_v<AccumType>) {
+      if (totalWeight <= uint64_t(16777215)) {
+        assert(m_redAccum <= uint64_t(255) * totalWeight);
+        assert(m_greenAccum <= uint64_t(255) * totalWeight);
+        assert(m_blueAccum <= uint64_t(255) * totalWeight);
+        const auto d = static_cast<uint32_t>(totalWeight);
+        const uint32_t half = d >> 1;
+        const uint32_t r = (static_cast<uint32_t>(m_redAccum) + half) / d;
+        const uint32_t g = (static_cast<uint32_t>(m_greenAccum) + half) / d;
+        const uint32_t b = (static_cast<uint32_t>(m_blueAccum) + half) / d;
+        return uint32_t(0xff000000) | (r << 16) | (g << 8) | b;
+      }
+    }
     const AccumType halfWeight = totalWeight >> 1;
     const uint32_t r = uint32_t((m_redAccum + halfWeight) / totalWeight);
     const uint32_t g = uint32_t((m_greenAccum + halfWeight) / totalWeight);
@@ -165,6 +239,8 @@ class ArgbColorMixer {
       return nonIntegerMix(totalWeight);
     }
   }
+
+  resultType mix(const ExactWeightDivisor& divisor) const { return mix(static_cast<AccumType>(divisor.weight())); }
 
  private:
   uint32_t nonIntegerMix(AccumType totalWeight) const {

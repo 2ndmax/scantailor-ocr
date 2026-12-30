@@ -66,6 +66,19 @@ static void transformGeneric(const StorageUnit* const srcData,
   constexpr double kMaxSubpixelCoord = 1e7;
   const int src32UnitW = static_cast<int>(std::clamp(unitW, 1.0, kMaxSubpixelCoord));
   const int src32UnitH = static_cast<int>(std::clamp(unitH, 1.0, kMaxSubpixelCoord));
+  const double m11 = invXform.m11();
+  const double m12 = invXform.m12();
+  const double m21 = invXform.m21();
+  const double m22 = invXform.m22();
+  const double invDx = invXform.dx();
+  const double invDy = invXform.dy();
+  const double sw32 = static_cast<double>(sw) * 32.0;
+  const double sh32 = static_cast<double>(sh) * 32.0;
+  const double halfUnitW = 0.5 * unitW;
+  const double halfUnitH = 0.5 * unitH;
+  const int halfSrc32UnitW = src32UnitW >> 1;
+  const int halfSrc32UnitH = src32UnitH >> 1;
+  const ExactWeightDivisor footprintDivisor(static_cast<uint64_t>(src32UnitW) * static_cast<uint64_t>(src32UnitH));
 
   // Each slice writes disjoint rows with global dy and read-only source/matrix parameters;
   // callers detach/allocate both buffers before entering transformGeneric().
@@ -73,22 +86,20 @@ static void transformGeneric(const StorageUnit* const srcData,
     StorageUnit* dstLine = dstData + static_cast<std::ptrdiff_t>(yBegin) * dstStride;
     for (int dy = yBegin; dy < yEnd; ++dy, dstLine += dstStride) {
       const double fDyCenter = dy + 0.5;
-      const double fSx32Base = fDyCenter * invXform.m21() + invXform.dx();
-      const double fSy32Base = fDyCenter * invXform.m22() + invXform.dy();
+      const double fSx32Base = fDyCenter * m21 + invDx;
+      const double fSy32Base = fDyCenter * m22 + invDy;
 
       for (int dx = 0; dx < dw; ++dx) {
         const double fDxCenter = dx + 0.5;
-        const double fSx32Center = fSx32Base + fDxCenter * invXform.m11();
-        const double fSy32Center = fSy32Base + fDxCenter * invXform.m12();
-        const double fSrc32Left = fSx32Center - 0.5 * unitW;
-        const double fSrc32Top = fSy32Center - 0.5 * unitH;
+        const double fSx32Center = fSx32Base + fDxCenter * m11;
+        const double fSy32Center = fSy32Base + fDxCenter * m12;
+        const double fSrc32Left = fSx32Center - halfUnitW;
+        const double fSrc32Top = fSy32Center - halfUnitH;
         const double fSrc32Right = fSrc32Left + unitW;
         const double fSrc32Bottom = fSrc32Top + unitH;
 
-        if (!std::isfinite(fSx32Center) || !std::isfinite(fSy32Center) || (fSrc32Right <= 0.0)
-            || (fSrc32Left >= static_cast<double>(sw) * 32.0) || (fSrc32Bottom <= 0.0)
-            || (fSrc32Top >= static_cast<double>(sh) * 32.0)) {
-          // Completely outside of src image.
+        if (!((fSrc32Right > 0.0) && (fSrc32Left < sw32) && (fSrc32Bottom > 0.0) && (fSrc32Top < sh32))) {
+          // Completely outside of src image (including non-finite coordinates).
           if ((outsideFlags & OutsidePixels::COLOR) || !std::isfinite(fSx32Center) || !std::isfinite(fSy32Center)) {
             dstLine[dx] = outsideColor;
           } else {
@@ -103,12 +114,12 @@ static void transformGeneric(const StorageUnit* const srcData,
 
         const double clampedCenterX = std::clamp(fSx32Center, -kMaxSubpixelCoord, kMaxSubpixelCoord);
         const double clampedCenterY = std::clamp(fSy32Center, -kMaxSubpixelCoord, kMaxSubpixelCoord);
-        int src32Left = static_cast<int>(clampedCenterX) - (src32UnitW >> 1);
-        int src32Top = static_cast<int>(clampedCenterY) - (src32UnitH >> 1);
+        int src32Left = static_cast<int>(clampedCenterX) - halfSrc32UnitW;
+        int src32Top = static_cast<int>(clampedCenterY) - halfSrc32UnitH;
         int src32Right = src32Left + src32UnitW;
         int src32Bottom = src32Top + src32UnitH;
         dstLine[dx] = sampleArea<Mixer>(srcData, srcStride, sw, sh, src32Left, src32Top, src32Right, src32Bottom,
-                                        outsideColor, outsideFlags);
+                                        outsideColor, outsideFlags, &footprintDivisor);
       }
     }
   });

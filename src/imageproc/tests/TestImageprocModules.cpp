@@ -233,6 +233,50 @@ BOOST_AUTO_TEST_CASE(color_mixer_integer_and_float_accumulators) {
   }
 }
 
+BOOST_AUTO_TEST_CASE(exact_weight_divisor_matches_integer_division) {
+  const uint64_t weights[] = {
+      1,    2,    3,     5,     7,     31,      32,      33,      1023,     1024,     1025,
+      4095, 4096, 65535, 65536, 65537, 8388606, 8388607, 8388608, 16777215, 16777216, 100000000ULL,
+  };
+  for (const uint64_t w : weights) {
+    const ExactWeightDivisor divisor(w);
+    BOOST_REQUIRE_EQUAL(divisor.weight(), w);
+    const uint64_t half = w >> 1;
+    const auto checkAccum = [&](const uint64_t accum) {
+      const uint32_t expected = static_cast<uint32_t>((accum + half) / w);
+      BOOST_REQUIRE_EQUAL(divisor.divideRounded(accum), expected);
+    };
+    checkAccum(0);
+    checkAccum(1);
+    checkAccum(half);
+    checkAccum(w - 1);
+    checkAccum(w);
+    checkAccum(uint64_t(255) * w);
+    for (const uint64_t k : {uint64_t(1), uint64_t(127), uint64_t(128), uint64_t(255)}) {
+      const uint64_t boundary = k * w - half;
+      if (boundary > 0) {
+        checkAccum(boundary - 1);
+      }
+      checkAccum(boundary);
+    }
+  }
+
+  for (const uint64_t w : {uint64_t(8388607), uint64_t(8388608), uint64_t(16777215), uint64_t(16777216)}) {
+    const ExactWeightDivisor divisor(w);
+    const uint64_t w1 = w / 3;
+    const uint64_t w2 = w - w1;
+    GrayColorMixer<uint64_t> gray;
+    gray.add(37, w1);
+    gray.add(213, w2);
+    BOOST_CHECK_EQUAL(gray.mix(w), gray.mix(divisor));
+
+    RgbColorMixer<uint64_t> rgb;
+    rgb.add(qRgb(12, 128, 250), w1);
+    rgb.add(qRgb(241, 63, 7), w2);
+    BOOST_CHECK_EQUAL(rgb.mix(w), rgb.mix(divisor));
+  }
+}
+
 BOOST_AUTO_TEST_CASE(integral_image_checks_padding_before_adding_the_border) {
   constexpr int max = std::numeric_limits<int>::max();
   BOOST_CHECK_THROW(IntegralImage<unsigned>(max, 1), std::invalid_argument);
