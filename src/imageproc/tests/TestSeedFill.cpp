@@ -28,6 +28,19 @@ using namespace utils;
 
 BOOST_AUTO_TEST_SUITE(SeedFillTestSuite)
 
+BOOST_AUTO_TEST_CASE(binary_fill_empty_and_reverse_scan_boundaries) {
+  for (const Connectivity conn : {CONN4, CONN8}) {
+    BOOST_CHECK(seedFill(BinaryImage(), BinaryImage(), conn).isNull());
+    BOOST_CHECK_THROW(seedFill(BinaryImage(), BinaryImage(1, 1, BLACK), conn), std::invalid_argument);
+    for (const QSize size : {QSize(1, 1), QSize(33, 1), QSize(70, 2), QSize(5, 5)}) {
+      BinaryImage seed(size, WHITE);
+      seed.setPixel(size.width() - 1, size.height() - 1, BLACK);
+      const BinaryImage mask(size, BLACK);
+      BOOST_CHECK(seedFill(seed, mask, conn) == mask);
+    }
+  }
+}
+
 BOOST_AUTO_TEST_CASE(test_regression_1) {
   int seed_data[70 * 2] = {0};
   int mask_data[70 * 2] = {0};

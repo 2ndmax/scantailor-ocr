@@ -65,12 +65,11 @@ void seedFillIteration(BinaryImage& seed, const BinaryImage& mask) {
     }
   }
 
-  seedLine -= seedWpl;
-  maskLine -= maskWpl;
-  prevLine = seedLine;
-
-  // Bottom to top.
-  for (int y = h - 1; y >= 0; --y, prevLine = seedLine, seedLine -= seedWpl, maskLine -= maskWpl) {
+  // The forward pass leaves prevLine on the last row and both cursors one row past it.
+  // Fixed without a test: decrementing after row zero formed invalid pointers — neither was dereferenced.
+  for (int y = h; y > 0; --y) {
+    seedLine -= seedWpl;
+    maskLine -= maskWpl;
     uint32_t prevWord = 0;
     seedLine[lastWordIdx] &= lastWordMask;
     for (int i = lastWordIdx; i >= 0; --i) {
@@ -89,6 +88,7 @@ void seedFillIteration(BinaryImage& seed, const BinaryImage& mask) {
       prevWord = word;
     }
     seedLine[lastWordIdx] &= lastWordMask;
+    prevLine = seedLine;
   }
 }
 
@@ -104,6 +104,9 @@ struct LightestOp {
 BinaryImage seedFill(const BinaryImage& seed, const BinaryImage& mask, const Connectivity connectivity) {
   if (seed.size() != mask.size()) {
     throw std::invalid_argument("seedFill: seed and mask have different sizes");
+  }
+  if (seed.isNull()) {
+    return {};
   }
 
   BinaryImage prev;
