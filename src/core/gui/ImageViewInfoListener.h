@@ -4,14 +4,19 @@
 #ifndef SCANTAILOR_CORE_IMAGEVIEWINFOLISTENER_H_
 #define SCANTAILOR_CORE_IMAGEVIEWINFOLISTENER_H_
 
-
 #include <QtCore/QPointF>
 #include <QtCore/QSizeF>
+
+#include "NonCopyable.h"
 
 class Dpi;
 
 class ImageViewInfoListener {
+  DECLARE_NON_COPYABLE(ImageViewInfoListener)
+
  public:
+  ImageViewInfoListener() = default;
+
   virtual ~ImageViewInfoListener() = default;
 
   virtual void onMousePosChanged(const QPointF& mousePos) = 0;

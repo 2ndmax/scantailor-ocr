@@ -7,10 +7,16 @@
 #include <QIcon>
 #include <memory>
 
+#include "NonCopyable.h"
+
 class QString;
 
 class IconPack {
+  DECLARE_NON_COPYABLE(IconPack)
+
  public:
+  IconPack() = default;
+
   virtual ~IconPack() = default;
 
   virtual QIcon getIcon(const QString& iconKey) const = 0;

@@ -7,6 +7,7 @@
 #include <memory>
 
 #include "AbstractCommand.h"
+#include "NonCopyable.h"
 #include "PageId.h"
 
 class DebugImages;
@@ -17,7 +18,11 @@ class QWidget;
  * \brief A reduced interface to MainWindow to allow filters to manupulate the UI.
  */
 class FilterUiInterface {
+  DECLARE_NON_COPYABLE(FilterUiInterface)
+
  public:
+  FilterUiInterface() = default;
+
   enum Ownership { KEEP_OWNERSHIP, TRANSFER_OWNERSHIP };
 
   virtual ~FilterUiInterface() = default;

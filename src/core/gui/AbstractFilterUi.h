@@ -6,6 +6,8 @@
 
 #include <memory>
 
+#include "NonCopyable.h"
+
 class FilterResult;
 class FilterUiInterface;
 class PageInfo;
@@ -19,7 +21,11 @@ class ThumbnailPixmapCache;
  * only processes pages; this is the part that needs widgets.
  */
 class AbstractFilterUi {
+  DECLARE_NON_COPYABLE(AbstractFilterUi)
+
  public:
+  AbstractFilterUi() = default;
+
   virtual ~AbstractFilterUi() = default;
 
   /**

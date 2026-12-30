@@ -6,12 +6,18 @@
 
 #include <set>
 
+#include "NonCopyable.h"
+
 
 class PageSequence;
 class PageId;
 
 class PageSelectionProvider {
+  DECLARE_NON_COPYABLE(PageSelectionProvider)
+
  public:
+  PageSelectionProvider() = default;
+
   virtual ~PageSelectionProvider() = default;
 
   virtual PageSequence allPages() const = 0;
