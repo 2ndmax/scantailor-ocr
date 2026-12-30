@@ -112,9 +112,9 @@ messages, the review ID, date and reason. Filter Status for Review to see open w
   "Id": "binary-image-ref",
   "Watch": ["src/imageproc/BinaryImage.h"],
   "Status": "False positive",
-  "Date": "2026-12-28",
+  "Date": "2026-12-30",
   "Reason": "The source image still owns a reference during copy construction. Releasing another holder cannot free the shared data.",
-  "Revision": "17415c2735bbcaabfccb619da64a8451c0f15873",
+  "Revision": "78bfd9ee0b3ce5a5977e291ac40d40314713d613",
   "Tool": "clang-tidy",
   "Check": "clang-analyzer-unix.Malloc",
   "Log": "02-clang-tidy.log",
@@ -412,9 +412,9 @@ messages, the review ID, date and reason. Filter Status for Review to see open w
 {
   "Id": "cancel-token",
   "Status": "False positive",
-  "Date": "2026-12-28",
+  "Date": "2026-12-30",
   "Reason": "Another thread can change the atomic cancellation flag during image processing. The second check can therefore succeed.",
-  "Revision": "17415c2735bbcaabfccb619da64a8451c0f15873",
+  "Revision": "78bfd9ee0b3ce5a5977e291ac40d40314713d613",
   "Tool": "cppcheck",
   "Check": "identicalConditionAfterEarlyExit",
   "Log": "03-cppcheck.log",
@@ -425,7 +425,7 @@ messages, the review ID, date and reason. Filter Status for Review to see open w
     "src/foundation/TaskStatus.h"
   ],
   "Sites": {
-    "src/core/filters/output/ui/PictureZoneEditor.cpp:180": "Identical condition 'cancelHandle->isCancelled()', second condition is always false",
+    "src/core/filters/output/ui/PictureZoneEditor.cpp:166": "Identical condition 'cancelHandle->isCancelled()', second condition is always false",
     "src/core/filters/output/ui/TabbedImageView.cpp:116": "Identical condition 'cancel->isCancelled()', second condition is always false"
   }
 }
@@ -562,9 +562,9 @@ messages, the review ID, date and reason. Filter Status for Review to see open w
 {
   "Id": "jpeg-alignment",
   "Status": "Accepted",
-  "Date": "2026-12-28",
-  "Reason": "The jump buffer requires alignment. These private error managers are not serialized, and the padding is intentional.",
-  "Revision": "17415c2735bbcaabfccb619da64a8451c0f15873",
+  "Date": "2026-12-30",
+  "Reason": "The jump buffer requires alignment. The shared JPEG error manager is never serialized. Padding keeps its jump buffer correctly aligned.",
+  "Revision": "78bfd9ee0b3ce5a5977e291ac40d40314713d613",
   "Tool": "MSVC",
   "Check": "C4324",
   "Log": [
@@ -575,8 +575,7 @@ messages, the review ID, date and reason. Filter Status for Review to see open w
     "# Compiler: Microsoft (R) C/C++ Optimizing Compiler Version 19.52.37032 for x64"
   ],
   "Sites": {
-    "src/core/base/JpegMetadataLoader.cpp:173": "\"`anonymous-namespace'::JpegErrorManager\": Die Struktur wurde aufgrund des Ausrichtungsspezifizierers aufgefüllt.",
-    "src/core/PdfImageEncoder.cpp:133": "\"`anonymous-namespace'::JpegErrorManager\": Die Struktur wurde aufgrund des Ausrichtungsspezifizierers aufgefüllt."
+    "src/core/base/JpegErrorManager.h:50": "\"JpegErrorManager\": Die Struktur wurde aufgrund des Ausrichtungsspezifizierers aufgefüllt."
   }
 }
 ~~~
@@ -587,9 +586,9 @@ messages, the review ID, date and reason. Filter Status for Review to see open w
 {
   "Id": "bench-levels",
   "Status": "False positive",
-  "Date": "2026-12-28",
+  "Date": "2026-12-30",
   "Reason": "The summary loop uses indices 0 through 2 for both the three-element byLevel array and the three level names.",
-  "Revision": "17415c2735bbcaabfccb619da64a8451c0f15873",
+  "Revision": "78bfd9ee0b3ce5a5977e291ac40d40314713d613",
   "Tool": "MSVC",
   "Check": "C28020",
   "Log": "01-msvc-analyze.log",
@@ -600,7 +599,7 @@ messages, the review ID, date and reason. Filter Status for Review to see open w
     "src/tools/despeckle_compare/SpotSheet.h"
   ],
   "Sites": {
-    "src/tools/despeckle_compare/Bench.cpp:953": "Der Ausdruck \"_Param_(1)<3\" ist bei diesem Aufruf nicht \"True\".: Lines: 940, 941, 942, 943, 942, 943, 942, 945, 946, 947, 948, 949, 950, 948, 949, 950, 948, 953"
+    "src/tools/despeckle_compare/Bench.cpp:956": "Der Ausdruck \"_Param_(1)<3\" ist bei diesem Aufruf nicht \"True\".: Lines: 943, 944, 945, 946, 945, 946, 945, 948, 949, 950, 951, 952, 953, 951, 952, 953, 951, 956"
   }
 }
 ~~~
@@ -1367,12 +1366,193 @@ additional checks does not change the ownership or signal contracts below.
 }
 ~~~
 
+## Implicit moves of export statistics
+
+~~~json
+{
+  "Id": "export-summary-moves",
+  "Status": "False positive",
+  "Date": "2026-12-30",
+  "Reason": "The MSVC map implementation can allocate a sentinel on move. The implicit move constructors of QualitySummary and ExportStatus allow exceptions to propagate, as verified with MSVC and clang-cl. Neither promises a nonthrowing move.",
+  "Revision": "78bfd9ee0b3ce5a5977e291ac40d40314713d613",
+  "Tool": "clang-tidy",
+  "Check": "bugprone-exception-escape",
+  "Log": "02-clang-tidy.log",
+  "Requires": [
+    "# LLVM version 22.1.3"
+  ],
+  "Watch": [
+    "src/core/ExportQuality.h"
+  ],
+  "Sites": {
+    "src/core/ExportQuality.h:51": "an exception may be thrown in function 'QualitySummary' which should not throw exceptions",
+    "src/core/ExportStatus.h:26": "an exception may be thrown in function 'ExportStatus' which should not throw exceptions"
+  }
+}
+~~~
+
+## Implicit moves of report lookups
+
+~~~json
+{
+  "Id": "report-lookup-move",
+  "Status": "False positive",
+  "Date": "2026-12-30",
+  "Reason": "The implicit move constructor inherits the potentially throwing move of the MSVC maps. The allocation path can propagate and does not cross a noexcept boundary.",
+  "Revision": "78bfd9ee0b3ce5a5977e291ac40d40314713d613",
+  "Tool": "clang-tidy",
+  "Check": "bugprone-exception-escape",
+  "Log": "02-clang-tidy.log",
+  "Requires": [
+    "# LLVM version 22.1.3"
+  ],
+  "Sites": {
+    "src/core/RunReportWriter.cpp:165": "an exception may be thrown in function 'ReportLookups' which should not throw exceptions"
+  }
+}
+~~~
+
+## Implicit moves of output cache keys
+
+~~~json
+{
+  "Id": "output-cache-moves",
+  "Status": "False positive",
+  "Date": "2026-12-30",
+  "Reason": "ZoneSet copies its list when moved. That operation can allocate, so the implicit moves of Key and its containing Entry are potentially throwing. Neither move has a noexcept contract.",
+  "Revision": "78bfd9ee0b3ce5a5977e291ac40d40314713d613",
+  "Tool": "clang-tidy",
+  "Check": "bugprone-exception-escape",
+  "Log": "02-clang-tidy.log",
+  "Requires": [
+    "# LLVM version 22.1.3"
+  ],
+  "Watch": [
+    "src/core/zones/ZoneSet.h"
+  ],
+  "Sites": {
+    "src/core/filters/output/OutputImageCache.h:60": "an exception may be thrown in function 'Key' which should not throw exceptions",
+    "src/core/filters/output/OutputImageCache.h:202": "an exception may be thrown in function 'Entry' which should not throw exceptions"
+  }
+}
+~~~
+
+## Exceptions in the binarization viewer test
+
+~~~json
+{
+  "Id": "viewer-test-exceptions",
+  "Status": "False positive",
+  "Date": "2026-12-30",
+  "Reason": "The reported allocation occurs in the test called inside the try block. The std::exception handler catches bad_array_new_length and the final catch handles all remaining exceptions from the test.",
+  "Revision": "78bfd9ee0b3ce5a5977e291ac40d40314713d613",
+  "Tool": "clang-tidy",
+  "Check": "bugprone-exception-escape",
+  "Log": "02-clang-tidy.log",
+  "Requires": [
+    "# LLVM version 22.1.3"
+  ],
+  "Sites": {
+    "src/tools/binarization_compare/TestViewer.cpp:77": "an exception may be thrown in function 'main' which should not throw exceptions"
+  }
+}
+~~~
+
+## Interaction handler removal
+
+~~~json
+{
+  "Id": "interaction-unlink",
+  "Status": "Accepted",
+  "Date": "2026-12-30",
+  "Reason": "The wrapper deliberately hides the intrusive hook operation. It notifies active traversal cursors and clears the parent before calling Hook::unlink. Calling the base method directly would skip those steps.",
+  "Revision": "78bfd9ee0b3ce5a5977e291ac40d40314713d613",
+  "Tool": "clang-tidy",
+  "Check": "bugprone-derived-method-shadowing-base-method",
+  "Log": "02-clang-tidy.log",
+  "Requires": [
+    "# LLVM version 22.1.3"
+  ],
+  "Watch": [
+    "src/core/gui/interaction/InteractionHandler.cpp"
+  ],
+  "Sites": {
+    "src/core/gui/interaction/InteractionHandler.h:31": "'InteractionHandler::unlink' shadows method with the same name in class 'generic_hook<boost::intrusive::CircularListAlgorithms, boost::intrusive::list_node_traits<void *>, boost::intrusive::dft_tag, boost::intrusive::auto_unlink, boost::intrusive::ListBaseHookId>'"
+  }
+}
+~~~
+
+## Rejected curves during distortion estimation
+
+~~~json
+{
+  "Id": "rejected-curve",
+  "Status": "Accepted",
+  "Date": "2026-12-30",
+  "Reason": "BadCurve rejects one unusable polyline. The loop retains the other curves and checks for an empty result before fitting a model.",
+  "Revision": "78bfd9ee0b3ce5a5977e291ac40d40314713d613",
+  "Tool": "clang-tidy",
+  "Check": "bugprone-empty-catch",
+  "Log": "02-clang-tidy.log",
+  "Requires": [
+    "# LLVM version 22.1.3"
+  ],
+  "Sites": {
+    "src/dewarping/DistortionModelBuilder.cpp:132": "empty catch statements hide issues; to handle exceptions appropriately, consider re-throwing, handling, or avoiding catch altogether"
+  }
+}
+~~~
+
+## Rejected distortion model candidates
+
+~~~json
+{
+  "Id": "rejected-model",
+  "Status": "Accepted",
+  "Date": "2026-12-30",
+  "Reason": "A degenerate candidate can make the dewarper equations unsolvable. The previous best model remains intact because the score and both curves are committed only after evaluation.",
+  "Revision": "78bfd9ee0b3ce5a5977e291ac40d40314713d613",
+  "Tool": "clang-tidy",
+  "Check": "bugprone-empty-catch",
+  "Log": "02-clang-tidy.log",
+  "Requires": [
+    "# LLVM version 22.1.3"
+  ],
+  "Watch": [
+    "src/dewarping/CylindricalSurfaceDewarper.h"
+  ],
+  "Sites": {
+    "src/dewarping/DistortionModelBuilder.cpp:449": "empty catch statements hide issues; to handle exceptions appropriately, consider re-throwing, handling, or avoiding catch altogether"
+  }
+}
+~~~
+
+## Unusable models in the dewarping comparison
+
+~~~json
+{
+  "Id": "comparison-model-failure",
+  "Status": "Accepted",
+  "Date": "2026-12-30",
+  "Reason": "An unsolvable model counts as a page without a usable result. The measurement retains its baseline and sets hasModel only after computing the corrected errors.",
+  "Revision": "78bfd9ee0b3ce5a5977e291ac40d40314713d613",
+  "Tool": "clang-tidy",
+  "Check": "bugprone-empty-catch",
+  "Log": "02-clang-tidy.log",
+  "Requires": [
+    "# LLVM version 22.1.3"
+  ],
+  "Watch": [
+    "src/dewarping/CylindricalSurfaceDewarper.h"
+  ],
+  "Sites": {
+    "src/tools/dewarp_compare/main.cpp:440": "empty catch statements hide issues; to handle exceptions appropriately, consider re-throwing, handling, or avoiding catch altogether"
+  }
+}
+~~~
+
 ## Diagnostics that still need manual review
 
 * GCC `-Wnull-dereference` at ImageId.h:35 and PageId.h:37 includes hash
   paths that end inside Boost. The trace cannot identify every application
   caller, so the validity of all inputs remains open.
-* MSVC C6001 at ProjectIdReader.h:55 reports an uninitialized ID. Both resolvers
-  return IDs by value and the reader checks the result before visiting it.
-  The diagnostic includes machine-specific paths and a line trace. Keep it
-  visible until the merger can compare that trace across installations.
