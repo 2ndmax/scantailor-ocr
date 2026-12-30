@@ -549,8 +549,10 @@ void TestUxQt::testZoneInteractionsFixes() {
     closingView->rootInteractionHandler().makeLastFollower(*handler);
     QSignalSpy destroyed(handler, &QObject::destroyed);
     auto* popup = closingView->findChild<QMenu*>();
-    QVERIFY(popup && !popup->actions().isEmpty());
-    popup->actions().first()->trigger();
+    QVERIFY(popup);
+    const auto actions = popup->actions();
+    QVERIFY(!actions.isEmpty());
+    actions.first()->trigger();
     QVERIFY(!state.captured());
     closingView.reset();
     QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
