@@ -5,6 +5,8 @@
 
 #include <AreaSampler.h>
 #include <BadAllocIfNull.h>
+#include <BinaryImage.h>
+#include <BitOps.h>
 #include <ColorMixer.h>
 #include <GrayImage.h>
 #include <ParallelFor.h>
@@ -12,7 +14,9 @@
 #include <QDebug>
 #include <algorithm>
 #include <array>
+#include <cassert>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <stdexcept>
 
@@ -32,16 +36,16 @@ struct ColumnGeneratrix {
   HomographicTransform<1, float> homog{Vec4f(1.0f, 0.0f, 0.0f, 1.0f)};
 };
 
-template <typename ColorMixer, typename PixelType>
-inline PixelType sampleDewarpedCell(const PixelType* const srcData,
-                                    const qsizetype srcStride,
-                                    const int sw,
-                                    const int sh,
-                                    const PixelType bgColor,
-                                    const Vec2f& topLeft,
-                                    const Vec2f& topRight,
-                                    const Vec2f& bottomLeft,
-                                    const Vec2f& bottomRight) {
+inline bool calcDewarpedCellBounds(const int sw,
+                                   const int sh,
+                                   const Vec2f& topLeft,
+                                   const Vec2f& topRight,
+                                   const Vec2f& bottomLeft,
+                                   const Vec2f& bottomRight,
+                                   int& left,
+                                   int& top,
+                                   int& right,
+                                   int& bottom) {
   // Take a mid-point of each edge, pre-multiply by 32. 16 comes from 32 * 0.5.
   const Vec2f quad[4] = {
       16.0f * (topLeft + topRight),
@@ -75,18 +79,261 @@ inline PixelType sampleDewarpedCell(const PixelType* const srcData,
                                     && (fSrc32Right <= 32.0f * (float(sw) + 10000.f));
   if (!withinOverflowLimits) {
     // This helps to prevent integer overflows.
-    return bgColor;
+    return false;
   }
 
   // Round outwards so narrow cells retain their coverage.
-  const int left = static_cast<int>(std::floor(fSrc32Left));
-  const int right = static_cast<int>(std::ceil(fSrc32Right));
-  const int top = static_cast<int>(std::floor(fSrc32Top));
-  const int bottom = static_cast<int>(std::ceil(fSrc32Bottom));
-  return right > left && bottom > top
+  left = static_cast<int>(std::floor(fSrc32Left));
+  right = static_cast<int>(std::ceil(fSrc32Right));
+  top = static_cast<int>(std::floor(fSrc32Top));
+  bottom = static_cast<int>(std::ceil(fSrc32Bottom));
+  return right > left && bottom > top;
+}
+
+template <typename ColorMixer, typename PixelType>
+inline PixelType sampleDewarpedCell(const PixelType* const srcData,
+                                    const qsizetype srcStride,
+                                    const int sw,
+                                    const int sh,
+                                    const PixelType bgColor,
+                                    const Vec2f& topLeft,
+                                    const Vec2f& topRight,
+                                    const Vec2f& bottomLeft,
+                                    const Vec2f& bottomRight) {
+  int left = 0;
+  int top = 0;
+  int right = 0;
+  int bottom = 0;
+  return calcDewarpedCellBounds(sw, sh, topLeft, topRight, bottomLeft, bottomRight, left, top, right, bottom)
              ? sampleArea<ColorMixer>(srcData, srcStride, sw, sh, left, top, right, bottom, bgColor)
              : bgColor;
 }
+
+inline uint64_t countBlackInRowRange(const uint32_t* const row, const int xFirst, const int xLast) {
+  const int wFirst = xFirst >> 5;
+  const int wLast = xLast >> 5;
+  const uint32_t firstMask = ~uint32_t(0) >> (xFirst & 31);
+  const uint32_t lastMask = ~uint32_t(0) << (31 - (xLast & 31));
+  if (wFirst == wLast) {
+    return static_cast<uint64_t>(countNonZeroBits(row[wFirst] & firstMask & lastMask));
+  }
+  uint64_t black = static_cast<uint64_t>(countNonZeroBits(row[wFirst] & firstMask));
+  for (int w = wFirst + 1; w < wLast; ++w) {
+    black += static_cast<uint64_t>(countNonZeroBits(row[w]));
+  }
+  black += static_cast<uint64_t>(countNonZeroBits(row[wLast] & lastMask));
+  return black;
+}
+
+inline bool sampleBinaryAreaIsBlack(const uint32_t* const srcData,
+                                    const int srcWpl,
+                                    const int sw,
+                                    const int sh,
+                                    int src32Left,
+                                    int src32Top,
+                                    int src32Right,
+                                    int src32Bottom,
+                                    const bool bgIsBlack) {
+  const uint64_t footprint = static_cast<uint64_t>(src32Right - src32Left) * (src32Bottom - src32Top);
+  int srcLeft = src32Left >> 5;
+  int srcRight = (src32Right - 1) >> 5;  // inclusive
+  int srcTop = src32Top >> 5;
+  int srcBottom = (src32Bottom - 1) >> 5;  // inclusive
+  assert(srcBottom >= srcTop);
+  assert(srcRight >= srcLeft);
+
+  if ((srcBottom < 0) || (srcRight < 0) || (srcLeft >= sw) || (srcTop >= sh)) {
+    return bgIsBlack;
+  }
+
+  if (srcTop < 0) {
+    srcTop = src32Top = 0;
+  }
+  if (srcBottom >= sh) {
+    srcBottom = sh - 1;
+    src32Bottom = sh << 5;
+  }
+  if (srcLeft < 0) {
+    srcLeft = src32Left = 0;
+  }
+  if (srcRight >= sw) {
+    srcRight = sw - 1;
+    src32Right = sw << 5;
+  }
+
+  const uint64_t width = static_cast<uint64_t>(src32Right - src32Left);
+  const uint64_t height = static_cast<uint64_t>(src32Bottom - src32Top);
+  const uint64_t srcArea = width * height;
+  assert(srcArea > 0 && srcArea <= footprint);
+  const uint64_t backgroundArea = footprint - srcArea;
+
+  const auto isBlack
+      = [](const uint32_t* const row, const int x) -> bool { return ((row[x >> 5] >> (31 - (x & 31))) & 1u) != 0u; };
+
+  const uint32_t* srcLine = srcData + static_cast<std::ptrdiff_t>(srcTop) * srcWpl;
+  if ((srcTop == srcBottom) && (srcLeft == srcRight) && (backgroundArea == 0)) {
+    return isBlack(srcLine, srcLeft);
+  }
+
+  // Fast uniform check when the clipped horizontal span fits in a single 32-bit word (~97% of near-1:1 pixels).
+  if ((backgroundArea == 0) && ((srcLeft >> 5) == (srcRight >> 5)) && (srcBottom - srcTop <= 3)) {
+    const int wordIdx = srcLeft >> 5;
+    const uint32_t spanMask = (~uint32_t(0) >> (srcLeft & 31)) & (~uint32_t(0) << (31 - (srcRight & 31)));
+    uint32_t orBits = 0;
+    uint32_t andBits = spanMask;
+    for (int y = srcTop; y <= srcBottom; ++y) {
+      const uint32_t bits = srcData[static_cast<std::ptrdiff_t>(y) * srcWpl + wordIdx] & spanMask;
+      orBits |= bits;
+      andBits &= bits;
+    }
+    if (orBits == 0u) {
+      return false;
+    }
+    if (andBits == spanMask) {
+      return true;
+    }
+  }
+
+  // Matches sampleArea<GrayColorMixer<uint64_t>> followed by BinaryImage threshold 128 exactly:
+  // (whiteArea * 255 + (footprint >> 1)) / footprint < 128.
+  const uint64_t whiteThreshold = footprint * 128u;
+  const uint64_t halfFootprint = footprint >> 1;
+  uint64_t whiteArea = bgIsBlack ? 0 : backgroundArea;
+
+  const uint64_t leftWeight = static_cast<uint64_t>(32 - (src32Left & 31));
+  const uint64_t rightWeight = static_cast<uint64_t>(src32Right - (srcRight << 5));
+  const auto addRow = [&](const uint64_t rowHeight) {
+    if (srcLeft == srcRight) {
+      if (!isBlack(srcLine, srcLeft)) {
+        whiteArea += width * rowHeight;
+      }
+      return;
+    }
+    if (!isBlack(srcLine, srcLeft)) {
+      whiteArea += leftWeight * rowHeight;
+    }
+    if (srcLeft + 1 < srcRight) {
+      const uint64_t interiorCount = static_cast<uint64_t>(srcRight - srcLeft - 1);
+      const uint64_t blackCount = countBlackInRowRange(srcLine, srcLeft + 1, srcRight - 1);
+      whiteArea += (interiorCount - blackCount) * (32u * rowHeight);
+    }
+    if (!isBlack(srcLine, srcRight)) {
+      whiteArea += rightWeight * rowHeight;
+    }
+  };
+
+  if (srcTop == srcBottom) {
+    addRow(height);
+  } else {
+    addRow(static_cast<uint64_t>(32 - (src32Top & 31)));
+    for (int y = srcTop + 1; y < srcBottom; ++y) {
+      srcLine += srcWpl;
+      addRow(32);
+    }
+    srcLine += srcWpl;
+    addRow(static_cast<uint64_t>(src32Bottom - (srcBottom << 5)));
+  }
+
+  return (whiteArea * 255u + halfFootprint) < whiteThreshold;
+}
+
+inline bool sampleDewarpedBinaryCellIsBlack(const uint32_t* const srcData,
+                                            const int srcWpl,
+                                            const int sw,
+                                            const int sh,
+                                            const bool bgIsBlack,
+                                            const Vec2f& topLeft,
+                                            const Vec2f& topRight,
+                                            const Vec2f& bottomLeft,
+                                            const Vec2f& bottomRight) {
+  int left = 0;
+  int top = 0;
+  int right = 0;
+  int bottom = 0;
+  return calcDewarpedCellBounds(sw, sh, topLeft, topRight, bottomLeft, bottomRight, left, top, right, bottom)
+             ? sampleBinaryAreaIsBlack(srcData, srcWpl, sw, sh, left, top, right, bottom, bgIsBlack)
+             : bgIsBlack;
+}
+
+void dewarpBinaryImpl(const uint32_t* const srcData,
+                      const QSize srcSize,
+                      const int srcWpl,
+                      uint32_t* const dstData,
+                      const QSize dstSize,
+                      const int dstWpl,
+                      const CylindricalSurfaceDewarper& distortionModel,
+                      const QRectF& modelDomain,
+                      const bool bgIsBlack) {
+  const int sw = srcSize.width();
+  const int sh = srcSize.height();
+  const int dstWidth = dstSize.width();
+  const int dstHeight = dstSize.height();
+  if ((dstWidth <= 0) || (dstHeight <= 0)) {
+    return;
+  }
+
+  const double modelDomainLeft = modelDomain.left();
+  const double modelXScale = 1.0 / (modelDomain.right() - modelDomain.left());
+
+  const auto modelDomainTop = static_cast<float>(modelDomain.top());
+  const auto modelYScale = static_cast<float>(1.0 / (modelDomain.bottom() - modelDomain.top()));
+
+  constexpr int kTileWidth = 32;
+  // Parallelize over 32-bit destination words so every worker writes whole words without races.
+  // Each unit is already 32 pixels wide (matching kTileWidth in dewarpGeneric), so minPerSlice = 1.
+  parallelFor(
+      dstWpl,
+      [&](const int wordBegin, const int wordEnd) {
+        CylindricalSurfaceDewarper::State state;
+        std::array<ColumnGeneratrix, kTileWidth + 1> gens;
+        std::array<Vec2f, kTileWidth + 1> rowA;
+        std::array<Vec2f, kTileWidth + 1> rowB;
+
+        const auto mapColumn = [&](const int dstX) {
+          const double modelX = (dstX - modelDomainLeft) * modelXScale;
+          const CylindricalSurfaceDewarper::Generatrix generatrix(distortionModel.mapGeneratrix(modelX, state));
+          return ColumnGeneratrix{Vec2f(generatrix.imgLine.p1()),
+                                  Vec2f(generatrix.imgLine.p2() - generatrix.imgLine.p1()),
+                                  HomographicTransform<1, float>(generatrix.pln2img.mat())};
+        };
+
+        gens[0] = mapColumn(wordBegin * kTileWidth);
+        for (int wordIdx = wordBegin; wordIdx < wordEnd; ++wordIdx) {
+          const int tileX = wordIdx * kTileWidth;
+          const int tileW = std::min(kTileWidth, dstWidth - tileX);
+          for (int tx = 1; tx <= tileW; ++tx) {
+            gens[tx] = mapColumn(tileX + tx);
+          }
+
+          Vec2f* prevRow = rowA.data();
+          Vec2f* nextRow = rowB.data();
+          const float modelY0 = (0.0f - modelDomainTop) * modelYScale;
+          for (int tx = 0; tx <= tileW; ++tx) {
+            prevRow[tx] = gens[tx].origin + gens[tx].vec * gens[tx].homog(modelY0);
+          }
+
+          uint32_t* dstWord = dstData + wordIdx;
+          for (int dstY = 0; dstY < dstHeight; ++dstY, dstWord += dstWpl) {
+            const float modelY = (float(dstY + 1) - modelDomainTop) * modelYScale;
+            for (int tx = 0; tx <= tileW; ++tx) {
+              nextRow[tx] = gens[tx].origin + gens[tx].vec * gens[tx].homog(modelY);
+            }
+            uint32_t word = 0;
+            for (int tx = 0; tx < tileW; ++tx) {
+              if (sampleDewarpedBinaryCellIsBlack(srcData, srcWpl, sw, sh, bgIsBlack, prevRow[tx], prevRow[tx + 1],
+                                                  nextRow[tx], nextRow[tx + 1])) {
+                word |= (uint32_t(1) << (31 - tx));
+              }
+            }
+            *dstWord = word;
+            std::swap(prevRow, nextRow);
+          }
+
+          gens[0] = gens[tileW];
+        }
+      },
+      1);
+}  // dewarpBinaryImpl
 
 template <typename ColorMixer, typename PixelType>
 void dewarpGeneric(const PixelType* const srcData,
@@ -253,4 +500,21 @@ QImage RasterDewarper::dewarp(const QImage& src,
                      bgColor);
   }
 }  // RasterDewarper::dewarp
+
+BinaryImage RasterDewarper::dewarp(const BinaryImage& src,
+                                   const QSize& dstSize,
+                                   const CylindricalSurfaceDewarper& distortionModel,
+                                   const QRectF& modelDomain,
+                                   const BWColor backgroundColor) {
+  if (modelDomain.isEmpty()) {
+    throw std::invalid_argument("RasterDewarper: modelDomain is empty.");
+  }
+  if (src.isNull() || dstSize.isEmpty()) {
+    return BinaryImage();
+  }
+  BinaryImage dst(dstSize);
+  dewarpBinaryImpl(src.data(), src.size(), src.wordsPerLine(), dst.data(), dstSize, dst.wordsPerLine(), distortionModel,
+                   modelDomain, backgroundColor == BLACK);
+  return dst;
+}  // RasterDewarper::dewarp(BinaryImage)
 }  // namespace dewarping

@@ -173,9 +173,8 @@ OutputImage detail::Processor::processWithDewarping(ZoneSet& pictureZones,
   BinaryImage dewarpingContentAreaMask(m_images.inputGrayImage.size(), BLACK);
   {
     detail::fillMarginsInPlace(dewarpingContentAreaMask, m_geometry.contentAreaInOriginalCs, WHITE);
-    dewarpingContentAreaMask
-        = BinaryImage(dewarp(QTransform(), dewarpingContentAreaMask.toQImage(), m_inputs.xform.transform(),
-                             distortionModel, depthPerception, Qt::white));
+    dewarpingContentAreaMask = dewarp(QTransform(), dewarpingContentAreaMask, m_inputs.xform.transform(),
+                                      distortionModel, depthPerception, WHITE);
   }
   detail::applyAffineTransform(dewarpingContentAreaMask, rotateXform, WHITE);
 
@@ -202,8 +201,7 @@ OutputImage detail::Processor::processWithDewarping(ZoneSet& pictureZones,
           * QTransform().translate(-m_geometry.workingBoundingRect.left(), -m_geometry.workingBoundingRect.top());
     QTransform workingToOutputCs
         = QTransform().translate(m_geometry.workingBoundingRect.left(), m_geometry.workingBoundingRect.top());
-    dewarpedBwMask = BinaryImage(dewarp(origToWorkingCs, warpedBwMask.toQImage(), workingToOutputCs, distortionModel,
-                                        depthPerception, Qt::black));
+    dewarpedBwMask = dewarp(origToWorkingCs, warpedBwMask, workingToOutputCs, distortionModel, depthPerception, BLACK);
     warpedBwMask.release();
     detail::applyAffineTransform(dewarpedBwMask, rotateXform, BLACK);
     detail::fillMarginsInPlace(dewarpedBwMask, dewarpingContentAreaMask, BLACK);
@@ -306,6 +304,21 @@ QImage detail::Processor::dewarp(const QTransform& origToSrc,
     GrayImage out(m_inputs.outRect.size());
     out.fill(0xff);  // white
     return out;
+  }
+  return RasterDewarper::dewarp(src, m_inputs.outRect.size(), dewarper, modelDomain, bgColor);
+}
+
+BinaryImage detail::Processor::dewarp(const QTransform& origToSrc,
+                                      const BinaryImage& src,
+                                      const QTransform& srcToOutput,
+                                      const DistortionModel& distortionModel,
+                                      const DepthPerception& depthPerception,
+                                      const BWColor bgColor) const {
+  const CylindricalSurfaceDewarper dewarper(createDewarper(distortionModel, origToSrc, depthPerception.value()));
+
+  const QRect modelDomain(distortionModel.modelDomain(dewarper, origToSrc * srcToOutput, m_inputs.outRect).toRect());
+  if (modelDomain.isEmpty()) {
+    return BinaryImage(m_inputs.outRect.size(), WHITE);
   }
   return RasterDewarper::dewarp(src, m_inputs.outRect.size(), dewarper, modelDomain, bgColor);
 }

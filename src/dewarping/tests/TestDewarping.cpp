@@ -637,6 +637,74 @@ BOOST_AUTO_TEST_CASE(test_raster_dewarper_handles_collapsed_quad) {
   BOOST_CHECK(result.size() == dstSize);
 }
 
+BOOST_AUTO_TEST_CASE(test_binary_dewarp_matches_grayscale_dewarp) {
+  auto makePattern = [](const int w, const int h, uint32_t seed) {
+    imageproc::BinaryImage img(QSize(w, h), imageproc::WHITE);
+    for (int y = 0; y < h; ++y) {
+      for (int x = 0; x < w; ++x) {
+        seed = seed * 1664525u + 1013904223u;
+        const bool checker = ((x / 7 + y / 5) & 1) != 0;
+        const bool speck = (seed >> 24) < 40u;
+        if (checker != speck) {
+          img.setPixel(x, y, imageproc::BLACK);
+        }
+      }
+    }
+    return img;
+  };
+
+  auto requireEqual = [](const imageproc::BinaryImage& a, const imageproc::BinaryImage& b) {
+    BOOST_REQUIRE(a.size() == b.size());
+    for (int y = 0; y < a.height(); ++y) {
+      for (int x = 0; x < a.width(); ++x) {
+        BOOST_REQUIRE_EQUAL(a.getPixel(x, y), b.getPixel(x, y));
+      }
+    }
+  };
+
+  const struct {
+    QSize srcSize;
+    QSize dstSize;
+    QRectF domain;
+    bool curved;
+  } cases[] = {
+      {QSize(173, 191), QSize(173, 191), QRectF(0, 0, 173, 191), true},
+      {QSize(259, 257), QSize(129, 131), QRectF(0, 0, 129, 131), true},   // downscale
+      {QSize(65, 67), QSize(161, 163), QRectF(0, 0, 161, 163), false},    // upscale
+      {QSize(193, 97), QSize(33, 17), QRectF(-10, -5, 53, 27), true},     // strong reduction + outside border
+      {QSize(31, 33), QSize(32, 33), QRectF(0, 0, 32, 33), false},        // exact word boundary
+      {QSize(20, 20), QSize(4, 4), QRectF(-5e8, -5e8, 1e9, 1e9), false},  // collapsed quad
+  };
+
+  const int savedThreads = ThreadBudget::maxThreads();
+  for (size_t i = 0; i < std::size(cases); ++i) {
+    const auto& tc = cases[i];
+    const imageproc::BinaryImage src = makePattern(tc.srcSize.width(), tc.srcSize.height(), 0xB1A41234u + int(i));
+    const double sw = tc.srcSize.width();
+    const double sh = tc.srcSize.height();
+    const std::vector<QPointF> top
+        = tc.curved ? std::vector<QPointF>{{0, 8}, {sw * 0.5, 0}, {sw, 6}} : std::vector<QPointF>{{0, 0}, {sw, 0}};
+    const std::vector<QPointF> bottom = tc.curved ? std::vector<QPointF>{{0, sh - 6}, {sw * 0.5, sh}, {sw, sh - 9}}
+                                                  : std::vector<QPointF>{{0, sh}, {sw, sh}};
+    const CylindricalSurfaceDewarper dewarper(top, bottom, 2.0);
+
+    for (const imageproc::BWColor bg : {imageproc::BLACK, imageproc::WHITE}) {
+      const QColor qbg = (bg == imageproc::BLACK) ? Qt::black : Qt::white;
+      const imageproc::BinaryImage ref(RasterDewarper::dewarp(src.toQImage(), tc.dstSize, dewarper, tc.domain, qbg));
+
+      ThreadBudget::setMaxThreads(1);
+      const imageproc::BinaryImage out1 = RasterDewarper::dewarp(src, tc.dstSize, dewarper, tc.domain, bg);
+      ThreadBudget::setMaxThreads(4);
+      const imageproc::BinaryImage out4 = RasterDewarper::dewarp(src, tc.dstSize, dewarper, tc.domain, bg);
+      ThreadBudget::setMaxThreads(savedThreads);
+
+      requireEqual(ref, out1);
+      requireEqual(ref, out4);
+    }
+  }
+  ThreadBudget::setMaxThreads(savedThreads);
+}
+
 BOOST_AUTO_TEST_CASE(test_model_domain_returns_empty_for_non_positive_or_nan_arc_length) {
   DistortionModel model;
   model.setTopCurve(Curve(std::vector<QPointF>{{0, 0}, {1500, 0}}));

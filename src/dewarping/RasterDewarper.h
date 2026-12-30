@@ -4,10 +4,16 @@
 #ifndef SCANTAILOR_DEWARPING_RASTERDEWARPER_H_
 #define SCANTAILOR_DEWARPING_RASTERDEWARPER_H_
 
+#include <BWColor.h>
+
 class QImage;
 class QSize;
 class QRectF;
 class QColor;
+
+namespace imageproc {
+class BinaryImage;
+}
 
 namespace dewarping {
 class CylindricalSurfaceDewarper;
@@ -19,6 +25,12 @@ class RasterDewarper {
                        const CylindricalSurfaceDewarper& distortionModel,
                        const QRectF& modelDomain,
                        const QColor& backgroundColor);
+
+  static imageproc::BinaryImage dewarp(const imageproc::BinaryImage& src,
+                                       const QSize& dstSize,
+                                       const CylindricalSurfaceDewarper& distortionModel,
+                                       const QRectF& modelDomain,
+                                       imageproc::BWColor backgroundColor);
 };
 }  // namespace dewarping
 #endif

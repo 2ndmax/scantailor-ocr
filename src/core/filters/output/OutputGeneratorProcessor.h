@@ -134,6 +134,13 @@ class Processor {
                 const DepthPerception& depthPerception,
                 const QColor& bgColor) const;
 
+  BinaryImage dewarp(const QTransform& origToSrc,
+                     const BinaryImage& src,
+                     const QTransform& srcToOutput,
+                     const DistortionModel& distortionModel,
+                     const DepthPerception& depthPerception,
+                     imageproc::BWColor bgColor) const;
+
   /**
    * Measures the letter widths on the dewarped page. If they differ enough,
    * stores a width correction in the distortion model and dewarps src again.
