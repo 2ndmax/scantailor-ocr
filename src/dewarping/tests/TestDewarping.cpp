@@ -18,6 +18,7 @@
 #include <SEDM.h>
 #include <TaskStatus.h>
 #include <TextLineTracer.h>
+#include <ThreadBudget.h>
 #include <TopBottomEdgeTracer.h>
 #include <TowardsLineTracer.h>
 #include <WidthCorrection.h>
@@ -1076,6 +1077,42 @@ BOOST_AUTO_TEST_CASE(test_dewarp_grayscale8_matches_indexed_grayscale) {
   BOOST_CHECK(outGray8.format() == QImage::Format_Indexed8);
   BOOST_TEST(outGray8.isGrayscale());
   BOOST_CHECK(outGray8 == outIndexed);
+}
+
+BOOST_AUTO_TEST_CASE(test_raster_dewarper_matches_across_thread_counts) {
+  const QSize size(193, 127);
+  QImage gray(size, QImage::Format_Grayscale8);
+  QImage rgb(size, QImage::Format_RGB32);
+  QImage argb(size, QImage::Format_ARGB32);
+  for (int y = 0; y < size.height(); ++y) {
+    auto* gLine = gray.scanLine(y);
+    auto* rLine = reinterpret_cast<QRgb*>(rgb.scanLine(y));
+    auto* aLine = reinterpret_cast<QRgb*>(argb.scanLine(y));
+    for (int x = 0; x < size.width(); ++x) {
+      const int g = (x * 7 + y * 13 + (x ^ y) * 5) & 0xff;
+      gLine[x] = static_cast<uint8_t>(g);
+      rLine[x] = qRgb(g, (x * 11) & 0xff, (y * 17) & 0xff);
+      aLine[x] = qRgba(g, (x * 11) & 0xff, (y * 17) & 0xff, ((x + y) * 9) & 0xff);
+    }
+  }
+
+  const std::vector<QPointF> top{{4, 6}, {96, 18}, {188, 4}};
+  const std::vector<QPointF> bottom{{2, 118}, {96, 108}, {190, 120}};
+  const CylindricalSurfaceDewarper dewarper(top, bottom, 2.0);
+  const QRectF modelDomain(0, 0, size.width(), size.height());
+  const QColor bg(240, 235, 220, 200);
+  const int savedThreads = ThreadBudget::maxThreads();
+  const int multiThreads = std::min(4, ThreadBudget::availableThreads());
+
+  for (const QImage& src : {gray, rgb, argb}) {
+    ThreadBudget::setMaxThreads(1);
+    const QImage single = RasterDewarper::dewarp(src, size, dewarper, modelDomain, bg);
+    ThreadBudget::setMaxThreads(multiThreads);
+    const QImage multi = RasterDewarper::dewarp(src, size, dewarper, modelDomain, bg);
+    ThreadBudget::setMaxThreads(savedThreads);
+    BOOST_REQUIRE(single.size() == size);
+    BOOST_CHECK(single == multi);
+  }
 }
 
 BOOST_AUTO_TEST_SUITE_END()
