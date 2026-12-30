@@ -9,6 +9,7 @@
 
 #include <QDir>
 #include <QFile>
+#include <QScopeGuard>
 #include <QSet>
 #include <QTemporaryDir>
 #include <boost/test/unit_test.hpp>
@@ -36,17 +37,12 @@ BOOST_AUTO_TEST_CASE(test_new_project_is_named_like_its_folder) {
 }
 
 BOOST_AUTO_TEST_CASE(test_relative_input_dir_resolves_folder_name) {
-  struct CurrentDirGuard {
-    CurrentDirGuard() : m_previous(QDir::currentPath()) {}
-    ~CurrentDirGuard() { QDir::setCurrent(m_previous); }
-    QString m_previous;
-  };
   const QTemporaryDir dir;
   BOOST_REQUIRE(dir.isValid());
   const QString sub = dir.filePath("mybook/sub");
   BOOST_REQUIRE(QDir().mkpath(sub));
 
-  const CurrentDirGuard guard;
+  const auto guard = qScopeGuard([previous = QDir::currentPath()] { QDir::setCurrent(previous); });
   BOOST_REQUIRE(QDir::setCurrent(sub));
   BOOST_CHECK(project_files::defaultProjectFile(".") == "sub.ScanTailor");
   BOOST_CHECK(project_files::defaultProjectFile("..") == "../mybook.ScanTailor");

@@ -16,6 +16,8 @@ namespace Tests {
 namespace {
 // Points the temporary folder of the process to \p path for as long as the object lives.
 class TempFolderOverride {
+  Q_DISABLE_COPY(TempFolderOverride)
+
  public:
   explicit TempFolderOverride(const QString& path) {
     for (const char* name : {"TMP", "TEMP", "TMPDIR"}) {

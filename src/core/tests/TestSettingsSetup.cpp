@@ -8,6 +8,7 @@
 
 #include <QDir>
 #include <QFile>
+#include <QScopeGuard>
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QVariant>
@@ -51,21 +52,15 @@ BOOST_AUTO_TEST_CASE(test_thread_budget_initializes_from_existing_settings) {
   const bool hadKey = raw.contains(QStringLiteral("settings/batch_processing_threads"));
   const QVariant prevValue = raw.value(QStringLiteral("settings/batch_processing_threads"));
   const int prevMaxThreads = ThreadBudget::maxThreads();
-  struct Restore {
-    bool hadKey;
-    QVariant prevValue;
-    int prevMaxThreads;
-    ~Restore() {
-      QSettings r;
-      if (hadKey) {
-        r.setValue(QStringLiteral("settings/batch_processing_threads"), prevValue);
-      } else {
-        r.remove(QStringLiteral("settings/batch_processing_threads"));
-      }
-      r.sync();
-      ThreadBudget::setMaxThreads(prevMaxThreads);
+  const auto restore = qScopeGuard([&] {
+    if (hadKey) {
+      raw.setValue(QStringLiteral("settings/batch_processing_threads"), prevValue);
+    } else {
+      raw.remove(QStringLiteral("settings/batch_processing_threads"));
     }
-  } restore{hadKey, prevValue, prevMaxThreads};
+    raw.sync();
+    ThreadBudget::setMaxThreads(prevMaxThreads);
+  });
 
   const int expected = (ThreadBudget::availableThreads() >= 2) ? 2 : 1;
   raw.setValue(QStringLiteral("settings/batch_processing_threads"), expected);

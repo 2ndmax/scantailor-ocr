@@ -10,6 +10,7 @@
 #include <QFile>
 #include <QJsonObject>
 #include <QProcess>
+#include <QScopeGuard>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTimer>
@@ -24,6 +25,8 @@
 namespace {
 /** Points TESSDATA_PREFIX to a folder for the lifetime of the object. */
 class TessdataPrefix {
+  Q_DISABLE_COPY(TessdataPrefix)
+
  public:
   explicit TessdataPrefix(const QString& dir)
       : m_old(qgetenv("TESSDATA_PREFIX")), m_hadOld(qEnvironmentVariableIsSet("TESSDATA_PREFIX")) {
@@ -73,14 +76,9 @@ class TestUserDir {
 BOOST_AUTO_TEST_SUITE(OcrLanguagesTestSuite)
 
 BOOST_AUTO_TEST_CASE(test_default_user_dir_ends_with_tessdata) {
-  struct TestModeGuard {
-    explicit TestModeGuard(const bool enabled) : wasEnabled(QStandardPaths::isTestModeEnabled()) {
-      QStandardPaths::setTestModeEnabled(enabled);
-    }
-    ~TestModeGuard() { QStandardPaths::setTestModeEnabled(wasEnabled); }
-    bool wasEnabled;
-  };
-  const TestModeGuard guard(true);
+  const bool wasEnabled = QStandardPaths::isTestModeEnabled();
+  const auto guard = qScopeGuard([wasEnabled] { QStandardPaths::setTestModeEnabled(wasEnabled); });
+  QStandardPaths::setTestModeEnabled(true);
   OcrLanguages::setUserDirOverride(QString());
   const QString defaultDir = OcrLanguages::userDir();
   BOOST_CHECK(!defaultDir.isEmpty());
