@@ -66,6 +66,39 @@ try {
     Check-Report $lines 'Accepted' -Count 4
     Set-Content "$root\08-ubsan-tools.log" ($lines -replace 'Compiler: test','Compiler: changed')
     Check-Report $lines 'Review' -Count 4
+
+    # A GCC header warning is reviewed only for the recorded chain of inlined callers.
+    $wsl = ($root.Replace('\','/') -replace '^([A-Za-z]):/', '/mnt/$1/')
+    $rule.Tool = 'GCC'
+    $rule.Check = '-Wnull-dereference'
+    $rule.Log = '12-gcc-warnings.log'
+    $rule.Requires = @('# Compiler: test')
+    $rule.Remove('Watch')
+    $rule.Sites = @{'src/extra.h:1' = 'potential null pointer dereference'}
+    $rule.Callers = @('src/probe.cpp:4:2 > src/probe.cpp:7:8')
+    Write-Rule
+    $frame = "    inlined from 'read' at $wsl/src/probe.cpp:4:2,"
+    $caller = "    inlined from 'run' at $wsl/src/probe.cpp:7:8:"
+    $warning = "${wsl}/src/extra.h:1:3: warning: potential null pointer dereference [-Wnull-dereference]"
+    function Check-Callers([string[]]$Body, $Expected) {
+        Set-Content "$root\12-gcc-warnings.log" (@("# Commit: $rev", '# Working tree: ', '# Compiler: test') +
+            $Body + '# End: done')
+        & "$analysis\support\merge-findings.ps1" -AnalysisDir $root -Yes *> $null
+        $rows = @(Import-Csv "$root\findings.csv" -Delimiter ';' | Where-Object Tool -eq GCC)
+        if ($rows.Count -ne 1 -or $rows[0].Status -ne $Expected) { throw "GCC expected $Expected" }
+        return $rows[0].Callers
+    }
+    $trace = @($frame, $caller, $warning)
+    if ((Check-Callers $trace 'Accepted') -ne $rule.Callers[0]) { throw 'Caller path missing in CSV' }
+    if (!(Select-String -Quiet -SimpleMatch 'src/probe.cpp:7:8' "$root\findings.md")) { throw 'Caller missing in Markdown' }
+    $mixed = Check-Callers ($trace + @($frame.Replace(':4:', ':5:'), $caller, $warning)) 'Review'
+    if ($mixed -notmatch 'probe.cpp:5:2') { throw 'New path hidden by earlier occurrence' }
+    $null = Check-Callers ($trace + $warning) 'Review'
+    $null = Check-Callers @($frame, $warning) 'Review'
+    $null = Check-Callers (@('    inlined from unknown location,') + $trace) 'Review'
+    $null = Check-Callers @($frame, $caller, 'unrelated output', $warning) 'Review'
+    Set-Content $file '// caller changed'
+    $null = Check-Callers $trace 'Review'
 } finally {
     if ((Resolve-Path -LiteralPath $root).Path -eq $root) { Remove-Item -LiteralPath $root -Recurse -Force }
 }

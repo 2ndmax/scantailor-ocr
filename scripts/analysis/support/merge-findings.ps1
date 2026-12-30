@@ -168,13 +168,14 @@ function Get-RelPath([string] $path) {
   return "(extern) " + ($p -replace '\\', '/')
 }
 
-function Add-Finding($tool, $run, $check, $file, $line, $msg, $logName) {
+function Add-Finding($tool, $run, $check, $file, $line, $msg, $logName, [string]$callerPath = '') {
   $rel = Get-RelPath $file
   $key = "$tool|$check|$($rel.ToLowerInvariant())|$line"
   if (-not $findings.ContainsKey($key)) {
     $findings[$key] = [pscustomobject]@{
       Tool = $tool; Runs = New-Object System.Collections.Generic.SortedSet[string]
       Check = $check; File = $rel; Line = [int]$line; Message = $msg.Trim(); Count = 0; Review = $null
+      Callers = @()
     }
     $order.Add($key)
   }
@@ -182,6 +183,10 @@ function Add-Finding($tool, $run, $check, $file, $line, $msg, $logName) {
   [void]$f.Runs.Add($run)
   # Every occurrence must match, even if a different diagnostic has the same merge key.
   $review = $reviews["$tool|$check|$($rel):$line"]
+  if ($callerPath -and $callerPath -cnotin $f.Callers) { $f.Callers += $callerPath }
+  if ($review -and ($review.Rule.Callers -or $callerPath) -and $callerPath -cnotin $review.Rule.Callers) {
+    $review = $null
+  }
   if ($review -and $review.Rule.Log -ccontains $logName -and
       $review.Messages -ccontains (Get-ReviewMessage $tool $msg.Trim())) {
     if (!$f.Count) { $f.Review = $review.Rule }
@@ -228,8 +233,31 @@ foreach ($run in @(@('clang-tidy', '02', '02-clang-tidy.log'), @('clang-cl', '07
 $reGcc = '^(?<file>/.+?):(?<line>\d+):\d+:\s+warning:\s+(?<msg>.*?)\s+\[(?<check>-W[^\]=]+)=?\]\s*$'
 foreach ($src in @(@('12', '12-gcc-warnings.log'), @('12', '12-gcc-sanitizers-build.log'),
                    @('13', '13-tsan-build.log'), @('15', '15-valgrind-build.log'), @('17', '17-assertions-build.log'))) {
+  $frames = @()
+  $complete = $false
   foreach ($l in Read-Lines $src[1]) {
-    if ($l -match $reGcc) { Add-Finding 'GCC' $src[0] $Matches.check $Matches.file $Matches.line $Matches.msg $src[1] }
+    if ($l -match '^\s+inlined from ') {
+      if ($complete) { $frames = @() }
+      if ($l -notmatch ' at (?<file>/.+?):(?<pos>\d+:\d+)(?<end>[,:])\s*$') {
+        $frames += 'Incomplete trace'
+        $complete = $false
+        continue
+      }
+      $frames += "$(Get-RelPath $Matches.file):$($Matches.pos)"
+      $complete = $Matches.end -eq ':'
+      continue
+    }
+    if ($l -match $reGcc) {
+      $chain = ''
+      if ($Matches.check -eq '-Wnull-dereference') {
+        if ($complete) { $chain = $frames -join ' > ' }
+        elseif ($frames.Count) { $chain = 'Incomplete trace' }
+        elseif ($Matches.file.EndsWith('.h')) { $chain = 'No inline trace' }
+      }
+      Add-Finding 'GCC' $src[0] $Matches.check $Matches.file $Matches.line $Matches.msg $src[1] $chain
+    }
+    $frames = @()
+    $complete = $false
   }
 }
 foreach ($l in Read-Lines '17-assertions-tests.log') {
@@ -420,6 +448,7 @@ $all = foreach ($k in $order) {
   [pscustomobject]@{
     Tool = $f.Tool; Runs = ($f.Runs -join ','); Check = $f.Check; File = $f.File
     Line = $f.Line; Count = $f.Count; Message = $f.Message
+    Callers = $f.Callers -join ' | '
     Bulk = ($BulkChecks -contains $f.Check)
     Status = if ($f.Review) { $f.Review.Status } else { 'Review' }
     ReviewId = $f.Review.Id; ReviewedOn = $f.Review.Date; Reason = $f.Review.Reason
@@ -429,7 +458,7 @@ $all = @($all | Sort-Object File, Line, Tool, Check)
 
 # --- findings.csv
 $csvPath = Join-Path $AnalysisDir 'findings.csv'
-$all | Select-Object Tool, Runs, Check, File, Line, Count, Bulk, Message, Status, ReviewId, ReviewedOn, Reason |
+$all | Select-Object Tool, Runs, Check, File, Line, Count, Bulk, Message, Status, ReviewId, ReviewedOn, Reason, Callers |
   ConvertTo-Csv -Delimiter ';' -NoTypeInformation |
   ForEach-Object -Begin { $sb = New-Object Text.StringBuilder } -Process { [void]$sb.AppendLine($_) } -End {
     [IO.File]::WriteAllText($csvPath, $sb.ToString(), (New-Object Text.UTF8Encoding $true)) }
@@ -507,6 +536,21 @@ if (Test-Path -LiteralPath $covLogPath) {
       [void]$md.AppendLine("**Code coverage (Run 16, ``16-coverage.log``):** $summary HTML: ``16-coverage-html/index.html``.")
       [void]$md.AppendLine()
     }
+  }
+}
+$traced = @($all | Where-Object Callers)
+if ($traced.Count) {
+  [void]$md.AppendLine('## GCC null warnings with inlined callers')
+  [void]$md.AppendLine()
+  [void]$md.AppendLine('Paths follow GCC order, from the immediate caller outwards. Each location includes line and column.')
+  [void]$md.AppendLine()
+  foreach ($f in $traced) {
+    [void]$md.AppendLine("### $($f.File):$($f.Line) ($($f.Status))")
+    [void]$md.AppendLine()
+    foreach ($chain in ($f.Callers -split ' \| ')) {
+      [void]$md.AppendLine("- ``$chain``")
+    }
+    [void]$md.AppendLine()
   }
 }
 [void]$md.AppendLine('## Requiring review by tool and check')

@@ -467,6 +467,13 @@ Reads the output of the runs (all that exist) and writes the distinct findings t
 `findings.csv` (all of them) and `findings.md` (review decisions followed by open findings
 by tool, file and line). The [review catalog](reviewed-findings.md) records false positives
 and accepted findings. Filter the CSV by `Status` to see which entries need review.
+
+For GCC `-Wnull-dereference`, the Markdown report and the CSV `Callers` column
+show inlined locations from the immediate caller outwards. A `>` separates
+frames and a `|` separates distinct paths in the CSV. For a decision scoped
+to callers, a new, incomplete or missing path reopens the entire row.
+Changes to any recorded caller file also reopen it.
+
 A finding is one combination of tool, check, file and line; repeats are
 merged (a diagnostic in a header appears once per source file that includes it) and the runs
 that reported them are listed. Frequent, mostly harmless checks

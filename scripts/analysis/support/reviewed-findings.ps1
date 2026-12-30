@@ -45,7 +45,19 @@ function Get-ReviewIndex([string]$Catalog, [string]$LogDir, [string]$Repo) {
         # (e.g. a shallow checkout) must never turn a new finding into a known one.
         $sites = @($rule.Sites.PSObject.Properties)
         $paths = @($sites | ForEach-Object { $_.Name -replace ':\d+$','' } | Sort-Object -Unique)
-        if ($rule.Watch) { $paths += $rule.Watch }
+        $watch = @($rule.Watch | Where-Object { $_ })
+        if ($rule.Callers) {
+            if ($rule.Tool -ne 'GCC' -or $rule.Check -ne '-Wnull-dereference' -or $sites.Count -ne 1) {
+                throw "Caller paths require a single GCC null warning site in $($rule.Id)"
+            }
+            foreach ($chain in $rule.Callers) {
+                foreach ($frame in ($chain -split ' > ')) {
+                    if ($frame -cnotmatch '^(src/[^:]+):\d+:\d+$') { throw "Invalid caller in $($rule.Id)" }
+                    $watch += $Matches[1]
+                }
+            }
+        }
+        $paths += @($watch | Sort-Object -Unique)
         if (!$paths.Count -or ($paths -notlike 'src/*').Count) { throw "Invalid source paths for $($rule.Id)" }
         if (!(Test-ReviewRevision $Repo $rule.Revision)) { continue }
         $changed = @(git -C $Repo diff --name-only $rule.Revision -- @paths 2>$null)
@@ -56,7 +68,7 @@ function Get-ReviewIndex([string]$Catalog, [string]$LogDir, [string]$Repo) {
             $changed += @(git -C $Repo diff --name-only $rule.Revision $revision -- @paths 2>$null)
             if ($LASTEXITCODE) { continue rules }
         }
-        if (@($changed | Where-Object { $_ -in $rule.Watch }).Count) { continue }
+        if (@($changed | Where-Object { $_ -in $watch }).Count) { continue }
         foreach ($site in $sites) {
             if ($site.Name -notmatch '^(src/.+):\d+$' -or !$site.Value) { throw "Invalid site in $($rule.Id)" }
             if ($changed -contains $Matches[1]) { continue }
