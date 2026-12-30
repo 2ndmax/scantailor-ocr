@@ -2,6 +2,8 @@
 // Use of this source code is governed by the GNU GPLv3 license that can be found in the LICENSE file.
 
 #include <BinaryThreshold.h>
+#include <Constants.h>
+#include <DebugImages.h>
 #include <DefaultParams.h>
 #include <Dpi.h>
 #include <GrayImage.h>
@@ -22,6 +24,7 @@
 #include <algorithm>
 #include <boost/test/unit_test.hpp>
 #include <cmath>
+#include <vector>
 
 namespace Tests {
 using namespace page_split;
@@ -38,6 +41,60 @@ imageproc::GrayImage pageWithLine(const int width, const int height, const int x
   }
   return image;
 }
+
+imageproc::GrayImage pageWithTiltedLine(const int width,
+                                        const int height,
+                                        const double centerX,
+                                        const double tiltDegrees,
+                                        const uint8_t paper = 230,
+                                        const uint8_t lineGray = 80,
+                                        const int topDarkRows = 0,
+                                        const int bottomDarkRows = 0,
+                                        const uint8_t bgGray = 25) {
+  imageproc::GrayImage image(QSize(width, height));
+  const double halfH = 0.5 * (height - 1);
+  const double dx = std::tan(tiltDegrees * constants::DEG2RAD) * halfH;
+  for (int y = 0; y < height; ++y) {
+    uint8_t* row = image.data() + y * image.stride();
+    if (y < topDarkRows || y >= height - bottomDarkRows) {
+      std::fill_n(row, width, bgGray);
+      continue;
+    }
+    std::fill_n(row, width, paper);
+    const int x = std::clamp(static_cast<int>(std::lround(centerX + (y - halfH) / halfH * dx)), 0, width - 1);
+    row[x] = lineGray;
+    if (x + 1 < width) {
+      row[x + 1] = lineGray;
+    }
+  }
+  return image;
+}
+
+class RecordingDebugImages : public DebugImages {
+ public:
+  struct Entry {
+    QImage image;
+    QString label;
+  };
+
+  void add(const QImage& image,
+           const QString& label,
+           const std::function<QWidget*(const QImage&)>& = std::function<QWidget*(const QImage&)>()) override {
+    entries.push_back({image, label});
+  }
+
+  void add(const imageproc::BinaryImage&,
+           const QString&,
+           const std::function<QWidget*(const QImage&)>& = std::function<QWidget*(const QImage&)>()) override {}
+
+  bool empty() const override { return entries.empty(); }
+
+  AutoRemovingFile retrieveNext(QString* = nullptr, std::function<QWidget*(const QImage&)>* = nullptr) override {
+    return AutoRemovingFile();
+  }
+
+  std::vector<Entry> entries;
+};
 
 /**
  * A spread at 300 dpi without a folding line: two blocks of "words" with ragged edges, the left
@@ -176,6 +233,266 @@ BOOST_AUTO_TEST_CASE(no_spine_on_a_blank_page) {
       = SpineLineFinder::findSpine(image, QTransform(), QRectF(0, 0, 400, 300), nullptr, nullptr, &score);
   BOOST_CHECK(spine.isNull());
   BOOST_CHECK(score < SpineLineFinder::MIN_SCORE);
+}
+
+BOOST_AUTO_TEST_CASE(spine_line_tilted_positive_and_negative_and_shifted_positions) {
+  const double halfH = 0.5 * (300 - 1);
+
+  {
+    const double tiltDeg = 1.5;
+    const double expectedDx = std::tan(tiltDeg * constants::DEG2RAD) * halfH;
+    const imageproc::GrayImage image = pageWithTiltedLine(400, 300, 185.0, tiltDeg);
+    std::vector<double> profile;
+    double score = 0.0;
+    const QLineF spine
+        = SpineLineFinder::findSpine(image, QTransform(), QRectF(0, 0, 400, 300), nullptr, &profile, &score);
+    BOOST_REQUIRE(!spine.isNull());
+    BOOST_CHECK(score >= 0.9);
+    BOOST_CHECK(std::fabs(spine.center().x() - 185.5) <= 2.0);
+    BOOST_CHECK(spine.p2().x() > spine.p1().x());
+    BOOST_CHECK(std::fabs((spine.p2().x() - spine.p1().x()) - 2.0 * expectedDx) <= 4.0);
+    BOOST_REQUIRE_EQUAL(profile.size(), 400u);
+    for (int x = 0; x < 160; ++x) {
+      BOOST_CHECK_EQUAL(profile[x], 0.0);
+    }
+    for (int x = 241; x < 400; ++x) {
+      BOOST_CHECK_EQUAL(profile[x], 0.0);
+    }
+    const double maxProfile = *std::max_element(profile.begin(), profile.end());
+    BOOST_CHECK(std::fabs(maxProfile - score) < 1e-9);
+  }
+
+  {
+    const double tiltDeg = -1.25;
+    const double expectedDx = std::tan(tiltDeg * constants::DEG2RAD) * halfH;
+    const imageproc::GrayImage image = pageWithTiltedLine(400, 300, 218.0, tiltDeg);
+    double score = 0.0;
+    const QLineF spine
+        = SpineLineFinder::findSpine(image, QTransform(), QRectF(0, 0, 400, 300), nullptr, nullptr, &score);
+    BOOST_REQUIRE(!spine.isNull());
+    BOOST_CHECK(score >= 0.9);
+    BOOST_CHECK(std::fabs(spine.center().x() - 218.5) <= 2.0);
+    BOOST_CHECK(spine.p2().x() < spine.p1().x());
+    BOOST_CHECK(std::fabs((spine.p2().x() - spine.p1().x()) - 2.0 * expectedDx) <= 4.0);
+  }
+}
+
+BOOST_AUTO_TEST_CASE(spine_line_tie_breaking_prefers_closer_to_center_and_smaller_tilt) {
+  // Subcase A: two identical vertical lines; 210 is closer to center 200 than 182.
+  {
+    imageproc::GrayImage image(QSize(400, 300));
+    image.fill(230);
+    for (int y = 0; y < 300; ++y) {
+      uint8_t* row = image.data() + y * image.stride();
+      row[182] = 80;
+      row[183] = 80;
+      row[210] = 80;
+      row[211] = 80;
+    }
+    double score = 0.0;
+    const QLineF spine
+        = SpineLineFinder::findSpine(image, QTransform(), QRectF(0, 0, 400, 300), nullptr, nullptr, &score);
+    BOOST_REQUIRE(!spine.isNull());
+    BOOST_CHECK(std::fabs(score - 1.0) < 1e-9);
+    BOOST_CHECK(std::fabs(spine.center().x() - 210.0) <= 2.0);
+    BOOST_CHECK(std::fabs(spine.p1().x() - spine.p2().x()) < 1e-6);
+  }
+
+  // Subcase B: symmetric 1-px lines at x=190 and x=210 (columns 191 and 209 are equidistant from 200).
+  // Strict '<' keeps the earlier (left, 191) column and tilt 0.
+  {
+    imageproc::GrayImage image(QSize(400, 300));
+    image.fill(230);
+    for (int y = 0; y < 300; ++y) {
+      uint8_t* row = image.data() + y * image.stride();
+      row[190] = 80;
+      row[210] = 80;
+    }
+    double score = 0.0;
+    const QLineF spine
+        = SpineLineFinder::findSpine(image, QTransform(), QRectF(0, 0, 400, 300), nullptr, nullptr, &score);
+    BOOST_REQUIRE(!spine.isNull());
+    BOOST_CHECK(std::fabs(score - 1.0) < 1e-9);
+    BOOST_CHECK(std::fabs(spine.p1().x() - 191.0) < 1e-6);
+    BOOST_CHECK(std::fabs(spine.p2().x() - 191.0) < 1e-6);
+  }
+}
+
+BOOST_AUTO_TEST_CASE(spine_line_ignores_dark_scanner_background) {
+  const imageproc::GrayImage image = pageWithTiltedLine(400, 300, 196.0, 0.0, 220, 70, 60, 60, 20);
+  double score = 0.0;
+  const QLineF spine
+      = SpineLineFinder::findSpine(image, QTransform(), QRectF(0, 0, 400, 300), nullptr, nullptr, &score);
+  BOOST_REQUIRE(!spine.isNull());
+  BOOST_CHECK(score >= 0.9);
+  BOOST_CHECK(std::fabs(spine.center().x() - 196.5) <= 2.0);
+  BOOST_CHECK(std::fabs(spine.p1().x() - spine.p2().x()) < 1e-6);
+
+  imageproc::GrayImage allBlack(QSize(400, 300));
+  allBlack.fill(0);
+  score = 1.0;
+  const QLineF blackSpine
+      = SpineLineFinder::findSpine(allBlack, QTransform(), QRectF(0, 0, 400, 300), nullptr, nullptr, &score);
+  BOOST_CHECK(blackSpine.isNull());
+  BOOST_CHECK_EQUAL(score, 0.0);
+}
+
+BOOST_AUTO_TEST_CASE(spine_line_invalid_and_small_inputs_and_optional_outputs) {
+  // Null image: score reset, profile untouched.
+  {
+    std::vector<double> profile{1.0, 2.0};
+    double score = 0.75;
+    const QLineF spine = SpineLineFinder::findSpine(imageproc::GrayImage(), QTransform(), QRectF(0, 0, 400, 300),
+                                                    nullptr, &profile, &score);
+    BOOST_CHECK(spine.isNull());
+    BOOST_CHECK_EQUAL(score, 0.0);
+    BOOST_CHECK_EQUAL(profile.size(), 2u);
+  }
+
+  // Empty virtualImageRect: score reset, profile untouched.
+  {
+    const imageproc::GrayImage image = pageWithLine(400, 300, 200);
+    std::vector<double> profile{1.0, 2.0};
+    double score = 0.75;
+    const QLineF spine = SpineLineFinder::findSpine(image, QTransform(), QRectF(), nullptr, &profile, &score);
+    BOOST_CHECK(spine.isNull());
+    BOOST_CHECK_EQUAL(score, 0.0);
+    BOOST_CHECK_EQUAL(profile.size(), 2u);
+  }
+
+  // Non-invertible transform: score reset, profile untouched.
+  {
+    const imageproc::GrayImage image = pageWithLine(400, 300, 200);
+    std::vector<double> profile{1.0, 2.0};
+    double score = 0.75;
+    const QLineF spine = SpineLineFinder::findSpine(image, QTransform(0, 0, 0, 0, 0, 0), QRectF(0, 0, 400, 300),
+                                                    nullptr, &profile, &score);
+    BOOST_CHECK(spine.isNull());
+    BOOST_CHECK_EQUAL(score, 0.0);
+    BOOST_CHECK_EQUAL(profile.size(), 2u);
+  }
+
+  // Too narrow (31 < 32) and too short (19 < 20): score reset, profile resized to width zeros.
+  for (const QSize sz : {QSize(31, 100), QSize(100, 19)}) {
+    imageproc::GrayImage tiny(sz);
+    tiny.fill(230);
+    std::vector<double> profile{1.0};
+    double score = 0.75;
+    const QLineF spine
+        = SpineLineFinder::findSpine(tiny, QTransform(), QRectF(QPointF(0, 0), sz), nullptr, &profile, &score);
+    BOOST_CHECK(spine.isNull());
+    BOOST_CHECK_EQUAL(score, 0.0);
+    BOOST_REQUIRE_EQUAL(profile.size(), static_cast<size_t>(sz.width()));
+    BOOST_CHECK(std::all_of(profile.begin(), profile.end(), [](double v) { return v == 0.0; }));
+  }
+
+  // Empty search window (translated far right so xLo >= xHi): score reset, profile zeroed.
+  {
+    const imageproc::GrayImage image = pageWithLine(400, 300, 200);
+    std::vector<double> profile{1.0};
+    double score = 0.75;
+    const QLineF spine = SpineLineFinder::findSpine(image, QTransform().translate(1000.0, 0.0), QRectF(0, 0, 400, 300),
+                                                    nullptr, &profile, &score);
+    BOOST_CHECK(spine.isNull());
+    BOOST_CHECK_EQUAL(score, 0.0);
+    BOOST_REQUIRE_EQUAL(profile.size(), 400u);
+    BOOST_CHECK(std::all_of(profile.begin(), profile.end(), [](double v) { return v == 0.0; }));
+  }
+
+  // Too few page rows (15 bright rows < 20 minimum, 85 dark rows).
+  {
+    imageproc::GrayImage image(QSize(400, 100));
+    for (int y = 0; y < 100; ++y) {
+      uint8_t* row = image.data() + y * image.stride();
+      if (y < 85) {
+        std::fill_n(row, 400, uint8_t(10));
+      } else {
+        std::fill_n(row, 400, uint8_t(230));
+        row[200] = 80;
+        row[201] = 80;
+      }
+    }
+    std::vector<double> profile{1.0};
+    double score = 0.75;
+    const QLineF spine
+        = SpineLineFinder::findSpine(image, QTransform(), QRectF(0, 0, 400, 100), nullptr, &profile, &score);
+    BOOST_CHECK(spine.isNull());
+    BOOST_CHECK_EQUAL(score, 0.0);
+    BOOST_REQUIRE_EQUAL(profile.size(), 400u);
+    BOOST_CHECK(std::all_of(profile.begin(), profile.end(), [](double v) { return v == 0.0; }));
+  }
+}
+
+BOOST_AUTO_TEST_CASE(spine_line_transforms_extension_and_debug_output) {
+  // Scaled + translated transform + debug output.
+  {
+    const imageproc::GrayImage image = pageWithLine(400, 300, 195);
+    const QRectF virtualRect(100.0, 50.0, 1200.0, 900.0);
+    const QTransform outToDs = QTransform().scale(1.0 / 3.0, 1.0 / 3.0).translate(-100.0, -50.0);
+    RecordingDebugImages dbg;
+    std::vector<double> profile;
+    double score = 0.0;
+    const QLineF spine = SpineLineFinder::findSpine(image, outToDs, virtualRect, &dbg, &profile, &score);
+    BOOST_REQUIRE(!spine.isNull());
+    BOOST_CHECK(std::fabs(spine.p1().y() - 50.0) < 1e-6);
+    BOOST_CHECK(std::fabs(spine.p2().y() - 950.0) < 1e-6);
+    BOOST_CHECK(std::fabs(spine.center().x() - (100.0 + 3.0 * 195.5)) <= 6.0);
+    BOOST_REQUIRE_EQUAL(dbg.entries.size(), 1u);
+    BOOST_CHECK(dbg.entries[0].label == QStringLiteral("spine_line"));
+    BOOST_CHECK(dbg.entries[0].image.size() == QSize(400, 300));
+  }
+
+  // Axis-swapping transform: vertical spine in downscaled space becomes horizontal in virtual space.
+  {
+    const imageproc::GrayImage image = pageWithLine(400, 300, 200);
+    const QRectF virtualRect(0.0, 0.0, 300.0, 400.0);
+    const QTransform swapXY(0.0, 1.0, 1.0, 0.0, 0.0, 0.0);
+    const QLineF spine = SpineLineFinder::findSpine(image, swapXY, virtualRect);
+    BOOST_REQUIRE(!spine.isNull());
+    BOOST_CHECK(std::fabs(spine.p1().y() - spine.p2().y()) < 1e-6);
+    BOOST_CHECK(std::isfinite(spine.p1().x()));
+    BOOST_CHECK(std::isfinite(spine.p2().x()));
+    BOOST_CHECK(std::fabs(spine.p1().y() - 200.0) <= 2.0);
+  }
+}
+
+BOOST_AUTO_TEST_CASE(spine_line_threshold_boundary_below_and_above_min_score) {
+  auto makeWeakBandImage = [](const int band4Rows) {
+    imageproc::GrayImage image(QSize(400, 300));
+    image.fill(230);
+    for (int y = 0; y < 240 + band4Rows; ++y) {
+      uint8_t* row = image.data() + y * image.stride();
+      row[198] = 80;
+      row[199] = 80;
+    }
+    return image;
+  };
+
+  // Below threshold: 12 / 60 = 0.20 < 0.25 -> null spine, no debug image.
+  {
+    const imageproc::GrayImage image = makeWeakBandImage(12);
+    RecordingDebugImages dbg;
+    std::vector<double> profile;
+    double score = 0.0;
+    const QLineF spine
+        = SpineLineFinder::findSpine(image, QTransform(), QRectF(0, 0, 400, 300), &dbg, &profile, &score);
+    BOOST_CHECK(spine.isNull());
+    BOOST_CHECK(std::fabs(score - 0.20) < 1e-6);
+    BOOST_REQUIRE_EQUAL(profile.size(), 400u);
+    BOOST_CHECK(std::fabs(profile[198] - 0.20) < 1e-6);
+    BOOST_CHECK(dbg.entries.empty());
+  }
+
+  // Above threshold: 18 / 60 = 0.30 >= 0.25 -> valid spine, debug image emitted.
+  {
+    const imageproc::GrayImage image = makeWeakBandImage(18);
+    RecordingDebugImages dbg;
+    double score = 0.0;
+    const QLineF spine = SpineLineFinder::findSpine(image, QTransform(), QRectF(0, 0, 400, 300), &dbg, nullptr, &score);
+    BOOST_REQUIRE(!spine.isNull());
+    BOOST_CHECK(std::fabs(score - 0.30) < 1e-6);
+    BOOST_CHECK_EQUAL(dbg.entries.size(), 1u);
+  }
 }
 
 // The whitespace split works in the coordinates of the trimmed page, like everything after
