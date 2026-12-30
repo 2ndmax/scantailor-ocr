@@ -33,7 +33,6 @@ using cli_internal::checkProjectTarget;
 using cli_internal::loadSingleFolderImage;
 using cli_internal::profileManager;
 using cli_internal::reject;
-using cli_internal::validateAndApplyDpi;
 using cli_json::nativePath;
 
 /** Whether the DPI \p dpi is red for an image of the pixel size \p size, as ImageMetadata says. */
