@@ -39,18 +39,19 @@ class ParallelPool {
   ParallelPool& operator=(const ParallelPool&) = delete;
 
   void run(const int slices, const ParallelSliceFn fn, void* const ctx) {
-    Batch batch{fn, ctx, slices, std::atomic<int>{1}, std::atomic<int>{slices - 1}, {}, {}, false};
+    Batch batch(fn, ctx, slices);
     bool dispatched = false;
     {
       const std::lock_guard<std::mutex> lock(m_mutex);
       if (!m_stopping) {
         const size_t desiredWorkers = std::min<size_t>(static_cast<size_t>(slices - 1), kMaxWorkers);
-        try {
-          while (m_workers.size() < desiredWorkers) {
+        while (m_workers.size() < desiredWorkers) {
+          try {
             m_workers.emplace_back(&ParallelPool::workerLoop, this);
+          } catch (...) {
+            // Use existing workers or run inline if the first worker could not start.
+            break;
           }
-        } catch (...) {
-          // Use whatever workers are already running; fall back to inline execution if none exist.
         }
         if (!m_workers.empty()) {
           m_batches.push_back(&batch);
@@ -77,14 +78,18 @@ class ParallelPool {
   static constexpr size_t kMaxWorkers = 63;  // Matches max 64 slices; slice 0 runs on the calling thread.
 
   struct Batch {
+    // The calling thread owns slice zero. Only worker slices count toward completion.
+    Batch(ParallelSliceFn function, void* context, int slices)
+        : fn(function), ctx(context), totalSlices(slices), remaining(slices - 1) {}
+
     ParallelSliceFn fn;
     void* ctx;
     int totalSlices;
-    std::atomic<int> nextSlice;
+    std::atomic<int> nextSlice{1};
     std::atomic<int> remaining;
     std::mutex doneMutex;
     std::condition_variable doneCv;
-    bool done;
+    bool done = false;
   };
 
   void workerLoop() {

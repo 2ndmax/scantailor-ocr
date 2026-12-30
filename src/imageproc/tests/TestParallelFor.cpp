@@ -180,6 +180,27 @@ BOOST_AUTO_TEST_CASE(test_exception_in_a_helper_thread_reaches_the_caller,
   BOOST_TEST(finished == std::min(ThreadBudget::threadsForCurrentTask(), 64) - 1);
 }
 
+BOOST_AUTO_TEST_CASE(test_successive_batches_with_different_slice_counts) {
+  const ThreadLimit limit(4);
+  for (const int count : {1, 2, 17, 3, 64, 1}) {
+    std::vector<std::atomic<int>> visits(count);
+    for (auto& visit : visits) {
+      visit.store(0);
+    }
+    parallelFor(
+        count,
+        [&](int begin, int end) {
+          for (int i = begin; i < end; ++i) {
+            ++visits[i];
+          }
+        },
+        1);
+    for (const int visited : visits) {
+      BOOST_CHECK_EQUAL(visited, 1);
+    }
+  }
+}
+
 BOOST_AUTO_TEST_CASE(test_nested_and_concurrent_parallel_for) {
   const ThreadLimit limit(ThreadBudget::availableThreads());
 
