@@ -15,8 +15,10 @@ ZoneInteractionContext::ZoneInteractionContext(ImageViewBase& imageView, Editabl
     : m_imageView(imageView),
       m_zones(zones),
       m_defaultInteractionCreator(std::bind(&ZoneInteractionContext::createStdDefaultInteraction, this)),
-      m_zoneCreationInteractionCreator(
-          std::bind(&ZoneInteractionContext::createStdZoneCreationInteraction, this, std::placeholders::_1)),
+      m_zoneCreationInteractionCreator(std::bind(&ZoneInteractionContext::createStdZoneCreationInteraction,
+                                                 this,
+                                                 std::placeholders::_1,
+                                                 std::placeholders::_2)),
       m_vertexDragInteractionCreator(std::bind(&ZoneInteractionContext::createStdVertexDragInteraction,
                                                this,
                                                std::placeholders::_1,
@@ -38,8 +40,9 @@ InteractionHandler* ZoneInteractionContext::createStdDefaultInteraction() {
   return new ZoneDefaultInteraction(*this);
 }
 
-InteractionHandler* ZoneInteractionContext::createStdZoneCreationInteraction(InteractionState& interaction) {
-  return new ZoneCreationInteraction(*this, interaction);
+InteractionHandler* ZoneInteractionContext::createStdZoneCreationInteraction(InteractionState& interaction,
+                                                                             QPoint widgetPos) {
+  return new ZoneCreationInteraction(*this, interaction, widgetPos);
 }
 
 InteractionHandler* ZoneInteractionContext::createStdVertexDragInteraction(InteractionState& interaction,

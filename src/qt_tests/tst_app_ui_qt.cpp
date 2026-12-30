@@ -889,7 +889,15 @@ void TestAppUiQt::testExportViewOptionsToggleAndPdfExportRun() {
   QVERIFY(pdfFile.read(5) == "%PDF-");
 }
 
-void TestAppUiQt::testZoneCreationInteractionPolygonAndCancel() {
+void TestAppUiQt::testZoneCreationInteraction_data() {
+  QTest::addColumn<ZoneCreationMode>("mode");
+  QTest::newRow("polygon-and-cancel") << ZoneCreationMode::POLYGONAL;
+  QTest::newRow("rectangle") << ZoneCreationMode::RECTANGULAR;
+  QTest::newRow("lasso") << ZoneCreationMode::LASSO;
+}
+
+void TestAppUiQt::testZoneCreationInteraction() {
+  QFETCH(ZoneCreationMode, mode);
   QImage img(200, 200, QImage::Format_RGB32);
   img.fill(Qt::white);
   const QPolygonF cropArea(QRectF(0, 0, 200, 200));
@@ -898,7 +906,7 @@ void TestAppUiQt::testZoneCreationInteractionPolygonAndCancel() {
   ImageViewBase view(img, ImagePixmapUnion(img), presentation, Margins(5, 5, 5, 5));
   EditableZoneSet zones;
   ZoneInteractionContext context(view, zones);
-  context.setZoneCreationMode(ZoneCreationMode::POLYGONAL);
+  context.setZoneCreationMode(mode);
   view.rootInteractionHandler().makeLastFollower(*context.createDefaultInteraction());
   view.resize(300, 300);
   view.show();
@@ -906,7 +914,7 @@ void TestAppUiQt::testZoneCreationInteractionPolygonAndCancel() {
 
   auto clickImage = [&view](const QPointF& imgPt) {
     const QPoint vp = view.imageToWidget().map(imgPt).toPoint();
-    QTest::mouseMove(view.viewport(), vp);
+    // Clicks must work even when no mouse move is delivered between them.
     QTest::mousePress(view.viewport(), Qt::LeftButton, Qt::NoModifier, vp);
     QTest::mouseRelease(view.viewport(), Qt::LeftButton, Qt::NoModifier, vp);
     QCoreApplication::processEvents();
@@ -921,18 +929,46 @@ void TestAppUiQt::testZoneCreationInteractionPolygonAndCancel() {
     return n;
   };
 
-  // Create a 3-vertex polygon by clicking 3 corners and closing on the first vertex.
-  clickImage(QPointF(30, 30));
-  clickImage(QPointF(150, 30));
-  clickImage(QPointF(150, 150));
-  clickImage(QPointF(30, 30));
+  const QPointF a(30, 30), b(150, 30), c(150, 150);
+  if (mode == ZoneCreationMode::LASSO) {
+    const QPoint start = view.imageToWidget().map(a).toPoint();
+    QTest::mousePress(view.viewport(), Qt::LeftButton, Qt::NoModifier, start);
+    for (const QPointF& point : {b, c}) {
+      const QPoint vp = view.imageToWidget().map(point).toPoint();
+      QMouseEvent move(QEvent::MouseMove, vp, view.viewport()->mapToGlobal(vp), Qt::NoButton, Qt::LeftButton,
+                       Qt::NoModifier);
+      QCoreApplication::sendEvent(view.viewport(), &move);
+    }
+    QTest::mouseRelease(view.viewport(), Qt::LeftButton, Qt::NoModifier, start);
+  } else if (mode == ZoneCreationMode::RECTANGULAR) {
+    clickImage(a);
+    clickImage(c);
+  } else {
+    clickImage(a);
+    clickImage(b);
+    clickImage(c);
+    clickImage(a);
+  }
   QCOMPARE(zoneCount(), 1);
+  const QPolygonF polygon = (*zones.begin()).spline()->toPolygon();
+  const QPolygonF expected
+      = mode == ZoneCreationMode::RECTANGULAR ? QPolygonF{a, QPointF(30, 150), c, b, a} : QPolygonF{a, b, c, a};
+  QCOMPARE(polygon.size(), expected.size());
+  for (int i = 0; i < polygon.size(); ++i) {
+    QCOMPARE(view.imageToWidget().map(polygon[i]),
+             QPointF(view.imageToWidget().map(expected[i]).toPoint()) + QPointF(0.5, 0.5));
+  }
 
+  if (mode != ZoneCreationMode::POLYGONAL) {
+    return;
+  }
   // Start a second polygon (2 vertices) and cancel with Escape: zone count stays 1.
   clickImage(QPointF(20, 100));
   clickImage(QPointF(80, 120));
+  QVERIFY(view.interactionState().captured());
   QTest::keyClick(view.viewport(), Qt::Key_Escape);
   QCoreApplication::processEvents();
+  QVERIFY(!view.interactionState().captured());
   QCOMPARE(zoneCount(), 1);
 }
 

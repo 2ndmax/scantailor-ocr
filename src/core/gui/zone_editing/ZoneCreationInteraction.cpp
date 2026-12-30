@@ -12,7 +12,9 @@
 #include "Zone.h"
 #include "ZoneInteractionContext.h"
 
-ZoneCreationInteraction::ZoneCreationInteraction(ZoneInteractionContext& context, InteractionState& interaction)
+ZoneCreationInteraction::ZoneCreationInteraction(ZoneInteractionContext& context,
+                                                 InteractionState& interaction,
+                                                 QPoint widgetPos)
     : m_context(context),
       m_dragHandler(context.imageView(),
                     std::bind(&ZoneCreationInteraction::isDragHandlerPermitted, this, std::placeholders::_1)),
@@ -21,7 +23,7 @@ ZoneCreationInteraction::ZoneCreationInteraction(ZoneInteractionContext& context
       m_spline(std::make_shared<EditableSpline>()),
       m_initialZoneCreationMode(context.getZoneCreationMode()),
       m_leftMouseButtonPressed(m_initialZoneCreationMode == ZoneCreationMode::LASSO) {
-  const QPointF screenMousePos(m_context.imageView().mapFromGlobal(QCursor::pos()) + QPointF(0.5, 0.5));
+  const QPointF screenMousePos(widgetPos + QPointF(0.5, 0.5));
   const QTransform fromScreen(m_context.imageView().widgetToImage());
   m_nextVertexImagePos = fromScreen.map(screenMousePos);
 
@@ -131,10 +133,9 @@ void ZoneCreationInteraction::onMouseReleaseEvent(QMouseEvent* event, Interactio
     return;
   }
 
-  const QTransform toScreen(m_context.imageView().imageToWidget());
-  const QTransform fromScreen(m_context.imageView().widgetToImage());
   const QPointF screenMousePos(event->pos() + QPointF(0.5, 0.5));
-  const QPointF imageMousePos(fromScreen.map(screenMousePos));
+  // The release may arrive without a preceding move at this position.
+  const auto proximity = updateNextVertex(screenMousePos, interaction);
 
   if (currentCreationMode == ZoneCreationMode::RECTANGULAR) {
     if (m_nextVertexImagePos != m_spline->firstVertex()->point()) {
@@ -172,21 +173,18 @@ void ZoneCreationInteraction::onMouseReleaseEvent(QMouseEvent* event, Interactio
         returnToDefaultInteraction();
         return;
       }
-    } else {
-      // Adding a new vertex, provided we are not too close to the previous one.
-      const Proximity prox(screenMousePos, toScreen.map(m_spline->lastVertex()->point()));
-      if (prox > interaction.proximityThreshold()) {
-        m_spline->appendVertex(imageMousePos);
-        updateStatusTip();
-      }
+    } else if (!proximity.nearLast) {
+      m_spline->appendVertex(m_nextVertexImagePos);
+      updateStatusTip();
     }
   }
 
   event->accept();
 }  // ZoneCreationInteraction::onMouseReleaseEvent
 
-void ZoneCreationInteraction::onMouseMoveEvent(QMouseEvent* event, InteractionState& interaction) {
-  const QPointF screenMousePos(event->pos() + QPointF(0.5, 0.5));
+ZoneCreationInteraction::VertexProximity ZoneCreationInteraction::updateNextVertex(
+    const QPointF& screenMousePos,
+    const InteractionState& interaction) {
   const QTransform toScreen(m_context.imageView().imageToWidget());
   const QTransform fromScreen(m_context.imageView().widgetToImage());
 
@@ -194,18 +192,16 @@ void ZoneCreationInteraction::onMouseMoveEvent(QMouseEvent* event, InteractionSt
   const QPointF first(toScreen.map(m_spline->firstVertex()->point()));
   const QPointF last(toScreen.map(m_spline->lastVertex()->point()));
 
-  ZoneCreationMode currentCreationMode = currentZoneCreationMode();
-
-  if (Proximity(last, screenMousePos) <= interaction.proximityThreshold()) {
+  const bool rectangle = currentZoneCreationMode() == ZoneCreationMode::RECTANGULAR;
+  const VertexProximity proximity{Proximity(first, screenMousePos) <= interaction.proximityThreshold(),
+                                  Proximity(last, screenMousePos) <= interaction.proximityThreshold()};
+  if (proximity.nearLast) {
     m_nextVertexImagePos = m_spline->lastVertex()->point();
-  } else if (m_spline->hasAtLeastSegments(2) || (currentCreationMode == ZoneCreationMode::RECTANGULAR)) {
-    if (Proximity(first, screenMousePos) <= interaction.proximityThreshold()) {
-      m_nextVertexImagePos = m_spline->firstVertex()->point();
-    }
+  } else if (proximity.nearFirst && (rectangle || m_spline->hasAtLeastSegments(2))) {
+    m_nextVertexImagePos = m_spline->firstVertex()->point();
   }
 
-  if ((currentCreationMode == ZoneCreationMode::RECTANGULAR)
-      && (m_nextVertexImagePos != m_spline->firstVertex()->point())) {
+  if (rectangle && (m_nextVertexImagePos != m_spline->firstVertex()->point())) {
     QPointF screenMousePosMid1;
     screenMousePosMid1.setX(first.x());
     screenMousePosMid1.setY(screenMousePos.y());
@@ -225,11 +221,15 @@ void ZoneCreationInteraction::onMouseMoveEvent(QMouseEvent* event, InteractionSt
       m_nextVertexImagePos_mid1 = fromScreen.map(screenMousePosMid2);
     }
   }
+  return proximity;
+}
 
-  if ((currentCreationMode == ZoneCreationMode::LASSO) && m_leftMouseButtonPressed
+void ZoneCreationInteraction::onMouseMoveEvent(QMouseEvent* event, InteractionState& interaction) {
+  const QPointF screenMousePos(event->pos() + QPointF(0.5, 0.5));
+  const auto proximity = updateNextVertex(screenMousePos, interaction);
+  if ((currentZoneCreationMode() == ZoneCreationMode::LASSO) && m_leftMouseButtonPressed
       && (m_mouseButtonModifiers == Qt::NoModifier)) {
-    Proximity minDistance = interaction.proximityThreshold();
-    if ((Proximity(last, screenMousePos) > minDistance) && (Proximity(first, screenMousePos) > minDistance)) {
+    if (!proximity.nearLast && !proximity.nearFirst) {
       m_spline->appendVertex(m_nextVertexImagePos);
       m_lassoVertexAddedSincePress = true;
     } else if (m_spline->hasAtLeastSegments(2) && (m_nextVertexImagePos == m_spline->firstVertex()->point())) {

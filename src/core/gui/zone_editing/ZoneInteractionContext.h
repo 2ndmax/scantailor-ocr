@@ -23,7 +23,7 @@ class ZoneInteractionContext {
  public:
   using DefaultInteractionCreator = std::function<InteractionHandler*()>;
 
-  using ZoneCreationInteractionCreator = std::function<InteractionHandler*(InteractionState& interaction)>;
+  using ZoneCreationInteractionCreator = std::function<InteractionHandler*(InteractionState&, QPoint)>;
 
   using VertexDragInteractionCreator = std::function<InteractionHandler*(InteractionState& interaction,
                                                                          const EditableSpline::Ptr& spline,
@@ -48,8 +48,8 @@ class ZoneInteractionContext {
 
   void setDefaultInteractionCreator(const DefaultInteractionCreator& creator) { m_defaultInteractionCreator = creator; }
 
-  virtual InteractionHandler* createZoneCreationInteraction(InteractionState& interaction) {
-    return m_zoneCreationInteractionCreator(interaction);
+  virtual InteractionHandler* createZoneCreationInteraction(InteractionState& interaction, QPoint widgetPos) {
+    return m_zoneCreationInteractionCreator(interaction, widgetPos);
   }
 
   void setZoneCreationInteractionCreator(const ZoneCreationInteractionCreator& creator) {
@@ -112,7 +112,7 @@ class ZoneInteractionContext {
   /**
    * Creates an instance of ZoneCreationInteraction.
    */
-  InteractionHandler* createStdZoneCreationInteraction(InteractionState& interaction);
+  InteractionHandler* createStdZoneCreationInteraction(InteractionState& interaction, QPoint widgetPos);
 
   /**
    * Creates an instance of ZoneVertexDragInteraction.

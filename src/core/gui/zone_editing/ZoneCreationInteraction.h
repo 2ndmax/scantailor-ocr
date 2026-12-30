@@ -23,7 +23,7 @@ class QShortcut;
 class ZoneCreationInteraction : public InteractionHandler {
   Q_DECLARE_TR_FUNCTIONS(ZoneCreationInteraction)
  public:
-  ZoneCreationInteraction(ZoneInteractionContext& context, InteractionState& interaction);
+  ZoneCreationInteraction(ZoneInteractionContext& context, InteractionState& interaction, QPoint widgetPos);
 
  protected:
   ZoneInteractionContext& context() { return m_context; }
@@ -37,6 +37,12 @@ class ZoneCreationInteraction : public InteractionHandler {
   void onMouseMoveEvent(QMouseEvent* event, InteractionState& interaction) override;
 
  private:
+  struct VertexProximity {
+    bool nearFirst;
+    bool nearLast;
+  };
+  VertexProximity updateNextVertex(const QPointF& screenMousePos, const InteractionState& interaction);
+
   void updateStatusTip();
 
   /** Closes the spline and adds it to the zones as a new zone, unless it has no area. */

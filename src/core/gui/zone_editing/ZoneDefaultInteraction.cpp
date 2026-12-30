@@ -179,7 +179,7 @@ void ZoneDefaultInteraction::onMousePressEvent(QMouseEvent* event, InteractionSt
     m_context.zones().addZone(newSpline, *m_context.zones().propertiesFor(m_splineUnderMouse));
     switchToInteraction(m_context.createZoneDragInteraction(interaction, newSpline, /*isNewCopy=*/true), event);
   } else if ((m_context.getZoneCreationMode() == ZoneCreationMode::LASSO) && (event->modifiers() == Qt::NoModifier)) {
-    switchToInteraction(m_context.createZoneCreationInteraction(interaction), event);
+    switchToInteraction(m_context.createZoneCreationInteraction(interaction, event->pos()), event);
   }
 }
 
@@ -218,7 +218,7 @@ void ZoneDefaultInteraction::onMouseReleaseEvent(QMouseEvent* event, Interaction
     return;
   }
 
-  switchToInteraction(m_context.createZoneCreationInteraction(interaction), event);
+  switchToInteraction(m_context.createZoneCreationInteraction(interaction, event->pos()), event);
 }
 
 void ZoneDefaultInteraction::onMouseMoveEvent(QMouseEvent* event, InteractionState& /*interaction*/) {

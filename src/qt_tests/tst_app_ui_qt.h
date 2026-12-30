@@ -32,7 +32,8 @@ class TestAppUiQt : public QObject {
   void testSettingsDialogOpenToggleAndCommit();
   void testExportOptionsInProfileAndProject();
   void testExportViewOptionsToggleAndPdfExportRun();
-  void testZoneCreationInteractionPolygonAndCancel();
+  void testZoneCreationInteraction_data();
+  void testZoneCreationInteraction();
   void testMainAreaViewHostOwnershipAndOverlay();
 };
 
