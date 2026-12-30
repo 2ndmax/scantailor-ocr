@@ -9,10 +9,7 @@
 #include <QHashFunctions>
 #include <QString>
 #include <Qt>
-#include <boost/multi_index/hashed_index.hpp>
-#include <boost/multi_index/member.hpp>
-#include <boost/multi_index/sequenced_index.hpp>
-#include <boost/multi_index_container.hpp>
+#include <cstddef>
 #include <memory>
 #include <unordered_map>
 #include <vector>
@@ -97,35 +94,38 @@ class ProjectWriter : public ProjectIdWriter {
     Page(const PageId& id, int numericId) : id(id), numericId(numericId) {}
   };
 
-  class Sequenced;
+  template <typename Key, typename Item, auto KeyMember>
+  class IndexedSequence {
+   public:
+    bool insert(const Item& item) {
+      const Key& key = item.*KeyMember;
+      if (m_index.find(key) != m_index.end()) {
+        return false;
+      }
+      const size_t pos = m_items.size();
+      m_items.push_back(item);
+      m_index.emplace(key, pos);
+      return true;
+    }
+
+    const Item* find(const Key& key) const {
+      const auto it = m_index.find(key);
+      return (it != m_index.end()) ? &m_items[it->second] : nullptr;
+    }
+
+    const std::vector<Item>& items() const { return m_items; }
+
+   private:
+    std::vector<Item> m_items;
+    std::unordered_map<Key, size_t> m_index;
+  };
 
   using MetadataByImage = std::unordered_map<ImageId, ImageMetadata>;
 
-  using Directories = boost::multi_index::multi_index_container<
-      Directory,
-      boost::multi_index::indexed_by<
-          boost::multi_index::hashed_unique<boost::multi_index::member<Directory, QString, &Directory::path>,
-                                            std::hash<QString>>,
-          boost::multi_index::sequenced<boost::multi_index::tag<Sequenced>>>>;
-
-  using Files = boost::multi_index::multi_index_container<
-      File,
-      boost::multi_index::indexed_by<
-          boost::multi_index::hashed_unique<boost::multi_index::member<File, QString, &File::path>, std::hash<QString>>,
-          boost::multi_index::sequenced<boost::multi_index::tag<Sequenced>>>>;
-
-  using Images = boost::multi_index::multi_index_container<
-      Image,
-      boost::multi_index::indexed_by<
-          boost::multi_index::hashed_unique<boost::multi_index::member<ImageInfo, ImageId, &ImageInfo::id>,
-                                            std::hash<ImageId>>,
-          boost::multi_index::sequenced<boost::multi_index::tag<Sequenced>>>>;
-
-  using Pages = boost::multi_index::multi_index_container<
-      Page,
-      boost::multi_index::indexed_by<
-          boost::multi_index::hashed_unique<boost::multi_index::member<Page, PageId, &Page::id>, std::hash<PageId>>,
-          boost::multi_index::sequenced<boost::multi_index::tag<Sequenced>>>>;
+  using Directories = IndexedSequence<QString, Directory, &Directory::path>;
+  using Files = IndexedSequence<QString, File, &File::path>;
+  using Images = IndexedSequence<ImageId, Image, &ImageInfo::id>;
+  using Pages = IndexedSequence<PageId, Page, &Page::id>;
 
   QDomElement processDirectories(QDomDocument& doc, const QString& projectDirPath) const;
 

@@ -51,19 +51,19 @@ ProjectWriter::ProjectWriter(const std::shared_ptr<ProjectPages>& pageSequence,
 
     m_metadataByImage[imageId] = page.metadata();
 
-    if (m_dirs.insert(Directory(dirPath, nextId)).second) {
+    if (m_dirs.insert(Directory(dirPath, nextId))) {
       ++nextId;
     }
 
-    if (m_files.insert(File(filePath, nextId)).second) {
+    if (m_files.insert(File(filePath, nextId))) {
       ++nextId;
     }
 
-    if (m_images.insert(Image(page, nextId)).second) {
+    if (m_images.insert(Image(page, nextId))) {
       ++nextId;
     }
 
-    if (m_pages.insert(Page(pageId, nextId)).second) {
+    if (m_pages.insert(Page(pageId, nextId))) {
       ++nextId;
     }
   }
@@ -158,7 +158,7 @@ bool ProjectWriter::write(const QString& filePath,
 QDomElement ProjectWriter::processDirectories(QDomDocument& doc, const QString& projectDirPath) const {
   QDomElement dirsEl(doc.createElement("directories"));
 
-  for (const Directory& dir : m_dirs.get<Sequenced>()) {
+  for (const Directory& dir : m_dirs.items()) {
     QDomElement dirEl(doc.createElement("directory"));
     dirEl.setAttribute("id", dir.numericId);
     dirEl.setAttribute("path", toRelativeIfPossible(projectDirPath, dir.path));
@@ -170,7 +170,7 @@ QDomElement ProjectWriter::processDirectories(QDomDocument& doc, const QString& 
 QDomElement ProjectWriter::processFiles(QDomDocument& doc) const {
   QDomElement filesEl(doc.createElement("files"));
 
-  for (const File& file : m_files.get<Sequenced>()) {
+  for (const File& file : m_files.items()) {
     const QFileInfo fileInfo(file.path);
     const QString& dirPath = fileInfo.absolutePath();
     QDomElement fileEl(doc.createElement("file"));
@@ -185,7 +185,7 @@ QDomElement ProjectWriter::processFiles(QDomDocument& doc) const {
 QDomElement ProjectWriter::processImages(QDomDocument& doc) const {
   QDomElement imagesEl(doc.createElement("images"));
 
-  for (const Image& image : m_images.get<Sequenced>()) {
+  for (const Image& image : m_images.items()) {
     QDomElement imageEl(doc.createElement("image"));
     imageEl.setAttribute("id", image.numericId);
     imageEl.setAttribute("subPages", image.numSubPages);
@@ -252,58 +252,41 @@ QDomElement ProjectWriter::processPages(QDomDocument& doc) const {
 }  // ProjectWriter::processPages
 
 int ProjectWriter::dirId(const QString& dirPath) const {
-  const Directories::const_iterator it(m_dirs.find(dirPath));
-  assert(it != m_dirs.end());
-  if (it == m_dirs.end()) {
-    return -1;
-  }
-  return it->numericId;
+  const Directory* dir = m_dirs.find(dirPath);
+  assert(dir != nullptr);
+  return dir ? dir->numericId : -1;
 }
 
 int ProjectWriter::fileId(const QString& filePath) const {
-  const Files::const_iterator it(m_files.find(filePath));
-  if (it != m_files.end()) {
-    return it->numericId;
-  } else {
-    return -1;
-  }
+  const File* file = m_files.find(filePath);
+  return file ? file->numericId : -1;
 }
 
 QString ProjectWriter::packFilePath(const QString& filePath) const {
-  const Files::const_iterator it(m_files.find(filePath));
-  if (it != m_files.end()) {
-    return QString::number(it->numericId);
-  } else {
-    return QString();
-  }
+  const File* file = m_files.find(filePath);
+  return file ? QString::number(file->numericId) : QString();
 }
 
 int ProjectWriter::imageId(const ImageId& imageId) const {
-  const Images::const_iterator it(m_images.find(imageId));
-  assert(it != m_images.end());
-  if (it == m_images.end()) {
-    return -1;
-  }
-  return it->numericId;
+  const Image* image = m_images.find(imageId);
+  assert(image != nullptr);
+  return image ? image->numericId : -1;
 }
 
 int ProjectWriter::pageId(const PageId& pageId) const {
-  const Pages::const_iterator it(m_pages.find(pageId));
-  assert(it != m_pages.end());
-  if (it == m_pages.end()) {
-    return -1;
-  }
-  return it->numericId;
+  const Page* page = m_pages.find(pageId);
+  assert(page != nullptr);
+  return page ? page->numericId : -1;
 }
 
 void ProjectWriter::enumImagesImpl(const std::function<void(const ImageId&, int)>& out) const {
-  for (const Image& image : m_images.get<Sequenced>()) {
+  for (const Image& image : m_images.items()) {
     out(image.id, image.numericId);
   }
 }
 
 void ProjectWriter::enumPagesImpl(const std::function<void(const PageId&, int)>& out) const {
-  for (const Page& page : m_pages.get<Sequenced>()) {
+  for (const Page& page : m_pages.items()) {
     out(page.id, page.numericId);
   }
 }

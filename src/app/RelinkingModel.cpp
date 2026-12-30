@@ -9,13 +9,11 @@
 #include <QFile>
 #include <algorithm>
 #include <array>
-#include <boost/multi_index/hashed_index.hpp>
-#include <boost/multi_index/member.hpp>
-#include <boost/multi_index/sequenced_index.hpp>
-#include <boost/multi_index_container.hpp>
 #include <cassert>
 #include <condition_variable>
+#include <list>
 #include <mutex>
+#include <unordered_map>
 
 #include "OutOfMemoryHandler.h"
 #include "PayloadEvent.h"
@@ -68,26 +66,14 @@ class RelinkingModel::StatusUpdateThread : private QThread {
     Task(const QString& p, int t) : path(p), target(t), key(QString::number(t) + QChar('|') + p) {}
   };
 
-  class HashedByKeyTag;
-  class OrderedByPriorityTag;
-
-  using TaskList = boost::multi_index_container<
-      Task,
-      boost::multi_index::indexed_by<
-          boost::multi_index::hashed_unique<boost::multi_index::tag<HashedByKeyTag>,
-                                            boost::multi_index::member<Task, QString, &Task::key>,
-                                            std::hash<QString>>,
-          boost::multi_index::sequenced<boost::multi_index::tag<OrderedByPriorityTag>>>>;
-
-  using TasksByKey = TaskList::index<HashedByKeyTag>::type;
-  using TasksByPriority = TaskList::index<OrderedByPriorityTag>::type;
+  using TaskList = std::list<Task>;
+  using TaskIndex = std::unordered_map<QString, TaskList::iterator>;
 
   void run() override;
 
   RelinkingModel* m_owner;
   TaskList m_tasks;
-  TasksByKey& m_tasksByKey;
-  TasksByPriority& m_tasksByPriority;
+  TaskIndex m_tasksByKey;
   QString m_keyBeingProcessed;
   std::mutex m_mutex;
   std::condition_variable m_cond;
@@ -501,12 +487,7 @@ void RelinkingModel::customEvent(QEvent* event) {
 /*========================== StatusUpdateThread =========================*/
 
 RelinkingModel::StatusUpdateThread::StatusUpdateThread(RelinkingModel* owner)
-    : QThread(owner),
-      m_owner(owner),
-      m_tasks(),
-      m_tasksByKey(m_tasks.get<HashedByKeyTag>()),
-      m_tasksByPriority(m_tasks.get<OrderedByPriorityTag>()),
-      m_exiting(false) {}
+    : QThread(owner), m_owner(owner), m_exiting(false) {}
 
 RelinkingModel::StatusUpdateThread::~StatusUpdateThread() {
   {
@@ -530,10 +511,14 @@ void RelinkingModel::StatusUpdateThread::requestStatusUpdate(const QString& path
     return;
   }
 
-  const std::pair<TasksByKey::iterator, bool> ins(m_tasksByKey.insert(newTask));
-
-  // Whether inserted or being already there, move it to the front of priority queue.
-  m_tasksByPriority.relocate(m_tasksByPriority.end(), m_tasks.project<OrderedByPriorityTag>(ins.first));
+  const auto existing = m_tasksByKey.find(newTask.key);
+  if (existing != m_tasksByKey.end()) {
+    // Move existing task to the back of the queue, matching prior relocate(end()) behavior.
+    m_tasks.splice(m_tasks.end(), m_tasks, existing->second);
+  } else {
+    const auto it = m_tasks.emplace(m_tasks.end(), newTask);
+    m_tasksByKey.emplace(it->key, it);
+  }
 
   if (!isRunning()) {
     start();
@@ -555,9 +540,10 @@ void RelinkingModel::StatusUpdateThread::run() try {
       break;
     }
 
-    const Task task(m_tasksByPriority.front());
+    const Task task(m_tasks.front());
     m_keyBeingProcessed = task.key;
-    m_tasksByPriority.pop_front();
+    m_tasksByKey.erase(task.key);
+    m_tasks.pop_front();
 
     locker.unlock();
     const bool exists = QFile::exists(task.path);

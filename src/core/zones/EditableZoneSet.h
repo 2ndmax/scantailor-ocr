@@ -5,12 +5,11 @@
 #define SCANTAILOR_ZONES_EDITABLEZONESET_H_
 
 #include <QObject>
-#include <boost/iterator/iterator_facade.hpp>
-#include <boost/multi_index/hashed_index.hpp>
-#include <boost/multi_index/member.hpp>
-#include <boost/multi_index/sequenced_index.hpp>
-#include <boost/multi_index_container.hpp>
+#include <cstddef>
+#include <iterator>
+#include <list>
 #include <memory>
+#include <unordered_map>
 
 #include "EditableSpline.h"
 #include "PropertySet.h"
@@ -19,17 +18,8 @@ class EditableZoneSet : public QObject {
   Q_OBJECT
  private:
   using ZoneItem = std::pair<EditableSpline::Ptr, std::shared_ptr<PropertySet>>;
-
-  class ZoneItemOrderedTag;
-
-  using ZoneItems = boost::multi_index_container<
-      ZoneItem,
-      boost::multi_index::indexed_by<
-          boost::multi_index::hashed_unique<boost::multi_index::member<ZoneItem, EditableSpline::Ptr, &ZoneItem::first>,
-                                            std::hash<std::shared_ptr<EditableSpline>>>,
-          boost::multi_index::sequenced<boost::multi_index::tag<ZoneItemOrderedTag>>>>;
-
-  using ZoneItemsInOrder = ZoneItems::index<ZoneItemOrderedTag>::type;
+  using ZoneItemList = std::list<ZoneItem>;
+  using ZoneItemMap = std::unordered_map<EditableSpline::Ptr, ZoneItemList::iterator>;
 
  public:
   class const_iterator;
@@ -45,28 +35,55 @@ class EditableZoneSet : public QObject {
     const std::shared_ptr<PropertySet>& properties() const { return m_iter->second; }
 
    private:
-    explicit Zone(ZoneItemsInOrder::const_iterator it) : m_iter(it) {}
+    explicit Zone(ZoneItemList::const_iterator it) : m_iter(it) {}
 
-    ZoneItemsInOrder::const_iterator m_iter;
+    ZoneItemList::const_iterator m_iter;
   };
 
-
-  class const_iterator : public boost::iterator_facade<const_iterator, const Zone, boost::bidirectional_traversal_tag> {
+  class const_iterator {
     friend class EditableZoneSet;
 
    public:
-    const_iterator() : m_zone() {}
+    using iterator_category = std::bidirectional_iterator_tag;
+    using value_type = const Zone;
+    using difference_type = std::ptrdiff_t;
+    using pointer = const Zone*;
+    using reference = const Zone&;
 
-    void increment() { ++m_zone.m_iter; }
+    const_iterator() = default;
 
-    void decrement() { --m_zone.m_iter; }
+    reference operator*() const { return m_zone; }
 
-    bool equal(const const_iterator& other) const { return m_zone.m_iter == other.m_zone.m_iter; }
+    pointer operator->() const { return &m_zone; }
 
-    const Zone& dereference() const { return m_zone; }
+    const_iterator& operator++() {
+      ++m_zone.m_iter;
+      return *this;
+    }
+
+    const_iterator operator++(int) {
+      const_iterator copy(*this);
+      ++(*this);
+      return copy;
+    }
+
+    const_iterator& operator--() {
+      --m_zone.m_iter;
+      return *this;
+    }
+
+    const_iterator operator--(int) {
+      const_iterator copy(*this);
+      --(*this);
+      return copy;
+    }
+
+    bool operator==(const const_iterator& other) const { return m_zone.m_iter == other.m_zone.m_iter; }
+
+    bool operator!=(const const_iterator& other) const { return m_zone.m_iter != other.m_zone.m_iter; }
 
    private:
-    explicit const_iterator(ZoneItemsInOrder::const_iterator it) : m_zone(it) {}
+    explicit const_iterator(ZoneItemList::const_iterator it) : m_zone(it) {}
 
     Zone m_zone;
   };
@@ -75,9 +92,9 @@ class EditableZoneSet : public QObject {
 
   EditableZoneSet();
 
-  const_iterator begin() const { return iterator(itemsInOrder().begin()); }
+  const_iterator begin() const { return iterator(m_zoneItems.begin()); }
 
-  const_iterator end() const { return iterator(itemsInOrder().end()); }
+  const_iterator end() const { return iterator(m_zoneItems.end()); }
 
   const PropertySet& defaultProperties() const { return m_defaultProps; }
 
@@ -100,9 +117,8 @@ class EditableZoneSet : public QObject {
   void committed();
 
  private:
-  const ZoneItemsInOrder& itemsInOrder() const { return m_zoneItems.get<ZoneItemOrderedTag>(); }
-
-  ZoneItems m_zoneItems;
+  ZoneItemList m_zoneItems;
+  ZoneItemMap m_zoneIndex;
   PropertySet m_defaultProps;
 };
 

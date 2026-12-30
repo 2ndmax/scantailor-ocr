@@ -10,17 +10,24 @@ void EditableZoneSet::setDefaultProperties(const PropertySet& props) {
 }
 
 void EditableZoneSet::addZone(const EditableSpline::Ptr& spline) {
-  auto newProps = std::make_shared<PropertySet>(m_defaultProps);
-  m_zoneItems.insert(ZoneItem(spline, newProps));
+  addZone(spline, m_defaultProps);
 }
 
 void EditableZoneSet::addZone(const EditableSpline::Ptr& spline, const PropertySet& props) {
+  if (m_zoneIndex.find(spline) != m_zoneIndex.end()) {
+    return;
+  }
   auto newProps = std::make_shared<PropertySet>(props);
-  m_zoneItems.insert(ZoneItem(spline, newProps));
+  auto it = m_zoneItems.emplace(m_zoneItems.end(), spline, std::move(newProps));
+  m_zoneIndex.emplace(spline, it);
 }
 
 void EditableZoneSet::removeZone(const EditableSpline::Ptr& spline) {
-  m_zoneItems.erase(spline);
+  const auto mapIt = m_zoneIndex.find(spline);
+  if (mapIt != m_zoneIndex.end()) {
+    m_zoneItems.erase(mapIt->second);
+    m_zoneIndex.erase(mapIt);
+  }
 }
 
 void EditableZoneSet::commit() {
@@ -28,19 +35,11 @@ void EditableZoneSet::commit() {
 }
 
 std::shared_ptr<PropertySet> EditableZoneSet::propertiesFor(const EditableSpline::Ptr& spline) {
-  auto it(m_zoneItems.find(spline));
-  if (it != m_zoneItems.end()) {
-    return it->second;
-  } else {
-    return nullptr;
-  }
+  const auto it = m_zoneIndex.find(spline);
+  return (it != m_zoneIndex.end()) ? it->second->second : nullptr;
 }
 
 std::shared_ptr<const PropertySet> EditableZoneSet::propertiesFor(const EditableSpline::Ptr& spline) const {
-  auto it(m_zoneItems.find(spline));
-  if (it != m_zoneItems.end()) {
-    return it->second;
-  } else {
-    return nullptr;
-  }
+  const auto it = m_zoneIndex.find(spline);
+  return (it != m_zoneIndex.end()) ? it->second->second : nullptr;
 }
