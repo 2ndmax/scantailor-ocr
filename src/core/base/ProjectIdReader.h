@@ -29,12 +29,12 @@ class ProjectIdReader {
 
   template <typename Visit>
   void forEachImage(const QDomElement& filter, Visit visit) const {
-    forEachEntry(filter, QStringLiteral("image"), &ProjectIdReader::imageId, visit);
+    forEachEntry<&ProjectIdReader::imageId>(filter, QStringLiteral("image"), visit);
   }
 
   template <typename Visit>
   void forEachPage(const QDomElement& filter, Visit visit) const {
-    forEachEntry(filter, QStringLiteral("page"), &ProjectIdReader::pageId, visit);
+    forEachEntry<&ProjectIdReader::pageId>(filter, QStringLiteral("page"), visit);
   }
 
   template <typename Visit>
@@ -49,15 +49,15 @@ class ProjectIdReader {
 
  private:
   // Visit direct children in file order. A malformed id must never select entry zero.
-  template <typename Resolve, typename Visit>
-  void forEachEntry(const QDomElement& filter, const QString& tag, Resolve resolve, Visit& visit) const {
+  template <auto Resolve, typename Visit>
+  void forEachEntry(const QDomElement& filter, const QString& tag, Visit& visit) const {
     for (auto el = filter.firstChildElement(tag); !el.isNull(); el = el.nextSiblingElement(tag)) {
       bool ok = false;
       const int number = el.attribute(QStringLiteral("id")).toInt(&ok);
       if (!ok) {
         continue;
       }
-      const auto id = (this->*resolve)(number);
+      const auto id = (this->*Resolve)(number);
       if (!id.isNull()) {
         visit(id, el);
       }
