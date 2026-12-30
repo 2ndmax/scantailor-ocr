@@ -98,8 +98,10 @@ static void transformGeneric(const StorageUnit* const srcData,
         const double fSrc32Right = fSrc32Left + unitW;
         const double fSrc32Bottom = fSrc32Top + unitH;
 
-        if (!((fSrc32Right > 0.0) && (fSrc32Left < sw32) && (fSrc32Bottom > 0.0) && (fSrc32Top < sh32))) {
-          // Completely outside of src image (including non-finite coordinates).
+        // Positive comparisons also reject a footprint with a NaN coordinate.
+        const bool intersectsSource
+            = (fSrc32Right > 0.0) && (fSrc32Left < sw32) && (fSrc32Bottom > 0.0) && (fSrc32Top < sh32);
+        if (!intersectsSource) {
           if ((outsideFlags & OutsidePixels::COLOR) || !std::isfinite(fSx32Center) || !std::isfinite(fSy32Center)) {
             dstLine[dx] = outsideColor;
           } else {

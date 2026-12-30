@@ -144,6 +144,21 @@ BOOST_AUTO_TEST_CASE(test_fractional_clipping_preserves_coverage) {
   }
 }
 
+BOOST_AUTO_TEST_CASE(test_footprint_touching_the_image_boundary_is_outside) {
+  QImage src(2, 2, QImage::Format_RGB32);
+  src.fill(Qt::white);
+  const QRect bounds(-1, -1, 4, 4);
+  const auto solid = transform(src, QTransform(), bounds, OutsidePixels::assumeColor(Qt::red));
+  const auto nearest = transform(src, QTransform(), bounds, OutsidePixels::assumeWeakNearest());
+  for (int y = 0; y < bounds.height(); ++y) {
+    for (int x = 0; x < bounds.width(); ++x) {
+      const bool inside = src.rect().contains(bounds.topLeft() + QPoint(x, y));
+      BOOST_CHECK_EQUAL(solid.pixel(x, y), QColor(inside ? Qt::white : Qt::red).rgb());
+      BOOST_CHECK_EQUAL(nearest.pixel(x, y), QColor(Qt::white).rgb());
+    }
+  }
+}
+
 BOOST_AUTO_TEST_CASE(test_random_image) {
   GrayImage img(QSize(100, 100));
   uint8_t* line = img.data();
