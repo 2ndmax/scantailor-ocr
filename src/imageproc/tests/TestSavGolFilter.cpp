@@ -15,7 +15,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
-#include <cstring>
 #include <new>
 #include <random>
 #include <stdexcept>
@@ -95,14 +94,21 @@ QImage makeDeterministicRgb(const int width, const int height, const uint32_t se
   return img;
 }
 
-void requireGrayImagesIdentical(const QImage& a, const QImage& b) {
+void requireGrayImagesIdentical(const QImage& a, const QImage& b, const char* context = "Image comparison") {
+  BOOST_TEST_INFO_SCOPE(context);
   BOOST_REQUIRE_EQUAL(a.format(), b.format());
   BOOST_REQUIRE(a.size() == b.size());
   BOOST_REQUIRE(a.colorTable() == b.colorTable());
   BOOST_REQUIRE_EQUAL(a.dotsPerMeterX(), b.dotsPerMeterX());
   BOOST_REQUIRE_EQUAL(a.dotsPerMeterY(), b.dotsPerMeterY());
   for (int y = 0; y < a.height(); ++y) {
-    BOOST_REQUIRE_EQUAL(std::memcmp(a.constScanLine(y), b.constScanLine(y), static_cast<std::size_t>(a.width())), 0);
+    const auto* expected = a.constScanLine(y);
+    const auto* actual = b.constScanLine(y);
+    const auto mismatch = std::mismatch(expected, expected + a.width(), actual);
+    if (mismatch.first != expected + a.width()) {
+      BOOST_FAIL("Pixel (" << (mismatch.first - expected) << ", " << y << ") expected " << int(*mismatch.first)
+                           << ", got " << int(*mismatch.second));
+    }
   }
 }
 
@@ -382,6 +388,8 @@ BOOST_AUTO_TEST_CASE(test_large_and_odd_multithread_matches_serial_reference) {
 
     for (const FilterCase& tc : cases) {
       const QSize win(tc.kw, tc.kh);
+      BOOST_TEST_INFO_SCOPE("Image " << sz.width() << "x" << sz.height() << ", window " << tc.kw << "x" << tc.kh
+                                     << ", degrees " << tc.horDegree << "/" << tc.vertDegree);
       BOOST_REQUIRE_GE((sz.height() - tc.kh + 1) / 32, 4);
       const QImage ref = referenceSavGolFilterSerial(src, win, tc.horDegree, tc.vertDegree);
 
@@ -390,14 +398,14 @@ BOOST_AUTO_TEST_CASE(test_large_and_odd_multithread_matches_serial_reference) {
         const ScopedThreadLimit limit1(1);
         out1 = savGolFilter(src, win, tc.horDegree, tc.vertDegree);
       }
-      requireGrayImagesIdentical(ref, out1);
+      requireGrayImagesIdentical(ref, out1, "Single thread");
 
       QImage out4;
       {
         const ScopedThreadLimit limit4(4);
         out4 = savGolFilter(src, win, tc.horDegree, tc.vertDegree);
       }
-      requireGrayImagesIdentical(ref, out4);
+      requireGrayImagesIdentical(ref, out4, "Four threads");
 
       QImage out4Scoped;
       {
@@ -405,7 +413,7 @@ BOOST_AUTO_TEST_CASE(test_large_and_odd_multithread_matches_serial_reference) {
         const ThreadBudget::TaskScope scope;
         out4Scoped = savGolFilter(src, win, tc.horDegree, tc.vertDegree);
       }
-      requireGrayImagesIdentical(ref, out4Scoped);
+      requireGrayImagesIdentical(ref, out4Scoped, "Four threads in task scope");
 
       if ((tc.kw == 11) && (tc.kh == 11) && (tc.horDegree == 4)) {
         for (int y = 0; y < out4.height(); ++y) {
@@ -427,8 +435,8 @@ BOOST_AUTO_TEST_CASE(test_large_and_odd_multithread_matches_serial_reference) {
       const ScopedThreadLimit limit4(4);
       outShared = savGolFilter(shared, QSize(11, 11), 4, 4);
     }
-    requireGrayImagesIdentical(snapshot, src);
-    requireGrayImagesIdentical(refShared, outShared);
+    requireGrayImagesIdentical(snapshot, src, "Shared input");
+    requireGrayImagesIdentical(refShared, outShared, "Shared output");
 
     // Non-grayscale input goes through toGrayscale() before filtering.
     const QImage rgb = makeDeterministicRgb(sz.width(), sz.height(), 0xC0105A76u + sz.width());
@@ -438,7 +446,7 @@ BOOST_AUTO_TEST_CASE(test_large_and_odd_multithread_matches_serial_reference) {
       const ScopedThreadLimit limit4(4);
       outRgb = savGolFilter(rgb, QSize(7, 7), 4, 4);
     }
-    requireGrayImagesIdentical(refRgb, outRgb);
+    requireGrayImagesIdentical(refRgb, outRgb, "RGB input");
   }
   BOOST_CHECK(sawZero);
   BOOST_CHECK(saw255);
