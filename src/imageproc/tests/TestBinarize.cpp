@@ -204,6 +204,14 @@ BOOST_AUTO_TEST_CASE(test_a_window_too_large_for_32_bits_keeps_dark_print_black)
 // Holds the results of all window based methods bit by bit, so that a change of the shared window
 // code or of a formula shows up. A checksum stands for all windows and settings of one method and
 // one page.
+BOOST_AUTO_TEST_CASE(window_threshold_uses_the_truncated_page_mean) {
+  const GrayImage page = drawPage(QSize(2, 1), [](int x, int) { return x + 2; });
+  // Both windows see 2 and 3. Using 2 as the page mean gives a threshold of 1.91.
+  // Preserving the fraction would raise it to 2.05 and turn the first pixel black.
+  const BinaryImage result = binarizeWindow(page.toQImage(), QSize(3, 3), 0, 255, 0.34, 0.0);
+  BOOST_CHECK(result.getPixel(0, 0) == WHITE);
+}
+
 BOOST_AUTO_TEST_CASE(test_results_of_window_methods_stay_the_same) {
   const std::vector<Page> pages = makePages();
   BOOST_REQUIRE_EQUAL(pages.size(), kPageCount);

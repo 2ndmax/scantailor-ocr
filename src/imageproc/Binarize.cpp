@@ -244,7 +244,8 @@ BinaryImage binarizeWindow(const QImage& src,
     return BinaryImage();  // no pixels to average, same result as for a null image
   }
   // The threshold uses the truncated whole-image mean.
-  const double meanFull = static_cast<double>(sumFull / static_cast<uint64_t>(areaFull));
+  const uint64_t truncatedMean = sumFull / static_cast<uint64_t>(areaFull);
+  const double meanFull = static_cast<double>(truncatedMean);
   double deviationMax = 0.0;
   double deviationMin = 256.0;
   const double coefw = k * 3.0;  // translate from Wolf to Window coef.
