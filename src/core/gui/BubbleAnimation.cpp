@@ -31,7 +31,7 @@ bool BubbleAnimation::nextFrame(const QColor& headColor, const QColor& tailColor
 bool BubbleAnimation::nextFrame(const QColor& headColor,
                                 const QColor& tailColor,
                                 QPainter* painter,
-                                const QRectF rect) {
+                                const QRectF& rect) {
   if (!painter) {
     return false;
   }

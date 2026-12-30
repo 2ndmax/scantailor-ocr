@@ -35,7 +35,7 @@ class DewarpingView : public ImageViewBase, protected InteractionHandler {
                 const QPolygonF& virtDisplayArea,
                 const QRectF& virtContentRect,
                 const PageId& pageId,
-                DewarpingOptions dewarpingOptions,
+                const DewarpingOptions& dewarpingOptions,
                 const dewarping::DistortionModel& distortionModel,
                 const DepthPerception& depthPerception);
 

@@ -58,7 +58,7 @@ BOOST_AUTO_TEST_CASE(stop_finishes_running_work_and_skips_queued_work) {
   bool queuedRan = false;
   int completions = 0;
   WorkerThreadPool executor;
-  const auto completed = [&](WorkerThreadPool::Outcome) { ++completions; };
+  const auto completed = [&](const WorkerThreadPool::Outcome&) { ++completions; };
   executor.submit(std::make_shared<TestTask>([&] {
                     started.release();
                     finished = resume.tryAcquire(1, 10000);

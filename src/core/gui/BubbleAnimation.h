@@ -44,7 +44,7 @@ class BubbleAnimation {
    * \return Whether more frames follow. After returning false,
    *         the next call will render the first frame again.
    */
-  bool nextFrame(const QColor& headColor, const QColor& tailColor, QPainter* painter, QRectF rect);
+  bool nextFrame(const QColor& headColor, const QColor& tailColor, QPainter* painter, const QRectF& rect);
 
  private:
   int m_numBubbles;

@@ -26,7 +26,7 @@ DewarpingView::DewarpingView(const QImage& image,
                              const QPolygonF& virtDisplayArea,
                              const QRectF& virtContentRect,
                              const PageId& pageId,
-                             DewarpingOptions dewarpingOptions,
+                             const DewarpingOptions& dewarpingOptions,
                              const dewarping::DistortionModel& distortionModel,
                              const DepthPerception& depthPerception)
     : ImageViewBase(image, downscaledImage, ImagePresentation(imageToVirt, virtDisplayArea)),

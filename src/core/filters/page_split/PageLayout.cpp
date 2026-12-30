@@ -27,7 +27,7 @@ PageLayout::PageLayout(const QRectF& fullRect)
 PageLayout::PageLayout(const QRectF& fullRect, const QLineF& cutter1, const QLineF& cutter2)
     : m_uncutOutline(fullRect), m_cutter1(cutter1), m_cutter2(cutter2), m_type(SINGLE_PAGE_CUT) {}
 
-PageLayout::PageLayout(const QRectF fullRect, const QLineF& splitLine)
+PageLayout::PageLayout(const QRectF& fullRect, const QLineF& splitLine)
     : m_uncutOutline(fullRect), m_cutter1(splitLine), m_cutter2(splitLine), m_type(TWO_PAGES) {}
 
 PageLayout::PageLayout(const QPolygonF& outline, const QLineF& cutter1, const QLineF& cutter2, Type type)

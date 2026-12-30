@@ -45,7 +45,7 @@ ThumbnailBase::ThumbnailBase(std::shared_ptr<ThumbnailPixmapCache> thumbnailCach
                              const QSizeF& maxSize,
                              const ImageId& imageId,
                              const ImageTransformation& imageXform,
-                             QRectF displayArea)
+                             const QRectF& displayArea)
     : m_thumbnailCache(std::move(thumbnailCache)),
       m_maxSize(maxSize),
       m_imageId(imageId),

@@ -58,7 +58,7 @@ class PageLayout {
   /**
    * \brief Constructs a TWO_PAGES layout.
    */
-  PageLayout(QRectF fullRect, const QLineF& splitLine);
+  PageLayout(const QRectF& fullRect, const QLineF& splitLine);
 
   /**
    * \brief Construct a page layout based on XML data.

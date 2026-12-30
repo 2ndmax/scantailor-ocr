@@ -30,7 +30,7 @@ class ThumbnailBase : public QGraphicsItem {
                 const QSizeF& maxSize,
                 const ImageId& imageId,
                 const ImageTransformation& imageXform,
-                QRectF displayArea);
+                const QRectF& displayArea);
 
   ~ThumbnailBase() override;
 
