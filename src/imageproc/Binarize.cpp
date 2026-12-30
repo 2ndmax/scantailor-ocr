@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
+#include <memory>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -38,28 +39,26 @@ inline bool belowThreshold(uint8_t pixel, double threshold, uint8_t lower, uint8
 template <typename Windows, typename Formula>
 BinaryImage thresholdWindows(const QImage& gray, const Windows& windows, Formula isBlack) {
   BinaryImage result(gray.size());
-  const uint8_t* input = gray.constBits();
-  uint32_t* output = result.data();
+  const uint8_t* const inputBase = gray.constBits();
+  uint32_t* const outputBase = result.data();
   const qsizetype stride = gray.bytesPerLine();
   const int words = result.wordsPerLine();
   const int remaining = gray.width() & 31;
-  uint32_t word = 0;
-  windows.forEachPixel(
-      [&](int x, auto... stats) {
-        const uint8_t pixel = input[x];
-        word = (word << 1) | static_cast<uint32_t>(isBlack(pixel, stats...));
-        if ((x & 31) == 31) {
-          output[x >> 5] = word;
-        }
-      },
-      [&] {
-        if (remaining) {
-          output[words - 1] = word << (32 - remaining);
-        }
-        word = 0;
-        input += stride;
-        output += words;
-      });
+  windows.forEachRowParallel([&](const int y, auto&& visitRow) {
+    const uint8_t* const input = inputBase + static_cast<qsizetype>(y) * stride;
+    uint32_t* const output = outputBase + static_cast<size_t>(y) * static_cast<size_t>(words);
+    uint32_t word = 0;
+    visitRow([&](const int x, auto... stats) {
+      const uint8_t pixel = input[x];
+      word = (word << 1) | static_cast<uint32_t>(isBlack(pixel, stats...));
+      if ((x & 31) == 31) {
+        output[x >> 5] = word;
+      }
+    });
+    if (remaining) {
+      output[words - 1] = word << (32 - remaining);
+    }
+  });
   return result;
 }
 
@@ -126,9 +125,10 @@ BinaryImage binarizeWolf(const QImage& src,
 
   // The multiplication is done in size_t to avoid an int overflow, which
   // would silently allocate buffers that are too small for large images.
+  // Default-initialized allocation avoids zero-filling large scratch arrays before every element is written.
   const size_t numPixels = static_cast<size_t>(w) * static_cast<size_t>(h);
-  std::vector<float> means(numPixels, 0);
-  std::vector<float> deviations(numPixels, 0);
+  std::unique_ptr<float[]> means(new float[numPixels]);
+  std::unique_ptr<float[]> deviations(new float[numPixels]);
 
   double maxDeviation = 0;
 
@@ -136,16 +136,21 @@ BinaryImage binarizeWolf(const QImage& src,
     // The integral images (12 bytes per pixel, 16 for a window too large for 32-bit sums) are
     // freed at the end of this block, before the binary image is allocated.
     const auto windows = localStats<GrayWindowDeviations>(gray, windowSize);
+    std::vector<double> rowMax(static_cast<size_t>(h), 0.0);
 
-    size_t pixelIndex = 0;
-    windows.forEachPixel(
-        [&](const int /*x*/, const double mean, const double deviation) {
-          maxDeviation = std::max(maxDeviation, deviation);
-          means[pixelIndex] = (float) mean;
-          deviations[pixelIndex] = (float) deviation;
-          ++pixelIndex;
-        },
-        [] {});
+    windows.forEachRowParallel([&](const int y, auto&& visitRow) {
+      const size_t rowOffset = static_cast<size_t>(y) * static_cast<size_t>(w);
+      double localMax = 0.0;
+      visitRow([&](const int x, const double mean, const double deviation) {
+        localMax = std::max(localMax, deviation);
+        means[rowOffset + x] = static_cast<float>(mean);
+        deviations[rowOffset + x] = static_cast<float>(deviation);
+      });
+      rowMax[static_cast<size_t>(y)] = localMax;
+    });
+    for (const double value : rowMax) {
+      maxDeviation = std::max(maxDeviation, value);
+    }
   }
   // A perfectly uniform image (a blank page, for example) has no deviation
   // at all. Without this guard, deviation / maxDeviation below would be
@@ -183,11 +188,19 @@ BinaryImage binarizeFox(const QImage& src,
     const double di = pixel - mean;
     return di / (256.0 - di);
   };
-  const uint8_t* line = gray.constBits();
+  const uint8_t* const baseBits = gray.constBits();
   const qsizetype stride = gray.bytesPerLine();
+  std::vector<double> rowMax(static_cast<size_t>(gray.height()), 0.0);
+  windows.forEachRowParallel([&](const int y, auto&& visitRow) {
+    const uint8_t* const line = baseBits + static_cast<qsizetype>(y) * stride;
+    double localMax = 0.0;
+    visitRow([&](const int x, const double mean) { localMax = std::max(localMax, contrast(line[x], mean)); });
+    rowMax[static_cast<size_t>(y)] = localMax;
+  });
   double maxDeviation = 0.0;
-  windows.forEachPixel([&](int x, double mean) { maxDeviation = std::max(maxDeviation, contrast(line[x], mean)); },
-                       [&] { line += stride; });
+  for (const double value : rowMax) {
+    maxDeviation = std::max(maxDeviation, value);
+  }
   if (maxDeviation == 0.0) {
     maxDeviation = 1.0;
   }
@@ -224,25 +237,15 @@ BinaryImage binarizeWindow(const QImage& src,
   const int w = gray.width();
   const int h = gray.height();
 
-  const uint8_t* grayLine = gray.bits();
-  const qsizetype grayBpl = gray.bytesPerLine();
-
   const auto windows = localStats<GrayWindowDeviations>(gray, windowSize);
-
-  // The sum of the whole image can exceed 32 bits above about 16.8 million pixels. The sums of the
-  // windows are safe: GrayLevelSums uses 64 bits for a window where that could happen.
-  uint64_t sumFull = 0;
-  for (int y = 0; y < h; ++y) {
-    for (int x = 0; x < w; ++x) {
-      sumFull += grayLine[x];
-    }
-    grayLine += grayBpl;
-  }
 
   const int64_t areaFull = static_cast<int64_t>(w) * h;
   if (areaFull <= 0) {
     return BinaryImage();  // no pixels to average, same result as for a null image
   }
+  // The sum of the whole image can exceed 32 bits above about 16.8 million pixels;
+  // GrayLevelSums accumulates it in uint64_t during the integral-image pass.
+  const uint64_t sumFull = windows.totalGraySum();
   // The threshold uses the truncated whole-image mean.
   const uint64_t truncatedMean = sumFull / static_cast<uint64_t>(areaFull);
   const double meanFull = static_cast<double>(truncatedMean);
@@ -250,12 +253,24 @@ BinaryImage binarizeWindow(const QImage& src,
   double deviationMin = 256.0;
   const double coefw = k * 3.0;  // translate from Wolf to Window coef.
 
-  windows.forEachPixel(
-      [&](const int /*x*/, const double /*mean*/, const double deviation) {
-        deviationMax = (deviation > deviationMax) ? deviation : deviationMax;
-        deviationMin = (deviation < deviationMin) ? deviation : deviationMin;
-      },
-      [] {});
+  std::vector<double> rowMin(static_cast<size_t>(h), 256.0);
+  std::vector<double> rowMax(static_cast<size_t>(h), 0.0);
+  windows.forEachRowParallel([&](const int y, auto&& visitRow) {
+    double localMax = 0.0;
+    double localMin = 256.0;
+    visitRow([&](const int /*x*/, const double /*mean*/, const double deviation) {
+      localMax = (deviation > localMax) ? deviation : localMax;
+      localMin = (deviation < localMin) ? deviation : localMin;
+    });
+    rowMax[static_cast<size_t>(y)] = localMax;
+    rowMin[static_cast<size_t>(y)] = localMin;
+  });
+  for (int y = 0; y < h; ++y) {
+    const double localMax = rowMax[static_cast<size_t>(y)];
+    const double localMin = rowMin[static_cast<size_t>(y)];
+    deviationMax = (localMax > deviationMax) ? localMax : deviationMax;
+    deviationMin = (localMin < deviationMin) ? localMin : deviationMin;
+  }
 
   const double deviationD = deviationMax - deviationMin;
 
@@ -302,28 +317,34 @@ BinaryImage binarizeGrad(const QImage& src,
   }
   const qsizetype grayBpl = gray.bytesPerLine();
   const qsizetype gmeanBpl = gmean.bytesPerLine();
-  const uint8_t* grayLine = gray.constBits();
-  uint8_t* gmeanLine = gmean.bits();
+  const uint8_t* const grayBase = gray.constBits();
+  uint8_t* const gmeanBase = gmean.bits();
   double sumG = 0.0, sumGI = 0.0;
   {
-    // Accumulate gradients while writing the rounded means, preserving row-wise summation.
+    // Accumulate gradients per row in parallel, then sum row totals sequentially to preserve exact rounding.
     const auto windows = localStats<GrayWindowMeans>(gray, windowSize);
-    double rowG = 0.0, rowGI = 0.0;
-    windows.forEachPixel(
-        [&](int x, double windowMean) {
-          const double mean = windowMean + 0.5 + delta;
-          gmeanLine[x] = static_cast<uint8_t>(mean < 0.0 ? 0.0 : mean < 255.0 ? mean : 255.0);
-          const int gradient = std::abs(int(gmeanLine[x]) - grayLine[x]);
-          rowG += gradient;
-          rowGI += gradient * grayLine[x];
-        },
-        [&] {
-          sumG += rowG;
-          sumGI += rowGI;
-          rowG = rowGI = 0.0;
-          grayLine += grayBpl;
-          gmeanLine += gmeanBpl;
-        });
+    const int height = gray.height();
+    std::vector<double> rowG(static_cast<size_t>(height), 0.0);
+    std::vector<double> rowGI(static_cast<size_t>(height), 0.0);
+    windows.forEachRowParallel([&](const int y, auto&& visitRow) {
+      const uint8_t* const grayLine = grayBase + static_cast<qsizetype>(y) * grayBpl;
+      uint8_t* const gmeanLine = gmeanBase + static_cast<qsizetype>(y) * gmeanBpl;
+      double localG = 0.0;
+      double localGI = 0.0;
+      visitRow([&](const int x, const double windowMean) {
+        const double mean = windowMean + 0.5 + delta;
+        gmeanLine[x] = static_cast<uint8_t>(mean < 0.0 ? 0.0 : mean < 255.0 ? mean : 255.0);
+        const int gradient = std::abs(int(gmeanLine[x]) - grayLine[x]);
+        localG += gradient;
+        localGI += gradient * grayLine[x];
+      });
+      rowG[static_cast<size_t>(y)] = localG;
+      rowGI[static_cast<size_t>(y)] = localGI;
+    });
+    for (int y = 0; y < height; ++y) {
+      sumG += rowG[static_cast<size_t>(y)];
+      sumGI += rowGI[static_cast<size_t>(y)];
+    }
   }
   const double meanGrad = (sumG > 0.0 ? sumGI / sumG : 127.5) * (1.0 - k);
   const uint8_t* means = gmean.constBits();
@@ -346,43 +367,44 @@ BinaryImage binarizeEdgeDiv(const QImage& src,
     return BinaryImage();
   }
   // bits() may make a copy of the pixels with another line length, so it goes first.
-  uint8_t* grayLine = gray.bits();
+  uint8_t* const grayBase = gray.bits();
   const qsizetype grayBpl = gray.bytesPerLine();
 
   // The window sums come from the original image; the loop below replaces its pixels one by one.
   const auto windows = localStats<GrayWindowMeans>(gray, windowSize);
 
-  windows.forEachPixel(
-      [&](const int x, const double mean) {
-        const double origin = grayLine[x];
-        double retval = origin;
-        if (kep > 0.0) {
-          // EdgePlus
-          // edge = I / blur (shift = -0.5) {0.0 .. >1.0}, mean value = 0.5
-          const double edge = (retval + 1) / (mean + 1) - 0.5;
-          // edgeplus = I * edge, mean value = 0.5 * mean(I)
-          const double edgeplus = origin * edge;
-          // return k * edgeplus + (1 - k) * I
-          retval = kep * edgeplus + (1.0 - kep) * origin;
+  windows.forEachRowParallel([&](const int y, auto&& visitRow) {
+    uint8_t* const grayLine = grayBase + static_cast<qsizetype>(y) * grayBpl;
+    visitRow([&](const int x, const double mean) {
+      const double origin = grayLine[x];
+      double retval = origin;
+      if (kep > 0.0) {
+        // EdgePlus
+        // edge = I / blur (shift = -0.5) {0.0 .. >1.0}, mean value = 0.5
+        const double edge = (retval + 1) / (mean + 1) - 0.5;
+        // edgeplus = I * edge, mean value = 0.5 * mean(I)
+        const double edgeplus = origin * edge;
+        // return k * edgeplus + (1 - k) * I
+        retval = kep * edgeplus + (1.0 - kep) * origin;
+      }
+      if (kbd > 0.0) {
+        if (retval == -1.0) {
+          retval = origin;
+        } else {
+          // BlurDiv
+          // edge = blur / I (shift = -0.5) {0.0 .. >1.0}, mean value = 0.5
+          const double edgeinv = (mean + 1) / (retval + 1) - 0.5;
+          // edgenorm = edge * k + max * (1 - k), mean value = {0.5 .. 1.0} * mean(I)
+          const double edgenorm = kbd * edgeinv + (1.0 - kbd);
+          // return I / edgenorm
+          retval = (edgenorm > 0.0) ? (origin / edgenorm) : origin;
         }
-        if (kbd > 0.0) {
-          if (retval == -1.0) {
-            retval = origin;
-          } else {
-            // BlurDiv
-            // edge = blur / I (shift = -0.5) {0.0 .. >1.0}, mean value = 0.5
-            const double edgeinv = (mean + 1) / (retval + 1) - 0.5;
-            // edgenorm = edge * k + max * (1 - k), mean value = {0.5 .. 1.0} * mean(I)
-            const double edgenorm = kbd * edgeinv + (1.0 - kbd);
-            // return I / edgenorm
-            retval = (edgenorm > 0.0) ? (origin / edgenorm) : origin;
-          }
-        }
-        // trim value {0..255}
-        retval = (retval < 0.0) ? 0.0 : (retval < 255.0) ? retval : 255.0;
-        grayLine[x] = static_cast<uint8_t>(retval);
-      },
-      [&] { grayLine += grayBpl; });
+      }
+      // trim value {0..255}
+      retval = (retval < 0.0) ? 0.0 : (retval < 255.0) ? retval : 255.0;
+      grayLine[x] = static_cast<uint8_t>(retval);
+    });
+  });
   return BinaryImage(gray, static_cast<int>(BinaryThreshold::otsuThreshold(gray) + delta));
 }  // binarizeEdgeDiv
 

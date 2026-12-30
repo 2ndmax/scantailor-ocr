@@ -6,6 +6,7 @@
 
 #include <QRect>
 #include <QSize>
+#include <cassert>
 #include <cstddef>
 #include <limits>
 #include <memory>
@@ -69,6 +70,14 @@ class IntegralImage {
    *       undefined.
    */
   T sum(const QRect& rect) const;
+
+  /**
+   * \brief Pointer to padded integral row \p y (0 <= y <= height), with the fake column at index 0.
+   */
+  const T* row(const int y) const {
+    assert(m_data && y >= 0 && y < m_height);
+    return m_data.get() + static_cast<size_t>(y) * static_cast<size_t>(m_width);
+  }
 
  private:
   void init(int width, int height);

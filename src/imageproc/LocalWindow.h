@@ -12,9 +12,11 @@
 #include <cstdint>
 #include <limits>
 #include <stdexcept>
+#include <utility>
 #include <variant>
 
 #include "IntegralImage.h"
+#include "ParallelFor.h"
 
 namespace imageproc {
 /**
@@ -54,6 +56,14 @@ class LocalWindow {
 
   int bottom(const int y, const int imageHeight) const { return std::min(imageHeight, y + m_toBottom); }  // exclusive
 
+  int toLeft() const { return m_toLeft; }
+
+  int toRight() const { return m_toRight; }
+
+  int toTop() const { return m_toTop; }
+
+  int toBottom() const { return m_toBottom; }
+
   /** The most pixels the window can cover in an image of this size. */
   int64_t largestArea(const int imageWidth, const int imageHeight) const {
     const int64_t width = std::min<int64_t>(imageWidth, int64_t(m_toLeft) + m_toRight);
@@ -92,6 +102,95 @@ void forEachWindow(const LocalWindow& window, const int w, const int h, Visit vi
   }
 }
 
+template <typename SumT>
+inline SumT rowWindowSum(const SumT* const topRow, const SumT* const bottomRow, const int left, const int right) {
+  SumT sum = bottomRow[right];
+  sum -= topRow[right];
+  sum += topRow[left];
+  sum -= bottomRow[left];
+  return sum;
+}
+
+template <typename SumT, typename Formula>
+void visitMeanRow(const LocalWindow& window,
+                  const int width,
+                  const int height,
+                  const IntegralImage<SumT>& sums,
+                  const int y,
+                  Formula&& formula) {
+  const int top = window.top(y);
+  const int bottom = window.bottom(y, height);
+  const int rowHeight = bottom - top;
+  const SumT* const topRow = sums.row(top);
+  const SumT* const bottomRow = sums.row(bottom);
+  const int toLeft = window.toLeft();
+  const int toRight = window.toRight();
+  const int leftEnd = std::min(width, toLeft);
+  const int rightBegin = std::clamp(width - toRight + 1, leftEnd, width);
+
+  for (int x = 0; x < leftEnd; ++x) {
+    const int right = std::min(width, x + toRight);
+    const double rArea = 1.0 / (rowHeight * right);
+    formula(x, static_cast<double>(rowWindowSum(topRow, bottomRow, 0, right)) * rArea);
+  }
+  if (leftEnd < rightBegin) {
+    const double rArea = 1.0 / (rowHeight * (toLeft + toRight));
+    for (int x = leftEnd; x < rightBegin; ++x) {
+      formula(x, static_cast<double>(rowWindowSum(topRow, bottomRow, x - toLeft, x + toRight)) * rArea);
+    }
+  }
+  for (int x = rightBegin; x < width; ++x) {
+    const int left = x - toLeft;
+    const double rArea = 1.0 / (rowHeight * (width - left));
+    formula(x, static_cast<double>(rowWindowSum(topRow, bottomRow, left, width)) * rArea);
+  }
+}
+
+template <typename SumT, typename Formula>
+void visitDeviationRow(const LocalWindow& window,
+                       const int width,
+                       const int height,
+                       const IntegralImage<SumT>& sums,
+                       const IntegralImage<uint64_t>& squareSums,
+                       const int y,
+                       Formula&& formula) {
+  const int top = window.top(y);
+  const int bottom = window.bottom(y, height);
+  const int rowHeight = bottom - top;
+  const SumT* const topSum = sums.row(top);
+  const SumT* const bottomSum = sums.row(bottom);
+  const uint64_t* const topSq = squareSums.row(top);
+  const uint64_t* const bottomSq = squareSums.row(bottom);
+  const int toLeft = window.toLeft();
+  const int toRight = window.toRight();
+  const int leftEnd = std::min(width, toLeft);
+  const int rightBegin = std::clamp(width - toRight + 1, leftEnd, width);
+
+  const auto eval = [&](const int x, const int left, const int right, const double rArea) {
+    const double windowSum = static_cast<double>(rowWindowSum(topSum, bottomSum, left, right));
+    const double windowSquareSum = static_cast<double>(rowWindowSum(topSq, bottomSq, left, right));
+    const double mean = windowSum * rArea;
+    const double squareMean = windowSquareSum * rArea;
+    const double variance = squareMean - mean * mean;
+    formula(x, mean, std::sqrt(std::fabs(variance)));
+  };
+
+  for (int x = 0; x < leftEnd; ++x) {
+    const int right = std::min(width, x + toRight);
+    eval(x, 0, right, 1.0 / (rowHeight * right));
+  }
+  if (leftEnd < rightBegin) {
+    const double rArea = 1.0 / (rowHeight * (toLeft + toRight));
+    for (int x = leftEnd; x < rightBegin; ++x) {
+      eval(x, x - toLeft, x + toRight, rArea);
+    }
+  }
+  for (int x = rightBegin; x < width; ++x) {
+    const int left = x - toLeft;
+    eval(x, left, width, 1.0 / (rowHeight * (width - left)));
+  }
+}
+
 /**
  * \brief The sums of the gray levels of an image, for the windows of one LocalWindow.
  *
@@ -105,12 +204,28 @@ class GrayLevelSums {
       : m_sums(makeSums(window, width, height)) {}
 
   void pushRow(const uint8_t* grayLine) {
-    std::visit([grayLine](auto& sums) { sums.pushRow([grayLine](const int x) -> uint32_t { return grayLine[x]; }); },
-               m_sums);
+    uint64_t rowSum = 0;
+    std::visit(
+        [grayLine, &rowSum](auto& sums) {
+          sums.pushRow([grayLine, &rowSum](const int x) -> uint32_t {
+            const uint32_t pixel = grayLine[x];
+            rowSum += pixel;
+            return pixel;
+          });
+        },
+        m_sums);
+    m_totalSum += rowSum;
   }
 
   double sum(const QRect& rect) const {
     return std::visit([&rect](const auto& sums) { return static_cast<double>(sums.sum(rect)); }, m_sums);
+  }
+
+  uint64_t totalSum() const { return m_totalSum; }
+
+  template <typename Fn>
+  decltype(auto) visit(Fn&& fn) const {
+    return std::visit(std::forward<Fn>(fn), m_sums);
   }
 
  private:
@@ -123,6 +238,7 @@ class GrayLevelSums {
     return Sums(std::in_place_type<IntegralImage<uint32_t>>, width, height);
   }
 
+  uint64_t m_totalSum = 0;
   Sums m_sums;
 };
 }  // namespace local_window_detail
@@ -147,19 +263,42 @@ class GrayWindowMeans {
     }
   }
 
+  uint64_t totalGraySum() const { return m_sums.totalSum(); }
+
   /**
    * Calls formula(x, mean) for every pixel, row by row, and endOfRow() after each row.
    */
   template <typename Formula, typename EndOfRow>
   void forEachPixel(Formula formula, EndOfRow endOfRow) const {
-    local_window_detail::forEachWindow(
-        m_window, m_width, m_height,
-        [&](const int x, const QRect& rect, const int area) {
-          const double windowSum = m_sums.sum(rect);
-          const double rArea = 1.0 / area;
-          formula(x, windowSum * rArea);
-        },
-        endOfRow);
+    if ((m_width <= 0) || (m_height <= 0)) {
+      return;
+    }
+    m_sums.visit([&](const auto& sums) {
+      for (int y = 0; y < m_height; ++y) {
+        local_window_detail::visitMeanRow(m_window, m_width, m_height, sums, y, formula);
+        endOfRow();
+      }
+    });
+  }
+
+  /**
+   * Calls onRow(y, visitRow) in parallel across rows, where visitRow(formula) invokes formula(x, mean)
+   * for every pixel in row y.
+   */
+  template <typename OnRow>
+  void forEachRowParallel(const OnRow& onRow) const {
+    if ((m_width <= 0) || (m_height <= 0)) {
+      return;
+    }
+    m_sums.visit([&](const auto& sums) {
+      parallelFor(m_height, [&](const int yBegin, const int yEnd) {
+        for (int y = yBegin; y < yEnd; ++y) {
+          onRow(y, [&](auto&& formula) {
+            local_window_detail::visitMeanRow(m_window, m_width, m_height, sums, y, formula);
+          });
+        }
+      });
+    });
   }
 
  private:
@@ -192,23 +331,42 @@ class GrayWindowDeviations {
     }
   }
 
+  uint64_t totalGraySum() const { return m_sums.totalSum(); }
+
   /**
    * Calls formula(x, mean, deviation) for every pixel, row by row, and endOfRow() after each row.
    */
   template <typename Formula, typename EndOfRow>
   void forEachPixel(Formula formula, EndOfRow endOfRow) const {
-    local_window_detail::forEachWindow(
-        m_window, m_width, m_height,
-        [&](const int x, const QRect& rect, const int area) {
-          const double windowSum = m_sums.sum(rect);
-          const double windowSquareSum = static_cast<double>(m_squareSums.sum(rect));
-          const double rArea = 1.0 / area;
-          const double mean = windowSum * rArea;
-          const double squareMean = windowSquareSum * rArea;
-          const double variance = squareMean - mean * mean;
-          formula(x, mean, std::sqrt(std::fabs(variance)));
-        },
-        endOfRow);
+    if ((m_width <= 0) || (m_height <= 0)) {
+      return;
+    }
+    m_sums.visit([&](const auto& sums) {
+      for (int y = 0; y < m_height; ++y) {
+        local_window_detail::visitDeviationRow(m_window, m_width, m_height, sums, m_squareSums, y, formula);
+        endOfRow();
+      }
+    });
+  }
+
+  /**
+   * Calls onRow(y, visitRow) in parallel across rows, where visitRow(formula) invokes
+   * formula(x, mean, deviation) for every pixel in row y.
+   */
+  template <typename OnRow>
+  void forEachRowParallel(const OnRow& onRow) const {
+    if ((m_width <= 0) || (m_height <= 0)) {
+      return;
+    }
+    m_sums.visit([&](const auto& sums) {
+      parallelFor(m_height, [&](const int yBegin, const int yEnd) {
+        for (int y = yBegin; y < yEnd; ++y) {
+          onRow(y, [&](auto&& formula) {
+            local_window_detail::visitDeviationRow(m_window, m_width, m_height, sums, m_squareSums, y, formula);
+          });
+        }
+      });
+    });
   }
 
  private:

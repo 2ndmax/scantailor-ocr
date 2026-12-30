@@ -42,12 +42,14 @@ GrayImage windowMap(const GrayImage& src, int radius, Formula formula) {
   if (src.isNull() || radius <= 0) {
     return src;
   }
-  GrayImage map(src);
-  uint8_t* output = map.data();
+  GrayImage map(src.size());
+  uint8_t* const outputBase = map.data();
   const int stride = map.stride();
   const Windows windows(src.data(), src.stride(), src.width(), src.height(), LocalWindow::ofRadius(radius));
-  windows.forEachPixel([&](int x, auto... stats) { output[x] = thresholdByte(formula(stats...)); },
-                       [&] { output += stride; });
+  windows.forEachRowParallel([&](const int y, auto&& visitRow) {
+    uint8_t* const output = outputBase + static_cast<size_t>(y) * static_cast<size_t>(stride);
+    visitRow([&](const int x, auto... stats) { output[x] = thresholdByte(formula(stats...)); });
+  });
   return map;
 }
 
