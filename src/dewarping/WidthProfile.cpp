@@ -37,17 +37,7 @@ double median(std::vector<double> values) {
   std::nth_element(values.begin(), values.begin() + values.size() / 2, values.end());
   return values[values.size() / 2];
 }
-}  // namespace
-
-std::vector<WidthProfile::Sample> WidthProfile::measure(const imageproc::GrayImage& image,
-                                                        const QRect& area,
-                                                        const int dpi) {
-  const QRect rect = area.intersected(QRect(0, 0, image.width(), image.height()));
-  if (rect.isEmpty() || (dpi <= 0)) {
-    return {};
-  }
-  const uint8_t* const data = image.data();
-  const int stride = image.stride();
+int strokeThreshold(const uint8_t* data, int stride, const QRect& rect) {
   imageproc::GrayscaleHistogram hist{QImage()};
   for (int y = rect.top(); y <= rect.bottom(); ++y) {
     const uint8_t* const line = data + y * stride;
@@ -55,53 +45,34 @@ std::vector<WidthProfile::Sample> WidthProfile::measure(const imageproc::GrayIma
       ++hist[line[x]];
     }
   }
-  const int threshold = imageproc::BinaryThreshold::otsuThreshold(hist);
-  const auto dark = [&](int x, int y) { return data[y * stride + x] < threshold; };
+  return imageproc::BinaryThreshold::otsuThreshold(hist);
+}
 
-  // Runs longer than this are not strokes of body text.
-  const int maxRun = std::max(4, static_cast<int>(std::lround(dpi / 24.0)));
-  const int minRun = 2;
-
-  // Horizontal runs (stem widths), by their centre, and vertical runs (stroke thicknesses).
-  // Runs touching the edge of the area are cut off and left out.
-  std::vector<std::pair<int, int>> horRuns;
-  for (int y = rect.top(); y <= rect.bottom(); ++y) {
-    int start = -1;
-    for (int x = rect.left(); x <= rect.right() + 1; ++x) {
-      const bool dk = (x <= rect.right()) && dark(x, y);
-      if (dk && (start < 0)) {
-        start = x;
-      } else if (!dk && (start >= 0)) {
-        const int len = x - start;
-        if ((start > rect.left()) && (x <= rect.right()) && (len >= minRun) && (len <= maxRun)) {
-          horRuns.emplace_back((start + x) / 2, len);
-        }
-        start = -1;
+// Only a light pixel ends a complete run. Ignore runs cut off at either edge.
+template <typename Dark, typename Accept>
+void collectRuns(int first, int last, int maxRun, Dark dark, Accept accept) {
+  int start = -1;
+  for (int pos = first; pos <= last; ++pos) {
+    if (dark(pos)) {
+      if (start < 0) {
+        start = pos;
       }
+    } else if (start >= 0) {
+      const int len = pos - start;
+      if (start > first && len >= 2 && len <= maxRun) {
+        accept(start, len);
+      }
+      start = -1;
     }
   }
-  std::vector<int> verRuns;
-  for (int x = rect.left(); x <= rect.right(); ++x) {
-    int start = -1;
-    for (int y = rect.top(); y <= rect.bottom() + 1; ++y) {
-      const bool dk = (y <= rect.bottom()) && dark(x, y);
-      if (dk && (start < 0)) {
-        start = y;
-      } else if (!dk && (start >= 0)) {
-        const int len = y - start;
-        if ((start > rect.top()) && (y <= rect.bottom()) && (len >= minRun) && (len <= maxRun)) {
-          verRuns.push_back(len);
-        }
-        start = -1;
-      }
-    }
-  }
-  const auto minRuns = static_cast<size_t>(std::max(50, rect.height() / 10));
-  if (verRuns.size() < minRuns) {
-    return {};
-  }
-  const double thickness = trimmedMean(verRuns);
+}
 
+std::vector<WidthProfile::Sample> windowSamples(const QRect& rect,
+                                                int dpi,
+                                                std::vector<std::pair<int, int>>& horRuns,
+                                                double thickness,
+                                                size_t minRuns) {
+  using Sample = WidthProfile::Sample;
   std::sort(horRuns.begin(), horRuns.end());
   const int window = std::max(8, static_cast<int>(std::lround(dpi * kWindowInches)));
   const int step = window / 2;
@@ -145,6 +116,43 @@ std::vector<WidthProfile::Sample> WidthProfile::measure(const imageproc::GrayIma
     sample.scale /= med;
   }
   return samples;
+}
+}  // namespace
+
+std::vector<WidthProfile::Sample> WidthProfile::measure(const imageproc::GrayImage& image,
+                                                        const QRect& area,
+                                                        const int dpi) {
+  const QRect rect = area.intersected(QRect(0, 0, image.width(), image.height()));
+  if (rect.isEmpty() || (dpi <= 0)) {
+    return {};
+  }
+  const uint8_t* const data = image.data();
+  const int stride = image.stride();
+  const int threshold = strokeThreshold(data, stride, rect);
+  const auto dark = [&](int x, int y) { return data[y * stride + x] < threshold; };
+
+  // Runs longer than this are not strokes of body text.
+  const int maxRun = std::max(4, static_cast<int>(std::lround(dpi / 24.0)));
+
+  // Horizontal runs (stem widths), by their centre, and vertical runs (stroke thicknesses).
+  // Runs touching the edge of the area are cut off and left out.
+  std::vector<std::pair<int, int>> horRuns;
+  for (int y = rect.top(); y <= rect.bottom(); ++y) {
+    collectRuns(
+        rect.left(), rect.right(), maxRun, [&](int x) { return dark(x, y); },
+        [&](int start, int len) { horRuns.emplace_back(start + len / 2, len); });
+  }
+  std::vector<int> verRuns;
+  for (int x = rect.left(); x <= rect.right(); ++x) {
+    collectRuns(
+        rect.top(), rect.bottom(), maxRun, [&](int y) { return dark(x, y); },
+        [&](int, int len) { verRuns.push_back(len); });
+  }
+  const auto minRuns = static_cast<size_t>(std::max(50, rect.height() / 10));
+  if (verRuns.size() < minRuns) {
+    return {};
+  }
+  return windowSamples(rect, dpi, horRuns, trimmedMean(verRuns), minRuns);
 }
 
 WidthCorrection WidthProfile::toCorrection(const std::vector<Sample>& samples,

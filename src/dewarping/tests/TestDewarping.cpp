@@ -914,7 +914,11 @@ BOOST_AUTO_TEST_CASE(test_width_profile_measure_and_to_correction) {
 
   const std::vector<WidthProfile::Sample> samples
       = WidthProfile::measure(imageproc::GrayImage(page), QRect(20, 20, 860, 560), 300);
-  BOOST_REQUIRE(samples.size() >= 5u);
+  BOOST_REQUIRE_EQUAL(samples.size(), 20u);
+  BOOST_TEST(samples.front().x == 60.5);
+  BOOST_TEST(samples.back().x == 820.5);
+  BOOST_CHECK_CLOSE(samples.front().scale, 0.60141048907675, 0.00001);
+  BOOST_CHECK_CLOSE(samples.back().scale, 1.0002067492132, 0.00001);
   BOOST_TEST(samples.front().scale < samples.back().scale);
 
   const WidthCorrection corr = WidthProfile::toCorrection(samples, 20.0, 860.0);
