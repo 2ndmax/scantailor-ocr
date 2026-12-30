@@ -243,17 +243,34 @@ void removeEmptyDirs(const QStringList& dirs) {
   }
 }
 
-bool checkExportOnlyCollisions(const ExportPaths& paths,
-                               const ProcessingOptions::Formats& formats,
-                               const QString& projectFile,
-                               const ProjectSession& session,
-                               const std::optional<QString>& reportFile,
-                               QTextStream& err) {
-  // Check project file and input images (reusing ExportPaths::checkProjectCollision).
-  if (exportReplacesProjectFile(paths, formats, projectFile, *session.pages, err)) {
-    return false;
+enum class ProtectedPath { None, File, Folder };
+
+struct ProtectedPaths {
+  QStringList files;
+  QStringList folders;
+  QStringList subfolders;
+
+  ProtectedPath conflict(const QString& target, bool isFolder) const {
+    const QString key = normalizedPathKey(target);
+    const auto overlaps = [&](const QString& path) {
+      return isFolder ? isSameOrAncestorPath(target, path) : key == normalizedPathKey(path);
+    };
+    if (std::any_of(files.cbegin(), files.cend(), overlaps)) {
+      return ProtectedPath::File;
+    }
+    if (std::any_of(folders.cbegin(), folders.cend(), overlaps)) {
+      return ProtectedPath::Folder;
+    }
+    return ProtectedPath::None;
   }
 
+  bool insideProtectedSubfolder(const QString& target) const {
+    return std::any_of(subfolders.cbegin(), subfolders.cend(),
+                       [&](const QString& folder) { return isSameOrAncestorPath(folder, target); });
+  }
+};
+
+ProtectedPaths protectedPathsFor(const QString& projectFile, const ProjectSession& session) {
   const QString outDir = session.outFileNameGen.outDir();
   const QDir outRoot(outDir);
   const QStringList protectedSubDirs{
@@ -275,8 +292,10 @@ bool checkExportOnlyCollisions(const ExportPaths& paths,
     protectedFiles.push_back(outPaths.automask);
     protectedFiles.push_back(outPaths.speckles);
   }
+  return {std::move(protectedFiles), protectedDirs, protectedSubDirs};
+}
 
-  const QStringList fileTargets = paths.selectedFiles(formats);
+bool checkTargetOverlap(const QStringList& fileTargets, const QString& altoDir, bool exportAlto, QTextStream& err) {
   // Ensure selected targets do not overlap with each other.
   for (qsizetype i = 0; i < fileTargets.size(); ++i) {
     const QString keyI = normalizedPathKey(fileTargets[i]);
@@ -286,78 +305,69 @@ bool checkExportOnlyCollisions(const ExportPaths& paths,
                                .arg(cli_json::nativePath(fileTargets[i]), cli_json::nativePath(fileTargets[j])));
       }
     }
-    if (formats.alto && isSameOrAncestorPath(paths.altoDir, fileTargets[i])) {
+    if (exportAlto && isSameOrAncestorPath(altoDir, fileTargets[i])) {
       return reject(err, CommandLineRun::tr("Export targets overlap: %1 and %2.")
-                             .arg(cli_json::nativePath(paths.altoDir), cli_json::nativePath(fileTargets[i])));
+                             .arg(cli_json::nativePath(altoDir), cli_json::nativePath(fileTargets[i])));
     }
   }
+  return true;
+}
 
-  // Ensure selected file targets never collide with project, input, output, mask, or cache paths.
+bool checkExportOnlyCollisions(const ExportPaths& paths,
+                               const ProcessingOptions::Formats& formats,
+                               const QString& projectFile,
+                               const ProjectSession& session,
+                               const std::optional<QString>& reportFile,
+                               QTextStream& err) {
+  // Check project file and input images (reusing ExportPaths::checkProjectCollision).
+  if (exportReplacesProjectFile(paths, formats, projectFile, *session.pages, err)) {
+    return false;
+  }
+
+  const QStringList fileTargets = paths.selectedFiles(formats);
+  if (!checkTargetOverlap(fileTargets, paths.altoDir, formats.alto, err)) {
+    return false;
+  }
+
+  const ProtectedPaths protectedPaths = protectedPathsFor(projectFile, session);
   for (const QString& target : fileTargets) {
-    const QString targetKey = normalizedPathKey(target);
-    for (const QString& protectedFile : protectedFiles) {
-      if (targetKey == normalizedPathKey(protectedFile)) {
-        return reject(err, CommandLineRun::tr("The export target conflicts with a protected project or output file: %1")
-                               .arg(cli_json::nativePath(target)));
-      }
+    const auto conflict = protectedPaths.conflict(target, false);
+    if (conflict == ProtectedPath::File) {
+      return reject(err, CommandLineRun::tr("The export target conflicts with a protected project or output file: %1")
+                             .arg(cli_json::nativePath(target)));
     }
-    for (const QString& protectedDir : protectedDirs) {
-      if (targetKey == normalizedPathKey(protectedDir)) {
-        return reject(err,
-                      CommandLineRun::tr("The export target conflicts with a protected project or output folder: %1")
-                          .arg(cli_json::nativePath(target)));
-      }
-    }
-    for (const QString& protectedSubDir : protectedSubDirs) {
-      if (isSameOrAncestorPath(protectedSubDir, target)) {
-        return reject(err,
-                      CommandLineRun::tr("The export target conflicts with a protected project or output folder: %1")
-                          .arg(cli_json::nativePath(target)));
-      }
+    if (conflict == ProtectedPath::Folder || protectedPaths.insideProtectedSubfolder(target)) {
+      return reject(err, CommandLineRun::tr("The export target conflicts with a protected project or output folder: %1")
+                             .arg(cli_json::nativePath(target)));
     }
   }
 
-  // Ensure ALTO folder never collides with or encloses any protected file or directory.
   if (formats.alto) {
-    for (const QString& protectedFile : protectedFiles) {
-      if (isSameOrAncestorPath(paths.altoDir, protectedFile)) {
-        return reject(err,
-                      CommandLineRun::tr("The ALTO export folder conflicts with a protected project or output file: %1")
-                          .arg(cli_json::nativePath(paths.altoDir)));
-      }
+    const auto conflict = protectedPaths.conflict(paths.altoDir, true);
+    if (conflict == ProtectedPath::File) {
+      return reject(err,
+                    CommandLineRun::tr("The ALTO export folder conflicts with a protected project or output file: %1")
+                        .arg(cli_json::nativePath(paths.altoDir)));
     }
-    for (const QString& protectedDir : protectedDirs) {
-      if (isSameOrAncestorPath(paths.altoDir, protectedDir)) {
-        return reject(
-            err, CommandLineRun::tr("The ALTO export folder conflicts with a protected project or output folder: %1")
-                     .arg(cli_json::nativePath(paths.altoDir)));
-      }
-    }
-    for (const QString& protectedSubDir : protectedSubDirs) {
-      if (isSameOrAncestorPath(protectedSubDir, paths.altoDir)) {
-        return reject(
-            err, CommandLineRun::tr("The ALTO export folder conflicts with a protected project or output folder: %1")
-                     .arg(cli_json::nativePath(paths.altoDir)));
-      }
+    if (conflict == ProtectedPath::Folder || protectedPaths.insideProtectedSubfolder(paths.altoDir)) {
+      return reject(err,
+                    CommandLineRun::tr("The ALTO export folder conflicts with a protected project or output folder: %1")
+                        .arg(cli_json::nativePath(paths.altoDir)));
     }
   }
 
-  // Ensure --report-file never collides with protected paths or selected export targets.
   if (reportFile) {
     const QString absReport = QFileInfo(*reportFile).absoluteFilePath();
+    const auto conflict = protectedPaths.conflict(absReport, false);
+    if (conflict == ProtectedPath::File) {
+      return reject(err, CommandLineRun::tr("The report file conflicts with a protected project or output file: %1")
+                             .arg(cli_json::nativePath(absReport)));
+    }
+    if (conflict == ProtectedPath::Folder) {
+      return reject(err, CommandLineRun::tr("The report file conflicts with a protected project or output folder: %1")
+                             .arg(cli_json::nativePath(absReport)));
+    }
     const QString reportKey = normalizedPathKey(absReport);
-    for (const QString& protectedFile : protectedFiles) {
-      if (reportKey == normalizedPathKey(protectedFile)) {
-        return reject(err, CommandLineRun::tr("The report file conflicts with a protected project or output file: %1")
-                               .arg(cli_json::nativePath(absReport)));
-      }
-    }
-    for (const QString& protectedDir : protectedDirs) {
-      if (reportKey == normalizedPathKey(protectedDir)) {
-        return reject(err, CommandLineRun::tr("The report file conflicts with a protected project or output folder: %1")
-                               .arg(cli_json::nativePath(absReport)));
-      }
-    }
     for (const QString& target : fileTargets) {
       if (reportKey == normalizedPathKey(target)) {
         return reject(err, CommandLineRun::tr("The report file conflicts with an export target: %1")
