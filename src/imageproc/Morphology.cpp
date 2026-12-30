@@ -946,6 +946,57 @@ inline void scatterMatchWord(uint32_t* const dstRow,
   }
 }
 
+struct HitMissRowContext {
+  const uint32_t* srcData;
+  int srcWpl;
+  int height;
+  int numWords;
+  uint32_t lastWordMask;
+  int safeBeginWord;
+  int safeEndWord;
+  const HitMissPlan* plan;
+  const HitMissCompiledInterior* interior;
+};
+
+template <bool CheckLastWord, typename RowGetter, typename EmitWord>
+inline void evalHitMissSafeWordRange(const HitMissRowContext& ctx,
+                                     const RowGetter& getSrcRow,
+                                     const int y,
+                                     const int wBegin,
+                                     const int wEnd,
+                                     const EmitWord& emitWord) {
+  for (int w = wBegin; w < wEnd; ++w) {
+    uint32_t validMask = ~uint32_t(0);
+    if constexpr (CheckLastWord) {
+      if (w == ctx.numWords - 1) {
+        validMask = ctx.lastWordMask;
+      }
+    }
+    emitWord(w, evalHitMissWordSafe(getSrcRow, ctx.height, ctx.numWords, ctx.lastWordMask, *ctx.plan, y, w, validMask));
+  }
+}
+
+template <typename RowGetter, typename EmitWord>
+inline void evalHitMissRowWords(const HitMissRowContext& ctx,
+                                const RowGetter& getSrcRow,
+                                const int y,
+                                const bool interiorY,
+                                const EmitWord& emitWord) {
+  if (!interiorY || (ctx.safeBeginWord >= ctx.safeEndWord)) {
+    evalHitMissSafeWordRange<true>(ctx, getSrcRow, y, 0, ctx.numWords, emitWord);
+    return;
+  }
+
+  evalHitMissSafeWordRange<false>(ctx, getSrcRow, y, 0, ctx.safeBeginWord, emitWord);
+
+  const uint32_t* const srcLine = ctx.srcData + static_cast<ptrdiff_t>(y) * ctx.srcWpl;
+  for (int w = ctx.safeBeginWord; w < ctx.safeEndWord; ++w) {
+    emitWord(w, evalHitMissWordInterior(srcLine + w, *ctx.interior));
+  }
+
+  evalHitMissSafeWordRange<true>(ctx, getSrcRow, y, ctx.safeEndWord, ctx.numWords, emitWord);
+}
+
 BinaryImage hitMissMatch(const BinaryImage& src,
                          const BWColor srcSurroundings,
                          const std::vector<QPoint>& hits,
@@ -979,6 +1030,9 @@ BinaryImage hitMissMatch(const BinaryImage& src,
   const int safeBeginWord = static_cast<int>(std::clamp<int64_t>(-plan.minWordOffset, 0, numWords));
   const int safeEndWord
       = static_cast<int>(std::clamp<int64_t>(static_cast<int64_t>(numWords) - 1 - plan.maxWordOffset, 0, numWords - 1));
+  const HitMissRowContext rowCtx{
+      srcData, srcWpl, height, numWords, lastWordMask, safeBeginWord, safeEndWord, &plan, &interior,
+  };
 
   // Keep tiny images serial to avoid thread-creation overhead.
   parallelFor(
@@ -992,27 +1046,8 @@ BinaryImage hitMissMatch(const BinaryImage& src,
           }
 
           const bool interiorY = (y >= safeBeginY) && (y < safeEndY);
-          if (!interiorY || (safeBeginWord >= safeEndWord)) {
-            for (int w = 0; w < numWords; ++w) {
-              const uint32_t validMask = (w == numWords - 1) ? lastWordMask : ~uint32_t(0);
-              dstLine[w] = evalHitMissWordSafe(getSrcRow, height, numWords, lastWordMask, plan, y, w, validMask);
-            }
-            continue;
-          }
-
-          for (int w = 0; w < safeBeginWord; ++w) {
-            dstLine[w] = evalHitMissWordSafe(getSrcRow, height, numWords, lastWordMask, plan, y, w, ~uint32_t(0));
-          }
-
-          const uint32_t* const srcLine = srcData + static_cast<ptrdiff_t>(y) * srcWpl;
-          for (int w = safeBeginWord; w < safeEndWord; ++w) {
-            dstLine[w] = evalHitMissWordInterior(srcLine + w, interior);
-          }
-
-          for (int w = safeEndWord; w < numWords; ++w) {
-            const uint32_t validMask = (w == numWords - 1) ? lastWordMask : ~uint32_t(0);
-            dstLine[w] = evalHitMissWordSafe(getSrcRow, height, numWords, lastWordMask, plan, y, w, validMask);
-          }
+          evalHitMissRowWords(rowCtx, getSrcRow, y, interiorY,
+                              [dstLine](const int w, const uint32_t match) { dstLine[w] = match; });
         }
       },
       64);
@@ -1282,44 +1317,20 @@ void hitMissReplaceInPlace(BinaryImage& img,
       }
     };
 
+    const HitMissRowContext rowCtx{
+        imgData, imgWpl, height, numWords, lastWordMask, safeBeginWord, safeEndWord, &plan, &interior,
+    };
+
     int64_t nextFlushY = dstBeginY;
     for (int64_t y = matchBeginY; y < matchEndY; ++y) {
       const int yi = static_cast<int>(y);
       if (!plan.isRowAlwaysEmpty(yi, height)) {
         const bool interiorY = (y >= safeBeginY) && (y < safeEndY);
-        if (!interiorY || (safeBeginWord >= safeEndWord)) {
-          for (int w = 0; w < numWords; ++w) {
-            const uint32_t validMask = (w == numWords - 1) ? lastWordMask : ~uint32_t(0);
-            const uint32_t match
-                = evalHitMissWordSafe(getSrcRow, height, numWords, lastWordMask, plan, yi, w, validMask);
-            if (match != 0) {
-              recordMatch(y, w, match);
-            }
+        evalHitMissRowWords(rowCtx, getSrcRow, yi, interiorY, [&](const int w, const uint32_t match) {
+          if (match != 0) {
+            recordMatch(y, w, match);
           }
-        } else {
-          for (int w = 0; w < safeBeginWord; ++w) {
-            const uint32_t match
-                = evalHitMissWordSafe(getSrcRow, height, numWords, lastWordMask, plan, yi, w, ~uint32_t(0));
-            if (match != 0) {
-              recordMatch(y, w, match);
-            }
-          }
-          const uint32_t* const srcLine = imgData + static_cast<ptrdiff_t>(y) * imgWpl;
-          for (int w = safeBeginWord; w < safeEndWord; ++w) {
-            const uint32_t match = evalHitMissWordInterior(srcLine + w, interior);
-            if (match != 0) {
-              recordMatch(y, w, match);
-            }
-          }
-          for (int w = safeEndWord; w < numWords; ++w) {
-            const uint32_t validMask = (w == numWords - 1) ? lastWordMask : ~uint32_t(0);
-            const uint32_t match
-                = evalHitMissWordSafe(getSrcRow, height, numWords, lastWordMask, plan, yi, w, validMask);
-            if (match != 0) {
-              recordMatch(y, w, match);
-            }
-          }
-        }
+        });
       }
 
       // Flush destination rows that can no longer be read or written by future match rows.

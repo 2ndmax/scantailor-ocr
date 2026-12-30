@@ -927,6 +927,126 @@ BOOST_AUTO_TEST_CASE(test_hit_miss_threads_and_concurrent_pages) {
   }
 }
 
+BOOST_AUTO_TEST_CASE(test_hit_miss_ring_boundary_halos_and_mixed_replacements) {
+  auto makeTallPattern = [](const int height) {
+    constexpr int width = 3;
+    std::string pattern(static_cast<size_t>(width) * height, '?');
+    auto setRow = [&](const int y, const char* row) {
+      std::memcpy(pattern.data() + static_cast<size_t>(y) * width, row, width);
+    };
+    // Earliest '+'/'-' is at (1, 0), so ringSize equals height exactly:
+    // height 32 stays on the streaming ring path; height 33 triggers the fallback path.
+    setRow(0, "X+ ");
+    setRow(height / 2, " -X");
+    setRow(height - 1, "+- ");
+    return pattern;
+  };
+
+  const std::string ring32 = makeTallPattern(32);
+  const std::string fallback33 = makeTallPattern(33);
+
+  for (const int width : {31, 32, 33, 97}) {
+    const BinaryImage base
+        = makeFillBitsDirty(makeRandomBinary(width, 200, static_cast<uint32_t>(width * 131 + 7), 0.5), true);
+    for (const BWColor bg : {WHITE, BLACK}) {
+      for (const std::string* pat : {&ring32, &fallback33}) {
+        const int patH = static_cast<int>(pat->size() / 3);
+        const char* label = (patH == 32) ? "ring_size_32" : "ring_size_33_fallback";
+        const BinaryImage ref = referenceHitMissReplace(base, bg, pat->data(), 3, patH);
+        BinaryImage out1(base);
+        BinaryImage out4(base);
+        {
+          const ScopedThreadLimit limit1(1);
+          hitMissReplaceInPlace(out1, bg, pat->data(), 3, patH);
+        }
+        {
+          const ScopedThreadLimit limit4(4);
+          hitMissReplaceInPlace(out4, bg, pat->data(), 3, patH);
+        }
+        requireBinaryImagesEqual(ref, out1, label);
+        requireBinaryImagesEqual(ref, out4, label);
+        requireBinaryImagesEqual(out1, out4, label);
+      }
+    }
+  }
+
+  // Wide multi-row patterns crossing 32-bit word boundaries in both negative and positive dx,
+  // with mixed '+' and '-' replacements and multi-slice halos across height >= 192.
+  auto makeWidePattern = [](const bool negativeSpan) {
+    constexpr int w = 37;
+    constexpr int h = 7;
+    std::string pattern(static_cast<size_t>(w) * h, '?');
+    auto at = [&](const int x, const int y) -> char& { return pattern[static_cast<size_t>(y) * w + x]; };
+    if (negativeSpan) {
+      // First replacement at (35, 0) yields dx down to -35 relative to origin.
+      at(35, 0) = '+';
+      at(0, 0) = 'X';
+      at(3, 2) = ' ';
+      at(0, 3) = '-';
+      at(34, 3) = '+';
+      at(36, 4) = 'X';
+      at(2, 6) = '-';
+      at(35, 6) = ' ';
+    } else {
+      // First replacement at (1, 0) yields dx up to +35 relative to origin.
+      at(1, 0) = '-';
+      at(36, 0) = ' ';
+      at(33, 2) = 'X';
+      at(36, 3) = '+';
+      at(2, 3) = '-';
+      at(0, 4) = ' ';
+      at(34, 6) = '+';
+      at(1, 6) = 'X';
+    }
+    return pattern;
+  };
+
+  const std::string wideNeg = makeWidePattern(true);
+  const std::string widePos = makeWidePattern(false);
+  const QSize wideSizes[] = {QSize(193, 257), QSize(65, 192)};
+
+  for (const QSize& size : wideSizes) {
+    const BinaryImage base = makeFillBitsDirty(
+        makeRandomBinary(size.width(), size.height(), static_cast<uint32_t>(size.width() * 73 + size.height()), 0.45),
+        true);
+    const BinaryImage snapshot(base);
+    for (const BWColor bg : {WHITE, BLACK}) {
+      for (const bool neg : {true, false}) {
+        const std::string& pat = neg ? wideNeg : widePos;
+        const size_t patLen = pat.size();
+        const auto* minusPos = static_cast<const char*>(std::memchr(pat.data(), '-', patLen));
+        const auto* plusPos = static_cast<const char*>(std::memchr(pat.data(), '+', patLen));
+        const char* originPos = std::min(minusPos, plusPos);
+        const QPoint origin(static_cast<int>((originPos - pat.data()) % 37),
+                            static_cast<int>((originPos - pat.data()) / 37));
+
+        std::vector<QPoint> hits;
+        std::vector<QPoint> misses;
+        parsePatternToHitsMisses(pat.data(), 37, 7, origin, hits, misses);
+        const BinaryImage refMatch = referenceHitMissMatch(base, bg, hits, misses);
+        const BinaryImage gotMatch = hitMissMatch(base, bg, hits, misses);
+        requireBinaryImagesEqual(refMatch, gotMatch, "wide_halo_match");
+
+        const BinaryImage refRep = referenceHitMissReplace(base, bg, pat.data(), 37, 7);
+        BinaryImage out1(base);
+        BinaryImage out4(base);
+        {
+          const ScopedThreadLimit limit1(1);
+          hitMissReplaceInPlace(out1, bg, pat.data(), 37, 7);
+        }
+        {
+          const ScopedThreadLimit limit4(4);
+          hitMissReplaceInPlace(out4, bg, pat.data(), 37, 7);
+        }
+        requireBinaryImagesEqual(refRep, out1, "wide_halo_replace_t1");
+        requireBinaryImagesEqual(refRep, out4, "wide_halo_replace_t4");
+        requireBinaryImagesEqual(out1, out4, "wide_halo_replace_t1_vs_t4");
+      }
+    }
+    requireBinaryImagesEqual(snapshot, base, "wide_halo_shared_input_untouched");
+  }
+}
+
 BOOST_AUTO_TEST_SUITE_END()
 }  // namespace tests
 }  // namespace imageproc
