@@ -112,12 +112,10 @@ bool ProjectRelinker::replacePrefix(const QString& oldPrefix,
   bool exactFileMatch = false;
   for (const FileItem& item : m_files) {
     QString path = item.path;
-    if (match == PrefixMatch::Dir) {
-      replaceDirPrefix(path, oldNorm, newNorm);
-    } else if (path.compare(oldNorm, kPathCase) == 0) {
+    if (match != PrefixMatch::Dir && path.compare(oldNorm, kPathCase) == 0) {
       path = newNorm;
       exactFileMatch = true;
-    } else if (match == PrefixMatch::Auto) {
+    } else if (match != PrefixMatch::File) {
       replaceDirPrefix(path, oldNorm, newNorm);
     }
     newFilePaths.push_back(std::move(path));
