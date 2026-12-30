@@ -7,8 +7,14 @@
 #include <atomic>
 #include <exception>
 
+#include "NonCopyable.h"
+
 class TaskStatus {
+  DECLARE_NON_COPYABLE(TaskStatus)
+
  public:
+  TaskStatus() = default;
+
   virtual ~TaskStatus() = default;
 
   virtual void cancel() = 0;

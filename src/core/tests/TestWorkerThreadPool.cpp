@@ -7,6 +7,7 @@
 #include <boost/test/unit_test.hpp>
 #include <new>
 #include <stdexcept>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -24,6 +25,9 @@ class TestTask : public BackgroundTask {
  private:
   std::function<void()> m_run;
 };
+
+static_assert(!std::is_copy_constructible_v<TestTask>);
+static_assert(!std::is_move_constructible_v<TestTask>);
 }  // namespace
 
 BOOST_AUTO_TEST_SUITE(WorkerThreadPoolTestSuite)

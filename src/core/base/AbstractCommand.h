@@ -8,9 +8,15 @@
 #include <type_traits>
 #include <utility>
 
+#include "NonCopyable.h"
+
 template <typename Res, typename... ArgTypes>
 class AbstractCommand {
+  DECLARE_NON_COPYABLE(AbstractCommand)
+
  public:
+  AbstractCommand() = default;
+
   using Ptr = std::shared_ptr<AbstractCommand>;
 
   virtual ~AbstractCommand() = default;

@@ -8,6 +8,7 @@
 #include <functional>
 
 #include "AutoRemovingFile.h"
+#include "NonCopyable.h"
 
 class QImage;
 class QWidget;
@@ -23,7 +24,11 @@ class BinaryImage;
  * debug views without depending on QtWidgets; QWidget* remains opaque here.
  */
 class DebugImages {
+  DECLARE_NON_COPYABLE(DebugImages)
+
  public:
+  DebugImages() = default;
+
   virtual ~DebugImages() = default;
 
   virtual void add(const QImage& image,

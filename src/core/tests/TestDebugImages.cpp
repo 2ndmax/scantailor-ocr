@@ -10,7 +10,11 @@
 #include <QImage>
 #include <QTemporaryDir>
 #include <boost/test/unit_test.hpp>
+#include <type_traits>
 #include <vector>
+
+static_assert(!std::is_copy_constructible_v<DebugImagesImpl>);
+static_assert(!std::is_copy_assignable_v<DebugImagesImpl>);
 
 namespace Tests {
 namespace {

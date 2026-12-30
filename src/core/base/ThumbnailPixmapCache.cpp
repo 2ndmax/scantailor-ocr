@@ -23,6 +23,7 @@
 
 #include "ImageId.h"
 #include "ImageLoader.h"
+#include "NonCopyable.h"
 #include "OutOfMemoryHandler.h"
 #include "RelinkablePath.h"
 
@@ -233,6 +234,8 @@ class ThumbnailPixmapCache::Impl : public QThread {
 
 
 class ThumbnailPixmapCache::Impl::LoadResultEvent : public QEvent {
+  DECLARE_NON_COPYABLE(LoadResultEvent)
+
  public:
   LoadResultEvent(const Impl::LoadQueue::iterator& lqIt, const QImage& image, ThumbnailLoadResult::Status status);
 
