@@ -258,7 +258,7 @@ struct ProtectedPaths {
     if (std::any_of(files.cbegin(), files.cend(), overlaps)) {
       return ProtectedPath::File;
     }
-    if (std::any_of(folders.cbegin(), folders.cend(), overlaps)) {
+    if (std::any_of(folders.cbegin(), folders.cend(), overlaps) || insideProtectedSubfolder(target)) {
       return ProtectedPath::Folder;
     }
     return ProtectedPath::None;
@@ -336,7 +336,7 @@ bool checkExportOnlyCollisions(const ExportPaths& paths,
       return reject(err, CommandLineRun::tr("The export target conflicts with a protected project or output file: %1")
                              .arg(cli_json::nativePath(target)));
     }
-    if (conflict == ProtectedPath::Folder || protectedPaths.insideProtectedSubfolder(target)) {
+    if (conflict == ProtectedPath::Folder) {
       return reject(err, CommandLineRun::tr("The export target conflicts with a protected project or output folder: %1")
                              .arg(cli_json::nativePath(target)));
     }
@@ -349,7 +349,7 @@ bool checkExportOnlyCollisions(const ExportPaths& paths,
                     CommandLineRun::tr("The ALTO export folder conflicts with a protected project or output file: %1")
                         .arg(cli_json::nativePath(paths.altoDir)));
     }
-    if (conflict == ProtectedPath::Folder || protectedPaths.insideProtectedSubfolder(paths.altoDir)) {
+    if (conflict == ProtectedPath::Folder) {
       return reject(err,
                     CommandLineRun::tr("The ALTO export folder conflicts with a protected project or output folder: %1")
                         .arg(cli_json::nativePath(paths.altoDir)));

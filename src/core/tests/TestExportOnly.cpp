@@ -564,10 +564,54 @@ BOOST_AUTO_TEST_CASE(test_missing_export_targets_below_linked_directory) {
   BOOST_CHECK_EQUAL(CommandLineRun::exportOnly(opts, outStream, errStream, cancel), CommandLineRun::USAGE_ERROR);
 
   opts.exportDir = input;
+  opts.reportFile = dir.filePath("alias/out/cache/report.json");
+  BOOST_CHECK_EQUAL(CommandLineRun::exportOnly(opts, outStream, errStream, cancel), CommandLineRun::USAGE_ERROR);
+
   opts.formats = QStringLiteral("alto");
   opts.reportFile = dir.filePath("alias/book_alto/report.json");
   BOOST_CHECK_EQUAL(CommandLineRun::exportOnly(opts, outStream, errStream, cancel), CommandLineRun::USAGE_ERROR);
   BOOST_CHECK(before == snapshotTree(input));
+}
+
+BOOST_AUTO_TEST_CASE(report_files_respect_protected_output_subfolders) {
+  QTemporaryDir dir;
+  BOOST_REQUIRE(dir.isValid());
+  const QString input = dir.filePath("input");
+  BOOST_REQUIRE(QDir().mkpath(input));
+  BOOST_REQUIRE(makePageImage().save(dir.filePath("input/page1.png"), "PNG"));
+  const QString project = dir.filePath("book.ScanTailor");
+  runProjectToOutput(input, project);
+  setPdfTextLayer(project, false);
+
+  CommandLineRun::ExportOnlyOptions opts;
+  opts.projectFile = project;
+  opts.exportDir = dir.filePath("exports");
+  opts.exportName = QStringLiteral("book");
+  opts.formats = QStringLiteral("pdf");
+  opts.overwrite = true;
+  const std::atomic<bool> cancel{false};
+  QString out;
+  QString err;
+  QTextStream outStream(&out);
+  QTextStream errStream(&err);
+  const QDir output(dir.filePath("input/out"));
+  for (const QString& subdir : QStringList{"cache", "cache/nested", "cache/automask", "cache/speckles", "foreground",
+                                           "background", "original_background"}) {
+    BOOST_TEST_CONTEXT(subdir.toStdString()) {
+      BOOST_REQUIRE(output.mkpath(subdir));
+      opts.reportFile = output.filePath(subdir + "/report.json");
+      const auto before = snapshotTree(dir.path());
+      BOOST_CHECK_EQUAL(CommandLineRun::exportOnly(opts, outStream, errStream, cancel), CommandLineRun::USAGE_ERROR);
+      BOOST_CHECK(before == snapshotTree(dir.path()));
+    }
+  }
+
+  BOOST_REQUIRE(output.mkpath("cache-reports"));
+  for (const QString& name : QStringList{"report.json", "cache-reports/report.json"}) {
+    opts.reportFile = output.filePath(name);
+    BOOST_REQUIRE_EQUAL(CommandLineRun::exportOnly(opts, outStream, errStream, cancel), CommandLineRun::SUCCESS);
+    BOOST_CHECK(!readJsonFile(*opts.reportFile).isEmpty());
+  }
 }
 
 BOOST_AUTO_TEST_CASE(test_collisions_and_protected_targets) {
