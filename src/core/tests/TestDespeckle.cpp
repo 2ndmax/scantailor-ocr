@@ -636,6 +636,18 @@ BOOST_AUTO_TEST_CASE(parallel_pages_match_serial_bit_exactly) {
   }
 }
 
+BOOST_AUTO_TEST_CASE(isolated_specks_across_the_linear_and_grid_search_boundary) {
+  BinaryImage expected(1200, 180, WHITE);
+  expected.fill(QRect(0, 0, 1150, 30), BLACK);
+  for (const int count : {16, 17, 32}) {
+    BinaryImage page(expected);
+    for (int i = 0; i < count; ++i) {
+      page.fill(QRect(i * 35, 155, 3, 3), BLACK);
+    }
+    BOOST_CHECK(despeckled(page) == expected);
+  }
+}
+
 // Isolated candidates far outside reach of all big/kept seeds, missing seeds, grouped leader
 // chains behind walls, and specks near text rejected by sitsLikeAMark across both onlyBig modes.
 BOOST_AUTO_TEST_CASE(prefilter_isolated_and_grouped_candidates_both_modes) {
