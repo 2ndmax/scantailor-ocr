@@ -324,6 +324,7 @@ BOOST_AUTO_TEST_CASE(template_constructor_and_public_contract) {
   const int w = 39;
   const int h = 23;
   const int srcStride = 47;  // > width
+  BinaryImage packed(w, h, WHITE);
   std::vector<uint8_t> buf8(static_cast<size_t>(h) * srcStride, 0);
   std::vector<int> bufInt(static_cast<size_t>(h) * srcStride, 0);
   std::mt19937 rng(0x7E491A7Eu);
@@ -331,6 +332,7 @@ BOOST_AUTO_TEST_CASE(template_constructor_and_public_contract) {
     for (int x = 0; x < w; ++x) {
       const bool fg = (rng() % 100) < 42;
       if (fg) {
+        packed.setPixel(x, y, BLACK);
         buf8[static_cast<size_t>(y) * srcStride + x] = static_cast<uint8_t>(1 + (rng() % 200));
         bufInt[static_cast<size_t>(y) * srcStride + x] = (rng() & 1) ? 7 : -3;
       }
@@ -341,6 +343,7 @@ BOOST_AUTO_TEST_CASE(template_constructor_and_public_contract) {
         = referenceLabel(w, h, conn, [&](int x, int y) { return buf8[static_cast<size_t>(y) * srcStride + x] != 0; });
     const ConnectivityMap m8(QSize(w, h), buf8.data(), srcStride, conn);
     const ConnectivityMap mInt(QSize(w, h), bufInt.data(), srcStride, conn);
+    checkExactMatch(ConnectivityMap(packed, conn), ref);
     checkExactMatch(m8, ref);
     checkExactMatch(mInt, ref);
   }

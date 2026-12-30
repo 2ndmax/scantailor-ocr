@@ -48,6 +48,33 @@ uint32_t unionRoots(std::vector<uint32_t>& parent, const uint32_t r1, const uint
   return r2;
 }
 
+// Runs include both endpoints. The zero border permits the extra diagonal
+// neighbors on either side of an 8-connected run, including at the image edges.
+template <Connectivity Conn>
+void labelRun(uint32_t* line, const uint32_t* prevLine, int xStart, int xEnd, std::vector<uint32_t>& parent) {
+  const int prevStart = (Conn == CONN4) ? xStart : (xStart - 1);
+  const int prevEnd = (Conn == CONN4) ? xEnd : (xEnd + 1);
+  uint32_t label = 0;
+  uint32_t lastPrev = 0;
+  for (int px = prevStart; px <= prevEnd; ++px) {
+    const uint32_t p = prevLine[px];
+    if (p == 0 || p == lastPrev) {
+      continue;
+    }
+    lastPrev = p;
+    if (label == 0) {
+      label = findRoot(parent, p);
+    } else {
+      label = unionRoots(parent, label, p);
+    }
+  }
+  if (label == 0) {
+    label = static_cast<uint32_t>(parent.size());
+    parent.push_back(label);
+  }
+  std::fill(line + xStart, line + xEnd + 1, label);
+}
+
 // Converts parent[] in place into a compact label lookup table 1..maxLabel
 // in ascending raster order of each component's first provisional label.
 // Precondition: parent[0] == 0 and parent[i] <= i for all i >= 1.
@@ -405,29 +432,8 @@ void ConnectivityMap::assignIdsFromBinary(const BinaryImage& image) {
   uint32_t* line = m_plainData;
   const uint32_t* prevLine = m_plainData - stride;
   for (int y = 0; y < height; ++y, srcLine += srcStride, prevLine = line, line += stride) {
-    forEachBinaryRun(srcLine, width, [&](const int xStart, const int xEnd) {
-      const int prevStart = (Conn == CONN4) ? xStart : (xStart - 1);
-      const int prevEnd = (Conn == CONN4) ? xEnd : (xEnd + 1);
-      uint32_t label = 0;
-      uint32_t lastPrev = 0;
-      for (int px = prevStart; px <= prevEnd; ++px) {
-        const uint32_t p = prevLine[px];
-        if (p == 0 || p == lastPrev) {
-          continue;
-        }
-        lastPrev = p;
-        if (label == 0) {
-          label = findRoot(parent, p);
-        } else {
-          label = unionRoots(parent, label, p);
-        }
-      }
-      if (label == 0) {
-        label = static_cast<uint32_t>(parent.size());
-        parent.push_back(label);
-      }
-      std::fill_n(line + xStart, static_cast<size_t>(xEnd - xStart + 1), label);
-    });
+    forEachBinaryRun(srcLine, width,
+                     [&](const int xStart, const int xEnd) { labelRun<Conn>(line, prevLine, xStart, xEnd, parent); });
   }
 
   bool anyRemapped = false;
@@ -444,7 +450,7 @@ void ConnectivityMap::assignIdsFromBinary(const BinaryImage& image) {
       const uint32_t oldLabel = line[xStart];
       const uint32_t newLabel = parent[oldLabel];
       if (newLabel != oldLabel) {
-        std::fill_n(line + xStart, static_cast<size_t>(xEnd - xStart + 1), newLabel);
+        std::fill(line + xStart, line + xEnd + 1, newLabel);
       }
     });
   }
@@ -485,27 +491,7 @@ void ConnectivityMap::assignIdsImpl() {
         ++x;
       }
       const int xEnd = x - 1;
-      const int prevStart = (Conn == CONN4) ? xStart : (xStart - 1);
-      const int prevEnd = (Conn == CONN4) ? xEnd : (xEnd + 1);
-      uint32_t label = 0;
-      uint32_t lastPrev = 0;
-      for (int px = prevStart; px <= prevEnd; ++px) {
-        const uint32_t p = prevLine[px];
-        if (p == 0 || p == lastPrev) {
-          continue;
-        }
-        lastPrev = p;
-        if (label == 0) {
-          label = findRoot(parent, p);
-        } else {
-          label = unionRoots(parent, label, p);
-        }
-      }
-      if (label == 0) {
-        label = static_cast<uint32_t>(parent.size());
-        parent.push_back(label);
-      }
-      std::fill_n(line + xStart, static_cast<size_t>(xEnd - xStart + 1), label);
+      labelRun<Conn>(line, prevLine, xStart, xEnd, parent);
     }
   }
 
