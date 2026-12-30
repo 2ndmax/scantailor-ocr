@@ -25,6 +25,7 @@
 #include <QImage>
 #include <QMouseEvent>
 #include <QSignalSpy>
+#include <QStackedLayout>
 #include <QTest>
 #include <QToolButton>
 #include <cmath>
@@ -60,6 +61,27 @@ void TestPageSplitQt::testShowsPanelAndConnectedView() {
                               qOverload<const PageInfo&>(&OptionsWidget::invalidateThumbnail)));
   QVERIFY(QObject::disconnect(view, &ImageView::pageLayoutSetLocally, panel, &OptionsWidget::pageLayoutSetExternally));
   QVERIFY(QObject::disconnect(panel, &OptionsWidget::pageLayoutSetLocally, view, &ImageView::pageLayoutSetExternally));
+}
+
+void TestPageSplitQt::testOptionsPanelOutlivesHostChange() {
+  filter_ui_checks::OnePageProject one;
+  QVERIFY(one.isValid());
+  const PageInfo page = one.page(IMAGE_VIEW);
+  const int index = one.project.stages->pageSplitFilterIdx();
+  one.project.stages->loadDefaultSettings(page);
+  filter_ui_checks::RecordingUi ui;
+  one.filterUis.preUpdateUI(index, &ui, page);
+  QVERIFY(ui.optionsWidget);
+  QSignalSpy destroyed(ui.optionsWidget, &QObject::destroyed);
+  {
+    QWidget host;
+    QStackedLayout layout(&host);
+    layout.addWidget(ui.optionsWidget);
+    layout.removeWidget(ui.optionsWidget);
+  }
+  QCOMPARE(destroyed.count(), 1);
+  one.filterUis.preUpdateUI(index, &ui, page);
+  QVERIFY(dynamic_cast<OptionsWidget*>(ui.optionsWidget));
 }
 
 void TestPageSplitQt::testThumbnailOfPage() {

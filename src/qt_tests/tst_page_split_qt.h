@@ -12,6 +12,7 @@ class TestPageSplitQt : public QObject {
   void testSplitProfileChoices();
   void testDetectedLayoutAndPendingPage();
   void testShowsPanelAndConnectedView();
+  void testOptionsPanelOutlivesHostChange();
   void testThumbnailOfPage();
   void testHandlesStayCenteredAtHiDpi();
   void testReloadsWhenSwitchingFromUncutWithMissingCutter();

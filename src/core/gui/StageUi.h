@@ -5,6 +5,7 @@
 #define SCANTAILOR_CORE_STAGEUI_H_
 
 #include <QGraphicsItem>
+#include <QPointer>
 #include <memory>
 #include <utility>
 
@@ -21,6 +22,12 @@ class StageUi : public AbstractFilterUi {
  public:
   StageUi(std::shared_ptr<Filter> filter, const PageSelectionAccessor& selection)
       : m_filter(std::move(filter)), m_selection(selection) {}
+
+  ~StageUi() override {
+    if (m_options) {
+      m_options->deleteLater();
+    }
+  }
 
   void preUpdateUI(FilterUiInterface* ui, const PageInfo& page) final {
     Widget* widget = optionsWidget();
@@ -55,18 +62,13 @@ class StageUi : public AbstractFilterUi {
 
   Widget* optionsWidget() {
     if (!m_options) {
-      m_options.reset(createOptions());
+      m_options = createOptions();
     }
-    return m_options.get();
+    return m_options.data();
   }
 
-  struct QObjectDeleteLater {
-    void operator()(QObject* obj) const {
-      if (obj)
-        obj->deleteLater();
-    }
-  };
-  std::unique_ptr<Widget, QObjectDeleteLater> m_options;
+  // The host layout reparents the panel. Its window may close before the stage does.
+  QPointer<Widget> m_options;
 };
 
 #endif  // SCANTAILOR_CORE_STAGEUI_H_
