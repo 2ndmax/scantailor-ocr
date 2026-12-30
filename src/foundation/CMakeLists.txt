@@ -1,6 +1,7 @@
 set(sources
     Constants.h
     NonCopyable.h
+    IntrusiveList.h
     FastQueue.h
     ScopedIncDec.h
     Span.h FlagOps.h

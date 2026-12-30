@@ -4,9 +4,9 @@
 #ifndef SCANTAILOR_INTERACTION_INTERACTIONHANDLER_H_
 #define SCANTAILOR_INTERACTION_INTERACTIONHANDLER_H_
 
-#include <boost/intrusive/list.hpp>
 #include <memory>
 
+#include "IntrusiveList.h"
 #include "NonCopyable.h"
 
 class InteractionState;
@@ -17,12 +17,11 @@ class QWheelEvent;
 class QContextMenuEvent;
 class QPointF;
 
-class InteractionHandler
-    : public boost::intrusive::list_base_hook<boost::intrusive::link_mode<boost::intrusive::auto_unlink>> {
+class InteractionHandler : public IntrusiveListHook {
   DECLARE_NON_COPYABLE(InteractionHandler)
 
  public:
-  using Hook = boost::intrusive::list_base_hook<boost::intrusive::link_mode<boost::intrusive::auto_unlink>>;
+  using Hook = IntrusiveListHook;
 
   InteractionHandler();
 

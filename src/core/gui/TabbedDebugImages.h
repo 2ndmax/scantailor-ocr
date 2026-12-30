@@ -5,9 +5,9 @@
 #define SCANTAILOR_CORE_TABBEDDEBUGIMAGES_H_
 
 #include <QTabWidget>
-#include <boost/intrusive/list.hpp>
 
 #include "DebugImageView.h"
+#include "IntrusiveList.h"
 
 class TabbedDebugImages : public QTabWidget {
   Q_OBJECT
@@ -19,7 +19,7 @@ class TabbedDebugImages : public QTabWidget {
   void currentTabChanged(int idx);
 
  private:
-  using DebugViewList = boost::intrusive::list<DebugImageView, boost::intrusive::constant_time_size<false>>;
+  using DebugViewList = IntrusiveList<DebugImageView>;
 
   enum { MAX_LIVE_VIEWS = 3 };
 

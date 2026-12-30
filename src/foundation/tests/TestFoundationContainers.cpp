@@ -3,6 +3,7 @@
 
 #include <FastQueue.h>
 #include <Grid.h>
+#include <IntrusiveList.h>
 #include <MatMNT.h>
 #include <PriorityQueue.h>
 #include <Property.h>
@@ -251,6 +252,51 @@ BOOST_AUTO_TEST_CASE(test_priority_queue_heap_operations) {
   BOOST_CHECK_EQUAL(heap.size(), 2u);
   heap.pop();
   BOOST_CHECK_EQUAL(heap.size(), 1u);
+}
+
+BOOST_AUTO_TEST_CASE(test_intrusive_list_operations) {
+  struct Node : IntrusiveListHook {
+    int value = 0;
+    explicit Node(const int v) : value(v) {}
+  };
+
+  IntrusiveList<Node> list;
+  BOOST_CHECK(list.empty());
+  BOOST_CHECK_EQUAL(list.size(), 0u);
+
+  Node a(1), b(2), c(3);
+  list.push_back(b);
+  list.push_front(a);
+  IntrusiveList<Node>::linkAfter(&b, &c);
+  BOOST_CHECK_EQUAL(list.size(), 3u);
+  BOOST_CHECK_EQUAL(list.front().value, 1);
+  BOOST_CHECK_EQUAL(list.back().value, 3);
+  BOOST_CHECK(b.is_linked());
+
+  {
+    Node d(4);
+    IntrusiveList<Node>::linkBefore(&b, &d);
+    BOOST_CHECK_EQUAL(list.size(), 4u);
+    BOOST_CHECK(d.is_linked());
+  }
+  // Auto-unlink on destruction.
+  BOOST_CHECK_EQUAL(list.size(), 3u);
+
+  auto it = list.begin();
+  ++it;
+  BOOST_CHECK_EQUAL(it->value, 2);
+  it = list.erase(it);
+  BOOST_CHECK_EQUAL(it->value, 3);
+  BOOST_CHECK(!b.is_linked());
+
+  std::vector<int> disposed;
+  list.clear_and_dispose([&](Node* n) { disposed.push_back(n->value); });
+  BOOST_CHECK(list.empty());
+  BOOST_CHECK(!a.is_linked());
+  BOOST_CHECK(!c.is_linked());
+  BOOST_REQUIRE_EQUAL(disposed.size(), 2u);
+  BOOST_CHECK_EQUAL(disposed[0], 1);
+  BOOST_CHECK_EQUAL(disposed[1], 3);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

@@ -6,16 +6,14 @@
 
 #include <QStackedWidget>
 #include <QWidget>
-#include <boost/intrusive/list.hpp>
 #include <functional>
 
 #include "AutoRemovingFile.h"
+#include "IntrusiveList.h"
 
 class QImage;
 
-class DebugImageView
-    : public QStackedWidget,
-      public boost::intrusive::list_base_hook<boost::intrusive::link_mode<boost::intrusive::auto_unlink>> {
+class DebugImageView : public QStackedWidget, public IntrusiveListHook {
   Q_OBJECT
 
  public:

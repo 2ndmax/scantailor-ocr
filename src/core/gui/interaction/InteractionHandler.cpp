@@ -10,7 +10,7 @@
 #include "InteractionState.h"
 
 struct InteractionHandler::HandlerList {
-  using Nodes = boost::intrusive::list<InteractionHandler, boost::intrusive::constant_time_size<false>>;
+  using Nodes = IntrusiveList<InteractionHandler>;
 
   struct Cursor {
     HandlerList* list = nullptr;
@@ -263,13 +263,13 @@ void InteractionHandler::contextMenuEvent(QContextMenuEvent* event, InteractionS
 void InteractionHandler::makePeerPreceeder(InteractionHandler& handler) {
   handler.unlink();
   handler.m_parentList = m_parentList;
-  HandlerList::Nodes::node_algorithms::link_before(this, &handler);
+  HandlerList::Nodes::linkBefore(this, &handler);
 }
 
 void InteractionHandler::makePeerFollower(InteractionHandler& handler) {
   handler.unlink();
   handler.m_parentList = m_parentList;
-  HandlerList::Nodes::node_algorithms::link_after(this, &handler);
+  HandlerList::Nodes::linkAfter(this, &handler);
 }
 
 void InteractionHandler::makeFirstPreceeder(InteractionHandler& handler) {

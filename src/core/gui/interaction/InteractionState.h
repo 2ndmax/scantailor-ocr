@@ -6,8 +6,8 @@
 
 #include <QCursor>
 #include <QString>
-#include <boost/intrusive/list.hpp>
 
+#include "IntrusiveList.h"
 #include "NonCopyable.h"
 #include "Proximity.h"
 
@@ -15,7 +15,7 @@ class InteractionState {
   DECLARE_NON_COPYABLE(InteractionState)
 
  public:
-  class Captor : public boost::intrusive::list_base_hook<boost::intrusive::link_mode<boost::intrusive::auto_unlink>> {
+  class Captor : public IntrusiveListHook {
     friend class InteractionState;
     DECLARE_NON_COPYABLE(Captor)
 
@@ -84,7 +84,7 @@ class InteractionState {
   void setRedrawRequested(bool requested) { m_redrawRequested = requested; }
 
  private:
-  using CaptorList = boost::intrusive::list<Captor, boost::intrusive::constant_time_size<false>>;
+  using CaptorList = IntrusiveList<Captor>;
 
   /**
    * Returns true if the provided proximity is better than the stored one.
