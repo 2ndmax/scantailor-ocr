@@ -560,6 +560,12 @@ BOOST_AUTO_TEST_CASE(output_image_cache_tracks_main_tiff_in_split_output) {
   BOOST_CHECK(recreatedResult->outputImage() == regularAfterRecreate.image);
   BOOST_CHECK(cache->find(page0.id(), recreatedKey, cached));
   BOOST_CHECK(cached.outputImage.pixelColor(0, 0) == QColor(Qt::cyan));
+
+  // A stale layer with incompatible dimensions must force reprocessing.
+  BOOST_REQUIRE(QFile::remove(plan.paths.mainFile));
+  writeMainTiff(plan.paths.foreground, outSize + QSize(1, 0), Qt::white, 30);
+  BOOST_CHECK(!regularFromLayers.load(plan));
+  BOOST_CHECK(regularFromLayers.image.isNull());
 }
 
 BOOST_AUTO_TEST_SUITE_END()

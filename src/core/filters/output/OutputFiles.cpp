@@ -55,7 +55,8 @@ bool OutputFiles::load(const OutputRenderPlan& plan) {
       try {
         image = OutputImage::composeSplitLayers(fg, bg, origBg);
       } catch (const std::invalid_argument&) {
-        // A layer file couldn't be read: image stays null, so the page is processed anew.
+        // Missing or incompatible layers require reprocessing the page.
+        return false;
       }
     }
   }
