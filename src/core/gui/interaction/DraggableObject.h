@@ -7,6 +7,7 @@
 #include <functional>
 
 #include "InteractionState.h"
+#include "NonCopyable.h"
 #include "Proximity.h"
 
 class ObjectDragHandler;
@@ -15,6 +16,8 @@ class QPointF;
 class QPainter;
 
 class DraggableObject {
+  DECLARE_NON_COPYABLE(DraggableObject)
+
  public:
   using PaintCallback = std::function<void(QPainter& painter, const InteractionState& interaction)>;
 

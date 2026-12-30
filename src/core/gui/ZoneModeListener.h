@@ -8,8 +8,14 @@
 
 #include <functional>
 
+#include "NonCopyable.h"
+
 class ZoneModeListener {
+  DECLARE_NON_COPYABLE(ZoneModeListener)
+
  public:
+  ZoneModeListener() = default;
+
   virtual ~ZoneModeListener() = default;
 
   /**

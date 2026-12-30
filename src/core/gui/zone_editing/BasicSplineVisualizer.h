@@ -9,12 +9,15 @@
 #include <QPolygonF>
 
 #include "EditableSpline.h"
+#include "NonCopyable.h"
 
 class EditableZoneSet;
 class QPainter;
 class QTransform;
 
 class BasicSplineVisualizer {
+  DECLARE_NON_COPYABLE(BasicSplineVisualizer)
+
  public:
   BasicSplineVisualizer();
 

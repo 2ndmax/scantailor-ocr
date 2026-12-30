@@ -10,6 +10,8 @@
 #include "NonCopyable.h"
 
 class SplineVertex : public std::enable_shared_from_this<SplineVertex> {
+  DECLARE_NON_COPYABLE(SplineVertex)
+
  public:
   enum Loop { LOOP, NO_LOOP, LOOP_IF_BRIDGED };
 
@@ -71,7 +73,6 @@ class SplineVertex : public std::enable_shared_from_this<SplineVertex> {
 
 
 class SentinelSplineVertex : public SplineVertex {
-  DECLARE_NON_COPYABLE(SentinelSplineVertex)
  public:
   SentinelSplineVertex();
 
@@ -115,7 +116,6 @@ class SentinelSplineVertex : public SplineVertex {
 
 
 class RealSplineVertex : public SplineVertex {
-  DECLARE_NON_COPYABLE(RealSplineVertex)
  public:
   RealSplineVertex(const QPointF& pt, SplineVertex* prev, SplineVertex* next);
 

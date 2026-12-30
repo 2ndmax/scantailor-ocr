@@ -6,11 +6,17 @@
 #include <zones/EditableSpline.h>
 #include <zones/SerializableSpline.h>
 #include <zones/SplineSegment.h>
+#include <zones/SplineVertex.h>
 #include <zones/Zone.h>
 
 #include <QPolygonF>
 #include <boost/test/unit_test.hpp>
+#include <type_traits>
 #include <utility>
+
+static_assert(!std::is_copy_assignable_v<SplineVertex>);
+static_assert(!std::is_copy_constructible_v<RealSplineVertex>);
+static_assert(std::is_copy_constructible_v<Zone>);
 
 namespace {
 Zone zoneOf(const QPolygonF& polygon) {

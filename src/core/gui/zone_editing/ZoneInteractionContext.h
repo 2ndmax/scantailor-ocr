@@ -9,6 +9,7 @@
 
 #include "EditableSpline.h"
 #include "EditableZoneSet.h"
+#include "NonCopyable.h"
 #include "SplineVertex.h"
 #include "ZoneCreationMode.h"
 
@@ -17,6 +18,8 @@ class InteractionState;
 class ImageViewBase;
 
 class ZoneInteractionContext {
+  DECLARE_NON_COPYABLE(ZoneInteractionContext)
+
  public:
   using DefaultInteractionCreator = std::function<InteractionHandler*()>;
 

@@ -7,6 +7,7 @@
 #include <QPointF>
 
 #include "FittableSpline.h"
+#include "NonCopyable.h"
 #include "SqDistApproximant.h"
 
 namespace spfit {
@@ -16,7 +17,11 @@ namespace spfit {
  * Could be a polyline or maybe a point cloud.
  */
 class ModelShape {
+  DECLARE_NON_COPYABLE(ModelShape)
+
  public:
+  ModelShape() = default;
+
   virtual ~ModelShape() = default;
 
   /**
