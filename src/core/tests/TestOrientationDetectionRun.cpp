@@ -259,4 +259,258 @@ BOOST_AUTO_TEST_CASE(cancelled_task_status_aborts_run) {
   BOOST_CHECK_EQUAL(settings->getRotationFor(pages[1].imageId()).toDegrees(), 0);
 }
 
+BOOST_AUTO_TEST_CASE(mixed_results_counters_callbacks_and_existing_rotations) {
+  using fix_orientation::OrientationDetection;
+
+  QTemporaryDir dir;
+  BOOST_REQUIRE(dir.isValid());
+
+  const QImage sample = Tests::makeTextPage(90, 300);
+  std::vector<ImageFileInfo> files;
+  files.push_back(Tests::saveTextPage(dir.filePath(QStringLiteral("page0.png")), 90, 300));
+  files.push_back(Tests::saveTextPage(dir.filePath(QStringLiteral("page1.png")), 90, 300));
+  files.push_back(Tests::saveTextPage(dir.filePath(QStringLiteral("page2.png")), 180, 300));
+  files.push_back(blankPage(dir.filePath(QStringLiteral("page3.png")), sample.width(), sample.height(), 300));
+  files.push_back(Tests::saveTextPage(dir.filePath(QStringLiteral("page4.png")), 90, 300));
+
+  QFile corrupt(dir.filePath(QStringLiteral("page4.png")));
+  BOOST_REQUIRE(corrupt.open(QIODevice::WriteOnly));
+  corrupt.write("not an image");
+  corrupt.close();
+
+  const QString outDir = dir.filePath(QStringLiteral("out"));
+  QDir().mkpath(outDir);
+  const ProjectProfile startValues;
+  ProjectSession session = ProjectSession::fromFiles(files, outDir, QString(), startValues);
+
+  const std::vector<PageInfo> pages = pageList(session);
+  BOOST_REQUIRE_EQUAL(pages.size(), 5u);
+  const auto settings = session.stages->fixOrientationFilter()->settings();
+
+  settings->applyRotation(pages[0].imageId(), OrthogonalRotation(270));
+  settings->applyRotation(pages[1].imageId(), OrthogonalRotation(90));
+  settings->applyRotation(pages[2].imageId(), OrthogonalRotation(0));
+  settings->applyRotation(pages[3].imageId(), OrthogonalRotation(90));
+  settings->applyRotation(pages[4].imageId(), OrthogonalRotation(180));
+
+  const std::set<PageId> selection{pages[0].id(), pages[2].id(), pages[3].id(), pages[4].id()};
+
+  std::vector<int> progressCalls;
+  std::vector<std::pair<PageId, OrientationDetection::PageResult>> callbackCalls;
+  const NullTaskStatus status;
+  const auto result = OrientationDetection::run(
+      settings, pages, selection, /*bookRule=*/false, status,
+      [&](const int done) {
+        progressCalls.push_back(done);
+        return true;
+      },
+      [&](const PageInfo& page, const OrientationDetection::PageResult& pr) {
+        if (page.id() == pages[2].id()) {
+          // Callback must run before applyRotation updates the page.
+          BOOST_CHECK_EQUAL(settings->getRotationFor(pages[2].imageId()).toDegrees(), 0);
+        }
+        callbackCalls.emplace_back(page.id(), pr);
+      });
+
+  BOOST_CHECK(!result.cancelled);
+  BOOST_CHECK_EQUAL(result.detected, 2);
+  BOOST_CHECK_EQUAL(result.bookRule, 0);
+  BOOST_CHECK_EQUAL(result.undecided, 1);
+  BOOST_CHECK_EQUAL(result.failed, 1);
+  BOOST_CHECK_EQUAL(result.changed, 1);
+
+  const std::vector<int> expectedProgress{0, 1, 2, 3, 4, 5};
+  BOOST_CHECK(progressCalls == expectedProgress);
+
+  const std::vector<std::pair<PageId, OrientationDetection::PageResult>> expected{
+      {pages[0].id(), {OrientationDetection::PageResult::DETECTED, 270}},
+      {pages[2].id(), {OrientationDetection::PageResult::DETECTED, 180}},
+      {pages[3].id(), {OrientationDetection::PageResult::UNDECIDED, 0}},
+      {pages[4].id(), {OrientationDetection::PageResult::FAILED, 0}},
+  };
+  BOOST_REQUIRE_EQUAL(result.results.size(), expected.size());
+  BOOST_REQUIRE_EQUAL(callbackCalls.size(), expected.size());
+  for (size_t i = 0; i < expected.size(); ++i) {
+    BOOST_CHECK(result.results[i].first == expected[i].first);
+    BOOST_CHECK(result.results[i].second.status == expected[i].second.status);
+    BOOST_CHECK_EQUAL(result.results[i].second.angle, expected[i].second.angle);
+    BOOST_CHECK(callbackCalls[i].first == expected[i].first);
+    BOOST_CHECK(callbackCalls[i].second.status == expected[i].second.status);
+    BOOST_CHECK_EQUAL(callbackCalls[i].second.angle, expected[i].second.angle);
+  }
+
+  BOOST_CHECK_EQUAL(settings->getRotationFor(pages[0].imageId()).toDegrees(), 270);
+  BOOST_CHECK_EQUAL(settings->getRotationFor(pages[1].imageId()).toDegrees(), 90);
+  BOOST_CHECK_EQUAL(settings->getRotationFor(pages[2].imageId()).toDegrees(), 180);
+  BOOST_CHECK_EQUAL(settings->getRotationFor(pages[3].imageId()).toDegrees(), 90);
+  BOOST_CHECK_EQUAL(settings->getRotationFor(pages[4].imageId()).toDegrees(), 180);
+}
+
+BOOST_AUTO_TEST_CASE(book_rule_with_unreadable_unselected_and_mixed_sizes) {
+  using fix_orientation::OrientationDetection;
+
+  QTemporaryDir dir;
+  BOOST_REQUIRE(dir.isValid());
+
+  const QImage sample = Tests::makeTextPage(90, 300);
+  std::vector<ImageFileInfo> files;
+  for (int i = 0; i < 6; ++i) {
+    files.push_back(Tests::saveTextPage(dir.filePath(QStringLiteral("page%1.png").arg(i)), 90, 300));
+  }
+  files.push_back(blankPage(dir.filePath(QStringLiteral("page6.png")), sample.width(), sample.height(), 300));
+  files.push_back(blankPage(dir.filePath(QStringLiteral("page7.png")), sample.width() / 2, sample.height() / 2, 300));
+
+  // Corrupt page 5 after metadata capture so it still carries the book format size.
+  QFile corrupt(dir.filePath(QStringLiteral("page5.png")));
+  BOOST_REQUIRE(corrupt.open(QIODevice::WriteOnly));
+  corrupt.write("not an image");
+  corrupt.close();
+
+  const QString outDir = dir.filePath(QStringLiteral("out"));
+  QDir().mkpath(outDir);
+  const ProjectProfile startValues;
+  ProjectSession session = ProjectSession::fromFiles(files, outDir, QString(), startValues);
+
+  const std::vector<PageInfo> pages = pageList(session);
+  BOOST_REQUIRE_EQUAL(pages.size(), 8u);
+  const auto settings = session.stages->fixOrientationFilter()->settings();
+
+  settings->applyRotation(pages[0].imageId(), OrthogonalRotation(270));
+  settings->applyRotation(pages[1].imageId(), OrthogonalRotation(90));
+  settings->applyRotation(pages[2].imageId(), OrthogonalRotation(0));
+  settings->applyRotation(pages[3].imageId(), OrthogonalRotation(90));
+  settings->applyRotation(pages[4].imageId(), OrthogonalRotation(90));
+  settings->applyRotation(pages[5].imageId(), OrthogonalRotation(180));
+  settings->applyRotation(pages[6].imageId(), OrthogonalRotation(0));
+  settings->applyRotation(pages[7].imageId(), OrthogonalRotation(90));
+
+  const std::set<PageId> selection{
+      pages[0].id(), pages[2].id(), pages[5].id(), PageId(pages[6].imageId(), PageId::RIGHT_PAGE), pages[7].id(),
+  };
+
+  std::vector<int> progressCalls;
+  std::vector<std::pair<PageId, OrientationDetection::PageResult>> callbackCalls;
+  const NullTaskStatus status;
+  const auto result = OrientationDetection::run(
+      settings, pages, selection, /*bookRule=*/true, status,
+      [&](const int done) {
+        progressCalls.push_back(done);
+        return true;
+      },
+      [&](const PageInfo& page, const OrientationDetection::PageResult& pr) {
+        callbackCalls.emplace_back(page.id(), pr);
+      });
+
+  BOOST_CHECK(!result.cancelled);
+  BOOST_CHECK_EQUAL(result.detected, 5);
+  BOOST_CHECK_EQUAL(result.bookRule, 1);
+  BOOST_CHECK_EQUAL(result.undecided, 1);
+  BOOST_CHECK_EQUAL(result.failed, 1);
+  BOOST_CHECK_EQUAL(result.changed, 2);
+
+  const std::vector<int> expectedProgress{0, 1, 2, 3, 4, 5, 6, 7, 8};
+  BOOST_CHECK(progressCalls == expectedProgress);
+
+  const std::vector<OrientationDetection::PageResult> expected{
+      {OrientationDetection::PageResult::DETECTED, 270},  {OrientationDetection::PageResult::DETECTED, 270},
+      {OrientationDetection::PageResult::DETECTED, 270},  {OrientationDetection::PageResult::DETECTED, 270},
+      {OrientationDetection::PageResult::DETECTED, 270},  {OrientationDetection::PageResult::FAILED, 0},
+      {OrientationDetection::PageResult::BOOK_RULE, 270}, {OrientationDetection::PageResult::UNDECIDED, 0},
+  };
+  BOOST_REQUIRE_EQUAL(result.results.size(), expected.size());
+  BOOST_REQUIRE_EQUAL(callbackCalls.size(), expected.size());
+  for (size_t i = 0; i < expected.size(); ++i) {
+    BOOST_CHECK(result.results[i].first == pages[i].id());
+    BOOST_CHECK(result.results[i].second.status == expected[i].status);
+    BOOST_CHECK_EQUAL(result.results[i].second.angle, expected[i].angle);
+    BOOST_CHECK(callbackCalls[i].first == pages[i].id());
+    BOOST_CHECK(callbackCalls[i].second.status == expected[i].status);
+    BOOST_CHECK_EQUAL(callbackCalls[i].second.angle, expected[i].angle);
+  }
+
+  BOOST_CHECK_EQUAL(settings->getRotationFor(pages[0].imageId()).toDegrees(), 270);
+  BOOST_CHECK_EQUAL(settings->getRotationFor(pages[1].imageId()).toDegrees(), 90);
+  BOOST_CHECK_EQUAL(settings->getRotationFor(pages[2].imageId()).toDegrees(), 270);
+  BOOST_CHECK_EQUAL(settings->getRotationFor(pages[3].imageId()).toDegrees(), 90);
+  BOOST_CHECK_EQUAL(settings->getRotationFor(pages[4].imageId()).toDegrees(), 90);
+  BOOST_CHECK_EQUAL(settings->getRotationFor(pages[5].imageId()).toDegrees(), 180);
+  BOOST_CHECK_EQUAL(settings->getRotationFor(pages[6].imageId()).toDegrees(), 270);
+  BOOST_CHECK_EQUAL(settings->getRotationFor(pages[7].imageId()).toDegrees(), 90);
+}
+
+BOOST_AUTO_TEST_CASE(cancel_at_different_points_leaves_settings_and_callbacks_untouched) {
+  using fix_orientation::OrientationDetection;
+
+  struct CountingCancelStatus : public TaskStatus {
+    explicit CountingCancelStatus(const int cancelAt) : cancelAtCall(cancelAt) {}
+    void cancel() override { cancelled = true; }
+    bool isCancelled() const override { return cancelled; }
+    void throwIfCancelled() const override {
+      ++calls;
+      if (calls == cancelAtCall) {
+        cancelled = true;
+        throw BackgroundTask::CancelledException();
+      }
+    }
+    int cancelAtCall = 0;
+    mutable int calls = 0;
+    mutable bool cancelled = false;
+  };
+
+  QTemporaryDir dir;
+  BOOST_REQUIRE(dir.isValid());
+  ProjectSession session = createProject(dir, 3, 90);
+  const std::vector<PageInfo> pages = pageList(session);
+  const auto settings = session.stages->fixOrientationFilter()->settings();
+
+  const std::vector<int> initialRotations{90, 180, 90};
+  std::set<PageId> selection;
+  for (size_t i = 0; i < pages.size(); ++i) {
+    settings->applyRotation(pages[i].imageId(), OrthogonalRotation(initialRotations[i]));
+    selection.insert(pages[i].id());
+  }
+
+  // Subcase A: cancel at the final progress(total) call after all images were detected.
+  for (const bool bookRule : {false, true}) {
+    std::vector<int> progressCalls;
+    int callbackCount = 0;
+    const NullTaskStatus status;
+    const auto result = OrientationDetection::run(
+        settings, pages, selection, bookRule, status,
+        [&](const int done) {
+          progressCalls.push_back(done);
+          return done < 3;
+        },
+        [&](const PageInfo&, const OrientationDetection::PageResult&) { ++callbackCount; });
+
+    BOOST_CHECK(result.cancelled);
+    BOOST_CHECK_EQUAL(result.detected, 0);
+    BOOST_CHECK_EQUAL(result.bookRule, 0);
+    BOOST_CHECK_EQUAL(result.undecided, 0);
+    BOOST_CHECK_EQUAL(result.failed, 0);
+    BOOST_CHECK_EQUAL(result.changed, 0);
+    BOOST_CHECK(result.results.empty());
+    BOOST_CHECK_EQUAL(callbackCount, 0);
+    const std::vector<int> expectedProgress{0, 1, 2, 3};
+    BOOST_CHECK(progressCalls == expectedProgress);
+    for (size_t i = 0; i < pages.size(); ++i) {
+      BOOST_CHECK_EQUAL(settings->getRotationFor(pages[i].imageId()).toDegrees(), initialRotations[i]);
+    }
+  }
+
+  // Subcase B: cancel via TaskStatus::throwIfCancelled() mid-run (call 2) and before final progress (call 4).
+  for (const int cancelAtCall : {2, 4}) {
+    int callbackCount = 0;
+    const CountingCancelStatus status(cancelAtCall);
+    BOOST_CHECK_THROW(OrientationDetection::run(
+                          settings, pages, selection, /*bookRule=*/false, status, [](int) { return true; },
+                          [&](const PageInfo&, const OrientationDetection::PageResult&) { ++callbackCount; }),
+                      BackgroundTask::CancelledException);
+    BOOST_CHECK_EQUAL(callbackCount, 0);
+    for (size_t i = 0; i < pages.size(); ++i) {
+      BOOST_CHECK_EQUAL(settings->getRotationFor(pages[i].imageId()).toDegrees(), initialRotations[i]);
+    }
+  }
+}
+
 BOOST_AUTO_TEST_SUITE_END()

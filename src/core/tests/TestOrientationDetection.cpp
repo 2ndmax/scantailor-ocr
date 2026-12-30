@@ -375,4 +375,32 @@ BOOST_AUTO_TEST_CASE(summary_covers_cancelled_book_rule_failed_and_split_selecti
   BOOST_CHECK_MESSAGE(text.contains(QStringLiteral("could not be read: f.png")), text.toStdString());
 }
 
+BOOST_AUTO_TEST_CASE(neighbors_skip_undecided_same_parity) {
+  // 3 votes for 0 and 2 votes for 180 -> no book majority angle exists (< 5 votes).
+  // Both undecided even indices (2 and 4) must skip each other and find 0 and 6 (both 180).
+  const std::vector<OrientationDetection::Detection> imgs{
+      makeDet(true, 180, 100, 200),  // 0
+      makeDet(true, 0, 100, 200),    // 1
+      makeDet(false, 0, 100, 200),   // 2 undecided
+      makeDet(true, 0, 100, 200),    // 3
+      makeDet(false, 0, 100, 200),   // 4 undecided
+      makeDet(true, 0, 100, 200),    // 5
+      makeDet(true, 180, 100, 200),  // 6
+  };
+
+  const auto res = OrientationDetection::applyBookRule(imgs);
+  BOOST_REQUIRE_EQUAL(res.size(), imgs.size());
+
+  for (const size_t idx : {size_t{2}, size_t{4}}) {
+    BOOST_CHECK(res[idx].decided);
+    BOOST_CHECK_EQUAL(res[idx].angle, 180);
+    BOOST_CHECK_EQUAL(res[idx].source, OrientationDetection::BookDecision::BOOK_RULE);
+  }
+  for (const size_t idx : {size_t{0}, size_t{1}, size_t{3}, size_t{5}, size_t{6}}) {
+    BOOST_CHECK(res[idx].decided);
+    BOOST_CHECK_EQUAL(res[idx].angle, imgs[idx].angle);
+    BOOST_CHECK_EQUAL(res[idx].source, OrientationDetection::BookDecision::DETECTED);
+  }
+}
+
 BOOST_AUTO_TEST_SUITE_END()
