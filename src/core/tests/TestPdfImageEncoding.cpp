@@ -224,6 +224,53 @@ BOOST_AUTO_TEST_CASE(test_raw_samples) {
   BOOST_CHECK(samples == QByteArray::fromHex("010203040506"));
 }
 
+BOOST_AUTO_TEST_CASE(test_direct_unpack_matches_rgb888_and_gray8) {
+  const int w = 17;
+  const int h = 13;
+  QImage rgb32(w, h, QImage::Format_RGB32);
+  QImage argb32(w, h, QImage::Format_ARGB32);
+  QImage grayRgb32(w, h, QImage::Format_RGB32);
+  QImage gray8(w, h, QImage::Format_Grayscale8);
+  for (int y = 0; y < h; ++y) {
+    for (int x = 0; x < w; ++x) {
+      const int r = (x * 19 + y * 7) & 0xFF;
+      const int g = (x * 11 + y * 23) & 0xFF;
+      const int b = (x * 31 ^ y * 13) & 0xFF;
+      const int a = 32 + ((x * 5 + y * 17) & 0xDF);
+      rgb32.setPixel(x, y, qRgb(r, g, b));
+      argb32.setPixel(x, y, qRgba(r, g, b, a));
+      grayRgb32.setPixel(x, y, qRgb(r, r, r));
+      gray8.scanLine(y)[x] = static_cast<uchar>(r);
+    }
+  }
+  const QImage rgb888 = rgb32.convertToFormat(QImage::Format_RGB888);
+
+  int c1 = 0;
+  int b1 = 0;
+  int c2 = 0;
+  int b2 = 0;
+  QByteArray pal;
+  const QByteArray fromRgb32 = PdfImageEncoder::rawSamples(rgb32, &c1, &b1, &pal);
+  const QByteArray fromRgb888 = PdfImageEncoder::rawSamples(rgb888, &c2, &b2, &pal);
+  const QByteArray fromArgb32 = PdfImageEncoder::rawSamples(argb32, &c2, &b2, &pal);
+  BOOST_CHECK_EQUAL(c1, 3);
+  BOOST_CHECK_EQUAL(b1, 8);
+  BOOST_CHECK(fromRgb32 == fromRgb888);
+  BOOST_CHECK(fromArgb32 == fromRgb888);
+
+  const QByteArray fromGrayRgb32 = PdfImageEncoder::rawSamples(grayRgb32, &c1, &b1, &pal);
+  const QByteArray fromGray8 = PdfImageEncoder::rawSamples(gray8, &c2, &b2, &pal);
+  BOOST_CHECK_EQUAL(c1, 1);
+  BOOST_CHECK_EQUAL(c2, 1);
+  BOOST_CHECK(fromGrayRgb32 == fromGray8);
+
+  BOOST_CHECK(PdfImageEncoder::encodeJpeg2000(rgb32, 100, &c1) == PdfImageEncoder::encodeJpeg2000(rgb888, 100, &c2));
+  BOOST_CHECK_EQUAL(c1, 3);
+  BOOST_CHECK(PdfImageEncoder::encodeJpeg2000(argb32, 100, &c1) == PdfImageEncoder::encodeJpeg2000(rgb888, 100, &c2));
+  BOOST_CHECK(PdfImageEncoder::encodeJpeg2000(grayRgb32, 100, &c1) == PdfImageEncoder::encodeJpeg2000(gray8, 100, &c2));
+  BOOST_CHECK_EQUAL(c1, 1);
+}
+
 BOOST_AUTO_TEST_CASE(test_deflate_round_trip) {
   // A photo-like RGB image.
   const int width = 37;

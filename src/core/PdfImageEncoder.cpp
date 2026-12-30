@@ -200,14 +200,50 @@ QByteArray rawColorOrGraySamples(const QImage& image, int* components) {
   const int width = image.width();
   const int height = image.height();
   const bool gray = image.isGrayscale();
-  const QImage src
-      = imageproc::badAllocIfNull(image.convertToFormat(gray ? QImage::Format_Grayscale8 : QImage::Format_RGB888));
+  const QImage::Format format = image.format();
   const int bytesPerRow = width * (gray ? 1 : 3);
   QByteArray out(static_cast<qsizetype>(bytesPerRow) * height, Qt::Uninitialized);
-  for (int y = 0; y < height; ++y) {
-    std::memcpy(out.data() + static_cast<qsizetype>(y) * bytesPerRow, src.constScanLine(y), bytesPerRow);
+  const auto copyRows = [&](const QImage& src) {
+    for (int y = 0; y < height; ++y) {
+      std::memcpy(out.data() + static_cast<qsizetype>(y) * bytesPerRow, src.constScanLine(y), bytesPerRow);
+    }
+  };
+
+  if (gray) {
+    if (format == QImage::Format_Grayscale8) {
+      copyRows(image);
+    } else if ((format == QImage::Format_RGB32) || (format == QImage::Format_ARGB32)) {
+      for (int y = 0; y < height; ++y) {
+        const auto* srcRow = reinterpret_cast<const QRgb*>(image.constScanLine(y));
+        auto* dst = reinterpret_cast<uchar*>(out.data()) + static_cast<qsizetype>(y) * bytesPerRow;
+        for (int x = 0; x < width; ++x) {
+          dst[x] = static_cast<uchar>(qRed(srcRow[x]));
+        }
+      }
+    } else {
+      copyRows(imageproc::badAllocIfNull(image.convertToFormat(QImage::Format_Grayscale8)));
+    }
+    *components = 1;
+    return out;
   }
-  *components = gray ? 1 : 3;
+
+  if ((format == QImage::Format_RGB32) || (format == QImage::Format_ARGB32)) {
+    for (int y = 0; y < height; ++y) {
+      const auto* srcRow = reinterpret_cast<const QRgb*>(image.constScanLine(y));
+      auto* dst = reinterpret_cast<uchar*>(out.data()) + static_cast<qsizetype>(y) * bytesPerRow;
+      for (int x = 0; x < width; ++x) {
+        const QRgb px = srcRow[x];
+        dst[x * 3] = static_cast<uchar>(qRed(px));
+        dst[x * 3 + 1] = static_cast<uchar>(qGreen(px));
+        dst[x * 3 + 2] = static_cast<uchar>(qBlue(px));
+      }
+    }
+  } else if (format == QImage::Format_RGB888) {
+    copyRows(image);
+  } else {
+    copyRows(imageproc::badAllocIfNull(image.convertToFormat(QImage::Format_RGB888)));
+  }
+  *components = 3;
   return out;
 }
 
@@ -751,8 +787,6 @@ QByteArray PdfImageEncoder::encodeJpeg2000(const QImage& image, const int qualit
 
   std::unique_ptr<opj_image_t, Jp2ImageDeleter> jp2Image;
   {
-    const QImage src
-        = imageproc::badAllocIfNull(image.convertToFormat(gray ? QImage::Format_Grayscale8 : QImage::Format_RGB888));
     std::vector<opj_image_cmptparm_t> componentParameters(numComponents);
     for (opj_image_cmptparm_t& p : componentParameters) {
       std::memset(&p, 0, sizeof(p));
@@ -772,15 +806,64 @@ QByteArray PdfImageEncoder::encodeJpeg2000(const QImage& image, const int qualit
     jp2Image->y0 = 0;
     jp2Image->x1 = static_cast<OPJ_UINT32>(width);
     jp2Image->y1 = static_cast<OPJ_UINT32>(height);
-    for (int y = 0; y < height; ++y) {
-      const uchar* line = src.constScanLine(y);
-      const qsizetype rowStart = static_cast<qsizetype>(y) * width;
-      for (int c = 0; c < numComponents; ++c) {
-        OPJ_INT32* dst = jp2Image->comps[c].data + rowStart;
+
+    const QImage::Format format = image.format();
+    const auto unpackRgb888 = [&](const QImage& src) {
+      for (int y = 0; y < height; ++y) {
+        const uchar* line = src.constScanLine(y);
+        const qsizetype rowStart = static_cast<qsizetype>(y) * width;
+        OPJ_INT32* dstR = jp2Image->comps[0].data + rowStart;
+        OPJ_INT32* dstG = jp2Image->comps[1].data + rowStart;
+        OPJ_INT32* dstB = jp2Image->comps[2].data + rowStart;
         for (int x = 0; x < width; ++x) {
-          dst[x] = line[x * numComponents + c];
+          dstR[x] = line[x * 3];
+          dstG[x] = line[x * 3 + 1];
+          dstB[x] = line[x * 3 + 2];
         }
       }
+    };
+    const auto unpackGray8 = [&](const QImage& src) {
+      for (int y = 0; y < height; ++y) {
+        const uchar* line = src.constScanLine(y);
+        OPJ_INT32* dst = jp2Image->comps[0].data + static_cast<qsizetype>(y) * width;
+        for (int x = 0; x < width; ++x) {
+          dst[x] = line[x];
+        }
+      }
+    };
+
+    if (gray) {
+      if (format == QImage::Format_Grayscale8) {
+        unpackGray8(image);
+      } else if ((format == QImage::Format_RGB32) || (format == QImage::Format_ARGB32)) {
+        for (int y = 0; y < height; ++y) {
+          const auto* srcRow = reinterpret_cast<const QRgb*>(image.constScanLine(y));
+          OPJ_INT32* dst = jp2Image->comps[0].data + static_cast<qsizetype>(y) * width;
+          for (int x = 0; x < width; ++x) {
+            dst[x] = qRed(srcRow[x]);
+          }
+        }
+      } else {
+        unpackGray8(imageproc::badAllocIfNull(image.convertToFormat(QImage::Format_Grayscale8)));
+      }
+    } else if ((format == QImage::Format_RGB32) || (format == QImage::Format_ARGB32)) {
+      for (int y = 0; y < height; ++y) {
+        const auto* srcRow = reinterpret_cast<const QRgb*>(image.constScanLine(y));
+        const qsizetype rowStart = static_cast<qsizetype>(y) * width;
+        OPJ_INT32* dstR = jp2Image->comps[0].data + rowStart;
+        OPJ_INT32* dstG = jp2Image->comps[1].data + rowStart;
+        OPJ_INT32* dstB = jp2Image->comps[2].data + rowStart;
+        for (int x = 0; x < width; ++x) {
+          const QRgb px = srcRow[x];
+          dstR[x] = qRed(px);
+          dstG[x] = qGreen(px);
+          dstB[x] = qBlue(px);
+        }
+      }
+    } else if (format == QImage::Format_RGB888) {
+      unpackRgb888(image);
+    } else {
+      unpackRgb888(imageproc::badAllocIfNull(image.convertToFormat(QImage::Format_RGB888)));
     }
   }
 
