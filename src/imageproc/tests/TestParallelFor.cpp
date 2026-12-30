@@ -180,6 +180,63 @@ BOOST_AUTO_TEST_CASE(test_exception_in_a_helper_thread_reaches_the_caller,
   BOOST_TEST(finished == std::min(ThreadBudget::threadsForCurrentTask(), 64) - 1);
 }
 
+BOOST_AUTO_TEST_CASE(test_nested_and_concurrent_parallel_for) {
+  const ThreadLimit limit(ThreadBudget::availableThreads());
+
+  // Nested parallelFor runs inline inside worker threads without deadlocking.
+  constexpr int kOuter = 64;
+  constexpr int kInner = 64;
+  std::vector<std::atomic<int>> grid(kOuter * kInner);
+  parallelFor(
+      kOuter,
+      [&](const int yBegin, const int yEnd) {
+        for (int y = yBegin; y < yEnd; ++y) {
+          parallelFor(
+              kInner,
+              [&](const int xBegin, const int xEnd) {
+                for (int x = xBegin; x < xEnd; ++x) {
+                  ++grid[y * kInner + x];
+                }
+              },
+              1);
+        }
+      },
+      1);
+  for (const std::atomic<int>& cell : grid) {
+    BOOST_REQUIRE_EQUAL(cell.load(), 1);
+  }
+
+  // Multiple external callers share the persistent pool concurrently.
+  constexpr int kCallers = 4;
+  constexpr int kItems = 256;
+  std::vector<std::vector<std::atomic<int>>> visits(kCallers);
+  for (auto& row : visits) {
+    row = std::vector<std::atomic<int>>(kItems);
+  }
+  std::vector<std::thread> callers;
+  callers.reserve(kCallers);
+  for (int c = 0; c < kCallers; ++c) {
+    callers.emplace_back([&, c] {
+      parallelFor(
+          kItems,
+          [&](const int begin, const int end) {
+            for (int i = begin; i < end; ++i) {
+              ++visits[c][i];
+            }
+          },
+          1);
+    });
+  }
+  for (std::thread& caller : callers) {
+    caller.join();
+  }
+  for (const auto& row : visits) {
+    for (const std::atomic<int>& item : row) {
+      BOOST_REQUIRE_EQUAL(item.load(), 1);
+    }
+  }
+}
+
 BOOST_AUTO_TEST_SUITE_END()
 }  // namespace tests
 }  // namespace imageproc

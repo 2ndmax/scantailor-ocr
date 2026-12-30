@@ -34,7 +34,7 @@ set(sources
     ColoredDimming.cpp ColoredDimming.h
     ColorKMeans.cpp ColorKMeans.h
     KnnDenoiser.cpp KnnDenoiser.h
-    ParallelFor.h
+    ParallelFor.cpp ParallelFor.h
     Sharpen.cpp Sharpen.h
     ExperimentalBinarization.cpp ExperimentalBinarization.h
     Sobel.h
