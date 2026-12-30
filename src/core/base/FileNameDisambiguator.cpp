@@ -8,17 +8,12 @@
 #include <QMutex>
 #include <QRegularExpression>
 #include <algorithm>
-#include <boost/multi_index/composite_key.hpp>
-#include <boost/multi_index/member.hpp>
-#include <boost/multi_index/ordered_index.hpp>
-#include <boost/multi_index/sequenced_index.hpp>
-#include <boost/multi_index_container.hpp>
+#include <cstddef>
+#include <unordered_map>
 #include <vector>
 
 #include "AbstractRelinker.h"
 #include "RelinkablePath.h"
-
-using namespace boost::multi_index;
 
 namespace {
 QString labelText(const int label) {
@@ -61,11 +56,6 @@ class FileNameDisambiguator::Impl {
   void performRelinking(const AbstractRelinker& relinker);
 
  private:
-  class ItemsByFilePathTag;
-  class ItemsByFileNameLabelTag;
-
-  class UnorderedItemsTag;
-
   struct Item {
     QString filePath;
     QString fileName;
@@ -76,17 +66,28 @@ class FileNameDisambiguator::Impl {
     Item(const QString& filePath, int lbl);
   };
 
-  using Container = multi_index_container<
-      Item,
-      indexed_by<
-          ordered_unique<tag<ItemsByFilePathTag>, member<Item, QString, &Item::filePath>>,
-          ordered_unique<tag<ItemsByFileNameLabelTag>,
-                         composite_key<Item, member<Item, QString, &Item::fileName>, member<Item, int, &Item::label>>>,
-          sequenced<tag<UnorderedItemsTag>>>>;
+  struct Container {
+    std::vector<Item> items;
+    std::unordered_map<QString, size_t> byFilePath;
 
-  using ItemsByFilePath = Container::index<ItemsByFilePathTag>::type;
-  using ItemsByFileNameLabel = Container::index<ItemsByFileNameLabelTag>::type;
-  using UnorderedItems = Container::index<UnorderedItemsTag>::type;
+    void insert(const Item& item) {
+      if (byFilePath.find(item.filePath) != byFilePath.end()) {
+        return;
+      }
+      byFilePath.emplace(item.filePath, items.size());
+      items.push_back(item);
+    }
+
+    const Item* find(const QString& filePath) const {
+      const auto it = byFilePath.find(filePath);
+      return (it != byFilePath.end()) ? &items[it->second] : nullptr;
+    }
+
+    void swap(Container& other) noexcept {
+      items.swap(other.items);
+      byFilePath.swap(other.byFilePath);
+    }
+  };
 
   /** True if another item in items can have an output name that filePath has with this label. */
   static bool hasOverlappingItem(const Container& items, const QString& filePath, int label);
@@ -96,9 +97,6 @@ class FileNameDisambiguator::Impl {
 
   mutable QMutex m_mutex;
   Container m_items;
-  ItemsByFilePath& m_itemsByFilePath;
-  ItemsByFileNameLabel& m_itemsByFileNameLabel;
-  UnorderedItems& m_unorderedItems;
 };
 
 
@@ -143,18 +141,10 @@ QString FileNameDisambiguator::outputStem(const QString& filePath, const int lab
 
 /*==================== FileNameDisambiguator::Impl ====================*/
 
-FileNameDisambiguator::Impl::Impl()
-    : m_items(),
-      m_itemsByFilePath(m_items.get<ItemsByFilePathTag>()),
-      m_itemsByFileNameLabel(m_items.get<ItemsByFileNameLabelTag>()),
-      m_unorderedItems(m_items.get<UnorderedItemsTag>()) {}
+FileNameDisambiguator::Impl::Impl() = default;
 
 FileNameDisambiguator::Impl::Impl(const QDomElement& disambiguatorEl,
-                                  const std::function<QString(const QString&)>& filePathUnpacker)
-    : m_items(),
-      m_itemsByFilePath(m_items.get<ItemsByFilePathTag>()),
-      m_itemsByFileNameLabel(m_items.get<ItemsByFileNameLabelTag>()),
-      m_unorderedItems(m_items.get<UnorderedItemsTag>()) {
+                                  const std::function<QString(const QString&)>& filePathUnpacker) {
   QDomNode node(disambiguatorEl.firstChild());
   for (; !node.isNull(); node = node.nextSibling()) {
     if (!node.isElement()) {
@@ -184,7 +174,7 @@ QDomElement FileNameDisambiguator::Impl::toXml(QDomDocument& doc,
 
   QDomElement el(doc.createElement(name));
 
-  for (const Item& item : m_unorderedItems) {
+  for (const Item& item : m_items.items) {
     const QString filePathShorthand = filePathPacker(item.filePath);
     if (filePathShorthand.isEmpty()) {
       // Unrepresentable file path - skipping this record.
@@ -202,19 +192,15 @@ QDomElement FileNameDisambiguator::Impl::toXml(QDomDocument& doc,
 int FileNameDisambiguator::Impl::getLabel(const QString& filePath) const {
   const QMutexLocker locker(&m_mutex);
 
-  const ItemsByFilePath::iterator fpIt(m_itemsByFilePath.find(filePath));
-  if (fpIt != m_itemsByFilePath.end()) {
-    return fpIt->label;
-  }
-  return 0;
+  const Item* item = m_items.find(filePath);
+  return item ? item->label : 0;
 }
 
 int FileNameDisambiguator::Impl::registerFile(const QString& filePath) {
   const QMutexLocker locker(&m_mutex);
 
-  const ItemsByFilePath::iterator fpIt(m_itemsByFilePath.find(filePath));
-  if (fpIt != m_itemsByFilePath.end()) {
-    return fpIt->label;
+  if (const Item* item = m_items.find(filePath)) {
+    return item->label;
   }
 
   // Labels already given are kept (they are stored in the project), so the output names of
@@ -231,7 +217,7 @@ void FileNameDisambiguator::Impl::performRelinking(const AbstractRelinker& relin
   // Files that stay where they are keep their labels. A moved or renamed file may now share its
   // output names with another one; it gets a new label then, instead of being dropped.
   std::vector<Item> movedItems;
-  for (const Item& item : m_unorderedItems) {
+  for (const Item& item : m_items.items) {
     const QString newPath(relinker.substitutionPathFor(RelinkablePath(item.filePath, RelinkablePath::File)));
     if (newPath == item.filePath) {
       newItems.insert(item);
@@ -240,7 +226,7 @@ void FileNameDisambiguator::Impl::performRelinking(const AbstractRelinker& relin
     }
   }
   for (const Item& item : movedItems) {
-    if (newItems.get<ItemsByFilePathTag>().count(item.filePath) != 0) {
+    if (newItems.find(item.filePath) != nullptr) {
       continue;  // Two paths were relinked to the same file.
     }
     const bool labelStillFree = !hasOverlappingItem(newItems, item.filePath, item.label);
@@ -253,7 +239,7 @@ void FileNameDisambiguator::Impl::performRelinking(const AbstractRelinker& relin
 bool FileNameDisambiguator::Impl::hasOverlappingItem(const Container& items, const QString& filePath, const int label) {
   // Case folded, as the file systems of Windows and macOS ignore case.
   const QString stem(outputStem(filePath, label).toCaseFolded());
-  return std::any_of(items.begin(), items.end(), [&](const Item& item) {
+  return std::any_of(items.items.begin(), items.items.end(), [&](const Item& item) {
     return (item.filePath != filePath) && stemsOverlap(stem, item.foldedBaseName + labelText(item.label));
   });
 }

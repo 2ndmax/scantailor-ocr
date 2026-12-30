@@ -5,13 +5,9 @@
 
 #include <QDomElement>
 #include <algorithm>
-#include <boost/multi_index/composite_key.hpp>
-#include <boost/multi_index/hashed_index.hpp>
-#include <boost/multi_index/mem_fun.hpp>
-#include <boost/multi_index/member.hpp>
-#include <boost/multi_index/ordered_index.hpp>
-#include <boost/multi_index/sequenced_index.hpp>
-#include <boost/multi_index_container.hpp>
+#include <list>
+#include <set>
+#include <unordered_map>
 #include <utility>
 
 #include "AbstractRelinker.h"
@@ -21,10 +17,6 @@
 #include "Params.h"
 #include "ProjectIdReader.h"
 #include "RelinkedKeys.h"
-
-
-using namespace ::boost;
-using namespace ::boost::multi_index;
 
 namespace page_layout {
 namespace {
@@ -55,31 +47,50 @@ struct Item {
 
 }  // namespace
 
-// Keep Boost.MultiIndex private to this translation unit. Settings holds the
-// lock while reading the indexes or updating a page and its deviation together.
+// Settings holds the lock while reading the indexes or updating a page and its deviation together.
 struct Settings::PageIndex {
-  class SequencedTag;
-  class DescWidthTag;
-  class DescHeightTag;
+  struct Node;
 
-  using Container = multi_index_container<
-      Item,
-      indexed_by<hashed_unique<member<Item, PageId, &Item::pageId>, std::hash<PageId>>,
-                 sequenced<tag<SequencedTag>>,
-                 ordered_non_unique<tag<DescWidthTag>,
-                                    // ORDER BY alignedWithOthers DESC, hardWidthMM DESC
-                                    composite_key<Item,
-                                                  const_mem_fun<Item, bool, &Item::alignedWithOthers>,
-                                                  const_mem_fun<Item, double, &Item::hardWidthMM>>,
-                                    composite_key_compare<std::greater<>, std::greater<double>>>,
-                 ordered_non_unique<tag<DescHeightTag>,
-                                    // ORDER BY alignedWithOthers DESC, hardHeightMM DESC
-                                    composite_key<Item,
-                                                  const_mem_fun<Item, bool, &Item::alignedWithOthers>,
-                                                  const_mem_fun<Item, double, &Item::hardHeightMM>>,
-                                    composite_key_compare<std::greater<>, std::greater<double>>>>>;
+  struct DescWidthLess {
+    bool operator()(const Node* a, const Node* b) const {
+      const bool aa = a->item.alignedWithOthers();
+      const bool bb = b->item.alignedWithOthers();
+      if (aa != bb) {
+        return aa > bb;
+      }
+      return a->item.hardWidthMM() > b->item.hardWidthMM();
+    }
+  };
 
-  Container items;
+  struct DescHeightLess {
+    bool operator()(const Node* a, const Node* b) const {
+      const bool aa = a->item.alignedWithOthers();
+      const bool bb = b->item.alignedWithOthers();
+      if (aa != bb) {
+        return aa > bb;
+      }
+      return a->item.hardHeightMM() > b->item.hardHeightMM();
+    }
+  };
+
+  using WidthSet = std::multiset<Node*, DescWidthLess>;
+  using HeightSet = std::multiset<Node*, DescHeightLess>;
+
+  struct Node {
+    Item item;
+    WidthSet::iterator widthIt;
+    HeightSet::iterator heightIt;
+
+    explicit Node(Item value) : item(std::move(value)) {}
+  };
+
+  using NodeList = std::list<Node>;
+  using IdMap = std::unordered_map<PageId, NodeList::iterator>;
+
+  NodeList ordered;
+  IdMap byId;
+  WidthSet byWidth;
+  HeightSet byHeight;
   const Params m_defaults{Margins(10.0, 5.0, 10.0, 5.0),
                           QRectF(),
                           QRectF(),
@@ -87,9 +98,56 @@ struct Settings::PageIndex {
                           Alignment(Alignment::TOP, Alignment::HCENTER),
                           false};
 
+  void clear() {
+    byWidth.clear();
+    byHeight.clear();
+    byId.clear();
+    ordered.clear();
+  }
+
+  void swap(PageIndex& other) noexcept {
+    ordered.swap(other.ordered);
+    byId.swap(other.byId);
+    byWidth.swap(other.byWidth);
+    byHeight.swap(other.byHeight);
+  }
+
+  bool insert(const Item& item) {
+    if (byId.find(item.pageId) != byId.end()) {
+      return false;
+    }
+    ordered.emplace_back(item);
+    auto it = std::prev(ordered.end());
+    byId.emplace(item.pageId, it);
+    it->widthIt = byWidth.insert(&(*it));
+    it->heightIt = byHeight.insert(&(*it));
+    return true;
+  }
+
+  void replaceOrInsert(const Item& item) {
+    const auto it = byId.find(item.pageId);
+    if (it == byId.end()) {
+      insert(item);
+      return;
+    }
+    Node& node = *it->second;
+    byWidth.erase(node.widthIt);
+    byHeight.erase(node.heightIt);
+    node.item = item;
+    node.widthIt = byWidth.insert(&node);
+    node.heightIt = byHeight.insert(&node);
+  }
+
+  NodeList::iterator erase(NodeList::iterator it) {
+    byWidth.erase(it->widthIt);
+    byHeight.erase(it->heightIt);
+    byId.erase(it->item.pageId);
+    return ordered.erase(it);
+  }
+
   const Params* find(const PageId& id) const {
-    const auto it = items.find(id);
-    return it == items.end() ? nullptr : &it->params;
+    const auto it = byId.find(id);
+    return (it == byId.end()) ? nullptr : &it->second->item.params;
   }
 
   const Params& paramsOrDefault(const PageId& id) const {
@@ -99,37 +157,45 @@ struct Settings::PageIndex {
 
   template <typename Modifier>
   const Params& modify(const PageId& id, Modifier change) {
-    const auto it = items.find(id);
-    if (it != items.end()) {
-      // Only PageId is unique. Changing params cannot cause a key collision and erase this item.
-      items.modify(it, [&](Item& item) { change(item.params); });
-      return it->params;
+    const auto it = byId.find(id);
+    if (it != byId.end()) {
+      Node& node = *it->second;
+      byWidth.erase(node.widthIt);
+      byHeight.erase(node.heightIt);
+      change(node.item.params);
+      node.widthIt = byWidth.insert(&node);
+      node.heightIt = byHeight.insert(&node);
+      return node.item.params;
     }
     // Insert the final values once, so the ordered indexes only need one update.
     Item item{id, m_defaults};
     change(item.params);
-    return items.insert(it, item)->params;
+    ordered.emplace_back(std::move(item));
+    auto listIt = std::prev(ordered.end());
+    byId.emplace(id, listIt);
+    listIt->widthIt = byWidth.insert(&(*listIt));
+    listIt->heightIt = byHeight.insert(&(*listIt));
+    return listIt->item.params;
   }
 
   QSizeF aggregate() const {
-    if (items.empty()) {
+    if (ordered.empty()) {
       return QSizeF(0, 0);
     }
-    return QSizeF(items.get<DescWidthTag>().begin()->influenceHardWidthMM(),
-                  items.get<DescHeightTag>().begin()->influenceHardHeightMM());
+    return QSizeF((*byWidth.begin())->item.influenceHardWidthMM(), (*byHeight.begin())->item.influenceHardHeightMM());
   }
 
   QSizeF aggregateWith(const PageId& id, const QSizeF& candidate) const {
     // At most the first two entries of each index are needed to exclude this page.
     const auto maximum = [&](const auto& order, double value, auto dimension) {
       auto it = order.begin();
-      if (it != order.end() && it->pageId == id) {
+      if (it != order.end() && (*it)->item.pageId == id) {
         ++it;
       }
-      return it == order.end() ? value : std::max(value, ((*it).*dimension)());
+      return it == order.end() ? value : std::max(value, ((*it)->item.*dimension)());
     };
-    return QSizeF(maximum(items.get<DescWidthTag>(), candidate.width(), &Item::influenceHardWidthMM),
-                  maximum(items.get<DescHeightTag>(), candidate.height(), &Item::influenceHardHeightMM));
+    return QSizeF(maximum(byWidth, candidate.width(), &Item::influenceHardWidthMM),
+                  maximum(byHeight, candidate.height(), &Item::influenceHardHeightMM));
   }
 };
 
@@ -160,7 +226,7 @@ void Settings::clear() {
 }
 
 void Settings::clearLocked() {
-  m_index->items.clear();
+  m_index->clear();
   m_deviationProvider.clear();
   // A loaded project sets its own afterwards, a new one takes them from its start values.
   m_outputSizeOptions = OutputSizeOptions();
@@ -169,22 +235,22 @@ void Settings::clearLocked() {
 
 void Settings::performRelinking(const AbstractRelinker& relinker) {
   QMutexLocker locker(&m_mutex);
-  PageIndex::Container newItems;
+  PageIndex newIndex;
 
-  for (const Item& item : m_index->items.get<PageIndex::SequencedTag>()) {
-    Item newItem(item);
-    newItem.pageId = relinkedKey(item.pageId, relinker);
+  for (const PageIndex::Node& node : m_index->ordered) {
+    Item newItem(node.item);
+    newItem.pageId = relinkedKey(node.item.pageId, relinker);
     // REVIEW-NOTE (2026-10): insert() fails silently for a second item with the same new page id -> one of
     // two pages relinked onto the same file loses margins and alignment. Not fixed because such a project
     // already contains the same page twice.
-    newItems.insert(newItem);
+    newIndex.insert(newItem);
   }
 
-  m_index->items.swap(newItems);
+  m_index->swap(newIndex);
 
   m_deviationProvider.clear();
-  for (const Item& item : m_index->items.get<PageIndex::SequencedTag>()) {
-    m_deviationProvider.addOrUpdate(item.pageId, marginDeviationValue(item.params));
+  for (const PageIndex::Node& node : m_index->ordered) {
+    m_deviationProvider.addOrUpdate(node.item.pageId, marginDeviationValue(node.item.params));
   }
 }
 
@@ -199,13 +265,12 @@ void Settings::removePagesMissingFrom(const PageSequence& pages) {
   }
   std::sort(sortedPages.begin(), sortedPages.end());
 
-  auto& ordered = m_index->items.get<PageIndex::SequencedTag>();
-  for (auto it = ordered.begin(); it != ordered.end();) {
-    if (std::binary_search(sortedPages.begin(), sortedPages.end(), it->pageId)) {
+  for (auto it = m_index->ordered.begin(); it != m_index->ordered.end();) {
+    if (std::binary_search(sortedPages.begin(), sortedPages.end(), it->item.pageId)) {
       ++it;
     } else {
-      m_deviationProvider.remove(it->pageId);
-      it = ordered.erase(it);
+      m_deviationProvider.remove(it->item.pageId);
+      it = m_index->erase(it);
     }
   }
 }
@@ -238,14 +303,7 @@ void Settings::setPageParams(const PageId& pageId, const Params& params) {
 }
 
 void Settings::setPageParamsLocked(const PageId& pageId, const Params& params) {
-  auto& items = m_index->items;
-  const auto it = items.find(pageId);
-  const Item item{pageId, params};
-  if (it == items.end()) {
-    items.insert(it, item);
-  } else {
-    items.replace(it, item);
-  }
+  m_index->replaceOrInsert(Item{pageId, params});
   m_deviationProvider.addOrUpdate(pageId, marginDeviationValue(params));
 }
 
@@ -313,12 +371,18 @@ Settings::AggregateSizeChanged Settings::setContentSizeMM(const PageId& pageId, 
 void Settings::invalidateContentSize(const PageId& pageId) {
   const QMutexLocker locker(&m_mutex);
 
-  auto& items = m_index->items;
-  const auto it = items.find(pageId);
-  if (it != items.end()) {
-    items.modify(it, [](Item& item) { item.params.setContent(QSizeF(), QRectF()); });
+  const auto it = m_index->byId.find(pageId);
+  if (it != m_index->byId.end()) {
+    PageIndex::Node& node = *it->second;
+    m_index->byWidth.erase(node.widthIt);
+    m_index->byHeight.erase(node.heightIt);
+    node.item.params.setContent(QSizeF(), QRectF());
+    node.widthIt = m_index->byWidth.insert(&node);
+    node.heightIt = m_index->byHeight.insert(&node);
+    m_deviationProvider.addOrUpdate(pageId, marginDeviationValue(node.item.params));
+  } else {
+    m_deviationProvider.addOrUpdate(pageId, NAN);
   }
-  m_deviationProvider.addOrUpdate(pageId, it == items.end() ? NAN : marginDeviationValue(it->params));
 }
 
 QSizeF Settings::getAggregateHardSizeMM() const {

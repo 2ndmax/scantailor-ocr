@@ -16,10 +16,8 @@
 #include <QStringList>
 #include <QThread>
 #include <algorithm>
-#include <boost/multi_index/hashed_index.hpp>
-#include <boost/multi_index/member.hpp>
-#include <boost/multi_index/sequenced_index.hpp>
-#include <boost/multi_index_container.hpp>
+#include <list>
+#include <unordered_map>
 
 #include "ImageId.h"
 #include "ImageLoader.h"
@@ -27,8 +25,6 @@
 #include "OutOfMemoryHandler.h"
 #include "RelinkablePath.h"
 
-using namespace ::boost;
-using namespace ::boost::multi_index;
 using namespace imageproc;
 
 class ThumbnailPixmapCache::Item {
@@ -77,6 +73,9 @@ class ThumbnailPixmapCache::Item {
 
   mutable Status status;
 
+  std::list<Item*>::iterator loadIter;
+  std::list<Item*>::iterator removeIter;
+
   Item(const ImageId& imageId, int precedingLoadAttempts, Status st);
 
   Item(const Item& other) = default;
@@ -115,19 +114,9 @@ class ThumbnailPixmapCache::Impl : public QThread {
 
  private:
   class LoadResultEvent;
-  class ItemsByKeyTag;
-  class LoadQueueTag;
-  class RemoveQueueTag;
 
-  using Container = multi_index_container<
-      Item,
-      indexed_by<hashed_unique<tag<ItemsByKeyTag>, member<Item, ImageId, &Item::imageId>, std::hash<ImageId>>,
-                 sequenced<tag<LoadQueueTag>>,
-                 sequenced<tag<RemoveQueueTag>>>>;
-
-  using ItemsByKey = Container::index<ItemsByKeyTag>::type;
-  using LoadQueue = Container::index<LoadQueueTag>::type;
-  using RemoveQueue = Container::index<RemoveQueueTag>::type;
+  using ItemMap = std::unordered_map<ImageId, Item>;
+  using ItemQueue = std::list<Item*>;
 
   class BackgroundLoader : public QObject {
    public:
@@ -163,15 +152,15 @@ class ThumbnailPixmapCache::Impl : public QThread {
    */
   static bool writeThumbnailFile(const QImage& thumbnail, const QString& thumbFilePath);
 
-  void queuedToInProgress(const LoadQueue::iterator& lqIt);
+  void queuedToInProgress(Item* item);
 
-  void postLoadResult(const LoadQueue::iterator& lqIt, const QImage& image, ThumbnailLoadResult::Status status);
+  void postLoadResult(Item* item, const QImage& image, ThumbnailLoadResult::Status status);
 
   void processLoadResult(LoadResultEvent* result);
 
   void removeExcessLocked();
 
-  void removeItemLocked(const RemoveQueue::iterator& it);
+  void removeItemLocked(Item* item);
 
   void removeLoadedItemsLocked();
 
@@ -180,27 +169,22 @@ class ThumbnailPixmapCache::Impl : public QThread {
 
   mutable QMutex m_mutex;
   BackgroundLoader m_backgroundLoader;
-  Container m_items;
-  ItemsByKey& m_itemsByKey; /**< ImageId => Item mapping */
+  ItemMap m_items; /**< ImageId => Item mapping (node-based: Item* remains stable) */
 
   /**
-   * An "std::list"-like view of QUEUED items in the order they are
-   * going to be loaded. Actually the list contains all kinds of items,
-   * but all QUEUED ones precede any others. New QUEUED items are added
-   * to the front of this list for purposes of request expiration.
+   * QUEUED items in the order they are going to be loaded. Actually the list
+   * contains all kinds of items, but all QUEUED ones precede any others.
+   * New QUEUED items are added to the front of this list for request expiration.
    * \see ThumbnailLoadResult::REQUEST_EXPIRED
    */
-  LoadQueue& m_loadQueue;
+  ItemQueue m_loadQueue;
 
   /**
-   * An "std::list"-like view of LOADED items in the order they are
-   * going to be removed. Actually the list contains all kinds of items,
-   * but all LOADED ones precede any others. Note that we don't bother
-   * removing items without a pixmap, which would be all except LOADED
-   * items. New LOADED items are added after the last LOADED item
-   * already present in the list.
+   * LOADED items in the order they are going to be removed. Actually the list
+   * contains all kinds of items, but all LOADED ones precede any others.
+   * New LOADED items are added after the last LOADED item already present.
    */
-  RemoveQueue& m_removeQueue;
+  ItemQueue m_removeQueue;
 
   /**
    * An iterator of m_removeQueue that marks the end of LOADED items.
@@ -208,7 +192,7 @@ class ThumbnailPixmapCache::Impl : public QThread {
    * front item. New LOADED items are inserted right before it. Once all
    * LOADED items are gone, it has to go back to the front.
    */
-  RemoveQueue::iterator m_endOfLoadedItems;
+  ItemQueue::iterator m_endOfLoadedItems;
 
   QString m_thumbDir;
   QSize m_maxThumbSize;
@@ -237,11 +221,11 @@ class ThumbnailPixmapCache::Impl::LoadResultEvent : public QEvent {
   DECLARE_NON_COPYABLE(LoadResultEvent)
 
  public:
-  LoadResultEvent(const Impl::LoadQueue::iterator& lqIt, const QImage& image, ThumbnailLoadResult::Status status);
+  LoadResultEvent(Item* item, const QImage& image, ThumbnailLoadResult::Status status);
 
   ~LoadResultEvent() override;
 
-  Impl::LoadQueue::iterator lqIter() const { return m_lqIter; }
+  Item* item() const { return m_item; }
 
   const QImage& image() const { return m_image; }
 
@@ -250,7 +234,7 @@ class ThumbnailPixmapCache::Impl::LoadResultEvent : public QEvent {
   ThumbnailLoadResult::Status status() const { return m_status; }
 
  private:
-  Impl::LoadQueue::iterator m_lqIter;
+  Item* m_item;
   QImage m_image;
   ThumbnailLoadResult::Status m_status;
 };
@@ -311,10 +295,6 @@ ThumbnailPixmapCache::Impl::Impl(const QString& thumbDir,
                                  const int maxCachedPixmaps,
                                  const int expirationThreshold)
     : m_backgroundLoader(*this),
-      m_items(),
-      m_itemsByKey(m_items.get<ItemsByKeyTag>()),
-      m_loadQueue(m_items.get<LoadQueueTag>()),
-      m_removeQueue(m_items.get<RemoveQueueTag>()),
       m_endOfLoadedItems(m_removeQueue.end()),
       m_thumbDir(thumbDir),
       m_maxThumbSize(maxThumbSize),
@@ -360,9 +340,9 @@ void ThumbnailPixmapCache::Impl::setThumbDir(const QString& thumbDir) {
   // Same as in the constructor: only created if the parent ($OUT/cache) exists.
   QDir().mkdir(m_thumbDir);
 
-  for (const Item& item : m_loadQueue) {
+  for (const Item* item : m_loadQueue) {
     // This trick will make all queued tasks to expire.
-    m_totalLoadAttempts = std::max(m_totalLoadAttempts, item.precedingLoadAttempts + m_expirationThreshold + 1);
+    m_totalLoadAttempts = std::max(m_totalLoadAttempts, item->precedingLoadAttempts + m_expirationThreshold + 1);
   }
 }
 
@@ -378,49 +358,52 @@ ThumbnailPixmapCache::Status ThumbnailPixmapCache::Impl::request(
     return LOAD_FAILED;
   }
 
-  const ItemsByKey::iterator kIt(m_itemsByKey.find(imageId));
-  if (kIt != m_itemsByKey.end()) {
-    if (kIt->status == Item::LOADED) {
-      pixmap = kIt->pixmap;
+  const ItemMap::iterator kIt(m_items.find(imageId));
+  if (kIt != m_items.end()) {
+    Item& item = kIt->second;
+    if (item.status == Item::LOADED) {
+      pixmap = item.pixmap;
 
       // Move it after all other candidates for removal.
-      const RemoveQueue::iterator rqIt(m_items.project<RemoveQueueTag>(kIt));
-      m_removeQueue.relocate(m_endOfLoadedItems, rqIt);
+      m_removeQueue.splice(m_endOfLoadedItems, m_removeQueue, item.removeIter);
       return LOADED;
-    } else if (kIt->status == Item::LOAD_FAILED) {
-      pixmap = kIt->pixmap;
+    } else if (item.status == Item::LOAD_FAILED) {
+      pixmap = item.pixmap;
       return LOAD_FAILED;
     }
-  }
 
-  if (kIt != m_itemsByKey.end()) {
-    assert(kIt->status == Item::QUEUED || kIt->status == Item::IN_PROGRESS);
-    kIt->completionHandlers.push_back(completionHandler);
+    assert(item.status == Item::QUEUED || item.status == Item::IN_PROGRESS);
+    item.completionHandlers.push_back(completionHandler);
 
-    if (kIt->status == Item::QUEUED) {
+    if (item.status == Item::QUEUED) {
       // Because we've got a new request for this item,
       // we move it to the beginning of the load queue.
       // Note that we don't do it for IN_PROGRESS items,
       // because all QUEUED items must precede any other
       // items in the load queue.
-      const LoadQueue::iterator lqIt(m_items.project<LoadQueueTag>(kIt));
-      m_loadQueue.relocate(m_loadQueue.begin(), lqIt);
+      m_loadQueue.splice(m_loadQueue.begin(), m_loadQueue, item.loadIter);
     }
     return QUEUED;
   }
 
   // Create a new item.
-  const LoadQueue::iterator lqIt(m_loadQueue.push_front(Item(imageId, m_totalLoadAttempts, Item::QUEUED)).first);
+  const auto inserted = m_items.emplace(std::piecewise_construct, std::forward_as_tuple(imageId),
+                                        std::forward_as_tuple(imageId, m_totalLoadAttempts, Item::QUEUED));
+  Item& item = inserted.first->second;
+  m_loadQueue.push_front(&item);
+  item.loadIter = m_loadQueue.begin();
+  m_removeQueue.push_back(&item);
+  item.removeIter = std::prev(m_removeQueue.end());
   // Now our new item is at the beginning of the load queue and at the
   // end of the remove queue.
 
-  assert(lqIt->status == Item::QUEUED);
-  assert(lqIt->completionHandlers.empty());
+  assert(item.status == Item::QUEUED);
+  assert(item.completionHandlers.empty());
 
   if (m_endOfLoadedItems == m_removeQueue.end()) {
-    m_endOfLoadedItems = m_items.project<RemoveQueueTag>(lqIt);
+    m_endOfLoadedItems = item.removeIter;
   }
-  lqIt->completionHandlers.push_back(completionHandler);
+  item.completionHandlers.push_back(completionHandler);
 
   if (m_numQueuedItems++ == 0) {
     if (m_threadStarted) {
@@ -488,15 +471,15 @@ void ThumbnailPixmapCache::Impl::recreateThumbnail(const ImageId& imageId, const
 
   const QMutexLocker locker2(&m_mutex);
 
-  const ItemsByKey::iterator kIt(m_itemsByKey.find(imageId));
-  if (kIt == m_itemsByKey.end()) {
+  const ItemMap::iterator kIt(m_items.find(imageId));
+  if (kIt == m_items.end()) {
     return;
   }
 
-  switch (kIt->status) {
+  switch (kIt->second.status) {
     case Item::LOADED:
     case Item::LOAD_FAILED:
-      removeItemLocked(m_items.project<RemoveQueueTag>(kIt));
+      removeItemLocked(&kIt->second);
       break;
     case Item::QUEUED:
     case Item::IN_PROGRESS:
@@ -521,7 +504,7 @@ void ThumbnailPixmapCache::Impl::backgroundProcessing() {
   assert(QCoreApplication::instance()->thread() != QThread::currentThread());
 
   while (true) {
-    LoadQueue::iterator lqIt;
+    Item* item = nullptr;
     bool resultPending = false;
     try {
       // We are going to initialize these while holding the mutex.
@@ -536,10 +519,10 @@ void ThumbnailPixmapCache::Impl::backgroundProcessing() {
           break;
         }
 
-        lqIt = m_loadQueue.begin();
-        imageId = lqIt->imageId;
+        item = m_loadQueue.front();
+        imageId = item->imageId;
 
-        if (lqIt->status != Item::QUEUED) {
+        if (item->status != Item::QUEUED) {
           // All QUEUED items precede any other items
           // in the load queue, so it means there are no
           // QUEUED items at all.
@@ -550,16 +533,16 @@ void ThumbnailPixmapCache::Impl::backgroundProcessing() {
         // By marking the item as IN_PROGRESS, we prevent it
         // from being processed again before the GUI thread
         // receives our LoadResultEvent.
-        queuedToInProgress(lqIt);
+        queuedToInProgress(item);
         resultPending = true;
 
-        if (m_totalLoadAttempts - lqIt->precedingLoadAttempts > m_expirationThreshold) {
+        if (m_totalLoadAttempts - item->precedingLoadAttempts > m_expirationThreshold) {
           // Expire this request. The reasoning behind
           // request expiration is described in
           // ThumbnailLoadResult::REQUEST_EXPIRED
           // documentation.
 
-          postLoadResult(lqIt, QImage(), ThumbnailLoadResult::REQUEST_EXPIRED);
+          postLoadResult(item, QImage(), ThumbnailLoadResult::REQUEST_EXPIRED);
           continue;
         }
 
@@ -574,12 +557,12 @@ void ThumbnailPixmapCache::Impl::backgroundProcessing() {
 
       const ThumbnailLoadResult::Status status
           = image.isNull() ? ThumbnailLoadResult::LOAD_FAILED : ThumbnailLoadResult::LOADED;
-      postLoadResult(lqIt, image, status);
+      postLoadResult(item, image, status);
     } catch (const std::bad_alloc&) {
       OutOfMemoryHandler::instance().handleOutOfMemorySituation();
       if (resultPending) {
         // Otherwise the item would stay IN_PROGRESS for good.
-        postLoadResult(lqIt, QImage(), ThumbnailLoadResult::LOAD_FAILED);
+        postLoadResult(item, QImage(), ThumbnailLoadResult::LOAD_FAILED);
       }
     }
   }
@@ -720,26 +703,26 @@ QImage ThumbnailPixmapCache::Impl::makeThumbnail(const QImage& image, const QSiz
   return image.scaled(toSize, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
 }
 
-void ThumbnailPixmapCache::Impl::queuedToInProgress(const LoadQueue::iterator& lqIt) {
-  assert(lqIt->status == Item::QUEUED);
-  lqIt->status = Item::IN_PROGRESS;
+void ThumbnailPixmapCache::Impl::queuedToInProgress(Item* item) {
+  assert(item->status == Item::QUEUED);
+  item->status = Item::IN_PROGRESS;
 
   assert(m_numQueuedItems > 0);
   --m_numQueuedItems;
 
-  // Move it item to the end of load queue.
+  // Move the item to the end of load queue.
   // The point is to keep QUEUED items before any others.
-  m_loadQueue.relocate(m_loadQueue.end(), lqIt);
+  m_loadQueue.splice(m_loadQueue.end(), m_loadQueue, item->loadIter);
 
   // Going from QUEUED to IN_PROGRESS doesn't require
   // moving it in the remove queue, as we only remove
   // LOADED items.
 }
 
-void ThumbnailPixmapCache::Impl::postLoadResult(const LoadQueue::iterator& lqIt,
+void ThumbnailPixmapCache::Impl::postLoadResult(Item* item,
                                                 const QImage& image,
                                                 const ThumbnailLoadResult::Status status) {
-  auto* e = new LoadResultEvent(lqIt, image, status);
+  auto* e = new LoadResultEvent(item, image, status);
   QCoreApplication::postEvent(this, e);
 }
 
@@ -758,31 +741,28 @@ void ThumbnailPixmapCache::Impl::processLoadResult(LoadResultEvent* result) {
       return;
     }
 
-    const LoadQueue::iterator lqIt(result->lqIter());
-    const RemoveQueue::iterator rqIt(m_items.project<RemoveQueueTag>(lqIt));
+    Item* item = result->item();
 
-    const Item& item = *lqIt;
-
-    item.pixmap = pixmap;
-    item.completionHandlers.swap(completionHandlers);
+    item->pixmap = pixmap;
+    item->completionHandlers.swap(completionHandlers);
 
     if (result->status() == ThumbnailLoadResult::LOADED) {
       // Maybe remove an older item.
       removeExcessLocked();
 
-      item.status = Item::LOADED;
+      item->status = Item::LOADED;
       ++m_numLoadedItems;
 
       // Move this item after all other LOADED items in
       // the remove queue.
-      if (rqIt == m_endOfLoadedItems) {
+      if (item->removeIter == m_endOfLoadedItems) {
         ++m_endOfLoadedItems;
       } else {
-        m_removeQueue.relocate(m_endOfLoadedItems, rqIt);
+        m_removeQueue.splice(m_endOfLoadedItems, m_removeQueue, item->removeIter);
       }
 
       // Move to the end of load queue.
-      m_loadQueue.relocate(m_loadQueue.end(), lqIt);
+      m_loadQueue.splice(m_loadQueue.end(), m_loadQueue, item->loadIter);
     } else if (result->status() == ThumbnailLoadResult::LOAD_FAILED) {
       // We keep items that failed to load, as they are cheap
       // to keep and helps us avoid trying to load them
@@ -790,15 +770,15 @@ void ThumbnailPixmapCache::Impl::processLoadResult(LoadResultEvent* result) {
       // REVIEW-NOTE (2026-10): failed items are kept and never retried -> a file that was briefly unreadable keeps
       // an empty thumbnail for the session. Not fixed because a retry needs a time limit; reopening the project helps.
 
-      item.status = Item::LOAD_FAILED;
+      item->status = Item::LOAD_FAILED;
 
       // Move to the end of load queue.
-      m_loadQueue.relocate(m_loadQueue.end(), lqIt);
+      m_loadQueue.splice(m_loadQueue.end(), m_loadQueue, item->loadIter);
     } else {
       assert(result->status() == ThumbnailLoadResult::REQUEST_EXPIRED);
 
       // Just remove it.
-      removeItemLocked(rqIt);
+      removeItemLocked(item);
     }
   }  // mutex scope
   // Notify listeners.
@@ -816,13 +796,13 @@ void ThumbnailPixmapCache::Impl::removeExcessLocked() {
   if (m_numLoadedItems >= m_maxCachedPixmaps) {
     assert(m_numLoadedItems > 0);
     assert(!m_removeQueue.empty());
-    assert(m_removeQueue.front().status == Item::LOADED);
-    removeItemLocked(m_removeQueue.begin());
+    assert(m_removeQueue.front()->status == Item::LOADED);
+    removeItemLocked(m_removeQueue.front());
   }
 }
 
-void ThumbnailPixmapCache::Impl::removeItemLocked(const RemoveQueue::iterator& it) {
-  switch (it->status) {
+void ThumbnailPixmapCache::Impl::removeItemLocked(Item* item) {
+  switch (item->status) {
     case Item::QUEUED:
       assert(m_numQueuedItems > 0);
       --m_numQueuedItems;
@@ -834,11 +814,13 @@ void ThumbnailPixmapCache::Impl::removeItemLocked(const RemoveQueue::iterator& i
     default:;
   }
 
-  if (m_endOfLoadedItems == it) {
+  if (m_endOfLoadedItems == item->removeIter) {
     ++m_endOfLoadedItems;
   }
 
-  m_removeQueue.erase(it);
+  m_loadQueue.erase(item->loadIter);
+  m_removeQueue.erase(item->removeIter);
+  m_items.erase(item->imageId);
 }
 
 void ThumbnailPixmapCache::Impl::removeLoadedItemsLocked() {
@@ -847,8 +829,11 @@ void ThumbnailPixmapCache::Impl::removeLoadedItemsLocked() {
   }
 
   for (auto it = m_removeQueue.begin(); it != m_removeQueue.end();) {
-    if (it->status == Item::LOADED) {
+    if ((*it)->status == Item::LOADED) {
+      Item* item = *it;
       it = m_removeQueue.erase(it);
+      m_loadQueue.erase(item->loadIter);
+      m_items.erase(item->imageId);
     } else {
       ++it;
     }
@@ -860,13 +845,13 @@ void ThumbnailPixmapCache::Impl::removeLoadedItemsLocked() {
 }
 
 void ThumbnailPixmapCache::Impl::forgetItemLocked(const ImageId& imageId) {
-  const ItemsByKey::iterator kIt(m_itemsByKey.find(imageId));
-  if (kIt == m_itemsByKey.end()) {
+  const ItemMap::iterator kIt(m_items.find(imageId));
+  if (kIt == m_items.end()) {
     return;
   }
   // As in recreateThumbnail(): an item being loaded is left alone.
-  if ((kIt->status == Item::LOADED) || (kIt->status == Item::LOAD_FAILED)) {
-    removeItemLocked(m_items.project<RemoveQueueTag>(kIt));
+  if ((kIt->second.status == Item::LOADED) || (kIt->second.status == Item::LOAD_FAILED)) {
+    removeItemLocked(&kIt->second);
   }
 }
 
@@ -890,10 +875,10 @@ ThumbnailPixmapCache::Item::Item(const ImageId& imageId, const int precedingLoad
 
 /*=============== ThumbnailPixmapCache::Impl::LoadResultEvent ===============*/
 
-ThumbnailPixmapCache::Impl::LoadResultEvent::LoadResultEvent(const Impl::LoadQueue::iterator& lqIt,
+ThumbnailPixmapCache::Impl::LoadResultEvent::LoadResultEvent(Item* item,
                                                              const QImage& image,
                                                              const ThumbnailLoadResult::Status status)
-    : QEvent(QEvent::User), m_lqIter(lqIt), m_image(image), m_status(status) {}
+    : QEvent(QEvent::User), m_item(item), m_image(image), m_status(status) {}
 
 ThumbnailPixmapCache::Impl::LoadResultEvent::~LoadResultEvent() = default;
 

@@ -5,10 +5,6 @@
 
 #include <QDebug>
 #include <algorithm>
-#include <boost/multi_index/member.hpp>
-#include <boost/multi_index/ordered_index.hpp>
-#include <boost/multi_index/sequenced_index.hpp>
-#include <boost/multi_index_container.hpp>
 #include <cassert>
 #include <cstdint>
 #include <mutex>
@@ -340,25 +336,25 @@ struct File {
 }  // anonymous namespace
 
 std::vector<ImageFileInfo> ProjectPages::toImageFileInfo() const {
-  using namespace boost::multi_index;
-
-  multi_index_container<File, indexed_by<ordered_unique<member<File, QString, &File::fileName>>, sequenced<>>> files;
+  std::vector<File> files;
+  std::unordered_map<QString, size_t> indexByName;
 
   {
     QMutexLocker locker(&m_mutex);
 
     for (const ImageDesc& image : m_images) {
-      const File file(image.id.filePath());
-      // The only unique key is the file name. A duplicate returns the existing file's iterator.
-      const auto it = files.insert(file).first;
-      files.modify(it, [&image](File& f) {
-        f.metadata.push_back(image.metadata);
-        // The real page numbers, as pages of a multi-page file may have been removed.
-        f.pageNumbers.push_back(image.id.page());
-      });
+      const QString filePath = image.id.filePath();
+      const auto [it, inserted] = indexByName.emplace(filePath, files.size());
+      if (inserted) {
+        files.emplace_back(filePath);
+      }
+      File& f = files[it->second];
+      f.metadata.push_back(image.metadata);
+      // The real page numbers, as pages of a multi-page file may have been removed.
+      f.pageNumbers.push_back(image.id.page());
     }
   }
-  return std::vector<ImageFileInfo>(files.get<1>().begin(), files.get<1>().end());
+  return std::vector<ImageFileInfo>(files.begin(), files.end());
 }
 
 void ProjectPages::updateMetadataFrom(const std::vector<ImageFileInfo>& files) {
