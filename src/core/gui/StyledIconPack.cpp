@@ -191,7 +191,7 @@ const QString& SvgStyledIconEngine::getIconFilePath(QIcon::State state) {
   return m_iconFilePathMap.begin()->second;
 }
 
-void forEachElement(QDomElement el,
+void forEachElement(QDomElement& el,
                     const std::unordered_set<QString>& names,
                     const std::function<void(QDomElement&)>& consumer) {
   if (names.find(el.nodeName()) != names.end()) {
@@ -203,7 +203,8 @@ void forEachElement(QDomElement el,
     if (!node.isElement()) {
       continue;
     }
-    forEachElement(node.toElement(), names, consumer);
+    auto child = node.toElement();
+    forEachElement(child, names, consumer);
   }
 }
 
@@ -226,15 +227,15 @@ QByteArray SvgStyledIconEngine::generatePaperIcon(const QString& fileName, const
   svgFile.close();
 
   if (darkScheme) {
-    forEachElement(doc.documentElement(), {"circle", "ellipse", "path", "polygon", "polyline", "rect"},
-                   [](QDomElement& el) {
-                     const QString fill = el.attribute("fill").toLower();
-                     if (fill == "#ffffff") {
-                       el.setAttribute("fill", "#dadada");
-                     } else if (fill == "#c8c8c8") {
-                       el.setAttribute("fill", "#b0b0b0");
-                     }
-                   });
+    auto root = doc.documentElement();
+    forEachElement(root, {"circle", "ellipse", "path", "polygon", "polyline", "rect"}, [](QDomElement& el) {
+      const QString fill = el.attribute("fill").toLower();
+      if (fill == "#ffffff") {
+        el.setAttribute("fill", "#dadada");
+      } else if (fill == "#c8c8c8") {
+        el.setAttribute("fill", "#b0b0b0");
+      }
+    });
   }
   return doc.toByteArray();
 }
@@ -250,8 +251,9 @@ QByteArray SvgStyledIconEngine::generateIcon(const QString& fileName, QIcon::Mod
   }
   svgFile.close();
 
+  auto root = doc.documentElement();
   forEachElement(
-      doc.documentElement(),
+      root,
       {"altGlyph", "circle", "ellipse", "path", "polygon", "polyline", "rect", "text", "textPath", "tref", "tspan"},
       std::bind(&fillSvgElement, std::placeholders::_1, AbstractIconPack::iconColor(mode)));
   return doc.toByteArray();
