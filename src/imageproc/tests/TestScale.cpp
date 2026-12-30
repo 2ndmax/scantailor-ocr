@@ -3,6 +3,7 @@
 
 #include <GrayImage.h>
 #include <Scale.h>
+#include <ThreadBudget.h>
 
 #include <QImage>
 #include <QSize>
@@ -17,6 +18,44 @@
 namespace imageproc {
 namespace tests {
 using namespace utils;
+
+namespace {
+class ScopedThreadLimit {
+ public:
+  explicit ScopedThreadLimit(const int maxThreads) : m_saved(ThreadBudget::maxThreads()) {
+    ThreadBudget::setMaxThreads(maxThreads);
+  }
+
+  ~ScopedThreadLimit() { ThreadBudget::setMaxThreads(m_saved); }
+
+  ScopedThreadLimit(const ScopedThreadLimit&) = delete;
+  ScopedThreadLimit& operator=(const ScopedThreadLimit&) = delete;
+
+ private:
+  int m_saved;
+};
+
+void requireGrayIdentical(const GrayImage& expected, const GrayImage& actual) {
+  BOOST_REQUIRE(expected.size() == actual.size());
+  for (int y = 0; y < expected.height(); ++y) {
+    const uint8_t* e = expected.data() + static_cast<std::ptrdiff_t>(y) * expected.stride();
+    const uint8_t* a = actual.data() + static_cast<std::ptrdiff_t>(y) * actual.stride();
+    BOOST_REQUIRE_EQUAL_COLLECTIONS(e, e + expected.width(), a, a + actual.width());
+  }
+}
+
+GrayImage makeDeterministicGray(const int w, const int h, const uint32_t seed) {
+  GrayImage img(QSize(w, h));
+  std::mt19937 rng(seed);
+  for (int y = 0; y < h; ++y) {
+    uint8_t* line = img.data() + static_cast<std::ptrdiff_t>(y) * img.stride();
+    for (int x = 0; x < w; ++x) {
+      line[x] = static_cast<uint8_t>(rng() & 0xFFu);
+    }
+  }
+  return img;
+}
+}  // namespace
 
 BOOST_AUTO_TEST_SUITE(ScaleTestSuite)
 
@@ -227,6 +266,44 @@ BOOST_AUTO_TEST_CASE(test_constant_and_bounds_invariants_across_aspect_ratios) {
         }
       }
     }
+  }
+}
+
+BOOST_AUTO_TEST_CASE(test_multithread_matches_single_thread) {
+  struct ScaleCase {
+    QSize srcSize;
+    QSize dstSize;
+  };
+  const ScaleCase cases[] = {
+      {QSize(342, 344), QSize(171, 172)},  // scaleDownIntGrayToGray (2x2)
+      {QSize(171, 172), QSize(342, 344)},  // scaleUpIntGrayToGray (2x2)
+      {QSize(171, 173), QSize(257, 259)},  // scaleUpGrayToGray (bilinear)
+      {QSize(257, 259), QSize(171, 173)},  // scaleGrayToGray (generic downscale)
+      {QSize(171, 323), QSize(257, 163)},  // scaleGrayToGray (mixed axis)
+      {QSize(5, 323), QSize(193, 161)},    // scaleGrayToGray (>32x upscale on x, downscale on y)
+  };
+
+  for (size_t i = 0; i < std::size(cases); ++i) {
+    const ScaleCase& tc = cases[i];
+    const GrayImage src = makeDeterministicGray(tc.srcSize.width(), tc.srcSize.height(), 0x5CA1E100u + int(i));
+    GrayImage out1;
+    GrayImage out4;
+    GrayImage out4Scoped;
+    {
+      const ScopedThreadLimit limit1(1);
+      out1 = scaleToGray(src, tc.dstSize);
+    }
+    {
+      const ScopedThreadLimit limit4(4);
+      out4 = scaleToGray(src, tc.dstSize);
+    }
+    {
+      const ScopedThreadLimit limit4(4);
+      const ThreadBudget::TaskScope scope;
+      out4Scoped = scaleToGray(src, tc.dstSize);
+    }
+    requireGrayIdentical(out1, out4);
+    requireGrayIdentical(out1, out4Scoped);
   }
 }
 

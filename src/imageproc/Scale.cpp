@@ -5,12 +5,22 @@
 
 #include <algorithm>
 #include <cassert>
+#include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <stdexcept>
+#include <type_traits>
+#include <vector>
 
 #include "GrayImage.h"
+#include "ParallelFor.h"
 
 namespace imageproc {
+namespace {
+// Max area where 255 * area + (area >> 1) <= UINT32_MAX (255 * 16777215 + 8388607 = 4286578432).
+constexpr uint64_t kMaxFastArea = (uint64_t(1) << 24) - 1;
+}  // namespace
+
 /**
  * This is an optimized implementation for the case when every destination
  * pixel maps exactly to a M x N block of source pixels.
@@ -27,34 +37,55 @@ static GrayImage scaleDownIntGrayToGray(const GrayImage& src, const QSize& dstSi
 
   GrayImage dst(dstSize);
 
-  const uint8_t* srcLine = src.data();
-  uint8_t* dstLine = dst.data();
+  const uint8_t* const srcData = src.data();
+  uint8_t* const dstData = dst.data();
   const int srcStride = src.stride();
-  const int srcStrideScaled = srcStride * yscale;
+  const ptrdiff_t srcStrideScaled = static_cast<ptrdiff_t>(srcStride) * yscale;
   const int dstStride = dst.stride();
 
-  int sy = 0;
-  int dy = 0;
-  for (; dy < dh; ++dy, sy += yscale) {
-    int sx = 0;
-    int dx = 0;
-    for (; dx < dw; ++dx, sx += xscale) {
-      uint64_t grayLevel = 0;
-      const uint8_t* psrc = srcLine + sx;
-
-      for (int i = 0; i < yscale; ++i, psrc += srcStride) {
-        for (int j = 0; j < xscale; ++j) {
-          grayLevel += psrc[j];
+  const auto run = [&](auto fastAreaTag) {
+    constexpr bool kUseFastArea = decltype(fastAreaTag)::value;
+    parallelFor(dh, [&](const int yBegin, const int yEnd) {
+      const uint8_t* srcLine = srcData + static_cast<ptrdiff_t>(yBegin) * srcStrideScaled;
+      uint8_t* dstLine = dstData + static_cast<ptrdiff_t>(yBegin) * dstStride;
+      for (int dy = yBegin; dy < yEnd; ++dy) {
+        int sx = 0;
+        for (int dx = 0; dx < dw; ++dx, sx += xscale) {
+          const uint8_t* psrc = srcLine + sx;
+          if constexpr (kUseFastArea) {
+            const auto area32 = static_cast<uint32_t>(totalArea);
+            uint32_t grayLevel = 0;
+            for (int i = 0; i < yscale; ++i, psrc += srcStride) {
+              for (int j = 0; j < xscale; ++j) {
+                grayLevel += psrc[j];
+              }
+            }
+            const uint32_t pixValue = std::min<uint32_t>((grayLevel + (area32 >> 1)) / area32, 255);
+            assert(pixValue < 256);
+            dstLine[dx] = static_cast<uint8_t>(pixValue);
+          } else {
+            uint64_t grayLevel = 0;
+            for (int i = 0; i < yscale; ++i, psrc += srcStride) {
+              for (int j = 0; j < xscale; ++j) {
+                grayLevel += psrc[j];
+              }
+            }
+            const uint64_t pixValue = std::min<uint64_t>((grayLevel + (totalArea >> 1)) / totalArea, 255);
+            assert(pixValue < 256);
+            dstLine[dx] = static_cast<uint8_t>(pixValue);
+          }
         }
+
+        srcLine += srcStrideScaled;
+        dstLine += dstStride;
       }
+    });
+  };
 
-      const uint64_t pixValue = std::min<uint64_t>((grayLevel + (totalArea >> 1)) / totalArea, 255);
-      assert(pixValue < 256);
-      dstLine[dx] = static_cast<uint8_t>(pixValue);
-    }
-
-    srcLine += srcStrideScaled;
-    dstLine += dstStride;
+  if (totalArea <= kMaxFastArea) {
+    run(std::true_type{});
+  } else {
+    run(std::false_type{});
   }
   return dst;
 }  // scaleDownIntGrayToGray
@@ -74,30 +105,32 @@ static GrayImage scaleUpIntGrayToGray(const GrayImage& src, const QSize& dstSize
 
   GrayImage dst(dstSize);
 
-  const uint8_t* srcLine = src.data();
-  uint8_t* dstLine = dst.data();
+  const uint8_t* const srcData = src.data();
+  uint8_t* const dstData = dst.data();
   const int srcStride = src.stride();
   const int dstStride = dst.stride();
-  const int dstStrideScaled = dstStride * yscale;
+  const ptrdiff_t dstStrideScaled = static_cast<ptrdiff_t>(dstStride) * yscale;
 
-  int dy = 0;
-  for (; dy < dh; dy += yscale) {
-    int sx = 0;
-    int dx = 0;
+  parallelFor(
+      sh,
+      [&](const int syBegin, const int syEnd) {
+        const uint8_t* srcLine = srcData + static_cast<ptrdiff_t>(syBegin) * srcStride;
+        uint8_t* dstLine = dstData + static_cast<ptrdiff_t>(syBegin) * dstStrideScaled;
 
-    for (; dx < dw; ++sx, dx += xscale) {
-      uint8_t* pdst = dstLine + dx;
+        for (int sy = syBegin; sy < syEnd; ++sy) {
+          uint8_t* pdst = dstLine;
+          for (int sx = 0; sx < sw; ++sx, pdst += xscale) {
+            std::fill_n(pdst, xscale, srcLine[sx]);
+          }
+          for (int i = 1; i < yscale; ++i) {
+            std::memcpy(dstLine + static_cast<ptrdiff_t>(i) * dstStride, dstLine, static_cast<size_t>(dw));
+          }
 
-      for (int i = 0; i < yscale; ++i, pdst += dstStride) {
-        for (int j = 0; j < xscale; ++j) {
-          pdst[j] = srcLine[sx];
+          srcLine += srcStride;
+          dstLine += dstStrideScaled;
         }
-      }
-    }
-
-    srcLine += srcStride;
-    dstLine += dstStrideScaled;
-  }
+      },
+      std::max(1, 32 / yscale));
   return dst;
 }  // scaleUpIntGrayToGray
 
@@ -136,44 +169,48 @@ static GrayImage scaleUpGrayToGray(const GrayImage& src, const QSize& dstSize) {
   const double dx2sx32 = calc32xRatio1(dw, sw);
   const double dy2sy32 = calc32xRatio1(dh, sh);
 
+  struct UpXSpan {
+    int sx;
+    uint16_t leftFraction;
+    uint16_t rightFraction;
+  };
+  std::vector<UpXSpan> xSpans(static_cast<size_t>(dw));
+  for (int dx = 0; dx < dw; ++dx) {
+    const auto sx32 = static_cast<int>(dx * dx2sx32);
+    const int sx = sx32 >> 5;
+    assert(sx + 1 < sw);  // calc32xRatio1() ensures that.
+    xSpans[static_cast<size_t>(dx)] = {sx, static_cast<uint16_t>(32 - (sx32 & 31)), static_cast<uint16_t>(sx32 & 31)};
+  }
+
   GrayImage dst(dstSize);
 
   const uint8_t* const srcData = src.data();
-  uint8_t* dstLine = dst.data();
+  uint8_t* const dstData = dst.data();
   const int srcStride = src.stride();
   const int dstStride = dst.stride();
 
-  for (int dy = 0; dy < dh; ++dy, dstLine += dstStride) {
-    const auto sy32 = (int) (dy * dy2sy32);
-    const int sy = sy32 >> 5;
-    const unsigned topFraction = 32 - (sy32 & 31);
-    const unsigned bottomFraction = sy32 & 31;
-    assert(sy + 1 < sh);  // calc32xRatio1() ensures that.
-    const uint8_t* srcLine = srcData + sy * srcStride;
+  parallelFor(dh, [&](const int yBegin, const int yEnd) {
+    uint8_t* dstLine = dstData + static_cast<ptrdiff_t>(yBegin) * dstStride;
+    for (int dy = yBegin; dy < yEnd; ++dy, dstLine += dstStride) {
+      const auto sy32 = static_cast<int>(dy * dy2sy32);
+      const int sy = sy32 >> 5;
+      const unsigned topFraction = 32 - (sy32 & 31);
+      const unsigned bottomFraction = sy32 & 31;
+      assert(sy + 1 < sh);  // calc32xRatio1() ensures that.
+      const uint8_t* const srcRow0 = srcData + static_cast<ptrdiff_t>(sy) * srcStride;
+      const uint8_t* const srcRow1 = srcRow0 + srcStride;
 
-    for (int dx = 0; dx < dw; ++dx) {
-      const auto sx32 = (int) (dx * dx2sx32);
-      const int sx = sx32 >> 5;
-      const unsigned leftFraction = 32 - (sx32 & 31);
-      const unsigned rightFraction = sx32 & 31;
-      assert(sx + 1 < sw);  // calc32xRatio1() ensures that.
-      unsigned grayLevel = 0;
-
-      const uint8_t* psrc = srcLine + sx;
-      grayLevel += *psrc * leftFraction * topFraction;
-      ++psrc;
-      grayLevel += *psrc * rightFraction * topFraction;
-      psrc += srcStride;
-      grayLevel += *psrc * rightFraction * bottomFraction;
-      --psrc;
-      grayLevel += *psrc * leftFraction * bottomFraction;
-
-      const unsigned totalArea = 32 * 32;
-      const unsigned pixValue = (grayLevel + (totalArea >> 1)) / totalArea;
-      assert(pixValue < 256);
-      dstLine[dx] = static_cast<uint8_t>(pixValue);
+      for (int dx = 0; dx < dw; ++dx) {
+        const UpXSpan& span = xSpans[static_cast<size_t>(dx)];
+        const unsigned top = srcRow0[span.sx] * span.leftFraction + srcRow0[span.sx + 1] * span.rightFraction;
+        const unsigned bottom = srcRow1[span.sx] * span.leftFraction + srcRow1[span.sx + 1] * span.rightFraction;
+        const unsigned grayLevel = top * topFraction + bottom * bottomFraction;
+        const unsigned pixValue = (grayLevel + 512u) >> 10;
+        assert(pixValue < 256);
+        dstLine[dx] = static_cast<uint8_t>(pixValue);
+      }
     }
-  }
+  });
   return dst;
 }  // scaleUpGrayToGray
 
@@ -223,131 +260,167 @@ static GrayImage scaleGrayToGray(const GrayImage& src, const QSize& dstSize) {
   const double dx2sx32 = calc32xRatio2(dw, sw);
   const double dy2sy32 = calc32xRatio2(dh, sh);
 
-  GrayImage dst(dstSize);
-
-  const uint8_t* const srcData = src.data();
-  uint8_t* dstLine = dst.data();
-  const int srcStride = src.stride();
-  const int dstStride = dst.stride();
-
-  int sy32bottom = 0;
-  for (int dy1 = 1; dy1 <= dh; ++dy1, dstLine += dstStride) {
-    const int sy32top = sy32bottom;
-    sy32bottom = (int) (dy1 * dy2sy32);
-    // When dh > 32 * sh, dy2sy32 < 1 so sy32bottom can equal sy32top (giving sybottom = -1 on dy1 = 1
-    // and totalArea = 0). Clamp the per-pixel interval end without altering sy32bottom for the next row.
-    const int sy32end = std::max(sy32bottom, sy32top + 1);
-    const int sytop = std::min(sy32top >> 5, sh - 1);
-    const int sybottom = std::min((sy32end - 1) >> 5, sh - 1);
-    const uint64_t topFraction = 32 - (sy32top & 31);
-    const uint64_t bottomFraction = sy32end - (sybottom << 5);
-    assert(sytop >= 0 && sytop <= sybottom && sybottom < sh);
-    const uint64_t topArea = topFraction << 5;
-    const uint64_t bottomArea = bottomFraction << 5;
-
-    const uint8_t* const srcLineConst = srcData + sytop * srcStride;
-
+  struct GenericXSpan {
+    int sxleft;
+    int sxright;
+    uint32_t leftFraction;
+    uint32_t rightFraction;
+    uint32_t sxWidth;
+  };
+  std::vector<GenericXSpan> xSpans(static_cast<size_t>(dw));
+  {
     int sx32right = 0;
     for (int dx = 0; dx < dw; ++dx) {
       const int sx32left = sx32right;
-      sx32right = (int) ((dx + 1) * dx2sx32);
+      sx32right = static_cast<int>((dx + 1) * dx2sx32);
       const int sx32end = std::max(sx32right, sx32left + 1);
       const int sxleft = std::min(sx32left >> 5, sw - 1);
       const int sxright = std::min((sx32end - 1) >> 5, sw - 1);
-      const uint64_t leftFraction = 32 - (sx32left & 31);
-      const uint64_t rightFraction = sx32end - (sxright << 5);
+      const auto leftFraction = static_cast<uint32_t>(32 - (sx32left & 31));
+      const auto rightFraction = static_cast<uint32_t>(sx32end - (sxright << 5));
       assert(sxleft >= 0 && sxleft <= sxright && sxright < sw);
-      const uint8_t* srcLine = srcLineConst;
-      uint64_t grayLevel = 0;
-
-      if (sytop == sybottom) {
-        if (sxleft == sxright) {
-          // dst pixel maps to a single src pixel
-          dstLine[dx] = srcLine[sxleft];
-          continue;
-        } else {
-          // dst pixel maps to a horizontal line of src pixels
-          const uint64_t vertFraction = sy32end - sy32top;
-          const uint64_t leftArea = vertFraction * leftFraction;
-          const uint64_t middleArea = vertFraction << 5;
-          const uint64_t rightArea = vertFraction * rightFraction;
-
-          grayLevel += srcLine[sxleft] * leftArea;
-
-          for (int sx = sxleft + 1; sx < sxright; ++sx) {
-            grayLevel += srcLine[sx] * middleArea;
-          }
-
-          grayLevel += srcLine[sxright] * rightArea;
-        }
-      } else if (sxleft == sxright) {
-        // dst pixel maps to a vertical line of src pixels
-        const uint64_t horFraction = sx32end - sx32left;
-        const uint64_t lineTopArea = horFraction * topFraction;
-        const uint64_t middleArea = horFraction << 5;
-        const uint64_t lineBottomArea = horFraction * bottomFraction;
-
-        grayLevel += srcLine[sxleft] * lineTopArea;
-
-        srcLine += srcStride;
-
-        for (int sy = sytop + 1; sy < sybottom; ++sy) {
-          grayLevel += srcLine[sxleft] * middleArea;
-          srcLine += srcStride;
-        }
-
-        grayLevel += srcLine[sxleft] * lineBottomArea;
-      } else {
-        // dst pixel maps to a block of src pixels
-        const uint64_t leftArea = leftFraction << 5;
-        const uint64_t rightArea = rightFraction << 5;
-        const uint64_t topleftArea = topFraction * leftFraction;
-        const uint64_t toprightArea = topFraction * rightFraction;
-        const uint64_t bottomleftArea = bottomFraction * leftFraction;
-        const uint64_t bottomrightArea = bottomFraction * rightFraction;
-
-        // process the top-left corner
-        grayLevel += srcLine[sxleft] * topleftArea;
-
-        // process the top line (without corners)
-        for (int sx = sxleft + 1; sx < sxright; ++sx) {
-          grayLevel += srcLine[sx] * topArea;
-        }
-
-        // process the top-right corner
-        grayLevel += srcLine[sxright] * toprightArea;
-
-        srcLine += srcStride;
-        // process middle lines
-        for (int sy = sytop + 1; sy < sybottom; ++sy) {
-          grayLevel += srcLine[sxleft] * leftArea;
-
-          for (int sx = sxleft + 1; sx < sxright; ++sx) {
-            grayLevel += static_cast<uint64_t>(srcLine[sx]) << (5 + 5);
-          }
-
-          grayLevel += srcLine[sxright] * rightArea;
-
-          srcLine += srcStride;
-        }
-
-        // process bottom-left corner
-        grayLevel += srcLine[sxleft] * bottomleftArea;
-
-        // process the bottom line (without corners)
-        for (int sx = sxleft + 1; sx < sxright; ++sx) {
-          grayLevel += srcLine[sx] * bottomArea;
-        }
-        // process the bottom-right corner
-        grayLevel += srcLine[sxright] * bottomrightArea;
-      }
-
-      const uint64_t totalArea = static_cast<uint64_t>(sy32end - sy32top) * (sx32end - sx32left);
-      const uint64_t pixValue = std::min<uint64_t>((grayLevel + (totalArea >> 1)) / totalArea, 255);
-      assert(pixValue < 256);
-      dstLine[dx] = static_cast<uint8_t>(pixValue);
+      xSpans[static_cast<size_t>(dx)]
+          = {sxleft, sxright, leftFraction, rightFraction, static_cast<uint32_t>(sx32end - sx32left)};
     }
   }
+
+  GrayImage dst(dstSize);
+
+  const uint8_t* const srcData = src.data();
+  uint8_t* const dstData = dst.data();
+  const int srcStride = src.stride();
+  const int dstStride = dst.stride();
+
+  parallelFor(dh, [&](const int yBegin, const int yEnd) {
+    uint8_t* dstLine = dstData + static_cast<ptrdiff_t>(yBegin) * dstStride;
+    for (int dy = yBegin; dy < yEnd; ++dy, dstLine += dstStride) {
+      const int sy32top = static_cast<int>(dy * dy2sy32);
+      const int sy32bottom = static_cast<int>((dy + 1) * dy2sy32);
+      // When dh > 32 * sh, dy2sy32 < 1 so sy32bottom can equal sy32top (giving sybottom = -1 on dy = 0
+      // and totalArea = 0). Clamp the per-pixel interval end without altering sy32bottom for the next row.
+      const int sy32end = std::max(sy32bottom, sy32top + 1);
+      const int sytop = std::min(sy32top >> 5, sh - 1);
+      const int sybottom = std::min((sy32end - 1) >> 5, sh - 1);
+      const uint64_t topFraction = 32 - (sy32top & 31);
+      const uint64_t bottomFraction = sy32end - (sybottom << 5);
+      assert(sytop >= 0 && sytop <= sybottom && sybottom < sh);
+      const uint64_t topArea = topFraction << 5;
+      const uint64_t bottomArea = bottomFraction << 5;
+
+      const uint8_t* const srcLineConst = srcData + static_cast<ptrdiff_t>(sytop) * srcStride;
+
+      for (int dx = 0; dx < dw; ++dx) {
+        const GenericXSpan& span = xSpans[static_cast<size_t>(dx)];
+        const int sxleft = span.sxleft;
+        const int sxright = span.sxright;
+        const uint64_t leftFraction = span.leftFraction;
+        const uint64_t rightFraction = span.rightFraction;
+        const uint8_t* srcLine = srcLineConst;
+        uint64_t grayLevel = 0;
+
+        if (sytop == sybottom) {
+          if (sxleft == sxright) {
+            // dst pixel maps to a single src pixel
+            dstLine[dx] = srcLine[sxleft];
+            continue;
+          } else {
+            // dst pixel maps to a horizontal line of src pixels
+            const uint64_t vertFraction = sy32end - sy32top;
+            const uint64_t leftArea = vertFraction * leftFraction;
+            const uint64_t middleArea = vertFraction << 5;
+            const uint64_t rightArea = vertFraction * rightFraction;
+
+            grayLevel += srcLine[sxleft] * leftArea;
+
+            uint64_t midSum = 0;
+            for (int sx = sxleft + 1; sx < sxright; ++sx) {
+              midSum += srcLine[sx];
+            }
+            grayLevel += midSum * middleArea;
+
+            grayLevel += srcLine[sxright] * rightArea;
+          }
+        } else if (sxleft == sxright) {
+          // dst pixel maps to a vertical line of src pixels
+          const uint64_t horFraction = span.sxWidth;
+          const uint64_t lineTopArea = horFraction * topFraction;
+          const uint64_t middleArea = horFraction << 5;
+          const uint64_t lineBottomArea = horFraction * bottomFraction;
+
+          grayLevel += srcLine[sxleft] * lineTopArea;
+
+          srcLine += srcStride;
+
+          for (int sy = sytop + 1; sy < sybottom; ++sy) {
+            grayLevel += srcLine[sxleft] * middleArea;
+            srcLine += srcStride;
+          }
+
+          grayLevel += srcLine[sxleft] * lineBottomArea;
+        } else {
+          // dst pixel maps to a block of src pixels
+          const uint64_t leftArea = leftFraction << 5;
+          const uint64_t rightArea = rightFraction << 5;
+          const uint64_t topleftArea = topFraction * leftFraction;
+          const uint64_t toprightArea = topFraction * rightFraction;
+          const uint64_t bottomleftArea = bottomFraction * leftFraction;
+          const uint64_t bottomrightArea = bottomFraction * rightFraction;
+
+          // process the top-left corner
+          grayLevel += srcLine[sxleft] * topleftArea;
+
+          // process the top line (without corners)
+          uint64_t topSum = 0;
+          for (int sx = sxleft + 1; sx < sxright; ++sx) {
+            topSum += srcLine[sx];
+          }
+          grayLevel += topSum * topArea;
+
+          // process the top-right corner
+          grayLevel += srcLine[sxright] * toprightArea;
+
+          srcLine += srcStride;
+          // process middle lines
+          for (int sy = sytop + 1; sy < sybottom; ++sy) {
+            grayLevel += srcLine[sxleft] * leftArea;
+
+            uint32_t midSum = 0;
+            for (int sx = sxleft + 1; sx < sxright; ++sx) {
+              midSum += srcLine[sx];
+            }
+            grayLevel += static_cast<uint64_t>(midSum) << 10;
+
+            grayLevel += srcLine[sxright] * rightArea;
+
+            srcLine += srcStride;
+          }
+
+          // process bottom-left corner
+          grayLevel += srcLine[sxleft] * bottomleftArea;
+
+          // process the bottom line (without corners)
+          uint64_t bottomSum = 0;
+          for (int sx = sxleft + 1; sx < sxright; ++sx) {
+            bottomSum += srcLine[sx];
+          }
+          grayLevel += bottomSum * bottomArea;
+          // process the bottom-right corner
+          grayLevel += srcLine[sxright] * bottomrightArea;
+        }
+
+        const uint64_t totalArea = static_cast<uint64_t>(sy32end - sy32top) * span.sxWidth;
+        uint64_t pixValue;
+        if (totalArea <= kMaxFastArea) {
+          assert(grayLevel <= uint64_t(255) * totalArea);
+          const auto area32 = static_cast<uint32_t>(totalArea);
+          pixValue = (static_cast<uint32_t>(grayLevel) + (area32 >> 1)) / area32;
+        } else {
+          pixValue = (grayLevel + (totalArea >> 1)) / totalArea;
+        }
+        dstLine[dx] = static_cast<uint8_t>(std::min<uint64_t>(pixValue, 255));
+      }
+    }
+  });
   return dst;
 }  // scaleGrayToGray
 
