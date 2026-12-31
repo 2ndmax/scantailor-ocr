@@ -823,22 +823,43 @@ Each generated dialog watches its own UI file so unrelated edits stay local.
 These decisions depend on the exact diagnostic and Clazy version. Enabling
 additional checks does not change the ownership or signal contracts below.
 
+The test sources TestExportOnly.cpp, TestStageSequence.cpp and
+TestFoundationContainers.cpp were rechecked separately with Clazy 1.17
+at the source state of `f8662f2c`. Older full logs still require review
+for those files until a new run confirms their current locations.
+
 ~~~json
 {
   "Id": "vector-backed-maps",
   "Status": "Accepted",
-  "Date": "2026-12-29",
+  "Date": "2026-12-31",
   "Reason": "The vector owns the storage. The copy constructor rebinds the interior pointer to the copy and assignment swaps both together. The implicit destructor releases the vector exactly once.",
-  "Revision": "ea647de1f59e472ab24ee0ba45363bbccbd9a063",
+  "Revision": "f1b481e1ea35213ea0ef98d8ba7a4020711018c2",
   "Tool": "clazy",
   "Check": "-Wclazy-rule-of-three",
   "Log": "14-clazy.log",
-  "Watch": ["src/imageproc/ConnectivityMap.cpp", "src/imageproc/InfluenceMap.cpp", "src/imageproc/SEDM.cpp"],
+  "Watch": ["src/imageproc/ConnectivityMap.cpp"],
   "Requires": ["# Compiler: clazy version: 1.17"],
   "Sites": {
-    "src/imageproc/ConnectivityMap.h:93": "imageproc::ConnectivityMap has copy-ctor, copy-assignment but not dtor",
-    "src/imageproc/InfluenceMap.h:24": "imageproc::InfluenceMap has copy-ctor, copy-assignment but not dtor",
-    "src/imageproc/SEDM.h:28": "imageproc::SEDM has copy-ctor, copy-assignment but not dtor"
+    "src/imageproc/ConnectivityMap.h:93": "imageproc::ConnectivityMap has copy-ctor, copy-assignment but not dtor"
+  }
+}
+~~~
+
+~~~json
+{
+  "Id": "influence-map-storage",
+  "Status": "Accepted",
+  "Date": "2026-12-31",
+  "Reason": "The vector owns the storage. The copy constructor rebinds the interior pointer to the copy and assignment swaps both together. The implicit destructor releases the vector exactly once.",
+  "Revision": "f1b481e1ea35213ea0ef98d8ba7a4020711018c2",
+  "Tool": "clazy",
+  "Check": "-Wclazy-rule-of-three",
+  "Log": "14-clazy.log",
+  "Watch": ["src/imageproc/InfluenceMap.cpp"],
+  "Requires": ["# Compiler: clazy version: 1.17"],
+  "Sites": {
+    "src/imageproc/InfluenceMap.h:24": "imageproc::InfluenceMap has copy-ctor, copy-assignment but not dtor"
   }
 }
 ~~~
@@ -847,15 +868,15 @@ additional checks does not change the ownership or signal contracts below.
 {
   "Id": "throwing-copy-assignment",
   "Status": "False positive",
-  "Date": "2026-12-29",
+  "Date": "2026-12-31",
   "Reason": "ThrowingCopy explicitly defaults copy assignment. Assignment copies the value of an existing instance and must leave the live instance count unchanged.",
-  "Revision": "ea647de1f59e472ab24ee0ba45363bbccbd9a063",
+  "Revision": "f8662f2c967f8a6a3452575abe53142a71b07364",
   "Tool": "clazy",
   "Check": "-Wclazy-rule-of-three",
   "Log": "14-clazy.log",
   "Requires": ["# Compiler: clazy version: 1.17"],
   "Sites": {
-    "src/foundation/tests/TestFoundationContainers.cpp:26": "(anonymous namespace)::ThrowingCopy has dtor, copy-ctor but not copy-assignment"
+    "src/foundation/tests/TestFoundationContainers.cpp:29": "(anonymous namespace)::ThrowingCopy has dtor, copy-ctor but not copy-assignment"
   }
 }
 ~~~
@@ -929,15 +950,13 @@ additional checks does not change the ownership or signal contracts below.
 {
   "Id": "qt-test-callbacks",
   "Status": "Accepted",
-  "Date": "2026-12-30",
+  "Date": "2026-12-31",
   "Reason": "These test doubles override virtual methods and event filters. Their tests use no subclass signals, properties or meta-object lookup.",
-  "Revision": "ec8137131a1d743c71f0ead77afea49ceaa10f10",
+  "Revision": "f8662f2c967f8a6a3452575abe53142a71b07364",
   "Tool": "clazy",
   "Check": "-Wclazy-missing-qobject-macro",
   "Log": "14-clazy.log",
-  "Requires": [
-    "# Compiler: clazy version: 1.17"
-  ],
+  "Requires": ["# Compiler: clazy version: 1.17"],
   "Sites": {
     "src/core/tests/CommandLineTestHelpers.h:178": "cli_test::CancelOnProgressDevice is missing a Q_OBJECT macro",
     "src/core/tests/TestExportOnly.cpp:223": "(anonymous namespace)::StreamCallbackDevice is missing a Q_OBJECT macro",
@@ -954,24 +973,39 @@ additional checks does not change the ownership or signal contracts below.
 {
   "Id": "qt-inherited-model-signals",
   "Status": "Accepted",
-  "Date": "2026-12-30",
+  "Date": "2026-12-31",
   "Reason": "These models and proxies implement virtual methods and use inherited model signals. No caller relies on subclass meta-object identity.",
-  "Revision": "6baf694b22cf2b894b8a064bd2338ac80df563a9",
+  "Revision": "f1b481e1ea35213ea0ef98d8ba7a4020711018c2",
   "Tool": "clazy",
   "Check": "-Wclazy-missing-qobject-macro",
   "Log": "14-clazy.log",
-  "Requires": [
-    "# Compiler: clazy version: 1.17"
-  ],
+  "Requires": ["# Compiler: clazy version: 1.17"],
   "Sites": {
     "src/app/FixDpiTreeModel.h:28": "FixDpiTreeModel is missing a Q_OBJECT macro",
     "src/app/FixDpiTreeModel.h:103": "FixDpiFilterModel is missing a Q_OBJECT macro",
     "src/app/PageOperationsController.cpp:39": "(anonymous namespace)::InsertFileProxyModel is missing a Q_OBJECT macro",
     "src/app/ProjectFilesModel.h:20": "ProjectFilesModel is missing a Q_OBJECT macro",
     "src/app/ProjectFilesModel.h:101": "ProjectFilesSortingModel is missing a Q_OBJECT macro",
-    "src/app/RelinkingModel.h:27": "RelinkingModel is missing a Q_OBJECT macro",
     "src/app/RelinkingSortingModel.h:9": "RelinkingSortingModel is missing a Q_OBJECT macro"
   }
+}
+~~~
+
+~~~json
+{
+  "Id": "qt-relinking-signals",
+  "Status": "Accepted",
+  "Date": "2026-12-31",
+  "Reason": "RelinkingModel implements virtual methods and emits inherited model signals without subclass metadata.",
+  "Revision": "f1b481e1ea35213ea0ef98d8ba7a4020711018c2",
+  "Tool": "clazy",
+  "Check": "-Wclazy-missing-qobject-macro",
+  "Log": "14-clazy.log",
+  "Requires": ["# Compiler: clazy version: 1.17"],
+  "Sites": {
+    "src/app/RelinkingModel.h:27": "RelinkingModel is missing a Q_OBJECT macro"
+  },
+  "Watch": ["src/app/RelinkingModel.cpp"]
 }
 ~~~
 
@@ -1005,20 +1039,18 @@ additional checks does not change the ownership or signal contracts below.
 {
   "Id": "qt-inherited-widget-metadata",
   "Status": "Accepted",
-  "Date": "2026-12-30",
+  "Date": "2026-12-31",
   "Reason": "The widgets use inherited Qt metadata, overrides and ordinary C++ methods. No subclass signals, properties, translation context or runtime Qt casts are required.",
-  "Revision": "6baf694b22cf2b894b8a064bd2338ac80df563a9",
+  "Revision": "f1b481e1ea35213ea0ef98d8ba7a4020711018c2",
   "Tool": "clazy",
   "Check": "-Wclazy-missing-qobject-macro",
   "Log": "14-clazy.log",
-  "Requires": [
-    "# Compiler: clazy version: 1.17"
-  ],
+  "Requires": ["# Compiler: clazy version: 1.17"],
   "Sites": {
     "src/app/DefaultParamsProfileController.cpp:38": "(anonymous namespace)::ReadOnlyCover is missing a Q_OBJECT macro",
     "src/app/ElidedPathLabel.h:20": "ElidedPathLabel is missing a Q_OBJECT macro",
     "src/app/LoadFilesStatusDialog.h:12": "LoadFilesStatusDialog is missing a Q_OBJECT macro",
-    "src/app/MainWindow.cpp:458": "LowerPanel is missing a Q_OBJECT macro",
+    "src/app/MainWindow.cpp:426": "LowerPanel is missing a Q_OBJECT macro",
     "src/app/NewOpenProjectPanel.cpp:35": "(anonymous namespace)::RecentProjectEntry is missing a Q_OBJECT macro",
     "src/core/gui/AccentFrameButton.h:17": "AccentFrameButton is missing a Q_OBJECT macro",
     "src/core/gui/NonOwningWidget.h:13": "NonOwningWidget is missing a Q_OBJECT macro",
@@ -1098,9 +1130,9 @@ additional checks does not change the ownership or signal contracts below.
 {
   "Id": "qt-managed-services",
   "Status": "Accepted",
-  "Date": "2026-12-30",
+  "Date": "2026-12-31",
   "Reason": "Their controllers or facades own these objects through unique_ptr. A second owner could destroy the object while its handle is still live.",
-  "Revision": "ec8137131a1d743c71f0ead77afea49ceaa10f10",
+  "Revision": "f1b481e1ea35213ea0ef98d8ba7a4020711018c2",
   "Tool": "clazy",
   "Check": "-Wclazy-ctor-missing-parent-argument",
   "Log": "14-clazy.log",
@@ -1110,9 +1142,26 @@ additional checks does not change the ownership or signal contracts below.
     "src/app/ProjectFilesModel.h:20": "ProjectFilesModel should take QObject parent argument in CTOR",
     "src/app/ThumbnailSequence.h:29": "ThumbnailSequence should take QObject parent argument in CTOR",
     "src/core/BackgroundExecutor.cpp:26": "BackgroundExecutor::Impl should take QObject parent argument in CTOR",
-    "src/core/base/ThumbnailPixmapCache.cpp:89": "ThumbnailPixmapCache::Impl should take QObject parent argument in CTOR",
     "src/core/ExportJob.h:134": "ExportJob should take QObject parent argument in CTOR"
   }
+}
+~~~
+
+~~~json
+{
+  "Id": "qt-thumbnail-cache-impl",
+  "Status": "Accepted",
+  "Date": "2026-12-31",
+  "Reason": "ThumbnailPixmapCache owns its implementation through unique_ptr. A QObject parent would introduce a second owner.",
+  "Revision": "f1b481e1ea35213ea0ef98d8ba7a4020711018c2",
+  "Tool": "clazy",
+  "Check": "-Wclazy-ctor-missing-parent-argument",
+  "Log": "14-clazy.log",
+  "Requires": ["# Compiler: clazy version: 1.17"],
+  "Sites": {
+    "src/core/base/ThumbnailPixmapCache.cpp:88": "ThumbnailPixmapCache::Impl should take QObject parent argument in CTOR"
+  },
+  "Watch": ["src/core/base/ThumbnailPixmapCache.h"]
 }
 ~~~
 
@@ -1122,19 +1171,53 @@ additional checks does not change the ownership or signal contracts below.
 {
   "Id": "qt-member-lifetime",
   "Status": "Accepted",
-  "Date": "2026-12-30",
+  "Date": "2026-12-31",
   "Reason": "These objects live as members or local values. Their containing objects or scopes determine destruction.",
-  "Revision": "ec8137131a1d743c71f0ead77afea49ceaa10f10",
+  "Revision": "f1b481e1ea35213ea0ef98d8ba7a4020711018c2",
   "Tool": "clazy",
   "Check": "-Wclazy-ctor-missing-parent-argument",
   "Log": "14-clazy.log",
   "Requires": ["# Compiler: clazy version: 1.17"],
   "Sites": {
-    "src/app/RelinkingModel.h:27": "RelinkingModel should take QObject parent argument in CTOR",
     "src/app/ThumbnailSequence.cpp:34": "ThumbnailSequence::GraphicsScene should take QObject parent argument in CTOR",
-    "src/core/gui/Application.h:20": "WheelFocusTracker should take QObject parent argument in CTOR",
-    "src/core/zones/EditableZoneSet.h:18": "EditableZoneSet should take QObject parent argument in CTOR"
+    "src/core/gui/Application.h:20": "WheelFocusTracker should take QObject parent argument in CTOR"
   }
+}
+~~~
+
+~~~json
+{
+  "Id": "qt-relinking-member",
+  "Status": "Accepted",
+  "Date": "2026-12-31",
+  "Reason": "RelinkingDialog owns the model as a direct member and controls its lifetime.",
+  "Revision": "f1b481e1ea35213ea0ef98d8ba7a4020711018c2",
+  "Tool": "clazy",
+  "Check": "-Wclazy-ctor-missing-parent-argument",
+  "Log": "14-clazy.log",
+  "Requires": ["# Compiler: clazy version: 1.17"],
+  "Sites": {
+    "src/app/RelinkingModel.h:27": "RelinkingModel should take QObject parent argument in CTOR"
+  },
+  "Watch": ["src/app/RelinkingDialog.h"]
+}
+~~~
+
+~~~json
+{
+  "Id": "qt-editable-zones-member",
+  "Status": "Accepted",
+  "Date": "2026-12-31",
+  "Reason": "ZoneEditorBase owns its editable zones as a direct member.",
+  "Revision": "f1b481e1ea35213ea0ef98d8ba7a4020711018c2",
+  "Tool": "clazy",
+  "Check": "-Wclazy-ctor-missing-parent-argument",
+  "Log": "14-clazy.log",
+  "Requires": ["# Compiler: clazy version: 1.17"],
+  "Sites": {
+    "src/core/zones/EditableZoneSet.h:17": "EditableZoneSet should take QObject parent argument in CTOR"
+  },
+  "Watch": ["src/core/gui/ZoneEditorBase.h"]
 }
 ~~~
 
@@ -1163,9 +1246,9 @@ additional checks does not change the ownership or signal contracts below.
 {
   "Id": "qt-local-test-objects",
   "Status": "Accepted",
-  "Date": "2026-12-30",
+  "Date": "2026-12-31",
   "Reason": "The tests keep these helpers in local scope for the duration of a callback, translation or event observation.",
-  "Revision": "ec8137131a1d743c71f0ead77afea49ceaa10f10",
+  "Revision": "f8662f2c967f8a6a3452575abe53142a71b07364",
   "Tool": "clazy",
   "Check": "-Wclazy-ctor-missing-parent-argument",
   "Log": "14-clazy.log",
@@ -1185,15 +1268,13 @@ additional checks does not change the ownership or signal contracts below.
 {
   "Id": "qt-test-suites",
   "Status": "Accepted",
-  "Date": "2026-12-30",
+  "Date": "2026-12-31",
   "Reason": "The Qt test runner creates these test objects on the stack and runs each suite synchronously.",
-  "Revision": "ec8137131a1d743c71f0ead77afea49ceaa10f10",
+  "Revision": "f1b481e1ea35213ea0ef98d8ba7a4020711018c2",
   "Tool": "clazy",
   "Check": "-Wclazy-ctor-missing-parent-argument",
   "Log": "14-clazy.log",
-  "Watch": [
-    "src/qt_tests/main.cpp"
-  ],
+  "Watch": ["src/qt_tests/main.cpp"],
   "Requires": ["# Compiler: clazy version: 1.17"],
   "Sites": {
     "src/qt_tests/tst_app_ui_qt.h:9": "TestAppUiQt should take QObject parent argument in CTOR",
@@ -1261,19 +1342,49 @@ additional checks does not change the ownership or signal contracts below.
 {
   "Id": "qt-transferred-objects",
   "Status": "Accepted",
-  "Date": "2026-12-30",
-  "Reason": "The file dialog takes the proxy model, the UI takes the error widget via TRANSFER_OWNERSHIP and the status bar adopts its permanent panel.",
-  "Revision": "ec8137131a1d743c71f0ead77afea49ceaa10f10",
+  "Date": "2026-12-31",
+  "Reason": "The status bar adopts the permanent panel in MainWindow.",
+  "Revision": "f1b481e1ea35213ea0ef98d8ba7a4020711018c2",
   "Tool": "clazy",
   "Check": "-Wclazy-ctor-missing-parent-argument",
   "Log": "14-clazy.log",
-  "Watch": [
-    "src/app/MainWindow.cpp"
-  ],
+  "Watch": ["src/app/MainWindow.cpp"],
   "Requires": ["# Compiler: clazy version: 1.17"],
   "Sites": {
-    "src/app/PageOperationsController.cpp:39": "(anonymous namespace)::InsertFileProxyModel should take QObject parent argument in CTOR",
-    "src/app/StatusBarPanel.h:23": "StatusBarPanel should take QWidget parent argument in CTOR",
+    "src/app/StatusBarPanel.h:23": "StatusBarPanel should take QWidget parent argument in CTOR"
+  }
+}
+~~~
+
+~~~json
+{
+  "Id": "qt-file-dialog-proxy",
+  "Status": "Accepted",
+  "Date": "2026-12-31",
+  "Reason": "The file dialog takes ownership of the proxy passed to setProxyModel.",
+  "Revision": "f1b481e1ea35213ea0ef98d8ba7a4020711018c2",
+  "Tool": "clazy",
+  "Check": "-Wclazy-ctor-missing-parent-argument",
+  "Log": "14-clazy.log",
+  "Requires": ["# Compiler: clazy version: 1.17"],
+  "Sites": {
+    "src/app/PageOperationsController.cpp:39": "(anonymous namespace)::InsertFileProxyModel should take QObject parent argument in CTOR"
+  }
+}
+~~~
+
+~~~json
+{
+  "Id": "qt-stage-error-widget",
+  "Status": "Accepted",
+  "Date": "2026-12-31",
+  "Reason": "The stage passes the error widget to setImageWidget with TRANSFER_OWNERSHIP.",
+  "Revision": "f1b481e1ea35213ea0ef98d8ba7a4020711018c2",
+  "Tool": "clazy",
+  "Check": "-Wclazy-ctor-missing-parent-argument",
+  "Log": "14-clazy.log",
+  "Requires": ["# Compiler: clazy version: 1.17"],
+  "Sites": {
     "src/core/gui/stages/FilterUiSequence.cpp:22": "(anonymous namespace)::ErrWidget should take QWidget parent argument in CTOR"
   }
 }
@@ -1350,15 +1461,13 @@ additional checks does not change the ownership or signal contracts below.
 {
   "Id": "qt-zone-menu-handler",
   "Status": "Accepted",
-  "Date": "2026-12-30",
+  "Date": "2026-12-31",
   "Reason": "The interaction chain manages the handler until it unlinks and schedules its own deletion. Its popup belongs to the view and a guarded pointer tracks earlier popup destruction.",
-  "Revision": "ec8137131a1d743c71f0ead77afea49ceaa10f10",
+  "Revision": "f1b481e1ea35213ea0ef98d8ba7a4020711018c2",
   "Tool": "clazy",
   "Check": "-Wclazy-ctor-missing-parent-argument",
   "Log": "14-clazy.log",
-  "Watch": [
-    "src/core/gui/zone_editing/ZoneContextMenuInteraction.cpp"
-  ],
+  "Watch": ["src/core/gui/zone_editing/ZoneContextMenuInteraction.cpp"],
   "Requires": ["# Compiler: clazy version: 1.17"],
   "Sites": {
     "src/core/gui/zone_editing/ZoneContextMenuInteraction.h:24": "ZoneContextMenuInteraction should take QObject parent argument in CTOR"
@@ -1372,9 +1481,9 @@ additional checks does not change the ownership or signal contracts below.
 {
   "Id": "copy-exceptions",
   "Status": "Accepted",
-  "Date": "2026-12-30",
+  "Date": "2026-12-31",
   "Reason": "These exceptions are thrown by value. Copies preserve the exception payload and callers catch the concrete type or a base by reference.",
-  "Revision": "ec8137131a1d743c71f0ead77afea49ceaa10f10",
+  "Revision": "f8662f2c967f8a6a3452575abe53142a71b07364",
   "Tool": "clazy",
   "Check": "-Wclazy-copyable-polymorphic",
   "Log": "14-clazy.log",
@@ -1382,7 +1491,7 @@ additional checks does not change the ownership or signal contracts below.
   "Sites": {
     "src/core/BackgroundTask.h:19": "Polymorphic class BackgroundTask::CancelledException is copyable. Potential slicing.",
     "src/core/base/ImageSizeLimit.h:67": "Polymorphic class OutputTooLargeError is copyable. Potential slicing.",
-    "src/core/tests/TestStageSequence.cpp:280": "Polymorphic class ProgressAbort is copyable. Potential slicing.",
+    "src/core/tests/TestStageSequence.cpp:283": "Polymorphic class ProgressAbort is copyable. Potential slicing.",
     "src/dewarping/DistortionModelBuilder.cpp:69": "Polymorphic class dewarping::DistortionModelBuilder::BadCurve is copyable. Potential slicing.",
     "src/foundation/TaskStatus.h:29": "Polymorphic class CancelToken::Cancelled is copyable. Potential slicing."
   }
@@ -1395,25 +1504,38 @@ additional checks does not change the ownership or signal contracts below.
 {
   "Id": "copy-property-clones",
   "Status": "Accepted",
-  "Date": "2026-12-30",
-  "Reason": "Property has no data members. Concrete clone methods copy the complete derived object through make_shared, including in the test properties.",
-  "Revision": "ec8137131a1d743c71f0ead77afea49ceaa10f10",
+  "Date": "2026-12-31",
+  "Reason": "Property has no data members. Concrete clone methods copy the complete derived object through make_shared.",
+  "Revision": "f1b481e1ea35213ea0ef98d8ba7a4020711018c2",
   "Tool": "clazy",
   "Check": "-Wclazy-copyable-polymorphic",
   "Log": "14-clazy.log",
-  "Watch": [
-    "src/core/filters/output/FillColorProperty.cpp",
-    "src/core/filters/output/PictureLayerProperty.cpp",
-    "src/core/filters/output/ZoneCategoryProperty.cpp"
-  ],
+  "Watch": ["src/core/filters/output/FillColorProperty.cpp", "src/core/filters/output/PictureLayerProperty.cpp", "src/core/filters/output/ZoneCategoryProperty.cpp"],
   "Requires": ["# Compiler: clazy version: 1.17"],
   "Sites": {
     "src/core/filters/output/FillColorProperty.h:19": "Polymorphic class output::FillColorProperty is copyable. Potential slicing.",
     "src/core/filters/output/PictureLayerProperty.h:17": "Polymorphic class output::PictureLayerProperty is copyable. Potential slicing.",
     "src/core/filters/output/ZoneCategoryProperty.h:17": "Polymorphic class output::ZoneCategoryProperty is copyable. Potential slicing.",
-    "src/foundation/Property.h:13": "Polymorphic class Property is copyable. Potential slicing.",
-    "src/foundation/tests/TestFoundationContainers.cpp:143": "Polymorphic class PropAlpha is copyable. Potential slicing.",
-    "src/foundation/tests/TestFoundationContainers.cpp:162": "Polymorphic class PropBeta is copyable. Potential slicing."
+    "src/foundation/Property.h:13": "Polymorphic class Property is copyable. Potential slicing."
+  }
+}
+~~~
+
+~~~json
+{
+  "Id": "copy-test-property-clones",
+  "Status": "Accepted",
+  "Date": "2026-12-31",
+  "Reason": "The test properties clone the complete derived object through make_shared. Their Property base has no data members.",
+  "Revision": "f8662f2c967f8a6a3452575abe53142a71b07364",
+  "Tool": "clazy",
+  "Check": "-Wclazy-copyable-polymorphic",
+  "Log": "14-clazy.log",
+  "Watch": ["src/foundation/Property.h"],
+  "Requires": ["# Compiler: clazy version: 1.17"],
+  "Sites": {
+    "src/foundation/tests/TestFoundationContainers.cpp:158": "Polymorphic class PropAlpha is copyable. Potential slicing.",
+    "src/foundation/tests/TestFoundationContainers.cpp:177": "Polymorphic class PropBeta is copyable. Potential slicing."
   }
 }
 ~~~
@@ -1445,18 +1567,16 @@ additional checks does not change the ownership or signal contracts below.
 {
   "Id": "copy-zone-values",
   "Status": "Accepted",
-  "Date": "2026-12-30",
+  "Date": "2026-12-31",
   "Reason": "These collections are values. PropertySet clones its properties and ZoneSet copies its zone sequence. Neither has a derived implementation in this tree.",
-  "Revision": "ec8137131a1d743c71f0ead77afea49ceaa10f10",
+  "Revision": "f1b481e1ea35213ea0ef98d8ba7a4020711018c2",
   "Tool": "clazy",
   "Check": "-Wclazy-copyable-polymorphic",
   "Log": "14-clazy.log",
-  "Watch": [
-    "src/foundation/PropertySet.cpp"
-  ],
+  "Watch": ["src/foundation/PropertySet.cpp"],
   "Requires": ["# Compiler: clazy version: 1.17"],
   "Sites": {
-    "src/core/zones/ZoneSet.h:17": "Polymorphic class ZoneSet is copyable. Potential slicing.",
+    "src/core/zones/ZoneSet.h:16": "Polymorphic class ZoneSet is copyable. Potential slicing.",
     "src/foundation/PropertySet.h:21": "Polymorphic class PropertySet is copyable. Potential slicing."
   }
 }
@@ -1488,9 +1608,9 @@ additional checks does not change the ownership or signal contracts below.
 {
   "Id": "copy-icon-engine",
   "Status": "Accepted",
-  "Date": "2026-12-30",
+  "Date": "2026-12-31",
   "Reason": "The Qt icon engine clone implementation constructs a copy of the complete concrete engine.",
-  "Revision": "ec8137131a1d743c71f0ead77afea49ceaa10f10",
+  "Revision": "f1b481e1ea35213ea0ef98d8ba7a4020711018c2",
   "Tool": "clazy",
   "Check": "-Wclazy-copyable-polymorphic",
   "Log": "14-clazy.log",
