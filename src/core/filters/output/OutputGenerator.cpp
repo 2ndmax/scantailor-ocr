@@ -269,10 +269,6 @@ OutputImage detail::Processor::processImpl(ZoneSet& pictureZones,
     return buildEmptyImage();
   }
 
-  m_initialOutsideBackgroundColor = BackgroundColorCalculator::calcDominantBackgroundColor(
-      m_images.colorOriginal ? m_images.inputOrigImage : m_images.inputGrayImage, m_geometry.outCropAreaInOriginalCs);
-  m_outsideBackgroundColor = m_initialOutsideBackgroundColor;
-
   if (m_options.dewarpingOptions.findsCurvesItself()
       || ((m_options.dewarpingOptions.dewarpingMode() == MANUAL) && distortionModel.isValid())) {
     return processWithDewarping(pictureZones, fillZones, distortionModel, depthPerception, autoPictureMask,
@@ -540,7 +536,7 @@ void detail::Processor::completeMixedBinarization(QImage& image,
   if (!m_renderParams.normalizeIlluminationColor()) {
     // Restore the original background color before unnormalizedImage(): illumination normalization
     // in either processing path may have overwritten m_outsideBackgroundColor in the meantime.
-    m_outsideBackgroundColor = m_initialOutsideBackgroundColor;
+    m_outsideBackgroundColor = initialOutsideBackgroundColor();
     image = unnormalizedImage();
     applyEnhancementFilters(image);
     m_inputs.status.throwIfCancelled();
@@ -670,7 +666,7 @@ QImage detail::Processor::colorText(const BinaryImage& text, const QImage& color
   }
   QImage segmented = segmentImage(text, colorImage);
   if (m_renderParams.posterize()) {
-    segmented = posterizeImage(segmented, m_outsideBackgroundColor);
+    segmented = posterizeImage(segmented, outsideBackgroundColor());
   }
   return segmented;
 }
@@ -751,6 +747,21 @@ void detail::Processor::applyPhotoAdjustments(QImage& image, const BinaryImage* 
   m_inputs.status.throwIfCancelled();
 }
 
+const QColor& detail::Processor::initialOutsideBackgroundColor() const {
+  if (!m_initialOutsideBackgroundColor) {
+    m_initialOutsideBackgroundColor = BackgroundColorCalculator::calcDominantBackgroundColor(
+        m_images.colorOriginal ? m_images.inputOrigImage : m_images.inputGrayImage, m_geometry.outCropAreaInOriginalCs);
+  }
+  return *m_initialOutsideBackgroundColor;
+}
+
+const QColor& detail::Processor::outsideBackgroundColor() const {
+  if (!m_outsideBackgroundColor) {
+    m_outsideBackgroundColor = initialOutsideBackgroundColor();
+  }
+  return *m_outsideBackgroundColor;
+}
+
 void detail::Processor::decideOutsideBackgroundColor() {
   // Both paths fill their margins before the image is inverted back for white-on-black pages.
   switch (m_options.colorParams.colorCommonOptions().getFillingColor()) {
@@ -776,17 +787,17 @@ QImage detail::Processor::transformToWorkingCs(bool normalize) const {
     if (m_images.colorOriginal) {
       assert(dst.format() == QImage::Format_Indexed8);
       QImage colorImg = transform(m_images.inputOrigImage, m_inputs.xform.transform(), m_geometry.workingBoundingRect,
-                                  OutsidePixels::assumeColor(m_outsideBackgroundColor));
+                                  OutsidePixels::assumeColor(outsideBackgroundColor()));
       adjustBrightnessGrayscale(colorImg, dst);
       dst = colorImg;
     }
   } else {
     if (!m_images.colorOriginal) {
       dst = transformToGray(m_images.inputGrayImage, m_inputs.xform.transform(), m_geometry.workingBoundingRect,
-                            OutsidePixels::assumeColor(m_outsideBackgroundColor));
+                            OutsidePixels::assumeColor(outsideBackgroundColor()));
     } else {
       dst = transform(m_images.inputOrigImage, m_inputs.xform.transform(), m_geometry.workingBoundingRect,
-                      OutsidePixels::assumeColor(m_outsideBackgroundColor));
+                      OutsidePixels::assumeColor(outsideBackgroundColor()));
     }
   }
   m_inputs.status.throwIfCancelled();

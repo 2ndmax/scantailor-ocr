@@ -40,7 +40,7 @@ OutputImage detail::Processor::processWithoutDewarping(ZoneSet& pictureZones,
   // Skip the normalized background estimate when nothing after this point can read it:
   // - binary output only reads it for posterized color segmentation (colorText -> posterizeImage);
   // - mixed output with binarization and without color normalization restores
-  //   m_initialOutsideBackgroundColor in completeMixedBinarization() before reading it.
+  //   initialOutsideBackgroundColor() in completeMixedBinarization() before reading it.
   const bool normalizedBackgroundUnused
       = (m_renderParams.binaryOutput() && !(m_renderParams.needColorSegmentation() && m_renderParams.posterize()))
         || (m_renderParams.mixedOutput() && m_renderParams.needBinarization()
@@ -131,8 +131,8 @@ OutputImage detail::Processor::processWithoutDewarping(ZoneSet& pictureZones,
 
   decideOutsideBackgroundColor();
 
-  detail::fillMarginsInPlace(maybeNormalized, m_geometry.contentAreaInWorkingCs, m_outsideBackgroundColor);
-  dst.fill(m_outsideBackgroundColor);
+  detail::fillMarginsInPlace(maybeNormalized, m_geometry.contentAreaInWorkingCs, outsideBackgroundColor());
+  dst.fill(outsideBackgroundColor());
 
   drawOver(dst, m_geometry.croppedContentRect, maybeNormalized, m_geometry.contentRectInWorkingCs);
   maybeNormalized = QImage();

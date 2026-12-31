@@ -17,6 +17,7 @@
 #include <QSize>
 #include <QTransform>
 #include <functional>
+#include <optional>
 
 #include "ImageTransformation.h"
 #include "OutputGenerator.h"
@@ -238,6 +239,10 @@ class Processor {
 
   void decideOutsideBackgroundColor();
 
+  const QColor& initialOutsideBackgroundColor() const;
+
+  const QColor& outsideBackgroundColor() const;
+
   DistortionModel buildAutoDistortionModel(const GrayImage& warpedGrayOutput, const QTransform& toOriginal);
 
   DistortionModel buildTrapezoidDistortionModel(const GrayImage& warpedGrayOutput, const QTransform& toOriginal);
@@ -261,8 +266,8 @@ class Processor {
 
   InputImages m_images;
 
-  QColor m_outsideBackgroundColor;
-  QColor m_initialOutsideBackgroundColor;
+  mutable std::optional<QColor> m_outsideBackgroundColor;
+  mutable std::optional<QColor> m_initialOutsideBackgroundColor;
 };
 }  // namespace detail
 }  // namespace output

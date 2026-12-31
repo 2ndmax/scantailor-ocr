@@ -58,7 +58,7 @@ OutputImage detail::Processor::processWithDewarping(ZoneSet& pictureZones,
   if (!m_renderParams.normalizeIllumination()) {
     warpedGrayOutput
         = transformToGray(m_images.inputGrayImage, m_inputs.xform.transform(), m_geometry.workingBoundingRect,
-                          OutsidePixels::assumeWeakColor(m_outsideBackgroundColor));
+                          OutsidePixels::assumeWeakColor(outsideBackgroundColor()));
   } else {
     warpedGrayOutput = normalizeIlluminationGray(m_images.inputGrayImage, m_geometry.preCropAreaInOriginalCs,
                                                  m_inputs.xform.transform(), m_geometry.workingBoundingRect);
@@ -76,7 +76,7 @@ OutputImage detail::Processor::processWithDewarping(ZoneSet& pictureZones,
     normalizedOriginal = (m_images.colorOriginal) ? m_images.inputOrigImage : m_images.inputGrayImage;
   } else {
     GrayImage normalizedGray = transformToGray(warpedGrayOutput, workingToOrig, m_images.inputOrigImage.rect(),
-                                               OutsidePixels::assumeWeakColor(m_outsideBackgroundColor));
+                                               OutsidePixels::assumeWeakColor(outsideBackgroundColor()));
     if (!m_images.colorOriginal) {
       normalizedOriginal = normalizedGray;
     } else {
@@ -132,7 +132,7 @@ OutputImage detail::Processor::processWithDewarping(ZoneSet& pictureZones,
     // A stored width correction comes from an earlier run; it is measured anew below.
     distortionModel.setWidthCorrection(WidthCorrection());
     dewarped = dewarp(QTransform(), normalizedOriginal, m_inputs.xform.transform(), distortionModel, depthPerception,
-                      m_outsideBackgroundColor);
+                      outsideBackgroundColor());
     // A page reported as not dewarped stays as it is, also in its width.
     if (m_options.dewarpingOptions.evenOutLetterWidths() && !m_options.dewarpingOptions.noModelFound()) {
       evenOutLetterWidths(distortionModel, depthPerception, normalizedOriginal, dewarped);
@@ -149,14 +149,14 @@ OutputImage detail::Processor::processWithDewarping(ZoneSet& pictureZones,
     m_options.dewarpingOptions.setPostDeskewAngle(.0);
 
     dewarped = dewarp(QTransform(), normalizedOriginal, m_inputs.xform.transform(), distortionModel, depthPerception,
-                      m_outsideBackgroundColor);
+                      outsideBackgroundColor());
   }
   normalizedOriginal = QImage();  // Save memory.
   if (m_inputs.page.onDewarping) {
     m_inputs.page.onDewarping(m_options.dewarpingOptions.getPostDeskewAngle(),
                               m_options.dewarpingOptions.noModelFound());
   }
-  detail::applyAffineTransform(dewarped, rotateXform, m_outsideBackgroundColor);
+  detail::applyAffineTransform(dewarped, rotateXform, outsideBackgroundColor());
   // As without dewarping, the filters work on the page in output resolution.
   applyEnhancementFilters(dewarped);
   if (m_inputs.dbg) {
@@ -219,8 +219,8 @@ OutputImage detail::Processor::processWithDewarping(ZoneSet& pictureZones,
       completeMixedBinarization(dewarped, dewarpedBwContent, dewarpedBwMask, m_inputs.outRect, specklesImage, [&] {
         QImage out
             = dewarp(QTransform(), m_images.colorOriginal ? m_images.inputOrigImage : QImage(m_images.inputGrayImage),
-                     m_inputs.xform.transform(), distortionModel, depthPerception, m_outsideBackgroundColor);
-        detail::applyAffineTransform(out, rotateXform, m_outsideBackgroundColor);
+                     m_inputs.xform.transform(), distortionModel, depthPerception, outsideBackgroundColor());
+        detail::applyAffineTransform(out, rotateXform, outsideBackgroundColor());
         return out;
       });
     }
@@ -229,7 +229,7 @@ OutputImage detail::Processor::processWithDewarping(ZoneSet& pictureZones,
   applyPhotoAdjustments(dewarped, m_renderParams.mixedOutput() ? &dewarpedBwMask : nullptr);
 
   decideOutsideBackgroundColor();
-  detail::fillMarginsInPlace(dewarped, dewarpingContentAreaMask, m_outsideBackgroundColor);
+  detail::fillMarginsInPlace(dewarped, dewarpingContentAreaMask, outsideBackgroundColor());
 
   return finalizeNonBinaryOutput(dewarped, m_renderParams.originalBackground() ? &dewarpedBwContent : nullptr,
                                  dewarpedBwMask, fillZones, origToOutput);
@@ -340,7 +340,7 @@ void detail::Processor::evenOutLetterWidths(DistortionModel& distortionModel,
 
   distortionModel.setWidthCorrection(correction);
   dewarped = dewarp(QTransform(), src, m_inputs.xform.transform(), distortionModel, depthPerception,
-                    m_outsideBackgroundColor);
+                    outsideBackgroundColor());
 }
 
 double detail::Processor::findSkew(const QImage& image) const {
