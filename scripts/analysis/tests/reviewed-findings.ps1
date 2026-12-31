@@ -44,6 +44,15 @@ try {
     $rule.Status = 'Accepted'
     Write-Rule
     Check-Report $lines 'Accepted'
+
+    # A missing second log must reopen only the decision that requires both.
+    $partial = $rule | ConvertTo-Json | ConvertFrom-Json
+    $partial.Id = 'two-logs'
+    $partial.Log = @('08-ubsan-tests.log', '08-ubsan-tools.log')
+    $partial.Sites = @{'src/probe.cpp:2' = $rule.Sites['src/probe.cpp:1']}
+    Add-Content "$analysis\reviewed-findings.md" @('~~~json', ($partial | ConvertTo-Json), '~~~')
+    Check-Report $lines 'Accepted'
+    Write-Rule
     Check-Report ($lines -replace 'Compiler: test','Compiler: changed') 'Review'
     Check-Report ($lines -replace 'library test','library changed') 'Review'
     Check-Report ($lines -replace '0xabc with','0xabc changed with') 'Review' ($msg.Replace('0x123','0xabc changed'))

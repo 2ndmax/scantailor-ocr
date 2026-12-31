@@ -26,7 +26,10 @@ function Get-ReviewIndex([string]$Catalog, [string]$LogDir, [string]$Repo) {
             !$rule.Tool -or !$rule.Check -or !$rule.Requires -or !$rule.Sites -or
             !$rule.Log -or $rule.Log -notmatch '^\d\d-[\w-]+\.log$') { throw "Invalid or duplicate review in $Catalog ($($rule.Id))" }
         $ids[$rule.Id] = $true
-        $revisions = foreach ($name in $rule.Log) {
+        # A labeled continue can leak earlier pipeline output from a foreach
+        # assignment into the function result. Return only the review index.
+        $revisions = [System.Collections.Generic.List[string]]::new()
+        foreach ($name in $rule.Log) {
             if (!$evidence.ContainsKey($name)) {
                 $log = Join-Path $LogDir $name
                 if (!(Test-Path -LiteralPath $log)) { continue rules }
@@ -39,7 +42,7 @@ function Get-ReviewIndex([string]$Catalog, [string]$LogDir, [string]$Repo) {
             foreach ($required in $rule.Requires) {
                 if ($evidence[$name].Lines -cnotcontains $required) { continue rules }
             }
-            $evidence[$name].Revision
+            $revisions.Add($evidence[$name].Revision)
         }
         # Compare both the analyzed revision and today's files. Missing history
         # (e.g. a shallow checkout) must never turn a new finding into a known one.
