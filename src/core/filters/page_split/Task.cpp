@@ -59,19 +59,16 @@ FilterResultPtr process(const TaskStatus& status,
                     record.combinedLayoutType());
 
   while (true) {
-    const Params* const params = record.params();
-
     const auto stored = Utils::resolveStoredLayout(record, deps, data.xform());
-    if (stored.layout && !stored.updateLayoutType) {
-      if (!params->dependencies().hasPreCropArea()) {
-        recordPreCropArea(*settings, pageInfo.imageId(), *params, deps.preCropArea());
-      }
-      break;
-    }
-
     PageLayout newLayout;
     AutoManualMode splitLineMode = MODE_AUTO;
-    if (stored.layout) {
+    if (const Params* params = record.params(); params && stored.layout) {
+      if (!stored.updateLayoutType) {
+        if (!params->dependencies().hasPreCropArea()) {
+          recordPreCropArea(*settings, pageInfo.imageId(), *params, deps.preCropArea());
+        }
+        break;
+      }
       newLayout = *stored.layout;
       splitLineMode = params->splitLineMode();
     } else {

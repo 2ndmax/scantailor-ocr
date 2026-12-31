@@ -15,6 +15,7 @@
 #include <filters/page_split/Settings.h>
 #include <filters/page_split/SpineLineFinder.h>
 #include <filters/page_split/SplitDetectionMethod.h>
+#include <filters/page_split/Utils.h>
 
 #include <QDomDocument>
 #include <QImage>
@@ -130,6 +131,22 @@ double splitX(const PageLayout& layout) {
 }  // namespace
 
 BOOST_AUTO_TEST_SUITE(SplitDetectionTestSuite)
+
+BOOST_AUTO_TEST_CASE(layout_type_without_parameters_requires_detection) {
+  Settings settings;
+  const ImageId id("split.tif");
+  Settings::UpdateAction update;
+  update.setLayoutType(TWO_PAGES);
+  settings.updatePage(id, update);
+  const auto record = settings.getPageRecord(id);
+  BOOST_REQUIRE(!record.params());
+  const QSize size(600, 400);
+  const ImageTransformation xform(QRectF(QPointF(), size), Dpi(300, 300));
+  const Dependencies deps(size, xform.preRotation(), xform.origPreCropArea(), record.combinedLayoutType());
+  const auto stored = page_split::Utils::resolveStoredLayout(record, deps, xform);
+  BOOST_CHECK(!stored.layout);
+  BOOST_CHECK(!stored.updateLayoutType);
+}
 
 BOOST_AUTO_TEST_CASE(test_split_update_conflicts_and_explicit_clears) {
   Settings settings;
