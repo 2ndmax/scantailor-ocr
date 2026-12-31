@@ -595,8 +595,9 @@ BOOST_AUTO_TEST_CASE(report_files_respect_protected_output_subfolders) {
   QTextStream outStream(&out);
   QTextStream errStream(&err);
   const QDir output(dir.filePath("input/out"));
-  for (const QString& subdir : QStringList{"cache", "cache/nested", "cache/automask", "cache/speckles", "foreground",
-                                           "background", "original_background"}) {
+  const QStringList protectedDirectories{"cache",      "cache/nested", "cache/automask",     "cache/speckles",
+                                         "foreground", "background",   "original_background"};
+  for (const QString& subdir : protectedDirectories) {
     BOOST_TEST_CONTEXT(subdir.toStdString()) {
       BOOST_REQUIRE(output.mkpath(subdir));
       opts.reportFile = output.filePath(subdir + "/report.json");
@@ -607,7 +608,8 @@ BOOST_AUTO_TEST_CASE(report_files_respect_protected_output_subfolders) {
   }
 
   BOOST_REQUIRE(output.mkpath("cache-reports"));
-  for (const QString& name : QStringList{"report.json", "cache-reports/report.json"}) {
+  const QStringList allowedReports{"report.json", "cache-reports/report.json"};
+  for (const QString& name : allowedReports) {
     opts.reportFile = output.filePath(name);
     BOOST_REQUIRE_EQUAL(CommandLineRun::exportOnly(opts, outStream, errStream, cancel), CommandLineRun::SUCCESS);
     BOOST_CHECK(!readJsonFile(*opts.reportFile).isEmpty());
