@@ -7,6 +7,7 @@
 #include <ImageTransformation.h>
 #include <NullTaskStatus.h>
 #include <PageId.h>
+#include <TaskStatus.h>
 #include <filters/deskew/Dependencies.h>
 #include <filters/deskew/Params.h>
 #include <filters/deskew/Settings.h>
@@ -149,6 +150,51 @@ BOOST_AUTO_TEST_CASE(valid_image_area_preserves_manual_deskew_when_measured_agai
   BOOST_CHECK(params->mode() == MODE_MANUAL);
   BOOST_CHECK_CLOSE(params->deskewAngle(), 2.75, 1e-9);
   BOOST_CHECK(params->obliqueMode() == MODE_AUTO);
+}
+
+BOOST_AUTO_TEST_CASE(cancelled_measurement_preserves_pending_auto_oblique) {
+  struct CancelOnNthCheck : TaskStatus {
+    explicit CancelOnNthCheck(const int cancelAt) : m_cancelAt(cancelAt) {}
+    void cancel() override {}
+    bool isCancelled() const override { return m_checks >= m_cancelAt; }
+    void throwIfCancelled() const override {
+      if (++m_checks >= m_cancelAt) {
+        throw CancelToken::Cancelled();
+      }
+    }
+    int m_cancelAt;
+    mutable int m_checks = 0;
+  };
+
+  auto settings = std::make_shared<Settings>();
+  settings->setPageParams(PAGE, outdatedParams(MODE_MANUAL));
+  settings->setPendingAutoOblique(PAGE, true);
+
+  FilterData data(textPage(DPM_300, DPM_300));
+  const Options opts{false, false, DETECT_CONTENT};
+  // Call 1: entry of deskew::process(); call 2: before takePendingAutoOblique(); call 3: inside cleanup().
+  const CancelOnNthCheck status(3);
+  BOOST_CHECK_THROW(process(status, data, PAGE, settings, std::make_shared<ImageSettings>(), opts, nullptr,
+                            StepMode::BATCH_END, false),
+                    CancelToken::Cancelled);
+  BOOST_CHECK(settings->takePendingAutoOblique(PAGE) == std::optional<bool>(true));
+
+  // Successful measurement consumes the pending request.
+  settings->setPendingAutoOblique(PAGE, true);
+  const std::unique_ptr<Params> measured(runTask(settings, FilterData(textPage(DPM_300, DPM_300)), false));
+  BOOST_REQUIRE(measured);
+  BOOST_CHECK(measured->obliqueMode() == MODE_AUTO);
+  BOOST_CHECK(!settings->pendingAutoOblique(PAGE).has_value());
+
+  // Consuming an obsolete generation must not drop a newer pending edit.
+  settings->setPendingAutoOblique(PAGE, true);
+  const auto firstPending = settings->pendingAutoOblique(PAGE);
+  BOOST_REQUIRE(firstPending.has_value());
+  settings->setPendingAutoOblique(PAGE, false);
+  settings->consumePendingAutoOblique(PAGE, firstPending->generation);
+  const auto newerPending = settings->pendingAutoOblique(PAGE);
+  BOOST_REQUIRE(newerPending.has_value());
+  BOOST_CHECK(!newerPending->enabled);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

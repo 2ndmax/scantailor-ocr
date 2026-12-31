@@ -4,6 +4,7 @@
 #ifndef SCANTAILOR_DESKEW_SETTINGS_H_
 #define SCANTAILOR_DESKEW_SETTINGS_H_
 
+#include <cstdint>
 #include <optional>
 #include <unordered_map>
 
@@ -30,12 +31,22 @@ class Settings : public core::PageSettings<Params> {
 
   void performRelinking(const AbstractRelinker& relinker);
 
+  struct PendingAutoOblique {
+    bool enabled = false;
+    uint64_t generation = 0;
+  };
+
   void setPendingAutoOblique(const PageId& pageId, bool enabled);
+
+  std::optional<PendingAutoOblique> pendingAutoOblique(const PageId& pageId) const;
+
+  void consumePendingAutoOblique(const PageId& pageId, uint64_t generation);
 
   std::optional<bool> takePendingAutoOblique(const PageId& pageId);
 
  private:
-  std::unordered_map<PageId, bool> m_pendingAutoOblique;
+  std::unordered_map<PageId, PendingAutoOblique> m_pendingAutoOblique;
+  uint64_t m_nextPendingGeneration = 1;
 };
 }  // namespace deskew
 #endif  // ifndef SCANTAILOR_DESKEW_SETTINGS_H_

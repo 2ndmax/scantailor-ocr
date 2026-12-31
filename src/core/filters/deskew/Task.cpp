@@ -100,6 +100,7 @@ FilterResultPtr process(const TaskStatus& status,
 
   const bool measure = !previous || previous->needsRemeasure(deps);
   Params current(0, 0, deps, MODE_AUTO, MODE_MANUAL, options.defaultDetection);
+  std::optional<Settings::PendingAutoOblique> pendingAutoOblique;
   if (!measure) {
     current = *previous;
     current.setDependencies(deps);
@@ -109,9 +110,11 @@ FilterResultPtr process(const TaskStatus& status,
 
     status.throwIfCancelled();
 
+    // Peek rather than consume so cancellation or an exception before committing preserves the request.
+    pendingAutoOblique = settings->pendingAutoOblique(pageId);
     // A pending page edit takes priority over the stored mode and the project default.
-    const bool autoOblique = settings->takePendingAutoOblique(pageId).value_or(previous ? previous->autoOblique()
-                                                                                        : options.autoObliqueByDefault);
+    const bool autoOblique = pendingAutoOblique ? pendingAutoOblique->enabled
+                                                : (previous ? previous->autoOblique() : options.autoObliqueByDefault);
     current.setObliqueMode(autoOblique ? MODE_AUTO : MODE_MANUAL);
     // Keep manual angles even for an empty crop. Unmeasurable automatic angles stay at zero.
     if (previous) {
@@ -159,6 +162,9 @@ FilterResultPtr process(const TaskStatus& status,
   }
 
   settings->setPageParams(pageId, current);
+  if (pendingAutoOblique) {
+    settings->consumePendingAutoOblique(pageId, pendingAutoOblique->generation);
+  }
   if (measure) {
     status.throwIfCancelled();
   }

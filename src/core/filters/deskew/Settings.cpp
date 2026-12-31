@@ -26,7 +26,24 @@ void Settings::performRelinking(const AbstractRelinker& relinker) {
 
 void Settings::setPendingAutoOblique(const PageId& pageId, const bool enabled) {
   QMutexLocker locker(&m_mutex);
-  CoreUtils::mapSetValue(m_pendingAutoOblique, pageId, enabled);
+  CoreUtils::mapSetValue(m_pendingAutoOblique, pageId, PendingAutoOblique{enabled, m_nextPendingGeneration++});
+}
+
+std::optional<Settings::PendingAutoOblique> Settings::pendingAutoOblique(const PageId& pageId) const {
+  QMutexLocker locker(&m_mutex);
+  const auto it = m_pendingAutoOblique.find(pageId);
+  if (it == m_pendingAutoOblique.end()) {
+    return std::nullopt;
+  }
+  return it->second;
+}
+
+void Settings::consumePendingAutoOblique(const PageId& pageId, const uint64_t generation) {
+  QMutexLocker locker(&m_mutex);
+  const auto it = m_pendingAutoOblique.find(pageId);
+  if ((it != m_pendingAutoOblique.end()) && (it->second.generation == generation)) {
+    m_pendingAutoOblique.erase(it);
+  }
 }
 
 std::optional<bool> Settings::takePendingAutoOblique(const PageId& pageId) {
@@ -35,7 +52,7 @@ std::optional<bool> Settings::takePendingAutoOblique(const PageId& pageId) {
   if (it == m_pendingAutoOblique.end()) {
     return std::nullopt;
   }
-  const bool value = it->second;
+  const bool value = it->second.enabled;
   m_pendingAutoOblique.erase(it);
   return value;
 }
