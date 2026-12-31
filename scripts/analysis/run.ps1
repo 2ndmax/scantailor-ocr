@@ -86,39 +86,39 @@ $entries = @(
        Title = 'EDG C++ front end (uses MSVC analyze build)'
        Script = "$PSScriptRoot\windows\edg.ps1"; Log = '04-edg.log'
        Ready = { Test-EdgReady }; SupportsSkipBuild = $false }
-    @{ Id = 'msvc-cxx20'; Group = 'Static analysis (Windows)'; Indent = 0
-       Title = 'MSVC C++20 (/W4)'
-       Script = "$PSScriptRoot\windows\msvc-cxx20.ps1"; Log = '05-msvc-cxx20.log'
-       Ready = { [bool]$Vs }; SupportsSkipBuild = $false }
     @{ Id = 'msvc-zc-preprocessor'; Group = 'Static analysis (Windows)'; Indent = 0
        Title = 'MSVC /Zc:preprocessor (/W4)'
-       Script = "$PSScriptRoot\windows\msvc-zc-preprocessor.ps1"; Log = '06-msvc-zc-preprocessor.log'
+       Script = "$PSScriptRoot\windows\msvc-zc-preprocessor.ps1"; Log = '05-msvc-zc-preprocessor.log'
        Ready = { [bool]$Vs }; SupportsSkipBuild = $false }
     @{ Id = 'clang-cl'; Group = 'Static analysis (Windows)'; Indent = 0
        Title = 'clang-cl (/W4)'
-       Script = "$PSScriptRoot\windows\clang-cl.ps1"; Log = '07-clang-cl.log'
+       Script = "$PSScriptRoot\windows\clang-cl.ps1"; Log = '06-clang-cl.log'
        Ready = { Test-ClangClReady }; SupportsSkipBuild = $false }
 
     @{ Id = 'sanitizers'; Group = 'Runtime & fuzzing (Windows)'; Indent = 0
        Title = 'clang-cl UBSan + ASan (tests)'
-       Script = "$PSScriptRoot\windows\sanitizers.ps1"; Log = '08-ubsan-tests.log'; BuildLog = '08-ubsan-build.log'
+       Script = "$PSScriptRoot\windows\sanitizers.ps1"; Log = '07-ubsan-tests.log'; BuildLog = '07-ubsan-build.log'
        Ready = { Test-SanitizersReady }; SupportsSkipBuild = $true }
     @{ Id = 'fuzz'; Group = 'Runtime & fuzzing (Windows)'; Indent = 0
        Title = 'MSVC libFuzzer + ASan'
-       Script = "$PSScriptRoot\windows\fuzz.ps1"; Log = '09-fuzz.log'; BuildLog = '09-fuzz-build.log'
+       Script = "$PSScriptRoot\windows\fuzz.ps1"; Log = '08-fuzz.log'; BuildLog = '08-fuzz-build.log'
        Ready = { Test-FuzzerReady }; SupportsSkipBuild = $false }
     @{ Id = 'appverifier'; Group = 'Runtime & fuzzing (Windows)'; Indent = 0
        Title = 'Application Verifier (admin)'
-       Script = "$PSScriptRoot\windows\appverifier.ps1"; Log = '10-appverif-tests.log'; BuildLog = '10-appverif-build.log'
+       Script = "$PSScriptRoot\windows\appverifier.ps1"; Log = '09-appverif-tests.log'; BuildLog = '09-appverif-build.log'
        Ready = { [bool]((Find-AppVerif) -and (Find-Cdb)) }; SupportsSkipBuild = $true }
     @{ Id = 'mcp'; Group = 'Runtime & fuzzing (Windows)'; Indent = 0
        Title = 'Python MCP server (ruff + pytest against CLI)'
-       Script = "$PSScriptRoot\windows\mcp.ps1"; Log = '11-mcp.log'
+       Script = "$PSScriptRoot\windows\mcp.ps1"; Log = '10-mcp.log'
        Ready = { Test-McpAnalysisReady }; SupportsSkipBuild = $false }
 
     @{ Id = 'gcc'; Group = 'Linux / WSL analysis'; Indent = 0
-       Title = 'GCC warnings, UBSan + ASan + LSan + _GLIBCXX_ASSERTIONS'
-       Script = "$PSScriptRoot\wsl\gcc.ps1"; Log = '12-gcc-tests.log'; BuildLog = '12-gcc-warnings.log'
+       Title = 'GCC warnings, UBSan + ASan + LSan + assertions'
+       Script = "$PSScriptRoot\wsl\gcc.ps1"; Log = '11-gcc-tests.log'; BuildLog = '11-gcc-warnings.log'
+       Ready = { Test-UbuntuPackages }; SupportsSkipBuild = $true }
+    @{ Id = 'assertions'; Group = 'Linux / WSL analysis'; Indent = 0
+       Title = 'GCC optimized build & tests with assertions'
+       Script = "$PSScriptRoot\wsl\assertions.ps1"; Log = '12-assertions-tests.log'; BuildLog = '12-assertions-build.log'
        Ready = { Test-UbuntuPackages }; SupportsSkipBuild = $true }
     @{ Id = 'tsan'; Group = 'Linux / WSL analysis'; Indent = 0
        Title = 'ThreadSanitizer (data races & deadlocks)'
@@ -138,20 +138,16 @@ $entries = @(
        Title = 'Clang/LLVM code coverage (text + HTML report)'
        Script = "$PSScriptRoot\wsl\coverage.ps1"; Log = '16-coverage.log'; BuildLog = '16-coverage-build.log'
        Ready = { (Test-UbuntuPackages) -and (Test-UbuntuCoveragePackages) }; SupportsSkipBuild = $true }
-    @{ Id = 'assertions'; Group = 'Linux / WSL analysis'; Indent = 0
-       Title = 'GCC: optimized build and tests with C/C++ assertions enabled'
-       Script = "$PSScriptRoot\wsl\assertions.ps1"; Log = '17-assertions-tests.log'; BuildLog = '17-assertions-build.log'
-       Ready = { Test-UbuntuPackages }; SupportsSkipBuild = $true }
 )
 
 $byId = @{}
 foreach ($e in $entries) { $byId[$e.Id] = $e }
 
 $groups = @{
-    'windows-static'  = @('msvc-analyze', 'clang-tidy', 'cppcheck', 'edg', 'msvc-cxx20', 'msvc-zc-preprocessor', 'clang-cl')
+    'windows-static'  = @('msvc-analyze', 'clang-tidy', 'cppcheck', 'edg', 'msvc-zc-preprocessor', 'clang-cl')
     'windows-runtime' = @('sanitizers', 'fuzz', 'appverifier', 'mcp')
-    'windows'         = @('msvc-analyze', 'clang-tidy', 'cppcheck', 'edg', 'msvc-cxx20', 'msvc-zc-preprocessor', 'clang-cl', 'sanitizers', 'fuzz', 'appverifier', 'mcp')
-    'wsl'             = @('gcc', 'tsan', 'clazy', 'valgrind', 'coverage', 'assertions')
+    'windows'         = @('msvc-analyze', 'clang-tidy', 'cppcheck', 'edg', 'msvc-zc-preprocessor', 'clang-cl', 'sanitizers', 'fuzz', 'appverifier', 'mcp')
+    'wsl'             = @('gcc', 'assertions', 'tsan', 'clazy', 'valgrind', 'coverage')
     'all'             = @($entries | ForEach-Object { $_.Id })
 }
 
@@ -339,7 +335,7 @@ function Invoke-MenuBatch([string[]]$Ids) {
             $description += " - $($entry.Preview[[int]$extended])"
         } elseif ($id -eq 'fuzz') {
             Write-Host "`n$description" -ForegroundColor Cyan
-            $fuzzDir = Join-Path $OutDir '09-fuzz'
+            $fuzzDir = Join-Path $OutDir '08-fuzz'
             $numbers = @(Read-Targets)
             if (!$numbers.Count) { Write-Host 'Batch cancelled.'; return }
             $settings.Only = @($numbers | ForEach-Object { $targets[$_ - 1].Name })
@@ -363,6 +359,7 @@ function Invoke-MenuBatch([string[]]$Ids) {
 . "$PSScriptRoot\support\fuzz-options.ps1"
 $fuzzChoices = @('All targets') + @($targets | ForEach-Object { $_.Name -replace '^fuzz_', '' -replace '_', ' ' })
 $durations = @($minuteChoices | ForEach-Object { "$_ min" }) + 'Other (1-1440 min)'
+$labelWidth = [math]::Max(52, ($entries | ForEach-Object { ($_.Indent * 2) + $_.Title.Length } | Measure-Object -Maximum).Maximum + 2)
 while ($true) {
     Write-Host ''
     Write-Host 'ScanTailor OCR - Code Analysis' -ForegroundColor Cyan
@@ -379,7 +376,7 @@ while ($true) {
         $pad = '  ' * $e.Indent
         $state = if (& $e.Ready) { 'ready' } else { 'missing' }
         $last = Get-LastRunText $e
-        $label = ("{0}{1}" -f $pad, $e.Title).PadRight(52)
+        $label = ("{0}{1}" -f $pad, $e.Title).PadRight($labelWidth)
         $color = if ($state -eq 'ready') { 'Gray' } else { 'DarkYellow' }
         Write-Host ("  {0:00}  {1} [{2,-7}]  {3}" -f ($i + 1), $label, $state, $last) -ForegroundColor $color
         if ($e.Preview) { Write-MenuPreview $e.Preview }
@@ -390,12 +387,12 @@ while ($true) {
     }
     Write-Host ''
     Write-Host '  Groups & actions' -ForegroundColor DarkCyan
-    Write-Host '   W  Run all ready Windows static checks (01-07)'
-    Write-Host '   L  Run all ready WSL checks (12-17)'
+    Write-Host '   W  Run all ready Windows static checks (01-06)'
+    Write-Host '   L  Run all ready WSL checks (11-16)'
     Write-Host '   M  Merge findings into findings.md & findings.csv'
     Write-Host '   Q  Quit'
     Write-Host ''
-    $typed = (Read-Host 'Choice (e.g. 11, 12,13, W, L, M, Q)').Trim()
+    $typed = (Read-Host 'Choice (e.g. 11, 11,12, W, L, M, Q)').Trim()
     if ($typed -match '^[qQ]$') { exit 0 }
     if ($typed -match '^[mM]$') {
         [void](Invoke-SelectedRuns @() -RunMerge)

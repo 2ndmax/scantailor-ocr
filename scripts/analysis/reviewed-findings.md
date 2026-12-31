@@ -40,7 +40,7 @@ Each generated dialog watches its own UI file so unrelated edits stay local.
   "Revision": "f1b481e1ea35213ea0ef98d8ba7a4020711018c2",
   "Tool": "UBSan",
   "Check": "insufficient-object-size",
-  "Log": "08-ubsan-tests.log",
+  "Log": "07-ubsan-tests.log",
   "Watch": ["src/app/FixDpiDialog.ui"],
   "Requires": ["# Compiler: clang version 22.1.3 (https://github.com/llvm/llvm-project e9846648fd6183ee6d8cbdb4502213fcf902a211)", "# Sanitizer flags (CFLAGS/CXXFLAGS env): -fsanitize=address,undefined -fsanitize-recover=address", "Config: Using QtTest library 6.12.1, Qt 6.12.1 (x86_64-little_endian-llp64 shared (dynamic) release build; by MSVC 2026), windows 11"],
   "Prefix": "member call on address <address> with insufficient space for an object of type 'QNonConstOverload",
@@ -59,7 +59,7 @@ Each generated dialog watches its own UI file so unrelated edits stay local.
   "Revision": "f1b481e1ea35213ea0ef98d8ba7a4020711018c2",
   "Tool": "UBSan",
   "Check": "insufficient-object-size",
-  "Log": "08-ubsan-tests.log",
+  "Log": "07-ubsan-tests.log",
   "Watch": ["src/app/MainWindow.h", "src/core/gui/FilterOptionsWidget.h"],
   "Requires": ["# Compiler: clang version 22.1.3 (https://github.com/llvm/llvm-project e9846648fd6183ee6d8cbdb4502213fcf902a211)", "# Sanitizer flags (CFLAGS/CXXFLAGS env): -fsanitize=address,undefined -fsanitize-recover=address", "Config: Using QtTest library 6.12.1, Qt 6.12.1 (x86_64-little_endian-llp64 shared (dynamic) release build; by MSVC 2026), windows 11"],
   "Prefix": "member call on address <address> with insufficient space for an object of type 'QNonConstOverload",
@@ -82,7 +82,7 @@ Each generated dialog watches its own UI file so unrelated edits stay local.
   "Revision": "f1b481e1ea35213ea0ef98d8ba7a4020711018c2",
   "Tool": "UBSan",
   "Check": "insufficient-object-size",
-  "Log": "08-ubsan-tests.log",
+  "Log": "07-ubsan-tests.log",
   "Watch": ["src/app/OutOfMemoryDialog.ui"],
   "Requires": ["# Compiler: clang version 22.1.3 (https://github.com/llvm/llvm-project e9846648fd6183ee6d8cbdb4502213fcf902a211)", "# Sanitizer flags (CFLAGS/CXXFLAGS env): -fsanitize=address,undefined -fsanitize-recover=address", "Config: Using QtTest library 6.12.1, Qt 6.12.1 (x86_64-little_endian-llp64 shared (dynamic) release build; by MSVC 2026), windows 11"],
   "Prefix": "member call on address <address> with insufficient space for an object of type 'QNonConstOverload",
@@ -101,7 +101,7 @@ Each generated dialog watches its own UI file so unrelated edits stay local.
   "Revision": "f1b481e1ea35213ea0ef98d8ba7a4020711018c2",
   "Tool": "UBSan",
   "Check": "insufficient-object-size",
-  "Log": "08-ubsan-tests.log",
+  "Log": "07-ubsan-tests.log",
   "Watch": ["src/app/ProjectFilesDialog.ui"],
   "Requires": ["# Compiler: clang version 22.1.3 (https://github.com/llvm/llvm-project e9846648fd6183ee6d8cbdb4502213fcf902a211)", "# Sanitizer flags (CFLAGS/CXXFLAGS env): -fsanitize=address,undefined -fsanitize-recover=address", "Config: Using QtTest library 6.12.1, Qt 6.12.1 (x86_64-little_endian-llp64 shared (dynamic) release build; by MSVC 2026), windows 11"],
   "Prefix": "member call on address <address> with insufficient space for an object of type 'QNonConstOverload",
@@ -120,7 +120,7 @@ Each generated dialog watches its own UI file so unrelated edits stay local.
   "Revision": "f1b481e1ea35213ea0ef98d8ba7a4020711018c2",
   "Tool": "UBSan",
   "Check": "insufficient-object-size",
-  "Log": "08-ubsan-tests.log",
+  "Log": "07-ubsan-tests.log",
   "Watch": ["src/app/RelinkingDialog.ui", "src/app/RelinkingDialog.h"],
   "Requires": ["# Compiler: clang version 22.1.3 (https://github.com/llvm/llvm-project e9846648fd6183ee6d8cbdb4502213fcf902a211)", "# Sanitizer flags (CFLAGS/CXXFLAGS env): -fsanitize=address,undefined -fsanitize-recover=address", "Config: Using QtTest library 6.12.1, Qt 6.12.1 (x86_64-little_endian-llp64 shared (dynamic) release build; by MSVC 2026), windows 11"],
   "Prefix": "member call on address <address> with insufficient space for an object of type 'QNonConstOverload",
@@ -141,7 +141,7 @@ Each generated dialog watches its own UI file so unrelated edits stay local.
   "Revision": "f1b481e1ea35213ea0ef98d8ba7a4020711018c2",
   "Tool": "UBSan",
   "Check": "insufficient-object-size",
-  "Log": "08-ubsan-tests.log",
+  "Log": "07-ubsan-tests.log",
   "Watch": ["src/app/SettingsDialog.ui"],
   "Requires": ["# Compiler: clang version 22.1.3 (https://github.com/llvm/llvm-project e9846648fd6183ee6d8cbdb4502213fcf902a211)", "# Sanitizer flags (CFLAGS/CXXFLAGS env): -fsanitize=address,undefined -fsanitize-recover=address", "Config: Using QtTest library 6.12.1, Qt 6.12.1 (x86_64-little_endian-llp64 shared (dynamic) release build; by MSVC 2026), windows 11"],
   "Prefix": "member call on address <address> with insufficient space for an object of type 'QNonConstOverload",
@@ -160,7 +160,7 @@ Each generated dialog watches its own UI file so unrelated edits stay local.
   "Revision": "f1b481e1ea35213ea0ef98d8ba7a4020711018c2",
   "Tool": "UBSan",
   "Check": "insufficient-object-size",
-  "Log": "08-ubsan-tests.log",
+  "Log": "07-ubsan-tests.log",
   "Watch": ["src/core/filters/fix_orientation/ui/OrientationDetectionDialog.ui"],
   "Requires": ["# Compiler: clang version 22.1.3 (https://github.com/llvm/llvm-project e9846648fd6183ee6d8cbdb4502213fcf902a211)", "# Sanitizer flags (CFLAGS/CXXFLAGS env): -fsanitize=address,undefined -fsanitize-recover=address", "Config: Using QtTest library 6.12.1, Qt 6.12.1 (x86_64-little_endian-llp64 shared (dynamic) release build; by MSVC 2026), windows 11"],
   "Prefix": "member call on address <address> with insufficient space for an object of type 'QNonConstOverload",
@@ -179,7 +179,7 @@ Each generated dialog watches its own UI file so unrelated edits stay local.
   "Revision": "f1b481e1ea35213ea0ef98d8ba7a4020711018c2",
   "Tool": "UBSan",
   "Check": "insufficient-object-size",
-  "Log": "08-ubsan-tests.log",
+  "Log": "07-ubsan-tests.log",
   "Watch": ["src/core/gui/FilterOptionsWidget.h"],
   "Requires": ["# Compiler: clang version 22.1.3 (https://github.com/llvm/llvm-project e9846648fd6183ee6d8cbdb4502213fcf902a211)", "# Sanitizer flags (CFLAGS/CXXFLAGS env): -fsanitize=address,undefined -fsanitize-recover=address", "Config: Using QtTest library 6.12.1, Qt 6.12.1 (x86_64-little_endian-llp64 shared (dynamic) release build; by MSVC 2026), windows 11"],
   "Prefix": "member call on address <address> with insufficient space for an object of type 'QNonConstOverload",
@@ -209,7 +209,7 @@ Each generated dialog watches its own UI file so unrelated edits stay local.
   "Revision": "f1b481e1ea35213ea0ef98d8ba7a4020711018c2",
   "Tool": "UBSan",
   "Check": "insufficient-object-size",
-  "Log": "08-ubsan-tests.log",
+  "Log": "07-ubsan-tests.log",
   "Watch": ["src/app/DefaultParamsDialog.ui"],
   "Requires": ["# Compiler: clang version 22.1.3 (https://github.com/llvm/llvm-project e9846648fd6183ee6d8cbdb4502213fcf902a211)", "# Sanitizer flags (CFLAGS/CXXFLAGS env): -fsanitize=address,undefined -fsanitize-recover=address", "Config: Using QtTest library 6.12.1, Qt 6.12.1 (x86_64-little_endian-llp64 shared (dynamic) release build; by MSVC 2026), windows 11"],
   "Prefix": "member call on address <address> with insufficient space for an object of type 'QNonConstOverload",
@@ -230,7 +230,7 @@ Each generated dialog watches its own UI file so unrelated edits stay local.
   "Revision": "17415c2735bbcaabfccb619da64a8451c0f15873",
   "Tool": "clang-cl",
   "Check": "-Wunused-private-field",
-  "Log": "07-clang-cl.log",
+  "Log": "06-clang-cl.log",
   "Requires": [
     "# Compiler: clang version 22.1.3 (https://github.com/llvm/llvm-project e9846648fd6183ee6d8cbdb4502213fcf902a211)"
   ],
@@ -679,8 +679,7 @@ Each generated dialog watches its own UI file so unrelated edits stay local.
   "Check": "C4611",
   "Log": [
     "01-msvc-analyze.log",
-    "05-msvc-cxx20.log",
-    "06-msvc-zc-preprocessor.log"
+    "05-msvc-zc-preprocessor.log"
   ],
   "Requires": [
     "# Compiler: Microsoft (R) C/C++ Optimizing Compiler Version 19.52.37032 for x64"
@@ -702,10 +701,7 @@ Each generated dialog watches its own UI file so unrelated edits stay local.
   "Revision": "78bfd9ee0b3ce5a5977e291ac40d40314713d613",
   "Tool": "MSVC",
   "Check": "C4324",
-  "Log": [
-    "05-msvc-cxx20.log",
-    "06-msvc-zc-preprocessor.log"
-  ],
+  "Log": "05-msvc-zc-preprocessor.log",
   "Requires": [
     "# Compiler: Microsoft (R) C/C++ Optimizing Compiler Version 19.52.37032 for x64"
   ],
@@ -750,7 +746,7 @@ Each generated dialog watches its own UI file so unrelated edits stay local.
   "Revision": "17415c2735bbcaabfccb619da64a8451c0f15873",
   "Tool": "GCC",
   "Check": "-Wmaybe-uninitialized",
-  "Log": "12-gcc-sanitizers-build.log",
+  "Log": "11-gcc-sanitizers-build.log",
   "Requires": [
     "# Compiler: g++ (Ubuntu 15.2.0-16ubuntu1) 15.2.0"
   ],
@@ -777,7 +773,7 @@ Each generated dialog watches its own UI file so unrelated edits stay local.
   "Revision": "17415c2735bbcaabfccb619da64a8451c0f15873",
   "Tool": "GCC",
   "Check": "-Wnull-dereference",
-  "Log": "12-gcc-warnings.log",
+  "Log": "11-gcc-warnings.log",
   "Requires": [
     "# Compiler: g++ (Ubuntu 15.2.0-16ubuntu1) 15.2.0"
   ],
@@ -802,7 +798,7 @@ Each generated dialog watches its own UI file so unrelated edits stay local.
   "Revision": "17415c2735bbcaabfccb619da64a8451c0f15873",
   "Tool": "GCC",
   "Check": "-Wnull-dereference",
-  "Log": "12-gcc-warnings.log",
+  "Log": "11-gcc-warnings.log",
   "Requires": [
     "# Compiler: g++ (Ubuntu 15.2.0-16ubuntu1) 15.2.0"
   ],
@@ -1074,7 +1070,7 @@ for those files until a new run confirms their current locations.
   "Revision": "6baf694b22cf2b894b8a064bd2338ac80df563a9",
   "Tool": "GCC",
   "Check": "-Wnull-dereference",
-  "Log": "12-gcc-warnings.log",
+  "Log": "11-gcc-warnings.log",
   "Requires": [
     "# Compiler: g++ (Ubuntu 15.2.0-16ubuntu1) 15.2.0"
   ],
@@ -1098,7 +1094,7 @@ for those files until a new run confirms their current locations.
   "Revision": "6baf694b22cf2b894b8a064bd2338ac80df563a9",
   "Tool": "GCC",
   "Check": "-Wnull-dereference",
-  "Log": "12-gcc-warnings.log",
+  "Log": "11-gcc-warnings.log",
   "Requires": [
     "# Compiler: g++ (Ubuntu 15.2.0-16ubuntu1) 15.2.0"
   ],

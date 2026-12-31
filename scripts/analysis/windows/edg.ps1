@@ -12,7 +12,7 @@
     -D, -I              -> passed on
     -external:I<dir>    -> --sys_include <dir>   (Qt, vcpkg: fewer warnings from there)
     INCLUDE of MSVC     -> --sys_include <dir>   (C++ standard library, Windows SDK)
-    -std:c++17          -> --ms_c++17
+    -std:c++20          -> --ms_c++20
     -permissive-        -> --no_ms_permissive
     -Zc:__cplusplus     -> --ms_cplusplus_std_value
     cl.exe version      -> --microsoft_version   (e.g. 19.51 -> 1951)

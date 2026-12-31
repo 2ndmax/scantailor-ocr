@@ -36,20 +36,28 @@ function Read-Host {
     $standard = 'clazy=level0,level1,no-non-pod-global-static,no-qstring-ref'
     $full = 'clazy=level0,level1,level2,no-non-pod-global-static,no-qstring-ref'
     $extended = "$full,no-qstring-allocations,no-function-args-by-value"
-    $output = Invoke-TestMenu @('13,2,9,14,15','2','1,2','5','17','2','2','y','q')
+    $menuOnly = Invoke-TestMenu @('q')
+    $menuLines = @($menuOnly | Where-Object { $_ -match '^  \d{2}  ' })
+    if ($menuLines.Count -ne 16) { throw "Expected 16 menu entries, got $($menuLines.Count)" }
+    $columns = @($menuLines | ForEach-Object { $_.IndexOf('[') } | Select-Object -Unique)
+    if ($columns.Count -ne 1 -or $columns[0] -lt 0) { throw "Misaligned status brackets in menu: $($columns -join ', ')" }
+    if ($menuLines[10] -notmatch '^  11  GCC ' -or $menuLines[11] -notmatch '^  12  GCC ') {
+        throw "Expected GCC runs grouped at 11 and 12: $($menuLines[10]); $($menuLines[11])"
+    }
+    $output = Invoke-TestMenu @('13,2,8,14,15','2','1,2','5','17','2','2','y','q')
     foreach ($line in 'tidy=True','fuzz=fuzz_image_metadata fuzz_image_loader/17',$extended,'origins=True','Technical failures: tsan') {
         if ($output -notcontains $line) { throw "Missing $line" }
     }
     $output = Invoke-TestMenu @('L','','2','y','q')
-    foreach ($line in $standard,'origins=True','Technical failures: tsan, assertions') {
+    foreach ($line in $standard,'origins=True','Technical failures: assertions, tsan') {
         if ($output -notcontains $line) { throw "Missing $line in WSL group" }
     }
-    $output = Invoke-TestMenu @('9,14','1','','','y','q')
+    $output = Invoke-TestMenu @('8,14','1','','','y','q')
     if ($output -notcontains 'fuzz=fuzz_image_metadata/10' -or $output -notcontains $standard) {
         throw 'Incorrect defaults'
     }
-    if ((Invoke-TestMenu @('13,14','3','y','q')) -notcontains $full) { throw 'Incorrect full profile' }
-    foreach ($answers in @(@('13,9','1','q','q'), @('13,14','1','n','q'), @('13,14','q','q'))) {
+    if ((Invoke-TestMenu @('12,14','3','y','q')) -notcontains $full) { throw 'Incorrect full profile' }
+    foreach ($answers in @(@('13,8','1','q','q'), @('13,14','1','n','q'), @('13,14','q','q'))) {
         if ((Invoke-TestMenu $answers) -match '^== ') { throw 'Started a cancelled batch' }
     }
 

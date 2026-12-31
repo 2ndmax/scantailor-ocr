@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Run 09: fuzzing with libFuzzer and AddressSanitizer (the fuzz targets in src/fuzz).
+  Run 08: fuzzing with libFuzzer and AddressSanitizer (the fuzz targets in src/fuzz).
 
 .DESCRIPTION
   Builds the fuzz targets (-DBUILD_FUZZERS=ON, MSVC, RelWithDebInfo) and runs the selected ones
@@ -9,12 +9,12 @@
   targets) and reports crashes, memory errors, inputs that take too long and inputs that take
   too much memory.
 
-  Per target, in <OutDir>\09-fuzz\<target>:
+  Per target, in <OutDir>\08-fuzz\<target>:
     corpus\     the inputs found so far; the next run continues from them. The seed files in
                 src\fuzz\corpus are read as well, but not changed.
     findings\   the inputs that made the target fail (crash-*, oom-*, timeout-*, leak-*).
     fuzz.log    the output of the last run.
-  09-fuzz.log holds a summary per target and the report of every input in findings\: each is
+  08-fuzz.log holds a summary per target and the report of every input in findings\: each is
   run once more, so a finding that has been fixed shows up without a report there. Delete
   findings\ once its inputs are dealt with.
 
@@ -87,8 +87,8 @@ if (-not (Test-Path "$Vs\VC\Tools\MSVC\*\lib\x64\clang_rt.fuzzer_MD-x86_64.lib")
     throw "clang_rt.fuzzer_MD-x86_64.lib not found: scripts\setup\tasks\analysis.ps1 (step 1) adds the " +
           "Visual Studio component 'C++ AddressSanitizer'."
 }
-$fuzzDir = Join-Path $OutDir '09-fuzz'
-$log = "$OutDir\09-fuzz.log"
+$fuzzDir = Join-Path $OutDir '08-fuzz'
+$log = "$OutDir\08-fuzz.log"
 $seeds = "$Root\src\fuzz\corpus"
 
 . "$PSScriptRoot\..\support\fuzz-options.ps1"
@@ -139,8 +139,8 @@ if (-not (Confirm-Run 'Analysis: fuzzing with libFuzzer and ASan' $intro $log)) 
 
 # --- Build ---------------------------------------------------------------------------------------
 if (-not $SkipBuild) {
-    $buildLog = "$OutDir\09-fuzz-build.log"
-    New-Log $buildLog '09: fuzz targets, build with MSVC and ASan (RelWithDebInfo)' (@(
+    $buildLog = "$OutDir\08-fuzz-build.log"
+    New-Log $buildLog '08: fuzz targets, build with MSVC and ASan (RelWithDebInfo)' (@(
         "# Compiler: $(Get-ClVersion)"
         "# Build directory: $BuildDir"
     ) + (Get-ToolVersions))
@@ -189,7 +189,7 @@ function Invoke-Fuzzer([string]$Exe, [string]$ArgLine, [string]$WorkDir, [string
     }
 }
 
-New-Log $log "09: fuzzing, $Minutes minutes per target" @(
+New-Log $log "08: fuzzing, $Minutes minutes per target" @(
     "# Compiler: $(Get-ClVersion)"
     "# Build directory: $BuildDir"
     "# Options: $fuzzArgs"

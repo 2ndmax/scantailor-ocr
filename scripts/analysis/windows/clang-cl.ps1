@@ -1,9 +1,9 @@
 <#
 .SYNOPSIS
-  Run 07: full build with clang-cl instead of MSVC cl.exe, as a second compiler.
+  Run 06: full build with clang-cl instead of MSVC cl.exe, as a second compiler.
 
 .DESCRIPTION
-  Needs the Visual Studio component "C++ Clang Compiler for Windows". C++17, /W4 (= -Wall
+  Needs the Visual Studio component "C++ Clang Compiler for Windows". C++20, /W4 (= -Wall
   -Wextra in clang-cl) with the dependency headers external like in the MSVC runs. clang-cl
   uses the MSVC ABI, so the MSVC-built vcpkg libraries (x64-windows) are used unchanged.
   clang-cl doesn't know /external:anglebrackets and says so once per file
@@ -35,7 +35,7 @@ if (-not $OutDir) { $OutDir = $ResultsDir }
 if (-not $BuildDir) { $BuildDir = "$Root\build-clang-cl" }
 $VcpkgRoot = Get-VcpkgRoot $VcpkgRoot
 $clang = Get-ClangCl
-$log = "$OutDir\07-clang-cl.log"
+$log = "$OutDir\06-clang-cl.log"
 
 if (-not (Confirm-Run 'Analysis: clang-cl' @(
     'A full build of everything with clang-cl, the Clang compiler of Visual Studio, instead of'
@@ -50,7 +50,7 @@ try {
     $env:CFLAGS = '/W4 /external:W0 /external:anglebrackets'
     $env:CXXFLAGS = $env:CFLAGS
 
-    New-Log $log '07: clang-cl instead of MSVC cl.exe, full rebuild' (@(
+    New-Log $log '06: clang-cl instead of MSVC cl.exe, full rebuild' (@(
         "# Build directory: $BuildDir"
         "# Compiler: $((& $clang --version | Select-Object -First 1))"
     ) + (Get-ToolVersions) + @("# CFLAGS/CXXFLAGS env: $env:CXXFLAGS"))

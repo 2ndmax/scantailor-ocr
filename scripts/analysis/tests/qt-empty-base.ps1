@@ -12,7 +12,7 @@ try {
     foreach ($type in 'QNonConstOverload<>', 'NonConstOverload<>') {
         $flags = @()
         if ($type -eq 'QNonConstOverload<>') { $flags = @('/DUSE_QT', "/I$VcpkgRoot\installed\x64-windows\include\Qt6") }
-        & clang-cl /nologo '-fsanitize=address,undefined' '-fsanitize-recover=address' /EHsc /Zi /O2 /Ob1 /DNDEBUG /std:c++17 /MD @flags "$PSScriptRoot\qt-empty-base.cpp"
+        & clang-cl /nologo '-fsanitize=address,undefined' '-fsanitize-recover=address' /EHsc /Zi /O2 /Ob1 /DNDEBUG /std:c++20 /MD @flags "$PSScriptRoot\qt-empty-base.cpp"
         if ($LASTEXITCODE) { throw "Compilation failed for $type" }
         $output = & .\qt-empty-base.exe 2>&1 | Out-String
         $errors = @($output -split '\r?\n' -match 'runtime error:')

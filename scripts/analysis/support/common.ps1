@@ -24,7 +24,7 @@ function Assert-Run01([string]$BuildDir) {
     }
 }
 
-# clang-cl.exe of Visual Studio, for the runs 07 and 08.
+# clang-cl.exe of Visual Studio, for the runs 06 and 07.
 function Get-ClangCl {
     $clang = "$LlvmBin\clang-cl.exe"
     if (-not (Test-Path $clang)) {
@@ -61,7 +61,7 @@ function Get-StdSwitches([string]$BuildDir) {
         Group-Object | ForEach-Object { "$($_.Name) x$($_.Count)" }) -join ', '
 }
 
-# --- Shared by the runs that start the test programs and dev tools (08, 10) -----------------------
+# --- Shared by the runs that start the test programs and dev tools (07, 09) -----------------------
 
 # The Boost.Test programs; qt_tests is started on its own, as it writes its results into files.
 $BoostTestPrograms = 'foundation_tests.exe', 'math_tests.exe', 'imageproc_tests.exe', 'core_tests.exe'
@@ -145,8 +145,8 @@ function New-DevToolInput([string]$Images, [string]$BuildDir) {
     return @{ Header = $header; Calls = $calls }
 }
 
-# The MSVC conformance runs 05 and 06: a full rebuild with /W4 (dependency headers external,
-# their warnings suppressed) like run 01, but without /analyze, so their warnings can be compared
+# The MSVC conformance run 05: a full rebuild with /W4 (dependency headers external,
+# their warnings suppressed) like run 01, but without /analyze, so its warnings can be compared
 # with the C4xxx warnings of run 01. $Flags are added to /W4, $Extra to the configure arguments.
 function Invoke-ConformanceRun([string]$Id, [string]$Name, [string]$Title, [string]$Flags,
                                [string]$Extra, [string]$OutDir, [string]$BuildDir, [string]$VcpkgRoot) {

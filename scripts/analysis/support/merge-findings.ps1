@@ -4,10 +4,10 @@
 
 .DESCRIPTION
   Internal helper invoked by scripts\analysis\run.ps1 (menu choice M or -Merge).
-  Reads the logs written by the analysis runs (01-17) and collects every warning or runtime
+  Reads the logs written by the analysis runs (01-16) and collects every warning or runtime
   report with its location. A finding is one combination of tool, check, file and line; repeats
-  (a header reported once per including file, the same warning in the runs 01, 05 and 06) are
-  merged, and the runs that reported it are listed. The paths of run 12 (WSL, /mnt/c/...) count
+  (a header reported once per including file, the same warning in the runs 01 and 05) are
+  merged, and the runs that reported it are listed. The paths of run 11 (WSL, /mnt/c/...) count
   as the same files as the Windows paths of the other runs.
 
   Writes two files into the results folder:
@@ -15,7 +15,7 @@
     findings.md   a summary per tool and check, then the findings grouped by file and line.
                   Checks listed in -BulkChecks are only counted there, not listed.
 
-  Not read: the failed setup attempts of run 08 (08-*-failed.log, 08-*-aborted.log).
+  Not read: the failed setup attempts of run 07 (07-*-failed.log, 07-*-aborted.log).
   Does not need Visual Studio or any of the tools.
 
   First shows which logs are there and which are missing (a missing run is skipped), then asks
@@ -52,30 +52,29 @@ $inputs = @(
   @{ Run = '02'; What = 'clang-tidy'; File = '02-clang-tidy.log' }
   @{ Run = '03'; What = 'cppcheck'; File = '03-cppcheck.xml' }
   @{ Run = '04'; What = 'EDG'; File = '04-edg.log' }
-  @{ Run = '05'; What = 'MSVC C++20'; File = '05-msvc-cxx20.log' }
-  @{ Run = '06'; What = 'MSVC /Zc:preprocessor'; File = '06-msvc-zc-preprocessor.log' }
-  @{ Run = '07'; What = 'clang-cl'; File = '07-clang-cl.log' }
-  @{ Run = '08'; What = 'sanitizers: build'; File = '08-ubsan-build.log' }
-  @{ Run = '08'; What = 'sanitizers: tests'; File = '08-ubsan-tests.log' }
-  @{ Run = '08'; What = 'sanitizers: dev tools (only with -Images)'; File = '08-ubsan-tools.log' }
-  @{ Run = '09'; What = 'fuzzing'; File = '09-fuzz.log' }
-  @{ Run = '10'; What = 'Application Verifier: build'; File = '10-appverif-build.log' }
-  @{ Run = '10'; What = 'Application Verifier: tests'; File = '10-appverif-tests.log' }
-  @{ Run = '10'; What = 'Application Verifier: dev tools (only with -Images)'; File = '10-appverif-tools.log' }
-  @{ Run = '10'; What = 'Application Verifier: faults (only with -LowResource)'; File = '10-appverif-lowres.log' }
-  @{ Run = '11'; What = 'Python MCP server (ruff + pytest)'; File = '11-mcp.log' }
-  @{ Run = '12'; What = 'GCC: warnings'; File = '12-gcc-warnings.log' }
-  @{ Run = '12'; What = 'GCC: static analyzer (-fanalyzer)'; File = '12-gcc-analyzer.log' }
-  @{ Run = '12'; What = 'GCC: sanitizers build'; File = '12-gcc-sanitizers-build.log' }
-  @{ Run = '12'; What = 'GCC: tests with the sanitizers'; File = '12-gcc-tests.log' }
+  @{ Run = '05'; What = 'MSVC /Zc:preprocessor'; File = '05-msvc-zc-preprocessor.log' }
+  @{ Run = '06'; What = 'clang-cl'; File = '06-clang-cl.log' }
+  @{ Run = '07'; What = 'sanitizers: build'; File = '07-ubsan-build.log' }
+  @{ Run = '07'; What = 'sanitizers: tests'; File = '07-ubsan-tests.log' }
+  @{ Run = '07'; What = 'sanitizers: dev tools (only with -Images)'; File = '07-ubsan-tools.log' }
+  @{ Run = '08'; What = 'fuzzing'; File = '08-fuzz.log' }
+  @{ Run = '09'; What = 'Application Verifier: build'; File = '09-appverif-build.log' }
+  @{ Run = '09'; What = 'Application Verifier: tests'; File = '09-appverif-tests.log' }
+  @{ Run = '09'; What = 'Application Verifier: dev tools (only with -Images)'; File = '09-appverif-tools.log' }
+  @{ Run = '09'; What = 'Application Verifier: faults (only with -LowResource)'; File = '09-appverif-lowres.log' }
+  @{ Run = '10'; What = 'Python MCP server (ruff + pytest)'; File = '10-mcp.log' }
+  @{ Run = '11'; What = 'GCC: warnings'; File = '11-gcc-warnings.log' }
+  @{ Run = '11'; What = 'GCC: static analyzer (-fanalyzer)'; File = '11-gcc-analyzer.log' }
+  @{ Run = '11'; What = 'GCC: sanitizers build'; File = '11-gcc-sanitizers-build.log' }
+  @{ Run = '11'; What = 'GCC: tests with the sanitizers'; File = '11-gcc-tests.log' }
+  @{ Run = '12'; What = 'GCC: optimized build with assertions'; File = '12-assertions-build.log' }
+  @{ Run = '12'; What = 'GCC: tests with assertions'; File = '12-assertions-tests.log' }
   @{ Run = '13'; What = 'TSan (WSL): build'; File = '13-tsan-build.log' }
   @{ Run = '13'; What = 'TSan (WSL): tests'; File = '13-tsan-tests.log' }
   @{ Run = '14'; What = 'Clazy (WSL): Qt static analyzer'; File = '14-clazy.log' }
   @{ Run = '15'; What = 'Valgrind (WSL): build'; File = '15-valgrind-build.log' }
   @{ Run = '15'; What = 'Valgrind (WSL): tests'; File = '15-valgrind-tests.log' }
   @{ Run = '16'; What = 'Clang/LLVM code coverage'; File = '16-coverage.log' }
-  @{ Run = '17'; What = 'GCC: optimized build with assertions'; File = '17-assertions-build.log' }
-  @{ Run = '17'; What = 'GCC: tests with assertions'; File = '17-assertions-tests.log' }
 )
 
 Write-Host ''
@@ -92,7 +91,7 @@ Write-Host ''
 # failed, so "# NOT RUN:" doesn't catch it, and it leaves no verifier stop either.
 # Failed tests are expected in the log of -LowResource, so there only a timeout counts.
 function Get-AbnormalEnds([string] $path) {
-  $exitCodeCounts = (Split-Path -Leaf $path) -ne '10-appverif-lowres.log'
+  $exitCodeCounts = (Split-Path -Leaf $path) -ne '09-appverif-lowres.log'
   $exe = '?'
   foreach ($l in Get-Content -LiteralPath $path) {
     if ($l -match '^# ===== (?<exe>\S+)') { $exe = $Matches.exe }
@@ -122,7 +121,7 @@ foreach ($in in $inputs) {
       $state += ", $notRun test program(s) not run"
       $color = 'Yellow'
     }
-    if ($in.Run -eq '10' -or $in.File -eq '15-valgrind-tests.log') {
+    if ($in.Run -eq '09' -or $in.File -eq '15-valgrind-tests.log') {
       $abnormal = @(Get-AbnormalEnds $path).Count
       if ($abnormal) {
         $state += ", $abnormal program(s) timed out or failed"
@@ -143,7 +142,7 @@ $findings = @{}  # key -> finding
 $order = New-Object System.Collections.Generic.List[string]
 
 # Makes a path relative to the repository, with forward slashes. Paths outside it
-# (vcpkg, Windows SDK, the Linux system headers of run 12) are kept and marked as external.
+# (vcpkg, Windows SDK, the Linux system headers of run 11) are kept and marked as external.
 # A WSL path of a Windows drive (/mnt/c/...) is taken as that drive's path (C:\...).
 function Get-RelPath([string] $path) {
   $p = $path.Trim()
@@ -210,8 +209,8 @@ function Read-Lines([string] $name) {
 # MSVC: file(line): warning C4xxx: text   and   file(line) : warning C6xxx: text
 # Code analysis also has five-digit codes (C26xxx, C28xxx).
 $reMsvc = '^(?<file>[A-Za-z]:\\[^(]+)\((?<line>\d+)(,\d+)?\)\s?:\s+warning (?<code>C\d{4,5}):\s*(?<msg>.*)$'
-foreach ($run in @(@('01', '01-msvc-analyze.log'), @('05', '05-msvc-cxx20.log'),
-                   @('06', '06-msvc-zc-preprocessor.log'), @('10', '10-appverif-build.log'))) {
+foreach ($run in @(@('01', '01-msvc-analyze.log'),
+                   @('05', '05-msvc-zc-preprocessor.log'), @('09', '09-appverif-build.log'))) {
   foreach ($l in Read-Lines $run[1]) {
     if ($l -match $reMsvc) {
       Add-Finding 'MSVC' $run[0] $Matches.code $Matches.file $Matches.line $Matches.msg $run[1]
@@ -221,8 +220,8 @@ foreach ($run in @(@('01', '01-msvc-analyze.log'), @('05', '05-msvc-cxx20.log'),
 
 # Clang: file:line:col: warning: text [check]   or (clang-cl)   file(line,col): warning: text [-Wx]
 $reClang = '^(?<file>[A-Za-z]:\\.+?)(?::(?<line>\d+):\d+|\((?<line>\d+),\d+\)):\s+(?:warning|error):\s+(?<msg>.*?)\s+\[(?<check>[^\]]+)\]\s*$'
-foreach ($run in @(@('clang-tidy', '02', '02-clang-tidy.log'), @('clang-cl', '07', '07-clang-cl.log'),
-                   @('clang-cl', '08', '08-ubsan-build.log'))) {
+foreach ($run in @(@('clang-tidy', '02', '02-clang-tidy.log'), @('clang-cl', '06', '06-clang-cl.log'),
+                   @('clang-cl', '07', '07-ubsan-build.log'))) {
   foreach ($l in Read-Lines $run[2]) {
     if ($l -match $reClang) {
       $check = ($Matches.check -split ',')[0]
@@ -231,10 +230,10 @@ foreach ($run in @(@('clang-tidy', '02', '02-clang-tidy.log'), @('clang-cl', '07
   }
 }
 
-# GCC (runs 12, 13, 15, 17 in WSL): /mnt/c/...:line:col: warning: text [-Wx]   or   [-Wx=]
+# GCC (runs 11, 12, 13, 15 in WSL): /mnt/c/...:line:col: warning: text [-Wx]   or   [-Wx=]
 $reGcc = '^(?<file>/.+?):(?<line>\d+):\d+:\s+warning:\s+(?<msg>.*?)\s+\[(?<check>-W[^\]=]+)=?\]\s*$'
-foreach ($src in @(@('12', '12-gcc-warnings.log'), @('12', '12-gcc-sanitizers-build.log'),
-                   @('13', '13-tsan-build.log'), @('15', '15-valgrind-build.log'), @('17', '17-assertions-build.log'))) {
+foreach ($src in @(@('11', '11-gcc-warnings.log'), @('11', '11-gcc-sanitizers-build.log'),
+                   @('12', '12-assertions-build.log'), @('13', '13-tsan-build.log'), @('15', '15-valgrind-build.log'))) {
   $frames = @()
   $complete = $false
   foreach ($l in Read-Lines $src[1]) {
@@ -262,14 +261,14 @@ foreach ($src in @(@('12', '12-gcc-warnings.log'), @('12', '12-gcc-sanitizers-bu
     $complete = $false
   }
 }
-foreach ($l in Read-Lines '17-assertions-tests.log') {
+foreach ($l in Read-Lines '12-assertions-tests.log') {
   # ctest -V prefixes glibc's assertion diagnostic with the test number and executable.
   if ($l -match '^\s*\d+: .+?: (?<file>/.+?):(?<line>\d+): .*?: (?<msg>Assertion .+ failed\.)$') {
-    Add-Finding 'GCC' '17' 'assert' $Matches.file $Matches.line $Matches.msg
+    Add-Finding 'GCC' '12' 'assert' $Matches.file $Matches.line $Matches.msg
   }
 }
-foreach ($l in Read-Lines '12-gcc-analyzer.log') {
-  if ($l -match $reGcc) { Add-Finding 'GCC-analyzer' '12' $Matches.check $Matches.file $Matches.line $Matches.msg }
+foreach ($l in Read-Lines '11-gcc-analyzer.log') {
+  if ($l -match $reGcc) { Add-Finding 'GCC-analyzer' '11' $Matches.check $Matches.file $Matches.line $Matches.msg }
 }
 
 # Clazy (run 14, in WSL): /mnt/c/...:line:col: warning: text [-Wclazy-...]
@@ -304,7 +303,7 @@ foreach ($l in Read-Lines '04-edg.log') {
 # stack frame in the project's own code is taken instead); for ASan and libFuzzer (crash,
 # out-of-memory, timeout) the first stack frame in the project's own code is taken (or the first
 # frame at all, if there is none). Function names may contain spaces ("`anonymous namespace'::f").
-# The paths are Windows paths, or Linux paths in run 12.
+# The paths are Windows paths, or Linux paths in run 11.
 $reUbsan = '^(?<file>(?:[A-Za-z]:\\|/).+?):(?<line>\d+):\d+: runtime error: (?<msg>.*)$'
 $reFrame = '^\s+#\d+ 0x[0-9a-f]+ in .+? (?<file>(?:[A-Za-z]:\\|/).+?):(?<line>\d+)'
 $reLibFuzzer = 'ERROR: libFuzzer: (?<msg>(?<type>out-of-memory|timeout|deadly signal|fuzz target exited|[\w-]+).*)$'
@@ -320,12 +319,12 @@ function Find-Frame([string[]] $lines, [int] $from, [string] $frameRe = $reFrame
   }
   return @($file, $line)
 }
-foreach ($src in @(@('12', '12-gcc-tests.log'), @('08', '08-ubsan-tests.log'), @('08', '08-ubsan-tools.log'),
-                   @('09', '09-fuzz.log'), @('13', '13-tsan-tests.log'))) {
+foreach ($src in @(@('11', '11-gcc-tests.log'), @('07', '07-ubsan-tests.log'), @('07', '07-ubsan-tools.log'),
+                   @('08', '08-fuzz.log'), @('13', '13-tsan-tests.log'))) {
   $run = $src[0]
-  # ctest -V (run 12) puts "<test number>: " in front of every line of a test's output.
+  # ctest -V (run 11) puts "<test number>: " in front of every line of a test's output.
   $lines = @(Read-Lines $src[1] | ForEach-Object { $_ -replace '^\d+: ', '' })
-  # 09-fuzz.log: the input of a report, from the "# Finding: <target> <file>" line before it.
+  # 08-fuzz.log: the input of a report, from the "# Finding: <target> <file>" line before it.
   $fuzzInput = ''
   # The type of a report (shift-base, allocation-size-too-big ...) is in its SUMMARY line.
   function Get-SummaryType([int] $from, [string] $fallback) {
@@ -402,13 +401,13 @@ if (Test-Path -LiteralPath $vgDir) {
   }
 }
 
-# Application Verifier (run 10), from the output of cdb. A verifier stop prints
+# Application Verifier (run 09), from the output of cdb. A verifier stop prints
 #   VERIFIER STOP 0000000000000303: pid 0x1A2C: NULL handle passed as parameter. ...
 # and then the script's "# VERIFIER BREAK" with the stack of "kn"; any other stop of the debugger
 # (a crash) is "# DEBUGGER STOP", the event (".lastevent") and the stack. A frame line with a source
 # location ends in "[D:\path\file.cpp @ 123]". The first frame in the project's own code is taken.
 $reCdbFrame = '\[(?<file>[A-Za-z]:\\[^\]]+?) @ (?<line>\d+)\]\s*$'
-foreach ($name in '10-appverif-tests.log', '10-appverif-tools.log', '10-appverif-lowres.log') {
+foreach ($name in '09-appverif-tests.log', '09-appverif-tools.log', '09-appverif-lowres.log') {
   $lines = @(Read-Lines $name)
   $stop = $null  # stop code and text of the last "VERIFIER STOP" line
   for ($i = 0; $i -lt $lines.Count; $i++) {
@@ -419,7 +418,7 @@ foreach ($name in '10-appverif-tests.log', '10-appverif-tools.log', '10-appverif
       # A breakpoint without a verifier stop before it is an int 3 in the code.
       $check, $msg = if ($stop) { "stop $($stop[0])", $stop[1] } else { 'breakpoint', 'breakpoint without a verifier stop' }
       $file, $line = Find-Frame $lines $i $reCdbFrame
-      Add-Finding 'AppVerifier' '10' $check $file $line $msg
+      Add-Finding 'AppVerifier' '09' $check $file $line $msg
       $stop = $null
     } elseif ($l -match '^# DEBUGGER STOP$') {
       $event = '(no event)'
@@ -427,21 +426,21 @@ foreach ($name in '10-appverif-tests.log', '10-appverif-tools.log', '10-appverif
         if ($lines[$j] -match '^Last event: [0-9a-f.]+: (?<event>.*)$') { $event = $Matches.event -replace '0x[0-9a-fA-F]+', '0x...'; break }
       }
       $file, $line = Find-Frame $lines $i $reCdbFrame
-      Add-Finding 'AppVerifier' '10' 'crash' $file $line $event
+      Add-Finding 'AppVerifier' '09' 'crash' $file $line $event
     }
   }
 }
 
-# Python MCP server (run 11): ruff lint warnings, format mismatches, mypy errors, failed pytest cases.
-foreach ($l in Read-Lines '11-mcp.log') {
+# Python MCP server (run 10): ruff lint warnings, format mismatches, mypy errors, failed pytest cases.
+foreach ($l in Read-Lines '10-mcp.log') {
   if ($l -match '^(?<file>(?:src|tests)[\\/][^:]+?\.py):(?<line>\d+):\d+:\s+(?<check>[A-Z]+\d+)\s+(?<msg>.+)$') {
-    Add-Finding 'ruff' '11' $Matches.check "tools/mcp/$($Matches.file -replace '\\', '/')" ([int]$Matches.line) $Matches.msg
+    Add-Finding 'ruff' '10' $Matches.check "tools/mcp/$($Matches.file -replace '\\', '/')" ([int]$Matches.line) $Matches.msg
   } elseif ($l -match '^Would reformat:\s+(?<file>.+?\.py)\s*$') {
-    Add-Finding 'ruff' '11' 'format' "tools/mcp/$($Matches.file -replace '\\', '/')" 0 'file would be reformatted'
+    Add-Finding 'ruff' '10' 'format' "tools/mcp/$($Matches.file -replace '\\', '/')" 0 'file would be reformatted'
   } elseif ($l -match '^FAILED\s+(?<test>tests[\\/][^\s]+?)(?:\s+-\s+(?<msg>.*))?$') {
     $file = ($Matches.test -split '::')[0]
     $msg = if ($Matches.msg) { "$($Matches.test) - $($Matches.msg)" } else { $Matches.test }
-    Add-Finding 'pytest' '11' 'test-failure' "tools/mcp/$($file -replace '\\', '/')" 0 $msg
+    Add-Finding 'pytest' '10' 'test-failure' "tools/mcp/$($file -replace '\\', '/')" 0 $msg
   }
 }
 
@@ -549,7 +548,7 @@ if ($notFinishedLines.Count) {
   [void]$md.AppendLine("**Not finished** (no ``# End:`` line, so the run was stopped and its findings are incomplete): $($notFinishedLines -join ', ').")
   [void]$md.AppendLine()
 }
-$abnormalLines = @(foreach ($in in ($inputs | Where-Object { $_.Run -eq '10' -or $_.File -eq '15-valgrind-tests.log' })) {
+$abnormalLines = @(foreach ($in in ($inputs | Where-Object { $_.Run -eq '09' -or $_.File -eq '15-valgrind-tests.log' })) {
     $path = Join-Path $AnalysisDir $in.File
     if (Test-Path -LiteralPath $path) { Get-AbnormalEnds $path | ForEach-Object { "Run $($in.Run): ``$_``" } }
   })

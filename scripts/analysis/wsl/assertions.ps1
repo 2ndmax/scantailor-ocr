@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Run 17: Build with optimizations and C/C++ assertions in WSL and run all tests.
+  Run 12: Build with optimizations and C/C++ assertions in WSL and run all tests.
 .PARAMETER SkipBuild
   Reuse the last assertion build without rebuilding changed sources.
 #>
@@ -26,21 +26,21 @@ if ($SkipBuild) {
 } else {
     $intro += "Delete and rebuild $buildDir with $($ctx.Jobs) compile jobs."
 }
-if (-not (Confirm-Run 'Analysis: assertions in WSL' $intro "$OutDir\17-assertions-*.log")) { exit 1 }
+if (-not (Confirm-Run 'Analysis: assertions in WSL' $intro "$OutDir\12-assertions-*.log")) { exit 1 }
 New-Item -ItemType Directory -Force $OutDir | Out-Null
 
 $logs = @()
 if (-not $SkipBuild) {
-    $log = "$OutDir\17-assertions-build.log"
+    $log = "$OutDir\12-assertions-build.log"
     $logs += $log
-    New-Log $log '17: GCC with assertions (RelWithDebInfo)' $header
+    New-Log $log '12: GCC with assertions (RelWithDebInfo)' $header
     $rc = Invoke-WslBuild -Ctx $ctx -Log $log -BuildDir $buildDir -ExtraCmake '-DENABLE_ASSERTIONS=ON'
     if ($rc -ne 0) { Write-RunEnd $rc @("Log: $log"); exit $rc }
 }
 
-$log = "$OutDir\17-assertions-tests.log"
+$log = "$OutDir\12-assertions-tests.log"
 $logs += $log
-New-Log $log '17: All tests with assertions (ctest -V)' $header
+New-Log $log '12: All tests with assertions (ctest -V)' $header
 $test = "$($ctx.WslCmd) env BOOST_TEST_COLOR_OUTPUT=no ctest --test-dir `"$buildDir`" -j $($ctx.Jobs) -V --timeout 3600"
 Add-LogLine $log "# Tests: $test`r`n"
 $rc = Invoke-Streamed $test $log 'Running tests with assertions' -NoCounts

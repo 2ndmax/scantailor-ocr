@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Run 06: MSVC build with the standard-conforming preprocessor /Zc:preprocessor.
+  Run 05: MSVC build with the standard-conforming preprocessor /Zc:preprocessor.
 
 .DESCRIPTION
   A full rebuild with /W4 like run 01, but without /analyze, so its warnings can be compared
@@ -38,9 +38,9 @@ if (-not (Confirm-Run 'Analysis: MSVC with /Zc:preprocessor' @(
     'preprocessor /Zc:preprocessor and without /analyze, so its warnings can be compared with'
     'those of run 01. It takes about as long as a normal build.'
     "Build directory: $BuildDir"
-) "$OutDir\06-msvc-zc-preprocessor.log" $BuildDir)) { Write-Host 'Not started.'; exit 1 }
+) "$OutDir\05-msvc-zc-preprocessor.log" $BuildDir)) { Write-Host 'Not started.'; exit 1 }
 
-$rc = Invoke-ConformanceRun '06' 'msvc-zc-preprocessor' 'MSVC with /Zc:preprocessor' '/Zc:preprocessor' `
+$rc = Invoke-ConformanceRun '05' 'msvc-zc-preprocessor' 'MSVC with /Zc:preprocessor' '/Zc:preprocessor' `
     '' $OutDir $BuildDir $VcpkgRoot
-Write-RunEnd $rc @("Log: $OutDir\06-msvc-zc-preprocessor.log")
+Write-RunEnd $rc @("Log: $OutDir\05-msvc-zc-preprocessor.log")
 exit $rc

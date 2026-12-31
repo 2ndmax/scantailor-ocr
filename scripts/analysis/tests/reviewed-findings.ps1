@@ -21,7 +21,7 @@ try {
                $diagnostic, $summary, $diagnostic.Replace('0x123','0xabc'), $summary,
                $diagnostic.Replace(':1:2:',':2:2:'), $summary, '# End: done')
     function Check-Report($Log, $Expected, $ExpectedMessage = $msg, $Count = 2) {
-        Set-Content "$root\08-ubsan-tests.log" $Log
+        Set-Content "$root\07-ubsan-tests.log" $Log
         & "$analysis\support\merge-findings.ps1" -AnalysisDir $root -Yes *> $null
         $rows = @(Import-Csv "$root\findings.csv" -Delimiter ';')
         if ($rows.Count -ne 2 -or $rows[0].Count -ne "$Count" -or $rows[0].Status -ne $Expected -or
@@ -42,7 +42,7 @@ try {
     }
     $rule = [ordered]@{
         Id = 'probe'; Status = 'False positive'; Date = '2026-12-28'; Reason = 'Probe reason'
-        Revision = $rev; Tool = 'UBSan'; Check = 'insufficient-object-size'; Log = '08-ubsan-tests.log'
+        Revision = $rev; Tool = 'UBSan'; Check = 'insufficient-object-size'; Log = '07-ubsan-tests.log'
         Requires = @('# Compiler: test', 'Config: Using QtTest library test')
         Watch = @('src/extra.h')
         Sites = @{'src/probe.cpp:1' = $msg.Replace('0x123','<address>')}
@@ -57,29 +57,29 @@ try {
     Check-Report $lines 'Accepted'
 
     # A unique shifted message is only a hint. Multiple destinations are ambiguous.
-    Set-Content "$root\08-ubsan-tests.log" ($lines -replace ':1:2:', ':2:2:')
+    Set-Content "$root\07-ubsan-tests.log" ($lines -replace ':1:2:', ':2:2:')
     & "$analysis\support\merge-findings.ps1" -AnalysisDir $root -Yes *> $null
     Check-History 'Moved' 'src/probe.cpp:1'
-    Set-Content "$root\08-ubsan-tests.log" ($lines -replace ':1:2:', ':3:2:')
+    Set-Content "$root\07-ubsan-tests.log" ($lines -replace ':1:2:', ':3:2:')
     & "$analysis\support\merge-findings.ps1" -AnalysisDir $root -Yes *> $null
     if (Import-Csv "$root\findings.csv" -Delimiter ';' | Where-Object ReviewKind -ne 'New') { throw 'Ambiguous move' }
 
     # Missing logs must reopen only the decision that requires them.
     $partial = $rule | ConvertTo-Json | ConvertFrom-Json
     $partial.Id = 'two-logs'
-    $partial.Log = @('08-ubsan-tests.log', '08-ubsan-tools.log', '08-extra.log')
+    $partial.Log = @('07-ubsan-tests.log', '07-ubsan-tools.log', '07-extra.log')
     $partial.Sites = @{'src/probe.cpp:2' = $rule.Sites['src/probe.cpp:1']}
     Add-Content "$analysis\reviewed-findings.md" @('~~~json', ($partial | ConvertTo-Json), '~~~')
-    Set-Content "$root\08-ubsan-tests.log" $lines
+    Set-Content "$root\07-ubsan-tests.log" $lines
     & "$analysis\support\merge-findings.ps1" -AnalysisDir $root -Yes *> $null
     $rows = @(Import-Csv "$root\findings.csv" -Delimiter ';')
     if ($rows[0].Status -ne 'Accepted' -or $rows[1].ReviewKind -ne 'Incomplete' -or
-        $rows[1].ReviewReason -notlike '*08-ubsan-tools.log*08-extra.log*') { throw 'Wrong missing-log decision' }
+        $rows[1].ReviewReason -notlike '*07-ubsan-tools.log*07-extra.log*') { throw 'Wrong missing-log decision' }
     # Two prior sites with the same diagnostic are insufficient for a move suggestion.
     $partial.Log = $rule.Log
     Write-Rule
     Add-Content "$analysis\reviewed-findings.md" @('~~~json', ($partial | ConvertTo-Json), '~~~')
-    Set-Content "$root\08-ubsan-tests.log" ($lines -replace ':[12]:2:', ':3:2:')
+    Set-Content "$root\07-ubsan-tests.log" ($lines -replace ':[12]:2:', ':3:2:')
     & "$analysis\support\merge-findings.ps1" -AnalysisDir $root -Yes *> $null
     $ambiguous = @(Import-Csv "$root\findings.csv" -Delimiter ';')
     if ($ambiguous.Count -ne 1 -or $ambiguous[0].ReviewKind -ne 'New' -or
@@ -92,7 +92,7 @@ try {
     Check-History 'Changed' 'Diagnostic'
     Check-Report ($lines -replace 'Working tree: ','Working tree: M src/probe.cpp') 'Review'
     Check-Report ($lines -notmatch '^# End:') 'Review'
-    Check-History 'Incomplete' '08-ubsan-tests.log'
+    Check-History 'Incomplete' '07-ubsan-tests.log'
     Check-Report ($lines -replace $rev,('0' * 40)) 'Review'
     Check-History 'Incomplete' 'Git'
     Set-Content "$root\src\extra.h" '// changed'
@@ -120,18 +120,18 @@ try {
     Check-Report ($lines -replace $rev,$changed) 'Review'
     Check-History 'Changed' 'src/probe.cpp'
     Check-Report $lines 'Accepted'
-    $rule.Log = @('08-ubsan-tests.log', '08-ubsan-tools.log')
+    $rule.Log = @('07-ubsan-tests.log', '07-ubsan-tools.log')
     Write-Rule
-    Set-Content "$root\08-ubsan-tools.log" $lines
+    Set-Content "$root\07-ubsan-tools.log" $lines
     Check-Report $lines 'Accepted' -Count 4
-    Set-Content "$root\08-ubsan-tools.log" ($lines -replace 'Compiler: test','Compiler: changed')
+    Set-Content "$root\07-ubsan-tools.log" ($lines -replace 'Compiler: test','Compiler: changed')
     Check-Report $lines 'Review' -Count 4
 
     # A GCC header warning is reviewed only for the recorded chain of inlined callers.
     $wsl = ($root.Replace('\','/') -replace '^([A-Za-z]):/', '/mnt/$1/')
     $rule.Tool = 'GCC'
     $rule.Check = '-Wnull-dereference'
-    $rule.Log = '12-gcc-warnings.log'
+    $rule.Log = '11-gcc-warnings.log'
     $rule.Requires = @('# Compiler: test')
     $rule.Remove('Watch')
     $rule.Sites = @{'src/extra.h:1' = 'potential null pointer dereference'}
@@ -141,7 +141,7 @@ try {
     $caller = "    inlined from 'run' at $wsl/src/probe.cpp:7:8:"
     $warning = "${wsl}/src/extra.h:1:3: warning: potential null pointer dereference [-Wnull-dereference]"
     function Check-Callers([string[]]$Body, $Expected) {
-        Set-Content "$root\12-gcc-warnings.log" (@("# Commit: $rev", '# Working tree: ', '# Compiler: test') +
+        Set-Content "$root\11-gcc-warnings.log" (@("# Commit: $rev", '# Working tree: ', '# Compiler: test') +
             $Body + '# End: done')
         & "$analysis\support\merge-findings.ps1" -AnalysisDir $root -Yes *> $null
         $rows = @(Import-Csv "$root\findings.csv" -Delimiter ';' | Where-Object Tool -eq GCC)
