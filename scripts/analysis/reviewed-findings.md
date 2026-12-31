@@ -26,60 +26,195 @@ messages, the review ID, date and reason. Filter Status for Review to see open w
 
 ## Qt overload helpers on Windows
 
+Run `pwsh -File scripts/analysis/tests/qt-empty-base.ps1 -VcpkgRoot <vcpkg>`
+in an x64 MSVC developer shell with clang-cl on PATH. The probe checks the
+layout, the returned pointer and the UBSan diagnostic in both variants.
+Each generated dialog watches its own UI file so unrelated edits stay local.
+
+~~~json
+{
+  "Id": "qt-empty-base-fix-dpi-dialog",
+  "Status": "False positive",
+  "Date": "2026-12-31",
+  "Reason": "The MSVC ABI puts the second empty base at offset 1 in a one-byte selector. Its operator only returns the supplied member pointer. The standalone probe reproduces this diagnostic with and without Qt.",
+  "Revision": "f1b481e1ea35213ea0ef98d8ba7a4020711018c2",
+  "Tool": "UBSan",
+  "Check": "insufficient-object-size",
+  "Log": "08-ubsan-tests.log",
+  "Watch": ["src/app/FixDpiDialog.ui"],
+  "Requires": ["# Compiler: clang version 22.1.3 (https://github.com/llvm/llvm-project e9846648fd6183ee6d8cbdb4502213fcf902a211)", "# Sanitizer flags (CFLAGS/CXXFLAGS env): -fsanitize=address,undefined -fsanitize-recover=address", "Config: Using QtTest library 6.12.1, Qt 6.12.1 (x86_64-little_endian-llp64 shared (dynamic) release build; by MSVC 2026), windows 11"],
+  "Prefix": "member call on address <address> with insufficient space for an object of type 'QNonConstOverload",
+  "Sites": {
+    "src/app/FixDpiDialog.cpp:21": ["<>' (in ui_FixDpiDialog.h:162)", "<>' (in ui_FixDpiDialog.h:163)"]
+  }
+}
+~~~
+
+~~~json
+{
+  "Id": "qt-empty-base-main",
+  "Status": "False positive",
+  "Date": "2026-12-31",
+  "Reason": "The MSVC ABI puts the second empty base at offset 1 in a one-byte selector. Its operator only returns the supplied member pointer. The standalone probe reproduces this diagnostic with and without Qt.",
+  "Revision": "f1b481e1ea35213ea0ef98d8ba7a4020711018c2",
+  "Tool": "UBSan",
+  "Check": "insufficient-object-size",
+  "Log": "08-ubsan-tests.log",
+  "Watch": ["src/app/MainWindow.h", "src/core/gui/FilterOptionsWidget.h"],
+  "Requires": ["# Compiler: clang version 22.1.3 (https://github.com/llvm/llvm-project e9846648fd6183ee6d8cbdb4502213fcf902a211)", "# Sanitizer flags (CFLAGS/CXXFLAGS env): -fsanitize=address,undefined -fsanitize-recover=address", "Config: Using QtTest library 6.12.1, Qt 6.12.1 (x86_64-little_endian-llp64 shared (dynamic) release build; by MSVC 2026), windows 11"],
+  "Prefix": "member call on address <address> with insufficient space for an object of type 'QNonConstOverload",
+  "Sites": {
+    "src/app/MainWindow.cpp:402": "<const QString &>'",
+    "src/app/MainWindow.cpp:636": "<const PageId &>'",
+    "src/app/MainWindow.cpp:637": "<const PageId &>'",
+    "src/app/MainWindow.cpp:638": "<const PageInfo &>'",
+    "src/app/MainWindow.cpp:639": "<const PageInfo &>'"
+  }
+}
+~~~
+
+~~~json
+{
+  "Id": "qt-empty-base-out-of-memory-dialog",
+  "Status": "False positive",
+  "Date": "2026-12-31",
+  "Reason": "The MSVC ABI puts the second empty base at offset 1 in a one-byte selector. Its operator only returns the supplied member pointer. The standalone probe reproduces this diagnostic with and without Qt.",
+  "Revision": "f1b481e1ea35213ea0ef98d8ba7a4020711018c2",
+  "Tool": "UBSan",
+  "Check": "insufficient-object-size",
+  "Log": "08-ubsan-tests.log",
+  "Watch": ["src/app/OutOfMemoryDialog.ui"],
+  "Requires": ["# Compiler: clang version 22.1.3 (https://github.com/llvm/llvm-project e9846648fd6183ee6d8cbdb4502213fcf902a211)", "# Sanitizer flags (CFLAGS/CXXFLAGS env): -fsanitize=address,undefined -fsanitize-recover=address", "Config: Using QtTest library 6.12.1, Qt 6.12.1 (x86_64-little_endian-llp64 shared (dynamic) release build; by MSVC 2026), windows 11"],
+  "Prefix": "member call on address <address> with insufficient space for an object of type 'QNonConstOverload",
+  "Sites": {
+    "src/app/OutOfMemoryDialog.cpp:13": "<>' (in ui_OutOfMemoryDialog.h:296)"
+  }
+}
+~~~
+
+~~~json
+{
+  "Id": "qt-empty-base-project-files-dialog",
+  "Status": "False positive",
+  "Date": "2026-12-31",
+  "Reason": "The MSVC ABI puts the second empty base at offset 1 in a one-byte selector. Its operator only returns the supplied member pointer. The standalone probe reproduces this diagnostic with and without Qt.",
+  "Revision": "f1b481e1ea35213ea0ef98d8ba7a4020711018c2",
+  "Tool": "UBSan",
+  "Check": "insufficient-object-size",
+  "Log": "08-ubsan-tests.log",
+  "Watch": ["src/app/ProjectFilesDialog.ui"],
+  "Requires": ["# Compiler: clang version 22.1.3 (https://github.com/llvm/llvm-project e9846648fd6183ee6d8cbdb4502213fcf902a211)", "# Sanitizer flags (CFLAGS/CXXFLAGS env): -fsanitize=address,undefined -fsanitize-recover=address", "Config: Using QtTest library 6.12.1, Qt 6.12.1 (x86_64-little_endian-llp64 shared (dynamic) release build; by MSVC 2026), windows 11"],
+  "Prefix": "member call on address <address> with insufficient space for an object of type 'QNonConstOverload",
+  "Sites": {
+    "src/app/ProjectFilesDialog.cpp:36": ["<>' (in ui_ProjectFilesDialog.h:239)", "<>' (in ui_ProjectFilesDialog.h:240)", "<>' (in ui_ProjectFilesDialog.h:241)"]
+  }
+}
+~~~
+
+~~~json
+{
+  "Id": "qt-empty-base-relinking-dialog",
+  "Status": "False positive",
+  "Date": "2026-12-31",
+  "Reason": "The MSVC ABI puts the second empty base at offset 1 in a one-byte selector. Its operator only returns the supplied member pointer. The standalone probe reproduces this diagnostic with and without Qt.",
+  "Revision": "f1b481e1ea35213ea0ef98d8ba7a4020711018c2",
+  "Tool": "UBSan",
+  "Check": "insufficient-object-size",
+  "Log": "08-ubsan-tests.log",
+  "Watch": ["src/app/RelinkingDialog.ui", "src/app/RelinkingDialog.h"],
+  "Requires": ["# Compiler: clang version 22.1.3 (https://github.com/llvm/llvm-project e9846648fd6183ee6d8cbdb4502213fcf902a211)", "# Sanitizer flags (CFLAGS/CXXFLAGS env): -fsanitize=address,undefined -fsanitize-recover=address", "Config: Using QtTest library 6.12.1, Qt 6.12.1 (x86_64-little_endian-llp64 shared (dynamic) release build; by MSVC 2026), windows 11"],
+  "Prefix": "member call on address <address> with insufficient space for an object of type 'QNonConstOverload",
+  "Sites": {
+    "src/app/RelinkingDialog.cpp:47": "<>' (in ui_RelinkingDialog.h:150)",
+    "src/app/RelinkingDialog.cpp:73": "<>'",
+    "src/app/RelinkingDialog.cpp:74": "<>'"
+  }
+}
+~~~
+
+~~~json
+{
+  "Id": "qt-empty-base-settings-dialog",
+  "Status": "False positive",
+  "Date": "2026-12-31",
+  "Reason": "The MSVC ABI puts the second empty base at offset 1 in a one-byte selector. Its operator only returns the supplied member pointer. The standalone probe reproduces this diagnostic with and without Qt.",
+  "Revision": "f1b481e1ea35213ea0ef98d8ba7a4020711018c2",
+  "Tool": "UBSan",
+  "Check": "insufficient-object-size",
+  "Log": "08-ubsan-tests.log",
+  "Watch": ["src/app/SettingsDialog.ui"],
+  "Requires": ["# Compiler: clang version 22.1.3 (https://github.com/llvm/llvm-project e9846648fd6183ee6d8cbdb4502213fcf902a211)", "# Sanitizer flags (CFLAGS/CXXFLAGS env): -fsanitize=address,undefined -fsanitize-recover=address", "Config: Using QtTest library 6.12.1, Qt 6.12.1 (x86_64-little_endian-llp64 shared (dynamic) release build; by MSVC 2026), windows 11"],
+  "Prefix": "member call on address <address> with insufficient space for an object of type 'QNonConstOverload",
+  "Sites": {
+    "src/app/SettingsDialog.cpp:24": ["<>' (in ui_SettingsDialog.h:495)", "<>' (in ui_SettingsDialog.h:496)"]
+  }
+}
+~~~
+
+~~~json
+{
+  "Id": "qt-empty-base-orientation-detection-dialog",
+  "Status": "False positive",
+  "Date": "2026-12-31",
+  "Reason": "The MSVC ABI puts the second empty base at offset 1 in a one-byte selector. Its operator only returns the supplied member pointer. The standalone probe reproduces this diagnostic with and without Qt.",
+  "Revision": "f1b481e1ea35213ea0ef98d8ba7a4020711018c2",
+  "Tool": "UBSan",
+  "Check": "insufficient-object-size",
+  "Log": "08-ubsan-tests.log",
+  "Watch": ["src/core/filters/fix_orientation/ui/OrientationDetectionDialog.ui"],
+  "Requires": ["# Compiler: clang version 22.1.3 (https://github.com/llvm/llvm-project e9846648fd6183ee6d8cbdb4502213fcf902a211)", "# Sanitizer flags (CFLAGS/CXXFLAGS env): -fsanitize=address,undefined -fsanitize-recover=address", "Config: Using QtTest library 6.12.1, Qt 6.12.1 (x86_64-little_endian-llp64 shared (dynamic) release build; by MSVC 2026), windows 11"],
+  "Prefix": "member call on address <address> with insufficient space for an object of type 'QNonConstOverload",
+  "Sites": {
+    "src/core/filters/fix_orientation/ui/OrientationDetectionDialog.cpp:15": "<>' (in ui_OrientationDetectionDialog.h:65)"
+  }
+}
+~~~
+
 ~~~json
 {
   "Id": "qt-empty-base",
   "Status": "False positive",
-  "Date": "2026-12-28",
-  "Reason": "The MSVC ABI places the second empty base at offset 1 in a one-byte object. The Qt operator only returns the supplied pointer. An isolated clang-cl test reproduced the warning with and without Qt.",
-  "Revision": "17415c2735bbcaabfccb619da64a8451c0f15873",
+  "Date": "2026-12-31",
+  "Reason": "The MSVC ABI puts the second empty base at offset 1 in a one-byte selector. Its operator only returns the supplied member pointer. The standalone probe reproduces this diagnostic with and without Qt.",
+  "Revision": "f1b481e1ea35213ea0ef98d8ba7a4020711018c2",
   "Tool": "UBSan",
   "Check": "insufficient-object-size",
   "Log": "08-ubsan-tests.log",
-  "Watch": [
-    "src/app/DefaultParamsDialog.ui",
-    "src/app/FixDpiDialog.ui",
-    "src/app/OutOfMemoryDialog.ui",
-    "src/app/ProjectFilesDialog.ui",
-    "src/app/RelinkingDialog.ui",
-    "src/app/SettingsDialog.ui",
-    "src/core/filters/fix_orientation/ui/OrientationDetectionDialog.ui"
-  ],
-  "Requires": [
-    "# Compiler: clang version 22.1.3 (https://github.com/llvm/llvm-project e9846648fd6183ee6d8cbdb4502213fcf902a211)",
-    "# Sanitizer flags (CFLAGS/CXXFLAGS env): -fsanitize=address,undefined -fsanitize-recover=address",
-    "Config: Using QtTest library 6.12.1, Qt 6.12.1 (x86_64-little_endian-llp64 shared (dynamic) release build; by MSVC 2026), windows 11"
-  ],
+  "Watch": ["src/core/gui/FilterOptionsWidget.h"],
+  "Requires": ["# Compiler: clang version 22.1.3 (https://github.com/llvm/llvm-project e9846648fd6183ee6d8cbdb4502213fcf902a211)", "# Sanitizer flags (CFLAGS/CXXFLAGS env): -fsanitize=address,undefined -fsanitize-recover=address", "Config: Using QtTest library 6.12.1, Qt 6.12.1 (x86_64-little_endian-llp64 shared (dynamic) release build; by MSVC 2026), windows 11"],
   "Prefix": "member call on address <address> with insufficient space for an object of type 'QNonConstOverload",
   "Sites": {
-    "src/app/FixDpiDialog.cpp:21": ["<>' (in ui_FixDpiDialog.h:162)", "<>' (in ui_FixDpiDialog.h:163)"],
-    "src/app/MainWindow.cpp:302": "<>'",
-    "src/app/MainWindow.cpp:424": "<>'",
-    "src/app/MainWindow.cpp:425": "<const QString &>'",
-    "src/app/MainWindow.cpp:655": "<const PageId &>'",
-    "src/app/MainWindow.cpp:656": "<const PageId &>'",
-    "src/app/MainWindow.cpp:657": "<const PageInfo &>'",
-    "src/app/MainWindow.cpp:658": "<const PageInfo &>'",
-    "src/app/OutOfMemoryDialog.cpp:13": "<>' (in ui_OutOfMemoryDialog.h:296)",
-    "src/app/ProjectFilesDialog.cpp:35": ["<>' (in ui_ProjectFilesDialog.h:239)", "<>' (in ui_ProjectFilesDialog.h:240)", "<>' (in ui_ProjectFilesDialog.h:241)"],
-    "src/app/RelinkingDialog.cpp:47": "<>' (in ui_RelinkingDialog.h:150)",
-    "src/app/RelinkingDialog.cpp:73": "<>'",
-    "src/app/RelinkingDialog.cpp:74": "<>'",
-    "src/app/SettingsDialog.cpp:24": ["<>' (in ui_SettingsDialog.h:495)", "<>' (in ui_SettingsDialog.h:496)"],
-    "src/core/filters/fix_orientation/ui/OrientationDetectionDialog.cpp:15": "<>' (in ui_OrientationDetectionDialog.h:65)",
     "src/core/filters/output/ui/FilterUi.cpp:90": "<const PageId &>'",
-    "src/core/filters/output/ui/FilterUi.cpp:124": "<const PageId &>'",
+    "src/core/filters/output/ui/FilterUi.cpp:122": "<const PageId &>'",
     "src/core/filters/page_layout/ui/FilterUi.cpp:47": "<const PageId &>'",
     "src/core/filters/page_layout/ui/OptionsWidget.cpp:39": "<const PageId &>'",
     "src/core/filters/page_split/ui/FilterUi.cpp:41": "<const PageInfo &>'",
-    "src/qt_tests/tst_app_ui_qt.cpp:529": ["<>' (in ui_DefaultParamsDialog.h:673)", "<>' (in ui_DefaultParamsDialog.h:674)"],
     "src/qt_tests/tst_core_qt.cpp:336": "<const PageId &>'",
     "src/qt_tests/tst_core_qt.cpp:372": "<const PageId &>'",
     "src/qt_tests/tst_output_qt.cpp:113": "<const PageId &>'",
     "src/qt_tests/tst_output_qt.cpp:134": "<const PageId &>'",
     "src/qt_tests/tst_output_qt.cpp:281": "<const PageId &>'",
     "src/qt_tests/tst_page_layout_qt.cpp:91": "<const PageId &>'",
-    "src/qt_tests/tst_page_split_qt.cpp:59": "<const PageInfo &>'"
+    "src/qt_tests/tst_page_split_qt.cpp:60": "<const PageInfo &>'"
+  }
+}
+~~~
+
+~~~json
+{
+  "Id": "qt-empty-base-default-params-dialog",
+  "Status": "False positive",
+  "Date": "2026-12-31",
+  "Reason": "The MSVC ABI puts the second empty base at offset 1 in a one-byte selector. Its operator only returns the supplied member pointer. The standalone probe reproduces this diagnostic with and without Qt.",
+  "Revision": "f1b481e1ea35213ea0ef98d8ba7a4020711018c2",
+  "Tool": "UBSan",
+  "Check": "insufficient-object-size",
+  "Log": "08-ubsan-tests.log",
+  "Watch": ["src/app/DefaultParamsDialog.ui"],
+  "Requires": ["# Compiler: clang version 22.1.3 (https://github.com/llvm/llvm-project e9846648fd6183ee6d8cbdb4502213fcf902a211)", "# Sanitizer flags (CFLAGS/CXXFLAGS env): -fsanitize=address,undefined -fsanitize-recover=address", "Config: Using QtTest library 6.12.1, Qt 6.12.1 (x86_64-little_endian-llp64 shared (dynamic) release build; by MSVC 2026), windows 11"],
+  "Prefix": "member call on address <address> with insufficient space for an object of type 'QNonConstOverload",
+  "Sites": {
+    "src/qt_tests/tst_app_ui_dialogs_qt.cpp:120": ["<>' (in ui_DefaultParamsDialog.h:673)", "<>' (in ui_DefaultParamsDialog.h:674)"]
   }
 }
 ~~~
