@@ -61,6 +61,19 @@ try {
     Check-Report ($lines -replace $rev,('0' * 40)) 'Review'
     Set-Content "$root\src\extra.h" '// changed'
     Check-Report $lines 'Review'
+    # A changed dialog UI must not invalidate an independent decision in the same log.
+    $independent = $rule | ConvertTo-Json | ConvertFrom-Json
+    $independent.Id = 'independent'
+    $independent.Watch = @()
+    $independent.Sites = @{'src/probe.cpp:2' = $rule.Sites['src/probe.cpp:1']}
+    Add-Content "$analysis\reviewed-findings.md" @('~~~json', ($independent | ConvertTo-Json), '~~~')
+    & "$analysis\support\merge-findings.ps1" -AnalysisDir $root -Yes *> $null
+    $rows = @(Import-Csv "$root\findings.csv" -Delimiter ';')
+    if ($rows.Count -ne 2 -or $rows[0].Status -ne 'Review' -or
+        $rows[1].Status -ne 'Accepted' -or $rows[1].ReviewId -ne 'independent') {
+        throw 'Watch change crossed decision boundaries'
+    }
+    Write-Rule
     Set-Content "$root\src\extra.h" '// original'
     Set-Content $file 'int main() {return 1;}'
     Check-Report $lines 'Review'
