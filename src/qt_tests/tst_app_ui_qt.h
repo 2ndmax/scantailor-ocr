@@ -9,6 +9,7 @@
 class TestAppUiQt : public QObject {
   Q_OBJECT
  private slots:
+  void testInsertDialogHidesProjectImages();
   void testStateIconCreatesAllColors();
   void testFixDpiTreeModelIndexRejectsInvalidIndices();
   void testThumbnailSelectionAfterRebuild();

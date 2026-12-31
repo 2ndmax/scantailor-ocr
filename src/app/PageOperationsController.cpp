@@ -8,7 +8,6 @@
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QDir>
-#include <QFileDialog>
 #include <QFileInfo>
 #include <QFileSystemModel>
 #include <QMenu>
@@ -161,7 +160,11 @@ QString PageOperationsController::insertFileDialogDir(const ImageId& existing) c
 std::unique_ptr<QFileDialog> insert_file_dialog::create(QWidget* parent,
                                                         const QString& directory,
                                                         const ProjectPages& pages) {
-  auto dialog = std::make_unique<QFileDialog>(parent, PageOperationsController::tr("Files to Insert"), directory);
+  auto dialog = std::make_unique<QFileDialog>(parent);
+  // Native dialogs ignore setProxyModel() and do not take ownership of the proxy.
+  dialog->setOption(QFileDialog::DontUseNativeDialog);
+  dialog->setWindowTitle(PageOperationsController::tr("Files to Insert"));
+  dialog->setDirectory(directory);
   dialog->setFileMode(QFileDialog::ExistingFiles);
   dialog->setProxyModel(new InsertFileProxyModel(auto_import_utils::projectImagePathKeys(pages)));
   dialog->setNameFilter(PageOperationsController::tr("Images not in project (%1)")
