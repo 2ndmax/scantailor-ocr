@@ -139,6 +139,33 @@ void measureAngles(const TaskStatus& status,
         findObliqueAngle(status, rotatedImage, current.deskewAngle(), skewFinder.resolutionRatio()).value_or(0));
   }
 }
+
+void refreshStoredDeskew(FilterData& data, const Settings& settings, const PageId& pageId) {
+  if (const std::unique_ptr<Params> latest = settings.getPageParams(pageId)) {
+    ImageTransformation latestXform(data.xform());
+    latestXform.setDeskew(latest->deskewAngle(), latest->obliqueAngle());
+    data.setXform(latestXform);
+  }
+}
+
+FilterResultPtr finishDeskew(FilterData& data,
+                             const PageId& pageId,
+                             const Params& current,
+                             std::shared_ptr<AbstractFilter>&& filter,
+                             std::unique_ptr<DebugImages>&& dbg,
+                             const StepMode mode) {
+  ImageTransformation newXform(data.xform());
+  newXform.setDeskew(current.deskewAngle(), current.obliqueAngle());
+
+  if (mode == StepMode::CONTINUE) {
+    data.setXform(newXform);
+    return nullptr;
+  }
+  if (mode == StepMode::BATCH_END) {
+    return std::make_shared<PageResult>(std::move(filter), pageId);
+  }
+  return std::make_shared<TaskResult>(std::move(filter), std::move(dbg), data.origImage(), pageId, newXform, current);
+}
 }  // namespace
 
 FilterResultPtr process(const TaskStatus& status,
@@ -186,11 +213,7 @@ FilterResultPtr process(const TaskStatus& status,
 
   if (!settings->commitMeasuredParams(pageId, snapshot.revision, current, pendingGeneration)) {
     if (mode == StepMode::CONTINUE) {
-      if (const std::unique_ptr<Params> latest = settings->getPageParams(pageId)) {
-        ImageTransformation latestXform(data.xform());
-        latestXform.setDeskew(latest->deskewAngle(), latest->obliqueAngle());
-        data.setXform(latestXform);
-      }
+      refreshStoredDeskew(data, *settings, pageId);
     }
     return nullptr;
   }
@@ -198,17 +221,7 @@ FilterResultPtr process(const TaskStatus& status,
     status.throwIfCancelled();
   }
 
-  ImageTransformation newXform(data.xform());
-  newXform.setDeskew(current.deskewAngle(), current.obliqueAngle());
-
-  if (mode == StepMode::CONTINUE) {
-    data.setXform(newXform);
-    return nullptr;
-  }
-  if (mode == StepMode::BATCH_END) {
-    return std::make_shared<PageResult>(std::move(filter), pageId);
-  }
-  return std::make_shared<TaskResult>(std::move(filter), std::move(dbg), data.origImage(), pageId, newXform, current);
+  return finishDeskew(data, pageId, current, std::move(filter), std::move(dbg), mode);
 }
 
 void cleanup(const TaskStatus& status, BinaryImage& image, const Dpi& dpi) {
