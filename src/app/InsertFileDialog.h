@@ -11,7 +11,7 @@ class ProjectPages;
 
 namespace insert_file_dialog {
 std::unique_ptr<QFileDialog> create(QWidget* parent, const QString& directory, const ProjectPages& pages);
-QStringList orderedFiles(QStringList files);
+QStringList newFilesInOrder(const QStringList& selection, const ProjectPages& pages);
 }  // namespace insert_file_dialog
 
 #endif

@@ -172,18 +172,22 @@ std::unique_ptr<QFileDialog> insert_file_dialog::create(QWidget* parent,
   return dialog;
 }
 
-QStringList insert_file_dialog::orderedFiles(QStringList files) {
-  if (files.empty()) {
-    return {};
+QStringList insert_file_dialog::newFilesInOrder(const QStringList& selection, const ProjectPages& pages) {
+  // Typing a name can bypass the view filter. Check the current project again after confirmation.
+  QSet<QString> seen = auto_import_utils::projectImagePathKeys(pages);
+  QStringList files;
+  for (const QString& path : selection) {
+    const QString key = auto_import_utils::imagePathKey(path);
+    if (!key.isEmpty() && !seen.contains(key)) {
+      seen.insert(key);
+      files.append(path);
+    }
   }
 
   // The order of items returned by QFileDialog is platform-dependent,
   // so we enforce our own ordering.
   std::sort(files.begin(), files.end(), SmartFilenameOrdering());
 
-  // I suspect on some platforms it may be possible to select the same file twice,
-  // so to be safe, remove duplicates.
-  files.removeDuplicates();
   return files;
 }
 
@@ -195,7 +199,7 @@ QStringList PageOperationsController::selectFilesToInsert(const ImageId& existin
   if (dialog->exec() != QDialog::Accepted) {
     return {};
   }
-  return insert_file_dialog::orderedFiles(dialog->selectedFiles());
+  return insert_file_dialog::newFilesInOrder(dialog->selectedFiles(), *m_host.workspace.session().pages);
 }
 
 bool PageOperationsController::loadInsertImageFiles(const QStringList& files, std::vector<ImageFileInfo>* newFiles) {
