@@ -455,7 +455,60 @@ QImage dewarpArgb(const QImage& src,
       dst.bytesPerLine() / 4, distortionModel, modelDomain, bgColor.rgba());
   return dst;
 }
+QImage::Format resolveOutputFormat(const QImage& src) {
+  switch (src.format()) {
+    case QImage::Format_Invalid:
+      return QImage::Format_Invalid;
+    case QImage::Format_RGB32:
+      return QImage::Format_RGB32;
+    case QImage::Format_ARGB32:
+      return QImage::Format_ARGB32;
+    case QImage::Format_Grayscale8:
+      return QImage::Format_Indexed8;
+    case QImage::Format_Indexed8:
+      if (src.allGray()) {
+        return QImage::Format_Indexed8;
+      }
+      break;
+    case QImage::Format_Mono:
+    case QImage::Format_MonoLSB:
+      if (src.allGray()) {
+        return QImage::Format_Indexed8;
+      }
+      break;
+    default:
+      break;
+  }
+  return src.hasAlphaChannel() ? QImage::Format_ARGB32 : QImage::Format_RGB32;
+}
 }  // namespace
+
+QImage RasterDewarper::makeBackgroundImage(const QImage& src, const QSize& dstSize, const QColor& backgroundColor) {
+  if (dstSize.isEmpty()) {
+    return QImage();
+  }
+  switch (resolveOutputFormat(src)) {
+    case QImage::Format_Invalid:
+      return QImage();
+    case QImage::Format_Indexed8: {
+      GrayImage out(dstSize);
+      out.fill(static_cast<uint8_t>(qGray(backgroundColor.rgb())));
+      return out.toQImage();
+    }
+    case QImage::Format_RGB32: {
+      QImage out = badAllocIfNull(QImage(dstSize, QImage::Format_RGB32));
+      out.fill(backgroundColor.rgb());
+      return out;
+    }
+    case QImage::Format_ARGB32: {
+      QImage out = badAllocIfNull(QImage(dstSize, QImage::Format_ARGB32));
+      out.fill(backgroundColor.rgba());
+      return out;
+    }
+    default:
+      return QImage();
+  }
+}
 
 QImage RasterDewarper::dewarp(const QImage& src,
                               const QSize& dstSize,
@@ -466,38 +519,29 @@ QImage RasterDewarper::dewarp(const QImage& src,
     throw std::invalid_argument("RasterDewarper: modelDomain is empty.");
   }
 
-  switch (src.format()) {
+  switch (resolveOutputFormat(src)) {
     case QImage::Format_Invalid:
       return QImage();
     case QImage::Format_RGB32:
-      return dewarpRgb(src, dstSize, distortionModel, modelDomain, bgColor);
+      if (src.format() == QImage::Format_RGB32) {
+        return dewarpRgb(src, dstSize, distortionModel, modelDomain, bgColor);
+      }
+      return dewarpRgb(badAllocIfNull(src.convertToFormat(QImage::Format_RGB32)), dstSize, distortionModel, modelDomain,
+                       bgColor);
     case QImage::Format_ARGB32:
-      return dewarpArgb(src, dstSize, distortionModel, modelDomain, bgColor);
-    case QImage::Format_Grayscale8:
-      return dewarpGrayscale(src, dstSize, distortionModel, modelDomain, bgColor);
+      if (src.format() == QImage::Format_ARGB32) {
+        return dewarpArgb(src, dstSize, distortionModel, modelDomain, bgColor);
+      }
+      return dewarpArgb(badAllocIfNull(src.convertToFormat(QImage::Format_ARGB32)), dstSize, distortionModel,
+                        modelDomain, bgColor);
     case QImage::Format_Indexed8:
-      if (src.isGrayscale()) {
+      if ((src.format() == QImage::Format_Grayscale8)
+          || ((src.format() == QImage::Format_Indexed8) && src.isGrayscale())) {
         return dewarpGrayscale(src, dstSize, distortionModel, modelDomain, bgColor);
-      } else if (src.allGray()) {
-        // Only shades of gray but non-standard palette.
-        return dewarpGrayscale(GrayImage(src).toQImage(), dstSize, distortionModel, modelDomain, bgColor);
       }
-      break;
-    case QImage::Format_Mono:
-    case QImage::Format_MonoLSB:
-      if (src.allGray()) {
-        return dewarpGrayscale(GrayImage(src).toQImage(), dstSize, distortionModel, modelDomain, bgColor);
-      }
-      break;
-    default:;
-  }
-  // Generic case: convert to either RGB32 or ARGB32.
-  if (src.hasAlphaChannel()) {
-    return dewarpArgb(badAllocIfNull(src.convertToFormat(QImage::Format_ARGB32)), dstSize, distortionModel, modelDomain,
-                      bgColor);
-  } else {
-    return dewarpRgb(badAllocIfNull(src.convertToFormat(QImage::Format_RGB32)), dstSize, distortionModel, modelDomain,
-                     bgColor);
+      return dewarpGrayscale(GrayImage(src).toQImage(), dstSize, distortionModel, modelDomain, bgColor);
+    default:
+      return QImage();
   }
 }  // RasterDewarper::dewarp
 

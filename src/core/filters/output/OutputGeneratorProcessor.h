@@ -94,6 +94,20 @@ class Processor {
                       BinaryImage* autoPictureMask,
                       BinaryImage* specklesImage);
 
+  QImage dewarp(const QTransform& origToSrc,
+                const QImage& src,
+                const QTransform& srcToOutput,
+                const DistortionModel& distortionModel,
+                const DepthPerception& depthPerception,
+                const QColor& bgColor) const;
+
+  BinaryImage dewarp(const QTransform& origToSrc,
+                     const BinaryImage& src,
+                     const QTransform& srcToOutput,
+                     const DistortionModel& distortionModel,
+                     const DepthPerception& depthPerception,
+                     imageproc::BWColor bgColor) const;
+
  private:
   void calcAreas();
 
@@ -127,20 +141,6 @@ class Processor {
   static CylindricalSurfaceDewarper createDewarper(const DistortionModel& distortionModel,
                                                    const QTransform& distortionModelToTarget,
                                                    double depthPerception);
-
-  QImage dewarp(const QTransform& origToSrc,
-                const QImage& src,
-                const QTransform& srcToOutput,
-                const DistortionModel& distortionModel,
-                const DepthPerception& depthPerception,
-                const QColor& bgColor) const;
-
-  BinaryImage dewarp(const QTransform& origToSrc,
-                     const BinaryImage& src,
-                     const QTransform& srcToOutput,
-                     const DistortionModel& distortionModel,
-                     const DepthPerception& depthPerception,
-                     imageproc::BWColor bgColor) const;
 
   /**
    * Measures the letter widths on the dewarped page. If they differ enough,

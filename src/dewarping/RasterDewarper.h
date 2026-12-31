@@ -31,6 +31,12 @@ class RasterDewarper {
                                        const CylindricalSurfaceDewarper& distortionModel,
                                        const QRectF& modelDomain,
                                        imageproc::BWColor backgroundColor);
+
+  /**
+   * Returns a dstSize image in the same output format that dewarp() produces
+   * for src, filled with backgroundColor.
+   */
+  static QImage makeBackgroundImage(const QImage& src, const QSize& dstSize, const QColor& backgroundColor);
 };
 }  // namespace dewarping
 #endif
