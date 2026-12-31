@@ -44,6 +44,7 @@ set(sources
     PolynomialSurface.cpp PolynomialSurface.h
     SavGolKernel.cpp SavGolKernel.h
     SavGolFilter.cpp SavGolFilter.h
+    SimdDispatch.h
     DrawOver.cpp DrawOver.h
     AdjustBrightness.cpp AdjustBrightness.h
     SEDM.cpp SEDM.h
@@ -73,7 +74,7 @@ endif()
 # The vectorized filter and its scalar reference must round each product before
 # adding it. Fusing only some operations can move a pixel across a rounding boundary.
 if (CMAKE_CXX_COMPILER_ID MATCHES "^(GNU|Clang|AppleClang)$" AND NOT MSVC)
-  set_property(SOURCE SavGolFilter.cpp APPEND PROPERTY COMPILE_OPTIONS -ffp-contract=off)
+  set_property(SOURCE SavGolFilter.cpp PolynomialSurface.cpp APPEND PROPERTY COMPILE_OPTIONS -ffp-contract=off)
   if (BUILD_TESTS)
     set_property(SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/tests/TestSavGolFilter.cpp"
                  TARGET_DIRECTORY imageproc_tests APPEND PROPERTY COMPILE_OPTIONS -ffp-contract=off)

@@ -14,6 +14,7 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <algorithm>
+#include <array>
 #include <cassert>
 #include <stdexcept>
 #include <type_traits>
@@ -22,14 +23,19 @@ using namespace imageproc;
 
 namespace output::detail {
 uint8_t RaiseAboveBackground::transform(const uint8_t src, const uint8_t dst) {
-  // src: orig
-  // dst: background (dst >= src)
-  if (dst - src < 1) {
-    return 0xff;
-  }
-  const unsigned orig = src;
-  const unsigned background = dst;
-  return static_cast<uint8_t>((orig * 255 + background / 2) / background);
+  // Precomputed table matching: if (dst - src < 1) return 0xff; else (src * 255 + dst / 2) / dst.
+  static constexpr auto kRaiseLut = [] {
+    std::array<uint8_t, 65536> lut{};
+    for (unsigned dstVal = 0; dstVal < 256; ++dstVal) {
+      for (unsigned srcVal = 0; srcVal < 256; ++srcVal) {
+        const size_t idx = (static_cast<size_t>(dstVal) << 8) | srcVal;
+        lut[idx] = (dstVal <= srcVal) ? static_cast<uint8_t>(0xff)
+                                      : static_cast<uint8_t>((srcVal * 255u + dstVal / 2u) / dstVal);
+      }
+    }
+    return lut;
+  }();
+  return kRaiseLut[(static_cast<size_t>(dst) << 8) | src];
 }
 
 namespace {

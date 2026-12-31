@@ -448,6 +448,45 @@ BOOST_AUTO_TEST_CASE(test_polynomial_line_strided_and_offset_access) {
   }
 }
 
+BOOST_AUTO_TEST_CASE(test_polynomial_surface_render_widths_and_degrees) {
+  const GrayImage src = makeDeterministicSurfaceInput(64, 48, 0xC0FFEEu);
+  const int widths[] = {1, 3, 7, 8, 9, 15, 16, 17, 63, 137};
+  const std::pair<int, int> degrees[] = {
+      {0, 0}, {1, 0}, {0, 1}, {1, 1}, {2, 2}, {3, 3}, {4, 4}, {7, 2}, {8, 5},
+  };
+  for (const auto& [hDeg, vDeg] : degrees) {
+    const PolynomialSurface surface(hDeg, vDeg, src);
+    GrayImage refWide;
+    {
+      ScopedThreadLimit limit1(1);
+      refWide = surface.render(QSize(137, 19));
+    }
+    for (const int w : widths) {
+      const QSize sz(w, 19);
+      GrayImage out1;
+      GrayImage out4;
+      {
+        ScopedThreadLimit limit1(1);
+        out1 = surface.render(sz);
+      }
+      {
+        ScopedThreadLimit limit4(4);
+        out4 = surface.render(sz);
+      }
+      requireGrayActiveBytesIdentical(out1, out4);
+      // Endpoints x = 0 and x = w - 1 evaluate xAdjusted = 0.0 and 1.0 regardless of width >= 2.
+      if (w >= 2) {
+        for (int y = 0; y < 19; ++y) {
+          const uint8_t* refLine = refWide.data() + static_cast<std::ptrdiff_t>(y) * refWide.stride();
+          const uint8_t* outLine = out1.data() + static_cast<std::ptrdiff_t>(y) * out1.stride();
+          BOOST_CHECK_EQUAL(outLine[0], refLine[0]);
+          BOOST_CHECK_EQUAL(outLine[w - 1], refLine[136]);
+        }
+      }
+    }
+  }
+}
+
 BOOST_AUTO_TEST_SUITE_END()
 }  // namespace tests
 }  // namespace imageproc

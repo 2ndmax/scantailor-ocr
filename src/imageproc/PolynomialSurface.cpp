@@ -18,9 +18,163 @@
 #include "MatT.h"
 #include "MatrixCalc.h"
 #include "ParallelFor.h"
+#include "SimdDispatch.h"
 #include "VecT.h"
 
+#if SCANTAILOR_X86_64
+#include <emmintrin.h>
+#include <immintrin.h>
+#endif
+
 namespace imageproc {
+namespace {
+constexpr float kRenderBias = 0.5f / 255.0f;
+constexpr float kMaxSafeRowCoeff = 1e30f;
+
+void renderRowScalar(unsigned char* const line,
+                     const int xBegin,
+                     const int width,
+                     const float* const vertLine,
+                     const float* const xPowers,
+                     const size_t xStride,
+                     const int hDeg,
+                     const int vDeg) {
+  for (int x = xBegin; x < width; ++x) {
+    float sum = kRenderBias;
+    int pos = 0;
+    for (int i = 0; i <= vDeg; ++i) {
+      for (int j = 0; j <= hDeg; ++j, ++pos) {
+        sum += xPowers[static_cast<size_t>(j) * xStride + x] * vertLine[pos];
+      }
+    }
+    const double scaled = std::isfinite(sum) ? (static_cast<double>(sum) * 255.0) : 0.0;
+    line[x] = static_cast<unsigned char>(std::clamp(scaled, 0.0, 255.0));
+  }
+}
+
+#if SCANTAILOR_X86_64
+inline void storeSse2Sum(unsigned char* const dst, const __m128 sum, const __m128d zero, const __m128d scale) {
+  const __m128d lo = _mm_cvtps_pd(sum);
+  const __m128d hi = _mm_cvtps_pd(_mm_movehl_ps(sum, sum));
+  const __m128d loScaled = _mm_min_pd(_mm_max_pd(_mm_mul_pd(lo, scale), zero), scale);
+  const __m128d hiScaled = _mm_min_pd(_mm_max_pd(_mm_mul_pd(hi, scale), zero), scale);
+  alignas(16) int32_t out[4];
+  _mm_store_si128(reinterpret_cast<__m128i*>(out),
+                  _mm_unpacklo_epi64(_mm_cvttpd_epi32(loScaled), _mm_cvttpd_epi32(hiScaled)));
+  dst[0] = static_cast<unsigned char>(out[0]);
+  dst[1] = static_cast<unsigned char>(out[1]);
+  dst[2] = static_cast<unsigned char>(out[2]);
+  dst[3] = static_cast<unsigned char>(out[3]);
+}
+
+void renderRowSse2(unsigned char* const line,
+                   const int width,
+                   const float* const vertLine,
+                   const float* const xPowers,
+                   const size_t xStride,
+                   const int hDeg,
+                   const int vDeg) {
+  const __m128 bias = _mm_set1_ps(kRenderBias);
+  const __m128d zero = _mm_setzero_pd();
+  const __m128d scale = _mm_set1_pd(255.0);
+  int x = 0;
+  const int vecEnd = width & ~3;
+
+  if (hDeg <= 6) {
+    for (; x < vecEnd; x += 4) {
+      __m128 vx[7];
+      for (int j = 0; j <= hDeg; ++j) {
+        vx[j] = _mm_loadu_ps(xPowers + static_cast<size_t>(j) * xStride + x);
+      }
+      __m128 sum = bias;
+      int pos = 0;
+      for (int i = 0; i <= vDeg; ++i) {
+        for (int j = 0; j <= hDeg; ++j, ++pos) {
+          sum = _mm_add_ps(sum, _mm_mul_ps(vx[j], _mm_set1_ps(vertLine[pos])));
+        }
+      }
+      storeSse2Sum(line + x, sum, zero, scale);
+    }
+  } else {
+    for (; x < vecEnd; x += 4) {
+      __m128 sum = bias;
+      int pos = 0;
+      for (int i = 0; i <= vDeg; ++i) {
+        for (int j = 0; j <= hDeg; ++j, ++pos) {
+          const __m128 xVal = _mm_loadu_ps(xPowers + static_cast<size_t>(j) * xStride + x);
+          sum = _mm_add_ps(sum, _mm_mul_ps(xVal, _mm_set1_ps(vertLine[pos])));
+        }
+      }
+      storeSse2Sum(line + x, sum, zero, scale);
+    }
+  }
+
+  if (x < width) {
+    renderRowScalar(line, x, width, vertLine, xPowers, xStride, hDeg, vDeg);
+  }
+}
+
+SCANTAILOR_NOINLINE SCANTAILOR_TARGET_AVX2 void renderRowAvx2(unsigned char* const line,
+                                                              const int width,
+                                                              const float* const vertLine,
+                                                              const float* const xPowers,
+                                                              const size_t xStride,
+                                                              const int hDeg,
+                                                              const int vDeg) {
+  const __m256 bias = _mm256_set1_ps(kRenderBias);
+  const __m256d zero = _mm256_setzero_pd();
+  const __m256d scale = _mm256_set1_pd(255.0);
+  int x = 0;
+  const int vecEnd = width & ~7;
+
+  const auto store8 = [&](const int outX, const __m256 sum) {
+    const __m256d lo = _mm256_cvtps_pd(_mm256_castps256_ps128(sum));
+    const __m256d hi = _mm256_cvtps_pd(_mm256_extractf128_ps(sum, 1));
+    const __m256d loScaled = _mm256_min_pd(_mm256_max_pd(_mm256_mul_pd(lo, scale), zero), scale);
+    const __m256d hiScaled = _mm256_min_pd(_mm256_max_pd(_mm256_mul_pd(hi, scale), zero), scale);
+    const __m128i iLo = _mm256_cvttpd_epi32(loScaled);
+    const __m128i iHi = _mm256_cvttpd_epi32(hiScaled);
+    const __m128i packed16 = _mm_packus_epi32(iLo, iHi);
+    const __m128i packed8 = _mm_packus_epi16(packed16, packed16);
+    _mm_storel_epi64(reinterpret_cast<__m128i*>(line + outX), packed8);
+  };
+
+  if (hDeg <= 6) {
+    for (; x < vecEnd; x += 8) {
+      __m256 vx[7];
+      for (int j = 0; j <= hDeg; ++j) {
+        vx[j] = _mm256_loadu_ps(xPowers + static_cast<size_t>(j) * xStride + x);
+      }
+      __m256 sum = bias;
+      int pos = 0;
+      for (int i = 0; i <= vDeg; ++i) {
+        for (int j = 0; j <= hDeg; ++j, ++pos) {
+          sum = _mm256_add_ps(sum, _mm256_mul_ps(vx[j], _mm256_set1_ps(vertLine[pos])));
+        }
+      }
+      store8(x, sum);
+    }
+  } else {
+    for (; x < vecEnd; x += 8) {
+      __m256 sum = bias;
+      int pos = 0;
+      for (int i = 0; i <= vDeg; ++i) {
+        for (int j = 0; j <= hDeg; ++j, ++pos) {
+          const __m256 xVal = _mm256_loadu_ps(xPowers + static_cast<size_t>(j) * xStride + x);
+          sum = _mm256_add_ps(sum, _mm256_mul_ps(xVal, _mm256_set1_ps(vertLine[pos])));
+        }
+      }
+      store8(x, sum);
+    }
+  }
+
+  if (x < width) {
+    renderRowScalar(line, x, width, vertLine, xPowers, xStride, hDeg, vDeg);
+  }
+}
+#endif
+}  // namespace
+
 PolynomialSurface::PolynomialSurface(const int horDegree, const int vertDegree, const GrayImage& src)
     : PolynomialSurface(horDegree, vertDegree, src, nullptr) {}
 
@@ -111,36 +265,50 @@ GrayImage PolynomialSurface::render(const QSize& size) const {
     }
   }
 
-  std::vector<float> horMatrix(static_cast<size_t>(numCoeffs) * width);
-  out = horMatrix.data();
+  const size_t xStride = static_cast<size_t>((width + 7) & ~7);
+  std::vector<float> xPowers(static_cast<size_t>(m_horDegree + 1) * xStride, 0.0f);
   for (int x = 0; x < width; ++x) {
     const double xAdjusted = x * xscale;
-    for (int i = 0; i <= m_vertDegree; ++i) {
-      double pow = 1.0;
-      for (int j = 0; j <= m_horDegree; ++j, ++out) {
-        *out = static_cast<float>(pow);
-        pow *= xAdjusted;
-      }
+    double pow = 1.0;
+    for (int j = 0; j <= m_horDegree; ++j) {
+      xPowers[static_cast<size_t>(j) * xStride + x] = static_cast<float>(pow);
+      pow *= xAdjusted;
     }
   }
 
   // Each slice writes disjoint rows using read-only precomputed basis matrices;
   // image is freshly allocated and its data pointer is obtained before parallelFor().
   const float* const vertData = vertMatrix.data();
-  const float* const horData = horMatrix.data();
+  const float* const xPowerData = xPowers.data();
+  const int hDeg = m_horDegree;
+  const int vDeg = m_vertDegree;
+#if SCANTAILOR_X86_64
+  const bool useAvx2 = hasAvx2();
+#endif
   parallelFor(height, [&](const int yBegin, const int yEnd) {
     unsigned char* line = data + static_cast<std::ptrdiff_t>(yBegin) * bpl;
     const float* vertLine = vertData + static_cast<std::ptrdiff_t>(yBegin) * numCoeffs;
     for (int y = yBegin; y < yEnd; ++y, line += bpl, vertLine += numCoeffs) {
-      const float* horLine = horData;
-      for (int x = 0; x < width; ++x, horLine += numCoeffs) {
-        float sum = 0.5f / 255.0f;  // for rounding purposes.
-        for (int i = 0; i < numCoeffs; ++i) {
-          sum += horLine[i] * vertLine[i];
+      bool rowSafe = true;
+      for (int i = 0; i < numCoeffs; ++i) {
+        if (!std::isfinite(vertLine[i]) || (std::abs(vertLine[i]) > kMaxSafeRowCoeff)) {
+          rowSafe = false;
+          break;
         }
-        const double scaled = std::isfinite(sum) ? (static_cast<double>(sum) * 255.0) : 0.0;
-        line[x] = static_cast<unsigned char>(std::clamp(scaled, 0.0, 255.0));
       }
+      if (!rowSafe) {
+        renderRowScalar(line, 0, width, vertLine, xPowerData, xStride, hDeg, vDeg);
+        continue;
+      }
+#if SCANTAILOR_X86_64
+      if (useAvx2) {
+        renderRowAvx2(line, width, vertLine, xPowerData, xStride, hDeg, vDeg);
+      } else {
+        renderRowSse2(line, width, vertLine, xPowerData, xStride, hDeg, vDeg);
+      }
+#else
+      renderRowScalar(line, 0, width, vertLine, xPowerData, xStride, hDeg, vDeg);
+#endif
     }
   });
   return image;
