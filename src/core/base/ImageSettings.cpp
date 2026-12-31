@@ -56,6 +56,16 @@ std::unique_ptr<ImageSettings::PageParams> ImageSettings::getPageParams(const Pa
   return CoreUtils::copyOrNull(m_perPageParams, pageId);
 }
 
+std::unique_ptr<ImageSettings::PageParams> ImageSettings::getAnyPageParams(const ImageId& imageId) const {
+  QMutexLocker locker(&m_mutex);
+  for (const PageId::SubPage subPage : {PageId::SINGLE_PAGE, PageId::LEFT_PAGE, PageId::RIGHT_PAGE}) {
+    if (std::unique_ptr<PageParams> params = CoreUtils::copyOrNull(m_perPageParams, PageId(imageId, subPage))) {
+      return params;
+    }
+  }
+  return nullptr;
+}
+
 /*=============================== ImageSettings::Params ==================================*/
 
 ImageSettings::PageParams::PageParams() : m_bwThreshold(kDefaultBwThreshold), m_blackOnWhite(true) {}

@@ -60,6 +60,9 @@ class ImageSettings {
 
   std::unique_ptr<PageParams> getPageParams(const PageId& pageId) const;
 
+  /** Returns stored params for any sub-page of \p imageId (SINGLE, LEFT, RIGHT), or null if absent. */
+  std::unique_ptr<PageParams> getAnyPageParams(const ImageId& imageId) const;
+
  private:
   using PerPageParams = std::unordered_map<PageId, PageParams>;
 

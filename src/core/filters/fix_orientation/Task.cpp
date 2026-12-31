@@ -21,6 +21,11 @@ namespace {
 void updateFilterData(FilterData& data, const PageId& pageId, const Settings& settings, ImageSettings& imageSettings) {
   if (const std::unique_ptr<ImageSettings::PageParams> params = imageSettings.getPageParams(pageId)) {
     data.updateImageParams(*params);
+  } else if (const std::unique_ptr<ImageSettings::PageParams> sibling
+             = imageSettings.getAnyPageParams(pageId.imageId())) {
+    // Otsu is computed over the whole unsplit image, so any sub-page of the same image shares the exact value.
+    imageSettings.setPageParams(pageId, *sibling);
+    data.updateImageParams(*sibling);
   } else {
     const ImageTrim trim = settings.getTrim(pageId.imageId());
     const QRect trimRect = trim.toInnerRect(data.grayImage().size());

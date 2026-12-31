@@ -81,4 +81,30 @@ BOOST_AUTO_TEST_CASE(test_filter_data_lazy_shared_gray_image) {
   BOOST_CHECK(nullData.grayImage().isNull());
 }
 
+BOOST_AUTO_TEST_CASE(test_image_settings_get_any_page_params) {
+  ImageSettings settings;
+  const ImageId img(QStringLiteral("spread.tif"));
+  BOOST_CHECK(settings.getAnyPageParams(img) == nullptr);
+
+  settings.setPageParams(PageId(img, PageId::RIGHT_PAGE),
+                         ImageSettings::PageParams(imageproc::BinaryThreshold(111), true));
+  auto found = settings.getAnyPageParams(img);
+  BOOST_REQUIRE(found != nullptr);
+  BOOST_CHECK_EQUAL(int(found->getBwThreshold()), 111);
+
+  settings.setPageParams(PageId(img, PageId::LEFT_PAGE),
+                         ImageSettings::PageParams(imageproc::BinaryThreshold(122), false));
+  found = settings.getAnyPageParams(img);
+  BOOST_REQUIRE(found != nullptr);
+  BOOST_CHECK_EQUAL(int(found->getBwThreshold()), 122);
+  BOOST_CHECK(!found->isBlackOnWhite());
+
+  settings.setPageParams(PageId(img, PageId::SINGLE_PAGE),
+                         ImageSettings::PageParams(imageproc::BinaryThreshold(133), true));
+  found = settings.getAnyPageParams(img);
+  BOOST_REQUIRE(found != nullptr);
+  BOOST_CHECK_EQUAL(int(found->getBwThreshold()), 133);
+  BOOST_CHECK(found->isBlackOnWhite());
+}
+
 BOOST_AUTO_TEST_SUITE_END()
