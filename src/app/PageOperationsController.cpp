@@ -262,14 +262,14 @@ void PageOperationsController::showInsertFileDialog(BeforeOrAfter beforeOrAfter,
   }
 
   // Actually insert the new pages, in the order of the file names.
-  insertImageFiles(newFiles, beforeOrAfter, existing);
-  if (!newFiles.empty()) {
+  const std::vector<PageInfo> inserted = insertImageFiles(newFiles, beforeOrAfter, existing);
+  if (!inserted.empty()) {
     if (m_host.thumbnails.selectionLeader().isNull()) {
       m_host.goToPage(m_host.thumbnails.firstPage().id());
     }
     m_host.updateAutoImportPanel();
+    PartlyAddedFilesMessage::showIfNeeded(m_host.parentWindow, newFiles);
   }
-  PartlyAddedFilesMessage::showIfNeeded(m_host.parentWindow, newFiles);
 }
 
 std::vector<PageInfo> PageOperationsController::insertImageFiles(const std::vector<ImageFileInfo>& files,

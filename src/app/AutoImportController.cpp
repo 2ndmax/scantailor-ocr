@@ -303,14 +303,14 @@ bool AutoImportController::startAutoImport(const QString& dir, const bool choose
         return false;
       }
       const std::vector<ImageFileInfo> chosen = dialog.inProjectFiles();
-      m_host.insertFiles(chosen, BEFORE, ImageId());
-      if (!chosen.empty()) {
+      const std::vector<PageInfo> inserted = m_host.insertFiles(chosen, BEFORE, ImageId());
+      if (!inserted.empty()) {
         if (m_host.thumbnails.selectionLeader().isNull()) {
           m_host.goToPage(m_host.thumbnails.firstPage().id(), false);
         }
         m_host.saveProject(m_host.projectFile());
+        PartlyAddedFilesMessage::showIfNeeded(m_host.parentWindow, chosen);
       }
-      PartlyAddedFilesMessage::showIfNeeded(m_host.parentWindow, chosen);
     }
   }
 
@@ -440,14 +440,16 @@ void AutoImportController::importScan(const ImageFileInfo& scan) {
   prepareScanInsertion(scan, &file, &beforeOrAfter, &existing, &replacedImages);
 
   const std::vector<PageInfo> pages = m_host.insertFiles({file}, beforeOrAfter, existing);
-  if (!pages.empty()) {
-    m_insertAnchor.inserted(pages.front().imageId().filePath());
+  if (pages.empty()) {
+    updatePanel();
+    return;
   }
+  m_insertAnchor.inserted(pages.front().imageId().filePath());
 
   if (!replacedImages.empty()) {
     removeReplacedScanImages(replacedImages, pages);
   }
-  if (!pages.empty() && m_host.workspace.showImportPanel()) {
+  if (m_host.workspace.showImportPanel()) {
     m_host.goToPage(pages.front().id(), true);
   }
   m_host.saveProject(m_host.projectFile());

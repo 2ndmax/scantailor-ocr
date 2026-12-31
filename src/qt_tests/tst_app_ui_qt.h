@@ -12,6 +12,7 @@ class TestAppUiQt : public QObject {
   void testInsertDialogHidesProjectImages();
   void testInsertDialogRejectsTypedProjectImage();
   void testInsertDialogKeepsOnlyNewFilesInOrder();
+  void testAutoImportReplaceSkipsRemovalWhenInsertRejected();
   void testStateIconCreatesAllColors();
   void testFixDpiTreeModelIndexRejectsInvalidIndices();
   void testThumbnailSelectionAfterRebuild();
