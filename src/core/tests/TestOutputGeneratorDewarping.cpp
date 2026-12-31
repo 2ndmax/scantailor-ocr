@@ -3,6 +3,11 @@
 
 #include "OutputGeneratorTestHelpers.h"
 
+#include <CylindricalSurfaceDewarper.h>
+#include <Grayscale.h>
+#include <RasterDewarper.h>
+#include <filters/output/OutputGeneratorProcessor.h>
+
 namespace Tests {
 using namespace Tests::output_gen;
 
@@ -342,6 +347,123 @@ BOOST_AUTO_TEST_CASE(dewarping_normalize_illumination_handles_indexed_color_imag
   BOOST_CHECK(!output.isNull());
   BOOST_CHECK_EQUAL(output.width(), WIDTH);
   BOOST_CHECK_EQUAL(output.height(), HEIGHT);
+}
+
+BOOST_AUTO_TEST_CASE(empty_model_domain_honors_bg_color_and_source_format) {
+  const QSize srcSize(40, 30);
+  const QSize dstSize(80, 60);
+  const Dpm dpm(DPI);
+  QImage base(srcSize, QImage::Format_RGB32);
+  base.fill(qRgb(240, 240, 240));
+  base.setDotsPerMeterX(dpm.horizontal());
+  base.setDotsPerMeterY(dpm.vertical());
+  const FilterData data(base);
+  ImageTransformation xform(data.xform());
+  xform.postScaleToDpi(Dpi(600, 600));
+  const QRect outRect = xform.resultingRect().toRect();
+  BOOST_REQUIRE_EQUAL(outRect.size().width(), dstSize.width());
+  BOOST_REQUIRE_EQUAL(outRect.size().height(), dstSize.height());
+
+  const OutputGenerator generator(xform, QPolygonF(QRectF(outRect)));
+  OutputGenerator::Page page;
+  page.options = OutputOptions();
+  const NullTaskStatus status;
+  const output::detail::Processor processor(generator, page, data, status, nullptr);
+
+  // Valid model whose width after scaling (0.1 * 2 = 0.2) rounds to 0, yielding an empty QRect model domain.
+  dewarping::DistortionModel thinModel;
+  thinModel.setTopCurve(dewarping::Curve(std::vector<QPointF>{QPointF(10, 10), QPointF(10.1, 10)}));
+  thinModel.setBottomCurve(dewarping::Curve(std::vector<QPointF>{QPointF(10, 20), QPointF(10.1, 20)}));
+  BOOST_REQUIRE(thinModel.isValid());
+  const dewarping::CylindricalSurfaceDewarper thinDewarper(thinModel.topCurve().polyline(),
+                                                           thinModel.bottomCurve().polyline(), 2.0);
+  BOOST_REQUIRE(thinModel.modelDomain(thinDewarper, xform.transform(), outRect).toRect().isEmpty());
+
+  // RasterDewarper::dewarp() retains its exception contract for an empty model domain.
+  BOOST_CHECK_THROW(dewarping::RasterDewarper::dewarp(base, dstSize, thinDewarper, QRectF(), Qt::white),
+                    std::invalid_argument);
+  const imageproc::BinaryImage thinBin(srcSize, imageproc::WHITE);
+  BOOST_CHECK_THROW(dewarping::RasterDewarper::dewarp(thinBin, dstSize, thinDewarper, QRectF(), imageproc::BLACK),
+                    std::invalid_argument);
+
+  const DepthPerception depth;
+
+  // BinaryImage overload: BLACK and WHITE.
+  for (const imageproc::BWColor bg : {imageproc::BLACK, imageproc::WHITE}) {
+    const imageproc::BinaryImage out = processor.dewarp(QTransform(), thinBin, xform.transform(), thinModel, depth, bg);
+    BOOST_CHECK(out.size() == dstSize);
+    BOOST_CHECK_EQUAL(out.countBlackPixels(), bg == imageproc::BLACK ? dstSize.width() * dstSize.height() : 0);
+  }
+
+  const auto checkUniformColor = [&](const QImage& src, const QColor& bg, const QImage::Format expectedFmt,
+                                     const QRgb expectedPixel, const char* label) {
+    BOOST_TEST_INFO_SCOPE(label);
+    const QImage out = processor.dewarp(QTransform(), src, xform.transform(), thinModel, depth, bg);
+    BOOST_REQUIRE(!out.isNull());
+    BOOST_CHECK(out.size() == dstSize);
+    BOOST_CHECK_EQUAL(out.format(), expectedFmt);
+    for (int y = 0; y < out.height(); ++y) {
+      for (int x = 0; x < out.width(); ++x) {
+        BOOST_REQUIRE_EQUAL(out.pixel(x, y), expectedPixel);
+      }
+    }
+  };
+
+  const QColor nonWhiteGray(12, 34, 56);
+  const int grayVal = qGray(nonWhiteGray.rgb());
+  const QRgb grayRgb = qRgb(grayVal, grayVal, grayVal);
+  const QColor coloredBg(12, 80, 200);
+  const QColor alphaBg(12, 80, 200, 128);
+
+  QImage indexedGray(srcSize, QImage::Format_Indexed8);
+  indexedGray.setColorTable(imageproc::createGrayscalePalette());
+  indexedGray.fill(200);
+  QImage gray8(srcSize, QImage::Format_Grayscale8);
+  gray8.fill(200);
+  QImage rgb32(srcSize, QImage::Format_RGB32);
+  rgb32.fill(qRgb(200, 200, 200));
+  QImage argb32(srcSize, QImage::Format_ARGB32);
+  argb32.fill(qRgba(200, 200, 200, 255));
+  QImage argb32Premul(srcSize, QImage::Format_ARGB32_Premultiplied);
+  argb32Premul.fill(qRgba(200, 200, 200, 255));
+  QImage rgb888(srcSize, QImage::Format_RGB888);
+  rgb888.fill(qRgb(200, 200, 200));
+
+  checkUniformColor(indexedGray, nonWhiteGray, QImage::Format_Indexed8, grayRgb, "Indexed8 gray non-white");
+  checkUniformColor(gray8, nonWhiteGray, QImage::Format_Indexed8, grayRgb, "Grayscale8 non-white");
+  checkUniformColor(indexedGray, Qt::white, QImage::Format_Indexed8, qRgb(255, 255, 255), "Indexed8 gray white");
+  checkUniformColor(rgb32, coloredBg, QImage::Format_RGB32, coloredBg.rgb(), "RGB32 colored");
+  checkUniformColor(rgb32, Qt::white, QImage::Format_RGB32, qRgb(255, 255, 255), "RGB32 white");
+  checkUniformColor(argb32, alphaBg, QImage::Format_ARGB32, alphaBg.rgba(), "ARGB32 non-opaque");
+  checkUniformColor(argb32, Qt::white, QImage::Format_ARGB32, qRgba(255, 255, 255, 255), "ARGB32 white");
+  checkUniformColor(argb32Premul, alphaBg, QImage::Format_ARGB32, alphaBg.rgba(), "ARGB32_Premultiplied non-opaque");
+  checkUniformColor(rgb888, coloredBg, QImage::Format_RGB32, coloredBg.rgb(), "RGB888 colored");
+
+  // Non-empty model domain must produce results identical to RasterDewarper::dewarp().
+  const dewarping::DistortionModel normalModel = undistortedModel(QRectF(4, 4, 32, 22));
+  const dewarping::CylindricalSurfaceDewarper normalDewarper(normalModel.topCurve().polyline(),
+                                                             normalModel.bottomCurve().polyline(), depth.value());
+  const QRect normalDomain = normalModel.modelDomain(normalDewarper, xform.transform(), outRect).toRect();
+  BOOST_REQUIRE(!normalDomain.isEmpty());
+
+  for (const auto& entry :
+       {std::make_pair(indexedGray, nonWhiteGray), std::make_pair(rgb32, coloredBg), std::make_pair(argb32, alphaBg)}) {
+    const QImage actual
+        = processor.dewarp(QTransform(), entry.first, xform.transform(), normalModel, depth, entry.second);
+    const QImage expected
+        = dewarping::RasterDewarper::dewarp(entry.first, dstSize, normalDewarper, normalDomain, entry.second);
+    BOOST_REQUIRE_EQUAL(actual.format(), expected.format());
+    BOOST_REQUIRE(actual.size() == expected.size());
+    BOOST_CHECK(samePixels(actual, expected, actual.rect()));
+  }
+
+  imageproc::BinaryImage pattern(srcSize, imageproc::WHITE);
+  pattern.fill(QRect(10, 8, 12, 10), imageproc::BLACK);
+  const imageproc::BinaryImage actualBin
+      = processor.dewarp(QTransform(), pattern, xform.transform(), normalModel, depth, imageproc::BLACK);
+  const imageproc::BinaryImage expectedBin
+      = dewarping::RasterDewarper::dewarp(pattern, dstSize, normalDewarper, normalDomain, imageproc::BLACK);
+  BOOST_CHECK(actualBin == expectedBin);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

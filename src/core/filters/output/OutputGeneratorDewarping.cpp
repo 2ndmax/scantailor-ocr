@@ -300,10 +300,8 @@ QImage detail::Processor::dewarp(const QTransform& origToSrc,
   // will be mapped to our curved quadrilateral.
   const QRect modelDomain(distortionModel.modelDomain(dewarper, origToSrc * srcToOutput, m_inputs.outRect).toRect());
   if (modelDomain.isEmpty()) {
-    // Same size as on the normal path, or the results don't match each other and the masks.
-    GrayImage out(m_inputs.outRect.size());
-    out.fill(0xff);  // white
-    return out;
+    // Same size and format as on the normal path, or the results don't match each other and the masks.
+    return RasterDewarper::makeBackgroundImage(src, m_inputs.outRect.size(), bgColor);
   }
   return RasterDewarper::dewarp(src, m_inputs.outRect.size(), dewarper, modelDomain, bgColor);
 }
@@ -318,7 +316,7 @@ BinaryImage detail::Processor::dewarp(const QTransform& origToSrc,
 
   const QRect modelDomain(distortionModel.modelDomain(dewarper, origToSrc * srcToOutput, m_inputs.outRect).toRect());
   if (modelDomain.isEmpty()) {
-    return BinaryImage(m_inputs.outRect.size(), WHITE);
+    return BinaryImage(m_inputs.outRect.size(), bgColor);
   }
   return RasterDewarper::dewarp(src, m_inputs.outRect.size(), dewarper, modelDomain, bgColor);
 }
