@@ -89,7 +89,8 @@ $clVersion = Get-ClVersion
 if ($clVersion -notmatch 'Version (\d+)\.(\d+)') { throw "Unknown cl.exe version: $clVersion" }
 $msVersion = [int]$Matches[1] * 100 + [int]$Matches[2]
 $common = @('--no_code_gen', '--no_wrap_diagnostics', '--display_error_number',
-            "--microsoft_version=$msVersion")
+            "--microsoft_version=$msVersion",
+            "--preinclude `"$PSScriptRoot\..\support\edg-qt.h`"")
 if ($Remarks) { $common += '--remarks' }
 if ($Suppress) { $common += "--diag_suppress=$($Suppress -join ',')" }
 foreach ($dir in (Get-VsEnv 'INCLUDE') -split ';' | Where-Object { $_ }) {
