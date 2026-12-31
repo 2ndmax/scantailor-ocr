@@ -27,6 +27,12 @@ endif()
 
 project("ScanTailor OCR")
 
+# The Apple linker rescans static archives on demand. Let CMake omit
+# repeated libraries from the direct and transitive test dependencies.
+if (APPLE AND POLICY CMP0156)
+  cmake_policy(SET CMP0156 NEW)
+endif()
+
 # Set compiler flags.
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

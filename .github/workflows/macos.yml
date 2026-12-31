@@ -58,6 +58,10 @@ jobs:
         run: |
           set -o pipefail
           cmake --build build --parallel 2>&1 | tee build.log
+          if grep -E 'ld: warning: ignoring duplicate libraries:.*src/(core/base/libcore_base|dewarping/libdewarping|foundation/libfoundation)\.a' build.log; then
+            echo "::error::The Apple link step repeated a library"
+            exit 1
+          fi
           warnings=$(grep -c "warning:" build.log || true)
           echo "Compiler warnings: $warnings" >> "$GITHUB_STEP_SUMMARY"
 
