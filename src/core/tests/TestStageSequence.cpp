@@ -29,6 +29,7 @@
 #include <set>
 #include <stdexcept>
 #include <tuple>
+#include <type_traits>
 #include <vector>
 
 #include "ScopedMaxThreads.h"
@@ -604,8 +605,12 @@ BOOST_AUTO_TEST_CASE(test_batch_memory_budget_throttles_and_avoids_deadlock) {
 BOOST_AUTO_TEST_CASE(test_memory_throttled_process_all_processes_every_page) {
   struct ScopedAvailableMemory {
     explicit ScopedAvailableMemory(const uint64_t bytes) { SystemMemory::setAvailableBytesOverride(bytes); }
+    ScopedAvailableMemory(const ScopedAvailableMemory&) = delete;
+    ScopedAvailableMemory& operator=(const ScopedAvailableMemory&) = delete;
     ~ScopedAvailableMemory() { SystemMemory::setAvailableBytesOverride(std::nullopt); }
   };
+  static_assert(!std::is_copy_constructible_v<ScopedAvailableMemory>);
+  static_assert(!std::is_copy_assignable_v<ScopedAvailableMemory>);
 
   QTemporaryDir dir;
   BOOST_REQUIRE(dir.isValid());
