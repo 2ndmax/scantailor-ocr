@@ -5,6 +5,7 @@
 
 #include <QFileInfo>
 #include <QPointer>
+#include <QScopeGuard>
 #include <QStringList>
 #include <utility>
 
@@ -17,7 +18,7 @@ ScannerClient::Session::Session(ScannerClient& client) : QObject(&client), m_cli
 }
 
 ScannerClient::Session::~Session() {
-  stopProcess(StopMode::Graceful, /*deferDelete=*/false);
+  stopProcess((m_callbackDepth > 0) ? StopMode::Immediate : StopMode::Graceful);
 }
 
 void ScannerClient::Session::clearPendingCommand() {
@@ -133,7 +134,7 @@ bool ScannerClient::Session::startSessionHelper(ScannerArch arch, QString* error
   return true;
 }
 
-void ScannerClient::Session::stopProcess(StopMode mode, bool deferDelete) {
+void ScannerClient::Session::stopProcess(StopMode mode) {
   ++m_sessionGeneration;
   clearPendingCommand();
   resetSource();
@@ -144,6 +145,7 @@ void ScannerClient::Session::stopProcess(StopMode mode, bool deferDelete) {
     return;
   }
 
+  const bool deferDelete = (m_callbackDepth > 0);
   m_shuttingDown = true;
   QProcess* proc = m_sessionProcess.release();
   proc->disconnect(this);
@@ -161,7 +163,7 @@ void ScannerClient::Session::stopProcess(StopMode mode, bool deferDelete) {
     proc->waitForFinished(500);
   }
   if (deferDelete) {
-    proc->setParent(this);
+    // Keep parentless so synchronous ~Session() cannot defeat deferred deletion while a callback unwinds.
     proc->deleteLater();
   } else {
     delete proc;
@@ -177,6 +179,12 @@ void ScannerClient::Session::sendCommandToSession(const QByteArray& line, Pendin
 }
 
 void ScannerClient::Session::onSessionReadyRead() {
+  ++m_callbackDepth;
+  const auto guard = qScopeGuard([self = QPointer<Session>(this)]() {
+    if (self) {
+      --self->m_callbackDepth;
+    }
+  });
   drainStdout(/*includeTrailing=*/false);
 }
 
@@ -235,13 +243,17 @@ void ScannerClient::Session::processSessionLine(const QByteArray& line) {
   }
 
   switch (completedCmd) {
-    case PendingCommand::Open:
+    case PendingCommand::Open: {
       m_capabilities = scanner_protocol::parseCapabilities(msg.payload);
       m_currentSource = m_pendingSource;
       m_pendingSource = ScannerInfo{};
       m_sessionOpen = true;
-      emit m_client.sessionOpened(m_currentSource, m_capabilities);
+      // Copy before emitting so subsequent slots stay valid if an earlier slot resets or destroys the session.
+      const ScannerInfo openedSource = m_currentSource;
+      const ScannerCapabilities openedCaps = m_capabilities;
+      emit m_client.sessionOpened(openedSource, openedCaps);
       break;
+    }
     case PendingCommand::Preview: {
       QString path;
       int w = 0;
@@ -270,6 +282,12 @@ void ScannerClient::Session::processSessionLine(const QByteArray& line) {
 }
 
 void ScannerClient::Session::onSessionFinished(int exitCode, QProcess::ExitStatus exitStatus) {
+  ++m_callbackDepth;
+  const auto guard = qScopeGuard([self = QPointer<Session>(this)]() {
+    if (self) {
+      --self->m_callbackDepth;
+    }
+  });
   if (m_shuttingDown) {
     return;
   }
@@ -294,6 +312,12 @@ void ScannerClient::Session::onSessionFinished(int exitCode, QProcess::ExitStatu
 }
 
 void ScannerClient::Session::onSessionProcessError(QProcess::ProcessError error) {
+  ++m_callbackDepth;
+  const auto guard = qScopeGuard([self = QPointer<Session>(this)]() {
+    if (self) {
+      --self->m_callbackDepth;
+    }
+  });
   if (m_shuttingDown || !m_sessionProcess) {
     return;
   }

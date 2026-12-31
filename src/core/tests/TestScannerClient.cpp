@@ -486,6 +486,85 @@ BOOST_AUTO_TEST_CASE(test_shutdown_cancels_active_discovery) {
   BOOST_CHECK(!listedEmitted);
 }
 
+BOOST_AUTO_TEST_CASE(test_reentrant_delete_and_signal_args_lifetime) {
+  auto settleEvents = []() {
+    QEventLoop settle;
+    QTimer::singleShot(150, &settle, &QEventLoop::quit);
+    settle.exec();
+  };
+
+  // 1) Delete ScannerClient inside sessionOpened.
+  {
+    auto* rawClient = new ScannerClient(QStringLiteral(MOCK_SCANNER_HELPER_X64), QString());
+    QPointer<ScannerClient> guard(rawClient);
+    bool opened = false;
+    QObject::connect(rawClient, &ScannerClient::sessionOpened, rawClient, [&]() {
+      opened = true;
+      delete rawClient;
+    });
+    rawClient->openSource({QStringLiteral("MULTI_LINE_OPEN"), QStringLiteral("Mock"), ScannerArch::X64});
+    BOOST_REQUIRE(waitForCondition([&]() { return opened && guard.isNull(); }));
+    settleEvents();
+  }
+
+  // 2) Delete ScannerClient inside errorOccurred from both protocol error and process exit/crash.
+  for (const char* srcName : {"ERR_SOURCE", "CRASH_SOURCE"}) {
+    auto* rawClient = new ScannerClient(QStringLiteral(MOCK_SCANNER_HELPER_X64), QString());
+    QPointer<ScannerClient> guard(rawClient);
+    bool errored = false;
+    QObject::connect(rawClient, &ScannerClient::errorOccurred, rawClient, [&]() {
+      errored = true;
+      delete rawClient;
+    });
+    rawClient->openSource({QString::fromLatin1(srcName), QStringLiteral("Mock"), ScannerArch::X64});
+    BOOST_REQUIRE_MESSAGE(waitForCondition([&]() { return errored && guard.isNull(); }), srcName);
+    settleEvents();
+  }
+
+  // 3) Delete ScannerClient inside sourcesListed (normal and no_newline_exit).
+  {
+    const auto restoreEnv = qScopeGuard([]() { qunsetenv("MOCK_SCANNER_LIST_MODE"); });
+    for (const char* mode : {"", "no_newline_exit"}) {
+      if (mode[0] != '\0') {
+        qputenv("MOCK_SCANNER_LIST_MODE", mode);
+      } else {
+        qunsetenv("MOCK_SCANNER_LIST_MODE");
+      }
+      auto* rawClient
+          = new ScannerClient(QStringLiteral(MOCK_SCANNER_HELPER_X64), QStringLiteral(MOCK_SCANNER_HELPER_X86));
+      QPointer<ScannerClient> guard(rawClient);
+      bool listed = false;
+      QObject::connect(rawClient, &ScannerClient::sourcesListed, rawClient, [&]() {
+        listed = true;
+        delete rawClient;
+      });
+      rawClient->listSources();
+      BOOST_REQUIRE_MESSAGE(waitForCondition([&]() { return listed && guard.isNull(); }), mode);
+      settleEvents();
+    }
+  }
+
+  // 4) Second sessionOpened slot sees intact source & capabilities after first slot calls shutdown().
+  {
+    ScannerClient client(QStringLiteral(MOCK_SCANNER_HELPER_X64), QString());
+    bool secondCalled = false;
+    QString observedName;
+    double observedWidth = 0.0;
+    QObject::connect(&client, &ScannerClient::sessionOpened, &client, [&]() { client.shutdown(); });
+    QObject::connect(&client, &ScannerClient::sessionOpened, &client,
+                     [&](const ScannerInfo& source, const ScannerCapabilities& caps) {
+                       secondCalled = true;
+                       observedName = source.name;
+                       observedWidth = caps.physicalWidthMm;
+                     });
+    client.openSource({QStringLiteral("Shared Scanner"), QStringLiteral("Mock"), ScannerArch::X64});
+    BOOST_REQUIRE(waitForCondition([&]() { return secondCalled; }));
+    BOOST_CHECK(observedName == QLatin1String("Shared Scanner"));
+    BOOST_CHECK_CLOSE(observedWidth, 304.8, 0.001);
+    BOOST_CHECK(!client.isSessionOpen());
+  }
+}
+
 #ifdef REAL_TWAIN_HELPER_X64
 BOOST_AUTO_TEST_CASE(test_real_twain_helper_protocol_messages) {
   QProcess proc;

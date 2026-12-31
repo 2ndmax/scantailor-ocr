@@ -41,7 +41,7 @@ class ScannerClient::Session : public QObject {
   void resetSource();
   bool startSessionHelper(ScannerArch arch, QString* errorOut);
   enum class StopMode { Graceful, Immediate };
-  void stopProcess(StopMode mode, bool deferDelete = true);
+  void stopProcess(StopMode mode);
   void sendCommandToSession(const QByteArray& line, PendingCommand cmd, qint64 id);
   void drainStdout(bool includeTrailing);
   void processSessionLine(const QByteArray& line);
@@ -56,6 +56,7 @@ class ScannerClient::Session : public QObject {
   ScannerArch m_sessionArch = ScannerArch::X64;
   bool m_sessionOpen = false;
   bool m_shuttingDown = false;
+  int m_callbackDepth = 0;
   quint64 m_sessionGeneration = 0;
   ScannerInfo m_currentSource;
   ScannerInfo m_pendingSource;
