@@ -359,6 +359,93 @@ struct PassState {
   GroupGate::AbortOnExit abortOnExit{&gate};
 };
 
+/** Holds the decoded image and its shared grayscale cache for one worker. */
+class LazySourceImage {
+ public:
+  LazySourceImage(const PageInfo& page, ProjectPages* projectPages, ThumbnailPixmapCache* thumbnailCache)
+      : m_page(page),
+        m_projectPages(projectPages),
+        m_thumbnailCache(thumbnailCache),
+        m_headerMatches(verifySourceHeaderMatchesMetadata(page.imageId(), page.metadata())) {}
+
+  const ImageId& imageId() const { return m_page.imageId(); }
+  bool canTryCache() const { return m_headerMatches && !m_data; }
+  const FilterData& data() const { return *m_data; }
+
+  LoadFileTask::LoadedImage load(const TaskStatus& status) {
+    if (m_data) {
+      return {m_data->origImage(), nullptr};
+    }
+    const LoadFileTask::LoadedImage loaded
+        = LoadFileTask::loadImage(status, imageId(), m_page.metadata(), m_projectPages, m_thumbnailCache);
+    if (!loaded.image.isNull() && !loaded.error) {
+      m_data.emplace(loaded.image);
+    }
+    return loaded;
+  }
+
+ private:
+  const PageInfo& m_page;
+  ProjectPages* const m_projectPages;
+  ThumbnailPixmapCache* const m_thumbnailCache;
+  const bool m_headerMatches;
+  std::optional<FilterData> m_data;
+};
+
+bool needsWorkerAbort(const WorkerThreadPool::Outcome& outcome) {
+  return outcome.outOfMemory || static_cast<bool>(outcome.exception);
+}
+
+bool isPageFailure(const FilterResultPtr& result) {
+  QStringList reasons;
+  LoadFileTask::Failure failure = LoadFileTask::Failure::LOAD;
+  return LoadFileTask::isFailure(result, &reasons, &failure);
+}
+
+// Use only around page processing. Load and setup exceptions still reach the thread pool.
+template <typename Process>
+WorkerThreadPool::Outcome runPageWithErrorHandling(const ImageId& imageId, Process&& process) {
+  WorkerThreadPool::Outcome outcome;
+  try {
+    outcome.result = LoadFileTask::runWithErrorHandling(imageId, std::forward<Process>(process));
+  } catch (const std::bad_alloc&) {
+    outcome.outOfMemory = true;
+  } catch (...) {
+    outcome.exception = std::current_exception();
+  }
+  return outcome;
+}
+
+enum class PageCacheStatus { Miss, Stopped, Finished };
+
+template <typename Lookup>
+PageCacheStatus tryCachedPage(const TaskStatus& task,
+                              const WorkerThreadPool& executor,
+                              const LazySourceImage& source,
+                              Lookup&& lookup,
+                              WorkerThreadPool::Outcome& outcome) {
+  if (!source.canTryCache()) {
+    return PageCacheStatus::Miss;
+  }
+  std::optional<FilterResultPtr> cached;
+  outcome = runPageWithErrorHandling(source.imageId(), [&]() -> FilterResultPtr {
+    cached = lookup();
+    return nullptr;
+  });
+  if (outcome.result || needsWorkerAbort(outcome)) {
+    return PageCacheStatus::Finished;
+  }
+  if (task.isCancelled() || executor.stopping()) {
+    return PageCacheStatus::Stopped;
+  }
+  if (!cached) {
+    return PageCacheStatus::Miss;
+  }
+  // An engaged optional can hold a null result and still counts as a hit.
+  outcome.result = *cached;
+  return PageCacheStatus::Finished;
+}
+
 /** Processes all selected pages of one image sequentially, sharing one decode and lazy grayscale cache. */
 class ImageGroupTask : public BackgroundTask {
  public:
@@ -368,87 +455,19 @@ class ImageGroupTask : public BackgroundTask {
   FilterResultPtr operator()() override {
     const ImageGroup& group = m_state.groups[static_cast<size_t>(m_groupIndex)];
     const PageInfo& firstPage = m_state.pages[static_cast<size_t>(group.pageIndices.front())];
-    const bool headerOk = verifySourceHeaderMatchesMetadata(group.imageId, firstPage.metadata());
-
-    std::optional<FilterData> baseData;
-    const auto ensureLoaded = [&]() -> LoadFileTask::LoadedImage {
-      if (baseData) {
-        return {baseData->origImage(), nullptr};
-      }
-      const LoadFileTask::LoadedImage loaded = LoadFileTask::loadImage(
-          *this, group.imageId, firstPage.metadata(), m_state.projectPages.get(), m_state.thumbnailCache.get());
-      if (!loaded.image.isNull() && !loaded.error) {
-        baseData.emplace(loaded.image);
-      }
-      return loaded;
-    };
+    LazySourceImage source(firstPage, m_state.projectPages.get(), m_state.thumbnailCache.get());
 
     for (size_t i = 0; i < group.pageIndices.size(); ++i) {
       if (isCancelled() || m_state.executor.stopping()) {
         break;
       }
-      const int pageIndex = group.pageIndices[i];
-      const PageInfo& page = m_state.pages[static_cast<size_t>(pageIndex)];
-      const PageJob job = m_state.stages.buildPageJob(page, m_state.lastFilterIdx, m_state.thumbnailCache,
-                                                      m_state.outFileNameGen, m_state.projectPages, true, false);
-      WorkerThreadPool::Outcome outcome;
-      bool usedCache = false;
-      if (headerOk && !baseData) {
-        try {
-          std::optional<FilterResultPtr> cached;
-          outcome.result = LoadFileTask::runWithErrorHandling(group.imageId, [&]() -> FilterResultPtr {
-            cached = tryProcessPageCached(*this, job);
-            return nullptr;
-          });
-          if (outcome.result) {
-            usedCache = true;
-          } else if (isCancelled() || m_state.executor.stopping()) {
-            break;
-          } else if (cached) {
-            outcome.result = *cached;
-            usedCache = true;
-          }
-        } catch (const std::bad_alloc&) {
-          outcome.outOfMemory = true;
-          usedCache = true;
-        } catch (...) {
-          outcome.exception = std::current_exception();
-          usedCache = true;
-        }
-      }
-      if (!usedCache) {
-        const LoadFileTask::LoadedImage loaded = ensureLoaded();
-        if (loaded.image.isNull() && !loaded.error) {
-          break;
-        }
-        if (loaded.error) {
-          m_state.events.push(PageDoneEvent{m_groupIndex, pageIndex, {loaded.error, nullptr, false}, false});
-          for (size_t j = i + 1; j < group.pageIndices.size(); ++j) {
-            m_state.events.push(PageDoneEvent{m_groupIndex, group.pageIndices[j], {}, true});
-          }
-          break;
-        }
-        try {
-          outcome.result = LoadFileTask::runWithErrorHandling(
-              group.imageId, [&] { return processPage(*this, job, FilterData(*baseData)); });
-        } catch (const std::bad_alloc&) {
-          outcome.outOfMemory = true;
-        } catch (...) {
-          outcome.exception = std::current_exception();
-        }
-      }
-      QStringList reasons;
-      LoadFileTask::Failure failure = LoadFileTask::Failure::LOAD;
-      const bool failed = LoadFileTask::isFailure(outcome.result, &reasons, &failure);
-      const bool abortGroup = outcome.outOfMemory || static_cast<bool>(outcome.exception);
-      m_state.events.push(PageDoneEvent{m_groupIndex, pageIndex, std::move(outcome), false});
-      if (abortGroup) {
-        break;
-      }
-      if (failed) {
+      const PageAction action = processGroupPage(group.pageIndices[i], source);
+      if (action == PageAction::SkipRemaining) {
         for (size_t j = i + 1; j < group.pageIndices.size(); ++j) {
           m_state.events.push(PageDoneEvent{m_groupIndex, group.pageIndices[j], {}, true});
         }
+      }
+      if (action != PageAction::Continue) {
         break;
       }
       if ((i + 1 < group.pageIndices.size()) && !m_state.gate.waitForContinue(m_groupIndex)) {
@@ -459,6 +478,39 @@ class ImageGroupTask : public BackgroundTask {
   }
 
  private:
+  enum class PageAction { Continue, Stop, SkipRemaining };
+
+  PageAction processGroupPage(const int pageIndex, LazySourceImage& source) {
+    const PageInfo& page = m_state.pages[static_cast<size_t>(pageIndex)];
+    const PageJob job = m_state.stages.buildPageJob(page, m_state.lastFilterIdx, m_state.thumbnailCache,
+                                                    m_state.outFileNameGen, m_state.projectPages, true, false);
+    WorkerThreadPool::Outcome outcome;
+    const PageCacheStatus cacheStatus
+        = tryCachedPage(*this, m_state.executor, source, [&] { return tryProcessPageCached(*this, job); }, outcome);
+    if (cacheStatus == PageCacheStatus::Stopped) {
+      return PageAction::Stop;
+    }
+    if (cacheStatus == PageCacheStatus::Miss) {
+      const LoadFileTask::LoadedImage loaded = source.load(*this);
+      if (loaded.error) {
+        m_state.events.push(PageDoneEvent{m_groupIndex, pageIndex, {loaded.error, nullptr, false}, false});
+        return PageAction::SkipRemaining;
+      }
+      if (loaded.image.isNull()) {
+        return PageAction::Stop;
+      }
+      outcome = runPageWithErrorHandling(source.imageId(),
+                                         [&] { return processPage(*this, job, FilterData(source.data())); });
+    }
+    const bool failed = isPageFailure(outcome.result);
+    const bool abortGroup = needsWorkerAbort(outcome);
+    m_state.events.push(PageDoneEvent{m_groupIndex, pageIndex, std::move(outcome), false});
+    if (abortGroup) {
+      return PageAction::Stop;
+    }
+    return failed ? PageAction::SkipRemaining : PageAction::Continue;
+  }
+
   int m_groupIndex = 0;
   PassState& m_state;
 };
