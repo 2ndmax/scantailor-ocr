@@ -16,10 +16,12 @@
 #include <queue>
 #include <set>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include <QCoreApplication>
 
+#include "FilterData.h"
 #include "LoadFileTask.h"
 #include "OutputFileNameGenerator.h"
 #include "PageProcessor.h"
@@ -29,10 +31,13 @@
 #include "SystemMemory.h"
 #include "WorkerThreadPool.h"
 #include "filters/fix_orientation/Settings.h"
+#include "filters/fix_orientation/Task.h"
 #include "filters/output/LastImageViewTab.h"
 #include "filters/output/Task.h"
 #include "filters/page_layout/Params.h"
 #include "filters/page_layout/Settings.h"
+#include "filters/page_split/Task.h"
+#include "filters/page_split/Utils.h"
 
 StageSequence::StageSequence(const std::shared_ptr<ProjectPages>& pages)
     : m_pages(pages),
@@ -170,33 +175,100 @@ StageSequence::PageFailure::Kind toPageFailureKind(const LoadFileTask::Failure f
   return StageSequence::PageFailure::PROCESSING_FAILED;
 }
 
-/** What the task of one page gave back, in a thread of the pool. */
-struct PageOutcome {
-  int pageIndex = 0;
-  WorkerThreadPool::Outcome task;
-};
-
-/** Hands the outcomes from the threads of the pool to the thread that runs the pass. */
-class OutcomeQueue {
+/** Thread-safe FIFO queue transferring worker events to the coordinator thread. */
+template <typename Event>
+class EventQueue {
  public:
-  void push(PageOutcome outcome) {
+  void push(Event event) {
     const std::lock_guard<std::mutex> lock(m_mutex);
-    m_outcomes.push(std::move(outcome));
+    m_events.push(std::move(event));
     m_ready.notify_one();
   }
 
-  PageOutcome waitAndPop() {
+  Event waitAndPop() {
     std::unique_lock<std::mutex> lock(m_mutex);
-    m_ready.wait(lock, [this] { return !m_outcomes.empty(); });
-    PageOutcome outcome = std::move(m_outcomes.front());
-    m_outcomes.pop();
-    return outcome;
+    m_ready.wait(lock, [this] { return !m_events.empty(); });
+    Event event = std::move(m_events.front());
+    m_events.pop();
+    return event;
   }
 
  private:
   std::mutex m_mutex;
   std::condition_variable m_ready;
-  std::queue<PageOutcome> m_outcomes;
+  std::queue<Event> m_events;
+};
+
+struct PageDoneEvent {
+  int groupIndex = 0;
+  int pageIndex = 0;
+  WorkerThreadPool::Outcome task;
+  bool skipped = false;
+};
+
+struct GroupDoneEvent {
+  int groupIndex = 0;
+  WorkerThreadPool::Outcome task;
+};
+
+using PassEvent = std::variant<PageDoneEvent, GroupDoneEvent>;
+
+struct ImageGroup {
+  ImageId imageId;
+  std::vector<int> pageIndices;
+  uint64_t estimatedBytes = 0;
+};
+
+enum class GroupDecision { Pending, Continue, Abort };
+
+/** Coordinates per-group continuation with the coordinator thread so cancellation takes effect deterministically. */
+class GroupGate {
+ public:
+  explicit GroupGate(const size_t count) : m_decisions(count, GroupDecision::Pending) {}
+
+  void setDecision(const int index, const GroupDecision decision) {
+    const std::lock_guard<std::mutex> lock(m_mutex);
+    GroupDecision& slot = m_decisions[static_cast<size_t>(index)];
+    if (slot != GroupDecision::Abort) {
+      slot = decision;
+    }
+    m_cv.notify_all();
+  }
+
+  /** Waits until the coordinator approves continuing \p index or aborts. */
+  bool waitForContinue(const int index) {
+    std::unique_lock<std::mutex> lock(m_mutex);
+    m_cv.wait(lock, [&] {
+      const GroupDecision decision = m_decisions[static_cast<size_t>(index)];
+      return (decision != GroupDecision::Pending) || m_aborted;
+    });
+    if (m_aborted) {
+      return false;
+    }
+    GroupDecision& slot = m_decisions[static_cast<size_t>(index)];
+    if (slot == GroupDecision::Continue) {
+      slot = GroupDecision::Pending;
+      return true;
+    }
+    return false;
+  }
+
+  void abortAll() {
+    const std::lock_guard<std::mutex> lock(m_mutex);
+    m_aborted = true;
+    m_cv.notify_all();
+  }
+
+  struct AbortOnExit {
+    GroupGate* gate = nullptr;
+    ~AbortOnExit() { gate->abortAll(); }
+  };
+
+ private:
+  std::mutex m_mutex;
+  std::condition_variable m_cv;
+  std::vector<GroupDecision> m_decisions;
+  bool m_aborted = false;
 };
 
 /**
@@ -234,6 +306,45 @@ class PassFailures {
   std::map<ImageId, int> m_firstPageOfImage;
 };
 
+uint64_t estimatePageBytesFor(const StageSequence& stages, const PageInfo& page, const bool outputPass) {
+  // The pages that only exist after the split get their start values in the second pass;
+  // in the output pass all pages have their parameters.
+  StageSequence::BatchMemoryBudget::PageMemoryProfile memProfile;
+  memProfile.sourceSize = page.metadata().size();
+  memProfile.sourceDpi = page.metadata().dpi();
+  memProfile.splitSubPage = (page.id().subPage() != PageId::SINGLE_PAGE);
+  memProfile.outputPass = outputPass;
+  if (outputPass) {
+    const output::Filter::PageSettingsSummary outputSummary = stages.outputFilter()->pageSettingsSummary(page.id());
+    memProfile.outputDpi = outputSummary.options.dpi;
+    const output::ColorParams& colorParams = outputSummary.options.colorParams;
+    const bool bwOnly
+        = (colorParams.colorMode() == output::BLACK_AND_WHITE) && !colorParams.blackWhiteOptions().segmenter().enabled;
+    memProfile.colorOrMixedOutput = !bwOnly;
+  }
+  return StageSequence::BatchMemoryBudget::estimatePageBytes(memProfile);
+}
+
+std::vector<ImageGroup> buildImageGroups(const StageSequence& stages,
+                                         const std::vector<PageInfo>& pages,
+                                         const bool outputPass) {
+  std::vector<ImageGroup> groups;
+  std::map<ImageId, size_t> groupIndexByImage;
+  for (int i = 0; i < static_cast<int>(pages.size()); ++i) {
+    const PageInfo& page = pages[static_cast<size_t>(i)];
+    const uint64_t pageBytes = estimatePageBytesFor(stages, page, outputPass);
+    auto [it, inserted] = groupIndexByImage.emplace(page.imageId(), groups.size());
+    if (inserted) {
+      groups.push_back(ImageGroup{page.imageId(), {i}, pageBytes});
+    } else {
+      ImageGroup& group = groups[it->second];
+      group.pageIndices.push_back(i);
+      group.estimatedBytes = std::max(group.estimatedBytes, pageBytes);
+    }
+  }
+  return groups;
+}
+
 /** Mutable state of one StageSequence::processPass() execution. */
 struct PassState {
   PassState(const StageSequence& stages,
@@ -252,9 +363,16 @@ struct PassState {
         failedImages(failedImages),
         progress(progress),
         pages(std::move(pages)),
+        groups(buildImageGroups(stages, this->pages, lastFilterIdx == stages.outputFilterIdx())),
         total(static_cast<int>(this->pages.size())),
-        inFlightBytesByPage(static_cast<size_t>(total), 0),
+        inFlightBytesByGroup(groups.size(), 0),
+        gate(groups.size()),
         memoryBudget(SystemMemory::availableBytes(), lastFilterIdx == stages.outputFilterIdx()) {}
+
+  void stop() {
+    executor.stop();
+    gate.abortAll();
+  }
 
   const StageSequence& stages;
   const std::shared_ptr<ProjectPages>& projectPages;
@@ -264,19 +382,90 @@ struct PassState {
   std::set<ImageId>& failedImages;
   const StageSequence::ProgressCallback& progress;
   std::vector<PageInfo> pages;
+  std::vector<ImageGroup> groups;
   const int total;
   int done = 0;
-  int nextPage = 0;
-  int running = 0;
-  std::vector<uint64_t> inFlightBytesByPage;
+  size_t nextGroup = 0;
+  int runningGroups = 0;
+  std::vector<uint64_t> inFlightBytesByGroup;
+  GroupGate gate;
   StageSequence::BatchMemoryBudget memoryBudget;
   bool cancelled = false;
   int outOfMemoryPage = -1;
   std::exception_ptr exception;
-  OutcomeQueue outcomes;
+  EventQueue<PassEvent> events;
   PassFailures failures;
-  // Join workers before destroying the queue, even when a progress callback throws.
+  // Join workers before destroying the queue and gates, even when a progress callback throws.
   WorkerThreadPool executor;
+  // Declared after executor so any waiting multi-page worker wakes before executor joins it.
+  GroupGate::AbortOnExit abortOnExit{&gate};
+};
+
+/** Processes all selected pages of one image sequentially, sharing one decode and lazy grayscale cache. */
+class ImageGroupTask : public BackgroundTask {
+ public:
+  ImageGroupTask(const int groupIndex, PassState& state)
+      : BackgroundTask(BATCH), m_groupIndex(groupIndex), m_state(state) {}
+
+  FilterResultPtr operator()() override {
+    const ImageGroup& group = m_state.groups[static_cast<size_t>(m_groupIndex)];
+    const PageInfo& firstPage = m_state.pages[static_cast<size_t>(group.pageIndices.front())];
+    const LoadFileTask::LoadedImage loaded = LoadFileTask::loadImage(
+        *this, group.imageId, firstPage.metadata(), m_state.projectPages.get(), m_state.thumbnailCache.get());
+    if (loaded.image.isNull() && !loaded.error) {
+      return nullptr;
+    }
+    if (loaded.error) {
+      m_state.events.push(
+          PageDoneEvent{m_groupIndex, group.pageIndices.front(), {loaded.error, nullptr, false}, false});
+      for (size_t i = 1; i < group.pageIndices.size(); ++i) {
+        m_state.events.push(PageDoneEvent{m_groupIndex, group.pageIndices[i], {}, true});
+      }
+      return nullptr;
+    }
+
+    const FilterData baseData(loaded.image);
+    for (size_t i = 0; i < group.pageIndices.size(); ++i) {
+      if (isCancelled() || m_state.executor.stopping()) {
+        break;
+      }
+      const int pageIndex = group.pageIndices[i];
+      const PageInfo& page = m_state.pages[static_cast<size_t>(pageIndex)];
+      const PageJob job = m_state.stages.buildPageJob(page, m_state.lastFilterIdx, m_state.thumbnailCache,
+                                                      m_state.outFileNameGen, m_state.projectPages, true, false);
+      WorkerThreadPool::Outcome outcome;
+      try {
+        outcome.result = LoadFileTask::runWithErrorHandling(
+            group.imageId, [&] { return processPage(*this, job, FilterData(baseData)); });
+      } catch (const std::bad_alloc&) {
+        outcome.outOfMemory = true;
+      } catch (...) {
+        outcome.exception = std::current_exception();
+      }
+      QStringList reasons;
+      LoadFileTask::Failure failure = LoadFileTask::Failure::LOAD;
+      const bool failed = LoadFileTask::isFailure(outcome.result, &reasons, &failure);
+      const bool abortGroup = outcome.outOfMemory || static_cast<bool>(outcome.exception);
+      m_state.events.push(PageDoneEvent{m_groupIndex, pageIndex, std::move(outcome), false});
+      if (abortGroup) {
+        break;
+      }
+      if (failed) {
+        for (size_t j = i + 1; j < group.pageIndices.size(); ++j) {
+          m_state.events.push(PageDoneEvent{m_groupIndex, group.pageIndices[j], {}, true});
+        }
+        break;
+      }
+      if ((i + 1 < group.pageIndices.size()) && !m_state.gate.waitForContinue(m_groupIndex)) {
+        break;
+      }
+    }
+    return nullptr;
+  }
+
+ private:
+  int m_groupIndex = 0;
+  PassState& m_state;
 };
 
 /** Records one completed or skipped page and returns false if processing is to be cancelled. */
@@ -302,95 +491,96 @@ bool reportPageProgress(PassState& state,
   return state.progress(p) || lastPage;
 }
 
-/** Starts page tasks up to the pool's thread limit, skipping pages of already-failed images. */
+/** Starts image-group tasks up to the pool's thread limit, skipping groups whose image already failed. */
 void startAvailableTasks(PassState& state) {
-  // Start pages while there are free threads. Not all at once: the default settings of a page
-  // are loaded right before it starts, and a stop leaves the others untouched.
-  while (!state.executor.stopping() && (state.nextPage < state.total)
-         && (state.running < state.executor.threadLimit())) {
-    const int pageIndex = state.nextPage;
-    const PageInfo& page = state.pages[pageIndex];
-    if (state.failedImages.count(page.imageId()) != 0) {
-      ++state.nextPage;
+  // Start groups while there are free threads. Not all at once: the default settings of a page
+  // are loaded right before its group starts, and a stop leaves the others untouched.
+  while (!state.executor.stopping() && (state.nextGroup < state.groups.size())
+         && (state.runningGroups < state.executor.threadLimit())) {
+    const int groupIndex = static_cast<int>(state.nextGroup);
+    const ImageGroup& group = state.groups[state.nextGroup];
+    if (state.failedImages.count(group.imageId) != 0) {
+      ++state.nextGroup;
       // The image failed in an earlier pass or with its other page.
-      if (!reportPageProgress(state, page, StageSequence::PageProgress::SKIPPED)) {
-        state.cancelled = true;
-        state.executor.stop();
+      for (const int pageIndex : group.pageIndices) {
+        if (!reportPageProgress(state, state.pages[static_cast<size_t>(pageIndex)],
+                                StageSequence::PageProgress::SKIPPED)) {
+          state.cancelled = true;
+          state.stop();
+          break;
+        }
       }
       continue;
     }
-    // The pages that only exist after the split get their start values in the second pass;
-    // in the output pass all pages have their parameters.
-    StageSequence::BatchMemoryBudget::PageMemoryProfile memProfile;
-    memProfile.sourceSize = page.metadata().size();
-    memProfile.sourceDpi = page.metadata().dpi();
-    memProfile.splitSubPage = (page.id().subPage() != PageId::SINGLE_PAGE);
-    memProfile.outputPass = state.memoryBudget.outputPass();
-    if (memProfile.outputPass) {
-      const output::Filter::PageSettingsSummary outputSummary
-          = state.stages.outputFilter()->pageSettingsSummary(page.id());
-      memProfile.outputDpi = outputSummary.options.dpi;
-      const output::ColorParams& colorParams = outputSummary.options.colorParams;
-      const bool bwOnly = (colorParams.colorMode() == output::BLACK_AND_WHITE)
-                          && !colorParams.blackWhiteOptions().segmenter().enabled;
-      memProfile.colorOrMixedOutput = !bwOnly;
-    }
-    const uint64_t estimatedBytes = StageSequence::BatchMemoryBudget::estimatePageBytes(memProfile);
-    if (!state.memoryBudget.canAdmit(estimatedBytes, state.running)) {
+    const uint64_t estimatedBytes = group.estimatedBytes;
+    if (!state.memoryBudget.canAdmit(estimatedBytes, state.runningGroups)) {
       break;
     }
-    ++state.nextPage;
+    ++state.nextGroup;
     if (state.lastFilterIdx != state.stages.outputFilterIdx()) {
-      state.stages.loadDefaultSettings(page);
+      for (const int pageIndex : group.pageIndices) {
+        state.stages.loadDefaultSettings(state.pages[static_cast<size_t>(pageIndex)]);
+      }
     }
-    auto task = state.stages.createTask(page, state.lastFilterIdx, state.thumbnailCache, state.outFileNameGen,
-                                        state.projectPages, true, false);
-    state.executor.submit(std::move(task), [pageIndex, &queue = state.outcomes](WorkerThreadPool::Outcome outcome) {
-      queue.push({pageIndex, std::move(outcome)});
+    auto task = std::make_shared<ImageGroupTask>(groupIndex, state);
+    state.executor.submit(std::move(task), [groupIndex, &queue = state.events](WorkerThreadPool::Outcome outcome) {
+      queue.push(GroupDoneEvent{groupIndex, std::move(outcome)});
     });
-    state.inFlightBytesByPage[static_cast<size_t>(pageIndex)] = estimatedBytes;
+    state.inFlightBytesByGroup[static_cast<size_t>(groupIndex)] = estimatedBytes;
     state.memoryBudget.onStarted(estimatedBytes);
-    ++state.running;
+    ++state.runningGroups;
   }
 }
 
-/** Processes one completed page outcome from the worker pool and updates pass state. */
-void handlePageOutcome(PassState& state, const PageOutcome& outcome) {
+/** Processes one completed or skipped page event from an image group and returns whether the group may continue. */
+bool handlePageEvent(PassState& state, const PageDoneEvent& event) {
   if (state.executor.stopping()) {
-    return;
+    return false;
   }
-  if (outcome.task.exception) {
-    state.exception = outcome.task.exception;
-    state.executor.stop();
-    return;
+  if (event.task.exception) {
+    state.exception = event.task.exception;
+    state.stop();
+    return false;
   }
-  if (outcome.task.outOfMemory) {
+  if (event.task.outOfMemory) {
     // Further pages would most likely fail the same way.
-    state.outOfMemoryPage = outcome.pageIndex;
-    state.executor.stop();
-    return;
+    state.outOfMemoryPage = event.pageIndex;
+    state.stop();
+    return false;
   }
-  const PageInfo& page = state.pages[outcome.pageIndex];
+  const PageInfo& page = state.pages[static_cast<size_t>(event.pageIndex)];
+  if (event.skipped) {
+    if (!reportPageProgress(state, page, StageSequence::PageProgress::SKIPPED)) {
+      state.cancelled = true;
+      state.stop();
+      return false;
+    }
+    return true;
+  }
   QStringList reasons;
   LoadFileTask::Failure failure = LoadFileTask::Failure::LOAD;
   std::optional<StageSequence::PageFailure> pageFailure;
-  if (LoadFileTask::isFailure(outcome.task.result, &reasons, &failure)) {
+  if (LoadFileTask::isFailure(event.task.result, &reasons, &failure)) {
     state.failedImages.insert(page.imageId());
     pageFailure = StageSequence::PageFailure{page.id(), toPageFailureKind(failure), reasons};
-    state.failures.addImageFailure(outcome.pageIndex, page, *pageFailure);
+    state.failures.addImageFailure(event.pageIndex, page, *pageFailure);
   } else if ((state.lastFilterIdx == state.stages.outputFilterIdx())
              && !state.stages.outputFilter()->hasOutputParams(page.id())) {
     pageFailure = StageSequence::PageFailure{page.id(), StageSequence::PageFailure::OUTPUT_NOT_WRITTEN, {}};
-    state.failures.addOtherFailure(outcome.pageIndex, *pageFailure);
+    state.failures.addOtherFailure(event.pageIndex, *pageFailure);
   }
   const StageSequence::PageProgress::Status status
       = pageFailure ? StageSequence::PageProgress::FAILED : StageSequence::PageProgress::OK;
   const StageSequence::PageFailure* failurePtr = pageFailure ? &*pageFailure : nullptr;
   if (!reportPageProgress(state, page, status, failurePtr)) {
     state.cancelled = true;
-    state.executor.stop();
+    state.stop();
+    return false;
   }
+  // OUTPUT_NOT_WRITTEN does not fail the whole image, so the group's remaining sub-page may still run.
+  return true;
 }
+
 bool isPageSelected(const PageInfo& page, const PageView view, const std::set<PageId>* selectedPages) {
   if (!selectedPages) {
     return true;
@@ -405,6 +595,282 @@ bool isPageSelected(const PageInfo& page, const PageView view, const std::set<Pa
   // If an unsplit image was selected before Pass 1 split it into left/right halves, include both halves.
   return (page.id().subPage() != PageId::SINGLE_PAGE)
          && (selectedPages->count(PageId(page.imageId(), PageId::SINGLE_PAGE)) != 0);
+}
+
+struct FusedSplitDoneEvent {
+  int imageIndex = 0;
+  WorkerThreadPool::Outcome splitOutcome;
+};
+
+struct FusedImageDoneEvent {
+  int imageIndex = 0;
+  WorkerThreadPool::Outcome taskOutcome;
+  std::vector<std::pair<PageId, WorkerThreadPool::Outcome>> subPageOutcomes;
+};
+
+using FusedEvent = std::variant<FusedSplitDoneEvent, FusedImageDoneEvent>;
+
+struct FusedState {
+  FusedState(const StageSequence& stages,
+             const std::shared_ptr<ProjectPages>& projectPages,
+             const int marginsLast,
+             const std::shared_ptr<ThumbnailPixmapCache>& thumbnailCache,
+             const OutputFileNameGenerator& outFileNameGen,
+             std::set<ImageId>& failedImages,
+             const StageSequence::ProgressCallback& progress,
+             const std::set<PageId>* selectedPages,
+             std::vector<PageInfo> images)
+      : stages(stages),
+        projectPages(projectPages),
+        marginsLast(marginsLast),
+        thumbnailCache(thumbnailCache),
+        outFileNameGen(outFileNameGen),
+        failedImages(failedImages),
+        progress(progress),
+        selectedPages(selectedPages),
+        images(std::move(images)),
+        total(static_cast<int>(this->images.size())),
+        inFlightBytesByImage(static_cast<size_t>(total), 0),
+        gate(static_cast<size_t>(total)),
+        memoryBudget(SystemMemory::availableBytes(), false) {}
+
+  void stop() {
+    executor.stop();
+    gate.abortAll();
+  }
+
+  const StageSequence& stages;
+  const std::shared_ptr<ProjectPages>& projectPages;
+  const int marginsLast;
+  const std::shared_ptr<ThumbnailPixmapCache>& thumbnailCache;
+  const OutputFileNameGenerator& outFileNameGen;
+  std::set<ImageId>& failedImages;
+  const StageSequence::ProgressCallback& progress;
+  const std::set<PageId>* selectedPages;
+  std::vector<PageInfo> images;
+  const int total;
+  int done = 0;
+  int nextImage = 0;
+  int running = 0;
+  std::vector<uint64_t> inFlightBytesByImage;
+  GroupGate gate;
+  StageSequence::BatchMemoryBudget memoryBudget;
+  bool cancelled = false;
+  int splitOutOfMemoryImage = -1;
+  std::exception_ptr splitException;
+  std::map<PageId, WorkerThreadPool::Outcome> marginsOutcomes;
+  std::mutex marginsAbortMutex;
+  bool marginsOutOfMemory = false;
+  std::exception_ptr marginsException;
+  EventQueue<FusedEvent> events;
+  PassFailures splitFailures;
+  // Join workers before destroying the queue and outcome storage, even when a progress callback throws.
+  WorkerThreadPool executor;
+  // Declared after executor so workers waiting between Split and Margins wake before join.
+  GroupGate::AbortOnExit abortOnExit{&gate};
+};
+
+/** Loads one image once, runs Orientation + Split, then runs Deskew through \c marginsLast on its sub-pages. */
+class FusedAnalysisTask : public BackgroundTask {
+ public:
+  FusedAnalysisTask(const int imageIndex,
+                    FusedState& state,
+                    std::shared_ptr<std::vector<std::pair<PageId, WorkerThreadPool::Outcome>>> subPageOutcomes)
+      : BackgroundTask(BATCH),
+        m_imageIndex(imageIndex),
+        m_state(state),
+        m_subPageOutcomes(std::move(subPageOutcomes)) {}
+
+  FilterResultPtr operator()() override {
+    const PageInfo& image = m_state.images[static_cast<size_t>(m_imageIndex)];
+    const ImageId imageId = image.imageId();
+    const LoadFileTask::LoadedImage loaded = LoadFileTask::loadImage(
+        *this, imageId, image.metadata(), m_state.projectPages.get(), m_state.thumbnailCache.get());
+    if (loaded.image.isNull() && !loaded.error) {
+      return nullptr;
+    }
+    if (loaded.error) {
+      return loaded.error;
+    }
+
+    const FilterData baseData(loaded.image);
+    page_split::PageLayout splitLayout;
+    std::optional<ImageTransformation> orientedXform;
+    ImageSettings::PageParams fixOrientParams;
+    const FilterResultPtr splitResult = LoadFileTask::runWithErrorHandling(imageId, [&]() -> FilterResultPtr {
+      const PageJob splitJob
+          = m_state.stages.buildPageJob(image, StageSequence::pageSplitFilterIdx(), m_state.thumbnailCache,
+                                        m_state.outFileNameGen, m_state.projectPages, true, false);
+      FilterData splitData(baseData);
+      fix_orientation::process(*this, splitData, image.id(), splitJob.fixOrientationSettings,
+                               splitJob.fixOrientationImageSettings, splitJob.targetFilter, StepMode::CONTINUE);
+      orientedXform = splitData.xform();
+      fixOrientParams = ImageSettings::PageParams(splitData.bwThreshold(), splitData.isBlackOnWhite());
+      const page_split::StepResult split
+          = page_split::process(*this, splitData, image, splitJob.pageSplitSettings, splitJob.pageSplitPages,
+                                splitJob.targetFilter, StepMode::BATCH_END, false);
+      splitLayout = split.layout;
+      return split.result;
+    });
+
+    QStringList reasons;
+    LoadFileTask::Failure failure = LoadFileTask::Failure::LOAD;
+    if (!splitResult || LoadFileTask::isFailure(splitResult, &reasons, &failure)) {
+      return splitResult;
+    }
+
+    if (isCancelled() || m_state.executor.stopping()) {
+      return splitResult;
+    }
+
+    // Report Split completion and wait for coordinator approval before writing Deskew/Margins state,
+    // so cancelling during Split leaves later stages untouched while keeping the decoded image in memory.
+    m_state.events.push(FusedSplitDoneEvent{m_imageIndex, {splitResult, nullptr, false}});
+    if (!m_state.gate.waitForContinue(m_imageIndex) || isCancelled() || m_state.executor.stopping()) {
+      return nullptr;
+    }
+
+    const std::vector<PageInfo> subPages = m_state.projectPages->pagesForImage(imageId);
+    const auto fixOrientImageSettings = m_state.stages.fixOrientationFilter()->imageSettings();
+    for (const PageInfo& subPage : subPages) {
+      if (!isPageSelected(subPage, PAGE_VIEW, m_state.selectedPages)) {
+        continue;
+      }
+      if (isCancelled() || m_state.executor.stopping()) {
+        break;
+      }
+      m_state.stages.loadDefaultSettings(subPage);
+      if ((subPage.id() != image.id()) && !fixOrientImageSettings->getPageParams(subPage.id())) {
+        fixOrientImageSettings->setPageParams(subPage.id(), fixOrientParams);
+      }
+      const PageJob subJob = m_state.stages.buildPageJob(subPage, m_state.marginsLast, m_state.thumbnailCache,
+                                                         m_state.outFileNameGen, m_state.projectPages, true, false);
+      ImageTransformation subXform(*orientedXform);
+      page_split::Utils::applyPageSplit(subXform, splitLayout, subPage.id().subPage());
+      FilterData subData(baseData, subXform);
+      subData.updateImageParams(fixOrientParams);
+      WorkerThreadPool::Outcome subOutcome;
+      try {
+        subOutcome.result = LoadFileTask::runWithErrorHandling(
+            imageId, [&] { return processFromDeskew(*this, subJob, std::move(subData)); });
+      } catch (const std::bad_alloc&) {
+        subOutcome.outOfMemory = true;
+      } catch (...) {
+        subOutcome.exception = std::current_exception();
+      }
+      const bool subFailed = LoadFileTask::isFailure(subOutcome.result, &reasons, &failure);
+      const bool subAbort = subOutcome.outOfMemory || static_cast<bool>(subOutcome.exception);
+      if (subAbort) {
+        const std::lock_guard<std::mutex> lock(m_state.marginsAbortMutex);
+        if (subOutcome.outOfMemory) {
+          m_state.marginsOutOfMemory = true;
+        } else if (!m_state.marginsException) {
+          m_state.marginsException = subOutcome.exception;
+        }
+        m_state.stop();
+      }
+      m_subPageOutcomes->emplace_back(subPage.id(), std::move(subOutcome));
+      if (subAbort || subFailed) {
+        break;
+      }
+    }
+    return nullptr;
+  }
+
+ private:
+  int m_imageIndex = 0;
+  FusedState& m_state;
+  std::shared_ptr<std::vector<std::pair<PageId, WorkerThreadPool::Outcome>>> m_subPageOutcomes;
+};
+
+bool reportSimpleProgress(const StageSequence::ProgressCallback& progress,
+                          const int lastFilterIdx,
+                          int& done,
+                          const int total,
+                          const PageInfo& page,
+                          const StageSequence::PageProgress::Status status,
+                          const StageSequence::PageFailure* failure = nullptr) {
+  ++done;
+  if (!progress) {
+    return true;
+  }
+  StageSequence::PageProgress p;
+  p.lastFilterIdx = lastFilterIdx;
+  p.done = done;
+  p.total = total;
+  p.page = page;
+  p.status = status;
+  if (failure) {
+    p.failure = *failure;
+  }
+  return progress(p);
+}
+
+void startAvailableFusedTasks(FusedState& state) {
+  while (!state.executor.stopping() && (state.nextImage < state.total)
+         && (state.running < state.executor.threadLimit())) {
+    const int imageIndex = state.nextImage;
+    const PageInfo& image = state.images[static_cast<size_t>(imageIndex)];
+    if (state.failedImages.count(image.imageId()) != 0) {
+      ++state.nextImage;
+      if (!reportSimpleProgress(state.progress, StageSequence::pageSplitFilterIdx(), state.done, state.total, image,
+                                StageSequence::PageProgress::SKIPPED)) {
+        state.cancelled = true;
+        state.stop();
+      }
+      continue;
+    }
+    const uint64_t estimatedBytes = estimatePageBytesFor(state.stages, image, false);
+    if (!state.memoryBudget.canAdmit(estimatedBytes, state.running)) {
+      break;
+    }
+    ++state.nextImage;
+    state.stages.loadDefaultSettings(image);
+    auto subOutcomes = std::make_shared<std::vector<std::pair<PageId, WorkerThreadPool::Outcome>>>();
+    auto task = std::make_shared<FusedAnalysisTask>(imageIndex, state, subOutcomes);
+    state.executor.submit(std::move(task),
+                          [imageIndex, subOutcomes, &queue = state.events](WorkerThreadPool::Outcome outcome) mutable {
+                            queue.push(FusedImageDoneEvent{imageIndex, std::move(outcome), std::move(*subOutcomes)});
+                          });
+    state.inFlightBytesByImage[static_cast<size_t>(imageIndex)] = estimatedBytes;
+    state.memoryBudget.onStarted(estimatedBytes);
+    ++state.running;
+  }
+}
+
+bool handleFusedSplitOutcome(FusedState& state, const int imageIndex, const WorkerThreadPool::Outcome& splitOutcome) {
+  if (state.executor.stopping()) {
+    return false;
+  }
+  if (splitOutcome.exception) {
+    state.splitException = splitOutcome.exception;
+    state.stop();
+    return false;
+  }
+  if (splitOutcome.outOfMemory) {
+    state.splitOutOfMemoryImage = imageIndex;
+    state.stop();
+    return false;
+  }
+  const PageInfo& image = state.images[static_cast<size_t>(imageIndex)];
+  QStringList reasons;
+  LoadFileTask::Failure failure = LoadFileTask::Failure::LOAD;
+  std::optional<StageSequence::PageFailure> pageFailure;
+  if (LoadFileTask::isFailure(splitOutcome.result, &reasons, &failure)) {
+    state.failedImages.insert(image.imageId());
+    pageFailure = StageSequence::PageFailure{image.id(), toPageFailureKind(failure), reasons};
+    state.splitFailures.addImageFailure(imageIndex, image, *pageFailure);
+  }
+  const StageSequence::PageProgress::Status status
+      = pageFailure ? StageSequence::PageProgress::FAILED : StageSequence::PageProgress::OK;
+  const StageSequence::PageFailure* failurePtr = pageFailure ? &*pageFailure : nullptr;
+  if (!reportSimpleProgress(state.progress, StageSequence::pageSplitFilterIdx(), state.done, state.total, image, status,
+                            failurePtr)) {
+    state.cancelled = true;
+    state.stop();
+    return false;
+  }
+  return !pageFailure;
 }
 }  // namespace
 
@@ -424,23 +890,45 @@ bool StageSequence::processPass(const PageView view,
   }
   PassState state(*this, m_pages, lastFilterIdx, thumbnailCache, outFileNameGen, failedImages, progress,
                   std::move(pages));
+  std::map<int, size_t> nextGroupPagePos;
 
   while (true) {
     startAvailableTasks(state);
-    if (state.running == 0) {
+    if (state.runningGroups == 0) {
       break;
     }
 
-    const PageOutcome outcome = state.outcomes.waitAndPop();
-    --state.running;
-    const size_t idx = static_cast<size_t>(outcome.pageIndex);
-    state.memoryBudget.onFinished(state.inFlightBytesByPage[idx]);
-    state.inFlightBytesByPage[idx] = 0;
-    handlePageOutcome(state, outcome);
+    PassEvent event = state.events.waitAndPop();
+    if (auto* pageDone = std::get_if<PageDoneEvent>(&event)) {
+      if (!handlePageEvent(state, *pageDone)) {
+        continue;
+      }
+      const int groupIndex = pageDone->groupIndex;
+      const ImageGroup& group = state.groups[static_cast<size_t>(groupIndex)];
+      const size_t pos = nextGroupPagePos[groupIndex]++;
+      if (pos + 1 < group.pageIndices.size()) {
+        state.gate.setDecision(groupIndex, GroupDecision::Continue);
+      }
+      continue;
+    }
+    const auto& groupDone = std::get<GroupDoneEvent>(event);
+    --state.runningGroups;
+    const size_t idx = static_cast<size_t>(groupDone.groupIndex);
+    state.memoryBudget.onFinished(state.inFlightBytesByGroup[idx]);
+    state.inFlightBytesByGroup[idx] = 0;
+    if (!state.executor.stopping()) {
+      if (groupDone.task.exception) {
+        state.exception = groupDone.task.exception;
+        state.stop();
+      } else if (groupDone.task.outOfMemory) {
+        state.outOfMemoryPage = state.groups[idx].pageIndices.front();
+        state.stop();
+      }
+    }
   }
 
   if (state.outOfMemoryPage >= 0) {
-    const PageInfo& page = state.pages[state.outOfMemoryPage];
+    const PageInfo& page = state.pages[static_cast<size_t>(state.outOfMemoryPage)];
     state.failures.addImageFailure(
         state.outOfMemoryPage, page,
         {page.id(), PageFailure::PROCESSING_FAILED, {QCoreApplication::translate("StageSequence", "Out of memory.")}});
@@ -453,6 +941,142 @@ bool StageSequence::processPass(const PageView view,
     std::rethrow_exception(state.exception);
   }
   return !state.executor.stopping();
+}
+
+bool StageSequence::processSplitAndMarginsPass(const int marginsLast,
+                                               const std::shared_ptr<ThumbnailPixmapCache>& thumbnailCache,
+                                               const OutputFileNameGenerator& outFileNameGen,
+                                               std::set<ImageId>& failedImages,
+                                               ProcessAllResult& result,
+                                               const ProgressCallback& progress,
+                                               const std::set<PageId>* selectedPages) const {
+  std::vector<PageInfo> images;
+  for (const PageInfo& image : m_pages->toPageSequence(IMAGE_VIEW)) {
+    if (isPageSelected(image, IMAGE_VIEW, selectedPages)) {
+      images.push_back(image);
+    }
+  }
+  FusedState state(*this, m_pages, marginsLast, thumbnailCache, outFileNameGen, failedImages, progress, selectedPages,
+                   std::move(images));
+
+  std::vector<bool> splitReported(static_cast<size_t>(state.total), false);
+  while (true) {
+    startAvailableFusedTasks(state);
+    if (state.running == 0) {
+      break;
+    }
+
+    FusedEvent event = state.events.waitAndPop();
+    if (auto* splitDone = std::get_if<FusedSplitDoneEvent>(&event)) {
+      splitReported[static_cast<size_t>(splitDone->imageIndex)] = true;
+      if (handleFusedSplitOutcome(state, splitDone->imageIndex, splitDone->splitOutcome)) {
+        state.gate.setDecision(splitDone->imageIndex, GroupDecision::Continue);
+      }
+      continue;
+    }
+    auto& imageDone = std::get<FusedImageDoneEvent>(event);
+    --state.running;
+    const size_t idx = static_cast<size_t>(imageDone.imageIndex);
+    state.memoryBudget.onFinished(state.inFlightBytesByImage[idx]);
+    state.inFlightBytesByImage[idx] = 0;
+    for (auto& [pageId, subOutcome] : imageDone.subPageOutcomes) {
+      state.marginsOutcomes.insert_or_assign(pageId, std::move(subOutcome));
+    }
+    if (!splitReported[idx]) {
+      splitReported[idx] = true;
+      (void) handleFusedSplitOutcome(state, imageDone.imageIndex, imageDone.taskOutcome);
+    } else if (!state.executor.stopping()) {
+      if (imageDone.taskOutcome.exception) {
+        state.splitException = imageDone.taskOutcome.exception;
+        state.stop();
+      } else if (imageDone.taskOutcome.outOfMemory) {
+        state.splitOutOfMemoryImage = imageDone.imageIndex;
+        state.stop();
+      }
+    }
+  }
+
+  if (state.splitOutOfMemoryImage >= 0) {
+    const PageInfo& image = state.images[static_cast<size_t>(state.splitOutOfMemoryImage)];
+    state.splitFailures.addImageFailure(
+        state.splitOutOfMemoryImage, image,
+        {image.id(), PageFailure::PROCESSING_FAILED, {QCoreApplication::translate("StageSequence", "Out of memory.")}});
+  }
+  state.splitFailures.appendTo(result.failures);
+  if (state.cancelled) {
+    result.cancelled = true;
+    return false;
+  }
+  if (state.splitException) {
+    std::rethrow_exception(state.splitException);
+  }
+  if (state.splitOutOfMemoryImage >= 0) {
+    return false;
+  }
+
+  // Replay Margins progress and failures in canonical PAGE_VIEW order after Split finishes.
+  std::vector<PageInfo> marginsPages;
+  for (const PageInfo& page : m_pages->toPageSequence(PAGE_VIEW)) {
+    if (isPageSelected(page, PAGE_VIEW, selectedPages)) {
+      marginsPages.push_back(page);
+    }
+  }
+  PassFailures marginsFailures;
+  int marginsDone = 0;
+  const int marginsTotal = static_cast<int>(marginsPages.size());
+  for (int i = 0; i < marginsTotal; ++i) {
+    const PageInfo& page = marginsPages[static_cast<size_t>(i)];
+    if (failedImages.count(page.imageId()) != 0) {
+      if (!reportSimpleProgress(progress, marginsLast, marginsDone, marginsTotal, page, PageProgress::SKIPPED)) {
+        result.cancelled = true;
+        marginsFailures.appendTo(result.failures);
+        return false;
+      }
+      continue;
+    }
+    const auto it = state.marginsOutcomes.find(page.id());
+    if (it == state.marginsOutcomes.end()) {
+      marginsFailures.appendTo(result.failures);
+      if (state.marginsException) {
+        std::rethrow_exception(state.marginsException);
+      }
+      if (state.marginsOutOfMemory) {
+        result.failures.push_back({page.id(),
+                                   PageFailure::PROCESSING_FAILED,
+                                   {QCoreApplication::translate("StageSequence", "Out of memory.")}});
+      }
+      return false;
+    }
+    if (it->second.exception) {
+      marginsFailures.appendTo(result.failures);
+      std::rethrow_exception(it->second.exception);
+    }
+    if (it->second.outOfMemory) {
+      marginsFailures.addImageFailure(i, page,
+                                      {page.id(),
+                                       PageFailure::PROCESSING_FAILED,
+                                       {QCoreApplication::translate("StageSequence", "Out of memory.")}});
+      marginsFailures.appendTo(result.failures);
+      return false;
+    }
+    QStringList reasons;
+    LoadFileTask::Failure failure = LoadFileTask::Failure::LOAD;
+    std::optional<PageFailure> pageFailure;
+    if (LoadFileTask::isFailure(it->second.result, &reasons, &failure)) {
+      failedImages.insert(page.imageId());
+      pageFailure = PageFailure{page.id(), toPageFailureKind(failure), reasons};
+      marginsFailures.addImageFailure(i, page, *pageFailure);
+    }
+    const PageProgress::Status status = pageFailure ? PageProgress::FAILED : PageProgress::OK;
+    const PageFailure* failurePtr = pageFailure ? &*pageFailure : nullptr;
+    if (!reportSimpleProgress(progress, marginsLast, marginsDone, marginsTotal, page, status, failurePtr)) {
+      result.cancelled = true;
+      marginsFailures.appendTo(result.failures);
+      return false;
+    }
+  }
+  marginsFailures.appendTo(result.failures);
+  return true;
 }
 
 StageSequence::BatchMemoryBudget::BatchMemoryBudget(const uint64_t availableBytes, const bool outputPass)
@@ -536,24 +1160,38 @@ StageSequence::ProcessAllResult StageSequence::processAll(const std::shared_ptr<
                                                           const int firstFilterIdx) const {
   ProcessAllResult result;
   std::set<ImageId> failedImages;
-  // The passes of a full run: up to Split, up to Margins, then Output. firstFilterIdx can skip
-  // passes whose results are already stored in an existing project.
-  if (firstFilterIdx <= pageSplitFilterIdx()) {
-    if (!processPass(IMAGE_VIEW, std::min(pageSplitFilterIdx(), lastFilterIdx), thumbnailCache, outFileNameGen,
-                     failedImages, result, progress, selectedPages)) {
-      return result;
-    }
-  }
-  if ((firstFilterIdx <= pageLayoutFilterIdx()) && (lastFilterIdx > pageSplitFilterIdx())) {
+  // The passes of a full run: Split + Margins fused into one decode per image, then Output.
+  // firstFilterIdx can skip passes whose results are already stored in an existing project.
+  if ((firstFilterIdx <= pageSplitFilterIdx()) && (lastFilterIdx > pageSplitFilterIdx())) {
     const int marginsLast = std::min(pageLayoutFilterIdx(), lastFilterIdx);
-    if (!processPass(PAGE_VIEW, marginsLast, thumbnailCache, outFileNameGen, failedImages, result, progress,
-                     selectedPages)) {
+    if (!processSplitAndMarginsPass(marginsLast, thumbnailCache, outFileNameGen, failedImages, result, progress,
+                                    selectedPages)) {
       return result;
     }
     if (afterMargins && (lastFilterIdx >= pageLayoutFilterIdx())) {
       if (!afterMargins()) {
         result.cancelled = true;
         return result;
+      }
+    }
+  } else {
+    if (firstFilterIdx <= pageSplitFilterIdx()) {
+      if (!processPass(IMAGE_VIEW, std::min(pageSplitFilterIdx(), lastFilterIdx), thumbnailCache, outFileNameGen,
+                       failedImages, result, progress, selectedPages)) {
+        return result;
+      }
+    }
+    if ((firstFilterIdx <= pageLayoutFilterIdx()) && (lastFilterIdx > pageSplitFilterIdx())) {
+      const int marginsLast = std::min(pageLayoutFilterIdx(), lastFilterIdx);
+      if (!processPass(PAGE_VIEW, marginsLast, thumbnailCache, outFileNameGen, failedImages, result, progress,
+                       selectedPages)) {
+        return result;
+      }
+      if (afterMargins && (lastFilterIdx >= pageLayoutFilterIdx())) {
+        if (!afterMargins()) {
+          result.cancelled = true;
+          return result;
+        }
       }
     }
   }

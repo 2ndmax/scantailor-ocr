@@ -172,6 +172,17 @@ class StageSequence {
   void propagateOrientations() const;
 
   /**
+   * Builds the parameter bundle for running \p page up to \p lastFilterIdx.
+   */
+  PageJob buildPageJob(const PageInfo& page,
+                       int lastFilterIdx,
+                       const std::shared_ptr<ThumbnailPixmapCache>& thumbnailCache,
+                       const OutputFileNameGenerator& outFileNameGen,
+                       const std::shared_ptr<ProjectPages>& pages,
+                       bool batch,
+                       bool debug) const;
+
+  /**
    * The task that loads \p page and processes it up to the step \p lastFilterIdx.
    */
   BackgroundTaskPtr createTask(const PageInfo& page,
@@ -296,14 +307,6 @@ class StageSequence {
   static constexpr int outputFilterIdx() { return processing::OUTPUT; }
 
  private:
-  PageJob buildPageJob(const PageInfo& page,
-                       int lastFilterIdx,
-                       const std::shared_ptr<ThumbnailPixmapCache>& thumbnailCache,
-                       const OutputFileNameGenerator& outFileNameGen,
-                       const std::shared_ptr<ProjectPages>& pages,
-                       bool batch,
-                       bool debug) const;
-
   /**
    * Processes the pages of \p view up to \p lastFilterIdx, several at once, and adds their failures to
    * \p result in the order of the pages. Returns false if it stopped early: cancelled or out of memory.
@@ -317,6 +320,19 @@ class StageSequence {
                    ProcessAllResult& result,
                    const ProgressCallback& progress,
                    const std::set<PageId>* selectedPages = nullptr) const;
+
+  /**
+   * Runs Split Pages and the following pre-output steps (up to \p marginsLast) in a single
+   * image-grouped pass so each source image is decoded once, then replays the Margins progress
+   * callbacks in canonical PAGE_VIEW order.
+   */
+  bool processSplitAndMarginsPass(int marginsLast,
+                                  const std::shared_ptr<ThumbnailPixmapCache>& thumbnailCache,
+                                  const OutputFileNameGenerator& outFileNameGen,
+                                  std::set<ImageId>& failedImages,
+                                  ProcessAllResult& result,
+                                  const ProgressCallback& progress,
+                                  const std::set<PageId>* selectedPages) const;
 
   std::shared_ptr<ProjectPages> m_pages;
   // Before the filters, which get it when they are created.

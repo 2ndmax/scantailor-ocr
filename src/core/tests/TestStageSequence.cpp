@@ -2,6 +2,7 @@
 // Use of this source code is governed by the GNU GPLv3 license that can be found in the LICENSE file.
 
 #include <ImageFileInfo.h>
+#include <ImageSettings.h>
 #include <PageSequence.h>
 #include <PreviewRenderer.h>
 #include <ProjectPages.h>
@@ -636,6 +637,171 @@ BOOST_AUTO_TEST_CASE(test_memory_throttled_process_all_processes_every_page) {
   BOOST_CHECK_EQUAL(outputDoneCount, 4);
   BOOST_CHECK_EQUAL(outputReported.size(), 4u);
   BOOST_CHECK_EQUAL(outputFiles(session).size(), 4u);
+}
+
+BOOST_AUTO_TEST_CASE(test_pages_for_image_respects_layout_direction_and_removed_halves) {
+  const Dpi dpi(300, 300);
+  const QSize spread(3000, 2000);
+  const ImageId id(QFileInfo(QStringLiteral("spread.png")).absoluteFilePath());
+  const std::vector<ImageFileInfo> files{ImageFileInfo(QFileInfo(id.filePath()), {ImageMetadata(spread, dpi)})};
+
+  auto ltrPages = ProjectPages::createNew(files, Qt::LeftToRight);
+  ltrPages->setLayoutTypeFor(id, ProjectPages::TWO_PAGE_LAYOUT);
+  const auto ltr = ltrPages->pagesForImage(id);
+  BOOST_REQUIRE_EQUAL(ltr.size(), 2u);
+  BOOST_CHECK(ltr[0].id().subPage() == PageId::LEFT_PAGE);
+  BOOST_CHECK(ltr[1].id().subPage() == PageId::RIGHT_PAGE);
+
+  ltrPages->removePages({ltr[0].id()});
+  const auto ltrAfterRemove = ltrPages->pagesForImage(id);
+  BOOST_REQUIRE_EQUAL(ltrAfterRemove.size(), 1u);
+  BOOST_CHECK(ltrAfterRemove[0].id().subPage() == PageId::RIGHT_PAGE);
+
+  auto rtlPages = ProjectPages::createNew(files, Qt::RightToLeft);
+  rtlPages->setLayoutTypeFor(id, ProjectPages::TWO_PAGE_LAYOUT);
+  const auto rtl = rtlPages->pagesForImage(id);
+  BOOST_REQUIRE_EQUAL(rtl.size(), 2u);
+  BOOST_CHECK(rtl[0].id().subPage() == PageId::RIGHT_PAGE);
+  BOOST_CHECK(rtl[1].id().subPage() == PageId::LEFT_PAGE);
+
+  BOOST_CHECK(ltrPages->pagesForImage(ImageId(QStringLiteral("missing.png"))).empty());
+}
+
+BOOST_AUTO_TEST_CASE(test_fused_spread_progress_serial_parallel_and_image_settings) {
+  auto makeSpreadProject = [](const QTemporaryDir& dir, const int numSpreads) {
+    std::vector<ImageFileInfo> files;
+    for (int i = 0; i < numSpreads; ++i) {
+      files.push_back(Tests::saveTextPageScan(dir.filePath(QStringLiteral("spread%1.png").arg(i)), 300));
+      BOOST_REQUIRE(!files.back().imageInfo().empty());
+    }
+    const QString outDir = dir.filePath(QStringLiteral("out"));
+    BOOST_REQUIRE(QDir().mkpath(outDir));
+    ProjectProfile profile;
+    profile.defaults.pageSplit.layoutType = page_split::TWO_PAGES;
+    return ProjectSession::fromFiles(files, outDir, QString(), profile);
+  };
+
+  QTemporaryDir serialDir;
+  QTemporaryDir parallelDir;
+  BOOST_REQUIRE(serialDir.isValid() && parallelDir.isValid());
+  const ProjectSession serial = makeSpreadProject(serialDir, 2);
+  const ProjectSession parallel = makeSpreadProject(parallelDir, 2);
+
+  std::vector<int> passOrder;
+  std::map<int, std::vector<int>> doneByPass;
+  const QThread* const caller = QThread::currentThread();
+  bool allInCaller = true;
+  {
+    const Tests::ScopedMaxThreads threads(1);
+    const auto res = serial.stages->processAll(nullptr, serial.outFileNameGen, serial.stages->outputFilterIdx(),
+                                               [&](const StageSequence::PageProgress& p) {
+                                                 allInCaller = allInCaller && (QThread::currentThread() == caller);
+                                                 if (passOrder.empty() || passOrder.back() != p.lastFilterIdx) {
+                                                   passOrder.push_back(p.lastFilterIdx);
+                                                 }
+                                                 doneByPass[p.lastFilterIdx].push_back(p.done);
+                                                 return true;
+                                               });
+    BOOST_CHECK(res.failures.empty());
+    BOOST_CHECK(res.output);
+  }
+  BOOST_CHECK(allInCaller);
+  const std::vector<int> expectedPasses{StageSequence::pageSplitFilterIdx(), StageSequence::pageLayoutFilterIdx(),
+                                        StageSequence::outputFilterIdx()};
+  BOOST_TEST(passOrder == expectedPasses, boost::test_tools::per_element());
+  BOOST_TEST(doneByPass[StageSequence::pageSplitFilterIdx()] == (std::vector<int>{1, 2}),
+             boost::test_tools::per_element());
+  BOOST_TEST(doneByPass[StageSequence::pageLayoutFilterIdx()] == (std::vector<int>{1, 2, 3, 4}),
+             boost::test_tools::per_element());
+  BOOST_TEST(doneByPass[StageSequence::outputFilterIdx()] == (std::vector<int>{1, 2, 3, 4}),
+             boost::test_tools::per_element());
+
+  // Both sub-pages of every spread get fix_orientation image params populated.
+  const auto fixImageSettings = serial.stages->fixOrientationFilter()->imageSettings();
+  for (const PageInfo& page : serial.pages->toPageSequence(PAGE_VIEW)) {
+    BOOST_CHECK(fixImageSettings->getPageParams(page.id()) != nullptr);
+  }
+
+  {
+    const Tests::ScopedMaxThreads threads(4);
+    const auto res = parallel.stages->processAll(nullptr, parallel.outFileNameGen, parallel.stages->outputFilterIdx());
+    BOOST_CHECK(res.failures.empty());
+    BOOST_CHECK(res.output);
+  }
+  BOOST_CHECK_EQUAL(outputFiles(serial).size(), 4u);
+  BOOST_CHECK(outputFiles(serial) == outputFiles(parallel));
+}
+
+BOOST_AUTO_TEST_CASE(test_grouped_spread_selection_failure_and_cancel) {
+  QTemporaryDir dir;
+  BOOST_REQUIRE(dir.isValid());
+  const std::vector<ImageFileInfo> files{Tests::saveTextPageScan(dir.filePath(QStringLiteral("spread.png")), 300)};
+  BOOST_REQUIRE(!files.front().imageInfo().empty());
+  const QString outDir = dir.filePath(QStringLiteral("out"));
+  BOOST_REQUIRE(QDir().mkpath(outDir));
+  ProjectProfile profile;
+  profile.defaults.pageSplit.layoutType = page_split::TWO_PAGES;
+  const ProjectSession session = ProjectSession::fromFiles(files, outDir, QString(), profile);
+
+  // Selected single half: only LEFT_PAGE runs Margins and writes an output TIFF.
+  {
+    const PageId leftId(ImageId(files.front().fileInfo().absoluteFilePath()), PageId::LEFT_PAGE);
+    const std::set<PageId> onlyLeft{leftId};
+    const auto res = session.stages->processAll(nullptr, session.outFileNameGen, session.stages->outputFilterIdx(), {},
+                                                {}, &onlyLeft);
+    BOOST_CHECK(res.failures.empty());
+    BOOST_CHECK(res.output);
+    BOOST_CHECK_EQUAL(outputFiles(session).size(), 1u);
+    BOOST_CHECK(QFile::exists(session.outFileNameGen.filePathFor(leftId)));
+  }
+
+  // Prepare both halves up to Margins for output-only failure and cancellation tests.
+  {
+    const auto prep
+        = session.stages->processAll(nullptr, session.outFileNameGen, session.stages->pageLayoutFilterIdx());
+    BOOST_CHECK(prep.failures.empty());
+  }
+  const PageSequence pages = session.pages->toPageSequence(PAGE_VIEW);
+  BOOST_REQUIRE_EQUAL(pages.numPages(), 2);
+  QFile::remove(session.outFileNameGen.filePathFor(pages.pageAt(0).id()));
+  QFile::remove(session.outFileNameGen.filePathFor(pages.pageAt(1).id()));
+
+  // Cancel after the first half in Output with 1 thread: second half must not be written.
+  {
+    const Tests::ScopedMaxThreads threads(1);
+    const int outputIdx = session.stages->outputFilterIdx();
+    const auto cancelled = session.stages->processAll(
+        nullptr, session.outFileNameGen, outputIdx, [&](const StageSequence::PageProgress& p) { return p.done < 1; },
+        {}, nullptr, outputIdx);
+    BOOST_CHECK(cancelled.cancelled);
+    BOOST_CHECK(!cancelled.output);
+    BOOST_CHECK(QFile::exists(session.outFileNameGen.filePathFor(pages.pageAt(0).id())));
+    BOOST_CHECK(!QFile::exists(session.outFileNameGen.filePathFor(pages.pageAt(1).id())));
+
+    const auto resumed
+        = session.stages->processAll(nullptr, session.outFileNameGen, outputIdx, {}, {}, nullptr, outputIdx);
+    BOOST_CHECK(resumed.failures.empty());
+    BOOST_CHECK(resumed.output);
+    BOOST_CHECK(QFile::exists(session.outFileNameGen.filePathFor(pages.pageAt(1).id())));
+  }
+
+  // Corrupt the image before Output-only pass: first half reports FAILED (LOAD_FAILED), second SKIPPED.
+  // processAll() still sets result.output = true because the Output pass ran through all pages.
+  BOOST_REQUIRE(Tests::writeFile(files.front().fileInfo().absoluteFilePath(), "corrupt"));
+  std::vector<StageSequence::PageProgress::Status> statuses;
+  const auto failed = session.stages->processAll(
+      nullptr, session.outFileNameGen, session.stages->outputFilterIdx(),
+      [&](const StageSequence::PageProgress& p) {
+        statuses.push_back(p.status);
+        return true;
+      },
+      {}, nullptr, session.stages->outputFilterIdx());
+  BOOST_CHECK(failed.output);
+  BOOST_REQUIRE_EQUAL(failed.failures.size(), 1u);
+  BOOST_CHECK(failed.failures[0].kind == StageSequence::PageFailure::LOAD_FAILED);
+  BOOST_REQUIRE_EQUAL(statuses.size(), 2u);
+  BOOST_CHECK(statuses[0] == StageSequence::PageProgress::FAILED);
+  BOOST_CHECK(statuses[1] == StageSequence::PageProgress::SKIPPED);
 }
 
 BOOST_AUTO_TEST_SUITE_END()
