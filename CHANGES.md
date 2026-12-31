@@ -383,6 +383,10 @@ The application version and project file versions are defined in [version.h.in](
   profile asks whether to save them in the profile. The fixed profiles "Default" and "Minimal"
   say "Read-only profile" in place of Save and Delete; their settings stay readable but can't be
   changed, and a click on one makes the hint blink.
+* **Unreleased:** **Insert Before** and **Insert After** use the Qt file dialog to hide
+  images already in the project. Typing a file name directly can no longer add the same
+  image twice. If a selection contains both existing and new images, only the new ones
+  are inserted.
 * **Fix DPI of All Images** and **relinking** (opened when images of the project are missing)
   use folder trees:
   * *Fix DPI*: one tree of folders and images with their resolution and traffic light icons
