@@ -56,43 +56,62 @@ LoadFileTask::LoadFileTask(Type type, PageJob job) : BackgroundTask(type), m_job
 
 LoadFileTask::~LoadFileTask() = default;
 
-FilterResultPtr LoadFileTask::operator()() {
-  QStringList loadErrors;
-  const ImageId imageId = m_job.page.imageId();
-
-  try {
+LoadFileTask::LoadedImage LoadFileTask::loadImage(const TaskStatus& status,
+                                                  const ImageId& imageId,
+                                                  ImageMetadata imageMetadata,
+                                                  ProjectPages* const loadPages,
+                                                  ThumbnailPixmapCache* const thumbnailCache) {
+  LoadedImage loaded;
+  loaded.error = runWithErrorHandling(imageId, [&]() -> FilterResultPtr {
+    QStringList loadErrors;
     QImage image = ImageLoader::load(imageId, &loadErrors);
-    throwIfCancelled();
+    status.throwIfCancelled();
 
     if (image.isNull()) {
       return std::make_shared<ErrorResult>(imageId.filePath(), loadErrors);
-    } else {
-      ImageMetadata imageMetadata = m_job.page.metadata();
-      convertToSupportedFormat(image);
-      updateImageSizeIfChanged(image, imageMetadata);
-      overrideDpi(image, imageMetadata);
-      if (m_job.thumbnailCache) {
-        m_job.thumbnailCache->ensureThumbnailExists(imageId, image);
-      }
-      return processPage(*this, m_job, FilterData(image));
     }
+    convertToSupportedFormat(image);
+    updateImageSizeIfChanged(imageId, image, imageMetadata, loadPages);
+    overrideDpi(image, imageMetadata);
+    if (thumbnailCache) {
+      thumbnailCache->ensureThumbnailExists(imageId, image);
+    }
+    loaded.image = std::move(image);
+    return nullptr;
+  });
+  return loaded;
+}
+
+FilterResultPtr LoadFileTask::runWithErrorHandling(const ImageId& imageId, const std::function<FilterResultPtr()>& fn) {
+  try {
+    return fn();
   } catch (const CancelledException&) {
     return nullptr;
   } catch (const std::bad_alloc&) {
     throw;  // Handled by the out-of-memory handler of the thread pool.
   } catch (const OutputTooLargeError& e) {
     // The settings make the output page too large: the user can change them.
-    return processingFailed(QString::fromUtf8(e.what()), Failure::OUTPUT_TOO_LARGE);
+    return reportProcessingFailure(imageId, QString::fromUtf8(e.what()), Failure::OUTPUT_TOO_LARGE);
   } catch (const std::exception& e) {
     // An unexpected error in one of the filters. Report it and show it in place of
     // the page, instead of letting it terminate the whole program.
     const QString detail = QString::fromUtf8(e.what());
     qCritical().noquote() << "Unexpected error while processing page" << imageId.filePath() << ":" << detail;
-    return processingFailed(unexpectedErrorReason(detail));
+    return reportProcessingFailure(imageId, unexpectedErrorReason(detail));
   } catch (...) {
     qCritical().noquote() << "Unexpected error while processing page" << imageId.filePath();
-    return processingFailed(QCoreApplication::translate("LoadFileTask", "Unknown error."));
+    return reportProcessingFailure(imageId, QCoreApplication::translate("LoadFileTask", "Unknown error."));
   }
+}
+
+FilterResultPtr LoadFileTask::operator()() {
+  const ImageId imageId = m_job.page.imageId();
+  LoadedImage loaded
+      = loadImage(*this, imageId, m_job.page.metadata(), m_job.loadPages.get(), m_job.thumbnailCache.get());
+  if (loaded.error || loaded.image.isNull()) {
+    return loaded.error;
+  }
+  return runWithErrorHandling(imageId, [&] { return processPage(*this, m_job, FilterData(loaded.image)); });
 }
 
 bool LoadFileTask::isFailure(const FilterResultPtr& result, QStringList* reasons, Failure* failure) {
@@ -122,8 +141,9 @@ QString LoadFileTask::unexpectedErrorReason(const QString& detail) {
   return QCoreApplication::translate("LoadFileTask", "Internal processing error (technical detail: %1).").arg(trimmed);
 }
 
-FilterResultPtr LoadFileTask::processingFailed(const QString& reason, const Failure failure) const {
-  const ImageId imageId = m_job.page.imageId();
+FilterResultPtr LoadFileTask::reportProcessingFailure(const ImageId& imageId,
+                                                      const QString& reason,
+                                                      const Failure failure) {
   const QStringList reasons(reason);
   ImageLoadErrorReporter& reporter = ImageLoadErrorReporter::instance();
   if (failure == Failure::OUTPUT_TOO_LARGE) {
@@ -134,7 +154,10 @@ FilterResultPtr LoadFileTask::processingFailed(const QString& reason, const Fail
   return std::make_shared<ErrorResult>(imageId.filePath(), reasons, failure);
 }
 
-void LoadFileTask::updateImageSizeIfChanged(const QImage& image, ImageMetadata& imageMetadata) const {
+void LoadFileTask::updateImageSizeIfChanged(const ImageId& imageId,
+                                            const QImage& image,
+                                            ImageMetadata& imageMetadata,
+                                            ProjectPages* const loadPages) {
   // The user might just replace a file with another one.
   // In that case, we update its size that we store.
   // A changed size is the only sign of a replaced file, so only then the resolution of the new
@@ -148,7 +171,9 @@ void LoadFileTask::updateImageSizeIfChanged(const QImage& image, ImageMetadata& 
         && (fromFile.verticalDpiStatus() == ImageMetadata::DPI_OK)) {
       imageMetadata.setDpi(fromFile.dpi());
     }
-    m_job.loadPages->updateImageMetadata(m_job.page.imageId(), imageMetadata);
+    if (loadPages) {
+      loadPages->updateImageMetadata(imageId, imageMetadata);
+    }
   }
 }
 
@@ -160,7 +185,7 @@ void LoadFileTask::overrideDpi(QImage& image, const ImageMetadata& imageMetadata
   image.setDotsPerMeterY(dpm.vertical());
 }
 
-void LoadFileTask::convertToSupportedFormat(QImage& image) const {
+void LoadFileTask::convertToSupportedFormat(QImage& image) {
   if (((image.format() == QImage::Format_Indexed8) && !image.isGrayscale()) || (image.depth() > 8)) {
     const QImage::Format fmt = image.hasAlphaChannel() ? QImage::Format_ARGB32 : QImage::Format_RGB32;
     image = badAllocIfNull(image.convertToFormat(fmt));

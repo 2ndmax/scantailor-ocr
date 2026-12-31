@@ -76,6 +76,9 @@ class ProjectPages : public QObject {
   /** The IMAGE_VIEW entry for one image, or a null PageInfo if absent. */
   PageInfo findImageInfo(const ImageId& id) const;
 
+  /** The PAGE_VIEW entries belonging to one image, in project layout order. */
+  std::vector<PageInfo> pagesForImage(const ImageId& id) const;
+
   void listRelinkablePaths(const std::function<void(const RelinkablePath&)>& sink) const;
 
   /**

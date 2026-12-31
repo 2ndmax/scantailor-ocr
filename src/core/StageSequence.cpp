@@ -101,13 +101,13 @@ void StageSequence::propagateOrientations() const {
   }
 }
 
-BackgroundTaskPtr StageSequence::createTask(const PageInfo& page,
-                                            const int lastFilterIdx,
-                                            const std::shared_ptr<ThumbnailPixmapCache>& thumbnailCache,
-                                            const OutputFileNameGenerator& outFileNameGen,
-                                            const std::shared_ptr<ProjectPages>& pages,
-                                            const bool batch,
-                                            bool debug) const {
+PageJob StageSequence::buildPageJob(const PageInfo& page,
+                                    const int lastFilterIdx,
+                                    const std::shared_ptr<ThumbnailPixmapCache>& thumbnailCache,
+                                    const OutputFileNameGenerator& outFileNameGen,
+                                    const std::shared_ptr<ProjectPages>& pages,
+                                    const bool batch,
+                                    const bool debug) const {
   assert(lastFilterIdx >= fixOrientationFilterIdx());
 
   PageJob job;
@@ -142,8 +142,19 @@ BackgroundTaskPtr StageSequence::createTask(const PageInfo& page,
     job.output = output::Options{m_outputFilter->settings(), outFileNameGen, m_outputFilter->lastTab()->get(),
                                  *m_processingOptions, batch ? nullptr : m_outputFilter->imageCache()};
   }
+  return job;
+}
 
-  return std::make_shared<LoadFileTask>(batch ? BackgroundTask::BATCH : BackgroundTask::INTERACTIVE, std::move(job));
+BackgroundTaskPtr StageSequence::createTask(const PageInfo& page,
+                                            const int lastFilterIdx,
+                                            const std::shared_ptr<ThumbnailPixmapCache>& thumbnailCache,
+                                            const OutputFileNameGenerator& outFileNameGen,
+                                            const std::shared_ptr<ProjectPages>& pages,
+                                            const bool batch,
+                                            bool debug) const {
+  return std::make_shared<LoadFileTask>(
+      batch ? BackgroundTask::BATCH : BackgroundTask::INTERACTIVE,
+      buildPageJob(page, lastFilterIdx, thumbnailCache, outFileNameGen, pages, batch, debug));
 }  // StageSequence::createTask
 
 namespace {

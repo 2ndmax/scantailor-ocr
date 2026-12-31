@@ -158,6 +158,22 @@ PageInfo ProjectPages::findImageInfo(const ImageId& id) const {
   return PageInfo();
 }
 
+std::vector<PageInfo> ProjectPages::pagesForImage(const ImageId& id) const {
+  std::vector<PageInfo> pages;
+  QMutexLocker locker(&m_mutex);
+  for (const ImageDesc& image : m_images) {
+    if (image.id == id) {
+      assert(image.numSubPages >= 1 && image.numSubPages <= 2);
+      pages.reserve(static_cast<size_t>(image.numSubPages));
+      for (int j = 0; j < image.numSubPages; ++j) {
+        pages.push_back(image.pageInfo(image.logicalPageToSubPage(j, m_subPagesInOrder)));
+      }
+      break;
+    }
+  }
+  return pages;
+}
+
 void ProjectPages::listRelinkablePaths(const std::function<void(const RelinkablePath&)>& sink) const {
   // It's generally a bad idea to do callbacks while holding an internal mutex,
   // so we accumulate results into this vector first.

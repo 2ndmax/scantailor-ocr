@@ -4,17 +4,19 @@
 #ifndef SCANTAILOR_CORE_LOADFILETASK_H_
 #define SCANTAILOR_CORE_LOADFILETASK_H_
 
+#include <QImage>
 #include <QString>
 #include <QStringList>
 #include <Qt>
+#include <functional>
 
 #include "BackgroundTask.h"
 #include "FilterResult.h"
+#include "ImageMetadata.h"
 #include "NonCopyable.h"
 #include "PageProcessor.h"
 
-class ImageMetadata;
-class QImage;
+class ImageId;
 
 class LoadFileTask : public BackgroundTask {
   DECLARE_NON_COPYABLE(LoadFileTask)
@@ -48,6 +50,29 @@ class LoadFileTask : public BackgroundTask {
    */
   static bool errorMessage(const FilterResult& result, QString* message, Qt::TextFormat* format);
 
+  /** Outcome of loading and preparing one source image for page processing. */
+  struct LoadedImage {
+    QImage image;
+    FilterResultPtr error;
+  };
+
+  /**
+   * Loads \p imageId once, normalizes its format and DPI, updates metadata when dimensions changed,
+   * and populates its thumbnail cache entry if provided. Returns a null image and null error when
+   * cancelled, or a non-null error result on load/processing failure. Rethrows std::bad_alloc.
+   */
+  static LoadedImage loadImage(const TaskStatus& status,
+                               const ImageId& imageId,
+                               ImageMetadata imageMetadata,
+                               ProjectPages* loadPages,
+                               ThumbnailPixmapCache* thumbnailCache);
+
+  /**
+   * Executes \p fn and translates cancellation, OutputTooLargeError, and unexpected exceptions
+   * into the standard LoadFileTask result/error format while rethrowing std::bad_alloc.
+   */
+  static FilterResultPtr runWithErrorHandling(const ImageId& imageId, const std::function<FilterResultPtr()>& fn);
+
   /**
    * Frames an internal exception detail inside a localized message safe to display to users.
    */
@@ -56,17 +81,22 @@ class LoadFileTask : public BackgroundTask {
  private:
   class ErrorResult;
 
-  void updateImageSizeIfChanged(const QImage& image, ImageMetadata& imageMetadata) const;
+  static void updateImageSizeIfChanged(const ImageId& imageId,
+                                       const QImage& image,
+                                       ImageMetadata& imageMetadata,
+                                       ProjectPages* loadPages);
 
   static void overrideDpi(QImage& image, const ImageMetadata& imageMetadata);
 
-  void convertToSupportedFormat(QImage& image) const;
+  static void convertToSupportedFormat(QImage& image);
 
   /**
    * Reports a processing error (Failure::PROCESSING or Failure::OUTPUT_TOO_LARGE) and returns a
    * result showing it in place of the page.
    */
-  FilterResultPtr processingFailed(const QString& reason, Failure failure = Failure::PROCESSING) const;
+  static FilterResultPtr reportProcessingFailure(const ImageId& imageId,
+                                                 const QString& reason,
+                                                 Failure failure = Failure::PROCESSING);
 
   PageJob m_job;
 };

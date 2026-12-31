@@ -39,14 +39,14 @@ void recordPreCropArea(Settings& settings,
 }
 }  // namespace
 
-FilterResultPtr process(const TaskStatus& status,
-                        FilterData& data,
-                        const PageInfo& pageInfo,
-                        const std::shared_ptr<Settings>& settings,
-                        const std::shared_ptr<ProjectPages>& pages,
-                        std::shared_ptr<AbstractFilter> filter,
-                        const StepMode mode,
-                        const bool debug) {
+StepResult process(const TaskStatus& status,
+                   FilterData& data,
+                   const PageInfo& pageInfo,
+                   const std::shared_ptr<Settings>& settings,
+                   const std::shared_ptr<ProjectPages>& pages,
+                   std::shared_ptr<AbstractFilter> filter,
+                   const StepMode mode,
+                   const bool debug) {
   status.throwIfCancelled();
 
   std::unique_ptr<DebugImages> dbg;
@@ -117,13 +117,14 @@ FilterResultPtr process(const TaskStatus& status,
     ImageTransformation newXform(data.xform());
     Utils::applyPageSplit(newXform, layout, pageInfo.id().subPage());
     data.setXform(newXform);
-    return nullptr;
+    return {nullptr, layout};
   }
   if (mode == StepMode::BATCH_END) {
-    return std::make_shared<PageResult>(std::move(filter), pageInfo.id());
+    return {std::make_shared<PageResult>(std::move(filter), pageInfo.id()), layout};
   }
-  return std::make_shared<TaskResult>(std::move(filter), pages, std::move(dbg), data.origImage(), pageInfo,
-                                      data.xform(), Params(layout, deps, record.params()->splitLineMode()),
-                                      record.combinedLayoutType() == AUTO_LAYOUT_TYPE);
+  return {std::make_shared<TaskResult>(std::move(filter), pages, std::move(dbg), data.origImage(), pageInfo,
+                                       data.xform(), Params(layout, deps, record.params()->splitLineMode()),
+                                       record.combinedLayoutType() == AUTO_LAYOUT_TYPE),
+          layout};
 }
 }  // namespace page_split

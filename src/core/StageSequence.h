@@ -30,6 +30,7 @@
 #include "filters/select_content/Filter.h"
 
 class DefaultParams;
+struct PageJob;
 struct ProjectProfile;
 class ProjectPages;
 class ProjectReader;
@@ -295,6 +296,14 @@ class StageSequence {
   static constexpr int outputFilterIdx() { return processing::OUTPUT; }
 
  private:
+  PageJob buildPageJob(const PageInfo& page,
+                       int lastFilterIdx,
+                       const std::shared_ptr<ThumbnailPixmapCache>& thumbnailCache,
+                       const OutputFileNameGenerator& outFileNameGen,
+                       const std::shared_ptr<ProjectPages>& pages,
+                       bool batch,
+                       bool debug) const;
+
   /**
    * Processes the pages of \p view up to \p lastFilterIdx, several at once, and adds their failures to
    * \p result in the order of the pages. Returns false if it stopped early: cancelled or out of memory.

@@ -30,15 +30,19 @@ FilterResultPtr processPage(const TaskStatus& status, const PageJob& job, Filter
   }
 
   const StepMode splitMode = stepModeFor(processing::SPLIT_PAGES, job);
-  result = page_split::process(status, data, job.page, job.pageSplitSettings, job.pageSplitPages, job.targetFilter,
-                               splitMode, job.debug);
+  const page_split::StepResult split = page_split::process(status, data, job.page, job.pageSplitSettings,
+                                                           job.pageSplitPages, job.targetFilter, splitMode, job.debug);
   if (splitMode != StepMode::CONTINUE) {
-    return result;
+    return split.result;
   }
 
+  return processFromDeskew(status, job, std::move(data));
+}
+
+FilterResultPtr processFromDeskew(const TaskStatus& status, const PageJob& job, FilterData data) {
   const StepMode deskewMode = stepModeFor(processing::DESKEW, job);
-  result = deskew::process(status, data, job.page.id(), job.deskewSettings, job.deskewImageSettings, job.deskew,
-                           job.targetFilter, deskewMode, job.debug);
+  FilterResultPtr result = deskew::process(status, data, job.page.id(), job.deskewSettings, job.deskewImageSettings,
+                                           job.deskew, job.targetFilter, deskewMode, job.debug);
   if (deskewMode != StepMode::CONTINUE) {
     return result;
   }

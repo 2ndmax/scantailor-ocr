@@ -63,4 +63,7 @@ struct PageJob {
 
 FilterResultPtr processPage(const TaskStatus& status, const PageJob& job, FilterData data);
 
+/** Runs the per-page steps after Split Pages (Deskew through Output) on an already-split FilterData. */
+FilterResultPtr processFromDeskew(const TaskStatus& status, const PageJob& job, FilterData data);
+
 #endif  // SCANTAILOR_CORE_PAGEPROCESSOR_H_

@@ -7,6 +7,7 @@
 #include <memory>
 
 #include "FilterResult.h"
+#include "PageLayout.h"
 
 class AbstractFilter;
 class FilterData;
@@ -17,13 +18,18 @@ class TaskStatus;
 namespace page_split {
 class Settings;
 
-FilterResultPtr process(const TaskStatus& status,
-                        FilterData& data,
-                        const PageInfo& pageInfo,
-                        const std::shared_ptr<Settings>& settings,
-                        const std::shared_ptr<ProjectPages>& pages,
-                        std::shared_ptr<AbstractFilter> filter,
-                        StepMode mode,
-                        bool debug);
+struct StepResult {
+  FilterResultPtr result;
+  PageLayout layout;
+};
+
+StepResult process(const TaskStatus& status,
+                   FilterData& data,
+                   const PageInfo& pageInfo,
+                   const std::shared_ptr<Settings>& settings,
+                   const std::shared_ptr<ProjectPages>& pages,
+                   std::shared_ptr<AbstractFilter> filter,
+                   StepMode mode,
+                   bool debug);
 }  // namespace page_split
 #endif  // ifndef SCANTAILOR_PAGE_SPLIT_TASK_H_
