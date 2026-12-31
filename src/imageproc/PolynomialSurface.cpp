@@ -114,6 +114,21 @@ void renderRowSse2(unsigned char* const line,
   }
 }
 
+SCANTAILOR_TARGET_AVX2 inline void store8Avx2(unsigned char* const dst,
+                                              const __m256 sum,
+                                              const __m256d zero,
+                                              const __m256d scale) {
+  const __m256d lo = _mm256_cvtps_pd(_mm256_castps256_ps128(sum));
+  const __m256d hi = _mm256_cvtps_pd(_mm256_extractf128_ps(sum, 1));
+  const __m256d loScaled = _mm256_min_pd(_mm256_max_pd(_mm256_mul_pd(lo, scale), zero), scale);
+  const __m256d hiScaled = _mm256_min_pd(_mm256_max_pd(_mm256_mul_pd(hi, scale), zero), scale);
+  const __m128i iLo = _mm256_cvttpd_epi32(loScaled);
+  const __m128i iHi = _mm256_cvttpd_epi32(hiScaled);
+  const __m128i packed16 = _mm_packus_epi32(iLo, iHi);
+  const __m128i packed8 = _mm_packus_epi16(packed16, packed16);
+  _mm_storel_epi64(reinterpret_cast<__m128i*>(dst), packed8);
+}
+
 SCANTAILOR_NOINLINE SCANTAILOR_TARGET_AVX2 void renderRowAvx2(unsigned char* const line,
                                                               const int width,
                                                               const float* const vertLine,
@@ -126,18 +141,6 @@ SCANTAILOR_NOINLINE SCANTAILOR_TARGET_AVX2 void renderRowAvx2(unsigned char* con
   const __m256d scale = _mm256_set1_pd(255.0);
   int x = 0;
   const int vecEnd = width & ~7;
-
-  const auto store8 = [&](const int outX, const __m256 sum) {
-    const __m256d lo = _mm256_cvtps_pd(_mm256_castps256_ps128(sum));
-    const __m256d hi = _mm256_cvtps_pd(_mm256_extractf128_ps(sum, 1));
-    const __m256d loScaled = _mm256_min_pd(_mm256_max_pd(_mm256_mul_pd(lo, scale), zero), scale);
-    const __m256d hiScaled = _mm256_min_pd(_mm256_max_pd(_mm256_mul_pd(hi, scale), zero), scale);
-    const __m128i iLo = _mm256_cvttpd_epi32(loScaled);
-    const __m128i iHi = _mm256_cvttpd_epi32(hiScaled);
-    const __m128i packed16 = _mm_packus_epi32(iLo, iHi);
-    const __m128i packed8 = _mm_packus_epi16(packed16, packed16);
-    _mm_storel_epi64(reinterpret_cast<__m128i*>(line + outX), packed8);
-  };
 
   if (hDeg <= 6) {
     for (; x < vecEnd; x += 8) {
@@ -152,7 +155,7 @@ SCANTAILOR_NOINLINE SCANTAILOR_TARGET_AVX2 void renderRowAvx2(unsigned char* con
           sum = _mm256_add_ps(sum, _mm256_mul_ps(vx[j], _mm256_set1_ps(vertLine[pos])));
         }
       }
-      store8(x, sum);
+      store8Avx2(line + x, sum, zero, scale);
     }
   } else {
     for (; x < vecEnd; x += 8) {
@@ -164,7 +167,7 @@ SCANTAILOR_NOINLINE SCANTAILOR_TARGET_AVX2 void renderRowAvx2(unsigned char* con
           sum = _mm256_add_ps(sum, _mm256_mul_ps(xVal, _mm256_set1_ps(vertLine[pos])));
         }
       }
-      store8(x, sum);
+      store8Avx2(line + x, sum, zero, scale);
     }
   }
 

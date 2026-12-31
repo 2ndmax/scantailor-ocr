@@ -10,12 +10,12 @@
 #define SCANTAILOR_X86_64 0
 #endif
 
-#if defined(_MSC_VER)
-#define SCANTAILOR_NOINLINE __declspec(noinline)
-#define SCANTAILOR_TARGET_AVX2
-#elif defined(__GNUC__) || defined(__clang__)
+#if defined(__GNUC__) || defined(__clang__)
 #define SCANTAILOR_NOINLINE __attribute__((noinline))
 #define SCANTAILOR_TARGET_AVX2 __attribute__((target("avx2")))
+#elif defined(_MSC_VER)
+#define SCANTAILOR_NOINLINE __declspec(noinline)
+#define SCANTAILOR_TARGET_AVX2
 #else
 #define SCANTAILOR_NOINLINE
 #define SCANTAILOR_TARGET_AVX2
