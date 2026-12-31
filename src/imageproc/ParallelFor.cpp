@@ -7,6 +7,7 @@
 #include <atomic>
 #include <condition_variable>
 #include <cstddef>
+#include <cstdint>
 #include <deque>
 #include <mutex>
 #include <thread>
@@ -17,6 +18,7 @@
 namespace imageproc::detail {
 namespace {
 thread_local bool t_inPoolWorker = false;
+std::atomic<uint64_t> g_workerSlicesCompleted{0};
 
 class ParallelPool {
  public:
@@ -125,6 +127,7 @@ class ParallelPool {
         const ThreadBudget::TaskScope helperScope;
         batch->fn(batch->ctx, slice);
       }
+      g_workerSlicesCompleted.fetch_add(1, std::memory_order_relaxed);
       if (batch->remaining.fetch_sub(1, std::memory_order_acq_rel) == 1) {
         // Notify while holding doneMutex so the caller cannot destroy stack-allocated Batch first.
         const std::lock_guard<std::mutex> doneLock(batch->doneMutex);
@@ -149,6 +152,10 @@ ParallelPool& pool() {
 
 bool isParallelForWorker() noexcept {
   return t_inPoolWorker;
+}
+
+uint64_t parallelWorkerSlicesCompleted() noexcept {
+  return g_workerSlicesCompleted.load(std::memory_order_acquire);
 }
 
 void runParallelSlices(const int slices, const ParallelSliceFn fn, void* const ctx) {

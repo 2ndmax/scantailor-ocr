@@ -5,13 +5,13 @@
 #include <BinaryImage.h>
 #include <GrayImage.h>
 #include <Morphology.h>
+#include <ParallelFor.h>
 #include <ThreadBudget.h>
 
 #include <QImage>
 #include <QPoint>
 #include <QSize>
 #include <algorithm>
-#include <atomic>
 #include <boost/test/unit_test.hpp>
 #include <cstddef>
 #include <cstdint>
@@ -394,40 +394,20 @@ BOOST_AUTO_TEST_CASE(test_gray_morphology_parallel_path_uses_helper_threads,
   GrayImage serialDilate;
   {
     const ScopedThreadLimit limit1(1);
+    const uint64_t beforeSerial = detail::parallelWorkerSlicesCompleted();
     serialErode = erodeGray(src, QSize(35, 35), 0x00);
     serialDilate = dilateGray(src, QSize(3, 3), 0xff);
+    BOOST_CHECK_EQUAL(detail::parallelWorkerSlicesCompleted() - beforeSerial, 0u);
   }
 
-  const int maxThreads = ThreadBudget::maxThreads();
-  std::atomic<bool> observerReady{false};
-  std::atomic<bool> done{false};
-  std::atomic<int> minThreadsSeen{maxThreads};
-  std::thread observer([&] {
-    const ThreadBudget::TaskScope scope;
-    observerReady.store(true, std::memory_order_release);
-    while (!done.load(std::memory_order_relaxed)) {
-      const int cur = ThreadBudget::threadsForCurrentTask();
-      int prev = minThreadsSeen.load(std::memory_order_relaxed);
-      while ((cur < prev) && !minThreadsSeen.compare_exchange_weak(prev, cur, std::memory_order_relaxed)) {
-      }
-      std::this_thread::yield();
-    }
-  });
+  const uint64_t beforeErode = detail::parallelWorkerSlicesCompleted();
+  const GrayImage parallelErode = erodeGray(src, QSize(35, 35), 0x00);
+  BOOST_CHECK_GT(detail::parallelWorkerSlicesCompleted() - beforeErode, 0u);
 
-  while (!observerReady.load(std::memory_order_acquire)) {
-    std::this_thread::yield();
-  }
+  const uint64_t beforeDilate = detail::parallelWorkerSlicesCompleted();
+  const GrayImage parallelDilate = dilateGray(src, QSize(3, 3), 0xff);
+  BOOST_CHECK_GT(detail::parallelWorkerSlicesCompleted() - beforeDilate, 0u);
 
-  GrayImage parallelErode;
-  GrayImage parallelDilate;
-  for (int attempt = 0; (attempt < 3) && (minThreadsSeen.load(std::memory_order_relaxed) >= maxThreads); ++attempt) {
-    parallelErode = erodeGray(src, QSize(35, 35), 0x00);
-    parallelDilate = dilateGray(src, QSize(3, 3), 0xff);
-  }
-  done.store(true, std::memory_order_relaxed);
-  observer.join();
-
-  BOOST_CHECK_LT(minThreadsSeen.load(std::memory_order_relaxed), maxThreads);
   requireGrayImagesIdentical(serialErode, parallelErode);
   requireGrayImagesIdentical(serialDilate, parallelDilate);
 }

@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstdint>
 #include <exception>
 
 #include "ThreadBudget.h"
@@ -15,6 +16,7 @@ namespace detail {
 using ParallelSliceFn = void (*)(void* ctx, int slice);
 
 bool isParallelForWorker() noexcept;
+uint64_t parallelWorkerSlicesCompleted() noexcept;
 void runParallelSlices(int slices, ParallelSliceFn fn, void* ctx);
 }  // namespace detail
 

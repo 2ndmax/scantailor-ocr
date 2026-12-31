@@ -2,6 +2,7 @@
 // Use of this source code is governed by the GNU GPLv3 license that can be found in the LICENSE file.
 
 #include <Grayscale.h>
+#include <ParallelFor.h>
 #include <SavGolFilter.h>
 #include <SavGolKernel.h>
 #include <ThreadBudget.h>
@@ -10,7 +11,6 @@
 #include <QPoint>
 #include <QSize>
 #include <algorithm>
-#include <atomic>
 #include <boost/test/unit_test.hpp>
 #include <cstddef>
 #include <cstdint>
@@ -574,37 +574,14 @@ BOOST_AUTO_TEST_CASE(test_parallel_path_uses_helper_threads, *boost::unit_test::
   QImage serialOut;
   {
     const ScopedThreadLimit limit1(1);
+    const uint64_t beforeSerial = detail::parallelWorkerSlicesCompleted();
     serialOut = savGolFilter(src, QSize(11, 11), 4, 4);
+    BOOST_CHECK_EQUAL(detail::parallelWorkerSlicesCompleted() - beforeSerial, 0u);
   }
 
-  const int maxThreads = ThreadBudget::maxThreads();
-  std::atomic<bool> observerReady{false};
-  std::atomic<bool> done{false};
-  std::atomic<int> minThreadsSeen{maxThreads};
-  std::thread observer([&] {
-    const ThreadBudget::TaskScope scope;
-    observerReady.store(true, std::memory_order_release);
-    while (!done.load(std::memory_order_relaxed)) {
-      const int cur = ThreadBudget::threadsForCurrentTask();
-      int prev = minThreadsSeen.load(std::memory_order_relaxed);
-      while ((cur < prev) && !minThreadsSeen.compare_exchange_weak(prev, cur, std::memory_order_relaxed)) {
-      }
-      std::this_thread::yield();
-    }
-  });
-
-  while (!observerReady.load(std::memory_order_acquire)) {
-    std::this_thread::yield();
-  }
-
-  QImage parallelOut;
-  for (int attempt = 0; (attempt < 3) && (minThreadsSeen.load(std::memory_order_relaxed) >= maxThreads); ++attempt) {
-    parallelOut = savGolFilter(src, QSize(11, 11), 4, 4);
-  }
-  done.store(true, std::memory_order_relaxed);
-  observer.join();
-
-  BOOST_CHECK_LT(minThreadsSeen.load(std::memory_order_relaxed), maxThreads);
+  const uint64_t beforeParallel = detail::parallelWorkerSlicesCompleted();
+  const QImage parallelOut = savGolFilter(src, QSize(11, 11), 4, 4);
+  BOOST_CHECK_GT(detail::parallelWorkerSlicesCompleted() - beforeParallel, 0u);
   requireGrayImagesIdentical(serialOut, parallelOut);
 }
 

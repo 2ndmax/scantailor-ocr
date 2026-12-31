@@ -9,6 +9,7 @@
 #include <boost/test/unit_test.hpp>
 #include <chrono>
 #include <condition_variable>
+#include <cstdint>
 #include <mutex>
 #include <new>
 #include <thread>
@@ -110,10 +111,15 @@ BOOST_AUTO_TEST_SUITE(ParallelForTestSuite)
 BOOST_AUTO_TEST_CASE(test_follows_the_thread_limit) {
   {
     const ThreadLimit limit(1);
+    const uint64_t before = detail::parallelWorkerSlicesCompleted();
     BOOST_TEST(countSlices(1000) == 1);
+    BOOST_TEST(detail::parallelWorkerSlicesCompleted() - before == 0u);
   }
   const ThreadLimit limit(ThreadBudget::availableThreads());
-  BOOST_TEST(countSlices(1000) == std::min(ThreadBudget::availableThreads(), 64));
+  const int expectedSlices = std::min(ThreadBudget::availableThreads(), 64);
+  const uint64_t before = detail::parallelWorkerSlicesCompleted();
+  BOOST_TEST(countSlices(1000) == expectedSlices);
+  BOOST_TEST(detail::parallelWorkerSlicesCompleted() - before == static_cast<uint64_t>(expectedSlices - 1));
 }
 
 BOOST_AUTO_TEST_CASE(test_runs_on_one_thread_in_a_full_batch) {
