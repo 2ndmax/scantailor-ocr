@@ -7,6 +7,7 @@
 #include <QString>
 #include <memory>
 #include <set>
+#include <span>
 #include <vector>
 
 class AbstractRelinker;
@@ -70,7 +71,7 @@ class ProjectRelinker {
   const QString& origOutputDir() const { return m_origOutputDir; }
 
  private:
-  bool findMerge(const std::vector<QString>& newPaths, Merge* merge) const;
+  bool findMerge(std::span<const QString> newPaths, Merge* merge) const;
 
   std::set<QString> m_origPathSet;
   std::vector<FileItem> m_files;

@@ -11,6 +11,7 @@
 #include <cstddef>
 #include <functional>
 #include <mutex>
+#include <span>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -50,7 +51,7 @@ class DeviationProvider {
    * Returns a consistent snapshot of the deviation values for all \p keys under a single lock,
    * suitable for sorting without violating strict weak ordering during concurrent updates.
    */
-  std::unordered_map<K, double, Hash> snapshotDeviationValues(const std::vector<K>& keys) const;
+  std::unordered_map<K, double, Hash> snapshotDeviationValues(std::span<const K> keys) const;
 
   void addOrUpdate(const K& key, double value);
 
@@ -146,8 +147,7 @@ std::pair<double, double> DeviationProvider<K, Hash>::getDeviationValues(const K
 }
 
 template <typename K, typename Hash>
-std::unordered_map<K, double, Hash> DeviationProvider<K, Hash>::snapshotDeviationValues(
-    const std::vector<K>& keys) const {
+std::unordered_map<K, double, Hash> DeviationProvider<K, Hash>::snapshotDeviationValues(std::span<const K> keys) const {
   const std::lock_guard<std::mutex> locker(m_mutex);
   std::unordered_map<K, double, Hash> result;
   result.reserve(keys.size());

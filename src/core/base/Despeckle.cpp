@@ -16,6 +16,7 @@
 #include <cstring>
 #include <limits>
 #include <memory>
+#include <span>
 #include <type_traits>
 #include <vector>
 
@@ -783,7 +784,7 @@ class Despeckler {
 
   bool keepNearestToKept(bool onlyBig);
 
-  bool collectReachableCandidates(const std::vector<uint8_t>& isSeedLabel, QRect& roi);
+  bool collectReachableCandidates(std::span<const uint8_t> isSeedLabel, QRect& roi);
 
   bool hasKeptNonBigComponent() const;
 
@@ -1387,7 +1388,7 @@ struct CandidateSet {
   QRect bounds;
   int maxReach = 0;
 
-  bool collect(const std::vector<Component>& components, const Settings& settings, QSize size) {
+  bool collect(std::span<const Component> components, const Settings& settings, QSize size) {
     const int maxDim = std::max(size.width(), size.height());
     for (uint32_t label = 1; label < components.size(); ++label) {
       const Component& c = components[label];
@@ -1431,8 +1432,8 @@ class SeedGrid {
  public:
   SeedGrid(QSize size,
            const CandidateSet& candidates,
-           const std::vector<Component>& components,
-           const std::vector<uint8_t>& isSeedLabel) {
+           std::span<const Component> components,
+           std::span<const uint8_t> isSeedLabel) {
     const int maxDim = std::max(size.width(), size.height());
     m_cellSize = std::max({32, maxDim / 128, candidates.maxReach});
     m_columns = (size.width() - 1) / m_cellSize + 1;
@@ -1524,7 +1525,7 @@ bool Despeckler::hasKeptNonBigComponent() const {
   return false;
 }
 
-bool Despeckler::collectReachableCandidates(const std::vector<uint8_t>& isSeedLabel, QRect& roi) {
+bool Despeckler::collectReachableCandidates(std::span<const uint8_t> isSeedLabel, QRect& roi) {
   const QSize size = m_cmap.size();
   const QRect fullRect(QPoint(0, 0), size);
   roi = QRect();

@@ -6,6 +6,7 @@
 #include <QDebug>
 #include <cmath>
 #include <limits>
+#include <span>
 
 #include "ToLineProjector.h"
 
@@ -31,8 +32,8 @@
 namespace dewarping {
 class CylindricalSurfaceDewarper::CoupledPolylinesIterator {
  public:
-  CoupledPolylinesIterator(const std::vector<QPointF>& imgDirectrix1,
-                           const std::vector<QPointF>& imgDirectrix2,
+  CoupledPolylinesIterator(std::span<const QPointF> imgDirectrix1,
+                           std::span<const QPointF> imgDirectrix2,
                            const HomographicTransform<2, double>& pln2img,
                            const HomographicTransform<2, double>& img2pln);
 
@@ -47,10 +48,10 @@ class CylindricalSurfaceDewarper::CoupledPolylinesIterator {
 
   void advance2();
 
-  std::vector<QPointF>::const_iterator m_seq1It;
-  std::vector<QPointF>::const_iterator m_seq2It;
-  std::vector<QPointF>::const_iterator m_seq1End;
-  std::vector<QPointF>::const_iterator m_seq2End;
+  std::span<const QPointF>::iterator m_seq1It;
+  std::span<const QPointF>::iterator m_seq2It;
+  std::span<const QPointF>::iterator m_seq1End;
+  std::span<const QPointF>::iterator m_seq2End;
   HomographicTransform<2, double> m_pln2img;
   HomographicTransform<2, double> m_img2pln;
   Vec2d m_prevImgPt1;
@@ -64,15 +65,15 @@ class CylindricalSurfaceDewarper::CoupledPolylinesIterator {
 
 namespace {
 // The dewarper reads the end points of the directrices, so each needs at least 2 points.
-void requireTwoPoints(const std::vector<QPointF>& directrix) {
+void requireTwoPoints(std::span<const QPointF> directrix) {
   if (directrix.size() < 2) {
     throw std::invalid_argument("CylindricalSurfaceDewarper: a directrix needs at least 2 points");
   }
 }
 }  // namespace
 
-CylindricalSurfaceDewarper::CylindricalSurfaceDewarper(const std::vector<QPointF>& imgDirectrix1,
-                                                       const std::vector<QPointF>& imgDirectrix2,
+CylindricalSurfaceDewarper::CylindricalSurfaceDewarper(std::span<const QPointF> imgDirectrix1,
+                                                       std::span<const QPointF> imgDirectrix2,
                                                        double depthPerception,
                                                        const WidthCorrection& widthCorrection)
     : m_pln2img(calcPlnToImgHomography(imgDirectrix1, imgDirectrix2)),
@@ -156,8 +157,8 @@ QPointF CylindricalSurfaceDewarper::mapToWarpedSpace(const QPointF& crvPt) const
 }
 
 HomographicTransform<2, double> CylindricalSurfaceDewarper::calcPlnToImgHomography(
-    const std::vector<QPointF>& imgDirectrix1,
-    const std::vector<QPointF>& imgDirectrix2) {
+    std::span<const QPointF> imgDirectrix1,
+    std::span<const QPointF> imgDirectrix2) {
   requireTwoPoints(imgDirectrix1);
   requireTwoPoints(imgDirectrix2);
   std::array<std::pair<QPointF, QPointF>, 4> pairs;
@@ -168,8 +169,8 @@ HomographicTransform<2, double> CylindricalSurfaceDewarper::calcPlnToImgHomograp
   return fourPoint2DHomography(pairs);
 }
 
-double CylindricalSurfaceDewarper::calcPlnStraightLineY(const std::vector<QPointF>& imgDirectrix1,
-                                                        const std::vector<QPointF>& imgDirectrix2,
+double CylindricalSurfaceDewarper::calcPlnStraightLineY(std::span<const QPointF> imgDirectrix1,
+                                                        std::span<const QPointF> imgDirectrix2,
                                                         const HomographicTransform<2, double>& pln2img,
                                                         const HomographicTransform<2, double>& img2pln) {
   // The level between the curves where a line of the page stays straight. In plane coordinates the straight top
@@ -280,8 +281,8 @@ HomographicTransform<1, double> CylindricalSurfaceDewarper::threePoint1DHomograp
   return HomographicTransform<1, double>(H);
 }
 
-void CylindricalSurfaceDewarper::initArcLengthMapper(const std::vector<QPointF>& imgDirectrix1,
-                                                     const std::vector<QPointF>& imgDirectrix2) {
+void CylindricalSurfaceDewarper::initArcLengthMapper(std::span<const QPointF> imgDirectrix1,
+                                                     std::span<const QPointF> imgDirectrix2) {
   CoupledPolylinesIterator it(imgDirectrix1, imgDirectrix2, m_pln2img, m_img2pln);
   QPointF imgCurve1Pt;
   QPointF imgCurve2Pt;
@@ -319,8 +320,8 @@ void CylindricalSurfaceDewarper::initArcLengthMapper(const std::vector<QPointF>&
 /*======================= CoupledPolylinesIterator =========================*/
 
 CylindricalSurfaceDewarper::CoupledPolylinesIterator::CoupledPolylinesIterator(
-    const std::vector<QPointF>& imgDirectrix1,
-    const std::vector<QPointF>& imgDirectrix2,
+    std::span<const QPointF> imgDirectrix1,
+    std::span<const QPointF> imgDirectrix2,
     const HomographicTransform<2, double>& pln2img,
     const HomographicTransform<2, double>& img2pln)
     : m_seq1It(imgDirectrix1.begin()),

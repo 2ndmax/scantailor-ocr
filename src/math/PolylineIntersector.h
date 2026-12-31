@@ -6,6 +6,7 @@
 
 #include <QLineF>
 #include <QPointF>
+#include <span>
 #include <vector>
 
 #include "SegmentSearch.h"
@@ -17,7 +18,7 @@ class PolylineIntersector {
   /**
    * \throws std::invalid_argument if the polyline has fewer than 2 points.
    */
-  explicit PolylineIntersector(const std::vector<QPointF>& polyline);
+  explicit PolylineIntersector(std::span<const QPointF> polyline);
 
   QPointF intersect(const QLineF& line, Hint& hint) const;
 

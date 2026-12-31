@@ -5,6 +5,7 @@
 #define SCANTAILOR_PAGE_SPLIT_ORDERBYSPLITTYPEPROVIDER_H_
 
 #include <memory>
+#include <span>
 #include <vector>
 
 #include "PageOrderProvider.h"
@@ -17,7 +18,7 @@ class OrderBySplitTypeProvider : public PageOrderProvider {
 
   bool precedes(const PageId& lhsPage, bool lhsIncomplete, const PageId& rhsPage, bool rhsIncomplete) const override;
 
-  Comparator snapshot(const std::vector<PageId>& pages) const override;
+  Comparator snapshot(std::span<const PageId> pages) const override;
 
  private:
   /** The layout type to order by; unknown ones (AUTO_LAYOUT_TYPE) come last. */

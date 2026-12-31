@@ -3,7 +3,9 @@
 
 #include "PageOrderProvider.h"
 
-PageOrderProvider::Comparator PageOrderProvider::snapshot(const std::vector<PageId>& /*pages*/) const {
+#include <span>
+
+PageOrderProvider::Comparator PageOrderProvider::snapshot(std::span<const PageId> /*pages*/) const {
   return [this](const PageId& lhsPage, const bool lhsIncomplete, const PageId& rhsPage, const bool rhsIncomplete) {
     return precedes(lhsPage, lhsIncomplete, rhsPage, rhsIncomplete);
   };
@@ -18,7 +20,7 @@ std::shared_ptr<const PageOrderProvider> PageOrderProvider::reversed() const {
       return m_parent->precedes(rhsPage, rhsIncomplete, lhsPage, lhsIncomplete);
     }
 
-    Comparator snapshot(const std::vector<PageId>& pages) const override {
+    Comparator snapshot(std::span<const PageId> pages) const override {
       return [compare = m_parent->snapshot(pages)](const PageId& lhsPage, const bool lhsIncomplete,
                                                    const PageId& rhsPage, const bool rhsIncomplete) {
         return compare(rhsPage, rhsIncomplete, lhsPage, lhsIncomplete);

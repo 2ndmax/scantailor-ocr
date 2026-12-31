@@ -9,8 +9,8 @@
 #include "ToLineProjector.h"
 #include "VecNT.h"
 
-PolylineIntersector::PolylineIntersector(const std::vector<QPointF>& polyline)
-    : m_polyline(polyline), m_numSegments(static_cast<int>(polyline.size()) - 1) {
+PolylineIntersector::PolylineIntersector(std::span<const QPointF> polyline)
+    : m_polyline(polyline.begin(), polyline.end()), m_numSegments(static_cast<int>(polyline.size()) - 1) {
   // intersect() looks for a segment, and the end points are read without checking the size.
   if (polyline.size() < 2) {
     throw std::invalid_argument("PolylineIntersector: a polyline needs at least 2 points");

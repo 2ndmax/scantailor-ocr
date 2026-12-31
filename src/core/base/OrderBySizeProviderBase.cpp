@@ -3,6 +3,7 @@
 
 #include "OrderBySizeProviderBase.h"
 
+#include <span>
 #include <utility>
 
 OrderBySizeProviderBase::OrderBySizeProviderBase(SizeOf sizeOf, const Dimension dimension)
@@ -33,7 +34,7 @@ bool OrderBySizeProviderBase::precedes(const PageId& lhsPage,
   return compare(m_dimension, m_sizeOf(lhsPage), lhsIncomplete, m_sizeOf(rhsPage), rhsIncomplete);
 }
 
-PageOrderProvider::Comparator OrderBySizeProviderBase::snapshot(const std::vector<PageId>& pages) const {
+PageOrderProvider::Comparator OrderBySizeProviderBase::snapshot(std::span<const PageId> pages) const {
   return snapshotOf<QSizeF>(pages, m_sizeOf,
                             [dimension = m_dimension](const QSizeF& lhsSize, const bool lhsIncomplete, const PageId&,
                                                       const QSizeF& rhsSize, const bool rhsIncomplete, const PageId&) {

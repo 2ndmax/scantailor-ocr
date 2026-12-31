@@ -4,6 +4,8 @@
 #ifndef SCANTAILOR_CORE_ORDERBYDEVIATIONPROVIDER_H_
 #define SCANTAILOR_CORE_ORDERBYDEVIATIONPROVIDER_H_
 
+#include <span>
+
 #include "DeviationProvider.h"
 #include "PageId.h"
 #include "PageOrderProvider.h"
@@ -14,7 +16,7 @@ class OrderByDeviationProvider : public PageOrderProvider {
 
   bool precedes(const PageId& lhsPage, bool lhsIncomplete, const PageId& rhsPage, bool rhsIncomplete) const override;
 
-  Comparator snapshot(const std::vector<PageId>& pages) const override;
+  Comparator snapshot(std::span<const PageId> pages) const override;
 
  private:
   const DeviationProvider<PageId>* m_deviationProvider;

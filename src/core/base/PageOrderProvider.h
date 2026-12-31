@@ -7,6 +7,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <span>
 #include <vector>
 
 #include "NonCopyable.h"
@@ -40,7 +41,7 @@ class PageOrderProvider : public std::enable_shared_from_this<PageOrderProvider>
    * thread changes meanwhile, as an order that changes while sorting is undefined behavior.
    * The default compares with precedes(). The comparator must not outlive this object.
    */
-  virtual Comparator snapshot(const std::vector<PageId>& pages) const;
+  virtual Comparator snapshot(std::span<const PageId> pages) const;
 
   virtual std::shared_ptr<const PageOrderProvider> reversed() const;
 
@@ -51,7 +52,7 @@ class PageOrderProvider : public std::enable_shared_from_this<PageOrderProvider>
    * \p pages is read when it is compared.
    */
   template <typename Value, typename ValueOf, typename Compare>
-  static Comparator snapshotOf(const std::vector<PageId>& pages, ValueOf valueOf, Compare compare) {
+  static Comparator snapshotOf(std::span<const PageId> pages, ValueOf valueOf, Compare compare) {
     auto values = std::make_shared<std::map<PageId, Value>>();
     for (const PageId& page : pages) {
       values->emplace(page, valueOf(page));

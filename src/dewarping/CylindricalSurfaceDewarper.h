@@ -7,6 +7,7 @@
 #include <QLineF>
 #include <QPointF>
 #include <array>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -46,8 +47,8 @@ class CylindricalSurfaceDewarper {
    *         can't be solved. Callers check DistortionModel::isValid() first, which rules this out for
    *         the usual cases.
    */
-  CylindricalSurfaceDewarper(const std::vector<QPointF>& imgDirectrix1,
-                             const std::vector<QPointF>& imgDirectrix2,
+  CylindricalSurfaceDewarper(std::span<const QPointF> imgDirectrix1,
+                             std::span<const QPointF> imgDirectrix2,
                              double depthPerception,
                              const WidthCorrection& widthCorrection = WidthCorrection());
 
@@ -88,11 +89,11 @@ class CylindricalSurfaceDewarper {
 
   class CoupledPolylinesIterator;
 
-  static HomographicTransform<2, double> calcPlnToImgHomography(const std::vector<QPointF>& imgDirectrix1,
-                                                                const std::vector<QPointF>& imgDirectrix2);
+  static HomographicTransform<2, double> calcPlnToImgHomography(std::span<const QPointF> imgDirectrix1,
+                                                                std::span<const QPointF> imgDirectrix2);
 
-  static double calcPlnStraightLineY(const std::vector<QPointF>& imgDirectrix1,
-                                     const std::vector<QPointF>& imgDirectrix2,
+  static double calcPlnStraightLineY(std::span<const QPointF> imgDirectrix1,
+                                     std::span<const QPointF> imgDirectrix2,
                                      const HomographicTransform<2, double>& pln2img,
                                      const HomographicTransform<2, double>& img2pln);
 
@@ -100,7 +101,7 @@ class CylindricalSurfaceDewarper {
 
   static HomographicTransform<1, double> threePoint1DHomography(const std::array<std::pair<double, double>, 3>& pairs);
 
-  void initArcLengthMapper(const std::vector<QPointF>& imgDirectrix1, const std::vector<QPointF>& imgDirectrix2);
+  void initArcLengthMapper(std::span<const QPointF> imgDirectrix1, std::span<const QPointF> imgDirectrix2);
 
   HomographicTransform<2, double> m_pln2img;
   HomographicTransform<2, double> m_img2pln;

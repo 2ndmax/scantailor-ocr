@@ -3,6 +3,8 @@
 
 #include "OrderByDeviationProvider.h"
 
+#include <span>
+
 OrderByDeviationProvider::OrderByDeviationProvider(const DeviationProvider<PageId>& deviationProvider)
     : m_deviationProvider(&deviationProvider) {}
 
@@ -18,7 +20,7 @@ bool OrderByDeviationProvider::precedes(const PageId& lhsPage,
   return (lhsDev > rhsDev);
 }
 
-PageOrderProvider::Comparator OrderByDeviationProvider::snapshot(const std::vector<PageId>& pages) const {
+PageOrderProvider::Comparator OrderByDeviationProvider::snapshot(std::span<const PageId> pages) const {
   auto values
       = std::make_shared<std::unordered_map<PageId, double>>(m_deviationProvider->snapshotDeviationValues(pages));
   const DeviationProvider<PageId>* provider = m_deviationProvider;

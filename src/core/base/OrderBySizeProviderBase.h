@@ -6,6 +6,7 @@
 
 #include <QSizeF>
 #include <functional>
+#include <span>
 #include <vector>
 
 #include "PageOrderProvider.h"
@@ -20,7 +21,7 @@ class OrderBySizeProviderBase : public PageOrderProvider {
 
   bool precedes(const PageId& lhsPage, bool lhsIncomplete, const PageId& rhsPage, bool rhsIncomplete) const override;
 
-  Comparator snapshot(const std::vector<PageId>& pages) const override;
+  Comparator snapshot(std::span<const PageId> pages) const override;
 
  protected:
   /** The size a page is ordered by; invalid if unknown. */

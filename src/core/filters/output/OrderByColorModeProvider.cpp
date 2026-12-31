@@ -3,6 +3,7 @@
 
 #include "OrderByColorModeProvider.h"
 
+#include <span>
 #include <utility>
 
 #include "Params.h"
@@ -34,7 +35,7 @@ bool OrderByColorModeProvider::precedes(const PageId& lhsPage,
   return compare(colorModeOf(*m_settings, lhsPage), lhsPage, colorModeOf(*m_settings, rhsPage), rhsPage);
 }
 
-PageOrderProvider::Comparator OrderByColorModeProvider::snapshot(const std::vector<PageId>& pages) const {
+PageOrderProvider::Comparator OrderByColorModeProvider::snapshot(std::span<const PageId> pages) const {
   return snapshotOf<ColorMode>(
       pages, [settings = m_settings](const PageId& page) { return colorModeOf(*settings, page); },
       [](const ColorMode lhsMode, bool, const PageId& lhsPage, const ColorMode rhsMode, bool, const PageId& rhsPage) {

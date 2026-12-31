@@ -5,6 +5,7 @@
 
 #include <QHashFunctions>
 #include <algorithm>
+#include <span>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -163,7 +164,7 @@ std::shared_ptr<AbstractRelinker> ProjectRelinker::buildRelinker() const {
   return relinker;
 }
 
-bool ProjectRelinker::findMerge(const std::vector<QString>& newPaths, Merge* merge) const {
+bool ProjectRelinker::findMerge(std::span<const QString> newPaths, Merge* merge) const {
   struct Path {
     QString key;
     QString newPath;

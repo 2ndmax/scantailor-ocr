@@ -19,6 +19,7 @@
 #include <mutex>
 #include <new>
 #include <optional>
+#include <span>
 #include <vector>
 
 #include "Dpm.h"
@@ -553,8 +554,8 @@ QImage createGrayQImage(const Channel& grayChannel, const int outWidth, const in
 
 void fillColorScanline(const ColorModel model,
                        const bool hasAlpha,
-                       const std::vector<Channel>& channels,
-                       const std::vector<const OPJ_INT32*>& rows,
+                       std::span<const Channel> channels,
+                       std::span<const OPJ_INT32* const> rows,
                        const int outWidth,
                        QRgb* dst) {
   for (int x = 0; x < outWidth; ++x) {

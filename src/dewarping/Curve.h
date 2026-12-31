@@ -5,6 +5,7 @@
 #define SCANTAILOR_DEWARPING_CURVE_H_
 
 #include <QPointF>
+#include <span>
 #include <vector>
 
 #include "XSpline.h"
@@ -18,7 +19,7 @@ class Curve {
  public:
   Curve();
 
-  explicit Curve(const std::vector<QPointF>& polyline);
+  explicit Curve(std::span<const QPointF> polyline);
 
   explicit Curve(const XSpline& xspline);
 
@@ -41,13 +42,13 @@ class Curve {
 
   static std::vector<QPointF> deserializePolyline(const QDomElement& el);
 
-  static QDomElement serializePolyline(const std::vector<QPointF>& polyline, QDomDocument& doc, const QString& name);
+  static QDomElement serializePolyline(std::span<const QPointF> polyline, QDomDocument& doc, const QString& name);
 
   static XSpline deserializeXSpline(const QDomElement& el);
 
   static QDomElement serializeXSpline(const XSpline& xspline, QDomDocument& doc, const QString& name);
 
-  static bool approxPolylineMatch(const std::vector<QPointF>& polyline1, const std::vector<QPointF>& polyline2);
+  static bool approxPolylineMatch(std::span<const QPointF> polyline1, std::span<const QPointF> polyline2);
 
   XSpline m_xspline;
   std::vector<QPointF> m_polyline;

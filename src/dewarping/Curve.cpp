@@ -6,6 +6,7 @@
 #include <QDataStream>
 #include <algorithm>
 #include <cmath>
+#include <span>
 
 #include "VecNT.h"
 #include "XmlMarshaller.h"
@@ -21,7 +22,7 @@ struct Curve::CloseEnough {
 
 Curve::Curve() = default;
 
-Curve::Curve(const std::vector<QPointF>& polyline) : m_polyline(polyline) {}
+Curve::Curve(std::span<const QPointF> polyline) : m_polyline(polyline.begin(), polyline.end()) {}
 
 Curve::Curve(const XSpline& xspline) : m_xspline(xspline), m_polyline(xspline.toPolyline()) {}
 
@@ -84,7 +85,7 @@ std::vector<QPointF> Curve::deserializePolyline(const QDomElement& el) {
   return points;
 }
 
-QDomElement Curve::serializePolyline(const std::vector<QPointF>& polyline, QDomDocument& doc, const QString& name) {
+QDomElement Curve::serializePolyline(std::span<const QPointF> polyline, QDomDocument& doc, const QString& name) {
   if (polyline.empty()) {
     return QDomElement();
   }
@@ -104,7 +105,7 @@ QDomElement Curve::serializePolyline(const std::vector<QPointF>& polyline, QDomD
   return el;
 }
 
-bool Curve::approxPolylineMatch(const std::vector<QPointF>& polyline1, const std::vector<QPointF>& polyline2) {
+bool Curve::approxPolylineMatch(std::span<const QPointF> polyline1, std::span<const QPointF> polyline2) {
   if (polyline1.size() != polyline2.size()) {
     return false;
   }

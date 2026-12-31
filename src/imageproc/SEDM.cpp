@@ -8,6 +8,7 @@
 #include <array>
 #include <cstdint>
 #include <cstring>
+#include <span>
 #include <utility>
 
 #include "BinaryImage.h"
@@ -204,7 +205,8 @@ void SEDM::processColumns() {
       kTileWidth);
 }  // SEDM::processColumns
 
-int SEDM::buildRowEnvelope(const uint32_t* line, const int width, int* s, int* t) {
+int SEDM::buildRowEnvelope(std::span<const uint32_t> line, std::span<int> s, std::span<int> t) {
+  const int width = static_cast<int>(line.size());
   int q = 0;
   s[0] = 0;
   t[0] = 0;
@@ -221,7 +223,7 @@ int SEDM::buildRowEnvelope(const uint32_t* line, const int width, int* s, int* t
 
     const int x2 = s[q];
     if ((line[x] != INF_DIST) && (line[x2] != INF_DIST)) {
-      const int64_t w = parabolaIntersection(line, x2, x);
+      const int64_t w = parabolaIntersection(line.data(), x2, x);
       // The unsigned comparison also rejects negative values of w.
       if (uint64_t(w) < uint64_t(width)) {
         ++q;
@@ -245,7 +247,7 @@ void SEDM::processRows() {
 
     for (int y = yBegin; y < yEnd; ++y) {
       uint32_t* const line = data + static_cast<size_t>(y) * static_cast<size_t>(width);
-      int q = buildRowEnvelope(line, width, s.data(), t.data());
+      int q = buildRowEnvelope({line, static_cast<size_t>(width)}, s, t);
       memcpy(rowCopy.data(), line, static_cast<size_t>(width) * sizeof(*line));
 
       for (int x = width - 1; x >= 0; --x) {

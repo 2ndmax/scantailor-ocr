@@ -11,6 +11,7 @@
 
 #include <QRectF>
 #include <QSizeF>
+#include <array>
 #include <boost/test/unit_test.hpp>
 #include <memory>
 
@@ -50,8 +51,8 @@ BOOST_AUTO_TEST_CASE(test_snapshot_keeps_the_values_while_sorting) {
 
   const auto order
       = std::make_shared<page_layout::OrderBySizeProvider>(settings, page_layout::OrderBySizeProvider::WIDTH);
-  const PageOrderProvider::Comparator precedes = order->snapshot({narrow, wide});
-  const PageOrderProvider::Comparator reversed = order->reversed()->snapshot({narrow, wide});
+  const PageOrderProvider::Comparator precedes = order->snapshot(std::array{narrow, wide});
+  const PageOrderProvider::Comparator reversed = order->reversed()->snapshot(std::array{narrow, wide});
   settings->setPageParams(narrow, layoutParams(QSizeF(300, 300)));
 
   BOOST_TEST(precedes(narrow, false, wide, false));

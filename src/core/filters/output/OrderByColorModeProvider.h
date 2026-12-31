@@ -5,6 +5,7 @@
 #define SCANTAILOR_OUTPUT_ORDERBYCOLORMODEPROVIDER_H_
 
 #include <memory>
+#include <span>
 #include <vector>
 
 #include "ColorParams.h"
@@ -24,7 +25,7 @@ class OrderByColorModeProvider : public PageOrderProvider {
 
   bool precedes(const PageId& lhsPage, bool lhsIncomplete, const PageId& rhsPage, bool rhsIncomplete) const override;
 
-  Comparator snapshot(const std::vector<PageId>& pages) const override;
+  Comparator snapshot(std::span<const PageId> pages) const override;
 
  private:
   static ColorMode colorModeOf(const Settings& settings, const PageId& page);

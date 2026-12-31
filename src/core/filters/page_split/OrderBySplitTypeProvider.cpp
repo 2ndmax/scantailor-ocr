@@ -4,6 +4,7 @@
 #include "OrderBySplitTypeProvider.h"
 
 #include <cassert>
+#include <span>
 #include <utility>
 
 namespace page_split {
@@ -59,7 +60,7 @@ bool OrderBySplitTypeProvider::precedes(const PageId& lhsPage,
   return compare(lhsLayoutType, lhsIncomplete, lhsPage, rhsLayoutType, rhsIncomplete, rhsPage);
 }
 
-PageOrderProvider::Comparator OrderBySplitTypeProvider::snapshot(const std::vector<PageId>& pages) const {
+PageOrderProvider::Comparator OrderBySplitTypeProvider::snapshot(std::span<const PageId> pages) const {
   return snapshotOf<int>(
       pages, [settings = m_settings](const PageId& page) { return layoutTypeOf(*settings, page); }, &compare);
 }
