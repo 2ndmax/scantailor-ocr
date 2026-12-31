@@ -10,12 +10,18 @@
 #include <cstdint>
 #include <limits>
 #include <stdexcept>
+#include <type_traits>
 
 #include "AreaSampler.h"
 #include "BadAllocIfNull.h"
 #include "ColorMixer.h"
 #include "Grayscale.h"
 #include "ParallelFor.h"
+#include "SimdDispatch.h"
+
+#if SCANTAILOR_X86_64
+#include <emmintrin.h>
+#endif
 
 namespace imageproc {
 namespace {
@@ -26,6 +32,95 @@ QSizeF calcSrcUnitSize(const QTransform& xform, const QSizeF& min) {
   const QSizeF bounds = xform.map(centres).boundingRect().size();
   const QSizeF min32 = min * 32.0;
   return QSizeF(std::max(min32.width(), bounds.width()), std::max(min32.height(), bounds.height()));
+}
+
+// Intersects the open-ended linear inequality lo <= base + (dx + 0.5) * slope <= hi with [xBegin, xEnd).
+inline bool clipInteriorSpan(const double base,
+                             const double slope,
+                             const double lo,
+                             const double hi,
+                             const int dw,
+                             int& xBegin,
+                             int& xEnd) {
+  if (!std::isfinite(base) || !std::isfinite(slope) || !std::isfinite(lo) || !std::isfinite(hi) || (lo > hi)) {
+    return false;
+  }
+  if (slope == 0.0) {
+    return (base >= lo) && (base <= hi);
+  }
+  double t0 = (lo - base) / slope - 0.5;
+  double t1 = (hi - base) / slope - 0.5;
+  if (slope < 0.0) {
+    std::swap(t0, t1);
+  }
+  if (!std::isfinite(t0) || !std::isfinite(t1)) {
+    return false;
+  }
+  const int loIdx = (t0 <= 0.0) ? 0 : ((t0 >= dw) ? dw : static_cast<int>(std::ceil(t0)));
+  const int hiIdx = (t1 < 0.0) ? 0 : ((t1 >= dw - 1) ? dw : (static_cast<int>(std::floor(t1)) + 1));
+  xBegin = std::max(xBegin, loIdx);
+  xEnd = std::min(xEnd, hiIdx);
+  return xBegin < xEnd;
+}
+
+template <typename StorageUnit>
+inline StorageUnit sampleInterior2x2(const StorageUnit* const srcData,
+                                     const qsizetype srcStride,
+                                     const int srcLeft,
+                                     const int srcTop,
+                                     const int wLeft,
+                                     const int wRight,
+                                     const int hTop,
+                                     const int hBottom,
+                                     const uint32_t fpHalf,
+                                     const uint32_t fpMult30) {
+  const uint32_t w00 = static_cast<uint32_t>(wLeft * hTop);
+  const uint32_t w01 = static_cast<uint32_t>(wRight * hTop);
+  const uint32_t w10 = static_cast<uint32_t>(wLeft * hBottom);
+  const uint32_t w11 = static_cast<uint32_t>(wRight * hBottom);
+  const StorageUnit* const r0 = srcData + static_cast<std::ptrdiff_t>(srcTop) * srcStride + srcLeft;
+  const StorageUnit* const r1 = r0 + srcStride;
+  if constexpr (sizeof(StorageUnit) == 1) {
+    const uint32_t sum = r0[0] * w00 + r0[1] * w01 + r1[0] * w10 + r1[1] * w11;
+    return static_cast<StorageUnit>((static_cast<uint64_t>(sum + fpHalf) * fpMult30) >> 30);
+  } else {
+#if SCANTAILOR_X86_64
+    const __m128i zero = _mm_setzero_si128();
+    const __m128i pRow0 = _mm_loadl_epi64(reinterpret_cast<const __m128i*>(r0));
+    const __m128i pRow1 = _mm_loadl_epi64(reinterpret_cast<const __m128i*>(r1));
+    const __m128i b0 = _mm_unpacklo_epi8(_mm_unpacklo_epi8(pRow0, _mm_srli_si128(pRow0, 4)), zero);
+    const __m128i b1 = _mm_unpacklo_epi8(_mm_unpacklo_epi8(pRow1, _mm_srli_si128(pRow1, 4)), zero);
+    const int16_t k00 = static_cast<int16_t>(w00);
+    const int16_t k01 = static_cast<int16_t>(w01);
+    const int16_t k10 = static_cast<int16_t>(w10);
+    const int16_t k11 = static_cast<int16_t>(w11);
+    const __m128i wt0 = _mm_setr_epi16(k00, k01, k00, k01, k00, k01, 0, 0);
+    const __m128i wt1 = _mm_setr_epi16(k10, k11, k10, k11, k10, k11, 0, 0);
+    const __m128i sum = _mm_add_epi32(_mm_add_epi32(_mm_madd_epi16(b0, wt0), _mm_madd_epi16(b1, wt1)),
+                                      _mm_set1_epi32(static_cast<int32_t>(fpHalf)));
+    const __m128i vMult = _mm_set1_epi32(static_cast<int32_t>(fpMult30));
+    const __m128i br = _mm_srli_epi64(_mm_mul_epu32(sum, vMult), 30);
+    const __m128i g = _mm_srli_epi64(_mm_mul_epu32(_mm_srli_si128(sum, 4), vMult), 30);
+    const uint32_t bVal = static_cast<uint32_t>(_mm_cvtsi128_si32(br));
+    const uint32_t rVal = static_cast<uint32_t>(_mm_cvtsi128_si32(_mm_srli_si128(br, 8)));
+    const uint32_t gVal = static_cast<uint32_t>(_mm_cvtsi128_si32(g));
+    return uint32_t(0xff000000) | (rVal << 16) | (gVal << 8) | bVal;
+#else
+    const uint32_t p00 = r0[0];
+    const uint32_t p01 = r0[1];
+    const uint32_t p10 = r1[0];
+    const uint32_t p11 = r1[1];
+    const uint32_t rSum = ((p00 >> 16) & 0xffu) * w00 + ((p01 >> 16) & 0xffu) * w01 + ((p10 >> 16) & 0xffu) * w10
+                          + ((p11 >> 16) & 0xffu) * w11;
+    const uint32_t gSum = ((p00 >> 8) & 0xffu) * w00 + ((p01 >> 8) & 0xffu) * w01 + ((p10 >> 8) & 0xffu) * w10
+                          + ((p11 >> 8) & 0xffu) * w11;
+    const uint32_t bSum = (p00 & 0xffu) * w00 + (p01 & 0xffu) * w01 + (p10 & 0xffu) * w10 + (p11 & 0xffu) * w11;
+    const uint32_t r = static_cast<uint32_t>((static_cast<uint64_t>(rSum + fpHalf) * fpMult30) >> 30);
+    const uint32_t g = static_cast<uint32_t>((static_cast<uint64_t>(gSum + fpHalf) * fpMult30) >> 30);
+    const uint32_t b = static_cast<uint32_t>((static_cast<uint64_t>(bSum + fpHalf) * fpMult30) >> 30);
+    return uint32_t(0xff000000) | (r << 16) | (g << 8) | b;
+#endif
+  }
 }
 
 template <typename StorageUnit, typename Mixer>
@@ -79,6 +174,16 @@ static void transformGeneric(const StorageUnit* const srcData,
   const int halfSrc32UnitW = src32UnitW >> 1;
   const int halfSrc32UnitH = src32UnitH >> 1;
   const ExactWeightDivisor footprintDivisor(static_cast<uint64_t>(src32UnitW) * static_cast<uint64_t>(src32UnitH));
+  const bool canUseInterior2x2 = std::is_integral_v<typename Mixer::accumType> && (src32UnitW <= 32)
+                                 && (src32UnitH <= 32) && (sw >= 2) && (sh >= 2);
+  const uint32_t fp = static_cast<uint32_t>(src32UnitW * src32UnitH);
+  const uint32_t fpHalf = fp >> 1;
+  // Exact for all accum <= 255 * fp when fp <= 1024.
+  const uint32_t fpMult30 = canUseInterior2x2 ? static_cast<uint32_t>(((uint64_t(1) << 30) + fp - 1) / fp) : 0;
+  const double safeLoX = std::max(static_cast<double>(halfSrc32UnitW) + 64.0, -kMaxSubpixelCoord + 64.0);
+  const double safeHiX = std::min(static_cast<double>(sw - 2) * 32.0 - 64.0, kMaxSubpixelCoord - 64.0);
+  const double safeLoY = std::max(static_cast<double>(halfSrc32UnitH) + 64.0, -kMaxSubpixelCoord + 64.0);
+  const double safeHiY = std::min(static_cast<double>(sh - 2) * 32.0 - 64.0, kMaxSubpixelCoord - 64.0);
 
   // Each slice writes disjoint rows with global dy and read-only source/matrix parameters;
   // callers detach/allocate both buffers before entering transformGeneric().
@@ -89,7 +194,7 @@ static void transformGeneric(const StorageUnit* const srcData,
       const double fSx32Base = fDyCenter * m21 + invDx;
       const double fSy32Base = fDyCenter * m22 + invDy;
 
-      for (int dx = 0; dx < dw; ++dx) {
+      const auto evalGeneral = [&](const int dx) {
         const double fDxCenter = dx + 0.5;
         const double fSx32Center = fSx32Base + fDxCenter * m11;
         const double fSy32Center = fSy32Base + fDxCenter * m12;
@@ -111,17 +216,49 @@ static void transformGeneric(const StorageUnit* const srcData,
             const int srcY = (fSrcY <= 0.0) ? 0 : ((fSrcY >= sh - 1) ? (sh - 1) : static_cast<int>(fSrcY));
             dstLine[dx] = srcData[static_cast<std::ptrdiff_t>(srcY) * srcStride + srcX];
           }
-          continue;
+          return;
         }
 
         const double clampedCenterX = std::clamp(fSx32Center, -kMaxSubpixelCoord, kMaxSubpixelCoord);
         const double clampedCenterY = std::clamp(fSy32Center, -kMaxSubpixelCoord, kMaxSubpixelCoord);
-        int src32Left = static_cast<int>(clampedCenterX) - halfSrc32UnitW;
-        int src32Top = static_cast<int>(clampedCenterY) - halfSrc32UnitH;
-        int src32Right = src32Left + src32UnitW;
-        int src32Bottom = src32Top + src32UnitH;
+        const int src32Left = static_cast<int>(clampedCenterX) - halfSrc32UnitW;
+        const int src32Top = static_cast<int>(clampedCenterY) - halfSrc32UnitH;
+        const int src32Right = src32Left + src32UnitW;
+        const int src32Bottom = src32Top + src32UnitH;
         dstLine[dx] = sampleArea<Mixer>(srcData, srcStride, sw, sh, src32Left, src32Top, src32Right, src32Bottom,
                                         outsideColor, outsideFlags, &footprintDivisor);
+      };
+
+      int xIntBegin = 0;
+      int xIntEnd = 0;
+      if (canUseInterior2x2) {
+        xIntBegin = 0;
+        xIntEnd = dw;
+        if (!clipInteriorSpan(fSx32Base, m11, safeLoX, safeHiX, dw, xIntBegin, xIntEnd)
+            || !clipInteriorSpan(fSy32Base, m12, safeLoY, safeHiY, dw, xIntBegin, xIntEnd)) {
+          xIntBegin = 0;
+          xIntEnd = 0;
+        }
+      }
+
+      for (int dx = 0; dx < xIntBegin; ++dx) {
+        evalGeneral(dx);
+      }
+      if constexpr (std::is_integral_v<typename Mixer::accumType>) {
+        for (int dx = xIntBegin; dx < xIntEnd; ++dx) {
+          const double fDxCenter = dx + 0.5;
+          const int src32Left = static_cast<int>(fSx32Base + fDxCenter * m11) - halfSrc32UnitW;
+          const int src32Top = static_cast<int>(fSy32Base + fDxCenter * m12) - halfSrc32UnitH;
+          const int wLeft = std::min(src32UnitW, 32 - (src32Left & 31));
+          const int wRight = src32UnitW - wLeft;
+          const int hTop = std::min(src32UnitH, 32 - (src32Top & 31));
+          const int hBottom = src32UnitH - hTop;
+          dstLine[dx] = sampleInterior2x2(srcData, srcStride, src32Left >> 5, src32Top >> 5, wLeft, wRight, hTop,
+                                          hBottom, fpHalf, fpMult30);
+        }
+      }
+      for (int dx = xIntEnd; dx < dw; ++dx) {
+        evalGeneral(dx);
       }
     }
   });
