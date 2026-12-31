@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <mutex>
 #include <unordered_map>
+#include <unordered_set>
 
 #include "AbstractRelinker.h"
 #include "ImageFileInfo.h"
@@ -24,9 +25,10 @@ ProjectPages::ProjectPages(const Qt::LayoutDirection layoutDirection) {
 ProjectPages::ProjectPages(const std::vector<ImageInfo>& info, const Qt::LayoutDirection layoutDirection) {
   initSubPagesInOrder(layoutDirection);
 
+  std::unordered_set<ImageId> seen;
   for (const ImageInfo& image : info) {
     ImageDesc imageDesc(image);
-    if (!imageDesc.enforceRules()) {
+    if (!imageDesc.enforceRules() || !seen.insert(imageDesc.id).second) {
       continue;
     }
 
@@ -39,6 +41,7 @@ ProjectPages::ProjectPages(const std::vector<ImageFileInfo>& files,
                            const Qt::LayoutDirection layoutDirection) {
   initSubPagesInOrder(layoutDirection);
 
+  std::unordered_set<ImageId> seen;
   for (const ImageFileInfo& file : files) {
     const QString& filePath = file.fileInfo().absoluteFilePath();
     const std::vector<ImageMetadata>& images = file.imageInfo();
@@ -46,6 +49,9 @@ ProjectPages::ProjectPages(const std::vector<ImageFileInfo>& files,
     for (int i = 0; i < numImages; ++i) {
       const ImageMetadata& metadata = images[i];
       const ImageId id(ImageId::ofImageInFile(filePath, numImages, i));
+      if (!seen.insert(id).second) {
+        continue;
+      }
       m_images.emplace_back(id, metadata, pages);
     }
   }
@@ -449,6 +455,11 @@ std::vector<PageInfo> ProjectPages::insertImageImpl(const ImageInfo& newImage,
                                                     const PageView view,
                                                     bool& modified) {
   std::vector<PageInfo> logicalPages;
+
+  if (std::any_of(m_images.begin(), m_images.end(),
+                  [&](const ImageDesc& image) { return image.id == newImage.id; })) {
+    return logicalPages;
+  }
 
   auto it(m_images.begin());
   const auto end(m_images.end());

@@ -99,18 +99,18 @@ class ProjectPages : public QObject {
   /**
    * \brief Insert an image before or after the existing one.
    *
-   * The caller has to make sure he is not inserting an image that already
-   * exists in this ProjectPages. Requesting to insert a new image
-   * BEFORE the null one is legal and means inserting it at the end.
+   * If an image with the same ImageId is already present in this ProjectPages,
+   * the request is rejected without modifying the project. Requesting to insert
+   * a new image BEFORE the null one is legal and means inserting it at the end.
    *
    * \param newImage The image to insert.
    * \param beforeOrAfter Whether to insert before or after another image.
    * \param existing The image we are inserting before or after.
    * \param view This one only affects what is returned.
-   * \return One or two (or zero, if existing image wasn't found) logical
-   *         page descriptors. If two are returned, they will be returned
-   *         in the order dependent on the layout direction specified
-   *         at construction time.
+   * \return One or two logical page descriptors, or zero if the image already
+   *         exists, the existing anchor wasn't found, or the image rules failed.
+   *         If two are returned, they will be returned in the order dependent on
+   *         the layout direction specified at construction time.
    */
   std::vector<PageInfo> insertImage(const ImageInfo& newImage,
                                     BeforeOrAfter beforeOrAfter,

@@ -16,6 +16,7 @@
 #include <ProjectReader.h>
 #include <ProjectRelinker.h>
 #include <ProjectSession.h>
+#include <ProjectWriter.h>
 #include <RelinkablePath.h>
 #include <StageSequence.h>
 #include <filters/deskew/Settings.h>
@@ -24,6 +25,7 @@
 
 #include <QDir>
 #include <QDirIterator>
+#include <QDomDocument>
 #include <QFile>
 #include <QFileInfo>
 #include <QTemporaryDir>
@@ -499,6 +501,41 @@ BOOST_AUTO_TEST_CASE(remove_pages_updates_page_layout_aggregate_and_removes_outp
   BOOST_CHECK(plSettings->isParamsNull(p3));
   BOOST_CHECK_CLOSE(plSettings->getAggregateHardSizeMM().width(), 120.0, 0.5);
   BOOST_CHECK(!QFileInfo::exists(out3));
+}
+
+BOOST_AUTO_TEST_CASE(insert_image_files_skips_duplicates_and_keeps_project_xml_valid) {
+  QTemporaryDir dir;
+  BOOST_REQUIRE(dir.isValid());
+  const QString outDir = dir.filePath("out");
+  BOOST_REQUIRE(QDir().mkpath(outDir));
+
+  const ImageMetadata meta(QSize(1200, 1800), Dpi(300, 300));
+  const ImageFileInfo fileA(QFileInfo(dir.filePath("a.png")), {meta});
+  const ImageFileInfo fileB(QFileInfo(dir.filePath("b.png")), {meta});
+
+  ProjectSession session = ProjectSession::fromFiles({fileA}, outDir, dir.path(), ProjectProfile(), false);
+  const ImageId idA = session.pages->toPageSequence(IMAGE_VIEW).pageAt(0).imageId();
+
+  BOOST_CHECK(session.insertImageFiles({fileA}, BEFORE, ImageId(), PAGE_VIEW).empty());
+  BOOST_CHECK_EQUAL(session.pages->numImages(), 1);
+
+  const std::vector<PageInfo> inserted = session.insertImageFiles({fileA, fileB}, AFTER, idA, PAGE_VIEW);
+  BOOST_REQUIRE_EQUAL(inserted.size(), 1u);
+  BOOST_CHECK_EQUAL(session.pages->numImages(), 2);
+  BOOST_CHECK(inserted[0].imageId() == ImageId(fileB.fileInfo().absoluteFilePath(), 0));
+
+  const QByteArray xml = ProjectWriter(session.pages, session.selectedPage, session.outFileNameGen)
+                             .serialize(dir.filePath("proj.ScanTailor"), *session.stages);
+  QDomDocument doc;
+  BOOST_REQUIRE(doc.setContent(xml));
+  const QDomNodeList imageNodes = doc.documentElement().firstChildElement("images").elementsByTagName("image");
+  const QDomNodeList pageNodes = doc.documentElement().firstChildElement("pages").elementsByTagName("page");
+  BOOST_CHECK_EQUAL(imageNodes.count(), 2);
+  BOOST_CHECK_EQUAL(pageNodes.count(), 2);
+  std::set<QString> pageIds;
+  for (int i = 0; i < pageNodes.count(); ++i) {
+    BOOST_CHECK(pageIds.insert(pageNodes.at(i).toElement().attribute("id")).second);
+  }
 }
 
 BOOST_AUTO_TEST_SUITE_END()

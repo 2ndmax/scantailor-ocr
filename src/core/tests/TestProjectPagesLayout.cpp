@@ -3,6 +3,7 @@
 
 #include <BeforeOrAfter.h>
 #include <Dpi.h>
+#include <ImageFileInfo.h>
 #include <ImageId.h>
 #include <ImageInfo.h>
 #include <ImageMetadata.h>
@@ -123,6 +124,69 @@ BOOST_AUTO_TEST_CASE(advise_logical_pages_avoids_int_overflow) {
   BOOST_CHECK_EQUAL(ProjectPages::adviseNumberOfLogicalPages(ImageMetadata(QSize(30000, 50000), Dpi(60000, 60000)),
                                                              OrthogonalRotation()),
                     1);
+}
+
+BOOST_AUTO_TEST_CASE(insert_image_rejects_duplicate_image_ids_without_blocking_multipage_files) {
+  ProjectPages pages({image("a", kPortrait, 1), image("half", kLandscape, 1, true)}, Qt::LeftToRight);
+  int modifiedCount = 0;
+  QObject::connect(&pages, &ProjectPages::modified, [&]() { ++modifiedCount; });
+
+  const ImageId aId = idOf("a");
+  BOOST_TEST(pages.insertImage(image("a", kPortrait, 1), BEFORE, aId, PAGE_VIEW).empty());
+  BOOST_TEST(pages.insertImage(image("a", kPortrait, 1), AFTER, aId, PAGE_VIEW).empty());
+  BOOST_TEST(pages.insertImage(image("a", kPortrait, 1), BEFORE, ImageId(), PAGE_VIEW).empty());
+  BOOST_TEST(pages.numImages() == 2);
+  BOOST_TEST(modifiedCount == 0);
+
+  // Multiple pages from one multi-page file share a path but have distinct ImageIds.
+  const QString multiPath = QStringLiteral("/in/multi.tif");
+  const ImageInfo multi1(ImageId(multiPath, 1), kPortrait, 1, false, false);
+  const ImageInfo multi2(ImageId(multiPath, 2), kPortrait, 1, false, false);
+  const ImageInfo multi3(ImageId(multiPath, 3), kPortrait, 1, false, false);
+  BOOST_TEST(pages.insertImage(multi1, BEFORE, ImageId(), PAGE_VIEW).size() == 1);
+  BOOST_TEST(pages.insertImage(multi2, BEFORE, ImageId(), PAGE_VIEW).size() == 1);
+  BOOST_TEST(pages.insertImage(multi3, BEFORE, ImageId(), PAGE_VIEW).size() == 1);
+  BOOST_TEST(pages.numImages() == 5);
+  BOOST_TEST(modifiedCount == 3);
+
+  BOOST_TEST(pages.insertImage(multi1, AFTER, multi1.id, PAGE_VIEW).empty());
+  BOOST_TEST(pages.numImages() == 5);
+  BOOST_TEST(modifiedCount == 3);
+
+  // Removing a single page of a multi-page file allows re-inserting that exact ImageId.
+  pages.removePages({PageId(multi2.id)});
+  BOOST_TEST(pages.numImages() == 4);
+  BOOST_TEST(modifiedCount == 4);
+  BOOST_TEST(pages.insertImage(multi2, AFTER, multi1.id, PAGE_VIEW).size() == 1);
+  BOOST_TEST(pages.numImages() == 5);
+  BOOST_TEST(modifiedCount == 5);
+
+  // A partially removed spread stays in ProjectPages; re-inserting it is rejected,
+  // while unremovePage() still restores the missing half.
+  const ImageId halfId = idOf("half");
+  BOOST_TEST(pages.insertImage(image("half", kLandscape, 1, true), AFTER, halfId, PAGE_VIEW).empty());
+  BOOST_TEST(pages.numImages() == 5);
+  BOOST_TEST(modifiedCount == 5);
+  const PageInfo restored = pages.unremovePage(PageId(halfId, PageId::LEFT_PAGE));
+  BOOST_TEST(!restored.isNull());
+  BOOST_TEST(modifiedCount == 6);
+}
+
+BOOST_AUTO_TEST_CASE(constructors_skip_duplicate_image_ids) {
+  const ProjectPages fromInfo({image("a", kPortrait, 1), image("a", kLandscape, 2), image("b", kPortrait, 1)},
+                              Qt::LeftToRight);
+  BOOST_TEST(fromInfo.numImages() == 2);
+  BOOST_TEST(describe(fromInfo) == "a:S b:S");
+
+  const ImageFileInfo single(QFileInfo(QStringLiteral("/in/single.png")), {kPortrait});
+  const ImageFileInfo multi(QFileInfo(QStringLiteral("/in/multi.tif")), {kPortrait, kPortrait});
+  const ProjectPages fromFiles({single, single, multi, multi}, ProjectPages::ONE_PAGE, Qt::LeftToRight);
+  BOOST_TEST(fromFiles.numImages() == 3);
+  const PageSequence seq = fromFiles.toPageSequence(IMAGE_VIEW);
+  BOOST_REQUIRE_EQUAL(seq.numPages(), 3u);
+  BOOST_CHECK(seq.pageAt(0).imageId() == ImageId(single.fileInfo().absoluteFilePath(), 0));
+  BOOST_CHECK(seq.pageAt(1).imageId() == ImageId(multi.fileInfo().absoluteFilePath(), 1));
+  BOOST_CHECK(seq.pageAt(2).imageId() == ImageId(multi.fileInfo().absoluteFilePath(), 2));
 }
 
 BOOST_AUTO_TEST_SUITE_END()
