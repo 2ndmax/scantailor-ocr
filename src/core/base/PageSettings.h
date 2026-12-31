@@ -28,11 +28,6 @@ class PageSettings {
     return m_pages.find(id) == m_pages.end();
   }
 
-  void setPageParams(const PageId& id, const Params& params) {
-    const QMutexLocker lock(&m_mutex);
-    setPageParamsLocked(id, params);
-  }
-
   const DeviationProvider<PageId>& deviationProvider() const { return m_deviations; }
 
  protected:

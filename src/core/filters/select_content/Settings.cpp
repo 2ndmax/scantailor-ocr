@@ -31,6 +31,11 @@ void Settings::performRelinking(const AbstractRelinker& relinker) {
   relink(relinker);
 }
 
+void Settings::setPageParams(const PageId& id, const Params& params) {
+  const QMutexLocker lock(&m_mutex);
+  setPageParamsLocked(id, params);
+}
+
 // The detection box and tolerance are read by processing threads while loading a project
 // writes them, so they are guarded like the page params.
 QSizeF Settings::pageDetectionBox() const {

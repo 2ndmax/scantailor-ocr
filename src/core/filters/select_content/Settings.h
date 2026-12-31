@@ -29,6 +29,8 @@ class Settings : public core::PageSettings<Params> {
 
   using PageSettings::clearPageParams;
 
+  void setPageParams(const PageId& id, const Params& params);
+
   QSizeF pageDetectionBox() const;
 
   void setPageDetectionBox(QSizeF size);
