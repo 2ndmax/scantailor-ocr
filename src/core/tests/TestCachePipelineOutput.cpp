@@ -658,4 +658,79 @@ BOOST_AUTO_TEST_CASE(output_image_cache_insert_failure_rolls_back_and_preserves_
   BOOST_CHECK_EQUAL(index.find(p2)->second->tag, 3);
 }
 
+BOOST_AUTO_TEST_CASE(failed_output_write_does_not_repopulate_ram_cache) {
+  QTemporaryDir dir;
+  BOOST_REQUIRE(dir.isValid());
+  const ImageFileInfo file = Tests::saveTextPageScan(dir.filePath(QStringLiteral("page.png")), 300);
+  BOOST_REQUIRE(!file.imageInfo().empty());
+
+  const ProjectSession session = createSession(dir, {file});
+  StageSequence& stages = *session.stages;
+  const PageInfo page0 = session.pages->toPageSequence(PAGE_VIEW).pageAt(0);
+
+  output::ColorParams cp;
+  cp.setColorMode(output::MIXED);
+  stages.outputFilter()->settings()->setColorParams(page0.id(), cp);
+  BOOST_REQUIRE(stages.processAll(nullptr, session.outFileNameGen, stages.outputFilterIdx()).output);
+
+  auto makePlan = [&]() {
+    auto geometry = stages.cachedOutputGeometry(page0);
+    BOOST_REQUIRE(geometry.has_value());
+    const auto& settings = *stages.outputFilter()->settings();
+    const auto params = settings.getParams(page0.id());
+    geometry->xform.postScaleToDpi(params.outputDpi());
+    return output::OutputRenderPlan(settings, page0.id(), params, geometry->xform, geometry->contentRectPhys,
+                                    session.outFileNameGen);
+  };
+
+  const output::OutputRenderPlan plan = makePlan();
+  BOOST_REQUIRE(QFileInfo::exists(plan.paths.mainFile));
+  BOOST_REQUIRE(QFileInfo::exists(plan.paths.automask));
+
+  // Make the existing automask unwritable while keeping it on disk so Key::build(plan) stays valid.
+  const QFileDevice::Permissions origMaskPerms = QFile(plan.paths.automask).permissions();
+  const QFileDevice::Permissions origDirPerms = QFile(QFileInfo(plan.paths.automask).absolutePath()).permissions();
+  struct RestorePerms {
+    QString maskPath;
+    QString dirPath;
+    QFileDevice::Permissions maskPerms;
+    QFileDevice::Permissions dirPerms;
+    ~RestorePerms() {
+      QFile(dirPath).setPermissions(dirPerms);
+      QFile(maskPath).setPermissions(maskPerms);
+    }
+  } restore{plan.paths.automask, QFileInfo(plan.paths.automask).absolutePath(), origMaskPerms, origDirPerms};
+
+  QFile(plan.paths.automask).setPermissions(QFileDevice::ReadOwner | QFileDevice::ReadUser | QFileDevice::ReadGroup);
+#ifndef Q_OS_WIN
+  QFile(QFileInfo(plan.paths.automask).absolutePath())
+      .setPermissions(QFileDevice::ReadOwner | QFileDevice::ExeOwner | QFileDevice::ReadUser | QFileDevice::ExeUser);
+#endif
+
+  {
+    const QImage probe(4, 4, QImage::Format_Mono);
+    if (TiffWriter::writeImage(plan.paths.automask, probe)) {
+      BOOST_TEST_MESSAGE("Skipping read-only automask assertion because platform allowed overwriting it.");
+      return;
+    }
+  }
+
+  // Force a re-render by changing despeckle level while leaving existing output/automask files intact.
+  const auto cache = stages.outputFilter()->imageCache();
+  BOOST_REQUIRE(cache != nullptr);
+  stages.outputFilter()->settings()->setDespeckleLevel(page0.id(), 0.0);
+
+  const BackgroundTaskPtr task
+      = stages.createTask(page0, StageSequence::outputFilterIdx(), nullptr, session.outFileNameGen, session.pages,
+                          /*batch=*/false, /*debug=*/false);
+  BOOST_REQUIRE(task != nullptr);
+  BOOST_REQUIRE((*task)() != nullptr);
+
+  // Output params were invalidated because files.write() failed, so RAM cache must stay empty.
+  BOOST_CHECK(stages.outputFilter()->settings()->getOutputParams(page0.id()) == nullptr);
+  const output::OutputImageCache::Key afterKey = output::OutputImageCache::Key::build(makePlan());
+  BOOST_REQUIRE(afterKey.valid);
+  BOOST_CHECK_EQUAL(cache->entryCount(), std::size_t{0});
+}
+
 BOOST_AUTO_TEST_SUITE_END()

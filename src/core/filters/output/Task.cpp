@@ -71,6 +71,7 @@ FilterResultPtr process(const TaskStatus& status,
   const bool upToDate = storedOutputParams && plan.isUpToDate(*storedOutputParams, !batch);
   bool loadedFromCache = false;
   bool fromRamCache = false;
+  bool wroteOutput = false;
   QImage cachedDownscaledOutput;
   if (upToDate && !batch) {
     if (options.imageCache) {
@@ -124,6 +125,7 @@ FilterResultPtr process(const TaskStatus& status,
     if (files.write(plan, std::move(outputImage), pageId, options.outFileNameGen,
                     options.processingOptions.tiffCompression, thumbnailCache.get(), batch)) {
       settings->setOutputParams(pageId, OutputFiles::fileParams(plan));
+      wroteOutput = true;
     } else {
       settings->removeOutputParams(pageId);
       if (options.imageCache) {
@@ -153,7 +155,8 @@ FilterResultPtr process(const TaskStatus& status,
       std::move(filter), settings, std::move(dbg), params, newXform, plan.generator.outputContentRect(), pageId,
       data.origImage(), files.image, files.automask, files.speckles, despeckleState, despeckleVisualization,
       buildDownscaledOrig, debugActive, cachedDownscaledOutput);
-  if (options.imageCache && !fromRamCache && !files.image.isNull() && !taskResult->downscaledOutputImage().isNull()) {
+  if (options.imageCache && (loadedFromCache || wroteOutput) && !fromRamCache && !files.image.isNull()
+      && !taskResult->downscaledOutputImage().isNull()) {
     const OutputImageCache::Key ramKey = OutputImageCache::Key::build(plan);
     options.imageCache->store(
         pageId, ramKey,
