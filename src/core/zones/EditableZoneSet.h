@@ -80,8 +80,6 @@ class EditableZoneSet : public QObject {
 
     bool operator==(const const_iterator& other) const { return m_zone.m_iter == other.m_zone.m_iter; }
 
-    bool operator!=(const const_iterator& other) const { return m_zone.m_iter != other.m_zone.m_iter; }
-
    private:
     explicit const_iterator(ZoneItemList::const_iterator it) : m_zone(it) {}
 

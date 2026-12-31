@@ -41,15 +41,6 @@ QDomElement OutputSizeOptions::toXml(QDomDocument& doc, const QString& name) con
   return el;
 }
 
-bool OutputSizeOptions::operator==(const OutputSizeOptions& other) const {
-  return m_ownTargetSize == other.m_ownTargetSize && m_targetSizeMm == other.m_targetSizeMm
-         && m_maxEnlargePercent == other.m_maxEnlargePercent && m_minReducePercent == other.m_minReducePercent;
-}
-
-bool OutputSizeOptions::operator!=(const OutputSizeOptions& other) const {
-  return !(*this == other);
-}
-
 bool OutputSizeOptions::isDefault() const {
   return *this == OutputSizeOptions();
 }

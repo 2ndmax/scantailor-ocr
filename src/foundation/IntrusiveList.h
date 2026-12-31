@@ -92,8 +92,6 @@ class IntrusiveList {
 
     bool operator==(const IteratorImpl& other) const noexcept { return m_node == other.m_node; }
 
-    bool operator!=(const IteratorImpl& other) const noexcept { return m_node != other.m_node; }
-
    private:
     std::conditional_t<IsConst, const IntrusiveListHook*, IntrusiveListHook*> m_node = nullptr;
     friend class IntrusiveList;

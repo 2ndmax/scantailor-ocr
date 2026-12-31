@@ -37,11 +37,7 @@ struct ProcessingOptions {
     /** The one place that decides whether Tesseract has to run. */
     bool needsTextRecognition(const bool textLayer) const { return (pdf && textLayer) || hasTextFormat(); }
 
-    bool operator==(const Formats& other) const {
-      return (pdf == other.pdf) && (txt == other.txt) && (hocr == other.hocr) && (alto == other.alto);
-    }
-
-    bool operator!=(const Formats& other) const { return !(*this == other); }
+    bool operator==(const Formats&) const = default;
   };
 
   /** How the PDF is made. */
@@ -63,14 +59,7 @@ struct ProcessingOptions {
     /** Add the recognized text as an invisible layer. Takes effect with text recognition. */
     bool textLayer = true;
 
-    bool operator==(const Pdf& other) const {
-      return (colorCompression == other.colorCompression) && (colorQuality == other.colorQuality)
-             && (backgroundScale == other.backgroundScale) && (paletteCompression == other.paletteCompression)
-             && (paletteQuality == other.paletteQuality) && (bitonalCompression == other.bitonalCompression)
-             && (pdfA == other.pdfA) && (textLayer == other.textLayer);
-    }
-
-    bool operator!=(const Pdf& other) const { return !(*this == other); }
+    bool operator==(const Pdf&) const = default;
   };
 
   /** How the text is recognized. */
@@ -80,11 +69,7 @@ struct ProcessingOptions {
     /** One of OcrEngine::PageLayout. */
     int pageLayout = 0;
 
-    bool operator==(const Ocr& other) const {
-      return (languages == other.languages) && (pageLayout == other.pageLayout);
-    }
-
-    bool operator!=(const Ocr& other) const { return !(*this == other); }
+    bool operator==(const Ocr&) const = default;
   };
 
   /** For the output files. */

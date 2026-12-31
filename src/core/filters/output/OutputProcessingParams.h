@@ -17,9 +17,7 @@ class OutputProcessingParams {
 
   QDomElement toXml(QDomDocument& doc, const QString& name) const;
 
-  bool operator==(const OutputProcessingParams& other) const;
-
-  bool operator!=(const OutputProcessingParams& other) const;
+  bool operator==(const OutputProcessingParams&) const = default;
 
   bool isAutoZonesFound() const;
 

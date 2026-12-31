@@ -181,10 +181,7 @@ struct FileStamp {
   qint64 size = 0;
   qint64 mtimeMs = 0;
 
-  bool operator==(const FileStamp& other) const {
-    return (exists == other.exists) && (size == other.size) && (mtimeMs == other.mtimeMs);
-  }
-  bool operator!=(const FileStamp& other) const { return !(*this == other); }
+  bool operator==(const FileStamp&) const = default;
 };
 
 FileStamp stampFile(const QString& path) {

@@ -7,6 +7,7 @@
 
 #include <QHashFunctions>
 #include <QString>
+#include <compare>
 
 class QFileInfo;
 
@@ -40,6 +41,10 @@ class ImageId {
 
   bool isMultiPageFile() const { return m_page > 0; }
 
+  bool operator==(const ImageId&) const = default;
+
+  std::strong_ordering operator<=>(const ImageId& other) const;
+
  private:
   QString m_filePath;
 
@@ -49,13 +54,6 @@ class ImageId {
    */
   int m_page;
 };
-
-
-bool operator==(const ImageId& lhs, const ImageId& rhs);
-
-bool operator!=(const ImageId& lhs, const ImageId& rhs);
-
-bool operator<(const ImageId& lhs, const ImageId& rhs);
 
 namespace std {
 template <>

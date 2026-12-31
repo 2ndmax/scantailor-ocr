@@ -4,6 +4,8 @@
 #ifndef SCANTAILOR_CORE_PAGEID_H_
 #define SCANTAILOR_CORE_PAGEID_H_
 
+#include <compare>
+
 #include "ImageId.h"
 
 class QString;
@@ -42,17 +44,14 @@ class PageId {
 
   static SubPage subPageFromString(const QString& string, bool* ok = nullptr);
 
+  bool operator==(const PageId&) const = default;
+
+  auto operator<=>(const PageId&) const = default;
+
  private:
   ImageId m_imageId;
   SubPage m_subPage;
 };
-
-
-bool operator==(const PageId& lhs, const PageId& rhs);
-
-bool operator!=(const PageId& lhs, const PageId& rhs);
-
-bool operator<(const PageId& lhs, const PageId& rhs);
 
 namespace std {
 template <>

@@ -33,12 +33,7 @@ class ColorModeDetector {
     /** Share of the page the largest picture zone needs for the second opinion. */
     double minPictureShare = 0.05;
 
-    bool operator==(const Options& other) const {
-      return (minColorShare == other.minColorShare) && (usePictureZones == other.usePictureZones)
-             && (minPictureShare == other.minPictureShare);
-    }
-
-    bool operator!=(const Options& other) const { return !(*this == other); }
+    bool operator==(const Options&) const = default;
   };
 
   struct Evidence {

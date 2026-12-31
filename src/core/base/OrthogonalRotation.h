@@ -21,9 +21,7 @@ class OrthogonalRotation {
 
   QDomElement toXml(QDomDocument& doc, const QString& name) const;
 
-  bool operator==(const OrthogonalRotation& other) const;
-
-  bool operator!=(const OrthogonalRotation& other) const;
+  bool operator==(const OrthogonalRotation&) const = default;
 
   int toDegrees() const;
 

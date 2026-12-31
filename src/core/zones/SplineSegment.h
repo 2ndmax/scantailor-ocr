@@ -22,7 +22,7 @@ class SplineSegment {
 
   bool isValid() const;
 
-  bool operator==(const SplineSegment& other) const { return prev == other.prev && next == other.next; }
+  bool operator==(const SplineSegment&) const = default;
 
   QLineF toLine() const { return QLineF(prev->point(), next->point()); }
 };

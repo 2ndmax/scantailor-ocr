@@ -51,9 +51,7 @@ class Alignment {
 
   bool isAutoHorizontal() const;
 
-  bool operator==(const Alignment& other) const;
-
-  bool operator!=(const Alignment& other) const;
+  bool operator==(const Alignment&) const = default;
 
   QDomElement toXml(QDomDocument& doc, const QString& name) const;
 

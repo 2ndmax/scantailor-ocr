@@ -163,14 +163,6 @@ QDomElement PhotoAdjustments::toXml(QDomDocument& doc, const QString& name) cons
   return el;
 }
 
-bool PhotoAdjustments::operator==(const PhotoAdjustments& other) const {
-  return field_schema::equal(*this, other, fields);
-}
-
-bool PhotoAdjustments::operator!=(const PhotoAdjustments& other) const {
-  return !(*this == other);
-}
-
 bool PhotoAdjustments::isDefault() const {
   return isNeutral() && !m_keepWhite;
 }

@@ -35,9 +35,7 @@ class Dpi {
 
   bool isNull() const;
 
-  bool operator==(const Dpi& other) const;
-
-  bool operator!=(const Dpi& other) const;
+  bool operator==(const Dpi&) const = default;
 
  private:
   int m_xDpi;

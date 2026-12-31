@@ -33,9 +33,7 @@ class Dpm {
 
   bool isNull() const;
 
-  bool operator==(const Dpm& other) const;
-
-  bool operator!=(const Dpm& other) const { return !(*this == other); }
+  bool operator==(const Dpm&) const = default;
 
  private:
   int m_xDpm;

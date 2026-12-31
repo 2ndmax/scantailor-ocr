@@ -33,9 +33,7 @@ struct ImageTrim {
     f("bottom", &ImageTrim::bottom, 0);
   };
 
-  bool operator==(const ImageTrim& other) const { return field_schema::equal(*this, other, fields); }
-
-  bool operator!=(const ImageTrim& other) const { return !(*this == other); }
+  bool operator==(const ImageTrim&) const = default;
 
   QRect toInnerRect(const QSize& imageSize) const;
 

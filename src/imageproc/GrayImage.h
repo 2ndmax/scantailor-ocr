@@ -89,9 +89,5 @@ class GrayImage {
 inline bool operator==(const GrayImage& lhs, const GrayImage& rhs) {
   return lhs.toQImage() == rhs.toQImage();
 }
-
-inline bool operator!=(const GrayImage& lhs, const GrayImage& rhs) {
-  return lhs.toQImage() != rhs.toQImage();
-}
 }  // namespace imageproc
 #endif  // ifndef SCANTAILOR_IMAGEPROC_GRAYIMAGE_H_

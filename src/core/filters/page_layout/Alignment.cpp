@@ -91,13 +91,4 @@ QDomElement Alignment::toXml(QDomDocument& doc, const QString& name) const {
   }
   return el;
 }
-
-bool Alignment::operator==(const Alignment& other) const {
-  return (m_vertical == other.m_vertical) && (m_horizontal == other.m_horizontal) && (m_isNull == other.m_isNull)
-         && (m_scaleToFit == other.m_scaleToFit);
-}
-
-bool Alignment::operator!=(const Alignment& other) const {
-  return !(*this == other);
-}
 }  // namespace page_layout

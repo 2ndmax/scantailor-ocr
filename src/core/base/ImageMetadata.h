@@ -57,8 +57,6 @@ class ImageMetadata {
 
   bool operator==(const ImageMetadata& other) const;
 
-  bool operator!=(const ImageMetadata& other) const { return !(*this == other); }
-
  private:
   DpiStatus dpiStatus(int pixelSize, int dpi) const;
 

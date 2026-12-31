@@ -30,14 +30,6 @@ QSize Dpi::toSize() const {
   }
 }
 
-bool Dpi::operator==(const Dpi& other) const {
-  return m_xDpi == other.m_xDpi && m_yDpi == other.m_yDpi;
-}
-
-bool Dpi::operator!=(const Dpi& other) const {
-  return !(*this == other);
-}
-
 QDomElement Dpi::toXml(QDomDocument& doc, const QString& name) const {
   QDomElement el(doc.createElement(name));
   el.setAttribute("horizontal", m_xDpi);

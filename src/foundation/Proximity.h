@@ -5,6 +5,7 @@
 #define SCANTAILOR_FOUNDATION_PROXIMITY_H_
 
 #include <cmath>
+#include <compare>
 #include <limits>
 
 class QPointF;
@@ -26,17 +27,9 @@ class Proximity {
 
   double sqDist() const { return m_sqDist; }
 
-  bool operator==(const Proximity& rhs) const { return m_sqDist == rhs.m_sqDist; }
+  bool operator==(const Proximity&) const = default;
 
-  bool operator!=(const Proximity& rhs) const { return m_sqDist != rhs.m_sqDist; }
-
-  bool operator<(const Proximity& rhs) const { return m_sqDist < rhs.m_sqDist; }
-
-  bool operator>(const Proximity& rhs) const { return m_sqDist > rhs.m_sqDist; }
-
-  bool operator<=(const Proximity& rhs) const { return m_sqDist <= rhs.m_sqDist; }
-
-  bool operator>=(const Proximity& rhs) const { return m_sqDist >= rhs.m_sqDist; }
+  auto operator<=>(const Proximity&) const = default;
 
  private:
   explicit Proximity(double sqDist) : m_sqDist(sqDist) {}

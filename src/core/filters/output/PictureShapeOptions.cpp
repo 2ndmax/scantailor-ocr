@@ -33,15 +33,6 @@ QDomElement PictureShapeOptions::toXml(QDomDocument& doc, const QString& name) c
   return el;
 }
 
-bool PictureShapeOptions::operator==(const PictureShapeOptions& other) const {
-  return (m_pictureShape == other.m_pictureShape) && (m_sensitivity == other.m_sensitivity)
-         && (m_higherSearchSensitivity == other.m_higherSearchSensitivity);
-}
-
-bool PictureShapeOptions::operator!=(const PictureShapeOptions& other) const {
-  return !(*this == other);
-}
-
 PictureShape PictureShapeOptions::parsePictureShape(const QString& str) {
   if (str == "rectangular") {
     return RECTANGULAR_SHAPE;

@@ -35,11 +35,7 @@ struct ScannerInfo {
 
   bool isValid() const { return !name.isEmpty(); }
 
-  bool operator==(const ScannerInfo& other) const {
-    return name == other.name && manufacturer == other.manufacturer && arch == other.arch;
-  }
-
-  bool operator!=(const ScannerInfo& other) const { return !(*this == other); }
+  bool operator==(const ScannerInfo&) const = default;
 };
 
 struct ScanAreaMm {
@@ -56,11 +52,7 @@ struct ScanAreaMm {
 
   bool isValid() const { return left >= 0.0 && top >= 0.0 && right > left && bottom > top; }
 
-  bool operator==(const ScanAreaMm& other) const {
-    return left == other.left && top == other.top && right == other.right && bottom == other.bottom;
-  }
-
-  bool operator!=(const ScanAreaMm& other) const { return !(*this == other); }
+  bool operator==(const ScanAreaMm&) const = default;
 };
 
 struct ScannerCapabilities {

@@ -70,9 +70,7 @@ class DetectionOptions {
     f("ignorePageBox", field_schema::property(&D::ignorePageBox, &D::setIgnorePageBox));
   };
 
-  bool operator==(const DetectionOptions& other) const { return field_schema::equal(*this, other, fields); }
-
-  bool operator!=(const DetectionOptions& other) const { return !(*this == other); }
+  bool operator==(const DetectionOptions&) const = default;
 
  private:
   int m_fillFactor = DEFAULT_FILL_FACTOR;

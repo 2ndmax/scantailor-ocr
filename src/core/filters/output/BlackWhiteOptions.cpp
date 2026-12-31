@@ -10,7 +10,6 @@
 #include <algorithm>
 #include <cmath>
 #include <iterator>
-#include <tuple>
 
 #include "XmlUnmarshaller.h"
 
@@ -188,18 +187,7 @@ void BlackWhiteOptions::setValues(const BinarizationMethod method, const MethodV
   m_values[method] = values;
 }
 
-bool BlackWhiteOptions::MethodValues::operator==(const MethodValues& other) const {
-  return (thresholdAdjustment == other.thresholdAdjustment) && (coef == other.coef) && (windowSize == other.windowSize);
-}
-
-bool BlackWhiteOptions::operator==(const BlackWhiteOptions& other) const {
-  return (m_savitzkyGolaySmoothingEnabled == other.m_savitzkyGolaySmoothingEnabled)
-         && (m_morphologicalSmoothingEnabled == other.m_morphologicalSmoothingEnabled)
-         && (m_normalizeIllumination == other.m_normalizeIllumination) && (m_values == other.m_values)
-         && (m_lowerBound == other.m_lowerBound) && (m_upperBound == other.m_upperBound)
-         && (m_coloredDimming == other.m_coloredDimming) && (m_binarizationMethod == other.m_binarizationMethod)
-         && (m_colorSegmenterOptions == other.m_colorSegmenterOptions);
-}
+bool BlackWhiteOptions::operator==(const BlackWhiteOptions&) const = default;
 
 bool BlackWhiteOptions::findMethod(const QString& name, BinarizationMethod* out) {
   for (const auto& spec : methods) {
@@ -262,14 +250,6 @@ QDomElement BlackWhiteOptions::ColorSegmenterOptions::toXml(QDomDocument& doc, c
     el.setAttribute("kmeansBlackFixed", "0");
   }
   return el;
-}
-
-bool BlackWhiteOptions::ColorSegmenterOptions::operator==(const BlackWhiteOptions::ColorSegmenterOptions& other) const {
-  return std::tie(enabled, noiseReduction, redThresholdAdjustment, greenThresholdAdjustment, blueThresholdAdjustment,
-                  posterize, kmeans, kmeansColors, kmeansBlackFixed)
-         == std::tie(other.enabled, other.noiseReduction, other.redThresholdAdjustment, other.greenThresholdAdjustment,
-                     other.blueThresholdAdjustment, other.posterize, other.kmeans, other.kmeansColors,
-                     other.kmeansBlackFixed);
 }
 
 }  // namespace output

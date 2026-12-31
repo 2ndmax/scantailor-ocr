@@ -21,12 +21,4 @@ QDomElement OutputProcessingParams::toXml(QDomDocument& doc, const QString& name
   el.setAttribute("blackOnWhiteSetManually", m_blackOnWhiteSetManually ? "1" : "0");
   return el;
 }
-
-bool OutputProcessingParams::operator==(const OutputProcessingParams& other) const {
-  return (m_autoZonesFound == other.m_autoZonesFound) && (m_blackOnWhiteSetManually == other.m_blackOnWhiteSetManually);
-}
-
-bool OutputProcessingParams::operator!=(const OutputProcessingParams& other) const {
-  return !(*this == other);
-}
 }  // namespace output

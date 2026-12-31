@@ -14,23 +14,12 @@ ImageId ImageId::ofImageInFile(const QString& filePath, const int numImagesInFil
   return ImageId(filePath, multiPageBase + zeroBasedIndex);
 }
 
-bool operator==(const ImageId& lhs, const ImageId& rhs) {
-  return ((lhs.page() == rhs.page()) && (lhs.filePath() == rhs.filePath()));
-}
-
-bool operator!=(const ImageId& lhs, const ImageId& rhs) {
-  return !(lhs == rhs);
-}
-
-bool operator<(const ImageId& lhs, const ImageId& rhs) {
+std::strong_ordering ImageId::operator<=>(const ImageId& other) const {
   // REVIEW-NOTE (2026-10): paths are compared case-sensitively, also on Windows -> the same file added via
   // differently cased paths becomes two images. Not fixed because changing comparison and hashing affects
   // existing projects.
-  const int comp = lhs.filePath().compare(rhs.filePath());
-  if (comp < 0) {
-    return true;
-  } else if (comp > 0) {
-    return false;
+  if (const auto cmp = m_filePath.compare(other.m_filePath) <=> 0; cmp != 0) {
+    return cmp;
   }
-  return lhs.page() < rhs.page();
+  return m_page <=> other.m_page;
 }

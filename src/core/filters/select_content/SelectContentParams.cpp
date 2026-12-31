@@ -68,17 +68,6 @@ QDomElement SelectContentParams::toXml(QDomDocument& doc, const QString& name) c
   return el;
 }
 
-bool SelectContentParams::operator==(const SelectContentParams& other) const {
-  return (pageRectSize == other.pageRectSize) && (contentDetectEnabled == other.contentDetectEnabled)
-         && (pageDetectMode == other.pageDetectMode) && (fineTuneCorners == other.fineTuneCorners)
-         && (detectionOptions == other.detectionOptions) && (m_pageDetectionBox == other.m_pageDetectionBox)
-         && (m_pageDetectionTolerance == other.m_pageDetectionTolerance);
-}
-
-bool SelectContentParams::operator!=(const SelectContentParams& other) const {
-  return !(*this == other);
-}
-
 const QSizeF& SelectContentParams::getPageDetectionBox() const {
   return m_pageDetectionBox;
 }

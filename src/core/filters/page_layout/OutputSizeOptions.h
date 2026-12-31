@@ -34,9 +34,7 @@ class OutputSizeOptions {
 
   QDomElement toXml(QDomDocument& doc, const QString& name) const;
 
-  bool operator==(const OutputSizeOptions& other) const;
-
-  bool operator!=(const OutputSizeOptions& other) const;
+  bool operator==(const OutputSizeOptions&) const = default;
 
   /** Nothing to store. */
   bool isDefault() const;

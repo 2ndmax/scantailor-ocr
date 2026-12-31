@@ -41,13 +41,4 @@ QString SplittingOptions::formatSplittingMode(const SplittingMode type) {
   }
   return str;
 }
-
-bool SplittingOptions::operator==(const SplittingOptions& other) const {
-  return (m_isSplitOutput == other.m_isSplitOutput) && (m_splittingMode == other.m_splittingMode)
-         && (m_isOriginalBackgroundEnabled == other.m_isOriginalBackgroundEnabled);
-}
-
-bool SplittingOptions::operator!=(const SplittingOptions& other) const {
-  return !(*this == other);
-}
 }  // namespace output

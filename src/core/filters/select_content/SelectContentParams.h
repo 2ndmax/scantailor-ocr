@@ -29,9 +29,7 @@ class SelectContentParams {
 
   QDomElement toXml(QDomDocument& doc, const QString& name) const;
 
-  bool operator==(const SelectContentParams& other) const;
-
-  bool operator!=(const SelectContentParams& other) const;
+  bool operator==(const SelectContentParams&) const = default;
 
   /** Expected page size in the profile's units for automatic page detection; (0, 0) means unconstrained. */
   const QSizeF& getPageDetectionBox() const;

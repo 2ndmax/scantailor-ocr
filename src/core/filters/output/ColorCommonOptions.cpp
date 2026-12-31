@@ -5,7 +5,6 @@
 
 #include <QDomDocument>
 #include <algorithm>
-#include <tuple>
 
 #include "XmlUnmarshaller.h"
 
@@ -87,17 +86,6 @@ QDomElement ColorCommonOptions::toXml(QDomDocument& doc, const QString& name) co
   return el;
 }
 
-bool ColorCommonOptions::operator==(const ColorCommonOptions& other) const {
-  const auto fields = [](const ColorCommonOptions& o) {
-    return std::tie(o.m_normalizeIllumination, o.m_grayscaleOutput, o.m_fillMargins, o.m_fillOffcut,
-                    o.m_fillOutsidePageBox, o.m_fillingColor, o.m_posterizationOptions, o.m_wienerCoef,
-                    o.m_wienerWindowSize, o.m_subtractBackgroundCoef, o.m_subtractBackgroundRadius,
-                    o.m_subtractBackgroundWhite, o.m_chromaDenoise, o.m_chromaRadius, o.m_chromaGrayLimit, o.m_knnCoef,
-                    o.m_knnRadius, o.m_sharpenCoef, o.m_sharpenRadius);
-  };
-  return fields(*this) == fields(other);
-}
-
 FillingColor ColorCommonOptions::parseFillingColor(const QString& str) {
   if (str == "white") {
     return FILL_WHITE;
@@ -135,12 +123,6 @@ QDomElement ColorCommonOptions::PosterizationOptions::toXml(QDomDocument& doc, c
   el.setAttribute("normalizationEnabled", m_isNormalizationEnabled ? "1" : "0");
   el.setAttribute("forceBlackAndWhite", m_forceBlackAndWhite ? "1" : "0");
   return el;
-}
-
-bool ColorCommonOptions::PosterizationOptions::operator==(const ColorCommonOptions::PosterizationOptions& other) const {
-  return (m_isEnabled == other.m_isEnabled) && (m_level == other.m_level)
-         && (m_isNormalizationEnabled == other.m_isNormalizationEnabled)
-         && (m_forceBlackAndWhite == other.m_forceBlackAndWhite);
 }
 
 }  // namespace output

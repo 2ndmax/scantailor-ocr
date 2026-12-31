@@ -41,9 +41,7 @@ class PhotoAdjustments {
 
   QDomElement toXml(QDomDocument& doc, const QString& name) const;
 
-  bool operator==(const PhotoAdjustments& other) const;
-
-  bool operator!=(const PhotoAdjustments& other) const;
+  bool operator==(const PhotoAdjustments&) const = default;
 
   /** All sliders at zero and "Keep white" off: nothing to store. */
   bool isDefault() const;

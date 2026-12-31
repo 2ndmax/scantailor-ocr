@@ -47,21 +47,3 @@ PageId::SubPage PageId::subPageFromString(const QString& string, bool* ok) {
   }
   return subPage;
 }
-
-bool operator==(const PageId& lhs, const PageId& rhs) {
-  return ((lhs.subPage() == rhs.subPage()) && (lhs.imageId() == rhs.imageId()));
-}
-
-bool operator!=(const PageId& lhs, const PageId& rhs) {
-  return !(lhs == rhs);
-}
-
-bool operator<(const PageId& lhs, const PageId& rhs) {
-  if (lhs.imageId() < rhs.imageId()) {
-    return true;
-  } else if (rhs.imageId() < lhs.imageId()) {
-    return false;
-  } else {
-    return lhs.subPage() < rhs.subPage();
-  }
-}

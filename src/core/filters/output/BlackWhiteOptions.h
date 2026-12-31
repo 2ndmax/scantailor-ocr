@@ -64,9 +64,7 @@ class BlackWhiteOptions {
 
     QDomElement toXml(QDomDocument& doc, const QString& name) const;
 
-    bool operator==(const ColorSegmenterOptions& other) const;
-
-    bool operator!=(const ColorSegmenterOptions& other) const { return !(*this == other); }
+    bool operator==(const ColorSegmenterOptions&) const = default;
   };
 
   BlackWhiteOptions();
@@ -75,9 +73,7 @@ class BlackWhiteOptions {
 
   QDomElement toXml(QDomDocument& doc, const QString& name) const;
 
-  bool operator==(const BlackWhiteOptions& other) const;
-
-  bool operator!=(const BlackWhiteOptions& other) const { return !(*this == other); }
+  bool operator==(const BlackWhiteOptions&) const;
 
   /// What the threshold calculation of a binarization method is given. Each method keeps its own, so
   /// that switching to another method and back loses nothing. Otsu uses no window and no strength.
@@ -86,9 +82,7 @@ class BlackWhiteOptions {
     double coef;
     int windowSize;
 
-    bool operator==(const MethodValues& other) const;
-
-    bool operator!=(const MethodValues& other) const { return !(*this == other); }
+    bool operator==(const MethodValues&) const = default;
   };
 
   static MethodValues defaultValues(BinarizationMethod method);

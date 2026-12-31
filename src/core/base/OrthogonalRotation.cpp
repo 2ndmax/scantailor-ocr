@@ -82,11 +82,3 @@ QDomElement OrthogonalRotation::toXml(QDomDocument& doc, const QString& name) co
   el.setAttribute("degrees", m_degrees);
   return el;
 }
-
-bool OrthogonalRotation::operator==(const OrthogonalRotation& other) const {
-  return m_degrees == other.m_degrees;
-}
-
-bool OrthogonalRotation::operator!=(const OrthogonalRotation& other) const {
-  return !(*this == other);
-}

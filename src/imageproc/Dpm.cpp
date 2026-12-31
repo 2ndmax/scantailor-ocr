@@ -27,7 +27,3 @@ QSize Dpm::toSize() const {
     return QSize(m_xDpm, m_yDpm);
   }
 }
-
-bool Dpm::operator==(const Dpm& other) const {
-  return m_xDpm == other.m_xDpm && m_yDpm == other.m_yDpm;
-}

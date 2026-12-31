@@ -20,7 +20,7 @@ class PdfPageOrder {
     QString key;
     bool checked = true;
 
-    bool operator==(const Item& other) const { return (key == other.key) && (checked == other.checked); }
+    bool operator==(const Item&) const = default;
   };
 
   /**

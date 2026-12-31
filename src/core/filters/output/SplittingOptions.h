@@ -25,9 +25,7 @@ class SplittingOptions {
 
   void setSplittingMode(SplittingMode foregroundType);
 
-  bool operator==(const SplittingOptions& other) const;
-
-  bool operator!=(const SplittingOptions& other) const;
+  bool operator==(const SplittingOptions&) const = default;
 
   bool isOriginalBackgroundEnabled() const;
 

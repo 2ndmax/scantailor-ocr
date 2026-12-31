@@ -44,9 +44,7 @@ class OutputImageCache {
     qint64 size = -1;
     qint64 mtimeMs = -1;
 
-    bool operator==(const FileStamp& other) const {
-      return (path == other.path) && (size == other.size) && (mtimeMs == other.mtimeMs);
-    }
+    bool operator==(const FileStamp&) const = default;
 
     static std::optional<FileStamp> fromPath(const QString& filePath) {
       const QFileInfo info(filePath);

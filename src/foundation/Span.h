@@ -42,9 +42,7 @@ class Span {
 
   double center() const { return 0.5 * (m_begin + m_end); }
 
-  bool operator==(const Span& other) const { return m_begin == other.m_begin && m_end == other.m_end; }
-
-  bool operator!=(const Span& other) const { return m_begin != other.m_begin || m_end != other.m_end; }
+  bool operator==(const Span&) const = default;
 
   Span& operator+=(int offset) {
     m_begin += offset;

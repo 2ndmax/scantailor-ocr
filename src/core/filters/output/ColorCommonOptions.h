@@ -23,9 +23,7 @@ class ColorCommonOptions {
 
     QDomElement toXml(QDomDocument& doc, const QString& name) const;
 
-    bool operator==(const PosterizationOptions& other) const;
-
-    bool operator!=(const PosterizationOptions& other) const { return !(*this == other); }
+    bool operator==(const PosterizationOptions&) const = default;
 
     bool isEnabled() const { return m_isEnabled; }
     void setEnabled(bool enabled) { m_isEnabled = enabled; }
@@ -101,9 +99,7 @@ class ColorCommonOptions {
   FillingColor getFillingColor() const { return m_fillingColor; }
   void setFillingColor(FillingColor fillingColor) { m_fillingColor = fillingColor; }
 
-  bool operator==(const ColorCommonOptions& other) const;
-
-  bool operator!=(const ColorCommonOptions& other) const { return !(*this == other); }
+  bool operator==(const ColorCommonOptions&) const = default;
 
   const PosterizationOptions& getPosterizationOptions() const { return m_posterizationOptions; }
   void setPosterizationOptions(const PosterizationOptions& options) { m_posterizationOptions = options; }

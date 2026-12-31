@@ -19,9 +19,7 @@ class PictureShapeOptions {
 
   QDomElement toXml(QDomDocument& doc, const QString& name) const;
 
-  bool operator==(const PictureShapeOptions& other) const;
-
-  bool operator!=(const PictureShapeOptions& other) const;
+  bool operator==(const PictureShapeOptions&) const = default;
 
   PictureShape getPictureShape() const;
 
