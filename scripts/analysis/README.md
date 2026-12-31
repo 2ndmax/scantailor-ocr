@@ -468,6 +468,30 @@ Reads the output of the runs (all that exist) and writes the distinct findings t
 by tool, file and line). The [review catalog](reviewed-findings.md) records false positives
 and accepted findings. Filter the CSV by `Status` to see which entries need review.
 
+All open rows keep `Status=Review`. The Markdown summary breaks down open
+findings in `src/` by the same four values as the CSV column `ReviewKind`.
+
+| ReviewKind | What to check |
+|---|---|
+| New | No unique catalog match. Inspect the finding, including any ambiguous matches or file renames. |
+| Changed | A decision exists at this location. Check the named source or dependency, the diagnostic, caller path, reporting log or configuration against that decision. |
+| Moved | The same diagnostic may have moved to another line in this file. Compare the old and new locations before updating the catalog. |
+| Incomplete | A required log, clean revision or Git history is missing or could not be verified. Restore the evidence or rerun the affected analysis. |
+
+For example, a run with only MSVC 01 can leave a decision requiring 01, 05
+and 06 incomplete. `ReviewReason` lists all missing logs. The file tables
+show the reason for reopening and the earlier decision. In the CSV, use
+`PreviousReviewId`, `PreviousDecision`, `PreviousSite` and `PreviousReason`
+for that history. The original `ReviewId`, `ReviewedOn` and `Reason` fields
+remain reserved for decisions that still apply.
+
+A move requires a single matching catalog site and a single destination
+with the same tool, check and file. Every occurrence must match the recorded
+messages, logs and caller restrictions. The original line must be absent
+from the findings for that check. A possible move never closes a finding.
+If the catalog is unavailable, the merger has no history and shows open
+findings as New.
+
 For GCC `-Wnull-dereference`, the Markdown report and the CSV `Callers` column
 show inlined locations from the immediate caller outwards. A `>` separates
 frames and a `|` separates distinct paths in the CSV. For a decision scoped
