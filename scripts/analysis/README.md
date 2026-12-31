@@ -2,10 +2,10 @@
 
 Start the Windows menu from the repository root with `.\scripts\analysis\run.ps1`.
 It shows each tool's readiness, the last log time and the options for individual runs.
-Runs 12–17 start in PowerShell and build inside Ubuntu 26.04 on WSL.
+Runs 11–16 start in PowerShell and build inside Ubuntu 26.04 on WSL.
 
-* Choose a number or a list such as `02,09,14,15`.
-* `W` runs ready Windows static checks (01–07), `L` runs ready WSL checks (12–17),
+* Choose a number or a list such as `02,08,14,15`.
+* `W` runs ready Windows static checks (01–06), `L` runs ready WSL checks (11–16),
   `M` merges existing results and `Q` quits.
 * For a list or a menu group, choose the clang-tidy and Clazy checks, fuzz targets
   and minutes per target, and Valgrind mode for the selected runs up front.
@@ -13,7 +13,7 @@ Runs 12–17 start in PowerShell and build inside Ubuntu 26.04 on WSL.
   all runs. Pressing `Q` during selection or declining the plan cancels the entire
   batch before the first run. See [Console output](#console-output) for progress and exit codes.
 * For automation use script names without the extension with `-Run`. The `-Group` values
-  are `windows-static`, `windows-runtime` (08–11), `windows`, `wsl` and `all`. A named
+  are `windows-static` (01–06), `windows-runtime` (07–10), `windows`, `wsl` (11–16) and `all`. A named
   group selects all its entries, including ones whose prerequisites are missing.
   Use `-Yes` to accept defaults without prompts.
 
@@ -32,47 +32,46 @@ a project and a fresh run directory and is independent of the menu.
 | Run | Script | What it does | Build folder | Output in `results\` |
 |---|---|---|---|---|
 | – | `run.ps1` | menu, groups and individual runs | – | – |
-| 01 | `windows\msvc-analyze.ps1` | MSVC, C++17, `/W4 /analyze`, full build incl. tests and tools | `build-analysis` | `01-msvc-analyze.log`, `01-msvc-analyze-sarif\` |
+| 01 | `windows\msvc-analyze.ps1` | MSVC, C++20, `/W4 /analyze`, full build incl. tests and tools | `build-analysis` | `01-msvc-analyze.log`, `01-msvc-analyze-sarif\` |
 | 02 | `windows\clang-tidy.ps1` | clang-tidy with `.clang-tidy` | uses `build-analysis` | `02-clang-tidy.log`, `02-clang-tidy-fixes\*.yaml` |
 | 03 | `windows\cppcheck.ps1` | cppcheck: error, warning, performance, portability | uses `build-analysis` | `03-cppcheck.xml`, `03-cppcheck.log` |
 | 04 | `windows\edg.ps1` | the EDG C++ front end (`scripts\setup\tasks\edg.ps1`) | uses `build-analysis` | `04-edg.log` |
-| 05 | `windows\msvc-cxx20.ps1` | MSVC, `/W4`, **C++20** instead of C++17 | `build-cxx20` | `05-msvc-cxx20.log` |
-| 06 | `windows\msvc-zc-preprocessor.ps1` | MSVC, `/W4`, **`/Zc:preprocessor`** | `build-zc-preprocessor` | `06-msvc-zc-preprocessor.log` |
-| 07 | `windows\clang-cl.ps1` | **clang-cl** instead of cl.exe, `/W4` | `build-clang-cl` | `07-clang-cl.log` |
-| 08 | `windows\sanitizers.ps1` | clang-cl with **UBSan + ASan**; runs tests and dev tools | `build-ubsan` | `08-ubsan-build.log`, `08-ubsan-tests.log`, `08-ubsan-tools.log` |
-| 09 | `windows\fuzz.ps1` | MSVC with **libFuzzer + ASan**; runs the fuzz targets of `src/fuzz` | `build-fuzz` | `09-fuzz.log`, `09-fuzz-build.log`, `09-fuzz\<target>\` |
-| 10 | `windows\appverifier.ps1` | the tests under **Application Verifier** (administrator) | `build-appverif` | `10-appverif-tests.log`, `10-appverif\<program>.xml` |
-| 11 | `windows\mcp.ps1` | Python MCP server checks | – | `11-mcp.log` |
-| 12 | `wsl\gcc.ps1` | **GCC** in WSL: strict warnings, optional `-fanalyzer`, **UBSan + ASan** + `_GLIBCXX_ASSERTIONS`; runs tests | `~/scantailor-ocr-build/gcc-*` | `12-gcc-warnings.log`, `12-gcc-analyzer.log`, `12-gcc-sanitizers-build.log`, `12-gcc-tests.log` |
+| 05 | `windows\msvc-zc-preprocessor.ps1` | MSVC, `/W4`, **`/Zc:preprocessor`** | `build-zc-preprocessor` | `05-msvc-zc-preprocessor.log` |
+| 06 | `windows\clang-cl.ps1` | **clang-cl** instead of cl.exe, `/W4` | `build-clang-cl` | `06-clang-cl.log` |
+| 07 | `windows\sanitizers.ps1` | clang-cl with **UBSan + ASan**; runs tests and dev tools | `build-ubsan` | `07-ubsan-build.log`, `07-ubsan-tests.log`, `07-ubsan-tools.log` |
+| 08 | `windows\fuzz.ps1` | MSVC with **libFuzzer + ASan**; runs the fuzz targets of `src/fuzz` | `build-fuzz` | `08-fuzz.log`, `08-fuzz-build.log`, `08-fuzz\<target>\` |
+| 09 | `windows\appverifier.ps1` | the tests under **Application Verifier** (administrator) | `build-appverif` | `09-appverif-tests.log`, `09-appverif\<program>.xml` |
+| 10 | `windows\mcp.ps1` | Python MCP server checks | – | `10-mcp.log` |
+| 11 | `wsl\gcc.ps1` | **GCC** in WSL: strict warnings, optional `-fanalyzer`, **UBSan + ASan** + `_GLIBCXX_ASSERTIONS`; runs tests | `~/scantailor-ocr-build/gcc-*` | `11-gcc-warnings.log`, `11-gcc-analyzer.log`, `11-gcc-sanitizers-build.log`, `11-gcc-tests.log` |
+| 12 | `wsl\assertions.ps1` | GCC, optimized build with C/C++ assertions, all tests | `~/scantailor-ocr-build/gcc-assertions` | `12-assertions-build.log`, `12-assertions-tests.log` |
 | 13 | `wsl\tsan.ps1` | **ThreadSanitizer (TSan)** in WSL: data races & deadlocks across all tests | `~/scantailor-ocr-build/gcc-tsan` | `13-tsan-build.log`, `13-tsan-tests.log` |
 | 14 | `wsl\clazy.ps1` | **Clazy** in WSL: [Qt 6 check profiles](#14--clazy) | `~/scantailor-ocr-build/clazy` | `14-clazy.log` |
 | 15 | `wsl\valgrind.ps1` | **Valgrind Memcheck** in WSL: uninitialized reads & memory leaks on headless tests | `~/scantailor-ocr-build/gcc-valgrind` | `15-valgrind-build.log`, `15-valgrind-tests.log`, `15-valgrind\*.xml` |
 | 16 | `wsl\coverage.ps1` | Clang/LLVM coverage in WSL | `~/scantailor-ocr-build/clang-coverage` | `16-coverage-build.log`, `16-coverage-tests.log`, `16-coverage.log`, `16-coverage-html\index.html` |
-| 17 | `wsl\assertions.ps1` | GCC, optimized build with C/C++ assertions, all tests | `~/scantailor-ocr-build/gcc-assertions` | `17-assertions-build.log`, `17-assertions-tests.log` |
 | M | `support\merge-findings.ps1` (via `run.ps1`) | merges the findings of all runs | – | `findings.csv`, `findings.md` |
 
-Order: 02, 03 and 04 need the build folder of 01. 05 to 17 are independent of each other
+Order: 02, 03 and 04 need the build folder of 01. 05 to 16 are independent of each other
 and of 01. Use `M` after the checks to merge available results.
 
 ## Requirements
 
-For Windows C++ runs (01–10), use `.\scripts\setup\setup.ps1 -Target windows`
-for Visual Studio, its C++ tools and vcpkg, then `-Target analysis` for additional
-tools. The launcher checks readiness. The merge script only reads existing results.
+For Windows C++ runs (01–09), use `.\scripts\setup\setup.ps1 -Group windows`
+for Visual Studio, its C++ tools and vcpkg, then `-Group analysis` for additional
+tools (`-Status` shows readiness across all runs). The launcher checks readiness.
+The merge script only reads existing results.
 
-| Run | Needs in addition | Set up by `analysis.ps1` |
+| Run | Needs in addition | Set up by `setup.ps1` |
 |---|---|---|
-| 03 | cppcheck (on `PATH`, in `C:\Program Files\Cppcheck`, or `-Cppcheck <exe>`) | step 2, with winget |
-| 04 | EDG and the Visual Studio component ".NET Framework 4.8.1 SDK" | step 1; step 3 starts `tasks\edg.ps1` ([below](#setting-up-edg-for-run-04)) |
-| 07 | the Visual Studio component "C++ Clang Compiler for Windows" | step 1 |
-| 08 | the Visual Studio components "C++ Clang Compiler for Windows" and "C++ AddressSanitizer" (it brings `stl_asan.lib`, which the MSVC standard library links under ASan) | step 1 |
-| 09 | the Visual Studio component "C++ AddressSanitizer" (it brings libFuzzer and ASan of MSVC); no Clang compiler | step 1 |
-| 10 | Application Verifier (comes with Windows 11), the debugger `cdb.exe` of the "Debugging Tools for Windows", administrator rights | step 5 opens the setup of the Windows SDK, where "Debugging Tools for Windows" is ticked by hand (the Visual Studio Installer cannot add it) |
-| 11 | CLI executable and the Python environment in `tools\mcp\.venv` | `setup.ps1 -Target mcp` |
-| 12–13 | Ubuntu 26.04, GCC and build dependencies | step 4 opens WSL setup |
-| 14–15 | Clazy and Valgrind | WSL setup step 4 |
-| 16 | Clang, compiler-rt, llvm-profdata and llvm-cov | WSL setup step 5 |
-| 17 | Ubuntu 26.04, GCC and build dependencies | WSL setup step 3 |
+| 03 | cppcheck (on `PATH`, in `C:\Program Files\Cppcheck`, or `-Cppcheck <exe>`) | `06 cppcheck` (winget) |
+| 04 | EDG and the Visual Studio component ".NET Framework 4.8.1 SDK" | `05 vs-analysis`, then `07 edg` ([below](#setting-up-edg-for-run-04)) |
+| 06 | the Visual Studio component "C++ Clang Compiler for Windows" | `05 vs-analysis` |
+| 07 | the Visual Studio components "C++ Clang Compiler for Windows" and "C++ AddressSanitizer" (it brings `stl_asan.lib`, which the MSVC standard library links under ASan) | `05 vs-analysis` |
+| 08 | the Visual Studio component "C++ AddressSanitizer" (it brings libFuzzer and ASan of MSVC); no Clang compiler | `05 vs-analysis` |
+| 09 | Application Verifier (comes with Windows 11), the debugger `cdb.exe` of the "Debugging Tools for Windows", administrator rights | `08 cdb` opens the Windows SDK setup, where "Debugging Tools for Windows" is ticked by hand (the Visual Studio Installer cannot add it) |
+| 10 | CLI executable and the Python environment in `tools\mcp\.venv` | `-Group mcp` (`15 uv`, `19 mcp-server`) |
+| 11–13 | Ubuntu 26.04, GCC and build dependencies | `09 wsl`, `10 ubuntu`, `11 wsl-build` |
+| 14–15 | Clazy and Valgrind | `12 wsl-analysis` |
+| 16 | Clang, compiler-rt, llvm-profdata and llvm-cov | `13 wsl-coverage` |
 
 ## Running and build folders
 
@@ -108,22 +107,22 @@ a fresh build, `-Yes` only permits removal of an existing CMake build directory 
 `build-*` directly under the repository root. WSL builds use subdirectories of
 `~/scantailor-ocr-build` in Linux. Rebuilding can replace these directories.
 
-The launcher forwards `-SkipBuild` to 08, 10, 12, 13, 15, 16 and 17. To reuse a fuzz
-build, pass `-SkipBuild` directly to `windows\fuzz.ps1`. Run 09 otherwise builds
+The launcher forwards `-SkipBuild` to 07, 09, 11, 12, 13, 15 and 16. To reuse a fuzz
+build, pass `-SkipBuild` directly to `windows\fuzz.ps1`. Run 08 otherwise builds
 incrementally and uses embedded MSVC debug information for RelWithDebInfo. If the
 toolchain changes (for example after a Visual Studio or vcpkg update) and the
 cached configuration becomes incompatible, reconfigure `build-fuzz` (or use a
 fresh `-BuildDir`).
 
 Keep build folders on a short path: with MSVC, the generated Qt files exceed the Windows
-limit of 260 characters in deep folders (errors C1083, C1258). Runs 12–17 build in the Linux file
+limit of 260 characters in deep folders (errors C1083, C1258). Runs 11–16 build in the Linux file
 system of WSL instead, which is much faster there than a folder on the Windows drives.
 
 ## The runs
 
 ### 01 – MSVC code analysis
 
-A full MSVC build (C++17, `/W4`) with the compiler's static code analysis
+A full MSVC build (C++20, `/W4`) with the compiler's static code analysis
 (`ENABLE_CODE_ANALYSIS=ON`, `/analyze`), including the tests and the dev tools. The analysis
 results are also written as SARIF files, one per source file. Its build folder
 `build-analysis` is used by 02, 03 and 04.
@@ -163,7 +162,7 @@ compiler, without generating code. It has to be set up once, see below; then:
     powershell -ExecutionPolicy Bypass -File scripts\analysis\windows\edg.ps1
 
 The include paths and macros are those of `build-analysis`. The project's MSVC switches are
-emulated (`/std:c++17`, `/permissive-`, `/Zc:__cplusplus`, the version of `cl.exe`): the headers
+emulated (`/std:c++20`, `/permissive-`, `/Zc:__cplusplus`, the version of `cl.exe`): the headers
 of the MSVC standard library and of Windows use Microsoft extensions such as `__int64`, and EDG's
 strict standard mode (`--strict`) can't be combined with the emulation. `-Files <regex>` checks
 only some files, `-Suppress <numbers>` hides diagnostics, `-Remarks` adds EDG's remarks.
@@ -174,7 +173,7 @@ What to expect in the output:
   `__pragma(warning(...))`, and EDG doesn't know MSVC's `warning` pragma. Harmless and hidden
   by default (`-Suppress` defaults to 161; `-Suppress @()` shows it).
 - **#2422 in `QtCore\qrunnable.h`** (`constexpr QRunnable() noexcept = default` in a class with
-  virtual functions): EDG rejects this in C++17, MSVC accepts it. It is a finding in Qt; it makes
+  virtual functions): EDG rejects this while MSVC accepts it. It is a finding in Qt; it makes
   the files that include the header fail (Ninja exit code 2), but EDG checks them to the end.
   Run 04 keeps the Ninja code in the log and returns success only for this known failure
   when the entire selection was checked. It verifies the source list, the failed jobs and
@@ -188,29 +187,22 @@ What to expect in the output:
 
 Needed once, and again for a newer EDG:
 
-    powershell -ExecutionPolicy Bypass -File scripts\setup\tasks\edg.ps1
+    powershell -ExecutionPolicy Bypass -File scripts\setup\setup.ps1 -Run edg
 
 It checks the requirements (among them Python 3.6 or later; the one vcpkg downloads is enough),
 clones EDG and [Berkeley SoftFloat 3](https://github.com/ucb-bar/berkeley-softfloat-3), which
 EDG needs on Windows for its floating-point arithmetic, builds both, sets `EDG_ROOT` for your
-user account and checks the result. The steps are described at
-the top of the script. Without `EDG_ROOT`, `windows\edg.ps1` takes `-EdgDir <folder>`.
+user account and checks the result in strict C++20 mode. Without `EDG_ROOT`, `windows\edg.ps1`
+takes `-EdgDir <folder>`.
 
-### 05 – MSVC with C++20
+### 05 – MSVC with the conforming preprocessor
 
-A full MSVC build with `/W4` and C++20 instead of C++17, without `/analyze`, so its warnings can
-be compared with the C4xxx warnings of 01. As the project sets `CMAKE_CXX_STANDARD 17` as a
-normal variable, C++20 is switched on through `support\std-cxx20.cmake`.
-
-    powershell -ExecutionPolicy Bypass -File scripts\analysis\windows\msvc-cxx20.ps1
-
-### 06 – MSVC with the conforming preprocessor
-
-Like 05, but C++17 with the standard-conforming preprocessor `/Zc:preprocessor`.
+A full MSVC build with `/W4` and the standard-conforming preprocessor `/Zc:preprocessor`, without
+`/analyze`, so its warnings can be compared with the C4xxx warnings of 01.
 
     powershell -ExecutionPolicy Bypass -File scripts\analysis\windows\msvc-zc-preprocessor.ps1
 
-### 07 – clang-cl
+### 06 – clang-cl
 
 A full build with clang-cl instead of `cl.exe`, at the same warning level (`/W4`, which is
 `-Wall -Wextra` in clang-cl). clang-cl uses the MSVC ABI, so the vcpkg libraries are used
@@ -218,7 +210,7 @@ unchanged.
 
     powershell -ExecutionPolicy Bypass -File scripts\analysis\windows\clang-cl.ps1
 
-### 08 – Sanitizers
+### 07 – Sanitizers
 
 A clang-cl build with UndefinedBehaviorSanitizer and AddressSanitizer, which then runs
 `foundation_tests`, `math_tests`, `imageproc_tests`, `core_tests` and `qt_tests`
@@ -248,7 +240,7 @@ Two kinds of reports are known to be harmless; the code is not changed for them:
   base fails (the reported address is odd). Its `operator()` only returns the member-function
   pointer it is given and never reads `*this`, so nothing invalid is accessed.
 
-### 09 – Fuzzing
+### 08 – Fuzzing
 
 Builds the fuzz targets of `src/fuzz` (`-DBUILD_FUZZERS=ON`: all of the project's code with
 AddressSanitizer and the coverage instrumentation of libFuzzer, without the program and the
@@ -291,15 +283,15 @@ each):
 The next run reuses inputs from the previous corpus. Compare `ft` (libFuzzer features)
 and the number of new findings in the summaries to decide which targets to run longer.
 
-Per target, `results\09-fuzz\<target>\` holds `corpus\` (the inputs found so far; the next run
+Per target, `results\08-fuzz\<target>\` holds `corpus\` (the inputs found so far; the next run
 continues from them), `findings\` (the inputs that made the target fail: `crash-*`, `oom-*`,
-`timeout-*`) and `fuzz.log` (the output of the last run). `09-fuzz.log` has a summary per
+`timeout-*`) and `fuzz.log` (the output of the last run). `08-fuzz.log` has a summary per
 target. The script replays saved findings so that the merge step can include the
 reports. A timeout or memory limit can depend on the machine. Check a finding before
 removing its input. To reproduce one from the repository root, replace the example
 filename with the actual saved name.
 
-    build-fuzz\fuzz_image_loader.exe -rss_limit_mb=2048 scripts\analysis\results\09-fuzz\fuzz_image_loader\findings\oom-...
+    build-fuzz\fuzz_image_loader.exe -rss_limit_mb=2048 scripts\analysis\results\08-fuzz\fuzz_image_loader\findings\oom-...
 
 Limits: an input that takes longer than 20 seconds or more memory than `-RssLimitMb` (default
 2048 MB) counts as a finding. The image targets skip pages over 16 megapixels: a few bytes can
@@ -307,13 +299,13 @@ claim an image up to the size limit of the program, whose decoding takes gigabyt
 are covered by the tests of the size limit. Qt and the vcpkg libraries are DLLs and not
 instrumented: the fuzzer sees no coverage inside them and ASan checks no accesses there.
 
-### 10 – Application Verifier
+### 09 – Application Verifier
 
 A full MSVC build (RelWithDebInfo, in `build-appverif`), then `foundation_tests`, `math_tests`,
 `imageproc_tests`, `core_tests` and `qt_tests` (`dewarping_tests` and `cli_*` are not run)
 run under the debugger `cdb` with the "Basics" checks of Application Verifier: full page heap,
 handles, locks and SRW locks, memory, TLS, exceptions, thread pool, and leaks when a DLL is
-unloaded. Unlike the sanitizers of run 08, they also check the DLLs not built here (Qt,
+unloaded. Unlike the sanitizers of run 07, they also check the DLLs not built here (Qt,
 Tesseract, Leptonica, libtiff ...), and they find misused handles and locks, which ASan does
 not. Application Verifier and ASan exclude each other, hence the normal MSVC build.
 
@@ -327,10 +319,10 @@ anything. The tests take much longer than without the checks (full page heap).
 A verifier stop is written to the log with its stack (`# VERIFIER BREAK`), and the program goes
 on; any other stop of the debugger (a crash, an unhandled exception) is written with its stack
 (`# DEBUGGER STOP`) and ends the program. The binary logs of Application Verifier are exported
-to `results\10-appverif\<program>.xml`. `-Images` also runs `binarization_compare` and
-`color_detect` on real scans (`10-appverif-tools.log`; the other dev tools are not run).
+to `results\09-appverif\<program>.xml`. `-Images` also runs `binarization_compare` and
+`color_detect` on real scans (`09-appverif-tools.log`; the other dev tools are not run).
 `-LowResource` adds fault injection for the tests of the command line tool in `core_tests`
-(`10-appverif-lowres.log`): 2 % of the heap allocations and file operations fail at random, so
+(`09-appverif-lowres.log`): 2 % of the heap allocations and file operations fail at random, so
 failed tests are expected there and differ between runs; the findings are the verifier stops and
 crashes. The stacks of Windows' own DLLs come from Microsoft's symbol server (cached in
 `build-appverif\symbols`), unless `_NT_SYMBOL_PATH` is set. A program that timed out or ended
@@ -338,14 +330,14 @@ with an exit code other than 0 is named by the merge step under "Timed out or fa
 as it may hold a finding without a verifier stop. The `# End:` line is written once, when the
 whole run has finished; without it, the merge step shows the log as not finished.
 
-### 11 – MCP server
+### 10 – MCP server
 
 Checks the Python server with Ruff, mypy when installed and pytest against the CLI.
 With pytest-cov installed the log also includes missing lines. Use
 `.\scripts\analysis\windows\mcp.ps1 -Cli D:\build\scantailor-ocr-cli.exe` to select
 a particular executable. See the [server guide](../../tools/mcp/README.md).
 
-### 12 – GCC in WSL
+### 11 – GCC in WSL
 
 By default, builds the project twice with GCC in WSL (Ubuntu 26.04), from the sources in this repository:
 
@@ -364,14 +356,21 @@ then reports the abort with a stack trace.
     powershell -ExecutionPolicy Bypass -File scripts\analysis\wsl\gcc.ps1
 
 Add `-WithAnalyzer` directly to `wsl\gcc.ps1` for a separate, single-job `-fanalyzer`
-build without tests in `gcc-analyzer`. It writes `12-gcc-analyzer.log`.
+build without tests in `gcc-analyzer`. It writes `11-gcc-analyzer.log`.
 
 The builds go to `~/scantailor-ocr-build/gcc-warnings` and `gcc-sanitizers` in WSL and are
 deleted first when left from an earlier run; `-SkipBuild` reuses the second one and only runs
 the tests. The script limits parallel compilation according to the memory available to WSL.
-Set up with `scripts\setup\tasks\wsl.ps1` (WSL, Ubuntu, the packages of
+Set up with `scripts\setup\setup.ps1 -Group wsl` (WSL, Ubuntu, the packages of
 `scripts\setup\support\ubuntu-packages.txt`). If Windows itself runs in a virtual machine, its
 host must allow nested virtualization for WSL 2.
+
+### 12 – Assertions
+
+Run `.\scripts\analysis\run.ps1 -Run assertions -Yes` to rebuild `gcc-assertions` from
+scratch and run all CTest tests with the [Linux CI assertion settings](../../TESTING.md#testing-with-assertions).
+Use `-SkipBuild` only to repeat tests on the existing binaries. Source changes require a rebuild.
+The test log contains the full CTest output. Merging extracts failed assertions with their source locations.
 
 ### 13 – ThreadSanitizer
 
@@ -379,7 +378,7 @@ Runs the GCC ThreadSanitizer build through CTest to find data races and lock-ord
 problems. Inspect `13-tsan-tests.log` for the thread stacks.
 
 The TSan report count and the CTest result measure different things. One test can produce
-many reports. Runs 12, 13, 16 and 17 show the CTest total, passed, failed and skipped counts
+many reports. Runs 11, 12, 13 and 16 show the CTest total, passed, failed and skipped counts
 and the native exit code. The runner classifies code 8 as failed tests only when CTest also
 reported how many tests failed. Without that summary, check the log for an execution error.
 
@@ -453,13 +452,6 @@ regions, functions, lines and, when available, branches. Running `wsl\coverage.p
 directly prints the table at the end of that run. The merged Markdown report includes
 a coverage summary.
 
-### 17 – Assertions
-
-Run `.\scripts\analysis\run.ps1 -Run assertions -Yes` to rebuild `gcc-assertions` from
-scratch and run all CTest tests with the [Linux CI assertion settings](../../TESTING.md#testing-with-assertions).
-Use `-SkipBuild` only to repeat tests on the existing binaries. Source changes require a rebuild.
-The test log contains the full CTest output. Merging extracts failed assertions with their source locations.
-
 ### M – Merging the results
 
 Started via `M` in the menu or `-Merge` on `run.ps1` (implemented in `support\merge-findings.ps1`).
@@ -478,8 +470,8 @@ findings in `src/` by the same four values as the CSV column `ReviewKind`.
 | Moved | The same diagnostic may have moved to another line in this file. Compare the old and new locations before updating the catalog. |
 | Incomplete | A required log, clean revision or Git history is missing or could not be verified. Restore the evidence or rerun the affected analysis. |
 
-For example, a run with only MSVC 01 can leave a decision requiring 01, 05
-and 06 incomplete. `ReviewReason` lists all missing logs. The file tables
+For example, a run with only MSVC 01 can leave a decision requiring 01 and 05
+incomplete. `ReviewReason` lists all missing logs. The file tables
 show the reason for reopening and the earlier decision. In the CSV, use
 `PreviousReviewId`, `PreviousDecision`, `PreviousSite` and `PreviousReason`
 for that history. The original `ReviewId`, `ReviewedOn` and `Reason` fields

@@ -1,6 +1,6 @@
 # Building ScanTailor OCR
 
-All platforms require Qt 6.8 or later, CMake 3.24 or later and a C++17 compiler.
+All platforms require Qt 6.8 or later, CMake 3.24 or later and a C++20 compiler.
 
 ## Windows, step by step
 
@@ -23,27 +23,27 @@ or by downloading the ZIP of this repository ("Code" → "Download ZIP") and unp
 PowerShell window and run:
 
 ```
-powershell -ExecutionPolicy Bypass -File D:\scantailor-ocr\scripts\setup\tasks\windows.ps1
+powershell -ExecutionPolicy Bypass -File D:\scantailor-ocr\scripts\setup\setup.ps1
 ```
 
-It offers five steps in a menu; each can be run on its own, 0 runs all of them in order:
+In the flat menu, choose `W` (or run `setup.ps1 -Group windows`) to run the pending Windows build
+steps (`01`–`04`) in order, or run individual steps by number or name:
 
-1. Visual Studio (step 2 below): checks for the C++ components; installs Visual Studio
-   Community or the Build Tools with winget when it is missing, or adds missing components with
-   the Visual Studio Installer, both into their standard folder on drive C: (the Build Tools
-   about 4 GB, Community about 10 GB).
-2. Git and the GitHub CLI: installs them with winget when they are missing. Not needed for the
-   build, but with Git step 3 gets vcpkg with its history, so it can be updated later.
-3. vcpkg (steps 3 and 4): asks for the vcpkg folder (suggesting `D:\vcpkg` when drive D:
-   exists), gets vcpkg and installs the packages.
-4. `VCPKG_ROOT` (step 5): sets the variable for your user account.
-5. Build (steps 6 and 7): configures and builds; then offers to download the OCR languages German
-   and English and to run the tests.
+1. `01 vs` (step 2 below): checks for the C++ components; installs Visual Studio Community or
+   the Build Tools with winget when it is missing, or adds missing components with the Visual
+   Studio Installer, both into their standard folder on drive C: (the Build Tools about 4 GB,
+   Community about 10 GB).
+2. `02 git`: installs Git and the GitHub CLI with winget when they are missing. Not needed for
+   the build, but with Git step `03` gets vcpkg with its history, so it can be updated later.
+3. `03 vcpkg` (steps 3–5): asks for the vcpkg folder (suggesting `D:\vcpkg` when drive D:
+   exists), gets vcpkg, installs the packages, and sets `VCPKG_ROOT` for your user account.
+4. `04 build` (steps 6 and 7): configures and builds; then offers to download the OCR languages
+   German and English and to run the tests.
 
 Each step skips what is already there, and asks before installing anything; it warns when the
-drive has too little free space. The output also goes to `scripts\setup\logs\01-setup-windows.log`,
-the one of the run before to `01-setup-windows.previous.log`. The steps below describe the same
-by hand.
+drive has too little free space. Logs go to `scripts\setup\logs\` (e.g. `01-vs.log` through
+`04-build.log`, with the previous log kept as `*.previous.log`). The steps below describe the
+same by hand.
 
 **2. Install Visual Studio Community** (the free edition):
 <https://visualstudio.microsoft.com/vs/community/>
@@ -183,7 +183,7 @@ way.
 
 For an AppImage, also install the tools in
 [ubuntu-appimage-packages.txt](scripts/setup/support/ubuntu-appimage-packages.txt).
-WSL setup step 3 installs both package lists. The
+WSL setup step `11` (`wsl-build`) installs both package lists. The
 [release workflow](.github/workflows/release.yml) downloads linuxdeploy and its Qt plugin,
 uses `rsvg-convert` to create the application icon and bundles the Qt SVG plugins.
 To test the package without FUSE, run it with `--appimage-extract` in an empty directory,
@@ -285,13 +285,13 @@ A step describes what the window shows as data (e.g. `TaskResult`, `ThumbnailDat
 None of this is needed for a normal build. The numbered scripts in `scripts\analysis` check the
 code on Windows with several compilers and analysis tools, sanitizers, fuzzing, GCC in WSL and
 Application Verifier, and write their findings to `scripts\analysis\results`.
-`scripts\setup\tasks\analysis.ps1` shows for every run whether its tools are there and
-installs the missing ones. An overview of all scripts is in [scripts/README.md](scripts/README.md);
-what each run does and needs is described in
+`scripts\setup\setup.ps1` (`S` / `-Status`) shows for every run whether its tools are there and
+installs the missing ones (`-Group analysis`, `-Run edg`, `-Group wsl`). An overview of all
+scripts is in [scripts/README.md](scripts/README.md); what each run does and needs is described in
 [scripts/analysis/README.md](scripts/analysis/README.md). Overviews of the code, a graph made
 with graphify, diagrams made with clang-uml and the targets of the build drawn by
 `cmake --graphviz`, are made by the scripts in `scripts\overview`
-(set up by `scripts\setup\tasks\overview.ps1`); see
+(set up by `scripts\setup\setup.ps1 -Group overview`); see
 [scripts/overview/README.md](scripts/overview/README.md).
 
 The code formatting is checked on GitHub for every push, with clang-format 22.1.3 and the

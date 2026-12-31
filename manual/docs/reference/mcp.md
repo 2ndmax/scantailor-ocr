@@ -57,11 +57,12 @@ the desktop application.
     From the repository root in PowerShell, run
 
     ```powershell
-    .\scripts\setup\setup.ps1 -Target mcp
+    .\scripts\setup\setup.ps1 -Group mcp
     ```
 
-    Steps 1–4 check the CLI, set up uv and install the server. Choose steps 5–7
-    for Claude Code, Claude Desktop or Antigravity. Step 9 shows the current status.
+    Step `15 uv` sets up uv and its folders, step `19 mcp-server` checks the CLI and
+    installs the server, and step `20 mcp-clients` configures Claude Code, Claude
+    Desktop or Antigravity. Pass `-Status` (or press `S` in the menu) to check status.
 
 === "Other clients"
 

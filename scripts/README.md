@@ -10,31 +10,34 @@ PowerShell 7. If script execution is restricted, start a menu with
 | `.\scripts\analysis\run.ps1` | Run [Windows and WSL checks](analysis/README.md) and merge findings | `analysis\results\` |
 | `.\scripts\overview\run.ps1` | Generate [code, class and build graphs](overview/README.md) | `overview\results\` and `graphify-out\` at the repository root |
 
-The menus show the available choices indented below each entry. Numbers are local to
-each menu. For example, setup 05 installs the overview tools, while analysis 05 builds
-with C++20. Numbered logs use the number from the menu that launched the task.
+The menus show available options indented below each entry. Numbers are local to
+each menu. For example, setup `05` installs the Visual Studio analysis components, while
+analysis `05` builds with `/Zc:preprocessor`. Numbered logs use the number from the menu
+that launched the task.
 
 ## Setup
 
-Start `scripts\setup\setup.ps1` for the central menu and status overview across all areas (or pass
-`-Target windows|analysis|edg|wsl|overview|mcp` to jump directly). Each script can also be run on
-its own.
+Start `scripts\setup\setup.ps1` for the single-level setup menu covering all 20 steps (`01`–`20`)
+grouped by area, with `[done]` / `[missing]` / `[check]` status and last log timestamps. Every
+step under `scripts\setup\tasks\` can also be run on its own.
 
-| No. | Script under `setup\` | Purpose |
+| Group (`-Group` / menu key) | Steps | Purpose |
 |---|---|---|
-| 01 | `tasks\windows.ps1` | Visual Studio, Git, GitHub CLI, vcpkg, `VCPKG_ROOT` and the first build |
-| 02 | `tasks\analysis.ps1` | Clang, ASan, libFuzzer, cppcheck and cdb, with links to EDG and WSL setup |
-| 03 | `tasks\edg.ps1` | EDG C++ front end, SoftFloat and `EDG_ROOT` for analysis 04 |
-| 04 | `tasks\wsl.ps1` | Ubuntu 26.04, GCC, Qt, DEB and AppImage build dependencies (step 3), Clazy, Valgrind and LLVM coverage tools for analysis 12–17 |
-| 05 | `tasks\overview.ps1` | uv, graphify and clang-uml, with optional Graphviz and Claude Code integration |
-| 06 | `tasks\mcp.ps1` | uv, the [MCP server](../tools/mcp/README.md) and client registration. Build the CLI first. |
+| `windows` (`W`) | `01 vs`, `02 git`, `03 vcpkg`, `04 build` | Visual Studio, Git & `gh`, vcpkg & `VCPKG_ROOT`, and the Release build (+ optional tessdata/tests) |
+| `analysis` (`A`) | `05 vs-analysis`, `06 cppcheck`, `08 cdb` | Clang, ASan, libFuzzer, `.NET 4.8.1 SDK`, cppcheck, and `cdb` debugger |
+| `edg` | `07 edg` | Optional EDG C++ front end, SoftFloat, `EDG_ROOT` and C++20 verification for analysis `04` |
+| `wsl` (`L`) | `09 wsl`, `10 ubuntu`, `11 wsl-build`, `12 wsl-analysis`, `13 wsl-coverage`, `14 wsl-check` | WSL, Ubuntu 26.04, GCC/Qt/DEB/AppImage packages (`11`), Clazy & Valgrind (`12`), Clang & LLVM coverage (`13`), and verification (`14`) for analysis `11`–`16` |
+| `overview` (`O`) | `15 uv`, `16 graphify`, `17 clang-uml`, `18 graphviz` | `uv` (>= 0.13.9) and `UV_*_DIR`, graphify (+ optional Claude Code skill), clang-uml, and optional Graphviz |
+| `mcp` (`M`) | `15 uv`, `19 mcp-server`, `20 mcp-clients` | `uv`, [MCP server](../tools/mcp/README.md) (`uv sync` + CLI check), and AI client registration |
 
-Select a step inside a task or use `0` for its regular steps. Where shown, `9` displays
-status separately. In PowerShell, pass an array to `-Steps` to select several steps.
+Press `S` in the menu (or pass `-Status`) for detailed tool versions, analysis run readiness,
+WSL packages, and MCP client entries. For multiple steps, choose options up front and confirm
+once.
 
 ```powershell
-.\scripts\setup\setup.ps1 -Target overview
-.\scripts\setup\setup.ps1 -Target wsl -Steps 3,4,5,6
+.\scripts\setup\setup.ps1 -Status
+.\scripts\setup\setup.ps1 -Group overview
+.\scripts\setup\setup.ps1 -Run wsl-build,wsl-analysis,wsl-coverage,wsl-check -Yes
 ```
 
 ## Standalone scripts
@@ -50,10 +53,12 @@ status separately. In PowerShell, pass an array to `-Steps` to select several st
 
 ## Running from scripts
 
-Use `Get-Help .\scripts\analysis\run.ps1 -Detailed` to inspect the launcher parameters.
-For analysis, `-Run` takes task names. For overview it also accepts numbers. Both launchers
-take `-OutDir` for results. Graphify always writes the graph itself to `graphify-out\`.
+Use `Get-Help .\scripts\setup\setup.ps1 -Detailed` or `Get-Help .\scripts\analysis\run.ps1 -Detailed`
+to inspect launcher parameters. For analysis, `-Run` takes task names; for setup and overview it
+accepts both names and numbers. Analysis and overview take `-OutDir` for results (`setup.ps1` takes
+`-LogDir`). Graphify always writes the graph itself to `graphify-out\`.
 
 With `-Yes`, selected runs proceed without the usual confirmation. Some analysis runs
 replace their build directory. Check the [build folder rules](analysis/README.md#running-and-build-folders)
-before automating them. Setup forwards `-Yes` with `-Target` and `-Steps`.
+before automating them. `setup.ps1` also accepts `-Latest` to select the newest releases for steps
+that otherwise install tested versions (`edg`, `graphify`, `clang-uml`, `graphviz`).

@@ -44,18 +44,19 @@ or `all`. Each run asks for confirmation unless you pass `-Yes`. You can also pa
 
 ## Requirements
 
-Run `.\scripts\setup\setup.ps1 -Target overview`. Step 9 shows the installed tools,
-including their versions. Steps 3, 5 and 6 offer the version this setup was tested with or the newest one.
+Run `.\scripts\setup\setup.ps1 -Group overview` (or press `O` in `setup.ps1`). Press `S` (or pass
+`-Status`) to show the installed tools, including their versions. Steps `16`, `17` and `18` offer
+the version this setup was tested with or the newest one (`-Latest`).
 
-| Run | Needs | Set up by `tasks\overview.ps1` |
+| Run | Needs | Set up by `setup.ps1` |
 |---|---|---|
-| 01 | graphify, a Python program, as a tool of uv (`%USERPROFILE%\.local\bin\graphify.exe`) | step 1 (uv, with winget), step 2 (its folders), step 3 |
-| 02 | clang-uml (`C:\Program Files\clang-uml`); for its first build Visual Studio and vcpkg as for the analysis runs | step 5, with the installer from GitHub (administrator rights) |
-| 03 | Visual Studio (its CMake) and vcpkg; optionally Graphviz (`C:\Program Files\Graphviz`) for SVG files | step 6, Graphviz with winget (administrator rights) |
+| 01 | graphify, a Python program, as a tool of uv (`%USERPROFILE%\.local\bin\graphify.exe`) | `15 uv` (official GitHub release + uv folders), `16 graphify` |
+| 02 | clang-uml (`C:\Program Files\clang-uml`); for its first build Visual Studio and vcpkg as for the analysis runs | `17 clang-uml` (installer from GitHub, administrator rights) |
+| 03 | Visual Studio (its CMake) and vcpkg; optionally Graphviz (`C:\Program Files\Graphviz`) for SVG files | `18 graphviz` (winget, administrator rights) |
 
-    powershell -ExecutionPolicy Bypass -File scripts\setup\tasks\overview.ps1
+    powershell -ExecutionPolicy Bypass -File scripts\setup\setup.ps1 -Group overview
 
-uv keeps its Pythons and tools in `%USERPROFILE%\.local\share\uv` (step 2 sets
+uv keeps its Pythons and tools in `%USERPROFILE%\.local\share\uv` (step `15 uv` sets
 `UV_PYTHON_INSTALL_DIR` and `UV_TOOL_DIR`), not in `AppData`: a program installed as an app
 package, such as the Claude desktop app, has its writes there redirected into a folder of its
 own, and uv then can't find the Python it has just installed.
@@ -82,7 +83,7 @@ is in and its most connected node, e.g. `core/filters/deskew/ui · OptionsWidget
   `graphify path "<A>" "<B>"`, `graphify query "<question>"` (by key words) and
   `graphify god-nodes`. A name used in several files is answered with the list of node ids
   to choose from.
-- **Claude Code:** with `/graphify` set up (setup step 4), `/graphify query`, `/graphify explain`
+- **Claude Code:** with `/graphify` set up (setup step `16 graphify`), `/graphify query`, `/graphify explain`
   and `/graphify path` answer from this graph. A plain `/graphify .` would build the graph
   itself, and also have the model read the documents and images, which costs many tokens.
 
@@ -150,7 +151,7 @@ default all three:
 
 Each graph goes to `results\cmake-graphviz\<graph>.dot`, all of them to `graphs.html` there,
 which draws them like the page of run 02 (it loads viz.js, Graphviz for the browser, version
-3.31.0, from the internet). With Graphviz installed (setup step 6) each is also drawn to
+3.31.0, from the internet). With Graphviz installed (setup step `18 graphviz`) each is also drawn to
 `<graph>.svg`, to be seen offline. The shape of a node says what kind of target it is (see the
 legend in each graph): an egg a program, an octagon a static library.
 

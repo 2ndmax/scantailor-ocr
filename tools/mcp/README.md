@@ -15,10 +15,11 @@ for the underlying operations.
   interpreter. [pyproject.toml](pyproject.toml) defines the dependencies and
   [uv.lock](uv.lock) pins the resolved versions.
 
-On Windows, run `.\scripts\setup\setup.ps1 -Target mcp` from the repository root.
-Steps 1–4 check the CLI, set up uv and install the server. Steps 5–7 register the
-clients you choose. Step 9 shows the current status. For manual registration use
-the examples below with absolute paths appropriate to your machine.
+On Windows, run `.\scripts\setup\setup.ps1 -Group mcp` from the repository root
+(or press `M` in `setup.ps1`). Step `15 uv` sets up uv and its folders, step `19 mcp-server`
+checks the CLI and installs the server, and step `20 mcp-clients` registers the clients you
+choose. Pass `-Status` (or press `S` in the menu) to show the current status. For manual
+registration use the examples below with absolute paths appropriate to your machine.
 
 ## Finding the CLI
 
@@ -134,8 +135,8 @@ In Antigravity, add the `"scantailor-ocr"` entry to
 `%USERPROFILE%\.gemini\config\mcp_config.json` (or
 `%USERPROFILE%\.gemini\antigravity\mcp_config.json` on older installations where
 only that file exists), then reload MCP servers with `/mcp` or restart the
-client. On Windows, `scripts\setup\tasks\mcp.ps1` writes this entry
-automatically.
+client. On Windows, `scripts\setup\setup.ps1 -Run mcp-clients` (`scripts\setup\tasks\mcp-clients.ps1`)
+writes this entry automatically.
 
 ## The tools
 
@@ -395,6 +396,6 @@ uv run --locked ruff check .
 
 [CI](../../.github/workflows/ci.yml) runs pytest on Windows and Linux.
 [Lint](../../.github/workflows/lint.yml) runs the Ruff checks. Windows
-[analysis run 11](../../scripts/analysis/README.md#11--mcp-server) also runs mypy
+[analysis run 10](../../scripts/analysis/README.md#10--mcp-server) also runs mypy
 and collects pytest coverage when the corresponding packages are installed.
 See [TESTING.md](../../TESTING.md) for the CLI and test environment.

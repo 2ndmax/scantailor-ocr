@@ -72,7 +72,7 @@ The second job uses `RelWithDebInfo` with `ENABLE_ASSERTIONS=ON` so that optimiz
 application code and tests both execute C and C++ `assert` checks. A failed
 assertion stops that test program and fails the job. Other test programs can still run.
 
-To reproduce the second job, use [WSL analysis run 17](scripts/analysis/README.md#17--assertions)
+To reproduce the second job, use [WSL analysis run 12](scripts/analysis/README.md#12--assertions)
 or run these commands from the repository root on Linux.
 
 ```bash

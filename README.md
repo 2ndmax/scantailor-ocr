@@ -109,7 +109,7 @@ Both commands print JSON. You can open projects created by the CLI in the GUI.
     `project_relink`.
   * Use `--allow-root` to restrict access to selected folders. If you omit it, the server
     uses the roots supplied by the MCP client. On Windows, run
-    `.\scripts\setup\setup.ps1 -Target mcp` to install the server and choose which clients
+    `.\scripts\setup\setup.ps1 -Group mcp` to install the server and choose which clients
     to configure. The server requires a working CLI.
 
 ## What's changed in 1.2.5
