@@ -14,6 +14,12 @@
 #include <QTemporaryDir>
 #include <boost/test/unit_test.hpp>
 #include <vector>
+#ifdef Q_OS_WIN
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
 
 namespace {
 bool writeFile(const QString& path, const QByteArray& content) {
@@ -460,6 +466,118 @@ BOOST_AUTO_TEST_CASE(test_no_overwrite_rejects_existing_and_late_txt_hocr_alto_c
     BOOST_CHECK(!outputs.begin(&error));
     BOOST_CHECK(readFile(existingTxt) == QByteArray("keep"));
     BOOST_CHECK(namesIn(dir.path()) == QStringList{"book.txt"});
+  }
+}
+
+BOOST_AUTO_TEST_CASE(test_alto_protects_regular_file_created_after_begin_and_skips_dangling_old_name) {
+  // holdsOnlyAltoFiles() must reject regular files and nonexistent paths.
+  {
+    const QTemporaryDir dir;
+    BOOST_REQUIRE(dir.isValid());
+    const QString regularFile = dir.filePath("not_a_dir");
+    BOOST_REQUIRE(writeFile(regularFile, "keep me"));
+    BOOST_CHECK(!OcrTextOutputs::holdsOnlyAltoFiles(regularFile));
+    BOOST_CHECK(!OcrTextOutputs::holdsOnlyAltoFiles(dir.filePath("does_not_exist")));
+  }
+
+  // Regular file created at altoDir between begin() and commit() with allowOverwrite=true must stay untouched.
+  {
+    const QTemporaryDir dir;
+    BOOST_REQUIRE(dir.isValid());
+    OcrTextOutputs::Settings settings;
+    settings.altoDir = dir.filePath("book_alto");
+    settings.pageCount = 1;
+    settings.allowOverwrite = true;
+
+    OcrTextOutputs outputs(settings);
+    QString error;
+    BOOST_REQUIRE(outputs.begin(&error));
+    BOOST_REQUIRE(outputs.addPage("p1.tif", textsOfPage("p1"), &error));
+    BOOST_REQUIRE(outputs.finish(&error));
+
+    const QByteArray marker("user file created mid-export");
+    BOOST_REQUIRE(writeFile(settings.altoDir, marker));
+
+    QStringList replaced;
+    BOOST_CHECK(!outputs.commit(&replaced, &error));
+    outputs.cancel();
+    BOOST_CHECK(replaced.isEmpty());
+    BOOST_CHECK(QFileInfo(settings.altoDir).isFile());
+    BOOST_CHECK(readFile(settings.altoDir) == marker);
+    BOOST_CHECK(namesIn(dir.path()) == QStringList{"book_alto"});
+  }
+
+  // Existing valid ALTO folder replacement continues to work and cleans up old folder.
+  {
+    const QTemporaryDir dir;
+    BOOST_REQUIRE(dir.isValid());
+    OcrTextOutputs::Settings settings;
+    settings.altoDir = dir.filePath("book_alto");
+    settings.pageCount = 1;
+    settings.allowOverwrite = true;
+    QString error;
+    BOOST_REQUIRE(writeOutputs(settings, {"old"}, &error));
+    BOOST_REQUIRE(writeOutputs(settings, {"new"}, &error));
+    BOOST_CHECK(namesIn(settings.altoDir) == QStringList{"0001_new.xml"});
+    BOOST_CHECK(namesIn(dir.path()) == QStringList{"book_alto"});
+  }
+
+  // Dangling symlink at <altoDir>.old-1 must be treated as occupied (try .old-2).
+  // Also verify a symlink appearing at altoDir between begin() and commit() is rejected.
+  auto makeDanglingSymlink = [](const QString& target, const QString& linkPath) -> bool {
+#ifdef Q_OS_WIN
+    const std::wstring linkW = QDir::toNativeSeparators(linkPath).toStdWString();
+    const std::wstring targetW = QDir::toNativeSeparators(target).toStdWString();
+    return ::CreateSymbolicLinkW(linkW.c_str(), targetW.c_str(), SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE) != 0;
+#else
+    return QFile::link(target, linkPath);
+#endif
+  };
+  {
+    const QTemporaryDir dir;
+    BOOST_REQUIRE(dir.isValid());
+    OcrTextOutputs::Settings settings;
+    settings.altoDir = dir.filePath("book_alto");
+    settings.pageCount = 1;
+    settings.allowOverwrite = true;
+    QString error;
+    BOOST_REQUIRE(writeOutputs(settings, {"old"}, &error));
+
+    const QString danglingOld = settings.altoDir + QStringLiteral(".old-1");
+    if (makeDanglingSymlink(dir.filePath("nonexistent_target"), danglingOld)) {
+      BOOST_REQUIRE(QFileInfo(danglingOld).isSymLink());
+      BOOST_REQUIRE(writeOutputs(settings, {"new"}, &error));
+      BOOST_CHECK(namesIn(settings.altoDir) == QStringList{"0001_new.xml"});
+      BOOST_CHECK(QFileInfo(danglingOld).isSymLink());
+    }
+  }
+  {
+    const QTemporaryDir dir;
+    BOOST_REQUIRE(dir.isValid());
+    const QString realDir = dir.filePath("real_dir");
+    BOOST_REQUIRE(QDir().mkpath(realDir));
+    const QString markerFile = QDir(realDir).filePath("keep.txt");
+    BOOST_REQUIRE(writeFile(markerFile, "keep"));
+
+    OcrTextOutputs::Settings settings;
+    settings.altoDir = dir.filePath("book_alto");
+    settings.pageCount = 1;
+    settings.allowOverwrite = true;
+
+    OcrTextOutputs outputs(settings);
+    QString error;
+    BOOST_REQUIRE(outputs.begin(&error));
+    BOOST_REQUIRE(outputs.addPage("p1.tif", textsOfPage("p1"), &error));
+    BOOST_REQUIRE(outputs.finish(&error));
+
+    if (makeDanglingSymlink(realDir, settings.altoDir)) {
+      QStringList replaced;
+      BOOST_CHECK(!outputs.commit(&replaced, &error));
+      outputs.cancel();
+      BOOST_CHECK(replaced.isEmpty());
+      BOOST_CHECK(QFileInfo(settings.altoDir).isSymLink());
+      BOOST_CHECK(readFile(markerFile) == QByteArray("keep"));
+    }
   }
 }
 

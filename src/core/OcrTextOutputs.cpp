@@ -38,6 +38,13 @@ QString couldNotReplaceFolder(const QString& dir) {
       .arg(nativePath(dir));
 }
 
+QString targetIsFileMessage(const QString& dir) {
+  return QCoreApplication::translate("OcrTextOutputs",
+                                     "There is a file named like the folder %1, so the folder could not be "
+                                     "created. Move the file or choose another name.")
+      .arg(nativePath(dir));
+}
+
 bool writeAll(QIODevice& device, const QByteArray& data, const QString& path, QString* error) {
   if (device.write(data) != data.size()) {
     *error = couldNotWrite(path, device.errorString());
@@ -104,7 +111,8 @@ const char ALTO_END[] = "\t</Layout>\n</alto>\n";
 QString freeOldDirName(const QString& dir) {
   for (int number = 1;; ++number) {
     const QString candidate = QStringLiteral("%1.old-%2").arg(dir).arg(number);
-    if (!QFileInfo::exists(candidate)) {
+    const QFileInfo info(candidate);
+    if (!info.exists() && !info.isSymLink()) {
       return candidate;
     }
   }
@@ -115,17 +123,22 @@ QString freeOldDirName(const QString& dir) {
  * no moment without an ALTO folder apart from the two renames, and a failed second one is undone.
  */
 bool replaceDir(const QString& newDir, const QString& targetDir, QString* error) {
-  if (QFileInfo(targetDir).isSymLink()) {
+  const QFileInfo targetInfo(targetDir);
+  if (targetInfo.isSymLink()) {
     *error = couldNotReplaceFolder(targetDir);
     return false;
   }
   QDir parent;
-  if (!QFileInfo::exists(targetDir)) {
+  if (!targetInfo.exists()) {
     if (!parent.rename(newDir, targetDir)) {
       *error = couldNotReplaceFolder(targetDir);
       return false;
     }
     return true;
+  }
+  if (!targetInfo.isDir()) {
+    *error = targetIsFileMessage(targetDir);
+    return false;
   }
 
   // Checked at the start as well, but the export may have taken hours.
@@ -225,10 +238,7 @@ bool OcrTextOutputs::begin(QString* error) {
       return false;
     }
     if (existing.exists() && !existing.isDir()) {
-      *error = QCoreApplication::translate("OcrTextOutputs",
-                                           "There is a file named like the folder %1, so the folder could not be "
-                                           "created. Move the file or choose another name.")
-                   .arg(nativePath(m_settings.altoDir));
+      *error = targetIsFileMessage(m_settings.altoDir);
       return false;
     }
     if (existing.isDir() && !OcrTextOutputs::holdsOnlyAltoFiles(m_settings.altoDir)) {
@@ -382,7 +392,8 @@ QString OcrTextOutputs::altoFileName(const int position, const int pageCount, co
 }
 
 bool OcrTextOutputs::holdsOnlyAltoFiles(const QString& dir) {
-  if (QFileInfo(dir).isSymLink()) {
+  const QFileInfo info(dir);
+  if (info.isSymLink() || !info.isDir()) {
     return false;
   }
   // A name of an image can hold a line break outside Windows, and "." doesn't match one by default.
