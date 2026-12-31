@@ -1,6 +1,10 @@
 // Copyright (C) 2026  ScanTailor OCR contributors
 // Use of this source code is governed by the GNU GPLv3 license that can be found in the LICENSE file.
 
+#include <list>
+#include <new>
+#include <unordered_map>
+
 #include "CachePipelineTestHelpers.h"
 
 using namespace cache_pipeline_test;
@@ -566,6 +570,92 @@ BOOST_AUTO_TEST_CASE(output_image_cache_tracks_main_tiff_in_split_output) {
   writeMainTiff(plan.paths.foreground, outSize + QSize(1, 0), Qt::white, 30);
   BOOST_CHECK(!regularFromLayers.load(plan));
   BOOST_CHECK(regularFromLayers.image.isNull());
+}
+
+namespace {
+struct DummyCacheEntry {
+  PageId pageId;
+  int tag = 0;
+  std::size_t bytes = 0;
+};
+
+struct ThrowingCacheIndex {
+  using List = std::list<DummyCacheEntry>;
+  std::unordered_map<PageId, List::iterator> map;
+  bool throwNext = false;
+
+  auto find(const PageId& id) { return map.find(id); }
+  auto end() { return map.end(); }
+  void erase(std::unordered_map<PageId, List::iterator>::iterator it) { map.erase(it); }
+
+  template <typename... Args>
+  auto emplace(Args&&... args) {
+    if (throwNext) {
+      throwNext = false;
+      throw std::bad_alloc();
+    }
+    return map.emplace(std::forward<Args>(args)...);
+  }
+};
+}  // namespace
+
+BOOST_AUTO_TEST_CASE(output_image_cache_insert_failure_rolls_back_and_preserves_invariants) {
+  using List = ThrowingCacheIndex::List;
+
+  auto checkInvariants = [](List& lru, ThrowingCacheIndex& index, const std::size_t currentBytes) {
+    BOOST_CHECK_EQUAL(lru.size(), index.map.size());
+    std::size_t sum = 0;
+    for (auto it = lru.begin(); it != lru.end(); ++it) {
+      sum += it->bytes;
+      const auto found = index.map.find(it->pageId);
+      BOOST_REQUIRE(found != index.map.end());
+      BOOST_CHECK(found->second == it);
+    }
+    BOOST_CHECK_EQUAL(currentBytes, sum);
+  };
+
+  auto evictFor = [](List& lru, ThrowingCacheIndex& index, std::size_t& currentBytes, const std::size_t maxBytes,
+                     const std::size_t bytes) {
+    while (!lru.empty() && (currentBytes > maxBytes - bytes)) {
+      const auto victimIt = index.find(lru.back().pageId);
+      if (victimIt != index.end()) {
+        currentBytes -= victimIt->second->bytes;
+        lru.erase(victimIt->second);
+        index.erase(victimIt);
+      } else {
+        lru.pop_back();
+      }
+    }
+  };
+
+  const PageId p1(ImageId(QStringLiteral("p1.png"), 0), PageId::SINGLE_PAGE);
+  const PageId p2(ImageId(QStringLiteral("p2.png"), 0), PageId::SINGLE_PAGE);
+  const std::size_t maxBytes = 1000;
+
+  List lru;
+  ThrowingCacheIndex index;
+  std::size_t currentBytes = 0;
+
+  // 1. Fail index.emplace() after lru.push_front() succeeds: no orphan may remain.
+  index.throwNext = true;
+  BOOST_CHECK_THROW(output::detail::insertCacheEntry(lru, index, currentBytes, p1, DummyCacheEntry{p1, 1, 600}, 600),
+                    std::bad_alloc);
+  checkInvariants(lru, index, currentBytes);
+
+  // 2. Subsequent reuse and reinsertion of the same PageId succeeds.
+  output::detail::insertCacheEntry(lru, index, currentBytes, p1, DummyCacheEntry{p1, 2, 600}, 600);
+  checkInvariants(lru, index, currentBytes);
+
+  // 3. Storing p2 triggers eviction. With an orphan for p1 left behind, eviction matches p1's
+  //    live index entry and leaves the orphan stuck in lru.
+  evictFor(lru, index, currentBytes, maxBytes, 500);
+  BOOST_CHECK_EQUAL(lru.size(), std::size_t{0});
+  output::detail::insertCacheEntry(lru, index, currentBytes, p2, DummyCacheEntry{p2, 3, 500}, 500);
+  checkInvariants(lru, index, currentBytes);
+  BOOST_CHECK_EQUAL(currentBytes, std::size_t{500});
+  BOOST_CHECK(index.find(p1) == index.end());
+  BOOST_REQUIRE(index.find(p2) != index.end());
+  BOOST_CHECK_EQUAL(index.find(p2)->second->tag, 3);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

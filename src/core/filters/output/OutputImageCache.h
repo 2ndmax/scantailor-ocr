@@ -36,7 +36,12 @@ void insertCacheEntry(List& lru,
                       EntryT&& entry,
                       const std::size_t bytes) {
   lru.push_front(std::forward<EntryT>(entry));
-  index.emplace(key, lru.begin());
+  try {
+    index.emplace(key, lru.begin());
+  } catch (...) {
+    lru.pop_front();
+    throw;
+  }
   currentBytes += bytes;
 }
 }  // namespace detail
@@ -171,7 +176,7 @@ class OutputImageCache {
     if ((bytes == 0) || (bytes > m_maxBytes)) {
       return;
     }
-    while (!m_lru.empty() && (m_currentBytes + bytes > m_maxBytes)) {
+    while (!m_lru.empty() && (m_currentBytes > m_maxBytes - bytes)) {
       const auto victimIt = m_index.find(m_lru.back().pageId);
       if (victimIt != m_index.end()) {
         eraseLocked(victimIt);
