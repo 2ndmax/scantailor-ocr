@@ -10,13 +10,18 @@
 using namespace imageproc;
 
 FilterData::FilterData(const QImage& image)
-    : m_origImage(image), m_grayImage(toGrayscale(m_origImage)), m_xform(image.rect(), Dpm(image)) {}
+    : m_origImage(image), m_grayCache(std::make_shared<GrayCache>()), m_xform(image.rect(), Dpm(image)) {}
 
 FilterData::FilterData(const FilterData& other, const ImageTransformation& xform)
     : m_origImage(other.m_origImage),
-      m_grayImage(other.m_grayImage),
+      m_grayCache(other.m_grayCache),
       m_xform(xform),
       m_imageParams(other.m_imageParams) {}
+
+const imageproc::GrayImage& FilterData::grayImage() const {
+  std::call_once(m_grayCache->once, [this] { m_grayCache->image = GrayImage(toGrayscale(m_origImage)); });
+  return m_grayCache->image;
+}
 
 imageproc::BinaryThreshold FilterData::bwThreshold() const {
   return m_imageParams.getBwThreshold();
@@ -31,5 +36,6 @@ imageproc::BinaryThreshold FilterData::bwThresholdBlackOnWhite() const {
 }
 
 imageproc::GrayImage FilterData::grayImageBlackOnWhite() const {
-  return isBlackOnWhite() ? m_grayImage : m_grayImage.inverted();
+  const GrayImage& gray = grayImage();
+  return isBlackOnWhite() ? gray : gray.inverted();
 }

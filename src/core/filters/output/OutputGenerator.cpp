@@ -232,7 +232,6 @@ void detail::Processor::initFilterData(const FilterData& input) {
   m_images.blackOnWhite = m_inputs.page.resolveBlackOnWhite ? m_inputs.page.resolveBlackOnWhite(input.isBlackOnWhite())
                                                             : input.isBlackOnWhite();
 
-  m_images.inputGrayImage = m_images.blackOnWhite ? input.grayImage() : input.grayImage().inverted();
   m_images.inputOrigImage = input.origImage();
   if ((m_images.inputOrigImage.format() != QImage::Format_RGB32)
       && (m_images.inputOrigImage.format() != QImage::Format_ARGB32)
@@ -248,6 +247,12 @@ void detail::Processor::initFilterData(const FilterData& input) {
   const bool grayscaleOutput = m_options.colorParams.colorCommonOptions().isGrayscaleOutput()
                                && (m_options.colorParams.colorMode() != BLACK_AND_WHITE);
   m_images.colorOriginal = !grayscaleOutput && !m_images.inputOrigImage.allGray();
+  // Defer full-image grayscale conversion when a color page only uses the RGB image.
+  const bool dewarpingActive
+      = m_options.dewarpingOptions.findsCurvesItself() || (m_options.dewarpingOptions.dewarpingMode() == MANUAL);
+  if (!m_images.colorOriginal || dewarpingActive || m_renderParams.normalizeIllumination()) {
+    m_images.inputGrayImage = m_images.blackOnWhite ? input.grayImage() : input.grayImage().inverted();
+  }
 }
 
 OutputImage detail::Processor::processImpl(ZoneSet& pictureZones,

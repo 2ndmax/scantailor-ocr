@@ -3,9 +3,12 @@
 
 #include <BackgroundTask.h>
 #include <BlackOnWhiteEstimator.h>
+#include <FilterData.h>
+#include <ImageSettings.h>
 #include <LoadFileTask.h>
 #include <imageproc/BinaryImage.h>
 #include <imageproc/GrayImage.h>
+#include <imageproc/Grayscale.h>
 
 #include <QColor>
 #include <QImage>
@@ -51,6 +54,31 @@ BOOST_AUTO_TEST_CASE(test_internal_exception_messages_are_clean) {
 
   const BackgroundTask::CancelledException cancelled;
   BOOST_CHECK_EQUAL(std::string(cancelled.what()), "BackgroundTask canceled.");
+}
+
+BOOST_AUTO_TEST_CASE(test_filter_data_lazy_shared_gray_image) {
+  QImage color(8, 6, QImage::Format_RGB32);
+  for (int y = 0; y < color.height(); ++y) {
+    for (int x = 0; x < color.width(); ++x) {
+      color.setPixel(x, y, qRgb(x * 30, y * 40, (x + y) * 15));
+    }
+  }
+
+  FilterData data(color);
+  const FilterData copy1(data);
+  const FilterData copy2(data, data.xform());
+  const imageproc::GrayImage expected(imageproc::toGrayscale(color));
+
+  BOOST_CHECK(data.grayImage() == expected);
+  BOOST_CHECK_EQUAL(copy1.grayImage().data(), data.grayImage().data());
+  BOOST_CHECK_EQUAL(copy2.grayImage().data(), data.grayImage().data());
+
+  BOOST_CHECK(data.grayImageBlackOnWhite() == expected);
+  data.updateImageParams(ImageSettings::PageParams(imageproc::BinaryThreshold(128), false));
+  BOOST_CHECK(data.grayImageBlackOnWhite() == expected.inverted());
+
+  const FilterData nullData{QImage()};
+  BOOST_CHECK(nullData.grayImage().isNull());
 }
 
 BOOST_AUTO_TEST_SUITE_END()

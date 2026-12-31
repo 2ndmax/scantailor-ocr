@@ -8,6 +8,8 @@
 #include <GrayImage.h>
 
 #include <QImage>
+#include <memory>
+#include <mutex>
 
 #include "ImageSettings.h"
 #include "ImageTransformation.h"
@@ -42,8 +44,13 @@ class FilterData {
   void updateImageParams(const ImageSettings::PageParams& imageParams);
 
  private:
+  struct GrayCache {
+    std::once_flag once;
+    imageproc::GrayImage image;
+  };
+
   QImage m_origImage;
-  imageproc::GrayImage m_grayImage;
+  std::shared_ptr<GrayCache> m_grayCache;
   ImageTransformation m_xform;
   ImageSettings::PageParams m_imageParams;
 };
@@ -59,10 +66,6 @@ inline void FilterData::setXform(const ImageTransformation& xform) {
 
 inline const QImage& FilterData::origImage() const {
   return m_origImage;
-}
-
-inline const imageproc::GrayImage& FilterData::grayImage() const {
-  return m_grayImage;
 }
 
 inline void FilterData::updateImageParams(const ImageSettings::PageParams& imageParams) {
