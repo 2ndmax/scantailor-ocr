@@ -22,20 +22,26 @@
 #include <filters/page_split/Settings.h>
 
 #include <QByteArray>
+#include <QByteArrayView>
+#include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QTemporaryDir>
 #include <QThread>
+#include <QTranslator>
 #include <algorithm>
+#include <atomic>
 #include <boost/test/unit_test.hpp>
 #include <map>
+#include <new>
 #include <set>
 #include <stdexcept>
 #include <tuple>
 #include <type_traits>
 #include <vector>
 
+#include "ImageReaderTestHelpers.h"
 #include "ScopedMaxThreads.h"
 #include "TestHelpers.h"
 
@@ -776,6 +782,80 @@ BOOST_AUTO_TEST_CASE(test_cancel_after_split_leaves_subpage_settings_unset) {
     BOOST_CHECK(orientation->getPageParams(page.id()));
     BOOST_CHECK(!margins->isParamsNull(page.id()));
   }
+}
+
+BOOST_AUTO_TEST_CASE(test_cached_split_lazy_decode_oom_names_the_selected_subpage) {
+  QTemporaryDir dir;
+  BOOST_REQUIRE(dir.isValid());
+  const QString imagePath = dir.filePath(QStringLiteral("spread.png"));
+  const std::vector<ImageFileInfo> files{Tests::saveTextPageScan(imagePath, 300)};
+  BOOST_REQUIRE(!files.front().imageInfo().empty());
+  const QString outDir = dir.filePath(QStringLiteral("out"));
+  BOOST_REQUIRE(QDir().mkpath(outDir));
+  ProjectProfile profile;
+  profile.defaults.pageSplit.layoutType = page_split::TWO_PAGES;
+  const ProjectSession session = ProjectSession::fromFiles(files, outDir, QString(), profile);
+  const int splitIdx = session.stages->pageSplitFilterIdx();
+  const int marginsIdx = session.stages->pageLayoutFilterIdx();
+  const auto prepared = session.stages->processAll(
+      nullptr, session.outFileNameGen, marginsIdx,
+      [&](const StageSequence::PageProgress& progress) { return progress.lastFilterIdx != splitIdx; });
+  BOOST_REQUIRE(prepared.cancelled);
+  BOOST_REQUIRE(prepared.failures.empty());
+  const PageSequence pages = session.pages->toPageSequence(PAGE_VIEW);
+  BOOST_REQUIRE_EQUAL(pages.numPages(), 2);
+  const PageInfo& right = pages.pageAt(1);
+  BOOST_REQUIRE(right.id().subPage() == PageId::RIGHT_PAGE);
+  BOOST_REQUIRE(session.stages->pageLayoutFilter()->settings()->isParamsNull(right.id()));
+
+  // The replacement has the same header size and a sample layout rejected by the TIFF decoder.
+  const QSize size = right.metadata().size();
+  image_reader_test::TiffSpec spec;
+  spec.width = size.width();
+  spec.height = size.height();
+  spec.bitsPerSample = 1;
+  spec.samplesPerPixel = 17;
+  BOOST_REQUIRE(image_reader_test::writeTiff(imagePath, spec, [](int, int, int) { return 0.0; }));
+  BOOST_REQUIRE(verifySourceHeaderMatchesMetadata(right.imageId(), right.metadata()));
+
+  // Inject at the decoder's diagnostic without replacing the production image loader.
+  class DecodeFailureTranslator final : public QTranslator {
+   public:
+    bool isEmpty() const override { return false; }
+    QString translate(const char* context, const char* text, const char*, int) const override {
+      if ((QByteArrayView(context) == "TiffReader") && (QByteArrayView(text) == "Inconsistent image layout.")) {
+        ++attempts;
+        throw std::bad_alloc();
+      }
+      return {};
+    }
+
+    mutable std::atomic<int> attempts{0};
+  } translator;
+  BOOST_REQUIRE(QCoreApplication::installTranslator(&translator));
+
+  const std::set<PageId> selected{right.id()};
+  int attemptsAtSplit = -1;
+  bool splitSucceeded = false;
+  const auto result = session.stages->processAll(
+      nullptr, session.outFileNameGen, marginsIdx,
+      [&](const StageSequence::PageProgress& progress) {
+        if (progress.lastFilterIdx == splitIdx) {
+          splitSucceeded = progress.status == StageSequence::PageProgress::OK;
+          attemptsAtSplit = translator.attempts.load();
+        }
+        return true;
+      },
+      {}, &selected);
+  BOOST_REQUIRE(splitSucceeded);
+  BOOST_REQUIRE_EQUAL(attemptsAtSplit, 0);
+  BOOST_REQUIRE_EQUAL(translator.attempts.load(), 1);
+  BOOST_CHECK(!result.cancelled);
+  BOOST_REQUIRE_EQUAL(result.failures.size(), 1u);
+  BOOST_CHECK(result.failures.front().page.imageId() == right.imageId());
+  BOOST_CHECK_EQUAL(result.failures.front().page.subPage(), right.id().subPage());
+  BOOST_CHECK(result.failures.front().kind == StageSequence::PageFailure::PROCESSING_FAILED);
+  BOOST_CHECK(result.failures.front().reasons.contains(QCoreApplication::translate("StageSequence", "Out of memory.")));
 }
 
 BOOST_AUTO_TEST_CASE(test_grouped_spread_selection_failure_and_cancel) {

@@ -812,25 +812,31 @@ class FusedAnalysisTask : public BackgroundTask {
       if (isCancelled() || m_state.executor.stopping()) {
         break;
       }
-      m_state.stages.loadDefaultSettings(subPage);
-      if ((subPage.id() != image.id()) && !fixOrientImageSettings->getPageParams(subPage.id())) {
-        fixOrientImageSettings->setPageParams(subPage.id(), split.fixOrientParams);
-      }
-      const PageJob job = m_state.stages.buildPageJob(subPage, m_state.marginsLast, m_state.thumbnailCache,
-                                                      m_state.outFileNameGen, m_state.projectPages, true, false);
-      ImageTransformation subXform(*split.orientedXform);
-      page_split::Utils::applyPageSplit(subXform, split.layout, subPage.id().subPage());
-      auto outcome = processSubPage(job, subXform, split.fixOrientParams, source);
-      if (!outcome) {
-        break;
-      }
-      const bool failed = isPageFailure(outcome->result);
-      const bool abort = needsWorkerAbort(*outcome);
-      if (abort) {
-        abortAfterSubPageException(subPage.id(), *outcome);
-      }
-      m_subPageOutcomes->emplace_back(subPage.id(), std::move(*outcome));
-      if (abort || failed) {
+      try {
+        m_state.stages.loadDefaultSettings(subPage);
+        if ((subPage.id() != image.id()) && !fixOrientImageSettings->getPageParams(subPage.id())) {
+          fixOrientImageSettings->setPageParams(subPage.id(), split.fixOrientParams);
+        }
+        const PageJob job = m_state.stages.buildPageJob(subPage, m_state.marginsLast, m_state.thumbnailCache,
+                                                        m_state.outFileNameGen, m_state.projectPages, true, false);
+        ImageTransformation subXform(*split.orientedXform);
+        page_split::Utils::applyPageSplit(subXform, split.layout, subPage.id().subPage());
+        auto outcome = processSubPage(job, subXform, split.fixOrientParams, source);
+        if (!outcome) {
+          break;
+        }
+        const bool failed = isPageFailure(outcome->result);
+        const bool abort = needsWorkerAbort(*outcome);
+        if (abort) {
+          abortAfterSubPageException(subPage.id(), *outcome);
+        }
+        m_subPageOutcomes->emplace_back(subPage.id(), std::move(*outcome));
+        if (abort || failed) {
+          break;
+        }
+      } catch (const std::bad_alloc&) {
+        // Replay can report this page even if there was no memory to append its outcome.
+        abortAfterSubPageException(subPage.id(), {nullptr, nullptr, true});
         break;
       }
     }

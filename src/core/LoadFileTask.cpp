@@ -83,12 +83,13 @@ LoadFileTask::LoadedImage LoadFileTask::loadImage(const TaskStatus& status,
 }
 
 FilterResultPtr LoadFileTask::runWithErrorHandling(const ImageId& imageId, const std::function<FilterResultPtr()>& fn) {
+  std::exception_ptr allocationFailure;
   try {
     return fn();
   } catch (const CancelledException&) {
     return nullptr;
   } catch (const std::bad_alloc&) {
-    throw;  // Handled by the out-of-memory handler of the thread pool.
+    allocationFailure = std::current_exception();
   } catch (const OutputTooLargeError& e) {
     // The settings make the output page too large: the user can change them.
     return reportProcessingFailure(imageId, QString::fromUtf8(e.what()), Failure::OUTPUT_TOO_LARGE);
@@ -102,6 +103,9 @@ FilterResultPtr LoadFileTask::runWithErrorHandling(const ImageId& imageId, const
     qCritical().noquote() << "Unexpected error while processing page" << imageId.filePath();
     return reportProcessingFailure(imageId, QCoreApplication::translate("LoadFileTask", "Unknown error."));
   }
+  // Keep the allocation failure for the caller's OOM handler. A bare rethrow can fail
+  // during exception unwinding under clang-cl with AddressSanitizer on Windows.
+  std::rethrow_exception(allocationFailure);
 }
 
 FilterResultPtr LoadFileTask::operator()() {
