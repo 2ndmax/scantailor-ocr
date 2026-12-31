@@ -31,7 +31,7 @@ class ScannerClient::Discovery : public QObject {
 
   void registerProbe(ScannerArch arch, const QString& exePath);
   void startProbe(ListProbe& probe, quint64 generation);
-  void drainProbeOutput(ListProbe& probe, bool includeTrailing);
+  bool drainProbeOutput(ListProbe& probe, bool includeTrailing);
   bool handleListProbeLine(ListProbe& probe, const QByteArray& line);
   void finishListProbe(ListProbe& probe);
   void checkListFinished();
@@ -40,6 +40,7 @@ class ScannerClient::Discovery : public QObject {
   ScannerClient& m_client;
   bool m_listingActive = false;
   bool m_launching = false;
+  int m_callbackDepth = 0;
   quint64 m_generation = 0;
   std::vector<std::unique_ptr<ListProbe>> m_listProbes;
   QTimer* m_listTimer = nullptr;

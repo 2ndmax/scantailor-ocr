@@ -5,6 +5,7 @@
 
 #include <QFileInfo>
 #include <QPointer>
+#include <QScopeGuard>
 #include <QStringList>
 #include <utility>
 
@@ -18,18 +19,26 @@ ScannerClient::Discovery::Discovery(ScannerClient& client) : QObject(&client), m
       return;
     }
     const quint64 gen = m_generation;
+    QPointer<Discovery> self(this);
+    // Mark probes settled and collect processes before waiting so reentrancy cannot invalidate iterators.
+    std::vector<QPointer<QProcess>> toStop;
     for (const auto& probe : m_listProbes) {
       if (!probe->settled) {
         probe->error
             = ScannerClient::tr("Scanner discovery (%1) timed out.").arg(scanner_protocol::archToWire(probe->arch));
         probe->settled = true;
         if (probe->process && probe->process->state() != QProcess::NotRunning) {
-          probe->process->kill();
-          probe->process->waitForFinished(500);
+          toStop.emplace_back(probe->process.get());
         }
-        if ((m_generation != gen) || !m_listingActive) {
-          return;
-        }
+      }
+    }
+    for (const QPointer<QProcess>& proc : toStop) {
+      if (proc && proc->state() != QProcess::NotRunning) {
+        proc->kill();
+        proc->waitForFinished(500);
+      }
+      if (!self || (m_generation != gen) || !m_listingActive) {
+        return;
       }
     }
     checkListFinished();
@@ -90,18 +99,29 @@ void ScannerClient::Discovery::registerProbe(ScannerArch arch, const QString& ex
   const quint64 gen = m_generation;
 
   connect(proc, &QProcess::readyReadStandardOutput, this, [this, rawProbe, gen]() {
+    ++m_callbackDepth;
+    const auto guard = qScopeGuard([self = QPointer<Discovery>(this)]() {
+      if (self) {
+        --self->m_callbackDepth;
+      }
+    });
     if ((m_generation != gen) || !m_listingActive || rawProbe->settled || !rawProbe->process) {
       return;
     }
-    drainProbeOutput(*rawProbe, /*includeTrailing=*/false);
+    (void) drainProbeOutput(*rawProbe, /*includeTrailing=*/false);
   });
 
   connect(proc, &QProcess::finished, this, [this, rawProbe, gen](int exitCode, QProcess::ExitStatus exitStatus) {
+    ++m_callbackDepth;
+    const auto guard = qScopeGuard([self = QPointer<Discovery>(this)]() {
+      if (self) {
+        --self->m_callbackDepth;
+      }
+    });
     if ((m_generation != gen) || !m_listingActive || rawProbe->settled) {
       return;
     }
-    drainProbeOutput(*rawProbe, /*includeTrailing=*/true);
-    if (rawProbe->settled) {
+    if (drainProbeOutput(*rawProbe, /*includeTrailing=*/true)) {
       return;
     }
     if (!rawProbe->gotResponse && rawProbe->error.isEmpty() && (exitStatus != QProcess::NormalExit || exitCode != 0)) {
@@ -113,6 +133,12 @@ void ScannerClient::Discovery::registerProbe(ScannerArch arch, const QString& ex
   });
 
   connect(proc, &QProcess::errorOccurred, this, [this, rawProbe, gen](QProcess::ProcessError err) {
+    ++m_callbackDepth;
+    const auto guard = qScopeGuard([self = QPointer<Discovery>(this)]() {
+      if (self) {
+        --self->m_callbackDepth;
+      }
+    });
     if ((m_generation != gen) || !m_listingActive || rawProbe->settled) {
       return;
     }
@@ -138,7 +164,7 @@ void ScannerClient::Discovery::startProbe(ListProbe& probe, quint64 generation) 
   }
 }
 
-void ScannerClient::Discovery::drainProbeOutput(ListProbe& probe, bool includeTrailing) {
+bool ScannerClient::Discovery::drainProbeOutput(ListProbe& probe, bool includeTrailing) {
   if (probe.process) {
     probe.buffer.append(probe.process->readAllStandardOutput());
   }
@@ -146,7 +172,7 @@ void ScannerClient::Discovery::drainProbeOutput(ListProbe& probe, bool includeTr
   while (scanner_protocol::takeLine(probe.buffer, line)) {
     if (handleListProbeLine(probe, line)) {
       finishListProbe(probe);
-      return;
+      return true;
     }
   }
   if (includeTrailing && !probe.buffer.isEmpty()) {
@@ -154,8 +180,10 @@ void ScannerClient::Discovery::drainProbeOutput(ListProbe& probe, bool includeTr
     probe.buffer.clear();
     if (handleListProbeLine(probe, trailing)) {
       finishListProbe(probe);
+      return true;
     }
   }
+  return false;
 }
 
 bool ScannerClient::Discovery::handleListProbeLine(ListProbe& probe, const QByteArray& line) {
@@ -228,6 +256,7 @@ void ScannerClient::Discovery::cleanupListProbes() {
   m_launching = false;
   std::vector<std::unique_ptr<ListProbe>> probes = std::move(m_listProbes);
   m_listProbes.clear();
+  const bool deferDelete = (m_callbackDepth > 0);
   for (const auto& probe : probes) {
     if (probe->process) {
       QProcess* proc = probe->process.release();
@@ -236,8 +265,12 @@ void ScannerClient::Discovery::cleanupListProbes() {
         proc->kill();
         proc->waitForFinished(500);
       }
-      proc->setParent(this);
-      proc->deleteLater();
+      if (deferDelete) {
+        // Keep parentless so synchronous ~Discovery() cannot defeat deferred deletion while a callback unwinds.
+        proc->deleteLater();
+      } else {
+        delete proc;
+      }
     }
   }
 }
