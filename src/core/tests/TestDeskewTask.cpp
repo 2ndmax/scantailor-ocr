@@ -376,6 +376,51 @@ BOOST_AUTO_TEST_CASE(concurrent_edit_during_measurement_is_not_overwritten) {
     BOOST_REQUIRE(pending.has_value());
     BOOST_CHECK(pending->enabled);
   }
+
+  // 8. Concurrent edit to another page does not reject this page's commit.
+  {
+    const PageId otherPage(ImageId(QStringLiteral("other.png")));
+    auto settings = std::make_shared<Settings>();
+    settings->setPageParams(PAGE, outdatedParams(MODE_MANUAL));
+    settings->setPendingAutoOblique(PAGE, true);
+    const Params otherManual(2.0, -1.0, Dependencies(), MODE_MANUAL, MODE_MANUAL, DETECT_TOP_EDGE);
+
+    const MutateOnNthCheck status(kBeforeSkewFinder, [&] { settings->setPageParams(otherPage, otherManual); });
+    FilterData data(textPage(DPM_300, DPM_300));
+    const Options opts{false, false, DETECT_CONTENT};
+    const FilterResultPtr result = process(status, data, PAGE, settings, std::make_shared<ImageSettings>(), opts,
+                                           nullptr, StepMode::INTERACTIVE_END, false);
+    BOOST_REQUIRE(status.m_mutated);
+    BOOST_CHECK(result != nullptr);
+    BOOST_CHECK(!settings->pendingAutoOblique(PAGE).has_value());
+
+    const std::unique_ptr<Params> pageParams = settings->getPageParams(PAGE);
+    BOOST_REQUIRE(pageParams);
+    BOOST_CHECK(pageParams->obliqueMode() == MODE_AUTO);
+
+    const std::unique_ptr<Params> otherParams = settings->getPageParams(otherPage);
+    BOOST_REQUIRE(otherParams);
+    BOOST_CHECK(otherParams->detection() == DETECT_TOP_EDGE);
+    BOOST_CHECK_CLOSE(otherParams->deskewAngle(), 2.0, 1e-9);
+    BOOST_CHECK_CLOSE(otherParams->obliqueAngle(), -1.0, 1e-9);
+  }
+
+  // 9. StepMode::CONTINUE refreshes data.xform() with latest stored angles when commit is rejected.
+  {
+    auto settings = std::make_shared<Settings>();
+    settings->setPageParams(PAGE, outdatedParams(MODE_AUTO));
+    const Params newerManual(3.0, -1.5, Dependencies(), MODE_MANUAL, MODE_MANUAL, DETECT_CONTENT);
+
+    const MutateOnNthCheck status(kBeforeSkewFinder, [&] { settings->setPageParams(PAGE, newerManual); });
+    FilterData data(textPage(DPM_300, DPM_300));
+    const Options opts{false, true, DETECT_CONTENT};
+    const FilterResultPtr result = process(status, data, PAGE, settings, std::make_shared<ImageSettings>(), opts,
+                                           nullptr, StepMode::CONTINUE, false);
+    BOOST_REQUIRE(status.m_mutated);
+    BOOST_CHECK(!result);
+    BOOST_CHECK_CLOSE(data.xform().postRotation(), 3.0, 1e-9);
+    BOOST_CHECK_CLOSE(data.xform().postOblique(), -1.5, 1e-9);
+  }
 }
 
 BOOST_AUTO_TEST_SUITE_END()
