@@ -945,12 +945,13 @@ BOOST_AUTO_TEST_CASE(test_margins_oom_attributes_actual_failing_page_when_earlie
   // Case 4: Exception takes precedence over OOM on missing outcome.
   {
     std::map<PageId, WorkerThreadPool::Outcome> outcomes;
-    const std::exception_ptr ex = std::make_exception_ptr(std::runtime_error("margins boom"));
+    const std::exception_ptr expectedException = std::make_exception_ptr(std::runtime_error("margins boom"));
     std::set<ImageId> failedImages;
     StageSequence::ProcessAllResult result;
-    BOOST_CHECK_THROW(stage_sequence_detail::replayMarginsOutcomes(pages, StageSequence::pageLayoutFilterIdx(),
-                                                                   outcomes, ex, page2.id(), failedImages, result, {}),
-                      std::runtime_error);
+    BOOST_CHECK_THROW(
+        stage_sequence_detail::replayMarginsOutcomes(pages, StageSequence::pageLayoutFilterIdx(), outcomes,
+                                                     expectedException, page2.id(), failedImages, result, {}),
+        std::runtime_error);
     BOOST_CHECK(result.failures.empty());
   }
 
