@@ -23,6 +23,7 @@ set(common_sources
     ExportPage.cpp ExportPage.h
     ExportPagePreparer.cpp
     ExportPaths.cpp
+    ExportPipeline.h
     ExportQuality.cpp ExportQuality.h
     ExportStatus.cpp ExportStatus.h
     ExportStatusWriter.cpp ExportStatusWriter.h

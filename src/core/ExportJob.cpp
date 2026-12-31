@@ -6,17 +6,14 @@
 #include <QDir>
 #include <QFileInfo>
 #include <algorithm>
-#include <chrono>
-#include <condition_variable>
-#include <map>
 #include <memory>
-#include <mutex>
 #include <new>
 #include <stdexcept>
 #include <stop_token>
 #include <thread>
 
 #include "AtomicFilePublish.h"
+#include "ExportPipeline.h"
 #include "OcrEngine.h"
 #include "OcrTextOutputs.h"
 #include "ProcessingOptions.h"
@@ -59,28 +56,14 @@ struct PreparedItem {
   }
 };
 
-bool hasCancelRequest(const std::atomic<bool>& internalCancel, const std::atomic<bool>* externalCancel) {
-  return internalCancel.load() || ((externalCancel != nullptr) && externalCancel->load());
-}
+using export_internal::hasCancelRequest;
 
 // Workers prepare pages in parallel, the writer thread writes them in order.
 // To limit memory usage, workers don't run too far ahead of the writer,
 // neither in pages nor in bytes: uncompressed pages can be dozens of MB.
-struct PreparePipeline {
+struct PreparePipeline : export_internal::PreparePipeline<PreparedItem> {
   const std::vector<ExportPage>& pages;
   const ExportOptions& options;
-  const std::atomic<bool>& internalCancel;
-  const std::atomic<bool>* externalCancel;
-  const int pageCount;
-  const int maxAhead;
-  const qint64 maxPreparedBytes = qint64(512) * 1024 * 1024;
-
-  std::mutex mutex;
-  std::condition_variable_any condition;
-  std::map<int, PreparedItem> prepared;
-  qint64 preparedBytes = 0;
-  int nextToPrepare = 0;
-  int nextToWrite = 0;
 
   PreparePipeline(const std::vector<ExportPage>& pagesIn,
                   const ExportOptions& optionsIn,
@@ -88,63 +71,9 @@ struct PreparePipeline {
                   const std::atomic<bool>* externalCancelIn,
                   const int pageCountIn,
                   const int maxAheadIn)
-      : pages(pagesIn),
-        options(optionsIn),
-        internalCancel(internalCancelIn),
-        externalCancel(externalCancelIn),
-        pageCount(pageCountIn),
-        maxAhead(maxAheadIn) {}
-
-  bool isCancelRequested() const { return hasCancelRequest(internalCancel, externalCancel); }
-
-  bool canWakeWorkerLocked() const {
-    return (nextToPrepare < std::min(pageCount, nextToWrite + maxAhead))
-           && ((preparedBytes < maxPreparedBytes) || prepared.empty());
-  }
-
-  bool claimNextPage(const std::stop_token& stopToken, int* index) {
-    std::unique_lock<std::mutex> lock(mutex);
-    // The page the writer waits for is always being prepared already, so waiting
-    // for memory to be freed can't block the writer.
-    if (!condition.wait(lock, stopToken, [this] { return canWakeWorkerLocked(); })) {
-      return false;
-    }
-    if (nextToPrepare >= pageCount) {
-      return false;
-    }
-    *index = nextToPrepare++;
-    return true;
-  }
-
-  void publishPrepared(const int index, PreparedItem item) {
-    {
-      std::lock_guard<std::mutex> lock(mutex);
-      preparedBytes += item.bytes();
-      prepared[index] = std::move(item);
-    }
-    condition.notify_all();
-  }
-
-  bool takeNextPrepared(PreparedItem* item, bool* cancelled) {
-    {
-      std::unique_lock<std::mutex> lock(mutex);
-      // Wake up regularly to notice a cancellation request.
-      while (!isCancelRequested() && (prepared.find(nextToWrite) == prepared.end())) {
-        condition.wait_for(lock, std::chrono::milliseconds(100));
-      }
-      if (isCancelRequested()) {
-        *cancelled = true;
-        return false;
-      }
-      auto it = prepared.find(nextToWrite);
-      *item = std::move(it->second);
-      prepared.erase(it);
-      preparedBytes -= item->bytes();
-      ++nextToWrite;
-    }
-    condition.notify_all();
-    return true;
-  }
+      : export_internal::PreparePipeline<PreparedItem>(internalCancelIn, externalCancelIn, pageCountIn, maxAheadIn),
+        pages(pagesIn),
+        options(optionsIn) {}
 };
 
 bool ensureWorkerOcrEngine(const ExportOptions& options, std::unique_ptr<OcrEngine>* ocrEngine, QString* ocrInitError) {
