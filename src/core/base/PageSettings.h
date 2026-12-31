@@ -41,6 +41,8 @@ class PageSettings {
   }
   ~PageSettings() = default;
 
+  std::unique_ptr<Params> getPageParamsLocked(const PageId& id) const { return CoreUtils::copyOrNull(m_pages, id); }
+
   void setPageParamsLocked(const PageId& id, const Params& params) {
     m_pages.insert_or_assign(id, params);
     m_deviations.addOrUpdate(id, m_measure(params));

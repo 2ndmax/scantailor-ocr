@@ -31,10 +31,25 @@ class Settings : public core::PageSettings<Params> {
 
   void performRelinking(const AbstractRelinker& relinker);
 
+  void setPageParams(const PageId& id, const Params& params);
+
   struct PendingAutoOblique {
     bool enabled = false;
     uint64_t generation = 0;
   };
+
+  struct Snapshot {
+    std::unique_ptr<Params> params;
+    std::optional<PendingAutoOblique> pendingAutoOblique;
+    uint64_t revision = 0;
+  };
+
+  Snapshot snapshot(const PageId& pageId) const;
+
+  bool commitMeasuredParams(const PageId& pageId,
+                            uint64_t expectedRevision,
+                            const Params& params,
+                            std::optional<uint64_t> pendingGeneration);
 
   void setPendingAutoOblique(const PageId& pageId, bool enabled);
 
@@ -45,8 +60,13 @@ class Settings : public core::PageSettings<Params> {
   std::optional<bool> takePendingAutoOblique(const PageId& pageId);
 
  private:
+  void bumpRevisionLocked(const PageId& pageId);
+  uint64_t revisionLocked(const PageId& pageId) const;
+
   std::unordered_map<PageId, PendingAutoOblique> m_pendingAutoOblique;
+  std::unordered_map<PageId, uint64_t> m_revisions;
   uint64_t m_nextPendingGeneration = 1;
+  uint64_t m_nextRevision = 1;
 };
 }  // namespace deskew
 #endif  // ifndef SCANTAILOR_DESKEW_SETTINGS_H_

@@ -94,13 +94,14 @@ FilterResultPtr process(const TaskStatus& status,
 
   const Dependencies deps(data.xform().preCropArea(), data.xform().preRotation());
 
-  const std::unique_ptr<Params> previous(settings->getPageParams(pageId));
+  const Settings::Snapshot snapshot = settings->snapshot(pageId);
+  const Params* const previous = snapshot.params.get();
   updateFilterData(status, data, pageId, *imageSettings, options.blackOnWhiteDetection, dbg.get(),
                    !previous || !deps.matches(previous->dependencies()));
 
   const bool measure = !previous || previous->needsRemeasure(deps);
   Params current(0, 0, deps, MODE_AUTO, MODE_MANUAL, options.defaultDetection);
-  std::optional<Settings::PendingAutoOblique> pendingAutoOblique;
+  std::optional<uint64_t> pendingGeneration;
   if (!measure) {
     current = *previous;
     current.setDependencies(deps);
@@ -110,11 +111,14 @@ FilterResultPtr process(const TaskStatus& status,
 
     status.throwIfCancelled();
 
-    // Peek rather than consume so cancellation or an exception before committing preserves the request.
-    pendingAutoOblique = settings->pendingAutoOblique(pageId);
+    // Use the snapshotted pending request and only consume it on atomic commit.
+    if (snapshot.pendingAutoOblique) {
+      pendingGeneration = snapshot.pendingAutoOblique->generation;
+    }
     // A pending page edit takes priority over the stored mode and the project default.
-    const bool autoOblique = pendingAutoOblique ? pendingAutoOblique->enabled
-                                                : (previous ? previous->autoOblique() : options.autoObliqueByDefault);
+    const bool autoOblique = snapshot.pendingAutoOblique
+                                 ? snapshot.pendingAutoOblique->enabled
+                                 : (previous ? previous->autoOblique() : options.autoObliqueByDefault);
     current.setObliqueMode(autoOblique ? MODE_AUTO : MODE_MANUAL);
     // Keep manual angles even for an empty crop. Unmeasurable automatic angles stay at zero.
     if (previous) {
@@ -161,9 +165,15 @@ FilterResultPtr process(const TaskStatus& status,
     }
   }
 
-  settings->setPageParams(pageId, current);
-  if (pendingAutoOblique) {
-    settings->consumePendingAutoOblique(pageId, pendingAutoOblique->generation);
+  if (!settings->commitMeasuredParams(pageId, snapshot.revision, current, pendingGeneration)) {
+    if (mode == StepMode::CONTINUE) {
+      if (const std::unique_ptr<Params> latest = settings->getPageParams(pageId)) {
+        ImageTransformation latestXform(data.xform());
+        latestXform.setDeskew(latest->deskewAngle(), latest->obliqueAngle());
+        data.setXform(latestXform);
+      }
+    }
+    return nullptr;
   }
   if (measure) {
     status.throwIfCancelled();

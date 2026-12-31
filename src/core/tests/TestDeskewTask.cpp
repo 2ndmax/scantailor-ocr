@@ -17,6 +17,7 @@
 #include <QPainter>
 #include <QPolygonF>
 #include <boost/test/unit_test.hpp>
+#include <functional>
 #include <memory>
 
 namespace Tests {
@@ -195,6 +196,186 @@ BOOST_AUTO_TEST_CASE(cancelled_measurement_preserves_pending_auto_oblique) {
   const auto newerPending = settings->pendingAutoOblique(PAGE);
   BOOST_REQUIRE(newerPending.has_value());
   BOOST_CHECK(!newerPending->enabled);
+}
+
+BOOST_AUTO_TEST_CASE(concurrent_edit_during_measurement_is_not_overwritten) {
+  struct MutateOnNthCheck : TaskStatus {
+    MutateOnNthCheck(const int mutateAt, std::function<void()> mutate)
+        : m_mutateAt(mutateAt), m_mutate(std::move(mutate)) {}
+    void cancel() override {}
+    bool isCancelled() const override { return false; }
+    void throwIfCancelled() const override {
+      if (++m_checks == m_mutateAt) {
+        m_mutated = true;
+        m_mutate();
+      }
+    }
+    int m_mutateAt;
+    std::function<void()> m_mutate;
+    mutable int m_checks = 0;
+    mutable bool m_mutated = false;
+  };
+
+  // Call 1: entry of process(); call 2: before cleanup(); calls 3-6: inside cleanup(); call 7: before SkewFinder.
+  constexpr int kBeforeSkewFinder = 7;
+
+  // 1. Newer manual oblique edit + newer pending auto-oblique request during measurement.
+  {
+    auto settings = std::make_shared<Settings>();
+    settings->setPageParams(PAGE, outdatedParams(MODE_MANUAL));
+    settings->setPendingAutoOblique(PAGE, true);
+    const Dependencies emptyDeps;
+    const Params newerManual(0.0, 3.25, emptyDeps, MODE_AUTO, MODE_MANUAL, DETECT_CONTENT);
+
+    const MutateOnNthCheck status(kBeforeSkewFinder, [&] {
+      settings->setPageParams(PAGE, newerManual);
+      settings->setPendingAutoOblique(PAGE, false);
+    });
+    FilterData data(textPage(DPM_300, DPM_300));
+    const Options opts{false, false, DETECT_CONTENT};
+    const FilterResultPtr result = process(status, data, PAGE, settings, std::make_shared<ImageSettings>(), opts,
+                                           nullptr, StepMode::INTERACTIVE_END, false);
+    BOOST_REQUIRE(status.m_mutated);
+    BOOST_CHECK(!result);
+
+    const std::unique_ptr<Params> stored = settings->getPageParams(PAGE);
+    BOOST_REQUIRE(stored);
+    BOOST_CHECK(stored->obliqueMode() == MODE_MANUAL);
+    BOOST_CHECK_CLOSE(stored->obliqueAngle(), 3.25, 1e-9);
+    BOOST_CHECK(stored->needsRemeasure(Dependencies(data.xform().preCropArea(), data.xform().preRotation())));
+
+    const auto pending = settings->pendingAutoOblique(PAGE);
+    BOOST_REQUIRE(pending.has_value());
+    BOOST_CHECK(!pending->enabled);
+  }
+
+  // 2. Concurrent detection method change clears dependencies during measurement.
+  {
+    auto settings = std::make_shared<Settings>();
+    settings->setPageParams(PAGE, outdatedParams(MODE_AUTO));
+    const Params newerDetection(0.0, 0.0, Dependencies(), MODE_AUTO, MODE_AUTO, DETECT_TOP_EDGE);
+
+    const MutateOnNthCheck status(kBeforeSkewFinder, [&] { settings->setPageParams(PAGE, newerDetection); });
+    FilterData data(textPage(DPM_300, DPM_300));
+    const Options opts{false, true, DETECT_CONTENT};
+    const FilterResultPtr result = process(status, data, PAGE, settings, std::make_shared<ImageSettings>(), opts,
+                                           nullptr, StepMode::INTERACTIVE_END, false);
+    BOOST_REQUIRE(status.m_mutated);
+    BOOST_CHECK(!result);
+
+    const std::unique_ptr<Params> stored = settings->getPageParams(PAGE);
+    BOOST_REQUIRE(stored);
+    BOOST_CHECK(stored->detection() == DETECT_TOP_EDGE);
+    BOOST_CHECK(stored->needsRemeasure(Dependencies(data.xform().preCropArea(), data.xform().preRotation())));
+  }
+
+  // 3. New pending request arriving when none was initially pending.
+  {
+    auto settings = std::make_shared<Settings>();
+    settings->setPageParams(PAGE, outdatedParams(MODE_AUTO));
+    const MutateOnNthCheck status(kBeforeSkewFinder, [&] { settings->setPendingAutoOblique(PAGE, false); });
+    FilterData data(textPage(DPM_300, DPM_300));
+    const Options opts{false, true, DETECT_CONTENT};
+    const FilterResultPtr result = process(status, data, PAGE, settings, std::make_shared<ImageSettings>(), opts,
+                                           nullptr, StepMode::INTERACTIVE_END, false);
+    BOOST_REQUIRE(status.m_mutated);
+    BOOST_CHECK(!result);
+
+    const std::unique_ptr<Params> stored = settings->getPageParams(PAGE);
+    BOOST_REQUIRE(stored);
+    BOOST_CHECK(stored->needsRemeasure(Dependencies(data.xform().preCropArea(), data.xform().preRotation())));
+    const auto pending = settings->pendingAutoOblique(PAGE);
+    BOOST_REQUIRE(pending.has_value());
+    BOOST_CHECK(!pending->enabled);
+  }
+
+  // 4. Pending request explicitly cleared during measurement.
+  {
+    auto settings = std::make_shared<Settings>();
+    settings->setPageParams(PAGE, outdatedParams(MODE_MANUAL));
+    settings->setPendingAutoOblique(PAGE, true);
+    const MutateOnNthCheck status(
+        kBeforeSkewFinder, [&] { BOOST_CHECK(settings->takePendingAutoOblique(PAGE) == std::optional<bool>(true)); });
+    FilterData data(textPage(DPM_300, DPM_300));
+    const Options opts{false, false, DETECT_CONTENT};
+    const FilterResultPtr result = process(status, data, PAGE, settings, std::make_shared<ImageSettings>(), opts,
+                                           nullptr, StepMode::INTERACTIVE_END, false);
+    BOOST_REQUIRE(status.m_mutated);
+    BOOST_CHECK(!result);
+
+    const std::unique_ptr<Params> stored = settings->getPageParams(PAGE);
+    BOOST_REQUIRE(stored);
+    BOOST_CHECK(stored->obliqueMode() == MODE_MANUAL);
+    BOOST_CHECK(stored->needsRemeasure(Dependencies(data.xform().preCropArea(), data.xform().preRotation())));
+    BOOST_CHECK(!settings->pendingAutoOblique(PAGE).has_value());
+  }
+
+  // 5. Manual settings replacing automatic settings during measurement.
+  {
+    auto settings = std::make_shared<Settings>();
+    settings->setPageParams(PAGE, outdatedParams(MODE_AUTO));
+    const Params manualOverride(4.0, -2.0, Dependencies(), MODE_MANUAL, MODE_MANUAL, DETECT_CONTENT);
+    const MutateOnNthCheck status(kBeforeSkewFinder, [&] { settings->setPageParams(PAGE, manualOverride); });
+    FilterData data(textPage(DPM_300, DPM_300));
+    const Options opts{false, true, DETECT_CONTENT};
+    const FilterResultPtr result = process(status, data, PAGE, settings, std::make_shared<ImageSettings>(), opts,
+                                           nullptr, StepMode::INTERACTIVE_END, false);
+    BOOST_REQUIRE(status.m_mutated);
+    BOOST_CHECK(!result);
+
+    const std::unique_ptr<Params> stored = settings->getPageParams(PAGE);
+    BOOST_REQUIRE(stored);
+    BOOST_CHECK(stored->mode() == MODE_MANUAL);
+    BOOST_CHECK_CLOSE(stored->deskewAngle(), 4.0, 1e-9);
+    BOOST_CHECK(stored->obliqueMode() == MODE_MANUAL);
+    BOOST_CHECK_CLOSE(stored->obliqueAngle(), -2.0, 1e-9);
+  }
+
+  // 6. Follow-up run after a rejected stale commit remeasures with the newer settings and consumes the newer pending
+  // request.
+  {
+    auto settings = std::make_shared<Settings>();
+    settings->setPageParams(PAGE, outdatedParams(MODE_MANUAL));
+    settings->setPendingAutoOblique(PAGE, true);
+    const Params newerDetection(0.0, 0.0, Dependencies(), MODE_AUTO, MODE_AUTO, DETECT_TOP_EDGE);
+    const MutateOnNthCheck status(kBeforeSkewFinder, [&] {
+      settings->setPageParams(PAGE, newerDetection);
+      settings->setPendingAutoOblique(PAGE, false);
+    });
+    FilterData data(textPage(DPM_300, DPM_300));
+    const Options opts{false, true, DETECT_CONTENT};
+    BOOST_CHECK(!process(status, data, PAGE, settings, std::make_shared<ImageSettings>(), opts, nullptr,
+                         StepMode::INTERACTIVE_END, false));
+    BOOST_REQUIRE(status.m_mutated);
+
+    FilterData retryData(textPage(DPM_300, DPM_300));
+    const FilterResultPtr retryResult
+        = process(NullTaskStatus(), retryData, PAGE, settings, std::make_shared<ImageSettings>(), opts, nullptr,
+                  StepMode::BATCH_END, false);
+    BOOST_CHECK(retryResult);
+    const std::unique_ptr<Params> stored = settings->getPageParams(PAGE);
+    BOOST_REQUIRE(stored);
+    BOOST_CHECK(stored->detection() == DETECT_TOP_EDGE);
+    BOOST_CHECK(stored->obliqueMode() == MODE_MANUAL);
+    BOOST_CHECK(
+        !stored->needsRemeasure(Dependencies(retryData.xform().preCropArea(), retryData.xform().preRotation())));
+    BOOST_CHECK(!settings->pendingAutoOblique(PAGE).has_value());
+  }
+
+  // 7. Non-measuring run preserves a pending request that arrived beforehand and leaves concurrent edits intact.
+  {
+    FilterData data(textPage(DPM_300, DPM_300));
+    const Dependencies deps(data.xform().preCropArea(), data.xform().preRotation());
+    auto settings = std::make_shared<Settings>();
+    settings->setPageParams(PAGE, Params(0.5, 0.25, deps, MODE_AUTO, MODE_AUTO, DETECT_CONTENT));
+    settings->setPendingAutoOblique(PAGE, true);
+    const Options opts{false, true, DETECT_CONTENT};
+    BOOST_CHECK(process(NullTaskStatus(), data, PAGE, settings, std::make_shared<ImageSettings>(), opts, nullptr,
+                        StepMode::BATCH_END, false));
+    const auto pending = settings->pendingAutoOblique(PAGE);
+    BOOST_REQUIRE(pending.has_value());
+    BOOST_CHECK(pending->enabled);
+  }
 }
 
 BOOST_AUTO_TEST_SUITE_END()

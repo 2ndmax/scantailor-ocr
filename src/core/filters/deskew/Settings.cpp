@@ -18,15 +18,63 @@ void Settings::clear() {
   const QMutexLocker lock(&m_mutex);
   clearLocked();
   m_pendingAutoOblique.clear();
+  m_revisions.clear();
 }
 
 void Settings::performRelinking(const AbstractRelinker& relinker) {
-  relink(relinker, m_pendingAutoOblique);
+  relink(relinker, m_pendingAutoOblique, m_revisions);
+}
+
+void Settings::bumpRevisionLocked(const PageId& pageId) {
+  CoreUtils::mapSetValue(m_revisions, pageId, m_nextRevision++);
+}
+
+uint64_t Settings::revisionLocked(const PageId& pageId) const {
+  const auto it = m_revisions.find(pageId);
+  return (it == m_revisions.end()) ? 0 : it->second;
+}
+
+void Settings::setPageParams(const PageId& id, const Params& params) {
+  QMutexLocker locker(&m_mutex);
+  setPageParamsLocked(id, params);
+  bumpRevisionLocked(id);
+}
+
+Settings::Snapshot Settings::snapshot(const PageId& pageId) const {
+  QMutexLocker locker(&m_mutex);
+  Snapshot snap;
+  snap.params = getPageParamsLocked(pageId);
+  const auto it = m_pendingAutoOblique.find(pageId);
+  if (it != m_pendingAutoOblique.end()) {
+    snap.pendingAutoOblique = it->second;
+  }
+  snap.revision = revisionLocked(pageId);
+  return snap;
+}
+
+bool Settings::commitMeasuredParams(const PageId& pageId,
+                                    const uint64_t expectedRevision,
+                                    const Params& params,
+                                    const std::optional<uint64_t> pendingGeneration) {
+  QMutexLocker locker(&m_mutex);
+  if (revisionLocked(pageId) != expectedRevision) {
+    return false;
+  }
+  setPageParamsLocked(pageId, params);
+  if (pendingGeneration) {
+    const auto it = m_pendingAutoOblique.find(pageId);
+    if ((it != m_pendingAutoOblique.end()) && (it->second.generation == *pendingGeneration)) {
+      m_pendingAutoOblique.erase(it);
+    }
+  }
+  bumpRevisionLocked(pageId);
+  return true;
 }
 
 void Settings::setPendingAutoOblique(const PageId& pageId, const bool enabled) {
   QMutexLocker locker(&m_mutex);
   CoreUtils::mapSetValue(m_pendingAutoOblique, pageId, PendingAutoOblique{enabled, m_nextPendingGeneration++});
+  bumpRevisionLocked(pageId);
 }
 
 std::optional<Settings::PendingAutoOblique> Settings::pendingAutoOblique(const PageId& pageId) const {
@@ -43,6 +91,7 @@ void Settings::consumePendingAutoOblique(const PageId& pageId, const uint64_t ge
   const auto it = m_pendingAutoOblique.find(pageId);
   if ((it != m_pendingAutoOblique.end()) && (it->second.generation == generation)) {
     m_pendingAutoOblique.erase(it);
+    bumpRevisionLocked(pageId);
   }
 }
 
@@ -54,6 +103,7 @@ std::optional<bool> Settings::takePendingAutoOblique(const PageId& pageId) {
   }
   const bool value = it->second.enabled;
   m_pendingAutoOblique.erase(it);
+  bumpRevisionLocked(pageId);
   return value;
 }
 
