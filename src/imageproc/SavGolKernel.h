@@ -5,12 +5,17 @@
 #define SCANTAILOR_IMAGEPROC_SAVGOLKERNEL_H_
 
 #include <cstddef>
+#include <cstdint>
 #include <vector>
 
 class QPoint;
 class QSize;
 
 namespace imageproc {
+namespace sav_gol_detail {
+int64_t calcNumTerms(int horDegree, int vertDegree);
+}  // namespace sav_gol_detail
+
 class SavGolKernel {
  public:
   SavGolKernel(const QSize& size, const QPoint& origin, int horDegree, int vertDegree);

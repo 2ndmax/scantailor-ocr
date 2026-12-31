@@ -13,12 +13,18 @@
 #include <stdexcept>
 
 namespace imageproc {
+namespace sav_gol_detail {
+int64_t calcNumTerms(const int horDegree, const int vertDegree) {
+  return static_cast<int64_t>(horDegree + 1) * static_cast<int64_t>(vertDegree + 1);
+}
+}  // namespace sav_gol_detail
+
 namespace {
 int calcNumTermsChecked(const int horDegree, const int vertDegree) {
   if ((horDegree < 0) || (vertDegree < 0)) {
     throw std::invalid_argument("SavGolKernel: invalid polynomial degree");
   }
-  const int64_t terms = static_cast<int64_t>(horDegree + 1) * static_cast<int64_t>(vertDegree + 1);
+  const int64_t terms = sav_gol_detail::calcNumTerms(horDegree, vertDegree);
   if (terms > 1000000) {
     throw std::invalid_argument("SavGolKernel: polynomial degree overflow");
   }

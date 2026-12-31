@@ -23,10 +23,6 @@
 
 namespace imageproc {
 namespace {
-int64_t calcNumTerms(const int horDegree, const int vertDegree) {
-  return static_cast<int64_t>(horDegree + 1) * static_cast<int64_t>(vertDegree + 1);
-}
-
 class Kernel : public SavGolKernel {
  public:
   Kernel(const QSize& size, const QPoint& origin, int horDegree, int vertDegree)
@@ -431,7 +427,8 @@ QImage savGolFilter(const QImage& src, const QSize& windowSize, const int horDeg
     throw std::invalid_argument("savGolFilter: invalid window size");
   }
 
-  if (calcNumTerms(horDegree, vertDegree) > static_cast<int64_t>(windowSize.width()) * windowSize.height()) {
+  if (sav_gol_detail::calcNumTerms(horDegree, vertDegree)
+      > static_cast<int64_t>(windowSize.width()) * windowSize.height()) {
     throw std::invalid_argument("savGolFilter: order is too big for that window");
   }
   return savGolFilterGrayToGray(toGrayscale(src), windowSize, horDegree, vertDegree);
