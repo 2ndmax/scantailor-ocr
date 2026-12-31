@@ -583,9 +583,15 @@ BOOST_AUTO_TEST_CASE(test_dangling_symlink_targets_reported_as_existing_outputs)
   BOOST_REQUIRE(!ec);
 
   for (const QString& target : {paths.pdf, paths.txt, paths.hocr, paths.altoDir}) {
-    const QFileInfo info(target);
-    BOOST_REQUIRE(info.isSymLink());
-    BOOST_REQUIRE(!info.exists());
+    BOOST_TEST_CONTEXT("target: " << target.toStdString()) {
+      const QFileInfo info(target);
+      BOOST_REQUIRE(info.isSymLink());
+      // std::filesystem::exists follows symlinks on POSIX and Windows, whereas
+      // QFileInfo::exists() can return true for a dangling NTFS symlink on Windows.
+      std::error_code targetEc;
+      BOOST_REQUIRE(!std::filesystem::exists(std::filesystem::path(target.toStdWString()), targetEc));
+      BOOST_REQUIRE(!targetEc);
+    }
   }
 
   // Disable textLayer so OCR is not the blocker for pdf-only check.
