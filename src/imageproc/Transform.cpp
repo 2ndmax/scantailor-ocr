@@ -176,7 +176,7 @@ static void transformGeneric(const StorageUnit* const srcData,
   const ExactWeightDivisor footprintDivisor(static_cast<uint64_t>(src32UnitW) * static_cast<uint64_t>(src32UnitH));
   const bool canUseInterior2x2 = std::is_integral_v<typename Mixer::accumType> && (src32UnitW <= 32)
                                  && (src32UnitH <= 32) && (sw >= 2) && (sh >= 2);
-  const uint32_t fp = static_cast<uint32_t>(src32UnitW * src32UnitH);
+  const uint32_t fp = canUseInterior2x2 ? static_cast<uint32_t>(src32UnitW * src32UnitH) : 0;
   const uint32_t fpHalf = fp >> 1;
   // Exact for all accum <= 255 * fp when fp <= 1024.
   const uint32_t fpMult30 = canUseInterior2x2 ? static_cast<uint32_t>(((uint64_t(1) << 30) + fp - 1) / fp) : 0;
