@@ -48,6 +48,14 @@ jobs:
           brew update
           brew install ninja pkgconf qt boost tesseract leptonica libtiff jpeg-turbo libpng openjpeg poppler
 
+      - name: Check Tesseract against the runner's macOS version
+        timeout-minutes: 20
+        run: |
+          python3 -B scripts/analysis/tests/test_macos_tesseract.py
+          export MACOSX_DEPLOYMENT_TARGET="$(sw_vers -productVersion)"
+          python3 -B scripts/analysis/support/macos_tesseract.py
+          echo "MACOSX_DEPLOYMENT_TARGET=$MACOSX_DEPLOYMENT_TARGET" >> "$GITHUB_ENV"
+
       - name: Configure
         run: |
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} \
