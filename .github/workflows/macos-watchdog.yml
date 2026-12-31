@@ -1,0 +1,35 @@
+name: macOS runner watchdog
+
+on:
+  workflow_run:
+    workflows: ["macOS Analysis"]
+    types: [completed]
+
+permissions:
+  actions: write
+  checks: read
+  contents: read
+
+concurrency:
+  group: macos-watchdog-${{ github.event.workflow_run.id }}
+  cancel-in-progress: false
+
+jobs:
+  retry:
+    if: >-
+      github.event.workflow_run.event == 'workflow_dispatch' &&
+      github.event.workflow_run.path == '.github/workflows/macos.yml' &&
+      github.event.workflow_run.conclusion != 'success'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 120
+    steps:
+      # Use only the default branch's code for this privileged workflow.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: node --test scripts/support/macos-watchdog.test.mjs
+      - run: node scripts/support/macos-watchdog.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
