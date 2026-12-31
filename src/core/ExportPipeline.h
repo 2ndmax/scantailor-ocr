@@ -74,14 +74,14 @@ struct PreparePipeline {
                && ((preparedBytes < maxPreparedBytes) || prepared.empty()));
   }
 
-  void recordPublishFailure(const bool outOfMemory, std::exception_ptr ex = nullptr) {
+  void recordPublishFailure(const bool outOfMemory, const std::exception_ptr& ex = {}) {
     {
       std::lock_guard<std::mutex> lock(mutex);
       publishFailed = true;
       if (outOfMemory) {
         publishOutOfMemory = true;
       } else if (!publishException) {
-        publishException = std::move(ex);
+        publishException = ex;
       }
     }
     condition.notify_all();
