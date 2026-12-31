@@ -1183,6 +1183,65 @@ BOOST_AUTO_TEST_CASE(test_raster_dewarper_matches_across_thread_counts) {
   }
 }
 
+BOOST_AUTO_TEST_CASE(test_raster_dewarper_merged_indexed_and_mono_formats) {
+  const QSize size(8, 6);
+  const QSize dstSize(12, 9);
+  const std::vector<QPointF> top{{0, 0}, {8, 0}};
+  const std::vector<QPointF> bottom{{0, 6}, {8, 6}};
+  const CylindricalSurfaceDewarper dewarper(top, bottom, 2.0);
+  const QRectF modelDomain(0, 0, 8, 6);
+  const QColor bg(12, 80, 200, 128);
+  const int grayBg = qGray(bg.rgb());
+
+  auto makeIndexed = [&](const QImage::Format fmt, const QList<QRgb>& table) {
+    QImage img(size, fmt);
+    img.setColorTable(table);
+    img.fill(0);
+    img.setPixel(1, 1, 1);
+    return img;
+  };
+
+  const QImage indexedNonStdGray = makeIndexed(QImage::Format_Indexed8, {qRgb(240, 240, 240), qRgb(40, 40, 40)});
+  BOOST_REQUIRE(indexedNonStdGray.allGray() && !indexedNonStdGray.isGrayscale());
+  const QImage indexedColor = makeIndexed(QImage::Format_Indexed8, {qRgb(255, 0, 0), qRgb(0, 0, 255)});
+  const QImage indexedAlpha = makeIndexed(QImage::Format_Indexed8, {qRgba(255, 0, 0, 128), qRgba(0, 0, 255, 255)});
+  const QImage monoGray = makeIndexed(QImage::Format_Mono, {qRgb(255, 255, 255), qRgb(0, 0, 0)});
+  const QImage monoLsbGray = makeIndexed(QImage::Format_MonoLSB, {qRgb(255, 255, 255), qRgb(0, 0, 0)});
+  const QImage monoColor = makeIndexed(QImage::Format_Mono, {qRgb(255, 0, 0), qRgb(0, 128, 0)});
+  const QImage monoLsbAlpha = makeIndexed(QImage::Format_MonoLSB, {qRgba(255, 0, 0, 100), qRgba(0, 128, 0, 255)});
+
+  const struct {
+    QImage src;
+    QImage::Format expectedFmt;
+    QRgb expectedBg;
+    const char* label;
+  } cases[] = {
+      {indexedNonStdGray, QImage::Format_Indexed8, qRgb(grayBg, grayBg, grayBg), "Indexed8 non-std gray"},
+      {indexedColor, QImage::Format_RGB32, bg.rgb(), "Indexed8 color"},
+      {indexedAlpha, QImage::Format_ARGB32, bg.rgba(), "Indexed8 color+alpha"},
+      {monoGray, QImage::Format_Indexed8, qRgb(grayBg, grayBg, grayBg), "Mono gray"},
+      {monoLsbGray, QImage::Format_Indexed8, qRgb(grayBg, grayBg, grayBg), "MonoLSB gray"},
+      {monoColor, QImage::Format_RGB32, bg.rgb(), "Mono color"},
+      {monoLsbAlpha, QImage::Format_ARGB32, bg.rgba(), "MonoLSB color+alpha"},
+  };
+
+  for (const auto& tc : cases) {
+    BOOST_TEST_INFO_SCOPE(tc.label);
+    const QImage bgImg = RasterDewarper::makeBackgroundImage(tc.src, dstSize, bg);
+    const QImage dewarped = RasterDewarper::dewarp(tc.src, dstSize, dewarper, modelDomain, bg);
+    BOOST_CHECK_EQUAL(bgImg.format(), tc.expectedFmt);
+    BOOST_CHECK_EQUAL(dewarped.format(), tc.expectedFmt);
+    BOOST_CHECK(bgImg.size() == dstSize);
+    BOOST_CHECK(dewarped.size() == dstSize);
+    BOOST_CHECK_EQUAL(bgImg.pixel(0, 0), tc.expectedBg);
+    if (tc.expectedFmt == QImage::Format_Indexed8) {
+      BOOST_CHECK(bgImg.isGrayscale());
+      BOOST_CHECK(dewarped.isGrayscale());
+      BOOST_CHECK(bgImg.colorTable() == dewarped.colorTable());
+    }
+  }
+}
+
 BOOST_AUTO_TEST_SUITE_END()
 }  // namespace tests
 }  // namespace dewarping

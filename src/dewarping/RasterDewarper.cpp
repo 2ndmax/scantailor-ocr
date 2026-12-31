@@ -466,10 +466,6 @@ QImage::Format resolveOutputFormat(const QImage& src) {
     case QImage::Format_Grayscale8:
       return QImage::Format_Indexed8;
     case QImage::Format_Indexed8:
-      if (src.allGray()) {
-        return QImage::Format_Indexed8;
-      }
-      break;
     case QImage::Format_Mono:
     case QImage::Format_MonoLSB:
       if (src.allGray()) {
