@@ -6,6 +6,7 @@
 
 #include <QPointF>
 #include <array>
+#include <concepts>
 #include <cstddef>
 
 template <size_t N, typename T>
@@ -44,15 +45,26 @@ class VecNT {
     m_data[N - 1] = last;
   }
 
-  explicit VecNT(T x) : m_data{x} { static_assert(N == 1); }
-  VecNT(T x, T y) : m_data{x, y} { static_assert(N == 2); }
-  VecNT(T x, T y, T z) : m_data{x, y, z} { static_assert(N == 3); }
-  VecNT(T x, T y, T z, T w) : m_data{x, y, z, w} { static_assert(N == 4); }
+  explicit VecNT(T x)
+    requires(N == 1)
+      : m_data{x} {}
+  VecNT(T x, T y)
+    requires(N == 2)
+      : m_data{x, y} {}
+  VecNT(T x, T y, T z)
+    requires(N == 3)
+      : m_data{x, y, z} {}
+  VecNT(T x, T y, T z, T w)
+    requires(N == 4)
+      : m_data{x, y, z, w} {}
 
-  VecNT(const QPointF& pt) : m_data{static_cast<T>(pt.x()), static_cast<T>(pt.y())} { static_assert(N == 2); }
+  VecNT(const QPointF& pt)
+    requires(N == 2)
+      : m_data{static_cast<T>(pt.x()), static_cast<T>(pt.y())} {}
 
-  operator QPointF() const {
-    static_assert(N == 2);
+  operator QPointF() const
+    requires(N == 2)
+  {
     return QPointF(static_cast<qreal>(m_data[0]), static_cast<qreal>(m_data[1]));
   }
 

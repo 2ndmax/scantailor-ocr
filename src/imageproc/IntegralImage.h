@@ -7,6 +7,7 @@
 #include <QRect>
 #include <QSize>
 #include <cassert>
+#include <concepts>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
@@ -29,7 +30,7 @@ namespace imageproc {
  * \note Template parameter T must be large enough to hold the sum of all
  *       values in the array.
  */
-template <typename T>
+template <std::integral T>
 class IntegralImage {
   DECLARE_NON_COPYABLE(IntegralImage)
 
@@ -61,7 +62,7 @@ class IntegralImage {
    * The same as beginRow() and push() for each value. The state is kept in local variables here, so
    * filling a large image from inside another object stays as fast as from a local integral image.
    */
-  template <typename ValueOfColumn>
+  template <std::invocable<int> ValueOfColumn>
   void pushRow(ValueOfColumn value);
 
   /**
@@ -97,7 +98,7 @@ class IntegralImage {
 };
 
 
-template <typename T>
+template <std::integral T>
 IntegralImage<T>::IntegralImage(const int width, const int height)
     : m_lineSum() {  // init with 0 or with default constructor.
   if ((width <= 0) || (height <= 0)) {
@@ -111,10 +112,10 @@ IntegralImage<T>::IntegralImage(const int width, const int height)
   }
 }
 
-template <typename T>
+template <std::integral T>
 IntegralImage<T>::IntegralImage(const QSize& size) : IntegralImage(size.width(), size.height()) {}
 
-template <typename T>
+template <std::integral T>
 void IntegralImage<T>::init(const int width, const int height) {
   m_width = width;
   m_height = height;
@@ -143,7 +144,7 @@ void IntegralImage<T>::init(const int width, const int height) {
   m_cur = m_above + width;  // Skip the first row.
 }
 
-template <typename T>
+template <std::integral T>
 void IntegralImage<T>::push(const T val) {
   if (!m_cur) {
     return;
@@ -154,7 +155,7 @@ void IntegralImage<T>::push(const T val) {
   ++m_above;
 }
 
-template <typename T>
+template <std::integral T>
 void IntegralImage<T>::beginRow() {
   m_lineSum = T();
 
@@ -168,8 +169,8 @@ void IntegralImage<T>::beginRow() {
   ++m_above;
 }
 
-template <typename T>
-template <typename ValueOfColumn>
+template <std::integral T>
+template <std::invocable<int> ValueOfColumn>
 void IntegralImage<T>::pushRow(ValueOfColumn value) {
   if (!m_cur) {
     return;
@@ -191,7 +192,7 @@ void IntegralImage<T>::pushRow(ValueOfColumn value) {
   m_lineSum = lineSum;
 }
 
-template <typename T>
+template <std::integral T>
 void IntegralImage<T>::pushRowBytes(const uint8_t* const row, uint64_t& rowSum) {
   if (!m_cur) {
     return;
@@ -217,7 +218,7 @@ void IntegralImage<T>::pushRowBytes(const uint8_t* const row, uint64_t& rowSum) 
   rowSum = total;
 }
 
-template <typename T>
+template <std::integral T>
 inline T IntegralImage<T>::sum(const QRect& rect) const {
   if (!m_data || rect.isEmpty()) {
     return T();

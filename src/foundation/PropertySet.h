@@ -5,6 +5,7 @@
 #define SCANTAILOR_FOUNDATION_PROPERTYSET_H_
 
 #include <algorithm>
+#include <concepts>
 #include <memory>
 #include <typeindex>
 #include <typeinfo>
@@ -44,27 +45,24 @@ class PropertySet {
 
   QDomElement toXml(QDomDocument& doc, const QString& name) const;
 
-  template <typename T>
-  using is_property = typename std::enable_if<std::is_base_of<Property, T>::value>::type;
-
   /**
    * Returns a property stored in this set, if one having a suitable
    * type is found, or returns a null smart pointer otherwise.
    */
-  template <typename T, typename = is_property<T>>
+  template <std::derived_from<Property> T>
   std::shared_ptr<T> locate();
 
-  template <typename T, typename = is_property<T>>
+  template <std::derived_from<Property> T>
   std::shared_ptr<const T> locate() const;
 
   /**
    * Returns a property stored in this set, if one having a suitable
    * type is found, or returns a default constructed object otherwise.
    */
-  template <typename T, typename = is_property<T>>
+  template <std::derived_from<Property> T>
   std::shared_ptr<T> locateOrDefault();
 
-  template <typename T, typename = is_property<T>>
+  template <std::derived_from<Property> T>
   std::shared_ptr<const T> locateOrDefault() const;
 
   /**
@@ -72,7 +70,7 @@ class PropertySet {
    * type is found. Otherwise, a default constructed object is put
    * to the set and then returned.
    */
-  template <typename T, typename = is_property<T>>
+  template <std::derived_from<Property> T>
   std::shared_ptr<T> locateOrCreate();
 
  private:
@@ -83,7 +81,7 @@ class PropertySet {
   PropertyMap m_props;
 };
 
-template <typename T, typename>
+template <std::derived_from<Property> T>
 std::shared_ptr<T> PropertySet::locate() {
   const auto it
       = std::find_if(m_props.begin(), m_props.end(), [](const auto& entry) { return entry.first == typeid(T); });
@@ -94,12 +92,12 @@ std::shared_ptr<T> PropertySet::locate() {
   }
 }
 
-template <typename T, typename>
+template <std::derived_from<Property> T>
 std::shared_ptr<const T> PropertySet::locate() const {
   return const_cast<PropertySet*>(this)->locate<T>();
 }
 
-template <typename T, typename>
+template <std::derived_from<Property> T>
 std::shared_ptr<T> PropertySet::locateOrDefault() {
   std::shared_ptr<T> prop = locate<T>();
   if (!prop) {
@@ -108,12 +106,12 @@ std::shared_ptr<T> PropertySet::locateOrDefault() {
   return prop;
 }
 
-template <typename T, typename>
+template <std::derived_from<Property> T>
 std::shared_ptr<const T> PropertySet::locateOrDefault() const {
   return const_cast<PropertySet*>(this)->locateOrDefault<T>();
 }
 
-template <typename T, typename>
+template <std::derived_from<Property> T>
 std::shared_ptr<T> PropertySet::locateOrCreate() {
   std::shared_ptr<T> prop = locate<T>();
   if (!prop) {

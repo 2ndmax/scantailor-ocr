@@ -6,6 +6,7 @@
 
 #include <QSize>
 #include <cassert>
+#include <concepts>
 #include <cstdint>
 
 #include "BinaryImage.h"
@@ -24,7 +25,7 @@ namespace imageproc {
  * Depending on whether T is const, the operation may be able to modify the image.
  * A lambda is an easy way to construct operations.
  */
-template <typename T, typename Op>
+template <typename T, std::invocable<T&> Op>
 void rasterOpGeneric(T* data, int stride, QSize size, Op operation);
 
 /**
@@ -43,7 +44,7 @@ void rasterOpGeneric(T* data, int stride, QSize size, Op operation);
  * one or both of them.
  * A lambda is an easy way to construct operations.
  */
-template <typename T1, typename T2, typename Op>
+template <typename T1, typename T2, std::invocable<T1&, T2&> Op>
 void rasterOpGeneric(T1* data1, int stride1, QSize size, T2* data2, int stride2, Op operation);
 
 
@@ -56,81 +57,8 @@ void rasterOpGeneric(T1* data1, int stride1, QSize size, T2* data2, int stride2,
  * operation(bitl, data2[offset2]);
  * \endcode
  */
-template <typename T2, typename Op>
+template <typename T2, std::invocable<uint32_t, T2&> Op>
 void rasterOpGeneric(const BinaryImage& image1, T2* data2, int stride2, Op operation);
-
-/**
- * \brief Same as the one above, except one of the images is a non-const BinaryImage.
- *
- * \p operation will be called like this:
- * \code
- * BitProxy bit1(...);
- * operation(bitl, data2[offset2]);
- * \endcode
- * BitProxy will have implicit conversion to uint32_t returning 0 or 1,
- * and an assignment operator from uint32_t, expecting 0 or 1 only.
- */
-template <typename T2, typename Op>
-void rasterOpGeneric(BinaryImage& image1, T2* data2, int stride2, Op operation);
-
-
-/*======================== Implementation ==========================*/
-
-template <typename T, typename Op>
-void rasterOpGeneric(T* data, int stride, QSize size, Op operation) {
-  if (size.isEmpty()) {
-    return;
-  }
-
-  const int w = size.width();
-  const int h = size.height();
-
-  for (int y = 0; y < h; ++y) {
-    for (int x = 0; x < w; ++x) {
-      operation(data[x]);
-    }
-    data += stride;
-  }
-}
-
-template <typename T1, typename T2, typename Op>
-void rasterOpGeneric(T1* data1, int stride1, QSize size, T2* data2, int stride2, Op operation) {
-  if (size.isEmpty()) {
-    return;
-  }
-
-  const int w = size.width();
-  const int h = size.height();
-
-  for (int y = 0; y < h; ++y) {
-    for (int x = 0; x < w; ++x) {
-      operation(data1[x], data2[x]);
-    }
-    data1 += stride1;
-    data2 += stride2;
-  }
-}
-
-template <typename T2, typename Op>
-void rasterOpGeneric(const BinaryImage& image1, T2* data2, int stride2, Op operation) {
-  if (image1.isNull()) {
-    return;
-  }
-
-  const int w = image1.width();
-  const int h = image1.height();
-  const int stride1 = image1.wordsPerLine();
-  const uint32_t* data1 = image1.data();
-
-  for (int y = 0; y < h; ++y) {
-    for (int x = 0; x < w; ++x) {
-      const int shift = 31 - (x & 31);
-      operation((data1[x >> 5] >> shift) & uint32_t(1), data2[x]);
-    }
-    data1 += stride1;
-    data2 += stride2;
-  }
-}
 
 namespace rop_generic_impl {
 class BitProxy {
@@ -154,7 +82,80 @@ class BitProxy {
 };
 }  // namespace rop_generic_impl
 
-template <typename T2, typename Op>
+/**
+ * \brief Same as the one above, except one of the images is a non-const BinaryImage.
+ *
+ * \p operation will be called like this:
+ * \code
+ * BitProxy bit1(...);
+ * operation(bitl, data2[offset2]);
+ * \endcode
+ * BitProxy will have implicit conversion to uint32_t returning 0 or 1,
+ * and an assignment operator from uint32_t, expecting 0 or 1 only.
+ */
+template <typename T2, std::invocable<rop_generic_impl::BitProxy&, T2&> Op>
+void rasterOpGeneric(BinaryImage& image1, T2* data2, int stride2, Op operation);
+
+
+/*======================== Implementation ==========================*/
+
+template <typename T, std::invocable<T&> Op>
+void rasterOpGeneric(T* data, int stride, QSize size, Op operation) {
+  if (size.isEmpty()) {
+    return;
+  }
+
+  const int w = size.width();
+  const int h = size.height();
+
+  for (int y = 0; y < h; ++y) {
+    for (int x = 0; x < w; ++x) {
+      operation(data[x]);
+    }
+    data += stride;
+  }
+}
+
+template <typename T1, typename T2, std::invocable<T1&, T2&> Op>
+void rasterOpGeneric(T1* data1, int stride1, QSize size, T2* data2, int stride2, Op operation) {
+  if (size.isEmpty()) {
+    return;
+  }
+
+  const int w = size.width();
+  const int h = size.height();
+
+  for (int y = 0; y < h; ++y) {
+    for (int x = 0; x < w; ++x) {
+      operation(data1[x], data2[x]);
+    }
+    data1 += stride1;
+    data2 += stride2;
+  }
+}
+
+template <typename T2, std::invocable<uint32_t, T2&> Op>
+void rasterOpGeneric(const BinaryImage& image1, T2* data2, int stride2, Op operation) {
+  if (image1.isNull()) {
+    return;
+  }
+
+  const int w = image1.width();
+  const int h = image1.height();
+  const int stride1 = image1.wordsPerLine();
+  const uint32_t* data1 = image1.data();
+
+  for (int y = 0; y < h; ++y) {
+    for (int x = 0; x < w; ++x) {
+      const int shift = 31 - (x & 31);
+      operation((data1[x >> 5] >> shift) & uint32_t(1), data2[x]);
+    }
+    data1 += stride1;
+    data2 += stride2;
+  }
+}
+
+template <typename T2, std::invocable<rop_generic_impl::BitProxy&, T2&> Op>
 void rasterOpGeneric(BinaryImage& image1, T2* data2, int stride2, Op operation) {
   using namespace rop_generic_impl;
 

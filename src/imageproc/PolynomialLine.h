@@ -5,6 +5,7 @@
 #define SCANTAILOR_IMAGEPROC_POLYNOMIALLINE_H_
 
 #include <cmath>
+#include <concepts>
 #include <cstddef>
 #include <limits>
 
@@ -70,7 +71,7 @@ class PolynomialLine {
    *        The functor will be called like this:\n
    *        T t = pp((double)val);
    */
-  template <typename T, typename PostProcessor>
+  template <typename T, std::invocable<double> PostProcessor>
   void output(T* values, int numValues, int step, PostProcessor pp) const;
 
  private:
@@ -163,7 +164,7 @@ void PolynomialLine::output(T* values, int numValues, int step) const {
   output(values, numValues, step, PP());
 }
 
-template <typename T, typename PostProcessor>
+template <typename T, std::invocable<double> PostProcessor>
 void PolynomialLine::output(T* values, int numValues, int step, PostProcessor pp) const {
   if (numValues <= 0) {
     return;

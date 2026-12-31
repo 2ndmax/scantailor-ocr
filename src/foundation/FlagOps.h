@@ -8,39 +8,40 @@
 #include <config.h>
 #endif
 
+#include <concepts>
 #include <type_traits>
 
 #define DEFINE_FLAG_OPS(type)                                                      \
-  static_assert(std::is_same_v<std::underlying_type_t<type>, unsigned>,            \
+  static_assert(std::same_as<std::underlying_type_t<type>, unsigned>,              \
                 "DEFINE_FLAG_OPS requires an enum with unsigned underlying type"); \
                                                                                    \
-  inline type operator&(type lhs, type rhs) {                                      \
+  inline constexpr type operator&(type lhs, type rhs) {                            \
     return static_cast<type>(unsigned(lhs) & unsigned(rhs));                       \
   }                                                                                \
                                                                                    \
-  inline type operator|(type lhs, type rhs) {                                      \
+  inline constexpr type operator|(type lhs, type rhs) {                            \
     return static_cast<type>(unsigned(lhs) | unsigned(rhs));                       \
   }                                                                                \
                                                                                    \
-  inline type operator^(type lhs, type rhs) {                                      \
+  inline constexpr type operator^(type lhs, type rhs) {                            \
     return static_cast<type>(unsigned(lhs) ^ unsigned(rhs));                       \
   }                                                                                \
                                                                                    \
-  inline type operator~(type val) {                                                \
+  inline constexpr type operator~(type val) {                                      \
     return static_cast<type>(~unsigned(val));                                      \
   }                                                                                \
                                                                                    \
-  inline type& operator&=(type& lhs, type rhs) {                                   \
+  inline constexpr type& operator&=(type& lhs, type rhs) {                         \
     lhs = lhs & rhs;                                                               \
     return lhs;                                                                    \
   }                                                                                \
                                                                                    \
-  inline type& operator|=(type& lhs, type rhs) {                                   \
+  inline constexpr type& operator|=(type& lhs, type rhs) {                         \
     lhs = lhs | rhs;                                                               \
     return lhs;                                                                    \
   }                                                                                \
                                                                                    \
-  inline type& operator^=(type& lhs, type rhs) {                                   \
+  inline constexpr type& operator^=(type& lhs, type rhs) {                         \
     lhs = lhs ^ rhs;                                                               \
     return lhs;                                                                    \
   }

@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <concepts>
 #include <cstddef>
 #include <limits>
 #include <memory>
@@ -40,7 +41,7 @@ class LinearSolver {
    *
    * \throw std::runtime_error If the system can't be solved.
    */
-  template <typename T>
+  template <std::floating_point T>
   void solve(const T* A, T* X, const T* B, T* tbuffer, size_t* pbuffer) const;
 
   /**
@@ -48,32 +49,32 @@ class LinearSolver {
    *
    * In this version, buffers are allocated internally.
    */
-  template <typename T>
+  template <std::floating_point T>
   void solve(const T* A, T* X, const T* B) const;
 
  private:
-  template <typename T>
+  template <std::floating_point T>
   T copyMatrixAndComputePivotThreshold(const T* A, T* luData, size_t* perm) const;
 
-  template <typename T>
+  template <std::floating_point T>
   size_t findPivotRow(const T* pCol, const size_t* perm, size_t startRow) const;
 
-  template <typename T>
+  template <std::floating_point T>
   void eliminateBelowPivot(T* pCol, const size_t* perm, size_t colIdx, const T* pPivot) const;
 
-  template <typename T>
+  template <std::floating_point T>
   void decomposeLU(T* luData, size_t* perm, T pivotThreshold) const;
 
-  template <typename T>
+  template <std::floating_point T>
   void solveForwardColumn(const T* luData, const size_t* perm, const T* pBCol, T* pYCol, T epsilon) const;
 
-  template <typename T>
+  template <std::floating_point T>
   void solveForward(const T* luData, const size_t* perm, const T* B, T* yData, T epsilon) const;
 
-  template <typename T>
+  template <std::floating_point T>
   void solveBackwardColumn(const T* luData, const size_t* perm, const T* pYCol, T* pXCol) const;
 
-  template <typename T>
+  template <std::floating_point T>
   void solveBackward(const T* luData, const size_t* perm, const T* yData, T* X) const;
 
   size_t m_rowsAB;
@@ -84,7 +85,7 @@ class LinearSolver {
 };
 
 
-template <typename T>
+template <std::floating_point T>
 T LinearSolver::copyMatrixAndComputePivotThreshold(const T* A, T* luData, size_t* perm) const {
   using namespace std;  // To catch different overloads of std::abs()
   const T epsilon(std::sqrt(numeric_limits<T>::epsilon()));
@@ -111,7 +112,7 @@ T LinearSolver::copyMatrixAndComputePivotThreshold(const T* A, T* luData, size_t
   return std::min(epsilon, numeric_limits<T>::epsilon() * T(m_rowsAB) * largestAbsEntry);
 }
 
-template <typename T>
+template <std::floating_point T>
 size_t LinearSolver::findPivotRow(const T* pCol, const size_t* perm, const size_t startRow) const {
   using namespace std;
   size_t virtPivotRow = startRow;
@@ -126,7 +127,7 @@ size_t LinearSolver::findPivotRow(const T* pCol, const size_t* perm, const size_
   return virtPivotRow;
 }
 
-template <typename T>
+template <std::floating_point T>
 void LinearSolver::eliminateBelowPivot(T* pCol, const size_t* perm, const size_t colIdx, const T* pPivot) const {
   const T rPivot(T(1) / *pPivot);
   for (size_t j = colIdx + 1; j < m_rowsAB; ++j) {
@@ -152,7 +153,7 @@ void LinearSolver::eliminateBelowPivot(T* pCol, const size_t* perm, const size_t
   }
 }
 
-template <typename T>
+template <std::floating_point T>
 void LinearSolver::decomposeLU(T* luData, size_t* perm, const T pivotThreshold) const {
   using namespace std;
   T* pCol = luData;
@@ -174,7 +175,7 @@ void LinearSolver::decomposeLU(T* luData, size_t* perm, const T pivotThreshold) 
   }
 }
 
-template <typename T>
+template <std::floating_point T>
 void LinearSolver::solveForwardColumn(const T* luData, const size_t* perm, const T* pBCol, T* pYCol, const T epsilon)
     const {
   using namespace std;
@@ -227,7 +228,7 @@ void LinearSolver::solveForwardColumn(const T* luData, const size_t* perm, const
   }
 }
 
-template <typename T>
+template <std::floating_point T>
 void LinearSolver::solveForward(const T* luData, const size_t* perm, const T* B, T* yData, const T epsilon) const {
   T* pYCol = yData;
   const T* pBCol = B;
@@ -238,7 +239,7 @@ void LinearSolver::solveForward(const T* luData, const size_t* perm, const T* B,
   }
 }
 
-template <typename T>
+template <std::floating_point T>
 void LinearSolver::solveBackwardColumn(const T* luData, const size_t* perm, const T* pYCol, T* pXCol) const {
   const T* pLuLastCol = luData + (m_colsArowsX - 1) * m_rowsAB;
   for (int virtRow = static_cast<int>(m_colsArowsX - 1); virtRow >= 0; --virtRow) {
@@ -255,7 +256,7 @@ void LinearSolver::solveBackwardColumn(const T* luData, const size_t* perm, cons
   }
 }
 
-template <typename T>
+template <std::floating_point T>
 void LinearSolver::solveBackward(const T* luData, const size_t* perm, const T* yData, T* X) const {
   T* pXCol = X;
   const T* pYCol = yData;
@@ -266,7 +267,7 @@ void LinearSolver::solveBackward(const T* luData, const size_t* perm, const T* y
   }
 }
 
-template <typename T>
+template <std::floating_point T>
 void LinearSolver::solve(const T* A, T* X, const T* B, T* tbuffer, size_t* pbuffer) const {
   const T epsilon(std::sqrt(std::numeric_limits<T>::epsilon()));
   const size_t num_elements_A = m_rowsAB * m_colsArowsX;
@@ -281,7 +282,7 @@ void LinearSolver::solve(const T* A, T* X, const T* B, T* tbuffer, size_t* pbuff
   solveBackward(luData, perm, yData, X);
 }  // LinearSolver::solve
 
-template <typename T>
+template <std::floating_point T>
 void LinearSolver::solve(const T* A, T* X, const T* B) const {
   std::unique_ptr<T[]> tbuffer(new T[m_colsArowsX * (m_rowsAB + m_colsBX)]);
   std::unique_ptr<size_t[]> pbuffer(new size_t[m_rowsAB]);

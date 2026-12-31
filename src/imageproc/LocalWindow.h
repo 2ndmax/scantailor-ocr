@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cassert>
 #include <cmath>
+#include <concepts>
 #include <cstdint>
 #include <limits>
 #include <stdexcept>
@@ -86,7 +87,7 @@ constexpr int64_t MAX_AREA_FOR_32_BITS = std::numeric_limits<uint32_t>::max() / 
 
 namespace local_window_detail {
 // Calls visit(x, windowRect, windowArea) for every pixel, row by row, and endOfRow() after each row.
-template <typename Visit, typename EndOfRow>
+template <std::invocable<int, QRect, int> Visit, std::invocable EndOfRow>
 void forEachWindow(const LocalWindow& window, const int w, const int h, Visit visit, EndOfRow endOfRow) {
   for (int y = 0; y < h; ++y) {
     const int top = window.top(y);
