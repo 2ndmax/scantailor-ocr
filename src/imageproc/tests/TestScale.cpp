@@ -40,7 +40,11 @@ void requireGrayIdentical(const GrayImage& expected, const GrayImage& actual) {
   for (int y = 0; y < expected.height(); ++y) {
     const uint8_t* e = expected.data() + static_cast<std::ptrdiff_t>(y) * expected.stride();
     const uint8_t* a = actual.data() + static_cast<std::ptrdiff_t>(y) * actual.stride();
-    BOOST_REQUIRE_EQUAL_COLLECTIONS(e, e + expected.width(), a, a + actual.width());
+    const auto mismatch = std::mismatch(e, e + expected.width(), a);
+    if (mismatch.first != e + expected.width()) {
+      BOOST_FAIL("Pixel (" << (mismatch.first - e) << ", " << y << ") expected " << int(*mismatch.first) << ", got "
+                           << int(*mismatch.second));
+    }
   }
 }
 
