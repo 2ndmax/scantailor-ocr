@@ -456,8 +456,7 @@ std::vector<PageInfo> ProjectPages::insertImageImpl(const ImageInfo& newImage,
                                                     bool& modified) {
   std::vector<PageInfo> logicalPages;
 
-  if (std::any_of(m_images.begin(), m_images.end(),
-                  [&](const ImageDesc& image) { return image.id == newImage.id; })) {
+  if (std::any_of(m_images.begin(), m_images.end(), [&](const ImageDesc& image) { return image.id == newImage.id; })) {
     return logicalPages;
   }
 
