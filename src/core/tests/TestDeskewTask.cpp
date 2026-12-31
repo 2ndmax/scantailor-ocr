@@ -1,21 +1,27 @@
 // Copyright (C) 2026  ScanTailor OCR contributors
 // Use of this source code is governed by the GNU GPLv3 license that can be found in the LICENSE file.
 
+#include <BinaryImage.h>
 #include <Dpm.h>
 #include <FilterData.h>
 #include <ImageSettings.h>
 #include <ImageTransformation.h>
 #include <NullTaskStatus.h>
 #include <PageId.h>
+#include <SkewFinder.h>
 #include <TaskStatus.h>
 #include <filters/deskew/Dependencies.h>
 #include <filters/deskew/Params.h>
 #include <filters/deskew/Settings.h>
 #include <filters/deskew/Task.h>
+#include <filters/deskew/TaskResult.h>
 
 #include <QImage>
 #include <QPainter>
 #include <QPolygonF>
+#include <QScopeGuard>
+#include <QTemporaryDir>
+#include <array>
 #include <boost/test/unit_test.hpp>
 #include <functional>
 #include <memory>
@@ -153,6 +159,90 @@ BOOST_AUTO_TEST_CASE(valid_image_area_preserves_manual_deskew_when_measured_agai
   BOOST_CHECK(params->obliqueMode() == MODE_AUTO);
 }
 
+BOOST_AUTO_TEST_CASE(rotated_measurement_uses_effective_resolution_and_preserves_debug_images) {
+  const QTemporaryDir tempDir;
+  BOOST_REQUIRE(tempDir.isValid());
+  constexpr std::array tempVariables{"TMP", "TEMP", "TMPDIR"};
+  const std::array previousValues{qgetenv("TMP"), qgetenv("TEMP"), qgetenv("TMPDIR")};
+  const auto restoreTemp = qScopeGuard([&] {
+    for (size_t i = 0; i < tempVariables.size(); ++i) {
+      if (previousValues[i].isNull()) {
+        qunsetenv(tempVariables[i]);
+      } else {
+        qputenv(tempVariables[i], previousValues[i]);
+      }
+    }
+  });
+  for (const char* name : tempVariables) {
+    qputenv(name, tempDir.path().toLocal8Bit());
+  }
+
+  QImage upright(600, 800, QImage::Format_RGB32);
+  upright.fill(Qt::white);
+  QPainter painter(&upright);
+  painter.fillRect(40, 15, 520, 32, Qt::black);
+  painter.setCompositionMode(QPainter::CompositionMode_Darken);
+  painter.shear(0.045, 0.035);
+  painter.drawImage(0, 0, textPage(DPM_300, DPM_300));
+  painter.end();
+  const imageproc::BinaryImage expectedRotated(upright);
+
+  const Dpi nonSquare(300, 225);
+  struct ResolutionCase {
+    Dpi imageDpi;
+    Dpi transformDpi;
+    Dpi expectedRotatedDpi;
+  };
+  const std::array cases{ResolutionCase{nonSquare, Dpi(200, 200), Dpi(225, 300)},
+                         ResolutionCase{Dpi(), nonSquare, Dpi(225, 300)}, ResolutionCase{Dpi(), Dpi(), Dpi(300, 300)}};
+  for (const auto& [imageDpi, transformDpi, expectedRotatedDpi] : cases) {
+    BOOST_TEST_CONTEXT("Image DPI " << imageDpi.horizontal() << ", transform DPI " << transformDpi.horizontal()) {
+      QImage source = upright.transformed(QTransform().rotate(-90));
+      const Dpm imageDpm(imageDpi);
+      // Positive values below one DPI avoid Qt's default resolution for unset image metadata.
+      source.setDotsPerMeterX(imageDpi.isNull() ? 1 : imageDpm.horizontal());
+      source.setDotsPerMeterY(imageDpi.isNull() ? 1 : imageDpm.vertical());
+      ImageTransformation originalXform(source.rect(), transformDpi);
+      originalXform.setPreRotation(OrthogonalRotation(90));
+      FilterData data(FilterData(source), originalXform);
+
+      const NullTaskStatus status;
+      const auto settings = std::make_shared<Settings>();
+      const auto result = std::dynamic_pointer_cast<TaskResult>(
+          process(status, data, PAGE, settings, std::make_shared<ImageSettings>(), Options{false, true}, nullptr,
+                  StepMode::INTERACTIVE_END, true));
+      BOOST_REQUIRE(result);
+      BOOST_REQUIRE(result->dbg());
+
+      imageproc::BinaryImage cleaned(expectedRotated);
+      cleanup(status, cleaned, expectedRotatedDpi);
+      BOOST_CHECK(cleaned != expectedRotated);
+      const Dpm rotatedDpm(expectedRotatedDpi);
+      const double ratio = double(rotatedDpm.horizontal()) / rotatedDpm.vertical();
+      imageproc::SkewFinder skewFinder;
+      skewFinder.setResolutionRatio(ratio);
+      const double deskew = findDeskewAngle(skewFinder, cleaned, DETECT_CONTENT).value_or(0);
+      const double oblique = findObliqueAngle(status, cleaned, deskew, ratio).value_or(0);
+      BOOST_CHECK_NE(deskew, 0.0);
+      BOOST_CHECK_NE(oblique, 0.0);
+      BOOST_CHECK_EQUAL(result->params().deskewAngle(), deskew);
+      BOOST_CHECK_EQUAL(result->params().obliqueAngle(), oblique);
+      originalXform.setDeskew(deskew, oblique);
+      BOOST_CHECK(result->xform().transform() == originalXform.transform());
+      BOOST_CHECK(result->image() == source);
+
+      QString label;
+      const AutoRemovingFile rotatedFile = result->dbg()->retrieveNext(&label);
+      BOOST_CHECK(label == QStringLiteral("bw_rotated"));
+      BOOST_CHECK(imageproc::BinaryImage(QImage(rotatedFile.get())) == expectedRotated);
+      const AutoRemovingFile cleanedFile = result->dbg()->retrieveNext(&label);
+      BOOST_CHECK(label == QStringLiteral("after_cleanup"));
+      BOOST_CHECK(imageproc::BinaryImage(QImage(cleanedFile.get())) == cleaned);
+      BOOST_CHECK(result->dbg()->empty());
+    }
+  }
+}
+
 BOOST_AUTO_TEST_CASE(cancelled_measurement_preserves_pending_auto_oblique) {
   struct CancelOnNthCheck : TaskStatus {
     explicit CancelOnNthCheck(const int cancelAt) : m_cancelAt(cancelAt) {}
@@ -173,7 +263,15 @@ BOOST_AUTO_TEST_CASE(cancelled_measurement_preserves_pending_auto_oblique) {
 
   FilterData data(textPage(DPM_300, DPM_300));
   const Options opts{false, false, DETECT_CONTENT};
-  // Call 1: entry of deskew::process(); call 2: before takePendingAutoOblique(); call 3: inside cleanup().
+  const CancelOnNthCheck cancelledAtEntry(1);
+  const auto imageSettings = std::make_shared<ImageSettings>();
+  BOOST_CHECK_THROW(
+      process(cancelledAtEntry, data, PAGE, settings, imageSettings, opts, nullptr, StepMode::BATCH_END, false),
+      CancelToken::Cancelled);
+  BOOST_CHECK(!imageSettings->getPageParams(PAGE));
+  BOOST_REQUIRE(settings->pendingAutoOblique(PAGE));
+
+  // Call 1: entry of deskew::process(); call 2: after clipping; call 3: inside cleanup().
   const CancelOnNthCheck status(3);
   BOOST_CHECK_THROW(process(status, data, PAGE, settings, std::make_shared<ImageSettings>(), opts, nullptr,
                             StepMode::BATCH_END, false),
@@ -420,6 +518,25 @@ BOOST_AUTO_TEST_CASE(concurrent_edit_during_measurement_is_not_overwritten) {
     BOOST_CHECK(!result);
     BOOST_CHECK_CLOSE(data.xform().postRotation(), 3.0, 1e-9);
     BOOST_CHECK_CLOSE(data.xform().postOblique(), -1.5, 1e-9);
+  }
+
+  // 10. A rejected batch commit returns no result and leaves the input transformation alone.
+  {
+    auto settings = std::make_shared<Settings>();
+    settings->setPageParams(PAGE, outdatedParams(MODE_AUTO));
+    const Params newerManual(3.0, -1.5, Dependencies(), MODE_MANUAL, MODE_MANUAL);
+    const MutateOnNthCheck status(kBeforeSkewFinder, [&] { settings->setPageParams(PAGE, newerManual); });
+    FilterData data(textPage(DPM_300, DPM_300));
+    const QTransform original = data.xform().transform();
+    const Options opts{false, true, DETECT_CONTENT};
+    BOOST_CHECK(!process(status, data, PAGE, settings, std::make_shared<ImageSettings>(), opts, nullptr,
+                         StepMode::BATCH_END, false));
+    BOOST_REQUIRE(status.m_mutated);
+    BOOST_CHECK(data.xform().transform() == original);
+    const auto stored = settings->getPageParams(PAGE);
+    BOOST_REQUIRE(stored);
+    BOOST_CHECK_EQUAL(stored->deskewAngle(), newerManual.deskewAngle());
+    BOOST_CHECK_EQUAL(stored->obliqueAngle(), newerManual.obliqueAngle());
   }
 }
 
