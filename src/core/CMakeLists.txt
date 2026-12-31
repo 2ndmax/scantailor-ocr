@@ -64,6 +64,7 @@ set(common_sources
     SettingsSetup.cpp SettingsSetup.h
     SmartFilenameOrdering.cpp SmartFilenameOrdering.h
     StageSequence.cpp StageSequence.h ProcessingStep.h
+    StageSequenceMarginsReplay.h
     TessdataDownloader.cpp TessdataDownloader.h
     Translations.cpp Translations.h
     WorkerThreadPool.cpp WorkerThreadPool.h

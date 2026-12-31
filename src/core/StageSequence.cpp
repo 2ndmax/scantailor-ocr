@@ -28,6 +28,7 @@
 #include "PageSequence.h"
 #include "ProjectPages.h"
 #include "ProjectReader.h"
+#include "StageSequenceMarginsReplay.h"
 #include "SystemMemory.h"
 #include "WorkerThreadPool.h"
 #include "filters/fix_orientation/Settings.h"
@@ -163,17 +164,9 @@ BackgroundTaskPtr StageSequence::createTask(const PageInfo& page,
 }  // StageSequence::createTask
 
 namespace {
-StageSequence::PageFailure::Kind toPageFailureKind(const LoadFileTask::Failure failure) {
-  switch (failure) {
-    case LoadFileTask::Failure::LOAD:
-      return StageSequence::PageFailure::LOAD_FAILED;
-    case LoadFileTask::Failure::OUTPUT_TOO_LARGE:
-      return StageSequence::PageFailure::OUTPUT_TOO_LARGE;
-    case LoadFileTask::Failure::PROCESSING:
-      break;
-  }
-  return StageSequence::PageFailure::PROCESSING_FAILED;
-}
+using stage_sequence_detail::PassFailures;
+using stage_sequence_detail::reportSimpleProgress;
+using stage_sequence_detail::toPageFailureKind;
 
 /** Thread-safe FIFO queue transferring worker events to the coordinator thread. */
 template <typename Event>
@@ -269,41 +262,6 @@ class GroupGate {
   std::condition_variable m_cv;
   std::vector<GroupDecision> m_decisions;
   bool m_aborted = false;
-};
-
-/**
- * The failures of one pass. Per image, only the failure of its first page counts, as when the
- * pages ran one after the other: the other page of a split image was skipped then. Run side by
- * side, both may already be running, and either may fail first.
- */
-class PassFailures {
- public:
-  void addImageFailure(const int pageIndex, const PageInfo& page, StageSequence::PageFailure failure) {
-    const auto it = m_firstPageOfImage.find(page.imageId());
-    if ((it != m_firstPageOfImage.end()) && (it->second < pageIndex)) {
-      return;
-    }
-    if (it != m_firstPageOfImage.end()) {
-      m_failures.erase(it->second);
-    }
-    m_firstPageOfImage[page.imageId()] = pageIndex;
-    m_failures[pageIndex] = std::move(failure);
-  }
-
-  void addOtherFailure(const int pageIndex, StageSequence::PageFailure failure) {
-    m_failures[pageIndex] = std::move(failure);
-  }
-
-  /** Appends the failures in the order of the pages. */
-  void appendTo(std::vector<StageSequence::PageFailure>& failures) const {
-    for (const auto& [pageIndex, failure] : m_failures) {
-      failures.push_back(failure);
-    }
-  }
-
- private:
-  std::map<int, StageSequence::PageFailure> m_failures;
-  std::map<ImageId, int> m_firstPageOfImage;
 };
 
 uint64_t estimatePageBytesFor(const StageSequence& stages, const PageInfo& page, const bool outputPass) {
@@ -888,29 +846,6 @@ class FusedAnalysisTask : public BackgroundTask {
   std::shared_ptr<std::vector<std::pair<PageId, WorkerThreadPool::Outcome>>> m_subPageOutcomes;
 };
 
-bool reportSimpleProgress(const StageSequence::ProgressCallback& progress,
-                          const int lastFilterIdx,
-                          int& done,
-                          const int total,
-                          const PageInfo& page,
-                          const StageSequence::PageProgress::Status status,
-                          const StageSequence::PageFailure* failure = nullptr) {
-  ++done;
-  if (!progress) {
-    return true;
-  }
-  StageSequence::PageProgress p;
-  p.lastFilterIdx = lastFilterIdx;
-  p.done = done;
-  p.total = total;
-  p.page = page;
-  p.status = status;
-  if (failure) {
-    p.failure = *failure;
-  }
-  return progress(p);
-}
-
 void startAvailableFusedTasks(FusedState& state) {
   while (!state.executor.stopping() && (state.nextImage < state.total)
          && (state.running < state.executor.threadLimit())) {
@@ -1126,62 +1061,9 @@ bool StageSequence::processSplitAndMarginsPass(const int marginsLast,
       marginsPages.push_back(page);
     }
   }
-  PassFailures marginsFailures;
-  int marginsDone = 0;
-  const int marginsTotal = static_cast<int>(marginsPages.size());
-  for (int i = 0; i < marginsTotal; ++i) {
-    const PageInfo& page = marginsPages[static_cast<size_t>(i)];
-    if (failedImages.count(page.imageId()) != 0) {
-      if (!reportSimpleProgress(progress, marginsLast, marginsDone, marginsTotal, page, PageProgress::SKIPPED)) {
-        result.cancelled = true;
-        marginsFailures.appendTo(result.failures);
-        return false;
-      }
-      continue;
-    }
-    const auto it = state.marginsOutcomes.find(page.id());
-    if (it == state.marginsOutcomes.end()) {
-      marginsFailures.appendTo(result.failures);
-      if (state.marginsException) {
-        std::rethrow_exception(state.marginsException);
-      }
-      if (state.marginsOutOfMemory) {
-        result.failures.push_back({page.id(),
-                                   PageFailure::PROCESSING_FAILED,
-                                   {QCoreApplication::translate("StageSequence", "Out of memory.")}});
-      }
-      return false;
-    }
-    if (it->second.exception) {
-      marginsFailures.appendTo(result.failures);
-      std::rethrow_exception(it->second.exception);
-    }
-    if (it->second.outOfMemory) {
-      marginsFailures.addImageFailure(i, page,
-                                      {page.id(),
-                                       PageFailure::PROCESSING_FAILED,
-                                       {QCoreApplication::translate("StageSequence", "Out of memory.")}});
-      marginsFailures.appendTo(result.failures);
-      return false;
-    }
-    QStringList reasons;
-    LoadFileTask::Failure failure = LoadFileTask::Failure::LOAD;
-    std::optional<PageFailure> pageFailure;
-    if (LoadFileTask::isFailure(it->second.result, &reasons, &failure)) {
-      failedImages.insert(page.imageId());
-      pageFailure = PageFailure{page.id(), toPageFailureKind(failure), reasons};
-      marginsFailures.addImageFailure(i, page, *pageFailure);
-    }
-    const PageProgress::Status status = pageFailure ? PageProgress::FAILED : PageProgress::OK;
-    const PageFailure* failurePtr = pageFailure ? &*pageFailure : nullptr;
-    if (!reportSimpleProgress(progress, marginsLast, marginsDone, marginsTotal, page, status, failurePtr)) {
-      result.cancelled = true;
-      marginsFailures.appendTo(result.failures);
-      return false;
-    }
-  }
-  marginsFailures.appendTo(result.failures);
-  return true;
+  return stage_sequence_detail::replayMarginsOutcomes(marginsPages, marginsLast, state.marginsOutcomes,
+                                                      state.marginsException, state.marginsOutOfMemory, failedImages,
+                                                      result, progress);
 }
 
 StageSequence::BatchMemoryBudget::BatchMemoryBudget(const uint64_t availableBytes, const bool outputPass)
