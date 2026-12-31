@@ -730,73 +730,10 @@ class FusedAnalysisTask : public BackgroundTask {
 
   FilterResultPtr operator()() override {
     const PageInfo& image = m_state.images[static_cast<size_t>(m_imageIndex)];
-    const ImageId imageId = image.imageId();
-    const bool headerOk = verifySourceHeaderMatchesMetadata(imageId, image.metadata());
-
-    std::optional<FilterData> baseData;
-    const auto ensureLoaded = [&]() -> LoadFileTask::LoadedImage {
-      if (baseData) {
-        return {baseData->origImage(), nullptr};
-      }
-      const LoadFileTask::LoadedImage loaded = LoadFileTask::loadImage(
-          *this, imageId, image.metadata(), m_state.projectPages.get(), m_state.thumbnailCache.get());
-      if (!loaded.image.isNull() && !loaded.error) {
-        baseData.emplace(loaded.image);
-      }
-      return loaded;
-    };
-
-    const PageJob splitJob
-        = m_state.stages.buildPageJob(image, StageSequence::pageSplitFilterIdx(), m_state.thumbnailCache,
-                                      m_state.outFileNameGen, m_state.projectPages, true, false);
-    page_split::PageLayout splitLayout;
-    std::optional<ImageTransformation> orientedXform;
-    ImageSettings::PageParams fixOrientParams;
-    FilterResultPtr splitResult;
-    if (headerOk) {
-      std::optional<CachedSplitResult> cachedSplit;
-      const FilterResultPtr error = LoadFileTask::runWithErrorHandling(imageId, [&]() -> FilterResultPtr {
-        cachedSplit = tryProcessSplitCached(*this, splitJob);
-        return nullptr;
-      });
-      if (error) {
-        return error;
-      }
-      if (isCancelled() || m_state.executor.stopping()) {
-        return nullptr;
-      }
-      if (cachedSplit) {
-        splitResult = cachedSplit->result;
-        splitLayout = cachedSplit->layout;
-        orientedXform = cachedSplit->orientedXform;
-        fixOrientParams = cachedSplit->fixOrientParams;
-      }
-    }
-    if (!splitResult) {
-      const LoadFileTask::LoadedImage loaded = ensureLoaded();
-      if (loaded.image.isNull() && !loaded.error) {
-        return nullptr;
-      }
-      if (loaded.error) {
-        return loaded.error;
-      }
-      splitResult = LoadFileTask::runWithErrorHandling(imageId, [&]() -> FilterResultPtr {
-        FilterData splitData(*baseData);
-        fix_orientation::process(*this, splitData, image.id(), splitJob.fixOrientationSettings,
-                                 splitJob.fixOrientationImageSettings, splitJob.targetFilter, StepMode::CONTINUE);
-        orientedXform = splitData.xform();
-        fixOrientParams = ImageSettings::PageParams(splitData.bwThreshold(), splitData.isBlackOnWhite());
-        const page_split::StepResult split
-            = page_split::process(*this, splitData, image, splitJob.pageSplitSettings, splitJob.pageSplitPages,
-                                  splitJob.targetFilter, StepMode::BATCH_END, false);
-        splitLayout = split.layout;
-        return split.result;
-      });
-    }
-
-    QStringList reasons;
-    LoadFileTask::Failure failure = LoadFileTask::Failure::LOAD;
-    if (!splitResult || LoadFileTask::isFailure(splitResult, &reasons, &failure)) {
+    LazySourceImage source(image, m_state.projectPages.get(), m_state.thumbnailCache.get());
+    SplitData split;
+    const FilterResultPtr splitResult = processSplit(image, source, split);
+    if (!splitResult || isPageFailure(splitResult)) {
       return splitResult;
     }
 
@@ -811,7 +748,62 @@ class FusedAnalysisTask : public BackgroundTask {
       return nullptr;
     }
 
-    const std::vector<PageInfo> subPages = m_state.projectPages->pagesForImage(imageId);
+    processSubPages(image, split, source);
+    return nullptr;
+  }
+
+ private:
+  struct SplitData {
+    page_split::PageLayout layout;
+    std::optional<ImageTransformation> orientedXform;
+    ImageSettings::PageParams fixOrientParams;
+  };
+
+  FilterResultPtr processSplit(const PageInfo& image, LazySourceImage& source, SplitData& split) {
+    const PageJob job = m_state.stages.buildPageJob(image, StageSequence::pageSplitFilterIdx(), m_state.thumbnailCache,
+                                                    m_state.outFileNameGen, m_state.projectPages, true, false);
+    // Split exceptions go to the thread pool. Subpage processing records its own exceptions.
+    if (source.canTryCache()) {
+      std::optional<CachedSplitResult> cached;
+      const FilterResultPtr error = LoadFileTask::runWithErrorHandling(image.imageId(), [&]() -> FilterResultPtr {
+        cached = tryProcessSplitCached(*this, job);
+        return nullptr;
+      });
+      if (error) {
+        return error;
+      }
+      if (isCancelled() || m_state.executor.stopping()) {
+        return nullptr;
+      }
+      if (cached) {
+        split.layout = cached->layout;
+        split.orientedXform = cached->orientedXform;
+        split.fixOrientParams = cached->fixOrientParams;
+        if (cached->result) {
+          return cached->result;
+        }
+      }
+    }
+    const LoadFileTask::LoadedImage loaded = source.load(*this);
+    if (loaded.image.isNull() || loaded.error) {
+      return loaded.error;
+    }
+    return LoadFileTask::runWithErrorHandling(image.imageId(), [&] {
+      FilterData splitData(source.data());
+      fix_orientation::process(*this, splitData, image.id(), job.fixOrientationSettings,
+                               job.fixOrientationImageSettings, job.targetFilter, StepMode::CONTINUE);
+      split.orientedXform = splitData.xform();
+      split.fixOrientParams = ImageSettings::PageParams(splitData.bwThreshold(), splitData.isBlackOnWhite());
+      const page_split::StepResult result
+          = page_split::process(*this, splitData, image, job.pageSplitSettings, job.pageSplitPages, job.targetFilter,
+                                StepMode::BATCH_END, false);
+      split.layout = result.layout;
+      return result.result;
+    });
+  }
+
+  void processSubPages(const PageInfo& image, const SplitData& split, LazySourceImage& source) {
+    const std::vector<PageInfo> subPages = m_state.projectPages->pagesForImage(image.imageId());
     const auto fixOrientImageSettings = m_state.stages.fixOrientationFilter()->imageSettings();
     for (const PageInfo& subPage : subPages) {
       if (!isPageSelected(subPage, PAGE_VIEW, m_state.selectedPages)) {
@@ -822,79 +814,68 @@ class FusedAnalysisTask : public BackgroundTask {
       }
       m_state.stages.loadDefaultSettings(subPage);
       if ((subPage.id() != image.id()) && !fixOrientImageSettings->getPageParams(subPage.id())) {
-        fixOrientImageSettings->setPageParams(subPage.id(), fixOrientParams);
+        fixOrientImageSettings->setPageParams(subPage.id(), split.fixOrientParams);
       }
-      const PageJob subJob = m_state.stages.buildPageJob(subPage, m_state.marginsLast, m_state.thumbnailCache,
-                                                         m_state.outFileNameGen, m_state.projectPages, true, false);
-      ImageTransformation subXform(*orientedXform);
-      page_split::Utils::applyPageSplit(subXform, splitLayout, subPage.id().subPage());
-      WorkerThreadPool::Outcome subOutcome;
-      bool usedCache = false;
-      if (headerOk && !baseData) {
-        try {
-          std::optional<FilterResultPtr> cached;
-          subOutcome.result = LoadFileTask::runWithErrorHandling(imageId, [&]() -> FilterResultPtr {
-            cached = tryProcessFromDeskewCached(*this, subJob, subXform);
-            return nullptr;
-          });
-          if (subOutcome.result) {
-            usedCache = true;
-          } else if (isCancelled() || m_state.executor.stopping()) {
-            break;
-          } else if (cached) {
-            subOutcome.result = *cached;
-            usedCache = true;
-          }
-        } catch (const std::bad_alloc&) {
-          subOutcome.outOfMemory = true;
-          usedCache = true;
-        } catch (...) {
-          subOutcome.exception = std::current_exception();
-          usedCache = true;
-        }
+      const PageJob job = m_state.stages.buildPageJob(subPage, m_state.marginsLast, m_state.thumbnailCache,
+                                                      m_state.outFileNameGen, m_state.projectPages, true, false);
+      ImageTransformation subXform(*split.orientedXform);
+      page_split::Utils::applyPageSplit(subXform, split.layout, subPage.id().subPage());
+      auto outcome = processSubPage(job, subXform, split.fixOrientParams, source);
+      if (!outcome) {
+        break;
       }
-      if (!usedCache) {
-        const LoadFileTask::LoadedImage loaded = ensureLoaded();
-        if (loaded.image.isNull() && !loaded.error) {
-          break;
-        }
-        if (loaded.error) {
-          subOutcome.result = loaded.error;
-        } else {
-          FilterData subData(*baseData, subXform);
-          subData.updateImageParams(fixOrientParams);
-          try {
-            subOutcome.result = LoadFileTask::runWithErrorHandling(
-                imageId, [&] { return processFromDeskew(*this, subJob, std::move(subData)); });
-          } catch (const std::bad_alloc&) {
-            subOutcome.outOfMemory = true;
-          } catch (...) {
-            subOutcome.exception = std::current_exception();
-          }
-        }
+      const bool failed = isPageFailure(outcome->result);
+      const bool abort = needsWorkerAbort(*outcome);
+      if (abort) {
+        abortAfterSubPageException(subPage.id(), *outcome);
       }
-      const bool subFailed = LoadFileTask::isFailure(subOutcome.result, &reasons, &failure);
-      const bool subAbort = subOutcome.outOfMemory || static_cast<bool>(subOutcome.exception);
-      if (subAbort) {
-        const std::lock_guard<std::mutex> lock(m_state.marginsAbortMutex);
-        if (subOutcome.outOfMemory) {
-          if (!m_state.marginsOutOfMemoryPage) {
-            m_state.marginsOutOfMemoryPage = subPage.id();
-          }
-        } else if (!m_state.marginsException) {
-          m_state.marginsException = subOutcome.exception;
-        }
-        m_state.stop();
-      }
-      m_subPageOutcomes->emplace_back(subPage.id(), std::move(subOutcome));
-      if (subAbort || subFailed) {
+      m_subPageOutcomes->emplace_back(subPage.id(), std::move(*outcome));
+      if (abort || failed) {
         break;
       }
     }
-    return nullptr;
   }
 
- private:
+  // An empty outcome means processing stopped without a result to record for this subpage.
+  std::optional<WorkerThreadPool::Outcome> processSubPage(const PageJob& job,
+                                                          const ImageTransformation& xform,
+                                                          const ImageSettings::PageParams& fixOrientParams,
+                                                          LazySourceImage& source) {
+    WorkerThreadPool::Outcome outcome;
+    const PageCacheStatus cacheStatus = tryCachedPage(
+        *this, m_state.executor, source, [&] { return tryProcessFromDeskewCached(*this, job, xform); }, outcome);
+    if (cacheStatus == PageCacheStatus::Finished) {
+      return outcome;
+    }
+    if (cacheStatus == PageCacheStatus::Stopped) {
+      return std::nullopt;
+    }
+
+    const LoadFileTask::LoadedImage loaded = source.load(*this);
+    if (loaded.error) {
+      return WorkerThreadPool::Outcome{loaded.error, nullptr, false};
+    }
+    if (loaded.image.isNull()) {
+      return std::nullopt;
+    }
+    FilterData subData(source.data(), xform);
+    subData.updateImageParams(fixOrientParams);
+    return runPageWithErrorHandling(source.imageId(),
+                                    [&] { return processFromDeskew(*this, job, std::move(subData)); });
+  }
+
+  void abortAfterSubPageException(const PageId& pageId, const WorkerThreadPool::Outcome& outcome) {
+    const std::lock_guard<std::mutex> lock(m_state.marginsAbortMutex);
+    if (outcome.outOfMemory) {
+      if (!m_state.marginsOutOfMemoryPage) {
+        m_state.marginsOutOfMemoryPage = pageId;
+      }
+    } else if (!m_state.marginsException) {
+      m_state.marginsException = outcome.exception;
+    }
+    m_state.stop();
+  }
+
   int m_imageIndex = 0;
   FusedState& m_state;
   std::shared_ptr<std::vector<std::pair<PageId, WorkerThreadPool::Outcome>>> m_subPageOutcomes;
