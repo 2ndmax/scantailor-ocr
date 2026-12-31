@@ -13,6 +13,7 @@
 #include <mutex>
 #include <new>
 #include <stdexcept>
+#include <stop_token>
 #include <thread>
 
 #include "AtomicFilePublish.h"
@@ -75,12 +76,11 @@ struct PreparePipeline {
   const qint64 maxPreparedBytes = qint64(512) * 1024 * 1024;
 
   std::mutex mutex;
-  std::condition_variable condition;
+  std::condition_variable_any condition;
   std::map<int, PreparedItem> prepared;
   qint64 preparedBytes = 0;
   int nextToPrepare = 0;
   int nextToWrite = 0;
-  bool stop = false;
 
   PreparePipeline(const std::vector<ExportPage>& pagesIn,
                   const ExportOptions& optionsIn,
@@ -98,17 +98,18 @@ struct PreparePipeline {
   bool isCancelRequested() const { return hasCancelRequest(internalCancel, externalCancel); }
 
   bool canWakeWorkerLocked() const {
-    return stop
-           || ((nextToPrepare < std::min(pageCount, nextToWrite + maxAhead))
-               && ((preparedBytes < maxPreparedBytes) || prepared.empty()));
+    return (nextToPrepare < std::min(pageCount, nextToWrite + maxAhead))
+           && ((preparedBytes < maxPreparedBytes) || prepared.empty());
   }
 
-  bool claimNextPage(int* index) {
+  bool claimNextPage(const std::stop_token& stopToken, int* index) {
     std::unique_lock<std::mutex> lock(mutex);
     // The page the writer waits for is always being prepared already, so waiting
     // for memory to be freed can't block the writer.
-    condition.wait(lock, [this] { return canWakeWorkerLocked(); });
-    if (stop || (nextToPrepare >= pageCount)) {
+    if (!condition.wait(lock, stopToken, [this] { return canWakeWorkerLocked(); })) {
+      return false;
+    }
+    if (nextToPrepare >= pageCount) {
       return false;
     }
     *index = nextToPrepare++;
@@ -143,14 +144,6 @@ struct PreparePipeline {
     }
     condition.notify_all();
     return true;
-  }
-
-  void requestStop() {
-    {
-      std::lock_guard<std::mutex> lock(mutex);
-      stop = true;
-    }
-    condition.notify_all();
   }
 };
 
@@ -187,14 +180,14 @@ PreparedItem prepareSingleItem(const PreparePipeline& pipeline,
                                    &pipeline.internalCancel, index + 1, &item.texts, pipeline.externalCancel);
     }
   } catch (...) {
-    // An exception escaping a std::thread would terminate the program.
+    // An exception escaping a std::jthread would terminate the program.
     item.ok = false;
     item.errors.push_back(currentExceptionMessage());
   }
   return item;
 }
 
-void runWorker(PreparePipeline* pipeline) {
+void runWorker(std::stop_token stopToken, PreparePipeline* pipeline) {
   // The pages prepared side by side share the threads of the image filters and decoders.
   const ThreadBudget::TaskScope taskScope;
   // Each thread has its own recognizer, created when it prepares its first page.
@@ -202,7 +195,10 @@ void runWorker(PreparePipeline* pipeline) {
   QString ocrInitError;
 
   int index = 0;
-  while (pipeline->claimNextPage(&index)) {
+  while (pipeline->claimNextPage(stopToken, &index)) {
+    if (stopToken.stop_requested()) {
+      break;
+    }
     PreparedItem item = prepareSingleItem(*pipeline, index, &ocrEngine, &ocrInitError);
     pipeline->publishPrepared(index, std::move(item));
   }
@@ -283,13 +279,6 @@ bool writePreparedPage(const PreparedItem& item,
     return false;
   }
   return true;
-}
-
-void stopAndJoinWorkers(PreparePipeline* pipeline, std::vector<std::thread>* threads) {
-  pipeline->requestStop();
-  for (std::thread& thread : *threads) {
-    thread.join();
-  }
 }
 
 bool finishOutputs(PdfWriter* writer, OcrTextOutputs* textOutputs, QStringList* errors) {
@@ -425,33 +414,38 @@ void ExportJob::run() {
   const int threadCount = std::clamp(m_options.threadCount, 1, pageCount);
   PreparePipeline pipeline{m_pages, m_options, m_cancelRequested, m_externalCancel, pageCount, threadCount * 2};
 
-  std::vector<std::thread> threads;
-  // Writing can throw too (e.g. std::bad_alloc). The workers are stopped and joined in any case:
-  // destroying a std::thread that still runs would end the program.
-  try {
-    threads.reserve(threadCount);
-    for (int i = 0; i < threadCount; ++i) {
-      threads.emplace_back(runWorker, &pipeline);
+  {
+    std::vector<std::jthread> threads;
+    // Writing can throw too (e.g. std::bad_alloc). Scoping threads here ensures all workers
+    // are stopped and joined before finalizeOutputs() runs.
+    try {
+      threads.reserve(threadCount);
+      for (int i = 0; i < threadCount; ++i) {
+        threads.emplace_back(runWorker, &pipeline);
+      }
+
+      while (ok && (pipeline.nextToWrite < pageCount)) {
+        PreparedItem item;
+        if (!pipeline.takeNextPrepared(&item, &m_cancelled)) {
+          break;
+        }
+        const QString pageFileName = QFileInfo(m_pages[pipeline.nextToWrite - 1].mainFile()).fileName();
+        if (!writePreparedPage(item, pageFileName, writer.get(), &textOutputs, &m_errors)) {
+          ok = false;
+          break;
+        }
+        emit progress(pipeline.nextToWrite, pageCount);
+      }
+    } catch (...) {
+      m_errors.push_back(currentExceptionMessage());
+      ok = false;
     }
 
-    while (ok && (pipeline.nextToWrite < pageCount)) {
-      PreparedItem item;
-      if (!pipeline.takeNextPrepared(&item, &m_cancelled)) {
-        break;
-      }
-      const QString pageFileName = QFileInfo(m_pages[pipeline.nextToWrite - 1].mainFile()).fileName();
-      if (!writePreparedPage(item, pageFileName, writer.get(), &textOutputs, &m_errors)) {
-        ok = false;
-        break;
-      }
-      emit progress(pipeline.nextToWrite, pageCount);
+    for (auto& thread : threads) {
+      thread.request_stop();
     }
-  } catch (...) {
-    m_errors.push_back(currentExceptionMessage());
-    ok = false;
   }
 
-  stopAndJoinWorkers(&pipeline, &threads);
   finalizeOutputs(writer.get(), file.get(), m_paths.pdf, m_options.allowOverwrite, &textOutputs, m_cancelRequested,
                   m_externalCancel, ok, &m_cancelled, &m_succeeded, &m_publishedOutputs, &m_errors);
 }  // ExportJob::run
