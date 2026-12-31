@@ -5,17 +5,24 @@
 
 #include <BinaryImage.h>
 #include <ConnectivityMap.h>
+#include <SimdDispatch.h>
 
 #include <QImage>
 #include <QRect>
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <cstdint>
+#include <cstring>
 #include <limits>
 #include <memory>
 #include <type_traits>
-#include <unordered_map>
 #include <vector>
+
+#if SCANTAILOR_X86_64
+#include <emmintrin.h>
+#include <xmmintrin.h>
+#endif
 
 #include "DebugImages.h"
 #include "Dpi.h"
@@ -121,11 +128,11 @@ struct Component {
   int bottom = std::numeric_limits<int>::min();
   State state = CANDIDATE;
 
-  void add(const int x, const int y) {
-    ++area;
-    left = std::min(left, x);
+  void addRun(const int xStart, const int xEnd, const int y) {
+    area += static_cast<uint32_t>(xEnd - xStart + 1);
+    left = std::min(left, xStart);
     top = std::min(top, y);
-    right = std::max(right, x);
+    right = std::max(right, xEnd);
     bottom = std::max(bottom, y);
   }
 
@@ -134,6 +141,131 @@ struct Component {
   int height() const { return bottom - top + 1; }
 
   bool isBig(const int bigSize) const { return (width() >= bigSize) || (height() >= bigSize); }
+};
+
+// Iterates over maximal horizontal black runs [xStart, xEnd] (inclusive) in one MSB-first 32-bit-word row.
+template <typename Fn>
+void forEachBinaryRun(const uint32_t* const src, const int width, Fn&& fn) {
+  const int numWords = (width + 31) >> 5;
+  const int lastWord = numWords - 1;
+  const int rem = width & 31;
+  const uint32_t lastMask = (rem == 0) ? ~uint32_t(0) : (~uint32_t(0) << (32 - rem));
+
+  const auto readWord = [src, lastWord, lastMask](const int w) -> uint32_t {
+    const uint32_t val = src[w];
+    return (w == lastWord) ? (val & lastMask) : val;
+  };
+
+  int w = 0;
+  while (w < numWords) {
+    uint32_t word = readWord(w);
+    if (word == 0) {
+      ++w;
+      continue;
+    }
+    int bit = 0;
+    while (word != 0) {
+      const int zeroes = std::countl_zero(word);
+      bit += zeroes;
+      word <<= zeroes;
+      const int runStart = (w << 5) + bit;
+      const int ones = std::countl_zero(~word);
+      if (bit + ones < 32) {
+        fn(runStart, runStart + ones - 1);
+        bit += ones;
+        word <<= ones;
+      } else {
+        int endWord = w + 1;
+        while (endWord < numWords) {
+          const uint32_t nextWord = readWord(endWord);
+          if (nextWord != ~uint32_t(0)) {
+            if ((nextWord & (uint32_t(1) << 31)) == 0) {
+              fn(runStart, (endWord << 5) - 1);
+              w = endWord;
+              word = nextWord;
+              bit = 0;
+            } else {
+              const int leadOnes = std::countl_zero(~nextWord);
+              fn(runStart, (endWord << 5) + leadOnes - 1);
+              w = endWord;
+              word = nextWord << leadOnes;
+              bit = leadOnes;
+            }
+            break;
+          }
+          ++endWord;
+        }
+        if (endWord == numWords) {
+          fn(runStart, width - 1);
+          return;
+        }
+      }
+    }
+    ++w;
+  }
+}
+
+// Compact open-addressing hash map for (lesserLabel, greaterLabel) -> min squared Voronoi gap.
+// Valid component labels are >= 1, so key == 0 marks empty slots.
+class VoronoiGapMap {
+ public:
+  struct Entry {
+    uint64_t key = 0;
+    uint32_t gapSq = 0;
+  };
+
+  VoronoiGapMap() {
+    m_entries.resize(1024);
+    m_mask = m_entries.size() - 1;
+  }
+
+  void updateMin(const uint64_t key, const uint32_t gapSq) {
+    if ((m_size + 1) * 10 >= m_entries.size() * 7) {
+      grow();
+    }
+    size_t idx = hash(key) & m_mask;
+    while (true) {
+      Entry& e = m_entries[idx];
+      if (e.key == 0) {
+        e.key = key;
+        e.gapSq = gapSq;
+        ++m_size;
+        return;
+      }
+      if (e.key == key) {
+        if (gapSq < e.gapSq) {
+          e.gapSq = gapSq;
+        }
+        return;
+      }
+      idx = (idx + 1) & m_mask;
+    }
+  }
+
+  const std::vector<Entry>& entries() const { return m_entries; }
+
+ private:
+  static size_t hash(const uint64_t key) { return static_cast<size_t>((key * 11400714819323198485ULL) >> 32); }
+
+  void grow() {
+    std::vector<Entry> old;
+    old.swap(m_entries);
+    m_entries.resize(old.size() * 2);
+    m_mask = m_entries.size() - 1;
+    for (const Entry& e : old) {
+      if (e.key != 0) {
+        size_t idx = hash(e.key) & m_mask;
+        while (m_entries[idx].key != 0) {
+          idx = (idx + 1) & m_mask;
+        }
+        m_entries[idx] = e;
+      }
+    }
+  }
+
+  std::vector<Entry> m_entries;
+  size_t m_mask = 0;
+  size_t m_size = 0;
 };
 
 /**
@@ -166,13 +298,12 @@ class NearestSeedMap {
 
   NearestSeedMap() = default;
 
-  // The pixels of 'labels' whose label passes 'isSeed' are the seeds; taking them from the map
-  // directly saves a copy of it. A padding of one pixel around the image, without seeds, saves
-  // checks for the image borders. Every border and interior cell is overwritten on each build().
+  // The pixels of 'labels' inside 'roi' whose label passes 'isSeed' are the seeds. A padding of one
+  // pixel around the ROI, without seeds, saves border checks. Every cell is overwritten on build().
   template <typename IsSeed>
-  void build(const ConnectivityMap& labels, const IsSeed& isSeed) {
-    m_width = labels.size().width();
-    m_height = labels.size().height();
+  void build(const ConnectivityMap& labels, const QRect& roi, const IsSeed& isSeed) {
+    m_width = roi.width();
+    m_height = roi.height();
     m_stride = m_width + 2;
     if ((m_width <= 0) || (m_height <= 0)) {
       return;
@@ -185,50 +316,90 @@ class NearestSeedMap {
       m_capacity = total;
     }
 
+    const int s = m_stride;
+    if (m_rowSq.size() < static_cast<size_t>(s)) {
+      m_rowSq.resize(static_cast<size_t>(s));
+      m_vertSq.resize(static_cast<size_t>(s));
+    }
+    uint32_t* const curRowSq = m_rowSq.data();
+    uint32_t* const vertSq = m_vertSq.data();
+
     // Explicitly initialize the top and bottom 1-pixel borders on every build so no stale seed
     // can survive buffer reuse. Left and right borders are initialized per row inside the sweep.
-    const int s = m_stride;
     std::fill_n(m_cells.get(), size_t(s), Cell::empty());
     std::fill_n(m_cells.get() + size_t(m_height + 1) * size_t(s), size_t(s), Cell::empty());
+    std::fill_n(vertSq, static_cast<size_t>(s), kNoSeed);
 
-    constexpr uint32_t kNoSeed = std::numeric_limits<uint32_t>::max();
-    const uint32_t* labelLine = labels.data();
+    const uint32_t* labelLine = labels.data() + static_cast<ptrdiff_t>(roi.top()) * labels.stride() + roi.left();
     const int labelStride = labels.stride();
 
-    // Forward pass (top to bottom): seed insertion is fused into L->R so every interior cell is
-    // written fresh from the current round without reading stale data from a previous build().
-    // Scalar registers avoid MSVC x64 struct-by-value packing and store-to-load forwarding stalls.
-    // Tie-breaking matches the original offer order: left > upLeft > upMid > upRight.
+    // Pass 1 (top to bottom): precompute best-of-3 from the row above (no multiplies), overlay seeds,
+    // then run L->R and R->L horizontal sweeps. Exact tie-break order: left > upLeft > upMid > upRight.
+    bool prevRowHasSeed = false;
+    int maxSeedY = -1;
     for (int y = 0; y < m_height; ++y, labelLine += labelStride) {
-      Cell* cells = origin() + size_t(y) * size_t(s);
-      const Cell* prevRow = cells - s;
+      Cell* const cells = origin() + size_t(y) * size_t(s);
       cells[-1] = Cell::empty();
       cells[m_width] = Cell::empty();
 
-      uint32_t curLabel = 0;
-      int32_t curDx = 0;
-      int32_t curDy = 0;
-      uint32_t curSq = kNoSeed;
-      for (int x = 0; x < m_width; ++x) {
-        const uint32_t label = labelLine[x];
-        if ((label != 0) && isSeed(label)) {
-          curLabel = label;
-          curDx = 0;
-          curDy = 0;
-          curSq = 0;
-          cells[x] = Cell{label, 0, 0};
+      if (!prevRowHasSeed) {
+        bool rowHasSeed = false;
+        for (int x = 0; x < m_width; ++x) {
+          const uint32_t label = labelLine[x];
+          if ((label != 0) && isSeed(label)) {
+            rowHasSeed = true;
+            maxSeedY = y;
+            cells[x] = Cell{label, 0, 0};
+            curRowSq[x] = 0;
+          } else {
+            cells[x] = Cell::empty();
+            curRowSq[x] = kNoSeed;
+          }
+        }
+        if (!rowHasSeed) {
+          std::fill_n(vertSq + 1, static_cast<size_t>(m_width), kNoSeed);
           continue;
         }
-        if (curLabel != 0) {
-          curSq += uint32_t(1 - 2 * curDx);
-          --curDx;
-        } else {
-          curSq = kNoSeed;
+        prevRowHasSeed = true;
+      } else {
+        computeBestVerticalRow<-1>(cells, cells - s, vertSq, curRowSq, m_width);
+        for (int x = 0; x < m_width; ++x) {
+          const uint32_t label = labelLine[x];
+          if ((label != 0) && isSeed(label)) {
+            maxSeedY = y;
+            cells[x] = Cell{label, 0, 0};
+            curRowSq[x] = 0;
+          }
         }
-        offerScalar(curLabel, curDx, curDy, curSq, prevRow[x - 1], -1, -1);
-        offerScalar(curLabel, curDx, curDy, curSq, prevRow[x], 0, -1);
-        offerScalar(curLabel, curDx, curDy, curSq, prevRow[x + 1], 1, -1);
-        cells[x] = Cell{curLabel, int16_t(curDx), int16_t(curDy)};
+      }
+
+      uint32_t lLabel = 0;
+      int32_t lDx = 0;
+      int32_t lDy = 0;
+      uint32_t lSq = kNoSeed;
+      for (int x = 0; x < m_width; ++x) {
+        const uint32_t cSq = curRowSq[x];
+        if (cSq == 0) {
+          lLabel = cells[x].label;
+          lDx = 0;
+          lDy = 0;
+          lSq = 0;
+          continue;
+        }
+        if (lLabel != 0) {
+          const uint32_t offerSq = lSq + uint32_t(1 - 2 * lDx);
+          if (offerSq <= cSq) {
+            --lDx;
+            lSq = offerSq;
+            cells[x] = Cell{lLabel, int16_t(lDx), int16_t(lDy)};
+            curRowSq[x] = lSq;
+            continue;
+          }
+        }
+        lLabel = cells[x].label;
+        lDx = cells[x].dx;
+        lDy = cells[x].dy;
+        lSq = cSq;
       }
 
       uint32_t rLabel = 0;
@@ -236,19 +407,21 @@ class NearestSeedMap {
       int32_t rDy = 0;
       uint32_t rSq = kNoSeed;
       for (int x = m_width - 1; x >= 0; --x) {
-        const uint32_t cLabel = cells[x].label;
-        const int32_t cDx = cells[x].dx;
-        const int32_t cDy = cells[x].dy;
-        const uint32_t cSq = (cLabel != 0) ? (uint32_t(cDx * cDx) + uint32_t(cDy * cDy)) : kNoSeed;
+        uint32_t cLabel = cells[x].label;
+        int32_t cDx = cells[x].dx;
+        int32_t cDy = cells[x].dy;
+        uint32_t cSq = curRowSq[x];
         if (rLabel != 0) {
           const uint32_t offerSq = rSq + uint32_t(2 * rDx + 1);
           if (offerSq < cSq) {
-            ++rDx;
-            rSq = offerSq;
-            cells[x] = Cell{rLabel, int16_t(rDx), int16_t(rDy)};
-            continue;
+            cLabel = rLabel;
+            cDx = rDx + 1;
+            cDy = rDy;
+            cSq = offerSq;
+            cells[x] = Cell{cLabel, int16_t(cDx), int16_t(cDy)};
           }
         }
+        vertSq[x + 1] = (cLabel != 0) ? (cSq + uint32_t(1 - 2 * cDy)) : kNoSeed;
         rLabel = cLabel;
         rDx = cDx;
         rDy = cDy;
@@ -256,23 +429,53 @@ class NearestSeedMap {
       }
     }
 
-    // Backward pass (bottom to top).
-    // Tie-breaking matches the original offer order: cur > right > downRight > downMid > downLeft.
-    for (int y = m_height - 1; y >= 0; --y) {
-      Cell* cells = origin() + size_t(y) * size_t(s);
-      const Cell* nextRow = cells + s;
+    if (maxSeedY < 0) {
+      return;
+    }
+
+    // Pass 2 (bottom to top): rows strictly below maxSeedY have no seeds at or below them, so
+    // Pass 2 cannot improve them. Exact tie-break order: cur > right > downRight > downMid > downLeft, then left.
+    std::fill_n(vertSq, static_cast<size_t>(s), kNoSeed);
+    bool nextRowHasSeed = false;
+    for (int y = maxSeedY; y >= 0; --y) {
+      Cell* const cells = origin() + size_t(y) * size_t(s);
+      if (!nextRowHasSeed) {
+        // Only the row containing the lowest seeds can land here: compute vertSq directly from Pass 1.
+        for (int x = 0; x < m_width; ++x) {
+          const Cell& c = cells[x];
+          if (c.label != 0) {
+            const int32_t dx = c.dx;
+            const int32_t dy = c.dy;
+            const uint32_t sq = uint32_t(dx * dx + dy * dy);
+            vertSq[x + 1] = sq + uint32_t(2 * dy + 1);
+          } else {
+            vertSq[x + 1] = kNoSeed;
+          }
+        }
+        nextRowHasSeed = true;
+        continue;
+      }
+
+      const Cell* const nextRow = cells + s;
+      // Store best-of-3 from nextRow in m_bestVert cells & m_bestVertSq (separate from cells).
+      if (m_bestVert.size() < static_cast<size_t>(m_width)) {
+        m_bestVert.resize(static_cast<size_t>(m_width));
+        m_bestVertSq.resize(static_cast<size_t>(m_width));
+      }
+      computeBestVerticalRow<1>(m_bestVert.data(), nextRow, vertSq, m_bestVertSq.data(), m_width);
+      computeOrigSqRow(cells, curRowSq, m_width);
 
       uint32_t rLabel = 0;
       int32_t rDx = 0;
       int32_t rDy = 0;
       uint32_t rSq = kNoSeed;
       for (int x = m_width - 1; x >= 0; --x) {
+        const uint32_t origSq = curRowSq[x];
         uint32_t bestLabel = cells[x].label;
         int32_t bestDx = cells[x].dx;
         int32_t bestDy = cells[x].dy;
-        const uint32_t origSq = (bestLabel != 0) ? (uint32_t(bestDx * bestDx) + uint32_t(bestDy * bestDy)) : kNoSeed;
         uint32_t bestSq = origSq;
-        if (bestSq != 0) {
+        if (origSq != 0) {
           if (rLabel != 0) {
             const uint32_t offerSq = rSq + uint32_t(2 * rDx + 1);
             if (offerSq < bestSq) {
@@ -282,11 +485,17 @@ class NearestSeedMap {
               bestSq = offerSq;
             }
           }
-          offerScalar(bestLabel, bestDx, bestDy, bestSq, nextRow[x + 1], 1, 1);
-          offerScalar(bestLabel, bestDx, bestDy, bestSq, nextRow[x], 0, 1);
-          offerScalar(bestLabel, bestDx, bestDy, bestSq, nextRow[x - 1], -1, 1);
+          const uint32_t downSq = m_bestVertSq[x];
+          if (downSq < bestSq) {
+            const Cell& d = m_bestVert[x];
+            bestLabel = d.label;
+            bestDx = d.dx;
+            bestDy = d.dy;
+            bestSq = downSq;
+          }
           if (bestSq < origSq) {
             cells[x] = Cell{bestLabel, int16_t(bestDx), int16_t(bestDy)};
+            curRowSq[x] = bestSq;
           }
         }
         rLabel = bestLabel;
@@ -300,19 +509,21 @@ class NearestSeedMap {
       int32_t lDy = 0;
       uint32_t lSq = kNoSeed;
       for (int x = 0; x < m_width; ++x) {
-        const uint32_t cLabel = cells[x].label;
-        const int32_t cDx = cells[x].dx;
-        const int32_t cDy = cells[x].dy;
-        const uint32_t cSq = (cLabel != 0) ? (uint32_t(cDx * cDx) + uint32_t(cDy * cDy)) : kNoSeed;
+        uint32_t cLabel = cells[x].label;
+        int32_t cDx = cells[x].dx;
+        int32_t cDy = cells[x].dy;
+        uint32_t cSq = curRowSq[x];
         if (lLabel != 0) {
           const uint32_t offerSq = lSq + uint32_t(1 - 2 * lDx);
           if (offerSq < cSq) {
-            --lDx;
-            lSq = offerSq;
-            cells[x] = Cell{lLabel, int16_t(lDx), int16_t(lDy)};
-            continue;
+            cLabel = lLabel;
+            cDx = lDx - 1;
+            cDy = lDy;
+            cSq = offerSq;
+            cells[x] = Cell{cLabel, int16_t(cDx), int16_t(cDy)};
           }
         }
+        vertSq[x + 1] = (cLabel != 0) ? (cSq + uint32_t(2 * cDy + 1)) : kNoSeed;
         lLabel = cLabel;
         lDx = cDx;
         lDy = cDy;
@@ -321,8 +532,17 @@ class NearestSeedMap {
     }
   }
 
+  template <typename IsSeed>
+  void build(const ConnectivityMap& labels, const IsSeed& isSeed) {
+    build(labels, QRect(QPoint(0, 0), labels.size()), isSeed);
+  }
+
   void clear() {
     m_cells.reset();
+    m_rowSq.clear();
+    m_vertSq.clear();
+    m_bestVert.clear();
+    m_bestVertSq.clear();
     m_capacity = 0;
     m_width = 0;
     m_height = 0;
@@ -349,27 +569,147 @@ class NearestSeedMap {
   }
 
  private:
+  // Greater than max valid squared distance 2 * 32767^2 = 0x7FFE0002, and small enough that
+  // adding +-2 * dx + 1 never wraps around uint32_t.
+  static constexpr uint32_t kNoSeed = 0xC0000000u;
+
   Cell* origin() { return m_cells.get() + m_stride + 1; }
 
-  static void offerScalar(uint32_t& bestLabel,
-                          int32_t& bestDx,
-                          int32_t& bestDy,
-                          uint32_t& bestSq,
-                          const Cell& from,
-                          const int32_t ox,
-                          const int32_t oy) {
-    const uint32_t lbl = from.label;
-    if (lbl == 0) {
-      return;
+  static void computeOrigSqRow(const Cell* const cells, uint32_t* const outSq, const int width) {
+    int x = 0;
+#if SCANTAILOR_X86_64
+    const __m128i zero = _mm_setzero_si128();
+    const __m128i noSeed = _mm_set1_epi32(static_cast<int32_t>(kNoSeed));
+    for (; x <= width - 4; x += 4) {
+      const __m128i v0 = _mm_loadu_si128(reinterpret_cast<const __m128i*>(cells + x));
+      const __m128i v1 = _mm_loadu_si128(reinterpret_cast<const __m128i*>(cells + x + 2));
+      const __m128i labels = _mm_castps_si128(_mm_shuffle_ps(_mm_castsi128_ps(v0), _mm_castsi128_ps(v1), 0x88));
+      const __m128i dxdy = _mm_castps_si128(_mm_shuffle_ps(_mm_castsi128_ps(v0), _mm_castsi128_ps(v1), 0xDD));
+      const __m128i sq = _mm_madd_epi16(dxdy, dxdy);
+      const __m128i empty = _mm_cmpeq_epi32(labels, zero);
+      const __m128i res = _mm_or_si128(_mm_and_si128(empty, noSeed), _mm_andnot_si128(empty, sq));
+      _mm_storeu_si128(reinterpret_cast<__m128i*>(outSq + x), res);
     }
-    const int32_t dx = int32_t(from.dx) + ox;
-    const int32_t dy = int32_t(from.dy) + oy;
-    const uint32_t sq = uint32_t(dx * dx) + uint32_t(dy * dy);
-    if (sq < bestSq) {
-      bestLabel = lbl;
-      bestDx = dx;
-      bestDy = dy;
-      bestSq = sq;
+#endif
+    for (; x < width; ++x) {
+      const uint32_t lbl = cells[x].label;
+      const int32_t dx = cells[x].dx;
+      const int32_t dy = cells[x].dy;
+      outSq[x] = (lbl != 0) ? uint32_t(dx * dx + dy * dy) : kNoSeed;
+    }
+  }
+
+  // Computes best-of-3 vertical candidates from 'srcRow' at offset Oy (-1 or +1) into 'dstCells' / 'dstSq'.
+  // Tie-breaking matches original offer order:
+  //   Oy == -1: upLeft  > upMid   > upRight
+  //   Oy == +1: downRight > downMid > downLeft
+  template <int Oy>
+  static void computeBestVerticalRow(Cell* const dstCells,
+                                     const Cell* const srcRow,
+                                     const uint32_t* const vertSq,
+                                     uint32_t* const dstSq,
+                                     const int width) {
+    constexpr int kFirstOx = (Oy < 0) ? -1 : 1;
+    constexpr int kThirdOx = -kFirstOx;
+
+    int x = 0;
+#if SCANTAILOR_X86_64
+    const __m128i one = _mm_set1_epi32(1);
+    const __m128i signBit = _mm_set1_epi32(static_cast<int32_t>(0x80000000u));
+    const __m128i noSeed = _mm_set1_epi32(static_cast<int32_t>(kNoSeed));
+    const __m128i vFirstOx = _mm_set1_epi32(kFirstOx);
+    const __m128i vThirdOx = _mm_set1_epi32(kThirdOx);
+    const __m128i vOy = _mm_set1_epi32(Oy);
+    const __m128i low16 = _mm_set1_epi32(0xFFFF);
+
+    const auto load4 = [](const Cell* const ptr, __m128i& labels, __m128i& dx, __m128i& dy) {
+      const __m128i v0 = _mm_loadu_si128(reinterpret_cast<const __m128i*>(ptr));
+      const __m128i v1 = _mm_loadu_si128(reinterpret_cast<const __m128i*>(ptr + 2));
+      labels = _mm_castps_si128(_mm_shuffle_ps(_mm_castsi128_ps(v0), _mm_castsi128_ps(v1), 0x88));
+      const __m128i dxdy = _mm_castps_si128(_mm_shuffle_ps(_mm_castsi128_ps(v0), _mm_castsi128_ps(v1), 0xDD));
+      dx = _mm_srai_epi32(_mm_slli_epi32(dxdy, 16), 16);
+      dy = _mm_srai_epi32(dxdy, 16);
+    };
+    const auto selectMasked = [](const __m128i mask, const __m128i a, const __m128i b) {
+      return _mm_or_si128(_mm_and_si128(mask, a), _mm_andnot_si128(mask, b));
+    };
+
+    for (; x <= width - 4; x += 4) {
+      __m128i lbl0, dx0, dy0;
+      __m128i lbl1, dx1, dy1;
+      __m128i lbl2, dx2, dy2;
+      load4(srcRow + x + kFirstOx, lbl0, dx0, dy0);
+      load4(srcRow + x, lbl1, dx1, dy1);
+      load4(srcRow + x + kThirdOx, lbl2, dx2, dy2);
+
+      const __m128i vsq0 = _mm_loadu_si128(reinterpret_cast<const __m128i*>(vertSq + x + 1 + kFirstOx));
+      const __m128i vsq1 = _mm_loadu_si128(reinterpret_cast<const __m128i*>(vertSq + x + 1));
+      const __m128i vsq2 = _mm_loadu_si128(reinterpret_cast<const __m128i*>(vertSq + x + 1 + kThirdOx));
+
+      const __m128i delta0
+          = (kFirstOx < 0) ? _mm_sub_epi32(one, _mm_slli_epi32(dx0, 1)) : _mm_add_epi32(_mm_slli_epi32(dx0, 1), one);
+      const __m128i delta2
+          = (kThirdOx < 0) ? _mm_sub_epi32(one, _mm_slli_epi32(dx2, 1)) : _mm_add_epi32(_mm_slli_epi32(dx2, 1), one);
+
+      // Mask empty cells back to kNoSeed so they never beat another empty cell after +1.
+      const __m128i zero = _mm_setzero_si128();
+      const __m128i sq0 = selectMasked(_mm_cmpeq_epi32(lbl0, zero), noSeed, _mm_add_epi32(vsq0, delta0));
+      const __m128i sq1 = vsq1;
+      const __m128i sq2 = selectMasked(_mm_cmpeq_epi32(lbl2, zero), noSeed, _mm_add_epi32(vsq2, delta2));
+
+      __m128i bestSq = sq0;
+      __m128i bestLbl = lbl0;
+      __m128i bestDx = _mm_add_epi32(dx0, vFirstOx);
+      __m128i bestDy = dy0;
+
+      const __m128i m1 = _mm_cmpgt_epi32(_mm_xor_si128(bestSq, signBit), _mm_xor_si128(sq1, signBit));
+      bestSq = selectMasked(m1, sq1, bestSq);
+      bestLbl = selectMasked(m1, lbl1, bestLbl);
+      bestDx = selectMasked(m1, dx1, bestDx);
+      bestDy = selectMasked(m1, dy1, bestDy);
+
+      const __m128i m2 = _mm_cmpgt_epi32(_mm_xor_si128(bestSq, signBit), _mm_xor_si128(sq2, signBit));
+      bestSq = selectMasked(m2, sq2, bestSq);
+      bestLbl = selectMasked(m2, lbl2, bestLbl);
+      bestDx = selectMasked(m2, _mm_add_epi32(dx2, vThirdOx), bestDx);
+      bestDy = selectMasked(m2, dy2, bestDy);
+
+      const __m128i valid = _mm_xor_si128(_mm_cmpeq_epi32(bestLbl, zero), _mm_set1_epi32(-1));
+      bestDx = _mm_and_si128(bestDx, valid);
+      bestDy = _mm_and_si128(_mm_add_epi32(bestDy, vOy), valid);
+      const __m128i dxdy = _mm_or_si128(_mm_and_si128(bestDx, low16), _mm_slli_epi32(bestDy, 16));
+
+      _mm_storeu_si128(reinterpret_cast<__m128i*>(dstCells + x), _mm_unpacklo_epi32(bestLbl, dxdy));
+      _mm_storeu_si128(reinterpret_cast<__m128i*>(dstCells + x + 2), _mm_unpackhi_epi32(bestLbl, dxdy));
+      _mm_storeu_si128(reinterpret_cast<__m128i*>(dstSq + x), bestSq);
+    }
+#endif
+    for (; x < width; ++x) {
+      uint32_t bestLabel = 0;
+      int32_t bestDx = 0;
+      int32_t bestDy = 0;
+      uint32_t bestSq = kNoSeed;
+
+      const auto offer = [&](const int ox) {
+        const Cell& c = srcRow[x + ox];
+        if (c.label == 0) {
+          return;
+        }
+        const uint32_t base = vertSq[x + 1 + ox];
+        const uint32_t sq = (ox == 0) ? base : (base + uint32_t(1 + 2 * ox * int32_t(c.dx)));
+        if (sq < bestSq) {
+          bestLabel = c.label;
+          bestDx = int32_t(c.dx) + ox;
+          bestDy = int32_t(c.dy) + Oy;
+          bestSq = sq;
+        }
+      };
+
+      offer(kFirstOx);
+      offer(0);
+      offer(kThirdOx);
+      dstCells[x] = Cell{bestLabel, int16_t(bestDx), int16_t(bestDy)};
+      dstSq[x] = bestSq;
     }
   }
 
@@ -378,6 +718,10 @@ class NearestSeedMap {
   int m_stride = 0;
   size_t m_capacity = 0;
   std::unique_ptr<Cell[]> m_cells;
+  std::vector<uint32_t> m_rowSq;
+  std::vector<uint32_t> m_vertSq;
+  std::vector<Cell> m_bestVert;
+  std::vector<uint32_t> m_bestVertSq;
 };
 
 class Despeckler {
@@ -393,9 +737,9 @@ class Despeckler {
     uint32_t gapSq;
   };
 
-  void measureComponents();
+  void measureComponents(const BinaryImage& image);
 
-  void sortOutBigAndTiny();
+  void sortOutBigAndTiny(const BinaryImage& image);
 
   void findNeighbours();
 
@@ -403,11 +747,11 @@ class Despeckler {
                         const NearestSeedMap::Cell& other,
                         int dx,
                         int dy,
-                        std::unordered_map<uint64_t, uint32_t>& gaps) const;
+                        VoronoiGapMap& gaps) const;
 
-  std::unordered_map<uint64_t, uint32_t> collectVoronoiGaps();
+  VoronoiGapMap collectVoronoiGaps();
 
-  void buildAdjacencyList(const std::unordered_map<uint64_t, uint32_t>& gaps);
+  void buildAdjacencyList(const VoronoiGapMap& gaps);
 
   // The line of text a letter stands on: its baseline and x-height. xHeight == 0: unknown.
   struct TextLine {
@@ -439,7 +783,9 @@ class Despeckler {
 
   bool keepNearestToKept(bool onlyBig);
 
-  bool hasCandidateInReach(const std::vector<uint8_t>& isSeedLabel);
+  bool collectReachableCandidates(const std::vector<uint8_t>& isSeedLabel, QRect& roi);
+
+  bool hasKeptNonBigComponent() const;
 
   void removeUnkept(BinaryImage& image) const;
 
@@ -471,8 +817,8 @@ void Despeckler::run(BinaryImage& image) {
   }
   m_status.throwIfCancelled();
 
-  measureComponents();
-  sortOutBigAndTiny();
+  measureComponents(image);
+  sortOutBigAndTiny(image);
   buildLetterGrid();
   findTextArea();
   m_status.throwIfCancelled();
@@ -484,6 +830,15 @@ void Despeckler::run(BinaryImage& image) {
   m_status.throwIfCancelled();
   if (keepNearestToKept(true)) {
     spread();
+  } else if (!hasKeptNonBigComponent()) {
+    // When every kept component is big, onlyBig=false has the exact same seed set.
+    m_seedMap.clear();
+    m_status.throwIfCancelled();
+    removeUnkept(image);
+    if (m_dbg) {
+      m_dbg->add(image, "despeckled");
+    }
+    return;
   }
   // Each round costs a distance map of the page; a chain cut off more than three times is rare.
   for (int round = 0; (round < 3) && keepNearestToKept(false); ++round) {
@@ -499,35 +854,51 @@ void Despeckler::run(BinaryImage& image) {
   }
 }
 
-void Despeckler::measureComponents() {
+void Despeckler::measureComponents(const BinaryImage& image) {
   m_components.assign(m_cmap.maxLabel() + 1, Component());
+  const int width = m_cmap.size().width();
+  const int height = m_cmap.size().height();
   const uint32_t* line = m_cmap.data();
-  for (int y = 0; y < m_cmap.size().height(); ++y, line += m_cmap.stride()) {
-    for (int x = 0; x < m_cmap.size().width(); ++x) {
-      if (line[x] != 0) {
-        m_components[line[x]].add(x, y);
+  const int cmapStride = m_cmap.stride();
+  const uint32_t* srcLine = image.data();
+  const int srcStride = image.wordsPerLine();
+  for (int y = 0; y < height; ++y, line += cmapStride, srcLine += srcStride) {
+    forEachBinaryRun(srcLine, width, [&](const int xStart, const int xEnd) {
+      const uint32_t lbl = line[xStart];
+      if (lbl != 0) {
+        m_components[lbl].addRun(xStart, xEnd, y);
       }
-    }
+    });
   }
 }
 
 // Big components are kept, tiny ones removed. The tiny ones also leave the map, so that they don't
 // stand between other components when looking for neighbours.
-void Despeckler::sortOutBigAndTiny() {
+void Despeckler::sortOutBigAndTiny(const BinaryImage& image) {
+  bool anyRemoved = false;
   for (uint32_t label = 1; label < m_components.size(); ++label) {
     Component& component = m_components[label];
     if (component.isBig(m_settings.bigSize)) {
       keep(label);
     } else if (component.area < m_settings.minArea) {
       component.state = Component::REMOVED;
+      anyRemoved = true;
     }
   }
-  uint32_t* line = m_cmap.data();
-  for (int y = 0; y < m_cmap.size().height(); ++y, line += m_cmap.stride()) {
-    for (int x = 0; x < m_cmap.size().width(); ++x) {
-      if ((line[x] != 0) && (m_components[line[x]].state == Component::REMOVED)) {
-        line[x] = 0;
-      }
+  if (anyRemoved) {
+    const int width = m_cmap.size().width();
+    const int height = m_cmap.size().height();
+    uint32_t* line = m_cmap.data();
+    const int cmapStride = m_cmap.stride();
+    const uint32_t* srcLine = image.data();
+    const int srcStride = image.wordsPerLine();
+    for (int y = 0; y < height; ++y, line += cmapStride, srcLine += srcStride) {
+      forEachBinaryRun(srcLine, width, [&](const int xStart, const int xEnd) {
+        const uint32_t lbl = line[xStart];
+        if ((lbl != 0) && (m_components[lbl].state == Component::REMOVED)) {
+          std::fill(line + xStart, line + xEnd + 1, uint32_t(0));
+        }
+      });
     }
   }
   if (m_dbg) {
@@ -539,7 +910,7 @@ void Despeckler::recordVoronoiGap(const NearestSeedMap::Cell& cell,
                                   const NearestSeedMap::Cell& other,
                                   const int dx,
                                   const int dy,
-                                  std::unordered_map<uint64_t, uint32_t>& gaps) const {
+                                  VoronoiGapMap& gaps) const {
   if ((cell.label == other.label) || (cell.label == 0) || (other.label == 0)) {
     return;
   }
@@ -553,57 +924,64 @@ void Despeckler::recordVoronoiGap(const NearestSeedMap::Cell& cell,
   const auto gapSq
       = uint32_t(std::min<int64_t>(seedDx * seedDx + seedDy * seedDy, std::numeric_limits<uint32_t>::max()));
   const uint64_t key = (uint64_t(std::min(cell.label, other.label)) << 32) | std::max(cell.label, other.label);
-  const auto [it, inserted] = gaps.emplace(key, gapSq);
-  if (!inserted && (gapSq < it->second)) {
-    it->second = gapSq;
-  }
+  gaps.updateMin(key, gapSq);
 }
 
-std::unordered_map<uint64_t, uint32_t> Despeckler::collectVoronoiGaps() {
-  std::unordered_map<uint64_t, uint32_t> gaps;  // (lesser label, greater label) -> squared gap
+VoronoiGapMap Despeckler::collectVoronoiGaps() {
+  VoronoiGapMap gaps;  // (lesser label, greater label) -> squared gap
   m_seedMap.build(m_cmap, [](uint32_t) { return true; });
   if (m_dbg) {
     m_dbg->add(m_seedMap.visualized(), "voronoi");
   }
   const int width = m_seedMap.width();
   const int height = m_seedMap.height();
-  for (int y = 0; y < height; ++y) {
+  if ((width <= 0) || (height <= 0)) {
+    return gaps;
+  }
+  const int rightLimit = width - 1;
+  // The right and the lower neighbour; the other two see this cell as theirs.
+  for (int y = 0; y < height - 1; ++y) {
     const NearestSeedMap::Cell* curRow = m_seedMap.row(y);
-    const bool hasNextRow = (y + 1 < height);
-    const NearestSeedMap::Cell* nextRow = hasNextRow ? m_seedMap.row(y + 1) : nullptr;
-    const int rightLimit = width - 1;
-    // The right and the lower neighbour; the other two see this cell as theirs.
+    const NearestSeedMap::Cell* nextRow = m_seedMap.row(y + 1);
     for (int x = 0; x < rightLimit; ++x) {
       const NearestSeedMap::Cell& cell = curRow[x];
+      if (cell.label == 0) {
+        continue;
+      }
       const NearestSeedMap::Cell& right = curRow[x + 1];
-      if ((cell.label != right.label) && (cell.label != 0) && (right.label != 0)) {
+      if ((cell.label != right.label) && (right.label != 0)) {
         recordVoronoiGap(cell, right, 1, 0, gaps);
       }
-      if (hasNextRow) {
-        const NearestSeedMap::Cell& down = nextRow[x];
-        if ((cell.label != down.label) && (cell.label != 0) && (down.label != 0)) {
-          recordVoronoiGap(cell, down, 0, 1, gaps);
-        }
-      }
-    }
-    if (hasNextRow && (width > 0)) {
-      const int lastX = width - 1;
-      const NearestSeedMap::Cell& cell = curRow[lastX];
-      const NearestSeedMap::Cell& down = nextRow[lastX];
-      if ((cell.label != down.label) && (cell.label != 0) && (down.label != 0)) {
+      const NearestSeedMap::Cell& down = nextRow[x];
+      if ((cell.label != down.label) && (down.label != 0)) {
         recordVoronoiGap(cell, down, 0, 1, gaps);
       }
+    }
+    const NearestSeedMap::Cell& lastCell = curRow[rightLimit];
+    const NearestSeedMap::Cell& lastDown = nextRow[rightLimit];
+    if ((lastCell.label != lastDown.label) && (lastCell.label != 0) && (lastDown.label != 0)) {
+      recordVoronoiGap(lastCell, lastDown, 0, 1, gaps);
+    }
+  }
+  const NearestSeedMap::Cell* lastRow = m_seedMap.row(height - 1);
+  for (int x = 0; x < rightLimit; ++x) {
+    const NearestSeedMap::Cell& cell = lastRow[x];
+    const NearestSeedMap::Cell& right = lastRow[x + 1];
+    if ((cell.label != right.label) && (cell.label != 0) && (right.label != 0)) {
+      recordVoronoiGap(cell, right, 1, 0, gaps);
     }
   }
   return gaps;
 }
 
-void Despeckler::buildAdjacencyList(const std::unordered_map<uint64_t, uint32_t>& gaps) {
+void Despeckler::buildAdjacencyList(const VoronoiGapMap& gaps) {
   // Into adjacency lists, both directions.
   m_firstEdge.assign(m_components.size() + 1, 0);
-  for (const auto& [key, gapSq] : gaps) {
-    ++m_firstEdge[key >> 32];
-    ++m_firstEdge[key & 0xffffffffu];
+  for (const auto& e : gaps.entries()) {
+    if (e.key != 0) {
+      ++m_firstEdge[e.key >> 32];
+      ++m_firstEdge[e.key & 0xffffffffu];
+    }
   }
   size_t total = 0;
   for (size_t& first : m_firstEdge) {
@@ -613,11 +991,13 @@ void Despeckler::buildAdjacencyList(const std::unordered_map<uint64_t, uint32_t>
   }
   m_edges.resize(total);
   std::vector<size_t> next(m_firstEdge.begin(), m_firstEdge.end() - 1);
-  for (const auto& [key, gapSq] : gaps) {
-    const auto a = uint32_t(key >> 32);
-    const auto b = uint32_t(key & 0xffffffffu);
-    m_edges[next[a]++] = {b, gapSq};
-    m_edges[next[b]++] = {a, gapSq};
+  for (const auto& e : gaps.entries()) {
+    if (e.key != 0) {
+      const auto a = uint32_t(e.key >> 32);
+      const auto b = uint32_t(e.key & 0xffffffffu);
+      m_edges[next[a]++] = {b, e.gapSq};
+      m_edges[next[b]++] = {a, e.gapSq};
+    }
   }
 }
 
@@ -908,9 +1288,10 @@ bool Despeckler::keepNearestToKept(const bool onlyBig) {
     return false;
   }
 
-  // Conservative prefilter: if no (candidate, seed) pair can satisfy mayKeep() even at the
-  // bounding-box lower bound distance (<= exact Euclidean <= 8SSEDT), skip NearestSeedMap.
-  if (!hasCandidateInReach(isSeedLabel)) {
+  // Conservative prefilter: collect the bounding ROI covering all reachable (candidate, seed) pairs.
+  // If no pair can satisfy mayKeep() even at bounding-box lower bound distance, skip NearestSeedMap.
+  QRect roi;
+  if (!collectReachableCandidates(isSeedLabel, roi)) {
     return false;
   }
 
@@ -920,33 +1301,40 @@ bool Despeckler::keepNearestToKept(const bool onlyBig) {
   };
   std::vector<Nearest> nearest(m_components.size());
   {
-    m_seedMap.build(m_cmap, [&isSeedLabel](const uint32_t label) { return isSeedLabel[label] != 0; });
+    m_seedMap.build(m_cmap, roi, [&isSeedLabel](const uint32_t label) { return isSeedLabel[label] != 0; });
+    const int roiLeft = roi.left();
+    const int roiTop = roi.top();
     const int width = m_seedMap.width();
     const int height = m_seedMap.height();
-    const size_t imageArea = size_t(width) * size_t(height);
+    const size_t roiArea = size_t(width) * size_t(height);
     size_t candidateBoxArea = 0;
     for (uint32_t label = 1; label < m_components.size(); ++label) {
       const Component& c = m_components[label];
-      if (c.state == Component::CANDIDATE) {
+      if ((c.state == Component::CANDIDATE)
+          && roi.intersects(QRect(QPoint(c.left, c.top), QPoint(c.right, c.bottom)))) {
         candidateBoxArea += size_t(c.width()) * size_t(c.height());
-        if (candidateBoxArea >= imageArea / 4) {
+        if (candidateBoxArea >= roiArea / 4) {
           break;
         }
       }
     }
     const int labelStride = m_cmap.stride();
-    if (candidateBoxArea < imageArea / 4) {
+    if (candidateBoxArea < roiArea / 4) {
       // Visit each candidate's bounding box in ascending (y, x) order (same tie-breaking as a full scan).
       for (uint32_t label = 1; label < m_components.size(); ++label) {
         const Component& c = m_components[label];
         if (c.state != Component::CANDIDATE) {
           continue;
         }
+        const QRect box = QRect(QPoint(c.left, c.top), QPoint(c.right, c.bottom)).intersected(roi);
+        if (box.isEmpty()) {
+          continue;
+        }
         Nearest best = nearest[label];
-        for (int y = c.top; y <= c.bottom; ++y) {
+        for (int y = box.top(); y <= box.bottom(); ++y) {
           const uint32_t* labels = m_cmap.data() + size_t(y) * size_t(labelStride);
-          const NearestSeedMap::Cell* cells = m_seedMap.row(y);
-          for (int x = c.left; x <= c.right; ++x) {
+          const NearestSeedMap::Cell* cells = m_seedMap.row(y - roiTop) - roiLeft;
+          for (int x = box.left(); x <= box.right(); ++x) {
             if ((labels[x] == label) && (cells[x].label != 0)) {
               const uint32_t d = cells[x].distSq();
               if (d < best.distSq) {
@@ -958,7 +1346,7 @@ bool Despeckler::keepNearestToKept(const bool onlyBig) {
         nearest[label] = best;
       }
     } else {
-      const uint32_t* labels = m_cmap.data();
+      const uint32_t* labels = m_cmap.data() + size_t(roiTop) * size_t(labelStride) + roiLeft;
       for (int y = 0; y < height; ++y, labels += labelStride) {
         const NearestSeedMap::Cell* cells = m_seedMap.row(y);
         for (int x = 0; x < width; ++x) {
@@ -990,6 +1378,7 @@ bool Despeckler::keepNearestToKept(const bool onlyBig) {
 struct ReachCandidate {
   uint32_t label;
   QRect bounds;
+  int radius;
   double reachSq;
 };
 
@@ -1015,7 +1404,7 @@ struct CandidateSet {
       const QPoint last(c.right + std::min(radius, size.width() - 1 - c.right),
                         c.bottom + std::min(radius, size.height() - 1 - c.bottom));
       const QRect box(first, last);
-      items.push_back({label, box, reachSq});
+      items.push_back({label, box, radius, reachSq});
       bounds = bounds.united(box);
       maxReach = std::max(maxReach, radius);
     }
@@ -1125,15 +1514,28 @@ class SeedGrid {
   std::vector<uint32_t> m_labels;
 };
 
-bool Despeckler::hasCandidateInReach(const std::vector<uint8_t>& isSeedLabel) {
+bool Despeckler::hasKeptNonBigComponent() const {
+  for (uint32_t label = 1; label < m_components.size(); ++label) {
+    const Component& c = m_components[label];
+    if ((c.state == Component::KEPT) && !c.isBig(m_settings.bigSize)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+bool Despeckler::collectReachableCandidates(const std::vector<uint8_t>& isSeedLabel, QRect& roi) {
   const QSize size = m_cmap.size();
+  const QRect fullRect(QPoint(0, 0), size);
+  roi = QRect();
   if (size.isEmpty()) {
     return false;
   }
   CandidateSet candidates;
   // This is a conservative prefilter. Uncertain ranges or an exhausted
-  // comparison budget must leave the exact nearest-seed search enabled.
+  // comparison budget must leave the exact full-image nearest-seed search enabled.
   if (!candidates.collect(m_components, m_settings, size)) {
+    roi = fullRect;
     return true;
   }
   if (candidates.items.empty()) {
@@ -1142,6 +1544,7 @@ bool Despeckler::hasCandidateInReach(const std::vector<uint8_t>& isSeedLabel) {
 
   constexpr size_t kMaxPairChecks = 200000;
   size_t checks = 0;
+  bool budgetExhausted = false;
   auto needsSearch = [&](const ReachCandidate& candidate, uint32_t seedLabel) {
     const Component& seed = m_components[seedLabel];
     const Component& component = m_components[candidate.label];
@@ -1151,42 +1554,90 @@ bool Despeckler::hasCandidateInReach(const std::vector<uint8_t>& isSeedLabel) {
         && mayKeep(candidate.label, seedLabel, distance)) {
       return true;
     }
-    return ++checks >= kMaxPairChecks;
+    if (++checks >= kMaxPairChecks) {
+      budgetExhausted = true;
+      return true;
+    }
+    return false;
+  };
+
+  auto includeCandidateRoi = [&](const ReachCandidate& candidate) {
+    const Component& c = m_components[candidate.label];
+    // Pad by 2 * radius so no seed outside 'roi' can beat a seed within 'radius' on any
+    // monotonic 8SSEDT path reaching this candidate.
+    const int64_t pad = 2LL * candidate.radius;
+    const int left = static_cast<int>(std::max<int64_t>(0, int64_t(c.left) - pad));
+    const int top = static_cast<int>(std::max<int64_t>(0, int64_t(c.top) - pad));
+    const int right = static_cast<int>(std::min<int64_t>(size.width() - 1, int64_t(c.right) + pad));
+    const int bottom = static_cast<int>(std::min<int64_t>(size.height() - 1, int64_t(c.bottom) + pad));
+    roi = roi.united(QRect(QPoint(left, top), QPoint(right, bottom)));
   };
 
   if (candidates.items.size() <= 16) {
-    for (uint32_t s = 1; s < m_components.size(); ++s) {
-      if (!isSeedLabel[s] || !candidates.overlaps(m_components[s])) {
-        continue;
-      }
-      for (const auto& candidate : candidates.items) {
+    for (const auto& candidate : candidates.items) {
+      for (uint32_t s = 1; s < m_components.size(); ++s) {
+        if (!isSeedLabel[s] || !candidates.overlaps(m_components[s])) {
+          continue;
+        }
         if (needsSearch(candidate, s)) {
-          return true;
+          if (budgetExhausted) {
+            roi = fullRect;
+            return true;
+          }
+          includeCandidateRoi(candidate);
+          break;
         }
       }
     }
-    return false;
+    return !roi.isEmpty();
   }
 
   const SeedGrid grid(size, candidates, m_components, isSeedLabel);
   for (const auto& candidate : candidates.items) {
     if (grid.anyMatch(candidate.bounds, [&](uint32_t s) { return needsSearch(candidate, s); })) {
-      return true;
+      if (budgetExhausted) {
+        roi = fullRect;
+        return true;
+      }
+      includeCandidateRoi(candidate);
     }
   }
-  return false;
+  return !roi.isEmpty();
 }
 
 void Despeckler::removeUnkept(BinaryImage& image) const {
-  const uint32_t msb = uint32_t(1) << 31;
+  const int width = image.width();
+  const int height = image.height();
+  const int numWords = (width + 31) >> 5;
+  const int lastWord = numWords - 1;
+  const int rem = width & 31;
+  const uint32_t lastMask = (rem == 0) ? ~uint32_t(0) : (~uint32_t(0) << (32 - rem));
   uint32_t* imageLine = image.data();
   const uint32_t* line = m_cmap.data();
-  for (int y = 0; y < image.height(); ++y, imageLine += image.wordsPerLine(), line += m_cmap.stride()) {
-    for (int x = 0; x < image.width(); ++x) {
-      // Tiny components already left the map, as label 0.
-      const bool isBlack = imageLine[x >> 5] & (msb >> (x & 31));
-      if (isBlack && ((line[x] == 0) || (m_components[line[x]].state != Component::KEPT))) {
-        imageLine[x >> 5] &= ~(msb >> (x & 31));
+  const int imgStride = image.wordsPerLine();
+  const int cmapStride = m_cmap.stride();
+  for (int y = 0; y < height; ++y, imageLine += imgStride, line += cmapStride) {
+    for (int w = 0; w < numWords; ++w) {
+      uint32_t word = imageLine[w];
+      if (w == lastWord) {
+        word &= lastMask;
+      }
+      if (word == 0) {
+        continue;
+      }
+      uint32_t clearMask = 0;
+      const int xBase = w << 5;
+      while (word != 0) {
+        const int bit = std::countl_zero(word);
+        const uint32_t lbl = line[xBase + bit];
+        const uint32_t bitMask = uint32_t(0x80000000u) >> bit;
+        if ((lbl == 0) || (m_components[lbl].state != Component::KEPT)) {
+          clearMask |= bitMask;
+        }
+        word ^= bitMask;
+      }
+      if (clearMask != 0) {
+        imageLine[w] &= ~clearMask;
       }
     }
   }
