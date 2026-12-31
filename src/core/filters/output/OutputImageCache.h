@@ -27,6 +27,20 @@
 #include "ZoneSet.h"
 
 namespace output {
+namespace detail {
+template <typename List, typename Map, typename KeyT, typename EntryT>
+void insertCacheEntry(List& lru,
+                      Map& index,
+                      std::size_t& currentBytes,
+                      const KeyT& key,
+                      EntryT&& entry,
+                      const std::size_t bytes) {
+  lru.push_front(std::forward<EntryT>(entry));
+  index.emplace(key, lru.begin());
+  currentBytes += bytes;
+}
+}  // namespace detail
+
 /**
  * Project-scoped, byte-bounded LRU cache for interactive Output stage images.
  *
@@ -165,9 +179,8 @@ class OutputImageCache {
         m_lru.pop_back();
       }
     }
-    m_lru.push_front(Entry{pageId, key, std::move(value), bytes});
-    m_index.emplace(pageId, m_lru.begin());
-    m_currentBytes += bytes;
+    detail::insertCacheEntry(m_lru, m_index, m_currentBytes, pageId, Entry{pageId, key, std::move(value), bytes},
+                             bytes);
   }
 
   void invalidate(const PageId& pageId) {
