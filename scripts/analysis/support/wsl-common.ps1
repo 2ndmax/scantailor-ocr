@@ -6,15 +6,15 @@
 
 function Initialize-WslContext([switch]$RequireAnalysisTools, [switch]$RequireCoverageTools) {
     if (-not (Test-UbuntuPackages)) {
-        throw "WSL build packages are not set up: scripts\setup\tasks\wsl.ps1 installs WSL, $WslDistro and the build packages."
+        throw "WSL build packages are not set up: scripts\setup\setup.ps1 -Group wsl installs WSL, $WslDistro and the build packages."
     }
     if ($RequireAnalysisTools -and -not (Test-UbuntuAnalysisPackages)) {
         $missing = (Get-MissingUbuntuAnalysisPackages) -join ', '
-        throw "WSL analysis tools missing ($missing): run step 4 of scripts\setup\tasks\wsl.ps1."
+        throw "WSL analysis tools missing ($missing): run scripts\setup\setup.ps1 -Run wsl-analysis."
     }
     if ($RequireCoverageTools -and -not (Test-UbuntuCoveragePackages)) {
         $missing = (Get-MissingUbuntuCoveragePackages) -join ', '
-        throw "WSL coverage tools missing ($missing): run step 5 of scripts\setup\tasks\wsl.ps1."
+        throw "WSL coverage tools missing ($missing): run scripts\setup\setup.ps1 -Run wsl-coverage."
     }
 
     $wslHome = (Get-WslOutput "-d $WslDistro --exec printenv HOME").Lines | Select-Object -First 1

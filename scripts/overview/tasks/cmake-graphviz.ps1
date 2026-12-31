@@ -11,7 +11,7 @@
 
   They go to <OutDir>\cmake-graphviz\<graph>.dot and, all of them, to graphs.html there, which
   draws them in any browser (it loads Graphviz as viz.js from the internet). With Graphviz
-  installed (setup\tasks\overview.ps1, step 6) each is also drawn to <graph>.svg. The log goes
+  installed (setup.ps1 -Run graphviz) each is also drawn to <graph>.svg. The log goes
   to <OutDir>\03-cmake-graphviz.log.
 
   CMake only needs a configured build directory, not a built one: the run uses build-overview of
@@ -44,7 +44,7 @@ param(
 )
 . "$PSScriptRoot\..\support\common.ps1"
 if (-not $OutDir) { $OutDir = $ResultsDir }
-if (-not $Vs) { throw 'No Visual Studio installation with the C++ tools found: scripts\setup\tasks\windows.ps1 installs it.' }
+if (-not $Vs) { throw 'No Visual Studio installation with the C++ tools found: scripts\setup\setup.ps1 -Run vs installs it.' }
 # The version of viz.js (Graphviz for the browser) that graphs.html loads.
 $VizVersion = '3.31.0'
 $log = "$OutDir\03-cmake-graphviz.log"

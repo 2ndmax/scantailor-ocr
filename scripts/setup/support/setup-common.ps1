@@ -1,15 +1,41 @@
 <#
 .SYNOPSIS
-  Helpers for the setup scripts in this folder: questions, the step menu and running commands
-  visibly. Dot-sourced after ..\..\support\common.ps1.
+  Shared helpers for the setup scripts in scripts\setup\. Dot-sourced after ..\..\support\common.ps1.
 
 .DESCRIPTION
-  Every setup script shows its steps in a menu; 0 runs all of them in order. Given -Steps, a
-  script runs those steps without the menu and takes the default answer of every question
-  (-Yes answers yes instead), so it can be run unattended.
+  Provides prompts, path/space checks, Visual Studio installer helpers, winget and uv installers,
+  WSL/Ubuntu apt helpers, tool/component readiness probes, and MCP client detection used by
+  scripts\setup\setup.ps1, scripts\setup\support\status.ps1, and scripts\setup\tasks\*.ps1.
 #>
 
 $LogDir = "$(Split-Path $PSScriptRoot)\logs"
+
+# Pinned tool versions and shared constants.
+$UvMinVersion = '0.13.9'
+$GraphifyVersion = '0.9.112'
+$GraphifyPython = '3.13'
+$ClangUmlVersion = '0.6.3'
+$ClangUmlSha256 = '9e4f3881ac1b003bf587a56e433e440e7e60a28712129ead2af83e41ec2e2886'
+$ClangUmlRepo = 'bkryza/clang-uml'
+$GraphvizVersion = '16.1.1'
+$GraphvizId = 'Graphviz.Graphviz'
+$ClaudeGraphifySkill = "$env:USERPROFILE\.claude\skills\graphify\SKILL.md"
+
+$McpServerName = 'scantailor-ocr'
+$McpServerProgram = 'scantailor-ocr-mcp'
+$McpServerDir = "$Root\tools\mcp"
+$McpConfigHelper = "$PSScriptRoot\mcp-config.py"
+
+$VsRequiredComponents = @(
+    'Microsoft.VisualStudio.Component.VC.Tools.x86.x64'
+    'Microsoft.VisualStudio.Component.VC.CMake.Project'
+    'Microsoft.VisualStudio.Component.Windows11SDK.26100'
+)
+
+$GitTools = @(
+    @{ Name = 'Git'; Command = 'git'; Id = 'Git.Git'; Folder = "$env:ProgramFiles\Git" }
+    @{ Name = 'GitHub CLI (gh)'; Command = 'gh'; Id = 'GitHub.cli'; Folder = "$env:ProgramFiles\GitHub CLI" }
+)
 
 # A suggestion for a folder on drive D: if that drive is a ready hard disk, else on C:. A DVD,
 # a USB stick or a network drive D: is not suggested: unattended, the suggestion is taken as it is.
@@ -17,16 +43,6 @@ function Get-DefaultBase {
     $d = New-Object System.IO.DriveInfo('D')
     if ($d.IsReady -and ($d.DriveType -eq [System.IO.DriveType]::Fixed)) { return 'D:\' }
     return 'C:\'
-}
-
-# Shows the title and what a script does, before its first question. Not shown unattended.
-function Write-Intro([string]$Title, [string[]]$Lines) {
-    if ($Unattended) { return }
-    Write-Host ''
-    Write-Host $Title -ForegroundColor Cyan
-    Write-Host ''
-    foreach ($line in $Lines) { Write-Host $line }
-    Write-Host ''
 }
 
 # Asks for a folder; Enter takes $Default. The folder must not contain spaces or non-ASCII
@@ -66,17 +82,84 @@ function Read-Choice([string]$Question, [string[]]$Options) {
     Write-Host $Question
     for ($i = 0; $i -lt $Options.Count; $i++) { Write-Host ("  {0}  {1}" -f ($i + 1), $Options[$i]) }
     while ($true) {
-        $typed = (Read-Host "Choice [1]").Trim()
+        $typed = (Read-Host 'Choice [1]').Trim()
         if (-not $typed) { return 0 }
         $n = 0
         if ([int]::TryParse($typed, [ref]$n) -and $n -ge 1 -and $n -le $Options.Count) { return $n - 1 }
     }
 }
 
+# Asks which version to install: the tested one, or the newest. Unattended or with -Latest: -Latest decides.
+function Read-VersionChoice([string]$Tool, [string]$Tested, [switch]$Latest) {
+    if ($Latest) { return $true }
+    if ($Unattended) { return $false }
+    return ((Read-Choice "Which version of $Tool?" @(
+        "the version this setup was tested with ($Tested)"
+        'the newest one (not tested with this setup)')) -eq 1)
+}
+
+# Warns when the drive of $Path has less than $NeededGb free. Returns $false when the user stops.
+function Confirm-FreeSpace([string]$Path, [int]$NeededGb, [string]$Log = '') {
+    $drive = [IO.Path]::GetPathRoot([IO.Path]::GetFullPath($Path))
+    $info = New-Object IO.DriveInfo $drive
+    # A missing drive is reported by the step itself, when it fails to write there.
+    if (-not $info.IsReady) { return $true }
+    $freeGb = [math]::Floor($info.AvailableFreeSpace / 1GB)
+    if ($Log) { Add-LogLine $Log "# $(Get-Stamp) Free on $drive`: $freeGb GB, needed: about $NeededGb GB" }
+    if ($freeGb -ge $NeededGb) { return $true }
+    Write-Host "Only $freeGb GB are free on $drive; this needs about $NeededGb GB." -ForegroundColor Yellow
+    return (Read-YesNo 'Continue anyway?' $false -AlwaysAsk)
+}
+
+# --- Visual Studio & analysis component probes ------------------------------------------------
+
 # The installation folder of the newest Visual Studio, with or without the C++ tools, or $null.
 function Get-AnyVsInstance {
     if (-not (Test-Path "$vswhereDir\vswhere.exe")) { return $null }
     return (& "$vswhereDir\vswhere.exe" -latest -products * -property installationPath)
+}
+
+# The C++ components that the newest installed Visual Studio lacks (all of them without one).
+function Get-MissingVsComponents {
+    $missing = @()
+    foreach ($id in $VsRequiredComponents) {
+        if ($id -like '*Windows11SDK*') {
+            # Any Windows 10/11 SDK will do; it is found by its headers, whatever its version.
+            if (Test-Path "${env:ProgramFiles(x86)}\Windows Kits\10\Include\*\um\windows.h") { continue }
+        } elseif ($Vs -and (& "$vswhereDir\vswhere.exe" -latest -products * -requires $id -property installationPath)) {
+            continue
+        }
+        $missing += $id
+    }
+    return $missing
+}
+
+function Get-MissingGitTools {
+    return @($GitTools | Where-Object { -not (Get-Command $_.Command -ErrorAction SilentlyContinue) })
+}
+
+function Test-ClangCl { return [bool]($Vs -and (Test-Path "$LlvmBin\clang-cl.exe")) }
+function Test-ClangRuntime {
+    return [bool]((Test-ClangCl) -and
+        (Test-Path "$LlvmBin\..\lib\clang\*\lib\windows\clang_rt.asan_dynamic-x86_64.lib"))
+}
+# The MSVC standard library links stl_asan.lib when built with ASan; it comes with the
+# component "C++ AddressSanitizer", not with the Clang compiler.
+function Test-StlAsan { return [bool]($Vs -and (Test-Path "$Vs\VC\Tools\MSVC\*\lib\x64\stl_asan.lib")) }
+# libFuzzer of MSVC (run 08), from the same component.
+function Test-MsvcFuzzer {
+    return [bool]($Vs -and (Test-Path "$Vs\VC\Tools\MSVC\*\lib\x64\clang_rt.fuzzer_MD-x86_64.lib"))
+}
+function Test-Sanitizers { return ((Test-ClangRuntime) -and (Test-StlAsan)) }
+function Test-NetSdk {
+    return [bool](Test-Path "${env:ProgramFiles(x86)}\Windows Kits\NETFXSDK\*\Lib\um\x64\mscoree.lib")
+}
+function Get-Cpfe {
+    if (-not $env:EDG_ROOT) { $env:EDG_ROOT = [Environment]::GetEnvironmentVariable('EDG_ROOT', 'User') }
+    if (-not $env:EDG_ROOT) { return $null }
+    $cpfe = "$env:EDG_ROOT\build\msvc-release\bin\cpfe.exe"
+    if (Test-Path -LiteralPath $cpfe -ErrorAction SilentlyContinue) { return $cpfe }
+    return $null
 }
 
 # Adds components to an installed Visual Studio with its installer. Returns $true on success.
@@ -96,8 +179,9 @@ function Add-VsComponents([string]$Instance, [string[]]$Components, [string]$Log
     return ($process.ExitCode -in 0, 3010)
 }
 
+# --- Downloads & visible command runner -------------------------------------------------------
+
 # Downloads a file; curl.exe (Windows 10 1803 and later) is much faster than Invoke-WebRequest in Windows PowerShell 5.1.
-# Downloads a file and optionally logs to $Log.
 function Save-Download([string]$Url, [string]$OutFile, [string]$Log = '') {
     Write-Host "Downloading $Url"
     if ($Log) { Add-LogLine $Log "# $(Get-Stamp) Download $Url" }
@@ -180,151 +264,6 @@ function Invoke-Shown([string]$CommandLine, [string]$Log, [switch]$InVsEnv) {
     return $rc
 }
 
-# Evaluates a step's Done scriptblock into a state label: 'done', 'missing', a custom label
-# such as 'partial', or '' when the step has no Done check.
-function Get-StepState([hashtable]$Step) {
-    if (-not $Step.Done) { return '' }
-    $val = & $Step.Done
-    if ($val -is [string]) { return $val }
-    if ($val) { return 'done' }
-    return 'missing'
-}
-
-# The step menu. $Info: lines shown under the title, or a scriptblock that returns them (evaluated
-# each time the menu is shown). $Steps: hashtables with Title, Done (scriptblock: $true/'done',
-# $false/'missing', or a custom state such as 'partial'; left out for a step that only checks),
-# optional Prepare (scriptblock run up front for multi-step batches; returns $false to cancel or
-# a hashtable with Actions, WingetPackages and Notes) and Run (scriptblock: $true on success).
-# Runs $Selected (numbers, 0 = all) without the menu when it is given. $Extra: hashtables with
-# Key, Title and Run (a scriptblock that returns lines to show), listed after the steps; not part
-# of 0 nor of -Steps.
-function Invoke-StepMenu([string]$Title, [object]$Info, [object[]]$Steps, [int[]]$Selected,
-                         [object[]]$Extra = @(), [switch]$NoBatchConfirm) {
-    $runSteps = {
-        param([int[]]$Numbers)
-        if ($Numbers -contains 0) { $Numbers = 1..$Steps.Count }
-        foreach ($n in $Numbers) {
-            if ($n -lt 1 -or $n -gt $Steps.Count) { Write-Host "No step $n." -ForegroundColor Yellow; return $false }
-            $step = $Steps[$n - 1]
-            Write-Step "Step ${n}: $($step.Title)"
-            $ok = & $step.Run
-            if (-not $ok) {
-                Write-Host "Step $n did not finish; see the messages above." -ForegroundColor Red
-                return $false
-            }
-            Write-Host "Step $n finished." -ForegroundColor Green
-        }
-        return $true
-    }
-    # Count, not truthiness: @(0) ("all steps") counts as false in PowerShell.
-    if ($Selected.Count -gt 0) {
-        Write-Host $Title -ForegroundColor Cyan
-        $lines = if ($Info -is [scriptblock]) { & $Info } else { $Info }
-        foreach ($line in $lines) { Write-Host $line }
-        return (& $runSteps $Selected)
-    }
-
-    while ($true) {
-        Write-Host ''
-        Write-Host $Title -ForegroundColor Cyan
-        $lines = if ($Info -is [scriptblock]) { & $Info } else { $Info }
-        foreach ($line in $lines) { Write-Host $line }
-        Write-Host ''
-        Write-Host '  0  All steps in order'
-        $lastGroup = $null
-        for ($i = 0; $i -lt $Steps.Count; $i++) {
-            $step = $Steps[$i]
-            if ($step.Group -and $step.Group -ne $lastGroup) {
-                Write-Host ''
-                Write-Host "  $($step.Group)" -ForegroundColor DarkCyan
-                $lastGroup = $step.Group
-            }
-            $pad = if ($step.Indent) { '  ' * [int]$step.Indent } else { '' }
-            $state = Get-StepState $step
-            $mark = if ($state) { "  [$state]" } else { '' }
-            Write-Host ("  {0}{1,2}  {2}{3}" -f $pad, ($i + 1), $step.Title, $mark)
-            if ($step.Preview) { Write-MenuPreview $step.Preview -Extra $step.PreviewExtra }
-        }
-        if ($Extra.Count) { Write-Host '' }
-        foreach ($item in $Extra) { Write-Host ("  {0,2}  {1}" -f $item.Key, $item.Title) }
-        Write-Host '   Q  Quit'
-        $typed = (Read-Host 'Step(s), e.g. 0 or 2,4').Trim()
-        if ($typed -match '^[qQ]$') { return $true }
-        $chosen = @($Extra | Where-Object { $_.Key -eq $typed })
-        if ($chosen.Count) {
-            Write-Host ''
-            foreach ($line in (& $chosen[0].Run)) { Write-Host $line }
-            continue
-        }
-        $numbers = @($typed -split '[,\s]+' | Where-Object { $_ -match '^\d+$' } | ForEach-Object { [int]$_ })
-        if (-not $numbers.Count) { continue }
-        $expanded = if ($numbers -contains 0) { @(1..$Steps.Count) } else { $numbers }
-        $bad = @($expanded | Where-Object { $_ -lt 1 -or $_ -gt $Steps.Count })
-        if ($bad.Count) {
-            Write-Host "No step $($bad[0])." -ForegroundColor Yellow
-            continue
-        }
-        if (-not $NoBatchConfirm -and $expanded.Count -gt 1) {
-            $pending = @($expanded | Where-Object { (Get-StepState $Steps[$_ - 1]) -ne 'done' })
-            if ($pending.Count -gt 0) {
-                $plan = @()
-                $wingetPkgs = @()
-                $notes = @()
-                $cancelled = $false
-                foreach ($n in $pending) {
-                    $step = $Steps[$n - 1]
-                    $prep = $null
-                    if ($step.Prepare) {
-                        $prep = & $step.Prepare
-                        if ($prep -is [bool] -and -not $prep) { $cancelled = $true; break }
-                    }
-                    $actions = if ($prep -and $prep.Actions) { @($prep.Actions) } else { @() }
-                    $plan += @{ Number = $n; Title = $step.Title; Actions = $actions }
-                    if ($prep -and $prep.WingetPackages) { $wingetPkgs += @($prep.WingetPackages) }
-                    if ($prep -and $prep.Notes) { $notes += @($prep.Notes) }
-                }
-                if ($cancelled) {
-                    Write-Host 'Batch cancelled.' -ForegroundColor Yellow
-                    continue
-                }
-                $wingetPkgs = @($wingetPkgs | Select-Object -Unique)
-                $notes = @($notes | Select-Object -Unique)
-                Write-Host ''
-                Write-Host 'Planned batch actions:' -ForegroundColor Cyan
-                foreach ($entry in $plan) {
-                    Write-Host "  Step $($entry.Number): $($entry.Title)"
-                    foreach ($a in $entry.Actions) { Write-Host "    - $a" }
-                }
-                if ($wingetPkgs.Count) {
-                    Write-Host ''
-                    Write-Host 'Package licenses accepted automatically for winget in this batch:' -ForegroundColor Yellow
-                    foreach ($pkg in $wingetPkgs) { Write-Host "    - $pkg" }
-                }
-                if ($notes.Count) {
-                    Write-Host ''
-                    Write-Host 'Notes:' -ForegroundColor DarkCyan
-                    foreach ($note in $notes) { Write-Host "    - $note" }
-                }
-                Write-Host ''
-                if (-not (Read-YesNo 'Proceed with all selected steps without further y/n prompts?' $true -AlwaysAsk)) {
-                    Write-Host 'Batch cancelled.' -ForegroundColor Yellow
-                    continue
-                }
-                $script:BatchAutoConfirm = $true
-                $script:AcceptWingetAgreements = ($wingetPkgs.Count -gt 0)
-                try {
-                    [void](& $runSteps $expanded)
-                } finally {
-                    $script:BatchAutoConfirm = $false
-                    $script:AcceptWingetAgreements = $false
-                }
-                continue
-            }
-        }
-        [void](& $runSteps $expanded)
-    }
-}
-
 # The version number a tool prints ("graphify 0.9.112", "uv 0.13.9"), or ''. Graphviz's dot
 # prints it for -V, and to stderr ("dot - graphviz version 16.1.1 (...)").
 function Get-ToolVersion([string]$Exe, [string]$Arguments = '--version 2>nul') {
@@ -334,10 +273,50 @@ function Get-ToolVersion([string]$Exe, [string]$Arguments = '--version 2>nul') {
     return ''
 }
 
+# --- WSL helpers ------------------------------------------------------------------------------
+
+# WSL needs the virtualization of the processor. While a hypervisor runs (Hyper-V, or WSL
+# already), Windows reports it as switched off, so that counts as switched on.
+function Test-Virtualization {
+    if ((Get-CimInstance Win32_ComputerSystem).HypervisorPresent) { return $true }
+    return [bool](Get-CimInstance Win32_Processor | Select-Object -First 1).VirtualizationFirmwareEnabled
+}
+
+# Windows inside a virtual machine: WSL 2 then needs nested virtualization, which only the host
+# can allow. Seen from inside, it can't be told whether the host does, so this is only a warning.
+function Write-VirtualMachineNote {
+    $system = Get-CimInstance Win32_ComputerSystem
+    if ("$($system.Manufacturer) $($system.Model)" -notmatch 'Virtual Machine|VMware|VirtualBox|KVM|QEMU') { return }
+    Write-Host 'Windows runs in a virtual machine. WSL 2 then needs nested virtualization, which the' -ForegroundColor Yellow
+    Write-Host 'host must allow, else Ubuntu fails with HCS_E_HYPERV_NOT_INSTALLED. With Hyper-V, on' -ForegroundColor Yellow
+    Write-Host 'the host, in PowerShell as administrator:' -ForegroundColor Yellow
+    Write-Host '  1. Get-VM must be known there. If it is not, enable the module (a restart may follow):' -ForegroundColor Yellow
+    Write-Host '       Enable-WindowsOptionalFeature -Online -FeatureName Microsoft-Hyper-V-Management-PowerShell' -ForegroundColor Yellow
+    Write-Host '  2. Shut this virtual machine down.' -ForegroundColor Yellow
+    Write-Host "  3. Set-VMProcessor -VMName 'MyVM' -ExposeVirtualizationExtensions `$true" -ForegroundColor Yellow
+    Write-Host "     ('MyVM' is the name that Get-VM lists for this virtual machine.)" -ForegroundColor Yellow
+    Write-Host '  4. Start the virtual machine again.' -ForegroundColor Yellow
+}
+
+function Invoke-AptInstall([string[]]$Packages, [string]$Log, [switch]$Upgrade) {
+    # --exec runs apt-get without a shell in between; DEBIAN_FRONTEND keeps it from asking.
+    # -q and the Dpkg options switch off progress bars; <nul keeps WSL from allocating a PTY.
+    $apt = "`"$WslExe`" -d $WslDistro -u root --exec env DEBIAN_FRONTEND=noninteractive apt-get -q " +
+           '-o Dpkg::Progress-Fancy=0 -o Dpkg::Use-Pty=0'
+    if ((Invoke-Shown "$apt update <nul" $Log) -ne 0) { return $false }
+    if ($Upgrade -and (Invoke-Shown "$apt upgrade -y <nul" $Log) -ne 0) { return $false }
+    if ((Invoke-Shown "$apt install -y $($Packages -join ' ') <nul" $Log) -ne 0) { return $false }
+    $missing = @(Get-MissingUbuntuPackages $Packages)
+    if ($missing.Count) {
+        Write-Host "Packages are still missing: $($missing -join ' ')" -ForegroundColor Red
+        return $false
+    }
+    return $true
+}
+
 # --- winget & uv ------------------------------------------------------------------------------
 
-# Set temporarily by Invoke-StepMenu when the user confirms a multi-step batch summary that
-# explicitly lists the winget packages and their license agreements.
+# Set when the user confirmed winget package licenses up front in a batch, or via -AcceptAgreements.
 $AcceptWingetAgreements = $false
 
 # Runs winget directly in the console (so agreements and prompts can be answered) and logs the call.
@@ -346,13 +325,14 @@ function Invoke-Winget {
         [string]$Subcommand = 'install',
         [Parameter(Mandatory)][string]$Id,
         [string[]]$ExtraArgs = @(),
-        [Parameter(Mandatory)][string]$Log
+        [Parameter(Mandatory)][string]$Log,
+        [switch]$AcceptAgreements
     )
     if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
         throw 'winget (App Installer) is not available.'
     }
     $agreementArgs = @()
-    if ($script:AcceptWingetAgreements) {
+    if ($AcceptAgreements -or $script:AcceptWingetAgreements) {
         if ($ExtraArgs -notcontains '--accept-source-agreements') { $agreementArgs += '--accept-source-agreements' }
         if ($ExtraArgs -notcontains '--accept-package-agreements') { $agreementArgs += '--accept-package-agreements' }
     }
@@ -479,8 +459,16 @@ function Install-Uv([string]$Purpose, [string]$Log, [switch]$Force) {
 }
 
 function Test-UvDirs {
-    return ([Environment]::GetEnvironmentVariable('UV_PYTHON_INSTALL_DIR', 'User') -and
-            [Environment]::GetEnvironmentVariable('UV_TOOL_DIR', 'User'))
+    return [bool]([Environment]::GetEnvironmentVariable('UV_PYTHON_INSTALL_DIR', 'User') -and
+                  [Environment]::GetEnvironmentVariable('UV_TOOL_DIR', 'User'))
+}
+
+function Test-UvReady {
+    $uv = Find-Uv
+    if (-not $uv) { return $false }
+    $ver = Get-ToolVersion $uv
+    if (-not $ver -or ([version]$ver -lt [version]$UvMinVersion)) { return $false }
+    return (Test-UvDirs)
 }
 
 # The folder uv keeps its Pythons ($Kind 'python') or tools ('tool') in now, or ''.
@@ -531,8 +519,142 @@ function Set-UvDirs([string]$IfDeclined, [string]$Log) {
     return $true
 }
 
+# --- MCP CLI & client config helpers ----------------------------------------------------------
+
+# The CLI: $Cli, SCANTAILOR_OCR_CLI (window or user account), the build of this repository, PATH.
+function Find-McpCli([string]$Cli = '') {
+    if ($Cli) { return [IO.Path]::GetFullPath($Cli) }
+    $fromEnv = @($env:SCANTAILOR_OCR_CLI, [Environment]::GetEnvironmentVariable('SCANTAILOR_OCR_CLI', 'User'))
+    return (Find-Tool 'scantailor-ocr-cli' ($fromEnv + @("$Root\build\scantailor-ocr-cli.exe")))
+}
+
+# '' when the CLI answers --profile-list with schema version 1 (what the server checks at its
+# start), else why not.
+function Test-McpCli([string]$Exe) {
+    if (-not $Exe -or -not (Test-Path -LiteralPath $Exe -PathType Leaf)) { return 'not found' }
+    $output = cmd /c "`"$Exe`" --profile-list 2>nul"
+    if ($LASTEXITCODE -ne 0) { return "--profile-list ended with exit code $LASTEXITCODE (too old?)" }
+    try { $json = ($output -join "`n") | ConvertFrom-Json } catch { return '--profile-list printed no JSON (too old?)' }
+    if ($json.schemaVersion -ne 1) { return "--profile-list has schema version '$($json.schemaVersion)', not 1" }
+    return ''
+}
+
+# Runs mcp-config.py through uv; returns its output lines. Throws when it fails.
+function Invoke-McpConfig([string[]]$Arguments, [switch]$ReadOnly) {
+    $uv = Find-Uv
+    if (-not $uv) { throw 'uv is missing; run setup step 15 (uv) first.' }
+    $uvArgs = @('run', '--no-project', '--quiet')
+    if ($ReadOnly) { $uvArgs += '--no-python-downloads' }
+    $uvArgs += @('python', $McpConfigHelper) + $Arguments
+    $hasPrevUtf8 = Test-Path Env:PYTHONUTF8
+    $prevUtf8 = $env:PYTHONUTF8
+    try {
+        $env:PYTHONUTF8 = '1'
+        $output = & $uv @uvArgs
+    } finally {
+        if ($hasPrevUtf8) { $env:PYTHONUTF8 = $prevUtf8 } else { Remove-Item Env:PYTHONUTF8 -ErrorAction SilentlyContinue }
+    }
+    if ($LASTEXITCODE -ne 0) { throw "mcp-config.py ended with exit code $LASTEXITCODE." }
+    return $output
+}
+
+# The entry at $Keys in a client's config file, or $null. Never changes the file. Without uv or
+# Python nothing can be read, which counts as no entry.
+function Get-McpEntry([string]$File, [string[]]$Keys) {
+    if (-not $File -or -not (Test-Path -LiteralPath $File) -or -not (Find-Uv)) { return $null }
+    try {
+        $json = (Invoke-McpConfig (@('get', $File) + $Keys) -ReadOnly) -join "`n"
+        return ($json | ConvertFrom-Json)
+    } catch {
+        return $null
+    }
+}
+
+# The folders after --allow-root in an entry's arguments.
+function Get-EntryRoots([object]$Entry) {
+    if (-not $Entry) { return @() }
+    $arguments = @($Entry.args)
+    return @(for ($i = 0; $i -lt $arguments.Count - 1; $i++) {
+            if ($arguments[$i] -eq '--allow-root') { $arguments[$i + 1] }
+        })
+}
+
+function Find-ClaudeCommand {
+    return (Find-Tool 'claude' @("$env:USERPROFILE\.local\bin\claude.exe"))
+}
+
+# The Claude desktop app: as an app package (Microsoft Store, MSIX) or from the older installer.
+function Test-ClaudeApp {
+    return ([bool](Get-ChildItem "$env:LOCALAPPDATA\Packages\Claude_*" -Directory -ErrorAction SilentlyContinue) -or
+            (Test-Path "$env:LOCALAPPDATA\AnthropicClaude") -or
+            [bool](Get-ChildItem "$env:LOCALAPPDATA\Claude-Data\claude_*" -Directory -ErrorAction SilentlyContinue))
+}
+
+# Claude Code's settings file; CLAUDE_CONFIG_DIR moves it.
+function Get-ClaudeCodeConfig {
+    if ($env:CLAUDE_CONFIG_DIR) { return "$env:CLAUDE_CONFIG_DIR\.claude.json" }
+    return "$env:USERPROFILE\.claude.json"
+}
+
+# Claude Code keys a folder by its path with forward slashes ("D:/books").
+function Get-ClaudeProjectKey([string]$Folder) {
+    return ($Folder -replace '\\', '/')
+}
+
+# The entries in Claude Code: for all projects ('user') and for the folders ('local').
+# Searched by mcp-config.py: Windows PowerShell's ConvertFrom-Json fails on the whole file when
+# any key in it is empty, and the file holds every folder Claude Code was ever opened in.
+function Get-ClaudeCodeEntries {
+    $file = Get-ClaudeCodeConfig
+    if (-not (Test-Path -LiteralPath $file) -or -not (Find-Uv)) { return @() }
+    try {
+        $list = (Invoke-McpConfig @('find', $file, $McpServerName) -ReadOnly) -join "`n" | ConvertFrom-Json
+    } catch {
+        return @()
+    }
+    return @(@($list) | Where-Object { $_ } | ForEach-Object {
+            @{ Scope = $_.scope; Folder = $_.folder; Entry = $_.entry } })
+}
+
+# claude_desktop_config.json of the Claude desktop app, or ''.
+function Get-DesktopConfig {
+    $name = 'claude_desktop_config.json'
+    $candidates = @(Get-ChildItem "$env:LOCALAPPDATA\Claude-Data\claude_*\$name" -ErrorAction SilentlyContinue) +
+                  @(Get-ChildItem "$env:LOCALAPPDATA\Packages\Claude_*\LocalCache\Roaming\Claude\$name" -ErrorAction SilentlyContinue) +
+                  @(Get-Item "$env:APPDATA\Claude\$name" -ErrorAction SilentlyContinue)
+    $existing = @($candidates | Where-Object { $_ }) | Select-Object -First 1
+    if ($existing) { return $existing.FullName }
+    $dataDir = Get-ChildItem "$env:LOCALAPPDATA\Claude-Data\claude_*" -Directory -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($dataDir) { return "$($dataDir.FullName)\$name" }
+    if (Test-ClaudeApp) { return "$env:APPDATA\Claude\$name" }
+    return ''
+}
+
+function Test-Antigravity {
+    return ((Test-Path "$env:USERPROFILE\.gemini") -or (Test-Path "$env:LOCALAPPDATA\Programs\Antigravity"))
+}
+
+# mcp_config.json of Antigravity, or '' when it is not installed. Its documentation names
+# .gemini\config; older versions read .gemini\antigravity, which is taken when only it exists.
+function Get-AntigravityConfig {
+    if (-not (Test-Antigravity)) { return '' }
+    $current = "$env:USERPROFILE\.gemini\config\mcp_config.json"
+    $older = "$env:USERPROFILE\.gemini\antigravity\mcp_config.json"
+    if (-not (Test-Path -LiteralPath $current) -and (Test-Path -LiteralPath $older)) { return $older }
+    return $current
+}
+
+function Test-AnyMcpClientConfigured {
+    if (@(Get-ClaudeCodeEntries).Count) { return $true }
+    $desktop = Get-DesktopConfig
+    if ($desktop -and (Get-McpEntry $desktop @('mcpServers', $McpServerName))) { return $true }
+    $ag = Get-AntigravityConfig
+    if ($ag -and (Get-McpEntry $ag @('mcpServers', $McpServerName))) { return $true }
+    return $false
+}
+
 # Adds the PATH entries from the registry that this window does not have yet. A window keeps the
-# PATH it was opened with, so a tool installed since then (Git by windows.ps1, say)
+# PATH it was opened with, so a tool installed since then (Git by vs/git setup, say)
 # would count as missing. The window's own entries stay, e.g. those of a Developer PowerShell.
 function Update-Path {
     $have = @($env:Path -split ';' | Where-Object { $_ } | ForEach-Object { $_.TrimEnd('\') })

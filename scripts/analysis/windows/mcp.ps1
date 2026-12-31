@@ -4,7 +4,7 @@
   pytest (unit + CLI integration tests) against scantailor-ocr-cli.exe.
 
 .DESCRIPTION
-  Uses the virtual environment created by scripts\setup\tasks\mcp.ps1 (tools\mcp\.venv) and
+  Uses the virtual environment created by scripts\setup\setup.ps1 -Run mcp-server (tools\mcp\.venv) and
   scantailor-ocr-cli.exe (from -Cli, SCANTAILOR_OCR_CLI, or build\scantailor-ocr-cli.exe).
   Writes all output to 10-mcp.log (picked up by merge-findings.ps1).
 
@@ -35,7 +35,7 @@ $mypy = Join-Path $venvBin 'mypy.exe'
 $python = Join-Path $venvBin 'python.exe'
 
 if (-not (Test-Path -LiteralPath $pytest) -or -not (Test-Path -LiteralPath $ruff)) {
-    throw "MCP server venv is not set up ($venvBin): run scripts\setup\tasks\mcp.ps1 first."
+    throw "MCP server venv is not set up ($venvBin): run scripts\setup\setup.ps1 -Run uv,mcp-server first."
 }
 
 $cliExe = $Cli

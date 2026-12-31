@@ -16,7 +16,7 @@ $Utf8 = New-Object Text.UTF8Encoding $false
 
 $vswhereDir = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer"
 
-# A window opened before step 4 of the setup set VCPKG_ROOT for the user account doesn't have it
+# A window opened before setup step 03 (vcpkg) set VCPKG_ROOT for the user account doesn't have it
 # (a process gets its environment once, at its start), so it is taken from the account here.
 if (-not $env:VCPKG_ROOT) {
     $env:VCPKG_ROOT = [Environment]::GetEnvironmentVariable('VCPKG_ROOT', 'User')
@@ -83,13 +83,12 @@ function Find-AppVerif {
     return $null
 }
 
-# --- The tools of the overview runs (set up by setup\overview.ps1) ----------------------
+# --- The tools of the overview runs (set up by setup\setup.ps1 -Group overview) ---------
 
 # Where uv keeps its Pythons and tools: outside AppData. A program installed as an app package
 # (the Claude desktop app, say) has its writes below AppData redirected into the package's own
 # folder, and uv then can't find the Python it has just installed. Set for the user account by
-# overview.ps1 and mcp.ps1; a window opened before that takes them from the
-# account here.
+# setup\tasks\uv.ps1; a window opened before that takes them from the account here.
 $UvHome = "$env:USERPROFILE\.local\share\uv"
 foreach ($name in 'UV_PYTHON_INSTALL_DIR', 'UV_TOOL_DIR') {
     if (-not [Environment]::GetEnvironmentVariable($name, 'Process')) {
@@ -202,9 +201,8 @@ function Get-VcpkgRoot([string]$VcpkgRoot) {
     return (Resolve-Path $VcpkgRoot).Path
 }
 
-# Set by the scripts: $true when they run without questions (-Steps in the setup, -Yes in the
-# analysis runs); $AssumeYes then answers every question with yes.
-# $BatchAutoConfirm is set temporarily by Invoke-StepMenu during a confirmed interactive multi-step batch.
+# Set by the scripts: $true when they run without questions (-Yes in the setup and analysis runs);
+# $AssumeYes then answers every question with yes.
 $Unattended = $false
 $AssumeYes = $false
 $BatchAutoConfirm = $false

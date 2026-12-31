@@ -1,131 +1,62 @@
 <#
 .SYNOPSIS
-  Setup 3: the EDG C++ front end for analysis run 04, with the SoftFloat library it needs.
+  Setup 07: EDG C++ front end and Berkeley SoftFloat 3 (optional, for analysis run 04).
 
 .DESCRIPTION
-  Shows the steps in a menu; each can be run on its own, 0 runs all of them in order. The folders
-  of the two checkouts, EDG and SoftFloat, are asked for one after the other when a step first
-  needs them:
-    1. Requirements: Visual Studio with the C++ tools, the .NET Framework 4.8.1 SDK (EDG links
-       mscoree.lib for its C++/CLI support), Python 3.6 or later, Git.
-    2. Sources: clones EDG (github.com/edgcpp/compiler) and Berkeley SoftFloat 3. EDG either at
-       the version this setup was tested with, or the newest one; SoftFloat always at the commit
-       EDG pins.
-    3. Build: SoftFloat as softfloat.lib with the CMake file in support\edg-softfloat\ (SoftFloat
-       only ships makefiles for GCC and MinGW), then EDG with its preset windows-msvc-release.
-       EDG finds SoftFloat through EDG_SOFTFLOAT_INCLUDE_PATH and EDG_SOFTFLOAT_LIB_PATH, which
-       are set for the build only.
-    4. EDG_ROOT: sets the variable for your user account; scripts\analysis\windows\edg.ps1 reads it.
-    5. Check: runs cpfe.exe on a small C++17 file in strict standard mode.
-  The output also goes to logs\03-setup-edg.log.
+  Checks requirements (Visual Studio C++ tools, .NET Framework 4.8.1 SDK, Python 3, Git),
+  clones or updates EDG (github.com/edgcpp/compiler) and pinned Berkeley SoftFloat 3,
+  builds both, sets EDG_ROOT for your user account, and verifies cpfe.exe in strict C++20 mode.
 
     powershell -ExecutionPolicy Bypass -File scripts\setup\tasks\edg.ps1
 
-.PARAMETER Steps
-  Run these steps without the menu (0 = all), taking the default answer of every question.
-
 .PARAMETER EdgDir
-  The EDG checkout. Default: asked, suggesting EDG_ROOT, else D:\edgcpp if drive D: exists, else
-  C:\edgcpp.
+  The EDG checkout. Default: asked, suggesting EDG_ROOT, else D:\edgcpp or C:\edgcpp.
 
 .PARAMETER SoftFloatDir
-  The SoftFloat checkout. Default: asked, suggesting the folder softfloat next to EDG.
+  The SoftFloat checkout. Default: asked, suggesting softfloat next to EDG.
 
 .PARAMETER Latest
-  With -Steps: the newest EDG instead of the tested version.
+  Use the newest EDG (main branch) instead of the tested commit (35b7c477).
 
 .PARAMETER Python
-  python.exe for the EDG build. Default: the newest one vcpkg downloaded to
-  %VCPKG_ROOT%\downloads\tools\python, else python on PATH.
+  python.exe for the EDG build. Default: vcpkg's downloaded Python, else python on PATH.
+
+.PARAMETER LogDir
+  Where the log goes. Default: scripts\setup\logs.
 
 .PARAMETER Yes
-  With -Steps: answer every question with yes.
+  Run without asking for confirmation.
 #>
 param(
-    [int[]]$Steps = @(),
     [string]$EdgDir = '',
     [string]$SoftFloatDir = '',
     [switch]$Latest,
     [string]$Python = '',
+    [string]$LogDir = '',
     [switch]$Yes
 )
 . "$PSScriptRoot\..\..\support\common.ps1"
 . "$PSScriptRoot\..\support\setup-common.ps1"
-$Unattended = $Steps.Count -gt 0
+if ($LogDir) { $script:LogDir = $LogDir }
+$Unattended = [bool]$Yes
 $AssumeYes = [bool]$Yes
-$log = "$LogDir\03-setup-edg.log"
+$log = Join-Path $script:LogDir '07-edg.log'
 
 # The versions this setup was made and tested with (2026-10-27).
-$EdgUrl = 'https://github.com/edgcpp/compiler.git'
-$EdgCommit = '35b7c4776c1693c51df00adef14033e056da4c31'
-$EdgBranch = 'main'
-$SoftFloatUrl = 'https://github.com/ucb-bar/berkeley-softfloat-3.git'
+$edgUrl = 'https://github.com/edgcpp/compiler.git'
+$edgCommit = '35b7c4776c1693c51df00adef14033e056da4c31'
+$edgBranch = 'main'
+$softFloatUrl = 'https://github.com/ucb-bar/berkeley-softfloat-3.git'
 # The commit EDG pins in dev_tools\docker\softfloat\SOFTFLOAT_COMMIT.
-$SoftFloatCommit = 'a0c6494cdc11865811dec815d5c0049fba9d82a8'
+$softFloatCommit = 'a0c6494cdc11865811dec815d5c0049fba9d82a8'
 
-Write-Intro 'ScanTailor OCR - set up EDG for analysis run 04' @(
-    'This script gets and builds the EDG C++ front end, which analysis run 04 uses to check the'
-    'code, and the SoftFloat library EDG needs. It shows the steps in a menu; nothing is'
-    'installed without asking.'
-    ''
-    'Steps 2 to 5 ask for the folders of EDG (about 4 GB with its build) and of SoftFloat, one'
-    'after the other. Existing checkouts there are used as they are.'
-)
-# Until the folders are asked for, the suggestions stand in for them (the [done] marks of the menu).
-$EdgAsked = [bool]$EdgDir
-$SoftFloatAsked = [bool]$SoftFloatDir
-$EdgDir = if ($EdgDir) { [IO.Path]::GetFullPath($EdgDir).TrimEnd('\') }
-          elseif ($env:EDG_ROOT) { [IO.Path]::GetFullPath($env:EDG_ROOT).TrimEnd('\') }
-          else { Join-Path (Get-DefaultBase) 'edgcpp' }
-$SoftFloatDir = if ($SoftFloatDir) { [IO.Path]::GetFullPath($SoftFloatDir).TrimEnd('\') }
-                else { Join-Path (Split-Path $EdgDir) 'softfloat' }
-
-# The folders that follow from $EdgDir and $SoftFloatDir.
-function Set-EdgPaths {
-    $script:EdgBuildDir = "$script:EdgDir\build\msvc-release"
-    $script:SoftFloatBuildDir = "$script:SoftFloatDir\build-msvc"
-    $script:Cpfe = "$script:EdgBuildDir\bin\cpfe.exe"
-}
-Set-EdgPaths
-$header = @()
-if ($EdgAsked) { $header += "# EDG: $EdgDir" }
-if ($SoftFloatAsked) { $header += "# SoftFloat: $SoftFloatDir" }
-New-Log $log 'setup 3: EDG C++ front end and SoftFloat' $header -KeepPrevious
-
-# Asks for a checkout folder; a drive root is refused, as git clones only into an empty folder.
 function Read-CheckoutFolder([string]$Question, [string]$Default) {
     while ($true) {
         $folder = Read-Folder $Question $Default
-        # Read-Folder keeps the backslash of a drive root: D:\ is 3 characters.
         if ($folder.Length -gt 3) { return $folder }
         if ($Unattended) { throw "The checkout needs a folder of its own, not the drive itself: $folder" }
         Write-Host 'The checkout needs a folder of its own, not the drive itself.' -ForegroundColor Yellow
     }
-}
-
-# Asks for the folders of EDG and then SoftFloat the first time a step needs them; -EdgDir and
-# -SoftFloatDir answer them beforehand. -EdgOnly: for the steps that only use EDG.
-function Confirm-EdgDir([switch]$EdgOnly) {
-    if (-not $script:EdgAsked) {
-        if ($env:EDG_ROOT -and -not $Unattended) { Write-Host 'The suggestion is the folder in EDG_ROOT, which is set already.' }
-        $script:EdgDir = Read-CheckoutFolder 'Folder for EDG' $script:EdgDir
-        $script:EdgAsked = $true
-        Add-LogLine $log "# $(Get-Stamp) EDG: $script:EdgDir"
-        # The suggestion follows the folder chosen for EDG.
-        if (-not $script:SoftFloatAsked) { $script:SoftFloatDir = Join-Path (Split-Path $script:EdgDir) 'softfloat' }
-    }
-    if (-not $script:SoftFloatAsked -and -not $EdgOnly) {
-        while ($true) {
-            $script:SoftFloatDir = Read-CheckoutFolder 'Folder for SoftFloat' $script:SoftFloatDir
-            if ($script:SoftFloatDir -ne $script:EdgDir) { break }
-            if ($Unattended) { throw "SoftFloat needs a folder other than EDG's: $script:SoftFloatDir" }
-            Write-Host "SoftFloat needs a folder other than EDG's." -ForegroundColor Yellow
-            $script:SoftFloatDir = Join-Path (Split-Path $script:EdgDir) 'softfloat'
-        }
-        $script:SoftFloatAsked = $true
-        Add-LogLine $log "# $(Get-Stamp) SoftFloat: $script:SoftFloatDir"
-    }
-    Set-EdgPaths
 }
 
 # python.exe (3.x) or $null. The Microsoft Store placeholder "python.exe" doesn't run, so each
@@ -150,7 +81,6 @@ function Find-Mscoree {
         Select-Object -First 1)
 }
 
-# "<commit> (<date>)" of a git checkout, plus its uncommitted changes.
 function Get-GitState([string]$Dir) {
     $state = cmd /c "git -C `"$Dir`" log -1 --format=%H 2>nul"
     $changes = @(cmd /c "git -C `"$Dir`" status --porcelain 2>nul")
@@ -158,169 +88,139 @@ function Get-GitState([string]$Dir) {
     return $state
 }
 
-# --- Step 1: requirements ---------------------------------------------------------------------
+New-Log $log 'setup 07: EDG C++ front end and SoftFloat' -KeepPrevious
 
-$stepRequirements = {
-    $ok = $true
+$ok = $false
+try {
+    # 1. Requirements
+    $reqOk = $true
     if ($Vs) { Write-Host "Visual Studio: $Vs" }
-    else { Write-Host 'Visual Studio with the C++ tools is missing: run windows.ps1.' -ForegroundColor Red; $ok = $false }
+    else { Write-Host 'Visual Studio with the C++ tools is missing: run setup step 01 (vs).' -ForegroundColor Red; $reqOk = $false }
     $mscoree = Find-Mscoree
     if ($mscoree) { Write-Host ".NET Framework SDK: $($mscoree.FullName)" }
     else {
-        Write-Host 'The .NET Framework 4.8.1 SDK is missing: analysis.ps1 adds it, or the' -ForegroundColor Red
-        Write-Host 'Visual Studio Installer ("Modify" -> "Individual components").' -ForegroundColor Red
-        $ok = $false
+        Write-Host 'The .NET Framework 4.8.1 SDK is missing: run setup step 05 (vs-analysis).' -ForegroundColor Red
+        $reqOk = $false
     }
     $py = Find-Python
     if ($py) { Write-Host "Python: $py" }
     else {
-        Write-Host 'No Python 3 found. vcpkg brings one along (windows.ps1, step 3); else install' -ForegroundColor Red
-        Write-Host 'Python 3 or pass -Python <python.exe>.' -ForegroundColor Red
-        $ok = $false
+        Write-Host 'No Python 3 found. vcpkg brings one along (step 03); else install Python 3 or pass -Python.' -ForegroundColor Red
+        $reqOk = $false
     }
     if (Get-Command git -ErrorAction SilentlyContinue) { Write-Host "Git: $((Get-Command git).Source)" }
     else {
-        Write-Host 'Git is missing: windows.ps1 installs it (step 2), or' -ForegroundColor Red
-        Write-Host 'https://git-scm.com/download/win' -ForegroundColor Red
-        $ok = $false
+        Write-Host 'Git is missing: run setup step 02 (git).' -ForegroundColor Red
+        $reqOk = $false
     }
-    return $ok
-}
 
-# --- Step 2: sources --------------------------------------------------------------------------
+    if ($reqOk) {
+        # 2. Folders & version
+        $edgPath = if ($EdgDir) { [IO.Path]::GetFullPath($EdgDir).TrimEnd('\') }
+                   elseif ($env:EDG_ROOT) { [IO.Path]::GetFullPath($env:EDG_ROOT).TrimEnd('\') }
+                   else { Join-Path (Get-DefaultBase) 'edgcpp' }
+        if (-not $EdgDir) {
+            if ($env:EDG_ROOT -and -not $Unattended) {
+                Write-Host 'The suggestion is the folder in EDG_ROOT, which is set already.'
+            }
+            $edgPath = Read-CheckoutFolder 'Folder for EDG (about 4 GB with its build)' $edgPath
+        } elseif ($edgPath.Length -le 2) {
+            throw "EDG needs a folder of its own, not the drive itself: $edgPath\"
+        }
 
-$script:PreparedEdgNewest = $null
+        $sfPath = if ($SoftFloatDir) { [IO.Path]::GetFullPath($SoftFloatDir).TrimEnd('\') }
+                  else { Join-Path (Split-Path $edgPath) 'softfloat' }
+        if (-not $SoftFloatDir) {
+            while ($true) {
+                $sfPath = Read-CheckoutFolder 'Folder for SoftFloat' $sfPath
+                if ($sfPath -ne $edgPath) { break }
+                if ($Unattended) { throw "SoftFloat needs a folder other than EDG's: $sfPath" }
+                Write-Host "SoftFloat needs a folder other than EDG's." -ForegroundColor Yellow
+                $sfPath = Join-Path (Split-Path $edgPath) 'softfloat'
+            }
+        }
+        Add-LogLine $log "# EDG: $edgPath"
+        Add-LogLine $log "# SoftFloat: $sfPath"
 
-$stepSources = {
-    if (-not (Get-Command git -ErrorAction SilentlyContinue)) { Write-Host 'Git is missing; see step 1.' -ForegroundColor Red; return $false }
-    Confirm-EdgDir
-    $newest = if ($Unattended) { [bool]$Latest }
-              elseif ($BatchAutoConfirm -and $null -ne $script:PreparedEdgNewest) { [bool]$script:PreparedEdgNewest }
-              else {
-                  (Read-Choice 'Which version of EDG?' @(
-                      "the version this setup was tested with ($($EdgCommit.Substring(0, 8)))"
-                      "the newest one (branch $EdgBranch; not tested with this setup)")) -eq 1
-              }
-    $script:PreparedEdgNewest = $null
-    if (-not (Test-Path $EdgDir)) {
-        if ((Invoke-Shown "git clone --filter=blob:none $EdgUrl `"$EdgDir`"" $log) -ne 0) { return $false }
-        if (-not $newest -and (Invoke-Shown "git -C `"$EdgDir`" checkout -q $EdgCommit" $log) -ne 0) { return $false }
-    } elseif ($newest) {
-        $update = "git -C `"$EdgDir`" checkout -q $EdgBranch && git -C `"$EdgDir`" pull -q --ff-only"
-        if ((Invoke-Shown $update $log) -ne 0) { return $false }
-    } else {
-        $head = cmd /c "git -C `"$EdgDir`" rev-parse HEAD 2>nul"
-        if ($head -ne $EdgCommit -and (Read-YesNo "$EdgDir is at $head. Switch it to the tested version?" $true)) {
-            if ((Invoke-Shown "git -C `"$EdgDir`" checkout -q $EdgCommit" $log) -ne 0) { return $false }
+        $newest = if ($Latest) { $true }
+                  elseif ($Unattended) { $false }
+                  else {
+                      (Read-Choice 'Which version of EDG?' @(
+                          "the version this setup was tested with ($($edgCommit.Substring(0, 8)))"
+                          "the newest one (branch $edgBranch; not tested with this setup)")) -eq 1
+                  }
+
+        # 3. Sources
+        $srcOk = $true
+        if (-not (Test-Path $edgPath)) {
+            if ((Invoke-Shown "git clone --filter=blob:none $edgUrl `"$edgPath`"" $log) -ne 0) { $srcOk = $false }
+            elseif (-not $newest -and (Invoke-Shown "git -C `"$edgPath`" checkout -q $edgCommit" $log) -ne 0) { $srcOk = $false }
+        } elseif ($newest) {
+            $update = "git -C `"$edgPath`" checkout -q $edgBranch && git -C `"$edgPath`" pull -q --ff-only"
+            if ((Invoke-Shown $update $log) -ne 0) { $srcOk = $false }
+        } else {
+            $head = cmd /c "git -C `"$edgPath`" rev-parse HEAD 2>nul"
+            if ($head -ne $edgCommit -and (Read-YesNo "$edgPath is at $head. Switch it to the tested version?" $true)) {
+                if ((Invoke-Shown "git -C `"$edgPath`" checkout -q $edgCommit" $log) -ne 0) { $srcOk = $false }
+            }
+        }
+        if ($srcOk -and -not (Test-Path $sfPath)) {
+            if ((Invoke-Shown "git clone $softFloatUrl `"$sfPath`"" $log) -ne 0 -or
+                (Invoke-Shown "git -C `"$sfPath`" checkout -q $softFloatCommit" $log) -ne 0) {
+                $srcOk = $false
+            }
+        }
+
+        if ($srcOk) {
+            Add-LogLine $log "# EDG: $(Get-GitState $edgPath)"
+            Add-LogLine $log "# SoftFloat: $(Get-GitState $sfPath)"
+            Write-Host "EDG:       $edgPath at $(Get-GitState $edgPath)"
+            Write-Host "SoftFloat: $sfPath at $(Get-GitState $sfPath)"
+
+            # 4. Build SoftFloat & EDG
+            $edgBuildDir = "$edgPath\build\msvc-release"
+            $sfBuildDir = "$sfPath\build-msvc"
+            $cpfe = "$edgBuildDir\bin\cpfe.exe"
+            # --fresh: the build directory may still name an older place of this script folder.
+            $sfConfigure = "cmake --fresh -S `"$PSScriptRoot\..\support\edg-softfloat`" -B `"$sfBuildDir`" -G Ninja " +
+                           "-DCMAKE_BUILD_TYPE=Release -DSOFTFLOAT_DIR=`"$($sfPath -replace '\\', '/')`""
+            if ((Invoke-Shown $sfConfigure $log -InVsEnv) -eq 0 -and
+                (Invoke-Shown "cmake --build `"$sfBuildDir`"" $log -InVsEnv) -eq 0) {
+                # Read by EDG's cmake\softfloat.cmake when it configures.
+                $env:EDG_SOFTFLOAT_INCLUDE_PATH = "$sfPath\source\include"
+                $env:EDG_SOFTFLOAT_LIB_PATH = "$sfBuildDir\softfloat.lib"
+                $env:PATH = "$(Split-Path $py);$env:PATH"
+                Add-LogLine $log "# Python: $py"
+                Add-LogLine $log "# EDG_SOFTFLOAT_INCLUDE_PATH=$env:EDG_SOFTFLOAT_INCLUDE_PATH"
+                Add-LogLine $log "# EDG_SOFTFLOAT_LIB_PATH=$env:EDG_SOFTFLOAT_LIB_PATH"
+                if ((Invoke-Shown "cd /d `"$edgPath`" && cmake --preset windows-msvc-release" $log -InVsEnv) -eq 0 -and
+                    (Invoke-Shown "ninja -C `"$edgBuildDir`"" $log -InVsEnv) -eq 0) {
+                    Write-Host "Built: $cpfe"
+
+                    # 5. Set EDG_ROOT
+                    [Environment]::SetEnvironmentVariable('EDG_ROOT', $edgPath, 'User')
+                    $env:EDG_ROOT = $edgPath
+                    Add-LogLine $log "# $(Get-Stamp) EDG_ROOT=$edgPath (user environment)"
+                    Write-Host "EDG_ROOT = $edgPath for your user account; windows opened from now on see it."
+
+                    # 6. Verify cpfe.exe in strict C++20 mode
+                    $checkDir = Join-Path $script:LogDir '07-edg-check'
+                    New-Item -ItemType Directory -Force $checkDir | Out-Null
+                    $check = "$checkDir\check.cpp"
+                    [IO.File]::WriteAllText($check, (@(
+                        'template <typename T> consteval T twice(T v) { return v + v; }'
+                        'static_assert(twice(21) == 42);'
+                        'int main() { if constexpr (sizeof(int) >= 2) return 0; else return 1; }'
+                    ) -join "`r`n") + "`r`n", $Utf8)
+                    if ((Invoke-Shown "`"$cpfe`" --no_code_gen --c++20 --strict `"$check`"" $log) -eq 0) {
+                        Write-Host "EDG works: $cpfe"
+                        $ok = $true
+                    }
+                }
+            }
         }
     }
-    if (-not (Test-Path $SoftFloatDir)) {
-        if ((Invoke-Shown "git clone $SoftFloatUrl `"$SoftFloatDir`"" $log) -ne 0) { return $false }
-        if ((Invoke-Shown "git -C `"$SoftFloatDir`" checkout -q $SoftFloatCommit" $log) -ne 0) { return $false }
-    }
-    Add-LogLine $log "# EDG: $(Get-GitState $EdgDir)"
-    Add-LogLine $log "# SoftFloat: $(Get-GitState $SoftFloatDir)"
-    Write-Host "EDG:       $EdgDir at $(Get-GitState $EdgDir)"
-    Write-Host "SoftFloat: $SoftFloatDir at $(Get-GitState $SoftFloatDir)"
-    return $true
+} finally {
+    Add-LogLine $log "# End: $(Get-Stamp)"
 }
-
-# --- Step 3: build ----------------------------------------------------------------------------
-
-$stepBuild = {
-    if (-not $Vs) { Write-Host 'Visual Studio is missing; see step 1.' -ForegroundColor Red; return $false }
-    if (-not (Find-Mscoree)) { Write-Host 'The .NET Framework 4.8.1 SDK is missing; see step 1.' -ForegroundColor Red; return $false }
-    Confirm-EdgDir
-    if (-not ((Test-Path $EdgDir) -and (Test-Path $SoftFloatDir))) {
-        Write-Host 'The sources are missing; run step 2 first.' -ForegroundColor Red
-        return $false
-    }
-    $py = Find-Python
-    if (-not $py) { Write-Host 'No Python 3 found; see step 1.' -ForegroundColor Red; return $false }
-
-    # --fresh: the build directory may still name an older place of this script folder.
-    $sfConfigure = "cmake --fresh -S `"$PSScriptRoot\..\support\edg-softfloat`" -B `"$SoftFloatBuildDir`" -G Ninja " +
-                   "-DCMAKE_BUILD_TYPE=Release -DSOFTFLOAT_DIR=`"$($SoftFloatDir -replace '\\', '/')`""
-    if ((Invoke-Shown $sfConfigure $log -InVsEnv) -ne 0) { return $false }
-    if ((Invoke-Shown "cmake --build `"$SoftFloatBuildDir`"" $log -InVsEnv) -ne 0) { return $false }
-
-    # Read by EDG's cmake\softfloat.cmake when it configures.
-    $env:EDG_SOFTFLOAT_INCLUDE_PATH = "$SoftFloatDir\source\include"
-    $env:EDG_SOFTFLOAT_LIB_PATH = "$SoftFloatBuildDir\softfloat.lib"
-    $env:PATH = "$(Split-Path $py);$env:PATH"
-    Add-LogLine $log "# Python: $py"
-    Add-LogLine $log "# EDG_SOFTFLOAT_INCLUDE_PATH=$env:EDG_SOFTFLOAT_INCLUDE_PATH"
-    Add-LogLine $log "# EDG_SOFTFLOAT_LIB_PATH=$env:EDG_SOFTFLOAT_LIB_PATH"
-    if ((Invoke-Shown "cd /d `"$EdgDir`" && cmake --preset windows-msvc-release" $log -InVsEnv) -ne 0) { return $false }
-    if ((Invoke-Shown "ninja -C `"$EdgBuildDir`"" $log -InVsEnv) -ne 0) { return $false }
-    Write-Host "Built: $Cpfe"
-    return $true
-}
-
-# --- Step 4: EDG_ROOT -------------------------------------------------------------------------
-
-$stepEdgRoot = {
-    Confirm-EdgDir -EdgOnly
-    if (-not (Test-Path $EdgDir)) { Write-Host 'EDG is missing; run step 2 first.' -ForegroundColor Red; return $false }
-    [Environment]::SetEnvironmentVariable('EDG_ROOT', $EdgDir, 'User')
-    $env:EDG_ROOT = $EdgDir
-    Add-LogLine $log "# $(Get-Stamp) EDG_ROOT=$EdgDir (user environment)"
-    Write-Host "EDG_ROOT = $EdgDir for your user account; windows opened from now on see it."
-    return $true
-}
-
-# --- Step 5: check ----------------------------------------------------------------------------
-
-$stepCheck = {
-    Confirm-EdgDir -EdgOnly
-    if (-not (Test-Path $Cpfe)) { Write-Host 'EDG is not built; run step 3 first.' -ForegroundColor Red; return $false }
-    # C++17 code that must pass in strict standard mode.
-    $checkDir = "$LogDir\03-setup-edg-check"
-    New-Item -ItemType Directory -Force $checkDir | Out-Null
-    $check = "$checkDir\check.cpp"
-    [IO.File]::WriteAllText($check, (@(
-        'template <typename T> constexpr T twice(T v) { return v + v; }'
-        'static_assert(twice(21) == 42);'
-        'int main() { if constexpr (sizeof(int) >= 2) return 0; else return 1; }'
-    ) -join "`r`n") + "`r`n", $Utf8)
-    if ((Invoke-Shown "`"$Cpfe`" --no_code_gen --c++17 --strict `"$check`"" $log) -ne 0) { return $false }
-    Write-Host "EDG works: $Cpfe"
-    return $true
-}
-
-$prepareSources = {
-    Confirm-EdgDir
-    $script:PreparedEdgNewest = ((Read-Choice 'Which version of EDG?' @(
-        "the version this setup was tested with ($($EdgCommit.Substring(0, 8)))"
-        "the newest one (branch $EdgBranch; not tested with this setup)")) -eq 1)
-    $ver = if ($script:PreparedEdgNewest) { "branch $EdgBranch (newest)" } else { "commit $($EdgCommit.Substring(0, 8))" }
-    return @{ Actions = @("Clone/checkout EDG ($ver) into $EdgDir and SoftFloat into $SoftFloatDir") }
-}
-$prepareBuild = {
-    Confirm-EdgDir
-    return @{ Actions = @("Build SoftFloat and EDG (windows-msvc-release) in $EdgDir") }
-}
-$prepareEdgRoot = {
-    Confirm-EdgDir -EdgOnly
-    return @{ Actions = @("Set user environment variable EDG_ROOT = $EdgDir") }
-}
-
-$menu = @(
-    @{ Title = 'Check the requirements (Visual Studio, .NET Framework 4.8.1 SDK, Python, Git)'
-       Done = { $Vs -and (Find-Mscoree) -and (Get-Command git -ErrorAction SilentlyContinue) }; Run = $stepRequirements }
-    @{ Title = 'Get EDG and SoftFloat'
-       Done = { (Test-Path $EdgDir) -and (Test-Path $SoftFloatDir) }; Prepare = $prepareSources; Run = $stepSources }
-    @{ Title = 'Build SoftFloat and EDG'
-       Done = { Test-Path $Cpfe }; Prepare = $prepareBuild; Run = $stepBuild }
-    @{ Title = 'Set EDG_ROOT for your user account'
-       Done = { [Environment]::GetEnvironmentVariable('EDG_ROOT', 'User') -eq $EdgDir }; Prepare = $prepareEdgRoot; Run = $stepEdgRoot }
-    @{ Title = 'Check the front end with a small test file'
-       Run = $stepCheck }
-)
-$ok = Invoke-StepMenu 'ScanTailor OCR - set up EDG for analysis run 04' {
-    "Log:       $log"
-    if ($EdgAsked) { "EDG:       $EdgDir" }
-    if ($SoftFloatAsked) { "SoftFloat: $SoftFloatDir" }
-} $menu $Steps
-Add-LogLine $log "# End: $(Get-Stamp)"
 if ($ok) { exit 0 } else { exit 1 }

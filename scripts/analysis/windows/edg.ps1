@@ -66,7 +66,7 @@ if (-not $BuildDir) { $BuildDir = "$Root\build-analysis" }
 if (-not $EdgDir) { $EdgDir = $env:EDG_ROOT }
 if (-not $EdgDir) { throw 'EDG not found: pass -EdgDir or set EDG_ROOT.' }
 $cpfe = "$EdgDir\build\msvc-release\bin\cpfe.exe"
-if (-not (Test-Path $cpfe)) { throw "$cpfe not found: run scripts\setup\tasks\edg.ps1 first." }
+if (-not (Test-Path $cpfe)) { throw "$cpfe not found: run scripts\setup\setup.ps1 -Run edg first." }
 $run = "$BuildDir\edg-run"
 $log = "$OutDir\04-edg.log"
 Assert-Run01 $BuildDir

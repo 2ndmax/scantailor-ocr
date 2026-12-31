@@ -115,7 +115,7 @@ if ($Reset) {
 
 # Only the runs need the debugger: -Reset above must work without it.
 $cdb = Find-Cdb
-if (-not $cdb) { throw "cdb.exe not found: scripts\setup\tasks\analysis.ps1 (step 5) adds it." }
+if (-not $cdb) { throw 'cdb.exe not found: scripts\setup\setup.ps1 -Run cdb adds it.' }
 
 $VcpkgRoot = Get-VcpkgRoot $VcpkgRoot
 $symbolPath = if ($env:_NT_SYMBOL_PATH) { "$env:_NT_SYMBOL_PATH;$BuildDir" } `

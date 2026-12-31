@@ -124,7 +124,7 @@ while ($true) {
     if ($choice -eq 'Q') { exit 0 }
     if ($choice -eq 'A') {
         $selected = @($entries | Where-Object { $_.Ready })
-        if (-not $selected.Count) { Write-Host 'No tools ready. Run scripts\setup\setup.ps1 -Target overview.'; continue }
+        if (-not $selected.Count) { Write-Host 'No tools ready. Run scripts\setup\setup.ps1 -Group overview.'; continue }
     } else {
         try { $selected = @(Select-OverviewRuns $choice) }
         catch { Write-Host $_.Exception.Message -ForegroundColor Yellow; continue }

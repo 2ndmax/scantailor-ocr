@@ -41,7 +41,7 @@ param(
 if (-not $OutDir) { $OutDir = $ResultsDir }
 if (-not $BuildDir) { $BuildDir = "$Root\build-overview" }
 $clangUml = Find-ClangUml
-if (-not $clangUml) { throw 'clang-uml not found: scripts\setup\tasks\overview.ps1 installs it (step 5).' }
+if (-not $clangUml) { throw 'clang-uml not found: scripts\setup\setup.ps1 -Run clang-uml installs it.' }
 # "-Diagram a,b" arrives as one string when the script is started with -File.
 $Diagram = @($Diagram | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 $config = "$OverviewDir\clang-uml.yml"
@@ -56,7 +56,7 @@ if ($needsBuild -and (Test-Path $BuildDir)) {
     throw "$BuildDir has no compile_commands.json: remove it, or pass another -BuildDir."
 }
 if ($needsBuild) {
-    if (-not $Vs) { throw 'No Visual Studio installation with the C++ tools found: scripts\setup\tasks\windows.ps1 installs it.' }
+    if (-not $Vs) { throw 'No Visual Studio installation with the C++ tools found: scripts\setup\setup.ps1 -Run vs installs it.' }
     $VcpkgRoot = Get-VcpkgRoot $VcpkgRoot
 }
 $buildLine = if ($needsBuild) { "First configures and builds $BuildDir (a full build)." } else { "Uses the build in $BuildDir." }
