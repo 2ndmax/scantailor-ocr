@@ -2,6 +2,7 @@
 // Use of this source code is governed by the GNU GPLv3 license that can be found in the LICENSE file.
 
 #include <FastQueue.h>
+#include <FieldSchema.h>
 #include <Grid.h>
 #include <IntrusiveList.h>
 #include <MatMNT.h>
@@ -16,6 +17,7 @@
 #include <QDomElement>
 #include <QString>
 #include <boost/test/unit_test.hpp>
+#include <cmath>
 #include <cstdint>
 #include <limits>
 #include <memory>
@@ -49,6 +51,18 @@ struct ThrowingCopy {
 }  // namespace
 
 BOOST_AUTO_TEST_SUITE(FoundationContainersTestSuite)
+
+BOOST_AUTO_TEST_CASE(field_equality_distinguishes_adjacent_settings) {
+  struct Options {
+    double threshold;
+  };
+  const auto describe = [](auto& visit) { visit("threshold", &Options::threshold); };
+  const Options original{0.5};
+  const Options changed{std::nextafter(original.threshold, 1.0)};
+  BOOST_CHECK(field_schema::equal(original, original, describe));
+  BOOST_CHECK(!field_schema::equal(original, changed, describe));
+  BOOST_CHECK(field_schema::equal(Options{0.0}, Options{-0.0}, describe));
+}
 
 BOOST_AUTO_TEST_CASE(test_fast_queue_fifo_and_exception_safety) {
   FastQueue<int> queue;
@@ -252,6 +266,29 @@ BOOST_AUTO_TEST_CASE(test_priority_queue_heap_operations) {
   BOOST_CHECK_EQUAL(heap.size(), 2u);
   heap.pop();
   BOOST_CHECK_EQUAL(heap.size(), 1u);
+}
+
+BOOST_AUTO_TEST_CASE(intrusive_list_unlinks_stack_nodes_in_either_destruction_order) {
+  struct Node : IntrusiveListHook {};
+  Node survivor;
+  {
+    IntrusiveList<Node> list;
+    list.push_back(survivor);
+    {
+      Node first, last;
+      IntrusiveList<Node>::linkBefore(&survivor, &first);
+      IntrusiveList<Node>::linkAfter(&survivor, &last);
+      BOOST_CHECK(&list.front() == &first);
+      BOOST_CHECK(&list.back() == &last);
+    }
+    BOOST_REQUIRE_EQUAL(list.size(), 1u);
+    BOOST_CHECK(&list.front() == &survivor);
+    BOOST_CHECK(&list.back() == &survivor);
+  }
+  BOOST_CHECK(!survivor.is_linked());
+  IntrusiveList<Node> other;
+  other.push_front(survivor);
+  BOOST_CHECK(&other.front() == &survivor);
 }
 
 BOOST_AUTO_TEST_CASE(test_intrusive_list_operations) {

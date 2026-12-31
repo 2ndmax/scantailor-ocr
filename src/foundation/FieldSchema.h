@@ -63,6 +63,7 @@ struct EqualVisitor {
   template <typename Access, typename... Rules>
   void operator()(const char*, Access access, Rules...) {
     if (equal) {
+      // Compare stored settings exactly. Even adjacent representable values are distinct edits.
       equal = (getValue(lhs, access) == getValue(rhs, access));
     }
   }

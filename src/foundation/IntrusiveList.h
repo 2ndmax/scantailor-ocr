@@ -173,6 +173,8 @@ class IntrusiveList {
     }
   }
 
+  // Links are non-owning. A local node unlinks in its hook destructor, and
+  // a shorter-lived list clears every link before destroying its sentinel.
   static void linkBefore(IntrusiveListHook* pos, IntrusiveListHook* node) noexcept {
     assert(pos != nullptr);
     assert(pos->is_linked());
