@@ -11,6 +11,7 @@
 #include <cstdlib>
 #include <fstream>
 #include <iostream>
+#include <memory>
 #include <string>
 #include <thread>
 
@@ -54,6 +55,21 @@ std::string extractString(const std::string& line, const std::string& key) {
   return line.substr(start, end - start);
 }
 
+std::string readEnvVar(const char* name) {
+#ifdef _WIN32
+  char* raw = nullptr;
+  size_t length = 0;
+  if (_dupenv_s(&raw, &length, name) != 0) {
+    return {};
+  }
+  const std::unique_ptr<char, decltype(&std::free)> value(raw, &std::free);
+  return value ? std::string(value.get()) : std::string();
+#else
+  const char* value = std::getenv(name);
+  return value ? std::string(value) : std::string();
+#endif
+}
+
 }  // namespace
 
 int main() {
@@ -77,8 +93,7 @@ int main() {
     const std::string cmd = extractString(line, "cmd");
 
     if (cmd == "list") {
-      const char* modeEnv = std::getenv("MOCK_SCANNER_LIST_MODE");
-      const std::string mode = modeEnv ? modeEnv : "";
+      const std::string mode = readEnvVar("MOCK_SCANNER_LIST_MODE");
       const std::string listResponse
           = (std::string(MOCK_ARCH) == "x86")
                 ? ("{\"id\":" + std::to_string(id)
