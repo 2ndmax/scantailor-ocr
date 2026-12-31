@@ -15,6 +15,7 @@
 #include <ThreadBudget.h>
 #include <filters/fix_orientation/Filter.h>
 #include <filters/fix_orientation/Settings.h>
+#include <filters/page_layout/Settings.h>
 #include <filters/page_split/Filter.h>
 #include <filters/page_split/PageLayout.h>
 #include <filters/page_split/Params.h>
@@ -732,6 +733,49 @@ BOOST_AUTO_TEST_CASE(test_fused_spread_progress_serial_parallel_and_image_settin
   }
   BOOST_CHECK_EQUAL(outputFiles(serial).size(), 4u);
   BOOST_CHECK(outputFiles(serial) == outputFiles(parallel));
+}
+
+BOOST_AUTO_TEST_CASE(test_cancel_after_split_leaves_subpage_settings_unset) {
+  QTemporaryDir dir;
+  BOOST_REQUIRE(dir.isValid());
+  const std::vector<ImageFileInfo> files{Tests::saveTextPageScan(dir.filePath(QStringLiteral("spread.png")), 300)};
+  BOOST_REQUIRE(!files.front().imageInfo().empty());
+  const QString outDir = dir.filePath(QStringLiteral("out"));
+  BOOST_REQUIRE(QDir().mkpath(outDir));
+  ProjectProfile profile;
+  profile.defaults.pageSplit.layoutType = page_split::TWO_PAGES;
+  const ProjectSession session = ProjectSession::fromFiles(files, outDir, QString(), profile);
+  const auto orientation = session.stages->fixOrientationFilter()->imageSettings();
+  const auto margins = session.stages->pageLayoutFilter()->settings();
+  const int splitIdx = session.stages->pageSplitFilterIdx();
+  const int marginsIdx = session.stages->pageLayoutFilterIdx();
+
+  // Repeat with the Split settings saved by the first cancellation.
+  for (int run = 0; run < 2; ++run) {
+    std::vector<int> progressStages;
+    const auto cancelled = session.stages->processAll(nullptr, session.outFileNameGen, marginsIdx,
+                                                      [&](const StageSequence::PageProgress& progress) {
+                                                        progressStages.push_back(progress.lastFilterIdx);
+                                                        return progress.lastFilterIdx != splitIdx;
+                                                      });
+    BOOST_CHECK(cancelled.cancelled);
+    BOOST_CHECK(cancelled.failures.empty());
+    BOOST_TEST(progressStages == (std::vector<int>{splitIdx}), boost::test_tools::per_element());
+    const PageSequence pages = session.pages->toPageSequence(PAGE_VIEW);
+    BOOST_REQUIRE_EQUAL(pages.numPages(), 2);
+    for (const PageInfo& page : pages) {
+      BOOST_CHECK(!orientation->getPageParams(page.id()));
+      BOOST_CHECK(margins->isParamsNull(page.id()));
+    }
+  }
+
+  const auto resumed = session.stages->processAll(nullptr, session.outFileNameGen, marginsIdx);
+  BOOST_CHECK(!resumed.cancelled);
+  BOOST_CHECK(resumed.failures.empty());
+  for (const PageInfo& page : session.pages->toPageSequence(PAGE_VIEW)) {
+    BOOST_CHECK(orientation->getPageParams(page.id()));
+    BOOST_CHECK(!margins->isParamsNull(page.id()));
+  }
 }
 
 BOOST_AUTO_TEST_CASE(test_grouped_spread_selection_failure_and_cancel) {
