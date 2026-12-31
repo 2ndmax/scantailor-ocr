@@ -74,6 +74,71 @@ void updateFilterData(const TaskStatus& status,
     data.updateImageParams(newParams);
   }
 }
+
+void selectMeasurementParams(Params& current, const Settings::Snapshot& snapshot, const bool defaultAutoOblique) {
+  const Params* const previous = snapshot.params.get();
+  // A pending page edit takes priority over the stored mode and the project default.
+  const bool autoOblique = snapshot.pendingAutoOblique ? snapshot.pendingAutoOblique->enabled
+                                                       : (previous ? previous->autoOblique() : defaultAutoOblique);
+  current.setObliqueMode(autoOblique ? MODE_AUTO : MODE_MANUAL);
+
+  if (!previous) {
+    return;
+  }
+  // Keep manual angles even for an empty crop. Unmeasurable automatic angles stay at zero.
+  current.setDetection(previous->detection());
+  if (previous->mode() == MODE_MANUAL) {
+    current.setMode(MODE_MANUAL);
+    current.setDeskewAngle(previous->deskewAngle());
+  }
+  if (!autoOblique && !previous->autoOblique()) {
+    current.setObliqueAngle(previous->obliqueAngle());
+  }
+}
+
+Dpm rotatedResolution(const FilterData& data) {
+  Dpm rawDpm(data.origImage());
+  if (rawDpm.isNull()) {
+    const Dpi& origDpi = data.xform().origDpi();
+    rawDpm = Dpm(origDpi.isNull() ? Dpi(300, 300) : origDpi);
+  }
+  return Dpm(data.xform().preRotation().rotate(rawDpm.toSize()));
+}
+
+void measureAngles(const TaskStatus& status,
+                   const FilterData& data,
+                   const QRect& boundedImageArea,
+                   DebugImages* dbg,
+                   Params& current) {
+  if (!boundedImageArea.isValid()) {
+    return;
+  }
+
+  BinaryImage rotatedImage(
+      orthogonalRotation(BinaryImage(data.grayImageBlackOnWhite(), boundedImageArea, data.bwThresholdBlackOnWhite()),
+                         data.xform().preRotation().toDegrees()));
+  if (dbg) {
+    dbg->add(rotatedImage, "bw_rotated");
+  }
+
+  const Dpm rotatedDpm = rotatedResolution(data);
+  cleanup(status, rotatedImage, Dpi(rotatedDpm));
+  if (dbg) {
+    dbg->add(rotatedImage, "after_cleanup");
+  }
+
+  status.throwIfCancelled();
+
+  SkewFinder skewFinder;
+  skewFinder.setResolutionRatio((double) rotatedDpm.horizontal() / rotatedDpm.vertical());
+  if (current.mode() == MODE_AUTO) {
+    current.setDeskewAngle(findDeskewAngle(skewFinder, rotatedImage, current.detection()).value_or(0));
+  }
+  if (current.autoOblique()) {
+    current.setObliqueAngle(
+        findObliqueAngle(status, rotatedImage, current.deskewAngle(), skewFinder.resolutionRatio()).value_or(0));
+  }
+}
 }  // namespace
 
 FilterResultPtr process(const TaskStatus& status,
@@ -115,54 +180,8 @@ FilterResultPtr process(const TaskStatus& status,
     if (snapshot.pendingAutoOblique) {
       pendingGeneration = snapshot.pendingAutoOblique->generation;
     }
-    // A pending page edit takes priority over the stored mode and the project default.
-    const bool autoOblique = snapshot.pendingAutoOblique
-                                 ? snapshot.pendingAutoOblique->enabled
-                                 : (previous ? previous->autoOblique() : options.autoObliqueByDefault);
-    current.setObliqueMode(autoOblique ? MODE_AUTO : MODE_MANUAL);
-    // Keep manual angles even for an empty crop. Unmeasurable automatic angles stay at zero.
-    if (previous) {
-      current.setDetection(previous->detection());
-      if (previous->mode() == MODE_MANUAL) {
-        current.setMode(MODE_MANUAL);
-        current.setDeskewAngle(previous->deskewAngle());
-      }
-      if (!autoOblique && !previous->autoOblique()) {
-        current.setObliqueAngle(previous->obliqueAngle());
-      }
-    }
-
-    if (boundedImageArea.isValid()) {
-      BinaryImage rotatedImage(orthogonalRotation(
-          BinaryImage(data.grayImageBlackOnWhite(), boundedImageArea, data.bwThresholdBlackOnWhite()),
-          data.xform().preRotation().toDegrees()));
-      if (dbg) {
-        dbg->add(rotatedImage, "bw_rotated");
-      }
-
-      Dpm rawDpm(data.origImage());
-      if (rawDpm.isNull()) {
-        const Dpi& origDpi = data.xform().origDpi();
-        rawDpm = Dpm(origDpi.isNull() ? Dpi(300, 300) : origDpi);
-      }
-      const Dpm rotatedDpm(data.xform().preRotation().rotate(rawDpm.toSize()));
-      cleanup(status, rotatedImage, Dpi(rotatedDpm));
-      if (dbg) {
-        dbg->add(rotatedImage, "after_cleanup");
-      }
-
-      status.throwIfCancelled();
-
-      SkewFinder skewFinder;
-      skewFinder.setResolutionRatio((double) rotatedDpm.horizontal() / rotatedDpm.vertical());
-      if (current.mode() == MODE_AUTO) {
-        current.setDeskewAngle(findDeskewAngle(skewFinder, rotatedImage, current.detection()).value_or(0));
-      }
-      if (autoOblique) {
-        current.setObliqueAngle(
-            findObliqueAngle(status, rotatedImage, current.deskewAngle(), skewFinder.resolutionRatio()).value_or(0));
-      }
-    }
+    selectMeasurementParams(current, snapshot, options.autoObliqueByDefault);
+    measureAngles(status, data, boundedImageArea, dbg.get(), current);
   }
 
   if (!settings->commitMeasuredParams(pageId, snapshot.revision, current, pendingGeneration)) {
