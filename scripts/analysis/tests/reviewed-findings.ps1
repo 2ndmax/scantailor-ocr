@@ -23,7 +23,13 @@ try {
     function Check-Report($Log, $Expected, $ExpectedMessage = $msg, $Count = 2) {
         Set-Content "$root\07-ubsan-tests.log" $Log
         & "$analysis\support\merge-findings.ps1" -AnalysisDir $root -Yes *> $null
-        $rows = @(Import-Csv "$root\findings.csv" -Delimiter ';')
+        $all = @(Import-Csv "$root\findings.csv" -Delimiter ';')
+        $rows = @($all | Where-Object Tool -eq 'UBSan')
+        $expectedAborts = if ($Log -match '^# End:') { 0 } else { 1 }
+        if ($all.Count -ne 2 + $expectedAborts -or
+            @($all | Where-Object Check -eq 'test-aborted').Count -ne $expectedAborts) {
+            throw 'Unexpected incomplete-run findings'
+        }
         if ($rows.Count -ne 2 -or $rows[0].Count -ne "$Count" -or $rows[0].Status -ne $Expected -or
             $rows[1].Status -ne 'Review' -or $rows[0].Message -ne $ExpectedMessage) { throw "Expected $Expected and Review" }
         $report = Get-Content "$root\findings.md" -Raw
@@ -32,7 +38,7 @@ try {
             !$report.Contains('Probe reason'))) { throw 'Wrong review summary' }
     }
     function Check-History($Kind, $Reason) {
-        $row = Import-Csv "$root\findings.csv" -Delimiter ';' | Select-Object -First 1
+        $row = Import-Csv "$root\findings.csv" -Delimiter ';' | Where-Object Tool -eq 'UBSan' | Select-Object -First 1
         $report = Get-Content "$root\findings.md" -Raw
         if ($row.Status -ne 'Review' -or $row.ReviewId -or $row.Reason -or $row.ReviewKind -ne $Kind -or
             $row.ReviewReason -notlike "*$Reason*" -or $row.PreviousReviewId -ne 'probe' -or
