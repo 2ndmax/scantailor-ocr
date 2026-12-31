@@ -27,6 +27,7 @@
 #include <QTextStream>
 #include <atomic>
 #include <boost/test/unit_test.hpp>
+#include <filesystem>
 #include <map>
 
 #include "TestHelpers.h"
@@ -548,6 +549,82 @@ BOOST_AUTO_TEST_CASE(test_quality_summary_multiple_compressions_and_selection) {
   BOOST_CHECK(before.fileMtimesMs == after.fileMtimesMs);
   BOOST_CHECK(!QFileInfo::exists(dir.filePath("exports")));
   BOOST_CHECK(!QFileInfo::exists(cacheDir));
+}
+
+BOOST_AUTO_TEST_CASE(test_dangling_symlink_targets_reported_as_existing_outputs) {
+  QTemporaryDir dir;
+  BOOST_REQUIRE(dir.isValid());
+
+  const QString inputDir = dir.filePath("input");
+  BOOST_REQUIRE(QDir().mkpath(inputDir));
+  BOOST_REQUIRE(makePageImage().save(QDir(inputDir).filePath("page1.png"), "PNG"));
+
+  const QString projectFile = dir.filePath("book.ScanTailor");
+  runProjectToOutput(inputDir, projectFile);
+
+  const QString exportDir = dir.filePath("exports");
+  BOOST_REQUIRE(QDir().mkpath(exportDir));
+
+  const QString exportBase = QDir(exportDir).filePath("mybook");
+  const ExportPaths paths = ExportPaths::fromBase(exportBase);
+  const std::filesystem::path nonexistent(dir.filePath("missing_target").toStdWString());
+
+  std::error_code ec;
+  std::filesystem::create_symlink(nonexistent, std::filesystem::path(paths.pdf.toStdWString()), ec);
+  if (ec) {
+    BOOST_TEST_MESSAGE("Skipping dangling symlink test: platform refused symlink creation (" << ec.message() << ").");
+    return;
+  }
+  std::filesystem::create_symlink(nonexistent, std::filesystem::path(paths.txt.toStdWString()), ec);
+  BOOST_REQUIRE(!ec);
+  std::filesystem::create_symlink(nonexistent, std::filesystem::path(paths.hocr.toStdWString()), ec);
+  BOOST_REQUIRE(!ec);
+  std::filesystem::create_directory_symlink(nonexistent, std::filesystem::path(paths.altoDir.toStdWString()), ec);
+  BOOST_REQUIRE(!ec);
+
+  for (const QString& target : {paths.pdf, paths.txt, paths.hocr, paths.altoDir}) {
+    const QFileInfo info(target);
+    BOOST_REQUIRE(info.isSymLink());
+    BOOST_REQUIRE(!info.exists());
+  }
+
+  // Disable textLayer so OCR is not the blocker for pdf-only check.
+  {
+    QFile projFile(projectFile);
+    BOOST_REQUIRE(projFile.open(QIODevice::ReadOnly));
+    QDomDocument doc;
+    BOOST_REQUIRE(doc.setContent(projFile.readAll()));
+    projFile.close();
+    QDomElement procEl = doc.documentElement().firstChildElement("processing-options");
+    BOOST_REQUIRE(!procEl.isNull());
+    QDomElement pdfEl = procEl.firstChildElement("pdf");
+    if (pdfEl.isNull()) {
+      pdfEl = doc.createElement("pdf");
+      procEl.appendChild(pdfEl);
+    }
+    pdfEl.setAttribute("textLayer", "0");
+    BOOST_REQUIRE(projFile.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    projFile.write(doc.toByteArray(2));
+    projFile.close();
+  }
+
+  CommandLineRun::ExportStatusOptions opts;
+  opts.projectFile = projectFile;
+  opts.exportDir = exportDir;
+  opts.exportName = QStringLiteral("mybook");
+  opts.formats = QStringLiteral("pdf,txt,hocr,alto");
+
+  QString out;
+  QString err;
+  QTextStream outStream(&out);
+  QTextStream errStream(&err);
+  BOOST_REQUIRE_EQUAL(CommandLineRun::exportStatus(opts, outStream, errStream), CommandLineRun::SUCCESS);
+
+  const QJsonObject json = parseJson(out);
+  BOOST_CHECK_EQUAL(json["targets"].toObject().value("existing").toArray().size(), 4);
+  const QJsonObject prereq = json["prerequisites"].toObject();
+  BOOST_CHECK(prereq["blockers"].toArray().contains(QStringLiteral("existing-outputs")));
+  BOOST_CHECK_EQUAL(prereq["readiness"].toString().toStdString(), "blocked");
 }
 
 BOOST_AUTO_TEST_SUITE_END()

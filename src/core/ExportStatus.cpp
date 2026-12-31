@@ -78,7 +78,7 @@ ExportStatus::TargetStatus evaluateTargets(const QString& projectFile,
   const auto selectedFiles = paths.selectedFiles(formats);
   for (const QString& file : selectedFiles) {
     const QFileInfo info(file);
-    if (info.exists()) {
+    if (info.exists() || info.isSymLink()) {
       ExportStatus::ExistingTarget item;
       item.path = file;
       item.isDir = info.isDir();
@@ -90,7 +90,7 @@ ExportStatus::TargetStatus evaluateTargets(const QString& projectFile,
   }
   if (formats.alto) {
     const QFileInfo info(paths.altoDir);
-    if (info.exists()) {
+    if (info.exists() || info.isSymLink()) {
       ExportStatus::ExistingTarget item;
       item.path = paths.altoDir;
       item.isDir = info.isDir();
