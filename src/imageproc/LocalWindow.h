@@ -205,15 +205,7 @@ class GrayLevelSums {
 
   void pushRow(const uint8_t* grayLine) {
     uint64_t rowSum = 0;
-    std::visit(
-        [grayLine, &rowSum](auto& sums) {
-          sums.pushRow([grayLine, &rowSum](const int x) -> uint32_t {
-            const uint32_t pixel = grayLine[x];
-            rowSum += pixel;
-            return pixel;
-          });
-        },
-        m_sums);
+    std::visit([grayLine, &rowSum](auto& sums) { sums.pushRowBytes(grayLine, rowSum); }, m_sums);
     m_totalSum += rowSum;
   }
 
@@ -300,6 +292,25 @@ class GrayWindowMeans {
       });
     });
   }
+
+  /**
+   * Calls body(yBegin, yEnd, sums) for parallel row ranges with direct read access to the integral image.
+   */
+  template <typename Body>
+  void forEachRowRangeParallel(const Body& body) const {
+    if ((m_width <= 0) || (m_height <= 0)) {
+      return;
+    }
+    m_sums.visit([&](const auto& sums) {
+      parallelFor(m_height, [&](const int yBegin, const int yEnd) { body(yBegin, yEnd, sums); });
+    });
+  }
+
+  const LocalWindow& window() const { return m_window; }
+
+  int width() const { return m_width; }
+
+  int height() const { return m_height; }
 
  private:
   LocalWindow m_window;

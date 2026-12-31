@@ -8,6 +8,7 @@
 #include <QSize>
 #include <cassert>
 #include <cstddef>
+#include <cstdint>
 #include <limits>
 #include <memory>
 #include <new>
@@ -62,6 +63,11 @@ class IntegralImage {
    */
   template <typename ValueOfColumn>
   void pushRow(ValueOfColumn value);
+
+  /**
+   * \brief Starts a new row and pushes all width bytes, accumulating their sum into \p rowSum.
+   */
+  void pushRowBytes(const uint8_t* row, uint64_t& rowSum);
 
   /**
    * \brief Calculate the sum of values in the given rectangle.
@@ -183,6 +189,32 @@ void IntegralImage<T>::pushRow(ValueOfColumn value) {
   m_cur = cur;
   m_above += columns;
   m_lineSum = lineSum;
+}
+
+template <typename T>
+void IntegralImage<T>::pushRowBytes(const uint8_t* const row, uint64_t& rowSum) {
+  if (!m_cur) {
+    return;
+  }
+  beginRow();
+
+  T lineSum = T();
+  uint64_t total = 0;
+  T* cur = m_cur;
+  const T* above = m_above;
+  const int columns = m_width - 1;  // The first column is fake.
+  for (int column = 0; column < columns; ++column) {
+    const uint32_t pixel = row[column];
+    total += pixel;
+    lineSum += static_cast<T>(pixel);
+    *cur = *above + lineSum;
+    ++cur;
+    ++above;
+  }
+  m_cur = cur;
+  m_above += columns;
+  m_lineSum = lineSum;
+  rowSum = total;
 }
 
 template <typename T>

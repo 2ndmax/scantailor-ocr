@@ -4,17 +4,28 @@
 #include "Binarize.h"
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
+#include <cstring>
+#include <limits>
 #include <memory>
+#include <mutex>
 #include <stdexcept>
 #include <string>
+#include <type_traits>
 #include <vector>
 
 #include "BinarizeRows.h"
 #include "Grayscale.h"
 #include "LocalWindow.h"
+#include "SimdDispatch.h"
+
+#if SCANTAILOR_X86_64
+#include <emmintrin.h>
+#include <immintrin.h>
+#endif
 
 namespace imageproc {
 namespace {
@@ -354,6 +365,180 @@ BinaryImage binarizeGrad(const QImage& src,
   });
 }  // binarizeGrad
 
+namespace {
+inline uint8_t evalEdgeDivPixel(const uint8_t srcPixel,
+                                const double mean,
+                                const double kep,
+                                const double oneMinusKep,
+                                const double kbd,
+                                const double oneMinusKbd) {
+  const double origin = srcPixel;
+  double retval = origin;
+  if (kep > 0.0) {
+    const double edge = (retval + 1.0) / (mean + 1.0) - 0.5;
+    const double edgeplus = origin * edge;
+    retval = kep * edgeplus + oneMinusKep * origin;
+  }
+  if (kbd > 0.0) {
+    if (retval == -1.0) {
+      retval = origin;
+    } else {
+      const double edgeinv = (mean + 1.0) / (retval + 1.0) - 0.5;
+      const double edgenorm = kbd * edgeinv + oneMinusKbd;
+      retval = (edgenorm > 0.0) ? (origin / edgenorm) : origin;
+    }
+  }
+  retval = (retval < 0.0) ? 0.0 : (retval < 255.0) ? retval : 255.0;
+  return static_cast<uint8_t>(retval);
+}
+
+#if SCANTAILOR_X86_64
+inline void evalEdgeDivInteriorSse2(uint8_t* const grayLine,
+                                    const uint32_t* const topRow,
+                                    const uint32_t* const bottomRow,
+                                    int x,
+                                    const int xEnd,
+                                    const int toLeft,
+                                    const int toRight,
+                                    const double rArea,
+                                    const double kep,
+                                    const double oneMinusKep,
+                                    const double kbd,
+                                    const double oneMinusKbd,
+                                    std::array<int, 256>& localHist) {
+  const __m128d vArea = _mm_set1_pd(rArea);
+  const __m128d vOne = _mm_set1_pd(1.0);
+  const __m128d vHalf = _mm_set1_pd(0.5);
+  const __m128d vZero = _mm_setzero_pd();
+  const __m128d vNegOne = _mm_set1_pd(-1.0);
+  const __m128d v255 = _mm_set1_pd(255.0);
+  const __m128d vKep = _mm_set1_pd(kep);
+  const __m128d vOmKep = _mm_set1_pd(oneMinusKep);
+  const __m128d vKbd = _mm_set1_pd(kbd);
+  const __m128d vOmKbd = _mm_set1_pd(oneMinusKbd);
+
+  const auto blend = [](const __m128d a, const __m128d b, const __m128d mask) {
+    return _mm_or_pd(_mm_and_pd(mask, b), _mm_andnot_pd(mask, a));
+  };
+
+  for (; x <= xEnd - 2; x += 2) {
+    const uint32_t s0 = local_window_detail::rowWindowSum(topRow, bottomRow, x - toLeft, x + toRight);
+    const uint32_t s1 = local_window_detail::rowWindowSum(topRow, bottomRow, x + 1 - toLeft, x + 1 + toRight);
+    const __m128d mean = _mm_mul_pd(_mm_setr_pd(static_cast<double>(s0), static_cast<double>(s1)), vArea);
+    const __m128d origin = _mm_setr_pd(static_cast<double>(grayLine[x]), static_cast<double>(grayLine[x + 1]));
+    const __m128d meanPlus1 = _mm_add_pd(mean, vOne);
+
+    const __m128d edge = _mm_sub_pd(_mm_div_pd(_mm_add_pd(origin, vOne), meanPlus1), vHalf);
+    const __m128d edgeplus = _mm_mul_pd(origin, edge);
+    __m128d retval = _mm_add_pd(_mm_mul_pd(vKep, edgeplus), _mm_mul_pd(vOmKep, origin));
+
+    const __m128d isNegOne = _mm_cmpeq_pd(retval, vNegOne);
+    const __m128d edgeinv = _mm_sub_pd(_mm_div_pd(meanPlus1, _mm_add_pd(retval, vOne)), vHalf);
+    const __m128d edgenorm = _mm_add_pd(_mm_mul_pd(vKbd, edgeinv), vOmKbd);
+    const __m128d posMask = _mm_cmpgt_pd(edgenorm, vZero);
+    const __m128d bdVal = blend(origin, _mm_div_pd(origin, edgenorm), posMask);
+    retval = blend(bdVal, origin, isNegOne);
+
+    retval = blend(vZero, retval, _mm_cmpge_pd(retval, vZero));
+    retval = blend(v255, retval, _mm_cmplt_pd(retval, v255));
+    alignas(16) int32_t out[2];
+    _mm_storel_epi64(reinterpret_cast<__m128i*>(out), _mm_cvttpd_epi32(retval));
+    const auto b0 = static_cast<uint8_t>(out[0]);
+    const auto b1 = static_cast<uint8_t>(out[1]);
+    grayLine[x] = b0;
+    grayLine[x + 1] = b1;
+    ++localHist[b0];
+    ++localHist[b1];
+  }
+  for (; x < xEnd; ++x) {
+    const uint32_t sum = local_window_detail::rowWindowSum(topRow, bottomRow, x - toLeft, x + toRight);
+    const uint8_t b
+        = evalEdgeDivPixel(grayLine[x], static_cast<double>(sum) * rArea, kep, oneMinusKep, kbd, oneMinusKbd);
+    grayLine[x] = b;
+    ++localHist[b];
+  }
+}
+
+SCANTAILOR_NOINLINE SCANTAILOR_TARGET_AVX2 void evalEdgeDivInteriorAvx2(uint8_t* const grayLine,
+                                                                        const uint32_t* const topRow,
+                                                                        const uint32_t* const bottomRow,
+                                                                        int x,
+                                                                        const int xEnd,
+                                                                        const int toLeft,
+                                                                        const int toRight,
+                                                                        const double rArea,
+                                                                        const double kep,
+                                                                        const double oneMinusKep,
+                                                                        const double kbd,
+                                                                        const double oneMinusKbd,
+                                                                        std::array<int, 256>& localHist) {
+  const __m256d vArea = _mm256_set1_pd(rArea);
+  const __m256d vOne = _mm256_set1_pd(1.0);
+  const __m256d vHalf = _mm256_set1_pd(0.5);
+  const __m256d vZero = _mm256_setzero_pd();
+  const __m256d vNegOne = _mm256_set1_pd(-1.0);
+  const __m256d v255 = _mm256_set1_pd(255.0);
+  const __m256d vKep = _mm256_set1_pd(kep);
+  const __m256d vOmKep = _mm256_set1_pd(oneMinusKep);
+  const __m256d vKbd = _mm256_set1_pd(kbd);
+  const __m256d vOmKbd = _mm256_set1_pd(oneMinusKbd);
+
+  for (; x <= xEnd - 4; x += 4) {
+    const int l = x - toLeft;
+    const int r = x + toRight;
+    const __m128i br = _mm_loadu_si128(reinterpret_cast<const __m128i*>(bottomRow + r));
+    const __m128i tr = _mm_loadu_si128(reinterpret_cast<const __m128i*>(topRow + r));
+    const __m128i tl = _mm_loadu_si128(reinterpret_cast<const __m128i*>(topRow + l));
+    const __m128i bl = _mm_loadu_si128(reinterpret_cast<const __m128i*>(bottomRow + l));
+    // Caller guarantees window sum <= INT32_MAX, so unsigned wrap-around matches exact signed values.
+    const __m128i sum32 = _mm_sub_epi32(_mm_add_epi32(_mm_sub_epi32(br, tr), tl), bl);
+    const __m256d mean = _mm256_mul_pd(_mm256_cvtepi32_pd(sum32), vArea);
+
+    int32_t rawPx = 0;
+    std::memcpy(&rawPx, grayLine + x, sizeof(rawPx));
+    const __m256d origin = _mm256_cvtepi32_pd(_mm_cvtepu8_epi32(_mm_cvtsi32_si128(rawPx)));
+    const __m256d meanPlus1 = _mm256_add_pd(mean, vOne);
+
+    const __m256d edge = _mm256_sub_pd(_mm256_div_pd(_mm256_add_pd(origin, vOne), meanPlus1), vHalf);
+    const __m256d edgeplus = _mm256_mul_pd(origin, edge);
+    __m256d retval = _mm256_add_pd(_mm256_mul_pd(vKep, edgeplus), _mm256_mul_pd(vOmKep, origin));
+
+    const __m256d isNegOne = _mm256_cmp_pd(retval, vNegOne, _CMP_EQ_OQ);
+    const __m256d edgeinv = _mm256_sub_pd(_mm256_div_pd(meanPlus1, _mm256_add_pd(retval, vOne)), vHalf);
+    const __m256d edgenorm = _mm256_add_pd(_mm256_mul_pd(vKbd, edgeinv), vOmKbd);
+    const __m256d posMask = _mm256_cmp_pd(edgenorm, vZero, _CMP_GT_OQ);
+    const __m256d bdVal = _mm256_blendv_pd(origin, _mm256_div_pd(origin, edgenorm), posMask);
+    retval = _mm256_blendv_pd(bdVal, origin, isNegOne);
+
+    retval = _mm256_blendv_pd(vZero, retval, _mm256_cmp_pd(retval, vZero, _CMP_GE_OQ));
+    retval = _mm256_blendv_pd(v255, retval, _mm256_cmp_pd(retval, v255, _CMP_LT_OQ));
+
+    alignas(16) int32_t out[4];
+    _mm_store_si128(reinterpret_cast<__m128i*>(out), _mm256_cvttpd_epi32(retval));
+    const auto b0 = static_cast<uint8_t>(out[0]);
+    const auto b1 = static_cast<uint8_t>(out[1]);
+    const auto b2 = static_cast<uint8_t>(out[2]);
+    const auto b3 = static_cast<uint8_t>(out[3]);
+    grayLine[x] = b0;
+    grayLine[x + 1] = b1;
+    grayLine[x + 2] = b2;
+    grayLine[x + 3] = b3;
+    ++localHist[b0];
+    ++localHist[b1];
+    ++localHist[b2];
+    ++localHist[b3];
+  }
+  for (; x < xEnd; ++x) {
+    const uint32_t sum = local_window_detail::rowWindowSum(topRow, bottomRow, x - toLeft, x + toRight);
+    const uint8_t b
+        = evalEdgeDivPixel(grayLine[x], static_cast<double>(sum) * rArea, kep, oneMinusKep, kbd, oneMinusKbd);
+    grayLine[x] = b;
+    ++localHist[b];
+  }
+}
+#endif
+}  // namespace
+
 /*
  * edgediv == EdgeDiv image prefilter before the Otsu threshold
  */
@@ -372,40 +557,90 @@ BinaryImage binarizeEdgeDiv(const QImage& src,
 
   // The window sums come from the original image; the loop below replaces its pixels one by one.
   const auto windows = localStats<GrayWindowMeans>(gray, windowSize);
+  const double oneMinusKep = 1.0 - kep;
+  const double oneMinusKbd = 1.0 - kbd;
+  const LocalWindow& win = windows.window();
+  const int width = windows.width();
+  const int height = windows.height();
+  const int toLeft = win.toLeft();
+  const int toRight = win.toRight();
+  const int leftEnd = std::min(width, toLeft);
+  const int rightBegin = std::clamp(width - toRight + 1, leftEnd, width);
+#if SCANTAILOR_X86_64
+  const bool useAvx2 = hasAvx2();
+  const bool canUseSimd = (kep > 0.0) && (kbd > 0.0)
+                          && (static_cast<uint64_t>(255) * static_cast<uint64_t>(win.largestArea(width, height))
+                              <= static_cast<uint64_t>(std::numeric_limits<int32_t>::max()));
+#endif
 
-  windows.forEachRowParallel([&](const int y, auto&& visitRow) {
-    uint8_t* const grayLine = grayBase + static_cast<qsizetype>(y) * grayBpl;
-    visitRow([&](const int x, const double mean) {
-      const double origin = grayLine[x];
-      double retval = origin;
-      if (kep > 0.0) {
-        // EdgePlus
-        // edge = I / blur (shift = -0.5) {0.0 .. >1.0}, mean value = 0.5
-        const double edge = (retval + 1) / (mean + 1) - 0.5;
-        // edgeplus = I * edge, mean value = 0.5 * mean(I)
-        const double edgeplus = origin * edge;
-        // return k * edgeplus + (1 - k) * I
-        retval = kep * edgeplus + (1.0 - kep) * origin;
+  GrayscaleHistogram hist;
+  std::mutex histMutex;
+  windows.forEachRowRangeParallel([&](const int yBegin, const int yEnd, const auto& sums) {
+    using SumT = std::remove_cv_t<std::remove_reference_t<decltype(*sums.row(0))>>;
+    std::array<int, 256> localHist{};
+    for (int y = yBegin; y < yEnd; ++y) {
+      uint8_t* const grayLine = grayBase + static_cast<qsizetype>(y) * grayBpl;
+      const int top = win.top(y);
+      const int bottom = win.bottom(y, height);
+      const int rowHeight = bottom - top;
+      const SumT* const topRow = sums.row(top);
+      const SumT* const bottomRow = sums.row(bottom);
+
+      for (int x = 0; x < leftEnd; ++x) {
+        const int right = std::min(width, x + toRight);
+        const double rArea = 1.0 / (rowHeight * right);
+        const double mean = static_cast<double>(local_window_detail::rowWindowSum(topRow, bottomRow, 0, right)) * rArea;
+        const uint8_t b = evalEdgeDivPixel(grayLine[x], mean, kep, oneMinusKep, kbd, oneMinusKbd);
+        grayLine[x] = b;
+        ++localHist[b];
       }
-      if (kbd > 0.0) {
-        if (retval == -1.0) {
-          retval = origin;
-        } else {
-          // BlurDiv
-          // edge = blur / I (shift = -0.5) {0.0 .. >1.0}, mean value = 0.5
-          const double edgeinv = (mean + 1) / (retval + 1) - 0.5;
-          // edgenorm = edge * k + max * (1 - k), mean value = {0.5 .. 1.0} * mean(I)
-          const double edgenorm = kbd * edgeinv + (1.0 - kbd);
-          // return I / edgenorm
-          retval = (edgenorm > 0.0) ? (origin / edgenorm) : origin;
+
+      if (leftEnd < rightBegin) {
+        const double rArea = 1.0 / (rowHeight * (toLeft + toRight));
+        bool handled = false;
+#if SCANTAILOR_X86_64
+        if constexpr (std::is_same_v<SumT, uint32_t>) {
+          if (canUseSimd) {
+            if (useAvx2) {
+              evalEdgeDivInteriorAvx2(grayLine, topRow, bottomRow, leftEnd, rightBegin, toLeft, toRight, rArea, kep,
+                                      oneMinusKep, kbd, oneMinusKbd, localHist);
+            } else {
+              evalEdgeDivInteriorSse2(grayLine, topRow, bottomRow, leftEnd, rightBegin, toLeft, toRight, rArea, kep,
+                                      oneMinusKep, kbd, oneMinusKbd, localHist);
+            }
+            handled = true;
+          }
+        }
+#endif
+        if (!handled) {
+          for (int x = leftEnd; x < rightBegin; ++x) {
+            const double mean
+                = static_cast<double>(local_window_detail::rowWindowSum(topRow, bottomRow, x - toLeft, x + toRight))
+                  * rArea;
+            const uint8_t b = evalEdgeDivPixel(grayLine[x], mean, kep, oneMinusKep, kbd, oneMinusKbd);
+            grayLine[x] = b;
+            ++localHist[b];
+          }
         }
       }
-      // trim value {0..255}
-      retval = (retval < 0.0) ? 0.0 : (retval < 255.0) ? retval : 255.0;
-      grayLine[x] = static_cast<uint8_t>(retval);
-    });
+
+      for (int x = rightBegin; x < width; ++x) {
+        const int left = x - toLeft;
+        const double rArea = 1.0 / (rowHeight * (width - left));
+        const double mean
+            = static_cast<double>(local_window_detail::rowWindowSum(topRow, bottomRow, left, width)) * rArea;
+        const uint8_t b = evalEdgeDivPixel(grayLine[x], mean, kep, oneMinusKep, kbd, oneMinusKbd);
+        grayLine[x] = b;
+        ++localHist[b];
+      }
+    }
+
+    const std::lock_guard<std::mutex> lock(histMutex);
+    for (int i = 0; i < 256; ++i) {
+      hist[i] += localHist[i];
+    }
   });
-  return BinaryImage(gray, static_cast<int>(BinaryThreshold::otsuThreshold(gray) + delta));
+  return BinaryImage(gray, static_cast<int>(BinaryThreshold::otsuThreshold(hist) + delta));
 }  // binarizeEdgeDiv
 
 BinaryImage peakThreshold(const QImage& image) {

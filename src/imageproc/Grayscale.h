@@ -17,6 +17,8 @@ class BinaryImage;
 
 class GrayscaleHistogram {
  public:
+  GrayscaleHistogram() = default;
+
   explicit GrayscaleHistogram(const QImage& img);
 
   GrayscaleHistogram(const QImage& img, const BinaryImage& mask);
