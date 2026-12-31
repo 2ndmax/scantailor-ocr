@@ -10,6 +10,7 @@
 #include <ProjectProfile.h>
 #include <ProjectSession.h>
 #include <StageSequence.h>
+#include <StageSequenceMarginsReplay.h>
 #include <SystemMemory.h>
 #include <ThreadBudget.h>
 #include <filters/fix_orientation/Filter.h>
@@ -873,6 +874,99 @@ BOOST_AUTO_TEST_CASE(test_zero_load_cache_hit_and_partial_dirty_spread) {
   const auto brokenRun = session.stages->processAll(nullptr, session.outFileNameGen, session.stages->outputFilterIdx());
   BOOST_REQUIRE_EQUAL(brokenRun.failures.size(), 1u);
   BOOST_CHECK(brokenRun.failures[0].kind == StageSequence::PageFailure::LOAD_FAILED);
+}
+
+BOOST_AUTO_TEST_CASE(test_margins_oom_attributes_actual_failing_page_when_earlier_page_missing) {
+  auto makePage = [](const char* name) {
+    const ImageId id(QString::fromLatin1(name), 0);
+    return PageInfo(PageId(id, PageId::SINGLE_PAGE), ImageMetadata(QSize(100, 100), Dpi(300, 300)), 1, false, false);
+  };
+  const PageInfo page0 = makePage("page0.png");
+  const PageInfo page1 = makePage("page1.png");
+  const PageInfo page2 = makePage("page2.png");
+  const std::vector<PageInfo> pages{page0, page1, page2};
+
+  // Case 1: OOM on page2 while page0 never produced an outcome.
+  {
+    std::map<PageId, WorkerThreadPool::Outcome> outcomes;
+    outcomes[page2.id()] = WorkerThreadPool::Outcome{nullptr, nullptr, true};
+
+    std::set<ImageId> failedImages;
+    StageSequence::ProcessAllResult result;
+    const bool ok = stage_sequence_detail::replayMarginsOutcomes(pages, StageSequence::pageLayoutFilterIdx(), outcomes,
+                                                                 nullptr, page2.id(), failedImages, result, {});
+    BOOST_CHECK(!ok);
+    BOOST_CHECK(!result.cancelled);
+    BOOST_REQUIRE_EQUAL(result.failures.size(), 1u);
+    BOOST_CHECK(result.failures[0].page == page2.id());
+    BOOST_CHECK(result.failures[0].kind == StageSequence::PageFailure::PROCESSING_FAILED);
+  }
+
+  // Case 2: Split-failed page0 skipped, page1 succeeded, page2 missing while page3 hit OOM.
+  {
+    const PageInfo page3 = makePage("page3.png");
+    const std::vector<PageInfo> fourPages{page0, page1, page2, page3};
+    std::map<PageId, WorkerThreadPool::Outcome> outcomes;
+    outcomes[page1.id()] = WorkerThreadPool::Outcome{nullptr, nullptr, false};
+    outcomes[page3.id()] = WorkerThreadPool::Outcome{nullptr, nullptr, true};
+
+    std::set<ImageId> failedImages{page0.imageId()};
+    StageSequence::ProcessAllResult result;
+    std::vector<StageSequence::PageProgress::Status> statuses;
+    const bool ok = stage_sequence_detail::replayMarginsOutcomes(fourPages, StageSequence::pageLayoutFilterIdx(),
+                                                                 outcomes, nullptr, page3.id(), failedImages, result,
+                                                                 [&](const StageSequence::PageProgress& p) {
+                                                                   statuses.push_back(p.status);
+                                                                   return true;
+                                                                 });
+    BOOST_CHECK(!ok);
+    BOOST_REQUIRE_EQUAL(statuses.size(), 2u);
+    BOOST_CHECK(statuses[0] == StageSequence::PageProgress::SKIPPED);
+    BOOST_CHECK(statuses[1] == StageSequence::PageProgress::OK);
+    BOOST_REQUIRE_EQUAL(result.failures.size(), 1u);
+    BOOST_CHECK(result.failures[0].page == page3.id());
+  }
+
+  // Case 3: OOM present in marginsOutcomes stops at first OOM without duplicating it.
+  {
+    std::map<PageId, WorkerThreadPool::Outcome> outcomes;
+    outcomes[page0.id()] = WorkerThreadPool::Outcome{nullptr, nullptr, false};
+    outcomes[page1.id()] = WorkerThreadPool::Outcome{nullptr, nullptr, true};
+
+    std::set<ImageId> failedImages;
+    StageSequence::ProcessAllResult result;
+    const bool ok = stage_sequence_detail::replayMarginsOutcomes(pages, StageSequence::pageLayoutFilterIdx(), outcomes,
+                                                                 nullptr, page2.id(), failedImages, result, {});
+    BOOST_CHECK(!ok);
+    BOOST_REQUIRE_EQUAL(result.failures.size(), 1u);
+    BOOST_CHECK(result.failures[0].page == page1.id());
+  }
+
+  // Case 4: Exception takes precedence over OOM on missing outcome.
+  {
+    std::map<PageId, WorkerThreadPool::Outcome> outcomes;
+    const std::exception_ptr ex = std::make_exception_ptr(std::runtime_error("margins boom"));
+    std::set<ImageId> failedImages;
+    StageSequence::ProcessAllResult result;
+    BOOST_CHECK_THROW(stage_sequence_detail::replayMarginsOutcomes(pages, StageSequence::pageLayoutFilterIdx(),
+                                                                   outcomes, ex, page2.id(), failedImages, result, {}),
+                      std::runtime_error);
+    BOOST_CHECK(result.failures.empty());
+  }
+
+  // Case 5: Cancellation in progress callback stops cleanly without blaming OOM.
+  {
+    std::map<PageId, WorkerThreadPool::Outcome> outcomes;
+    outcomes[page0.id()] = WorkerThreadPool::Outcome{nullptr, nullptr, false};
+    std::set<ImageId> failedImages;
+    StageSequence::ProcessAllResult result;
+    const bool ok = stage_sequence_detail::replayMarginsOutcomes(
+        pages, StageSequence::pageLayoutFilterIdx(), outcomes, nullptr, page2.id(), failedImages, result,
+        [](const StageSequence::PageProgress&) { return false; });
+    BOOST_CHECK(!ok);
+    BOOST_CHECK(result.cancelled);
+    BOOST_CHECK(result.failures.empty());
+  }
 }
 
 BOOST_AUTO_TEST_SUITE_END()

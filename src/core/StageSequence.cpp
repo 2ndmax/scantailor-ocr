@@ -655,7 +655,7 @@ struct FusedState {
   std::exception_ptr splitException;
   std::map<PageId, WorkerThreadPool::Outcome> marginsOutcomes;
   std::mutex marginsAbortMutex;
-  bool marginsOutOfMemory = false;
+  std::optional<PageId> marginsOutOfMemoryPage;
   std::exception_ptr marginsException;
   EventQueue<FusedEvent> events;
   PassFailures splitFailures;
@@ -826,7 +826,9 @@ class FusedAnalysisTask : public BackgroundTask {
       if (subAbort) {
         const std::lock_guard<std::mutex> lock(m_state.marginsAbortMutex);
         if (subOutcome.outOfMemory) {
-          m_state.marginsOutOfMemory = true;
+          if (!m_state.marginsOutOfMemoryPage) {
+            m_state.marginsOutOfMemoryPage = subPage.id();
+          }
         } else if (!m_state.marginsException) {
           m_state.marginsException = subOutcome.exception;
         }
@@ -1062,8 +1064,8 @@ bool StageSequence::processSplitAndMarginsPass(const int marginsLast,
     }
   }
   return stage_sequence_detail::replayMarginsOutcomes(marginsPages, marginsLast, state.marginsOutcomes,
-                                                      state.marginsException, state.marginsOutOfMemory, failedImages,
-                                                      result, progress);
+                                                      state.marginsException, state.marginsOutOfMemoryPage,
+                                                      failedImages, result, progress);
 }
 
 StageSequence::BatchMemoryBudget::BatchMemoryBudget(const uint64_t availableBytes, const bool outputPass)

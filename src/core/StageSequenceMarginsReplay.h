@@ -96,7 +96,7 @@ inline bool replayMarginsOutcomes(const std::vector<PageInfo>& marginsPages,
                                   const int marginsLast,
                                   const std::map<PageId, WorkerThreadPool::Outcome>& marginsOutcomes,
                                   const std::exception_ptr& marginsException,
-                                  const bool marginsOutOfMemory,
+                                  const std::optional<PageId>& marginsOutOfMemoryPage,
                                   std::set<ImageId>& failedImages,
                                   StageSequence::ProcessAllResult& result,
                                   const StageSequence::ProgressCallback& progress) {
@@ -120,8 +120,8 @@ inline bool replayMarginsOutcomes(const std::vector<PageInfo>& marginsPages,
       if (marginsException) {
         std::rethrow_exception(marginsException);
       }
-      if (marginsOutOfMemory) {
-        result.failures.push_back({page.id(),
+      if (marginsOutOfMemoryPage) {
+        result.failures.push_back({*marginsOutOfMemoryPage,
                                    StageSequence::PageFailure::PROCESSING_FAILED,
                                    {QCoreApplication::translate("StageSequence", "Out of memory.")}});
       }
