@@ -15,7 +15,7 @@
 namespace imageproc {
 namespace sav_gol_detail {
 int64_t calcNumTerms(const int horDegree, const int vertDegree) {
-  return static_cast<int64_t>(horDegree + 1) * static_cast<int64_t>(vertDegree + 1);
+  return (static_cast<int64_t>(horDegree) + 1) * (static_cast<int64_t>(vertDegree) + 1);
 }
 }  // namespace sav_gol_detail
 
@@ -62,6 +62,9 @@ SavGolKernel::SavGolKernel(const QSize& size, const QPoint& origin, const int ho
   m_coeffs.resize(m_numTerms);
   m_kernel.resize(m_numDataPoints);
   // Prepare equations.
+  if (static_cast<size_t>(m_numTerms) > m_equations.max_size() / static_cast<size_t>(m_numDataPoints)) {
+    throw std::invalid_argument("SavGolKernel: equation matrix size overflow");
+  }
   m_equations.reserve(static_cast<size_t>(m_numTerms) * static_cast<size_t>(m_numDataPoints));
   for (int y = 1; y <= m_height; ++y) {
     for (int x = 1; x <= m_width; ++x) {
@@ -91,10 +94,11 @@ void SavGolKernel::QR() {
   m_rotations.reserve(static_cast<size_t>(m_numTerms) * (m_numTerms - 1) / 2
                       + static_cast<size_t>(m_numDataPoints - m_numTerms) * m_numTerms);
 
-  int jj = 0;  // j * m_numTerms + j
-  for (int j = 0; j < m_numTerms; ++j, jj += m_numTerms + 1) {
-    int ij = jj + m_numTerms;  // i * m_numTerms + j
-    for (int i = j + 1; i < m_numDataPoints; ++i, ij += m_numTerms) {
+  const ptrdiff_t numTerms = m_numTerms;
+  ptrdiff_t jj = 0;  // j * m_numTerms + j
+  for (int j = 0; j < m_numTerms; ++j, jj += numTerms + 1) {
+    ptrdiff_t ij = jj + numTerms;  // i * m_numTerms + j
+    for (int i = j + 1; i < m_numDataPoints; ++i, ij += numTerms) {
       const double a = m_equations[jj];
       const double b = m_equations[ij];
 
@@ -126,8 +130,8 @@ void SavGolKernel::QR() {
 
       m_rotations.emplace_back(sin, cos);
 
-      int ik = ij + 1;  // i * m_numTerms + k
-      int jk = jj + 1;  // j * m_numTerms + k
+      ptrdiff_t ik = ij + 1;  // i * m_numTerms + k
+      ptrdiff_t jk = jj + 1;  // j * m_numTerms + k
       for (int k = j + 1; k < m_numTerms; ++k, ++ik, ++jk) {
         const double temp = cos * m_equations[jk] + sin * m_equations[ik];
         m_equations[ik] = cos * m_equations[ik] - sin * m_equations[jk];
@@ -156,10 +160,11 @@ void SavGolKernel::recalcForOrigin(const QPoint& origin) {
     }
   }
   // Solve R*x = d by back-substitution.
-  int ii = m_numTerms * m_numTerms - 1;  // i * m_numTerms + i
-  for (int i = m_numTerms - 1; i >= 0; --i, ii -= m_numTerms + 1) {
+  const ptrdiff_t numTerms = m_numTerms;
+  ptrdiff_t ii = numTerms * numTerms - 1;  // i * m_numTerms + i
+  for (int i = m_numTerms - 1; i >= 0; --i, ii -= numTerms + 1) {
     double sum = dp[i];
-    int ik = ii + 1;
+    ptrdiff_t ik = ii + 1;
     for (int k = i + 1; k < m_numTerms; ++k, ++ik) {
       sum -= m_equations[ik] * m_coeffs[k];
     }

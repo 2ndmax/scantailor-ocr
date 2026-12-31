@@ -15,6 +15,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
+#include <limits>
 #include <new>
 #include <random>
 #include <stdexcept>
@@ -583,6 +584,30 @@ BOOST_AUTO_TEST_CASE(test_parallel_path_uses_helper_threads, *boost::unit_test::
   const QImage parallelOut = savGolFilter(src, QSize(11, 11), 4, 4);
   BOOST_CHECK_GT(detail::parallelWorkerSlicesCompleted() - beforeParallel, 0u);
   requireGrayImagesIdentical(serialOut, parallelOut);
+}
+
+BOOST_AUTO_TEST_CASE(test_extreme_degree_overflow_rejected) {
+  constexpr int kMaxInt = std::numeric_limits<int>::max();
+  const int64_t maxTermsAxis = static_cast<int64_t>(kMaxInt) + 1;
+  BOOST_CHECK_EQUAL(sav_gol_detail::calcNumTerms(kMaxInt, 0), maxTermsAxis);
+  BOOST_CHECK_EQUAL(sav_gol_detail::calcNumTerms(0, kMaxInt), maxTermsAxis);
+  BOOST_CHECK_EQUAL(sav_gol_detail::calcNumTerms(kMaxInt, kMaxInt), maxTermsAxis * maxTermsAxis);
+
+  const QImage img = makeDeterministicGray(9, 9, 0x12345678u);
+  const QImage smallImg = makeDeterministicGray(2, 2, 0x87654321u);
+  const struct {
+    int horDegree;
+    int vertDegree;
+  } cases[] = {
+      {kMaxInt, 0}, {0, kMaxInt},           {kMaxInt, kMaxInt},     {kMaxInt, 1},
+      {1, kMaxInt}, {kMaxInt - 1, kMaxInt}, {kMaxInt, kMaxInt - 1}, {kMaxInt - 1, kMaxInt - 1},
+  };
+  for (const auto& tc : cases) {
+    BOOST_TEST_INFO_SCOPE("degrees " << tc.horDegree << "/" << tc.vertDegree);
+    BOOST_CHECK_THROW(savGolFilter(img, QSize(5, 5), tc.horDegree, tc.vertDegree), std::invalid_argument);
+    BOOST_CHECK_THROW(savGolFilter(smallImg, QSize(5, 5), tc.horDegree, tc.vertDegree), std::invalid_argument);
+    BOOST_CHECK_THROW(SavGolKernel(QSize(5, 5), QPoint(2, 2), tc.horDegree, tc.vertDegree), std::invalid_argument);
+  }
 }
 
 BOOST_AUTO_TEST_SUITE_END()
