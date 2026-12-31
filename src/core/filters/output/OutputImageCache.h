@@ -36,12 +36,19 @@ void insertCacheEntry(List& lru,
                       EntryT&& entry,
                       const std::size_t bytes) {
   lru.push_front(std::forward<EntryT>(entry));
-  try {
-    index.emplace(key, lru.begin());
-  } catch (...) {
-    lru.pop_front();
-    throw;
-  }
+  // Roll back via scope guard instead of catch (...)/throw; — avoids a clang-cl ASan
+  // Windows x64 SEH crash on bare rethrow when stack-use-after-return instrumentation is active.
+  struct RollbackGuard {
+    List* lru;
+    bool active = true;
+    ~RollbackGuard() {
+      if (active) {
+        lru->pop_front();
+      }
+    }
+  } guard{&lru};
+  index.emplace(key, lru.begin());
+  guard.active = false;
   currentBytes += bytes;
 }
 }  // namespace detail
