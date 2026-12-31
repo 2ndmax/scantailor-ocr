@@ -4,6 +4,7 @@
 #include "ScannerDiscovery.h"
 
 #include <QFileInfo>
+#include <QPointer>
 #include <QStringList>
 #include <utility>
 
@@ -16,6 +17,7 @@ ScannerClient::Discovery::Discovery(ScannerClient& client) : QObject(&client), m
     if (!m_listingActive) {
       return;
     }
+    const quint64 gen = m_generation;
     for (const auto& probe : m_listProbes) {
       if (!probe->settled) {
         probe->error
@@ -24,6 +26,9 @@ ScannerClient::Discovery::Discovery(ScannerClient& client) : QObject(&client), m
         if (probe->process && probe->process->state() != QProcess::NotRunning) {
           probe->process->kill();
           probe->process->waitForFinished(500);
+        }
+        if ((m_generation != gen) || !m_listingActive) {
+          return;
         }
       }
     }
@@ -35,88 +40,122 @@ ScannerClient::Discovery::~Discovery() {
   cleanupListProbes();
 }
 
+void ScannerClient::Discovery::cancel() {
+  cleanupListProbes();
+}
+
 void ScannerClient::Discovery::start() {
   cleanupListProbes();
-  m_listingActive = true;
 
-  auto launchProbe = [this](ScannerArch arch, const QString& exePath) {
-    if (exePath.isEmpty()) {
-      return;
-    }
-    auto probe = std::make_unique<ListProbe>();
-    probe->arch = arch;
-    probe->process = std::make_unique<QProcess>();
-    probe->process->setWorkingDirectory(QFileInfo(exePath).absolutePath());
-    ListProbe* rawProbe = probe.get();
-    QProcess* proc = probe->process.get();
-
-    connect(proc, &QProcess::readyReadStandardOutput, this, [this, rawProbe]() {
-      if (!m_listingActive || rawProbe->settled || !rawProbe->process) {
-        return;
-      }
-      rawProbe->buffer.append(rawProbe->process->readAllStandardOutput());
-      QByteArray line;
-      while (scanner_protocol::takeLine(rawProbe->buffer, line)) {
-        if (handleListProbeLine(*rawProbe, line)) {
-          finishListProbe(*rawProbe);
-          return;
-        }
-      }
-    });
-
-    connect(proc, &QProcess::finished, this, [this, rawProbe](int exitCode, QProcess::ExitStatus exitStatus) {
-      if (!m_listingActive || rawProbe->settled) {
-        return;
-      }
-      if (!rawProbe->buffer.isEmpty()) {
-        const QByteArray trailing = rawProbe->buffer;
-        rawProbe->buffer.clear();
-        if (handleListProbeLine(*rawProbe, trailing)) {
-          finishListProbe(*rawProbe);
-          return;
-        }
-      }
-      if (!rawProbe->gotResponse && rawProbe->error.isEmpty()
-          && (exitStatus != QProcess::NormalExit || exitCode != 0)) {
-        rawProbe->error = ScannerClient::tr("Scanner helper (%1) exited unexpectedly (code %2).")
-                              .arg(scanner_protocol::archToWire(rawProbe->arch))
-                              .arg(exitCode);
-      }
-      finishListProbe(*rawProbe);
-    });
-
-    connect(proc, &QProcess::errorOccurred, this, [this, rawProbe](QProcess::ProcessError err) {
-      if (!m_listingActive || rawProbe->settled) {
-        return;
-      }
-      if (err == QProcess::FailedToStart) {
-        rawProbe->error = ScannerClient::tr("Could not start scanner helper (%1).")
-                              .arg(scanner_protocol::archToWire(rawProbe->arch));
-        finishListProbe(*rawProbe);
-      }
-    });
-
-    m_listProbes.push_back(std::move(probe));
-    proc->start(exePath, QStringList());
-    if (proc->state() != QProcess::NotRunning) {
-      const qint64 listId = m_client.m_nextId++;
-      const qint64 quitId = m_client.m_nextId++;
-      proc->write(scanner_protocol::makeListRequest(listId));
-      proc->write(scanner_protocol::makeQuitRequest(quitId));
-      proc->closeWriteChannel();
-    }
-  };
-
-  launchProbe(ScannerArch::X64, m_client.m_helpers.x64);
-  launchProbe(ScannerArch::X86, m_client.m_helpers.x86);
+  // Register all intended probes before starting any process so a synchronous FailedToStart on
+  // the first probe cannot complete discovery before the remaining probes are accounted for.
+  registerProbe(ScannerArch::X64, m_client.m_helpers.x64);
+  registerProbe(ScannerArch::X86, m_client.m_helpers.x86);
 
   if (m_listProbes.empty()) {
-    m_listingActive = false;
     emit m_client.sourcesListed({}, ScannerClient::tr("No TWAIN scanner helper executables could be started."));
     return;
   }
 
-  m_listTimer->start(m_client.m_listTimeoutMs);
+  m_listingActive = true;
+  m_launching = true;
+  const quint64 gen = m_generation;
+  QPointer<Discovery> self(this);
+
+  for (const auto& probe : m_listProbes) {
+    startProbe(*probe, gen);
+    if (!self || (m_generation != gen) || !m_listingActive) {
+      return;
+    }
+  }
+
+  m_launching = false;
+  checkListFinished();
+  if (self && (m_generation == gen) && m_listingActive) {
+    m_listTimer->start(m_client.m_listTimeoutMs);
+  }
+}
+
+void ScannerClient::Discovery::registerProbe(ScannerArch arch, const QString& exePath) {
+  if (exePath.isEmpty()) {
+    return;
+  }
+  auto probe = std::make_unique<ListProbe>();
+  probe->arch = arch;
+  probe->exePath = exePath;
+  probe->process = std::make_unique<QProcess>();
+  probe->process->setWorkingDirectory(QFileInfo(exePath).absolutePath());
+  ListProbe* rawProbe = probe.get();
+  QProcess* proc = probe->process.get();
+  const quint64 gen = m_generation;
+
+  connect(proc, &QProcess::readyReadStandardOutput, this, [this, rawProbe, gen]() {
+    if ((m_generation != gen) || !m_listingActive || rawProbe->settled || !rawProbe->process) {
+      return;
+    }
+    drainProbeOutput(*rawProbe, /*includeTrailing=*/false);
+  });
+
+  connect(proc, &QProcess::finished, this, [this, rawProbe, gen](int exitCode, QProcess::ExitStatus exitStatus) {
+    if ((m_generation != gen) || !m_listingActive || rawProbe->settled) {
+      return;
+    }
+    drainProbeOutput(*rawProbe, /*includeTrailing=*/true);
+    if (rawProbe->settled) {
+      return;
+    }
+    if (!rawProbe->gotResponse && rawProbe->error.isEmpty() && (exitStatus != QProcess::NormalExit || exitCode != 0)) {
+      rawProbe->error = ScannerClient::tr("Scanner helper (%1) exited unexpectedly (code %2).")
+                            .arg(scanner_protocol::archToWire(rawProbe->arch))
+                            .arg(exitCode);
+    }
+    finishListProbe(*rawProbe);
+  });
+
+  connect(proc, &QProcess::errorOccurred, this, [this, rawProbe, gen](QProcess::ProcessError err) {
+    if ((m_generation != gen) || !m_listingActive || rawProbe->settled) {
+      return;
+    }
+    if (err == QProcess::FailedToStart) {
+      rawProbe->error
+          = ScannerClient::tr("Could not start scanner helper (%1).").arg(scanner_protocol::archToWire(rawProbe->arch));
+      finishListProbe(*rawProbe);
+    }
+  });
+
+  m_listProbes.push_back(std::move(probe));
+}
+
+void ScannerClient::Discovery::startProbe(ListProbe& probe, quint64 generation) {
+  QProcess* proc = probe.process.get();
+  proc->start(probe.exePath, QStringList());
+  if ((m_generation == generation) && m_listingActive && !probe.settled && (proc->state() != QProcess::NotRunning)) {
+    const qint64 listId = m_client.m_nextId++;
+    const qint64 quitId = m_client.m_nextId++;
+    proc->write(scanner_protocol::makeListRequest(listId));
+    proc->write(scanner_protocol::makeQuitRequest(quitId));
+    proc->closeWriteChannel();
+  }
+}
+
+void ScannerClient::Discovery::drainProbeOutput(ListProbe& probe, bool includeTrailing) {
+  if (probe.process) {
+    probe.buffer.append(probe.process->readAllStandardOutput());
+  }
+  QByteArray line;
+  while (scanner_protocol::takeLine(probe.buffer, line)) {
+    if (handleListProbeLine(probe, line)) {
+      finishListProbe(probe);
+      return;
+    }
+  }
+  if (includeTrailing && !probe.buffer.isEmpty()) {
+    const QByteArray trailing = probe.buffer;
+    probe.buffer.clear();
+    if (handleListProbeLine(probe, trailing)) {
+      finishListProbe(probe);
+    }
+  }
 }
 
 bool ScannerClient::Discovery::handleListProbeLine(ListProbe& probe, const QByteArray& line) {
@@ -153,7 +192,7 @@ void ScannerClient::Discovery::finishListProbe(ListProbe& probe) {
 }
 
 void ScannerClient::Discovery::checkListFinished() {
-  if (!m_listingActive) {
+  if (!m_listingActive || m_launching) {
     return;
   }
   for (const auto& probe : m_listProbes) {
@@ -161,9 +200,6 @@ void ScannerClient::Discovery::checkListFinished() {
       return;
     }
   }
-
-  m_listTimer->stop();
-  m_listingActive = false;
 
   QList<ScannerInfo> x64Sources;
   QList<ScannerInfo> x86Sources;
@@ -186,9 +222,13 @@ void ScannerClient::Discovery::checkListFinished() {
 }
 
 void ScannerClient::Discovery::cleanupListProbes() {
+  ++m_generation;
   m_listTimer->stop();
   m_listingActive = false;
-  for (const auto& probe : m_listProbes) {
+  m_launching = false;
+  std::vector<std::unique_ptr<ListProbe>> probes = std::move(m_listProbes);
+  m_listProbes.clear();
+  for (const auto& probe : probes) {
     if (probe->process) {
       QProcess* proc = probe->process.release();
       proc->disconnect(this);
@@ -196,8 +236,8 @@ void ScannerClient::Discovery::cleanupListProbes() {
         proc->kill();
         proc->waitForFinished(500);
       }
+      proc->setParent(this);
       proc->deleteLater();
     }
   }
-  m_listProbes.clear();
 }

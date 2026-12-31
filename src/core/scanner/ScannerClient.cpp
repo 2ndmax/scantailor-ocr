@@ -134,5 +134,6 @@ void ScannerClient::closeSource() {
 }
 
 void ScannerClient::shutdown() {
+  m_discovery->cancel();
   m_session->shutdown();
 }

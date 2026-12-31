@@ -4,6 +4,7 @@
 #include "ScannerSession.h"
 
 #include <QFileInfo>
+#include <QPointer>
 #include <QStringList>
 #include <utility>
 
@@ -16,7 +17,7 @@ ScannerClient::Session::Session(ScannerClient& client) : QObject(&client), m_cli
 }
 
 ScannerClient::Session::~Session() {
-  shutdown();
+  stopProcess(StopMode::Graceful, /*deferDelete=*/false);
 }
 
 void ScannerClient::Session::clearPendingCommand() {
@@ -107,29 +108,33 @@ bool ScannerClient::Session::startSessionHelper(ScannerArch arch, QString* error
     return false;
   }
 
+  // Start the process before connecting signals so a synchronous FailedToStart cannot
+  // destroy the QProcess via onSessionProcessError() while start()/waitForStarted() runs.
+  auto process = std::make_unique<QProcess>();
+  process->setWorkingDirectory(QFileInfo(helperPath).absolutePath());
+  process->start(helperPath, QStringList());
+  if (!process->waitForStarted(5000)) {
+    if (errorOut) {
+      *errorOut = ScannerClient::tr("Failed to start scanner helper (%1).").arg(scanner_protocol::archToWire(arch));
+    }
+    return false;
+  }
+
+  ++m_sessionGeneration;
   m_shuttingDown = false;
   m_stdoutBuffer.clear();
   m_sessionArch = arch;
-  m_sessionProcess = std::make_unique<QProcess>();
-  m_sessionProcess->setWorkingDirectory(QFileInfo(helperPath).absolutePath());
+  m_sessionProcess = std::move(process);
 
   connect(m_sessionProcess.get(), &QProcess::readyReadStandardOutput, this,
           &ScannerClient::Session::onSessionReadyRead);
   connect(m_sessionProcess.get(), &QProcess::finished, this, &ScannerClient::Session::onSessionFinished);
   connect(m_sessionProcess.get(), &QProcess::errorOccurred, this, &ScannerClient::Session::onSessionProcessError);
-
-  m_sessionProcess->start(helperPath, QStringList());
-  if (!m_sessionProcess->waitForStarted(5000)) {
-    if (errorOut) {
-      *errorOut = ScannerClient::tr("Failed to start scanner helper (%1).").arg(scanner_protocol::archToWire(arch));
-    }
-    m_sessionProcess.reset();
-    return false;
-  }
   return true;
 }
 
-void ScannerClient::Session::stopProcess(StopMode mode) {
+void ScannerClient::Session::stopProcess(StopMode mode, bool deferDelete) {
+  ++m_sessionGeneration;
   clearPendingCommand();
   resetSource();
   m_pendingSource = ScannerInfo{};
@@ -140,21 +145,27 @@ void ScannerClient::Session::stopProcess(StopMode mode) {
   }
 
   m_shuttingDown = true;
-  m_sessionProcess->disconnect(this);
-  bool kill = mode == StopMode::Immediate && m_sessionProcess->state() != QProcess::NotRunning;
-  if (mode == StopMode::Graceful && m_sessionProcess->state() == QProcess::Running) {
-    m_sessionProcess->write(scanner_protocol::makeQuitRequest(m_client.m_nextId++));
-    m_sessionProcess->closeWriteChannel();
-    if (!m_sessionProcess->waitForFinished(1500)) {
-      m_sessionProcess->terminate();
-      kill = !m_sessionProcess->waitForFinished(1000);
+  QProcess* proc = m_sessionProcess.release();
+  proc->disconnect(this);
+  bool kill = mode == StopMode::Immediate && proc->state() != QProcess::NotRunning;
+  if (mode == StopMode::Graceful && proc->state() == QProcess::Running) {
+    proc->write(scanner_protocol::makeQuitRequest(m_client.m_nextId++));
+    proc->closeWriteChannel();
+    if (!proc->waitForFinished(1500)) {
+      proc->terminate();
+      kill = !proc->waitForFinished(1000);
     }
   }
   if (kill) {
-    m_sessionProcess->kill();
-    m_sessionProcess->waitForFinished(500);
+    proc->kill();
+    proc->waitForFinished(500);
   }
-  m_sessionProcess.reset();
+  if (deferDelete) {
+    proc->setParent(this);
+    proc->deleteLater();
+  } else {
+    delete proc;
+  }
   m_shuttingDown = false;
 }
 
@@ -166,82 +177,106 @@ void ScannerClient::Session::sendCommandToSession(const QByteArray& line, Pendin
 }
 
 void ScannerClient::Session::onSessionReadyRead() {
+  drainStdout(/*includeTrailing=*/false);
+}
+
+void ScannerClient::Session::drainStdout(bool includeTrailing) {
   if (!m_sessionProcess) {
     return;
   }
+  const quint64 gen = m_sessionGeneration;
+  QPointer<Session> self(this);
   m_stdoutBuffer.append(m_sessionProcess->readAllStandardOutput());
   QByteArray line;
   while (scanner_protocol::takeLine(m_stdoutBuffer, line)) {
-    if (line.trimmed().isEmpty()) {
-      continue;
+    processSessionLine(line);
+    if (!self || (m_sessionGeneration != gen)) {
+      return;
     }
+  }
+  if (includeTrailing && !m_stdoutBuffer.isEmpty()) {
+    const QByteArray trailing = m_stdoutBuffer;
+    m_stdoutBuffer.clear();
+    processSessionLine(trailing);
+  }
+}
 
-    const scanner_protocol::HelperMessage msg = scanner_protocol::parseMessageLine(line);
-    if (msg.kind == scanner_protocol::HelperMessage::Kind::Progress) {
-      if (msg.id == m_pendingId) {
-        emit m_client.scanProgress(msg.stage);
+void ScannerClient::Session::processSessionLine(const QByteArray& line) {
+  if (line.trimmed().isEmpty()) {
+    return;
+  }
+
+  const scanner_protocol::HelperMessage msg = scanner_protocol::parseMessageLine(line);
+  if (msg.kind == scanner_protocol::HelperMessage::Kind::Progress) {
+    if (msg.id == m_pendingId) {
+      emit m_client.scanProgress(msg.stage);
+    }
+    return;
+  }
+
+  if (msg.kind != scanner_protocol::HelperMessage::Kind::Response) {
+    return;
+  }
+  if (m_pendingCommand == PendingCommand::None || msg.id != m_pendingId) {
+    return;
+  }
+
+  const PendingCommand completedCmd = m_pendingCommand;
+  clearPendingCommand();
+
+  if (!msg.ok) {
+    if (completedCmd == PendingCommand::Open) {
+      m_sessionOpen = false;
+      m_currentSource = ScannerInfo{};
+      m_pendingSource = ScannerInfo{};
+    }
+    emit m_client.errorOccurred(msg.error.isEmpty() ? ScannerClient::tr("Scanner command failed.") : msg.error);
+    return;
+  }
+
+  switch (completedCmd) {
+    case PendingCommand::Open:
+      m_capabilities = scanner_protocol::parseCapabilities(msg.payload);
+      m_currentSource = m_pendingSource;
+      m_pendingSource = ScannerInfo{};
+      m_sessionOpen = true;
+      emit m_client.sessionOpened(m_currentSource, m_capabilities);
+      break;
+    case PendingCommand::Preview: {
+      QString path;
+      int w = 0;
+      int h = 0;
+      if (scanner_protocol::parsePreviewResult(msg.payload, &path, &w, &h)) {
+        emit m_client.previewFinished(path, w, h);
+      } else {
+        emit m_client.errorOccurred(ScannerClient::tr("Invalid preview response from scanner helper."));
       }
-      continue;
+      break;
     }
-
-    if (msg.kind != scanner_protocol::HelperMessage::Kind::Response) {
-      continue;
-    }
-    if (m_pendingCommand == PendingCommand::None || msg.id != m_pendingId) {
-      continue;
-    }
-
-    const PendingCommand completedCmd = m_pendingCommand;
-    clearPendingCommand();
-
-    if (!msg.ok) {
-      if (completedCmd == PendingCommand::Open) {
-        m_sessionOpen = false;
-        m_currentSource = ScannerInfo{};
-        m_pendingSource = ScannerInfo{};
+    case PendingCommand::Scan: {
+      QString path;
+      ScanAreaMm acceptedArea;
+      if (scanner_protocol::parseScanResult(msg.payload, &path, &acceptedArea)) {
+        emit m_client.scanFinished(path, acceptedArea);
+      } else {
+        emit m_client.errorOccurred(ScannerClient::tr("Invalid scan response from scanner helper."));
       }
-      emit m_client.errorOccurred(msg.error.isEmpty() ? ScannerClient::tr("Scanner command failed.") : msg.error);
-      continue;
+      break;
     }
-
-    switch (completedCmd) {
-      case PendingCommand::Open:
-        m_capabilities = scanner_protocol::parseCapabilities(msg.payload);
-        m_currentSource = m_pendingSource;
-        m_pendingSource = ScannerInfo{};
-        m_sessionOpen = true;
-        emit m_client.sessionOpened(m_currentSource, m_capabilities);
-        break;
-      case PendingCommand::Preview: {
-        QString path;
-        int w = 0;
-        int h = 0;
-        if (scanner_protocol::parsePreviewResult(msg.payload, &path, &w, &h)) {
-          emit m_client.previewFinished(path, w, h);
-        } else {
-          emit m_client.errorOccurred(ScannerClient::tr("Invalid preview response from scanner helper."));
-        }
-        break;
-      }
-      case PendingCommand::Scan: {
-        QString path;
-        ScanAreaMm acceptedArea;
-        if (scanner_protocol::parseScanResult(msg.payload, &path, &acceptedArea)) {
-          emit m_client.scanFinished(path, acceptedArea);
-        } else {
-          emit m_client.errorOccurred(ScannerClient::tr("Invalid scan response from scanner helper."));
-        }
-        break;
-      }
-      case PendingCommand::Close:
-      case PendingCommand::None:
-        break;
-    }
+    case PendingCommand::Close:
+    case PendingCommand::None:
+      break;
   }
 }
 
 void ScannerClient::Session::onSessionFinished(int exitCode, QProcess::ExitStatus exitStatus) {
   if (m_shuttingDown) {
+    return;
+  }
+  const quint64 gen = m_sessionGeneration;
+  QPointer<Session> self(this);
+  drainStdout(/*includeTrailing=*/true);
+  if (!self || (m_sessionGeneration != gen)) {
     return;
   }
   const bool hadPending = (m_pendingCommand != PendingCommand::None);

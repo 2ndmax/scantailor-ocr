@@ -4,7 +4,9 @@
 #include <QDir>
 #include <QEventLoop>
 #include <QFile>
+#include <QPointer>
 #include <QProcess>
+#include <QScopeGuard>
 #include <QTemporaryDir>
 #include <QTimer>
 #include <boost/test/unit_test.hpp>
@@ -247,6 +249,241 @@ BOOST_AUTO_TEST_CASE(test_client_lifecycle_with_mock_helpers) {
   BOOST_REQUIRE(waitForCondition([&]() { return !lastError.isEmpty(); }));
   BOOST_CHECK(!client.isSessionOpen());
   BOOST_CHECK(!client.isBusy());
+}
+
+BOOST_AUTO_TEST_CASE(test_discovery_first_probe_start_failure_keeps_second_probe_and_emits_once) {
+  auto makeDeletedHelper = [](const QTemporaryDir& dir, const QString& name) {
+    const QString path = dir.filePath(name);
+    QFile f(path);
+    BOOST_REQUIRE(f.open(QIODevice::WriteOnly));
+    f.write("not an executable");
+    f.close();
+    return path;
+  };
+
+  // Both helpers configured; x64 disappears before start().
+  {
+    QTemporaryDir tempDir;
+    BOOST_REQUIRE(tempDir.isValid());
+    const QString badX64 = makeDeletedHelper(tempDir, QStringLiteral("missing_x64.exe"));
+    ScannerClient client(badX64, QStringLiteral(MOCK_SCANNER_HELPER_X86));
+    BOOST_REQUIRE(QFile::remove(badX64));
+
+    int emitCount = 0;
+    QList<ScannerInfo> listed;
+    QString warning;
+    QObject::connect(&client, &ScannerClient::sourcesListed,
+                     [&](const QList<ScannerInfo>& sources, const QString& warn) {
+                       ++emitCount;
+                       listed = sources;
+                       warning = warn;
+                     });
+
+    client.listSources();
+    BOOST_REQUIRE(waitForCondition([&]() { return emitCount > 0; }));
+    // Give any delayed second signal or orphaned callback a chance to arrive.
+    QEventLoop settle;
+    QTimer::singleShot(250, &settle, &QEventLoop::quit);
+    settle.exec();
+
+    BOOST_CHECK_EQUAL(emitCount, 1);
+    BOOST_CHECK(warning.contains(QStringLiteral("x64")));
+    BOOST_CHECK_EQUAL(listed.size(), 2);
+  }
+
+  // Only x64 configured; x64 disappears before start().
+  {
+    QTemporaryDir tempDir;
+    BOOST_REQUIRE(tempDir.isValid());
+    const QString badX64 = makeDeletedHelper(tempDir, QStringLiteral("only_missing_x64.exe"));
+    ScannerClient client(badX64, QString());
+    BOOST_REQUIRE(QFile::remove(badX64));
+
+    int emitCount = 0;
+    QString warning;
+    QObject::connect(&client, &ScannerClient::sourcesListed, [&](const QList<ScannerInfo>&, const QString& warn) {
+      ++emitCount;
+      warning = warn;
+    });
+
+    client.listSources();
+    QEventLoop settle;
+    QTimer::singleShot(250, &settle, &QEventLoop::quit);
+    settle.exec();
+
+    BOOST_CHECK_EQUAL(emitCount, 1);
+    BOOST_CHECK(warning.contains(QStringLiteral("Could not start scanner helper (x64).")));
+  }
+}
+
+BOOST_AUTO_TEST_CASE(test_session_start_failure_reports_once_and_remains_usable) {
+  QTemporaryDir tempDir;
+  BOOST_REQUIRE(tempDir.isValid());
+  const QString badHelper = tempDir.filePath(QStringLiteral("missing_session_helper.exe"));
+  {
+    QFile f(badHelper);
+    BOOST_REQUIRE(f.open(QIODevice::WriteOnly));
+    f.write("not an executable");
+  }
+
+  ScannerClient client(badHelper, QString());
+  BOOST_REQUIRE(QFile::remove(badHelper));
+
+  QStringList errors;
+  QObject::connect(&client, &ScannerClient::errorOccurred, [&](const QString& msg) { errors.append(msg); });
+
+  client.openSource({QStringLiteral("Shared Scanner"), QStringLiteral("Mock"), ScannerArch::X64});
+  QEventLoop settle;
+  QTimer::singleShot(150, &settle, &QEventLoop::quit);
+  settle.exec();
+
+  BOOST_CHECK_EQUAL(errors.size(), 1);
+  BOOST_CHECK(!client.isSessionOpen());
+  BOOST_CHECK(!client.isBusy());
+
+  // Client remains usable after switching to a working helper.
+  client.setHelperPaths(QStringLiteral(MOCK_SCANNER_HELPER_X64), QString());
+  bool opened = false;
+  QObject::connect(&client, &ScannerClient::sessionOpened, [&]() { opened = true; });
+  client.openSource({QStringLiteral("Shared Scanner"), QStringLiteral("Mock"), ScannerArch::X64});
+  BOOST_REQUIRE(waitForCondition([&]() { return opened; }));
+  BOOST_CHECK(client.isSessionOpen());
+}
+
+BOOST_AUTO_TEST_CASE(test_session_reentrant_slots_destroy_shutdown_replace_and_chain) {
+  // 1) Destroy ScannerClient inside scanProgress while another line is buffered.
+  {
+    auto* rawClient = new ScannerClient(QStringLiteral(MOCK_SCANNER_HELPER_X64), QString());
+    QPointer<ScannerClient> guard(rawClient);
+    bool progressSeen = false;
+    QObject::connect(rawClient, &ScannerClient::scanProgress, rawClient, [&]() {
+      progressSeen = true;
+      delete rawClient;
+    });
+    rawClient->openSource({QStringLiteral("MULTI_LINE_OPEN"), QStringLiteral("Mock"), ScannerArch::X64});
+    BOOST_REQUIRE(waitForCondition([&]() { return progressSeen && guard.isNull(); }));
+    QEventLoop settle;
+    QTimer::singleShot(150, &settle, &QEventLoop::quit);
+    settle.exec();
+  }
+
+  // 2) Shutdown inside scanProgress suppresses buffered open response.
+  {
+    ScannerClient client(QStringLiteral(MOCK_SCANNER_HELPER_X64), QString());
+    bool progressSeen = false;
+    bool opened = false;
+    QObject::connect(&client, &ScannerClient::scanProgress, [&]() {
+      progressSeen = true;
+      client.shutdown();
+    });
+    QObject::connect(&client, &ScannerClient::sessionOpened, [&]() { opened = true; });
+    client.openSource({QStringLiteral("MULTI_LINE_OPEN"), QStringLiteral("Mock"), ScannerArch::X64});
+    BOOST_REQUIRE(waitForCondition([&]() { return progressSeen; }));
+    QEventLoop settle;
+    QTimer::singleShot(150, &settle, &QEventLoop::quit);
+    settle.exec();
+    BOOST_CHECK(!opened);
+    BOOST_CHECK(!client.isSessionOpen());
+  }
+
+  // 3) Replace helper (different arch) inside sessionOpened drops stale progress lines.
+  {
+    ScannerClient client(QStringLiteral(MOCK_SCANNER_HELPER_X64), QStringLiteral(MOCK_SCANNER_HELPER_X86));
+    int openedCount = 0;
+    QStringList stages;
+    QObject::connect(&client, &ScannerClient::scanProgress, [&](const QString& stage) { stages.append(stage); });
+    QObject::connect(&client, &ScannerClient::sessionOpened, [&](const ScannerInfo& src) {
+      ++openedCount;
+      if (src.arch == ScannerArch::X64) {
+        client.openSource({QStringLiteral("SECOND_X86"), QStringLiteral("Mock"), ScannerArch::X86});
+      }
+    });
+    client.openSource({QStringLiteral("MULTI_LINE_OPEN"), QStringLiteral("Mock"), ScannerArch::X64});
+    BOOST_REQUIRE(waitForCondition([&]() { return openedCount == 2; }));
+    QEventLoop settle;
+    QTimer::singleShot(150, &settle, &QEventLoop::quit);
+    settle.exec();
+    BOOST_CHECK_EQUAL(openedCount, 2);
+    BOOST_CHECK(client.currentSource().arch == ScannerArch::X86);
+    BOOST_CHECK(!stages.contains(QStringLiteral("after_open")));
+  }
+
+  // 4) Chain preview() inside sessionOpened on the same session.
+  {
+    QTemporaryDir tempDir;
+    BOOST_REQUIRE(tempDir.isValid());
+    ScannerClient client(QStringLiteral(MOCK_SCANNER_HELPER_X64), QString());
+    bool previewDone = false;
+    QObject::connect(&client, &ScannerClient::sessionOpened,
+                     [&]() { client.preview(tempDir.filePath(QStringLiteral("chained_burst")), 100); });
+    QObject::connect(&client, &ScannerClient::previewFinished, [&]() { previewDone = true; });
+    client.openSource({QStringLiteral("MULTI_LINE_OPEN"), QStringLiteral("Mock"), ScannerArch::X64});
+    BOOST_REQUIRE(waitForCondition([&]() { return previewDone; }));
+    BOOST_CHECK(client.isSessionOpen());
+  }
+}
+
+BOOST_AUTO_TEST_CASE(test_discovery_and_session_drain_output_at_exit) {
+  const auto restoreEnv = qScopeGuard([]() { qunsetenv("MOCK_SCANNER_LIST_MODE"); });
+
+  for (const char* mode : {"burst_exit", "no_newline_exit"}) {
+    qputenv("MOCK_SCANNER_LIST_MODE", mode);
+    ScannerClient client(QStringLiteral(MOCK_SCANNER_HELPER_X64), QStringLiteral(MOCK_SCANNER_HELPER_X86));
+    for (int iter = 0; iter < 15; ++iter) {
+      bool done = false;
+      QList<ScannerInfo> listed;
+      QString warning;
+      const auto conn = QObject::connect(&client, &ScannerClient::sourcesListed,
+                                         [&](const QList<ScannerInfo>& sources, const QString& warn) {
+                                           listed = sources;
+                                           warning = warn;
+                                           done = true;
+                                         });
+      client.listSources();
+      BOOST_REQUIRE_MESSAGE(waitForCondition([&]() { return done; }), mode);
+      QObject::disconnect(conn);
+      BOOST_CHECK_MESSAGE(warning.isEmpty(), std::string(mode) + ": " + warning.toStdString());
+      BOOST_CHECK_EQUAL(listed.size(), 3);
+    }
+  }
+
+  qunsetenv("MOCK_SCANNER_LIST_MODE");
+  ScannerClient client(QStringLiteral(MOCK_SCANNER_HELPER_X64), QString());
+  for (int iter = 0; iter < 15; ++iter) {
+    bool opened = false;
+    QStringList errors;
+    const auto c1 = QObject::connect(&client, &ScannerClient::sessionOpened, [&]() { opened = true; });
+    const auto c2
+        = QObject::connect(&client, &ScannerClient::errorOccurred, [&](const QString& msg) { errors.append(msg); });
+    client.openSource({QStringLiteral("FAST_REPLY_EXIT"), QStringLiteral("Mock"), ScannerArch::X64});
+    BOOST_REQUIRE(waitForCondition([&]() { return opened || !errors.isEmpty(); }));
+    QObject::disconnect(c1);
+    QObject::disconnect(c2);
+    BOOST_CHECK_MESSAGE(opened, errors.join(QStringLiteral("; ")).toStdString());
+    client.shutdown();
+  }
+}
+
+BOOST_AUTO_TEST_CASE(test_shutdown_cancels_active_discovery) {
+  const auto restoreEnv = qScopeGuard([]() { qunsetenv("MOCK_SCANNER_LIST_MODE"); });
+  qputenv("MOCK_SCANNER_LIST_MODE", "slow");
+
+  ScannerClient client(QStringLiteral(MOCK_SCANNER_HELPER_X64), QStringLiteral(MOCK_SCANNER_HELPER_X86));
+  bool listedEmitted = false;
+  QObject::connect(&client, &ScannerClient::sourcesListed, [&]() { listedEmitted = true; });
+
+  client.listSources();
+  QEventLoop waitStart;
+  QTimer::singleShot(100, &waitStart, &QEventLoop::quit);
+  waitStart.exec();
+
+  client.shutdown();
+
+  QEventLoop waitPastSlow;
+  QTimer::singleShot(1800, &waitPastSlow, &QEventLoop::quit);
+  waitPastSlow.exec();
+
+  BOOST_CHECK(!listedEmitted);
 }
 
 #ifdef REAL_TWAIN_HELPER_X64

@@ -6,10 +6,13 @@
 #include <io.h>
 #endif
 
+#include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <fstream>
 #include <iostream>
 #include <string>
+#include <thread>
 
 #ifndef MOCK_ARCH
 #define MOCK_ARCH "x64"
@@ -17,10 +20,13 @@
 
 namespace {
 
-void sendLine(const std::string& line) {
-  std::fwrite(line.data(), 1, line.size(), stdout);
-  std::fwrite("\n", 1, 1, stdout);
+void sendRaw(const std::string& data) {
+  std::fwrite(data.data(), 1, data.size(), stdout);
   std::fflush(stdout);
+}
+
+void sendLine(const std::string& line) {
+  sendRaw(line + "\n");
 }
 
 bool extractInt(const std::string& line, const std::string& key, long long& out) {
@@ -71,18 +77,33 @@ int main() {
     const std::string cmd = extractString(line, "cmd");
 
     if (cmd == "list") {
-      if (std::string(MOCK_ARCH) == "x86") {
-        sendLine("{\"id\":" + std::to_string(id)
-                 + ",\"ok\":true,\"arch\":\"x86\",\"sources\":["
-                   "{\"name\":\"Shared Scanner\",\"manufacturer\":\"MockCorp\"},"
-                   "{\"name\":\"Legacy 32bit Scanner\",\"manufacturer\":\"OldCorp\"}"
-                   "]}");
+      const char* modeEnv = std::getenv("MOCK_SCANNER_LIST_MODE");
+      const std::string mode = modeEnv ? modeEnv : "";
+      const std::string listResponse
+          = (std::string(MOCK_ARCH) == "x86")
+                ? ("{\"id\":" + std::to_string(id)
+                   + ",\"ok\":true,\"arch\":\"x86\",\"sources\":["
+                     "{\"name\":\"Shared Scanner\",\"manufacturer\":\"MockCorp\"},"
+                     "{\"name\":\"Legacy 32bit Scanner\",\"manufacturer\":\"OldCorp\"}"
+                     "]}")
+                : ("{\"id\":" + std::to_string(id)
+                   + ",\"ok\":true,\"arch\":\"x64\",\"sources\":["
+                     "{\"name\":\"Shared Scanner\",\"manufacturer\":\"MockCorp\"},"
+                     "{\"name\":\"Modern 64bit Scanner\",\"manufacturer\":\"MockCorp\"}"
+                     "]}");
+      if (mode == "burst_exit") {
+        sendRaw(listResponse + "\n{\"id\":" + std::to_string(id + 1) + ",\"ok\":true}\n");
+        return 0;
+      }
+      if (mode == "no_newline_exit") {
+        sendRaw(listResponse);
+        return 0;
+      }
+      if (mode == "slow") {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1500));
+        sendLine(listResponse);
       } else {
-        sendLine("{\"id\":" + std::to_string(id)
-                 + ",\"ok\":true,\"arch\":\"x64\",\"sources\":["
-                   "{\"name\":\"Shared Scanner\",\"manufacturer\":\"MockCorp\"},"
-                   "{\"name\":\"Modern 64bit Scanner\",\"manufacturer\":\"MockCorp\"}"
-                   "]}");
+        sendLine(listResponse);
       }
     } else if (cmd == "open") {
       const std::string src = extractString(line, "source");
@@ -90,6 +111,21 @@ int main() {
         sendLine("{\"id\":" + std::to_string(id) + ",\"ok\":false,\"error\":\"Mock open error\",\"code\":42}");
       } else if (src == "CRASH_SOURCE") {
         return 3;
+      } else if (src == "FAST_REPLY_EXIT") {
+        sendRaw("{\"id\":" + std::to_string(id)
+                + ",\"ok\":true,\"physicalWidthMm\":304.8,\"physicalHeightMm\":431.8,"
+                  "\"uiControllable\":true,\"feeder\":false,\"duplex\":false,"
+                  "\"pixelTypes\":[\"bw\",\"gray\",\"rgb\"],"
+                  "\"dpiMin\":100,\"dpiMax\":1200,\"dpiStep\":100,\"dpiList\":[100,200,300,600,1200]}\n");
+        return 0;
+      } else if (src == "MULTI_LINE_OPEN") {
+        sendRaw("{\"event\":\"progress\",\"id\":" + std::to_string(id) + ",\"stage\":\"opening\"}\n"
+                "{\"id\":" + std::to_string(id)
+                + ",\"ok\":true,\"physicalWidthMm\":304.8,\"physicalHeightMm\":431.8,"
+                  "\"uiControllable\":true,\"feeder\":false,\"duplex\":false,"
+                  "\"pixelTypes\":[\"bw\",\"gray\",\"rgb\"],"
+                  "\"dpiMin\":100,\"dpiMax\":1200,\"dpiStep\":100,\"dpiList\":[100,200,300,600,1200]}\n"
+                "{\"event\":\"progress\",\"id\":" + std::to_string(id) + ",\"stage\":\"after_open\"}\n");
       } else {
         sendLine("{\"id\":" + std::to_string(id)
                  + ",\"ok\":true,\"physicalWidthMm\":304.8,\"physicalHeightMm\":431.8,"
@@ -103,11 +139,18 @@ int main() {
         std::ofstream f(out, std::ios::binary);
         f << "MOCK";
       }
-      sendLine("{\"event\":\"progress\",\"id\":" + std::to_string(id) + ",\"stage\":\"started\"}");
-      sendLine("{\"event\":\"progress\",\"id\":" + std::to_string(id) + ",\"stage\":\"transferring\"}");
-      sendLine("{\"event\":\"progress\",\"id\":" + std::to_string(id) + ",\"stage\":\"saved\"}");
-      sendLine("{\"id\":" + std::to_string(id) + ",\"ok\":true,\"path\":\"" + out
-               + "\",\"widthPx\":1200,\"heightPx\":1700}");
+      if (out.size() >= 6 && out.compare(out.size() - 6, 6, "_burst") == 0) {
+        sendRaw("{\"event\":\"progress\",\"id\":" + std::to_string(id) + ",\"stage\":\"started\"}\n"
+                "{\"event\":\"progress\",\"id\":" + std::to_string(id) + ",\"stage\":\"transferring\"}\n"
+                "{\"id\":" + std::to_string(id) + ",\"ok\":true,\"path\":\"" + out
+                + "\",\"widthPx\":1200,\"heightPx\":1700}\n");
+      } else {
+        sendLine("{\"event\":\"progress\",\"id\":" + std::to_string(id) + ",\"stage\":\"started\"}");
+        sendLine("{\"event\":\"progress\",\"id\":" + std::to_string(id) + ",\"stage\":\"transferring\"}");
+        sendLine("{\"event\":\"progress\",\"id\":" + std::to_string(id) + ",\"stage\":\"saved\"}");
+        sendLine("{\"id\":" + std::to_string(id) + ",\"ok\":true,\"path\":\"" + out
+                 + "\",\"widthPx\":1200,\"heightPx\":1700}");
+      }
     } else if (cmd == "scan") {
       const std::string out = extractString(line, "output");
       {

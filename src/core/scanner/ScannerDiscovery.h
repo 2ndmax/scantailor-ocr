@@ -15,10 +15,12 @@ class ScannerClient::Discovery : public QObject {
   explicit Discovery(ScannerClient& client);
   ~Discovery() override;
   void start();
+  void cancel();
 
  private:
   struct ListProbe {
     ScannerArch arch = ScannerArch::X64;
+    QString exePath;
     std::unique_ptr<QProcess> process;
     QByteArray buffer;
     QList<ScannerInfo> sources;
@@ -27,6 +29,9 @@ class ScannerClient::Discovery : public QObject {
     bool settled = false;
   };
 
+  void registerProbe(ScannerArch arch, const QString& exePath);
+  void startProbe(ListProbe& probe, quint64 generation);
+  void drainProbeOutput(ListProbe& probe, bool includeTrailing);
   bool handleListProbeLine(ListProbe& probe, const QByteArray& line);
   void finishListProbe(ListProbe& probe);
   void checkListFinished();
@@ -34,6 +39,8 @@ class ScannerClient::Discovery : public QObject {
 
   ScannerClient& m_client;
   bool m_listingActive = false;
+  bool m_launching = false;
+  quint64 m_generation = 0;
   std::vector<std::unique_ptr<ListProbe>> m_listProbes;
   QTimer* m_listTimer = nullptr;
 };
