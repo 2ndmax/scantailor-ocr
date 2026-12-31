@@ -175,24 +175,26 @@ function Add-Finding($tool, $run, $check, $file, $line, $msg, $logName, [string]
     $findings[$key] = [pscustomobject]@{
       Tool = $tool; Runs = New-Object System.Collections.Generic.SortedSet[string]
       Check = $check; File = $rel; Line = [int]$line; Message = $msg.Trim(); Count = 0; Review = $null
-      Callers = @()
+      Callers = @(); Candidates = @(); Mismatch = $null
     }
     $order.Add($key)
   }
   $f = $findings[$key]
   [void]$f.Runs.Add($run)
   # Every occurrence must match, even if a different diagnostic has the same merge key.
-  $review = $reviews["$tool|$check|$($rel):$line"]
   if ($callerPath -and $callerPath -cnotin $f.Callers) { $f.Callers += $callerPath }
-  if ($review -and ($review.Rule.Callers -or $callerPath) -and $callerPath -cnotin $review.Rule.Callers) {
-    $review = $null
-  }
-  if ($review -and $review.Rule.Log -ccontains $logName -and
-      $review.Messages -ccontains (Get-ReviewMessage $tool $msg.Trim())) {
-    if (!$f.Count) { $f.Review = $review.Rule }
-  } else {
-    if ($f.Review) { $f.Message = $msg.Trim() }  # Show the unreviewed occurrence.
-    $f.Review = $null
+  $entry = $reviews.Exact[$key]
+  $message = Get-ReviewMessage $tool $msg.Trim()
+  if ($entry) {
+    $mismatch = Get-OccurrenceMismatch $entry $logName $message $callerPath
+    if ($mismatch -and !$f.Mismatch) {
+      $f.Mismatch = $mismatch
+      $f.Message = $msg.Trim()
+    }
+    if (!$entry.Kind -and !$f.Mismatch) { $f.Review = $entry.Rule } else { $f.Review = $null }
+  } elseif ($reviews.ByFile.ContainsKey("$tool|$check|$rel")) {
+    if (!$f.Count) { $f.Candidates = $reviews.ByFile["$tool|$check|$rel"] }
+    $f.Candidates = @($f.Candidates | Where-Object { !(Get-OccurrenceMismatch $_ $logName $message $callerPath) })
   }
   $f.Count++
 }
@@ -443,8 +445,28 @@ foreach ($l in Read-Lines '11-mcp.log') {
   }
 }
 
+# Count possible destinations before suggesting a move. Never apply a decision by proximity.
+$destinations = @{}
+foreach ($f in $findings.Values) {
+  foreach ($candidate in $f.Candidates) { $destinations[$candidate.Key]++ }
+}
 $all = foreach ($k in $order) {
   $f = $findings[$k]
+  $previous = $kind = $why = $null
+  if (!$f.Review) {
+    $previous = $reviews.Exact[$k]
+    if ($previous) {
+      $kind = if ($previous.Kind) { $previous.Kind } else { 'Changed' }
+      $why = (@($previous.Reason, $f.Mismatch) | Where-Object { $_ }) -join '. '
+    } elseif ($f.Candidates.Count -eq 1 -and $destinations[$f.Candidates[0].Key] -eq 1 -and
+              !$findings.ContainsKey($f.Candidates[0].Key)) {
+      $previous = $f.Candidates[0]
+      $kind = 'Moved'
+      $why = "Possible match at $($previous.Site). $($previous.Reason)".Trim()
+    } else {
+      $kind = 'New'
+    }
+  }
   [pscustomobject]@{
     Tool = $f.Tool; Runs = ($f.Runs -join ','); Check = $f.Check; File = $f.File
     Line = $f.Line; Count = $f.Count; Message = $f.Message
@@ -452,13 +474,17 @@ $all = foreach ($k in $order) {
     Bulk = ($BulkChecks -contains $f.Check)
     Status = if ($f.Review) { $f.Review.Status } else { 'Review' }
     ReviewId = $f.Review.Id; ReviewedOn = $f.Review.Date; Reason = $f.Review.Reason
+    ReviewKind = $kind; ReviewReason = $why
+    PreviousReviewId = $previous.Rule.Id; PreviousDecision = $previous.Rule.Status
+    PreviousSite = $previous.Site; PreviousReason = $previous.Rule.Reason
   }
 }
 $all = @($all | Sort-Object File, Line, Tool, Check)
 
 # --- findings.csv
 $csvPath = Join-Path $AnalysisDir 'findings.csv'
-$all | Select-Object Tool, Runs, Check, File, Line, Count, Bulk, Message, Status, ReviewId, ReviewedOn, Reason, Callers |
+$all | Select-Object Tool, Runs, Check, File, Line, Count, Bulk, Message, Status, ReviewId, ReviewedOn, Reason, Callers,
+    ReviewKind, ReviewReason, PreviousReviewId, PreviousDecision, PreviousSite, PreviousReason |
   ConvertTo-Csv -Delimiter ';' -NoTypeInformation |
   ForEach-Object -Begin { $sb = New-Object Text.StringBuilder } -Process { [void]$sb.AppendLine($_) } -End {
     [IO.File]::WriteAllText($csvPath, $sb.ToString(), (New-Object Text.UTF8Encoding $true)) }
@@ -483,6 +509,13 @@ $known = @($own | Where-Object Status -ne 'Review')
 [void]$md.AppendLine('|---:|---:|---:|')
 [void]$md.AppendLine("| $($open.Count) | $(@($known | Where-Object Status -eq 'False positive').Count) | $(@($known | Where-Object Status -eq 'Accepted').Count) |")
 [void]$md.AppendLine()
+if ($open.Count) {
+  [void]$md.AppendLine('| New | Changed | Moved (possible) | Incomplete |')
+  [void]$md.AppendLine('|---:|---:|---:|---:|')
+  $counts = foreach ($kind in 'New','Changed','Moved','Incomplete') { @($open | Where-Object ReviewKind -eq $kind).Count }
+  [void]$md.AppendLine("| $($counts -join ' | ') |")
+  [void]$md.AppendLine()
+}
 if ($known.Count) {
   [void]$md.AppendLine('## Reviewed findings in src/')
   [void]$md.AppendLine()
@@ -569,10 +602,16 @@ foreach ($g in ($open | Where-Object { -not $_.Bulk } | Group-Object File | Sort
   [void]$md.AppendLine()
   [void]$md.AppendLine("### $($g.Name)")
   [void]$md.AppendLine()
-  [void]$md.AppendLine('| Line | Tool | Runs | Check | n | Message |')
-  [void]$md.AppendLine('|---:|---|---|---|---:|---|')
+  [void]$md.AppendLine('| Line | Tool | Runs | Check | n | Message | Review | Previous decision |')
+  [void]$md.AppendLine('|---:|---|---|---|---:|---|---|---|')
   foreach ($f in $g.Group) {
-    [void]$md.AppendLine("| $($f.Line) | $($f.Tool) | $($f.Runs) | $(Esc $f.Check) | $($f.Count) | $(Esc $f.Message) |")
+    $detail = $f.ReviewKind
+    $prior = ''
+    if ($f.PreviousReviewId) {
+      $detail += " - $($f.ReviewReason)"
+      $prior = "$($f.PreviousDecision) ($($f.PreviousReviewId)) - $($f.PreviousReason)"
+    }
+    [void]$md.AppendLine("| $($f.Line) | $($f.Tool) | $($f.Runs) | $(Esc $f.Check) | $($f.Count) | $(Esc $f.Message) | $(Esc $detail) | $(Esc $prior) |")
   }
 }
 if ($ext.Count) {

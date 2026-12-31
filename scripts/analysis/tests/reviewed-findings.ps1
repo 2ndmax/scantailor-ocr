@@ -27,7 +27,18 @@ try {
         if ($rows.Count -ne 2 -or $rows[0].Count -ne "$Count" -or $rows[0].Status -ne $Expected -or
             $rows[1].Status -ne 'Review' -or $rows[0].Message -ne $ExpectedMessage) { throw "Expected $Expected and Review" }
         $report = Get-Content "$root\findings.md" -Raw
-        if (($Expected -ne 'Review') -ne $report.Contains('Probe reason')) { throw 'Wrong review summary' }
+        if ($rows[1].ReviewKind -ne 'New' -or $rows[1].PreviousReviewId) { throw 'Repeated message at another site is new' }
+        if ($Expected -ne 'Review' -and ($rows[0].ReviewKind -or $rows[0].PreviousReviewId -or
+            !$report.Contains('Probe reason'))) { throw 'Wrong review summary' }
+    }
+    function Check-History($Kind, $Reason) {
+        $row = Import-Csv "$root\findings.csv" -Delimiter ';' | Select-Object -First 1
+        $report = Get-Content "$root\findings.md" -Raw
+        if ($row.Status -ne 'Review' -or $row.ReviewId -or $row.Reason -or $row.ReviewKind -ne $Kind -or
+            $row.ReviewReason -notlike "*$Reason*" -or $row.PreviousReviewId -ne 'probe' -or
+            $row.PreviousDecision -ne 'Accepted' -or $row.PreviousReason -ne 'Probe reason' -or
+            $row.PreviousSite -ne 'src/probe.cpp:1' -or !$report.Contains($Kind) -or
+            !$report.Contains('Probe reason') -or !$report.Contains($Reason)) { throw "Expected $Kind ($Reason)" }
     }
     $rule = [ordered]@{
         Id = 'probe'; Status = 'False positive'; Date = '2026-12-28'; Reason = 'Probe reason'
@@ -45,22 +56,48 @@ try {
     Write-Rule
     Check-Report $lines 'Accepted'
 
-    # A missing second log must reopen only the decision that requires both.
+    # A unique shifted message is only a hint. Multiple destinations are ambiguous.
+    Set-Content "$root\08-ubsan-tests.log" ($lines -replace ':1:2:', ':2:2:')
+    & "$analysis\support\merge-findings.ps1" -AnalysisDir $root -Yes *> $null
+    Check-History 'Moved' 'src/probe.cpp:1'
+    Set-Content "$root\08-ubsan-tests.log" ($lines -replace ':1:2:', ':3:2:')
+    & "$analysis\support\merge-findings.ps1" -AnalysisDir $root -Yes *> $null
+    if (Import-Csv "$root\findings.csv" -Delimiter ';' | Where-Object ReviewKind -ne 'New') { throw 'Ambiguous move' }
+
+    # Missing logs must reopen only the decision that requires them.
     $partial = $rule | ConvertTo-Json | ConvertFrom-Json
     $partial.Id = 'two-logs'
-    $partial.Log = @('08-ubsan-tests.log', '08-ubsan-tools.log')
+    $partial.Log = @('08-ubsan-tests.log', '08-ubsan-tools.log', '08-extra.log')
     $partial.Sites = @{'src/probe.cpp:2' = $rule.Sites['src/probe.cpp:1']}
     Add-Content "$analysis\reviewed-findings.md" @('~~~json', ($partial | ConvertTo-Json), '~~~')
-    Check-Report $lines 'Accepted'
+    Set-Content "$root\08-ubsan-tests.log" $lines
+    & "$analysis\support\merge-findings.ps1" -AnalysisDir $root -Yes *> $null
+    $rows = @(Import-Csv "$root\findings.csv" -Delimiter ';')
+    if ($rows[0].Status -ne 'Accepted' -or $rows[1].ReviewKind -ne 'Incomplete' -or
+        $rows[1].ReviewReason -notlike '*08-ubsan-tools.log*08-extra.log*') { throw 'Wrong missing-log decision' }
+    # Two prior sites with the same diagnostic are insufficient for a move suggestion.
+    $partial.Log = $rule.Log
+    Write-Rule
+    Add-Content "$analysis\reviewed-findings.md" @('~~~json', ($partial | ConvertTo-Json), '~~~')
+    Set-Content "$root\08-ubsan-tests.log" ($lines -replace ':[12]:2:', ':3:2:')
+    & "$analysis\support\merge-findings.ps1" -AnalysisDir $root -Yes *> $null
+    $ambiguous = @(Import-Csv "$root\findings.csv" -Delimiter ';')
+    if ($ambiguous.Count -ne 1 -or $ambiguous[0].ReviewKind -ne 'New' -or
+        $ambiguous[0].PreviousReviewId) { throw 'Ambiguous prior site' }
     Write-Rule
     Check-Report ($lines -replace 'Compiler: test','Compiler: changed') 'Review'
+    Check-History 'Changed' 'Compiler: test'
     Check-Report ($lines -replace 'library test','library changed') 'Review'
     Check-Report ($lines -replace '0xabc with','0xabc changed with') 'Review' ($msg.Replace('0x123','0xabc changed'))
+    Check-History 'Changed' 'Diagnostic'
     Check-Report ($lines -replace 'Working tree: ','Working tree: M src/probe.cpp') 'Review'
     Check-Report ($lines -notmatch '^# End:') 'Review'
+    Check-History 'Incomplete' '08-ubsan-tests.log'
     Check-Report ($lines -replace $rev,('0' * 40)) 'Review'
+    Check-History 'Incomplete' 'Git'
     Set-Content "$root\src\extra.h" '// changed'
     Check-Report $lines 'Review'
+    Check-History 'Changed' 'src/extra.h'
     # A changed dialog UI must not invalidate an independent decision in the same log.
     $independent = $rule | ConvertTo-Json | ConvertFrom-Json
     $independent.Id = 'independent'
@@ -81,6 +118,7 @@ try {
     $changed = git -C $root rev-parse HEAD
     Set-Content $file 'int main() {}'
     Check-Report ($lines -replace $rev,$changed) 'Review'
+    Check-History 'Changed' 'src/probe.cpp'
     Check-Report $lines 'Accepted'
     $rule.Log = @('08-ubsan-tests.log', '08-ubsan-tools.log')
     Write-Rule
@@ -115,6 +153,8 @@ try {
     if (!(Select-String -Quiet -SimpleMatch 'src/probe.cpp:7:8' "$root\findings.md")) { throw 'Caller missing in Markdown' }
     $mixed = Check-Callers ($trace + @($frame.Replace(':4:', ':5:'), $caller, $warning)) 'Review'
     if ($mixed -notmatch 'probe.cpp:5:2') { throw 'New path hidden by earlier occurrence' }
+    $gcc = Import-Csv "$root\findings.csv" -Delimiter ';' | Where-Object Tool -eq GCC
+    if ($gcc.ReviewKind -ne 'Changed' -or $gcc.ReviewReason -notlike '*caller*') { throw 'Missing caller explanation' }
     $null = Check-Callers ($trace + $warning) 'Review'
     $null = Check-Callers @($frame, $warning) 'Review'
     $null = Check-Callers (@('    inlined from unknown location,') + $trace) 'Review'

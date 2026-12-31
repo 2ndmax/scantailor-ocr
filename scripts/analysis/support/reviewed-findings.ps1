@@ -11,14 +11,50 @@ function Test-ReviewRevision($Repo, $Revision) {
     return $LASTEXITCODE -eq 0
 }
 
+# Retain the catalog entry even when its evidence no longer supports automatic acceptance.
+function Get-ReviewEvidence($Rule, $LogDir, $Repo, $Paths, $Cache) {
+    $missing = @($Rule.Log | Where-Object { !$Cache.ContainsKey($_) -and !(Test-Path -LiteralPath (Join-Path $LogDir $_) -PathType Leaf) })
+    if ($missing.Count) { return @{ Incomplete = "Missing logs: $($missing -join ', ')" } }
+    $revisions = @()
+    foreach ($name in $Rule.Log) {
+        if (!$Cache.ContainsKey($name)) {
+            $log = Join-Path $LogDir $name
+            $lines = [IO.File]::ReadAllLines($log)
+            if (!($lines -match '^# End:')) { return @{ Incomplete = "Unfinished log: $name" } }
+            if (!($lines -match '^# Working tree:\s*$')) { return @{ Incomplete = "No clean working tree recorded in $name" } }
+            $commit = @($lines -match '^# Commit: [a-f0-9]{40}$')
+            if ($commit.Count -ne 1) { return @{ Incomplete = "Missing or ambiguous commit in $name" } }
+            $Cache[$name] = @{ Revision = $commit[0].Substring(10); Lines = $lines }
+        }
+        foreach ($required in $Rule.Requires) {
+            if ($Cache[$name].Lines -cnotcontains $required) {
+                return @{ Changed = "Configuration mismatch in $name. Expected $required" }
+            }
+        }
+        $revisions += $Cache[$name].Revision
+    }
+    if (!(Get-Command git -ErrorAction SilentlyContinue) -or !(Test-ReviewRevision $Repo $Rule.Revision)) {
+        return @{ Incomplete = "Git history unavailable for $($Rule.Revision)" }
+    }
+    $working = @(git -C $Repo diff --name-only $Rule.Revision -- @Paths 2>$null)
+    if ($LASTEXITCODE) { return @{ Incomplete = 'Git working tree comparison failed' } }
+    $logged = @()
+    foreach ($revision in ($revisions | Sort-Object -Unique)) {
+        if ($revision -eq $Rule.Revision) { continue }
+        if (!(Test-ReviewRevision $Repo $revision)) { return @{ Incomplete = "Git history unavailable for $revision" } }
+        $logged += @(git -C $Repo diff --name-only $Rule.Revision $revision -- @Paths 2>$null)
+        if ($LASTEXITCODE) { return @{ Incomplete = "Git comparison failed for $revision" } }
+    }
+    return @{ Working = $working; Logged = $logged }
+}
+
 function Get-ReviewIndex([string]$Catalog, [string]$LogDir, [string]$Repo) {
-    $index = @{}
+    $index = @{ Exact = @{}; ByFile = @{} }
     if (!(Test-Path -LiteralPath $Catalog)) { return $index }
-    if (!(Get-Command git -ErrorAction SilentlyContinue)) { return $index }
     $text = [IO.File]::ReadAllText($Catalog)
     $ids = @{}
     $evidence = @{}
-    :rules foreach ($block in [regex]::Matches($text, '(?ms)^~~~json\r?\n(.*?)^~~~\r?$')) {
+    foreach ($block in [regex]::Matches($text, '(?ms)^~~~json\r?\n(.*?)^~~~\r?$')) {
         $rule = $block.Groups[1].Value | ConvertFrom-Json -ErrorAction Stop
         if ($rule.Id -cnotmatch '^[a-z0-9-]+$' -or $ids.ContainsKey($rule.Id) -or
             $rule.Status -cnotin 'False positive', 'Accepted' -or !$rule.Reason -or
@@ -26,26 +62,6 @@ function Get-ReviewIndex([string]$Catalog, [string]$LogDir, [string]$Repo) {
             !$rule.Tool -or !$rule.Check -or !$rule.Requires -or !$rule.Sites -or
             !$rule.Log -or $rule.Log -notmatch '^\d\d-[\w-]+\.log$') { throw "Invalid or duplicate review in $Catalog ($($rule.Id))" }
         $ids[$rule.Id] = $true
-        # A labeled continue can leak earlier pipeline output from a foreach
-        # assignment into the function result. Return only the review index.
-        $revisions = [System.Collections.Generic.List[string]]::new()
-        foreach ($name in $rule.Log) {
-            if (!$evidence.ContainsKey($name)) {
-                $log = Join-Path $LogDir $name
-                if (!(Test-Path -LiteralPath $log)) { continue rules }
-                $lines = [IO.File]::ReadAllLines($log)
-                if (!($lines -match '^# End:') -or !($lines -match '^# Working tree:\s*$')) { continue rules }
-                $commit = @($lines -match '^# Commit: [a-f0-9]{40}$')
-                if ($commit.Count -ne 1) { continue rules }
-                $evidence[$name] = @{ Revision = $commit[0].Substring(10); Lines = $lines }
-            }
-            foreach ($required in $rule.Requires) {
-                if ($evidence[$name].Lines -cnotcontains $required) { continue rules }
-            }
-            $revisions.Add($evidence[$name].Revision)
-        }
-        # Compare both the analyzed revision and today's files. Missing history
-        # (e.g. a shallow checkout) must never turn a new finding into a known one.
         $sites = @($rule.Sites.PSObject.Properties)
         $paths = @($sites | ForEach-Object { $_.Name -replace ':\d+$','' } | Sort-Object -Unique)
         $watch = @($rule.Watch | Where-Object { $_ })
@@ -62,24 +78,41 @@ function Get-ReviewIndex([string]$Catalog, [string]$LogDir, [string]$Repo) {
         }
         $paths += @($watch | Sort-Object -Unique)
         if (!$paths.Count -or ($paths -notlike 'src/*').Count) { throw "Invalid source paths for $($rule.Id)" }
-        if (!(Test-ReviewRevision $Repo $rule.Revision)) { continue }
-        $changed = @(git -C $Repo diff --name-only $rule.Revision -- @paths 2>$null)
-        if ($LASTEXITCODE) { continue }
-        foreach ($revision in ($revisions | Sort-Object -Unique)) {
-            if ($revision -eq $rule.Revision) { continue }
-            if (!(Test-ReviewRevision $Repo $revision)) { continue rules }
-            $changed += @(git -C $Repo diff --name-only $rule.Revision $revision -- @paths 2>$null)
-            if ($LASTEXITCODE) { continue rules }
-        }
-        if (@($changed | Where-Object { $_ -in $watch }).Count) { continue }
+        $proof = Get-ReviewEvidence $rule $LogDir $Repo $paths $evidence
         foreach ($site in $sites) {
             if ($site.Name -notmatch '^(src/.+):\d+$' -or !$site.Value) { throw "Invalid site in $($rule.Id)" }
-            if ($changed -contains $Matches[1]) { continue }
-            $key = "$($rule.Tool)|$($rule.Check)|$($site.Name)"
-            if ($index.ContainsKey($key)) { throw "Overlapping reviews for $key" }
+            $file = $Matches[1]
+            $fileKey = "$($rule.Tool)|$($rule.Check)|$file"
+            $key = "$fileKey|$($site.Name.Split(':')[-1])"
+            if ($index.Exact.ContainsKey($key)) { throw "Overlapping reviews for $key" }
             $messages = @($site.Value | ForEach-Object { "$($rule.Prefix)$_" })
-            $index[$key] = @{ Rule = $rule; Messages = $messages }
+            $entry = @{ Rule = $rule; Messages = $messages; Site = $site.Name; Key = $key }
+            if ($proof.Incomplete) {
+                $entry.Kind = 'Incomplete'
+                $entry.Reason = $proof.Incomplete
+            } else {
+                $changes = @($proof.Changed | Where-Object { $_ })
+                foreach ($path in @($file) + $watch) {
+                    if ($path -in $proof.Working) { $changes += "Working tree differs: $path" }
+                    if ($path -in $proof.Logged) { $changes += "Analyzed revision differs: $path" }
+                }
+                if ($changes.Count) {
+                    $entry.Kind = 'Changed'
+                    $entry.Reason = $changes -join '. '
+                }
+            }
+            $index.Exact[$key] = $entry
+            if (!$index.ByFile.ContainsKey($fileKey)) { $index.ByFile[$fileKey] = @() }
+            $index.ByFile[$fileKey] += $entry
         }
     }
     return $index
+}
+
+function Get-OccurrenceMismatch($Entry, $LogName, $Message, $CallerPath) {
+    if ($Entry.Rule.Log -cnotcontains $LogName) { return "Unexpected log: $LogName" }
+    if ($Entry.Messages -cnotcontains $Message) { return 'Diagnostic text changed' }
+    if (($Entry.Rule.Callers -or $CallerPath) -and $CallerPath -cnotin $Entry.Rule.Callers) {
+        return 'New or incomplete GCC caller path'
+    }
 }
