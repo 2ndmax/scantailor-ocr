@@ -21,6 +21,22 @@
 using namespace dewarping;
 
 namespace output {
+bool isUpToDate(const ImageTransformation& xform,
+                const QPolygonF& contentRectPhys,
+                const PageId& pageId,
+                const Options& options) {
+  const auto& settings = options.settings;
+  const Params params = settings->getParams(pageId);
+  ImageTransformation newXform(xform);
+  newXform.postScaleToDpi(params.outputDpi());
+  const std::unique_ptr<OutputParams> storedOutputParams(settings->getOutputParams(pageId));
+  if (!storedOutputParams) {
+    return false;
+  }
+  const OutputRenderPlan plan(*settings, pageId, params, newXform, contentRectPhys, options.outFileNameGen);
+  return plan.isUpToDate(*storedOutputParams, /*interactive=*/false);
+}
+
 FilterResultPtr process(const TaskStatus& status,
                         const FilterData& data,
                         const QPolygonF& contentRectPhys,

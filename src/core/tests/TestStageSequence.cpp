@@ -3,6 +3,7 @@
 
 #include <ImageFileInfo.h>
 #include <ImageSettings.h>
+#include <PageProcessor.h>
 #include <PageSequence.h>
 #include <PreviewRenderer.h>
 #include <ProjectPages.h>
@@ -802,6 +803,76 @@ BOOST_AUTO_TEST_CASE(test_grouped_spread_selection_failure_and_cancel) {
   BOOST_REQUIRE_EQUAL(statuses.size(), 2u);
   BOOST_CHECK(statuses[0] == StageSequence::PageProgress::FAILED);
   BOOST_CHECK(statuses[1] == StageSequence::PageProgress::SKIPPED);
+}
+
+BOOST_AUTO_TEST_CASE(test_verify_source_header_matches_metadata) {
+  QTemporaryDir dir;
+  BOOST_REQUIRE(dir.isValid());
+  const QString path = dir.filePath(QStringLiteral("page.png"));
+  const ImageFileInfo saved = Tests::saveTextPageScan(path, 300);
+  BOOST_REQUIRE(!saved.imageInfo().empty());
+  const ImageId id(saved.fileInfo().absoluteFilePath());
+  const ImageMetadata expected = saved.imageInfo().front();
+
+  BOOST_CHECK(verifySourceHeaderMatchesMetadata(id, expected));
+  BOOST_CHECK(!verifySourceHeaderMatchesMetadata(ImageId(dir.filePath(QStringLiteral("missing.png"))), expected));
+  BOOST_CHECK(!verifySourceHeaderMatchesMetadata(id, ImageMetadata(QSize(), expected.dpi())));
+  BOOST_CHECK(!verifySourceHeaderMatchesMetadata(id, ImageMetadata(expected.size() + QSize(1, 0), expected.dpi())));
+
+  const QString corrupt = dir.filePath(QStringLiteral("corrupt.png"));
+  BOOST_REQUIRE(Tests::writeFile(corrupt, "not an image"));
+  BOOST_CHECK(!verifySourceHeaderMatchesMetadata(ImageId(corrupt), expected));
+}
+
+BOOST_AUTO_TEST_CASE(test_zero_load_cache_hit_and_partial_dirty_spread) {
+  QTemporaryDir dir;
+  BOOST_REQUIRE(dir.isValid());
+  const QString imgPath = dir.filePath(QStringLiteral("spread.png"));
+  const std::vector<ImageFileInfo> files{Tests::saveTextPageScan(imgPath, 300)};
+  BOOST_REQUIRE(!files.front().imageInfo().empty());
+  const QString outDir = dir.filePath(QStringLiteral("out"));
+  BOOST_REQUIRE(QDir().mkpath(outDir));
+  ProjectProfile profile;
+  profile.defaults.pageSplit.layoutType = page_split::TWO_PAGES;
+  const ProjectSession session = ProjectSession::fromFiles(files, outDir, QString(), profile);
+
+  const auto firstRun = session.stages->processAll(nullptr, session.outFileNameGen, session.stages->outputFilterIdx());
+  BOOST_CHECK(firstRun.failures.empty());
+  BOOST_CHECK(firstRun.output);
+  const PageSequence pages = session.pages->toPageSequence(PAGE_VIEW);
+  BOOST_REQUIRE_EQUAL(pages.numPages(), 2);
+  const QString leftOut = session.outFileNameGen.filePathFor(pages.pageAt(0).id());
+  const QString rightOut = session.outFileNameGen.filePathFor(pages.pageAt(1).id());
+  const QDateTime leftMtime = QFileInfo(leftOut).lastModified();
+  const QDateTime rightMtime = QFileInfo(rightOut).lastModified();
+  BOOST_REQUIRE(QFileInfo::exists(leftOut) && QFileInfo::exists(rightOut));
+
+  // Cross the 1-second timestamp boundary so an unnecessary rewrite would be visible.
+  while (QDateTime::currentSecsSinceEpoch() <= std::max(leftMtime.toSecsSinceEpoch(), rightMtime.toSecsSinceEpoch())) {
+    QThread::msleep(50);
+  }
+
+  // Warm re-run: both outputs stay untouched.
+  const auto warmRun = session.stages->processAll(nullptr, session.outFileNameGen, session.stages->outputFilterIdx());
+  BOOST_CHECK(warmRun.failures.empty());
+  BOOST_CHECK(warmRun.output);
+  BOOST_CHECK(QFileInfo(leftOut).lastModified() == leftMtime);
+  BOOST_CHECK(QFileInfo(rightOut).lastModified() == rightMtime);
+
+  // Partial dirty spread: delete only RIGHT_PAGE output; LEFT_PAGE must remain untouched.
+  BOOST_REQUIRE(QFile::remove(rightOut));
+  const auto partialRun
+      = session.stages->processAll(nullptr, session.outFileNameGen, session.stages->outputFilterIdx());
+  BOOST_CHECK(partialRun.failures.empty());
+  BOOST_CHECK(partialRun.output);
+  BOOST_CHECK(QFileInfo(leftOut).lastModified() == leftMtime);
+  BOOST_CHECK(QFileInfo::exists(rightOut));
+
+  // Corrupt source file: header check rejects cache hit and reports LOAD_FAILED.
+  BOOST_REQUIRE(Tests::writeFile(imgPath, "corrupt"));
+  const auto brokenRun = session.stages->processAll(nullptr, session.outFileNameGen, session.stages->outputFilterIdx());
+  BOOST_REQUIRE_EQUAL(brokenRun.failures.size(), 1u);
+  BOOST_CHECK(brokenRun.failures[0].kind == StageSequence::PageFailure::LOAD_FAILED);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

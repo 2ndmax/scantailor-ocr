@@ -410,21 +410,21 @@ class ImageGroupTask : public BackgroundTask {
   FilterResultPtr operator()() override {
     const ImageGroup& group = m_state.groups[static_cast<size_t>(m_groupIndex)];
     const PageInfo& firstPage = m_state.pages[static_cast<size_t>(group.pageIndices.front())];
-    const LoadFileTask::LoadedImage loaded = LoadFileTask::loadImage(
-        *this, group.imageId, firstPage.metadata(), m_state.projectPages.get(), m_state.thumbnailCache.get());
-    if (loaded.image.isNull() && !loaded.error) {
-      return nullptr;
-    }
-    if (loaded.error) {
-      m_state.events.push(
-          PageDoneEvent{m_groupIndex, group.pageIndices.front(), {loaded.error, nullptr, false}, false});
-      for (size_t i = 1; i < group.pageIndices.size(); ++i) {
-        m_state.events.push(PageDoneEvent{m_groupIndex, group.pageIndices[i], {}, true});
-      }
-      return nullptr;
-    }
+    const bool headerOk = verifySourceHeaderMatchesMetadata(group.imageId, firstPage.metadata());
 
-    const FilterData baseData(loaded.image);
+    std::optional<FilterData> baseData;
+    const auto ensureLoaded = [&]() -> LoadFileTask::LoadedImage {
+      if (baseData) {
+        return {baseData->origImage(), nullptr};
+      }
+      const LoadFileTask::LoadedImage loaded = LoadFileTask::loadImage(
+          *this, group.imageId, firstPage.metadata(), m_state.projectPages.get(), m_state.thumbnailCache.get());
+      if (!loaded.image.isNull() && !loaded.error) {
+        baseData.emplace(loaded.image);
+      }
+      return loaded;
+    };
+
     for (size_t i = 0; i < group.pageIndices.size(); ++i) {
       if (isCancelled() || m_state.executor.stopping()) {
         break;
@@ -434,13 +434,50 @@ class ImageGroupTask : public BackgroundTask {
       const PageJob job = m_state.stages.buildPageJob(page, m_state.lastFilterIdx, m_state.thumbnailCache,
                                                       m_state.outFileNameGen, m_state.projectPages, true, false);
       WorkerThreadPool::Outcome outcome;
-      try {
-        outcome.result = LoadFileTask::runWithErrorHandling(
-            group.imageId, [&] { return processPage(*this, job, FilterData(baseData)); });
-      } catch (const std::bad_alloc&) {
-        outcome.outOfMemory = true;
-      } catch (...) {
-        outcome.exception = std::current_exception();
+      bool usedCache = false;
+      if (headerOk && !baseData) {
+        try {
+          std::optional<FilterResultPtr> cached;
+          outcome.result = LoadFileTask::runWithErrorHandling(group.imageId, [&]() -> FilterResultPtr {
+            cached = tryProcessPageCached(*this, job);
+            return nullptr;
+          });
+          if (outcome.result) {
+            usedCache = true;
+          } else if (isCancelled() || m_state.executor.stopping()) {
+            break;
+          } else if (cached) {
+            outcome.result = *cached;
+            usedCache = true;
+          }
+        } catch (const std::bad_alloc&) {
+          outcome.outOfMemory = true;
+          usedCache = true;
+        } catch (...) {
+          outcome.exception = std::current_exception();
+          usedCache = true;
+        }
+      }
+      if (!usedCache) {
+        const LoadFileTask::LoadedImage loaded = ensureLoaded();
+        if (loaded.image.isNull() && !loaded.error) {
+          break;
+        }
+        if (loaded.error) {
+          m_state.events.push(PageDoneEvent{m_groupIndex, pageIndex, {loaded.error, nullptr, false}, false});
+          for (size_t j = i + 1; j < group.pageIndices.size(); ++j) {
+            m_state.events.push(PageDoneEvent{m_groupIndex, group.pageIndices[j], {}, true});
+          }
+          break;
+        }
+        try {
+          outcome.result = LoadFileTask::runWithErrorHandling(
+              group.imageId, [&] { return processPage(*this, job, FilterData(*baseData)); });
+        } catch (const std::bad_alloc&) {
+          outcome.outOfMemory = true;
+        } catch (...) {
+          outcome.exception = std::current_exception();
+        }
       }
       QStringList reasons;
       LoadFileTask::Failure failure = LoadFileTask::Failure::LOAD;
@@ -684,34 +721,68 @@ class FusedAnalysisTask : public BackgroundTask {
   FilterResultPtr operator()() override {
     const PageInfo& image = m_state.images[static_cast<size_t>(m_imageIndex)];
     const ImageId imageId = image.imageId();
-    const LoadFileTask::LoadedImage loaded = LoadFileTask::loadImage(
-        *this, imageId, image.metadata(), m_state.projectPages.get(), m_state.thumbnailCache.get());
-    if (loaded.image.isNull() && !loaded.error) {
-      return nullptr;
-    }
-    if (loaded.error) {
-      return loaded.error;
-    }
+    const bool headerOk = verifySourceHeaderMatchesMetadata(imageId, image.metadata());
 
-    const FilterData baseData(loaded.image);
+    std::optional<FilterData> baseData;
+    const auto ensureLoaded = [&]() -> LoadFileTask::LoadedImage {
+      if (baseData) {
+        return {baseData->origImage(), nullptr};
+      }
+      const LoadFileTask::LoadedImage loaded = LoadFileTask::loadImage(
+          *this, imageId, image.metadata(), m_state.projectPages.get(), m_state.thumbnailCache.get());
+      if (!loaded.image.isNull() && !loaded.error) {
+        baseData.emplace(loaded.image);
+      }
+      return loaded;
+    };
+
+    const PageJob splitJob
+        = m_state.stages.buildPageJob(image, StageSequence::pageSplitFilterIdx(), m_state.thumbnailCache,
+                                      m_state.outFileNameGen, m_state.projectPages, true, false);
     page_split::PageLayout splitLayout;
     std::optional<ImageTransformation> orientedXform;
     ImageSettings::PageParams fixOrientParams;
-    const FilterResultPtr splitResult = LoadFileTask::runWithErrorHandling(imageId, [&]() -> FilterResultPtr {
-      const PageJob splitJob
-          = m_state.stages.buildPageJob(image, StageSequence::pageSplitFilterIdx(), m_state.thumbnailCache,
-                                        m_state.outFileNameGen, m_state.projectPages, true, false);
-      FilterData splitData(baseData);
-      fix_orientation::process(*this, splitData, image.id(), splitJob.fixOrientationSettings,
-                               splitJob.fixOrientationImageSettings, splitJob.targetFilter, StepMode::CONTINUE);
-      orientedXform = splitData.xform();
-      fixOrientParams = ImageSettings::PageParams(splitData.bwThreshold(), splitData.isBlackOnWhite());
-      const page_split::StepResult split
-          = page_split::process(*this, splitData, image, splitJob.pageSplitSettings, splitJob.pageSplitPages,
-                                splitJob.targetFilter, StepMode::BATCH_END, false);
-      splitLayout = split.layout;
-      return split.result;
-    });
+    FilterResultPtr splitResult;
+    if (headerOk) {
+      std::optional<CachedSplitResult> cachedSplit;
+      const FilterResultPtr error = LoadFileTask::runWithErrorHandling(imageId, [&]() -> FilterResultPtr {
+        cachedSplit = tryProcessSplitCached(*this, splitJob);
+        return nullptr;
+      });
+      if (error) {
+        return error;
+      }
+      if (isCancelled() || m_state.executor.stopping()) {
+        return nullptr;
+      }
+      if (cachedSplit) {
+        splitResult = cachedSplit->result;
+        splitLayout = cachedSplit->layout;
+        orientedXform = cachedSplit->orientedXform;
+        fixOrientParams = cachedSplit->fixOrientParams;
+      }
+    }
+    if (!splitResult) {
+      const LoadFileTask::LoadedImage loaded = ensureLoaded();
+      if (loaded.image.isNull() && !loaded.error) {
+        return nullptr;
+      }
+      if (loaded.error) {
+        return loaded.error;
+      }
+      splitResult = LoadFileTask::runWithErrorHandling(imageId, [&]() -> FilterResultPtr {
+        FilterData splitData(*baseData);
+        fix_orientation::process(*this, splitData, image.id(), splitJob.fixOrientationSettings,
+                                 splitJob.fixOrientationImageSettings, splitJob.targetFilter, StepMode::CONTINUE);
+        orientedXform = splitData.xform();
+        fixOrientParams = ImageSettings::PageParams(splitData.bwThreshold(), splitData.isBlackOnWhite());
+        const page_split::StepResult split
+            = page_split::process(*this, splitData, image, splitJob.pageSplitSettings, splitJob.pageSplitPages,
+                                  splitJob.targetFilter, StepMode::BATCH_END, false);
+        splitLayout = split.layout;
+        return split.result;
+      });
+    }
 
     QStringList reasons;
     LoadFileTask::Failure failure = LoadFileTask::Failure::LOAD;
@@ -747,16 +818,50 @@ class FusedAnalysisTask : public BackgroundTask {
                                                          m_state.outFileNameGen, m_state.projectPages, true, false);
       ImageTransformation subXform(*orientedXform);
       page_split::Utils::applyPageSplit(subXform, splitLayout, subPage.id().subPage());
-      FilterData subData(baseData, subXform);
-      subData.updateImageParams(fixOrientParams);
       WorkerThreadPool::Outcome subOutcome;
-      try {
-        subOutcome.result = LoadFileTask::runWithErrorHandling(
-            imageId, [&] { return processFromDeskew(*this, subJob, std::move(subData)); });
-      } catch (const std::bad_alloc&) {
-        subOutcome.outOfMemory = true;
-      } catch (...) {
-        subOutcome.exception = std::current_exception();
+      bool usedCache = false;
+      if (headerOk && !baseData) {
+        try {
+          std::optional<FilterResultPtr> cached;
+          subOutcome.result = LoadFileTask::runWithErrorHandling(imageId, [&]() -> FilterResultPtr {
+            cached = tryProcessFromDeskewCached(*this, subJob, subXform);
+            return nullptr;
+          });
+          if (subOutcome.result) {
+            usedCache = true;
+          } else if (isCancelled() || m_state.executor.stopping()) {
+            break;
+          } else if (cached) {
+            subOutcome.result = *cached;
+            usedCache = true;
+          }
+        } catch (const std::bad_alloc&) {
+          subOutcome.outOfMemory = true;
+          usedCache = true;
+        } catch (...) {
+          subOutcome.exception = std::current_exception();
+          usedCache = true;
+        }
+      }
+      if (!usedCache) {
+        const LoadFileTask::LoadedImage loaded = ensureLoaded();
+        if (loaded.image.isNull() && !loaded.error) {
+          break;
+        }
+        if (loaded.error) {
+          subOutcome.result = loaded.error;
+        } else {
+          FilterData subData(*baseData, subXform);
+          subData.updateImageParams(fixOrientParams);
+          try {
+            subOutcome.result = LoadFileTask::runWithErrorHandling(
+                imageId, [&] { return processFromDeskew(*this, subJob, std::move(subData)); });
+          } catch (const std::bad_alloc&) {
+            subOutcome.outOfMemory = true;
+          } catch (...) {
+            subOutcome.exception = std::current_exception();
+          }
+        }
       }
       const bool subFailed = LoadFileTask::isFailure(subOutcome.result, &reasons, &failure);
       const bool subAbort = subOutcome.outOfMemory || static_cast<bool>(subOutcome.exception);

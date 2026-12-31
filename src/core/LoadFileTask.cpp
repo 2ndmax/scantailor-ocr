@@ -106,6 +106,22 @@ FilterResultPtr LoadFileTask::runWithErrorHandling(const ImageId& imageId, const
 
 FilterResultPtr LoadFileTask::operator()() {
   const ImageId imageId = m_job.page.imageId();
+  if (m_job.batch && verifySourceHeaderMatchesMetadata(imageId, m_job.page.metadata())) {
+    std::optional<FilterResultPtr> cached;
+    const FilterResultPtr error = runWithErrorHandling(imageId, [&]() -> FilterResultPtr {
+      cached = tryProcessPageCached(*this, m_job);
+      return nullptr;
+    });
+    if (error) {
+      return error;
+    }
+    if (isCancelled()) {
+      return nullptr;
+    }
+    if (cached) {
+      return *cached;
+    }
+  }
   LoadedImage loaded
       = loadImage(*this, imageId, m_job.page.metadata(), m_job.loadPages.get(), m_job.thumbnailCache.get());
   if (loaded.error || loaded.image.isNull()) {

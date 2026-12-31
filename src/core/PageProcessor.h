@@ -8,14 +8,18 @@
 #include <optional>
 
 #include "FilterResult.h"
+#include "ImageSettings.h"
+#include "ImageTransformation.h"
 #include "PageInfo.h"
 #include "filters/deskew/Task.h"
 #include "filters/output/Task.h"
+#include "filters/page_split/PageLayout.h"
 #include "filters/select_content/DetectionOptions.h"
 
 class AbstractFilter;
 class FilterData;
-class ImageSettings;
+class ImageId;
+class ImageMetadata;
 class ProjectPages;
 class TaskStatus;
 class ThumbnailPixmapCache;
@@ -65,5 +69,29 @@ FilterResultPtr processPage(const TaskStatus& status, const PageJob& job, Filter
 
 /** Runs the per-page steps after Split Pages (Deskew through Output) on an already-split FilterData. */
 FilterResultPtr processFromDeskew(const TaskStatus& status, const PageJob& job, FilterData data);
+
+/**
+ * Checks whether \p imageId's file header can be read and matches \p expected dimensions.
+ * Suppresses error capture so callers can safely fall back to full decoding for error reporting.
+ */
+bool verifySourceHeaderMatchesMetadata(const ImageId& imageId, const ImageMetadata& expected);
+
+struct CachedSplitResult {
+  FilterResultPtr result;
+  page_split::PageLayout layout;
+  ImageTransformation orientedXform;
+  ImageSettings::PageParams fixOrientParams;
+};
+
+/** Evaluates Orientation + Split Pages for a batch job from stored params without decoding pixels. */
+std::optional<CachedSplitResult> tryProcessSplitCached(const TaskStatus& status, const PageJob& job);
+
+/** Evaluates Deskew through \c job.lastFilterIdx for a batch job from stored params without decoding pixels. */
+std::optional<FilterResultPtr> tryProcessFromDeskewCached(const TaskStatus& status,
+                                                          const PageJob& job,
+                                                          ImageTransformation xform);
+
+/** Evaluates the entire batch job up to \c job.lastFilterIdx from stored params without decoding pixels. */
+std::optional<FilterResultPtr> tryProcessPageCached(const TaskStatus& status, const PageJob& job);
 
 #endif  // SCANTAILOR_CORE_PAGEPROCESSOR_H_

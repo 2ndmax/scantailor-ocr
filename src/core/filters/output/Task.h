@@ -13,6 +13,7 @@
 
 class AbstractFilter;
 class FilterData;
+class ImageTransformation;
 class PageId;
 class QPolygonF;
 class TaskStatus;
@@ -29,6 +30,12 @@ struct Options {
   ProcessingOptions processingOptions;
   std::shared_ptr<OutputImageCache> imageCache;
 };
+
+/** Returns whether stored output files for \p pageId already match current batch parameters. */
+bool isUpToDate(const ImageTransformation& xform,
+                const QPolygonF& contentRectPhys,
+                const PageId& pageId,
+                const Options& options);
 
 FilterResultPtr process(const TaskStatus& status,
                         const FilterData& data,
