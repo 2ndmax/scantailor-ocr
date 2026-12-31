@@ -47,6 +47,7 @@ set(sources
     TestProjectSession.cpp
     TestPathNames.cpp
     TestExportFormats.cpp
+    TestExportPipeline.cpp
     TestExportOnly.cpp
     TestExportQuality.cpp
     TestExportStatus.cpp

@@ -28,10 +28,12 @@ QString describeFileFailure(const QString& format, const QString& filePath, cons
   return text;
 }
 
-/** The message for the exception being handled, as the user sees it. Call only in a catch block. */
-QString currentExceptionMessage() {
+QString exceptionMessage(const std::exception_ptr& exception) {
+  if (!exception) {
+    return ExportJob::tr("Unknown error.");
+  }
   try {
-    throw;
+    std::rethrow_exception(exception);
   } catch (const std::bad_alloc&) {
     return ExportJob::tr("Out of memory.");
   } catch (const std::exception& e) {
@@ -39,6 +41,11 @@ QString currentExceptionMessage() {
   } catch (...) {
     return ExportJob::tr("Unknown error.");
   }
+}
+
+/** The message for the exception being handled, as the user sees it. Call only in a catch block. */
+QString currentExceptionMessage() {
+  return exceptionMessage(std::current_exception());
 }
 
 struct PreparedItem {
@@ -117,19 +124,27 @@ PreparedItem prepareSingleItem(const PreparePipeline& pipeline,
 }
 
 void runWorker(std::stop_token stopToken, PreparePipeline* pipeline) {
-  // The pages prepared side by side share the threads of the image filters and decoders.
-  const ThreadBudget::TaskScope taskScope;
-  // Each thread has its own recognizer, created when it prepares its first page.
-  std::unique_ptr<OcrEngine> ocrEngine;
-  QString ocrInitError;
+  try {
+    // The pages prepared side by side share the threads of the image filters and decoders.
+    const ThreadBudget::TaskScope taskScope;
+    // Each thread has its own recognizer, created when it prepares its first page.
+    std::unique_ptr<OcrEngine> ocrEngine;
+    QString ocrInitError;
 
-  int index = 0;
-  while (pipeline->claimNextPage(stopToken, &index)) {
-    if (stopToken.stop_requested()) {
-      break;
+    int index = 0;
+    while (pipeline->claimNextPage(stopToken, &index)) {
+      if (stopToken.stop_requested()) {
+        break;
+      }
+      PreparedItem item = prepareSingleItem(*pipeline, index, &ocrEngine, &ocrInitError);
+      if (!pipeline->publishPrepared(index, std::move(item))) {
+        break;
+      }
     }
-    PreparedItem item = prepareSingleItem(*pipeline, index, &ocrEngine, &ocrInitError);
-    pipeline->publishPrepared(index, std::move(item));
+  } catch (const std::bad_alloc&) {
+    pipeline->recordPublishFailure(true);
+  } catch (...) {
+    pipeline->recordPublishFailure(false, std::current_exception());
   }
 }
 
@@ -355,7 +370,14 @@ void ExportJob::run() {
 
       while (ok && (pipeline.nextToWrite < pageCount)) {
         PreparedItem item;
-        if (!pipeline.takeNextPrepared(&item, &m_cancelled)) {
+        bool publishFailed = false;
+        if (!pipeline.takeNextPrepared(&item, &m_cancelled, &publishFailed)) {
+          if (publishFailed) {
+            const auto failure = pipeline.publishFailure();
+            m_errors.push_back(failure.outOfMemory ? ExportJob::tr("Out of memory.")
+                                                   : exceptionMessage(failure.exception));
+            ok = false;
+          }
           break;
         }
         const QString pageFileName = QFileInfo(m_pages[pipeline.nextToWrite - 1].mainFile()).fileName();

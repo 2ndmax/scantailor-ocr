@@ -9,6 +9,7 @@
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
+#include <exception>
 #include <map>
 #include <mutex>
 #include <stop_token>
@@ -25,9 +26,19 @@ inline bool hasCancelRequest(const std::atomic<bool>& internalCancel, const std:
  *
  * Workers prepare pages in parallel while the consumer takes them sequentially by index.
  * Memory is bounded both by page count (maxAhead) and total prepared bytes (maxPreparedBytes).
+ *
+ * Publication failures (such as std::bad_alloc inserting into the prepared map) are captured
+ * without allocating a replacement item in the same container, and wake all waiting workers
+ * and the consumer so shutdown proceeds cleanly without hanging or calling std::terminate().
  */
 template <typename Item>
 struct PreparePipeline {
+  struct PublishFailure {
+    bool failed = false;
+    bool outOfMemory = false;
+    std::exception_ptr exception;
+  };
+
   const std::atomic<bool>& internalCancel;
   const std::atomic<bool>* externalCancel;
   const int pageCount;
@@ -40,6 +51,9 @@ struct PreparePipeline {
   qint64 preparedBytes = 0;
   int nextToPrepare = 0;
   int nextToWrite = 0;
+  bool publishFailed = false;
+  bool publishOutOfMemory = false;
+  std::exception_ptr publishException;
 
   PreparePipeline(const std::atomic<bool>& internalCancelIn,
                   const std::atomic<bool>* externalCancelIn,
@@ -55,8 +69,27 @@ struct PreparePipeline {
   bool isCancelRequested() const { return hasCancelRequest(internalCancel, externalCancel); }
 
   bool canWakeWorkerLocked() const {
-    return (nextToPrepare < std::min(pageCount, nextToWrite + maxAhead))
-           && ((preparedBytes < maxPreparedBytes) || prepared.empty());
+    return publishFailed
+           || ((nextToPrepare < std::min(pageCount, nextToWrite + maxAhead))
+               && ((preparedBytes < maxPreparedBytes) || prepared.empty()));
+  }
+
+  void recordPublishFailure(const bool outOfMemory, std::exception_ptr ex = nullptr) {
+    {
+      std::lock_guard<std::mutex> lock(mutex);
+      publishFailed = true;
+      if (outOfMemory) {
+        publishOutOfMemory = true;
+      } else if (!publishException) {
+        publishException = std::move(ex);
+      }
+    }
+    condition.notify_all();
+  }
+
+  PublishFailure publishFailure() {
+    std::lock_guard<std::mutex> lock(mutex);
+    return PublishFailure{publishFailed, publishOutOfMemory, publishException};
   }
 
   bool claimNextPage(const std::stop_token& stopToken, int* index) {
@@ -66,7 +99,7 @@ struct PreparePipeline {
     if (!condition.wait(lock, stopToken, [this] { return canWakeWorkerLocked(); })) {
       return false;
     }
-    if (nextToPrepare >= pageCount) {
+    if (publishFailed || (nextToPrepare >= pageCount)) {
       return false;
     }
     *index = nextToPrepare++;
@@ -74,29 +107,55 @@ struct PreparePipeline {
   }
 
   template <typename InsertFn>
-  void publishPreparedWith(const int index, Item item, InsertFn&& insertFn) {
-    {
+  bool publishPreparedWith(const int index, Item item, InsertFn&& insertFn) {
+    const qint64 itemBytes = item.bytes();
+    try {
       std::lock_guard<std::mutex> lock(mutex);
-      preparedBytes += item.bytes();
-      insertFn(prepared, index, std::move(item));
+      if (publishFailed) {
+        return false;
+      }
+      // Update preparedBytes only after insertion succeeds so failed inserts keep accounting exact.
+      const qint64 delta = insertFn(prepared, index, std::move(item), itemBytes);
+      preparedBytes += delta;
+    } catch (const std::bad_alloc&) {
+      recordPublishFailure(true);
+      return false;
+    } catch (...) {
+      recordPublishFailure(false, std::current_exception());
+      return false;
     }
     condition.notify_all();
+    return true;
   }
 
-  void publishPrepared(const int index, Item item) {
-    publishPreparedWith(index, std::move(item),
-                        [](std::map<int, Item>& map, const int idx, Item value) { map[idx] = std::move(value); });
+  bool publishPrepared(const int index, Item item) {
+    return publishPreparedWith(index, std::move(item),
+                               [](std::map<int, Item>& map, const int idx, Item value, const qint64 valueBytes) {
+                                 auto [it, inserted] = map.try_emplace(idx, std::move(value));
+                                 if (inserted) {
+                                   return valueBytes;
+                                 }
+                                 const qint64 oldBytes = it->second.bytes();
+                                 it->second = std::move(value);
+                                 return valueBytes - oldBytes;
+                               });
   }
 
-  bool takeNextPrepared(Item* item, bool* cancelled) {
+  bool takeNextPrepared(Item* item, bool* cancelled, bool* failed = nullptr) {
     {
       std::unique_lock<std::mutex> lock(mutex);
-      // Wake up regularly to notice a cancellation request.
-      while (!isCancelRequested() && (prepared.find(nextToWrite) == prepared.end())) {
+      // Wake up regularly to notice a cancellation request, or immediately on publish failure.
+      while (!isCancelRequested() && !publishFailed && (prepared.find(nextToWrite) == prepared.end())) {
         condition.wait_for(lock, std::chrono::milliseconds(100));
       }
       if (isCancelRequested()) {
         *cancelled = true;
+        return false;
+      }
+      if (publishFailed) {
+        if (failed != nullptr) {
+          *failed = true;
+        }
         return false;
       }
       auto it = prepared.find(nextToWrite);
