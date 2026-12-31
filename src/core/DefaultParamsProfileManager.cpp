@@ -80,6 +80,15 @@ QString DefaultParamsProfileManager::canonicalBuiltinProfileName(const QString& 
   return QString();
 }
 
+std::vector<QString> DefaultParamsProfileManager::builtinProfileNames() {
+  std::vector<QString> names;
+  names.reserve(std::size(BUILTIN_PROFILES));
+  for (const BuiltinProfileSpec& spec : BUILTIN_PROFILES) {
+    names.emplace_back(QLatin1String(spec.name));
+  }
+  return names;
+}
+
 std::list<QString> DefaultParamsProfileManager::getProfileList() const {
   std::list<QString> profileList;
   if (m_path.isEmpty()) {

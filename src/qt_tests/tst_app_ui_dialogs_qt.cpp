@@ -747,3 +747,55 @@ void TestAppUiQt::testDefaultParamsDialogPreservesUneditedDespeckleLevel() {
     QCOMPARE(reloaded->defaults.outputOptions.despeckleLevel, 10.0);
   }
 }
+
+void TestAppUiQt::testDefaultParamsDialogRejectsReservedSourceProfileName() {
+  DefaultParamsProfileManager mgr;
+  const QString previous = DefaultParamsProvider::getInstance().getProfileName();
+  const auto cleanup = qScopeGuard([&] {
+    mgr.deleteProfile(QStringLiteral("Source"));
+    mgr.deleteProfile(QStringLiteral("source"));
+    auto restored = (previous == QLatin1String("Minimal"))   ? mgr.createMinimalProfile()
+                    : (previous == QLatin1String("Default")) ? mgr.createDefaultProfile()
+                                                             : mgr.readProfile(previous);
+    if (restored) {
+      DefaultParamsProvider::getInstance().setProfile(std::move(restored), previous);
+    } else {
+      DefaultParamsProvider::getInstance().setProfile(mgr.createDefaultProfile(), QStringLiteral("Default"));
+    }
+    ApplicationSettings::getInstance().set(ApplicationSettings::CurrentProfile,
+                                           previous.isEmpty() ? QStringLiteral("Default") : previous);
+  });
+
+  // Clean slate for the test-mode profile directory only.
+  mgr.deleteProfile(QStringLiteral("Source"));
+  mgr.deleteProfile(QStringLiteral("source"));
+
+  for (const QString& attempt : {QStringLiteral("Source"), QStringLiteral("source")}) {
+    DefaultParamsDialog dialog;
+    auto* profileCB = dialog.findChild<QComboBox*>(QStringLiteral("profileCB"));
+    auto* saveBtn = dialog.findChild<QPushButton*>(QStringLiteral("profileSaveButton"));
+    QVERIFY(profileCB && saveBtn);
+
+    const int defaultIdx = profileCB->findData(QStringLiteral("Default"));
+    const int customIdx = profileCB->findData(QStringLiteral("Custom"));
+    QVERIFY(defaultIdx >= 0 && customIdx >= 0);
+    profileCB->setCurrentIndex(defaultIdx);
+    profileCB->setCurrentIndex(customIdx);
+    profileCB->setEditText(attempt);
+
+    bool conflictShown = false;
+    QTimer::singleShot(0, &dialog, [&conflictShown] {
+      if (auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget())) {
+        conflictShown = box->text().contains(QStringLiteral("default profile name"));
+        box->accept();
+      }
+    });
+
+    saveBtn->click();
+    dialog.reject();
+
+    QVERIFY2(conflictShown, qPrintable(QStringLiteral("Expected conflict dialog for '%1'").arg(attempt)));
+    QVERIFY2(mgr.readProfile(attempt) == nullptr,
+             qPrintable(QStringLiteral("Profile '%1' should not have been created").arg(attempt)));
+  }
+}

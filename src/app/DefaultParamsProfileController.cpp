@@ -101,8 +101,9 @@ DefaultParamsProfileController::DefaultParamsProfileController(Host host, QObjec
 void DefaultParamsProfileController::initialize() {
   m_host.readOnlyProfileHint->setStyleSheet(readOnlyHintStyle(false));
 
-  m_reservedProfileNames.insert("Default");
-  m_reservedProfileNames.insert("Minimal");
+  for (const QString& builtinName : DefaultParamsProfileManager::builtinProfileNames()) {
+    m_reservedProfileNames.insert(builtinName);
+  }
   m_reservedProfileNames.insert("Custom");
 
   m_host.profileCB->addItem(tr("Default"), "Default");

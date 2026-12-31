@@ -40,6 +40,8 @@ class DefaultParamsProfileManager {
 
   static QString canonicalBuiltinProfileName(const QString& name);
 
+  static std::vector<QString> builtinProfileNames();
+
   std::list<QString> getProfileList() const;
 
   std::vector<ProfileEntry> listAvailableProfiles() const;
