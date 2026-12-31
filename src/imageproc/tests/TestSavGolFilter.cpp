@@ -364,7 +364,7 @@ BOOST_AUTO_TEST_CASE(test_dpi_preserved_and_kernel_validated) {
   BOOST_CHECK_THROW(kernel.recalcForOrigin(QPoint(5, 4)), std::invalid_argument);
 
   // Rank-deficient 3x3 window with horizontal degree 3 (only 3 distinct x coordinates for 4 x-terms).
-  BOOST_CHECK_THROW(SavGolKernel(QSize(3, 3), QPoint(1, 1), 3, 0), std::runtime_error);
+  BOOST_CHECK_THROW(SavGolKernel(QSize(3, 3), QPoint(1, 1), 3, 0), std::invalid_argument);
 }
 
 BOOST_AUTO_TEST_CASE(test_large_and_odd_multithread_matches_serial_reference) {
@@ -608,6 +608,49 @@ BOOST_AUTO_TEST_CASE(test_extreme_degree_overflow_rejected) {
     BOOST_CHECK_THROW(savGolFilter(smallImg, QSize(5, 5), tc.horDegree, tc.vertDegree), std::invalid_argument);
     BOOST_CHECK_THROW(SavGolKernel(QSize(5, 5), QPoint(2, 2), tc.horDegree, tc.vertDegree), std::invalid_argument);
   }
+}
+
+BOOST_AUTO_TEST_CASE(test_asymmetric_degree_bounds) {
+  const QImage img = makeDeterministicGray(12, 12, 0x5A76A51Du);
+  const QImage tinyImg = makeDeterministicGray(1, 1, 0x00010001u);
+
+  const struct {
+    int kw;
+    int kh;
+    int horDegree;
+    int vertDegree;
+  } invalidCases[] = {
+      {1, 5, 1, 0}, {5, 1, 0, 1}, {2, 5, 2, 0}, {5, 2, 0, 2}, {3, 3, 3, 0}, {3, 3, 0, 3}, {2, 6, 2, 1}, {6, 2, 1, 2},
+  };
+  for (const auto& tc : invalidCases) {
+    const QSize win(tc.kw, tc.kh);
+    BOOST_TEST_INFO_SCOPE("invalid window " << tc.kw << "x" << tc.kh << ", degrees " << tc.horDegree << "/"
+                                            << tc.vertDegree);
+    BOOST_CHECK_THROW(savGolFilter(img, win, tc.horDegree, tc.vertDegree), std::invalid_argument);
+    BOOST_CHECK_THROW(savGolFilter(tinyImg, win, tc.horDegree, tc.vertDegree), std::invalid_argument);
+    BOOST_CHECK_THROW(SavGolKernel(win, QPoint(0, 0), tc.horDegree, tc.vertDegree), std::invalid_argument);
+  }
+
+  // Boundary valid configurations where each degree reaches size - 1 on its axis.
+  const struct {
+    int kw;
+    int kh;
+    int horDegree;
+    int vertDegree;
+  } validCases[] = {
+      {1, 5, 0, 4}, {5, 1, 4, 0}, {2, 4, 1, 3}, {4, 2, 3, 1}, {1, 1, 0, 0},
+  };
+  for (const auto& tc : validCases) {
+    const QSize win(tc.kw, tc.kh);
+    BOOST_TEST_INFO_SCOPE("valid window " << tc.kw << "x" << tc.kh << ", degrees " << tc.horDegree << "/"
+                                          << tc.vertDegree);
+    const QImage ref = referenceSavGolFilterSerial(img, win, tc.horDegree, tc.vertDegree);
+    const QImage out = savGolFilter(img, win, tc.horDegree, tc.vertDegree);
+    requireGrayImagesIdentical(ref, out);
+  }
+
+  // Valid configuration on an image smaller than the window still returns the grayscale input unchanged.
+  requireGrayImagesIdentical(tinyImg, savGolFilter(tinyImg, QSize(1, 5), 0, 4));
 }
 
 BOOST_AUTO_TEST_SUITE_END()

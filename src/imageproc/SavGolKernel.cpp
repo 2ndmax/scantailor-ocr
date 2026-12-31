@@ -11,19 +11,31 @@
 #include <cmath>
 #include <cstdint>
 #include <stdexcept>
+#include <string>
 
 namespace imageproc {
 namespace sav_gol_detail {
 int64_t calcNumTerms(const int horDegree, const int vertDegree) {
   return (static_cast<int64_t>(horDegree) + 1) * (static_cast<int64_t>(vertDegree) + 1);
 }
+
+void validateWindowAndDegrees(const QSize& size, const int horDegree, const int vertDegree, const char* caller) {
+  const std::string prefix = std::string(caller) + ": ";
+  if (size.isEmpty()) {
+    throw std::invalid_argument(prefix + "invalid window size");
+  }
+  if ((horDegree < 0) || (vertDegree < 0)) {
+    throw std::invalid_argument(prefix + "invalid polynomial degree");
+  }
+  if ((horDegree >= size.width()) || (vertDegree >= size.height())) {
+    throw std::invalid_argument(prefix + "polynomial degree exceeds window dimension");
+  }
+}
 }  // namespace sav_gol_detail
 
 namespace {
-int calcNumTermsChecked(const int horDegree, const int vertDegree) {
-  if ((horDegree < 0) || (vertDegree < 0)) {
-    throw std::invalid_argument("SavGolKernel: invalid polynomial degree");
-  }
+int calcNumTermsChecked(const QSize& size, const int horDegree, const int vertDegree) {
+  sav_gol_detail::validateWindowAndDegrees(size, horDegree, vertDegree, "SavGolKernel");
   const int64_t terms = sav_gol_detail::calcNumTerms(horDegree, vertDegree);
   if (terms > 1000000) {
     throw std::invalid_argument("SavGolKernel: polynomial degree overflow");
@@ -48,7 +60,7 @@ SavGolKernel::SavGolKernel(const QSize& size, const QPoint& origin, const int ho
       m_vertDegree(vertDegree),
       m_width(size.width()),
       m_height(size.height()),
-      m_numTerms(calcNumTermsChecked(horDegree, vertDegree)),
+      m_numTerms(calcNumTermsChecked(size, horDegree, vertDegree)),
       m_numDataPoints(calcNumDataPointsChecked(size)) {
   if ((origin.x() < 0) || (origin.x() >= m_width) || (origin.y() < 0) || (origin.y() >= m_height)) {
     throw std::invalid_argument("SavGolKernel: origin out of bounds");

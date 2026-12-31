@@ -14,6 +14,7 @@ class QSize;
 namespace imageproc {
 namespace sav_gol_detail {
 int64_t calcNumTerms(int horDegree, int vertDegree);
+void validateWindowAndDegrees(const QSize& size, int horDegree, int vertDegree, const char* caller);
 }  // namespace sav_gol_detail
 
 class SavGolKernel {

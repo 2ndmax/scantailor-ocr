@@ -420,17 +420,7 @@ QImage savGolFilterGrayToGray(const QImage& src, const QSize& windowSize, const 
 }  // namespace
 
 QImage savGolFilter(const QImage& src, const QSize& windowSize, const int horDegree, const int vertDegree) {
-  if ((horDegree < 0) || (vertDegree < 0)) {
-    throw std::invalid_argument("savGolFilter: invalid polynomial degree");
-  }
-  if (windowSize.isEmpty()) {
-    throw std::invalid_argument("savGolFilter: invalid window size");
-  }
-
-  if (sav_gol_detail::calcNumTerms(horDegree, vertDegree)
-      > static_cast<int64_t>(windowSize.width()) * windowSize.height()) {
-    throw std::invalid_argument("savGolFilter: order is too big for that window");
-  }
+  sav_gol_detail::validateWindowAndDegrees(windowSize, horDegree, vertDegree, "savGolFilter");
   return savGolFilterGrayToGray(toGrayscale(src), windowSize, horDegree, vertDegree);
 }
 }  // namespace imageproc

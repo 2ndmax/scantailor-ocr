@@ -24,11 +24,14 @@ namespace imageproc {
  * \param vertDegree The degree of a polynomial in vertical direction.
  * \return The filtered grayscale image.
  *
- * \note The window size and degrees are not completely independent.
- *       The following inequality must be fulfilled:
+ * \note The window size and degrees are not independent. Each axis must have
+ *       enough samples to fit its polynomial degree:
  * \code
- *       window_width * window_height >= (horDegree + 1) * (vertDegree + 1)
+ *       0 <= horDegree < window_width
+ *       0 <= vertDegree < window_height
  * \endcode
+ * This ensures the 2D tensor-product system has full rank (and implies
+ * window_width * window_height >= (horDegree + 1) * (vertDegree + 1)).
  * Good results for 300 dpi scans are achieved with 7x7 window and 4x4 degree.
  */
 QImage savGolFilter(const QImage& src, const QSize& windowSize, int horDegree, int vertDegree);
