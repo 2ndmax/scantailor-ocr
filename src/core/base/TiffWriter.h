@@ -102,8 +102,6 @@ class TiffWriter {
   static bool writeBinaryLinesAsIs(const TiffHandle& tif, const QImage& image);
 
   static bool writeBinaryLinesReversed(const TiffHandle& tif, const QImage& image);
-
-  static const uint8_t m_reverseBitsLUT[256];
 };
 
 
