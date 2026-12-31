@@ -524,12 +524,14 @@ BOOST_AUTO_TEST_CASE(test_alto_protects_regular_file_created_after_begin_and_ski
 
   // Dangling symlink at <altoDir>.old-1 must be treated as occupied (try .old-2).
   // Also verify a symlink appearing at altoDir between begin() and commit() is rejected.
-  auto makeDanglingSymlink = [](const QString& target, const QString& linkPath) -> bool {
+  auto makeSymlink = [](const QString& target, const QString& linkPath, bool isDirectory) -> bool {
 #ifdef Q_OS_WIN
     const std::wstring linkW = QDir::toNativeSeparators(linkPath).toStdWString();
     const std::wstring targetW = QDir::toNativeSeparators(target).toStdWString();
-    return ::CreateSymbolicLinkW(linkW.c_str(), targetW.c_str(), SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE) != 0;
+    const DWORD flags = SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE | (isDirectory ? SYMBOLIC_LINK_FLAG_DIRECTORY : 0);
+    return ::CreateSymbolicLinkW(linkW.c_str(), targetW.c_str(), flags) != 0;
 #else
+    (void) isDirectory;
     return QFile::link(target, linkPath);
 #endif
   };
@@ -544,11 +546,13 @@ BOOST_AUTO_TEST_CASE(test_alto_protects_regular_file_created_after_begin_and_ski
     BOOST_REQUIRE(writeOutputs(settings, {"old"}, &error));
 
     const QString danglingOld = settings.altoDir + QStringLiteral(".old-1");
-    if (makeDanglingSymlink(dir.filePath("nonexistent_target"), danglingOld)) {
+    if (makeSymlink(dir.filePath("nonexistent_target"), danglingOld, /*isDirectory=*/true)) {
       BOOST_REQUIRE(QFileInfo(danglingOld).isSymLink());
       BOOST_REQUIRE(writeOutputs(settings, {"new"}, &error));
       BOOST_CHECK(namesIn(settings.altoDir) == QStringList{"0001_new.xml"});
       BOOST_CHECK(QFileInfo(danglingOld).isSymLink());
+    } else {
+      BOOST_TEST_MESSAGE("Skipping dangling ALTO backup symlink assertion: symbolic link creation unavailable.");
     }
   }
   {
@@ -570,13 +574,16 @@ BOOST_AUTO_TEST_CASE(test_alto_protects_regular_file_created_after_begin_and_ski
     BOOST_REQUIRE(outputs.addPage("p1.tif", textsOfPage("p1"), &error));
     BOOST_REQUIRE(outputs.finish(&error));
 
-    if (makeDanglingSymlink(realDir, settings.altoDir)) {
+    if (makeSymlink(realDir, settings.altoDir, /*isDirectory=*/true)) {
       QStringList replaced;
       BOOST_CHECK(!outputs.commit(&replaced, &error));
       outputs.cancel();
       BOOST_CHECK(replaced.isEmpty());
       BOOST_CHECK(QFileInfo(settings.altoDir).isSymLink());
       BOOST_CHECK(readFile(markerFile) == QByteArray("keep"));
+    } else {
+      outputs.cancel();
+      BOOST_TEST_MESSAGE("Skipping mid-export ALTO directory symlink assertion: symbolic link creation unavailable.");
     }
   }
 }
