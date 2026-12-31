@@ -30,7 +30,7 @@ set(app_lib_sources
     AutoImportController.cpp AutoImportController.h
     AutoImportPanel.cpp AutoImportPanel.h
     AutoImportUtils.cpp AutoImportUtils.h
-    PageOperationsController.cpp PageOperationsController.h
+    PageOperationsController.cpp PageOperationsController.h InsertFileDialog.h
     WorkspaceState.cpp WorkspaceState.h
     ProcessingController.cpp ProcessingController.h
     ProjectLifecycleController.cpp ProjectLifecycleController.h

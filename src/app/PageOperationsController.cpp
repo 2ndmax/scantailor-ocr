@@ -23,6 +23,7 @@
 
 #include "AutoImportUtils.h"
 #include "FixDpiDialog.h"
+#include "InsertFileDialog.h"
 #include "LoadFilesStatusDialog.h"
 #include "PartlyAddedFilesMessage.h"
 #include "ProjectFiles.h"
@@ -157,21 +158,18 @@ QString PageOperationsController::insertFileDialogDir(const ImageId& existing) c
   return projFile.isEmpty() ? QDir::homePath() : QFileInfo(projFile).absolutePath();
 }
 
-QStringList PageOperationsController::selectFilesToInsert(const ImageId& existing) {
-  auto dialog
-      = std::make_unique<QFileDialog>(m_host.parentWindow, tr("Files to Insert"), insertFileDialogDir(existing));
+std::unique_ptr<QFileDialog> insert_file_dialog::create(QWidget* parent,
+                                                        const QString& directory,
+                                                        const ProjectPages& pages) {
+  auto dialog = std::make_unique<QFileDialog>(parent, PageOperationsController::tr("Files to Insert"), directory);
   dialog->setFileMode(QFileDialog::ExistingFiles);
-  dialog->setProxyModel(
-      new InsertFileProxyModel(auto_import_utils::projectImagePathKeys(*m_host.workspace.session().pages)));
-  dialog->setNameFilter(tr("Images not in project (%1)")
+  dialog->setProxyModel(new InsertFileProxyModel(auto_import_utils::projectImagePathKeys(pages)));
+  dialog->setNameFilter(PageOperationsController::tr("Images not in project (%1)")
                             .arg("*.png *.tiff *.tif *.jpeg *.jpg *.jp2 *.j2k *.j2c *.jpc *.jpf *.jpx *.jph *.jhc"));
-  // XXX: Adding individual pages from a multi-page TIFF where
-  // some of the pages are already in project is not supported right now.
-  if (dialog->exec() != QDialog::Accepted) {
-    return {};
-  }
+  return dialog;
+}
 
-  QStringList files(dialog->selectedFiles());
+QStringList insert_file_dialog::orderedFiles(QStringList files) {
   if (files.empty()) {
     return {};
   }
@@ -184,6 +182,17 @@ QStringList PageOperationsController::selectFilesToInsert(const ImageId& existin
   // so to be safe, remove duplicates.
   files.removeDuplicates();
   return files;
+}
+
+QStringList PageOperationsController::selectFilesToInsert(const ImageId& existing) {
+  auto dialog = insert_file_dialog::create(m_host.parentWindow, insertFileDialogDir(existing),
+                                           *m_host.workspace.session().pages);
+  // XXX: Adding individual pages from a multi-page TIFF where
+  // some of the pages are already in project is not supported right now.
+  if (dialog->exec() != QDialog::Accepted) {
+    return {};
+  }
+  return insert_file_dialog::orderedFiles(dialog->selectedFiles());
 }
 
 bool PageOperationsController::loadInsertImageFiles(const QStringList& files, std::vector<ImageFileInfo>* newFiles) {
