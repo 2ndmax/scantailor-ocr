@@ -11,6 +11,29 @@ function Test-ReviewRevision($Repo, $Revision) {
     return $LASTEXITCODE -eq 0
 }
 
+function Test-ReviewWorkingTree([string[]]$Lines) {
+    $headers = @($Lines -match '^# Working tree:')
+    if ($headers.Count -ne 1) { return $false }
+    if ($headers[0] -match '^# Working tree:\s*$') { return $true }
+    if ($headers[0] -notmatch '^# Working tree: (.+)$') { return $false }
+
+    # New-Log joins git status --porcelain records with "; ". Check both sides
+    # of renames and copies. Ambiguous or escaped paths require manual review.
+    foreach ($entry in ($Matches[1] -split '; ')) {
+        if ($entry -cnotmatch '^(\?\?| [MTD]|[MTADRC][ MTD]) (.+)$') { return $false }
+        $status = $Matches[1]
+        $paths = @($Matches[2] -split ' -> ')
+        $expected = if ($status -match '[RC]') { 2 } else { 1 }
+        if ($paths.Count -ne $expected) { return $false }
+        foreach ($path in $paths) {
+            if ($path -match '^"([^"]+)"$') { $path = $Matches[1] }
+            if (!$path -or $path -match '[";\\]|^/|(^|/)\.\.?(/|$)') { return $false }
+            if ($path -match '^(src|cmake)(/|$)|^(\.clang-tidy|CMakeLists\.txt)$') { return $false }
+        }
+    }
+    return $true
+}
+
 # Retain the catalog entry even when its evidence no longer supports automatic acceptance.
 function Get-ReviewEvidence($Rule, $LogDir, $Repo, $Paths, $Cache) {
     $missing = @($Rule.Log | Where-Object { !$Cache.ContainsKey($_) -and !(Test-Path -LiteralPath (Join-Path $LogDir $_) -PathType Leaf) })
@@ -21,7 +44,7 @@ function Get-ReviewEvidence($Rule, $LogDir, $Repo, $Paths, $Cache) {
             $log = Join-Path $LogDir $name
             $lines = [IO.File]::ReadAllLines($log)
             if (!($lines -match '^# End:')) { return @{ Incomplete = "Unfinished log: $name" } }
-            if (!($lines -match '^# Working tree:\s*$')) { return @{ Incomplete = "No clean working tree recorded in $name" } }
+            if (!(Test-ReviewWorkingTree $lines)) { return @{ Incomplete = "Source or build changes, or unverifiable working tree in $name" } }
             $commit = @($lines -match '^# Commit: [a-f0-9]{40}$')
             if ($commit.Count -ne 1) { return @{ Incomplete = "Missing or ambiguous commit in $name" } }
             $Cache[$name] = @{ Revision = $commit[0].Substring(10); Lines = $lines }

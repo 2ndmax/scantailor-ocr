@@ -97,6 +97,17 @@ try {
     Check-Report ($lines -replace '0xabc with','0xabc changed with') 'Review' ($msg.Replace('0x123','0xabc changed'))
     Check-History 'Changed' 'Diagnostic'
     Check-Report ($lines -replace 'Working tree: ','Working tree: M src/probe.cpp') 'Review'
+    foreach ($changes in @(' M scripts/run.ps1; ?? scripts/new.ps1; M  README.md',
+                           'R  docs/old.md -> website/new.md', ' M "docs/a file.md"')) {
+        Check-Report ($lines -replace 'Working tree: ', "Working tree: $changes") 'Accepted'
+    }
+    foreach ($changes in @(' M scripts/run.ps1; ?? src/new.cpp', 'R  src/old.cpp -> docs/old.cpp',
+                           'R  docs/new.cpp -> src/new.cpp', ' M "src/a file.cpp"', ' D .clang-tidy',
+                           'M  CMakeLists.txt', '?? cmake/', ' M cmake/options.cmake', 'invalid', 'R  docs/old.md')) {
+        Check-Report ($lines -replace 'Working tree: ', "Working tree: $changes") 'Review'
+    }
+    Check-Report ($lines -notmatch '^# Working tree:') 'Review'
+    Check-Report ($lines + '# Working tree:  M src/probe.cpp') 'Review'
     Check-Report ($lines -notmatch '^# End:') 'Review'
     Check-History 'Incomplete' '07-ubsan-tests.log'
     Check-Report ($lines -replace $rev,('0' * 40)) 'Review'
