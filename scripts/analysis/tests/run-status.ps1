@@ -6,6 +6,7 @@ $analysis = Join-Path $root 'analysis'
 try {
     New-Item -ItemType Directory -Path "$analysis\windows", "$root\support" | Out-Null
     Copy-Item -LiteralPath "$PSScriptRoot\..\run.ps1" -Destination $analysis
+    Copy-Item "$PSScriptRoot\..\..\support\menu.ps1" "$root\support"
     # Real analysis scripts source common.ps1 and restore Stop even if the caller uses Continue.
     Set-Content -LiteralPath "$root\support\common.ps1" -Value '$ErrorActionPreference = "Stop"'
     $probe = @'

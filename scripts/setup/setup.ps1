@@ -47,6 +47,8 @@ param(
 )
 . "$PSScriptRoot\..\support\common.ps1"
 . "$PSScriptRoot\support\setup-common.ps1"
+. "$PSScriptRoot\..\support\menu.ps1"
+. "$PSScriptRoot\support\install-options.ps1"
 if ($LogDir) { $script:LogDir = $LogDir }
 $resolvedLogDir = $script:LogDir
 
@@ -316,6 +318,7 @@ function Invoke-MenuBatch([string[]]$Ids) {
     $plan = @()
     $wingetSteps = @()
     $notes = @()
+    $vcpkgFolder = $env:VCPKG_ROOT
     foreach ($id in $Ids) {
         $entry = $byId[$id]
         $settings = @{}
@@ -335,6 +338,26 @@ function Invoke-MenuBatch([string[]]$Ids) {
                 if ($useLatest) { $settings.Latest = $true }
                 $description += " - $($entry.Preview[[int]$useLatest])"
             }
+        }
+        if ($id -eq 'vs' -and -not (Get-AnyVsInstance)) {
+            $index = Read-Choice 'Which edition of Visual Studio?' ($vsEditions | ForEach-Object { $_.Name })
+            $settings.Edition = $vsEditions[$index].Key
+            $description += " - $($vsEditions[$index].Name)"
+        } elseif ($id -eq 'vcpkg' -or ($id -eq 'build' -and -not $vcpkgFolder)) {
+            if (-not $vcpkgFolder) { $vcpkgFolder = Join-Path (Get-DefaultBase) 'vcpkg' }
+            $vcpkgFolder = Read-CheckoutFolder 'Folder for vcpkg' $vcpkgFolder
+        } elseif ($id -eq 'edg') {
+            $default = if ($env:EDG_ROOT) { $env:EDG_ROOT } else { Join-Path (Get-DefaultBase) 'edgcpp' }
+            $settings.EdgDir = Read-CheckoutFolder 'Folder for EDG (about 4 GB with its build)' $default
+            $settings.SoftFloatDir = Read-SoftFloatFolder $settings.EdgDir
+            $description += " - $($settings.EdgDir), $($settings.SoftFloatDir)"
+        } elseif ($id -eq 'ubuntu' -and -not (Test-WslDistro)) {
+            $settings.DistroDir = Read-Folder "Folder for $WslDistro" (Join-Path (Get-DefaultBase) "WSL\$WslDistro")
+            $description += " - $($settings.DistroDir)"
+        }
+        if ($id -in 'vcpkg', 'build') {
+            $settings.VcpkgDir = $vcpkgFolder
+            $description += " - $vcpkgFolder"
         }
         if ($id -eq 'build') {
             $doTess = Read-YesNo 'Download German & English OCR traineddata if missing (~24 MB)?' $true -AlwaysAsk
@@ -443,7 +466,7 @@ while ($true) {
     Write-Host '   S  Show detailed tool versions & readiness'
     Write-Host '   Q  Quit'
     Write-Host ''
-    $raw = Read-Host 'Choice (e.g. 04, 11,12, W, A, L, O, M, S, Q)'
+    $raw = Read-Host 'Choice (e.g. 04, 1-3,5, W, A, L, O, M, S, Q)'
     if ($null -eq $raw) { exit 0 }
     $typed = $raw.Trim()
     if ($typed -match '^[qQ]$') { exit 0 }
@@ -457,7 +480,7 @@ while ($true) {
     if ($typed -match '^[oO]$') { Invoke-GroupKey 'overview'; continue }
     if ($typed -match '^[mM]$') { Invoke-GroupKey 'mcp'; continue }
 
-    $tokens = @($typed -split '[,\s]+' | Where-Object { $_ })
+    $tokens = @(Expand-MenuSelection $typed $entries.Count -AllowIds)
     if (-not $tokens.Count) { continue }
     $ids = Resolve-StepIds $tokens
     if ($null -eq $ids -or -not $ids.Count) { continue }

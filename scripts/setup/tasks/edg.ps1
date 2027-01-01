@@ -50,14 +50,7 @@ $softFloatUrl = 'https://github.com/ucb-bar/berkeley-softfloat-3.git'
 # The commit EDG pins in dev_tools\docker\softfloat\SOFTFLOAT_COMMIT.
 $softFloatCommit = 'a0c6494cdc11865811dec815d5c0049fba9d82a8'
 
-function Read-CheckoutFolder([string]$Question, [string]$Default) {
-    while ($true) {
-        $folder = Read-Folder $Question $Default
-        if ($folder.Length -gt 3) { return $folder }
-        if ($Unattended) { throw "The checkout needs a folder of its own, not the drive itself: $folder" }
-        Write-Host 'The checkout needs a folder of its own, not the drive itself.' -ForegroundColor Yellow
-    }
-}
+. "$PSScriptRoot\..\support\install-options.ps1"
 
 # python.exe (3.x) or $null. The Microsoft Store placeholder "python.exe" doesn't run, so each
 # candidate is tried.
@@ -129,16 +122,7 @@ try {
         }
 
         $sfPath = if ($SoftFloatDir) { [IO.Path]::GetFullPath($SoftFloatDir).TrimEnd('\') }
-                  else { Join-Path (Split-Path $edgPath) 'softfloat' }
-        if (-not $SoftFloatDir) {
-            while ($true) {
-                $sfPath = Read-CheckoutFolder 'Folder for SoftFloat' $sfPath
-                if ($sfPath -ne $edgPath) { break }
-                if ($Unattended) { throw "SoftFloat needs a folder other than EDG's: $sfPath" }
-                Write-Host "SoftFloat needs a folder other than EDG's." -ForegroundColor Yellow
-                $sfPath = Join-Path (Split-Path $edgPath) 'softfloat'
-            }
-        }
+                  else { Read-SoftFloatFolder $edgPath }
         Add-LogLine $log "# EDG: $edgPath"
         Add-LogLine $log "# SoftFloat: $sfPath"
 

@@ -6,6 +6,7 @@ try {
     New-Item -ItemType Directory "$analysis\windows", "$analysis\wsl", "$root\support" | Out-Null
     Copy-Item "$PSScriptRoot\..\run.ps1" $analysis
     Copy-Item "$PSScriptRoot\..\support" $analysis -Recurse
+    Copy-Item "$PSScriptRoot\..\..\support\menu.ps1" "$root\support"
     Set-Content "$root\support\common.ps1" @"
 function Write-MenuPreview {}
 function Find-Cppcheck {}
@@ -36,6 +37,10 @@ function Read-Host {
     $standard = 'clazy=level0,level1,no-non-pod-global-static,no-qstring-ref'
     $full = 'clazy=level0,level1,level2,no-non-pod-global-static,no-qstring-ref'
     $extended = "$full,no-qstring-allocations,no-function-args-by-value"
+    $invalid = Invoke-TestMenu @('11,3-1', '11,12-999999999999', 'q')
+    if (@($invalid -match '^Invalid selection').Count -ne 2 -or $invalid -match '^== ') {
+        throw 'Invalid ranges must reject the entire selection'
+    }
     $menuOnly = Invoke-TestMenu @('q')
     $menuLines = @($menuOnly | Where-Object { $_ -match '^  \d{2}  ' })
     if ($menuLines.Count -ne 16) { throw "Expected 16 menu entries, got $($menuLines.Count)" }
@@ -44,7 +49,7 @@ function Read-Host {
     if ($menuLines[10] -notmatch '^  11  GCC ' -or $menuLines[11] -notmatch '^  12  GCC ') {
         throw "Expected GCC runs grouped at 11 and 12: $($menuLines[10]); $($menuLines[11])"
     }
-    $output = Invoke-TestMenu @('13,2,8,14,15','2','1,2','5','17','2','2','y','q')
+    $output = Invoke-TestMenu @('13,2,8,14-15','2','1,2','5','17','2','2','y','q')
     foreach ($line in 'tidy=True','fuzz=fuzz_image_metadata fuzz_image_loader/17',$extended,'origins=True','Technical failures: tsan') {
         if ($output -notcontains $line) { throw "Missing $line" }
     }

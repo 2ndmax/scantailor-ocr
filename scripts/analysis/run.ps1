@@ -45,6 +45,7 @@ param(
     [switch]$Yes
 )
 . "$PSScriptRoot\..\support\common.ps1"
+. "$PSScriptRoot\..\support\menu.ps1"
 if (-not $OutDir) { $OutDir = Join-Path $PSScriptRoot 'results' }
 
 function Test-ClangClReady { return [bool]($Vs -and (Test-Path "$LlvmBin\clang-cl.exe")) }
@@ -392,7 +393,7 @@ while ($true) {
     Write-Host '   M  Merge findings into findings.md & findings.csv'
     Write-Host '   Q  Quit'
     Write-Host ''
-    $typed = (Read-Host 'Choice (e.g. 11, 11,12, W, L, M, Q)').Trim()
+    $typed = (Read-Host 'Choice (e.g. 11, 1-3,5, W, L, M, Q)').Trim()
     if ($typed -match '^[qQ]$') { exit 0 }
     if ($typed -match '^[mM]$') {
         [void](Invoke-SelectedRuns @() -RunMerge)
@@ -408,13 +409,9 @@ while ($true) {
         Invoke-MenuBatch $ids
         continue
     }
-    $nums = @($typed -split '[,\s]+' | Where-Object { $_ -match '^\d+$' } | ForEach-Object { [int]$_ })
+    $nums = @(Expand-MenuSelection $typed $entries.Count)
     if (-not $nums.Count) { continue }
-    $ids = @()
-    foreach ($n in $nums) {
-        if ($n -ge 1 -and $n -le $entries.Count) { $ids += $entries[$n - 1].Id }
-        else { Write-Host "No entry $n." -ForegroundColor Yellow }
-    }
+    $ids = @($nums | ForEach-Object { $entries[$_ - 1].Id })
     if ($ids.Count -gt 1 -and -not $Yes) {
         Invoke-MenuBatch $ids
     } elseif ($ids.Count) {

@@ -6,7 +6,9 @@ $logDir = "$root\logs"
 try {
     New-Item -ItemType Directory "$setup\tasks", "$setup\support", "$root\support", $logDir | Out-Null
     Copy-Item "$PSScriptRoot\..\setup.ps1" $setup
+    Copy-Item "$PSScriptRoot\..\support\install-options.ps1" "$setup\support"
 
+    Copy-Item "$PSScriptRoot\..\..\support\menu.ps1" "$root\support"
     Set-Content "$root\support\common.ps1" @"
 `$Root = '$root'
 `$WslDistro = 'Ubuntu-26.04'
@@ -38,6 +40,9 @@ $GraphifyVersion = '0.9.112'
 $ClangUmlVersion = '0.6.3'
 $GraphvizVersion = '16.1.1'
 $McpServerDir = "$Root\tools\mcp"
+function Get-AnyVsInstance {}
+function Read-Folder { return Read-Host }
+function Read-Choice { return [int](Read-Host) - 1 }
 function Get-DefaultBase { return 'C:\' }
 function Get-MissingVsComponents { return @() }
 function Get-MissingGitTools { return @() }
@@ -54,7 +59,8 @@ function Update-Path {}
     Set-Content "$setup\support\status.ps1" 'Write-Host "STATUS_OK"; exit 0'
     foreach ($name in 'vs','git','vcpkg','build','vs-analysis','cppcheck','edg','cdb','wsl','ubuntu','wsl-check','uv','graphify','clang-uml','graphviz','mcp-server','mcp-clients') {
         Set-Content "$setup\tasks\$name.ps1" @"
-param([switch]`$Latest,[switch]`$Yes,[switch]`$AcceptAgreements,[switch]`$DownloadTessdata,[switch]`$SkipTessdata,[switch]`$RunTests,[switch]`$ClaudeSkill,[switch]`$SkipClaudeSkill,[string[]]`$Clients=@(),[string]`$LogDir='')
+param([string]`$Edition,[string]`$VcpkgDir,[switch]`$Latest,[switch]`$Yes,[switch]`$AcceptAgreements,[switch]`$DownloadTessdata,[switch]`$SkipTessdata,[switch]`$RunTests,[switch]`$ClaudeSkill,[switch]`$SkipClaudeSkill,[string[]]`$Clients=@(),[string]`$LogDir='')
+Write-Host "options=$name/`$Edition/`$VcpkgDir"
 Write-Host "ran=$name latest=`$Latest yes=`$Yes winget=`$AcceptAgreements tess=`$DownloadTessdata/`$SkipTessdata tests=`$RunTests skill=`$ClaudeSkill/`$SkipClaudeSkill clients=`$(`$Clients -join ',')"
 exit 0
 "@
@@ -119,9 +125,39 @@ exit 0
         if ($res.Lines -match '^== ') { throw 'Started a cancelled setup batch' }
     }
 
+    $res = Invoke-SetupTest @('2,3', 'C:\custom', 'y', 'q')
+    if ($res.Lines -notcontains 'options=vcpkg//C:\custom') { throw 'Missing vcpkg folder' }
+
+    foreach ($selection in '1,2,3,4', '1-3,4') {
+        $res = Invoke-SetupTest @($selection, '2', 'C:\deps', 'n', 'y', 'y', 'q')
+        foreach ($expected in 'options=vs/buildtools/', 'options=vcpkg//C:\deps', 'options=build//C:\deps') {
+            if ($res.Lines -notcontains $expected) { throw "Missing $expected for $selection" }
+        }
+        if (-not ($res.Lines -like 'ran=build *tess=False/True tests=True*')) { throw 'Wrong build options' }
+    }
+
     # 7. Group key 'S' prints status in interactive menu.
     $res = Invoke-SetupTest @('S', 'q')
     if ($res.Code -ne 0 -or $res.Lines -notcontains 'STATUS_OK') { throw 'Interactive S failed' }
+
+    # Exercise the real build task with a fake toolchain and record prompt order.
+    Copy-Item "$PSScriptRoot\..\tasks\build.ps1" "$setup\tasks" -Force
+    New-Item -ItemType Directory "$root\deps\installed\x64-windows" | Out-Null
+    Add-Content "$setup\support\setup-common.ps1" @'
+$Vs = 'mock'
+function New-Log {}
+function Add-LogLine {}
+function Get-Stamp {}
+function Read-YesNo { Write-Host 'prompt'; return (Read-Host) -eq 'y' }
+function Invoke-Shown { Write-Host "command=$($args[0])"; return 0 }
+'@
+    Set-Content "$root\support\answers" @('n', 'y')
+    $result = & (Get-Process -Id $PID).Path -NoProfile -ExecutionPolicy Bypass -File "$setup\tasks\build.ps1" -VcpkgDir "$root\deps"
+    $events = @($result -match '^(prompt|command=)')
+    if (($events -join '|') -notlike 'prompt|prompt|command=cmake *|command=cmake --build *|command=ctest *') {
+        throw "Unexpected build order: $events"
+    }
+
 } finally {
     if ((Resolve-Path -LiteralPath $root).Path -eq $root) { Remove-Item -LiteralPath $root -Recurse -Force }
 }

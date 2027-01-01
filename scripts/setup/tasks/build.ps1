@@ -58,6 +58,15 @@ try {
             Write-Host "The vcpkg packages are missing in $dir; run setup step 03 (vcpkg) first." -ForegroundColor Red
         } else {
             Add-LogLine $log "# vcpkg: $dir"
+            $tessdata = "$buildDir\tessdata"
+            $languages = @('deu', 'eng') | Where-Object { -not (Test-Path "$tessdata\$_.traineddata") }
+            $doTessdata = if (-not $languages -or $SkipTessdata) { $false }
+                          elseif ($DownloadTessdata) { $true }
+                          else { Read-YesNo 'Download the OCR languages German and English (about 24 MB)?' $true }
+            $doTests = if ($RunTests) { $true }
+                       elseif ($Unattended) { $false }
+                       else { Read-YesNo 'Run the tests (a few minutes)?' $false }
+
             $toolchain = "$dir\scripts\buildsystems\vcpkg.cmake"
             $configure = "cmake -S `"$Root`" -B `"$buildDir`" -G Ninja -DCMAKE_BUILD_TYPE=Release " +
                          "-DCMAKE_TOOLCHAIN_FILE=`"$toolchain`" -DVCPKG_TARGET_TRIPLET=x64-windows"
@@ -66,16 +75,11 @@ try {
                 Write-Host "Built: $buildDir\scantailor-ocr.exe"
                 $ok = $true
 
-                $tessdata = "$buildDir\tessdata"
                 $tessdataCommit = 'e12c65a915945e4c28e237a9b52bc4a8f39a0cec'
                 $tessdataHashes = @{
                     'deu' = '8407331d6aa0229dc927685c01a7938fc5a641d1a9524f74838cdac599f0d06e'
                     'eng' = '8280aed0782fe27257a68ea10fe7ef324ca0f8d85bd2fd145d1c2b560bcb66ba'
                 }
-                $languages = @('deu', 'eng') | Where-Object { -not (Test-Path "$tessdata\$_.traineddata") }
-                $doTessdata = if (-not $languages -or $SkipTessdata) { $false }
-                              elseif ($DownloadTessdata) { $true }
-                              else { Read-YesNo 'Download the OCR languages German and English (about 24 MB)?' $true }
                 if ($languages -and $doTessdata) {
                     New-Item -ItemType Directory -Force $tessdata | Out-Null
                     foreach ($language in $languages) {
@@ -95,9 +99,6 @@ try {
                     }
                 }
                 if ($ok) {
-                    $doTests = if ($RunTests) { $true }
-                               elseif ($Unattended) { $false }
-                               else { Read-YesNo 'Run the tests (a few minutes)?' $false }
                     if ($doTests) {
                         if ((Invoke-Shown "ctest --test-dir `"$buildDir`" --output-on-failure" $log -InVsEnv) -ne 0) {
                             $ok = $false

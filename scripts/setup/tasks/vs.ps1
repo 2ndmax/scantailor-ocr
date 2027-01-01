@@ -36,20 +36,7 @@ $AssumeYes = [bool]$Yes
 $log = Join-Path $script:LogDir '01-vs.log'
 New-Log $log 'setup 01: Visual Studio' -KeepPrevious
 
-$vsEditions = @(
-    @{ Key = 'community'
-       Name = 'Visual Studio Community 2026 (with the editor, about 10 GB)'
-       Id = 'Microsoft.VisualStudio.Community'
-       Workload = 'Microsoft.VisualStudio.Workload.NativeDesktop'
-       SizeGb = 10
-       Folder = "$env:ProgramFiles\Microsoft Visual Studio\18\Community" }
-    @{ Key = 'buildtools'
-       Name = 'Build Tools for Visual Studio 2026 (no editor, about 4 GB)'
-       Id = 'Microsoft.VisualStudio.BuildTools'
-       Workload = 'Microsoft.VisualStudio.Workload.VCTools'
-       SizeGb = 4
-       Folder = 'the standard folder of the Visual Studio Installer' }
-)
+. "$PSScriptRoot\..\support\install-options.ps1"
 
 $ok = $false
 try {
