@@ -1929,6 +1929,25 @@ for those files until a new run confirms their current locations.
 
 ~~~json
 {
+  "Id": "raise-background-table-storage",
+  "Status": "False positive",
+  "Date": "2027-01-01",
+  "Reason": "MSVC attributes the frame to the constant-evaluated initializer lambda. Both /O2 and /Od x64 objects store the 65536-byte table in .rdata and emit no initializer lambda. The optimized lookup reads the table directly without adjusting the stack pointer.",
+  "Revision": "3827f882dcdfeb0f911db9f20bb74393e7e264b8",
+  "Tool": "MSVC",
+  "Check": "C6262",
+  "Log": "01-msvc-analyze.log",
+  "Requires": [
+    "# Compiler: Microsoft (R) C/C++ Optimizing Compiler Version 19.52.37032 for x64"
+  ],
+  "Sites": {
+    "src/core/filters/output/OutputImageOps.cpp:27": "Die Funktion verwendet „65560“ Bytes Stapel.  Erwägen Sie, einige Daten in einen Heap zu verschieben."
+  }
+}
+~~~
+
+~~~json
+{
   "Id": "despeckle-direction-constants",
   "Status": "Accepted",
   "Date": "2027-01-01",
