@@ -1925,6 +1925,161 @@ for those files until a new run confirms their current locations.
 }
 ~~~
 
+## Additional compiler and analyzer diagnostics
+
+~~~json
+{
+  "Id": "despeckle-direction-constants",
+  "Status": "Accepted",
+  "Date": "2027-01-01",
+  "Reason": "The two offsets have opposite signs fixed by the vertical direction template argument. Each instantiation selects the matching SIMD distance update at compile time.",
+  "Revision": "3827f882dcdfeb0f911db9f20bb74393e7e264b8",
+  "Tool": "MSVC",
+  "Check": "C6326",
+  "Log": "01-msvc-analyze.log",
+  "Requires": [
+    "# Compiler: Microsoft (R) C/C++ Optimizing Compiler Version 19.52.37032 for x64"
+  ],
+  "Sites": {
+    "src/core/base/Despeckle.cpp:651": "Potenzieller Vergleich einer Konstanten mit einer anderen Konstanten.",
+    "src/core/base/Despeckle.cpp:653": "Potenzieller Vergleich einer Konstanten mit einer anderen Konstanten."
+  }
+}
+~~~
+
+~~~json
+{
+  "Id": "export-exception-message",
+  "Status": "False positive",
+  "Date": "2027-01-01",
+  "Reason": "A null exception has its own return. Otherwise std::rethrow_exception cannot return and every handler, including the catch-all, returns a message.",
+  "Revision": "3827f882dcdfeb0f911db9f20bb74393e7e264b8",
+  "Tool": "cppcheck",
+  "Check": "missingReturn",
+  "Log": "03-cppcheck.log",
+  "Requires": [
+    "# Cppcheck 2.23.0"
+  ],
+  "Sites": {
+    "src/core/ExportJob.cpp:36": "Found an exit path from function with non-void return type that has missing return statement"
+  }
+}
+~~~
+
+~~~json
+{
+  "Id": "export-worker-stop-token",
+  "Status": "Accepted",
+  "Date": "2027-01-01",
+  "Reason": "Each jthread supplies its own stop token once when starting the worker. Passing the handle by value gives the worker its own lifetime and claimNextPage borrows it inside the loop.",
+  "Revision": "3827f882dcdfeb0f911db9f20bb74393e7e264b8",
+  "Tool": "clang-tidy",
+  "Check": "performance-unnecessary-value-param",
+  "Log": "02-clang-tidy.log",
+  "Requires": [
+    "# LLVM version 22.1.3"
+  ],
+  "Sites": {
+    "src/core/ExportJob.cpp:126": "the parameter 'stopToken' of type 'std::stop_token' is copied for each invocation but only used as a const reference; consider making it a const reference"
+  }
+}
+~~~
+
+~~~json
+{
+  "Id": "output-cache-rollback",
+  "Status": "False positive",
+  "Date": "2027-01-01",
+  "Reason": "The only RollbackGuard instance uses guard{&lru} before index insertion. The pointer always refers to the list whose front entry must be removed on failure.",
+  "Revision": "3827f882dcdfeb0f911db9f20bb74393e7e264b8",
+  "Tool": "cppcheck",
+  "Check": "uninitMemberVarNoCtor",
+  "Log": "03-cppcheck.log",
+  "Requires": [
+    "# Cppcheck 2.23.0"
+  ],
+  "Sites": {
+    "src/core/filters/output/OutputImageCache.h:42": "Member variable 'RollbackGuard::lru' has no initializer."
+  }
+}
+~~~
+
+~~~json
+{
+  "Id": "raise-background-divisor",
+  "Status": "False positive",
+  "Date": "2027-01-01",
+  "Reason": "The division branch requires dstVal > srcVal. Both are unsigned, so a zero destination always selects the white result instead.",
+  "Revision": "3827f882dcdfeb0f911db9f20bb74393e7e264b8",
+  "Tool": "cppcheck",
+  "Check": "zerodiv",
+  "Log": "03-cppcheck.log",
+  "Requires": [
+    "# Cppcheck 2.23.0"
+  ],
+  "Sites": {
+    "src/core/filters/output/OutputImageOps.cpp:33": "Division by zero."
+  }
+}
+~~~
+
+~~~json
+{
+  "Id": "load-file-allocation-rethrow",
+  "Status": "False positive",
+  "Date": "2027-01-01",
+  "Reason": "All paths return from the try block or a handler except the allocation failure path, which captures the active exception and ends in std::rethrow_exception.",
+  "Revision": "3827f882dcdfeb0f911db9f20bb74393e7e264b8",
+  "Tool": "cppcheck",
+  "Check": "missingReturn",
+  "Log": "03-cppcheck.log",
+  "Requires": [
+    "# Cppcheck 2.23.0"
+  ],
+  "Sites": {
+    "src/core/LoadFileTask.cpp:92": "Found an exit path from function with non-void return type that has missing return statement"
+  }
+}
+~~~
+
+~~~json
+{
+  "Id": "edge-div-simd-store",
+  "Status": "False positive",
+  "Date": "2027-01-01",
+  "Reason": "The low 64-bit store writes both 32-bit elements of out before either lane is read. The analyzer misses the write through the intrinsic.",
+  "Revision": "3827f882dcdfeb0f911db9f20bb74393e7e264b8",
+  "Tool": "clang-tidy",
+  "Check": "clang-analyzer-core.uninitialized.Assign",
+  "Log": "02-clang-tidy.log",
+  "Requires": [
+    "# LLVM version 22.1.3"
+  ],
+  "Sites": {
+    "src/imageproc/Binarize.cpp:447": "Assigned value is uninitialized"
+  }
+}
+~~~
+
+~~~json
+{
+  "Id": "transform-footprint-divisor",
+  "Status": "False positive",
+  "Date": "2027-01-01",
+  "Reason": "The same canUseInterior2x2 condition selects both the product and the division. In that branch each dimension is between 1 and 32, so the divisor is between 1 and 1024.",
+  "Revision": "3827f882dcdfeb0f911db9f20bb74393e7e264b8",
+  "Tool": "cppcheck",
+  "Check": "zerodivcond",
+  "Log": "03-cppcheck.log",
+  "Requires": [
+    "# Cppcheck 2.23.0"
+  ],
+  "Sites": {
+    "src/imageproc/Transform.cpp:182": "Division by zero."
+  }
+}
+~~~
+
 ## Cognitive complexity
 
 Each decision covers one function or lambda and its measured score. An edit
@@ -2345,9 +2500,9 @@ reopens the finding. Other functions in the same file remain independent.
 {
   "Id": "stage-sequence-process-all",
   "Status": "Accepted",
-  "Date": "2026-12-30",
-  "Reason": "The pass boundaries, callback after margins and failure checks determine whether output can safely run. Individual passes already use processPass.",
-  "Revision": "6b9e71f91344e3e278f74de060f222096859369f",
+  "Date": "2027-01-01",
+  "Reason": "The fused and separate passes share readiness and failure checks. Keeping pass selection and the callback after margins together shows when output may start.",
+  "Revision": "3827f882dcdfeb0f911db9f20bb74393e7e264b8",
   "Tool": "clang-tidy",
   "Check": "readability-function-cognitive-complexity",
   "Log": "02-clang-tidy.log",
@@ -2355,7 +2510,7 @@ reopens the finding. Other functions in the same file remain independent.
     "# LLVM version 22.1.3"
   ],
   "Sites": {
-    "src/core/StageSequence.cpp:519": "function 'processAll' has cognitive complexity of 30 (threshold 25)"
+    "src/core/StageSequence.cpp:1182": "function 'processAll' has cognitive complexity of 47 (threshold 25)"
   }
 }
 ~~~
@@ -2584,9 +2739,9 @@ reopens the finding. Other functions in the same file remain independent.
 {
   "Id": "polynomial-render-loop",
   "Status": "Accepted",
-  "Date": "2026-12-30",
-  "Reason": "Each parallel slice combines precomputed horizontal and vertical basis values in a single rendering loop.",
-  "Revision": "6b9e71f91344e3e278f74de060f222096859369f",
+  "Date": "2027-01-01",
+  "Reason": "The renderer prepares horizontal and vertical basis values once and dispatches row slices to the appropriate rendering kernel. The branches share the same basis storage.",
+  "Revision": "3827f882dcdfeb0f911db9f20bb74393e7e264b8",
   "Tool": "clang-tidy",
   "Check": "readability-function-cognitive-complexity",
   "Log": "02-clang-tidy.log",
@@ -2597,7 +2752,7 @@ reopens the finding. Other functions in the same file remain independent.
     "src/imageproc/ParallelFor.h"
   ],
   "Sites": {
-    "src/imageproc/PolynomialSurface.cpp:83": "function 'render' has cognitive complexity of 26 (threshold 25)"
+    "src/imageproc/PolynomialSurface.cpp:240": "function 'render' has cognitive complexity of 27 (threshold 25)"
   }
 }
 ~~~
@@ -2704,9 +2859,9 @@ reopens the finding. Other functions in the same file remain independent.
 {
   "Id": "transform-generic-loop",
   "Status": "Accepted",
-  "Date": "2026-12-30",
-  "Reason": "The affine setup computes common inverse coefficients and footprint dimensions once for the parallel row loop.",
-  "Revision": "6b9e71f91344e3e278f74de060f222096859369f",
+  "Date": "2027-01-01",
+  "Reason": "The affine setup computes inverse coefficients and footprint dimensions once. The two-by-two fast path and general sampler use the same bounds for all row slices.",
+  "Revision": "3827f882dcdfeb0f911db9f20bb74393e7e264b8",
   "Tool": "clang-tidy",
   "Check": "readability-function-cognitive-complexity",
   "Log": "02-clang-tidy.log",
@@ -2719,7 +2874,7 @@ reopens the finding. Other functions in the same file remain independent.
     "src/imageproc/ParallelFor.h"
   ],
   "Sites": {
-    "src/imageproc/Transform.cpp:32": "function 'transformGeneric' has cognitive complexity of 46 (threshold 25)"
+    "src/imageproc/Transform.cpp:127": "function 'transformGeneric' has cognitive complexity of 67 (threshold 25)"
   }
 }
 ~~~
@@ -2728,9 +2883,9 @@ reopens the finding. Other functions in the same file remain independent.
 {
   "Id": "transform-generic-row-lambda",
   "Status": "Accepted",
-  "Date": "2026-12-30",
-  "Reason": "Each slice writes disjoint rows. The sampling loop must handle non-finite and outside coordinates before converting to integer bounds.",
-  "Revision": "6b9e71f91344e3e278f74de060f222096859369f",
+  "Date": "2027-01-01",
+  "Reason": "Each slice handles non-finite and outside coordinates before converting to integer bounds. The interior fast path and area sampler advance through the same disjoint output rows.",
+  "Revision": "3827f882dcdfeb0f911db9f20bb74393e7e264b8",
   "Tool": "clang-tidy",
   "Check": "readability-function-cognitive-complexity",
   "Log": "02-clang-tidy.log",
@@ -2743,7 +2898,7 @@ reopens the finding. Other functions in the same file remain independent.
     "src/imageproc/ParallelFor.h"
   ],
   "Sites": {
-    "src/imageproc/Transform.cpp:85": "lambda has cognitive complexity of 35 (threshold 25)"
+    "src/imageproc/Transform.cpp:190": "lambda has cognitive complexity of 48 (threshold 25)"
   }
 }
 ~~~
@@ -2854,6 +3009,618 @@ reopens the finding. Other functions in the same file remain independent.
   ],
   "Sites": {
     "src/imageproc/SEDM.cpp:155": "function 'processColumns' has cognitive complexity of 29 (threshold 25)"
+  }
+}
+~~~
+
+### Additional processing and application functions
+
+~~~json
+{
+  "Id": "profile-save-validation",
+  "Status": "Accepted",
+  "Date": "2027-01-01",
+  "Reason": "The save handler checks reserved names and file validity before asking about replacement. Early returns keep each failure next to its message and prevent a write after cancellation.",
+  "Revision": "3827f882dcdfeb0f911db9f20bb74393e7e264b8",
+  "Tool": "clang-tidy",
+  "Check": "readability-function-cognitive-complexity",
+  "Log": "02-clang-tidy.log",
+  "Requires": [
+    "# LLVM version 22.1.3"
+  ],
+  "Sites": {
+    "src/app/DefaultParamsProfileController.cpp:231": "function 'profileSavePressed' has cognitive complexity of 30 (threshold 25)"
+  }
+}
+~~~
+
+~~~json
+{
+  "Id": "despeckle-binary-runs",
+  "Status": "Accepted",
+  "Date": "2027-01-01",
+  "Reason": "The scanner carries a run across word boundaries while walking bits most significant first. Keeping the edge cases together makes the start and end coordinates traceable.",
+  "Revision": "3827f882dcdfeb0f911db9f20bb74393e7e264b8",
+  "Tool": "clang-tidy",
+  "Check": "readability-function-cognitive-complexity",
+  "Log": "02-clang-tidy.log",
+  "Requires": [
+    "# LLVM version 22.1.3"
+  ],
+  "Sites": {
+    "src/core/base/Despeckle.cpp:149": "function 'forEachBinaryRun' has cognitive complexity of 32 (threshold 25)"
+  }
+}
+~~~
+
+~~~json
+{
+  "Id": "despeckle-reachable-candidates",
+  "Status": "Accepted",
+  "Date": "2027-01-01",
+  "Reason": "The small-set and grid searches share the same candidate test and region accumulation. Local helpers keep the conservative bounds consistent across both paths.",
+  "Revision": "3827f882dcdfeb0f911db9f20bb74393e7e264b8",
+  "Tool": "clang-tidy",
+  "Check": "readability-function-cognitive-complexity",
+  "Log": "02-clang-tidy.log",
+  "Requires": [
+    "# LLVM version 22.1.3"
+  ],
+  "Sites": {
+    "src/core/base/Despeckle.cpp:1528": "function 'collectReachableCandidates' has cognitive complexity of 35 (threshold 25)"
+  }
+}
+~~~
+
+~~~json
+{
+  "Id": "cli-structural-mutations",
+  "Status": "Accepted",
+  "Date": "2027-01-01",
+  "Reason": "Removal and insertion depend on the current page order. Anchor resolution, loading and DPI validation already have separate helpers, leaving the order of changes visible here.",
+  "Revision": "3827f882dcdfeb0f911db9f20bb74393e7e264b8",
+  "Tool": "clang-tidy",
+  "Check": "readability-function-cognitive-complexity",
+  "Log": "02-clang-tidy.log",
+  "Requires": [
+    "# LLVM version 22.1.3"
+  ],
+  "Sites": {
+    "src/core/CliProjectMutations.cpp:154": "function 'applyStructuralMutations' has cognitive complexity of 32 (threshold 25)"
+  }
+}
+~~~
+
+~~~json
+{
+  "Id": "cli-relink-project",
+  "Status": "Accepted",
+  "Date": "2027-01-01",
+  "Reason": "Validation, project locking, prefix replacement and saving form one command. Early exits show which failures prevent a write and which result reaches the JSON response.",
+  "Revision": "3827f882dcdfeb0f911db9f20bb74393e7e264b8",
+  "Tool": "clang-tidy",
+  "Check": "readability-function-cognitive-complexity",
+  "Log": "02-clang-tidy.log",
+  "Requires": [
+    "# LLVM version 22.1.3"
+  ],
+  "Sites": {
+    "src/core/CliSubcommands.cpp:378": "function 'relinkProject' has cognitive complexity of 32 (threshold 25)"
+  }
+}
+~~~
+
+~~~json
+{
+  "Id": "export-status-counts",
+  "Status": "Accepted",
+  "Date": "2027-01-01",
+  "Reason": "The same traversal counts page states and records quality blockers. Keeping both decisions next to the page status makes the totals and blocker list easy to compare.",
+  "Revision": "3827f882dcdfeb0f911db9f20bb74393e7e264b8",
+  "Tool": "clang-tidy",
+  "Check": "readability-function-cognitive-complexity",
+  "Log": "02-clang-tidy.log",
+  "Requires": [
+    "# LLVM version 22.1.3"
+  ],
+  "Sites": {
+    "src/core/ExportStatus.cpp:122": "function 'evaluate' has cognitive complexity of 31 (threshold 25)"
+  }
+}
+~~~
+
+~~~json
+{
+  "Id": "output-dewarping-order",
+  "Status": "Accepted",
+  "Date": "2027-01-01",
+  "Reason": "The order of normalization, picture masking, model construction, fallback and postprocessing determines which image each step receives. Keeping that sequence visible helps verify the fallback path.",
+  "Revision": "3827f882dcdfeb0f911db9f20bb74393e7e264b8",
+  "Tool": "clang-tidy",
+  "Check": "readability-function-cognitive-complexity",
+  "Log": "02-clang-tidy.log",
+  "Requires": [
+    "# LLVM version 22.1.3"
+  ],
+  "Sites": {
+    "src/core/filters/output/OutputGeneratorDewarping.cpp:48": "function 'processWithDewarping' has cognitive complexity of 43 (threshold 25)"
+  }
+}
+~~~
+
+~~~json
+{
+  "Id": "output-task-cache-flow",
+  "Status": "Accepted",
+  "Date": "2027-01-01",
+  "Reason": "Memory and disk cache hits bypass different parts of rendering and writing. The shared result assembly makes it clear when metadata and preview images become available.",
+  "Revision": "3827f882dcdfeb0f911db9f20bb74393e7e264b8",
+  "Tool": "clang-tidy",
+  "Check": "readability-function-cognitive-complexity",
+  "Log": "02-clang-tidy.log",
+  "Requires": [
+    "# LLVM version 22.1.3"
+  ],
+  "Sites": {
+    "src/core/filters/output/Task.cpp:40": "function 'process' has cognitive complexity of 47 (threshold 25)"
+  }
+}
+~~~
+
+~~~json
+{
+  "Id": "single-page-offcuts",
+  "Status": "Accepted",
+  "Date": "2027-01-01",
+  "Reason": "The left and right offcut searches use symmetric early exits. Keeping them adjacent makes their stopping conditions easy to compare.",
+  "Revision": "3827f882dcdfeb0f911db9f20bb74393e7e264b8",
+  "Tool": "clang-tidy",
+  "Check": "readability-function-cognitive-complexity",
+  "Log": "02-clang-tidy.log",
+  "Requires": [
+    "# LLVM version 22.1.3"
+  ],
+  "Sites": {
+    "src/core/filters/page_split/PageLayoutEstimator.cpp:556": "function 'processContentSpansSinglePage' has cognitive complexity of 26 (threshold 25)"
+  }
+}
+~~~
+
+~~~json
+{
+  "Id": "content-selection-modes",
+  "Status": "Accepted",
+  "Date": "2027-01-01",
+  "Reason": "Page bounds must be resolved before clipping the content rectangle. The automatic, disabled and manual branches show how each rectangle depends on the other.",
+  "Revision": "3827f882dcdfeb0f911db9f20bb74393e7e264b8",
+  "Tool": "clang-tidy",
+  "Check": "readability-function-cognitive-complexity",
+  "Log": "02-clang-tidy.log",
+  "Requires": [
+    "# LLVM version 22.1.3"
+  ],
+  "Sites": {
+    "src/core/filters/select_content/Task.cpp:20": "function 'process' has cognitive complexity of 53 (threshold 25)"
+  }
+}
+~~~
+
+~~~json
+{
+  "Id": "zone-vertex-release",
+  "Status": "Accepted",
+  "Date": "2027-01-01",
+  "Reason": "The release handler decides whether to merge or move the vertex and shares a restore path for invalid edits. Keeping validation beside restoration makes the rollback conditions clear.",
+  "Revision": "3827f882dcdfeb0f911db9f20bb74393e7e264b8",
+  "Tool": "clang-tidy",
+  "Check": "readability-function-cognitive-complexity",
+  "Log": "02-clang-tidy.log",
+  "Requires": [
+    "# LLVM version 22.1.3"
+  ],
+  "Sites": {
+    "src/core/gui/zone_editing/ZoneVertexDragInteraction.cpp:53": "function 'onMouseReleaseEvent' has cognitive complexity of 30 (threshold 25)"
+  }
+}
+~~~
+
+~~~json
+{
+  "Id": "ocr-text-begin",
+  "Status": "Accepted",
+  "Date": "2027-01-01",
+  "Reason": "The three output formats prepare distinct file or directory destinations. Parallel blocks make the setup and failure paths for each requested format visible.",
+  "Revision": "3827f882dcdfeb0f911db9f20bb74393e7e264b8",
+  "Tool": "clang-tidy",
+  "Check": "readability-function-cognitive-complexity",
+  "Log": "02-clang-tidy.log",
+  "Requires": [
+    "# LLVM version 22.1.3"
+  ],
+  "Sites": {
+    "src/core/OcrTextOutputs.cpp:192": "function 'begin' has cognitive complexity of 35 (threshold 25)"
+  }
+}
+~~~
+
+~~~json
+{
+  "Id": "ocr-text-commit",
+  "Status": "Accepted",
+  "Date": "2027-01-01",
+  "Reason": "The text and hOCR files and ALTO directory have distinct commit operations. Keeping the three branches together shows their order and the point where a failure stops publication.",
+  "Revision": "3827f882dcdfeb0f911db9f20bb74393e7e264b8",
+  "Tool": "clang-tidy",
+  "Check": "readability-function-cognitive-complexity",
+  "Log": "02-clang-tidy.log",
+  "Requires": [
+    "# LLVM version 22.1.3"
+  ],
+  "Sites": {
+    "src/core/OcrTextOutputs.cpp:301": "function 'commit' has cognitive complexity of 28 (threshold 25)"
+  }
+}
+~~~
+
+~~~json
+{
+  "Id": "jpeg2000-encode",
+  "Status": "Accepted",
+  "Date": "2027-01-01",
+  "Reason": "The gray, RGB32 and RGB888 branches unpack different source layouts into the same OpenJPEG component buffers. Keeping those branches with component setup makes the channel mapping explicit.",
+  "Revision": "3827f882dcdfeb0f911db9f20bb74393e7e264b8",
+  "Tool": "clang-tidy",
+  "Check": "readability-function-cognitive-complexity",
+  "Log": "02-clang-tidy.log",
+  "Requires": [
+    "# LLVM version 22.1.3"
+  ],
+  "Sites": {
+    "src/core/PdfImageEncoder.cpp:749": "function 'encodeJpeg2000' has cognitive complexity of 47 (threshold 25)"
+  }
+}
+~~~
+
+~~~json
+{
+  "Id": "pdf-page-objects",
+  "Status": "Accepted",
+  "Date": "2027-01-01",
+  "Reason": "The image encoding determines the PDF filter, color space and bit depth. Keeping those decisions beside each image stream makes the dictionary and payload easy to check together.",
+  "Revision": "3827f882dcdfeb0f911db9f20bb74393e7e264b8",
+  "Tool": "clang-tidy",
+  "Check": "readability-function-cognitive-complexity",
+  "Log": "02-clang-tidy.log",
+  "Requires": [
+    "# LLVM version 22.1.3"
+  ],
+  "Sites": {
+    "src/core/PdfWriter.cpp:25": "function 'addPage' has cognitive complexity of 38 (threshold 25)"
+  }
+}
+~~~
+
+~~~json
+{
+  "Id": "scanner-probe-signals",
+  "Status": "Accepted",
+  "Date": "2027-01-01",
+  "Reason": "The three process callbacks share generation and lifetime checks. Registering them together makes callback ordering and stale probe handling visible.",
+  "Revision": "3827f882dcdfeb0f911db9f20bb74393e7e264b8",
+  "Tool": "clang-tidy",
+  "Check": "readability-function-cognitive-complexity",
+  "Log": "02-clang-tidy.log",
+  "Requires": [
+    "# LLVM version 22.1.3"
+  ],
+  "Sites": {
+    "src/core/scanner/ScannerDiscovery.cpp:88": "function 'registerProbe' has cognitive complexity of 27 (threshold 25)"
+  }
+}
+~~~
+
+~~~json
+{
+  "Id": "fused-split-margins-events",
+  "Status": "Accepted",
+  "Date": "2027-01-01",
+  "Reason": "The event loop coordinates two completion events with the worker budget. Separate helpers start work, handle results and replay margins in page order.",
+  "Revision": "3827f882dcdfeb0f911db9f20bb74393e7e264b8",
+  "Tool": "clang-tidy",
+  "Check": "readability-function-cognitive-complexity",
+  "Log": "02-clang-tidy.log",
+  "Requires": [
+    "# LLVM version 22.1.3"
+  ],
+  "Sites": {
+    "src/core/StageSequence.cpp:1027": "function 'processSplitAndMarginsPass' has cognitive complexity of 27 (threshold 25)"
+  }
+}
+~~~
+
+~~~json
+{
+  "Id": "margins-replay-order",
+  "Status": "Accepted",
+  "Date": "2027-01-01",
+  "Reason": "Each page must report skips, missing results, exceptions and failures in view order. The early exits preserve that order before progress advances.",
+  "Revision": "3827f882dcdfeb0f911db9f20bb74393e7e264b8",
+  "Tool": "clang-tidy",
+  "Check": "readability-function-cognitive-complexity",
+  "Log": "02-clang-tidy.log",
+  "Requires": [
+    "# LLVM version 22.1.3"
+  ],
+  "Sites": {
+    "src/core/StageSequenceMarginsReplay.h:95": "function 'replayMarginsOutcomes' has cognitive complexity of 26 (threshold 25)"
+  }
+}
+~~~
+
+~~~json
+{
+  "Id": "distortion-model-preview",
+  "Status": "Accepted",
+  "Date": "2027-01-01",
+  "Reason": "The debug overlay draws bounds and distinguishes active, inactive and reversed curve segments. Adjacent drawing branches make the visual conventions easy to compare.",
+  "Revision": "3827f882dcdfeb0f911db9f20bb74393e7e264b8",
+  "Tool": "clang-tidy",
+  "Check": "readability-function-cognitive-complexity",
+  "Log": "02-clang-tidy.log",
+  "Requires": [
+    "# LLVM version 22.1.3"
+  ],
+  "Sites": {
+    "src/dewarping/DistortionModelBuilder.cpp:496": "function 'visualizeModel' has cognitive complexity of 30 (threshold 25)"
+  }
+}
+~~~
+
+~~~json
+{
+  "Id": "text-line-bending",
+  "Status": "Accepted",
+  "Date": "2027-01-01",
+  "Reason": "Binning offsets, fitting each bin with uncertainty weighting and smoothing the curve use the same ordered samples. The phases expose how sparse bins affect the final curve.",
+  "Revision": "3827f882dcdfeb0f911db9f20bb74393e7e264b8",
+  "Tool": "clang-tidy",
+  "Check": "readability-function-cognitive-complexity",
+  "Log": "02-clang-tidy.log",
+  "Requires": [
+    "# LLVM version 22.1.3"
+  ],
+  "Sites": {
+    "src/dewarping/TextLineTracer.cpp:503": "function 'bendLikeTheTextLines' has cognitive complexity of 38 (threshold 25)"
+  }
+}
+~~~
+
+~~~json
+{
+  "Id": "area-sampler-geometry",
+  "Status": "Accepted",
+  "Date": "2027-01-01",
+  "Reason": "Single-pixel, two-by-two, interior and outside cases share the same footprint bounds. Keeping them beside clipping makes the transitions between sampling cases explicit.",
+  "Revision": "3827f882dcdfeb0f911db9f20bb74393e7e264b8",
+  "Tool": "clang-tidy",
+  "Check": "readability-function-cognitive-complexity",
+  "Log": "02-clang-tidy.log",
+  "Requires": [
+    "# LLVM version 22.1.3"
+  ],
+  "Sites": {
+    "src/imageproc/AreaSampler.h:20": "function 'sampleArea' has cognitive complexity of 46 (threshold 25)"
+  }
+}
+~~~
+
+~~~json
+{
+  "Id": "edge-div-row-dispatch",
+  "Status": "Accepted",
+  "Date": "2027-01-01",
+  "Reason": "The outer routine partitions rows and merges private histograms. The row body separates boundary handling from the vectorized interior so each pixel contributes once.",
+  "Revision": "3827f882dcdfeb0f911db9f20bb74393e7e264b8",
+  "Tool": "clang-tidy",
+  "Check": "readability-function-cognitive-complexity",
+  "Log": "02-clang-tidy.log",
+  "Requires": [
+    "# LLVM version 22.1.3"
+  ],
+  "Watch": [
+    "src/imageproc/ParallelFor.h"
+  ],
+  "Sites": {
+    "src/imageproc/Binarize.cpp:545": "function 'binarizeEdgeDiv' has cognitive complexity of 40 (threshold 25)"
+  }
+}
+~~~
+
+~~~json
+{
+  "Id": "edge-div-row-lambda",
+  "Status": "Accepted",
+  "Date": "2027-01-01",
+  "Reason": "Each row processes the left edge, interior and right edge in order. Separate spans keep boundary checks out of the SIMD loop and use the same local histogram.",
+  "Revision": "3827f882dcdfeb0f911db9f20bb74393e7e264b8",
+  "Tool": "clang-tidy",
+  "Check": "readability-function-cognitive-complexity",
+  "Log": "02-clang-tidy.log",
+  "Requires": [
+    "# LLVM version 22.1.3"
+  ],
+  "Watch": [
+    "src/imageproc/ParallelFor.h"
+  ],
+  "Sites": {
+    "src/imageproc/Binarize.cpp:578": "lambda has cognitive complexity of 28 (threshold 25)"
+  }
+}
+~~~
+
+~~~json
+{
+  "Id": "gaussian-recursive-pass",
+  "Status": "Accepted",
+  "Date": "2027-01-01",
+  "Reason": "The recursive pass handles the first four boundary samples separately so the remaining recurrence can use the full history without testing each index.",
+  "Revision": "3827f882dcdfeb0f911db9f20bb74393e7e264b8",
+  "Tool": "clang-tidy",
+  "Check": "readability-function-cognitive-complexity",
+  "Log": "02-clang-tidy.log",
+  "Requires": [
+    "# LLVM version 22.1.3"
+  ],
+  "Sites": {
+    "src/imageproc/GaussBlur.h:101": "function 'gaussBlurPass1D' has cognitive complexity of 36 (threshold 25)"
+  }
+}
+~~~
+
+~~~json
+{
+  "Id": "gaussian-vertical-tiles",
+  "Status": "Accepted",
+  "Date": "2027-01-01",
+  "Reason": "The vertical pass groups columns into tiles and reuses a five-row ring buffer. Forward and reverse sweeps share the same tile geometry and boundary handling.",
+  "Revision": "3827f882dcdfeb0f911db9f20bb74393e7e264b8",
+  "Tool": "clang-tidy",
+  "Check": "readability-function-cognitive-complexity",
+  "Log": "02-clang-tidy.log",
+  "Requires": [
+    "# LLVM version 22.1.3"
+  ],
+  "Watch": [
+    "src/imageproc/ParallelFor.h"
+  ],
+  "Sites": {
+    "src/imageproc/GaussBlur.h:192": "function 'gaussBlurVerticalPassTiled' has cognitive complexity of 83 (threshold 25)"
+  }
+}
+~~~
+
+~~~json
+{
+  "Id": "gaussian-vertical-tile-body",
+  "Status": "Accepted",
+  "Date": "2027-01-01",
+  "Reason": "Each worker handles full and partial tiles with the same recurrence. Separate loops expose the fixed width for full tiles while limiting writes in the final tile.",
+  "Revision": "3827f882dcdfeb0f911db9f20bb74393e7e264b8",
+  "Tool": "clang-tidy",
+  "Check": "readability-function-cognitive-complexity",
+  "Log": "02-clang-tidy.log",
+  "Requires": [
+    "# LLVM version 22.1.3"
+  ],
+  "Watch": [
+    "src/imageproc/ParallelFor.h"
+  ],
+  "Sites": {
+    "src/imageproc/GaussBlur.h:207": "lambda has cognitive complexity of 63 (threshold 25)"
+  }
+}
+~~~
+
+~~~json
+{
+  "Id": "savgol-gray-borders",
+  "Status": "Accepted",
+  "Date": "2027-01-01",
+  "Reason": "Corners and edges need different windows. The central separable passes reuse a ring buffer, and explicit region boundaries show where the interior takes over.",
+  "Revision": "3827f882dcdfeb0f911db9f20bb74393e7e264b8",
+  "Tool": "clang-tidy",
+  "Check": "readability-function-cognitive-complexity",
+  "Log": "02-clang-tidy.log",
+  "Requires": [
+    "# LLVM version 22.1.3"
+  ],
+  "Sites": {
+    "src/imageproc/SavGolFilter.cpp:185": "function 'savGolFilterGrayToGray' has cognitive complexity of 45 (threshold 25)"
+  }
+}
+~~~
+
+~~~json
+{
+  "Id": "scale-integer-gray",
+  "Status": "Accepted",
+  "Date": "2027-01-01",
+  "Reason": "The area bound selects a 32-bit or 64-bit accumulator before processing rows. Both variants use the same integer downscale geometry.",
+  "Revision": "3827f882dcdfeb0f911db9f20bb74393e7e264b8",
+  "Tool": "clang-tidy",
+  "Check": "readability-function-cognitive-complexity",
+  "Log": "02-clang-tidy.log",
+  "Requires": [
+    "# LLVM version 22.1.3"
+  ],
+  "Watch": [
+    "src/imageproc/ParallelFor.h"
+  ],
+  "Sites": {
+    "src/imageproc/Scale.cpp:28": "function 'scaleDownIntGrayToGray' has cognitive complexity of 41 (threshold 25)"
+  }
+}
+~~~
+
+~~~json
+{
+  "Id": "scale-integer-gray-body",
+  "Status": "Accepted",
+  "Date": "2027-01-01",
+  "Reason": "The row loop specializes accumulation for the selected area bound. The loops over source blocks show which pixels contribute to each output value.",
+  "Revision": "3827f882dcdfeb0f911db9f20bb74393e7e264b8",
+  "Tool": "clang-tidy",
+  "Check": "readability-function-cognitive-complexity",
+  "Log": "02-clang-tidy.log",
+  "Requires": [
+    "# LLVM version 22.1.3"
+  ],
+  "Watch": [
+    "src/imageproc/ParallelFor.h"
+  ],
+  "Sites": {
+    "src/imageproc/Scale.cpp:46": "lambda has cognitive complexity of 32 (threshold 25)"
+  }
+}
+~~~
+
+~~~json
+{
+  "Id": "scale-gray-row-coverage",
+  "Status": "Accepted",
+  "Date": "2027-01-01",
+  "Reason": "The row sampler separates single pixels, horizontal and vertical spans and rectangles. Each case weights its own boundary pixels before normalization.",
+  "Revision": "3827f882dcdfeb0f911db9f20bb74393e7e264b8",
+  "Tool": "clang-tidy",
+  "Check": "readability-function-cognitive-complexity",
+  "Log": "02-clang-tidy.log",
+  "Requires": [
+    "# LLVM version 22.1.3"
+  ],
+  "Watch": [
+    "src/imageproc/ParallelFor.h"
+  ],
+  "Sites": {
+    "src/imageproc/Scale.cpp:294": "lambda has cognitive complexity of 43 (threshold 25)"
+  }
+}
+~~~
+
+~~~json
+{
+  "Id": "skew-spatial-coherence",
+  "Status": "Accepted",
+  "Date": "2027-01-01",
+  "Reason": "The metric compares adjacent strips of 8, 16 and 32 pixels using the same packed words. Keeping the accumulators together shows how each scale contributes.",
+  "Revision": "3827f882dcdfeb0f911db9f20bb74393e7e264b8",
+  "Tool": "clang-tidy",
+  "Check": "readability-function-cognitive-complexity",
+  "Log": "02-clang-tidy.log",
+  "Requires": [
+    "# LLVM version 22.1.3"
+  ],
+  "Sites": {
+    "src/imageproc/SkewFinder.cpp:23": "function 'calcSpatialCoherence' has cognitive complexity of 35 (threshold 25)"
   }
 }
 ~~~
