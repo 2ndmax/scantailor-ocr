@@ -203,6 +203,21 @@ BOOST_AUTO_TEST_CASE(component_behind_a_wall_of_small_specks_is_kept) {
   const BinaryImage result = despeckled(image);
   BOOST_CHECK(result.getPixel(24, 50) == BLACK);
   BOOST_CHECK(result.getPixel(32, 50) == BLACK);
+
+  // A sparse search far from the page origin must index seed rows relative to the cropped region.
+  constexpr int offset = 4096;
+  BinaryImage shifted(offset + image.width(), image.height(), WHITE);
+  for (int y = 0; y < image.height(); ++y) {
+    for (int x = 0; x < image.width(); ++x) {
+      shifted.setPixel(offset + x, y, image.getPixel(x, y));
+    }
+  }
+  const BinaryImage shiftedResult = despeckled(shifted);
+  for (int y = 0; y < image.height(); ++y) {
+    for (int x = 0; x < image.width(); ++x) {
+      BOOST_CHECK_EQUAL(shiftedResult.getPixel(offset + x, y), result.getPixel(x, y));
+    }
+  }
 }
 
 // The reach grows with the size: 2 x 2 pixels reach 8 * 2 = 16 px.

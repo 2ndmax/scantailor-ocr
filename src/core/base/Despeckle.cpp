@@ -1310,9 +1310,9 @@ void Despeckler::scanCandidateBoxes(const QRect& roi, std::span<Nearest> nearest
     Nearest best = nearest[label];
     for (int y = box.top(); y <= box.bottom(); ++y) {
       const uint32_t* labels = m_cmap.data() + size_t(y) * size_t(labelStride);
-      const NearestSeedMap::Cell* cells = m_seedMap.row(y - roiTop) - roiLeft;
+      const NearestSeedMap::Cell* cells = m_seedMap.row(y - roiTop);
       for (int x = box.left(); x <= box.right(); ++x) {
-        const NearestSeedMap::Cell& cell = cells[x];
+        const NearestSeedMap::Cell& cell = cells[x - roiLeft];
         if ((labels[x] == label) && (cell.label != 0)) {
           const uint32_t d = cell.distSq();
           if (d < best.distSq) {
