@@ -1,7 +1,7 @@
 # Changes compared to ScanTailor Advanced 1.2.1
 
 This list also serves as the notice of modifications required by the GPL. It is ordered by
-topic and covers changes through ScanTailor OCR 1.2.5, plus the unreleased changes marked below.
+topic and covers changes through ScanTailor OCR 1.2.6.
 The application version and project file versions are defined in [version.h.in](version.h.in).
 
 ## Name, version and project files
@@ -383,7 +383,7 @@ The application version and project file versions are defined in [version.h.in](
   profile asks whether to save them in the profile. The fixed profiles "Default" and "Minimal"
   say "Read-only profile" in place of Save and Delete; their settings stay readable but can't be
   changed, and a click on one makes the hint blink.
-* **Unreleased:** **Insert Before** and **Insert After** use the Qt file dialog to hide
+* **1.2.6:** **Insert Before** and **Insert After** use the Qt file dialog to hide
   images already in the project. Typing a file name directly can no longer add the same
   image twice. If a selection contains both existing and new images, only the new ones
   are inserted.
@@ -397,7 +397,7 @@ The application version and project file versions are defined in [version.h.in](
     When a project has only a single folder, duplicate counters on the folder row are omitted.
     Changes apply at once; a relinking that would merge several files into one is rejected.
     Earlier relinkings are kept; case-only path differences and drive roots are handled.
-  * **Unreleased:** The relinking tree now shows the full root folder for files directly
+  * **1.2.6:** The relinking tree now shows the full root folder for files directly
     under `/` or a drive root such as `C:\`. Files without a folder prefix keep their
     names and appear under `.` for individual relinking.
   * If the output folder is missing, it is created again when the images are all in place.
@@ -464,7 +464,7 @@ The application version and project file versions are defined in [version.h.in](
   All Images* losing changes and giving pages of a multi-page TIFF the wrong resolution, drag
   handles not reacting after Alt+Tab, round radio buttons at all font sizes, thumbnail list
   position after re-sorting, auto-save after page list changes.
-* **Unreleased:** Savitzky-Golay smoothing now rounds products before adding them
+* **1.2.6:** Savitzky-Golay smoothing now rounds products before adding them
   on GCC and Clang builds. This prevents one-level differences in gray values
   when the compiler combines multiplication and addition for some pixels.
 * Fixed defects with wrong results or crashes found by static analysis and sanitizers: a
@@ -475,6 +475,9 @@ The application version and project file versions are defined in [version.h.in](
   use-after-free finishing a lasso zone, wrong rounding in Savitzky-Golay smoothing, light pixels
   in the Robust method, an endless loop in text line refinement, and fixes in splines, the Hough
   transform and the image scaling and palette functions.
+* **1.2.6:** Batch processing skips decoding scans when cached results are up to date and
+  limits the number of pages processed at once based on available memory. Binarization,
+  despeckling and scaling run faster. Caching output images speeds up switching between pages.
 * **Faster batch processing:** in batch mode, redundant cached output TIFF decoding and post-write
   reloading are skipped, and the worker pool is refilled before GUI thumbnail/widget updates.
 * Fixed: the Gaussian blur lost its precision from a blur radius of about 30 pixels and gave
@@ -512,10 +515,10 @@ The application version and project file versions are defined in [version.h.in](
 
 ## Command line tool and batch processing
 
-* **Unreleased:** With `--export-only`, the CLI now protects the project's cache and
+* **1.2.6:** With `--export-only`, the CLI now protects the project's cache and
   split output folders from JSON reports as well as export files. It rejects a
   conflicting `--report-file` before writing any export files.
-* **Unreleased:** The command line tool reports unexpected exceptions on standard error
+* **1.2.6:** The command line tool reports unexpected exceptions on standard error
   and exits with code 7. Existing exit codes keep their meanings.
 * **New command line tool `scantailor-ocr-cli`**, in the Windows ZIP and the Linux packages.
   `scantailor-ocr-cli <project>` processes the pages of a project as the batch processing does
@@ -617,7 +620,7 @@ The application version and project file versions are defined in [version.h.in](
   `contact_sheet_preview` and `project_relink`. Ideas for the CLI inspection, preview and editing
   workflow and the MCP server were inspired by `andriusval/scantailor-universal` (including
   `tools/st-mcp`) and `andriusval/scantailor-advanced`.
-* **Unreleased:** The MCP server now exposes 12 tools (adding `export_status` and `export_only`,
+* **1.2.6:** The MCP server now exposes 12 tools (adding `export_status` and `export_only`,
   and removing `project_apply_edits` without an alias). Existing clients should migrate
   `project_apply_edits(project=..., ...)` calls to `run_start(project=..., ...)` using the same
   `edits`, `image_edits`, `defaults`, `project_settings`, `pages`, `first_step`, `last_step`,
@@ -736,12 +739,12 @@ How to build, test and check the code is described in [BUILDING.md](BUILDING.md)
 [TESTING.md](TESTING.md) and [scripts/README.md](scripts/README.md); this section only lists
 what changed.
 
-* **Unreleased:** Building from source now requires Qt 6.8 or later on all platforms.
-* The project requires CMake 3.24 or newer and C++17. Windows builds
+* **1.2.6:** Building from source now requires Qt 6.8 or later on all platforms.
+* The project requires CMake 3.24 or newer and a C++20 compiler as of 1.2.6. Windows builds
   use MSVC and vcpkg using the Ninja generator. CMake checks which compression schemes libtiff supports.
   The `update_translations` target works with Qt 6 again. Tesseract is required; there is no
   build without text recognition.
-* **Unreleased:** The Linux .deb and AppImage now target Ubuntu 26.04 LTS and require
+* **1.2.6:** The Linux .deb and AppImage now target Ubuntu 26.04 LTS and require
   glibc 2.43. On Ubuntu 24.04, [build from source with a newer Qt](BUILDING.md#linux-debian--ubuntu).
 * Packages: a portable Windows ZIP (made by `scripts\release\package-windows.ps1`), a .deb and
   an AppImage, all with OCR. The AppImage is named after the version like the other two, without
