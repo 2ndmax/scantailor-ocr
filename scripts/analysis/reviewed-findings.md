@@ -1811,7 +1811,7 @@ for those files until a new run confirms their current locations.
   "Status": "Accepted",
   "Date": "2027-01-01",
   "Reason": "CandidateSet::collect is the only construction site. It supplies the component label, clipped bounds, radius and squared reach together for every entry.",
-  "Revision": "3827f882dcdfeb0f911db9f20bb74393e7e264b8",
+  "Revision": "ab484b1288574a5f0c37db391e649315a85eb4e3",
   "Tool": "cppcheck",
   "Check": "uninitMemberVarNoCtor",
   "Log": "03-cppcheck.log",
@@ -1819,9 +1819,9 @@ for those files until a new run confirms their current locations.
     "# Cppcheck 2.23.0"
   ],
   "Sites": {
-    "src/core/base/Despeckle.cpp:1380": "Member variable 'ReachCandidate::label' has no initializer.",
-    "src/core/base/Despeckle.cpp:1382": "Member variable 'ReachCandidate::radius' has no initializer.",
-    "src/core/base/Despeckle.cpp:1383": "Member variable 'ReachCandidate::reachSq' has no initializer."
+    "src/core/base/Despeckle.cpp:1408": "Member variable 'ReachCandidate::label' has no initializer.",
+    "src/core/base/Despeckle.cpp:1410": "Member variable 'ReachCandidate::radius' has no initializer.",
+    "src/core/base/Despeckle.cpp:1411": "Member variable 'ReachCandidate::reachSq' has no initializer."
   }
 }
 ~~~
@@ -1952,7 +1952,7 @@ for those files until a new run confirms their current locations.
   "Status": "Accepted",
   "Date": "2027-01-01",
   "Reason": "The two offsets have opposite signs fixed by the vertical direction template argument. Each instantiation selects the matching SIMD distance update at compile time.",
-  "Revision": "3827f882dcdfeb0f911db9f20bb74393e7e264b8",
+  "Revision": "ab484b1288574a5f0c37db391e649315a85eb4e3",
   "Tool": "MSVC",
   "Check": "C6326",
   "Log": "01-msvc-analyze.log",
@@ -1960,8 +1960,8 @@ for those files until a new run confirms their current locations.
     "# Compiler: Microsoft (R) C/C++ Optimizing Compiler Version 19.52.37032 for x64"
   ],
   "Sites": {
-    "src/core/base/Despeckle.cpp:651": "Potenzieller Vergleich einer Konstanten mit einer anderen Konstanten.",
-    "src/core/base/Despeckle.cpp:653": "Potenzieller Vergleich einer Konstanten mit einer anderen Konstanten."
+    "src/core/base/Despeckle.cpp:661": "Potenzieller Vergleich einer Konstanten mit einer anderen Konstanten.",
+    "src/core/base/Despeckle.cpp:663": "Potenzieller Vergleich einer Konstanten mit einer anderen Konstanten."
   }
 }
 ~~~
@@ -2160,28 +2160,6 @@ reopens the finding. Other functions in the same file remain independent.
   ],
   "Sites": {
     "src/core/AtomicFilePublish.cpp:225": "function 'commit' has cognitive complexity of 26 (threshold 25)"
-  }
-}
-~~~
-
-~~~json
-{
-  "Id": "despeckle-seed-map-build",
-  "Status": "Accepted",
-  "Date": "2026-12-30",
-  "Reason": "The forward and reverse distance sweeps share the same tie rules. The image side limit bounds the signed 16-bit offsets.",
-  "Revision": "6b9e71f91344e3e278f74de060f222096859369f",
-  "Tool": "clang-tidy",
-  "Check": "readability-function-cognitive-complexity",
-  "Log": "02-clang-tidy.log",
-  "Requires": [
-    "# LLVM version 22.1.3"
-  ],
-  "Watch": [
-    "src/core/base/ImageSizeLimit.h"
-  ],
-  "Sites": {
-    "src/core/base/Despeckle.cpp:173": "function 'build' has cognitive complexity of 61 (threshold 25)"
   }
 }
 ~~~
@@ -2521,7 +2499,7 @@ reopens the finding. Other functions in the same file remain independent.
   "Status": "Accepted",
   "Date": "2027-01-01",
   "Reason": "The fused and separate passes share readiness and failure checks. Keeping pass selection and the callback after margins together shows when output may start.",
-  "Revision": "3827f882dcdfeb0f911db9f20bb74393e7e264b8",
+  "Revision": "ab484b1288574a5f0c37db391e649315a85eb4e3",
   "Tool": "clang-tidy",
   "Check": "readability-function-cognitive-complexity",
   "Log": "02-clang-tidy.log",
@@ -2529,7 +2507,7 @@ reopens the finding. Other functions in the same file remain independent.
     "# LLVM version 22.1.3"
   ],
   "Sites": {
-    "src/core/StageSequence.cpp:1182": "function 'processAll' has cognitive complexity of 47 (threshold 25)"
+    "src/core/StageSequence.cpp:1181": "function 'processAll' has cognitive complexity of 47 (threshold 25)"
   }
 }
 ~~~
@@ -3059,7 +3037,7 @@ reopens the finding. Other functions in the same file remain independent.
   "Status": "Accepted",
   "Date": "2027-01-01",
   "Reason": "The scanner carries a run across word boundaries while walking bits most significant first. Keeping the edge cases together makes the start and end coordinates traceable.",
-  "Revision": "3827f882dcdfeb0f911db9f20bb74393e7e264b8",
+  "Revision": "ab484b1288574a5f0c37db391e649315a85eb4e3",
   "Tool": "clang-tidy",
   "Check": "readability-function-cognitive-complexity",
   "Log": "02-clang-tidy.log",
@@ -3078,7 +3056,7 @@ reopens the finding. Other functions in the same file remain independent.
   "Status": "Accepted",
   "Date": "2027-01-01",
   "Reason": "The small-set and grid searches share the same candidate test and region accumulation. Local helpers keep the conservative bounds consistent across both paths.",
-  "Revision": "3827f882dcdfeb0f911db9f20bb74393e7e264b8",
+  "Revision": "ab484b1288574a5f0c37db391e649315a85eb4e3",
   "Tool": "clang-tidy",
   "Check": "readability-function-cognitive-complexity",
   "Log": "02-clang-tidy.log",
@@ -3086,7 +3064,7 @@ reopens the finding. Other functions in the same file remain independent.
     "# LLVM version 22.1.3"
   ],
   "Sites": {
-    "src/core/base/Despeckle.cpp:1528": "function 'collectReachableCandidates' has cognitive complexity of 35 (threshold 25)"
+    "src/core/base/Despeckle.cpp:1556": "function 'collectReachableCandidates' has cognitive complexity of 35 (threshold 25)"
   }
 }
 ~~~
@@ -3344,7 +3322,7 @@ reopens the finding. Other functions in the same file remain independent.
   "Status": "Accepted",
   "Date": "2027-01-01",
   "Reason": "The event loop coordinates two completion events with the worker budget. Separate helpers start work, handle results and replay margins in page order.",
-  "Revision": "3827f882dcdfeb0f911db9f20bb74393e7e264b8",
+  "Revision": "ab484b1288574a5f0c37db391e649315a85eb4e3",
   "Tool": "clang-tidy",
   "Check": "readability-function-cognitive-complexity",
   "Log": "02-clang-tidy.log",
@@ -3352,7 +3330,7 @@ reopens the finding. Other functions in the same file remain independent.
     "# LLVM version 22.1.3"
   ],
   "Sites": {
-    "src/core/StageSequence.cpp:1027": "function 'processSplitAndMarginsPass' has cognitive complexity of 27 (threshold 25)"
+    "src/core/StageSequence.cpp:1026": "function 'processSplitAndMarginsPass' has cognitive complexity of 27 (threshold 25)"
   }
 }
 ~~~
