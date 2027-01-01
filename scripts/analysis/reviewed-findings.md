@@ -204,9 +204,9 @@ Each generated dialog watches its own UI file so unrelated edits stay local.
 {
   "Id": "qt-empty-base-default-params-dialog",
   "Status": "False positive",
-  "Date": "2026-12-31",
+  "Date": "2027-01-01",
   "Reason": "The MSVC ABI puts the second empty base at offset 1 in a one-byte selector. Its operator only returns the supplied member pointer. The standalone probe reproduces this diagnostic with and without Qt.",
-  "Revision": "f1b481e1ea35213ea0ef98d8ba7a4020711018c2",
+  "Revision": "3827f882dcdfeb0f911db9f20bb74393e7e264b8",
   "Tool": "UBSan",
   "Check": "insufficient-object-size",
   "Log": "07-ubsan-tests.log",
@@ -311,9 +311,9 @@ Each generated dialog watches its own UI file so unrelated edits stay local.
 {
   "Id": "page-navigation",
   "Status": "Accepted",
-  "Date": "2026-12-31",
+  "Date": "2027-01-01",
   "Reason": "Navigating to a different page can invalidate the incoming PageInfo. The copy preserves it across navigation.",
-  "Revision": "8c6df636ec6b85f1ecfb5331bba851179984597e",
+  "Revision": "3827f882dcdfeb0f911db9f20bb74393e7e264b8",
   "Tool": "clang-tidy",
   "Check": "performance-unnecessary-copy-initialization",
   "Log": "02-clang-tidy.log",
@@ -404,9 +404,9 @@ Each generated dialog watches its own UI file so unrelated edits stay local.
 {
   "Id": "flags",
   "Status": "False positive",
-  "Date": "2026-12-28",
+  "Date": "2027-01-01",
   "Reason": "The flag operators require a fixed unsigned underlying type. Combined bits are valid even without a named enumerator.",
-  "Revision": "17415c2735bbcaabfccb619da64a8451c0f15873",
+  "Revision": "3827f882dcdfeb0f911db9f20bb74393e7e264b8",
   "Tool": "clang-tidy",
   "Check": "clang-analyzer-optin.core.EnumCastOutOfRange",
   "Log": "02-clang-tidy.log",
@@ -572,9 +572,9 @@ Each generated dialog watches its own UI file so unrelated edits stay local.
 {
   "Id": "method-table",
   "Status": "Accepted",
-  "Date": "2026-12-28",
+  "Date": "2027-01-01",
   "Reason": "Every entry in the private constexpr table supplies both the method and coefficient. There are no other constructions.",
-  "Revision": "17415c2735bbcaabfccb619da64a8451c0f15873",
+  "Revision": "3827f882dcdfeb0f911db9f20bb74393e7e264b8",
   "Tool": "cppcheck",
   "Check": "uninitMemberVarNoCtor",
   "Log": "03-cppcheck.log",
@@ -582,8 +582,8 @@ Each generated dialog watches its own UI file so unrelated edits stay local.
     "# Cppcheck 2.23.0"
   ],
   "Sites": {
-    "src/core/filters/output/BlackWhiteOptions.cpp:57": "Member variable 'MethodSpec::method' has no initializer.",
-    "src/core/filters/output/BlackWhiteOptions.cpp:59": "Member variable 'MethodSpec::coefficient' has no initializer."
+    "src/core/filters/output/BlackWhiteOptions.cpp:56": "Member variable 'MethodSpec::method' has no initializer.",
+    "src/core/filters/output/BlackWhiteOptions.cpp:58": "Member variable 'MethodSpec::coefficient' has no initializer."
   }
 }
 ~~~
@@ -1669,9 +1669,9 @@ for those files until a new run confirms their current locations.
 {
   "Id": "output-cache-moves",
   "Status": "False positive",
-  "Date": "2026-12-30",
+  "Date": "2027-01-01",
   "Reason": "ZoneSet copies its list when moved. That operation can allocate, so the implicit moves of Key and its containing Entry are potentially throwing. Neither move has a noexcept contract.",
-  "Revision": "ae8f1c16f08a5228e50fc8235976847cc1e8445c",
+  "Revision": "3827f882dcdfeb0f911db9f20bb74393e7e264b8",
   "Tool": "clang-tidy",
   "Check": "bugprone-exception-escape",
   "Log": "02-clang-tidy.log",
@@ -1682,8 +1682,8 @@ for those files until a new run confirms their current locations.
     "src/core/zones/ZoneSet.h"
   ],
   "Sites": {
-    "src/core/filters/output/OutputImageCache.h:60": "an exception may be thrown in function 'Key' which should not throw exceptions",
-    "src/core/filters/output/OutputImageCache.h:202": "an exception may be thrown in function 'Entry' which should not throw exceptions"
+    "src/core/filters/output/OutputImageCache.h:84": "an exception may be thrown in function 'Key' which should not throw exceptions",
+    "src/core/filters/output/OutputImageCache.h:225": "an exception may be thrown in function 'Entry' which should not throw exceptions"
   }
 }
 ~~~
@@ -1715,9 +1715,9 @@ for those files until a new run confirms their current locations.
 {
   "Id": "interaction-unlink",
   "Status": "Accepted",
-  "Date": "2026-12-30",
+  "Date": "2027-01-01",
   "Reason": "The wrapper deliberately hides the intrusive hook operation. It notifies active traversal cursors and clears the parent before calling Hook::unlink. Calling the base method directly would skip those steps.",
-  "Revision": "ae8f1c16f08a5228e50fc8235976847cc1e8445c",
+  "Revision": "3827f882dcdfeb0f911db9f20bb74393e7e264b8",
   "Tool": "clang-tidy",
   "Check": "bugprone-derived-method-shadowing-base-method",
   "Log": "02-clang-tidy.log",
@@ -1761,9 +1761,9 @@ for those files until a new run confirms their current locations.
 {
   "Id": "rejected-model",
   "Status": "Accepted",
-  "Date": "2026-12-30",
+  "Date": "2027-01-01",
   "Reason": "A degenerate candidate can make the dewarper equations unsolvable. The previous best model remains intact because the score and both curves are committed only after evaluation.",
-  "Revision": "78bfd9ee0b3ce5a5977e291ac40d40314713d613",
+  "Revision": "3827f882dcdfeb0f911db9f20bb74393e7e264b8",
   "Tool": "clang-tidy",
   "Check": "bugprone-empty-catch",
   "Log": "02-clang-tidy.log",
@@ -1785,9 +1785,9 @@ for those files until a new run confirms their current locations.
 {
   "Id": "comparison-model-failure",
   "Status": "Accepted",
-  "Date": "2026-12-30",
+  "Date": "2027-01-01",
   "Reason": "An unsolvable model counts as a page without a usable result. The measurement retains its baseline and sets hasModel only after computing the corrected errors.",
-  "Revision": "78bfd9ee0b3ce5a5977e291ac40d40314713d613",
+  "Revision": "3827f882dcdfeb0f911db9f20bb74393e7e264b8",
   "Tool": "clang-tidy",
   "Check": "bugprone-empty-catch",
   "Log": "02-clang-tidy.log",
@@ -1809,9 +1809,9 @@ for those files until a new run confirms their current locations.
 {
   "Id": "speck-reach-candidates",
   "Status": "Accepted",
-  "Date": "2026-12-30",
-  "Reason": "CandidateSet::collect is the only construction site. It supplies the component label, clipped bounds and squared reach together for every entry.",
-  "Revision": "ae8f1c16f08a5228e50fc8235976847cc1e8445c",
+  "Date": "2027-01-01",
+  "Reason": "CandidateSet::collect is the only construction site. It supplies the component label, clipped bounds, radius and squared reach together for every entry.",
+  "Revision": "3827f882dcdfeb0f911db9f20bb74393e7e264b8",
   "Tool": "cppcheck",
   "Check": "uninitMemberVarNoCtor",
   "Log": "03-cppcheck.log",
@@ -1819,8 +1819,9 @@ for those files until a new run confirms their current locations.
     "# Cppcheck 2.23.0"
   ],
   "Sites": {
-    "src/core/base/Despeckle.cpp:991": "Member variable 'ReachCandidate::label' has no initializer.",
-    "src/core/base/Despeckle.cpp:993": "Member variable 'ReachCandidate::reachSq' has no initializer."
+    "src/core/base/Despeckle.cpp:1380": "Member variable 'ReachCandidate::label' has no initializer.",
+    "src/core/base/Despeckle.cpp:1382": "Member variable 'ReachCandidate::radius' has no initializer.",
+    "src/core/base/Despeckle.cpp:1383": "Member variable 'ReachCandidate::reachSq' has no initializer."
   }
 }
 ~~~
@@ -1879,9 +1880,9 @@ for those files until a new run confirms their current locations.
 {
   "Id": "editable-zone-iterator",
   "Status": "False positive",
-  "Date": "2026-12-30",
+  "Date": "2027-01-01",
   "Reason": "The default zone holds a default-constructed list iterator for the singular iterator state. The begin and end functions construct their wrappers with actual list iterators. Only dereferenceable positions expose zone data.",
-  "Revision": "ae8f1c16f08a5228e50fc8235976847cc1e8445c",
+  "Revision": "3827f882dcdfeb0f911db9f20bb74393e7e264b8",
   "Tool": "cppcheck",
   "Check": "uninitMemberVar",
   "Log": "03-cppcheck.log",
@@ -1903,9 +1904,9 @@ for those files until a new run confirms their current locations.
 {
   "Id": "interaction-unlink-cppcheck",
   "Status": "Accepted",
-  "Date": "2026-12-30",
+  "Date": "2027-01-01",
   "Reason": "The derived unlink notifies traversal cursors and clears the parent before removing the hook. The base operation alone would bypass both steps.",
-  "Revision": "ae8f1c16f08a5228e50fc8235976847cc1e8445c",
+  "Revision": "3827f882dcdfeb0f911db9f20bb74393e7e264b8",
   "Tool": "cppcheck",
   "Check": "duplInheritedMember",
   "Log": "03-cppcheck.log",
@@ -1936,9 +1937,9 @@ reopens the finding. Other functions in the same file remain independent.
 {
   "Id": "profile-readonly-toggle",
   "Status": "Accepted",
-  "Date": "2026-12-30",
+  "Date": "2027-01-01",
   "Reason": "The read-only toggle installs and removes the same event filters and restores the focus policies of surviving controls before clearing its map.",
-  "Revision": "6b9e71f91344e3e278f74de060f222096859369f",
+  "Revision": "3827f882dcdfeb0f911db9f20bb74393e7e264b8",
   "Tool": "clang-tidy",
   "Check": "readability-function-cognitive-complexity",
   "Log": "02-clang-tidy.log",
@@ -1946,7 +1947,7 @@ reopens the finding. Other functions in the same file remain independent.
     "# LLVM version 22.1.3"
   ],
   "Sites": {
-    "src/app/DefaultParamsProfileController.cpp:369": "function 'setProfileReadOnly' has cognitive complexity of 26 (threshold 25)"
+    "src/app/DefaultParamsProfileController.cpp:370": "function 'setProfileReadOnly' has cognitive complexity of 26 (threshold 25)"
   }
 }
 ~~~
@@ -2151,9 +2152,9 @@ reopens the finding. Other functions in the same file remain independent.
 {
   "Id": "output-no-dewarping-pipeline",
   "Status": "Accepted",
-  "Date": "2026-12-30",
+  "Date": "2027-01-01",
   "Reason": "The output stages release temporary images as they finish. Despeckling depends on the final binary output.",
-  "Revision": "6b9e71f91344e3e278f74de060f222096859369f",
+  "Revision": "3827f882dcdfeb0f911db9f20bb74393e7e264b8",
   "Tool": "clang-tidy",
   "Check": "readability-function-cognitive-complexity",
   "Log": "02-clang-tidy.log",
@@ -2561,9 +2562,9 @@ reopens the finding. Other functions in the same file remain independent.
 {
   "Id": "van-herk-spread-gray",
   "Status": "Accepted",
-  "Date": "2026-12-30",
+  "Date": "2027-01-01",
   "Reason": "The axis-specific extrema scans reuse a scratch buffer within each parallel slice and share the same window boundaries.",
-  "Revision": "6b9e71f91344e3e278f74de060f222096859369f",
+  "Revision": "3827f882dcdfeb0f911db9f20bb74393e7e264b8",
   "Tool": "clang-tidy",
   "Check": "readability-function-cognitive-complexity",
   "Log": "02-clang-tidy.log",
@@ -2605,9 +2606,9 @@ reopens the finding. Other functions in the same file remain independent.
 {
   "Id": "polynomial-lsq-assembly",
   "Status": "Accepted",
-  "Date": "2026-12-30",
+  "Date": "2027-01-01",
   "Reason": "The normal equations accumulate products of shared basis values in pixel order, with masking selected at compile time.",
-  "Revision": "6b9e71f91344e3e278f74de060f222096859369f",
+  "Revision": "3827f882dcdfeb0f911db9f20bb74393e7e264b8",
   "Tool": "clang-tidy",
   "Check": "readability-function-cognitive-complexity",
   "Log": "02-clang-tidy.log",
@@ -2615,7 +2616,7 @@ reopens the finding. Other functions in the same file remain independent.
     "# LLVM version 22.1.3"
   ],
   "Sites": {
-    "src/imageproc/PolynomialSurface.cpp:174": "function 'prepareDataForLeastSquares' has cognitive complexity of 31 (threshold 25)"
+    "src/imageproc/PolynomialSurface.cpp:345": "function 'prepareDataForLeastSquares' has cognitive complexity of 31 (threshold 25)"
   }
 }
 ~~~
@@ -2624,9 +2625,9 @@ reopens the finding. Other functions in the same file remain independent.
 {
   "Id": "scale-generic-gray",
   "Status": "Accepted",
-  "Date": "2026-12-30",
+  "Date": "2027-01-01",
   "Reason": "The area averaging path computes horizontal spans once and shares them across row slices. The specialized scaling cases bypass this setup.",
-  "Revision": "6b9e71f91344e3e278f74de060f222096859369f",
+  "Revision": "3827f882dcdfeb0f911db9f20bb74393e7e264b8",
   "Tool": "clang-tidy",
   "Check": "readability-function-cognitive-complexity",
   "Log": "02-clang-tidy.log",
@@ -2751,9 +2752,9 @@ reopens the finding. Other functions in the same file remain independent.
 {
   "Id": "wiener-filter-passes",
   "Status": "Accepted",
-  "Date": "2026-12-30",
+  "Date": "2027-01-01",
   "Reason": "Integral sums are completed before the in-place pass so every clipped window uses the original samples. Fractional output is truncated.",
-  "Revision": "6b9e71f91344e3e278f74de060f222096859369f",
+  "Revision": "3827f882dcdfeb0f911db9f20bb74393e7e264b8",
   "Tool": "clang-tidy",
   "Check": "readability-function-cognitive-complexity",
   "Log": "02-clang-tidy.log",
@@ -2792,9 +2793,9 @@ reopens the finding. Other functions in the same file remain independent.
 {
   "Id": "binary-dewarp-area-sampler",
   "Status": "Accepted",
-  "Date": "2026-12-30",
+  "Date": "2027-01-01",
   "Reason": "The uniform-word shortcut and popcount path use the same clipped footprint and must match grayscale sampling at threshold 128.",
-  "Revision": "6b9e71f91344e3e278f74de060f222096859369f",
+  "Revision": "3827f882dcdfeb0f911db9f20bb74393e7e264b8",
   "Tool": "clang-tidy",
   "Check": "readability-function-cognitive-complexity",
   "Log": "02-clang-tidy.log",
@@ -2815,9 +2816,9 @@ reopens the finding. Other functions in the same file remain independent.
 {
   "Id": "binary-dewarp-word-tile",
   "Status": "Accepted",
-  "Date": "2026-12-30",
+  "Date": "2027-01-01",
   "Reason": "The binary dewarper partitions the destination by whole words so two workers never modify the same packed pixels.",
-  "Revision": "6b9e71f91344e3e278f74de060f222096859369f",
+  "Revision": "3827f882dcdfeb0f911db9f20bb74393e7e264b8",
   "Tool": "clang-tidy",
   "Check": "readability-function-cognitive-complexity",
   "Log": "02-clang-tidy.log",
@@ -2838,9 +2839,9 @@ reopens the finding. Other functions in the same file remain independent.
 {
   "Id": "sedm-column-tile-sweep",
   "Status": "Accepted",
-  "Date": "2026-12-30",
+  "Date": "2027-01-01",
   "Reason": "Forward and reverse distance sweeps process the same 64-column tiles with contiguous row access and per-slice scratch storage.",
-  "Revision": "6b9e71f91344e3e278f74de060f222096859369f",
+  "Revision": "3827f882dcdfeb0f911db9f20bb74393e7e264b8",
   "Tool": "clang-tidy",
   "Check": "readability-function-cognitive-complexity",
   "Log": "02-clang-tidy.log",
@@ -2852,7 +2853,7 @@ reopens the finding. Other functions in the same file remain independent.
     "src/imageproc/ParallelFor.h"
   ],
   "Sites": {
-    "src/imageproc/SEDM.cpp:154": "function 'processColumns' has cognitive complexity of 29 (threshold 25)"
+    "src/imageproc/SEDM.cpp:155": "function 'processColumns' has cognitive complexity of 29 (threshold 25)"
   }
 }
 ~~~

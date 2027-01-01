@@ -84,7 +84,10 @@ Use this format for a deliberately unfixed issue.
 - Exclude local-only working directories via `.git/info/exclude`. Never add
   them to the shared `.gitignore`.
 
-- Ask before updating Markdown files unless the task already requests it.
+- Ask before editing Markdown intended for people to read, such as
+  README.md, unless the task already requests the edit. Markdown used
+  primarily as machine-readable data, such as the review catalog in
+  scripts/analysis/reviewed-findings.md, needs no separate approval.
   Suggest updates only when relevant to the reader. Use [CHANGES.md](CHANGES.md)
   for visible fixes, features, behavior and file formats. Document build,
   test, script and MCP changes in the corresponding guide or README.
