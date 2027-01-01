@@ -44,6 +44,15 @@ Write-Host 'reached-end'
     Set-Content "$analysis\wsl\valgrind.ps1" 'param($RunResult) $RunResult.Findings = 2; exit 42'
     New-Item -ItemType Directory "$analysis\support" | Out-Null
     Set-Content "$analysis\support\merge-findings.ps1" 'exit 0'
+    Set-Content "$analysis\windows\msvc-zc-preprocessor.ps1" 'exit 0'
+    $output = & $hostExe -NoProfile -ExecutionPolicy Bypass -File "$analysis\run.ps1" -Run msvc-zc-preprocessor -Merge -Yes
+    $header = [array]::IndexOf($output, 'Analysis summary')
+    $longRun = $output[$header + 2]
+    $merge = $output[$header + 3]
+    if ($header -lt 0 -or $longRun -notmatch '^msvc-zc-preprocessor\s+Completed' -or
+        $merge -notmatch '^merge\s+Completed' -or $longRun.IndexOf('Completed') -ne $merge.IndexOf('Completed') -or
+        $longRun.Length -ne $merge.Length -or $output[$header + 4] -ne '' -or
+        $output[$header + 5] -ne 'Technical failures: none') { throw "Misaligned summary: $output" }
     $output = & $hostExe -NoProfile -ExecutionPolicy Bypass -File "$analysis\run.ps1" -Run edg,tsan,gcc,valgrind,clazy -Merge -Yes
     if ($LASTEXITCODE -ne 1) { throw 'Test failure was masked' }
     foreach ($pattern in '^edg\s+6 known diagnostics', '^tsan\s+3 tests failed.*360 reports',

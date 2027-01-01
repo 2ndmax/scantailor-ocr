@@ -222,6 +222,8 @@ function Invoke-SelectedRuns([string[]]$Ids, [switch]$RunMerge, [switch]$AutoYes
     $known = @()
     $failedTests = @()
     $rows = @()
+    $runWidth = 'Run'.Length
+    $statusWidth = 'Status'.Length
     $coverageTable = @()
     $index = 0
     $overallRc = 0
@@ -279,12 +281,16 @@ function Invoke-SelectedRuns([string[]]$Ids, [switch]$RunMerge, [switch]$AutoYes
             if ($result.Reports -eq 1) { $status += ', 1 report' } else { $status += ", $($result.Reports) reports" }
         }
         $duration = '{0:00}:{1:mm\:ss}' -f [math]::Floor($elapsed.TotalHours), $elapsed
-        $rows += '{0,-18} {1,-38} {2,10} {3,5}' -f $id, $status, $duration, $rawRc
+        $runWidth = [Math]::Max($runWidth, $id.Length)
+        $statusWidth = [Math]::Max($statusWidth, $status.Length)
+        $rows += ,@($id, $status, $duration, $rawRc)
     }
     Write-Host ''
     Write-Host 'Analysis summary' -ForegroundColor Cyan
-    Write-Host ('{0,-18} {1,-38} {2,10} {3,5}' -f 'Run','Status','Duration','Exit')
-    foreach ($row in $rows) { Write-Host $row }
+    $format = "{0,-$runWidth}  {1,-$statusWidth}  {2,8}  {3,4}"
+    Write-Host ($format -f 'Run','Status','Duration','Exit')
+    foreach ($row in $rows) { Write-Host ($format -f $row) }
+    Write-Host ''
     $hasTechnicalFailures = $technical.Count -gt 0
     if (!$hasTechnicalFailures) { $technical = @('none') }
     if (!$known.Count) { $known = @('none') }
