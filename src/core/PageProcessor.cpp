@@ -6,7 +6,6 @@
 #include <QPoint>
 #include <QRect>
 #include <optional>
-#include <utility>
 #include <vector>
 
 #include "Dpm.h"
@@ -59,7 +58,7 @@ FilterResultPtr processPage(const TaskStatus& status, const PageJob& job, Filter
     return split.result;
   }
 
-  return processFromDeskew(status, job, std::move(data));
+  return processFromDeskew(status, job, data);
 }
 
 FilterResultPtr processFromDeskew(const TaskStatus& status, const PageJob& job, FilterData data) {
@@ -242,5 +241,5 @@ std::optional<FilterResultPtr> tryProcessPageCached(const TaskStatus& status, co
 
   ImageTransformation subXform(split->orientedXform);
   page_split::Utils::applyPageSplit(subXform, split->layout, job.page.id().subPage());
-  return tryProcessFromDeskewCached(status, job, std::move(subXform));
+  return tryProcessFromDeskewCached(status, job, subXform);
 }

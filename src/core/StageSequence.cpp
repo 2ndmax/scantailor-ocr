@@ -866,8 +866,7 @@ class FusedAnalysisTask : public BackgroundTask {
     }
     FilterData subData(source.data(), xform);
     subData.updateImageParams(fixOrientParams);
-    return runPageWithErrorHandling(source.imageId(),
-                                    [&] { return processFromDeskew(*this, job, std::move(subData)); });
+    return runPageWithErrorHandling(source.imageId(), [&] { return processFromDeskew(*this, job, subData); });
   }
 
   void abortAfterSubPageException(const PageId& pageId, const WorkerThreadPool::Outcome& outcome) {
